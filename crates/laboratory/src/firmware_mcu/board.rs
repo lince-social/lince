@@ -308,3 +308,82 @@ pub fn bus_capture(
     )?;
     lince_mixed_signal::i2c::Capture::read_vcd(&answer).map_err(str::to_owned)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Action::{PowerCycle, Reset, Resume};
+
+    fn slice(
+        occurrence: u64,
+        action: Action,
+        snapshot: Option<&Device>,
+        instructions: u32,
+    ) -> Result<Frame, String> {
+        let image = super::super::state_fixture();
+        let job = Job::Slice {
+            occurrence,
+            flash: image_hash(&image),
+            action,
+            snapshot: snapshot.cloned().map(Box::new),
+            instructions,
+            pin3: false,
+            adc: if occurrence == 1 {
+                [1.1, 0.]
+            } else {
+                [2.2, 3.3]
+            },
+        };
+        let output = board(&image, &serde_json::to_vec(&job).unwrap())?;
+        Ok(serde_json::from_slice(&output).unwrap())
+    }
+
+    #[test]
+    fn two_devices_retain_sram_on_reset_and_clear_it_on_cold_boot() {
+        let a = slice(1, PowerCycle, None, 7).unwrap().device;
+        let b = slice(2, PowerCycle, None, 7).unwrap().device;
+        assert_ne!(a.ram_hash(), b.ram_hash());
+        assert_eq!(a.flash, b.flash);
+        for (saved, code) in [(&a, 1365), (&b, 2730)] {
+            let id = saved.occurrence;
+            assert!(slice(3 - id, Resume, Some(saved), 2).is_err());
+            let mut stale = saved.clone();
+            stale.flash.clear();
+            assert!(slice(id, Resume, Some(&stale), 2).is_err());
+            let whole = slice(id, PowerCycle, None, 9).unwrap();
+            let mut resumed = saved.clone();
+            for n in 8..=9 {
+                let next = slice(id, Resume, Some(&resumed), 1).unwrap();
+                assert_eq!(next.retired, 1);
+                resumed = next.device;
+                let sequential = slice(id, PowerCycle, None, n).unwrap();
+                assert_eq!(resumed.duty, code);
+                assert_eq!(resumed.ns, u64::from(n) * 25);
+                assert_eq!(
+                    serde_json::to_vec(&resumed).unwrap(),
+                    serde_json::to_vec(&sequential.device).unwrap()
+                );
+            }
+            assert!(resumed.halted);
+            let warm = slice(id, Reset, Some(&resumed), 0).unwrap().device;
+            let cold = slice(id, PowerCycle, Some(&resumed), 0).unwrap().device;
+            for device in [&warm, &cold] {
+                assert_eq!(device.flash, saved.flash);
+                assert_eq!((device.ns, device.pc, device.duty), (0, 0x42000000, 0));
+                assert_eq!(device.registers, [0; 32]);
+                assert!(!device.halted);
+            }
+            assert_eq!(warm.ram, saved.ram);
+            assert_eq!(cold.ram, [vec![0; 8]]);
+            assert_eq!(
+                slice(id, Resume, Some(&warm), 9).unwrap().device.registers[3],
+                2
+            );
+            let rebooted = slice(id, Resume, Some(&cold), 9).unwrap();
+            assert_eq!(
+                serde_json::to_vec(&rebooted.device).unwrap(),
+                serde_json::to_vec(&whole.device).unwrap()
+            );
+        }
+    }
+}

@@ -206,3 +206,134 @@ impl Instrument {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::{avr_gpio, capture_fft};
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+    use std::{cell::Cell, time::Duration};
+
+    fn until(mut ready: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !ready() {
+            assert!(
+                Instant::now() < deadline,
+                "instrument did not reach the requested state"
+            );
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn cancel_second_run(panel: Instrument, running: &'static AtomicBool) {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1200., 1000.]);
+        stage.w().jobs.start_workers(&lince_wire::Wake::parked());
+        let bench = Rc::new(RefCell::new(Bench::default()));
+        let state = bench.clone();
+        stage.w().add_item(
+            1,
+            panel.title,
+            Rc::new(move |w, _, root| {
+                let revision = w.signal(0_u64);
+                let state = state.clone();
+                look::keyed(
+                    w,
+                    root,
+                    move |w| vec![w.get(revision)],
+                    move |w, parent, _| {
+                        let body = look::column(w, parent, 4.);
+                        panel.show(w, body, &state, revision);
+                        body
+                    },
+                );
+            }),
+        );
+        stage.place(1, [0., 0.], [1150., 950.], Lod::Live);
+        stage.attach();
+        stage.pump();
+        stage.click(Role::Button, panel.actions[0]).unwrap();
+        until(|| {
+            stage.pump();
+            bench.borrow().cancel.is_none()
+        });
+        assert_eq!(bench.borrow().status, panel.done);
+        let last = bench.borrow().last.clone();
+        assert!(last.len() > 2);
+        stage.click(Role::Button, panel.actions[1]).unwrap();
+        until(|| running.load(Ordering::Acquire));
+        assert!(stage.find(Role::Label, "Running").is_some());
+        assert!(stage.find(Role::Label, &last[0]).is_some());
+        stage.click(Role::Button, "Cancel").unwrap();
+        until(|| {
+            stage.pump();
+            bench.borrow().cancel.is_none()
+        });
+        assert!(stage.find(Role::Label, "Cancelled").is_some());
+        assert!(stage.find(Role::Button, "Cancel").is_none());
+        assert_eq!(bench.borrow().last, last);
+        for row in &last {
+            assert!(stage.find(Role::Label, row).is_some(), "{row}");
+        }
+    }
+
+    #[test]
+    fn cancel_between_fft_stages_keeps_the_rectangular_spectrum_visible() {
+        static RUNNING: AtomicBool = AtomicBool::new(false);
+        fn transform(action: &str, input: &str, cancel: &AtomicBool) -> Rows {
+            let stages = Cell::new(0);
+            capture_fft::calculate(action, input, cancel, || {
+                stages.set(stages.get() + 1);
+                if action == capture_fft::PANEL.actions[1] && stages.get() == 2 {
+                    RUNNING.store(true, Ordering::Release);
+                    until(|| cancel.load(Ordering::Acquire));
+                }
+                cancel.load(Ordering::Acquire)
+            })
+        }
+        cancel_second_run(
+            Instrument {
+                task: Task::Calculate(transform),
+                ..capture_fft::PANEL
+            },
+            &RUNNING,
+        );
+    }
+
+    #[test]
+    fn cancelled_avr_worker_cannot_publish_a_late_reply_over_the_trace() {
+        static RUNNING: AtomicBool = AtomicBool::new(false);
+        // Run the AVR method in the panel's waiter. Hold the second reply
+        // until Cancel reaches the worker token, even if the method finishes.
+        fn worker(action: &str, input: &str, cancel: &Cancel) -> Rows {
+            let second = action == avr_gpio::PANEL.actions[1];
+            let source = if second {
+                b"CHECK-PERIPHERAL".as_slice()
+            } else {
+                input.as_bytes()
+            };
+            let answer = lince_laboratory::avr_gpio::run(source, &[])?;
+            if second {
+                RUNNING.store(true, Ordering::Release);
+                until(|| cancel.is_cancelled());
+            }
+            Ok(String::from_utf8(answer)
+                .unwrap()
+                .lines()
+                .map(str::to_owned)
+                .collect())
+        }
+        cancel_second_run(
+            Instrument {
+                task: Task::Confined(worker),
+                ..avr_gpio::PANEL
+            },
+            &RUNNING,
+        );
+    }
+}

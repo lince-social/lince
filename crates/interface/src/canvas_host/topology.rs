@@ -420,6 +420,16 @@ fn remember(views: &mut Vec<(u64, Scene)>, version: u64, scene: Scene) {
     }
 }
 
+fn check_material_selection(op: &Op, editor: Pid, selected: &BTreeSet<Pid>) -> Result<(), String> {
+    use derived_density::Change;
+    if let Op::DerivedDensity(id, Change::Exit(_) | Change::Adopt) = op
+        && selected.iter().any(|pid| pid != id && *pid != editor)
+    {
+        return Err("Selection changed. Reopen the saved specimen draft to apply it.".into());
+    }
+    Ok(())
+}
+
 pub(super) fn handle(host: &mut Host, req: Request) {
     let result = (|| {
         if let Op::Undo(redo) = req.op {
@@ -441,14 +451,7 @@ pub(super) fn handle(host: &mut Host, req: Request) {
         {
             return Err("Choose a local workspace.".to_owned());
         }
-        if let Op::DerivedDensity(id, derived_density::Change::Exit(_)) = &req.op
-            && view
-                .selected
-                .iter()
-                .any(|selected| selected != id && *selected != req.editor)
-        {
-            return Err("Selection changed. Reopen the saved specimen draft to apply it.".into());
-        }
+        check_material_selection(&req.op, req.editor, &view.selected)?;
         let wall = match req.op {
             Op::Doorway { wall, .. } => Some(wall),
             _ => None,
@@ -998,6 +1001,78 @@ mod tests {
             material: v.material,
             conditions: v.conditions,
         }
+    }
+
+    #[test]
+    fn only_the_current_density_review_can_replace_the_selected_material() {
+        use derived_density::{Change, State, active, read};
+        let mut s = Scene::new();
+        let (ws, id) = rod(&mut s);
+        let editor = Pid::generate();
+        let change = |c| Op::DerivedDensity(id, c);
+        let review = |generation, value| {
+            change(Change::Review {
+                generation,
+                draft: Box::new(occupancy(value)),
+            })
+        };
+        let first = Pid::generate();
+        commit(&mut s, ws, review(first, "0.5"));
+        commit(&mut s, ws, change(Change::Exit(first)));
+        let previous = active(&s, id).unwrap();
+        assert!((previous.kg_m3 - 268.43955).abs() < 0.00001);
+
+        commit(&mut s, ws, change(occupancy("0.25")));
+        assert!(matches!(read(&s, id).unwrap().state, State::Pending));
+        assert!(edit(&s, ws, change(Change::Adopt)).is_err());
+        let invalid = Pid::generate();
+        commit(&mut s, ws, review(invalid, "invalid"));
+        assert!(matches!(read(&s, id).unwrap().state, State::Invalid(_)));
+        assert!(edit(&s, ws, change(Change::Exit(invalid))).is_err());
+        let cancelled = Pid::generate();
+        commit(&mut s, ws, review(cancelled, "0.25"));
+        commit(&mut s, ws, change(Change::Discard));
+        assert!(read(&s, id).is_none());
+        assert!(edit(&s, ws, change(Change::Exit(cancelled))).is_err());
+        let old = Pid::generate();
+        let current = Pid::generate();
+        commit(&mut s, ws, review(old, "0.75"));
+        commit(&mut s, ws, review(current, "0.25"));
+        assert!(edit(&s, ws, change(Change::Exit(old))).is_err());
+        for op in [change(Change::Exit(current)), change(Change::Adopt)] {
+            assert!(check_material_selection(&op, editor, &BTreeSet::from([editor, id])).is_ok());
+            assert!(
+                check_material_selection(&op, editor, &BTreeSet::from([Pid::generate()])).is_err()
+            );
+        }
+        assert_eq!(active(&s, id).as_ref(), Some(&previous));
+
+        let mut changed = s.clone();
+        commit(
+            &mut changed,
+            ws,
+            Op::Bulk(id, bulk_material::fixture(false)),
+        );
+        let replacement = active(&changed, id);
+        assert!(edit(&changed, ws, change(Change::Exit(current))).is_err());
+        assert_eq!(active(&changed, id), replacement);
+
+        let ready = read(&s, id).unwrap();
+        let mut undo = lince_scene::UndoHistory::new();
+        let mut redo = lince_scene::UndoHistory::new();
+        for op in edit(&s, ws, change(Change::Exit(current))).unwrap() {
+            undo.apply(&mut s, 136, &op).unwrap();
+        }
+        let accepted = active(&s, id).unwrap();
+        assert!((accepted.kg_m3 - 191.74254).abs() < 0.00001);
+        let receipt = undo.undo_into(&mut s, &mut redo).unwrap();
+        assert!(receipt.conflicts.is_empty());
+        assert_eq!(receipt.applied.len(), 2);
+        assert_eq!(active(&s, id), Some(previous));
+        assert_eq!(read(&s, id), Some(ready));
+        assert!(redo.undo(&mut s).unwrap().conflicts.is_empty());
+        assert_eq!(active(&s, id), Some(accepted));
+        assert!(matches!(read(&s, id).unwrap().state, State::Applied(_)));
     }
 
     // Case 029 in CI run 48165516228: the new wall's placement was saved again after the view the

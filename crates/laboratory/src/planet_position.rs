@@ -166,3 +166,52 @@ pub fn run(bytes: &[u8], params: &[u8]) -> Answer {
     out += "\nResiduals compare ephemeris solutions. Physical position uncertainty is not supplied by this kernel. Approximate TAI conversion also contributes timing error.";
     Ok(out.into_bytes())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn authored_type_two_segment_includes_both_endpoints() {
+        // DAF file, summary, name and data records. Word addresses are
+        // one-based. Two 8 s records describe (t, 2t+1, t²) in km.
+        let mut kernel = [0u8; 4096];
+        kernel[..8].copy_from_slice(b"DAF/SPK ");
+        kernel[88..96].copy_from_slice(b"LTL-IEEE");
+        let summary = 1024 + 24;
+        for (at, value) in [
+            (8, 2u32),
+            (12, 6),
+            (76, 2),
+            (80, 2),
+            (84, 411),
+            (summary + 16, 3),
+            (summary + 20, 0),
+            (summary + 24, 1),
+            (summary + 28, 2),
+            (summary + 32, 385),
+            (summary + 36, 410),
+        ] {
+            kernel[at..at + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        kernel[1040..1048].copy_from_slice(&1_f64.to_le_bytes());
+        kernel[summary..summary + 8].copy_from_slice(&(-8_f64).to_le_bytes());
+        kernel[summary + 8..summary + 16].copy_from_slice(&8_f64.to_le_bytes());
+        let data = [
+            -4_f64, 4., -4., 4., 0., -7., 8., 0., 24., -32., 8., 4., 4., 4., 4., 0., 9., 8., 0.,
+            24., 32., 8., -8., 8., 11., 2.,
+        ];
+        for (dst, value) in kernel[3072..].chunks_exact_mut(8).zip(data) {
+            dst.copy_from_slice(&value.to_le_bytes());
+        }
+        for t in [-8., -4., 0., 4., 8.] {
+            assert_eq!(position(&kernel, t).unwrap(), [t, 2. * t + 1., t * t]);
+        }
+        for t in [-8.000001, 8.000001] {
+            assert!(position(&kernel, t).is_err());
+            assert!(cheb(&kernel[3072..410 * 8], t).is_err());
+        }
+        // Synthetic input cannot bypass the production kernel pin.
+        assert!(run(&kernel, b"[]").unwrap_err().contains("SHA-256"));
+    }
+}

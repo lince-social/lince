@@ -442,3 +442,117 @@ fn power(
     }
     lamp.read()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Action,
+        vocab::Lod,
+    };
+
+    fn named(w: &World, item: ItemId, name: &str) -> NodeIdx {
+        w.rows
+            .semantics
+            .iter()
+            .find_map(|(&n, s)| {
+                (w.rows.item[n as usize] == item && s.name.as_deref() == Some(name)).then_some(n)
+            })
+            .expect(name)
+    }
+
+    fn press(stage: &mut StageDouble, item: ItemId, label: &str) {
+        // All three housings have the same controls. Address this occurrence.
+        let w = stage.w();
+        let n = named(w, item, label);
+        let Some(Action::Fn(click)) = w.rows.handlers[&n].click.clone() else {
+            panic!("{label}")
+        };
+        click(w, n);
+        stage.pump();
+    }
+
+    fn lamp(stage: &StageDouble, item: ItemId) -> (Visual, Arc<str>) {
+        let w = &stage.c.w;
+        let lens = w
+            .rows
+            .item
+            .iter()
+            .enumerate()
+            .position(|(n, &id)| {
+                id == item
+                    && w.rows.live[n]
+                    && w.styles.l(w.rows.lstyle[n]).size == [Sizing::Fixed(64.), Sizing::Fixed(56.)]
+            })
+            .unwrap();
+        let reading = named(w, item, "Lens brightness");
+        (
+            w.styles.v_src(w.rows.vstyle[lens]),
+            w.rows.text[&reading].text.clone(),
+        )
+    }
+
+    #[test]
+    fn one_solve_per_gate_or_return_change_and_none_for_housing_edits() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 1400.]);
+        let pid = Pid::generate();
+        super::super::declare(stage.w(), 1, super::super::KIND, "Sensor", &[], pid, 0);
+        stage.place(1, [0., 0.], [800., 600.], Lod::Live);
+        for (item, at, binding) in [
+            (2, [900., 0.], Binding::Constant(120.)),
+            (3, [0., 700.], Binding::Driven(pid.ulid())),
+            (4, [900., 700.], Binding::Powered(pid.ulid())),
+        ] {
+            let settings = [(
+                KEY.into(),
+                Value::Text(serde_json::to_string(&binding).unwrap().into()),
+            )];
+            declare(stage.w(), item, "Housing", &settings, Pid::generate(), 0);
+            stage.place(item, at, [800., 600.], Lod::Live);
+        }
+        stage.pump();
+        let constant = lamp(&stage, 2);
+        assert!(constant.1.contains("120.0 lm"));
+        let dark = lamp(&stage, 4).0;
+        assert_ne!(constant.0.fill, dark.fill);
+        let initial = stage.w().jobs.stats.started;
+        press(&mut stage, 1, "Trigger sensor");
+        assert_eq!(stage.w().jobs.stats.started, initial + 1);
+        let functional = lamp(&stage, 3);
+        assert!(functional.1.contains("800.0 lm"));
+        let lit = lamp(&stage, 4);
+        let sample = power(true, true).unwrap();
+        assert_eq!(sample.ns, 20_000_000);
+        assert!((sample.brightness - (100_f64 / 100.2).powi(2)).abs() < 1e-6);
+        assert!(
+            lit.1
+                .contains(&format!("{:.1} lm", 800. * sample.brightness))
+        );
+        assert_ne!(lit.0.fill, dark.fill);
+        press(&mut stage, 4, "Toggle lens detail");
+        let reduced = lamp(&stage, 4);
+        assert_eq!(reduced.0.border, 0.);
+        assert_eq!(reduced.0.fill, lit.0.fill);
+        assert_eq!(reduced.1, lit.1);
+        press(&mut stage, 4, "Toggle lens detail");
+        press(&mut stage, 4, "Open or close return");
+        let open = lamp(&stage, 4);
+        assert_eq!(open.0, dark);
+        assert!(open.1.contains("return open"));
+        press(&mut stage, 4, "Change housing shape");
+        assert_ne!(lamp(&stage, 4).0.radius, open.0.radius);
+        press(&mut stage, 4, "Undo shape");
+        assert_eq!(lamp(&stage, 4), open);
+        assert_eq!(lamp(&stage, 3), functional);
+        assert_eq!(lamp(&stage, 2), constant);
+        assert_eq!(stage.w().jobs.stats.started, initial + 2);
+        press(&mut stage, 1, "Clear sensor");
+        assert_eq!(stage.w().jobs.stats.started, initial + 3);
+        assert_eq!(lamp(&stage, 4).0, dark);
+        assert_eq!(lamp(&stage, 3).0, dark);
+        assert_eq!(lamp(&stage, 2), constant);
+    }
+}

@@ -54,6 +54,19 @@ pub struct Cache<S> {
     entries: BTreeMap<Key, Arc<Product<S>>>,
     order: VecDeque<Key>,
 }
+// A candidate rebuild needs its own eviction order and checkpoint table.
+// Immutable products are shared with the accepted generation until commit.
+impl<S> Clone for Cache<S> {
+    fn clone(&self) -> Self {
+        Self {
+            limit: self.limit,
+            used: self.used,
+            stride: self.stride,
+            entries: self.entries.clone(),
+            order: self.order.clone(),
+        }
+    }
+}
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error<E> {
     Cancelled,

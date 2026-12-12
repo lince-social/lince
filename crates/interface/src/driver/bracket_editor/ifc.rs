@@ -63,6 +63,16 @@ fn matches(part: &Bracket, solid: &Solid) -> bool {
 }
 
 fn exchange(path: &Path, export: Option<Bracket>) -> Result<Bracket, String> {
+    exchange_with(path, export, |input| {
+        super::super::panel::material_file::run_method(METHOD, input)
+    })
+}
+
+fn exchange_with(
+    path: &Path,
+    export: Option<Bracket>,
+    rebuild: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, String>,
+) -> Result<Bracket, String> {
     let text = if let Some(part) = &export {
         part.write(&chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true))?
     } else {
@@ -85,7 +95,7 @@ fn exchange(path: &Path, export: Option<Bracket>) -> Result<Bracket, String> {
     let k = sketch(&part);
     k.validate()?;
     let input = serde_json::to_vec(&k).map_err(|e| e.to_string())?;
-    let output = super::super::panel::material_file::run_method(METHOD, input)?;
+    let output = rebuild(input)?;
     let rebuilt: Solid = serde_json::from_slice(&output).map_err(|e| e.to_string())?;
     if !matches(&part, &rebuilt) {
         return Err("IFC dimensions, volume and mesh disagree with the native model.".into());
@@ -219,4 +229,97 @@ pub(super) fn controls(
         });
     }
     look::status(w, body, "IFC bracket exchange", move |w| w.get(status));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_laboratory::bracket::{history::BRACKET, method};
+
+    fn native(input: Vec<u8>) -> Result<Vec<u8>, String> {
+        method(&input, &[])
+    }
+
+    #[test]
+    fn new_file_preserves_placement_properties_and_closed_native_geometry() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("steel.ifc");
+        let pid = Pid(0x00112233445566778899aabbccddeeff);
+        let solid = Solid::build(BRACKET).unwrap();
+        let part = capture(
+            pid,
+            &solid,
+            ["Rod's bracket".into(), "A.2".into(), "Steel".into()],
+        )
+        .unwrap();
+        let written = exchange_with(&path, Some(part), native).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for needle in [
+            "FILE_SCHEMA(('IFC4'))",
+            "IFCDISCRETEACCESSORY('004I8pH5LcTuYPghlCtUx$',$,'Rod''s bracket'",
+            "'00112233445566778899aabbccddeeff',.BRACKET.",
+            "IFCTRIANGULATEDFACESET(#12,$,.T.,",
+            "IFCMATERIAL('Steel',$,$)",
+            "IFCIDENTIFIER('A.2')",
+            "IFCSIUNIT(*,.LENGTHUNIT.,.MILLI.,.METRE.)",
+            "IFCSIUNIT(*,.VOLUMEUNIT.,$,.CUBIC_METRE.)",
+            "IFCQUANTITYLENGTH('Width',$,#4,80.,$)",
+            "IFCQUANTITYVOLUME('NetVolume',$,#5,",
+        ] {
+            assert!(text.contains(needle), "{needle}");
+        }
+        let part = exchange_with(&path, None, native).unwrap();
+        assert!(part == written);
+        assert_eq!(part.id, pid.0);
+        assert_eq!(part.mm, [80., 40., 8., 10., 0., 0.]);
+        let exact = (3200. - 25. * std::f64::consts::PI) * 8. / 1e9;
+        assert!((part.net_m3 - exact).abs() < 1e-17);
+        assert!(matches(&part, &solid));
+        let mut other = written;
+        other.id += 1;
+        assert_ne!(part.global_id(), other.global_id());
+        assert!(exchange_with(&path, Some(other), native).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        for (from, to) in [
+            ("004I8pH5LcTuYPghlCtUx$", "004I8pH5LcTuYPghlCtUx0"),
+            (".MILLI.", "$"),
+            ("#12,$,.T.", "#12,$,.F."),
+            ("(#16),#18", "(#9),#18"),
+        ] {
+            assert!(
+                Bracket::read(&text.replacen(from, to, 1)).is_err(),
+                "{from}"
+            );
+        }
+    }
+
+    #[test]
+    fn disagreement_with_native_rebuild_never_publishes_or_mutates_the_solid() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mismatch.ifc");
+        let accepted = Solid::build(BRACKET).unwrap();
+        let previous = serde_json::to_vec(&accepted).unwrap();
+        for field in ["mesh", "volume", "width"] {
+            let mut part = capture(
+                Pid(1),
+                &accepted,
+                ["Bracket".into(), "1".into(), "Steel".into()],
+            )
+            .unwrap();
+            match field {
+                "mesh" => part.xyz_mm[0][0] += 2. * TOL_MM,
+                "volume" => part.net_m3 *= 1.01,
+                _ => part.mm[0] = 100.,
+            }
+            let text = part.write("2026-01-01T00:00:00Z").unwrap();
+            let reason = exchange_with(&path, Some(part), native).err().unwrap();
+            assert!(reason.contains("disagree"), "{field}: {reason}");
+            assert!(!path.exists());
+            std::fs::write(&path, text).unwrap();
+            let reason = exchange_with(&path, None, native).err().unwrap();
+            assert!(reason.contains("disagree"), "{field}: {reason}");
+            std::fs::remove_file(&path).unwrap();
+            assert_eq!(serde_json::to_vec(&accepted).unwrap(), previous);
+        }
+    }
 }

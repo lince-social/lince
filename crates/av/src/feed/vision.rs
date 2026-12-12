@@ -20,10 +20,9 @@
 //! **What is real and what is modelled.** The operator, [`LightAndObject`], is an actual image
 //! operator: it reads the decoded picture's pixels and classifies the light and finds the moving
 //! object, so its observations can be compared with the fixture's independent oracle
-//! ([`super::ingress::room_frame`]). Fiote is an [`Actor`]; tests and the Laboratory use
-//! [`Scripted`] actors and never call a model provider. An ONNX or language-vision model
-//! (`tract-onnx`, `candle`, a provider's image input) is another [`Operator`] or another Actor
-//! behind the same reference path; none is in the workspace yet.
+//! ([`super::ingress::room_frame`]). The Laboratory also supplies an opt-in image
+//! provider as an [`Operator`], after reference resolution. It encodes only the
+//! permitted [`THUMB`] samples. The local exercise keeps its scripted Actor.
 
 use super::decode::Lease;
 use super::{Descriptor, FeedError, Feeds, FrameMeta, FrameRef, RefRefused, SourceId, Viewer};

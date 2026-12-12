@@ -6,6 +6,7 @@ impl Study for Method {
     const LABELS: &'static str =
         "thickness_mm  width_mm  length_mm  shortening_fraction  hold_s [| prior viscous strain]";
     const DEFAULT: &'static str = "10 20 35 0.05 1";
+    const DOMAIN: &'static str = "PRESS-156/1 · isothermal flat blank, frictionless parallel platens · shortening 0.1–10 % · hold 0.01–3 s · excludes tooling contact and plastic set";
     const SOURCE: &'static str = "blank@1";
     fn admits_source(source: &str) -> bool {
         source == Self::SOURCE
@@ -58,8 +59,14 @@ impl Study for Method {
             exact -= (1400. * exact + 10000. * f64::powi(exact, 3) - 400. * exact_z)
                 / (1400. + 30000. * exact * exact);
         }
+        // At zero stress the release strain changes by at most 400/1400
+        // times the internal strain error. Bound the backward Euler lag.
+        let lag = t.powi(2) / (2. * s.resolution as f64);
+        let limit = h * (400. / 1400.) * (prior + short).abs() * lag + 1e-11;
+        let comparison =
+            crate::study_input::comparison("Release height", h * (free_e - exact), limit, "mm");
         Ok(format!(
-            "Blank {} · {:.3} × {:.3} × {:.3} mm · prior viscous strain {prior}\nPress height {:.6} mm · end load {:.6} N · release height {:.6} mm\nIndependent release {:.6} mm · |error| {:.4e} mm · exported viscous strain {:.7}",
+            "Blank {} · {:.3} × {:.3} × {:.3} mm · prior viscous strain {prior}\nPress height {:.6} mm · end load {:.6} N · release height {:.6} mm\nIndependent release {:.6} mm · |error| {:.4e} mm · exported viscous strain {:.7}\n{comparison}",
             s.source,
             l,
             w,

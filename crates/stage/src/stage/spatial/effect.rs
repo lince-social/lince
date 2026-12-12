@@ -50,6 +50,7 @@ use std::sync::{Arc, Mutex, mpsc};
 
 /// Effects shown inside an item, in an image slot of Content's (render's DR-94; gated).
 mod embedded;
+pub use embedded::EmbeddedCounters;
 /// Effects drawn small for a projector and copied out for the CPU (render's DR-114; gated).
 pub(crate) mod readback;
 
@@ -1958,6 +1959,7 @@ impl<H: Host> Stage<H> {
         let (dev, cb) = (&gpu.shared.device, enc.cb());
         let mut pipes: Vec<Arc<EffectPipeline>> = Vec::new();
         let mut draws = Vec::with_capacity(packed.draws.len());
+        let mut embedded_pushes = 0u64;
         for &(i, n, px, est) in &packed.draws {
             let v = &e.views[i];
             let Some(w) = v.work.as_ref() else {
@@ -1978,7 +1980,7 @@ impl<H: Host> Stage<H> {
             if w.pipe.mesh.is_some() {
                 crate::gpu::world::effect::mesh_tiles(dev, cb, &w.pipe, ring, w.image, &tiles, w.t);
             } else {
-                effect_tiles(
+                let pushed = effect_tiles(
                     dev,
                     cb,
                     &w.pipe,
@@ -1988,6 +1990,7 @@ impl<H: Host> Stage<H> {
                     w.t,
                     &w.inputs,
                 );
+                embedded_pushes += u64::from(pushed && v.embed.is_some());
             }
             effect_finish(dev, cb, ring, w.image);
             if !pipes.iter().any(|p| Arc::ptr_eq(p, &w.pipe)) {
@@ -2002,6 +2005,11 @@ impl<H: Host> Stage<H> {
                 return false;
             }
         };
+        if embedded_pushes != 0 {
+            self.status
+                .embedded_time_pushes
+                .fetch_add(embedded_pushes, Ordering::Relaxed);
+        }
         for &(id, n, ..) in &draws {
             if let Some(v) = e.views.iter_mut().find(|v| v.id == id)
                 && let Some(w) = v.work.as_mut()
@@ -2148,6 +2156,9 @@ impl<H: Host> Stage<H> {
                 rb.swapped(current);
             }
             v.stats.images.fetch_add(1, Ordering::Relaxed);
+            if v.embed.is_some() {
+                self.status.embedded_images.fetch_add(1, Ordering::Release);
+            }
             v.stats
                 .last_image_ns
                 .store(now.saturating_sub(w.since), Ordering::Relaxed);

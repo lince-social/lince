@@ -42,6 +42,7 @@ pub struct DynamicsDomain {
     pending: Vec<WorldCmd>,
     now: Time,
     awake: i64,
+    crossings: u64,
     max_steps: u32,
     ports: Vec<Port>,
     out: Outbox,
@@ -57,6 +58,7 @@ struct Saved {
     tick: u64,
     now: Time,
     awake: i64,
+    crossings: u64,
 }
 
 impl DynamicsDomain {
@@ -71,6 +73,7 @@ impl DynamicsDomain {
             pending: Vec::new(),
             now: 0,
             awake: 0,
+            crossings: 0,
             max_steps: u32::MAX,
             ports: vec![
                 Port::input("wake", Ty::Bool),
@@ -88,6 +91,11 @@ impl DynamicsDomain {
 
     pub fn world(&self) -> &World {
         &self.world
+    }
+
+    /// Committed Area boundary changes observed on the live Stage outbox.
+    pub fn crossings(&self) -> u64 {
+        self.crossings
     }
 
     /// At most `steps` steps per advance; the rest at the next one (the domain falls behind
@@ -117,6 +125,11 @@ impl DynamicsDomain {
             self.world.step(&mut self.out);
         } else {
             self.world.settle_commands();
+        }
+        for event in &self.out.stage {
+            if matches!(event,crate::DynEvent::Area(change) if !change.held) {
+                self.crossings = self.crossings.saturating_add(1);
+            }
         }
         self.out.clear();
         self.changed.clear();
@@ -209,6 +222,7 @@ impl Stepping for DynamicsDomain {
                 tick: self.world.tick(),
                 now: self.now,
                 awake: self.awake,
+                crossings: self.crossings,
             }),
         }
     }
@@ -233,6 +247,7 @@ impl Stepping for DynamicsDomain {
         self.pending = saved.pending.clone();
         self.now = saved.now;
         self.awake = saved.awake;
+        self.crossings = saved.crossings;
         Ok(())
     }
 

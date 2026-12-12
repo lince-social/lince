@@ -352,6 +352,12 @@ pub enum ShellRequest {
     DropImage {
         slot: u32,
     },
+    /// Replace the World picture of an embedded view. DropImage releases its layer.
+    ScaleView {
+        slot: u32,
+        view: std::sync::Arc<crate::scale::ScaleView>,
+        timing: Option<std::sync::Arc<crate::scale::ScaleDeadline>>,
+    },
     /// The frames of a media stream are shown in image slot `slot` from now on (a slot Content
     /// allocated, at or above `slots::SURFACE`, named by `Image` prims as a picture's is): the
     /// Stage takes the frame to show from `source` at each latch, by the source's clock, and
@@ -664,6 +670,17 @@ pub enum ShellRequest {
         node: crate::hit::NodeRef,
         offer: Vec<crate::drag::DragData>,
         actions: crate::drag::DragActions,
+    },
+    /// Temporarily reposition a live pinned panel. None restores its previous pin.
+    TrialHud {
+        owner: ItemId,
+        panel: Option<ItemId>,
+    },
+    /// Mount a program on a room surface facing the current camera (zero),
+    /// rotate it in 15-degree steps, or restore its previous pose (None).
+    MountWindow {
+        window: WindowId,
+        turn: Option<i8>,
     },
     /// The user confirmed closing these program windows (the delete dialog's Delete for the
     /// windows of `UiEvent::DeleteRequest`): each program is asked to close; it may ask to save

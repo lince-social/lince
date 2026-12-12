@@ -5,7 +5,7 @@ const FORM: Form = Form {
     fields: &[
         (
             "Accepted products",
-            r#"[{"id":"base","purpose":"appearance","faces":[[[-3,-2,0],[3,-2,0],[0,3,0]]],"splats":[[0,0,0],[2,0,0]],"coarse_splats":[[0,0,0],[2,0,0]]},{"id":"floor","purpose":"support","faces":[[[-3,-2,0],[3,-2,0],[0,3,0]]],"mount":"bench"}]"#,
+            r#"[{"id":"base","purpose":"appearance","faces":[[[-3,-2,0],[3,-2,0],[0,3,0]]],"splats":[[0,0,0],[2,0,0]]},{"id":"floor","purpose":"support","faces":[[[-3,-2,0],[3,-2,0],[0,3,0]]],"mount":"bench"}]"#,
         ),
         (
             "Footprint and vertical interval",
@@ -17,10 +17,15 @@ const FORM: Form = Form {
         ),
         (
             "Candidate products",
-            r#"[{"id":"home","purpose":"appearance","faces":[[[-1,-1,1],[1,-1,1],[0,1,1]]]}]"#,
+            r#"[{"id":"home","purpose":"appearance","splats":[[-0.3,0,1],[0.3,0,1],[0,0.3,1],[0,0,1]],"faces":[[[-1,-1,1],[1,-1,1],[0,1,1]]]}]"#,
         ),
         ("Selected source object IDs (empty for all)", "[]"),
         ("Undo checkpoint", "null"),
+        (
+            "Priority inside replacement (candidate or accepted)",
+            "candidate",
+        ),
+        ("Support probes [x,y]", "[[0,0],[1.1,0]]"),
     ],
     actions: &[
         "Preview region",
@@ -70,6 +75,17 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             return Err(format!("Replacement lacks {purpose}"));
         }
     }
+    let reverse = match v.get(6).map(String::as_str).unwrap_or("candidate") {
+        "candidate" => false,
+        "accepted" => true,
+        _ => return Err("Choose accepted or candidate priority.".into()),
+    };
+    let probes: Vec<[f64; 2]> = parse(v.get(7).map(String::as_str).unwrap_or("[]"))?;
+    if probes.len() > 64 {
+        return Err("At most 64 support probes".into());
+    }
+    let before = survey(&old, &probes)?;
+    let mut levels = Vec::new();
     let mut products = Vec::new();
     let mut cut = 0;
     let mut masked = 0;
@@ -81,8 +97,11 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     {
         let id = row["id"].as_str().ok_or("Missing product id")?;
         let purpose = row["purpose"].as_str().ok_or("Missing product purpose")?;
-        let affected = (new || ids.is_empty() || ids.iter().any(|s| s == id))
-            && (new || policy[purpose] == "replace");
+        let replaced = policy[purpose] == "replace";
+        let selected = ids.is_empty() || ids.iter().any(|s| s == id);
+        let skip = reverse && replaced && new;
+        let affected = new || (!reverse && selected && replaced);
+        let identity = id.to_string();
         if affected {
             if let Some(faces) = row.get("faces") {
                 let input: Vec<Triangle> =
@@ -91,7 +110,13 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
                 let mut lineage = Vec::new();
                 for (i, face) in input.into_iter().enumerate() {
                     let (inner, outer) = prism.cut(face);
-                    let pieces = if new { inner } else { outer };
+                    let pieces = if skip {
+                        Vec::new()
+                    } else if new {
+                        inner
+                    } else {
+                        outer
+                    };
                     cut += pieces.len();
                     lineage.extend(std::iter::repeat_n(i, pieces.len()));
                     output.extend(pieces);
@@ -99,22 +124,58 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
                 row["faces"] = json!(output);
                 row["source_faces"] = json!(lineage);
             }
-            for lod in ["splats", "coarse_splats"] {
-                if let Some(s) = row.get(lod) {
-                    let mut points: Vec<Point> =
-                        serde_json::from_value(s.clone()).map_err(|e| e.to_string())?;
-                    let before = points.len();
-                    points.retain(|p| prism.contains(*p) == new);
-                    masked += before - points.len();
-                    row[lod] = json!(points);
+        }
+        if let Some(s) = row.get("splats") {
+            use lince_world::{
+                math::{Quat, Vec3},
+                splat::{Gaussian, ShCoeffs, build::reduce_masked},
+            };
+            let mut points: Vec<Point> =
+                serde_json::from_value(s.clone()).map_err(|e| e.to_string())?;
+            let keep = |p: Point| !skip && (!affected || prism.contains(p) == new);
+            let count = points.len();
+            points.retain(|&p| keep(p));
+            masked += count - points.len();
+            let mut current: Vec<_> = points
+                .iter()
+                .map(|&p| Gaussian {
+                    pos: Vec3::from_array(p.map(|x| x as f32)),
+                    rot: Quat::IDENTITY,
+                    scale: Vec3::splat(0.02),
+                    colour: [1.; 3],
+                    opacity: 1.,
+                    sh: ShCoeffs::NONE,
+                })
+                .collect();
+            let mut generated = Vec::new();
+            for _ in 0..6 {
+                let n = current.len();
+                current = reduce_masked(&current, |p| keep(p.as_dvec3().to_array()));
+                generated.push(
+                    current
+                        .iter()
+                        .map(|s| s.pos.as_dvec3().to_array())
+                        .collect::<Vec<_>>(),
+                );
+                if current.len() <= 1 || current.len() >= n {
+                    break;
                 }
             }
+            let counts: Vec<_> = generated.iter().map(Vec::len).collect();
+            levels.push(format!("{identity} {} → {counts:?}", points.len()));
+            row["splats"] = json!(points);
+            row["coarse_splats"] = json!(generated[0]);
+            row["generated_levels"] = json!(generated);
+        } else if let Some(map) = row.as_object_mut() {
+            map.remove("coarse_splats");
+            map.remove("generated_levels");
         }
         if new {
             row["composition_mode"] = policy[row["purpose"].as_str().unwrap_or_default()].clone();
         }
         products.push(row);
     }
+    let after = survey(&products, &probes)?;
     if action == "Commit region" {
         next[0] = json!(products).to_string();
         next[5] = json!({"before":old,"after":products}).to_string();
@@ -123,9 +184,56 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     Ok((
         next,
         format!(
-            "{} resulting products in source order, {cut} clipped faces, {masked} filtered splat centres across detail levels. Mesh boundaries remain open; mounts stay on source IDs.",
+            "{} products, {cut} clipped faces and {masked} masked centres. Splat counts by source {levels:?}. Before {before}. After {after}.",
             products.len()
         ),
+    ))
+}
+/// Count unmatched edges per purpose, and report actual support heights
+/// under the same probes before and after clipping.
+fn survey(products: &[Value], probes: &[[f64; 2]]) -> Result<String, String> {
+    let mut edges = std::collections::BTreeMap::new();
+    let mut support = vec![Vec::new(); probes.len()];
+    let mut mounts = Vec::new();
+    let key = |p: Point| p.map(|v| (v * 1e6).round() as i64);
+    for row in products {
+        let id = row["id"].as_str().unwrap_or_default();
+        if let Some(mount) = row["mount"].as_str() {
+            mounts.push((id, mount));
+        }
+        let Some(faces) = row.get("faces") else {
+            continue;
+        };
+        let faces: Vec<Triangle> =
+            serde_json::from_value(faces.clone()).map_err(|e| e.to_string())?;
+        let purpose = row["purpose"].as_str().unwrap_or_default();
+        for [a, b, c] in faces {
+            for [u, v] in [[a, b], [b, c], [c, a]] {
+                let (u, v) = (key(u), key(v));
+                *edges.entry((purpose, u.min(v), u.max(v))).or_insert(0usize) += 1;
+            }
+            if purpose != "support" {
+                continue;
+            }
+            let area = |x: Point, y: Point, z: Point| {
+                (y[0] - x[0]) * (z[1] - x[1]) - (y[1] - x[1]) * (z[0] - x[0])
+            };
+            let d = area(a, b, c);
+            if d.abs() < 1e-12 {
+                continue;
+            }
+            for (i, &[x, y]) in probes.iter().enumerate() {
+                let p = [x, y, 0.];
+                let (u, v, t) = (area(p, b, c) / d, area(a, p, c) / d, area(a, b, p) / d);
+                if u.min(v).min(t) >= -1e-9 {
+                    support[i].push((id, u * a[2] + v * b[2] + t * c[2]));
+                }
+            }
+        }
+    }
+    let open = edges.values().filter(|&&n| n == 1).count();
+    Ok(format!(
+        "{open} open edges, support heights {support:?}, mounts {mounts:?}"
     ))
 }
 #[cfg(test)]

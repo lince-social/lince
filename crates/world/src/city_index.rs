@@ -242,6 +242,74 @@ impl City {
             ],
         })
     }
+    /// Materialize the table only for a local revision. Names in the compact
+    /// automaton are already case-folded. Each posting must name one unique row.
+    pub fn features(&self) -> Result<Vec<Feature>, String> {
+        let mut stack = vec![(self.root, Vec::new())];
+        let mut rows = Vec::with_capacity(self.n);
+        let mut rank = 0;
+        let mut visited = 0;
+        while let Some((at, name)) = stack.pop() {
+            visited += 1;
+            if visited > 1 + self.names * 96
+                || at < self.states
+                || at + 7 > self.bytes.len()
+                || name.len() > 96
+            {
+                return Err("Invalid city name tree".into());
+            }
+            if self.bytes[at + 4] != 0 {
+                if rank >= self.names {
+                    return Err("Excess city names".into());
+                }
+                let key = String::from_utf8(name.clone()).map_err(|e| e.to_string())?;
+                let start = word(&self.bytes, self.post + 4 * rank)? as usize;
+                let end = word(&self.bytes, self.post + 4 * (rank + 1))? as usize;
+                if start != rows.len() || end > self.n || start >= end {
+                    return Err("Invalid posting span".into());
+                }
+                for j in start..end {
+                    let h = self
+                        .hit(word(&self.bytes, self.post + 4 * (self.names + 1 + j))? as usize)?;
+                    rows.push(Feature {
+                        id: h.id,
+                        xy: h.xy,
+                        name: key.clone(),
+                    });
+                }
+                rank += 1;
+            }
+            let count = u16::from_le_bytes([self.bytes[at + 5], self.bytes[at + 6]]) as usize;
+            if count > 256 || stack.len() > 24576 {
+                return Err("Invalid name fanout".into());
+            }
+            for j in (0..count).rev() {
+                let p = at + 7 + 5 * j;
+                let to = word(&self.bytes, p + 1)? as usize;
+                if to >= at {
+                    return Err("Invalid name transition".into());
+                }
+                let mut child = name.clone();
+                child.push(self.bytes[p]);
+                stack.push((to, child));
+            }
+        }
+        if rank != self.names || rows.len() != self.n {
+            return Err("Incomplete city table".into());
+        }
+        Ok(rows)
+    }
+
+    /// Render a table row by stable id from exactly the same revision as the searches.
+    pub fn by_id(&self, id: u32) -> Result<Option<Hit>, String> {
+        for i in 0..self.n {
+            if word(&self.bytes, HEADER + 12 * i)? == id {
+                return self.hit(i).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
     pub fn prefix(&self, text: &str, limit: usize) -> Result<Vec<Hit>, String> {
         let mut at = self.root;
         let mut rank = 0usize;

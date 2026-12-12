@@ -10,6 +10,8 @@
 //! the fixture's own answer. Then the visitor's access is revoked between the ask and the run:
 //! the run is refused and the referenced frame released; an over-budget inspection holds nothing.
 
+pub(crate) mod live;
+
 use lince_av::feed::Access;
 use lince_av::feed::RefRefused;
 use lince_av::feed::Viewer;

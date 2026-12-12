@@ -6,6 +6,7 @@ impl Study for Method {
     const LABELS: &'static str =
         "length_m  left_K  right_K  reference_K  expansion_per_K  structural_length_m";
     const DEFAULT: &'static str = "1 300 400 300 0.000012 1";
+    const DOMAIN: &'static str = "TE-158/1 · matching 1-D axes of 0.01–10 m · 200–500 K · free expansion from one fixed datum · linear temperature profile";
     const SOURCE: &'static str = "slab@1";
     fn solve(s: &Specimen) -> Result<String, String> {
         use lince_world::steady_heat::{Face, solve};
@@ -35,8 +36,15 @@ impl Study for Method {
             expansion += alpha * (temp - t0) * target / n as f64;
         }
         let exact = alpha * l * ((tl + tr) / 2. - t0);
+        // Linear interpolation and midpoint integration are exact for this
+        // profile. Allow roundoff and the admitted 1e-12 relative axis mismatch.
+        let comparison = [
+            crate::study_input::comparison("Transfer", interp, 1e-9, "K"),
+            crate::study_input::comparison("Displacement", expansion - exact, 1e-11 * l, "m"),
+        ]
+        .join("\n");
         Ok(format!(
-            "Common local X (m), kelvin; midpoint interpolation · {} thermal nodes → {} structural cells\nFree axial expansion {expansion:.9} m · reference {exact:.9} m · |error| {:.3e} m · max field transfer error {interp:.3e} K",
+            "Common local X (m), kelvin; midpoint interpolation · {} thermal nodes → {} structural cells\nFree axial expansion {expansion:.9} m · reference {exact:.9} m · |error| {:.3e} m · max field transfer error {interp:.3e} K\n{comparison}",
             field.samples.len(),
             n,
             (expansion - exact).abs()

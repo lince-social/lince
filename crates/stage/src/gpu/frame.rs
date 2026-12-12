@@ -2198,6 +2198,22 @@ impl<'a> FrameEncoder<'a> {
         count: u32,
         extent: [u32; 2],
     ) -> GpuResult<()> {
+        self.world_pass_with_overlay(wb, layer, view_off, cmds_off, count, count, false, extent)
+    }
+
+    /// Draw the translucent suffix after the opaque geometry and ground.
+    #[allow(clippy::too_many_arguments, reason = "the parts of one world pass")]
+    pub(crate) fn world_pass_with_overlay(
+        &mut self,
+        wb: &mut super::world::WorldBuffers,
+        layer: &mut super::world::WorldLayerGpu,
+        view_off: u32,
+        cmds_off: u32,
+        count: u32,
+        opaque_count: u32,
+        short_indices: bool,
+        extent: [u32; 2],
+    ) -> GpuResult<()> {
         if self.in_pass.is_some() {
             return Err(GpuError::Exhausted("world pass inside a pass"));
         }
@@ -2346,10 +2362,19 @@ impl<'a> FrameEncoder<'a> {
                 &[wb.set],
                 &[view_off],
             );
-            dev.cmd_bind_index_buffer(self.cb, wb.indices.handle, 0, vk::IndexType::UINT32);
+            dev.cmd_bind_index_buffer(
+                self.cb,
+                wb.indices.handle,
+                0,
+                if short_indices {
+                    vk::IndexType::UINT16
+                } else {
+                    vk::IndexType::UINT32
+                },
+            );
             let mut done = 0;
-            while done < count {
-                let n = (count - done)
+            while done < opaque_count {
+                let n = (opaque_count - done)
                     .min(self.pool.max_draw_count)
                     .min(MULTI_DRAW_RUN);
                 dev.cmd_draw_indexed_indirect(
@@ -2363,6 +2388,22 @@ impl<'a> FrameEncoder<'a> {
             }
             dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.ground);
             dev.cmd_draw(self.cb, 6, 1, 0, 0);
+            if done < count {
+                dev.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::GRAPHICS, world.translucent);
+                while done < count {
+                    let n = (count - done)
+                        .min(self.pool.max_draw_count)
+                        .min(MULTI_DRAW_RUN);
+                    dev.cmd_draw_indexed_indirect(
+                        self.cb,
+                        self.pool.staging.buffer.handle,
+                        cmds_off as u64 + done as u64 * stride as u64,
+                        n,
+                        stride,
+                    );
+                    done += n;
+                }
+            }
             dev.cmd_end_rendering(self.cb);
         }
         self.barrier_image(

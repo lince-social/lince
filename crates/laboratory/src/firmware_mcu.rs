@@ -1,13 +1,24 @@
 //! ESP32-C3 bare-metal integer/GPIO profile. ELF load segments, architectural registers
 //! and peripherals belong to one occurrence. Every instruction retires at a declared
 //! 25 ns quantum on its circuit timebase. Unknown instructions and registers trap.
-use lince_mixed_signal::firmware_pin::Pin;
+mod board;
+mod drive;
+pub use board::{Action, Device, Frame, Slice, bus_capture, execute};
+pub(crate) use board::{BOARD, board};
+pub use drive::{ControlLoop, Sample, drive};
+
+use lince_mixed_signal::{Logic, firmware_pin::Pin, i2c_fixture::Bus};
 use serde::{Deserialize, Serialize};
 
 pub const METHOD: &str = "electronics.esp32c3-rv32-gpio/1";
 const GPIO: u32 = 0x60004000;
 const UART: u32 = 0x60000000;
 const SYSTIMER: u32 = 0x60023000;
+/// Laboratory extension page, deliberately outside the chip register map.
+/// This is a simulated ADC, timer and PWM interface, not a vendor HAL.
+pub const LAB_IO: u32 = 0x7ff0_0000;
+pub const QUANTUM_NS: u64 = 25;
+pub const TARGET: &str = "ESP32-C3 RV32I subset · Laboratory peripherals · no Xtensa/S3";
 const LIMIT: usize = 256 * 1024;
 #[derive(Clone)]
 struct Segment {
@@ -96,6 +107,36 @@ pub fn fixture() -> Vec<u8> {
         0x00522023,
         0x00100073,
     ];
+    elf(&words)
+}
+
+/// A second fixture increments an SRAM word and stores one ADC sample.
+/// Its ebreak lets reset and power-cycle be compared on the same flash.
+pub fn state_fixture() -> Vec<u8> {
+    let mut image = elf(&[
+        0x3fc80137,    // lui x2, 0x3fc80
+        0x00012183,    // lw x3, 0(x2)
+        0x00118193,    // addi x3, x3, 1
+        0x00312023,    // sw x3, 0(x2)
+        LAB_IO | 0xb7, // lui x1, LAB_IO
+        0x0000a203,    // lw x4, 0(x1)
+        0x00412223,    // sw x4, 4(x2)
+        0x0040a823,    // sw x4, 16(x1)
+        0x00100073,    // ebreak
+    ]);
+    image[44] = 2;
+    image[56..60].copy_from_slice(&116u32.to_le_bytes());
+    image.splice(
+        84..84,
+        [1u32, 0, 0x3fc80000, 0x3fc80000, 0, 8, 6, 4]
+            .into_iter()
+            .flat_map(u32::to_le_bytes),
+    );
+    image
+}
+
+fn elf(words: &[u32]) -> Vec<u8> {
+    let bytes = 4 * words.len() as u32;
     let mut b = vec![0; 84];
     b[..7].copy_from_slice(b"\x7fELF\x01\x01\x01");
     b[16..20].copy_from_slice(&[2, 0, 243, 0]);
@@ -108,8 +149,8 @@ pub fn fixture() -> Vec<u8> {
         (56, 84),
         (60, 0x42000000),
         (64, 0x42000000),
-        (68, 40),
-        (72, 40),
+        (68, bytes),
+        (72, bytes),
         (76, 5),
         (80, 4),
     ] {
@@ -129,6 +170,7 @@ pub struct Request {
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Edge {
     pub ns: u64,
+    pub circuit_ns: u64,
     pub volts: f64,
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -154,21 +196,96 @@ struct Cpu {
     uart: Vec<u8>,
     edges: Vec<Edge>,
     ns: u64,
+    adc: [u32; 2],
+    duty: u32,
+    period_ticks: u32,
+    alarm_ns: u64,
+    bus: Option<Bus>,
 }
 impl Cpu {
+    fn boot(image: &[u8], pin3: bool, occurrence: u64) -> Result<Self, String> {
+        let (pc, memory) = load(image)?;
+        Ok(Self {
+            pc,
+            r: [0; 32],
+            memory,
+            pin: Pin::new(occurrence)?,
+            pin3,
+            enable: 0,
+            timer_latch: None,
+            output: 0,
+            pad: 0.,
+            uart: Vec::new(),
+            edges: Vec::new(),
+            ns: 0,
+            adc: [0; 2],
+            duty: 0,
+            period_ticks: 0,
+            alarm_ns: 0,
+            bus: None,
+        })
+    }
+    fn retire(&mut self) -> Result<bool, String> {
+        self.ns = self
+            .ns
+            .checked_add(QUANTUM_NS)
+            .ok_or("device clock overflow")?;
+        self.step()
+    }
+    fn sample(&mut self, inputs: [f64; 2]) -> Result<(), String> {
+        if inputs.iter().any(|v| !(0.0..=3.3).contains(v)) {
+            return Err("ADC input outside 0–3.3 V".into());
+        }
+        self.adc = inputs.map(|v| (v * 4095. / 3.3).round() as u32);
+        Ok(())
+    }
+    fn drive_pad(&mut self) -> Result<(), String> {
+        self.pad = self.pin.set(
+            self.ns,
+            (self.enable & 4 != 0).then_some(self.output & 4 != 0),
+        )?;
+        let circuit_ns = self.pin.time_ns();
+        if circuit_ns.abs_diff(self.ns) > QUANTUM_NS {
+            return Err("GPIO2 receiver more than one instruction from retirement".into());
+        }
+        self.edges.push(Edge {
+            ns: self.ns,
+            circuit_ns,
+            volts: self.pad,
+        });
+        Ok(())
+    }
+
     fn read(&self, addr: u32, width: usize, execute: bool) -> Result<u32, String> {
         if addr as usize % width != 0 {
             return Err("unaligned read".into());
         }
         if !execute && width == 4 {
             match addr {
+                LAB_IO => return Ok(self.adc[0]),
+                a if a == LAB_IO + 4 => return Ok(self.adc[1]),
+                a if a == LAB_IO + 8 => return Ok(self.period_ticks),
+                a if a == LAB_IO + 12 => return Ok((self.ns / QUANTUM_NS) as u32),
+                a if a == LAB_IO + 16 => return Ok(self.duty),
+                a if a == LAB_IO + 20 => {
+                    return Ok(u32::from(
+                        (self.ns / QUANTUM_NS) % 4096 < u64::from(self.duty),
+                    ));
+                }
                 a if a == SYSTIMER + 4 => return Ok(u32::from(self.timer_latch.is_some()) << 29),
                 a if a == SYSTIMER + 0x40 => {
                     return Ok((self.timer_latch.unwrap_or(0) >> 32) as u32);
                 }
                 a if a == SYSTIMER + 0x44 => return Ok(self.timer_latch.unwrap_or(0) as u32),
                 a if a == GPIO + 0x3c => {
-                    return Ok((u32::from(self.pin3) << 3) | (u32::from(self.pad >= 2.) << 2));
+                    let mut value = (u32::from(self.pin3) << 3) | (u32::from(self.pad >= 2.) << 2);
+                    if let Some(bus) = &self.bus {
+                        let (clock, data) = bus.levels();
+                        // A floating or unknown SDA cannot acknowledge a write.
+                        value |= u32::from(clock == Logic::High) << 4;
+                        value |= u32::from(data != Logic::Low) << 5;
+                    }
+                    return Ok(value);
                 }
                 a if a == GPIO + 4 => return Ok(self.output),
                 a if a == GPIO + 0x20 => return Ok(self.enable),
@@ -194,12 +311,30 @@ impl Cpu {
         if addr as usize % width != 0 {
             return Err("unaligned store".into());
         }
+        if addr == LAB_IO + 8 && width == 4 {
+            if value > 4_000_000 {
+                return Err("timer interval exceeds 100 ms".into());
+            }
+            self.period_ticks = value;
+            self.alarm_ns = self
+                .ns
+                .checked_add(u64::from(value) * QUANTUM_NS)
+                .ok_or("timer deadline overflow")?;
+            return Ok(());
+        }
+        if addr == LAB_IO + 16 && width == 4 {
+            if value > 4096 {
+                return Err("PWM compare above the 4096 tick carrier".into());
+            }
+            self.duty = value;
+            return Ok(());
+        }
         if addr == SYSTIMER + 4 && width == 4 {
             if value & (1 << 29) != 0 {
                 self.timer_latch = None;
             }
             if value & (1 << 30) != 0 {
-                self.timer_latch = Some(self.ns * 16 / 1000);
+                self.timer_latch = Some(((self.ns as u128 * 16) / 1000) as u64);
             }
             return Ok(());
         }
@@ -222,14 +357,13 @@ impl Cpu {
                 _ => return Err("unsupported GPIO register".into()),
             }
             if before != (self.enable & 4, self.output & 4) {
-                self.pad = self.pin.set(
-                    self.ns,
-                    (self.enable & 4 != 0).then_some(self.output & 4 != 0),
-                )?;
-                self.edges.push(Edge {
-                    ns: self.ns,
-                    volts: self.pad,
-                });
+                self.drive_pad()?;
+            }
+            if let Some(bus) = self.bus.as_mut()
+                && self.enable & 48 != 0
+            {
+                let released = self.output | !self.enable;
+                bus.drive(self.ns, released & 16 != 0, released & 32 != 0)?;
             }
             return Ok(());
         }
@@ -340,6 +474,17 @@ impl Cpu {
                 next = a.wrapping_add(imm) & !1
             }
             0x0f if f == 0 => {}
+            // WFI waits on the fixture's periodic compare. A missed alarm is
+            // serviced immediately, without iterating through skipped periods.
+            0x73 if w == 0x10500073 => {
+                let period = u64::from(self.period_ticks) * QUANTUM_NS;
+                if period == 0 {
+                    return Err("WFI requires a configured timer".into());
+                }
+                self.ns = self.ns.max(self.alarm_ns);
+                let remaining = period - (self.ns - self.alarm_ns) % period;
+                self.alarm_ns = self.ns.checked_add(remaining).ok_or("timer overflow")?;
+            }
             0x73 if w == 0x00100073 => return Ok(true),
             _ => return Err(bad()),
         }
@@ -355,36 +500,41 @@ impl Cpu {
         Ok(false)
     }
 }
+#[derive(Serialize, Deserialize)]
+struct DebugRequest {
+    #[serde(flatten)]
+    request: Request,
+    #[serde(default)]
+    stop: Vec<u32>,
+    #[serde(default)]
+    after: u32,
+}
+
 pub fn run(image: &[u8], args: &[u8]) -> Result<Vec<u8>, String> {
-    let q: Request = serde_json::from_slice(args).map_err(|e| e.to_string())?;
+    let DebugRequest {
+        request: q,
+        stop,
+        after,
+    } = serde_json::from_slice(args).map_err(|e| e.to_string())?;
+    if stop.len() > 32 || after > 4096 {
+        return Err("debug breakpoint limit".into());
+    }
     if image.len() > LIMIT || q.image_hash != blake3::hash(image).to_hex().as_str() {
         return Err("firmware image digest mismatch or image limit".into());
     }
     if q.instructions > 4096 {
         return Err("expected at most 4096 instructions per run".into());
     }
-    let (pc, memory) = load(image)?;
+    let mut c = Cpu::boot(image, q.pin3, 1)?;
     let started = std::time::Instant::now();
-    let mut c = Cpu {
-        pc,
-        r: [0; 32],
-        memory,
-        pin: Pin::new(1)?,
-        pin3: q.pin3,
-        enable: 0,
-        timer_latch: None,
-        output: 0,
-        pad: 0.,
-        uart: Vec::new(),
-        edges: Vec::new(),
-        ns: 0,
-    };
     let mut n = 0;
     let mut halted = false;
     while n < q.instructions {
+        if n >= after && stop.contains(&c.pc) {
+            break;
+        }
         n += 1;
-        c.ns = u64::from(n) * 25;
-        halted = c.step()?;
+        halted = c.retire()?;
         if halted {
             break;
         }
@@ -443,19 +593,66 @@ pub fn code_bytes(image: &[u8], addr: u32, len: usize) -> Result<Vec<u8>, String
     Ok(seg.data[offset..offset + len].to_vec())
 }
 pub fn capture(scratch: &std::path::Path, image: &[u8], q: &Request) -> Result<Capture, String> {
+    invoke(
+        scratch,
+        image,
+        METHOD,
+        q,
+        &lince_worker::Cancel::new().map_err(|e| e.to_string())?,
+    )
+}
+
+/// Recreate the same confined execution up to the next instruction
+/// breakpoint. Debug points never patch shared flash or alter the digest.
+pub fn debug_continue(
+    scratch: &std::path::Path,
+    image: &[u8],
+    pin3: bool,
+    stop: Vec<u32>,
+    after: u32,
+) -> Result<Capture, String> {
+    invoke(
+        scratch,
+        image,
+        METHOD,
+        &DebugRequest {
+            request: Request {
+                image_hash: image_hash(image),
+                pin3,
+                instructions: 4096,
+            },
+            stop,
+            after,
+        },
+        &lince_worker::Cancel::new().map_err(|e| e.to_string())?,
+    )
+}
+
+fn invoke<Q: Serialize, R: serde::de::DeserializeOwned>(
+    scratch: &std::path::Path,
+    image: &[u8],
+    method: &str,
+    q: &Q,
+    cancel: &lince_worker::Cancel,
+) -> Result<R, String> {
     use lince_worker::{
-        Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome,
-        Request as JobRequest, Requirement, SealedBlob,
+        Budget, Discard, Input, Job, JobResult, Launcher, Limits, Outcome, Request as JobRequest,
+        Requirement, SealedBlob,
     };
     let launcher = Launcher::this_program(scratch).map_err(|e| e.to_string())?;
-    let limits = Limits::IMPORTER;
-    let lease = Budget::new(limits.memory, limits.cores)
+    let limits = Limits {
+        wall: Limits::IMPORTER.wall,
+        ..Limits::EMULATOR
+    };
+    static BUDGET: std::sync::OnceLock<Budget> = std::sync::OnceLock::new();
+    let lease = BUDGET
+        .get_or_init(|| Budget::new(limits.memory * 2, limits.cores * 2))
         .reserve(&limits)
         .map_err(|e| e.to_string())?;
     let request = JobRequest {
         name: "esp32c3-bare-metal".into(),
         job: Job::Method {
-            name: METHOD.into(),
+            name: method.into(),
             input: 0,
             parameters: serde_json::to_vec(q).map_err(|e| e.to_string())?,
         },
@@ -466,12 +663,7 @@ pub fn capture(scratch: &std::path::Path, image: &[u8], q: &Request) -> Result<C
         readable: vec![],
         requirement: Requirement::Confined,
     };
-    let report = launcher.run(
-        request,
-        lease,
-        &Cancel::new().map_err(|e| e.to_string())?,
-        &mut Discard,
-    );
+    let report = launcher.run(request, lease, cancel, &mut Discard);
     match report.outcome {
         Outcome::Completed(JobResult::Method { answer, .. }) => {
             serde_json::from_slice(&answer).map_err(|e| e.to_string())

@@ -7,12 +7,13 @@ use lince_scene::{
     doc::{Coordinate, Document, Occurrence, Pose},
     ids::{ObjectId, RevisionId, SlotId},
 };
+use lince_world::package::manifest::{Format, Purpose};
 use lince_world::package::{
     export::{Catalogue, Profile, export, reachable},
     fixture::supplied,
     short,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 const FORM: Form = Form {
     fields: &[
         (
@@ -29,6 +30,7 @@ const FORM: Form = Form {
         ),
         ("Occurrence translation (metres)", "[0,0,0]"),
         ("New output package", ""),
+        ("Second attributed source in the same frame (optional)", ""),
     ],
     actions: &[
         "Extract fragment",
@@ -36,10 +38,18 @@ const FORM: Form = Form {
         "Place editable copy",
         "Edit editable copy",
         "Inspect source package",
+        "Preview selection",
     ],
     apply,
 };
 fn subset(src: &Document, bounds: [[f64; 3]; 3]) -> Result<Document, String> {
+    selected(src, bounds, &BTreeSet::new())
+}
+fn selected(
+    src: &Document,
+    bounds: [[f64; 3]; 3],
+    touching: &BTreeSet<SlotId>,
+) -> Result<Document, String> {
     let [min, max, origin] = bounds;
     if (0..3).any(|i| min[i] > max[i] || !origin[i].is_finite()) {
         return Err("Invalid region".into());
@@ -52,9 +62,11 @@ fn subset(src: &Document, bounds: [[f64; 3]; 3]) -> Result<Document, String> {
             .map_err(|e| format!("{e:?}"))?
             .pose;
         let pos = world.metres();
-        if (0..3).all(|i| pos[i] >= min[i] && pos[i] <= max[i]) {
+        if touching.contains(&slot) || (0..3).all(|i| pos[i] >= min[i] && pos[i] <= max[i]) {
             let mut p = p.clone();
             p.parent = None;
+            p.mount = None;
+            p.relations.clear();
             p.pose = back.compose(&world);
             doc.placements.insert(slot, p);
         }
@@ -215,6 +227,204 @@ fn edit_copy(v: &[String]) -> Result<(Vec<String>, String), String> {
         ),
     ))
 }
+/// Preserve source ownership and rights. A second package joins in the same
+/// metric frame. Both sources must already be available for offline reading.
+fn overlap(cat: &mut Catalogue, profile: &Profile, path: &str) -> Result<(), String> {
+    let (mut second, p) = catalogue(&crate::place_form::path(path))?;
+    if p.grant > profile.grant
+        || p.max_level > profile.max_level
+        || p.purposes
+            .iter()
+            .any(|purpose| !profile.purposes.contains(purpose))
+    {
+        return Err("Choose packages with compatible grants and detail profiles.".into());
+    }
+    let src = second
+        .documents
+        .remove(&p.scene)
+        .ok_or("Missing second scene")?;
+    let dst = cat
+        .documents
+        .get_mut(&profile.scene)
+        .ok_or("Missing first scene")?;
+    dst.rights = dst.rights.max(src.rights);
+    let parts = place(&src.document, &mut dst.document, [0.; 3], false)?;
+    for (key, doc) in second.documents {
+        if cat.documents.get(&key).is_some_and(|d| {
+            d.document != doc.document || d.rights != doc.rights || d.credit != doc.credit
+        }) {
+            return Err("Conflicting source revisions or credits.".into());
+        }
+        cat.documents.entry(key).or_insert(doc);
+    }
+    for mut payload in second.payloads {
+        if !parts.contains_key(&ObjectId(payload.owner)) {
+            continue;
+        }
+        if payload.credit.is_none() {
+            payload.credit = src.credit.clone();
+        }
+        if let Some(existing) = cat.payloads.iter().find(|q| {
+            q.owner == payload.owner
+                && q.name == payload.name
+                && q.level == payload.level
+                && q.purpose == payload.purpose
+        }) {
+            if existing.bytes != payload.bytes
+                || existing.credit != payload.credit
+                || existing.rights != payload.rights
+            {
+                return Err("Conflicting geometry or attribution.".into());
+            }
+            continue;
+        }
+        if cat
+            .payloads
+            .iter()
+            .any(|q| q.name == payload.name && q.credit != payload.credit)
+        {
+            payload.name = format!("{} · {}", src.name, payload.name);
+        }
+        cat.payloads.push(payload);
+    }
+    Ok(())
+}
+
+/// Test triangles against all six planes. Whole crossed objects are retained,
+/// with the boundary reported in the preview instead of silently cutting UVs.
+fn selection(
+    cat: &Catalogue,
+    doc: &Document,
+    profile: &Profile,
+    bounds: [[f64; 3]; 3],
+) -> Result<(Document, String), String> {
+    let [lo, hi, _] = bounds;
+    let prism = lince_world::region_clip::Prism::new(
+        vec![
+            [lo[0], lo[1]],
+            [hi[0], lo[1]],
+            [hi[0], hi[1]],
+            [lo[0], hi[1]],
+        ],
+        lo[2],
+        hi[2],
+    )?;
+    let mut touching = BTreeSet::new();
+    let mut cuts = BTreeMap::<String, usize>::new();
+    let mut tested = 0usize;
+    let mut products = BTreeMap::new();
+    for (i, p) in cat.payloads.iter().enumerate() {
+        if p.format == Format::Tile
+            && p.rights <= profile.grant
+            && p.level <= profile.max_level
+            && profile.purposes.contains(&p.purpose)
+            && p.owner != doc.id.pid()
+        {
+            let mesh =
+                lince_world::tileset::payload::decode(&p.bytes).map_err(|e| e.to_string())?;
+            products.insert(i, mesh);
+        }
+    }
+    for &slot in doc.placements.keys() {
+        for at in doc.occurrences(slot).map_err(|e| format!("{e:?}"))? {
+            if doc.hidden(&at) {
+                continue;
+            }
+            let r = doc.resolve(&at).map_err(|e| format!("{e:?}"))?;
+            let part = doc.definitions[&r.definition].part.pid();
+            for (&i, m) in &products {
+                let p = &cat.payloads[i];
+                if p.owner != part {
+                    continue;
+                }
+                tested += m.triangles();
+                if tested > 4_000_000 {
+                    return Err("Narrow the source selection to four million triangles.".into());
+                }
+                for t in m.indices.as_chunks::<3>().0 {
+                    let tri = t.map(|j| {
+                        r.pose.apply(
+                            (m.bounds.origin
+                                + m.local_position(&m.vertices[j as usize]).as_dvec3())
+                            .to_array(),
+                        )
+                    });
+                    let (inside, outside) = prism.cut(tri);
+                    if !inside.is_empty() {
+                        touching.insert(slot);
+                        if !outside.is_empty() {
+                            *cuts.entry(format!("{} ({slot:?})", p.name)).or_default() += 1;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let fragment = if touching.is_empty() {
+        subset(doc, bounds)?
+    } else {
+        selected(doc, bounds, &touching)?
+    };
+    let expected = inventory(cat, &fragment, profile)?;
+    Ok((
+        fragment,
+        format!(
+            "Expected from selection {expected}. Crossing triangles retained with their objects {cuts:?}."
+        ),
+    ))
+}
+
+fn inventory(cat: &Catalogue, doc: &Document, profile: &Profile) -> Result<String, String> {
+    let owners: BTreeSet<_> = doc.definitions.values().map(|d| d.part.pid()).collect();
+    let mut credits = BTreeSet::new();
+    if let Some(c) = cat
+        .documents
+        .get(&profile.scene)
+        .and_then(|d| d.credit.as_ref())
+    {
+        credits.insert(c);
+    }
+    let mut sources = BTreeSet::new();
+    let (mut triangles, mut textures, mut materials, mut support, mut raw) = (0, 0, 0, 0, 0);
+    for d in doc.definitions.values() {
+        if let Some(id) = d.source {
+            sources.insert(id);
+            if let Some(c) = cat.documents.get(&id).and_then(|d| d.credit.as_ref()) {
+                credits.insert(c);
+            }
+        }
+    }
+    for p in &cat.payloads {
+        if !owners.contains(&p.owner)
+            || p.rights > profile.grant
+            || p.level > profile.max_level
+            || !profile.purposes.contains(&p.purpose)
+        {
+            continue;
+        }
+        if let Some(c) = &p.credit {
+            credits.insert(c);
+        }
+        if p.purpose == Purpose::Collide {
+            support += 1;
+        }
+        if p.format == Format::Tile {
+            let m = lince_world::tileset::payload::decode(&p.bytes).map_err(|e| e.to_string())?;
+            triangles += m.triangles();
+            textures += m.textures.len();
+            if p.purpose == Purpose::Draw {
+                materials += 1;
+            }
+        } else {
+            raw += 1;
+        }
+    }
+    Ok(format!(
+        "{} source documents, {triangles} triangle primitives, {textures} textures, {materials} draw tile material bindings, {support} collision payloads, {raw} opaque payloads, credits {credits:?}",
+        sources.len() + 1
+    ))
+}
+
 fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     if action == "Edit editable copy" {
         return edit_copy(v);
@@ -222,18 +432,40 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     if action == "Inspect source package" {
         let (cat, profile) = package(&v[0], bundled)?;
         let scene = cat.documents.get(&profile.scene).ok_or("No source scene")?;
-        return Ok((v.to_vec(), inspect(&scene.name, &scene.document)));
+        return Ok((
+            v.to_vec(),
+            format!(
+                "{}. {}",
+                inventory(&cat, &scene.document, &profile)?,
+                inspect(&scene.name, &scene.document)
+            ),
+        ));
     }
     let (mut src, mut profile) = package(&v[0], bundled)?;
+    let extracting = matches!(action, "Extract fragment" | "Preview selection");
+    if extracting && let Some(path) = v.get(5).filter(|s| !s.trim().is_empty()) {
+        overlap(&mut src, &profile, path)?;
+    }
+    let mut preview = String::new();
     let original = profile.scene;
-    let mut holder = src.documents.remove(&original).ok_or("No source scene")?;
-    let (cat, p) = if action == "Extract fragment" {
+    let mut holder = src
+        .documents
+        .get(&original)
+        .ok_or("No source scene")?
+        .clone();
+    let (cat, p) = if extracting {
         let bounds = serde_json::from_str(&v[1]).map_err(|e| e.to_string())?;
-        holder.document = subset(&holder.document, bounds)?;
+        let (fragment, report) = selection(&src, &holder.document, &profile, bounds)?;
+        if action == "Preview selection" {
+            return Ok((v.to_vec(), report));
+        }
+        preview = report;
+        holder.document = fragment;
         profile.scene = holder.document.id;
         profile.name = format!("Fragment of {}", holder.name);
         // Scene-wide terrain has no selected bounds; only element-owned geometry/support travels.
         src.payloads.retain(|p| p.owner != original.pid());
+        src.documents.remove(&original);
         src.documents.insert(profile.scene, holder);
         (src, profile)
     } else {
@@ -252,6 +484,7 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             offset,
             action == "Place editable copy",
         )?;
+        src.documents.remove(&original);
         for (id, d) in src.documents {
             if dst
                 .documents
@@ -267,6 +500,9 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
                 continue;
             };
             payload.owner = id.pid();
+            if payload.credit.is_none() {
+                payload.credit = holder.credit.clone();
+            }
             if !dst.payloads.iter().any(|q| {
                 q.owner == payload.owner && q.name == payload.name && q.bytes == payload.bytes
             }) {
@@ -281,7 +517,7 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     Ok((
         v.to_vec(),
         format!(
-            "Wrote revision {} with {} placements of {} definitions, {} payloads and {} attribution entries.",
+            "{preview} Wrote revision {} with {} placements of {} definitions, {} payloads and {} attribution entries.",
             short(&exported.root),
             scene.placements.len(),
             scene.definitions.len(),

@@ -16,6 +16,8 @@
 //! store are real; the GPU's VA-API decode is modelled by `SurfaceDouble`, a CPU double that
 //! writes NV12 surfaces as a VA surface exported as a dmabuf is laid out.
 
+pub(crate) mod live;
+
 use std::path::Path;
 
 use lince_av::feed::decode::SYNTHETIC_MAGIC;

@@ -34,6 +34,8 @@ pub struct Metadata {
 
 #[derive(Clone, Debug)]
 pub struct Value {
+    /// Set by the authenticated Ailuros iroh ingress only, never by metadata.
+    pub authenticated_iroh: bool,
     pub metadata: Metadata,
     pub bytes: Arc<[u8]>,
     pub received: Instant,
@@ -223,7 +225,7 @@ impl Publisher {
     }
 
     pub async fn publish(&self, metadata: Metadata, bytes: Vec<u8>) -> Result<bool, EngineError> {
-        self.publish_with_capture_age(metadata, bytes, None).await
+        self.publish_with_capture_age(metadata, bytes, None, false).await
     }
 
     pub(super) async fn publish_with_capture_age(
@@ -231,6 +233,7 @@ impl Publisher {
         metadata: Metadata,
         bytes: Vec<u8>,
         maximum_capture_age: Option<std::time::Duration>,
+        authenticated_iroh: bool,
     ) -> Result<bool, EngineError> {
         if self.channel.is_closed() {
             return Err(invalid("Stream configuration changed"));
@@ -291,6 +294,7 @@ impl Publisher {
         self.channel.state.send_modify(|state| {
             state.status = "Live".into();
             state.value = Some(Arc::new(Value {
+                authenticated_iroh,
                 metadata,
                 bytes: bytes.into(),
                 received: Instant::now(),

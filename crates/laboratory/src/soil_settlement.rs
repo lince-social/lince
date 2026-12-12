@@ -6,6 +6,7 @@ impl Study for Method {
     const LABELS: &'static str =
         "station_m  thickness_m  surcharge_kPa  mv_per_MPa  Tv  relative_uncertainty";
     const DEFAULT: &'static str = "20 2 50 0.5 0.2 0.1";
+    const DOMAIN: &'static str = "CONS-157/1 · one uniform single-drained layer · instantaneous load · synthetic compressibility · Tv 0.01–1 · Terzaghi series, 48 terms";
     const SOURCE: &'static str = "corridor@1";
     fn admits_source(source: &str) -> bool {
         source == Self::SOURCE
@@ -50,8 +51,16 @@ impl Study for Method {
                 .sum::<f64>();
         let full = h * mv * load;
         let observed = full * frac;
+        // Numerical target relative to final settlement, separate from the
+        // uncertainty of the input compressibility and valid near zero time.
+        let comparison = crate::study_input::comparison(
+            "Settlement (1% of full consolidation)",
+            full * (frac - exact),
+            0.01 * full,
+            "mm",
+        );
         Ok(format!(
-            "Section {station:.2} m · t·cv/H² {t:.3} · settlement {observed:.4} mm · reference {:.4} mm · |error| {:.3e} mm\nCompressibility range {:.4}–{:.4} mm · {} time steps",
+            "Section {station:.2} m · t·cv/H² {t:.3} · settlement {observed:.4} mm · reference {:.4} mm · |error| {:.3e} mm\nCompressibility range {:.4}–{:.4} mm · {} time steps\n{comparison}",
             full * exact,
             full * (frac - exact).abs(),
             observed * (1. - uncertainty),

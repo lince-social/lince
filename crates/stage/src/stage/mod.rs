@@ -35,6 +35,7 @@ pub(crate) mod gfx;
 pub mod guests;
 pub mod images;
 pub mod media;
+pub mod presentation_meter;
 pub mod proto;
 pub mod spatial;
 pub(crate) mod windows;
@@ -239,6 +240,11 @@ pub struct StageStatus {
     /// GPU submissions in total.
     pub submissions: AtomicU64,
     pub txns: AtomicU64,
+    content_requests: AtomicU64,
+    item_table_bytes: AtomicU64,
+    surface_table_bytes: AtomicU64,
+    embedded_time_pushes: AtomicU64,
+    embedded_images: AtomicU64,
     /// Items whose summary chunk has arrived.
     pub summaries: AtomicU64,
     /// Items whose content is demanded at Summary level or above now.
@@ -492,6 +498,8 @@ pub struct StageReport {
     /// Frame records per output, oldest first.
     #[cfg(feature = "measure")]
     pub frames: Vec<Vec<FrameRec>>,
+    #[cfg(feature = "measure")]
+    pub populations: Vec<serde_json::Value>,
     /// Totals per output: frames ever composed.
     pub frame_totals: Vec<u64>,
     #[cfg(feature = "measure")]
@@ -1732,6 +1740,7 @@ impl<H: Host> Stage<H> {
     /// goes idle. On a host that does not report presentation separately, this is also the
     /// moment the frame reached the screen.
     fn on_flip(&mut self, o: usize, serial: u64, ts: Ns, discarded: bool) {
+        self.scale_flipped(o, serial, discarded);
         let now = now_ns();
         let ctx = self.arm_ctx(o, now);
         let continuous = self.continuous(o);
@@ -1786,8 +1795,10 @@ impl<H: Host> Stage<H> {
             .map(|c| out.clock.on_presented(c.target_vblank, ts));
         #[cfg(feature = "measure")]
         self.presented_records(o, serial, ts, late);
-        #[cfg(not(feature = "measure"))]
-        let _ = late;
+        presentation_meter::presented(late);
+        self.spatial
+            .scale
+            .presented(serial, ts, late, self.outputs[o].desc.period_ns);
         self.surfaces_shown(o, serial, ts, true, seq);
     }
 
@@ -1872,6 +1883,9 @@ impl<H: Host> Stage<H> {
     ) {
         let now = now_ns();
         let times = self.gfx.complete(serial, slot);
+        self.spatial
+            .scale
+            .completed(serial, times.valid.then_some(times.total_ns));
         self.last_completed = self.last_completed.max(serial);
         self.gfx.reclaim(serial);
         self.tables.reclaim(serial);
@@ -2577,6 +2591,11 @@ impl<H: Host> Stage<H> {
         if !txn.access.is_empty() {
             self.access_clicks(&txn.access);
         }
+        if !txn.shell.is_empty() {
+            self.status
+                .content_requests
+                .fetch_add(txn.shell.len() as u64, Ordering::Relaxed);
+        }
         for req in txn.shell.drain(..) {
             match req {
                 ShellRequest::SetEdges { owner, edges } => self.set_edges_of(owner, &edges),
@@ -2691,6 +2710,9 @@ impl<H: Host> Stage<H> {
                     pixels,
                 } => self.request_image(slot, width, height, pixels),
                 ShellRequest::DropImage { slot } => self.drop_image(slot),
+                ShellRequest::ScaleView { slot, view, timing } => {
+                    self.show_scale_view(slot, view, timing)
+                }
                 ShellRequest::Stream { slot, source } => self.attach_stream(slot, source),
                 ShellRequest::EffectPreview {
                     slot,
@@ -2723,6 +2745,8 @@ impl<H: Host> Stage<H> {
                     offer,
                     actions,
                 } => self.drag_out(item, node, offer, actions),
+                ShellRequest::TrialHud { owner, panel } => self.trial_hud(owner, panel),
+                ShellRequest::MountWindow { window, turn } => self.mount_window(window, turn),
                 ShellRequest::CloseWindows { windows } => self.close_windows(&windows),
                 ShellRequest::Gate { allow } => self.set_gate(allow),
                 ShellRequest::PinToWindow {
@@ -3424,6 +3448,13 @@ impl<H: Host> Stage<H> {
             outputs: self.outputs.iter().map(|o| o.desc.clone()).collect(),
             #[cfg(feature = "measure")]
             frames: self.outputs.iter().map(|o| o.recs.to_vec()).collect(),
+            #[cfg(feature = "measure")]
+            populations: self
+                .spatial
+                .worlds
+                .iter()
+                .filter_map(spatial::WorldScene::population_report)
+                .collect(),
             frame_totals: self.outputs.iter().map(|o| o.recent.total()).collect(),
             #[cfg(feature = "measure")]
             inputs,

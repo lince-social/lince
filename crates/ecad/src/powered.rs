@@ -4,6 +4,11 @@
 use crate::functional::Movement;
 use lince_network_solver::{Element, Error, Group, Model, groups};
 const SAMPLE: u64 = 1_000_000;
+
+/// Schmitt receiver shared with the Signal domain exhibit.
+pub fn gate_state(was_on: bool, volts: f64) -> bool {
+    if was_on { volts > 1.5 } else { volts >= 3.0 }
+}
 fn switch(closed: bool) -> Model {
     Model::Switch {
         closed,
@@ -124,7 +129,7 @@ impl Lamp {
         self.group.advance_to(until)?;
         self.movement = movement;
         let gate = self.group.volts(5)?;
-        let drive = if self.driver { gate > 1.5 } else { gate >= 3.0 };
+        let drive = gate_state(self.driver, gate);
         if drive != self.driver {
             self.edit(2, switch(drive))?;
             self.driver = drive

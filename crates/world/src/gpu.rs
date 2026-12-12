@@ -52,6 +52,12 @@ pub mod object_flags {
     pub const SPLATS: u32 = 1 << 19;
     /// A terrain tile: its material is the ground's, its pattern follows world coordinates.
     pub const TERRAIN: u32 = 1 << 20;
+    /// Drawn back to front with depth writes disabled.
+    pub const TRANSLUCENT: u32 = 1 << 21;
+    /// Vertices are the 12-byte tileset layout.
+    pub const PACKED_TILE: u32 = 1 << 22;
+    /// A compact column of sphere impostors.
+    pub const ATOMS: u32 = 1 << 23;
 }
 
 /// A material: one row of the material table (C9.1). 64 bytes.
@@ -222,17 +228,7 @@ pub struct ShadowViewGpu {
     pub rel_to_clip: [[f32; 4]; 4],
 }
 
-/// One vertex of the shared arena, pulled by `vertex_index`. 28 bytes.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Pod, Zeroable)]
-pub struct Vertex {
-    pub pos: [f32; 3],
-    /// Octahedral unit normal ([`crate::math::oct_encode`]).
-    pub normal: u32,
-    pub uv: [f32; 2],
-    /// sRGB8 RGBA vertex colour.
-    pub colour: u32,
-}
+pub use lince_wire::scale::Vertex;
 
 /// `VkDrawIndexedIndirectCommand`. 20 bytes. `first_instance` is the object slot (C9.1);
 /// `vertex_offset` is added to every index before the vertex is pulled.

@@ -62,10 +62,11 @@ mod motion;
 /// Orbit, Fly and Walk in a standalone room (Workspace stage 023).
 pub mod navigate;
 pub(crate) mod pick;
+pub(super) mod scale;
 mod volume;
 pub use camera::CameraProbe;
 pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
-pub use effect::{Cadence, EffectStats, EffectsProbe};
+pub use effect::{Cadence, EffectStats, EffectsProbe, EmbeddedCounters};
 pub use flat::FlatSplatStats;
 pub(super) use flat::flat_prims;
 pub use install::{WorldCtl, WorldProbe};
@@ -488,8 +489,13 @@ fn shadows_enabled() -> bool {
     *ON.get_or_init(|| std::env::var("LINCE_STAGE_SHADOWS").map_or(true, |v| v != "off"))
 }
 
+#[cfg(feature = "measure")]
+mod population;
+
 /// A world the Stage draws: the World workstream's model and meshes, and their GPU buffers.
 pub struct WorldScene {
+    #[cfg(feature = "measure")]
+    pub(crate) population: Option<Box<population::Population>>,
     pub world: World,
     pub meshes: Meshes,
     pub(crate) gpu: Option<WorldBuffers>,
@@ -572,6 +578,8 @@ impl WorldScene {
             inst_list: Vec::new(),
             inst_cmds: Vec::new(),
             objects_backlog: false,
+            #[cfg(feature = "measure")]
+            population: None,
             uploads: 0,
             colliders: None,
             statics: Vec::new(),
@@ -884,133 +892,139 @@ impl Drop for SplatWorker {
 }
 
 fn splat_worker(rx: std::sync::mpsc::Receiver<WorkerJob>, mut tx: Sender<SplatDone>) {
+    use lince_world::tileset::pool::{self, Kind};
     let mut scratch = SortScratch::default();
     while let Ok(job) = rx.recv() {
-        let t0 = crate::time::now_ns();
-        let job = match job {
-            WorkerJob::Splat(job) => job,
-            WorkerJob::Tile {
-                world,
-                key,
-                version,
-                field,
-            } => {
-                lince_world::terrain::stitched_index_sets_shared();
-                let tile = lince_world::terrain::build_tile(&field, key);
-                let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-                tx.send(SplatDone {
-                    view: 0,
-                    world,
-                    cloud: 0,
-                    generation: 0,
-                    result: JobResult::Tile {
-                        key,
-                        version,
-                        tile: Box::new(tile),
-                    },
-                    slots: Vec::new(),
-                    elapsed_ns,
-                });
-                tx.flush();
-                while tx.spilled() > 0 {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                    tx.flush();
-                }
-                continue;
+        let (kind, bytes) = match &job {
+            WorkerJob::Splat(job) => {
+                let count = match &job.kind {
+                    JobKind::Cut(cut) => cut.budgets[cut.tier],
+                    JobKind::Flat { .. } => lince_world::splat::flat::FLAT_BUDGET,
+                };
+                (Kind::Other, count as usize * 12 + job.slots.len() * 4)
             }
-            WorkerJob::Heights {
-                world,
-                keys,
-                version,
-                field,
-            } => {
-                let tiles = keys
-                    .into_iter()
-                    .map(|k| (k, lince_world::terrain::tile_heights(&field, k)))
-                    .collect();
-                let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-                tx.send(SplatDone {
-                    view: 0,
-                    world,
-                    cloud: 0,
-                    generation: 0,
-                    result: JobResult::Heights { version, tiles },
-                    slots: Vec::new(),
-                    elapsed_ns,
-                });
-                tx.flush();
-                while tx.spilled() > 0 {
-                    std::thread::sleep(std::time::Duration::from_millis(1));
-                    tx.flush();
-                }
-                continue;
-            }
+            WorkerJob::Tile { .. } => (
+                Kind::Height,
+                65 * 65 * size_of::<lince_world::gpu::Vertex>(),
+            ),
+            WorkerJob::Heights { keys, .. } => (Kind::Height, keys.len() * 65 * 65 * 4),
         };
-        let slots = &job.slots;
-        let resident = |c: u32| slots.get(c as usize).is_some_and(|&s| s != NO_SLOT);
-        let slot_of = |c: u32| slots.get(c as usize).copied().unwrap_or(0);
-        let result = match &job.kind {
-            JobKind::Cut(params) => JobResult::Frame(lince_world::splat::splat_frame(
-                &job.data,
-                &job.pose,
-                params,
-                resident,
-                slot_of,
-                &mut scratch,
-            )),
-            JobKind::Flat {
-                region,
-                size,
-                scale,
-            } => {
-                use lince_world::splat::flat::{FLAT_BUDGET, flat_cut, flat_order, flat_tiles};
-                let k = flat_cut(
-                    &job.data,
-                    &job.pose,
-                    *region,
-                    *scale as f32,
-                    FLAT_BUDGET,
-                    resident,
-                );
-                let mut order = Vec::new();
-                flat_order(&job.data, &k.chunks, slot_of, &mut order);
-                let mut chunk_of = vec![u32::MAX; 1 << 16];
-                for (c, &s) in slots.iter().enumerate() {
-                    if let Some(e) = chunk_of.get_mut(s as usize) {
-                        *e = c as u32;
-                    }
-                }
-                let tiles = flat_tiles(
-                    &job.data,
-                    &job.pose,
-                    *region,
-                    *size,
-                    flat::TILE_PX,
-                    &order,
-                    |s| chunk_of.get(s as usize).copied().unwrap_or(0),
-                );
-                JobResult::Flat(flat::FlatResult {
-                    tiles,
-                    cut: k.chunks,
-                    missing: k.missing,
-                })
-            }
+        let Some((done, returned)) = pool::support(kind, bytes, move || {
+            (run_spatial_job(job, &mut scratch), scratch)
+        }) else {
+            break;
         };
-        let elapsed_ns = crate::time::now_ns().saturating_sub(t0);
-        tx.send(SplatDone {
-            view: job.view,
-            world: job.world,
-            cloud: job.cloud,
-            generation: job.generation,
-            result,
-            slots: job.slots,
-            elapsed_ns,
-        });
+        scratch = returned;
+        tx.send(done);
         tx.flush();
         while tx.spilled() > 0 {
             std::thread::sleep(std::time::Duration::from_millis(1));
             tx.flush();
         }
+    }
+}
+
+fn run_spatial_job(job: WorkerJob, scratch: &mut SortScratch) -> SplatDone {
+    let t0 = crate::time::now_ns();
+    let job = match job {
+        WorkerJob::Splat(job) => job,
+        WorkerJob::Tile {
+            world,
+            key,
+            version,
+            field,
+        } => {
+            lince_world::terrain::stitched_index_sets_shared();
+            let tile = lince_world::terrain::build_tile(&field, key);
+            return SplatDone {
+                view: 0,
+                world,
+                cloud: 0,
+                generation: 0,
+                result: JobResult::Tile {
+                    key,
+                    version,
+                    tile: Box::new(tile),
+                },
+                slots: Vec::new(),
+                elapsed_ns: crate::time::now_ns().saturating_sub(t0),
+            };
+        }
+        WorkerJob::Heights {
+            world,
+            keys,
+            version,
+            field,
+        } => {
+            let tiles = keys
+                .into_iter()
+                .map(|k| (k, lince_world::terrain::tile_heights(&field, k)))
+                .collect();
+            return SplatDone {
+                view: 0,
+                world,
+                cloud: 0,
+                generation: 0,
+                result: JobResult::Heights { version, tiles },
+                slots: Vec::new(),
+                elapsed_ns: crate::time::now_ns().saturating_sub(t0),
+            };
+        }
+    };
+    let slots = &job.slots;
+    let resident = |c: u32| slots.get(c as usize).is_some_and(|&s| s != NO_SLOT);
+    let slot_of = |c: u32| slots.get(c as usize).copied().unwrap_or(0);
+    let result = match &job.kind {
+        JobKind::Cut(params) => JobResult::Frame(lince_world::splat::splat_frame(
+            &job.data, &job.pose, params, resident, slot_of, scratch,
+        )),
+        JobKind::Flat {
+            region,
+            size,
+            scale,
+        } => {
+            use lince_world::splat::flat::{FLAT_BUDGET, flat_cut, flat_order, flat_tiles};
+            let k = flat_cut(
+                &job.data,
+                &job.pose,
+                *region,
+                *scale as f32,
+                FLAT_BUDGET,
+                resident,
+            );
+            let mut order = Vec::new();
+            flat_order(&job.data, &k.chunks, slot_of, &mut order);
+            let mut chunk_of = vec![u32::MAX; 1 << 16];
+            for (c, &s) in slots.iter().enumerate() {
+                if let Some(e) = chunk_of.get_mut(s as usize) {
+                    *e = c as u32;
+                }
+            }
+            let tiles = flat_tiles(
+                &job.data,
+                &job.pose,
+                *region,
+                *size,
+                flat::TILE_PX,
+                &order,
+                |s| chunk_of.get(s as usize).copied().unwrap_or(0),
+            );
+            JobResult::Flat(flat::FlatResult {
+                tiles,
+                cut: k.chunks,
+                missing: k.missing,
+            })
+        }
+    };
+
+    SplatDone {
+        view: job.view,
+        world: job.world,
+        cloud: job.cloud,
+        generation: job.generation,
+        result,
+        slots: job.slots,
+        elapsed_ns: crate::time::now_ns().saturating_sub(t0),
     }
 }
 
@@ -1043,6 +1057,7 @@ fn splat_log() -> bool {
 /// The Stage's worlds and spatial views.
 #[derive(Default)]
 pub(crate) struct Spatial {
+    pub(crate) scale: scale::Layers,
     pub(crate) worlds: Vec<WorldScene>,
     pub(crate) views: Vec<SpatialView>,
     /// Per row, the scale its face's demand last carried, in eighth octaves (round(8·log2), 1/8 to
@@ -1150,6 +1165,14 @@ fn same_camera(a: &Camera, b: &Camera) -> bool {
 }
 
 impl<H: Host> Stage<H> {
+    /// Actual shared World allocation and camera targets, accounted separately.
+    /// Returns (sets allocated, WorldMemory bytes, cameras, camera target bytes).
+    pub fn scale_geometry_memory(&self) -> (u64, u64, usize, u64) {
+        let s = &self.spatial.scale;
+        let targets = s.views.values().map(|e| e.target_bytes).sum();
+        (s.allocations, s.bytes, s.views.len(), targets)
+    }
+
     /// Adds a world the Stage can draw (the World workstream's model and meshes); its index.
     pub fn add_world(&mut self, world: World, meshes: Meshes) -> usize {
         self.spatial.worlds.push(WorldScene::new(world, meshes));
@@ -1744,6 +1767,31 @@ impl<H: Host> Stage<H> {
             let _ = frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings);
             let staging = frames.staging_ring().buffer.handle;
             let empty = bindings.textures.empty_view();
+            if spatial.scale.wait.is_some_and(|w| w.ticket == d.ticket) {
+                spatial.scale.wait = None;
+                if let Ok(memory::Made::World(m)) = d.made {
+                    spatial.scale.bytes = m.bytes();
+                    spatial.scale.allocations += 1;
+                    spatial.scale.gpu =
+                        WorldBuffers::from_memory(gpu, pipes, staging, empty, m).ok();
+                }
+                self.damage_new_scale_layers();
+                return true;
+            }
+            if let Some(entry) = spatial
+                .scale
+                .views
+                .values_mut()
+                .find(|e| e.wait.is_some_and(|w| w.ticket == d.ticket))
+            {
+                entry.wait = None;
+                if let Ok(memory::Made::Layer(m)) = d.made {
+                    entry.target_bytes = m.bytes();
+                    entry.layer = WorldLayerGpu::from_memory(&mut bindings.textures, m).ok();
+                }
+                self.damage_new_scale_layers();
+                return true;
+            }
             let Spatial {
                 worlds,
                 views,
@@ -3086,6 +3134,13 @@ pub(super) fn record_world(
             debug_assert!(ok, "an instance draw past its buffers: {c:?}");
             ok
         });
+        #[cfg(feature = "measure")]
+        if let Some(p) = &mut scene.population {
+            p.draw(
+                scene.inst_culled.visible,
+                scene.inst_cmds.iter().map(|c| c.instance_count).sum(),
+            );
+        }
         if !scene.inst_cmds.is_empty() {
             let src = enc.staging().push_pod(&scene.inst_list, 16)?;
             enc.copy_into(
@@ -3253,6 +3308,10 @@ pub(super) fn record_world_data(
     if tables_fit {
         let mut regions = Vec::new();
         for (range, bytes) in scene.world.objects.take_dirty_budget(OBJECT_FLUSH_BYTES) {
+            #[cfg(feature = "measure")]
+            if let Some(p) = &mut scene.population {
+                p.copy(range.clone());
+            }
             let src = enc.staging().push_bytes(bytes, 16)?;
             regions.push(crate::gpu::CopyRegion {
                 src,

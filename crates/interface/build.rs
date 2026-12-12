@@ -1,4 +1,27 @@
+fn camera_decoder() {
+    println!("cargo:rustc-check-cfg=cfg(lince_vaapi)");
+    println!("cargo:rerun-if-changed=camera/vaapi.c");
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("linux") {
+        return;
+    }
+    let libs = ["libavcodec", "libavutil", "libva"];
+    let mut build = cc::Build::new();
+    for name in libs {
+        let Ok(lib) = pkg_config::Config::new().cargo_metadata(false).probe(name) else {
+            println!("cargo:warning=Camera hardware decoding unavailable without {name} headers");
+            return;
+        };
+        build.includes(lib.include_paths);
+    }
+    build.file("camera/vaapi.c").compile("lince-camera-vaapi");
+    for name in libs {
+        pkg_config::probe_library(name).expect("probed VA-API dependencies");
+    }
+    println!("cargo:rustc-cfg=lince_vaapi");
+}
+
 fn main() {
+    camera_decoder();
     let output = std::path::PathBuf::from(
         std::env::var_os("OUT_DIR").expect("Cargo provides the Freedoom output directory"),
     );

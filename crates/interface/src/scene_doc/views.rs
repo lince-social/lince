@@ -192,6 +192,24 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             s.store = Some(store);
             Ok(said)
         }
+        view::Action::PickAt {
+            view: v,
+            at,
+            revision,
+        } => {
+            let store = s.store.as_ref().ok_or(view::NO_SPECIMEN)?;
+            if store.revision().short().as_str() != revision.as_ref() {
+                return Err("The specimen changed. Pick it again.".into());
+            }
+            let doc = store.document();
+            let ids = Specimen::find(doc).ok_or(view::NO_SPECIMEN)?;
+            let seen = seen(doc, &ids);
+            let picked = seen.pick_ray(*v, *at).ok_or(view::NOTHING_PICKED)?;
+            let said = view::picked(&name(doc, picked), &seen.shots[*v].name);
+            s.selected = Some(picked);
+            save_presentation(s, dir)?;
+            Ok(said)
+        }
         view::Action::Pick { view: v, key } => {
             let doc = document(s)?;
             let ids = Specimen::find(doc).ok_or(view::NO_SPECIMEN)?;
@@ -346,7 +364,14 @@ fn view_lines(doc: &Document, seen: &Inspection, selected: Option<SlotId>) -> Ve
                     ),
                 });
             }
+            let picture = lince_world::scale::render::Layer::default().snapshot(
+                &shot.picture, &seen.frames.frames, shot.lens,
+                |key| selected.is_some_and(|slot| seen.occurrence(key) == Some(slot)),
+            );
+            lines.push(format!("Cell {} · near plane {}", length(64. * picture.metres_per_unit),
+                length(picture.near as f64 * picture.metres_per_unit)));
             view::ViewLines {
+                picture,
                 name: shot.name.as_str().into(),
                 lines: lines.into_iter().map(std::sync::Arc::from).collect(),
             }

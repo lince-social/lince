@@ -22,6 +22,7 @@
 //!   (`lince_laboratory::bounded`), one at a time per study; "Cancel" ends it, and the retained
 //!   result stays as it was. Opening and exporting run as jobs off the Content thread.
 
+mod deposit;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -167,6 +168,8 @@ struct Study {
     serial: Cell<u64>,
     cancel: RefCell<Option<Arc<Cancel>>>,
     retained: RefCell<Option<Retained>>,
+    reference: RefCell<Option<deposit::Reference>>,
+    evidence: Signal<Arc<str>>,
     /// The results shown (the last run's, or the retained ones reopened).
     shown: RefCell<Option<Arc<Results>>>,
     key: Cell<Option<ImageKey>>,
@@ -299,6 +302,10 @@ pub fn declare(
             serial: Cell::new(0),
             cancel: RefCell::new(None),
             retained: RefCell::new(retained_setting(settings)),
+            reference: RefCell::new(
+                text_setting(settings, deposit::KEY).and_then(|s| serde_json::from_str(&s).ok()),
+            ),
+            evidence: w.signal("No independent comparison recorded.".into()),
             shown: RefCell::new(None),
             key: Cell::new(None),
             latest: RefCell::new(None),
@@ -397,6 +404,11 @@ fn saved(w: &mut World, study: &Study) -> Vec<(Text, Value)> {
             Value::Int(w.peek(study.replicas).unwrap_or(0) as i64),
         ),
     ];
+    if let Some(r) = study.reference.borrow().as_ref()
+        && let Ok(text) = serde_json::to_string(r)
+    {
+        out.push((deposit::KEY.into(), Value::Text(text.into())));
+    }
     if let Some(r) = study.retained.borrow().as_ref() {
         out.push((Text::from(ANSWER_KEY), Value::Bytes(r.answer.clone())));
         out.push((
@@ -725,6 +737,9 @@ fn show(
         (None, None) => {}
     }
     *study.latest.borrow_mut() = Some(pixels);
+    let report=study.reference.borrow().as_ref().map(|r|r.compare(&results).unwrap_or_else(|e|e))
+        .unwrap_or_else(||format!("Input BLAKE3 {} · {} modes · {} matched observations · independent reference pending",results.specimen.source,results.control.modes.len(),results.specimen.residues.iter().filter(|r|r.b_factor.is_some()).count()));
+    w.set(study.evidence, report.into());
     *study.shown.borrow_mut() = Some(results);
 }
 
@@ -746,6 +761,7 @@ fn reopen(w: &mut World, study: &Rc<Study>) {
         w.set(study.retained_line, Arc::from("Nothing retained yet."));
         return;
     };
+    let requested_hash = retained.hash.clone();
     let s = study.clone();
     w.job(
         move || -> Result<(Results, (Arc<[u8]>, Option<Arc<[u8]>>)), String> {
@@ -763,6 +779,9 @@ fn reopen(w: &mut World, study: &Rc<Study>) {
             let Some(retained) = s.retained.borrow().clone() else {
                 return;
             };
+            if retained.hash != requested_hash {
+                return;
+            }
             match reopened {
                 Ok((results, picture)) => {
                     let line = format!(
@@ -795,6 +814,11 @@ fn export(w: &mut World, study: &Rc<Study>) {
         return;
     };
     let retained = study.retained.borrow().clone();
+    let reference = study
+        .reference
+        .borrow()
+        .clone()
+        .and_then(|r| r.compare(&results).ok().map(|line| (r, line)));
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
@@ -804,6 +828,7 @@ fn export(w: &mut World, study: &Rc<Study>) {
         move || -> Result<String, String> {
             let json = serde_json::json!({
                 "schema": 1,
+                "deposited_comparison":reference,
                 "results": *results,
                 "lines": report::lines(&results),
                 "retained_hash": retained.as_ref().map(|r| r.hash.clone()),
@@ -831,13 +856,13 @@ fn builder(study: Rc<Study>) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root| {
         let frame = w.node(
             root,
-            NodeKind::Box,
+            NodeKind::Scroll,
             LayoutStyle::column()
                 .w(Sizing::Fill(1.0))
                 .h(Sizing::Fill(1.0))
                 .pad(12.0)
                 .gap(6.0)
-                .clip(),
+                .scroll_y(),
             look::panel_visual(),
         );
         w.semantics(
@@ -1179,6 +1204,7 @@ fn builder(study: Rc<Study>) -> Builder {
             (WORKER, study.worker),
             (RETAINED, study.retained_line),
         ];
+        deposit::controls(w, frame, &study);
         for (name, signal) in lines {
             look::status(w, frame, name, move |w| w.get(signal));
         }

@@ -454,6 +454,7 @@ pub fn section(w: &mut World, page: NodeIdx, model: &Rc<Model>, item: ItemId) {
         look::paragraph(w, holder, SMALL, MUTED, UNAVAILABLE);
         return;
     };
+    presentations::install(w, &host, model);
     let (h, m) = (host.clone(), model.clone());
     let view = w.memo(move |w| {
         w.with(m.workspaces, |_| ());

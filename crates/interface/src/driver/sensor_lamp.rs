@@ -60,7 +60,7 @@ fn declare(
             }
         })
         .unwrap_or_default();
-    let emitted = housing::register(w, item, ws, pid);
+    let (emitted, gate) = housing::register(w, item, ws, pid);
     let scope = w.kept_scope(item);
     let cfg = w.within(scope, |w| w.signal(data));
     crate::saving::watch(
@@ -101,7 +101,15 @@ fn declare(
                 look::MUTED,
                 &format!("Source placement {}", pid.ulid()),
             );
-            controls(w, panel, cfg, emitted);
+            if !w.is_inert(item) {
+                look::button(w, panel, "Place three lamp housings", move |w| {
+                    let constant = w.get(cfg).constant;
+                    if let Err(reason) = housing::place(w, item, ws, pid, constant) {
+                        w.notices.push(reason.into());
+                    }
+                });
+                controls(w, panel, cfg, emitted, gate);
+            }
         }),
     );
     true
@@ -212,7 +220,13 @@ impl Bench {
         ))
     }
 }
-fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>) {
+fn controls(
+    w: &mut World,
+    p: NodeIdx,
+    cfg: Signal<Config>,
+    emitted: Signal<f64>,
+    gate: Signal<bool>,
+) {
     let c = w.get(cfg);
     let bench = Rc::new(std::cell::RefCell::new(Bench::new(&c)));
     let status = w.signal(Arc::<str>::from("Trigger or clear the sensor."));
@@ -225,6 +239,8 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>
                     Ok(description) => {
                         if let Some(Reading::Real(lm)) = b.engine.value(b.flux) {
                             w.set(emitted, lm);
+                            let triggered = state && w.get(cfg).wired;
+                            w.set(gate, triggered);
                         }
                         description
                     }
@@ -241,6 +257,7 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>
         c.wired = !c.wired;
         *b.borrow_mut() = Bench::new(&c);
         w.set(emitted, 0.);
+        w.set(gate, false);
         w.set(
             status,
             if c.wired {
@@ -261,6 +278,60 @@ fn controls(w: &mut World, p: NodeIdx, cfg: Signal<Config>, emitted: Signal<f64>
         move |w| w.get(status),
     );
 }
+/// Run the same event forms as the placed item. Check the ECAD movement
+/// signal at the chosen time and the Schmitt receiver on both sides of its band.
+pub(super) fn sample(
+    ns: u64,
+) -> Result<Vec<lince_network_solver::domains::fixtures::Reading>, lince_network_solver::Error> {
+    use lince_ecad::{functional::Movement, powered::gate_state};
+    use lince_network_solver::{Error, domains::fixtures::Reading as Sample};
+    let mut motion = Movement::default();
+    let entry = motion.sample(0, 0., 1.).map_err(|_| Error::InvalidModel)?;
+    let held = motion.sample(ns, 2., 0.).map_err(|_| Error::InvalidModel)?;
+    let cfg = Config::default();
+    let mut bench = Bench::new(&cfg).map_err(|_| Error::InvalidModel)?;
+    let mut flux = |active| {
+        bench
+            .update(active, cfg.constant)
+            .map_err(|_| Error::InvalidModel)?;
+        match bench.engine.value(bench.flux) {
+            Some(Reading::Real(lm)) => Ok(lm),
+            _ => Err(Error::InvalidModel),
+        }
+    };
+    let bit = |quantity, value: bool, expected: bool| Sample {
+        quantity,
+        unit: "logic",
+        actual: f64::from(u8::from(value)),
+        reference: f64::from(u8::from(expected)),
+        tolerance: 0.,
+    };
+    let on = gate_state(false, 3.);
+    let retained = gate_state(on, 2.);
+    Ok(vec![
+        bit("Entry", entry, true),
+        bit("Movement held", held, ns < 100_000_000),
+        bit("Rising at 2 V", gate_state(false, 2.), false),
+        bit("Rising at 3 V", on, true),
+        bit("Falling at 2 V", retained, true),
+        bit("Falling at 1.5 V", gate_state(retained, 1.5), false),
+        Sample {
+            quantity: "Occupied",
+            unit: "lm",
+            actual: flux(true)?,
+            reference: 800.,
+            tolerance: 0.,
+        },
+        Sample {
+            quantity: "Cleared",
+            unit: "lm",
+            actual: flux(false)?,
+            reference: 0.,
+            tolerance: 0.,
+        },
+    ])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

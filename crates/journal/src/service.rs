@@ -6,7 +6,7 @@
 //! drained, appends, syncs within 50 ms, and hands snapshots to a writer thread so a slow disk
 //! never holds back the next sync.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
@@ -54,6 +54,10 @@ enum Msg {
     Read(mpsc::Sender<Scene>),
     /// A look at the saved scene, run once the batches drained with it are applied; no copy.
     Query(Query),
+    RetireModels {
+        candidates: BTreeSet<Text>,
+        retire: Box<dyn FnOnce(Option<BTreeSet<Text>>) + Send>,
+    },
     Version(mpsc::Sender<(u64, Scene)>),
     Commit {
         version: u64,
@@ -275,6 +279,20 @@ impl Sender {
     /// requests (reads, versioned reads, conditional batches' trials): a query makes none.
     pub fn scene_copies(&self) -> u64 {
         self.copies.load(Ordering::Relaxed)
+    }
+
+    /// The caller does the file inspection and deletion off-thread. Only detach
+    /// a bounded batch of unreferenced names on the journal's serialized lane.
+    /// A concurrent edit awaiting sync returns None. The caller can retry.
+    pub fn retire_models(
+        &mut self,
+        candidates: BTreeSet<Text>,
+        retire: impl FnOnce(Option<BTreeSet<Text>>) + Send + 'static,
+    ) {
+        self.send(Msg::RetireModels {
+            candidates,
+            retire: Box::new(retire),
+        });
     }
 
     /// Reads a versioned scene for a conditional batch prepared on a worker.
@@ -633,6 +651,7 @@ fn run<S: Storage>(
         let mut flushes = Vec::new();
         let mut reads = Vec::new();
         let mut queries: Vec<Query> = Vec::new();
+        let mut retirements = Vec::new();
         let mut versions = Vec::new();
         let relabel = |core: &JournalCore<S>| {
             if let Ok(mut labels) = shared.labels.lock() {
@@ -663,6 +682,9 @@ fn run<S: Storage>(
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push((lane, tx)),
                 Msg::Query(query) => queries.push(query),
+                Msg::RetireModels { candidates, retire } => {
+                    retirements.push((candidates, retire));
+                }
                 Msg::Version(reply) => versions.push((lane, reply)),
                 Msg::Commit {
                     version,
@@ -703,6 +725,18 @@ fn run<S: Storage>(
                     }
                 }
             }
+        }
+        // Another sender in the same drain may have restored a reference.
+        // Decide after every lane's edits and only against a durable scene.
+        for (mut candidates, retire) in retirements {
+            if !core.is_synced() || shared.failed.load(Ordering::Acquire) {
+                retire(None);
+                continue;
+            }
+            core.model_sources(|id| {
+                candidates.remove(id);
+            });
+            retire(Some(candidates));
         }
         SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
         for (lane, reply) in versions {

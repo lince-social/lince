@@ -77,7 +77,8 @@ pub(super) fn run<S: Study>(
                 .map(|bytes| format!("{bytes} bytes"))
                 .unwrap_or_else(|| "unavailable".into());
             Ok(format!(
-                "{answer}\nWorker {:.3} s · {} input bytes · peak memory {peak}",
+                "{answer}\n{}\nWorker {:.3} s · {} input bytes · peak memory {peak}",
+                limits.summary(),
                 report.elapsed.as_secs_f64(),
                 report.counters.input_bytes
             ))

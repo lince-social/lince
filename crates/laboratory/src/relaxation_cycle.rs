@@ -5,6 +5,7 @@ impl Study for Method {
     const TITLE: &'static str = "Relaxation cycle";
     const LABELS: &'static str = "strain hold_s [| restart JSON]";
     const DEFAULT: &'static str = "0.05 1";
+    const DOMAIN: &'static str = "NSM-154/1 · one isothermal coupon · strain 0.0001–0.1 · hold 0.01–3 s · E 1000 Pa, B 10000 Pa, H 400 Pa, τ 1 s";
     const SOURCE: &'static str = "coupon@1";
     fn solve(s: &Specimen) -> Result<String, String> {
         use crate::synthetic_viscoelastic::History;
@@ -48,8 +49,29 @@ impl Study for Method {
         for _ in 0..s.resolution {
             h.hold(dt);
         }
+        // Backward Euler decays by (1 + dt)^(-n). The log discrepancy is
+        // bounded by n·dt²/2. Compare stress and energy to continuous decay.
+        let lag = 0.5 * t * dt;
+        let jump = (e - z).abs();
+        let comparison = [
+            crate::study_input::comparison(
+                "Hold stress",
+                held - reference,
+                400. * jump * lag + 1e-10,
+                "Pa",
+            ),
+            crate::study_input::comparison(
+                "Hold loss",
+                peak - after - exact_loss,
+                400. * jump * jump * lag + 1e-12,
+                "J/m³",
+            ),
+            crate::study_input::comparison("Restart strain", restart_delta, 1e-14, ""),
+            crate::study_input::comparison("Restart energy", restart_energy, 1e-12, "J/m³"),
+        ]
+        .join("\n");
         Ok(format!(
-            "Step {initial:.5} Pa · hold {held:.5} Pa · reference {reference:.5} Pa · error {:.3e} Pa\nUnload {unloading:.5} Pa · final {:.5} Pa · hold energy loss {:.6} J/m³ (exact {exact_loss:.6})\nRestart NSM-154/1 {checkpoint} · restored hold history difference {restart_delta:.3e}, energy difference {restart_energy:.3e} J/m³",
+            "Step {initial:.5} Pa · hold {held:.5} Pa · reference {reference:.5} Pa · error {:.3e} Pa\nUnload {unloading:.5} Pa · final {:.5} Pa · hold energy loss {:.6} J/m³ (exact {exact_loss:.6})\nRestart NSM-154/1 {checkpoint} · restored hold history difference {restart_delta:.3e}, energy difference {restart_energy:.3e} J/m³\n{comparison}",
             (held - reference).abs(),
             h.stress(),
             peak - after

@@ -1,0 +1,14 @@
+[package]
+name = "lince-cad-occt"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[workspace]
+
+[dependencies]
+lince-laboratory = { path = "../.." }
+lince-worker = { path = "../../../worker" }
+
+[build-dependencies]
+cc = "1"

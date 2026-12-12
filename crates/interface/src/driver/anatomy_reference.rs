@@ -8,6 +8,7 @@
 //! dataset is downloaded or read. The annotations are written to a scratch directory and read
 //! back from it; nothing is kept after the run.
 
+pub(crate) mod local;
 use std::path::Path;
 
 use lince_world::anatomy::{

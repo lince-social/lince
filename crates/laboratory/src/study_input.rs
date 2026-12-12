@@ -43,3 +43,20 @@ pub fn section_answer(text: String, pixel: impl Fn(f64, f64) -> [u8; 3]) -> Answ
     }
     serde_json::to_vec(&(text, rgb)).map_err(|e| e.to_string())
 }
+
+/// Report an absolute discrepancy on the original values, before display rounding.
+/// The caller supplies a numerical tolerance in the same units as the error.
+/// A result outside tolerance remains inspectable for refinement.
+pub(crate) fn comparison(label: &str, error: f64, limit: f64, unit: &str) -> String {
+    let status = if !error.is_finite() || !limit.is_finite() || limit < 0. {
+        "invalid comparison"
+    } else if error.abs() <= limit {
+        "within tolerance"
+    } else {
+        "outside tolerance"
+    };
+    format!(
+        "{label} · error {:.5e} {unit} · tolerance {limit:.5e} {unit} · {status}",
+        error.abs()
+    )
+}

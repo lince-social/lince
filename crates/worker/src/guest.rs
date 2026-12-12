@@ -6,8 +6,8 @@
 //! written here: modules of one memory and functions over `i32`, without calls, tables, globals
 //! or data segments. It counts one unit of fuel per instruction and refuses memory growth past the
 //! cap. A full runtime (`wasmtime` with fuel, the architecture's candidate) is not in the tree; it
-//! goes behind the same trait, and the first real guest — a GLB parser run against B15's hostile
-//! files — waits for it.
+//! goes behind the same trait. Guests with input get a fixed writable prefix followed by
+//! the read-only descriptor mapping. The runtime has no knowledge of any file format.
 
 use serde::{Deserialize, Serialize};
 
@@ -86,6 +86,17 @@ pub trait GuestRuntime {
     fn name(&self) -> &'static str;
     /// Runs the export `entry` of `module`, which takes no parameters.
     fn run(&self, module: &[u8], entry: &str, limits: GuestLimits) -> GuestOutcome;
+    /// A page-aligned writable prefix followed by the sealed input, included
+    /// in the guest cap but never copied. Stores outside the prefix trap.
+    /// Copy results back only after a successful return.
+    fn run_mapped(
+        &self,
+        module: &[u8],
+        entry: &str,
+        limits: GuestLimits,
+        input: &[u8],
+        scratch: &mut [u8],
+    ) -> GuestOutcome;
 }
 
 /// The runtime linked today.
@@ -104,7 +115,20 @@ impl GuestRuntime for InTree {
 
     fn run(&self, module: &[u8], entry: &str, limits: GuestLimits) -> GuestOutcome {
         match Module::parse(module) {
-            Ok(module) => module.run(entry, limits),
+            Ok(module) => module.run(entry, limits, None),
+            Err(why) => GuestOutcome::Rejected(why),
+        }
+    }
+    fn run_mapped(
+        &self,
+        module: &[u8],
+        entry: &str,
+        limits: GuestLimits,
+        input: &[u8],
+        scratch: &mut [u8],
+    ) -> GuestOutcome {
+        match Module::parse(module) {
+            Ok(module) => module.run(entry, limits, Some((input, scratch))),
             Err(why) => GuestOutcome::Rejected(why),
         }
     }
@@ -248,7 +272,8 @@ enum Op {
     LocalGet(u32),
     LocalSet(u32),
     LocalTee(u32),
-    Load(u32),
+    Load(u32, usize),
+    And,
     Store(u32),
     MemorySize,
     MemoryGrow,
@@ -285,9 +310,16 @@ fn decode(code: &[u8]) -> Result<Vec<Op>, String> {
             0x20 => Op::LocalGet(r.u32()?),
             0x21 => Op::LocalSet(r.u32()?),
             0x22 => Op::LocalTee(r.u32()?),
-            0x28 => {
-                let _align = r.u32()?;
-                Op::Load(r.u32()?)
+            0x28 | 0x2d | 0x2f => {
+                let size = match opcode {
+                    0x2d => 1usize,
+                    0x2f => 2,
+                    _ => 4,
+                };
+                if r.u32()? > size.ilog2() {
+                    return Err("invalid load alignment".into());
+                }
+                Op::Load(r.u32()?, size)
             }
             0x36 => {
                 let _align = r.u32()?;
@@ -312,6 +344,7 @@ fn decode(code: &[u8]) -> Result<Vec<Op>, String> {
             0x6a => Op::Add,
             0x6b => Op::Sub,
             0x6c => Op::Mul,
+            0x71 => Op::And,
             other => {
                 return Err(format!(
                     "instruction 0x{other:02x} is outside the in-tree subset"
@@ -490,7 +523,12 @@ impl Module {
         Ok(m)
     }
 
-    fn run(&self, entry: &str, limits: GuestLimits) -> GuestOutcome {
+    fn run(
+        &self,
+        entry: &str,
+        limits: GuestLimits,
+        map: Option<(&[u8], &mut [u8])>,
+    ) -> GuestOutcome {
         let Some(&(_, function)) = self.exports.iter().find(|(name, _)| name == entry) else {
             return GuestOutcome::Rejected(format!("the module exports no function {entry:?}"));
         };
@@ -515,8 +553,26 @@ impl Module {
             .memory
             .and_then(|(_, max)| max)
             .map_or(65_536, u64::from);
+        if pages > declared || pages > 65536 {
+            return GuestOutcome::Rejected("invalid memory declaration".into());
+        }
+        let (input, memory, out) = match map {
+            Some((input, scratch)) => {
+                if scratch.is_empty()
+                    || !(scratch.len() as u64).is_multiple_of(PAGE)
+                    || (input.len() as u64).div_ceil(PAGE) + scratch.len() as u64 / PAGE != pages
+                {
+                    return GuestOutcome::Rejected(
+                        "mapped memory does not fit the declared pages".into(),
+                    );
+                }
+                (Some(input), scratch.to_vec(), Some(scratch))
+            }
+            None => (None, vec![0; (pages * PAGE) as usize], None),
+        };
         let mut machine = Machine {
-            memory: vec![0; (pages * PAGE) as usize],
+            memory,
+            input,
             has_memory: self.memory.is_some(),
             max_pages: declared.min(limits.memory / PAGE),
             fuel: limits.fuel,
@@ -524,7 +580,14 @@ impl Module {
             refused: 0,
         };
         match machine.execute(body, results) {
-            Ok(outcome) => outcome,
+            Ok(outcome) => {
+                if let Some(out) = out
+                    && matches!(outcome, GuestOutcome::Finished { .. })
+                {
+                    out.copy_from_slice(&machine.memory);
+                }
+                outcome
+            }
             Err(reason) => GuestOutcome::Trapped {
                 reason,
                 fuel_used: machine.used,
@@ -543,7 +606,8 @@ struct Label {
     height: usize,
 }
 
-struct Machine {
+struct Machine<'a> {
+    input: Option<&'a [u8]>,
     memory: Vec<u8>,
     has_memory: bool,
     max_pages: u64,
@@ -558,7 +622,13 @@ fn pop(stack: &mut Vec<i32>) -> Result<i32, String> {
         .ok_or_else(|| "the value stack is empty".to_string())
 }
 
-impl Machine {
+impl Machine<'_> {
+    fn bytes(&self) -> u64 {
+        self.memory.len() as u64
+            + self
+                .input
+                .map_or(0, |input| (input.len() as u64).div_ceil(PAGE) * PAGE)
+    }
     fn finished(&self, stack: &mut Vec<i32>, results: u32) -> Result<GuestOutcome, String> {
         let value = if results == 1 {
             Some(pop(stack)?)
@@ -568,7 +638,7 @@ impl Machine {
         Ok(GuestOutcome::Finished {
             value,
             fuel_used: self.used,
-            memory: self.memory.len() as u64,
+            memory: self.bytes(),
             refused_growth: self.refused,
         })
     }
@@ -596,7 +666,7 @@ impl Machine {
             if self.used >= self.fuel {
                 return Ok(GuestOutcome::FuelExhausted {
                     fuel_used: self.used,
-                    memory: self.memory.len() as u64,
+                    memory: self.bytes(),
                     refused_growth: self.refused,
                 });
             }
@@ -644,11 +714,23 @@ impl Machine {
                     let v = *stack.last().ok_or("the value stack is empty")?;
                     *locals.get_mut(i as usize).ok_or("no such local")? = v;
                 }
-                Op::Load(offset) => {
-                    let base = pop(&mut stack)?;
-                    let at = self.address(base, offset)?;
+                Op::Load(offset, width) => {
+                    let start = u64::from(pop(&mut stack)? as u32) + u64::from(offset);
                     let mut word = [0u8; 4];
-                    word.copy_from_slice(&self.memory[at..at + 4]);
+                    let (segment, at) = if start >= self.memory.len() as u64 {
+                        (
+                            self.input.ok_or("load beyond memory")?,
+                            start - self.memory.len() as u64,
+                        )
+                    } else {
+                        (self.memory.as_slice(), start)
+                    };
+                    let at = usize::try_from(at).map_err(|_| "load address overflow")?;
+                    let data = segment
+                        .get(at..)
+                        .and_then(|s| s.get(..width))
+                        .ok_or("load outside mapped memory")?;
+                    word[..width].copy_from_slice(data);
                     stack.push(i32::from_le_bytes(word));
                 }
                 Op::Store(offset) => {
@@ -657,14 +739,16 @@ impl Machine {
                     let at = self.address(base, offset)?;
                     self.memory[at..at + 4].copy_from_slice(&value.to_le_bytes());
                 }
-                Op::MemorySize => stack.push((self.memory.len() as u64 / PAGE) as i32),
+                Op::MemorySize => stack.push((self.bytes() / PAGE) as i32),
                 Op::MemoryGrow => {
                     let more = u64::from(pop(&mut stack)? as u32);
                     if !self.has_memory {
                         return Err("the module has no memory".into());
                     }
-                    let now = self.memory.len() as u64 / PAGE;
-                    if now + more > self.max_pages {
+                    let now = self.bytes() / PAGE;
+                    if more == 0 {
+                        stack.push(now as i32);
+                    } else if self.input.is_some() || now + more > self.max_pages {
                         self.refused = self.refused.saturating_add(1);
                         stack.push(-1);
                     } else {
@@ -677,7 +761,7 @@ impl Machine {
                     let a = pop(&mut stack)?;
                     stack.push(i32::from(a == 0));
                 }
-                Op::Eq | Op::Ne | Op::LtS | Op::LtU | Op::Add | Op::Sub | Op::Mul => {
+                Op::Eq | Op::Ne | Op::LtS | Op::LtU | Op::Add | Op::Sub | Op::Mul | Op::And => {
                     let b = pop(&mut stack)?;
                     let a = pop(&mut stack)?;
                     stack.push(match op {
@@ -685,6 +769,7 @@ impl Machine {
                         Op::Ne => i32::from(a != b),
                         Op::LtS => i32::from(a < b),
                         Op::LtU => i32::from((a as u32) < (b as u32)),
+                        Op::And => a & b,
                         Op::Add => a.wrapping_add(b),
                         Op::Sub => a.wrapping_sub(b),
                         _ => a.wrapping_mul(b),

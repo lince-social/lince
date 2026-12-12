@@ -17,6 +17,7 @@
 //!
 //! The section is hosted by the edit panel through `lince_component_hosts::RepresentationPage`.
 
+use lince_content::media::{ScaleDeadline, ScaleView};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -24,8 +25,9 @@ use lince_controls::look::{self, MUTED, SMALL};
 use lince_world::tileset::pool;
 use lince_world::tileset::scenario::{FAR, MOVE_FRAMES, NEAR, Pace, Scene};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 pub const HEADING: &str = "Representation tree";
 pub const CLOSE: &str = "Close representation tree";
@@ -63,7 +65,11 @@ impl Step {
 }
 
 /// What the section keeps across its builds.
+type Picture = (Arc<ScaleView>, Arc<ScaleDeadline>);
+
 struct Kept {
+    picture: Signal<Option<Picture>>,
+    generation: Arc<AtomicU64>,
     status: Signal<Arc<str>>,
     shown: Signal<bool>,
     scene: Arc<Mutex<Option<Scene>>>,
@@ -77,6 +83,8 @@ pub fn install(w: &mut World) {
         (w.signal(Arc::<str>::from(READY)), w.signal(false))
     });
     let kept = Rc::new(Kept {
+        generation: Arc::new(AtomicU64::new(0)),
+        picture: w.within(root, |w| w.signal(None)),
         status,
         shown,
         scene: Arc::new(Mutex::new(None)),
@@ -118,16 +126,40 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
         let k = kept.clone();
         look::button(w, holder, name, move |w| run(w, &k, step));
     }
+    let picture = kept.picture;
+    let size = w.memo(move |w| w.get(picture).map(|(view, _)| view.size));
+    w.effect(move |w| {
+        let Some(size) = w.read(size) else {
+            return;
+        };
+        let node = w.scale_layer(holder, size);
+        w.semantics(
+            node,
+            lince_content::rows::Semantics {
+                role: lince_content::rows::Role::Image,
+                name: Some("Ground and sculpture".into()),
+                ..Default::default()
+            },
+        );
+        w.effect(move |w| {
+            if let Some((view, timing)) = w.get(picture) {
+                w.update_timed_scale_view(node, view, Some(timing));
+            }
+        });
+    });
     let status = kept.status;
     look::status(w, holder, STATUS, move |w| w.get(status));
 }
 
 /// Starts a step in a thread of its own; its report comes back as the status.
 fn run(w: &mut World, kept: &Kept, step: Step) {
-    if kept.busy.swap(true, Ordering::AcqRel) {
+    if kept.busy.swap(true, Ordering::AcqRel) && step != Step::Reverse {
         w.set(kept.status, Arc::from(BUSY));
         return;
     }
+    let picture = kept.picture;
+    let generation = kept.generation.clone();
+    let current = generation.fetch_add(1, Ordering::AcqRel) + 1;
     w.set(kept.status, Arc::from(step.working()));
     let (poster, scene, busy, status) = (
         w.poster(),
@@ -141,9 +173,46 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
     let started = std::thread::Builder::new()
         .name("lince-representations".into())
         .spawn(move || {
-            let text = perform(&scene, step);
+            let pending: Arc<Mutex<Option<Picture>>> = Arc::default();
+            let on_time = Arc::new(AtomicU64::new(0));
+            let mut present = |s: &Scene, deadline: Instant| {
+                if generation.load(Ordering::Acquire) != current {
+                    return false;
+                }
+                let view = s.stage_view();
+                let timing = Arc::new(ScaleDeadline {
+                    run: None,
+                    deadline,
+                    on_time: on_time.clone(),
+                    counted: AtomicBool::new(false),
+                });
+                let newest = pending.clone();
+                if newest
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .replace((view, timing))
+                    .is_none()
+                {
+                    let guard = generation.clone();
+                    poster.post(move |w: &mut World| {
+                        let frame = newest.lock().unwrap_or_else(PoisonError::into_inner).take();
+                        if guard.load(Ordering::Acquire) == current {
+                            w.set_always(picture, frame);
+                        }
+                    });
+                }
+                true
+            };
+            let text = perform(&scene, step, &mut present, &on_time);
+            if generation.load(Ordering::Acquire) != current {
+                return;
+            }
             busy.store(false, Ordering::Release);
-            poster.post(move |w: &mut World| w.set(status, Arc::from(text.as_str())));
+            poster.post(move |w: &mut World| {
+                if generation.load(Ordering::Acquire) == current {
+                    w.set(status, Arc::from(text.as_str()));
+                }
+            });
             drop(working);
         });
     if started.is_err() {
@@ -153,7 +222,12 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
 }
 
 /// Runs a step on the shared pool, in real time, and says what it did.
-fn perform(scene: &Mutex<Option<Scene>>, step: Step) -> String {
+fn perform(
+    scene: &Mutex<Option<Scene>>,
+    step: Step,
+    present: &mut dyn FnMut(&Scene, Instant) -> bool,
+    on_time: &AtomicU64,
+) -> String {
     let pool = pool::shared();
     let mut guard = scene.lock().unwrap_or_else(PoisonError::into_inner);
     if step == Step::Open {
@@ -165,17 +239,34 @@ fn perform(scene: &Mutex<Option<Scene>>, step: Step) -> String {
     let Some(s) = guard.as_mut() else {
         return NOT_OPEN.into();
     };
-    let done = match step {
-        Step::Open => s.move_to("Opened the coarse scene", FAR, 1, Pace::RealTime, pool),
-        Step::Zoom => s.move_to("Zoomed in", NEAR, MOVE_FRAMES, Pace::RealTime, pool),
-        Step::Reverse => s.move_to("Reversed direction", FAR, MOVE_FRAMES, Pace::RealTime, pool),
-        Step::Edit => s.edit("Edited the ground under the view", Pace::RealTime, pool),
+    let (label, distance, frames) = match step {
+        Step::Open => ("Opened the coarse scene", FAR, 1),
+        Step::Zoom => ("Zoomed in", NEAR, MOVE_FRAMES),
+        Step::Reverse => ("Reversed direction", FAR, MOVE_FRAMES),
+        Step::Edit => {
+            s.raise_ground();
+            ("Edited the ground under the view", s.distance, 0)
+        }
     };
+    let done = s.fly(label, distance, frames, Pace::RealTime, pool, present);
+    let stats = pool.stats();
+    let count = on_time.load(Ordering::Acquire).min(done.frames as u64);
+    let late: u64 = s.views.iter().map(|v| v.stats.late).sum();
+    let decoded: u64 = s.views.iter().map(|v| v.stats.decoded_bytes).sum();
+    let staged: u64 = s.views.iter().map(|v| v.stats.staged_bytes).sum();
     format!(
-        "{}\n{}\n{}",
+        "{}\n{}\n{}\nStage submitted {count}/{} on time, {} missed. {decoded} decoded bytes, {staged} prepared bytes, {late} obsolete completions. Peak decoded in flight {} bytes, peak uploads {} of {} bytes per frame. lince-pool ran {} decodes, {} uploads and {} terrain or splat jobs.",
         done.line(),
         s.payload_line(),
-        Scene::pool_line(pool)
+        Scene::pool_line(pool),
+        done.frames,
+        done.frames as u64 - count,
+        stats.peak_decoded_bytes,
+        stats.peak_upload_bytes,
+        pool.limits().upload_bytes_per_frame,
+        stats.pool_decodes,
+        stats.pool_uploads,
+        stats.support_jobs
     )
 }
 

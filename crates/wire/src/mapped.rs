@@ -70,6 +70,7 @@ pub trait BlockMemory: Send + Sync {
 /// The exclusive right to write one arena block. Send it to the thread that owns the block.
 pub struct BlockGrant {
     mem: Arc<dyn BlockMemory>,
+    written_bytes: u64,
 }
 
 impl fmt::Debug for BlockGrant {
@@ -84,7 +85,10 @@ impl BlockGrant {
     /// Wraps block memory. The creator of the memory makes exactly one grant per block (the GPU
     /// layer does this when it creates a block); the grant is then the only writer.
     pub fn new(mem: Arc<dyn BlockMemory>) -> BlockGrant {
-        BlockGrant { mem }
+        BlockGrant {
+            mem,
+            written_bytes: 0,
+        }
     }
 
     pub fn capacity(&self) -> u32 {
@@ -99,7 +103,16 @@ impl BlockGrant {
         if prims.is_empty() {
             return Ok(());
         }
-        self.mem.write(first, prims)
+        self.mem.write(first, prims)?;
+        self.written_bytes = self
+            .written_bytes
+            .wrapping_add(std::mem::size_of_val(prims) as u64);
+        Ok(())
+    }
+
+    /// Successful primitive writes, including overwrites, for this grant.
+    pub fn written_bytes(&self) -> u64 {
+        self.written_bytes
     }
 }
 

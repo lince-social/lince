@@ -41,7 +41,7 @@
 //! keeps the sensor device of fixture B42 on the one store, placed twice, each occurrence
 //! choosing one of two inert behavior models through the same edit path. Its "Invite someone"
 //! section ([`invite`], stage 010) hosts the bracket assembly for an identified editor and a
-//! restricted visitor, loopback peers in this process. Its "Share pointers" section
+//! restricted visitor, with local exercises and authenticated Cell sessions ([`network`]). Its "Share pointers" section
 //! ([`presence`], stage 015) hosts another one for an editor and a visitor who show each other
 //! a pointer or an avatar as datagrams beside that stream, each from its own view. Its "Authorized
 //! query" section ([`authorized`], stage 016) keeps a room of three overlapping sources on the
@@ -88,6 +88,7 @@ mod invite;
 mod library;
 mod mount;
 mod named_selection;
+pub(crate) mod network;
 mod one_store;
 mod presence;
 mod presentations;
@@ -1007,6 +1008,7 @@ const PRESENTATIONS: &str = "showoff-board";
 pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &std::path::Path) {
     let root = w.rt.root();
     let tick = w.within(root, |w| w.signal(0u64));
+    crate::driver::anatomy_reference::local::install(w,data);
     let docs = Rc::new(Docs {
         grants,
         data: data.to_path_buf(),

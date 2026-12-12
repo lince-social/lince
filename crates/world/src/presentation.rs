@@ -695,6 +695,54 @@ impl SharedScene {
         out
     }
 
+    /// One immutable object table is submitted to all Stage cameras. Clipping
+    /// is per pass, so no camera gets a private copy of any instance.
+    pub fn stage_views(&self) -> Vec<std::sync::Arc<lince_wire::scale::ScaleView>> {
+        use lince_wire::scale::{ScaleInstance, ScaleMesh, ScaleView};
+        use std::sync::Arc;
+        let cube = unit_box();
+        let mesh = Arc::new(ScaleMesh {
+            vertices: cube.vertices.into(),
+            indices: cube.indices.into(),
+        });
+        let Some(table) = self.world.instances().get(self.table) else {
+            return Vec::new();
+        };
+        let instances: Arc<[ScaleInstance]> = (0..table.len() as u32)
+            .filter_map(|index| {
+                let instance = table.instance(index)?;
+                let (model, cell) = instance.pose.model();
+                Some(ScaleInstance {
+                    frame: 0,
+                    index,
+                    model,
+                    cell,
+                    tint: 0xffb5c2d7,
+                    mesh: mesh.clone(),
+                })
+            })
+            .collect();
+        self.views
+            .iter()
+            .flatten()
+            .map(|v| {
+                let (cell, off) = v.camera.split();
+                Arc::new(ScaleView {
+                    atoms: None,
+                    tiles: Default::default(),
+                    root: 0,
+                    metres_per_unit: 1. / UNITS_PER_METRE,
+                    cell,
+                    off,
+                    projection: v.camera.rel_to_clip(),
+                    near: v.camera.near,
+                    size: [480, 270],
+                    instances: instances.clone(),
+                })
+            })
+            .collect()
+    }
+
     /// The rows open view `k` drew last, its own list.
     pub fn list(&self, k: usize) -> Option<&[u32]> {
         self.views.get(k)?.as_ref().map(|v| v.list.as_slice())

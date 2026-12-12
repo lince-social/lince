@@ -21,6 +21,9 @@
 //! - **Budgets** (D20.5): the snapshot stride, the cache's bytes per body-second and the seek
 //!   bound (the stride, in steps) are stated by [`Recording::lines`].
 
+mod seek;
+pub use seek::Seek;
+
 use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -841,6 +844,11 @@ impl Recording {
                 seconds(self.max_duration)
             ),
         ];
+        if let (Ok(bytes), Ok(rate)) = (self.stored_bytes(), self.bytes_per_body_second()) {
+            out.push(format!(
+                "Stored {bytes} bytes including manifest · {rate:.1} bytes per body-second"
+            ));
+        }
         if !self.missing.is_empty() {
             out.push(format!(
                 "Missing {} chunks: nothing after them is read",

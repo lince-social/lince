@@ -1,100 +1,15 @@
-use lince_content::{
-    reactive::{RtExt, Signal},
-    rows::NodeIdx,
-    world::World,
-};
-use lince_controls::look;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use super::instrument::{Instrument, Task};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub(super) const PANEL: Instrument = Instrument {
+    title: TITLE,
+    caption: CAPTION,
+    initial: INITIAL,
+    actions: &ACTIONS,
+    done: DONE,
+    task: Task::Calculate(run),
 };
 
-#[derive(Default)]
-pub(super) struct Bench {
-    input: Option<String>,
-    cancel: Option<Arc<AtomicBool>>,
-    lines: Vec<String>,
-}
-
-pub(super) fn show(
-    w: &mut World,
-    body: NodeIdx,
-    state: &Rc<RefCell<Bench>>,
-    revision: Signal<u64>,
-) {
-    let bench = state.borrow();
-    look::label(w, body, look::TITLE, look::INK, TITLE);
-    let field = look::field(
-        w,
-        body,
-        CAPTION,
-        bench.input.as_deref().unwrap_or(INITIAL),
-        65536,
-    );
-    if let Some(f) = w.fields.get_mut(&field) {
-        f.field.multiline = true;
-    }
-    let row = look::wrap_row(w, body);
-    for action in ACTIONS {
-        let state = state.clone();
-        look::button(w, row, action, move |w| {
-            if state.borrow().cancel.is_some() {
-                return;
-            }
-            let input = look::field_text(w, field);
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut b = state.borrow_mut();
-                b.input = Some(input.clone());
-                b.cancel = Some(cancel.clone());
-                b.lines = vec!["Running".into()];
-            }
-            let reply = state.clone();
-            w.job(
-                move || {
-                    let start = std::time::Instant::now();
-                    let result = run(action, &input, &cancel);
-                    (result, start.elapsed(), cancel.load(Ordering::Relaxed))
-                },
-                move |w, (result, elapsed, stopped)| {
-                    let mut b = reply.borrow_mut();
-                    b.cancel = None;
-                    b.lines = if stopped {
-                        vec!["Cancelled".into()]
-                    } else {
-                        match result {
-                            Ok(mut rows) => {
-                                rows.insert(0, DONE.into());
-                                rows.push(format!(
-                                    "Elapsed {:.3} ms",
-                                    elapsed.as_secs_f64() * 1000.
-                                ));
-                                rows
-                            }
-                            Err(e) => vec![e],
-                        }
-                    };
-                    let n = w.get(revision);
-                    w.set(revision, n + 1);
-                },
-            );
-            let n = w.get(revision);
-            w.set(revision, n + 1);
-        });
-    }
-    if let Some(cancel) = bench.cancel.clone() {
-        look::button(w, row, "Cancel", move |_| {
-            cancel.store(true, Ordering::Relaxed)
-        });
-    }
-    for line in &bench.lines {
-        look::label(w, body, look::BODY, look::INK, line);
-    }
-}
 const TITLE: &str = "AC response";
 const CAPTION: &str = "R Ω, C F, first Hz, last Hz, points";
 const INITIAL: &str = "1000 0.000001 15.91549430919 1591.549430919 3";
@@ -176,6 +91,9 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
         let mag = v.real.hypot(v.imag);
         let angle = v.imag.atan2(v.real).to_degrees();
         let x = std::f64::consts::TAU * f * r * c;
+        if !mag.is_finite() || !angle.is_finite() || !x.is_finite() {
+            return Err(format!("Nonfinite AC response at {f} Hz"));
+        }
         max_gain = max_gain.max((mag - 1. / 1f64.hypot(x)).abs());
         max_phase = max_phase.max((angle + x.atan().to_degrees()).abs());
         if n <= 16 || i == 0 || i + 1 == n || i % (n / 12) == 0 {
@@ -185,5 +103,14 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     rows.push(format!(
         "{n} frequencies · maximum gain error {max_gain:.2e}, phase error {max_phase:.2e}°"
     ));
+    const GAIN: f64 = 1e-7;
+    const PHASE: f64 = 1e-5;
+    for (name, error, limit, unit) in [
+        ("Gain", max_gain, GAIN, "V/V"),
+        ("Phase", max_phase, PHASE, "°"),
+    ] {
+        let verdict = if error <= limit { "pass" } else { "fail" };
+        rows.push(format!("{name} · {verdict} · tolerance {limit:e} {unit}"));
+    }
     Ok(rows)
 }

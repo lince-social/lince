@@ -16,6 +16,7 @@
 //!
 //! The section is hosted by the edit panel through `lince_component_hosts::ScaleRoutePage`.
 
+use lince_content::media::{ScaleDeadline, ScaleView};
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
 use lince_content::world::World;
@@ -23,8 +24,9 @@ use lince_controls::look::{self, MUTED, SMALL};
 use lince_world::population::Pace;
 use lince_world::scale::route::{SECOND_FRAMES, ScaleRoute};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Instant;
 
 pub const HEADING: &str = "Scale route";
 pub const CLOSE: &str = "Close scale route";
@@ -49,6 +51,7 @@ enum Step {
     Return,
     Outward,
     Second,
+    Orbit,
     Widen,
     CompareRoots,
 }
@@ -61,6 +64,7 @@ impl Step {
             Step::Far => "Going to the far structure…",
             Step::Return => "Returning to the ball…",
             Step::Outward => "Travelling outward to the orbit…",
+            Step::Orbit => "Moving the distant camera…",
             Step::Second => "Opening a second view at the far structure…",
             Step::CompareRoots => "Traversing both selected features…",
             Step::Widen => "Widening the empty extent a thousand times…",
@@ -74,6 +78,7 @@ impl Step {
             Step::Far => "Went to the far structure",
             Step::Return => "Returned to the ball",
             Step::Outward => "Travelled outward to the orbit",
+            Step::Orbit => "Moved the distant camera",
             Step::Second => "Opened a second view at the far structure",
             Step::CompareRoots => "Compared globe and invented routes",
             Step::Widen => "Widened the empty extent a thousand times",
@@ -81,11 +86,14 @@ impl Step {
     }
 }
 
+type Picture = (Arc<ScaleView>, Option<Arc<ScaleDeadline>>);
+
 /// What the section keeps across its builds.
 struct Kept {
     status: Signal<Arc<str>>,
     readout: Signal<Arc<str>>,
     shown: Signal<bool>,
+    pictures: [Signal<Option<Picture>>; 2],
     route: Arc<Mutex<Option<ScaleRoute>>>,
     busy: Arc<AtomicBool>,
 }
@@ -100,7 +108,9 @@ pub fn install(w: &mut World) {
             w.signal(false),
         )
     });
+    let pictures = w.within(root, |w| [w.signal(None), w.signal(None)]);
     let kept = Rc::new(Kept {
+        pictures,
         status,
         readout,
         shown,
@@ -140,11 +150,43 @@ fn draw(w: &mut World, holder: NodeIdx, kept: &Rc<Kept>) {
         (RETURN, Step::Return),
         (OUTWARD, Step::Outward),
         (SECOND, Step::Second),
+        ("Orbit the distant camera", Step::Orbit),
         (WIDEN, Step::Widen),
         ("Traverse independent scale routes", Step::CompareRoots),
     ] {
         let k = kept.clone();
         look::button(w, holder, name, move |w| run(w, &k, step));
+    }
+    for (i, picture) in kept.pictures.iter().copied().enumerate() {
+        // Only the first frame makes a node. Updating the camera never remounts
+        // its slot or the other view's input and layout.
+        let size = w.memo(move |w| w.get(picture).map(|(view, _)| view.size));
+        w.effect(move |w| {
+            let Some(size) = w.read(size) else {
+                return;
+            };
+            let node = w.scale_layer(holder, size);
+            w.semantics(
+                node,
+                lince_content::rows::Semantics {
+                    role: lince_content::rows::Role::Image,
+                    name: Some(
+                        if i == 0 {
+                            "Travelling camera"
+                        } else {
+                            "Distant camera"
+                        }
+                        .into(),
+                    ),
+                    ..Default::default()
+                },
+            );
+            w.effect(move |w| {
+                if let Some((view, timing)) = w.get(picture) {
+                    w.update_timed_scale_view(node, view, timing);
+                }
+            });
+        });
     }
     let readout = kept.readout;
     look::status(w, holder, READOUT, move |w| w.get(readout));
@@ -167,6 +209,8 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
         kept.status,
         kept.readout,
     );
+    let pictures = kept.pictures;
+    let first_missing = w.peek(pictures[0]).flatten().is_none();
     let started = std::thread::Builder::new()
         .name("lince-scale-route".into())
         .spawn(move || {
@@ -175,7 +219,47 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
                 let text: Arc<str> = Arc::from(format!("Render unit: {text}"));
                 unit_poster.post(move |w: &mut World| w.set(readout, text));
             };
-            let text = perform(&route, step, &mut on_unit);
+            let on_time = Arc::new(AtomicU64::new(0));
+            let mut layer = lince_world::scale::render::Layer::default();
+            // At most one posted wake per camera. If Content falls behind,
+            // replace its unacknowledged frame and keep the final position.
+            let latest: [Arc<Mutex<Option<Picture>>>; 2] = std::array::from_fn(|_| Arc::default());
+            let mut present = |i: usize, route: &ScaleRoute, deadline: Option<Instant>| {
+                let view = layer.snapshot(route.picture(i), &route.frames, route.lens, |key| {
+                    route.selection.contains(&key)
+                });
+                let timing = deadline.map(|deadline| {
+                    Arc::new(ScaleDeadline {
+                        run: None,
+                        deadline,
+                        on_time: on_time.clone(),
+                        counted: AtomicBool::new(false),
+                    })
+                });
+                let pending = latest[i].clone();
+                if pending
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .replace((view, timing))
+                    .is_none()
+                {
+                    poster.post(move |w: &mut World| {
+                        let picture = pending
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .take();
+                        w.set_always(pictures[i], picture);
+                    });
+                }
+            };
+            let text = perform(
+                &route,
+                step,
+                &mut on_unit,
+                &mut present,
+                first_missing,
+                &on_time,
+            );
             busy.store(false, Ordering::Release);
             poster.post(move |w: &mut World| w.set(status, Arc::from(text.as_str())));
         });
@@ -186,7 +270,14 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
 }
 
 /// Runs a step in real time and says what it did.
-fn perform(route: &Mutex<Option<ScaleRoute>>, step: Step, on_unit: &mut dyn FnMut(&str)) -> String {
+fn perform(
+    route: &Mutex<Option<ScaleRoute>>,
+    step: Step,
+    on_unit: &mut dyn FnMut(&str),
+    present: &mut dyn FnMut(usize, &ScaleRoute, Option<Instant>),
+    first_missing: bool,
+    on_time: &AtomicU64,
+) -> String {
     if step == Step::CompareRoots {
         let evidence = lince_world::scale::selected_route::paired().unwrap_or_else(|error| error);
         return format!("{}. {}", step.done(), evidence);
@@ -194,31 +285,52 @@ fn perform(route: &Mutex<Option<ScaleRoute>>, step: Step, on_unit: &mut dyn FnMu
     let mut guard = route.lock().unwrap_or_else(PoisonError::into_inner);
     let r = guard.get_or_insert_with(ScaleRoute::open);
     let what = step.done();
-    let mut report = match step {
-        Step::Inward => {
-            let legs = r.inward_legs();
-            r.travel(what, &legs, Pace::RealTime, on_unit)
+    r.lens.height_px = 360.;
+    let mut widened = None;
+    let legs = match step {
+        Step::Inward => r.inward_legs(),
+        Step::Far => r.far_legs(),
+        Step::Return => r.return_legs(),
+        Step::Outward => r.outward_legs(),
+        Step::Widen => {
+            widened = Some(r.widen(what));
+            r.whole_route()
         }
-        Step::Far => {
-            let legs = r.far_legs();
-            r.travel(what, &legs, Pace::RealTime, on_unit)
+        Step::Second | Step::Orbit => {
+            let mut report = if step == Step::Second {
+                r.second_view(what, SECOND_FRAMES, Pace::Unpaced)
+            } else {
+                r.orbit_second(what)
+            };
+            if first_missing {
+                present(0, r, None);
+            }
+            present(1, r, None);
+            report.notes.push(r.measures_text());
+            return report.text();
         }
-        Step::Return => {
-            let legs = r.return_legs();
-            r.travel(what, &legs, Pace::RealTime, on_unit)
-        }
-        Step::Outward => {
-            let legs = r.outward_legs();
-            r.travel(what, &legs, Pace::RealTime, on_unit)
-        }
-        Step::Second => r.second_view(what, SECOND_FRAMES, Pace::RealTime),
-        Step::Widen => r.widen(what),
         Step::CompareRoots => unreachable!(),
     };
-    match step {
-        Step::Inward | Step::Return | Step::Second => report.notes.push(r.measures_text()),
-        Step::Far => report.notes.push(r.fixed_unit_text()),
-        Step::Outward | Step::Widen | Step::CompareRoots => {}
+    let mut report = r.travel_with(what, &legs, Pace::RealTime, on_unit, &mut |r, deadline| {
+        present(0, r, Some(deadline))
+    });
+    let submitted = on_time.load(Ordering::Acquire);
+    report.notes.insert(
+        0,
+        format!(
+            "Stage submitted {submitted} of {} frames within their 60 Hz deadlines ({:.2}%).",
+            report.frames,
+            100. * submitted as f64 / report.frames.max(1) as f64
+        ),
+    );
+    if let Some(widened) = widened {
+        report.notes.extend(widened.notes);
+    }
+    if matches!(step, Step::Inward | Step::Return) {
+        report.notes.push(r.measures_text());
+    }
+    if step == Step::Far {
+        report.notes.push(r.fixed_unit_text());
     }
     report.text()
 }

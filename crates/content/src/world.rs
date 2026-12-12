@@ -292,7 +292,24 @@ pub struct WorldStats {
 /// A component's timer ([`World::after`]).
 pub type TimerId = u64;
 
+#[cfg(feature = "measure")]
+static TIMER_COUNTS: std::sync::Mutex<std::collections::BTreeMap<(&'static str, u32, u32), u64>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// Fired callbacks by scheduling site. Does not count cancelled timers.
+#[cfg(feature = "measure")]
+pub fn fired_timers() -> std::collections::BTreeMap<String, u64> {
+    TIMER_COUNTS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .iter()
+        .map(|((file, line, column), v)| (format!("{file}:{line}:{column}"), *v))
+        .collect()
+}
+
 struct Timer {
+    #[cfg(feature = "measure")]
+    from: &'static std::panic::Location<'static>,
     due: u64,
     id: TimerId,
     f: Box<dyn FnOnce(&mut World)>,
@@ -300,6 +317,7 @@ struct Timer {
 
 /// The state of the Content thread.
 pub struct World {
+    pub mounted_windows: FxHashMap<lince_wire::WindowId, u8>,
     pub rt: Rt<World>,
     pub rows: Rows,
     pub styles: Styles,
@@ -792,6 +810,7 @@ impl World {
     pub fn new(text: TextSys, styles: Styles, enc: Encoder) -> Self {
         World {
             rt: Rt::new(),
+            mounted_windows: FxHashMap::default(),
             rows: Rows::new(),
             styles,
             text,
@@ -1175,6 +1194,16 @@ impl World {
         self.shell.push(ShellRequest::Highlight { target });
     }
 
+    /// Borrow a live screen panel without changing its saved placement.
+    pub fn trial_hud(&mut self, owner: ItemId, panel: Option<ItemId>) {
+        self.shell.push(ShellRequest::TrialHud { owner, panel });
+    }
+
+    /// Zero faces the room camera, signed steps turn in 15 degrees, None unmounts.
+    pub fn mount_window(&mut self, window: lince_wire::WindowId, turn: Option<i8>) {
+        self.shell.push(ShellRequest::MountWindow { window, turn });
+    }
+
     /// Closes these program windows, as the user confirmed (the delete dialog's Delete for the
     /// windows of `ShellEvent::DeleteRequest`): each program is asked to close and may ask to
     /// save first; its window goes when it unmaps (stage DS-48).
@@ -1205,10 +1234,13 @@ impl World {
     /// after a while), never for polling or animation: what moves at the frame rate is the
     /// Stage's. Not tied to a scope: `f` finds out for itself whether what it acts on is still
     /// there, or the code that made it cancels it ([`World::cancel_timer`]).
+    #[cfg_attr(feature = "measure", track_caller)]
     pub fn after(&mut self, delay_ns: u64, f: impl FnOnce(&mut World) + 'static) -> TimerId {
         self.timer_seq += 1;
         let id = self.timer_seq;
         self.timers.push(Timer {
+            #[cfg(feature = "measure")]
+            from: std::panic::Location::caller(),
             due: lince_wire::now_ns().saturating_add(delay_ns),
             id,
             f: Box::new(f),
@@ -1243,6 +1275,12 @@ impl World {
         }
         due.sort_unstable_by_key(|t| (t.due, t.id));
         for t in due {
+            #[cfg(feature = "measure")]
+            if let Ok(mut counts) = TIMER_COUNTS.try_lock() {
+                *counts
+                    .entry((t.from.file(), t.from.line(), t.from.column()))
+                    .or_default() += 1;
+            }
             (t.f)(self);
         }
         true

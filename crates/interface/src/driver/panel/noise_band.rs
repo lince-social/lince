@@ -1,100 +1,15 @@
-use lince_content::{
-    reactive::{RtExt, Signal},
-    rows::NodeIdx,
-    world::World,
-};
-use lince_controls::look;
-use std::{
-    cell::RefCell,
-    rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, Ordering},
-    },
+use super::instrument::{Instrument, Task};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+pub(super) const PANEL: Instrument = Instrument {
+    title: TITLE,
+    caption: CAPTION,
+    initial: INITIAL,
+    actions: &ACTIONS,
+    done: DONE,
+    task: Task::Calculate(run),
 };
 
-#[derive(Default)]
-pub(super) struct Bench {
-    input: Option<String>,
-    cancel: Option<Arc<AtomicBool>>,
-    lines: Vec<String>,
-}
-
-pub(super) fn show(
-    w: &mut World,
-    body: NodeIdx,
-    state: &Rc<RefCell<Bench>>,
-    revision: Signal<u64>,
-) {
-    let bench = state.borrow();
-    look::label(w, body, look::TITLE, look::INK, TITLE);
-    let field = look::field(
-        w,
-        body,
-        CAPTION,
-        bench.input.as_deref().unwrap_or(INITIAL),
-        65536,
-    );
-    if let Some(f) = w.fields.get_mut(&field) {
-        f.field.multiline = true;
-    }
-    let row = look::wrap_row(w, body);
-    for action in ACTIONS {
-        let state = state.clone();
-        look::button(w, row, action, move |w| {
-            if state.borrow().cancel.is_some() {
-                return;
-            }
-            let input = look::field_text(w, field);
-            let cancel = Arc::new(AtomicBool::new(false));
-            {
-                let mut b = state.borrow_mut();
-                b.input = Some(input.clone());
-                b.cancel = Some(cancel.clone());
-                b.lines = vec!["Running".into()];
-            }
-            let reply = state.clone();
-            w.job(
-                move || {
-                    let start = std::time::Instant::now();
-                    let result = run(action, &input, &cancel);
-                    (result, start.elapsed(), cancel.load(Ordering::Relaxed))
-                },
-                move |w, (result, elapsed, stopped)| {
-                    let mut b = reply.borrow_mut();
-                    b.cancel = None;
-                    b.lines = if stopped {
-                        vec!["Cancelled".into()]
-                    } else {
-                        match result {
-                            Ok(mut rows) => {
-                                rows.insert(0, DONE.into());
-                                rows.push(format!(
-                                    "Elapsed {:.3} ms",
-                                    elapsed.as_secs_f64() * 1000.
-                                ));
-                                rows
-                            }
-                            Err(e) => vec![e],
-                        }
-                    };
-                    let n = w.get(revision);
-                    w.set(revision, n + 1);
-                },
-            );
-            let n = w.get(revision);
-            w.set(revision, n + 1);
-        });
-    }
-    if let Some(cancel) = bench.cancel.clone() {
-        look::button(w, row, "Cancel", move |_| {
-            cancel.store(true, Ordering::Relaxed)
-        });
-    }
-    for line in &bench.lines {
-        look::label(w, body, look::BODY, look::INK, line);
-    }
-}
 const TITLE: &str = "Thermal noise";
 const CAPTION: &str = "R Ω, C F (zero for flat), T K, low Hz, high Hz, bins";
 const INITIAL: &str = "1000 0 300 0 1000 4";
@@ -122,6 +37,7 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     if c < 0. || !c.is_finite() {
         return Err("Capacitance must be finite and nonnegative".into());
     }
+    let original_high = hi;
     if action == "Double bandwidth" {
         hi = lo + 2. * (hi - lo)
     }
@@ -159,6 +75,39 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
             variance.sqrt()
         ),
     ];
+    // Integrate 4 k T R / (1 + (2πRCf)²) independently of the solver's
+    // arctangent. With u=x/(1+x), x=2πRCf, the integrand stays smooth even
+    // for a wide band. Compute the span without subtracting close endpoints.
+    let flat = 4. * 1.380649e-23 * t * r;
+    let tau = std::f64::consts::TAU * r * c;
+    let width = (hi - lo) / (1. + tau * lo) / (1. + tau * hi);
+    let start = tau * lo / (1. + tau * lo);
+    let mut sum = 0.;
+    const PANELS: usize = 4096;
+    for j in 0..PANELS {
+        if j % 128 == 0 && cancel.load(Ordering::Acquire) {
+            return Err("Cancelled".into());
+        }
+        let u = start + tau * width * (j as f64 + 0.5) / PANELS as f64;
+        sum += 1. / (u * u + (1. - u).powi(2));
+    }
+    let reference = (flat * width * (sum / PANELS as f64)).sqrt();
+    if !reference.is_finite() || reference <= 0. || !variance.sqrt().is_finite() {
+        return Err("Noise integral outside the reference range".into());
+    }
+    let rms_error = (variance.sqrt() / reference - 1.).abs();
+    if action == "Double bandwidth" {
+        let base = source
+            .variance(lo, original_high)
+            .map_err(|e| format!("{e:?}"))?;
+        if base > 0. {
+            rows.push(format!(
+                "RMS ratio to original band {:.9}",
+                (variance / base).sqrt()
+            ));
+        }
+    }
+    let mut density_error = 0f64;
     for i in 0..=bins {
         if cancel.load(Ordering::Relaxed) {
             return Err("Cancelled".into());
@@ -169,9 +118,25 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
             lo + (hi - lo) * i as f64 / bins as f64
         };
         let psd = source.density(f).map_err(|e| format!("{e:?}"))?;
+        let analytic = flat / (1. + (tau * f).powi(2));
+        if !analytic.is_finite() || analytic <= 0. || !psd.is_finite() {
+            return Err(format!("Density outside the reference range at {f} Hz"));
+        }
+        density_error = density_error.max((psd / analytic - 1.).abs());
         if bins <= 12 || i == 0 || i == bins || i % (bins / 10) == 0 {
             rows.push(format!("{f:.4} Hz · {psd:.9e} V²/Hz"))
         }
     }
+    let verdict = if rms_error.max(density_error) <= 1e-5 {
+        "pass"
+    } else {
+        "fail"
+    };
+    rows.push(format!(
+        "Reference · 4kTR {flat:.9e} V²/Hz · integrated RMS {reference:.9e} V"
+    ));
+    rows.push(format!(
+        "Relative error · RMS {rms_error:.3e} · maximum density {density_error:.3e} · tolerance 1e-5 · {verdict}"
+    ));
     Ok(rows)
 }

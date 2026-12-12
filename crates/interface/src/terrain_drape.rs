@@ -3,10 +3,27 @@
 use crate::place_form::Form;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use image::RgbaImage;
+use lince_content::{
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    world::World,
+};
+use lince_controls::look;
+use lince_wire::scale::{ScaleMesh, ScaleView};
+use lince_world::model::ModelAsset;
 use lince_world::registration::{Control, Point, Scale, register};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{io::Write, path::Path};
+use std::{
+    cell::RefCell,
+    io::Write,
+    path::Path,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering},
+    },
+};
 const FORM: Form = Form {
     fields: &[
         ("Image path", ""),
@@ -18,14 +35,19 @@ const FORM: Form = Form {
         ("Controls [pixel x,y, ground x,y, sigma m]", "[]"),
         ("Withheld checks in the same format", "[]"),
         ("New glTF candidate path", ""),
+        (
+            "Photographic landmark pixels in withheld order [[x,y], …]",
+            "[]",
+        ),
     ],
     actions: &[
         "Preview drape",
         "Save candidate",
+        "Cancel",
         "Discard preview",
         "Reopen candidate",
     ],
-    apply,
+    apply: |_, _| Err("Choose a drape operation.".into()),
 };
 #[derive(Deserialize)]
 struct Grid {
@@ -200,21 +222,75 @@ fn candidate(
 "accessors":[{"bufferView":0,"componentType":5126,"count":nv,"type":"VEC3","min":min,"max":max},{"bufferView":1,"componentType":5126,"count":nv,"type":"VEC4"},{"bufferView":2,"componentType":5125,"count":count,"type":"SCALAR"}],"meshes":[{"primitives":[{"attributes":{"POSITION":0,"COLOR_0":1},"indices":2}]}],"extras":{"terrain_origin_m":g.origin,"pixel_to_ground":m,"method":"registered-image-known-height","no_data":"omit incomplete cell"}});
     Ok((file, count / 3))
 }
-fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
-    if action == "Discard preview" {
-        return Ok((v.to_vec(), "Preview discarded; no file published.".into()));
+const RUNNING: u8 = 0;
+const CANCELLED: u8 = 1;
+const COMMITTING: u8 = 2;
+struct Product {
+    report: String,
+    picture: Arc<ScaleView>,
+}
+fn preview(asset: ModelAsset) -> Result<Arc<ScaleView>, String> {
+    let centre = asset.bounds.centre.as_dvec3();
+    let r = f64::from(asset.bounds.radius).max(0.05);
+    let mut scene = crate::driver::spatial_sample::Scene::default();
+    let mut available = 131072usize;
+    let mut vertices = 196608usize;
+    for mesh in &asset.meshes {
+        let data = &mesh.data;
+        let level = data
+            .levels
+            .iter()
+            .find(|l| l.indices.1 as usize <= available)
+            .ok_or("Choose a smaller drape for the Stage preview.")?;
+        let (first, count) = level.indices;
+        available -= count as usize;
+        let mut remap = std::collections::HashMap::new();
+        let mut v = Vec::new();
+        let mut ix = Vec::new();
+        for &id in &data.indices[first as usize..(first + count) as usize] {
+            ix.push(*remap.entry(id).or_insert_with(|| {
+                v.push(data.vertices[(id + level.first_vertex) as usize]);
+                v.len() as u32 - 1
+            }));
+        }
+        vertices = vertices
+            .checked_sub(v.len())
+            .ok_or("Too many drape vertices")?;
+        scene.add(
+            Arc::new(ScaleMesh {
+                vertices: v.into(),
+                indices: ix.into(),
+            }),
+            [0.; 3],
+            [1.; 3],
+            0xffffffff,
+        );
+    }
+    Ok(scene.view(
+        [640, 360],
+        [centre.x, centre.y + 1.7 * r, centre.z + 2.1 * r],
+        centre.to_array(),
+        0.86,
+    ))
+}
+
+fn run(action: &str, v: &[String], gate: &AtomicU8) -> Result<Product, String> {
+    let cancelled = || gate.load(Ordering::Acquire) == CANCELLED;
+    if cancelled() {
+        return Err("Drape cancelled".into());
     }
     if action == "Reopen candidate" {
-        let model = lince_world::model::import_file(Path::new(&v[5])).map_err(|e| e.to_string())?;
-        return Ok((
-            v.to_vec(),
-            format!(
+        let model = lince_world::model::import_file(&crate::place_form::path(&v[5]))
+            .map_err(|e| e.to_string())?;
+        return Ok(Product {
+            report: format!(
                 "Opened {} triangles through the desktop model importer.",
                 model.triangles
             ),
-        ));
+            picture: preview(model)?,
+        });
     }
-    let grid_path = Path::new(&v[1]);
+    let grid_path = &crate::place_form::path(&v[1]);
     if std::fs::metadata(grid_path)
         .map_err(|e| e.to_string())?
         .len()
@@ -225,7 +301,8 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     let g: Grid =
         serde_json::from_reader(std::fs::File::open(grid_path).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    let mut reader = image::ImageReader::open(&v[0]).map_err(|e| e.to_string())?;
+    let mut reader =
+        image::ImageReader::open(crate::place_form::path(&v[0])).map_err(|e| e.to_string())?;
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(4096);
     limits.max_image_height = Some(4096);
@@ -233,28 +310,154 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     reader.limits(limits);
     let img = reader.decode().map_err(|e| e.to_string())?.to_rgba8();
     let (m, residual) = transform(v)?;
-    let (mut file, n) = candidate(&img, &g, m, || false)?;
+    let (mut file, n) = candidate(&img, &g, m, cancelled)?;
     file["extras"]["withheld_m"] = json!(&residual);
+    let pixels: Vec<[f64; 2]> = serde_json::from_str(&v[6]).map_err(|e| e.to_string())?;
+    let held = controls(&v[4])?;
+    if !pixels.is_empty() && held.len() != pixels.len() {
+        return Err("Supply one photographic point per withheld landmark.".into());
+    }
+    let photos: Vec<_> = pixels
+        .iter()
+        .zip(&held)
+        .map(|([x, y], c)| {
+            (m[0] * x + m[1] * y + m[2] - c.target_m.x)
+                .hypot(m[3] * x + m[4] * y + m[5] - c.target_m.y)
+        })
+        .collect();
+    file["extras"]["photo_withheld_m"] = json!(&photos);
+    if cancelled() {
+        return Err("Drape cancelled".into());
+    }
+    let bytes = serde_json::to_vec(&file).map_err(|e| e.to_string())?;
+    let picture = preview(lince_world::model::import(&bytes, None).map_err(|e| e.to_string())?)?;
+    if cancelled() {
+        return Err("Drape cancelled".into());
+    }
     if action == "Save candidate" {
-        let path = Path::new(&v[5]);
+        let path = &crate::place_form::path(&v[5]);
         let dir = path
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         let mut temp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
-        serde_json::to_writer(&mut temp, &file).map_err(|e| e.to_string())?;
+        for block in bytes.chunks(65536) {
+            if cancelled() {
+                return Err("Drape cancelled".into());
+            }
+            temp.write_all(block).map_err(|e| e.to_string())?;
+        }
         temp.flush()
             .and_then(|_| temp.as_file().sync_all())
             .map_err(|e| e.to_string())?;
+        gate.compare_exchange(RUNNING, COMMITTING, Ordering::AcqRel, Ordering::Acquire)
+            .map_err(|_| "Drape cancelled")?;
         temp.persist_noclobber(path).map_err(|e| e.to_string())?;
     }
-    Ok((
-        v.to_vec(),
-        format!(
-            "{n} registered appearance triangles on measured terrain. Withheld horizontal residuals in metres {residual:?}. Origin {:?}.",
+    Ok(Product {
+        picture,
+        report: format!(
+            "{n} registered terrain triangles. Withheld residuals in metres {residual:?}. Photographic residuals {photos:?}. Origin {:?}.",
             g.origin
         ),
-    ))
+    })
+}
+
+fn bind(
+    w: &mut World,
+    body: NodeIdx,
+    fields: Rc<Vec<NodeIdx>>,
+    data: crate::place_form::Accepted,
+    status: Signal<Arc<str>>,
+) {
+    let current = Rc::new(RefCell::new(None::<Arc<AtomicU8>>));
+    let job = current.clone();
+    w.on_cleanup(move |_| {
+        if let Some(g) = job.borrow_mut().take() {
+            let _ = g.compare_exchange(RUNNING, CANCELLED, Ordering::AcqRel, Ordering::Acquire);
+        }
+    });
+    let picture = w.signal(None::<Arc<ScaleView>>);
+    let row = look::wrap_row(w, body);
+    for &action in FORM.actions {
+        let (current, fields, data) = (current.clone(), fields.clone(), data.clone());
+        look::button(w, row, action, move |w| {
+            if matches!(action, "Cancel" | "Discard preview") {
+                if let Some(gate) = current.borrow().as_ref()
+                    && gate
+                        .compare_exchange(RUNNING, CANCELLED, Ordering::AcqRel, Ordering::Acquire)
+                        .is_err()
+                {
+                    w.set(status, "Publication already started.".into());
+                    return;
+                }
+                current.borrow_mut().take();
+                if action == "Discard preview" {
+                    w.set(picture, None);
+                }
+                w.set(
+                    status,
+                    if action == "Cancel" {
+                        "Drape cancelled".into()
+                    } else {
+                        "Preview discarded".into()
+                    },
+                );
+                return;
+            }
+            if current.borrow().is_some() {
+                w.set(status, "Cancel the current drape first.".into());
+                return;
+            }
+            let values = fields
+                .iter()
+                .map(|&n| look::field_text(w, n))
+                .collect::<Vec<_>>();
+            let gate = Arc::new(AtomicU8::new(RUNNING));
+            *current.borrow_mut() = Some(gate.clone());
+            let (current, data, worker) = (current.clone(), data.clone(), gate.clone());
+            w.set(status, format!("{action}…").into());
+            w.job(
+                move || {
+                    let result = run(action, &values, &worker);
+                    (values, result)
+                },
+                move |w, (values, result)| {
+                    if !current
+                        .borrow()
+                        .as_ref()
+                        .is_some_and(|g| Arc::ptr_eq(g, &gate))
+                        || w.peek(status).is_none()
+                    {
+                        return;
+                    }
+                    current.borrow_mut().take();
+                    match result {
+                        Ok(done) => {
+                            w.set(picture, Some(done.picture));
+                            w.set(status, done.report.clone().into());
+                            *data.borrow_mut() = (values, done.report);
+                        }
+                        Err(e) => w.set(status, e.into()),
+                    }
+                },
+            );
+        });
+    }
+    look::keyed(
+        w,
+        body,
+        move |w| w.get(picture).map(|_| ()).into_iter().collect(),
+        move |w, parent, _| {
+            let layer = w.scale_layer(parent, [640, 360]);
+            w.effect(move |w| {
+                if let Some(scene) = w.get(picture) {
+                    w.update_scale_view(layer, scene)
+                }
+            });
+            layer
+        },
+    );
 }
 #[cfg(test)]
 mod tests {
@@ -286,5 +489,6 @@ mod tests {
 crate::place_form::declare_form!(
     "terrain_drape",
     "Drape a registered terrain image",
-    "Map actual image samples onto supplied terrain and reopen the candidate in the ordinary glTF loader."
+    "Map actual image samples onto supplied terrain and reopen the candidate in the ordinary glTF loader.",
+    Some(bind)
 );

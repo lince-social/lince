@@ -1,15 +1,9 @@
 //! Decoding on the video path (DCV.1): encoded frames become pictures in shared surfaces, handed
 //! to consumers by lease, never copied and never sent through a pipe.
 //!
-//! **What is real and what is modelled.** The selected design decodes with VA-API into dmabufs.
-//! This crate has no VA-API binding yet (no `libva` crate is in the workspace), so the hardware
-//! path is the [`Decoder`] trait, and the one implementation here, [`SurfaceDouble`], is a CPU
-//! test double that behaves as a VA-API decoder does toward its consumers: it writes NV12 into a
-//! surface of a bounded pool, with the pitch and the format modifier a VA surface exported as a
-//! dmabuf has, and it reports [`DecodePath::Hardware`] with `modelled: true`. It decodes the
-//! deterministic synthetic codec ([`Synthetic`]) only; JPEG and H.264 are the real path's and are
-//! refused by the double as unsupported. The existing FFmpeg route of [`crate::ffmpeg`] pipes raw
-//! RGBx out of a process: it is [`DecodePath::Pipe`], and a live feed never takes it.
+//! The Linux interface supplies a VA-API JPEG decoder. Its [`DmaBuf`] exports
+//! occupy the same bounded pool as the synthetic [`SurfaceDouble`]. The latter
+//! only accepts the synthetic codec and always reports a modelled backend.
 
 use std::sync::{Arc, Mutex};
 
@@ -108,15 +102,31 @@ impl std::fmt::Debug for Surface {
     }
 }
 
+/// One exported linear NV12 buffer. Its descriptor stays valid as long as
+/// the lease. Small CPU observations synchronize reads through the exporter.
+pub trait DmaBuf: Send + Sync + std::fmt::Debug {
+    #[cfg(unix)]
+    fn fd(&self) -> std::os::fd::BorrowedFd<'_>;
+    fn offsets(&self) -> [u32; 2];
+    fn length(&self) -> u64;
+    fn sample(&self, size: [u32; 2]) -> Option<Vec<u8>>;
+    fn luma(&self, x: u32, y: u32) -> Option<u8>;
+}
+
 /// A consumer's hold on a decoded picture. While any lease on a surface lives, the decoder does
 /// not write it; the last lease dropped gives it back to the pool.
 #[derive(Clone, Debug)]
 pub struct Lease {
     surface: Arc<Surface>,
     layout: Layout,
+    dma_buf: Option<Arc<dyn DmaBuf>>,
 }
 
 impl Lease {
+    pub fn dma_buf(&self) -> Option<&dyn DmaBuf> {
+        self.dma_buf.as_deref()
+    }
+
     pub fn id(&self) -> u32 {
         self.surface.id
     }
@@ -139,6 +149,9 @@ impl Lease {
         if x >= self.layout.size[0] || y >= self.layout.size[1] {
             return None;
         }
+        if let Some(shared) = self.dma_buf() {
+            return shared.luma(x, y);
+        }
         let at =
             usize::try_from(u64::from(y) * u64::from(self.layout.pitch) + u64::from(x)).ok()?;
         let p = self.surface.picture.lock().ok()?;
@@ -151,6 +164,9 @@ impl Lease {
         let [w, h] = self.layout.size;
         if size[0] == 0 || size[1] == 0 {
             return None;
+        }
+        if let Some(shared) = self.dma_buf() {
+            return shared.sample(size);
         }
         let p = self.surface.picture.lock().ok()?;
         let pitch = u64::from(self.layout.pitch);
@@ -216,6 +232,35 @@ impl Pool {
         self.surface_bytes.saturating_mul(self.surfaces.len())
     }
 
+    /// Admit an exported single-object NV12 picture. Drivers may align the
+    /// chroma start separately, so always retain the reported plane offsets.
+    pub fn import(&self, layout: Layout, buffer: Arc<dyn DmaBuf>) -> Result<Lease, DecodeError> {
+        let [w, h] = layout.size;
+        if w == 0 || h == 0 || w > self.max[0] || h > self.max[1] {
+            return Err(DecodeError::TooLarge);
+        }
+        let [y, uv] = buffer.offsets().map(u64::from);
+        let pitch = u64::from(layout.pitch);
+        if layout.modifier != MOD_LINEAR
+            || layout.pitch % PITCH_ALIGN != 0
+            || pitch < u64::from(w).next_multiple_of(2)
+            || y + pitch * u64::from(h) > uv
+            || uv + pitch * u64::from(h.div_ceil(2)) > buffer.length()
+        {
+            return Err(DecodeError::Unsupported);
+        }
+        let surface = self
+            .surfaces
+            .iter()
+            .find(|slot| Arc::strong_count(slot) == 1)
+            .ok_or(DecodeError::Full)?;
+        Ok(Lease {
+            surface: surface.clone(),
+            layout,
+            dma_buf: Some(buffer),
+        })
+    }
+
     /// Fills a free surface with a picture of `size` through `fill(layout, bytes)`.
     pub fn fill(
         &self,
@@ -242,6 +287,7 @@ impl Pool {
         Ok(Lease {
             surface: Arc::clone(surface),
             layout,
+            dma_buf: None,
         })
     }
 }

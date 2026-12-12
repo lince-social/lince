@@ -172,6 +172,11 @@ impl Lod {
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum UiEvent {
+    /// A room application available to an opt-in local proxy. No input capability.
+    MountedWindow {
+        window: WindowId,
+        workspace: Option<u8>,
+    },
     /// A key for native content. Addressed to an item (a focus scope); Content delivers it to its
     /// own current focus inside native content, whatever item it is addressed to (C12.2).
     /// `text` is what the key types, from the keymap and the compose state, which live on the

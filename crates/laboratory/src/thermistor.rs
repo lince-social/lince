@@ -95,5 +95,14 @@ pub fn run(bytes: &[u8], p: &[u8]) -> Answer {
         sweep(v, r, alpha, t, n).map_err(|e| format!("M6 feedback: {e:?}"))?;
     let eq = 4. * v * v / r / (1. + (1. + 8. * alpha * v * v / r).sqrt());
     let exact = 2. * v * v / r * (-(-t / 2.).exp_m1());
-    Ok(format!("Shared M6 group · one thermal capacity · 293.15 K ambient\nOne-way rise {:.8} K · analytic {exact:.8} K · feedback rise {rise:.8} K\nSolved steady rise {dc:.8} K · quadratic reference {eq:.8} K · terminal I {:.8} A\nElectrical {input:.8} J · stored {rise:.8} J · ambient {loss:.8} J · balance {:.3e} J ({n} quadrature intervals)\n{steps} accepted solver steps · invalid coupled revision rolled back",one.0,v/(r*(1.+alpha*rise)),input-rise-loss).into_bytes())
+    // The root comparison is absolute near zero. The energy check is a
+    // quadrature target relative to the energy supplied over this run.
+    let root = comparison("Steady rise", dc - eq, 1e-6, "K");
+    let energy = comparison(
+        "Energy balance (1% of input, 1 nJ floor)",
+        input - rise - loss,
+        (0.01 * input.abs()).max(1e-9),
+        "J",
+    );
+    Ok(format!("Shared M6 group · one thermal capacity · 293.15 K ambient\nOne-way rise {:.8} K · analytic {exact:.8} K · feedback rise {rise:.8} K\nSolved steady rise {dc:.8} K · quadratic reference {eq:.8} K · terminal I {:.8} A\nElectrical {input:.8} J · stored {rise:.8} J · ambient {loss:.8} J · balance {:.3e} J ({n} quadrature intervals)\n{steps} accepted solver steps · invalid coupled revision rolled back\nB44 · 0–5 V · 5–100 Ω · α 0–0.01/K · 0.001–40 s · 16–512 steps\n{root}\n{energy}",one.0,v/(r*(1.+alpha*rise)),input-rise-loss).into_bytes())
 }

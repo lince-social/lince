@@ -17,6 +17,9 @@
 //! It shows in the Showoff only, as the inspector's other laboratory controls. What it shows is
 //! the Program's ([`View`]); the buttons send an [`Action`].
 
+mod live;
+pub(super) use live::install;
+
 use super::{Command, Cx, MAX_FIELD};
 use lince_content::reactive::RtExt;
 use lince_content::rows::NodeIdx;
@@ -166,6 +169,8 @@ pub struct Occurrence {
 /// One presentation, as the section shows it.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Presented {
+    pub anchor: Option<[f64; 3]>,
+    pub readout: Vec<Arc<str>>,
     pub which: Which,
     pub open: bool,
     pub has_input: bool,
@@ -184,6 +189,7 @@ pub struct Target {
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct View {
+    pub pictures: Vec<Arc<lince_content::media::ScaleView>>,
     pub store: Option<Store>,
     pub occurrences: Vec<Occurrence>,
     pub presentations: Vec<Presented>,
@@ -226,6 +232,7 @@ pub enum Action {
     },
     /// A population of 10,000 occurrences in one view, then two.
     Population,
+    Cameras(usize),
 }
 
 /// "Parts board: 4 placements · revision 1 · 0123456789ab".
@@ -351,6 +358,21 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
         POPULATION,
         Command::Presentations(Action::Population),
     );
+    if !v.pictures.is_empty() {
+        for (label, count) in [
+            ("One grid view", 1),
+            ("Two grid views", 2),
+            ("Eight grid views", 8),
+            ("Close grid", 0),
+        ] {
+            cx.button(
+                w,
+                page,
+                label,
+                Command::Presentations(Action::Cameras(count)),
+            );
+        }
+    }
     for line in &v.population {
         look::label(w, page, SMALL, INK, line);
     }

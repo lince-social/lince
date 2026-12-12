@@ -133,6 +133,7 @@ impl Registry {
         register_electrical(&mut registry);
         register_lumped(&mut registry);
         register_electrothermal(&mut registry);
+        register_signals(&mut registry);
         registry
     }
 }
@@ -312,4 +313,50 @@ fn register_electrothermal(registry: &mut Registry) {
         reductions: &["exact exponential integration (D15a.5)"],
         exhibits: &[HEATED],
     });
+}
+
+/// These are directed signal models. Their runtime providers live above
+/// the network solver, so the Laboratory attaches the executable exhibit.
+fn register_signals(registry: &mut Registry) {
+    for (id, name, validity, analyses, evidence) in [
+        (
+            "occupied",
+            "Proximity sensor",
+            "Boolean occupancy input, instantaneous trigger",
+            "Event propagation",
+            "B42 · occupied and clear",
+        ),
+        (
+            "movement-contact/1",
+            "Movement hold",
+            "Swept entry into a 1 m zone, 100 ms retriggerable hold",
+            "Entry and expiration times",
+            "B44 · movement-contact/1",
+        ),
+        (
+            "gate",
+            "Gate with hysteresis",
+            "1 ms samples, on at 3 V and off at 1.5 V",
+            "Threshold crossings and retained switch state",
+            "B44 · sampled RC gate",
+        ),
+        (
+            "lamp",
+            "Switched lamp",
+            "Boolean switch and finite nonnegative luminous flux",
+            "Emitted flux in lumens",
+            "B42 · driven lens and independent constant lens",
+        ),
+    ] {
+        registry.register(Descriptor {
+            id,
+            name,
+            domain: Domain::Signal,
+            validity,
+            analyses,
+            evidence,
+            reductions: &[],
+            exhibits: &[],
+        });
+    }
 }

@@ -51,6 +51,8 @@ pub(super) struct State {
     hud: Option<PresentationId>,
     /// The population's lines, once run.
     population: Vec<String>,
+    pictures: Vec<Arc<lince_content::media::ScaleView>>,
+    camera_count: usize,
     /// Why the board could not be opened.
     note: Option<String>,
 }
@@ -236,7 +238,7 @@ fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
 
 /// A population of 10,000 occurrences in one view, then two: what each draws and the GPU
 /// instance memory, counted as the Stage allocates it.
-fn population() -> Vec<String> {
+fn population() -> (Vec<String>, Vec<Arc<lince_content::media::ScaleView>>) {
     let mut scene = SharedScene::of(&doc::grid(POPULATION, 1));
     let n = present::grouped(scene.occurrences() as u64);
     let camera = scene.camera(DVec3::new(0.0, -1.0, 0.8));
@@ -270,7 +272,19 @@ fn population() -> Vec<String> {
         "Copies per view of the instances would add {} bytes for the second view.",
         present::grouped(scene.copies_bytes(2).saturating_sub(scene.copies_bytes(1)))
     ));
-    lines
+    for i in 2..8 {
+        let angle = i as f64 * std::f64::consts::FRAC_PI_4;
+        scene.open_view(scene.camera(DVec3::new(angle.cos(), angle.sin(), 1.1)));
+    }
+    let eight = scene.frame();
+    lines.push(format!(
+        "Eight views draw {} rows across {} cameras. Shared rows use {} bytes in {} allocations.",
+        present::grouped(eight.iter().map(|d| d.drawn as u64).sum()),
+        eight.len(),
+        present::grouped(scene.memory.bytes()),
+        scene.memory.allocations,
+    ));
+    (lines, scene.stage_views())
 }
 
 /// A new store of the board in `dir`, in place of the one there, presented on the surface.
@@ -279,6 +293,8 @@ fn open_example(s: &mut State, dir: &Path) -> Result<String, String> {
     let population = std::mem::take(&mut s.population);
     *s = State {
         population,
+        camera_count: s.camera_count,
+        pictures: std::mem::take(&mut s.pictures),
         ..State::default()
     };
     let opened = (|| {
@@ -325,6 +341,8 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             let population = std::mem::take(&mut s.population);
             *s = State {
                 population,
+                camera_count: s.camera_count,
+                pictures: std::mem::take(&mut s.pictures),
                 ..State::default()
             };
             if !dir.join("chunks").is_dir() {
@@ -414,8 +432,24 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             tick(s);
             Ok(said)
         }
+        view::Action::Cameras(count) => {
+            if !matches!(*count, 0 | 1 | 2 | 8) {
+                return Err("Choose 1, 2 or 8 views.".into());
+            }
+            if *count == 0 {
+                s.pictures.clear();
+                s.population.clear();
+            } else if s.pictures.is_empty() {
+                (s.population, s.pictures) = population();
+            }
+            s.camera_count = *count;
+            Ok(format!("Open grid cameras · {count}"))
+        }
         view::Action::Population => {
-            s.population = population();
+            if s.pictures.is_empty() {
+                (s.population, s.pictures) = population();
+            }
+            s.camera_count = 2;
             Ok(view::POPULATED.into())
         }
     }
@@ -490,10 +524,12 @@ fn lease_lines(p: &Presentations, seen: u64) -> Vec<Arc<str>> {
 
 pub(super) fn view(s: &State) -> view::View {
     let note = s.note.as_deref().map(Arc::from);
+    let pictures = s.pictures.iter().take(s.camera_count).cloned().collect();
     let population: Vec<Arc<str>> = s.population.iter().map(|l| Arc::from(l.as_str())).collect();
     let (Some(store), Some(p)) = (&s.store, &s.presentations) else {
         return view::View {
             population,
+            pictures,
             note,
             ..view::View::default()
         };
@@ -515,6 +551,26 @@ pub(super) fn view(s: &State) -> view::View {
             let open = id(s, which).and_then(|i| p.get(i));
             view::Presented {
                 which,
+                anchor: open.and_then(|q| {
+                    let Anchor::Model { frame, at } = q.anchor else {
+                        return None;
+                    };
+                    let [x, y, z] = doc.placements.get(&frame)?.pose.coordinates();
+                    Some([
+                        (x.metres + at[0]) * 100.,
+                        (z.metres + at[2]) * 100.,
+                        (y.metres + at[1]) * 100.,
+                    ])
+                }),
+                readout: open
+                    .and_then(|q| p.shown(q.id))
+                    .map(|(revision, rows)| {
+                        let mut lines: Vec<Arc<str>> =
+                            vec![format!("{} · revision {revision}", which.name()).into()];
+                        lines.extend(rows.into_iter().map(Arc::from));
+                        lines
+                    })
+                    .unwrap_or_default(),
                 open: open.is_some(),
                 has_input: open.is_some() && input == Some(which),
                 lines: open.map(|q| lines_of(doc, p, q)).unwrap_or_default(),
@@ -544,6 +600,7 @@ pub(super) fn view(s: &State) -> view::View {
         target,
         leases: lease_lines(p, seen),
         population,
+        pictures,
         note,
     }
 }

@@ -1,0 +1,466 @@
+//! Capture operator-delimited intervals in the running desktop. No polling and
+//! no synthetic traffic. The operator supplies identity, workload and observations.
+use crate::store::{ComponentKinds, Entry};
+use lince_content::{reactive::RtExt, world::World};
+use lince_controls::look;
+use lince_scene::{Text, Value};
+use lince_stage::stage::presentation_meter::Deadlines;
+use lince_workspace::model::StoreGroup;
+use serde::{Deserialize, Serialize};
+use std::{cell::RefCell, rc::Rc, time::Instant};
+
+pub const ENTRY: Entry = Entry {
+    kind: "workspace.workflow_record",
+    name: "Workspace measurements",
+    description: "Record cold, warm and mixed workflow intervals with fixed inputs and limits.",
+    size: [760., 820.],
+    group: StoreGroup::Castles,
+};
+const KEY: &str = "workspace.intervals.v1";
+pub const COMPONENTS: ComponentKinds = ComponentKinds {
+    is_kind: |k| k == ENTRY.kind,
+    is_default: |_| false,
+    forget: |_, _| {},
+    starting: |_| vec![],
+    seeded: "workspace.intervals.seeded",
+    seed_ops: |_, _| vec![],
+    declare: |w, item, kind, title, settings, pid, _| {
+        if kind != ENTRY.kind {
+            return false;
+        }
+        let previous = settings.iter().find_map(|(k, v)| match v {
+            Value::Bytes(bytes) if k.as_ref() == KEY => Some(bytes.clone()),
+            _ => None,
+        });
+        let scope = w.kept_scope(item);
+        let saved = w.within(scope, |w| w.signal(previous));
+        crate::saving::watch(
+            w,
+            item,
+            pid,
+            settings,
+            Rc::new(move |w, _| {
+                w.peek(saved)
+                    .flatten()
+                    .map(|b| vec![(KEY.into(), Value::Bytes(b))])
+                    .unwrap_or_default()
+            }),
+        );
+        let caption = title.to_owned();
+        let active = Rc::new(RefCell::new(None::<Interval>));
+        w.add_item(
+            item,
+            title,
+            Rc::new(move |w, item, root| {
+                let body = look::castle_frame(w, root, &caption);
+                if w.is_inert(item) {
+                    look::label(w, body, look::SMALL, look::INK, ENTRY.description);
+                    return;
+                }
+                let records = w.peek(saved).flatten();
+                let rows = match records
+                    .as_deref()
+                    .map(serde_json::from_slice::<Vec<Row>>)
+                    .transpose()
+                {
+                    Ok(r) => r.unwrap_or_default(),
+                    Err(_) => {
+                        look::label(
+                            w,
+                            body,
+                            look::SMALL,
+                            look::INK,
+                            "Unreadable measurement history. Original data retained.",
+                        );
+                        return;
+                    }
+                };
+                let rows = Rc::new(RefCell::new(rows));
+                let profile = look::field(
+                    w,
+                    body,
+                    "Park profile, hardware, build and revision",
+                    rows.borrow()
+                        .first()
+                        .map_or("", |r| r.scope.profile.as_str()),
+                    512,
+                );
+                let owner = look::field(w, body, "Workflow owner", "", 128);
+                let line = look::wrap_row(w, body);
+                let id = look::field(w, line, "Workflow 1–10", "1", 2);
+                let scale = look::field(w, line, "Scale 1, 10 or 100", "1", 3);
+                let memory = look::field(w, line, "Session limit in MiB", "", 8);
+                let slowdown = look::field(w, line, "Maximum mixed / warm", "", 12);
+                let inputs = look::field(
+                    w,
+                    body,
+                    "Input revision list, posting and occurrence counts",
+                    "",
+                    2048,
+                );
+                let contract = look::field(w, body, "Contract and expected observations", "", 2048);
+                // A running or stopped interval survives the Castle's view being rebuilt.
+                let status = w.signal(match active.borrow().as_ref() {
+                    Some(interval) => interval.description(),
+                    None => Text::from(
+                        "Start a phase, perform the workflow, then stop and record observations.",
+                    ),
+                });
+                let bar = look::wrap_row(w, body);
+                let history = rows.clone();
+                look::button(w, bar, "Restore workflow settings", move |w| {
+                    let key = (
+                        look::field_text(w, id).parse::<u8>().ok(),
+                        look::field_text(w, scale).parse::<u8>().ok(),
+                    );
+                    let history = history.borrow();
+                    let Some(s) = history
+                        .iter()
+                        .map(|row| &row.scope)
+                        .find(|s| key == (Some(s.id), Some(s.scale)))
+                    else {
+                        w.set(status, "No history for this workflow and scale.".into());
+                        return;
+                    };
+                    w.set_field_text(profile, &s.profile);
+                    w.set_field_text(owner, &s.owner);
+                    w.set_field_text(memory, &s.memory_mib.to_string());
+                    w.set_field_text(slowdown, &s.max_slowdown.to_string());
+                    w.set_field_text(inputs, &s.inputs);
+                    w.set_field_text(contract, &s.contract);
+                    w.set(status, "Restored the original inputs and limits.".into());
+                });
+                for phase in ["Cold", "Warm", "Mixed"] {
+                    let (active, rows) = (active.clone(), rows.clone());
+                    look::button(w, bar, phase, move |w| {
+                        if active.borrow().is_some() {
+                            w.set(status, "Stop and record the active phase first.".into());
+                            return;
+                        }
+                        let spec = [
+                            profile, owner, id, scale, memory, slowdown, inputs, contract,
+                        ]
+                        .map(|f| look::field_text(w, f));
+                        match Scope::parse(spec, &rows.borrow(), phase) {
+                            Ok(scope) => {
+                                let interval = Interval::start(scope, phase);
+                                w.set(status, interval.description());
+                                *active.borrow_mut() = Some(interval);
+                            }
+                            Err(e) => w.set(status, e.into()),
+                        }
+                    });
+                }
+                let clock = active.clone();
+                look::button(w, bar, "Stop interval", move |w| {
+                    let mut state = clock.borrow_mut();
+                    if let Some(Interval::Running(start)) = state.as_ref() {
+                        let interval = Interval::Stopped(start.stop());
+                        w.set(status, interval.description());
+                        *state = Some(interval);
+                    }
+                });
+                let cancel = active.clone();
+                look::button(w, bar, "Discard interval", move |w| {
+                    cancel.borrow_mut().take();
+                    w.set(status, "Interval discarded.".into());
+                });
+                let observations =
+                    look::field(w, body, "Observed values and concurrent activity", "", 2048);
+                let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
+                let clock = active.clone();
+                let record = rows.clone();
+                look::button(w, body, "Record observations", move |w| {
+                    let mut state = clock.borrow_mut();
+                    let Some(Interval::Stopped(sample)) = state.as_mut() else {
+                        w.set(status, "Stop the interval first.".into());
+                        return;
+                    };
+                    sample.observations = look::field_text(w, observations);
+                    sample.failures = look::field_text(w, failed);
+                    if sample.observations.is_empty() || sample.failures.is_empty() {
+                        w.set(status, "Record the observations and any failures.".into());
+                        return;
+                    }
+                    let mut rows = record.borrow_mut();
+                    rows.push(sample.clone());
+                    let Ok(data) = serde_json::to_vec(&*rows) else {
+                        rows.pop();
+                        w.set(status, "Could not encode interval.".into());
+                        return;
+                    };
+                    if data.len() > 2 << 20 {
+                        rows.pop();
+                        w.set(
+                            status,
+                            "History exceeds 2 MiB. Export it and start a new recorder.".into(),
+                        );
+                        return;
+                    }
+                    *state = None;
+                    let message = summary(&rows);
+                    drop(rows);
+                    w.set(saved, Some(data.into()));
+                    w.set(status, message.into());
+                    w.set_field_text(observations, "");
+                    w.set_field_text(failed, "");
+                });
+                let output = look::field(w, body, "New report file", "", 4096);
+                look::button(w, body, "Export measurements", move |w| {
+                    let Some(bytes) = w.peek(saved).flatten() else {
+                        w.set(status, "No intervals recorded.".into());
+                        return;
+                    };
+                    let path = crate::place_form::path(&look::field_text(w, output));
+                    w.job(
+                        move || -> Result<(), String> {
+                            use std::io::Write;
+                            let dir = path
+                                .parent()
+                                .filter(|d| !d.as_os_str().is_empty())
+                                .unwrap_or(std::path::Path::new("."));
+                            let mut tmp =
+                                tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+                            tmp.write_all(&bytes)
+                                .and_then(|_| tmp.as_file().sync_all())
+                                .map_err(|e| e.to_string())?;
+                            tmp.persist_noclobber(path).map_err(|e| e.to_string())?;
+                            Ok(())
+                        },
+                        move |w, result| {
+                            if w.peek(status).is_some() {
+                                w.set(
+                                    status,
+                                    result.map_or_else(Text::from, |_| {
+                                        Text::from("Exported measurements.")
+                                    }),
+                                );
+                            }
+                        },
+                    );
+                });
+                look::status(w, body, "Workflow status", move |w| w.get(status));
+                look::status(w, body, "Last recorded interval", move |w| {
+                    let _ = w.get(saved);
+                    summary(&rows.borrow()).into()
+                });
+            }),
+        );
+        true
+    },
+};
+
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+struct Scope {
+    profile: String,
+    owner: String,
+    id: u8,
+    scale: u8,
+    memory_mib: u64,
+    max_slowdown: f64,
+    inputs: String,
+    contract: String,
+    input_digest: String,
+    contract_digest: String,
+}
+impl Scope {
+    fn parse(
+        [profile, owner, id, scale, limit, ratio, inputs, contract]: [String; 8],
+        rows: &[Row],
+        phase: &str,
+    ) -> Result<Self, String> {
+        if [&profile, &owner, &inputs, &contract]
+            .iter()
+            .any(|s| s.is_empty())
+        {
+            return Err("Identify the profile, owner, inputs and contract.".into());
+        }
+        let id = id
+            .parse::<u8>()
+            .ok()
+            .filter(|v| (1..=10).contains(v))
+            .ok_or("Choose workflow 1–10.")?;
+        let scale = scale
+            .parse::<u8>()
+            .ok()
+            .filter(|v| matches!(v, 1 | 10 | 100))
+            .ok_or("Use 1, 10 or 100.")?;
+        let memory_mib = limit
+            .parse::<u64>()
+            .ok()
+            .filter(|&v| v > 0)
+            .ok_or("Set a positive memory limit.")?;
+        let max_slowdown = ratio
+            .parse::<f64>()
+            .ok()
+            .filter(|v| v.is_finite() && *v > 0.)
+            .ok_or("Set a positive slowdown limit.")?;
+        let digest = |s: &str| blake3::hash(s.as_bytes()).to_hex().to_string();
+        let scope = Self {
+            profile,
+            owner,
+            id,
+            scale,
+            memory_mib,
+            max_slowdown,
+            input_digest: digest(&inputs),
+            contract_digest: digest(&contract),
+            inputs,
+            contract,
+        };
+        let same = |r: &&Row| r.scope.id == id && r.scope.scale == scale;
+        if rows.iter().any(|r| r.scope.profile != scope.profile)
+            || rows.iter().filter(same).any(|r| r.scope != scope)
+        {
+            return Err("Profile, owner, inputs, contract or limits changed. Use the original values or another recorder.".into());
+        }
+        if rows.iter().filter(same).any(|r| r.phase == phase) {
+            return Err("This phase is already recorded.".into());
+        }
+        if phase != "Cold"
+            && !rows
+                .iter()
+                .filter(same)
+                .any(|r| r.phase == if phase == "Warm" { "Cold" } else { "Warm" })
+        {
+            return Err("Record cold, warm and mixed phases in order.".into());
+        }
+        Ok(scope)
+    }
+}
+
+struct Start {
+    scope: Scope,
+    phase: &'static str,
+    at: Instant,
+    frames: Deadlines,
+    #[cfg(feature = "measure")]
+    process: crate::window::measure::ProcSample,
+}
+enum Interval {
+    Running(Start),
+    Stopped(Row),
+}
+impl Interval {
+    fn description(&self) -> Text {
+        match self {
+            Self::Running(start) => format!(
+                "15.W{:02} · {} · {}× running",
+                start.scope.id, start.phase, start.scope.scale
+            )
+            .into(),
+            Self::Stopped(row) => {
+                let peak = row
+                    .session_peak_kib
+                    .map_or_else(|| "unmeasured".into(), |n| format!("{n} KiB"));
+                format!(
+                    "15.W{:02} · {} · {}× · {:.2} ms · session high water {peak}. Record observations.",
+                    row.scope.id, row.phase, row.scope.scale, row.ms
+                ).into()
+            }
+        }
+    }
+
+    fn start(scope: Scope, phase: &'static str) -> Self {
+        Self::Running(Start {
+            scope,
+            phase,
+            #[cfg(feature = "measure")]
+            process: crate::window::measure::ProcSample::take(),
+            frames: Deadlines::now(),
+            at: Instant::now(),
+        })
+    }
+}
+#[derive(Clone, Serialize, Deserialize)]
+struct Row {
+    scope: Scope,
+    phase: String,
+    ms: f64,
+    session_peak_kib: Option<u64>,
+    on_time: u64,
+    late: u64,
+    unknown: u64,
+    observations: String,
+    failures: String,
+    #[serde(default)]
+    process: serde_json::Value,
+}
+impl Start {
+    fn stop(&self) -> Row {
+        let ms = self.at.elapsed().as_secs_f64() * 1000.;
+        let f = self.frames.elapsed();
+        let session_peak_kib = std::fs::read_to_string("/proc/self/status")
+            .ok()
+            .and_then(|v| {
+                v.lines().find_map(|l| {
+                    l.strip_prefix("VmHWM:")?
+                        .split_whitespace()
+                        .next()?
+                        .parse()
+                        .ok()
+                })
+            });
+        Row {
+            scope: self.scope.clone(),
+            phase: self.phase.into(),
+            ms,
+            session_peak_kib,
+            on_time: f.on_time,
+            late: f.late,
+            unknown: f.unknown,
+            observations: String::new(),
+            failures: String::new(),
+            #[cfg(feature = "measure")]
+            process: crate::window::measure::ProcSample::take().since(&self.process),
+            #[cfg(not(feature = "measure"))]
+            process: serde_json::Value::Null,
+        }
+    }
+}
+fn summary(rows: &[Row]) -> String {
+    let Some(last) = rows.last() else {
+        return "No measurements recorded.".into();
+    };
+    let mut issues = Vec::new();
+    let mut slowdown = String::new();
+    for row in rows.iter().filter(|r| r.scope == last.scope) {
+        if row.failures != "none" {
+            issues.push(format!("{} · {}", row.phase, row.failures));
+        }
+        match row.session_peak_kib {
+            None => issues.push("Memory unmeasured".into()),
+            Some(n) if n > row.scope.memory_mib.saturating_mul(1024) => {
+                issues.push("Memory limit exceeded".into())
+            }
+            _ => {}
+        }
+    }
+    if last.phase == "Mixed" {
+        if let Some(warm) = rows
+            .iter()
+            .find(|r| r.scope == last.scope && r.phase == "Warm" && r.ms > 0.)
+        {
+            let ratio = last.ms / warm.ms;
+            slowdown = format!(" · mixed / warm {ratio:.3}×");
+            if ratio > last.scope.max_slowdown {
+                issues.push("Slowdown limit exceeded".into());
+            }
+        } else {
+            issues.push("Slowdown unmeasured. A positive warm interval is required.".into());
+        }
+    }
+    let details = if issues.is_empty() {
+        String::new()
+    } else {
+        format!(" · {}", issues.join(" · "))
+    };
+    format!(
+        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms{slowdown}{details}",
+        rows.len(),
+        last.scope.id,
+        last.scope.scale,
+        last.phase,
+        last.ms
+    )
+}

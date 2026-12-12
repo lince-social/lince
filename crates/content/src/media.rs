@@ -202,3 +202,72 @@ impl crate::world::World {
         out
     }
 }
+
+pub use lince_wire::scale::{ScaleDeadline, ScaleView};
+
+impl crate::world::World {
+    /// Keep layout and input in place while a World camera moves. Until the
+    /// first view arrives, draw only the backdrop, without an unbound image.
+    pub fn scale_layer(&mut self, parent: NodeIdx, size: [u32; 2]) -> NodeIdx {
+        use crate::style::{LayoutStyle, Sizing, Visual};
+        let n = self.owner_node(
+            parent,
+            crate::rows::NodeKind::Box,
+            LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit),
+            Visual::NONE,
+        );
+        self.media.nodes.insert(
+            n,
+            MediaNode {
+                slot: None,
+                size,
+                fit: ImageFit::Fill,
+            },
+        );
+        n
+    }
+
+    pub fn update_scale_view(&mut self, node: NodeIdx, view: Arc<ScaleView>) {
+        self.update_timed_scale_view(node, view, None);
+    }
+
+    pub fn update_timed_scale_view(
+        &mut self,
+        node: NodeIdx,
+        view: Arc<ScaleView>,
+        timing: Option<Arc<ScaleDeadline>>,
+    ) {
+        let Some(media) = self.media.nodes.get_mut(&node) else {
+            return;
+        };
+        let slot = match media.slot {
+            Some(slot) => slot,
+            None => {
+                let slot = self.images.alloc_slot();
+                media.slot = Some(slot);
+                self.media.stats.attached += 1;
+                self.paint_dirty.insert(self.rows.boundary[node as usize]);
+                slot
+            }
+        };
+        self.shell
+            .push(lince_wire::ShellRequest::ScaleView { slot, view, timing });
+    }
+
+    /// A full-bleed image, so the value track's fractions map directly to clip space.
+    pub fn on_scale_pick(&mut self, node: NodeIdx, pick: impl Fn(&mut Self, [f32; 2]) + 'static) {
+        use crate::rows::ValueSpec;
+        self.rows.handlers.entry(node).or_default().value = Some((
+            ValueSpec {
+                axes: [true; 2],
+                steps: [0; 2],
+                thumb: None,
+            },
+            std::rc::Rc::new(move |w, _, at, phase| {
+                if matches!(phase, lince_wire::event::ValuePhase::Begin) {
+                    pick(w, at);
+                }
+            }),
+        ));
+    }
+}

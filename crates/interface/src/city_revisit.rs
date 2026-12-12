@@ -1,6 +1,21 @@
-use crate::place_form::Form;
+use crate::place_form::{Accepted, Form};
+use lince_content::{
+    reactive::{RtExt, Signal},
+    rows::NodeIdx,
+    world::World,
+};
+use lince_controls::look;
 use lince_world::city_index::{City, Feature, encode};
 use serde_json::{Value, json};
+use std::{
+    cell::RefCell,
+    collections::VecDeque,
+    rc::Rc,
+    sync::{
+        Arc,
+        atomic::{AtomicU8, Ordering},
+    },
+};
 use std::{
     io::{BufRead, Write},
     path::Path,
@@ -17,6 +32,13 @@ const FORM: Form = Form {
             "Fine tile path and fallback path",
             r#"["12/2048/2048.pbf","8/128/128.pbf"]"#,
         ),
+        ("Route file", ""),
+        ("Route time in seconds", "0"),
+        ("Tile budget in MiB", "16"),
+        ("Optional disk cache directory", ""),
+        ("Local edit [id,name,x,y]", "[]"),
+        ("New edited index path", ""),
+        ("Bookmark tile pairs", "{}"),
     ],
     actions: &[
         "Build new city index",
@@ -24,11 +46,24 @@ const FORM: Form = Form {
         "Find in box",
         "Bookmark first result",
         "Revisit bookmarks",
+        "Save offline route",
+        "Open offline route",
+        "Next stop",
+        "Previous stop",
+        "Follow at time",
+        "Approve local edit",
+        "Cancel",
     ],
-    apply,
+    apply: |_, _| Err("Use the city controls.".into()),
 };
-fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
-    let path = Path::new(&v[0]);
+fn apply(
+    action: &str,
+    v: &[String],
+    cache: &mut Cache,
+    gate: &AtomicU8,
+) -> Result<(Vec<String>, String), String> {
+    let cancelled = || gate.load(Ordering::Acquire) == 1;
+    let path = &crate::place_form::path(&v[0]);
     if action == "Build new city index" {
         let rows = if v[1] == "fixture" {
             (0..100_000)
@@ -60,16 +95,8 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             rows
         };
         let n = rows.len();
-        let bytes = encode(rows, || false)?;
-        let dir = path
-            .parent()
-            .filter(|d| !d.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
-        let mut file = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
-        file.write_all(&bytes)
-            .and_then(|_| file.as_file().sync_all())
-            .map_err(|e| e.to_string())?;
-        file.persist_noclobber(path).map_err(|e| e.to_string())?;
+        let bytes = encode(rows, cancelled)?;
+        publish(path, &bytes, gate)?;
         return Ok((
             v.to_vec(),
             format!("Indexed {n} features in {} bytes.", bytes.len()),
@@ -78,12 +105,111 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     let city = City::open(path)?;
     let mut next = v.to_vec();
     let mut saved: Vec<(u32, [i32; 2])> = serde_json::from_str(&v[4]).map_err(|e| e.to_string())?;
+    let mut routes: std::collections::BTreeMap<u32, [String; 2]> =
+        serde_json::from_str(&v[13]).map_err(|e| e.to_string())?;
+    if action == "Open offline route" {
+        let path = crate::place_form::path(&v[7]);
+        if path.metadata().map_err(|e| e.to_string())?.len() > 16384 {
+            return Err("Route exceeds 16 KiB".into());
+        }
+        (saved, routes) =
+            serde_json::from_reader(std::fs::File::open(path).map_err(|e| e.to_string())?)
+                .map_err(|e| e.to_string())?;
+        next[4] = json!(saved).to_string();
+        next[13] = json!(routes).to_string();
+        next[8] = "0".into();
+    }
+    if saved.len() > 100 || routes.len() > 100 || next[13].len() > 8192 {
+        return Err("Route exceeds its bookmark or tile limit".into());
+    }
+    if action == "Save offline route" {
+        if saved.len() < 2 {
+            return Err("Add two bookmarks for a route.".into());
+        }
+        let bytes = serde_json::to_vec(&(&saved, &routes)).map_err(|e| e.to_string())?;
+        publish(&crate::place_form::path(&v[7]), &bytes, gate)?;
+        return Ok((
+            next,
+            format!(
+                "Saved {} stops. Each leg takes 60 simulated seconds.",
+                saved.len()
+            ),
+        ));
+    }
+    if action == "Approve local edit" {
+        let (id, name, x, y): (u32, String, i32, i32) =
+            serde_json::from_str(&v[11]).map_err(|e| e.to_string())?;
+        let mut features = city.features()?;
+        let row = features
+            .iter_mut()
+            .find(|r| r.id == id)
+            .ok_or("Unknown local feature")?;
+        row.name = name.clone();
+        row.xy = [x, y];
+        let bytes = encode(features, cancelled)?;
+        let path = crate::place_form::path(&v[12]);
+        publish(&path, &bytes, gate)?;
+        let edited = City::open(&path)?;
+        let hit = edited.by_id(id)?.ok_or("Missing map row after edit")?;
+        next[0] = v[12].clone();
+        next[2] = name;
+        for (key, p) in &mut saved {
+            if *key == id {
+                *p = hit.xy;
+            }
+        }
+        next[4] = json!(saved).to_string();
+        return Ok((
+            next,
+            format!(
+                "Local map table row {id} at {:?}. Name and spatial search use this new revision.",
+                hit.xy
+            ),
+        ));
+    }
+    let mut navigation = String::new();
+    if matches!(action, "Follow at time" | "Next stop" | "Previous stop") {
+        if saved.len() < 2 {
+            return Err("Choose a saved route with at least two stops.".into());
+        }
+        let t = v[8]
+            .parse::<u64>()
+            .map_err(|_| "Enter whole simulated seconds")?;
+        let end = (saved.len() as u64 - 1) * 60;
+        let t = match action {
+            "Next stop" => t.saturating_add(60).min(end),
+            "Previous stop" => t.saturating_sub(60),
+            _ => t,
+        };
+        next[8] = t.to_string();
+        let elapsed = t % (2 * end);
+        let at = elapsed.min(2 * end - elapsed);
+        let i = (at / 60) as usize;
+        let j = (i + 1).min(saved.len() - 1);
+        let (id, a) = saved[i];
+        let b = saved[j].1;
+        let f = (at % 60) as f64 / 60.;
+        let xy: [f64; 2] =
+            std::array::from_fn(|k| f64::from(a[k]) * (1. - f) + f64::from(b[k]) * f);
+        navigation = format!("Time {t} s, stop {id}, position {xy:?}. ");
+        if let Some(pair) = routes.get(&id) {
+            next[6] = json!(pair).to_string();
+        }
+
+        let mid = xy.map(|x| x.round() as i32);
+        next[3] = json!([
+            mid.map(|x| x.saturating_sub(100)),
+            mid.map(|x| x.saturating_add(100))
+        ])
+        .to_string();
+    }
     let hits = match action {
-        "Find in box" => {
-            let [lo, hi]: [[i32; 2]; 2] = serde_json::from_str(&v[3]).map_err(|e| e.to_string())?;
+        "Find in box" | "Follow at time" | "Next stop" | "Previous stop" => {
+            let [lo, hi]: [[i32; 2]; 2] =
+                serde_json::from_str(&next[3]).map_err(|e| e.to_string())?;
             city.region(lo, hi, 20)?
         }
-        "Revisit bookmarks" => {
+        "Revisit bookmarks" | "Open offline route" => {
             let mut found = Vec::new();
             for &(id, p) in &saved {
                 let h = city
@@ -106,19 +232,34 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
                 return Err("Bookmark limit reached".into());
             }
             saved.push((h.id, h.xy));
+            routes.insert(
+                h.id,
+                serde_json::from_str(&v[6]).map_err(|e| e.to_string())?,
+            );
+            next[13] = json!(routes).to_string();
+            if next[13].len() > 8192 {
+                return Err("Too many tile names for this route.".into());
+            }
             next[4] = json!(saved).to_string()
         }
     }
+    let cap = v[9]
+        .parse::<usize>()
+        .ok()
+        .filter(|n| (1..=128).contains(n))
+        .ok_or("Choose 1 to 128 MiB")?
+        << 20;
+    cache.trim(cap);
     let mut coverage = "Offline semantic index only".to_owned();
     if !v[5].is_empty() {
-        let names: [String; 2] = serde_json::from_str(&v[6]).map_err(|e| e.to_string())?;
+        let names: [String; 2] = serde_json::from_str(&next[6]).map_err(|e| e.to_string())?;
         coverage = "Fine and coarse tiles are both absent offline".into();
         for (i, t) in names.iter().enumerate() {
-            if let Some(bytes) = lince_map::pack::read_tile(Path::new(&v[5]), t)? {
+            if let Some(size) = cache.read(&crate::place_form::path(&v[5]), t, cap, &v[10], gate)? {
                 coverage = format!(
                     "{} tile {t}, {} verified bytes",
                     if i == 0 { "Fine" } else { "Fallback" },
-                    bytes.len()
+                    size
                 );
                 break;
             }
@@ -128,8 +269,10 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
     Ok((
         next,
         format!(
-            "{} indexed features. {coverage}. Results (id, coordinate): {}",
+            "{navigation}{} indexed features. {coverage}. Tiles {} B, peak {} B, cap {cap} B. Map table rows (id, coordinate) {}",
             city.len(),
+            cache.used,
+            cache.peak,
             json!(results)
         ),
     ))
@@ -138,5 +281,174 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
 crate::place_form::declare_form!(
     "city_revisit",
     "Find an offline city place",
-    "Search a mapped feature index by name or bounds, bookmark a route and inspect offline tile coverage."
+    "Search a mapped feature index by name or bounds, bookmark a route and inspect offline tile coverage.",
+    Some(bind)
 );
+
+fn publish(path: &Path, bytes: &[u8], gate: &AtomicU8) -> Result<(), String> {
+    let dir = path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut f = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    for chunk in bytes.chunks(65536) {
+        if gate.load(Ordering::Acquire) == 1 {
+            return Err("Cancelled".into());
+        }
+        f.write_all(chunk).map_err(|e| e.to_string())?;
+    }
+    f.as_file().sync_all().map_err(|e| e.to_string())?;
+    gate.compare_exchange(0, 2, Ordering::AcqRel, Ordering::Acquire)
+        .map_err(|_| "Cancelled")?;
+    f.persist_noclobber(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The view owns the LRU. History and route files only keep tile names.
+#[derive(Default)]
+struct Cache {
+    tiles: VecDeque<(String, Vec<u8>)>,
+    used: usize,
+    peak: usize,
+}
+impl Cache {
+    fn trim(&mut self, limit: usize) {
+        while self.used > limit {
+            let Some((_, bytes)) = self.tiles.pop_front() else {
+                break;
+            };
+            self.used -= bytes.len();
+        }
+    }
+    fn read(
+        &mut self,
+        root: &Path,
+        tile: &str,
+        cap: usize,
+        disk: &str,
+        gate: &AtomicU8,
+    ) -> Result<Option<usize>, String> {
+        let m = lince_map::pack::manifest(root)?;
+        if m.format != lince_map::pack::Format::Directory {
+            return Err("Choose a directory pack for local tiles".into());
+        }
+        let Some(info) = m.files.iter().find(|f| f.path == tile) else {
+            return Ok(None);
+        };
+        if info.bytes > cap as u64 {
+            return Ok(None);
+        }
+        if let Some(i) = self.tiles.iter().position(|(k, _)| k == &info.sha256) {
+            let pair = self.tiles.remove(i).ok_or("Tile no longer resident")?;
+            let n = pair.1.len();
+            self.tiles.push_back(pair);
+            return Ok(Some(n));
+        }
+        self.trim(cap - info.bytes as usize);
+        let cache = (!disk.is_empty()).then(|| crate::place_form::path(disk));
+        let (bytes, cached) = lince_map::pack::read_pinned_tile(root, info, cache.as_deref())?;
+        let n = bytes.len();
+        if n > cap - self.used {
+            return Err("Tile size changed during navigation".into());
+        }
+        if let Some(dir) = cache.filter(|_| !cached) {
+            let path = dir.join(&info.sha256);
+            if !path.exists() {
+                publish(&path, &bytes, gate)?;
+            }
+        }
+        self.used += n;
+        self.peak = self.peak.max(self.used);
+        self.tiles.push_back((info.sha256.clone(), bytes));
+        Ok(Some(n))
+    }
+}
+
+fn bind(
+    w: &mut World,
+    body: NodeIdx,
+    fields: Rc<Vec<NodeIdx>>,
+    accepted: Accepted,
+    status: Signal<Arc<str>>,
+) {
+    let cache = Rc::new(RefCell::new(Some(Cache::default())));
+    let current = Rc::new(RefCell::new(None::<Arc<AtomicU8>>));
+    let job = current.clone();
+    w.on_cleanup(move |_| {
+        if let Some(g) = job.borrow_mut().take() {
+            let _ = g.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
+        }
+    });
+    let row = look::wrap_row(w, body);
+    for &action in FORM.actions {
+        let (cache, current, fields, accepted) = (
+            cache.clone(),
+            current.clone(),
+            fields.clone(),
+            accepted.clone(),
+        );
+        look::button(w, row, action, move |w| {
+            if action == "Cancel" {
+                let message = match current.borrow().as_ref() {
+                    None => "No route operation pending",
+                    Some(g)
+                        if g.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+                            .is_ok() =>
+                    {
+                        "Operation cancelled"
+                    }
+                    _ => "Publication already started",
+                };
+                w.set(status, message.into());
+                return;
+            }
+            let Some(mut tiles) = cache.borrow_mut().take() else {
+                w.set(
+                    status,
+                    "Wait for the current operation or cancel it.".into(),
+                );
+                return;
+            };
+            let values = fields
+                .iter()
+                .map(|&n| look::field_text(w, n))
+                .collect::<Vec<_>>();
+            let gate = Arc::new(AtomicU8::new(0));
+            *current.borrow_mut() = Some(gate.clone());
+            let (cache, current, fields, accepted) = (
+                cache.clone(),
+                current.clone(),
+                fields.clone(),
+                accepted.clone(),
+            );
+            w.set(status, format!("{action}…").into());
+            w.job(
+                move || {
+                    let result = apply(action, &values, &mut tiles, &gate);
+                    (tiles, result, values)
+                },
+                move |w, (tiles, result, before)| {
+                    let Some(g) = current.borrow_mut().take() else {
+                        return;
+                    };
+                    *cache.borrow_mut() = Some(tiles);
+                    if g.load(Ordering::Acquire) == 1 || w.peek(status).is_none() {
+                        return;
+                    }
+                    match result {
+                        Ok((next, report)) => {
+                            for ((&field, v), old) in fields.iter().zip(&next).zip(&before) {
+                                if old != v && look::field_text(w, field) == *old {
+                                    w.set_field_text(field, v);
+                                }
+                            }
+                            w.set(status, report.clone().into());
+                            *accepted.borrow_mut() = (next, report);
+                        }
+                        Err(e) => w.set(status, e.into()),
+                    }
+                },
+            );
+        });
+    }
+}

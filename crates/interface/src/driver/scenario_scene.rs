@@ -10,8 +10,12 @@
 //! publishes that part's edit alone as one proposal with one receipt; "Discard the rest" drops
 //! the scenario and compares the accepted revision before and after.
 
+use super::spatial_sample::{Scene, cube};
+use crate::operations::scene::{Shown, Style};
+use lince_wire::scale::ScaleView;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
 use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::NodeIdx;
@@ -34,15 +38,17 @@ pub type Show = Rc<dyn Fn(&mut World, &str, Vec<String>)>;
 /// The scenario on show, and who is looking.
 struct Session {
     scene: ScenarioScene,
+    picture: Signal<Option<Arc<ScaleView>>>,
     principal: &'static str,
     /// The temporary folder of the store; removed after the store is closed.
     _dir: tempfile::TempDir,
 }
 
-fn open() -> Result<Session, String> {
+fn open(picture: Signal<Option<Arc<ScaleView>>>) -> Result<Session, String> {
     let dir = tempfile::tempdir().map_err(|e| e.to_string())?;
     let scene = ScenarioScene::plan(&dir.path().join("b56"))?;
     Ok(Session {
+        picture,
         scene,
         principal: PLANNER,
         _dir: dir,
@@ -63,7 +69,11 @@ fn refresh(
 ) {
     let shown = match session.borrow().as_ref() {
         None => return,
-        Some(s) => s.scene.lines(s.principal, at),
+        Some(s) => {
+            let rows = s.scene.view(s.principal, at);
+            w.set(s.picture, rows.as_deref().ok().map(render));
+            rows.and_then(|_| s.scene.lines(s.principal, at))
+        }
     };
     match shown {
         Ok((status, lines)) => show(w, &said.unwrap_or(status), lines),
@@ -75,9 +85,24 @@ fn refresh(
 pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) {
     let session: Rc<RefCell<Option<Session>>> = Rc::new(RefCell::new(None));
     let time: Signal<f64> = w.signal(0.0);
+    let picture = w.signal(None::<Arc<ScaleView>>);
+    look::keyed(
+        w,
+        frame,
+        move |w| w.get(picture).map(|_| ()).into_iter().collect(),
+        move |w, parent, _| {
+            let layer = w.scale_layer(parent, SIZE);
+            w.effect(move |w| {
+                if let Some(scene) = w.get(picture) {
+                    w.update_scale_view(layer, scene)
+                }
+            });
+            layer
+        },
+    );
 
     let (s, sh) = (session.clone(), show.clone());
-    look::button(w, row, SHOW, move |w| match open() {
+    look::button(w, row, SHOW, move |w| match open(picture) {
         Ok(new) => {
             *s.borrow_mut() = Some(new);
             w.set(time, 0.0);
@@ -86,7 +111,11 @@ pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) 
             );
             refresh(w, &s, 0, &sh, Some(said));
         }
-        Err(why) => sh(w, &format!("{SHOW}: {why}"), Vec::new()),
+        Err(why) => {
+            *s.borrow_mut() = None;
+            w.set(picture, None);
+            sh(w, &format!("{SHOW}: {why}"), Vec::new())
+        }
     });
 
     let line = look::row(w, frame, 6.0);
@@ -110,7 +139,8 @@ pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) 
     look::button(w, line, &format!("Keep {KEPT_PART}"), move |w| {
         let kept = match s.borrow_mut().as_mut() {
             None => return,
-            Some(open) => open.scene.keep(KEPT_PART),
+            Some(open) if open.principal == PLANNER => open.scene.keep(KEPT_PART),
+            Some(_) => return,
         };
         let said = kept.unwrap_or_else(|why| format!("Keep: {why}"));
         let at = position(w.peek(time).unwrap_or(0.0));
@@ -120,7 +150,8 @@ pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) 
     look::button(w, line, "Discard the rest", move |w| {
         let said = match s.borrow_mut().as_mut() {
             None => return,
-            Some(open) => open.scene.discard(),
+            Some(open) if open.principal == PLANNER => open.scene.discard(),
+            Some(_) => return,
         };
         let at = position(w.peek(time).unwrap_or(0.0));
         refresh(w, &s, at, &sh, Some(said));
@@ -131,4 +162,51 @@ pub(super) fn controls(w: &mut World, row: NodeIdx, frame: NodeIdx, show: Show) 
         let v = w.get(time);
         w.untrack(|w| refresh(w, &session, position(v), &show, None));
     });
+}
+
+const SIZE: [u32; 2] = [640, 360];
+
+/// B56 positions use Y for height. Only the authorized rows supply geometry.
+fn render(rows: &[Shown]) -> Arc<ScaleView> {
+    let mut scene = Scene::default();
+    for row in rows {
+        let [x, z, y] = row.at;
+        let (size, lift, base) = match row.name.as_str() {
+            "Plot" => ([15., 12., 0.2], -0.28, 0xff668861),
+            "Old fence" => ([0.15, 3.2, 1.25], 0.625, 0xff659eae),
+            "Water tank" => ([1.55, 1.55, 1.8], 0.9, 0xffefb560),
+            "Shed foundation" => ([4.5, 3.55, 0.3], 0., 0xffb6afa3),
+            "Shed floor" => ([4.2, 3.1, 0.24], 0., 0xff7299b6),
+            "Shed wall north" | "Shed wall south" => ([4.2, 0.16, 2.76], 0.12, 0xffbbcccd),
+            "Shed roof" => ([4.55, 3.65, 0.26], 0., 0xff878fae),
+            _ => continue,
+        };
+        let tint = match row.style {
+            Style::Ghost => 0x80f5d075,
+            Style::Removed => 0xff5659cc,
+            Style::Moved => 0xff56c8fe,
+            Style::Accepted => base,
+        };
+        let centre = if row.name == "Plot" {
+            [x + 1., y + 2., z + lift]
+        } else {
+            [x, y, z + lift]
+        };
+        scene.add(cube(), centre, size, tint);
+        if let Some([u, h, v]) = row.from {
+            scene.add(cube(), [u, v, h + lift], size, base);
+            scene.line([u, v, h + lift], [x, y, z + lift], 0.105, tint);
+        }
+        if row.style == Style::Removed {
+            for dx in [-0.62, 0.62] {
+                scene.line(
+                    [x - dx, y, z + 1.36],
+                    [x + dx, y, z + 2.6],
+                    0.14,
+                    0xff4545ff,
+                );
+            }
+        }
+    }
+    scene.view(SIZE, [8., 17., 11.], [1., 2., 0.6], 0.76)
 }

@@ -7,17 +7,21 @@
 use std::path::Path;
 use std::time::Duration;
 
+use lince_laboratory::glb;
+use lince_stage::stage::presentation_meter::Deadlines;
 use lince_worker::guest::{GuestLimits, modules};
 use lince_worker::{
     Budget, Cancel, Discard, Input, Job, Launcher, Limits, MIB, Probe, Report, Request,
     Requirement, SealedBlob,
 };
+use lince_worker::{JobResult, Outcome};
 
 /// A job the Workers page starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Showcase {
     Greedy,
     Endless,
+    Glb,
 }
 
 /// The page's jobs, in order.
@@ -32,6 +36,7 @@ impl Showcase {
         match self {
             Showcase::Greedy => "Greedy worker",
             Showcase::Endless => "Endless guest",
+            Showcase::Glb => "Import GLB in WebAssembly",
         }
     }
 }
@@ -41,13 +46,41 @@ impl Showcase {
 pub fn run(which: Showcase) -> (String, Vec<String>) {
     let scratch =
         std::env::temp_dir().join(format!("lince-laboratory-workers-{}", std::process::id()));
+    let deadlines = Deadlines::now();
     let report = start(which, &scratch);
+    let frames = deadlines.elapsed();
     let _ = std::fs::remove_dir(&scratch);
     match report {
-        Ok(report) => (
-            format!("{}: {}", which.label(), report.outcome.words()),
-            report.lines().into_iter().skip(1).collect(),
-        ),
+        Ok(report) => {
+            let mut lines: Vec<_> = report.lines().into_iter().skip(1).collect();
+            lines.push(if frames.on_time+frames.late==0{
+                format!("Stage deadline measurement unavailable · {} unclassified",frames.unknown)
+            }else{
+                format!("Stage presentations across outputs · {} on time · {} missed deadlines · {} unclassified",frames.on_time,frames.late,frames.unknown)
+            });
+            if let Some(ending) = report.ending {
+                lines.push(format!(
+                    "Lease returned in {:.2} ms · {} 250 ms budget",
+                    ending.lease_released.as_secs_f64() * 1e3,
+                    if ending.within_budget() {
+                        "within"
+                    } else {
+                        "exceeded"
+                    }
+                ));
+            }
+            if let Outcome::Completed(JobResult::Method { answer, .. }) = &report.outcome {
+                match serde_json::from_slice::<glb::Geometry>(answer){
+                    Ok(g)=>lines.push(format!("GLB · {} mapped bytes · {} local mesh primitives · {} triangles · {} guest instructions",g.mapped,g.primitives.len(),
+                        g.primitives.iter().map(|p|p.positions.len()/3).sum::<usize>(),g.fuel_used)),
+                    Err(e)=>return (format!("Invalid geometry result · {e}"),lines)
+                }
+            }
+            (
+                format!("{}: {}", which.label(), report.outcome.words()),
+                lines,
+            )
+        }
         Err(why) => (format!("{}: {why}", which.label()), Vec::new()),
     }
 }
@@ -56,6 +89,20 @@ fn start(which: Showcase, scratch: &Path) -> Result<Report, String> {
     let launcher = Launcher::this_program(scratch)
         .map_err(|e| format!("this program's file was not found: {e}"))?;
     let (job, inputs, limits) = match which {
+        Showcase::Glb => {
+            let input =
+                SealedBlob::from_bytes("showoff-glb", include_bytes!("../../fixtures/showoff.glb"))
+                    .map_err(|e| e.to_string())?;
+            (
+                Job::Method {
+                    name: glb::METHOD.into(),
+                    input: 0,
+                    parameters: vec![],
+                },
+                vec![Input::Sealed(input)],
+                Limits::IMPORTER,
+            )
+        }
         Showcase::Greedy => (
             Job::Probe(Probe::Allocate {
                 step: 4 * MIB,
@@ -101,7 +148,11 @@ fn start(which: Showcase, scratch: &Path) -> Result<Report, String> {
         inputs,
         limits,
         readable: Vec::new(),
-        requirement: Requirement::LabelTrusted,
+        requirement: if which == Showcase::Endless {
+            Requirement::LabelTrusted
+        } else {
+            Requirement::Confined
+        },
     };
     Ok(launcher.run(request, lease, &cancel, &mut Discard))
 }

@@ -63,6 +63,7 @@ pub(crate) mod action_binding;
 pub mod anatomy_reference;
 pub mod articulated;
 mod behavior_detail;
+pub(crate) mod spatial_sample;
 pub mod bench_castle;
 pub mod bound_hatch;
 pub mod bracket_editor;
@@ -172,6 +173,7 @@ pub mod trace_resistance;
 pub mod trail_effect;
 pub mod water_photons;
 pub mod workers;
+pub mod workflow_record;
 
 /// What a driven window run is given (`WindowOptions::drive`).
 #[derive(Clone, Debug, PartialEq)]

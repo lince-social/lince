@@ -43,12 +43,14 @@ pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 pub mod cohesive_opening;
 pub mod conformation_score;
 pub mod firmware_mcu;
+pub mod glb;
 pub mod hydrogen_orbital;
 pub mod lj_minimum;
 pub mod lj_motion;
 /// The methods a program registers for its workers (`lince_worker::child::main_with`).
 pub mod material_import;
 pub mod opamp;
+pub mod opamp_dc;
 pub mod oxygen_equilibrium;
 pub mod phase_exchange;
 pub mod reaction_crossing;
@@ -188,6 +190,10 @@ pub const METHODS: &[lince_worker::Method] = &[
         run: firmware_mcu::run,
     },
     lince_worker::Method {
+        name: firmware_mcu::BOARD,
+        run: firmware_mcu::board,
+    },
+    lince_worker::Method {
         name: elasticity::METHOD,
         run: elasticity::run,
     },
@@ -204,11 +210,23 @@ pub const METHODS: &[lince_worker::Method] = &[
         run: bracket::method,
     },
     lince_worker::Method {
+        name: bracket::history::METHOD,
+        run: bracket::history::method,
+    },
+    lince_worker::Method {
         name: bracket::exchange::METHOD,
         run: bracket::exchange::method,
     },
     lince_worker::Method {
         name: opamp::METHOD,
         run: opamp::method,
+    },
+    lince_worker::Method {
+        name: opamp_dc::METHOD,
+        run: opamp_dc::method,
+    },
+    lince_worker::Method {
+        name: glb::METHOD,
+        run: glb::method,
     },
 ];

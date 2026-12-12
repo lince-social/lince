@@ -138,6 +138,26 @@ impl PublisherSession {
     }
 
     pub async fn publish(&mut self, engine: &Engine, bytes: &[u8]) -> Result<Value, EngineError> {
+        self.publish_frame(engine, bytes, false).await
+    }
+
+    pub(crate) async fn publish_iroh(
+        &mut self,
+        engine: &Engine,
+        bytes: &[u8],
+    ) -> Result<Value, EngineError> {
+        if !matches!(self.credential, Credential::Device(_)) {
+            return Err(invalid("Expected an authenticated device"));
+        }
+        self.publish_frame(engine, bytes, true).await
+    }
+
+    async fn publish_frame(
+        &mut self,
+        engine: &Engine,
+        bytes: &[u8],
+        authenticated_iroh: bool,
+    ) -> Result<Value, EngineError> {
         let metadata = self
             .metadata
             .take()
@@ -169,7 +189,12 @@ impl PublisherSession {
                     return Ok(false);
                 }
                 self.producer
-                    .publish_with_capture_age(metadata, bytes.to_vec(), maximum_capture_age)
+                    .publish_with_capture_age(
+                        metadata,
+                        bytes.to_vec(),
+                        maximum_capture_age,
+                        authenticated_iroh,
+                    )
                     .await
             })
             .await?;

@@ -154,6 +154,11 @@ pub struct PoolStats {
     pub upload_bytes: u64,
     /// The most jobs running at once.
     pub peak_running: usize,
+    pub peak_decoded_bytes: usize,
+    pub peak_upload_bytes: usize,
+    pub pool_decodes: u64,
+    pub pool_uploads: u64,
+    pub support_jobs: u64,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -220,6 +225,10 @@ impl Pool {
     /// Asks for a job.
     pub fn submit(&mut self, ticket: Ticket) -> Submitted {
         self.stats.submitted += 1;
+        if ticket.upload_bytes > self.limits.upload_bytes_per_frame {
+            self.stats.refused += 1;
+            return Submitted::Refused;
+        }
         if let Some(r) = self.running.get_mut(&ticket.key) {
             // Asked again while it runs: one job serves both, even one cancelled a moment ago.
             r.cancelled = false;
@@ -334,9 +343,7 @@ impl Pool {
                 let t = self.queues[slot][at].ticket;
                 let bytes_ok = self.in_flight_bytes == 0
                     || self.in_flight_bytes + t.decoded_bytes <= self.limits.decoded_bytes;
-                let upload_ok = t.upload_bytes == 0
-                    || t.upload_bytes <= self.upload_left
-                    || self.upload_left == self.limits.upload_bytes_per_frame;
+                let upload_ok = t.upload_bytes <= self.upload_left;
                 if !bytes_ok || !upload_ok {
                     continue;
                 }
@@ -352,6 +359,12 @@ impl Pool {
                         cancelled: false,
                     },
                 );
+                self.stats.peak_decoded_bytes =
+                    self.stats.peak_decoded_bytes.max(self.in_flight_bytes);
+                self.stats.peak_upload_bytes = self
+                    .stats
+                    .peak_upload_bytes
+                    .max(self.limits.upload_bytes_per_frame - self.upload_left);
                 self.stats.admitted += 1;
                 self.stats.by_class[t.class.index()] += 1;
                 self.stats.upload_bytes += t.upload_bytes as u64;
@@ -619,6 +632,17 @@ fn run(shared: &Shared, job: Job, work: Work) {
     work(&job);
     let ns = t0.elapsed().as_nanos() as u64;
     let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
+    if std::thread::current()
+        .name()
+        .is_some_and(|n| n.starts_with("lince-pool-"))
+    {
+        match job.key.purpose {
+            Purpose::Decode => st.pool.stats.pool_decodes += 1,
+            Purpose::Upload => st.pool.stats.pool_uploads += 1,
+            Purpose::Other if job.class == Class::Support => st.pool.stats.support_jobs += 1,
+            _ => {}
+        }
+    }
     st.flags.remove(&job.key);
     st.pool.finish(&job.key);
     st.busy_ns += ns;
@@ -644,6 +668,52 @@ pub fn shared() -> &'static Workers {
             ..defaults
         })
     })
+}
+
+/// Dispatch a Stage terrain or splat job from its mailbox thread. Only the
+/// mailbox waits. The Stage thread never runs the sort or waits on the pool.
+pub fn support<T: Send + 'static>(
+    kind: Kind,
+    bytes: usize,
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    use std::sync::atomic::AtomicU64;
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let pool = shared();
+    let ticket = Ticket {
+        key: WorkKey {
+            layer: u32::MAX,
+            tile: NEXT.fetch_add(1, Ordering::Relaxed),
+            revision: 0,
+            purpose: Purpose::Other,
+        },
+        class: Class::Support,
+        kind,
+        priority: 1.,
+        decoded_bytes: bytes,
+        upload_bytes: 0,
+    };
+    let work = Arc::new(Mutex::new(Some(work)));
+    loop {
+        let (send, recv) = std::sync::mpsc::channel();
+        let f = work.clone();
+        let submitted = pool.submit(
+            ticket,
+            Box::new(move |_| {
+                let run = f.lock().unwrap_or_else(PoisonError::into_inner).take();
+                if let Some(run) = run {
+                    let _ = send.send(run());
+                }
+            }),
+        );
+        if submitted == Submitted::Queued {
+            if pool.threads() == 0 {
+                pool.run_here();
+            }
+            return recv.recv().ok();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
 }
 
 #[cfg(test)]

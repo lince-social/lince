@@ -13,6 +13,7 @@ mod step;
 pub mod thermal_model;
 mod topology;
 pub mod transition;
+pub mod vcvs;
 
 use linear::Plan;
 use std::collections::{BTreeMap, BTreeSet};

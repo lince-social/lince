@@ -24,6 +24,8 @@
 //! `Mutation`, `Receipt`, `Grant`, `Session` and composed view; neither workflow has its own save,
 //! permission or query path.
 
+pub(crate) mod cells;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound;
 

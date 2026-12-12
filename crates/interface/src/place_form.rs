@@ -24,6 +24,15 @@ pub(crate) struct Form {
     pub apply: fn(&str, &[String]) -> Result<(Vec<String>, String), String>,
 }
 
+pub(crate) type Accepted = Rc<RefCell<(Vec<String>, String)>>;
+type Bind = fn(
+    &mut World,
+    lince_content::rows::NodeIdx,
+    Rc<Vec<lince_content::rows::NodeIdx>>,
+    Accepted,
+    lince_content::reactive::Signal<Arc<str>>,
+);
+
 pub(crate) fn open(
     w: &mut World,
     item: ItemId,
@@ -31,6 +40,7 @@ pub(crate) fn open(
     title: &str,
     settings: &[(Text, Value)],
     form: &'static Form,
+    bind: Option<Bind>,
 ) {
     let saved = |key: &str| {
         settings.iter().find_map(|(k, v)| match v {
@@ -84,6 +94,11 @@ pub(crate) fn open(
             );
             let status = w.signal(Arc::<str>::from(data.1.as_str()));
             drop(data);
+            if let Some(setup) = bind {
+                setup(w, body, fields, accepted.clone(), status);
+                look::status(w, body, "Place result", move |w| w.get(status));
+                return;
+            }
             let row = look::wrap_row(w, body);
             for &action in form.actions {
                 let data = accepted.clone();
@@ -120,6 +135,9 @@ pub(crate) fn open(
 
 macro_rules! declare_form {
     ($key:literal,$title:literal,$description:literal) => {
+        crate::place_form::declare_form!($key, $title, $description, None);
+    };
+    ($key:literal,$title:literal,$description:literal,$bind:expr) => {
         pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
             kind: concat!("place.", $key),
             name: $title,
@@ -138,7 +156,7 @@ macro_rules! declare_form {
                 if kind != ENTRY.kind {
                     return false;
                 }
-                crate::place_form::open(w, item, pid, title, settings, &FORM);
+                crate::place_form::open(w, item, pid, title, settings, &FORM, $bind);
                 true
             },
         };

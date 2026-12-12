@@ -146,3 +146,60 @@ pub fn demo_document() -> Result<Document> {
         },
     )
 }
+
+/// Both intended nets are wired on separate strips. Seat U1 one row low to
+/// expose a real assembly error while leaving the intended nets unchanged.
+pub fn wiring_bench() -> Result<(Document, Prototype)> {
+    let mut design = demo_document()?.design().clone();
+    design.nets.insert(
+        2,
+        Net {
+            name: "RETURN".into(),
+            pins: [1, 2]
+                .map(|instance| Pin {
+                    instance,
+                    terminal: 12,
+                })
+                .into_iter()
+                .collect(),
+        },
+    );
+    let d = Document::new(116, design)?;
+    let mut p = Prototype::new(116, &d);
+    for (instance, anchor) in [(1, "bb.E2"), (2, "socket.1")] {
+        p.accept(
+            &d,
+            p.revision(),
+            &Command::Seat {
+                instance,
+                pose: Seat {
+                    anchor_terminal: 11,
+                    anchor_hole: anchor.into(),
+                    quarter_turns: 0,
+                },
+            },
+        )?;
+    }
+    for (id, ends) in [
+        (1, ["bb.A1", "socket.post1"]),
+        (2, ["bb.A2", "socket.post2"]),
+    ] {
+        p.accept(
+            &d,
+            p.revision(),
+            &Command::Attach {
+                id,
+                wire: Jumper {
+                    ends: ends.map(String::from),
+                    bends: vec![],
+                    rgb: if id == 1 {
+                        [36, 110, 155]
+                    } else {
+                        [64, 64, 64]
+                    },
+                },
+            },
+        )?;
+    }
+    Ok((d, p))
+}

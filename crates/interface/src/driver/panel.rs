@@ -78,6 +78,7 @@ mod draft_work;
 mod elasticity;
 mod fabrication;
 mod hdl_part;
+mod instrument;
 mod lamp_equivalent;
 mod live_circuit;
 pub(super) mod material_file;
@@ -466,6 +467,8 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Trails,
+    Molecule,
     Materials,
     BusTrace,
     MotionReplay,
@@ -474,6 +477,12 @@ enum Page {
     MixedLine,
     Reconcile,
     Ports,
+    Generate,
+    Furnish,
+    Vision,
+    Federation,
+    Inventory,
+    Cameras,
     Clocks,
     DevicePorts,
     SharedArea,
@@ -1320,12 +1329,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // Stages without a page of their own, a bench each: the bounded trail (056), face
-        // references through a rebuild (060), the building exchange (065), B43's named nets
-        // (066), the small circuit (071) and the fidelity handoff (074).
         let stage_row = look::wrap_row(w, shelf);
-        let benches: [(&'static str, fn() -> (String, Vec<String>)); 6] = [
-            (super::trail_effect::BENCH, super::trail_effect::bench),
+        let trail_revision = w.signal(0u64);
+        let l = lab.clone();
+        look::button(w, stage_row, super::trail_effect::BENCH, move |w| {
+            let revision = w.peek(trail_revision).unwrap_or_default();
+            w.set(trail_revision, revision.wrapping_add(1));
+            w.set(l.page, Page::Trails);
+        });
+        // Stages without a page of their own, a bench each.
+        let benches: [(&'static str, fn() -> (String, Vec<String>)); 5] = [
             (super::face_references::BENCH, super::face_references::bench),
             (
                 super::building_exchange::BENCH,
@@ -1355,7 +1368,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, stage_row, super::molecule::BENCH, move |w| {
             let (status, lines) = super::molecule::bench();
             let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
-            w.set(l.page, Page::Results);
+            w.set(l.page, Page::Molecule);
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
@@ -1511,11 +1524,17 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // Two sources (stage 109): the home Organ and the city's Roads Organ in one desktop,
         // furnishing and a repair through the same path, a disconnection, a revoked grant, a late
         // event and pages that show their cut.
-        let l = lab.clone();
         look::button(
             w,
             operations_row,
             crate::operations::federation::BENCH,
+            move |w| w.set(page, Page::Federation),
+        );
+        let l = lab.clone();
+        look::button(
+            w,
+            operations_row,
+            "Local version-vector exercise",
             move |w| {
                 let (status, lines) = crate::operations::federation::bench();
                 let lines: Vec<Arc<str>> = lines.iter().map(|t| Arc::from(t.as_str())).collect();
@@ -1651,43 +1670,43 @@ fn builder(lab: Rc<Lab>) -> Builder {
         look::button(w, analysis_row, "AC response", move |w| {
             w.set(page, Page::AcSweep)
         });
-        let ac_sweep_state = Rc::new(RefCell::new(ac_sweep::Bench::default()));
+        let ac_sweep_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let ac_sweep_revision = w.signal(0u64);
         look::button(w, analysis_row, "Thermal noise", move |w| {
             w.set(page, Page::NoiseBand)
         });
-        let noise_band_state = Rc::new(RefCell::new(noise_band::Bench::default()));
+        let noise_band_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let noise_band_revision = w.signal(0u64);
         look::button(w, analysis_row, "RF network", move |w| {
             w.set(page, Page::RfPorts)
         });
-        let rf_ports_state = Rc::new(RefCell::new(rf_ports::Bench::default()));
+        let rf_ports_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let rf_ports_revision = w.signal(0u64);
         look::button(w, analysis_row, "Capture spectrum", move |w| {
             w.set(page, Page::CaptureFft)
         });
-        let capture_fft_state = Rc::new(RefCell::new(capture_fft::Bench::default()));
+        let capture_fft_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let capture_fft_revision = w.signal(0u64);
         let firmware_row = look::wrap_row(w, shelf);
         look::button(w, firmware_row, "AVR GPIO", move |w| {
             w.set(page, Page::AvrGpio)
         });
-        let avr_gpio_state = Rc::new(RefCell::new(avr_gpio::Bench::default()));
+        let avr_gpio_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let avr_gpio_revision = w.signal(0u64);
         look::button(w, firmware_row, "HDL part", move |w| {
             w.set(page, Page::HdlPart)
         });
-        let hdl_part_state = Rc::new(RefCell::new(hdl_part::Bench::default()));
+        let hdl_part_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let hdl_part_revision = w.signal(0u64);
         look::button(w, firmware_row, "Saved audio circuit", move |w| {
             w.set(page, Page::OfflineCircuit)
         });
-        let offline_circuit_state = Rc::new(RefCell::new(offline_circuit::Bench::default()));
+        let offline_circuit_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let offline_circuit_revision = w.signal(0u64);
         look::button(w, firmware_row, "Live audio circuit", move |w| {
             w.set(page, Page::LiveCircuit)
         });
-        let live_circuit_state = Rc::new(RefCell::new(live_circuit::Bench::default()));
+        let live_circuit_state = Rc::new(RefCell::new(instrument::Bench::default()));
         let live_circuit_revision = w.signal(0u64);
         // The board revision's and the powered lamp's benches (stages 069-073) on a line of their
         // own, under the panel's 616 px: the benches' line above is already full.
@@ -1832,6 +1851,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let furnish_row = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, furnish_row, super::furnish_room::TITLE, move |w| {
+            w.set(page, Page::Furnish)
+        });
+        look::button(w, furnish_row, "Scripted room", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::furnish_room::WORKING);
@@ -1855,6 +1877,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // refused, repaired, laid out around the fountain, previewed, adopted and edited by hand.
         let l = lab.clone();
         look::button(w, furnish_row, super::scene_candidate::TITLE, move |w| {
+            w.set(page, Page::Generate)
+        });
+        look::button(w, furnish_row, "Scripted square", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::scene_candidate::WORKING);
@@ -1926,6 +1951,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // stall, revocations and a save with no frame, in a thread of its own.
         let l = lab.clone();
         look::button(w, panel_row, super::camera_feeds::TITLE, move |w| {
+            w.set(page, Page::Cameras)
+        });
+        look::button(w, panel_row, "Synthetic camera feeds", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::camera_feeds::WORKING);
@@ -1949,6 +1977,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // doorway camera through one expiring frame reference; a revoked request is refused.
         let l = lab.clone();
         look::button(w, panel_row, super::frame_inspection::TITLE, move |w| {
+            w.set(page, Page::Vision)
+        });
+        look::button(w, panel_row, "Local luma exercise", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::frame_inspection::WORKING);
@@ -1972,6 +2003,9 @@ fn builder(lab: Rc<Lab>) -> Builder {
         // racing reservations, a 4/5 yield, a retried delivery and an offline Cell's share.
         let l = lab.clone();
         look::button(w, panel_row, super::inventory_ledger::TITLE, move |w| {
+            w.set(page, Page::Inventory)
+        });
+        look::button(w, panel_row, "Scratch inventory", move |w| {
             w.set(l.page, Page::Results);
             w.set(l.lines, Arc::<[Arc<str>]>::from(Vec::new()));
             say(w, &l, super::inventory_ledger::WORKING);
@@ -2226,6 +2260,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Trails => {
+                    w.get(trail_revision);
+                    w.untrack(|w| {
+                        let status = super::trail_effect::show(w, body);
+                        say(w, &l, &status);
+                    });
+                    return;
+                }
                 Page::Materials => {
                     w.get(materials_revision);
                     w.untrack(|w| materials::show(w, body, &materials_state, materials_revision));
@@ -2261,6 +2303,30 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     w.untrack(|w| {
                         motion_replay::show(w, body, &motion_replay_state, motion_replay_revision)
                     });
+                    return;
+                }
+                Page::Cameras => {
+                    w.untrack(|w| super::camera_feeds::live::show(w, body));
+                    return;
+                }
+                Page::Inventory => {
+                    w.untrack(|w| super::inventory_ledger::live::show(w, body));
+                    return;
+                }
+                Page::Federation => {
+                    w.untrack(|w| crate::operations::federation::cells::show(w, body));
+                    return;
+                }
+                Page::Vision => {
+                    w.untrack(|w| super::frame_inspection::live::show(w, body));
+                    return;
+                }
+                Page::Generate => {
+                    w.untrack(|w| super::scene_candidate::live::show(w, body));
+                    return;
+                }
+                Page::Furnish => {
+                    w.untrack(|w| super::furnish_room::live::controls(w, body));
                     return;
                 }
                 Page::Ports => {
@@ -2349,42 +2415,50 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
                 Page::AcSweep => {
                     w.get(ac_sweep_revision);
-                    w.untrack(|w| ac_sweep::show(w, body, &ac_sweep_state, ac_sweep_revision));
+                    w.untrack(|w| {
+                        ac_sweep::PANEL.show(w, body, &ac_sweep_state, ac_sweep_revision)
+                    });
                     return;
                 }
                 Page::NoiseBand => {
                     w.get(noise_band_revision);
                     w.untrack(|w| {
-                        noise_band::show(w, body, &noise_band_state, noise_band_revision)
+                        noise_band::PANEL.show(w, body, &noise_band_state, noise_band_revision)
                     });
                     return;
                 }
                 Page::CaptureFft => {
                     w.get(capture_fft_revision);
                     w.untrack(|w| {
-                        capture_fft::show(w, body, &capture_fft_state, capture_fft_revision)
+                        capture_fft::PANEL.show(w, body, &capture_fft_state, capture_fft_revision)
                     });
                     return;
                 }
                 Page::AvrGpio => {
                     w.get(avr_gpio_revision);
-                    w.untrack(|w| avr_gpio::show(w, body, &avr_gpio_state, avr_gpio_revision));
+                    w.untrack(|w| {
+                        avr_gpio::PANEL.show(w, body, &avr_gpio_state, avr_gpio_revision)
+                    });
                     return;
                 }
                 Page::HdlPart => {
                     w.get(hdl_part_revision);
-                    w.untrack(|w| hdl_part::show(w, body, &hdl_part_state, hdl_part_revision));
+                    w.untrack(|w| {
+                        hdl_part::PANEL.show(w, body, &hdl_part_state, hdl_part_revision)
+                    });
                     return;
                 }
                 Page::RfPorts => {
                     w.get(rf_ports_revision);
-                    w.untrack(|w| rf_ports::show(w, body, &rf_ports_state, rf_ports_revision));
+                    w.untrack(|w| {
+                        rf_ports::PANEL.show(w, body, &rf_ports_state, rf_ports_revision)
+                    });
                     return;
                 }
                 Page::OfflineCircuit => {
                     w.get(offline_circuit_revision);
                     w.untrack(|w| {
-                        offline_circuit::show(
+                        offline_circuit::PANEL.show(
                             w,
                             body,
                             &offline_circuit_state,
@@ -2396,7 +2470,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 Page::LiveCircuit => {
                     w.get(live_circuit_revision);
                     w.untrack(|w| {
-                        live_circuit::show(w, body, &live_circuit_state, live_circuit_revision)
+                        live_circuit::PANEL.show(
+                            w,
+                            body,
+                            &live_circuit_state,
+                            live_circuit_revision,
+                        )
                     });
                     return;
                 }
@@ -2466,7 +2545,7 @@ fn builder(lab: Rc<Lab>) -> Builder {
                     });
                     return;
                 }
-                Page::Results => w.get(lines).to_vec(),
+                Page::Results | Page::Molecule => w.get(lines).to_vec(),
                 Page::Workers => w.get(workers_lines).to_vec(),
                 Page::Resources => {
                     let (table, sort, from) = (w.get(table), w.get(sort), w.get(from));
@@ -2477,9 +2556,12 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
             };
             w.untrack(|w| {
+                if current == Page::Molecule {
+                    super::molecule::show(w, body);
+                }
                 if current == Page::Workers {
                     let row = look::row(w, body, 6.0);
-                    for which in workers::SHOWCASES {
+                    for which in workers::SHOWCASES.into_iter().chain([Showcase::Glb]) {
                         let l = l.clone();
                         look::button(w, row, which.label(), move |w| start_worker(w, &l, which));
                     }

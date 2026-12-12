@@ -1,4 +1,4 @@
-//! Export one accepted B43 revision and independently reopen its delivered IPC records.
+//! Export one accepted B43 revision and review its delivered copper, drills, assembly and IPC records.
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,
@@ -7,9 +7,57 @@ use lince_content::{
 use lince_controls::look;
 use lince_ecad::{
     Document,
-    fabrication::{export, read_netlist},
+    fabrication::{Files, export, read_netlist},
+    fabrication_review::compare,
 };
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
+fn review(doc: &Document, dir: &std::path::Path) -> Result<String, String> {
+    use std::io::Read;
+    let mut files = Files::new();
+    for name in [
+        "top.gbr",
+        "bottom.gbr",
+        "plated.xnc",
+        "placement.csv",
+        "bom.csv",
+        "netlist.d356",
+    ] {
+        let mut text = String::new();
+        std::fs::File::open(dir.join(name))
+            .map_err(|e| e.to_string())?
+            .take(4 * 1024 * 1024 + 1)
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())?;
+        files.insert(name.to_string(), text);
+    }
+    let checked = compare(doc, &files)?;
+    let ipc = read_netlist(&files["netlist.d356"])?;
+    if ipc.len() != checked.terminals {
+        return Err("IPC terminal count differs".into());
+    }
+    for (&instance, i) in &doc.design().instances {
+        for (&terminal, t) in &doc.design().parts[&i.part].terminals {
+            let pin = doc
+                .design()
+                .select(lince_ecad::Pin { instance, terminal })
+                .ok_or("missing terminal")?;
+            let name = pin
+                .net
+                .map_or("N/C", |id| doc.design().nets[&id].name.as_str());
+            if ipc
+                .get(&(i.label.clone(), t.pin.clone()))
+                .map(String::as_str)
+                != Some(name)
+            {
+                return Err(format!("IPC mismatch on {} pin {}", i.label, t.pin));
+            }
+        }
+    }
+    Ok(format!(
+        "{} plated holes and tools · {} BOM placements · {} terminals · {} copper nets match design and IPC",
+        checked.holes, checked.packages, checked.terminals, checked.nets
+    ))
+}
 #[derive(Default)]
 pub struct Bench {
     out: Option<PathBuf>,
@@ -23,16 +71,12 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         look::button(w, row, name, move |w| {
             let mut b = b.borrow_mut();
             let result = (|| -> Result<String, String> {
+                let doc =
+                    Document::reopen(include_bytes!("../../../../ecad/tests/fixtures/b43.json"))?;
                 if name == "Read exported netlist" {
                     let dir = b.out.as_ref().ok_or("Export a board revision first")?;
-                    let bytes = std::fs::read_to_string(dir.join("netlist.d356"))
-                        .map_err(|e| e.to_string())?;
-                    let nets = read_netlist(&bytes)?;
-                    Ok(format!("Recovered {} terminals from IPC-D-356", nets.len()))
+                    review(&doc, dir)
                 } else {
-                    let doc = Document::reopen(include_bytes!(
-                        "../../../../ecad/tests/fixtures/b43.json"
-                    ))?;
                     let files = export(&doc, doc.revision())?;
                     let dir = tempfile::Builder::new()
                         .prefix("lince-board-rev1-")
@@ -41,9 +85,10 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                     for (n, text) in &files {
                         std::fs::write(dir.path().join(n), text).map_err(|e| e.to_string())?;
                     }
+                    let checked = review(&doc, dir.path())?;
                     let path = dir.keep();
                     let msg = format!(
-                        "Revision {} · {} files · {}",
+                        "Revision {} · {} files · {checked} · {}",
                         doc.revision(),
                         files.len(),
                         path.display()

@@ -1,5 +1,5 @@
 //! The Capture page (stage 143): the B41 mechanism of stage 142 recorded over a selected interval
-//! as its command log plus a snapshot every quarter second, with both hinge angles cached for
+//! as its command log plus a snapshot every eight ticks, with both hinge angles cached for
 //! scrubbing; an interrupted capture reopened as a partial recording; the recorded commands
 //! replayed from the first snapshot in an inert copy, to the recorded final hash.
 use std::f64::consts::TAU;
@@ -35,7 +35,7 @@ fn plan() -> Plan {
     Plan {
         selection: "Mechanism: upper and lower links".into(),
         source: "Laboratory swing".into(),
-        stride: 30,
+        stride: 8,
         observe: vec![link_port(0, LinkPort::Angle), link_port(1, LinkPort::Angle)],
         observe_stride: 2,
         bodies: 2,
@@ -136,6 +136,25 @@ impl Bench {
         }
     }
 
+    fn seek(&mut self, tick: u64) {
+        if self.recording.is_none() {
+            self.reopen();
+        }
+        let Some(r) = &self.recording else { return };
+        self.status=(||->Result<String,String>{
+            let domain=mechanism()?;
+            let reference=mechanism()?;
+            let budget=mechanism()?;
+            let target=tick*TICK_NS;
+            let s=r.seek(target,||domain).map_err(|e|e.to_string())?;
+            let sequential=r.sequential(target,||reference).map_err(|e|e.to_string())?;
+            if s.hash!=sequential.hash{return Err("Inert scrub differs from sequential replay".into());}
+            let eight=r.sequential(8*TICK_NS,||budget).map_err(|e|e.to_string())?;
+            Ok(format!("Tick {tick} · joints {:?} rad · sequential hash {:016x} matches · snapshot {} · restore {:?} · {} replay steps {:?} vs eight measured {:?}",
+                s.domain.angles(),s.hash,s.checkpoint/TICK_NS,s.restore,s.steps,s.replay,eight.replay))
+        })().unwrap_or_else(|e|e);
+    }
+
     fn replay(&mut self) {
         if self.recording.is_none() {
             self.reopen();
@@ -170,7 +189,14 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         look::paragraph(w, body, look::SMALL, look::INK, line);
     }
     let row = look::wrap_row(w, body);
-    for label in ["Record 1 s", "Interrupt at 0.6 s", "Reopen", "Replay"] {
+    for label in [
+        "Record 1 s",
+        "Interrupt at 0.6 s",
+        "Reopen",
+        "Replay",
+        "Seek tick 48",
+        "Seek tick 55",
+    ] {
         let b = b.clone();
         look::button(w, row, label, move |w| {
             {
@@ -179,6 +205,8 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                     "Record 1 s" => s.record(120, true),
                     "Interrupt at 0.6 s" => s.record(72, false),
                     "Reopen" => s.reopen(),
+                    "Seek tick 48" => s.seek(48),
+                    "Seek tick 55" => s.seek(55),
                     _ => s.replay(),
                 }
             }

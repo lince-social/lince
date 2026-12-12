@@ -1,0 +1,17 @@
+[package]
+name = "lince-cad-monstertruck"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+lince-laboratory = { path = "../.." }
+lince-worker = { path = "../../../worker" }
+rayon = "1.11"
+model = { package = "monstertruck-modeling", version = "=0.4.3" }
+mesh = { package = "monstertruck-meshing", version = "=0.4.3" }
+ops = { package = "monstertruck-solid", version = "=0.4.3" }
+exchange = { package = "monstertruck-io", version = "=0.4.3" }
+healing = { package = "monstertruck-healing", version = "=0.4.3" }

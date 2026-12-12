@@ -5,6 +5,7 @@ impl Study for Method {
     const TITLE: &'static str = "Cohesive opening";
     const LABELS: &'static str = "opening_mm  area_m2 [| prior maximum in m]";
     const DEFAULT: &'static str = "4 0.01";
+    const DOMAIN: &'static str = "CZ-155/1 · mode I only · 0.01–4 mm · peak 1000 Pa at 1 mm · separation work 2 J/m² · secant unloading and reloading · no moving crack";
     const SOURCE: &'static str = "interface@1";
     fn solve(s: &Specimen) -> Result<String, String> {
         let mut input = s.clone();
@@ -63,8 +64,19 @@ impl Study for Method {
         let hist = serde_json::to_string(&Some(dmax)).map_err(|e| e.to_string())?;
         let restored: Option<f64> = serde_json::from_str(&hist).map_err(|e| e.to_string())?;
         let d = restored.ok_or("transfer requires maximum opening")?;
+        // On the one panel straddling the kink the trapezoidal error is
+        // at most the jump in slope times the panel width squared over eight.
+        let width = final_d / s.resolution as f64;
+        let slope_jump = 1000. / peak + 1000. / (end - peak);
+        let limit = (slope_jump * width.powi(2) / 8. + 1e-12) * area;
+        let comparison = crate::study_input::comparison(
+            "Piecewise linear work",
+            (work - reference_work) * area,
+            limit,
+            "J",
+        );
         Ok(format!(
-            "Peak opening {d:.6} m · end traction {:.3} Pa · half-opening unloading traction {:.3} Pa\nWork {:.7} J vs reference {:.7} J · |error| {:.4e} J · dissipated {:.7} J\nHistory maximum retained: {hist} m",
+            "Peak opening {d:.6} m · end traction {:.3} Pa · half-opening unloading traction {:.3} Pa\nWork {:.7} J vs reference {:.7} J · |error| {:.4e} J · dissipated {:.7} J\nHistory maximum retained: {hist} m\n{comparison}",
             traction(final_d),
             0.5 * final_d * stiffness,
             work * area,

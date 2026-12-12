@@ -36,7 +36,7 @@ pub fn declare(
 use lince_content::{
     reactive::RtExt,
     rows::NodeKind,
-    style::{Dir, LayoutStyle, Sizing, Visual},
+    style::{LayoutStyle, Sizing, Visual},
 };
 use lince_controls::look;
 use lince_specimen::macromolecule::{MISSING_POSITION, ResidueId, SiteId, read_mmcif};
@@ -53,22 +53,14 @@ struct Model {
     positions: Vec<[f32; 3]>,
     flags: Vec<u8>,
     sequence: Vec<(String, i32, String, bool)>,
-    bounds: ([f32; 3], [f32; 3]),
+    cloud: lince_wire::scale::AtomCloud,
+    notes: std::collections::BTreeMap<ResidueId, String>,
 }
 impl Model {
     fn load(source: Text) -> Result<Self, String> {
         let entry = read_mmcif(&source)?;
         let atoms = entry.atoms();
-        let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
-        for (xyz, flags) in atoms.positions.iter().zip(&atoms.flags) {
-            if flags & MISSING_POSITION != 0 {
-                continue;
-            }
-            for i in 0..3 {
-                low[i] = low[i].min(xyz[i]);
-                high[i] = high[i].max(xyz[i]);
-            }
-        }
+        let cloud = super::molecule::atoms::pack(atoms);
         let sequence = entry
             .sequence
             .iter()
@@ -82,7 +74,8 @@ impl Model {
             positions: atoms.positions.clone(),
             flags: atoms.flags.clone(),
             sequence,
-            bounds: (low, high),
+            cloud,
+            notes: entry.annotations().clone(),
             source: source.clone(),
         })
     }
@@ -124,7 +117,7 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
     w.add_item(item,&title,Rc::new(move|w,_,root|{
   let frame=look::castle_frame(w,root,&title_for_view);
   let body=w.node(frame,NodeKind::Scroll,LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).scroll_y(),Visual::NONE);
-  let refresh=w.signal(0u64);let angle=w.signal(0u8);let page=w.signal(0usize);let status=w.signal(String::new());
+  let refresh=w.signal(0u64);let page=w.signal(0usize);let status=w.signal(String::new());
   let row=look::row(w,body,5.);let file=look::input(w,row,LayoutStyle::default().w(Sizing::Fill(1.)),"PDBx/mmCIF file","",4096);
   let (s,src,requests)=(state.clone(),source.clone(),serial.clone());
   if !w.is_inert(item){look::button(w,row,"Open structure",move|w|{
@@ -139,7 +132,40 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
     match result{Ok(m)=>{*src.borrow_mut()=m.source.clone();*s.borrow_mut()=Ok(m);w.set(page,0);w.set_always(refresh,generation);w.set(status,"Opened structure".into());},Err(e)=>w.set(status,e)}
    });
   });}
-  look::button(w,row,"Rotate structure",move|w|{let a=w.peek(angle).unwrap_or(0);w.set(angle,(a+1)%12);});
+  if !w.is_inert(item) {
+      let (s,src,requests)=(state.clone(),source.clone(),serial.clone());
+      look::button(w,body,"Open synthetic million-site grid",move|w|{
+          let generation=requests.get()+1;
+          requests.set(generation);
+          let (s,src,requests)=(s.clone(),src.clone(),requests.clone());
+          w.set(status,"Reading the synthetic grid…".into());
+          w.job(|| Model::load(synthetic_grid()),move|w,result|{
+              if requests.get()!=generation { return; }
+              match result {
+                  Ok(m)=>{*src.borrow_mut()=m.source.clone();*s.borrow_mut()=Ok(m);w.set(page,0);w.set_always(refresh,generation);w.set(status,"Opened one million synthetic sites".into());},
+                  Err(e)=>w.set(status,e)
+              }
+          });
+      });
+  }
+  let (cloud_state, cloud_selection) = (state.clone(), selected.clone());
+  let (pick_state, pick_selection) = (state.clone(), selected.clone());
+  super::molecule::atoms::show(w, body, move |w| {
+      w.get(refresh);
+      let state = cloud_state.borrow();
+      let model = state.as_ref().ok()?;
+      let range = cloud_selection.borrow().as_ref().map(|id| {
+          let start = model.keys.partition_point(|k| &k.residue < id);
+          let end = model.keys.partition_point(|k| &k.residue <= id);
+          start as u32..end as u32
+      }).unwrap_or(0..0);
+      Some((model.cloud.clone(),range))
+  }, move |w,i| {
+      if let Ok(model) = &*pick_state.borrow() && let Some(site) = model.keys.get(i) {
+          *pick_selection.borrow_mut() = Some(site.residue.clone());
+          w.set_always(refresh,0);
+      }
+  });
   let field=look::input(w,body,LayoutStyle::default().w(Sizing::Fill(1.)),"Residue note","",2048);
   let (s,src,sel)=(state.clone(),source.clone(),selected.clone());
   if !w.is_inert(item){look::button(w,body,"Save residue note",move|w|{
@@ -153,32 +179,16 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
   });}
   let (s,sel)=(state.clone(),selected.clone());let pane=look::column(w,body,3.);
   w.effect(move|w|{
-    w.get(refresh);let theta=f32::from(w.get(angle))*std::f32::consts::PI/6.;let pg=w.get(page);let msg=w.get(status);
+    w.get(refresh);let pg=w.get(page);let msg=w.get(status);
     w.untrack(|w|{
      if !msg.is_empty(){look::paragraph(w,pane,look::SMALL,look::INK,&msg);}
      let binding=s.borrow();let m=match &*binding{Ok(m)=>m,Err(e)=>{look::paragraph(w,pane,look::BODY,look::INK,e);return;}};
      let sel_id=sel.borrow().clone();
-     let plot=w.node(pane,NodeKind::Box,LayoutStyle{dir:Dir::Free,..Default::default()}.fixed(400.,160.).clip(),Visual::NONE);
-     let (lo,hi)=m.bounds;let span=(0..3).map(|i|(hi[i]-lo[i]).abs()).fold(1f32,f32::max);let (sn,cs)=theta.sin_cos();
-     let mut points=Vec::new();
-     for i in (0..m.positions.len()).step_by(m.positions.len().div_ceil(256).max(1)){
-      if m.flags[i]&MISSING_POSITION!=0{continue;}
-      let p:[f32;3]=std::array::from_fn(|j|(m.positions[i][j]-(lo[j]+hi[j])/2.)/span);
-      points.push((cs*p[2]-sn*p[0],i,200.+90.*(cs*p[0]+sn*p[2]),78.-90.*p[1]));
-     }
-     points.sort_by(|a,b|a.0.total_cmp(&b.0));
-     for (_,i,x,y) in points{
-      let k=&m.keys[i];let active=sel_id.as_ref()==Some(&k.residue);
-      let n=w.node(plot,NodeKind::Box,LayoutStyle{free_pos:[x,y],..Default::default()}.fixed(8.,8.),Visual{radius:4.,fill:if active{look::ACCENT}else{look::INK},..Visual::NONE});
-      let id=k.residue.clone();let sel=sel.clone();let label=format!("{} {} {} {} {}",id.chain,id.sequence,id.component,k.atom,k.alternate);
-      look::make_button(w,n,Some(label.into()),move|w|{*sel.borrow_mut()=Some(id.clone());w.set_always(refresh,0);});
-     }
-     look::paragraph(w,pane,look::SMALL,look::MUTED,&format!("{} sites · view samples up to 256 positioned sites",m.keys.len()));
      if let Some(id)=sel_id{
       let start=m.keys.partition_point(|k|k.residue<id);let end=m.keys.partition_point(|k|k.residue<=id);
       if start==end{look::paragraph(w,pane,look::BODY,look::INK,"Selected residue has no observed sites; check the source sequence.");}
       for i in (start..end).take(20){let k=&m.keys[i];look::paragraph(w,pane,look::BODY,look::INK,&format!("{} {} {} · {} {} · {}",id.chain,id.sequence,id.component,k.atom,k.alternate,if m.flags[i]&MISSING_POSITION!=0{"missing coordinates".into()}else{format!("{:.3?} Å",m.positions[i])}));}
-      if let Ok(entry)=read_mmcif(&m.source){if let Some(note)=entry.annotations().get(&id){look::paragraph(w,pane,look::BODY,look::INK,note);}}
+      if let Some(note)=m.notes.get(&id){look::paragraph(w,pane,look::BODY,look::INK,note);}
      }
      let row=look::wrap_row(w,pane);
      for (chain,seq,component,seen) in m.sequence.iter().skip(pg*24).take(24){
@@ -189,4 +199,25 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
     });
   });
  }));
+}
+
+/// Deterministic geometry workload. The ordinary mmCIF reader supplies the
+/// same sorted identities, coordinates, and source spans as an opened file.
+fn synthetic_grid() -> Text {
+    use std::fmt::Write;
+    let mut source = String::with_capacity(40_000_000);
+    source.push_str("data_grid\nloop_\n_atom_site.id\n_atom_site.type_symbol\n_atom_site.label_atom_id\n_atom_site.label_comp_id\n_atom_site.label_asym_id\n_atom_site.label_seq_id\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n_atom_site.Cartn_z\n");
+    for i in 0..1_000_000 {
+        let _ = writeln!(
+            source,
+            "{} C C{} SYN A {} {} {} {}",
+            i + 1,
+            i % 100,
+            i / 100 + 1,
+            i % 100,
+            i / 100 % 100,
+            i / 10_000
+        );
+    }
+    Text::from(source.as_str())
 }

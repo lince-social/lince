@@ -2,6 +2,8 @@
 //! rectangle minus a circular through-bore. A top pocket can leave a shell
 //! and a linear scale along Z produces a two-section homothetic loft.
 pub mod exchange;
+pub mod history;
+pub mod kernels;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 pub const METHOD: &str = "cad.bracket/1";
@@ -138,6 +140,18 @@ impl Solid {
         }
     }
     pub fn build(s: Sketch) -> Result<Self, String> {
+        Self::generate(s, |_, _| {})
+    }
+    fn generate(
+        s: Sketch,
+        mut emit: impl FnMut(history::Patch, std::ops::Range<usize>),
+    ) -> Result<Self, String> {
+        use history::Patch;
+        let mut strip = |solid: &mut Self, n, a, b, patch: Patch, flip| {
+            let start = solid.triangles.len();
+            solid.strip(n, a, b, patch as u8, flip);
+            emit(patch, start..solid.triangles.len());
+        };
         s.validate()?;
         let (v, cz) = s.properties();
         let mut out = Self {
@@ -170,22 +184,22 @@ impl Solid {
         let lo = out.ring(0., Some(0.), &angles);
         let hi = out.ring(s.height, Some(0.), &angles);
         let bore = out.ring(0., None, &angles);
-        out.strip(n, lo, hi, 1, false);
-        out.strip(n, bore, lo, 2, false);
+        strip(&mut out, n, lo, hi, Patch::Outer, false);
+        strip(&mut out, n, bore, lo, Patch::Base, false);
         let inner_top = if s.shell == 0. {
             let top = out.ring(s.height, None, &angles);
-            out.strip(n, bore, top, 3, true);
+            strip(&mut out, n, bore, top, Patch::Bore, true);
             top
         } else {
             let lip = out.ring(s.shell, None, &angles);
             let floor = out.ring(s.shell, Some(s.shell), &angles);
             let top = out.ring(s.height, Some(s.shell), &angles);
-            out.strip(n, bore, lip, 3, true);
-            out.strip(n, floor, lip, 4, false);
-            out.strip(n, floor, top, 5, true);
+            strip(&mut out, n, bore, lip, Patch::Bore, true);
+            strip(&mut out, n, floor, lip, Patch::Ledge, false);
+            strip(&mut out, n, floor, top, Patch::Wall, true);
             top
         };
-        out.strip(n, hi, inner_top, 6, false);
+        strip(&mut out, n, hi, inner_top, Patch::Top, false);
         for &[a, b, c] in &out.triangles {
             let [x, y, z] = out.xyz[a as usize];
             let [u, v, w] = out.xyz[b as usize];

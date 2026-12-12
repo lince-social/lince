@@ -614,7 +614,10 @@ pub fn declare(
         }
         PANEL => Kind::NotificationPanel(notices),
         TOASTS => Kind::NotificationToasts(notices),
-        CALL => Kind::CallWindow(lince_boards::communication::CallDef),
+        CALL => {
+            lince_workspace::kamalie_room::register_call_panel(w, ws, item);
+            Kind::CallWindow(lince_boards::communication::CallDef)
+        }
         CALENDAR => {
             let def = calendar_def(settings, w.own_sub());
             let (boards, d) = (b.boards.clone(), def.clone());
@@ -742,6 +745,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
     let Some(b) = w.ext::<Installed>() else {
         return;
     };
+    lince_workspace::kamalie_room::forget_call_panels(w, items);
     b.bells.borrow_mut().retain(|(_, i)| !items.contains(i));
     let before = b.areas.borrow().len();
     b.areas

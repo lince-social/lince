@@ -440,6 +440,18 @@ impl ScaleRoute {
         pace: Pace,
         on_unit: &mut dyn FnMut(&str),
     ) -> Report {
+        self.travel_with(what, legs, pace, on_unit, &mut |_, _| {})
+    }
+
+    /// Publish each actual frame before sleeping to its 60 Hz deadline.
+    pub fn travel_with(
+        &mut self,
+        what: &str,
+        legs: &[Leg],
+        pace: Pace,
+        on_unit: &mut dyn FnMut(&str),
+        present: &mut dyn FnMut(&Self, Instant),
+    ) -> Report {
         let mut acc = Acc::new(self.views.len());
         let mut report = Report {
             what: what.to_string(),
@@ -487,6 +499,7 @@ impl ScaleRoute {
                 self.frame(&mut acc, on_unit);
                 i += 1;
                 let deadline = start + FRAME * i;
+                present(self, deadline);
                 let now = Instant::now();
                 if now <= deadline {
                     report.on_time += 1;
@@ -631,6 +644,19 @@ impl ScaleRoute {
             ),
         );
         r
+    }
+
+    /// Change the distant view only. Its local centre and distance are fixed.
+    pub fn orbit_second(&mut self, what: &str) -> Report {
+        if !self.views[1].open {
+            self.second_view(what, 1, Pace::Unpaced);
+        }
+        let cam = &mut self.views[1].cam;
+        cam.pos = turn_z(cam.pos, 0.4);
+        cam.forward = -cam.pos.normalize_or_zero();
+        let mut report = self.hold(1, Pace::Unpaced, &mut |_| {});
+        report.what = what.to_string();
+        report
     }
 
     /// Runs `frames` frames of the open views with their cameras held.

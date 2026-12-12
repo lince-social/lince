@@ -8927,6 +8927,7 @@ dependencies = [
  "lince-world",
  "lingua",
  "nucleus",
+ "pkg-config",
  "protein",
  "pulldown-cmark",
  "resvg",
@@ -8964,6 +8965,7 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "crc",
+ "getrandom 0.4.3",
  "lince-incremental",
  "lince-scene",
  "rtrb",
@@ -8998,10 +9000,12 @@ name = "lince-laboratory"
 version = "0.8.0"
 dependencies = [
  "blake3",
+ "lince-dynamics",
  "lince-ecad",
  "lince-mixed-signal",
  "lince-network-solver",
  "lince-specimen",
+ "lince-wire",
  "lince-worker",
  "lince-world",
  "serde",

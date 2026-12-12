@@ -191,7 +191,44 @@ impl Assembly {
         }
         touched
     }
-    fn thaw(&mut self) {
+    pub(crate) fn require_revision(&self, revision: u64) -> Result<(), &'static str> {
+        if revision != self.revision {
+            return Err("source revision changed, restart required");
+        }
+        Ok(())
+    }
+    pub(crate) fn dwell(&self) -> f64 {
+        self.quiet
+    }
+
+    /// Accept only measurements from the detailed solver. Discrete constraint
+    /// stabilization permits a small radial residual at a step boundary.
+    pub(crate) fn measured(
+        &mut self,
+        links: [Link; 2],
+        dt: f64,
+        locked: bool,
+    ) -> Result<bool, &'static str> {
+        let r = project(&links)?;
+        let rate = links[1].spin - links[0].spin;
+        let moving = links.iter().any(|l| {
+            let offset = sub(l.xy, r.xy);
+            let predicted = add(r.v, mul(perp(offset), r.spin));
+            norm(sub(l.v, predicted)) > 0.005 || (l.spin - r.spin).abs() > 0.005
+        });
+        self.source = links.to_vec();
+        if !locked || rate.abs() > 1e-6 || moving {
+            self.quiet = 0.;
+            return Ok(false);
+        }
+        self.quiet += dt;
+        if self.quiet >= 0.5 {
+            self.origin = r.xy;
+            self.reduced = Some(r);
+        }
+        Ok(self.frozen())
+    }
+    pub(crate) fn thaw(&mut self) {
         if self.frozen() {
             self.source = self.members();
             self.reduced = None;

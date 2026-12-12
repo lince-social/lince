@@ -21,9 +21,8 @@
 //! Decided by the engine (D05.13): reversed depth with an infinite far plane ([`crate::camera`])
 //! and the one-pixel threshold ([`crate::cull::TOLERANCE_PX`]) are used as they are.
 //!
-//! The Stage does not draw tile products yet: the drawing of instance tables and cluster detail is
-//! stage 019's (D05.3). A product becomes today's arena mesh through
-//! [`payload::Product::to_mesh_data`], which the upload job stages.
+//! The live Stage layer consumes the camera's selected coverage, packed vertices
+//! and BC7/BC5 blocks. [`payload::Product::to_mesh_data`] is the CPU fallback.
 
 pub mod build;
 pub mod id;

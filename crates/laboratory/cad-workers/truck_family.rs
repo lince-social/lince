@@ -11,6 +11,48 @@ use lince_laboratory::bracket::{
 use mesh::prelude::{CalcVolume, MeshedShape, RobustMeshableShape};
 use model::{Edge, Face, Point3, Shell, Solid, Vector3, builder};
 
+// Diagnostic branch only. The launcher's bounded failure tail is the sole
+// destination. Emit fixed labels, no paths, geometry or requested data.
+pub(super) struct Phase(String);
+
+impl Phase {
+    pub(super) fn new(label: impl Into<String>) -> Self {
+        let phase = Self(label.into());
+        phase.mark('+');
+        phase
+    }
+
+    fn mark(&self, edge: char) {
+        use std::sync::{
+            OnceLock,
+            atomic::{AtomicUsize, Ordering},
+        };
+        use std::time::{Instant, SystemTime, UNIX_EPOCH};
+        static START: OnceLock<Instant> = OnceLock::new();
+        static LINES: AtomicUsize = AtomicUsize::new(0);
+        // Fewer than 3 KiB even with many STEP shells. The launcher
+        // only drains the 4 KiB tail when the child exits.
+        if LINES.fetch_add(1, Ordering::Relaxed) >= 80 {
+            return;
+        }
+        let origin = START.get_or_init(|| {
+            let instant = Instant::now();
+            let stamp = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default();
+            eprintln!("CADT origin {}", stamp.as_micros());
+            instant
+        });
+        eprintln!("CADT {} {edge}{}", origin.elapsed().as_micros(), self.0);
+    }
+}
+
+impl Drop for Phase {
+    fn drop(&mut self) {
+        self.mark('-');
+    }
+}
+
 pub(super) type Cut = Result<(Solid, Option<History>), String>;
 
 fn rectangle(x: f64, z: f64, width: f64, depth: f64) -> Face {
@@ -29,6 +71,7 @@ fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
     // straight axis. Revolve a line so the kernel divides the axes separately.
     // Downward line × positive rotation gives the outward normal. Both caps
     // lie beyond the stock, with the same clearance as the extruded disk.
+    let construction = Phase::new("cutter");
     let top = builder::vertex(Point3::new(diameter / 2., 0., height + 1.));
     let bottom = builder::vertex(Point3::new(diameter / 2., 0., -1.));
     let line: Edge = builder::line(&top, &bottom);
@@ -46,10 +89,13 @@ fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
         wall.push(cap.inverse());
     }
     let cutter = Solid::try_new(vec![wall]).map_err(|e| format!("cutter closure: {e:?}"))?;
+    drop(construction);
+    let _boolean = Phase::new("bore.cut");
     subtract(stock, cutter, TOL_MM)
 }
 
 fn loft(s: Sketch, scale: f64) -> Cut {
+    let profile = Phase::new("loft.body");
     let base = rectangle(0., 0., s.width, s.depth);
     let top = rectangle(0., s.height, scale * s.width, scale * s.depth);
     let mut wall: Shell = builder::try_wire_homotopy(&base.boundaries()[0], &top.boundaries()[0])
@@ -57,14 +103,22 @@ fn loft(s: Sketch, scale: f64) -> Cut {
     wall.push(base.inverse());
     wall.push(top);
     let blank = Solid::try_new(vec![wall]).map_err(|e| format!("loft closure: {e:?}"))?;
+    drop(profile);
     bore(&blank, s.bore, s.height)
 }
 
 fn volume(solid: &Solid, chord: f64) -> Result<f64, String> {
+    let tessellation = Phase::new(if chord == TOL_MM {
+        "mesh.fine"
+    } else {
+        "mesh.coarse"
+    });
     let mesh = solid.robust_triangulation(chord);
+    drop(tessellation);
     if mesh.face_iter().any(|f| f.surface().is_none()) {
         return Err("tessellation omitted a face".into());
     }
+    let _integral = Phase::new("mesh.integrate");
     let volume = mesh.to_polygon().volume();
     if !volume.is_finite() || volume <= 0. {
         return Err("nonpositive or invalid oriented volume".into());
@@ -118,6 +172,7 @@ impl KernelAdapter for Adapter {
         t: &Trial,
         step: &[u8],
     ) -> Result<OperationResult, String> {
+        let _operation = Phase::new(format!("{op:?}"));
         let s = t.bracket;
         let supported = |msg: &str| result(ResultKind::Supported, msg);
         let unavailable = |why: &str| result(ResultKind::Unavailable(why.into()), "");
@@ -184,7 +239,9 @@ impl KernelAdapter for Adapter {
             Operation::Section => {
                 let z = t.section_z_mm;
                 let tool = prism(&rectangle(0., z, s.width + 2., s.depth + 2.), s.height + 1.);
+                let cut = Phase::new("section.cut");
                 let (lower, history) = subtract(bracket()?, tool, TOL_MM)?;
+                drop(cut);
                 let cap = lower
                     .face_iter()
                     .find(|face| {
@@ -208,7 +265,9 @@ impl KernelAdapter for Adapter {
                     s.height - wall + 1.,
                 );
                 let (pocket, _) = bore(&inner, s.bore + 2. * wall, s.height + 1.)?;
+                let cut = Phase::new("shell.cut");
                 let (hollow, history) = subtract(bracket()?, pocket, TOL_MM)?;
+                drop(cut);
                 let mut answer = product(&hollow, history)?;
                 answer
                     .detail
@@ -236,11 +295,13 @@ impl KernelAdapter for Adapter {
             Operation::SplitTop => {
                 let z = s.height - 1.;
                 let slot = prism(&rectangle(t.resize_mm / 4., z, 1., s.depth + 2.), 2.);
+                let cut = Phase::new("split.cut");
                 let (body, history) = subtract(
                     self.wider.as_ref().ok_or("no resized bracket")?,
                     slot,
                     TOL_MM,
                 )?;
+                drop(cut);
                 let top = body
                     .face_iter()
                     .filter(|f| {

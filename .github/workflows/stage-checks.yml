@@ -288,7 +288,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        adapter: [arris, brepkit, monstertruck, occt, solidcraft, truck]
+        adapter: [solidcraft, truck]
     # The OCCT adapter uses TKDESTEP, available from 7.8 onward.
     container: ubuntu:26.04
     env:

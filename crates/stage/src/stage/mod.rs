@@ -1332,6 +1332,7 @@ impl<H: Host> Stage<H> {
         ArmCtx {
             now,
             class,
+            orbit_phase: self.spatial.scale.orbit_phase(o, out.clock.period_ns),
             governor_predicted,
             other_outputs_cpu: other,
             gpu_free_at: self.gpu_queue.free_at,

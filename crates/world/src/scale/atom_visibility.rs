@@ -24,7 +24,7 @@ pub struct Visibility {
     pub pixels: u32,
 }
 
-/// Mirror atom_vertex and fs_main in world.wgsl. Centre depth determines
+/// Mirror vs_atom and fs_atom in world.wgsl. Centre depth determines
 /// clipping of the quad. Fragment depth includes the front hemisphere.
 /// D32 and GREATER keep the earlier row on a tie. As on other software
 /// rasterizers, subpixel rounding at the silhouette may differ by device.

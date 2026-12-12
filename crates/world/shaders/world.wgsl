@@ -91,8 +91,10 @@ fn tile_vertex(vi: u32, row: u32, o: ObjectGpu) -> WorldOut {
     return WorldOut(view.rel_to_clip * vec4<f32>(rel, 1.0), rel, normal, uv, colour, row);
 }
 
-// The index prefix repeats one quad per site. A partial final instance
-// shares the same prefix, preserving the source order for equal depths.
+// The index prefix repeats one quad per site. When the rows form disjoint
+// screen bands, visit one column across the bands per instance. This keeps
+// coincident fragments out of adjacent lanes without changing any pixel's
+// depth order. The tail and overlapping bands stay in source order.
 const ATOMS_PER_INSTANCE: u32 = 64u;
 
 struct AtomOut {
@@ -103,8 +105,15 @@ struct AtomOut {
 
 @vertex
 fn vs_atom(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> AtomOut {
-    let index = (ii - 536870912u) * ATOMS_PER_INSTANCE + (vi >> 2u);
     let atom = objects[0];
+    let group = ii - 536870912u;
+    let lane = vi >> 2u;
+    var index = group * ATOMS_PER_INSTANCE + lane;
+    if index < u32(atom.model[6]) {
+        let width = u32(atom.model[4]);
+        let column = group % width;
+        index = (group - column) * ATOMS_PER_INSTANCE + lane * width + column;
+    }
     let xy = unpack2x16unorm(vertices[index * 2u]);
     let data = vertices[index * 2u + 1u];
     let species = (data >> 16u) & 255u;

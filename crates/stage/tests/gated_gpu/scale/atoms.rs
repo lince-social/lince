@@ -246,3 +246,68 @@ fn spherical_depth_and_first_row_ties_match_an_independent_ray_test() {
     eprintln!("winning pixels per atom {by_id:?}, {boundary} silhouette samples");
     stop(stage);
 }
+
+#[test]
+fn disjoint_bands_match_the_ordered_image_including_ties_selection_and_tail() {
+    let Some((mut stage, mut content)) = layers(1) else {
+        return;
+    };
+    let mut rows = Vec::new();
+    for band in 0..64u32 {
+        let y = (band * 1024) << 16;
+        // Coincident carbon and oxygen must keep the first row. Select the
+        // nitrogen at the right of the middle band, and include a tail site.
+        rows.extend([
+            [y | 32768, 6 << 16],
+            [y | 32768, 8 << 16],
+            [y | 65535, 7 << 16],
+        ]);
+    }
+    rows.push([32768 << 16, 8 << 16]);
+    let cloud = AtomCloud {
+        origin: [-1., -32., 0.],
+        extent: [2., 64., 0.],
+        rows: rows.clone().into(),
+        selected: 98..99,
+        positioned: 193,
+        submitted: Default::default(),
+    };
+    let (stats, image) = frame(&mut stage, &mut content, cloud.clone(), 0, "atom_bands");
+    // A missing row with its own Y breaks the bands without changing any
+    // visible site. Shift the selection by the same single row.
+    rows.insert(0, [1 << 16, 1 << 31]);
+    let reference = AtomCloud {
+        rows: rows.into(),
+        submitted: Default::default(),
+        selected: 99..100,
+        ..cloud
+    };
+    let (control, ordered) = frame(
+        &mut stage,
+        &mut content,
+        reference,
+        stats.serial,
+        "atom_ordered",
+    );
+    assert_eq!(stats.visible, 3);
+    assert_eq!(
+        (stats.visible, stats.pixels),
+        (control.visible, control.pixels)
+    );
+    for y in 0..SIZE[1] {
+        for x in 0..SIZE[0] {
+            assert_eq!(
+                sample(&image, x, y),
+                sample(&ordered, x, y),
+                "pixel {x},{y}"
+            );
+        }
+    }
+    let [r, g, b] = sample(&image, 220, 110);
+    assert!(b > g && g > r);
+    let [r, g, b] = sample(&image, 330, 110);
+    assert!(r > g && g > b);
+    let [r, g, b] = sample(&image, 110, 110);
+    assert!(r > g && g > b && u16::from(r) > 2 * u16::from(g));
+    stop(stage);
+}

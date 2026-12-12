@@ -288,6 +288,8 @@ pub enum TimerAction {
 pub struct ArmCtx {
     pub now: Ns,
     pub class: FrameClass,
+    /// Elapsed time in a precomputed camera slot with this output's period.
+    pub orbit_phase: Option<Ns>,
     /// Governor's predicted GPU time for the next frame of this output (0 = none).
     pub governor_predicted: u32,
     /// Largest compose CPU p95 among the other outputs.
@@ -429,6 +431,26 @@ impl FrameClock {
             return TimerAction::Set(ctx.now);
         }
         let (latch, target) = self.pick(ctx, not_before);
+        // All cameras are ready. Give the GPU a stable start even when the
+        // previous angle was cheap. Preserve the chosen vblank and queue
+        // estimate. If that start catches a slot about to expire, wait for
+        // the next camera instead of submitting the previous one twice.
+        let latch = if let Some(phase) = ctx.orbit_phase
+            && self.period_ns > 2 * NS_PER_MS
+            && !self.unpaced
+        {
+            let early = target
+                .saturating_sub(self.period_ns - NS_PER_MS)
+                .max(ctx.now);
+            let until = self.period_ns - (phase + (early - ctx.now)) % self.period_ns;
+            if until <= NS_PER_MS {
+                early + until
+            } else {
+                early
+            }
+        } else {
+            latch
+        };
         self.state = ClockState::Armed {
             latch,
             target,
@@ -721,6 +743,7 @@ mod tests {
         ArmCtx {
             now,
             class,
+            orbit_phase: None,
             governor_predicted: 0,
             other_outputs_cpu: 0,
             gpu_free_at: 0,
@@ -955,6 +978,25 @@ mod tests {
             c.lead.record_flip(false);
         }
         assert_eq!(c.lead.safety_ns, SAFETY_MIN_NS, "floored at 1 ms");
+    }
+
+    #[test]
+    fn planned_orbit_uses_the_same_target_and_avoids_an_expiring_slot() {
+        let mut c = clock(400, 2_900);
+        let now = c.last_vblank;
+        let mut input = ctx(now, FrameClass::Partial);
+        input.orbit_phase = Some(0);
+        assert_eq!(c.on_damage(&input), TimerAction::Set(now + MS));
+        assert_eq!(c.target(), Some(now + P));
+        c.frame_submitted(false);
+        c.needs_frame = true;
+        input.now += P;
+        input.orbit_phase = Some(P - MS - MS / 2);
+        assert_eq!(
+            c.on_flip(now + P, &input),
+            TimerAction::Set(now + P + MS + MS / 2)
+        );
+        assert_eq!(c.target(), Some(now + 2 * P));
     }
 
     #[test]

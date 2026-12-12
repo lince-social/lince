@@ -23,6 +23,7 @@ pub enum FrameClass {
 }
 
 const WINDOW: usize = 60;
+const SAFETY_DECAY_FRAMES: u32 = 600;
 pub const SAFETY_MIN_NS: u32 = NS_PER_MS as u32;
 pub const SAFETY_MAX_NS: u32 = 3 * NS_PER_MS as u32;
 pub const LEAD_MIN_NS: u64 = 1_500_000;
@@ -170,7 +171,7 @@ impl LeadEstimator {
             self.on_time_run = 0;
         } else {
             self.on_time_run += 1;
-            if self.on_time_run >= 600 {
+            if self.on_time_run >= SAFETY_DECAY_FRAMES {
                 self.on_time_run = 0;
                 self.safety_ns = self.safety_ns.saturating_sub(100_000).max(SAFETY_MIN_NS);
             }
@@ -218,10 +219,21 @@ impl LeadEstimator {
         let g = if class == FrameClass::Spatial {
             g
         } else {
-            g.max(
-                (self.gpu_tail[class as usize].max(self.late_hold(class)) as u64)
-                    .min(period_ns / 2),
-            )
+            let c = class as usize;
+            let mut tail = self.gpu_tail[c].max(self.late_hold(class));
+            // Under sustained pressure, misses on a full redraw can be more
+            // than one window apart. Allow the same clock swing as in a
+            // spatial frame while safety is saturated, still capped at half
+            // the period. Keep the queue estimate and partial updates intact.
+            if class == FrameClass::FullFlat
+                && self.safety_ns == SAFETY_MAX_NS
+                && self.late_gpu[c] != 0
+                && self.late_age[c] < SAFETY_DECAY_FRAMES
+            {
+                let p95 = self.gpu_p95[c];
+                tail = tail.max(p95.saturating_add(p95 / 2));
+            }
+            g.max(u64::from(tail).min(period_ns / 2))
         };
         let raw = self.cpu_p95[class as usize] as u64
             + g
@@ -808,6 +820,39 @@ mod tests {
             e.lead(FrameClass::Spatial, 0, 0, P),
             400_000 + 3_000_000 + 1_000_000
         );
+    }
+
+    #[test]
+    fn full_redraws_allow_for_clock_swings_only_under_recent_gpu_pressure() {
+        let mut e = LeadEstimator::new();
+        let full = FrameClass::FullFlat;
+        e.cpu_p95 = [500_000; 3];
+        e.gpu_p95 = [4_000_000; 3];
+        for _ in 0..4 {
+            e.record_flip(true);
+        }
+        assert_eq!(e.safety_ns, SAFETY_MAX_NS);
+        assert_eq!(e.lead(full, 0, 0, P), 7_500_000, "no late GPU frame");
+        e.record_late_gpu(full, 8_000_000);
+        for _ in 0..WINDOW {
+            e.record_gpu(full, 4_000_000);
+        }
+        assert_eq!(e.late_hold(full), 0);
+        assert_eq!(e.lead(full, 0, 0, P), 9_500_000);
+        assert_eq!(e.gpu_estimate(full, 0), 4_000_000);
+        assert_eq!(e.lead(FrameClass::Partial, 0, 0, P), 7_500_000);
+        assert_eq!(e.lead(FrameClass::Spatial, 0, 0, P), 9_500_000);
+        assert_eq!(e.lead(full, 0, 0, 10 * MS), 8_500_000);
+        assert_eq!(e.lead(full, 9_000_000, 0, P), 12_500_000);
+        let mut cooled = e.clone();
+        for _ in 0..SAFETY_DECAY_FRAMES {
+            cooled.record_flip(false);
+        }
+        assert_eq!(cooled.lead(full, 0, 0, P), 7_400_000);
+        for _ in WINDOW as u32..SAFETY_DECAY_FRAMES {
+            e.record_gpu(full, 4_000_000);
+        }
+        assert_eq!(e.lead(full, 0, 0, P), 7_500_000, "old GPU miss");
     }
 
     #[test]

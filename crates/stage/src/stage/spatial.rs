@@ -3535,8 +3535,9 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
 ///
 /// An output whose flat views have refresh tiles left leads by its flat frames' own estimate plus
 /// the tiles' share (DW-6, beside render's DR-51). A dirty scale image adds a world pass even
-/// when only a small rectangle of the flat canvas changed. Reserve the full redraw prior
-/// for that pass so a flat partial frame's history doesn't determine its first latch.
+/// when only a small rectangle of the flat canvas changed. Its pipeline and fence cost
+/// are absent from the flat history. Use the spatial prior for that pass, bounded by
+/// the same half-period allowance as the flat GPU tail.
 pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState, o: usize) -> u32 {
     let spatial_hint = out
         .views
@@ -3554,7 +3555,7 @@ pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState, o: usize) -> u32
         0
     };
     let scale_hint = if spatial.scale.needs_pass(o) {
-        crate::present::clock::FULL_FLAT_GPU_PRIOR_NS
+        (out.clock.period_ns / 2).min(u64::from(crate::present::clock::SPATIAL_GPU_PRIOR_NS)) as u32
     } else {
         0
     };

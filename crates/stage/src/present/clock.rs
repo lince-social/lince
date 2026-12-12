@@ -26,7 +26,7 @@ const WINDOW: usize = 60;
 pub const SAFETY_MIN_NS: u32 = NS_PER_MS as u32;
 pub const SAFETY_MAX_NS: u32 = 3 * NS_PER_MS as u32;
 pub const LEAD_MIN_NS: u64 = 1_500_000;
-pub(crate) const FULL_FLAT_GPU_PRIOR_NS: u32 = 4_000_000;
+pub(crate) const SPATIAL_GPU_PRIOR_NS: u32 = 10_000_000;
 
 #[derive(Clone, Debug)]
 struct Window {
@@ -108,7 +108,7 @@ impl LeadEstimator {
             cpu: [Window::new(), Window::new(), Window::new()],
             gpu: [Window::new(), Window::new(), Window::new()],
             cpu_p95: [500_000, 600_000, 1_500_000],
-            gpu_p95: [1_000_000, FULL_FLAT_GPU_PRIOR_NS, 10_000_000],
+            gpu_p95: [1_000_000, 4_000_000, SPATIAL_GPU_PRIOR_NS],
             gpu_tail: [0; 3],
             safety_ns: SAFETY_MIN_NS,
             on_time_run: 0,

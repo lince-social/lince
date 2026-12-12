@@ -33,14 +33,16 @@ use crate::host::{Host, PresentInfo};
 #[cfg(feature = "measure")]
 use crate::measure::{FrameCounts, FrameRec, MissReason};
 use crate::present::clock::{ClockState, FrameClass};
-use crate::present::sampling::{Blend, TICK_NS, blend_for, render_delay, sample_pose};
-use crate::scene::damage::Region;
+use crate::present::sampling::{
+    Blend, PoseSnapshot, TICK_NS, blend_for, render_delay, sample_pose,
+};
+use crate::scene::damage::{MAX_DAMAGE_RECTS, Region};
 use crate::scene::drawlist::owner_world_rect;
 use crate::scene::streams::{encode_edges, encode_proxies};
 use crate::scene::table::Table;
 use crate::scene::types::{DrawCmd, StyleId, ViewGpu, root_flags, view_flags};
-use crate::shell::placements::{Authority, ContentRef, Row};
-use crate::shell::view::{FlatCamera, Lod, thresholds};
+use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row};
+use crate::shell::view::{FlatCamera, Lod, View, thresholds};
 use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
@@ -197,6 +199,73 @@ pub(super) fn damage_edges_in(
         }
         out.dirty = true;
     }
+}
+
+#[inline]
+fn sampled_pose(
+    previous: Option<&PoseSnapshot>,
+    next: &PoseSnapshot,
+    k: usize,
+    blend: Blend,
+) -> Pose {
+    let b = &next.poses[k];
+    let a = previous.and_then(|s| {
+        s.poses.get(k).filter(|a| a.0 == b.0).or_else(|| {
+            s.poses
+                .binary_search_by_key(&b.0, |e| e.0)
+                .ok()
+                .map(|i| &s.poses[i])
+        })
+    });
+    sample_pose(a, b, blend)
+}
+
+/// In a moving workspace the first thousands of rows can be offscreen.
+/// Try a bounded set of old boxes from the last visible list before walking
+/// their edges. The list only suggests rows. Check their current placement
+/// and the exact sampled pose, and use the normal damage limit. A partial
+/// result is thrown away so the usual damage order and ranks are preserved.
+fn old_boxes_fill_output(
+    view: &View,
+    pl: &Placements,
+    previous: Option<&PoseSnapshot>,
+    next: &PoseSnapshot,
+    blend: Blend,
+    pad: i32,
+    output: IRect,
+) -> bool {
+    const LIMIT: usize = MAX_DAMAGE_RECTS * 4;
+    if next.poses.len() < LIMIT || view.visible.len() <= MAX_DAMAGE_RECTS {
+        return false;
+    }
+    let mut damage = Region::empty();
+    let stride = view.visible.len().div_ceil(LIMIT);
+    for v in view.visible.iter().step_by(stride) {
+        let i = v.row as usize;
+        if v.row >= pl.len()
+            || pl.workspace[i] != view.workspace
+            || pl.authority[i] == Authority::Held
+            || pl.hidden(v.row)
+        {
+            continue;
+        }
+        let Some(rect) = view.damage_rect(&pl.bounds(v.row), pad) else {
+            continue;
+        };
+        let k = if next.poses.get(i).is_some_and(|p| p.0 == v.row) {
+            i
+        } else if let Ok(k) = next.poses.binary_search_by_key(&v.row, |p| p.0) {
+            k
+        } else {
+            continue;
+        };
+        if sampled_pose(previous, next, k, blend) != pl.resolved[i]
+            && damage.add(rect, pl.z_rank[i], output)
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// A test's step of its virtual clock under way (`StageCtl::StepClock`, render's DR-78).
@@ -2059,6 +2128,20 @@ impl<H: Host> Stage<H> {
             let pad = 2 + crate::scene::overlay::shadow_pad_px(extent, view.px_per_unit());
             shown[k] = (view.workspace, vi, pad);
         }
+        if !self.outputs[o].damage.current.is_full()
+            && let [vi] = self.outputs[o].views.as_slice()
+            && old_boxes_fill_output(
+                &self.shell.views[*vi as usize],
+                &self.shell.placements,
+                s0.as_deref(),
+                &s1,
+                blend,
+                shown[0].2,
+                self.outputs[o].damage.bounds(),
+            )
+        {
+            self.outputs[o].damage.add_full();
+        }
         let glide = self.config().glide == GlidePolicy::Glide;
         let edge_width = self.edge_width;
         let rows = self.shell.placements.len();
@@ -2091,15 +2174,7 @@ impl<H: Host> Stage<H> {
                 }
                 continue;
             };
-            let a = s0.as_ref().and_then(|s| {
-                s.poses.get(k).filter(|a| a.0 == row).or_else(|| {
-                    s.poses
-                        .binary_search_by_key(&row, |e| e.0)
-                        .ok()
-                        .map(|i| &s.poses[i])
-                })
-            });
-            let pose = sample_pose(a, b, blend);
+            let pose = sampled_pose(s0.as_deref(), &s1, k, blend);
             let pl = &mut self.shell.placements;
             if pose == pl.resolved[i] {
                 continue;
@@ -3476,6 +3551,58 @@ mod tests {
 
     fn area(rs: &[IRect]) -> i64 {
         rs.iter().map(|r| r.area()).sum()
+    }
+
+    #[test]
+    fn only_visible_boxes_that_really_move_count_toward_full_damage() {
+        use crate::shell::view::VisRow;
+        let output = IRect::from_size(800, 600);
+        let mut view = View::new(0, 0, output, 1.);
+        view.camera.centre = [400., 300.];
+        let mut pl = Placements::default();
+        let mut old = PoseSnapshot::default();
+        let mut next = PoseSnapshot::default();
+        // Offscreen changes precede a visible strip. The two snapshots
+        // contain different rows, as when several bodies just woke.
+        for k in 0..=128 + MAX_DAMAGE_RECTS {
+            let x = if k < 128 {
+                -500.
+            } else {
+                20. * (k - 127) as f64
+            };
+            let p = Pose::flat(x, 300.);
+            let row = pl.push(0, p, [5., 5., 0.], 0, Authority::Physics).unwrap();
+            next.poses
+                .push((row, Pose::flat(x + 1., 300.), Default::default()));
+            if k >= 128 {
+                old.poses.push((row, p, Default::default()));
+                view.visible.push(VisRow {
+                    row,
+                    lod: Lod::Summary,
+                    occluded: false,
+                });
+            }
+        }
+        let fills = |v: &View, pl: &Placements, next: &PoseSnapshot, blend| {
+            old_boxes_fill_output(v, pl, Some(&old), next, blend, 2, output)
+        };
+        assert!(fills(&view, &pl, &next, Blend::Hold));
+        assert!(!fills(
+            &view,
+            &pl,
+            &next,
+            Blend::Hermite { u: 0., dt: 0.01 }
+        ));
+        pl.authority[128] = Authority::Held;
+        assert!(!fills(&view, &pl, &next, Blend::Hold));
+        pl.authority[128] = Authority::Physics;
+        view.camera.centre[0] += 1000.;
+        assert!(!fills(&view, &pl, &next, Blend::Hold));
+        view.camera.centre[0] -= 1000.;
+        next.poses.remove(0);
+        assert!(fills(&view, &pl, &next, Blend::Hold));
+        next.poses.pop();
+        assert!(!fills(&view, &pl, &next, Blend::Hold));
     }
 
     #[test]

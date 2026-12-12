@@ -501,3 +501,32 @@ fn presence_is_taken_only_from_admitted_sessions_within_the_document() {
         .expect("a sample");
     assert!(!host.datagram(&visitor.who, visiting, &late, now + HEARTBEAT));
 }
+
+#[test]
+fn a_visitors_pointer_and_timeout_do_not_change_moving_placements() {
+    let (mut shared, ids) = bracket_host();
+    let mut alone = hosted(shared.store().document().clone(), Policy::default());
+    alone.set_visitors(true);
+    let mut visitor = party(&mut shared, Role::Visitor, Pose::IDENTITY);
+    for frame in 1..=360 {
+        let now = START + FRAME * frame;
+        visitor.ended = frame > 64;
+        visitor.sharing =
+            Some(Presence::cursor(Some(ids.first), [0.001 * frame as f64, 0., 0.]).unwrap());
+        tick(&mut shared, &mut [&mut visitor], now, &mut || false);
+        tick(&mut alone, &mut [], now, &mut || false);
+        if frame == 64 {
+            assert_eq!(shared.relay().sharing(), 1);
+        }
+        if frame % 12 == 0 {
+            let op = moved(alone.store().document(), ids.first, i128::from(frame));
+            let edit = local(vec![op], &format!("frame-{frame}"));
+            alone.accept_local(&edit).unwrap();
+            shared.accept_local(&edit).unwrap();
+        }
+        assert_eq!(shared.store().seen(), alone.store().seen());
+        assert_eq!(shared.store().revision(), alone.store().revision());
+        assert_eq!(shared.store().document(), alone.store().document());
+    }
+    assert_eq!(shared.relay().sharing(), 0);
+}

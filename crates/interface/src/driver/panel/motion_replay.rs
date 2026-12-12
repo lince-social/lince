@@ -350,6 +350,29 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
 mod tests {
     use super::*;
     #[test]
+    fn two_backward_scrubs_match_sequential_replay_and_recorded_size() {
+        let s = Session::capture().unwrap();
+        let dir = &s.record.archive.dir;
+        let mut bytes = 0;
+        for root in [dir.clone(), dir.join("chunks")] {
+            for entry in std::fs::read_dir(root).unwrap() {
+                let entry = entry.unwrap();
+                if entry.file_type().unwrap().is_file() {
+                    bytes += entry.metadata().unwrap().len();
+                }
+            }
+        }
+        assert_eq!(s.record.bytes, bytes);
+        let seconds = (FRAMES - 1) as f64 * TICK_NS as f64 * 1e-9;
+        assert!((s.record.rate * seconds - bytes as f64).abs() < 1e-6);
+        let report = s.compare().unwrap();
+        eprintln!(
+            "{report} · {bytes} bytes · {} bytes/body-second",
+            s.record.rate
+        );
+    }
+
+    #[test]
     fn scrub_restores_only_inert_poses_and_never_replays_a_live_command() {
         let s = Session::capture().unwrap();
         let hash = s.live.state_hash();

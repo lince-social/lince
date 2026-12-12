@@ -345,4 +345,15 @@ mod tests {
         assert_eq!(b.engine.value(b.flux), Some(Reading::Real(0.)));
         assert_eq!(b.engine.next_due(), None);
     }
+
+    #[test]
+    fn signal_exhibit_checks_both_sides_of_expiry_and_gate_hysteresis() {
+        for ns in [1, 99_999_999, 100_000_000, 100_000_001] {
+            let readings = sample(ns).unwrap();
+            assert_eq!(readings.len(), 8);
+            for reading in readings {
+                assert!(reading.within_tolerance(), "{ns}: {reading:?}");
+            }
+        }
+    }
 }

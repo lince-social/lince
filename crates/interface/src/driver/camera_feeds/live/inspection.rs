@@ -37,7 +37,7 @@ impl Gate {
     fn revoke(&self) {
         if self
             .phase
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
+            .try_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < REVOKED).then_some(REVOKED)
             })
             .is_ok()

@@ -147,3 +147,68 @@ impl Bench {
         Ok(None)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timer_package_preserves_dwell_history_and_continuation() {
+        let mut panel = Bench {
+            owner: Some(Policy::new(75).unwrap()),
+            ..Bench::default()
+        };
+        for a in [
+            "High pressure",
+            "Step 5 ms",
+            "Observe only",
+            "Save offline package",
+        ] {
+            panel.action(a).unwrap();
+        }
+        let path = panel.path.clone().unwrap();
+        let data = std::fs::read(&path).unwrap();
+        let live = panel.owner.as_mut().unwrap();
+        let before = live.observe();
+        assert_eq!(before.effective, Fidelity::Reduced);
+        assert_eq!(before.state.time_ns, 5_000_000);
+        assert_eq!(
+            panel.cached.unwrap(),
+            format!("Viewer · {:.5} V at 5000000 ns", before.state.storage)
+        );
+        let mut stored = Policy::reopen(serde_json::from_slice(&data).unwrap(), 75).unwrap();
+        assert_eq!(stored.observe(), before);
+        assert_eq!(stored.demand(), live.demand());
+        assert_eq!(stored.history(), live.history());
+        assert_eq!(stored.last_switch(), live.last_switch());
+        assert_eq!(
+            stored.advance(10_000_000).unwrap(),
+            live.advance(10_000_000).unwrap()
+        );
+        assert!(Policy::reopen(serde_json::from_slice(&data).unwrap(), 76).is_err());
+        let mut json: serde_json::Value = serde_json::from_slice(&data).unwrap();
+        let mut wrong = json.clone();
+        wrong["profile"] = "wrong".into();
+        assert!(Policy::reopen(serde_json::from_value(wrong).unwrap(), 75).is_err());
+        json["events"] = vec![json["events"][0].clone(); 33].into();
+        assert!(Policy::reopen(serde_json::from_value(json).unwrap(), 75).is_err());
+        let mut resumed = Bench {
+            path: Some(path.clone()),
+            owner: Some(Policy::new(75).unwrap()),
+            ..Bench::default()
+        };
+        resumed.action("Reopen offline").unwrap();
+        let _ = std::fs::remove_file(path);
+        for a in ["Peak budget one", "Require detailed steps", "Step 5 ms"] {
+            resumed.action(a).unwrap();
+        }
+        let blocked = resumed.owner.as_ref().unwrap().observe();
+        assert!(blocked.paused);
+        assert_eq!(blocked.state, before.state);
+        resumed.action("Peak budget five").unwrap();
+        let next = resumed.owner.as_ref().unwrap().observe();
+        assert_eq!(next.effective, Fidelity::Detailed);
+        assert_eq!(next.state.storage, before.state.storage);
+        assert_eq!(next.state.time_ns, before.state.time_ns);
+    }
+}

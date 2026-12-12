@@ -298,3 +298,80 @@ impl Mechanism {
         ))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn momenta(links: &[Link]) -> [f64; 3] {
+        let mut sum = [0.; 3];
+        for l in links {
+            let [px, py] = l.v.map(|v| v * l.kg);
+            sum[0] += px;
+            sum[1] += py;
+            sum[2] += l.inertia * l.spin + l.xy[0] * py - l.xy[1] * px;
+        }
+        sum
+    }
+
+    fn compare_members(m: &Mechanism) {
+        let actual = m.members();
+        let reference = &m.reference.links;
+        let precision = (64. * f64::from(Real::EPSILON)).max(1e-8);
+        for (a, b) in actual.iter().zip(reference) {
+            assert_eq!((a.id, a.kg, a.inertia), (b.id, b.kg, b.inertia));
+            assert!((a.xy[0] - b.xy[0]).hypot(a.xy[1] - b.xy[1]) <= precision);
+            assert!((a.angle - b.angle).abs() <= precision);
+            assert!((a.v[0] - b.v[0]).hypot(a.v[1] - b.v[1]) <= 0.005);
+            assert!((a.spin - b.spin).abs() <= 0.005);
+        }
+        for (a, b) in momenta(&actual).into_iter().zip(momenta(reference)) {
+            assert!((a - b).abs() <= precision, "tick {}: {a} vs {b}", m.tick);
+        }
+    }
+
+    #[test]
+    fn half_step_refines_the_locked_pair_and_contact_restores_the_same_tick() {
+        let mut m = Mechanism::default();
+        let initial = project(&m.members()).unwrap();
+        assert_eq!((initial.kg, initial.inertia), (4., 5.));
+        assert_eq!(momenta(&m.members()), [4., 0., 5.]);
+        let mut maxima = [[0_f64; 2]; 2];
+        for tick in 1..=60 {
+            m.step(1, false).unwrap();
+            assert_eq!(m.frozen(), tick == 60, "tick {tick}");
+            assert!(m.rate.abs() <= 1e-6);
+            for (max, pair) in maxima.iter_mut().zip([&m.reference, &m.refined]) {
+                let r = project(&pair.links).unwrap();
+                let errors = aggregate::velocity_error(&pair.links, r);
+                for (peak, sample) in max.iter_mut().zip(errors) {
+                    assert!(sample <= 0.005, "tick {tick}: {sample}");
+                    *peak = peak.max(sample);
+                }
+            }
+        }
+        eprintln!("120 and 240 Hz peak m/s and rad/s errors {maxima:?}");
+        for (coarse, fine) in maxima[0].into_iter().zip(maxima[1]) {
+            assert!(fine < coarse, "{fine} vs {coarse}");
+        }
+        compare_members(&m);
+        m.step(1, true).unwrap();
+        assert_eq!(m.tick, 61);
+        assert!(m.contacted && !m.frozen() && m.active.is_some());
+        compare_members(&m);
+    }
+
+    #[test]
+    fn revision_lock_and_relative_rate_are_independent_of_rigid_fit() {
+        let mut m = Mechanism::default();
+        assert!(m.step(2, false).is_err());
+        assert_eq!(m.tick, 0);
+        let mut links = m.reference.links;
+        assert!(!m.assembly.measured(links, 0.5, false).unwrap());
+        links[0].spin += 2e-6;
+        let fit = aggregate::velocity_error(&links, project(&links).unwrap());
+        assert!(fit.iter().all(|&v| v < 0.005));
+        assert!(!m.assembly.measured(links, 0.5, true).unwrap());
+        assert_eq!(m.assembly.dwell(), 0.);
+    }
+}

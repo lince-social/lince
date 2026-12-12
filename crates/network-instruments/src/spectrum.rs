@@ -84,3 +84,64 @@ pub fn analyse(
         amplitudes,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Setup, Trigger};
+
+    fn tone(n: usize, hz: f64) -> Capture {
+        let setup = Setup {
+            channels: vec![0],
+            source: 0,
+            trigger: Trigger::Level {
+                above: true,
+                level: 0.,
+            },
+            period_ns: 125_000,
+            pre: 0,
+            post: n - 1,
+            window_ns: 125_000,
+        };
+        let mut capture = Capture::arm(setup, 0).unwrap();
+        for i in 0..n {
+            let v = 0.75 * (TAU * hz * i as f64 / 8000.).sin();
+            capture.sample(i as u64 * 125_000, vec![v], v);
+        }
+        assert_eq!(capture.phase(), Phase::Done);
+        capture
+    }
+
+    #[test]
+    fn periodic_hann_corrects_the_peak_and_spreads_into_adjacent_bins() {
+        let input = tone(1024, 500.);
+        let rect = analyse(&input, 0, Window::Rectangular, || false).unwrap();
+        let hann = analyse(&input, 0, Window::PeriodicHann, || false).unwrap();
+        assert_eq!(rect.rate, 8000.);
+        assert_eq!(rect.gain, 1.);
+        assert!((hann.gain - 0.5).abs() < 1e-12);
+        assert!((rect.amplitudes[64] / 0.75 - 1.).abs() <= 1e-8);
+        for (bin, expected) in [(63, 0.375), (64, 0.75), (65, 0.375)] {
+            assert!((hann.amplitudes[bin] / expected - 1.).abs() <= 1e-8);
+        }
+        let alias = analyse(&tone(1024, 4500.), 0, Window::Rectangular, || false).unwrap();
+        assert!((alias.amplitudes[448] / 0.75 - 1.).abs() <= 1e-8);
+    }
+
+    #[test]
+    fn cancellation_and_invalid_lengths_leave_the_capture_reusable() {
+        let capture = tone(1024, 500.);
+        let compute = |input: &Capture| analyse(input, 0, Window::Rectangular, || false);
+        let completed = compute(&capture).unwrap();
+        assert_eq!(
+            analyse(&capture, 0, Window::Rectangular, || true).err(),
+            Some("Cancelled")
+        );
+        for n in [1023, 65537] {
+            assert!(
+                matches!(compute(&tone(n, 500.)), Err(reason) if reason.contains("power-of-two"))
+            );
+        }
+        assert_eq!(compute(&capture).unwrap().amplitudes, completed.amplitudes);
+    }
+}

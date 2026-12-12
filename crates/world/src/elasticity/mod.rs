@@ -268,19 +268,49 @@ mod tests {
     }
     #[test]
     fn cantilever_refinement_and_support_refusal() {
+        let mut errors = Vec::new();
         for tier in [Tier::Bricks, Tier::Reference] {
-            let r = solve(Setup {
+            let [coarse, fine] = [false, true].map(|fine| {
+                let r = solve(Setup {
+                    tier,
+                    fine,
+                    ..Setup::default()
+                })
+                .unwrap();
+                let [nx, ny, nz] = r.mesh;
+                eprintln!(
+                    "{tier:?} {:?}: {} free DOFs, {} bytes, {} µs, tip error {}, stress error {}, residual {}, reaction {} N",
+                    r.mesh, r.free_dofs, r.workspace_bytes, r.elapsed_us, r.error,
+                    r.stress_error, r.residual, r.reaction_n
+                );
+                assert_eq!(r.free_dofs, 3 * nx * (ny + 1) * (nz + 1));
+                assert!(r.residual < 1e-6);
+                assert!((r.reaction_n + 0.1).abs() <= 1e-7);
+                // Euler–Bernoulli deflection and bending stress at the sampled
+                // cell centre. The centres move when the grid is refined.
+                let inertia = 0.010_f64.powi(4) / 12.;
+                let tip = 0.1 * 0.160_f64.powi(3) / (3. * 70e9 * inertia);
+                let arm = 0.080 - 0.080 / nx as f64;
+                let z = 0.005 - 0.005 / nz as f64;
+                let stress = -0.1 * arm * z / inertia;
+                assert!((r.reference_m / tip - 1.).abs() < 1e-12);
+                assert!((r.stress_reference_pa / stress - 1.).abs() < 1e-12);
+                r
+            });
+            assert!(fine.workspace_bytes > coarse.workspace_bytes);
+            assert!(fine.passed());
+            errors.push((
                 tier,
-                fine: true,
-                ..Setup::default()
-            })
-            .unwrap();
+                coarse.error,
+                fine.error,
+                coarse.stress_error,
+                fine.stress_error,
+            ));
+        }
+        for (tier, tip0, tip1, stress0, stress1) in errors {
             assert!(
-                r.passed(),
-                "tip {} stress {} residual {}",
-                r.error,
-                r.stress_error,
-                r.residual
+                tip1 < tip0 && stress1 < stress0,
+                "{tier:?}: tip error {tip0} → {tip1}, stress error {stress0} → {stress1}"
             );
         }
         assert!(

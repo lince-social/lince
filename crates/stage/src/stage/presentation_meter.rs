@@ -14,7 +14,7 @@ pub(super) fn presented(late: Option<bool>) {
     .fetch_add(1, Ordering::Relaxed);
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Deadlines {
     pub on_time: u64,
     pub late: u64,

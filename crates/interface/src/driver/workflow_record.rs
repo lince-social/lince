@@ -5,7 +5,6 @@ use lince_content::{
     reactive::RtExt,
     rows::NodeKind,
     style::{LayoutStyle, Sizing, Visual},
-    world::World,
 };
 use lince_controls::look;
 use lince_scene::{Text, Value};

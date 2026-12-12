@@ -314,14 +314,12 @@ impl ProteinStore {
     }
 
     /// The Program placed the Area `area` for castle `castle`'s "Change presentation…" (PC60): the
-    /// castle stops its own results and becomes that Area's editor.
+    /// Area owns the subscription. Its editor keeps its existing preview run live so that
+    /// changing a Record updates both the row and the card without another subscription.
     pub fn presented(&self, w: &mut World, castle: ItemId, area: ItemId) {
         let Some(st) = self.items.get(w, castle) else {
             return;
         };
-        end_run(w, &st);
-        st.live.set(false);
-        w.set(st.current, false);
         st.presented.set(Some(area));
         st.owner.set(Some(area));
         w.report_operation(castle, "create a Protein Area");

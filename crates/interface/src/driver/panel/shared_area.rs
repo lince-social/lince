@@ -133,3 +133,38 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         });
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reconnect_keeps_the_observation_and_refuses_the_old_input() {
+        let mut b = Bench::default();
+        b.action("Sync");
+        b.action("Cross Area");
+        let crossed = b.viewer.cached().unwrap();
+        assert_eq!(
+            (crossed.epoch, crossed.actions, crossed.inside),
+            (1, 1, true)
+        );
+        b.action("Retry last input");
+        assert!(b.status.is_empty());
+        assert_eq!(b.viewer.cached(), Some(crossed));
+        b.action("Toggle connection");
+        b.action("Renew host epoch");
+        assert!(!b.online);
+        assert_eq!(b.viewer.cached(), Some(crossed));
+        b.action("Toggle connection");
+        let restored = b.viewer.cached().unwrap();
+        assert!(b.online);
+        assert_eq!(
+            (restored.epoch, restored.actions, restored.inside),
+            (2, 1, true)
+        );
+        b.action("Retry last input");
+        assert_eq!(b.status, "Refused Epoch");
+        assert_eq!(b.viewer.cached(), Some(restored));
+        assert_eq!(b.host.as_ref().unwrap().observe(1).unwrap(), restored);
+    }
+}

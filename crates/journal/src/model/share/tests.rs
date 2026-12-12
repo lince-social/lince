@@ -348,7 +348,7 @@ fn failed_or_expired_invitations_never_widen_access() {
             ask,
             &mut wire
         )),
-        Refused::NotYours
+        Refused::VisitorsOff
     );
     // A token no one issued.
     let ask = peer.join(Some(&Token([7; 32])));
@@ -377,8 +377,23 @@ fn failed_or_expired_invitations_never_widen_access() {
     assert_eq!(host.policy().role(&Principal::Identified(mallory)), None);
     assert!(host.participants().is_empty());
 
-    // A visitor's invitation made while visitors were on admits no one once they are off.
     host.set_visitors(true);
+    // Expiry discarded the old token. A fresh named invitation still excludes visitors.
+    let named = host
+        .invite(Role::Editor, Some(alice), NOW, HOUR, 1)
+        .unwrap();
+    let ask = peer.join(Some(&named));
+    assert_eq!(
+        refused(send(
+            &mut host,
+            &Principal::Visitor(Pid::generate()),
+            &mut peer,
+            ask,
+            &mut wire
+        )),
+        Refused::NotYours
+    );
+    // A visitor's invitation made while visitors were on admits no one once they are off.
     let pass = host
         .invite(Role::Visitor, None, NOW, HOUR, 2)
         .expect("a visitor invited");
@@ -702,4 +717,56 @@ fn interests_merge_and_asks_and_answers_read_back() {
         let answer = Answer::Refused(why);
         assert_eq!(decode::<Answer>(&encode(&answer)), Ok(answer));
     }
+}
+
+#[test]
+fn a_workspace_downgrade_cannot_be_undone_by_an_old_role_or_invitation() {
+    let (doc, ids) = doc::bracket_assembly();
+    let mut host = hosted(doc, Policy::default());
+    let actor = Pid::generate();
+    let who = Principal::Identified(actor);
+    host.refresh_workspace_role(&who, 1, Role::Editor).unwrap();
+    let first = host
+        .invite(Role::Editor, Some(actor), NOW, HOUR, 1)
+        .unwrap();
+    let outstanding = host
+        .invite(Role::Editor, Some(actor), NOW, HOUR, 1)
+        .unwrap();
+    assert_ne!(first, outstanding);
+    let mut peer = Peer::new(Interest::all());
+    let mut wire = Wire::default();
+    let join = peer.join(Some(&first));
+    assert_eq!(
+        send(&mut host, &who, &mut peer, join, &mut wire).unwrap(),
+        Next::Idle
+    );
+    let before = (host.store().seen(), host.store().revision());
+    let update = moved(peer.document().unwrap(), ids.first, 900);
+    let delayed = peer.edit("delayed", vec![update]).unwrap();
+    let fetch = encode(&Ask::Fetch {
+        session: peer.session().unwrap(),
+        hashes: vec![peer.revision().unwrap().0],
+    });
+    host.refresh_workspace_role(&who, 2, Role::Viewer).unwrap();
+    assert_eq!(
+        host.refresh_workspace_role(&who, 1, Role::Editor),
+        Err(Refused::Revoked)
+    );
+    let mut other = Peer::new(Interest::all());
+    let join = other.join(Some(&outstanding));
+    assert_eq!(
+        refused(send(&mut host, &who, &mut other, join, &mut wire)),
+        Refused::Unknown
+    );
+    assert_eq!(host.policy().role(&who), Some(Role::Viewer));
+    assert_eq!(
+        decode::<Answer>(&host.serve(&who, &delayed, NOW)),
+        Ok(Answer::Refused(Refused::ReadOnly))
+    );
+    assert_eq!(host.revoke(&who), 1);
+    assert_eq!(
+        decode::<Answer>(&host.serve(&who, &fetch, NOW)),
+        Ok(Answer::Refused(Refused::Session))
+    );
+    assert_eq!((host.store().seen(), host.store().revision()), before);
 }

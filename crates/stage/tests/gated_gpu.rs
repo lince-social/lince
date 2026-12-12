@@ -598,6 +598,55 @@ fn an_embedded_effect_shows_in_its_image_slot() {
         near(outside, BLUE, 3),
         "the placeholder around it: {outside:?}"
     );
+
+    // Replace the frozen shader once. The rest of the animation belongs to Stage.
+    let preview = ShellRequest::EffectPreview {
+        slot,
+        item,
+        source: "fn shade(uv: vec2<f32>, t: f32) -> vec4<f32> {\n    return vec4<f32>(0.5 + 0.5 * sin(t * 2.0), uv.y, 0.25, 1.0);\n}\n".into(),
+        steps: 0,
+        size: [120.0, 80.0],
+        frozen: false,
+        report: None,
+    };
+    content.push(vec![], vec![preview]);
+    let counters = || {
+        stage
+            .status
+            .embedded_counters(&content.ends, &content.grants)
+    };
+    assert!(stage.wait_until(PATIENCE, |_| counters().images >= 10));
+    content.ends.wake.arm();
+    let before = counters();
+    let (mut low, mut high) = (u8::MAX, 0);
+    let deadline = Instant::now() + PATIENCE;
+    for count in (25..=300).step_by(25) {
+        assert!(
+            stage.wait_until(deadline.saturating_duration_since(Instant::now()), |s| {
+                s.embedded_counters(&content.ends, &content.grants).images >= before.images + count
+            }),
+            "animation stalled before image {count}"
+        );
+        let img = stage.snapshot(0).expect("animated frame");
+        let [r, g, b] = px(&img, W / 2, H / 2);
+        assert!(g.abs_diff(128) <= 8 && b.abs_diff(64) <= 8);
+        assert!(near(px(&img, at(-90.0, 0.0).0, H / 2), BLUE, 3));
+        low = low.min(r);
+        high = high.max(r);
+    }
+    let after = stage
+        .status
+        .embedded_counters(&content.ends, &content.grants);
+    content.ends.wake.disarm();
+    eprintln!("embedded preview red {low}..{high}, counters {before:?} → {after:?}");
+    assert!(high - low > 64, "the centre pixel must visibly animate");
+    assert!(after.time_pushes > before.time_pushes);
+    assert_eq!(after.primitive_bytes, before.primitive_bytes);
+    assert_eq!(after.item_table_bytes, before.item_table_bytes);
+    assert_eq!(after.content_transactions, before.content_transactions);
+    assert_eq!(after.content_requests, before.content_requests);
+    assert_eq!(after.content_wakes, before.content_wakes);
+
     content.push(vec![], vec![ShellRequest::DropImage { slot }]);
     std::thread::sleep(Duration::from_millis(100));
     let img = settled(&mut stage, "embedded_dropped");
@@ -1077,5 +1126,96 @@ fn a_materials_local_texture_colours_a_cards_face() {
         "the textured face is green, the plain one is not: {found:?}"
     );
     let _ = std::fs::remove_dir_all(&dir);
+    stop(stage);
+}
+
+#[test]
+fn a_timed_scale_layer_draws_the_full_ring_until_the_last_presentation() {
+    use lince_wire::scale::{ScaleDeadline, ScaleInstance, ScaleMesh, ScaleRun, ScaleView};
+    use std::sync::Arc;
+    let Some((stage, mut content, item)) = start(&["rings"], |s| {
+        let (ws, _) = canvas(s);
+        s.add_item(
+            ws,
+            Pose::flat(0., 0.),
+            [100., 60., 0.],
+            0xFF20_2020,
+            Authority::Authored,
+        )
+        .unwrap()
+    }) else {
+        return;
+    };
+    let slot = slots::SURFACE + 4;
+    let prim = Prim::surface(
+        Kind::Image,
+        [0., 0., 200., 120.],
+        slot,
+        WHITE,
+        0,
+        slots::INNER,
+        0,
+    );
+    let chunk = content.chunk(item, &[prim], [200., 120.], chunk_flags::HAS_IMAGE);
+    let cube = lince_world::mesh::unit_box();
+    let mesh = Arc::new(ScaleMesh {
+        vertices: cube.vertices.into(),
+        indices: cube.indices.into(),
+    });
+    let camera = Camera::from_yaw_pitch(DVec3::new(0., 50., 0.), 0., 0., 0.52, 0.02, 200. / 120.);
+    let (cell, off) = camera.split();
+    let view = Arc::new(ScaleView {
+        root: 1,
+        metres_per_unit: 1.,
+        cell,
+        off,
+        projection: camera.rel_to_clip(),
+        near: camera.near,
+        size: [200, 120],
+        atoms: None,
+        tiles: Default::default(),
+        instances: (0..640)
+            .map(|index| {
+                let mut pose = lince_world::world::Pose::IDENTITY;
+                pose.pos = DVec3::new(
+                    (f64::from(index % 64) - 31.5) * 0.6,
+                    0.,
+                    f64::from(index / 64) - 4.5,
+                );
+                pose.scale *= 0.4;
+                let (model, cell) = pose.model();
+                ScaleInstance {
+                    frame: 1,
+                    index,
+                    cell,
+                    model,
+                    tint: WHITE,
+                    mesh: mesh.clone(),
+                }
+            })
+            .collect::<Vec<_>>()
+            .into(),
+    });
+    let run = Arc::new(ScaleRun {
+        frames: 120,
+        budget_ns: 16_666_667,
+        ..Default::default()
+    });
+    let timing = Some(Arc::new(ScaleDeadline {
+        run: Some(run.clone()),
+        deadline: Instant::now() + PATIENCE,
+        on_time: Default::default(),
+        counted: Default::default(),
+    }));
+    content.push(
+        vec![chunk],
+        vec![ShellRequest::ScaleView { slot, view, timing }],
+    );
+    let finished = stage.wait_until(PATIENCE, |_| run.presented.load(Ordering::Acquire) == 120);
+    eprintln!("timed ring replay {run:?}");
+    assert!(finished);
+    assert_eq!(run.submitted.load(Ordering::Acquire), 120);
+    assert_eq!(run.drawn_instances.load(Ordering::Acquire), 76_800);
+    assert_eq!(run.incomplete_draws.load(Ordering::Acquire), 0);
     stop(stage);
 }

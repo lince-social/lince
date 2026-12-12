@@ -10,7 +10,8 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use lince_content::jobs::Poster;
-use lince_content::rows::{NodeIdx, Role};
+use lince_content::rows::{NIL, NodeIdx, Role};
+use lince_content::style::Overflow;
 use lince_content::world::World;
 
 use super::case::Target;
@@ -32,6 +33,8 @@ pub struct Found {
     /// Where its hit region is: the inner slot and the box in that slot's space.
     pub slot: u32,
     pub rect: [f32; 4],
+    /// Ancestor viewports live in their own spaces. Stage owns the scroll offsets.
+    pub viewports: Vec<(u32, [f32; 4])>,
     pub focused: bool,
     pub checked: Option<bool>,
     pub expanded: Option<bool>,
@@ -79,6 +82,16 @@ fn control(w: &World, n: NodeIdx) -> Option<Found> {
     if it.presentational {
         return None;
     }
+    let mut viewports = Vec::new();
+    let mut ancestor = w.rows.parent[n as usize];
+    while ancestor != NIL {
+        if w.layout_of(ancestor).overflow != [Overflow::Visible; 2]
+            && let Some((_, space, bounds)) = w.region_of(ancestor)
+        {
+            viewports.push((space, bounds));
+        }
+        ancestor = w.rows.parent[ancestor as usize];
+    }
     Some(Found {
         role: s.role,
         name: name_of(w, n)?,
@@ -88,6 +101,7 @@ fn control(w: &World, n: NodeIdx) -> Option<Found> {
         node: n,
         slot,
         rect,
+        viewports,
         focused: w.focus == Some((item, n)),
         checked: s.checked,
         expanded: s.expanded,
@@ -114,6 +128,7 @@ fn group(w: &World, item: u32) -> Option<Found> {
         node: it.root,
         slot,
         rect,
+        viewports: Vec::new(),
         focused: w.focus.is_some_and(|f| f.0 == item),
         checked: None,
         expanded: None,

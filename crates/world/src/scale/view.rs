@@ -12,7 +12,7 @@
 //!
 //! A view projects in perspective (the scene's [`Camera`]) or orthographically (the flat view's
 //! [`OrthoCamera`], stage 008): [`Lens::projection`]. Both share the walk and the draw list; an
-//! orthographic view's pixel size does not fall with distance, and its depth is a slab around
+//! orthographic view's pixel size does not fall with distance, and its depth is a slab in front of
 //! the camera's plane. Two views rooted at the same frame draw the same entries bit for bit —
 //! one instance list — and differ only in their origin and projection (D03.3).
 
@@ -44,8 +44,8 @@ pub enum Projection {
     #[default]
     Perspective,
     /// Orthographic: `half_height` units of the camera's frame from the view's centre to its top
-    /// edge, and everything within `depth` of those units in front of or behind the camera's
-    /// plane.
+    /// edge. The near plane matches the perspective camera. The far plane lies `depth`
+    /// camera-frame units in front of the camera.
     Orthographic { half_height: f64, depth: f64 },
 }
 
@@ -404,7 +404,7 @@ pub fn draw(
                 centre: pos,
                 orient: out.camera.orient,
                 half: [(half * lens.aspect as f64) as f32, half as f32],
-                depth: [(-depth) as f32, depth as f32],
+                depth: [NEAR_UNITS, depth as f32],
             };
             out.ortho = Some(ortho);
             Ctx {

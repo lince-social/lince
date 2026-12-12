@@ -367,20 +367,31 @@ mod tests {
     #[test]
     fn supplied_pair_recovers_scale_and_keeps_holes_visible() {
         let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/photo_fixture/views.json");
+        let started = std::time::Instant::now();
         let bytes = geometry(
             &pack(&path, &lince_worker::Cancel::new().unwrap()).unwrap(),
             &[],
         )
         .unwrap();
         let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-        assert_eq!(v["extras"]["report"]["scale"], "metres");
-        assert!(v["extras"]["report"]["faces"].as_u64().unwrap() > 0);
-        assert_eq!(
-            v["extras"]["report"]["withheldDepthErrors"]
-                .as_array()
-                .unwrap()
-                .len(),
-            3
-        );
+        let report = &v["extras"]["report"];
+        eprintln!("CPU reconstruction in {:?}, {report}", started.elapsed());
+        // This high-water mark belongs to the process. Run this test alone for a baseline.
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status")
+            && let Some(peak) = status.lines().find(|line| line.starts_with("VmHWM:"))
+        {
+            eprintln!("reconstruction test process {peak}");
+        }
+        assert_eq!(report["scale"], "metres");
+        assert_eq!(report["faces"], 1722);
+        assert!(report["holes"].as_u64().unwrap() > 0);
+        let errors = report["withheldDepthErrors"].as_array().unwrap();
+        assert_eq!(errors.len(), 3);
+        for (i, error) in errors.iter().enumerate() {
+            assert!(
+                error.as_f64().is_some_and(|metres| metres.abs() <= 0.07),
+                "missing or inaccurate withheld control {i}: {error} m"
+            );
+        }
     }
 }

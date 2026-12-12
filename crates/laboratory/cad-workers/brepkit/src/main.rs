@@ -29,7 +29,16 @@ use std::{error::Error, process::ExitCode};
 fn main() -> ExitCode {
     main_with(&[Method {
         name: METHOD,
-        run: |step, args| adapter_method(&mut Brepkit::default(), step, args),
+        run: |step, args| {
+            // The CAD worker gets one core. Keep parallel iterators on that same thread
+            // instead of letting the kernel create one thread per logical CPU.
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(1)
+                .use_current_thread()
+                .build_global()
+                .map_err(|e| e.to_string())?;
+            adapter_method(&mut Brepkit::default(), step, args)
+        },
     }])
 }
 
@@ -267,7 +276,11 @@ impl Brepkit {
                         if corners.len() != 4 {
                             return Err("Expected four vertical corners".into());
                         }
-                        ops::fillet::fillet(m, body, &corners, t.fillet_mm)?
+                        let blend = ops::blend_ops::fillet_v2(m, body, &corners, t.fillet_mm)?;
+                        if !blend.failed.is_empty() || blend.succeeded.len() != corners.len() {
+                            return Err("Fillet did not round all four vertical corners".into());
+                        }
+                        blend.solid
                     }
                     Operation::Shell => {
                         let opening = rim(m, body, s.height)?;

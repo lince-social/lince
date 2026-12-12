@@ -183,3 +183,103 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
         format!("Experiment {}", record.display()),
     ])
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wave(path: &Path, channels: u16, bits: u16, length: usize) {
+        let mut w = hound::WavWriter::create(
+            path,
+            hound::WavSpec {
+                channels,
+                sample_rate: 48000,
+                bits_per_sample: bits,
+                sample_format: hound::SampleFormat::Int,
+            },
+        )
+        .unwrap();
+        for i in 0..length {
+            w.write_sample(if i == 0 && bits == 16 { 16384i16 } else { 0 })
+                .unwrap();
+        }
+        w.finalize().unwrap();
+    }
+
+    #[test]
+    fn impulse_reopens_from_its_experiment_without_the_original_wav() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("impulse.wav");
+        let dest = dir.path().join("filtered.wav");
+        wave(&source, 1, 16, 4);
+        let cancel = AtomicBool::new(false);
+        let tau = 1. / (48000. * std::f64::consts::LN_2);
+        let report = run(
+            "Filter WAV",
+            &format!("{}\n{}\n1\n{tau}", source.display(), dest.display()),
+            &cancel,
+        )
+        .unwrap();
+        assert!(report[0].contains("end-of-hold"));
+        let path = report
+            .iter()
+            .find_map(|s| s.strip_prefix("Experiment "))
+            .unwrap();
+        let saved: Experiment = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        assert_eq!(saved.method, "audio-rc-zoh/1");
+        assert_eq!(saved.source, source.to_str().unwrap());
+        assert_eq!(saved.rate, 48000);
+        assert_eq!(saved.pcm, [16384, 0, 0, 0]);
+        std::fs::remove_file(source).unwrap();
+        let replay = dir.path().join("reopened.wav");
+        let reopened = run(
+            "Reopen input",
+            &format!("{path}\n{}", replay.display()),
+            &cancel,
+        )
+        .unwrap();
+        assert_eq!(reopened[..2], report[..2]);
+        for wav in [dest, replay] {
+            let mut reader = hound::WavReader::open(wav).unwrap();
+            assert_eq!(reader.spec().sample_rate, 48000);
+            let samples = reader
+                .samples::<i16>()
+                .collect::<Result<Vec<_>, _>>()
+                .unwrap();
+            assert_eq!(samples, [8192, 4096, 2048, 1024]);
+        }
+    }
+
+    #[test]
+    fn refused_files_and_cancelled_filter_publish_nothing() {
+        let input = tempfile::tempdir().unwrap();
+        let output = tempfile::tempdir().unwrap();
+        let source = input.path().join("sample.wav");
+        let dest = output.path().join("output.wav");
+        let request = format!("{}\n{}\n1000\n1e-7", source.display(), dest.display());
+        let cancel = AtomicBool::new(false);
+        for (channels, bits, length) in [(2, 16, 8), (1, 8, 4), (1, 16, 480001)] {
+            wave(&source, channels, bits, length);
+            assert!(
+                run("Filter WAV", &request, &cancel)
+                    .unwrap_err()
+                    .contains("mono signed PCM16")
+            );
+        }
+        std::fs::File::create(&source)
+            .unwrap()
+            .set_len(8_000_001)
+            .unwrap();
+        assert_eq!(
+            run("Reopen input", &request, &cancel).unwrap_err(),
+            "Experiment exceeds quota"
+        );
+        wave(&source, 1, 16, 3072);
+        cancel.store(true, Ordering::Relaxed);
+        assert_eq!(
+            run("Filter WAV", &request, &cancel).unwrap_err(),
+            "Cancelled"
+        );
+        assert_eq!(std::fs::read_dir(output.path()).unwrap().count(), 0);
+    }
+}

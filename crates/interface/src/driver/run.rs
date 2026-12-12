@@ -433,7 +433,21 @@ impl Run<'_> {
                 let located = self.r.adder.locate(0, found.item, found.slot, found.rect);
                 let hidden = located.is_some_and(|(_, hidden)| hidden);
                 let placed = located.map(|(b, _)| b).filter(|_| !hidden);
-                let at = placed.filter(|b| meets(*b, out).is_some());
+                // A scrolled child may intersect the output while lying entirely beyond
+                // the panel's fold. Preserve its full geometry for reveal and layout checks.
+                let at = placed.filter(|b| {
+                    let Some(visible) = meets(*b, out) else {
+                        return false;
+                    };
+                    found
+                        .viewports
+                        .iter()
+                        .try_fold(visible, |region, &(slot, bounds)| {
+                            let (clip, _) = self.r.adder.locate(0, found.item, slot, bounds)?;
+                            meets(region, clip)
+                        })
+                        .is_some()
+                });
                 Seen {
                     found,
                     at,

@@ -128,6 +128,43 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authored_clearances_match_the_support_field_within_five_centimetres() {
+        let layers: Vec<(String, String, Value, Value)> =
+            serde_json::from_str(FORM.fields[0].1).unwrap();
+        let mut field = DistanceField::new(Frame::default(), 0.125);
+        for (_, role, c, h) in layers {
+            let op = match role.as_str() {
+                "support" => Op::Add,
+                "opening" => Op::Protect,
+                "appearance" => continue,
+                other => panic!("unexpected layer {other}"),
+            };
+            field.apply(Edit {
+                op,
+                shape: Shape::Box {
+                    centre: vector(&c).unwrap(),
+                    half: vector(&h).unwrap(),
+                },
+            });
+        }
+        let near = |got: f32, expected: f32| {
+            assert!(
+                (got - expected).abs() <= 0.05,
+                "{got} m, expected {expected} m"
+            );
+        };
+        let bridge = field.column(0, 0);
+        near(bridge[0].floor, 0.);
+        near(bridge[0].ceiling, 2.4);
+        let centre = Vec3::new(2., 0., 1.);
+        let distance = |dir| field.ray(centre, dir, 3.).unwrap().0;
+        near(distance(Vec3::Y) + distance(-Vec3::Y), 1.5);
+        near(centre.z + distance(Vec3::Z), 2.7);
+        assert!(field.column(48, 0).is_empty());
+    }
+
     #[test]
     fn underpass_and_appearance_gap() {
         let mut v = FORM
@@ -137,6 +174,8 @@ mod tests {
             .collect::<Vec<_>>();
         let (mut n, report) = apply(FORM.actions[1], &v).unwrap();
         assert!(report.contains("Destination reached"), "{report}");
+        let feet: [f32; 3] = serde_json::from_str(&n[1]).unwrap();
+        assert!((feet[2] - 0.2).abs() <= 0.05, "{report}");
         n[2] = "[6,0]".into();
         assert!(
             !apply(FORM.actions[1], &n)

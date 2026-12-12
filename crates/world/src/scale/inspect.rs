@@ -457,6 +457,87 @@ mod tests {
         }
     }
 
+    #[test]
+    fn both_packed_cameras_use_the_root_near_plane() {
+        let (doc, ids) = specimen();
+        let i = seen(&doc, &ids, DVec3::ZERO);
+        let near_metres = [ORTHO, PERSPECTIVE].map(|view| {
+            let shot = &i.shots[view];
+            let packed = crate::scale::render::Layer::default().snapshot(
+                &shot.picture,
+                &i.frames.frames,
+                shot.lens,
+                |_| false,
+            );
+            f64::from(packed.near) * packed.metres_per_unit
+        });
+        assert_eq!(near_metres, [0.5e-9; 2]);
+    }
+
+    #[test]
+    fn exact_probe_positions_and_both_camera_layers_survive_undo_and_reopen() {
+        use crate::scale::render::Layer;
+        use lince_journal::model::{Edit, ModelStore};
+        use lince_scene::doc::{DISPLAY_UNITS, PROBE_A, PROBE_B, convert, same_value};
+
+        let (doc, ids) = specimen();
+        let path = tempfile::tempdir().unwrap();
+        let model = path.path().join("specimen");
+        let mut store = ModelStore::create_dir(&model, doc).unwrap();
+        let pm = display_unit("pm").unwrap();
+        let ops = reexpress(store.document(), ids.specimen, pm).unwrap();
+        let undo = inverses(&ops);
+        let check = |doc: &Document, unit: f64| {
+            let i = seen(doc, &ids, DVec3::ZERO);
+            check_true_size(&i, unit);
+            for (name, display) in DISPLAY_UNITS {
+                let x = ids.probes.map(|slot| {
+                    let coordinate = doc.placements[&slot].pose.coordinates()[0];
+                    convert(coordinate.typed.unwrap(), doc.pose_unit(slot), display).unwrap()
+                });
+                assert!(!same_value(x[0], x[1]), "probe x collapsed in {name}");
+                for (value, expected) in x.into_iter().zip([PROBE_A, PROBE_B]) {
+                    let nm = convert(value, display, display_unit("nm").unwrap()).unwrap();
+                    assert!(same_value(nm, expected), "{name} lost probe precision");
+                }
+            }
+            for (view, shot) in i.shots.iter().enumerate() {
+                let packed =
+                    Layer::default()
+                        .snapshot(&shot.picture, &i.frames.frames, shot.lens, |_| false);
+                assert_eq!(packed.metres_per_unit, unit);
+                assert_eq!(packed.instances.len(), 3);
+                for slot in ids.occurrences() {
+                    let pixel = i.pixel_of(view, slot).unwrap();
+                    let at = std::array::from_fn(|k| 0.5 + pixel[k] / packed.size[k] as f32);
+                    assert_eq!(i.pick_ray(view, at), Some(slot), "view {view}");
+                }
+                let point = i.point.unwrap();
+                let sphere = packed
+                    .instances
+                    .iter()
+                    .find(|p| (p.frame, p.index) == (point.frame.0, point.index))
+                    .unwrap();
+                let diameter = 2. * f64::from(sphere.model[0]) * unit;
+                assert!((diameter - 1e-9).abs() <= 1e-12);
+            }
+        };
+        check(store.document(), 1e-9);
+        for (request, ops, unit) in [("change unit", ops, 1e-12), ("undo unit", undo, 1e-9)] {
+            store
+                .accept(&Edit {
+                    request: request.into(),
+                    actor: None,
+                    ops,
+                })
+                .unwrap();
+            check(store.document(), unit);
+            drop(store);
+            (store, _) = ModelStore::open_dir(&model).unwrap();
+            check(store.document(), unit);
+        }
+    }
+
     /// Exact authored dimensions through a unit change, an edit and its undo: the specimen
     /// re-expressed in picometres draws with a picometre render unit, the point still one
     /// nanometre across; a typed sub-nanometre move of Probe B keeps both probes distinct and

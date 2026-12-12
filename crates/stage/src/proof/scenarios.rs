@@ -1962,7 +1962,11 @@ pub fn program(opts: &Options) -> Result<Value, String> {
     } else {
         15.0
     };
-    let mut rig = Rig::start(rig_config(opts))?;
+    // At the card overview zoom, windows show snapshots and receive no frame callbacks.
+    // Measure live producers by default. Keep explicit overview runs available.
+    let mut config = rig_config(opts);
+    config.scene.zoom = opts.zoom.unwrap_or(1.0);
+    let mut rig = Rig::start(config)?;
     let bring_up_ms = bring_up(&rig)?;
     wait_pipelines(&rig);
     wait_shown(&mut rig)?;

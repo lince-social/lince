@@ -189,9 +189,9 @@ impl Evidence {
                 let deviation = (v - (3200. - 25. * std::f64::consts::PI) * 8.).abs();
                 let occt = reference.map_or_else(
                     || "OCCT reference unavailable".into(),
-                    |r| format!("OCCT Δ {:.8} mm³", (v - r).abs()),
+                    |r| format!("OCCT Δ {:.6e} mm³", (v - r).abs()),
                 );
-                lines.push(format!("Volume {v} mm³ · analytic Δ {deviation:.8} mm³ · estimate {e} mm³ · {} · {occt}",if deviation<=e{"within estimate"}else{"outside estimate"}));
+                lines.push(format!("Volume {v} mm³ · analytic Δ {deviation:.6e} mm³ · estimate {e:.6e} mm³ · {} · {occt}",if deviation<=e{"within estimate"}else{"outside estimate"}));
             }
             _ => lines.push("Mass properties or error estimate unavailable".into()),
         }

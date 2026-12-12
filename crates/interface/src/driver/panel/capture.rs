@@ -221,6 +221,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn articulated_seek_matches_sequential_across_controller_takeover() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut live = mechanism().unwrap();
+        let mut cap = Capture::start(dir.path(), plan(), &live).unwrap();
+        drive(&mut cap, &mut live, 120).unwrap();
+        let recording = cap.stop(&live).unwrap();
+        let before = (live.now(), live.state_hash());
+        let eight = recording
+            .sequential(8 * TICK_NS, || mechanism().unwrap())
+            .unwrap();
+        assert_eq!(eight.steps, 8);
+        for tick in [55, 48, 47] {
+            let target = tick * TICK_NS;
+            let seek = recording.seek(target, || mechanism().unwrap()).unwrap();
+            let reference = recording
+                .sequential(target, || mechanism().unwrap())
+                .unwrap();
+            assert_eq!(seek.checkpoint, (tick / 8) * 8 * TICK_NS);
+            assert_eq!(u64::from(seek.steps), tick % 8);
+            assert_eq!(seek.hash, reference.hash);
+            assert_eq!(seek.domain.angles(), reference.domain.angles());
+            eprintln!(
+                "tick {tick} restore {:?}, {} steps {:?}, eight steps {:?}",
+                seek.restore, seek.steps, seek.replay, eight.replay
+            );
+        }
+        assert_eq!((live.now(), live.state_hash()), before);
+    }
+
+    #[test]
     fn a_capture_is_recorded_reopened_and_replayed() {
         let mut b = Bench::default();
         b.record(120, true);

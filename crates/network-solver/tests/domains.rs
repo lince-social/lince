@@ -24,9 +24,13 @@ fn only_registered_models_fill_cells() {
     let mut registry = Registry::delivered();
     assert_eq!(registry.models(Domain::Electrical).count(), 7);
     assert_eq!(registry.models(Domain::Thermal).count(), 2);
-    for absent in [Domain::Rotation, Domain::Signal] {
-        assert!(registry.models(absent).next().is_none());
-    }
+    assert!(registry.models(Domain::Rotation).next().is_none());
+    let mut signals: Vec<_> = registry
+        .models(Domain::Signal)
+        .map(|model| model.id)
+        .collect();
+    signals.sort_unstable();
+    assert_eq!(signals, ["gate", "lamp", "movement-contact/1", "occupied"]);
     let model = *registry.models(Domain::Stock).next().unwrap();
     registry.remove(Domain::Stock, model.id);
     assert!(registry.models(Domain::Stock).next().is_none());

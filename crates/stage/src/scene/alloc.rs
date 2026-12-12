@@ -64,6 +64,11 @@ impl RangeAlloc {
         self.free_prims
     }
 
+    /// A stream cannot straddle two free ranges, even in the same block.
+    pub(crate) fn can_fit(&self, count: u32) -> bool {
+        count == 0 || self.by_size.last().is_some_and(|&(len, ..)| len >= count)
+    }
+
     fn insert(&mut self, block: u16, first: u32, count: u32) {
         self.by_addr.insert((block, first), count);
         self.by_size.insert((count, block, first));

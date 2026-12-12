@@ -40,7 +40,9 @@ use crate::scene::damage::{MAX_DAMAGE_RECTS, Region};
 use crate::scene::drawlist::owner_world_rect;
 use crate::scene::streams::{encode_edges, encode_proxies};
 use crate::scene::table::Table;
-use crate::scene::types::{DrawCmd, RootGpu, StyleId, ViewGpu, root_flags, view_flags};
+use crate::scene::types::{
+    BLOCK_PRIMS, DrawCmd, RootGpu, StyleId, ViewGpu, root_flags, view_flags,
+};
 use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row};
 use crate::shell::view::{FlatCamera, Lod, View, thresholds};
 use crate::shell::{DynState, Shell, Stream};
@@ -1011,6 +1013,14 @@ impl<H: Host> Stage<H> {
                 {
                     n.list_rebuilds += 1;
                 }
+            }
+            // DrawList::build places the workspace edge stream first. Count
+            // the actual command even when this frame reuses an existing list.
+            #[cfg(feature = "measure")]
+            if let Some(cmd) = self.lists[vf.id as usize].cmds.first()
+                && cmd.class() == crate::scene::types::CmdClass::Edges
+            {
+                n.list_edges = n.list_edges.saturating_add(cmd.instance_count);
             }
         }
         self.send_raster_requests();
@@ -2325,7 +2335,12 @@ impl<H: Host> Stage<H> {
     fn encode_streams(&mut self, wsi: usize) {
         let (proxies_dirty, edges_dirty, marks_dirty) = {
             let ws = &self.shell.workspaces[wsi];
-            (ws.proxies.dirty, ws.edge_stream.dirty, ws.marks.dirty)
+            // One edge per prim. Leave an impossible stream dirty without encoding it or
+            // invalidating the list on every frame. Retired ranges may make room later.
+            let edges_dirty = ws.edge_stream.dirty
+                && ws.edges.len() <= BLOCK_PRIMS as usize
+                && (self.gfx.can_add_block() || self.arena_alloc.can_fit(ws.edges.len() as u32));
+            (ws.proxies.dirty, edges_dirty, ws.marks.dirty)
         };
         let shadows_dirty = self.shadows_stale(wsi, proxies_dirty);
         if !proxies_dirty && !edges_dirty && !marks_dirty && !shadows_dirty {
@@ -2381,8 +2396,16 @@ impl<H: Host> Stage<H> {
     /// Writes `scratch_prims` into a fresh range of the Stage's arena block and retires `old`.
     /// `None` when the arena has no room; the stream then stays dirty and is retried.
     pub(super) fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
+        if self.scratch_prims.len() > BLOCK_PRIMS as usize {
+            return None;
+        }
         let count = self.scratch_prims.len() as u32;
-        let range = self.arena_alloc.alloc(count)?;
+        // A large stream can miss even with a quarter of the arena free. One fresh block
+        // holds any single legal range, so retry exactly once before keeping the old stream.
+        let range = self.arena_alloc.alloc(count).or_else(|| {
+            self.grow_stage_arena().ok()?;
+            self.arena_alloc.alloc(count)
+        })?;
         if count > 0
             && self
                 .arena
@@ -2504,7 +2527,7 @@ impl<H: Host> Stage<H> {
     /// are. O(prims of the visible Summary items), only when the list is rebuilt.
     fn pack_summaries(&mut self, vi: u32) {
         use crate::scene::drawlist::OWNER_MANY;
-        use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Prim};
+        use crate::scene::types::{BLOCK_SHIFT, Prim};
         let Stage {
             lists,
             items,
@@ -2953,14 +2976,17 @@ impl<H: Host> Stage<H> {
     /// and a whole block is added before the stand-ins, marks and window quads would run out. A
     /// failed block leaves the allocations that do not fit to fail as before.
     pub(crate) fn ensure_stage_arena(&mut self) {
-        if self.arena_alloc.free_prims() * 4 >= self.arena_alloc.capacity() {
-            return;
+        if self.arena_alloc.free_prims() * 4 < self.arena_alloc.capacity() {
+            let _ = self.grow_stage_arena();
         }
-        if let Ok((block, grant)) = self.gfx.new_block() {
-            let prims = grant.capacity();
-            self.arena.attach(block, grant);
-            self.arena_alloc.add_block_of(block, prims);
-        }
+    }
+
+    fn grow_stage_arena(&mut self) -> GpuResult<()> {
+        let (block, grant) = self.gfx.new_block()?;
+        let prims = grant.capacity();
+        self.arena.attach(block, grant);
+        self.arena_alloc.add_block_of(block, prims);
+        Ok(())
     }
 
     /// Steps 9–11: stage, record, submit.
@@ -3640,7 +3666,112 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::null::NullHost;
     use crate::present::sampling::sample_pose;
+
+    fn stream_stage(rows: u32) -> (Stage<NullHost>, u8, u32) {
+        use crate::host::headless::HeadlessOutput;
+        use crate::stage::appearance::AppearanceSettings;
+        use crate::stage::{StageConfig, StageLinks, StageStatus};
+        use crate::sync::{ThreadStats, mailbox};
+        use std::sync::Arc;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (tx, _requests) = mailbox(16, None);
+        let (_done, rx) = mailbox(16, None);
+        let (_ctl, ctl) = mailbox(16, None);
+        let (mut stage, _grants) = Stage::new_null(
+            NullHost::new(&[HeadlessOutput::reference_e()]).unwrap(),
+            StageLinks::new(ends, tx, rx, ctl),
+            StageConfig::default(),
+            ThreadStats::new(),
+            Arc::new(StageStatus::default()),
+        )
+        .unwrap();
+        stage
+            .set_appearance(AppearanceSettings {
+                shadow_radius: 0.0,
+                ..Default::default()
+            })
+            .unwrap();
+        let ws = stage.add_workspace();
+        let vi = stage.add_view(0, ws);
+        for _ in 0..rows {
+            stage
+                .shell
+                .add_placement(ws, Pose::flat(0., 0.), [1.; 3], 0, Authority::Physics)
+                .unwrap();
+        }
+        (stage, ws, vi)
+    }
+
+    fn relation() -> crate::shell::EdgeRec {
+        crate::shell::EdgeRec {
+            a: 0,
+            b: 1,
+            style: StyleId(0),
+            colour: !0,
+            flags: 0,
+        }
+    }
+
+    #[test]
+    fn large_edge_stream_grows_once_and_stays_in_the_draw_list() {
+        let (mut stage, ws, vi) = stream_stage(16_354);
+        stage.set_edges(ws, vec![relation(); 32_708]);
+        stage.encode_streams(ws as usize);
+        let scene = &stage.shell.workspaces[ws as usize];
+        assert_eq!(scene.proxies.range.count, 16_354);
+        assert!(!scene.edge_stream.dirty);
+        let e = scene.edge_stream.range;
+        assert_eq!(e.count, 32_708);
+        assert_ne!(e.block, scene.proxies.range.block);
+        stage.rebuild_list(vi);
+        assert_eq!(
+            stage.lists[vi as usize].cmds[0],
+            DrawCmd::edges(e.block, e.first, e.count)
+        );
+        let encodes = stage.counters.stream_encodes;
+        stage.ensure_stage_arena();
+        stage.encode_streams(ws as usize);
+        assert!(!stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.counters.stream_encodes, encodes);
+        assert_eq!(stage.arena_alloc.blocks(), 2);
+    }
+
+    #[test]
+    fn impossible_streams_do_not_grow_the_arena_or_rebuild_the_list() {
+        use crate::scene::types::MAX_BLOCKS;
+
+        let (mut stage, ws, vi) = stream_stage(2);
+        stage.encode_streams(ws as usize);
+        let left = stage.arena_alloc.free_prims() as u32;
+        let held = stage.arena_alloc.alloc(left).unwrap();
+        let scene = &mut stage.shell.workspaces[ws as usize];
+        scene.edges = vec![relation(); BLOCK_PRIMS as usize + 1];
+        scene.edge_stream.dirty = true;
+        stage.shell.views[vi as usize].list_dirty = false;
+        stage.encode_streams(ws as usize);
+        assert!(stage.shell.workspaces[ws as usize].edge_stream.dirty);
+        assert!(!stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.arena_alloc.blocks(), 1);
+        // Other writers can hold every remaining binding.
+        let Gfx::Null(gfx) = &mut stage.gfx else {
+            unreachable!()
+        };
+        gfx.blocks
+            .resize_with(MAX_BLOCKS as usize, || lince_wire::PlainBlock::new(1).0);
+        stage.shell.workspaces[ws as usize].edges.truncate(1);
+        stage.encode_streams(ws as usize);
+        assert!(stage.shell.workspaces[ws as usize].edge_stream.dirty);
+        assert!(!stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.arena_alloc.blocks(), 1);
+        stage.arena_alloc.free(held);
+        stage.encode_streams(ws as usize);
+        assert!(!stage.shell.workspaces[ws as usize].edge_stream.dirty);
+        assert!(stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.arena_alloc.blocks(), 1);
+    }
 
     fn r(x0: i32, y0: i32, x1: i32, y1: i32) -> IRect {
         IRect { x0, y0, x1, y1 }

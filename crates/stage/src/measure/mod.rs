@@ -93,6 +93,8 @@ pub struct FrameCounts {
     pub nodes_written: u32,
     pub commands: u32,
     pub prims_drawn: u32,
+    /// Edge instances in the views’ draw lists before any damage filtering.
+    pub list_edges: u32,
     pub damage_px: u32,
     /// Bytes written to the GPU for this frame: staging (uniforms, commands, table and texture
     /// payloads) plus arena bytes the Stage encoded.

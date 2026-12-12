@@ -167,17 +167,26 @@ impl Gfx {
         }
     }
 
+    /// Stage and Content share the fixed set of arena bindings.
+    pub(crate) fn can_add_block(&self) -> bool {
+        let count = match self {
+            Gfx::Vulkan(v) => v.bindings.block_count(),
+            Gfx::Null(n) => n.blocks.len(),
+        };
+        count < MAX_BLOCKS as usize
+    }
+
     /// A further arena block: its number and the exclusive right to write it.
     pub fn new_block(&mut self) -> GpuResult<(u16, BlockGrant)> {
+        if !self.can_add_block() {
+            return Err(GpuError::Exhausted("arena blocks"));
+        }
         match self {
             Gfx::Vulkan(v) => {
                 let (block, grant) = v.gpu.create_arena_block()?;
                 Ok((v.bindings.add_block(block)?, grant))
             }
             Gfx::Null(n) => {
-                if n.blocks.len() >= MAX_BLOCKS as usize {
-                    return Err(GpuError::Exhausted("arena blocks"));
-                }
                 let (block, grant) = PlainBlock::new(BLOCK_PRIMS);
                 n.blocks.push(block);
                 Ok(((n.blocks.len() - 1) as u16, grant))

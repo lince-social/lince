@@ -842,6 +842,21 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// The synthetic scene uses a single immutable edge stream on the busy
+/// output. A failed arena allocation can leave it out of an otherwise valid
+/// frame. Check the list itself before accepting a timing sample.
+fn check_edges(frames: &[FrameRec], t0: Ns, t1: Ns, expected: u32) -> Result<(), String> {
+    if let Some(r) = frames.iter().find(|r| {
+        r.t_latch >= t0 && r.t_latch < t1 && r.class == 1 && r.n.list_edges != expected
+    }) {
+        return Err(format!(
+            "incomplete scene at frame {}: expected {expected} edges, draw list contains {}",
+            r.serial, r.n.list_edges
+        ));
+    }
+    Ok(())
+}
+
 /// The moving scene of H1, measured over a window. `start` begins the motion (and may hand back
 /// a pointer drag to drive); `stop` ends it.
 fn run_window(
@@ -917,7 +932,11 @@ fn run_window(
     let mut m = describe(&rig, scenario);
     let glide = opts.glide;
     let packed = opts.pack_summaries;
+    let edges = rig.info.edges;
     let report = finish(rig, opts)?;
+    if matches!(scenario, "h1-synthetic" | "pan") && opts.producer.is_none() {
+        check_edges(&report.stage.frames[0], a.t, b.t, edges)?;
+    }
     let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
     let share = stats["share_on_time_of_due"].as_f64().unwrap_or(0.0);
     let cpu_p95 = stats["stage_compose_wall_ms"]["p95_ms"]
@@ -2388,6 +2407,19 @@ mod deadline_tests {
             t_presented: target,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_full_frame_missing_the_edge_stream_invalidates_its_sample() {
+        let mut ok = frame(100);
+        ok.class = 1;
+        ok.n.list_edges = 32_708;
+        let mut missing = frame(200);
+        missing.class = 1;
+        let frames = [ok, missing];
+        assert!(check_edges(&frames, 75, 175, 32_708).is_ok());
+        assert!(check_edges(&frames, 75, 176, 32_708).is_err());
+        assert!(check_edges(&frames, 175, 176, 0).is_ok());
     }
 
     #[test]

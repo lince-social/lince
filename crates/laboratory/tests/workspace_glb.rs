@@ -1,5 +1,7 @@
 //! Synthetic embedded GLB. The same bytes go to the Wasm interpreter and the
 //! registered method in the confined Laboratory worker.
+mod support;
+
 use lince_laboratory::glb::{self, Geometry};
 use lince_worker::{
     Budget, CHILD_COMMAND, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome,
@@ -124,7 +126,7 @@ fn bad_chunks_indices_and_nonfinite_coordinates_never_publish_geometry() {
 fn registered_glb_method_under_the_importer_limits() {
     let scratch = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        support::laboratory_worker(),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );

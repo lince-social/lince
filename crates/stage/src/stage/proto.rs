@@ -25,6 +25,8 @@ pub struct ScaleProbe {
     pub views: Vec<(u32, u64, u64, lince_wire::scale::ScaleView)>,
     /// Slot, positioned atoms, indexed references and allocated buffer bytes.
     pub atoms: Vec<(u32, u32, u64, u64)>,
+    /// Recent frame serials and the packed tile bytes actually submitted.
+    pub tile_uploads: Vec<(u64, usize)>,
     /// Allocation count, shared World bytes, camera count and target bytes.
     pub memory: (u64, u64, usize, u64),
 }

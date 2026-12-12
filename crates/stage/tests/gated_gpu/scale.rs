@@ -8,6 +8,10 @@ use std::sync::{Arc, mpsc};
 
 #[path = "scale/atoms.rs"]
 mod atoms;
+#[path = "routes.rs"]
+mod routes;
+#[path = "tiles.rs"]
+mod tiles;
 
 const FIRST: u32 = slots::SURFACE + 4;
 

@@ -328,6 +328,36 @@ impl Shell {
         self.mark_placements_changed(wsi);
     }
 
+    /// Insert a just-appended batch above the owner and its contiguous children.
+    /// Keep the order within both spans and update their inverse ranks once.
+    pub(crate) fn stack_appended_children(
+        &mut self,
+        owner: Row,
+        count: usize,
+        is_child: impl Fn(placements::ContentRef) -> bool,
+    ) {
+        let wsi = self.placements.workspace[owner as usize];
+        let ws = &mut self.workspaces[wsi as usize];
+        let owner_rank = self.placements.z_rank[owner as usize] as usize;
+        let first = ws.z_list.len().saturating_sub(count);
+        if count == 0 || owner_rank >= first || ws.z_list[owner_rank] != owner {
+            return;
+        }
+        let mut at = owner_rank + 1;
+        while at < first && is_child(self.placements.content[ws.z_list[at] as usize]) {
+            at += 1;
+        }
+        if at == first {
+            return;
+        }
+        ws.z_list[at..].rotate_right(count);
+        for (k, &row) in ws.z_list.iter().enumerate().skip(at) {
+            self.placements.z_rank[row as usize] = k as u32;
+        }
+        ws.proxies.dirty = true;
+        self.mark_placements_changed(wsi);
+    }
+
     /// Raises a row to the top of its workspace: remove and insert in `z_list`, renumber the
     /// affected span, mirror in the proxy stream (02a §2.2 "Stacking"). O(n) with a 4-byte
     /// element; happens on selection, never per frame.
@@ -519,6 +549,27 @@ mod tests {
         for (k, &r) in ws.z_list.iter().enumerate() {
             assert_eq!(s.placements.z_rank[r as usize], k as u32);
         }
+    }
+
+    #[test]
+    fn appended_children_stop_at_the_first_unrelated_placement() {
+        use placements::ContentRef;
+
+        let (mut s, rows) = shell_with(7);
+        let [below, owner, first, editor, raised, second, third]: [Row; 7] =
+            rows.try_into().unwrap();
+        for r in [first, raised, second, third] {
+            s.placements.content[r as usize] = ContentRef::Native(r);
+        }
+        s.workspaces[0].proxies.dirty = false;
+        s.views[0].placements_changed = false;
+        s.stack_appended_children(owner, 2, |c| matches!(c, ContentRef::Native(_)));
+        let expected = [below, owner, first, second, third, editor, raised];
+        assert_eq!(s.workspaces[0].z_list, expected);
+        for (k, row) in expected.into_iter().enumerate() {
+            assert_eq!(s.placements.z_rank[row as usize], k as u32);
+        }
+        assert!(s.workspaces[0].proxies.dirty && s.views[0].placements_changed);
     }
 
     #[test]

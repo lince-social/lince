@@ -6,6 +6,30 @@ use lince_content::reactive::Signal;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value as Json, json};
 
+#[derive(Clone, Copy)]
+pub(super) struct Origin {
+    pub item: lince_content::vocab::ItemId,
+    pub workspace: Option<lince_scene::Pid>,
+}
+
+impl Origin {
+    pub fn local(self, w: &World) -> bool {
+        w.items.contains_key(&self.item)
+            && !w.is_inert(self.item)
+            && w.cell_source(self.item).is_none()
+            && self
+                .workspace
+                .is_some_and(|id| crate::practice::source(w, id).is_none())
+    }
+
+    fn active(self, w: &World, directory: &Path) -> bool {
+        self.local(w)
+            && crate::workspace::active(w) == self.workspace
+            && w.items[&self.item].demand == lince_wire::Lod::Live
+            && w.ext::<Library>().is_some_and(|lib| lib.0 == directory)
+    }
+}
+
 pub(super) const HUMERUS: &str = "FMA23131";
 pub(super) const LESSON: &str = "Shoulder lesson";
 pub(super) const ABOVE: &str = "Shoulder from above";
@@ -86,12 +110,15 @@ impl Observation {
 
     /// Explicit R4 subset. The private note and unrelated observations never
     /// accompany the one result the owner chooses to copy.
-    fn fhir(&self) -> Result<Json, String> {
+    fn fhir(&self, pack: &str) -> Result<Json, String> {
         self.validate()?;
         let mut value = json!({
             "resourceType":"Observation", "status":"final",
             "subject":{"identifier":{"value":self.person}},
-            "effectiveDateTime":self.date, "bodySite":{"text":self.site},
+            "effectiveDateTime":self.date,
+            "bodySite":{"text":self.site, "coding":[{
+                "system":format!("urn:lince:anatomy:blake3:{pack}"), "code":self.site
+            }]},
             "code":{"text":self.measure}, "performer":[{"display":self.source}]
         });
         if self.unit.is_empty() {
@@ -106,7 +133,7 @@ impl Observation {
         Ok(value)
     }
 
-    fn from_fhir(input: &str) -> Result<Self, String> {
+    fn from_fhir(input: &str, pack: &str) -> Result<Self, String> {
         let error =
             "Use a single Lince R4 Observation with a full date and a text or quantity result.";
         if input.len() > 8192 {
@@ -135,7 +162,7 @@ impl Observation {
         };
         // Refuse unhandled components, coding, qualifiers and other content
         // rather than silently dropping part of a clinical document.
-        if observation.fhir()? != data {
+        if observation.fhir(pack)? != data {
             return Err(error.into());
         }
         Ok(observation)
@@ -174,6 +201,7 @@ fn act(
     let mut chunks = private_chunks(directory)?;
     let mut saved = reopen(&mut chunks, &current)?;
     let reference = Reference::open(&saved.pack).map_err(|e| e.to_string())?;
+    let pack = blake3::hash(saved.pack.as_bytes()).to_hex();
     let site = reference
         .find(structure.trim())
         .ok_or("Choose a named structure on the pinned reference.")?
@@ -185,7 +213,7 @@ fn act(
     let mut next = current;
     if action == Action::Add || action == Action::Import {
         let item = if action == Action::Import {
-            Observation::from_fhir(&fhir)?
+            Observation::from_fhir(&fhir, &pack)?
         } else {
             Observation {
                 person: person.clone(),
@@ -222,7 +250,7 @@ fn act(
         return Ok(Reply {
             head: next,
             message: "Copied the latest observation to the system clipboard.".into(),
-            clipboard: Some(newest.fhir()?.to_string()),
+            clipboard: Some(newest.fhir(&pack)?.to_string()),
         });
     }
     let mut lines = vec![format!(
@@ -250,10 +278,12 @@ pub(super) fn panel(
     head: Head,
     structure: NodeIdx,
     busy: Signal<bool>,
+    origin: Origin,
 ) {
     let open = w.signal(false);
+    let root = directory.clone();
     look::button(w, body, "Private health observations", move |w| {
-        if !w.get(busy) {
+        if !w.get(busy) && origin.active(w, &root) {
             let next = !w.get(open);
             w.set(open, next);
         }
@@ -263,7 +293,7 @@ pub(super) fn panel(
         if !w.get(open) {
             return;
         }
-        edit(w, slot, directory.clone(), head, structure, busy);
+        edit(w, slot, directory.clone(), head, structure, busy, origin);
     });
 }
 
@@ -274,6 +304,7 @@ fn edit(
     head: Head,
     structure: NodeIdx,
     busy: Signal<bool>,
+    origin: Origin,
 ) {
     look::paragraph(
         w,
@@ -285,7 +316,11 @@ fn edit(
     let person = look::field(w, slot, "Local person identifier", "", 128);
     let history = w.signal(Text::from(""));
     let row = look::wrap_row(w, slot);
-    look::status(w, slot, "Private timeline", move |w| w.get(history));
+    let timeline = look::status(w, slot, "Private timeline", move |w| w.get(history));
+    if let Some(role) = w.rows.semantics.get_mut(&timeline) {
+        // Keep the timeline readable on request, without a live announcement.
+        role.live = None;
+    }
     let date = look::field(
         w,
         slot,
@@ -306,12 +341,31 @@ fn edit(
         "Only copy a result you intend to share. The clipboard makes the latest observation for this person and structure, including their identifier, available to other programs.",
     );
     let fhir = look::field(w, slot, "Lince FHIR R4 Observation JSON", "", 8192);
+    // Do not expose imported identifiers and values to generic field readers,
+    // selection copying or the input method's surrounding-text buffer.
+    if let Some(field) = w.fields.get_mut(&fhir) {
+        field.field.secret = true;
+    }
+    if let Some(role) = w.rows.semantics.get_mut(&fhir) {
+        role.secret = true;
+    }
     let exchange = look::wrap_row(w, slot);
     let fields = [person, date, measure, value, unit, source, fhir];
+    let mut selection = None;
     w.effect(move |w| {
-        let _ = w.field_value(person);
-        let _ = w.field_value(structure);
-        w.set(history, Text::from(""));
+        let now = (
+            w.field_value(person).map(|(text, _)| text),
+            w.field_value(structure).map(|(text, _)| text),
+        );
+        if selection.as_ref() == Some(&now) {
+            return;
+        }
+        if selection.replace(now).is_some() {
+            for field in [measure, value, unit, source, fhir] {
+                w.set_field_text(field, "");
+            }
+            w.set(history, Text::from(""));
+        }
     });
     for (action, parent, label) in [
         (Action::History, row, "Show timeline"),
@@ -321,10 +375,12 @@ fn edit(
     ] {
         let directory = directory.clone();
         look::button(w, parent, label, move |w| {
-            if w.get(busy) {
+            if w.get(busy) || !origin.active(w, &directory) {
                 return;
             }
             let current = w.get(head);
+            let revision = current.clone();
+            let root = directory.clone();
             let directory = directory.clone();
             let name = look::field_text(w, structure);
             let before = fields.map(|f| look::field_text(w, f));
@@ -338,7 +394,11 @@ fn edit(
                         return;
                     }
                     w.set(busy, false);
-                    let unchanged = w.peek(history).is_some()
+                    if w.peek(head).as_ref() != Some(&revision) || !origin.local(w) {
+                        return;
+                    }
+                    let unchanged = origin.active(w, &root)
+                        && w.peek(history).is_some()
                         && look::field_text(w, structure) == site
                         && fields.map(|f| look::field_text(w, f)) == before;
                     match done {
@@ -414,8 +474,14 @@ mod tests {
         assert!(inspect("demo", HUMERUS).contains("2 observations"));
         assert!(!inspect("other", HUMERUS).contains("demo source"));
         assert!(!inspect("demo", bodyparts::DEFAULT).contains("demo source"));
-        let context = run(&path, current.clone(), "Fiote context", args()).unwrap();
-        assert!(!context.report.contains("demo source"));
+        assert!(run(&path, current.clone(), "Pin BodyParts3D arm", args()).is_err());
+        for action in ["Fiote context", "Reopen", LESSON, ABOVE] {
+            let view = run(&path, current.clone(), action, args()).unwrap();
+            assert_eq!(view.head, current);
+            for private in ["demo source", "2026-03-02", "valueQuantity"] {
+                assert!(!view.report.contains(private));
+            }
+        }
         assert!(
             act(
                 &path,
@@ -436,7 +502,9 @@ mod tests {
         .unwrap()
         .clipboard
         .unwrap();
-        let obs = Observation::from_fhir(&copy).unwrap();
+        let pack = blake3::hash(bodyparts::pin().unwrap().pack.as_bytes()).to_hex();
+        assert!(Observation::from_fhir(&copy, "different-reference").is_err());
+        let obs = Observation::from_fhir(&copy, &pack).unwrap();
         assert_eq!(obs.value, "3");
         let mut input = fields("demo", "", "");
         input[6] = copy;
@@ -464,10 +532,14 @@ mod tests {
             unit: String::new(),
             source: "example".into(),
         };
-        let mut value = item.fhir().unwrap();
-        assert_eq!(Observation::from_fhir(&value.to_string()).unwrap(), item);
+        let pack = blake3::hash(b"test-pack").to_hex();
+        let mut value = item.fhir(&pack).unwrap();
+        assert_eq!(
+            Observation::from_fhir(&value.to_string(), &pack).unwrap(),
+            item
+        );
         value["component"] = json!([{"code":{"text":"another reading"}}]);
-        assert!(Observation::from_fhir(&value.to_string()).is_err());
+        assert!(Observation::from_fhir(&value.to_string(), &pack).is_err());
         item.unit = "cm".into();
         assert!(item.validate().is_err());
     }

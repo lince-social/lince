@@ -30,3 +30,8 @@ click field "Local person identifier"
 type "demo"
 click button "Show timeline"
 wait for label "Private timeline" value "demo · FMA23131 · 1 observation*"
+click field "Local person identifier"
+key Ctrl+A
+type "other"
+click button "Show timeline"
+wait for label "Private timeline" value "other · FMA23131 · 0 observations"

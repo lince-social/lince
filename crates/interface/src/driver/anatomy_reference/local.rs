@@ -43,7 +43,7 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
     starting: |_| vec![],
     seed_ops: |_, _| vec![],
     forget: |_, _| {},
-    declare: |w, item, kind, title, settings, pid, _| {
+    declare: |w, item, kind, title, settings, pid, stage| {
         if kind != ENTRY.kind {
             return false;
         }
@@ -72,6 +72,11 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
                     .unwrap_or_default()
             }),
         );
+        let origin = health::Origin {
+            item,
+            workspace: crate::workspace::pid_of_stage(w, stage)
+                .or_else(|| crate::workspace::active(w)),
+        };
         let title_text = title.to_owned();
         w.add_item(
             item,
@@ -85,7 +90,7 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
                         look::column_layout().h(Sizing::Fill(1.)).gap(6.).scroll_y(),
                         Visual::NONE,
                     );
-                    panel(w, body, head, lesson);
+                    panel(w, body, head, lesson, origin);
                 }
             }),
         );
@@ -139,7 +144,7 @@ struct Answer {
 const SIZE: [u32; 2] = [600, 290];
 type Head = lince_content::reactive::Signal<Text>;
 
-fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool) {
+fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool, origin: health::Origin) {
     let Some(dir) = w.ext::<Library>() else {
         return;
     };
@@ -200,7 +205,10 @@ fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool) {
                 return;
             }
             let current = w.get(head);
+            let before = current.clone();
             let args = [path, credit, name, bend, note].map(|f| look::field_text(w, f));
+            let selected = args[2].clone();
+            let draft = args[4].clone();
             let dir = dir.clone();
             w.set(busy, true);
             w.job(
@@ -210,14 +218,22 @@ fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool) {
                         return;
                     }
                     w.set(busy, false);
+                    if w.peek(head).as_ref() != Some(&before) {
+                        return;
+                    }
                     match result {
                         Ok(done) => {
                             w.set(head, done.head);
+                            if look::field_text(w, name) != selected {
+                                return;
+                            }
                             w.set(picture, done.picture);
                             w.set(status, done.report);
                             if matches!(action, health::LESSON | health::ABOVE) {
                                 w.set_field_text(name, health::HUMERUS);
-                            } else if action == "Add private note" {
+                            } else if action == "Add private note"
+                                && look::field_text(w, note) == draft
+                            {
                                 w.set_field_text(note, "");
                             } else if action == "Pin BodyParts3D arm"
                                 && look::field_text(w, name) == super::STRUCTURE
@@ -240,7 +256,9 @@ fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool) {
         };
         look::button(w, parent, action, start);
     }
-    health::panel(w, body, dir.0.clone(), head, name, busy);
+    if origin.local(w) {
+        health::panel(w, body, dir.0.clone(), head, name, busy, origin);
+    }
     look::status(w, body, "Reference", move |w| w.get(status));
     look::keyed(
         w,

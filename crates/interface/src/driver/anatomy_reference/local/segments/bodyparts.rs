@@ -338,9 +338,7 @@ mod tests {
             let frame = frames[usize::from(parent)];
             assert!(start.abs() < 1e-6);
             assert!(
-                frame
-                    .apply(Vec3::X * end)
-                    .distance(frames[usize::from(child)].translation)
+                (frame.apply(Vec3::X * end) - frames[usize::from(child)].translation).length()
                     < 1e-6
             );
         }

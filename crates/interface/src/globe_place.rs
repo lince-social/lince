@@ -102,6 +102,7 @@ fn draw(
     h: f64,
     jd: f64,
     flat: bool,
+    crossed_pole: bool,
 ) -> Result<(Arc<[u8]>, String), String> {
     if !(0.001..=1e12).contains(&h)
         || !(1.0..=1e8).contains(&g.b)
@@ -118,7 +119,13 @@ fn draw(
     }
     let [se, sn, su] = sun_direction(jd, 0., 0.)?;
     let sun = V::new(su, se, sn);
-    let [east, north, up] = basis(lat, lon);
+    let [mut east, mut north, up] = basis(lat, lon);
+    // The coordinate frame reverses both tangent axes at the pole. Carry
+    // the camera's heading through the crossing while keeping ENU for the site.
+    if crossed_pole {
+        east = -east;
+        north = -north;
+    }
     let anchor = ecef(g, lat, lon, 0.);
     let [site_e, site_n, site_u] = basis(g.site[0], g.site[1]);
     let site = ecef(g, g.site[0], g.site[1], 0.);
@@ -184,7 +191,6 @@ fn draw(
                 if t < nearest {
                     nearest = t;
                     shade = [244, 178, 49];
-                    small += 1;
                 }
             }
             if let Some(body) = &g.outer {
@@ -193,6 +199,7 @@ fn draw(
                     shade = [166, 172, 191]
                 }
             }
+            small += usize::from(shade == [244, 178, 49]);
             px.extend([shade[0], shade[1], shade[2], 255]);
         }
     }
@@ -204,7 +211,7 @@ fn draw(
     Ok((
         out.into_inner().into(),
         format!(
-            "ECEF {:?} m. Ball diameter {:.3} mm, visible in {small} pixels. {horizon} sky pixels; zero relief outside the supplied room. Local solar elevation {:.2}°.",
+            "ECEF {:?} m. Ball diameter {:.3} mm, visible in {small} pixels. {horizon} sky pixels; zero relief outside the supplied room (no terrain data). Local solar elevation {:.2}°.",
             anchor.to_array(),
             g.ball_diameter * 1000.,
             up.dot(sun).clamp(-1., 1.).asin().to_degrees()
@@ -241,7 +248,10 @@ fn declare(
         return false;
     }
     let saved=settings.iter().find_map(|(k,v)|match v{Value::Text(s)if &**k=="globe.place"=>serde_json::from_str::<[String;4]>(s).ok(),_=>None}).unwrap_or_else(||[r#"{"a":6378137,"b":6356752.314245,"site":[45,179.99],"ball_diameter":0.04,"outer":null}"#.into(),"45 179.99 14500000".into(),"2451545.0".into(),"curved".into()]);
-    let state = Rc::new(RefCell::new(saved));
+    let crossed = settings
+        .iter()
+        .any(|(k, v)| &**k == "globe.crossed" && matches!(v, Value::Bool(true)));
+    let state = Rc::new(RefCell::new((saved, crossed)));
     let read = state.clone();
     crate::saving::watch(
         w,
@@ -249,14 +259,16 @@ fn declare(
         pid,
         settings,
         Rc::new(move |_, _| {
-            vec![(
-                Text::from("globe.place"),
-                Value::Text(Text::from(
-                    serde_json::to_string(&*read.borrow())
-                        .unwrap_or_default()
-                        .as_str(),
-                )),
-            )]
+            let state = read.borrow();
+            vec![
+                (
+                    Text::from("globe.place"),
+                    Value::Text(Text::from(
+                        serde_json::to_string(&state.0).unwrap_or_default().as_str(),
+                    )),
+                ),
+                (Text::from("globe.crossed"), Value::Bool(state.1)),
+            ]
         }),
     );
     let title = title.to_owned();
@@ -265,7 +277,9 @@ fn declare(
         &title.clone(),
         Rc::new(move |w, _, root| {
             let body = look::castle_frame(w, root, &title);
-            let s = state.borrow();
+            let saved = state.borrow();
+            let heading = Rc::new(Cell::new(saved.1));
+            let s = &saved.0;
             let data = look::field(w, body, "Ellipsoid and room", &s[0], 2048);
             let view = look::field(
                 w,
@@ -276,7 +290,7 @@ fn declare(
             );
             let day = look::field(w, body, "UTC Julian date", &s[2], 50);
             let mode = look::field(w, body, "Surface mode: curved or flat", &s[3], 12);
-            drop(s);
+            drop(saved);
             let picture = w.signal(None::<ImageKey>);
             let status = w.signal(Arc::<str>::from("Show the globe or visit the room."));
             let row = look::wrap_row(w, body);
@@ -291,6 +305,7 @@ fn declare(
             ] {
                 let s = state.clone();
                 let serial = serial.clone();
+                let heading = heading.clone();
                 look::button(w, row, text, move |w| {
                     let scene = look::field_text(w, data);
                     let epoch = look::field_text(w, day);
@@ -341,6 +356,13 @@ fn declare(
                         }
                     };
                     let coord = format!("{lat} {lon} {h}");
+                    let crossed = match text {
+                        "Visit room" => false,
+                        "Show view" if raw != s.borrow().0[1] => false,
+                        "Cross north pole" => !heading.get(),
+                        _ => heading.get(),
+                    };
+                    heading.set(crossed);
                     w.set_field_text(view, &coord);
                     let flat = mode == "flat";
                     let n = serial.get().wrapping_add(1);
@@ -348,7 +370,7 @@ fn declare(
                     let serial = serial.clone();
                     let s = s.clone();
                     w.job(
-                        move || draw(&g, lat, lon, h, jd, flat),
+                        move || draw(&g, lat, lon, h, jd, flat, crossed),
                         move |w, r| {
                             if !w.rt.signal_alive(picture.id) || serial.get() != n {
                                 return;
@@ -358,7 +380,7 @@ fn declare(
                                     let key = w.image_from_bytes(png);
                                     w.set(picture, Some(key));
                                     w.set(status, Arc::from(msg));
-                                    *s.borrow_mut() = [scene, coord, epoch, mode];
+                                    *s.borrow_mut() = ([scene, coord, epoch, mode], crossed);
                                 }
                                 Err(e) => {
                                     w.set(status, Arc::from(e));
@@ -390,15 +412,83 @@ fn declare(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn poles_and_dateline_are_continuous() {
-        let g = Globe {
+    fn globe() -> Globe {
+        Globe {
             a: 6378137.,
             b: 6356752.,
-            site: [0.; 2],
+            site: [45., 179.99],
             ball_diameter: 0.04,
             outer: None,
-        };
+        }
+    }
+
+    fn rendered(lat: f64, lon: f64, h: f64, crossed: bool) -> image::RgbaImage {
+        let (bytes, report) = draw(&globe(), lat, lon, h, 2451545., false, crossed).unwrap();
+        assert!(report.contains("no terrain data"));
+        image::load_from_memory(&bytes).unwrap().to_rgba8()
+    }
+
+    #[test]
+    fn recover_diameter_from_the_rendered_silhouette_and_camera_height() {
+        let height = 0.87;
+        let image = rendered(45., 179.99, height, false);
+        let area = image
+            .pixels()
+            .filter(|p| p.0 == [244, 178, 49, 255])
+            .count() as f64;
+        // For a sphere touching the table, sin(view half-angle) = r / (height - table - r).
+        let projected = (area / std::f64::consts::PI).sqrt();
+        let sine = projected / projected.hypot(f64::from(image.height()));
+        let diameter_mm = 2000. * (height - 0.76) * sine / (1. + sine);
+        assert!((diameter_mm - 40.).abs() <= 0.5, "{diameter_mm} mm");
+    }
+
+    #[test]
+    fn rendered_horizon_and_pixel_motion_track_adjacent_steps_at_both_seams() {
+        for path in [
+            [
+                (45., 179.925, false),
+                (45., 179.975, false),
+                (45., -179.975, false),
+                (45., -179.925, false),
+            ],
+            [
+                (89.7, 15., false),
+                (89.9, 15., false),
+                (89.9, -165., true),
+                (89.7, -165., true),
+            ],
+        ] {
+            let height = 14_500_000.;
+            let frames = path.map(|(lat, lon, crossed)| {
+                let camera = ecef(&globe(), lat, lon, height);
+                assert!(camera.is_finite());
+                (camera, rendered(lat, lon, height, crossed))
+            });
+            let mut motion = Vec::new();
+            for pair in frames.windows(2) {
+                let distance = (pair[1].0 - pair[0].0).length();
+                let sky = [12, 19, 35, 255];
+                let mut horizon = 0;
+                let mut pixel_step = 0u64;
+                for (a, b) in pair[0].1.pixels().zip(pair[1].1.pixels()) {
+                    horizon += usize::from((a.0 == sky) != (b.0 == sky));
+                    for i in 0..3 {
+                        pixel_step += u64::from(a[i].abs_diff(b[i]));
+                    }
+                }
+                motion.push((distance, horizon, pixel_step));
+            }
+            let (before, seam, after) = (motion[0], motion[1], motion[2]);
+            assert!(before.0 > 0. && (seam.0 / before.0 - 1.).abs() < 1e-4);
+            assert!(seam.1 <= before.1.max(after.1) + 4, "{motion:?}");
+            assert!(seam.2 <= 2 * before.2.max(after.2) + 128, "{motion:?}");
+        }
+    }
+
+    #[test]
+    fn poles_and_dateline_are_continuous() {
+        let g = globe();
         assert!((ecef(&g, 10., 180., 0.) - ecef(&g, 10., -180., 0.)).length() < 1e-7);
         assert!((ecef(&g, 90., 43., 0.) - ecef(&g, 90., 170., 0.)).length() < 1e-7);
         assert!((latlon(&g, ecef(&g, 45., 25., 0.))[0] - 45.).abs() < 1e-10);

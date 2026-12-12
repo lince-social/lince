@@ -9,7 +9,7 @@ use lince_scene::{
 };
 use lince_world::package::manifest::{Format, Purpose};
 use lince_world::package::{
-    export::{Catalogue, Profile, export, reachable},
+    export::{Catalogue, Profile, SourcePayload, export, reachable},
     fixture::supplied,
     short,
 };
@@ -148,6 +148,7 @@ fn fictional_world() -> (Catalogue, Profile) {
         world.name = "Fictional world".into();
     }
     profile.name = "Fictional world".into();
+    profile.purposes.push(Purpose::Collide);
     (cat, profile)
 }
 fn package(
@@ -227,6 +228,47 @@ fn edit_copy(v: &[String]) -> Result<(Vec<String>, String), String> {
         ),
     ))
 }
+/// A mesh can do double duty as drawing and collision geometry. The manifest
+/// pairs its credits by item name, so disambiguate names before exporting.
+fn merge_payload(
+    cat: &mut Catalogue,
+    mut payload: SourcePayload,
+    scene: &str,
+) -> Result<(), String> {
+    if let Some(existing) = cat.payloads.iter().find(|q| {
+        q.owner == payload.owner
+            && q.name == payload.name
+            && q.level == payload.level
+            && q.purpose == payload.purpose
+    }) {
+        if existing.bytes != payload.bytes
+            || existing.credit != payload.credit
+            || existing.rights != payload.rights
+            || existing.format != payload.format
+            || existing.required != payload.required
+        {
+            return Err("Conflicting geometry or attribution.".into());
+        }
+        return Ok(());
+    }
+    let original = payload.name.clone();
+    let mut suffix = 0;
+    while cat
+        .payloads
+        .iter()
+        .any(|q| q.name == payload.name && q.credit != payload.credit)
+        || cat
+            .documents
+            .values()
+            .any(|d| d.name == payload.name && d.credit != payload.credit)
+    {
+        suffix += 1;
+        payload.name = format!("{scene} · {original} · {suffix}");
+    }
+    cat.payloads.push(payload);
+    Ok(())
+}
+
 /// Preserve source ownership and rights. A second package joins in the same
 /// metric frame. Both sources must already be available for offline reading.
 fn overlap(cat: &mut Catalogue, profile: &Profile, path: &str) -> Result<(), String> {
@@ -264,28 +306,7 @@ fn overlap(cat: &mut Catalogue, profile: &Profile, path: &str) -> Result<(), Str
         if payload.credit.is_none() {
             payload.credit = src.credit.clone();
         }
-        if let Some(existing) = cat.payloads.iter().find(|q| {
-            q.owner == payload.owner
-                && q.name == payload.name
-                && q.level == payload.level
-                && q.purpose == payload.purpose
-        }) {
-            if existing.bytes != payload.bytes
-                || existing.credit != payload.credit
-                || existing.rights != payload.rights
-            {
-                return Err("Conflicting geometry or attribution.".into());
-            }
-            continue;
-        }
-        if cat
-            .payloads
-            .iter()
-            .any(|q| q.name == payload.name && q.credit != payload.credit)
-        {
-            payload.name = format!("{} · {}", src.name, payload.name);
-        }
-        cat.payloads.push(payload);
+        merge_payload(cat, payload, &src.name)?;
     }
     Ok(())
 }
@@ -486,11 +507,9 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
         )?;
         src.documents.remove(&original);
         for (id, d) in src.documents {
-            if dst
-                .documents
-                .get(&id)
-                .is_some_and(|prev| prev.document != d.document || prev.rights != d.rights)
-            {
+            if dst.documents.get(&id).is_some_and(|prev| {
+                prev.document != d.document || prev.rights != d.rights || prev.credit != d.credit
+            }) {
                 return Err("Source document collision".into());
             }
             dst.documents.entry(id).or_insert(d);
@@ -503,11 +522,10 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             if payload.credit.is_none() {
                 payload.credit = holder.credit.clone();
             }
-            if !dst.payloads.iter().any(|q| {
-                q.owner == payload.owner && q.name == payload.name && q.bytes == payload.bytes
-            }) {
-                dst.payloads.push(payload)
+            if !p.purposes.contains(&payload.purpose) || payload.level > p.max_level {
+                return Err("Destination excludes a fragment purpose or detail level.".into());
             }
+            merge_payload(&mut dst, payload, &holder.name)?;
         }
         (dst, p)
     };
@@ -529,6 +547,85 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
+    #[test]
+    fn two_sources_keep_credits_and_collision_after_offline_placement_and_edit() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |name: &str| dir.path().join(name).to_string_lossy().into_owned();
+        for name in ["East", "West"] {
+            let (mut cat, mut p) = bundled();
+            p.purposes.push(Purpose::Collide);
+            let scene = cat.documents.get_mut(&p.scene).unwrap();
+            scene.name = name.into();
+            scene.credit = Some((name.into(), "CC0-1.0".into()));
+            cat.payloads.retain(|q| q.name == "Bracket surface");
+            let mut support = cat.payloads[0].clone();
+            support.purpose = Purpose::Collide;
+            cat.payloads.push(support);
+            write_new(Path::new(&at(name)), &export(&cat, &p, &OneStore).unwrap()).unwrap();
+        }
+        let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
+        v[0] = at("East");
+        v[5] = at("West");
+        // The slab crosses both brackets while excluding their placement origins.
+        v[1] = "[[0.01,-1,-1],[0.03,1,1],[0,0,0]]".into();
+        v[4] = at("fragment");
+        let (_, report) = apply("Extract fragment", &v).unwrap();
+        assert!(report.contains("2 collision payloads"), "{report}");
+        assert!(
+            report.contains("Crossing triangles retained with their objects {\""),
+            "{report}"
+        );
+        std::fs::remove_file(&v[0]).unwrap();
+        std::fs::remove_file(&v[5]).unwrap();
+        v[0] = at("fragment");
+        let (_, offline) = apply("Inspect source package", &v).unwrap();
+        assert!(
+            offline.contains("East") && offline.contains("West"),
+            "{offline}"
+        );
+        let (src, fp) = catalogue(Path::new(&v[0])).unwrap();
+        let original = &src.documents[&fp.scene].document;
+        assert_eq!(original.placements.len(), 2);
+        v[4] = at("shared");
+        apply("Place shared instance", &v).unwrap();
+        v[2] = at("shared");
+        v[3] = "[5,0,0]".into();
+        v[4] = at("copies");
+        apply("Place editable copy", &v).unwrap();
+        v[2] = at("copies");
+        v[4] = at("edited");
+        apply("Edit editable copy", &v).unwrap();
+        let (edited, p) = catalogue(Path::new(&v[4])).unwrap();
+        let scene = &edited.documents[&p.scene].document;
+        for (id, def) in &original.definitions {
+            assert_eq!(&scene.definitions[id], def);
+        }
+        for placement in scene.placements.values() {
+            let name = &scene.definitions[&placement.definition].name;
+            assert_eq!(
+                name.ends_with("(edited copy)"),
+                placement.pose.metres()[0] == 5.
+            );
+        }
+        for source in ["East", "West"] {
+            for purpose in [Purpose::Draw, Purpose::Collide] {
+                assert_eq!(
+                    edited
+                        .payloads
+                        .iter()
+                        .filter(|q| q.purpose == purpose
+                            && q.credit
+                                .as_ref()
+                                .is_some_and(|(by, licence)| by == source && licence == "CC0-1.0"))
+                        .count(),
+                    2
+                );
+            }
+        }
+        assert_eq!(apply("Inspect source package", &v).unwrap().1, offline);
+    }
+
     #[test]
     fn a_fragment_placed_twice_and_its_copy_edited() {
         let dir = tempfile::tempdir().unwrap();

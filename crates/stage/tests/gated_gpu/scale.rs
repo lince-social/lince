@@ -6,6 +6,9 @@ use lince_wire::scale::{AtomCloud, ScaleInstance, ScaleMesh, ScaleView};
 use lince_world::scale::{atom_visibility, inspect, render::Layer};
 use std::sync::{Arc, mpsc};
 
+#[path = "scale/atoms.rs"]
+mod atoms;
+
 const FIRST: u32 = slots::SURFACE + 4;
 
 fn layers(n: u32) -> Option<(DeviceStage, Content)> {
@@ -24,7 +27,11 @@ fn layers(n: u32) -> Option<(DeviceStage, Content)> {
         .map(|i| {
             Prim::surface(
                 Kind::Image,
-                [110. * (i % 4) as f32, 110. * (i / 4) as f32, 108., 108.],
+                if n == 1 {
+                    [0., 0., 440., 220.]
+                } else {
+                    [110. * (i % 4) as f32, 110. * (i / 4) as f32, 108., 108.]
+                },
                 FIRST + i,
                 WHITE,
                 0,
@@ -50,21 +57,37 @@ fn submit(content: &mut Content, i: u32, view: Arc<ScaleView>) {
 }
 
 fn submitted(stage: &mut DeviceStage, count: usize) -> ScaleProbe {
+    submitted_after(stage, count, 0)
+}
+
+fn submitted_after(stage: &mut DeviceStage, count: usize, previous_serial: u64) -> ScaleProbe {
     let until = Instant::now() + PATIENCE;
+    let mut next_log = Instant::now() + Duration::from_secs(2);
     loop {
         let (reply, rx) = mpsc::channel();
         stage.send(StageCtl::ProbeScale { reply });
         let mut p = rx
-            .recv_timeout(until.saturating_duration_since(Instant::now()))
-            .unwrap();
-        if p.views.len() == count {
+            .recv_timeout(Duration::from_secs(10))
+            .expect("Stage responds to the scale probe");
+        if p.views.len() == count && p.views.iter().all(|v| v.1 > previous_serial) {
             p.views.sort_by_key(|v| v.0);
             return p;
         }
+        if Instant::now() >= next_log {
+            eprintln!(
+                "scale: {} of {count} submitted, memory {:?}, output frames {}, idle {}",
+                p.views.len(),
+                p.memory,
+                stage.status.frames[0].load(Ordering::Relaxed),
+                stage.status.idle[0].load(Ordering::Relaxed),
+            );
+            next_log = Instant::now() + Duration::from_secs(10);
+        }
         assert!(
             Instant::now() < until,
-            "submitted {} of {count} layers",
-            p.views.len()
+            "submitted {} of {count} layers after serial {previous_serial}, memory {:?}",
+            p.views.len(),
+            p.memory
         );
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -240,6 +263,16 @@ fn a_million_atom_submission_charges_all_aligned_world_buffers() {
     assert_eq!(result.serial, *serial);
     assert_eq!(result.positioned, sites);
     assert!(result.visible > 0 && result.unsampled > 0);
+    // 0.48 px/Å on both axes. The smallest quantised pitch is larger
+    // than a carbon diameter, and the diameter is smaller than one pixel.
+    // No two rows can win the same sample or one row win two samples.
+    assert_eq!((result.missing, result.clipped, result.occluded), (0, 0, 0));
+    assert_eq!(result.visible, result.pixels);
+    let (lo, hi) = atoms::grid_sample_bounds();
+    assert!(
+        (lo..=hi).contains(&result.visible),
+        "independent grid bounds {lo}..={hi}, {result:?}"
+    );
     assert_eq!(
         result.visible + result.unsampled + result.occluded + result.clipped,
         sites

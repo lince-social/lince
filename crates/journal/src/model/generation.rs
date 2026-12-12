@@ -518,7 +518,7 @@ fn step(
             }
         }
     }
-    if !advertised(&capabilities.relations, *relation) {
+    if !advertised(&capabilities.relations, relation) {
         return Err(if RELATIONS.contains(relation) {
             format!("relation `{relation}` is not advertised by the worker")
         } else {
@@ -541,11 +541,11 @@ fn step(
             "west" => Side::West,
             other => return Err(format!("`{other}` is not a side")),
         }),
-        ("near", [of]) if known(*of) => Relation::Near {
+        ("near", [of]) if known(of) => Relation::Near {
             of: Text::from(*of),
             clearance: CLEARANCE,
         },
-        ("near", [of, "clearance", c]) if known(*of) => match decimal(c) {
+        ("near", [of, "clearance", c]) if known(of) => match decimal(c) {
             Some(c) if (0.0..=size[0].max(size[2])).contains(&c) => Relation::Near {
                 of: Text::from(*of),
                 clearance: c.max(CLEARANCE),

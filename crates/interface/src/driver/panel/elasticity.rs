@@ -301,7 +301,7 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
             look::BODY,
             look::INK,
             &format!(
-                "Tip {:.6e} m (reference {:.6e}, error {:.3}%) · σxx {:.6e} Pa (reference {:.6e}, error {:.3}%) · root reaction {:.6e} N · residual {:.3e} · energy {:.6e} J",
+                "Tip {:.6e} m (reference {:.6e}, error {:.3}%) · σxx {:.6e} Pa (reference {:.6e}, error {:.3e}%) · root reaction {:.6e} N · residual {:.3e} · energy {:.6e} J",
                 r.tip_m,
                 r.reference_m,
                 r.error * 100.,
@@ -313,6 +313,18 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                 r.energy_j
             ),
         );
+        if let Some(target) = r.shear_inclusive_tip_m() {
+            let error = (r.tip_m / target - 1.).abs() * 100.;
+            look::paragraph(
+                w,
+                body,
+                look::BODY,
+                look::INK,
+                &format!(
+                    "The 1% check uses bending alone. Including shear (Timoshenko, κ = 5/6) gives {target:.6e} m · tip error {error:.4}%."
+                ),
+            );
+        }
         let [nx, ny, nz] = r.mesh;
         let x = (state.section as usize) * nx / 4;
         let node = x + (nx + 1) * (ny / 2 + (ny + 1) * (nz / 2));

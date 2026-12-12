@@ -285,7 +285,7 @@ impl Peer {
                         wanted.push((*hash, size));
                     }
                 }
-                wanted.sort_unstable_by(|a, b| a.0.cmp(&b.0));
+                wanted.sort_unstable_by_key(|entry| entry.0);
                 let payload: u64 = wanted.iter().map(|w| w.1).sum();
                 let largest = wanted.iter().map(|w| w.1).max().unwrap_or(0);
                 let fetch = fetching(wanted);

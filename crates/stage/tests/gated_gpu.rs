@@ -1132,6 +1132,79 @@ fn a_materials_local_texture_colours_a_cards_face() {
     stop(stage);
 }
 
+/// Keep the whole output trace, including any frames before Content's first
+/// turn. Write it only after Stage stops so logging cannot move a deadline.
+/// Headless uses the time Stage observed the fence. The submit-to-fence
+/// interval minus device execution includes queueing and wakeup delay, and
+/// can be negative when execution overlaps the return from submit.
+#[cfg(feature = "measure")]
+fn trace_ring_frames(report: &lince_stage::stage::StageReport) {
+    let frames = &report.frames[0];
+    let c = &report.counters;
+    eprintln!(
+        "timed ring output records={}/{} skipped={} queue_priority={} sync_files={} eventfds={} fence_wakes={} timer_wakes={} host_wakes={}",
+        frames.len(),
+        report.frame_totals[0],
+        c.frames_skipped,
+        report.queue_priority,
+        c.fence_sync_files,
+        c.fence_eventfds,
+        c.woken_by_fence,
+        c.woken_by_timer,
+        c.woken_by_host,
+    );
+    eprintln!(
+        "ring_ns,serial,turn,class,target,latch,lead,prev_flip_to_latch,prev_fence_to_latch,build,record,submit,commit,wall,cpu,gpu,submit_to_fence,submit_to_fence_minus_gpu,fence_slack,flip,presented,latch_to_present,interval,late,why,req_mhz,act_mhz,throttled"
+    );
+    // Keep the sign on slack and leave missing timestamps blank.
+    let delta = |end: u64, start: u64| {
+        if end == 0 || start == 0 {
+            String::new()
+        } else {
+            (i128::from(end) - i128::from(start)).to_string()
+        }
+    };
+    let (mut flip, mut fence, mut presented) = (0, 0, 0);
+    for f in frames {
+        let residual = if f.gpu_total_ns == 0 || f.t_gpu_done == 0 || f.t_submitted == 0 {
+            String::new()
+        } else {
+            (i128::from(f.t_gpu_done) - i128::from(f.t_submitted) - i128::from(f.gpu_total_ns))
+                .to_string()
+        };
+        eprintln!(
+            "ring_ns,{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{residual},{},{},{},{},{},{},{:?},{},{},{}",
+            f.serial,
+            f.covers_turn,
+            f.class,
+            f.target_vblank,
+            f.t_latch,
+            delta(f.target_vblank, f.t_latch),
+            delta(f.t_latch, flip),
+            delta(f.t_latch, fence),
+            delta(f.t_built, f.t_latch),
+            delta(f.t_recorded, f.t_built),
+            delta(f.t_submitted, f.t_recorded),
+            delta(f.t_committed, f.t_submitted),
+            delta(f.t_committed, f.t_latch),
+            f.cpu_ns,
+            f.gpu_total_ns,
+            delta(f.t_gpu_done, f.t_submitted),
+            delta(f.target_vblank, f.t_gpu_done),
+            f.t_flip,
+            f.t_presented,
+            delta(f.t_presented, f.t_latch),
+            delta(f.t_presented, presented),
+            f.late,
+            f.why,
+            f.gpu_req_mhz,
+            f.gpu_act_mhz,
+            f.gpu_throttled,
+        );
+        (flip, fence, presented) = (f.t_flip, f.t_gpu_done, f.t_presented);
+    }
+}
+
 #[test]
 fn a_timed_scale_layer_draws_the_full_ring_until_the_last_presentation() {
     use lince_wire::scale::{ScaleDeadline, ScaleInstance, ScaleMesh, ScaleRun, ScaleView};
@@ -1215,10 +1288,13 @@ fn a_timed_scale_layer_draws_the_full_ring_until_the_last_presentation() {
         vec![ShellRequest::ScaleView { slot, view, timing }],
     );
     let finished = stage.wait_until(PATIENCE, |_| run.presented.load(Ordering::Acquire) == 120);
+    let report = stage.stop().unwrap();
     eprintln!("timed ring replay {run:?}");
+    #[cfg(feature = "measure")]
+    trace_ring_frames(&report);
     assert!(finished);
     assert_eq!(run.submitted.load(Ordering::Acquire), 120);
     assert_eq!(run.drawn_instances.load(Ordering::Acquire), 76_800);
     assert_eq!(run.incomplete_draws.load(Ordering::Acquire), 0);
-    stop(stage);
+    assert_eq!(report.counters.frames_skipped, 0);
 }

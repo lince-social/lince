@@ -2232,6 +2232,7 @@ impl<H: Host> Stage<H> {
                             })
                             .collect(),
                         atoms: self.submitted_atoms().collect(),
+                        tile_uploads: self.tile_uploads().to_vec(),
                         memory: self.scale_geometry_memory(),
                     });
                 }

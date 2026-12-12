@@ -46,7 +46,11 @@ Keep measurements with the revision, build profile, hardware, workload, counters
 
 ## Coding pass
 
-Entries marked **Coded** describe source changes only. Every change still needs a build and the checks under its stage. **Partial** names the remaining implementation. **Verification** means the implementation already has a path for the requested behavior and the next step is to exercise it. Keep failures and any resulting fixes with the same stage. The paragraphs after each status give the acceptance criteria for the next pass. No build, test or timing result is claimed for this coding pass.
+The 75 stage headings cover 85 numbered stages. The shared numerical review groups eleven stages. **Coded** marks 56 headings where the implementation or measurement tools changed. **Verification** marks 19 where an existing path needs to be exercised. No builds, tests or reference measurements have been run for this pass. The paragraphs after each status describe what to verify. Keep failures and resulting fixes with the same stage.
+
+Start the next pass with the main workspace and the `measure` feature. Check Stage shaders, native worker registration, journal reopen and store migration 0052 before interpreting any timings. Keep the existing native cases for the edit panel geometry, Protein filter selection and readable glyphs in the interface run. Review the stale Signal and wiring expectations in 075a and 116. Resolve and build the six optional packages in 059 separately. Preserve scratch profiles throughout. Report missing devices, grants, data or dependencies against their own stage.
+
+The owner's remaining decisions affect the atlas and rights in 040, the kernel and IFC scope after 059, and the target architecture in 122. The deposited comparison in 135 needs an independently sourced reference. The measurements in 110 require the operator to set the limits and record what happened.
 
 ## Budgets
 
@@ -67,7 +71,7 @@ The reference setup is Linux on the i7-1165G7 laptop with 16 GiB, SSD and Iris X
 
 ### 005a · Measure the engine baseline and the Showoff gravity note
 
-**Coded.** With the measure feature, process samples now include Content timer sites, named Cell worker passes and Stage presentation counts. These are activity counts, not a one-to-one mapping to context switches. Repeat the baseline and inspect the gravity note before attributing missed frames or changing scheduling.
+**Coded.** With the measure feature, process samples now include Content timer sites, named Cell worker passes and Stage presentation counts. These counts describe activity. Context switches need a separate measurement. Repeat the baseline and inspect the gravity note before attributing missed frames or changing scheduling.
 
 The December 5 headless release run lasted only a second for H2. Cards, dense text and ten windows reached 96.8 %, 78.4 % and 97.9 % on time. At 10×, cards fell to 58.1 % with 4.04 ms of Stage CPU per frame. These are starting points for investigation, recorded in the former `baseline_2026_12_05` profile at `5ca9ec505`.
 
@@ -128,7 +132,7 @@ Measure incremental frame cost for one playing, unfocused and closed Castle on t
 
 ### 030 · Edit a chosen group of mesh copies
 
-**Coded.** Topology writes normalized COLOR_0 accessors into self-contained glTF and GLB variants. The identity includes source, scale and RGB. Collection checks live placements, undo and redo, and only removes marked packages that still match their digest. Exercise both formats and collect before and after history expiry.
+**Coded.** Topology writes normalized COLOR_0 accessors into self-contained glTF and GLB variants. The identity includes source, scale and RGB. Collection checks live placements, undo and redo, and only removes marked packages that still match their digest. Exercise both formats and collect before and after history expiry. Race a restore from a second sender against collection. Check that an unsynced scene, changed package or timed-out caller preserves the files.
 
 The live edit in `crates/interface/src/canvas_host/topology/copies.rs` packages scaled glTF roots. Check that changing vertex colour alone changes variant identity. The separate World model alone cannot change the live copies.
 
@@ -228,7 +232,7 @@ Keep the two-repair, 32-object and 8 KiB recipe limits. In an opt-in provider ru
 
 ### 109 · Work across two independently governed sources
 
-**Coded.** Two sources can open isolated Cell directories, separate keys and actor-specific Protein sessions. Exercise offline drafts, explicit retry and revocation across both Cells. Add this path to the integration test in the verification pass.
+**Coded.** Two sources can open isolated Cell directories, separate keys and actor-specific Protein sessions. Exercise offline drafts and explicit retry across both Cells. Confirm revoking the dedicated Fiote home role clears its room projection and keeps its receipts. Add this path to the integration test in the verification pass.
 
 Replace the two in-memory sources used by `crates/interface/src/operations/federation.rs` in the integration test with two engine Cells in separate temporary directories, each with its own keys. Use engine-backed sources and Protein sessions. Keep the existing version-vector and late-event tests.
 
@@ -246,7 +250,9 @@ Run `crates/worker/tests/b53.rs` with cgroup delegation, Landlock and seccomp av
 
 ### 059 · Make a dimensioned solid from a sketch
 
-**Partial.** The bracket editor has opt-in comparison controls and a bounded kernel protocol. No external kernel is linked. Each candidate needs a KernelAdapter implementation installed as its lince-cad worker, a permitted STEP file and owner approval before execution. Record unavailable operations, then choose a kernel and document IFC limitations.
+**Coded.** Dimensioned solid offers an opt-in comparison. Each candidate under `crates/laboratory/cad-workers` has its own Cargo manifest. Build the six candidates separately with outputs under the repository's `target/` directory. Install the chosen comparison binaries beside the application as `lince-cad-<slug>`. The OCCT adapter targets Linux with OCCT 7.8 or 7.9 headers and shared libraries. SolidCraft uses a pinned set of truck patches. Dependency resolution, linking, confinement and all results remain unverified.
+
+Use a permitted STEP file in millimetres, up to 32 MiB. Every worker checks the same dimensions, operation list and STEP digest. Keep an unsupported adapter operation separate from a kernel refusal. The truck family measures STEP repair by splitting closed edges and faces. Its mesh volume error comes from two levels of refinement. These three adapters lack cross-rebuild face correspondence, a dimensional constraint solver, fillets and hidden-line output. Only the brepkit adapter attempts the conflicting width through a constraint solver. Arris exposes cooperative cancellation. Inspect native face maps in 060 wherever available. Exercise cancellation and crash recovery from outside the worker. An unavailable result supplies no evidence about recovery or IFC support.
 
 The in-house bracket evaluator already covers the sketch and preview. Keep the existing overconstraint and tolerance refusals as controls. The open choice is a kernel with usable face history and IFC exchange. Obtain owner agreement before running a CAD worker. Compare OCCT, truck, monstertruck, SolidCraft with its truck patches, arris and brepkit against the same bracket and third-party STEP, using OCCT as the reference. Record unavailable operations explicitly.
 
@@ -254,7 +260,7 @@ For each candidate record support, failure and elapsed time for sketch constrain
 
 ### 060 · Keep solid face references through a rebuild
 
-**Coded for the native bracket.** Generated patch ranges supply operation history to the face resolver. The ten-feature worker uses a bounded transactional cache. Exercise split repair, final-feature reuse and failure recovery. Recheck the same traces with the kernel chosen in 059.
+**Coded.** For the native bracket, generated patch ranges supply operation history to the face resolver. The ten-feature worker uses a bounded transactional cache. Exercise split repair, final-feature reuse and failure recovery. Recheck the same traces with the kernel chosen in 059.
 
 `crates/interface/src/driver/face_references.rs` provides the original class-based comparison. Check `lince_world::cad_history::trace` against native operation history and repeat with the operation maps from 059. Resize 80 to 100 mm and resolve the bore. A split top must remain ambiguous until repaired with the rim. An arbitrary matching face is a failure.
 
@@ -286,7 +292,7 @@ Recompute 268.43955 kg/m³ for Motor and rigid load and leave without pressing A
 
 **Coded.** Region review now builds coarser splats with World’s voxel reducer, masking before and after each merge. The report includes source counts at each level, support heights, open edges and mounts. Reverse priority on the same inputs, then check both policy combinations and undo.
 
-`crates/interface/src/region_review.rs` compares hand-supplied coarse and fine lists. Use generated splat levels from `crates/world/src/splat` and apply the same region mask during reduction. Overlap home and neighbourhood revisions, reverse their priority and check the winning source at each level. No obsolete home may reappear when zooming out.
+`crates/interface/src/region_review.rs` previously compared hand-supplied coarse and fine lists. Check the generated splat levels from `crates/world/src/splat` and apply the same region mask during reduction. Overlap home and neighbourhood revisions, reverse their priority and check the winning source at each level. No obsolete home may reappear when zooming out.
 
 Replace appearance with additive support, then reverse the roles. Compare support queries, retained bench mount and open boundary edge counts at the seam before and after reducing detail. Undo must restore the original sources.
 
@@ -294,7 +300,7 @@ Replace appearance with additive support, then reverse the roles. Compare suppor
 
 **Coded.** Selection accepts two compatible offline packages. It previews boundary crossings per object and keeps whole intersecting objects. Compare expected tile primitives, textures, material bindings, credits and collision payloads against the reopened package. Opaque raw payloads are counted separately.
 
-`crates/interface/src/place_fragment.rs` covers offline reuse of one source. Place a selection box across two attributed sources. Clip crossing geometry or identify the cut boundary in the preview. Record expected source, primitive, texture and material counts from the input before extracting.
+`crates/interface/src/place_fragment.rs` has a single-source control. Place a selection box across two attributed sources. Clip crossing geometry or identify the cut boundary in the preview. Record expected source, primitive, texture and material counts from the input before extracting.
 
 Open the fragment offline with the originals unavailable. Check both credits, material and texture references and collision support. Place it twice in a fictional world, edit a private copy and compare the other instance and source to their original revisions.
 
@@ -318,7 +324,7 @@ Record the configured working-set cap and peak residency over repeated loops. Hi
 
 **Coded.** The form prepares drapes and previews on a job thread. Cancel stops pending work up to the atomic publication step. The Stage view uses the imported terrain mesh and reports paired landmark residuals when photographic pixels are supplied. Verify save races, no-data holes and the displayed overlay.
 
-`crates/interface/src/terrain_drape.rs` tests lower-level cancellation, but the form passes a callback that always continues. Run preview and save off the UI thread and connect Cancel to both. Hold an in-flight job at a known point, cancel and verify the cancellation message, no new file, no overwritten prior output and no late overlay.
+`crates/interface/src/terrain_drape.rs` contains a lower-level cancellation check. Exercise Cancel separately during form preview and save. Hold an in-flight job at a known point, cancel and verify the cancellation message, no new file, no overwritten prior output and no late overlay.
 
 On success draw the candidate over the terrain in the scene. Compare withheld landmarks against terrain and photographic candidates using the same registration. Keep the existing 1,824-triangle fixture, no-data holes and residuals within 0.5 m.
 
@@ -383,7 +389,7 @@ Disconnect the return to identify an Open on that net. Restore it, bridge the tw
 
 `isolated_devices_and_restart` in `crates/laboratory/src/firmware_mcu.rs` checks fresh RV32I runs with GPIO and UART. Decide with the owner whether to retain the ESP32-C3 subset or support the Xtensa ESP32-S3 used by Ailuros. State the supported image target explicitly. S3 compatibility requires running an S3 image.
 
-- Connect ADC, timers and PWM to the mixed-signal clock. Record the instruction retirement and circuit timestamps for each GPIO edge and check the receiving input's timing tolerance against the 25 ns quantum.
+- Check ADC, timers and PWM against the mixed-signal clock. Record the instruction retirement and circuit timestamps for each GPIO edge and check the receiving input's timing tolerance against the 25 ns quantum.
 - On two devices with different state, verify reset, power cycle and snapshot/resume. Compare retained flash, cleared or restored RAM and subsequent traces independently.
 - Exercise `crates/laboratory/src/bin/lince-firmware-debug.rs` over stdio with the supported image. Check register values, one step advancing the PC and continue stopping at the requested breakpoint.
 
@@ -393,7 +399,7 @@ Disconnect the return to identify an Open on that net. Restore it, bridge the tw
 
 `crates/laboratory/src/opamp.rs` already checks an unloaded dual voltage-controlled voltage source independently. Place OPA2-DIP8 on the prototype bench and route its Sim.Pins mapping through the confined SPICE worker. Probe physical pins 1 and 7. Expect 2 V and −1 V. Swap 2 and 3 and check the discrepancy and −2 V on pin 1, then repair it.
 
-Compare the unloaded run with the independent evaluator to 1e-9 V. State which solver produced each reading. A native network-solver comparison requires a VCVS stamp. If unsupported, mark that comparison unavailable and keep the claim limited to the unloaded fixture.
+Compare the unloaded run with the independent evaluator to 1e-9 V. State which solver produced each reading. Check the native VCVS stamp separately and keep the comparison limited to the unloaded fixture.
 
 ### 131 · Decode a firmware bus transaction
 
@@ -544,9 +550,9 @@ Check the 64-net, 64-cell and 64 KiB source bounds. Test delivery and retained-t
 
 **Coded.** Migration 0052 scopes each quantity grant to owner, viewer, lot and bucket. The native ledger listens for changes and can retry the same delivery request. Apply the migration on a scratch store and verify both logins, revocation, supplier lineage and the million-posting measurement.
 
-`crates/engine/src/inventory.rs` already signals changes on commit and restricts `inventory_quantity` to the owner. Check the restricted table uses its field-authorized projection and refreshes using the existing signal. Test with the owner and a restricted viewer before and after commit and revoke. Exclude receipts, prices and other owners' balances from the returned data.
+`crates/engine/src/inventory.rs` checks the signed-in actor and the quantity grant. Confirm a viewer cannot substitute the owner’s identity. Check the restricted table uses its field-authorized projection and refreshes using the existing signal. Test with the owner and a restricted viewer before and after commit and revoke. Exclude receipts, prices and other owners' balances from the returned data.
 
-Connect native receipt, reservation, production and partial-delivery forms to the accepted operations. Retry delivery of 7 of 20 and verify one effect and traceability to the supplier lot. Run the ignored `million_postings` measurement in `crates/store/tests/inventory.rs` and record elapsed time for 500,000 receipts, 1,000,000 postings and the indexed balance read.
+Trace native receipt, reservation, production and partial-delivery forms through the accepted operations. Retry delivery of 7 of 20 and verify one effect and traceability to the supplier lot. Run the ignored `million_postings` measurement in `crates/store/tests/inventory.rs` and record elapsed time for 500,000 receipts, 1,000,000 postings and the indexed balance read.
 
 ### 105a · See a scenario's future in the scene
 
@@ -587,7 +593,7 @@ Run with at least 1,000,000 postings and 100,000 occurrences. Include 10× and 1
 
 ## Measurements and device checks
 
-**Verification.** All thirteen entries here need a reference run. Any added instrumentation is identified under its stage.
+All thirteen entries here need a reference run. Any added instrumentation is identified under its stage.
 
 These items need observations on the stated system. Use release builds for timing. Include any missing counters or assertions needed to distinguish success from a skipped test. Keep results separate from feature changes.
 

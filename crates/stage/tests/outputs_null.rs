@@ -5,9 +5,18 @@
 use lince_stage::harness::{NullStageConfig, StageHandle, spawn_null};
 use lince_stage::host::headless::HeadlessOutput;
 use lince_stage::shell::placements::Pose;
+use lince_stage::shell::workspaces::WorkspacesCtl;
 use lince_stage::stage::proto::{StageCtl, SurfaceCtl};
-use lince_stage::surfaces::{SurfaceEvent, TreeSurface};
-use std::sync::mpsc;
+use lince_stage::surfaces::{
+    Attach, Commit, DmabufDesc, DmabufPlane, SurfaceEvent, TreeSurface, drm_format,
+};
+use lince_world::camera::Camera;
+use lince_world::collide::Colliders;
+use lince_world::math::DVec3;
+use lince_world::mesh::Meshes;
+use lince_world::world::World;
+use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -165,5 +174,203 @@ fn a_windows_popup_area_is_the_output_in_its_own_px() {
     // window px.
     assert_eq!(areas.0, Some([-200.0, -90.0, 800.0, 480.0]), "at zoom 1");
     assert_eq!(areas.1, Some([0.0, 30.0, 400.0, 240.0]), "at zoom 2");
+    stage.stop().expect("clean stop");
+}
+
+/// Look north from in front of the mount, south from behind it.
+fn eye(x: f64, y: f64) -> Camera {
+    let yaw = if y > 0.0 { 0.0 } else { std::f32::consts::PI };
+    Camera::from_yaw_pitch(DVec3::new(x, y, 150.0), yaw, 0.0, 1.05, 0.5, 800.0 / 480.0)
+}
+
+fn wait_offers(stage: &StageHandle, flat: u32, mounted: u32, flat_scale: u32, mounted_scale: u32) {
+    assert!(
+        stage.wait_until(PATIENCE, |_| {
+            let events = told(stage);
+            let last = |window| events.iter().rev().find(|e| e.0 == window).copied();
+            last(flat) == Some((flat, 0b01, flat_scale))
+                && last(mounted) == Some((mounted, 0b10, mounted_scale))
+        }),
+        "expected flat {flat_scale}, mounted {mounted_scale} in 120ths, got {:?}",
+        told(stage)
+    );
+}
+
+fn ask_frame(stage: &mut StageHandle, serial: u64, attach: Attach) {
+    stage.send(StageCtl::Surface(SurfaceCtl::Commit {
+        surface: 2,
+        commit: Commit {
+            serial,
+            attach,
+            damage: vec![[0, 0, 448, 336]],
+            wants_frame: true,
+            ..Default::default()
+        },
+    }));
+}
+
+fn callbacks(stage: &StageHandle) -> usize {
+    stage
+        .status
+        .surface_events
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|e| matches!(e, SurfaceEvent::FrameDone { surface: 2, .. }))
+        .count()
+}
+
+fn stage_cpu_ns(stage: &StageHandle) -> Option<u64> {
+    let tid = stage.stats.tid.load(Relaxed);
+    std::fs::read_to_string(format!("/proc/self/task/{tid}/schedstat"))
+        .ok()?
+        .split_whitespace()
+        .next()?
+        .parse()
+        .ok()
+}
+
+/// Workspace 026. Mount fits 70% of the output height, so a 336 px high panel
+/// starts at exactly one device pixel per logical pixel. Turning 45° around
+/// local Y leaves that vertical scale intact along the centre line.
+#[test]
+fn a_mounted_window_tracks_flat_scale_on_approach_and_sleeps_when_turned_away() {
+    let mut cfg = NullStageConfig::default();
+    let mut second = cfg.outputs[0].clone();
+    second.name = "Room".into();
+    cfg.outputs.push(second);
+    let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
+    let (mut stage, _grants, (canvas, room, flat, mounted)) = spawn_null(cfg, ends, |s| {
+        let a = s.add_workspace();
+        let canvas = s.add_view(0, a);
+        // Keep even the 8× end of the sweep within the flat camera's zoom range.
+        s.set_camera(canvas, [0.0; 2], 0.25);
+        let b = s.add_workspace();
+        let room = s.add_view(1, b);
+        s.set_camera(room, [0.0; 2], 1.0);
+        let world = s.add_world(World::new(), Meshes::default());
+        s.set_colliders(
+            world,
+            Arc::new(Colliders {
+                version: 1,
+                ..Default::default()
+            }),
+        );
+        s.set_workspace_spatial(b, Some((world, eye(0.0, 150.0))));
+        let size = [448.0, 336.0];
+        let tree = |surface| {
+            [TreeSurface {
+                surface,
+                offset: [0.0; 2],
+                size,
+            }]
+        };
+        let pose = Pose {
+            scale: 4.0,
+            ..Pose::flat(0.0, 0.0)
+        };
+        let flat = s.map_window(a, pose, size, &tree(1)).expect("flat");
+        let mounted = s
+            .map_window(b, Pose::flat(0.0, 0.0), size, &tree(2))
+            .expect("mounted");
+        s.mount_window(mounted, Some(3));
+        s.import_dmabuf(
+            1,
+            &DmabufDesc {
+                fourcc: drm_format::ARGB8888,
+                width: 448,
+                height: 336,
+                modifier: drm_format::MOD_LINEAR,
+                y_inverted: false,
+                planes: vec![DmabufPlane {
+                    fd: rustix::event::eventfd(0, rustix::event::EventfdFlags::CLOEXEC)
+                        .expect("eventfd"),
+                    offset: 0,
+                    stride: 448 * 4,
+                }],
+            },
+        )
+        .expect("null host buffer");
+        (canvas, room, flat, mounted)
+    })
+    .expect("stage");
+    let look = |stage: &mut StageHandle, x, y| {
+        stage.send(StageCtl::Workspaces(WorkspacesCtl::SpatialCamera {
+            view: room,
+            camera: eye(x, y),
+        }));
+    };
+    wait_offers(&stage, flat, mounted, 120, 120);
+    for step in -24..=24 {
+        let scale = (f64::from(step) / 8.0).exp2();
+        stage.send(StageCtl::Camera {
+            view: canvas,
+            centre: [0.0; 2],
+            zoom: scale / 4.0,
+        });
+        look(&mut stage, 0.0, 150.0 / scale);
+        let expected = (120.0 * scale).round() as u32;
+        wait_offers(&stage, flat, mounted, expected, expected);
+    }
+    // At a lateral offset of 120 the horizontal stretch is (1 + 120/150)/√2.
+    // It now dominates and rounds to 2^(3/8), or 156 in 120ths.
+    look(&mut stage, 120.0, 150.0);
+    wait_offers(&stage, flat, mounted, 960, 156);
+    ask_frame(&mut stage, 1, Attach::Buffer(1));
+    assert!(
+        stage.wait_until(PATIENCE, |_| callbacks(&stage) == 1),
+        "front callback"
+    );
+    let front_callbacks = callbacks(&stage);
+
+    look(&mut stage, 0.0, -150.0);
+    wait_offers(&stage, flat, mounted, 960, 120);
+    ask_frame(&mut stage, 2, Attach::Unchanged);
+    stage.probe(room).expect("stage processed the commit");
+    // Allow the flat zoom and spatial motion to settle before sampling idle time.
+    assert!(
+        stage.settle(Duration::from_millis(200), PATIENCE),
+        "back at rest"
+    );
+    let offers = told(&stage);
+    let frames = stage.status.frames[1].load(Relaxed);
+    let wakes = stage.stats.wakes.load(Relaxed);
+    let cpu = stage_cpu_ns(&stage);
+    let start = Instant::now();
+    std::thread::sleep(Duration::from_millis(100));
+    let ns = stage_cpu_ns(&stage)
+        .zip(cpu)
+        .map(|(end, start)| end.saturating_sub(start));
+    let wakes = stage.stats.wakes.load(Relaxed) - wakes;
+    let redraws = stage.status.frames[1].load(Relaxed) - frames;
+    let back_callbacks = callbacks(&stage);
+    eprintln!("offers (window, output mask, 120ths) {offers:?}");
+    eprintln!(
+        "back over {:?}: Stage CPU {ns:?} ns, {wakes} wakes, {redraws} redraws",
+        start.elapsed()
+    );
+    assert_eq!(redraws, 0, "no redraw behind");
+    assert!(wakes <= 2, "the Stage slept: {wakes} wakes");
+    assert_eq!(back_callbacks, 1, "callback held behind");
+
+    look(&mut stage, 0.0, 150.0);
+    assert!(
+        stage.wait_until(PATIENCE, |_| callbacks(&stage) == 2),
+        "held callback delivered"
+    );
+    assert!(
+        stage.settle(Duration::from_millis(50), PATIENCE),
+        "front at rest"
+    );
+    let returned = callbacks(&stage);
+    eprintln!(
+        "callbacks at front, back and return: {front_callbacks}, {back_callbacks}, {returned}"
+    );
+    assert_eq!(returned, 2, "held callback delivered once");
+    assert_eq!(
+        told(&stage),
+        offers,
+        "same scale and output after turning back"
+    );
     stage.stop().expect("clean stop");
 }

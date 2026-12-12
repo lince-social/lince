@@ -383,8 +383,10 @@ fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]
 fn measure_time_to_durable() {
-    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR"))
-        .expect("temp dir on the repository's disk");
+    // An artifact built on CI has a different manifest path from the reference SSD.
+    let disk = std::env::var_os("LINCE_JOURNAL_MEASURE_DIR")
+        .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let dir = tempfile::tempdir_in(disk).expect("temp dir on the measured disk");
     let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).expect("open");
     let mut rng = Rng::new(6);
     let mut live = Scene::new();

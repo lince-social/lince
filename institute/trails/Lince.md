@@ -2,9 +2,6 @@
 
 Remove each item after verifying it with GitHub Actions builds and downloaded binaries.
 
-- [ ] Run local DNS and DHCP on the Lince machine using Rust services. Test an isolated LAN with no upstream and document the optional gateway.
-- [ ] Transport small private Cell messages over LoRa with retries and duplicate protection.
-- [ ] Verify the separate Matrix Sync plugin with a local test server, replay and explicit publishing.
 - [ ] Select one Health module independently while keeping the full Medicine import.
 - [ ] Store private, dated observations with anatomy, units and source. Verify export and reopening.
 - [ ] Open a Shoulder lesson on the corresponding anatomy model and keep example data separate from private notes.

@@ -13,6 +13,8 @@ export RUST_MIN_STACK=33554432
 
 if (( $# )); then
     "$1" drive --suite all --host headless
+    "$1" drive --suite health --host null
+    python3 crates/radio/tests/serial.py "$1"
     exit
 fi
 
@@ -22,6 +24,8 @@ case "${TEST_SUITE:-all}" in
 esac
 selected() { [[ ${TEST_SUITE:-all} == all || $TEST_SUITE == "$1" ]]; }
 if selected components; then
+    cargo test --locked -p lince-lan -p lince-radio
+    cargo test --locked -p lince-resources --features publication --test medicine
     cargo test --locked -p nucleus --lib transfer
     cargo test --locked -p lince-presentation-models -p lince-sync -p lince-spaces --lib
 fi

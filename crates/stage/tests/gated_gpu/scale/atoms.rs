@@ -3,6 +3,10 @@
 //! The colour of a winning atom identifies the result of the depth test.
 use super::*;
 
+#[cfg(feature = "measure")]
+#[path = "orbit.rs"]
+mod orbit;
+
 const SIZE: [u32; 2] = [440, 220];
 const PITCH: f64 = 110.; // pixels per Å
 

@@ -9,7 +9,10 @@ use crate::{
     generated_review::{Review, merge},
     scene_doc::network::Backend,
 };
-use cell::fiote::{Host, physical_workspace::WorkspaceModel};
+use cell::fiote::{
+    Host,
+    physical_workspace::{SceneCapabilities, SceneSeed, WorkspaceModel},
+};
 use lince_content::{
     reactive::RtExt,
     rows::NodeIdx,
@@ -37,6 +40,56 @@ struct Fiote {
     host: Arc<Host>,
     model: WorkspaceModel,
     person: String,
+    support: SceneCapabilities,
+    closed: tokio::sync::watch::Receiver<bool>,
+}
+
+fn describe(support: SceneCapabilities) -> String {
+    let operations = support.operations.map_or_else(
+        || "unknown".to_owned(),
+        |ops| {
+            if ops.is_empty() {
+                "none".into()
+            } else {
+                ops.join(", ")
+            }
+        },
+    );
+    let seed = match support.seed {
+        SceneSeed::Unknown => "unknown, no seed will be sent",
+        SceneSeed::Unsupported => "unsupported by this adapter",
+        SceneSeed::RequestOnly => "optional sampling parameter, determinism unconfirmed",
+        SceneSeed::Reproducible => "repeatable recipes declared by adapter",
+    };
+    format!("Provider operations · {operations}\nSeed · {seed}")
+}
+
+fn generation_report(worker: &Fiote, candidate: &gen_scene::Candidate) -> String {
+    let mut operations = BTreeMap::new();
+    for op in candidate
+        .recipe
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+    {
+        if !op.starts_with('#') {
+            *operations.entry(op).or_insert(0usize) += 1;
+        }
+    }
+    let operations = operations
+        .into_iter()
+        .map(|(op, count)| format!("{op} × {count}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let seed = match (candidate.method.seed, candidate.method.reproducible) {
+        (None, _) => "none requested".into(),
+        (Some(n), true) => format!("{n}, provider declares repeatability"),
+        (Some(n), false) => format!("{n} requested, provider application unconfirmed"),
+    };
+    format!(
+        "{}\nObserved · {operations} · {} repairs · seed {seed}",
+        describe(worker.support),
+        candidate.attempts.saturating_sub(1)
+    )
 }
 
 impl Worker for Fiote {
@@ -45,17 +98,27 @@ impl Worker for Fiote {
             model: self.model.provider.as_str().into(),
             version: "recipe 1".into(),
             modalities: vec!["prompt".into()],
-            operations: vec!["place".into()],
+            // A text-only provider need not advertise recipe operations.
+            // In that case the worker still validates its own grammar.
+            operations: gen_scene::OPERATIONS
+                .iter()
+                .copied()
+                .filter(|op| self.support.operations.is_none_or(|ops| ops.contains(op)))
+                .map(Text::from)
+                .collect(),
             relations: gen_scene::RELATIONS
                 .iter()
                 .copied()
                 .map(Text::from)
                 .collect(),
             max_objects: gen_scene::MAX_OBJECTS,
-            seeded: false,
+            seeded: self.support.seed == SceneSeed::Reproducible,
         }
     }
     fn generate(&mut self, job: &Job) -> Result<Text, Text> {
+        if !(1..=1 + gen_scene::MAX_REPAIRS).contains(&job.attempt) || *self.closed.borrow() {
+            return Err("Scene generation grant ended".into());
+        }
         let input = json!({"prompt":job.prompt.as_ref(),"units":job.units,"target_box":job.size,
             "assets":job.assets.iter().map(AsRef::as_ref).collect::<Vec<&str>>(),
             "landmarks":job.landmarks.iter().map(|(key,p)|(key.as_ref(),p)).collect::<Vec<_>>(),
@@ -63,13 +126,20 @@ impl Worker for Fiote {
         let prompt = format!(
             "Produce plain recipe lines only. At most 32 objects and 8192 bytes. Each line has the syntax place ASSET as KEY size WIDTH HEIGHT DEPTH RELATION. Use unique stable lowercase keys with hyphens, numbers and letters. RELATION is at X Z, against north|east|south|west, near EARLIER_KEY clearance METRES, or on EARLIER_KEY. Keep the supplied landmarks unchanged and allow at least 0.5 m clearance. Use only the listed assets. {input}"
         );
-        self.handle
-            .block_on(async {
-                self.host
-                    .workspace_delegator(&self.person, &self.model)
-                    .await?;
-                self.host.workspace_reply(&self.model, &prompt, &[]).await
-            })
+        let mut closed = self.closed.clone();
+        self.handle.block_on(async {
+            tokio::select! {
+                biased;
+                _ = closed.wait_for(|v| *v) => Err("Scene generation cancelled".to_owned()),
+                reply = self.host.workspace_reply_checked(&self.model, &prompt, &[], job.seed, || async {
+                    self.host.workspace_delegator(&self.person, &self.model).await?;
+                    if *self.closed.borrow() {
+                        return Err("Scene generation grant ended".into());
+                    }
+                    Ok(())
+                }) => reply,
+            }
+        })
             .map(Text::from)
             .map_err(Text::from)
     }
@@ -83,6 +153,8 @@ struct Saved {
     slots: BTreeMap<String, String>,
     prior: Option<String>,
     provider: String,
+    #[serde(default)]
+    generation: String,
     recipe: String,
     attempts: u32,
     lineage: BTreeMap<String, String>,
@@ -126,13 +198,16 @@ struct Square {
     root: PathBuf,
     backend: Backend,
     preview: Option<Preview>,
+    closed: tokio::sync::watch::Receiver<bool>,
 }
 
 enum Action {
+    Capabilities(String),
     Generate {
         person: String,
         thread: String,
         prompt: String,
+        seed: String,
     },
     Adopt(String),
     Move(String, f64),
@@ -172,6 +247,7 @@ impl Square {
             slots: BTreeMap::new(),
             prior: None,
             provider: String::new(),
+            generation: String::new(),
             recipe: String::new(),
             attempts: 0,
             lineage: BTreeMap::new(),
@@ -186,6 +262,12 @@ impl Square {
     }
 
     fn apply(&mut self, action: Action) -> Result<String, String> {
+        if let Action::Capabilities(thread) = &action {
+            let (handle, host) = self.backend.provider()?;
+            let model = handle.block_on(host.workspace_model(thread))?;
+            let support = handle.block_on(host.workspace_scene_capabilities(&model))?;
+            return Ok(format!("{}\n{}", model.provider, describe(support)));
+        }
         let head = self.head()?;
         let dir = path(&self.root, &head)?;
         let mut meta: Saved =
@@ -201,28 +283,57 @@ impl Square {
             size: gen_scene::FOUNTAIN,
         };
         match action {
+            Action::Capabilities(_) => unreachable!(),
             Action::Generate {
                 person,
                 thread,
                 prompt,
+                seed,
             } => {
                 self.preview = None;
                 let (handle, host) = self.backend.provider()?;
                 let model = handle.block_on(host.workspace_model(&thread))?;
+                let support = handle.block_on(host.workspace_scene_capabilities(&model))?;
+                let seed = match seed.trim() {
+                    "" => None,
+                    value
+                        if matches!(
+                            support.seed,
+                            SceneSeed::RequestOnly | SceneSeed::Reproducible
+                        ) =>
+                    {
+                        Some(u64::from(
+                            value
+                                .parse::<u32>()
+                                .map_err(|_| "Enter a whole seed from 0 to 4294967295")?,
+                        ))
+                    }
+                    _ => {
+                        return Err(format!(
+                            "{}\n{}\nClear the seed to continue.",
+                            model.provider,
+                            describe(support)
+                        ));
+                    }
+                };
                 let mut worker = Fiote {
                     handle,
                     host,
                     model,
                     person,
+                    support,
+                    closed: self.closed.clone(),
                 };
                 let request = Request {
                     prompt: &prompt,
                     room: &room,
                     landmarks: &[landmark],
-                    seed: None,
+                    seed,
                 };
-                let candidate = gen_scene::generate(&store, Some(&mut worker), &request)
-                    .map_err(|e| format!("{} · {e}", worker.model.provider))?;
+                let candidate =
+                    gen_scene::generate(&store, Some(&mut worker), &request).map_err(|e| {
+                        format!("{} · {e}\n{}", worker.model.provider, describe(support))
+                    })?;
                 let preview = candidate
                     .preview(&store)
                     .map_err(|e| format!("Invalid preview {e:?}"))?;
@@ -252,6 +363,7 @@ impl Square {
                     "Preview · {} · attempt {} · Fountain retained · conflicts {:?}\n{}",
                     worker.model.provider, candidate.attempts, review.conflicts, candidate.recipe
                 );
+                report.push_str(&format!("\n{}", generation_report(&worker, &candidate)));
                 for object in &candidate.objects {
                     let slot = SlotId(id(&mappings[object.key.as_ref()])?);
                     if let Some(local) = store.document().placements.get(&slot) {
@@ -340,6 +452,7 @@ impl Square {
                 };
                 ModelStore::create_dir(&target.join("baseline"), baseline).map_err(err)?;
                 meta.provider = worker.model.provider.clone();
+                meta.generation = generation_report(worker, &preview.candidate);
                 meta.recipe = preview.candidate.recipe.to_string();
                 meta.attempts = preview.candidate.attempts;
                 meta.prior = Some(head.clone());
@@ -401,6 +514,9 @@ impl Square {
                 .pose
                 .metres()
         );
+        if !meta.generation.is_empty() {
+            report.push_str(&format!("\n{}", meta.generation));
+        }
         for (key, slot) in &meta.slots {
             if let Some(p) = store.document().placements.get(&SlotId(id(slot)?)) {
                 report.push_str(&format!("\n{key} · {slot} · {:?} m", p.pose.metres()));
@@ -414,16 +530,22 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     let Some(setup) = w.ext::<Setup>() else {
         return;
     };
+    let (stop, closed) = tokio::sync::watch::channel(false);
+    w.on_cleanup(move |_| {
+        stop.send_replace(true);
+    });
+    let busy = w.signal(false);
     let mut square = Square {
         root: setup.1.join("village"),
         backend: setup.0.clone(),
         preview: None,
+        closed,
     };
     let status = w.signal(Arc::<str>::from(
-        "Preview sends one bounded prompt job to the selected model.",
+        "A preview may send up to three model requests including repairs. Set your spending limit with the provider.",
     ));
     let poster = w.poster();
-    let (tx, rx) = mpsc::sync_channel(4);
+    let (tx, rx) = mpsc::sync_channel(1);
     let start = std::thread::Builder::new()
         .name("scene-recipes".into())
         .spawn(move || {
@@ -432,6 +554,7 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
                 poster.post(move |w| {
                     if w.peek(status).is_some() {
                         w.set(status, result.into());
+                        w.set(busy, false);
                     }
                 });
             }
@@ -461,10 +584,11 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         page,
         look::SMALL,
         look::MUTED,
-        "Fiote · prompt only · place with at, near, against or on · no deterministic seed · 32 objects · two repairs. Reuse recipe keys to compare authored poses.",
+        "Recipe grammar · place with at, near, against or on · 32 objects. Each preview authorizes one request and up to two repairs. Set a spending limit at the provider. Closing the panel cancels pending requests.",
     );
     let person = field(w, "Person UID", "");
     let thread = field(w, "Fiote conversation UID", "");
+    let seed = field(w, "Optional sampling seed", "");
     let prompt = field(w, "Prompt", super::PROMPT);
     let key = field(w, "Object key", super::EDITED);
     let choice = field(
@@ -475,7 +599,11 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     let button = |w: &mut World, title: &str, action: Box<dyn Fn(&World) -> Action>| {
         let tx = tx.clone();
         look::button(w, page, title, move |w| {
+            if w.peek(busy) != Some(false) {
+                return;
+            }
             let message = if tx.try_send(action(w)).is_ok() {
+                w.set(busy, true);
                 "Opening the requested scene operation…"
             } else {
                 "Scene worker busy"
@@ -485,11 +613,17 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     };
     button(
         w,
+        "Show provider capabilities",
+        Box::new(move |w| Action::Capabilities(look::field_text(w, thread))),
+    );
+    button(
+        w,
         "Preview or regenerate with Fiote",
         Box::new(move |w| Action::Generate {
             person: look::field_text(w, person),
             thread: look::field_text(w, thread),
             prompt: look::field_text(w, prompt),
+            seed: look::field_text(w, seed),
         }),
     );
     button(

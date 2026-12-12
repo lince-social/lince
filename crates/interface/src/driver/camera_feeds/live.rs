@@ -1,6 +1,7 @@
 //! Consume only frames admitted by the Ailuros iroh receiver. Its Signal
 //! subscription controls demand, authenticates the device and retains just
 //! the newest encoded picture. Reframe those bytes for the ESP wire parser.
+mod inspection;
 #[cfg(lince_vaapi)]
 mod va;
 #[cfg(not(lince_vaapi))]
@@ -53,7 +54,9 @@ impl Read for Reader {
         };
         let meta = &value.metadata;
         let id = (meta.epoch.clone(), meta.sequence);
-        if self.last.as_ref() == Some(&id) {
+        if self.last.as_ref() == Some(&id)
+            || value.received.elapsed() >= Duration::from_nanos(lince_av::feed::vision::REF_TTL_NS)
+        {
             return Err(io::ErrorKind::WouldBlock.into());
         }
         if !value.authenticated_iroh
@@ -99,6 +102,7 @@ impl Ui {
     }
 }
 
+#[derive(Clone)]
 struct Camera {
     engine: Arc<engine::Engine>,
     handle: tokio::runtime::Handle,
@@ -107,24 +111,30 @@ struct Camera {
 }
 impl Camera {
     fn authorized_channel(&self) -> Result<Arc<Channel>, String> {
-        self.handle.block_on(async {
-            let settings = self.engine.ailuros_receiver_settings().await.map_err(err)?;
-            if !settings.enabled || !settings.iroh {
-                return Err("Enable the Cell’s iroh hardware receiver first".into());
-            }
-            let channel = self
-                .engine
-                .stream_channel(&self.signal, None)
-                .await
-                .map_err(err)?;
-            if !channel.config.source_url.is_empty() || channel.config.value_type == "scalar" {
-                return Err("Select a memory-only camera Signal without an upstream URL".into());
-            }
-            Ok(channel)
-        })
+        self.handle.block_on(self.channel())
+    }
+    async fn channel(&self) -> Result<Arc<Channel>, String> {
+        let settings = self.engine.ailuros_receiver_settings().await.map_err(err)?;
+        if !settings.enabled || !settings.iroh {
+            return Err("Enable the Cell’s iroh hardware receiver first".into());
+        }
+        let channel = self
+            .engine
+            .stream_channel(&self.signal, None)
+            .await
+            .map_err(err)?;
+        if !channel.config.source_url.is_empty() || channel.config.value_type == "scalar" {
+            return Err("Select a memory-only camera Signal without an upstream URL".into());
+        }
+        Ok(channel)
     }
 
-    fn run(self, ui: &Ui, mut stop: mpsc::Receiver<()>) -> Result<String, String> {
+    fn run(
+        self,
+        ui: &Ui,
+        mut stop: mpsc::Receiver<()>,
+        mut inspection: inspection::Session,
+    ) -> Result<String, String> {
         // A shared Signal can already hold a frame when we subscribe.
         let mut authority = self.engine.watch_query_changes();
         let channel = self.authorized_channel()?;
@@ -198,6 +208,7 @@ impl Camera {
             }
             let now = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
             feeds.pump(now);
+            inspection.pump(&self, &channel, &mut feeds, now);
             let state = feeds.status(DOORWAY).ok_or("No camera status")?.clone();
             if let lince_av::feed::Status::Failed(reason) = &state {
                 return Err(reason.clone());
@@ -269,6 +280,20 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         return;
     }
     let key = w.image_from_bytes(png.into());
+    let [tw, th] = lince_av::feed::vision::THUMB;
+    let mut preview = Vec::new();
+    if image::codecs::png::PngEncoder::new(&mut preview)
+        .write_image(
+            &vec![0; (tw * th) as usize],
+            tw,
+            th,
+            image::ExtendedColorType::L8,
+        )
+        .is_err()
+    {
+        return;
+    }
+    let image = w.image_from_bytes(preview.into());
     w.image(
         page,
         LayoutStyle::default().fixed(192., 108.),
@@ -277,6 +302,8 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         ImageFit::Contain,
     );
     let running = std::rc::Rc::new(std::cell::RefCell::new(None::<mpsc::Sender<()>>));
+    let controls = inspection::show(w, page, setup.0.clone(), image);
+    let inspect = controls.clone();
     let start = running.clone();
     look::button(w, page, "Attach camera and grant three views", move |w| {
         if start.borrow().as_ref().is_some_and(|tx| !tx.is_closed()) {
@@ -307,11 +334,14 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         };
         let (tx, rx) = mpsc::channel(1);
         *start.borrow_mut() = Some(tx);
+        let (requests, queue) = mpsc::channel(1);
+        *inspect.sender.borrow_mut() = Some(requests);
+        let session = inspection::Session::new(queue);
         let blank = blank.clone();
         if std::thread::Builder::new()
             .name("camera-vaapi".into())
             .spawn(move || {
-                let report = camera.run(&ui, rx).unwrap_or_else(|e| e);
+                let report = camera.run(&ui, rx, session).unwrap_or_else(|e| e);
                 ui.update(report, Some(blank));
             })
             .is_err()
@@ -320,6 +350,7 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         }
     });
     look::button(w, page, "Revoke all three views", move |_| {
+        controls.stop();
         if let Some(tx) = running.borrow().as_ref() {
             let _ = tx.try_send(());
         }

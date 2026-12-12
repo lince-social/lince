@@ -21,11 +21,30 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 
+/// The only serialized camera payload, shared with the live camera operator.
+pub(crate) fn thumbnail(samples: &[u8]) -> Result<nucleus::message::MessagePart, String> {
+    let [tw, th] = THUMB;
+    if samples.len() != (tw * th) as usize {
+        return Err("Invalid sample dimensions".into());
+    }
+    let mut bytes = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut bytes)
+        .write_image(samples, tw, th, image::ExtendedColorType::L8)
+        .map_err(|e| e.to_string())?;
+    Ok(nucleus::message::MessagePart::Attachment {
+        name: "thumbnail.png".into(),
+        mime_type: "image/png".into(),
+        data: BASE64_STANDARD.encode(bytes),
+    })
+}
+
 struct Vision {
     host: Arc<Host>,
     model: WorkspaceModel,
     handle: tokio::runtime::Handle,
     calls: Arc<AtomicUsize>,
+    closed: tokio::sync::watch::Receiver<bool>,
+    until: std::time::Instant,
 }
 impl std::fmt::Debug for Vision {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -56,25 +75,24 @@ impl Operator for Vision {
     fn run(&mut self, lease: &Lease, meta: &FrameMeta, by: By) -> Result<Observation, String> {
         let mut samples = lease.luma_sampled(THUMB).ok_or("Missing luma samples")?;
         let [tw, th] = THUMB;
-        if samples.len() != (tw * th) as usize {
-            return Err("Invalid sample dimensions".into());
-        }
-        let mut bytes = Vec::new();
-        image::codecs::png::PngEncoder::new(&mut bytes)
-            .write_image(&samples, tw, th, image::ExtendedColorType::L8)
-            .map_err(|e| e.to_string())?;
-        let attachment = nucleus::message::MessagePart::Attachment {
-            name: "thumbnail.png".into(),
-            mime_type: "image/png".into(),
-            data: BASE64_STANDARD.encode(bytes),
-        };
+        let attachment = thumbnail(&samples)?;
         let prompt = "Classify the background light from median 8-bit intensity (under 60 off, under 150 dim, otherwise on). Locate the contrasting square centre in thumbnail pixels from top left, X 0..63 and Y 0..47. Return only JSON with light (off, dim or on), centre [x,y] and confidence (0 to 1).";
-        self.calls.fetch_add(1, Ordering::Relaxed);
-        let response = self.handle.block_on(self.host.workspace_reply(
-            &self.model,
-            prompt,
-            &[attachment],
-        ))?;
+        let mut closed = self.closed.clone();
+        let attachments = [attachment];
+        let response = self.handle.block_on(async {
+            tokio::select! {
+                biased;
+                _ = closed.wait_for(|v| *v) => Err("Thumbnail grant revoked".to_owned()),
+                answer = self.host.workspace_reply_checked(&self.model, prompt, &attachments, None, || async {
+                    if *self.closed.borrow() || std::time::Instant::now() >= self.until {
+                        return Err("Thumbnail grant expired or revoked".into());
+                    }
+                    self.calls.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
+                        .map_err(|_| "Thumbnail grant already spent")?;
+                    Ok(())
+                }) => answer,
+            }
+        })?;
         let answer: Answer = serde_json::from_str(&response).map_err(|e| e.to_string())?;
         let light = match answer.light.as_str() {
             "off" => Light::Off,
@@ -115,6 +133,8 @@ fn inspect(
     thread: String,
     sequence: u64,
     revoke: bool,
+    closed: tokio::sync::watch::Receiver<bool>,
+    until: std::time::Instant,
 ) -> Result<String, String> {
     let (handle, host) = backend.provider()?;
     let model = handle.block_on(host.workspace_model(&thread))?;
@@ -125,6 +145,8 @@ fn inspect(
         model,
         handle,
         calls: calls.clone(),
+        closed,
+        until,
     };
     let mut inspector = Inspector::new(vec![Box::new(vision)], Budget { per_second: 1 });
     let (mut feeds, link, _room) = fixture::feeds().ok_or("Doorway camera unavailable")?;
@@ -172,7 +194,7 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         page,
         look::SMALL,
         look::MUTED,
-        "Each grant sends only one 64 × 48 grayscale PNG of the synthetic doorway to the selected Fiote provider. No chat history or full frame is sent.",
+        "For a live Signal, open Camera feeds. Each grant here permits one request with a 64 × 48 grayscale PNG of the synthetic doorway. It expires after two seconds. Set the spending limit with your provider.",
     );
     let thread = look::input(
         w,
@@ -183,6 +205,10 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         64,
     );
     let busy = w.signal(false);
+    let (stop, closed) = tokio::sync::watch::channel(false);
+    w.on_cleanup(move |_| {
+        stop.send_replace(true);
+    });
     for (name, seq, revoke) in [
         ("Grant thumbnail for frame 1", 1, false),
         ("Grant thumbnail for frame 31", 31, false),
@@ -190,6 +216,7 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         ("Revoke before inference", 62, true),
     ] {
         let backend = settings.0.clone();
+        let closed = closed.clone();
         let status = w.signal(Arc::<str>::from(""));
         look::button(w, page, name, move |w| {
             if w.peek(busy) == Some(true) {
@@ -197,13 +224,17 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
             }
             let thread = look::field_text(w, thread);
             let backend = backend.clone();
+            let closed = closed.clone();
+            let until = std::time::Instant::now()
+                + std::time::Duration::from_nanos(lince_av::feed::vision::REF_TTL_NS);
             let poster = w.poster();
             w.set(busy, true);
             w.set(status, "Inspecting doorway…".into());
             if std::thread::Builder::new()
                 .name("doorway-vision".into())
                 .spawn(move || {
-                    let report = inspect(backend, thread, seq, revoke).unwrap_or_else(|e| e);
+                    let report =
+                        inspect(backend, thread, seq, revoke, closed, until).unwrap_or_else(|e| e);
                     poster.post(move |w| {
                         if w.peek(status).is_some() {
                             w.set(status, report.into());

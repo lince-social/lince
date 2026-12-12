@@ -126,8 +126,44 @@ impl TextOutput for DiscardText {
     }
 }
 
+/// A sampling parameter on the wire does not establish repeatability.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SceneSeed {
+    #[default]
+    Unknown,
+    Unsupported,
+    RequestOnly,
+    Reproducible,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SceneCapabilities {
+    /// None means the model has no declared recipe vocabulary. An explicitly
+    /// empty vocabulary rejects recipe generation.
+    pub operations: Option<&'static [&'static str]>,
+    pub seed: SceneSeed,
+}
+
 #[async_trait]
 pub trait Provider: Send + Sync {
+    fn scene_capabilities(&self) -> SceneCapabilities {
+        SceneCapabilities::default()
+    }
+
+    /// Refuse a requested seed unless this backend can carry it through.
+    async fn complete_seeded(
+        &self,
+        system: &str,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        seed: Option<u64>,
+    ) -> Result<Reply, String> {
+        if seed.is_some() {
+            return Err("This provider has no seed parameter.".into());
+        }
+        self.complete(system, messages, tools).await
+    }
+
     fn replay_provider(&self) -> Option<&str> {
         None
     }
@@ -306,6 +342,24 @@ fn message(value: &Message) -> Result<ChatMessage, String> {
 
 #[async_trait]
 impl Provider for GenaiProvider {
+    fn scene_capabilities(&self) -> SceneCapabilities {
+        use genai::adapter::AdapterKind::*;
+        // genai 0.6.5 serializes seed in the OpenAI-compatible request,
+        // Responses request and Ollama options. A configured endpoint may
+        // still reject or ignore it. OpenCodeGo routes vary by model.
+        let seed = match self.target.model.adapter_kind {
+            OpenAI | OpenAIResp | Fireworks | Together | Groq | Aihubmix | Mimo | Moonshot
+            | Nebius | Xai | DeepSeek | Zai | BigModel | Aliyun | Baidu | GithubCopilot
+            | OpenRouter | Ollama | OllamaCloud => SceneSeed::RequestOnly,
+            Anthropic | Gemini | Cohere | BedrockApi | MiniMax | Vertex => SceneSeed::Unsupported,
+            _ => SceneSeed::Unknown,
+        };
+        SceneCapabilities {
+            operations: None,
+            seed,
+        }
+    }
+
     fn context_budget_bytes(&self) -> usize {
         self.budget
     }
@@ -349,6 +403,16 @@ impl Provider for GenaiProvider {
         messages: &[Message],
         tools: &[ToolDefinition],
     ) -> Result<Reply, String> {
+        self.complete_seeded(system, messages, tools, None).await
+    }
+
+    async fn complete_seeded(
+        &self,
+        system: &str,
+        messages: &[Message],
+        tools: &[ToolDefinition],
+        seed: Option<u64>,
+    ) -> Result<Reply, String> {
         for value in messages {
             if let Message::RichUser { content, .. } | Message::RichAssistant { content, .. } =
                 value
@@ -374,7 +438,14 @@ impl Provider for GenaiProvider {
                 })
                 .collect::<Vec<_>>(),
         );
-        let response = self.client.exec_chat(self.target.clone(), request, Some(&ChatOptions::default().with_max_tokens(4096))).await
+        let mut options = ChatOptions::default().with_max_tokens(4096);
+        if let Some(seed) = seed {
+            if self.scene_capabilities().seed != SceneSeed::RequestOnly {
+                return Err("This model adapter cannot forward a seed.".into());
+            }
+            options = options.with_seed(seed);
+        }
+        let response = self.client.exec_chat(self.target.clone(), request, Some(&options)).await
             .map_err(|_| "Provider request failed. Check the endpoint, model, API key and provider availability.".to_string())?;
         if matches!(
             response.stop_reason,

@@ -43,6 +43,10 @@ const BODY_MAX: f32 = 340.0;
 /// Emitted to open another source in a view of its own (SV29, SV75): the payload is its address
 /// (`Arc<str>`). The Program places a new Source view that opens it.
 pub const OPEN_SOURCE: &str = "open-source";
+/// The authored Bones and landmarks lesson opens the registered left arm.
+/// Only the event crosses into the model. No observation returns to the source.
+pub const SHOULDER_BONES: &str = "r_7G6SQ2VAXNX6WZ2Z9RRR883VQA";
+pub const OPEN_SHOULDER: &str = "open-shoulder-lesson";
 /// Emitted when a reference is a Record of this Cell (SV10, SV34): the payload is its uid
 /// (`Arc<str>`). The Program opens the Record's full view.
 pub const OPEN_RECORD_UID: &str = "open-record-uid";
@@ -441,6 +445,21 @@ pub fn source(store: Rc<Store>, def: SourceDef) -> Builder {
                 ..Default::default()
             },
         );
+        let lesson = look::column(w, col, 0.);
+        let course = k.clone();
+        w.effect(move |w| {
+            if w.get(course.data).is_some_and(|data| {
+                data["browsing"] == true
+                    && data["records"].as_array().is_some_and(|records| {
+                        records.iter().any(|r| r["source_uid"] == SHOULDER_BONES)
+                    })
+            }) {
+                look::button(w, lesson, "Explore the shoulder in 3D", |w| {
+                    let event = w.rt.event_name(OPEN_SHOULDER);
+                    w.emit(w.rt.root(), event, Rc::new(()));
+                });
+            }
+        });
         let controls = look::row(w, col, 8.0);
         let (k1, k2) = (k.clone(), k.clone());
         look::keyed(

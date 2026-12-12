@@ -35,6 +35,9 @@ jobs:
           mkdir -p "$HOME"
           cargo build --locked -p "$PACKAGE"
           cargo test --locked -p "$PACKAGE"
+          if [[ "$PACKAGE" == lince-radio ]]; then
+            python3 crates/radio/tests/serial.py target/debug/lince-radio
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.package }}

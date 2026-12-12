@@ -163,6 +163,7 @@ pub(in super::super) fn pin() -> Result<Saved, String> {
         source_blake3,
         attribution: CREDIT.into(),
         notes: anatomy::annotations_text(&[]),
+        observations: vec![],
     })
 }
 

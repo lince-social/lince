@@ -1,10 +1,16 @@
 //! The placement holds a content address. The reference, licence and private
 //! annotation text live in the local journal chunk store, outside the context projection.
+mod health;
 mod segments;
 
 use super::super::spatial_sample::{Scene, cube};
 use super::{Reference, Target, Vec3, View, anatomy, bent, fixture};
-use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
+use lince_content::{
+    reactive::RtExt,
+    rows::{NodeIdx, NodeKind},
+    style::{Sizing, Visual},
+    world::World,
+};
 use lince_controls::look;
 use lince_journal::model::{Chunks, DirChunks};
 use lince_scene::{Text, Value};
@@ -25,7 +31,7 @@ use std::{
 pub(crate) const ENTRY: crate::store::Entry = crate::store::Entry {
     kind: "laboratory.local_anatomy",
     name: "Annotated arm reference",
-    description: "Pin the BodyParts3D left arm or a local pack, pose it and recover private notes.",
+    description: "Explore the Shoulder Trail in 3D, pin a local arm pack and track private observations.",
     size: [740., 780.],
     group: lince_workspace::model::StoreGroup::Castles,
 };
@@ -48,6 +54,10 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
                 _ => None,
             })
             .unwrap_or_default();
+        let lesson = initial.is_empty()
+            && settings.iter().any(|(key, value)| {
+                key.as_ref() == "anatomy.shoulder" && matches!(value, Value::Bool(true))
+            });
         let scope = w.kept_scope(item);
         let head = w.within(scope, |w| w.signal(initial));
         crate::saving::watch(
@@ -68,8 +78,14 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
             title,
             Rc::new(move |w, _, root| {
                 let body = look::castle_frame(w, root, &title_text);
-                if !w.is_inert(item) {
-                    panel(w, body, head);
+                if !w.is_inert(item) && w.cell_source(item).is_none() {
+                    let body = w.node(
+                        body,
+                        NodeKind::Scroll,
+                        look::column_layout().h(Sizing::Fill(1.)).gap(6.).scroll_y(),
+                        Visual::NONE,
+                    );
+                    panel(w, body, head, lesson);
                 }
             }),
         );
@@ -80,6 +96,28 @@ pub(crate) const COMPONENTS: crate::store::ComponentKinds = crate::store::Compon
 struct Library(PathBuf);
 pub(crate) fn install(w: &mut World, data: &Path) {
     w.set_ext(Rc::new(Library(data.join("arm-reference").join("chunks"))));
+    let root = w.rt.root();
+    let open = w.rt.event_name(lince_insight::source::OPEN_SHOULDER);
+    w.within(root, |w| {
+        w.listen(open, |w, _| {
+            let placement = crate::adding::new_placement(
+                lince_scene::Content::Native {
+                    kind: ENTRY.kind.into(),
+                },
+                [0., 0.],
+                ENTRY.size,
+                ENTRY.name,
+            );
+            crate::store::add(
+                w,
+                vec![crate::adding::NewItem {
+                    placement,
+                    area: None,
+                    settings: vec![("anatomy.shoulder".into(), Value::Bool(true))],
+                }],
+            );
+        });
+    });
 }
 static STORE: Mutex<()> = Mutex::new(());
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -90,6 +128,8 @@ struct Saved {
     attribution: String,
     pack: String,
     notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    observations: Vec<health::Observation>,
 }
 struct Answer {
     head: Text,
@@ -99,7 +139,7 @@ struct Answer {
 const SIZE: [u32; 2] = [600, 290];
 type Head = lince_content::reactive::Signal<Text>;
 
-fn panel(w: &mut World, body: NodeIdx, head: Head) {
+fn panel(w: &mut World, body: NodeIdx, head: Head, lesson: bool) {
     let Some(dir) = w.ext::<Library>() else {
         return;
     };
@@ -125,6 +165,13 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
     ));
     let picture = w.signal(None::<Arc<ScaleView>>);
     let busy = w.signal(false);
+    let course = look::wrap_row(w, body);
+    look::button(
+        w,
+        course,
+        "Read Shoulder bones and landmarks",
+        health::reading,
+    );
     let row = look::wrap_row(w, body);
     look::button(w, row, "Segments format", move |w| {
         w.set(status, segments::HELP.into());
@@ -133,6 +180,8 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
         w.set(status, bodyparts::names().unwrap_or_else(|e| e).into());
     });
     for action in [
+        health::LESSON,
+        health::ABOVE,
         "Pin BodyParts3D arm",
         "Pin local pack",
         "Convert and pin segments",
@@ -146,7 +195,7 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
         "Fiote context",
     ] {
         let dir = dir.0.clone();
-        look::button(w, row, action, move |w| {
+        let start = move |w: &mut World| {
             if w.get(busy) {
                 return;
             }
@@ -166,7 +215,9 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
                             w.set(head, done.head);
                             w.set(picture, done.picture);
                             w.set(status, done.report);
-                            if action == "Add private note" {
+                            if matches!(action, health::LESSON | health::ABOVE) {
+                                w.set_field_text(name, health::HUMERUS);
+                            } else if action == "Add private note" {
                                 w.set_field_text(note, "");
                             } else if action == "Pin BodyParts3D arm"
                                 && look::field_text(w, name) == super::STRUCTURE
@@ -178,8 +229,18 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
                     }
                 },
             );
-        });
+        };
+        if lesson && action == health::LESSON && w.peek(head).is_some_and(|id| id.is_empty()) {
+            w.untrack(&start);
+        }
+        let parent = if matches!(action, health::LESSON | health::ABOVE) {
+            course
+        } else {
+            row
+        };
+        look::button(w, parent, action, start);
     }
+    health::panel(w, body, dir.0.clone(), head, name, busy);
     look::status(w, body, "Reference", move |w| w.get(status));
     look::keyed(
         w,
@@ -197,6 +258,37 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
     );
 }
 
+/// Keep local observations and notes in a directory only the owner can browse.
+fn private_chunks(directory: &Path) -> Result<DirChunks, String> {
+    let chunks = DirChunks::open(directory).map_err(|e| e.to_string())?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(chunks)
+}
+
+fn reopen(chunks: &mut DirChunks, current: &Text) -> Result<Saved, String> {
+    let hash = blake3::Hash::from_hex(current.as_ref()).map_err(|_| "Pin a pack first.")?;
+    let raw = chunks.get(hash.as_bytes()).map_err(|e| e.to_string())?;
+    if blake3::hash(&raw) != hash {
+        return Err("Damaged reference chunk".into());
+    }
+    serde_json::from_slice(&raw).map_err(|e| e.to_string())
+}
+
+fn persist(chunks: &mut DirChunks, saved: &Saved) -> Result<Text, String> {
+    let raw = serde_json::to_vec(saved).map_err(|e| e.to_string())?;
+    let hash = blake3::hash(&raw);
+    chunks
+        .put(hash.as_bytes(), &raw)
+        .map_err(|e| e.to_string())?;
+    chunks.sync().map_err(|e| e.to_string())?;
+    Ok(Text::from(hash.to_hex().as_str()))
+}
+
 fn run(
     dir: &Path,
     current: Text,
@@ -205,15 +297,17 @@ fn run(
 ) -> Result<Answer, String> {
     let err = |e: std::io::Error| e.to_string();
     let _lock = STORE.lock().map_err(|_| "Reference store unavailable")?;
-    let mut chunks = DirChunks::open(dir).map_err(err)?;
-    let pin = matches!(
-        action,
-        "Pin local pack" | "Convert and pin segments" | "Pin BodyParts3D arm"
-    );
+    let mut chunks = private_chunks(dir)?;
+    let lesson = matches!(action, health::LESSON | health::ABOVE);
+    let pin = (lesson && current.is_empty())
+        || matches!(
+            action,
+            "Pin local pack" | "Convert and pin segments" | "Pin BodyParts3D arm"
+        );
     if pin && !current.is_empty() {
         return Err("Use another placement for a different reference.".into());
     }
-    let mut saved: Saved = if action == "Pin BodyParts3D arm" {
+    let mut saved: Saved = if action == "Pin BodyParts3D arm" || (lesson && pin) {
         bodyparts::pin()?
     } else if pin {
         if credit.trim().is_empty() {
@@ -242,15 +336,14 @@ fn run(
             attribution: credit,
             pack,
             notes: anatomy::annotations_text(&[]),
+            observations: vec![],
         }
     } else {
-        let hash = blake3::Hash::from_hex(current.as_ref()).map_err(|_| "Pin a pack first.")?;
-        let raw = chunks.get(hash.as_bytes()).map_err(err)?;
-        if blake3::hash(&raw) != hash {
-            return Err("Damaged reference chunk".into());
-        }
-        serde_json::from_slice(&raw).map_err(|e| e.to_string())?
+        reopen(&mut chunks, &current)?
     };
+    if lesson && saved.source != bodyparts::SOURCE {
+        return Err("Open the Shoulder lesson in a fresh placement to keep this pack.".into());
+    }
     let mut reference = Reference::open(&saved.pack).map_err(|e| e.to_string())?;
     let rig = fixture::rig();
     for region in ["upper-arm", "forearm"] {
@@ -279,12 +372,14 @@ fn run(
         .ok_or("Use a bend from 0 to 150 degrees.")?;
     let pose = bent(&rig, angle);
     reference.restore(anatomy::read_annotations(&saved.notes).map_err(|e| e.to_string())?);
-    let name = if saved.source == bodyparts::SOURCE && name == super::STRUCTURE {
+    let name = if lesson {
+        health::HUMERUS.to_owned()
+    } else if saved.source == bodyparts::SOURCE && name == super::STRUCTURE {
         bodyparts::DEFAULT.to_owned()
     } else {
         name
     };
-    let view = if matches!(action, "Top" | "Mesh top") {
+    let view = if matches!(action, "Top" | "Mesh top" | health::ABOVE) {
         View::Top
     } else {
         View::Side
@@ -351,7 +446,7 @@ fn run(
         } else if matches!(target, Target::Structure(_)) {
             lines.push("Structure missing from the pack.".into());
         }
-        if matches!(action, "Mesh side" | "Mesh top") {
+        if lesson || matches!(action, "Mesh side" | "Mesh top") {
             indices = bodyparts::show(
                 &saved,
                 &rig,
@@ -373,7 +468,13 @@ fn run(
             }
         }
     }
-    if action == "Fiote context" {
+    if lesson {
+        lines = vec![
+            format!("Shoulder · {} · left humerus ({})", view.name(), health::HUMERUS),
+            "Find the blue upper-arm bone between shoulder and elbow. Switch between side and above, then name its shoulder end using the reading. This left-arm subset omits the scapula and clavicle.".into(),
+            saved.attribution.clone(),
+        ];
+    } else if action == "Fiote context" {
         lines = reference.context(false);
     } else {
         for a in reference.annotations() {
@@ -392,11 +493,7 @@ fn run(
         return Err("Choose a smaller reference region for the preview.".into());
     }
     let head = if pin || action == "Add private note" {
-        let raw = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
-        let hash = blake3::hash(&raw);
-        chunks.put(hash.as_bytes(), &raw).map_err(err)?;
-        chunks.sync().map_err(err)?;
-        Text::from(hash.to_hex().as_str())
+        persist(&mut chunks, &saved)?
     } else {
         current
     };

@@ -1,0 +1,32 @@
+# Synthetic data only. The reference uses the bundled BodyParts3D left arm.
+case shoulder_lesson_and_private_observation
+tags health
+output 1600x1200
+timeout 20
+place "Annotated arm reference"
+wait for button "Shoulder lesson"
+click button "Shoulder lesson"
+wait for label "Reference" value "Shoulder · side · left humerus (FMA23131)*"
+expect field "Structure ID, name or point [x,y,z] in m" value "FMA23131"
+click button "Shoulder from above"
+wait for label "Reference" value "Shoulder · top · left humerus (FMA23131)*"
+click button "Private health observations"
+click field "Local person identifier"
+type "demo"
+click field "Observation name"
+type "reach"
+click field "Observed value or text"
+type "42"
+click field "Unit for a numeric value"
+type "cm"
+click field "Recorded by"
+type "fictional example"
+click button "Save observation"
+wait for label "Private timeline" value "demo · FMA23131 · 1 observation*"
+click button "Private health observations"
+wait gone field "Local person identifier"
+click button "Private health observations"
+click field "Local person identifier"
+type "demo"
+click button "Show timeline"
+wait for label "Private timeline" value "demo · FMA23131 · 1 observation*"

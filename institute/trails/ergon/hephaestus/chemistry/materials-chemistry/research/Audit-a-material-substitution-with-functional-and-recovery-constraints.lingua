@@ -1,7 +1,7 @@
 Import "../Materials-chemistry.lingua"
 
 Audit a material substitution with functional and recovery constraints (@materials-chemistry-audit-a-material-substitution-with-functional-and-recovery-constraints: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua#r_3RC1SS6BZZZBN1D5MZTZHTYYJG") { r_387ZTPTDAH1AA0CV8K1BHBPMX1
-**Read:** [Cadernos Temáticos de Química Nova na Escola nº 2, Novos Materiais — Sociedade Brasileira de Química](../sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua#r_3RC1SS6BZZZBN1D5MZTZHTYYJG). Read the Brazilian materials source and choose a documented functional oxide, electrode or composite containing a critical element.
+**Read:** [Cadernos Temáticos de Química Nova na Escola nº 2, Novos Materiais — Sociedade Brasileira de Química](../sources/Cadernos-Tematicos-Novos-Materiais-QNEsc.lingua#r_3RC1SS6BZZZBN1D5MZTZHTYYJG). Read Vidros, pp. 13–24, its closing section A questão ambiental: Reciclagem, for recovery of a material after use; the issue does not discuss critical elements, so take the critical element from [Nióbio — um elemento químico estratégico para o Brasil](../../inorganic-chemistry/sources/Brazilian-niobium.lingua#r_5MRTJF6CV46VVXCQV50Y7C8G99) (Química Nova 42, 2019) and choose a documented functional oxide, electrode or composite containing it.
 
 For an illustrative 100 kg stream containing 5 mass percent of a critical element, 80 percent collection and 75 percent process recovery return 3.0 kg. An 80 percent efficient replacement serving a shorter lifetime may increase demand per delivered function even if its constituent is abundant. Normalize to a service unit such as delivered charge over measured cycles.
 

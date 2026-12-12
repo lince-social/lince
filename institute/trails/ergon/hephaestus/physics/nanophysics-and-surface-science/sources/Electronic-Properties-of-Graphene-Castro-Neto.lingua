@@ -5,7 +5,9 @@ A. H. Castro Neto, F. Guinea, N. M. R. Peres, K. S. Novoselov and A. K. Geim. Th
 
 The standard review of graphene's electronic structure: single-layer graphene's carriers behave as two-dimensional massless Dirac fermions, and stacking, edges, disorder, interactions, external fields and sample geometry modify that behaviour. It is a research review, not a textbook; read its opening part on the band structure of the honeycomb lattice alongside the graphene lesson and leave the rest for round 3.
 
-The arXiv page links the arXiv licence but names no Creative Commons licence; the preprint is free to read. The abstract page, authors, dates and journal reference were inspected on 2026-12-10; the review's sections were not inspected individually, so the lesson assigns it by topic only.
+The arXiv page links the arXiv licence but names no Creative Commons licence; the preprint is free to read. The abstract page, authors, dates and journal reference were inspected on 2026-12-10; the review's sections were not inspected individually in that round.
+
+*Evidence check, 2026-12-11.* The arXiv PDF (55 pages) was opened and its contents read. Part II, Elementary electronic properties of graphene, opens with II.A Single layer: tight-binding approach and II.B Dirac fermions, the two sections the graphene lesson now assigns, and later has II.H The spectrum of graphene nanoribbons, II.I Dirac fermions in a magnetic field and II.J The anomalous integer quantum Hall effect; Part III treats flexural phonons and elasticity, Part IV disorder (including IV.I Transport near the Dirac point), Part V many-body effects and Part VI conclusions.
 
 **Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
 } r_17Y8VFJ4AW1ZDBSZR3CME697H4

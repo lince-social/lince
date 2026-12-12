@@ -1,0 +1,18 @@
+Import "Regional-Ergon-ecosystem.lingua"
+Import "sources/IBGE-CEMPRE-and-localities-API.lingua"
+Import "sources/ComexStat-MDIC-API.lingua"
+Import "sources/Guia-PNP-Indicadores.lingua"
+
+Regional Ergon ecosystem — sources (@rege-sources: 0, is #chapter, #part-of @regional-ergon-ecosystem) { r_AM2CRMJCWZRYY8YP933GZRQ7HD
+This route is built on open public data that a learner can query again. Each Record states what was queried or read on 2026-12-11 and what was not. Source links do not add a Record to the `regional-ergon-ecosystem` selection.
+
+- [Cadastro Central de Empresas and territorial divisions — IBGE data service](sources/IBGE-CEMPRE-and-localities-API.lingua#r_59EGWEQ59B37CJB4RNA5NJNG76): persons employed and local units by economic activity and municipality, and the municipalities of an immediate geographic region.
+- [Comex Stat — foreign trade statistics by municipality — MDIC](sources/ComexStat-MDIC-API.lingua#r_ZC06GRKJGV8WK4T0N6TAEPSX6H): imports and exports by municipality and product chapter.
+- [Guia PNP Indicadores — Plataforma Nilo Peçanha](sources/Guia-PNP-Indicadores.lingua#r_FYFSTXXS48ABJS8R5K1HRT1A77): the observatory of the federal network of vocational, scientific and technological education.
+
+Shared with the bootstrapping route: [Balanço Energético Nacional 2025 news — Agência Gov](../bare-hands-to-processors/sources/Agencia-Gov-BEN-2025.lingua#r_A6ANM5B8BWMZ75XBWZGR5NWMMX) for the renewable share of Brazilian electricity, and [Porto Alegre ganha centro de excelência — Agência FAPESP](../bare-hands-to-processors/sources/FAPESP-Porto-Alegre-IC-design-centre.lingua#r_3E8V5NVAP5V4PG3800532SQXR3) for a training centre created to build a specialist workforce.
+
+Not readable from this environment and not used: the IBGE web pages for REGIC 2018 and CEMPRE, the MEC page of the Plataforma Nilo Peçanha, and the ANM 2026 mineral summary. Data extracts stay external; keep your own queries and results in your study storage, never in this repository.
+
+**Return:** [Sustaining a regional Ergon ecosystem](Regional-Ergon-ecosystem.lingua#r_HY0C91BJPG48SDH7FW76H6BT52).
+} r_AM2CRMJCWZRYY8YP933GZRQ7HD

@@ -1,7 +1,7 @@
 Import "../Analytical-chemistry-and-chemical-quality.lingua"
 
 Propagate uncertainty from calibration to a reported concentration (@analytical-chemistry-and-chemical-quality-propagate-uncertainty-from-calibration-to-a-reported-concentration: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality, #source "../sources/ICH-Q2R2-Validation-of-Analytical-Procedures.lingua#r_2Z7KZ12GXDWW2EMTEEBP3W5176", #analytical-chemistry-and-chemical-quality "Distinguish-laboratory-bias-from-an-assigned-value-error.lingua#r_5ZHTQ1NH4N4343QJTKM5J270W1") { r_799FTRA5VPGYYMJ46MKKBYRSNX
-**Read:** [ICH Q2 R2 — Validation of analytical procedures, EMA publication](../sources/ICH-Q2R2-Validation-of-Analytical-Procedures.lingua#r_2Z7KZ12GXDWW2EMTEEBP3W5176). Read the validation guidance on range, precision and accuracy and state the intended use of the result.
+**Read:** [ICH Q2 R2 — Validation of analytical procedures, EMA publication](../sources/ICH-Q2R2-Validation-of-Analytical-Procedures.lingua#r_2Z7KZ12GXDWW2EMTEEBP3W5176). Read section 2.3 on the reportable range, 3.2 on range and response, and 3.3 on accuracy and precision, and state the intended use of the result.
 
 For c = (s−b)/m, independent standard uncertainties combine through partial derivatives. With s−b = 0.40 ± 0.01 and m = 0.20 ± 0.005, c = 2.00 and relative standard uncertainty is √(0.025²+0.025²) = 0.0354. A fitted slope and intercept generally covary. Ignoring that covariance can misstate coverage even with good linearity.
 

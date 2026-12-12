@@ -5,7 +5,7 @@ C. Bouchiat, M. D. Wang, J. Allemand, T. Strick, S. M. Block, and V. Croquette. 
 
 The abstract, read through PubMed on 2026-12-10, says the paper computes the worm-like chain force–extension curve, proposes a correction to the Marko–Siggia interpolation formula used by Bustamante and colleagues in Science (1994), applies it to single-DNA elasticity data, and gives a tool for testing the agreement between model and experiment. This trail uses it for the worm-like chain lessons and the DNA-elasticity investigation, as the reference for why the simple interpolation formula is an approximation. The correction coefficients themselves were not read in round 2, so they are not quoted; a reader fitting real data should take them from the paper.
 
-PubMed Central shows the article as free full text under its copyright notice for back issues; no open reuse licence was shown. Link, do not copy. Record, abstract, identifiers, and access checked on 2026-12-10.
+PubMed Central shows the article as free full text under its copyright notice for back issues; no open reuse licence was shown. Link, do not copy. Record, abstract, identifiers, and access checked on 2026-12-10. On 2026-12-11 the full text was sought again: the PubMed Central page offers only the abstract and a PDF, and both its PDF link and the Europe PMC rendering answered automated requests with a browser-verification page instead of the file, so the body of the paper remains unread. The worm-like chain lesson now takes its range for the persistence length of DNA, 50–100 nm, from the MIT 8.592J session-10 notes instead.
 
 **Return:** [Biological physics sources — numbers, courses, and classic papers](../Sources.lingua#r_793RWA43A0Z2QXK3N8Q6SE8Y1T).
 } r_6B7JPA9JHTFEZ3RY995W6564N6

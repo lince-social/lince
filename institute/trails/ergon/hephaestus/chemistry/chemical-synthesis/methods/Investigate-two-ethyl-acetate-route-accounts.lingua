@@ -1,7 +1,7 @@
 Import "../Chemical-synthesis.lingua"
 
 Investigate two ethyl acetate route accounts (@chemical-synthesis-investigate-two-ethyl-acetate-route-accounts: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua#r_6FCC9P44NBZAZCGBR69MPV4Y0H", #chemical-synthesis "../research/Compare-route-trees-when-a-planning-score-ignores-purification.lingua#r_079WBRJRPR08XX116SSC6XJHFH") { r_4BG0K7TAMMRD6YX9C9TZXRRJYR
-**Read:** [Organic Chemistry Laboratory Techniques — Lisa Nichols](../sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua#r_6FCC9P44NBZAZCGBR69MPV4Y0H). Read the source note on separations and the foundation material-balance example. Choose one published separation account for comparison.
+**Read:** [Organic Chemistry Laboratory Techniques — Lisa Nichols](../sources/Organic-Chemistry-Lab-Techniques-Nichols.lingua#r_6FCC9P44NBZAZCGBR69MPV4Y0H). Read sections 4.5 Extraction Theory and 4.7 Reaction Work-Ups and the foundation material-balance example. Choose one published separation account for comparison.
 
 Two illustrative records describe the same 88.11 g theoretical ester lot. A recovers 70.0 g at 96 mass percent ester from 400 g total input. B recovers 64.0 g at 99 percent from 300 g. Corrected products are 67.20 and 63.36 g, corresponding to yields of 76.27 and 71.91 percent. Counting all charged material gives mass intensities of 5.95 and 4.73. The rankings disagree because they address different questions.
 

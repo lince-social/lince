@@ -1,0 +1,11 @@
+Import "../Condensed-matter-physics.lingua"
+
+X-ray reference data for copper: elemental material constants and the Kα₁ transition energy — NIST (@cmp-nist-xray-copper: 0, is #reference, #part-of @cmp-sources) { r_E3WJ8K87YB1B7ZNXYR3Y23FRHH
+NIST Physical Measurement Laboratory. Two databases. (1) X-Ray Mass Attenuation Coefficients (J. H. Hubbell and S. M. Seltzer), Table 1, Material constants assumed in the present evaluations for elemental media. [Table 1](https://physics.nist.gov/PhysRefData/XrayMassCoef/tab1.html). (2) X-Ray Transition Energies Database, NIST Standard Reference Database 128, by R. D. Deslattes, E. G. Kessler Jr., P. Indelicato, L. de Billy, E. Lindroth, J. Anton and NIST colleagues; online May 2003, data last updated September 2005, published with the review "X-ray transition energies: new approach to a comprehensive evaluation" in Reviews of Modern Physics, January 2003. DOI 10.18434/T4859Z. English. [Database page](https://www.nist.gov/pml/x-ray-transition-energies-database) · [Search result for Cu KL₃](https://physics.nist.gov/cgi-bin/XrayTrans/search.pl?element=Cu&trans=KL3&lower=&upper=&units=eV).
+
+Values read on 2026-12-11. Table 1, copper (Z = 29): Z/A = 0.45636, mean excitation energy 322.0 eV, density 8.960 g cm⁻³; iron (Z = 26): density 7.874 g cm⁻³. SRD 128, copper KL₃ (the Kα₁ line): direct experimental energy 8047.8227(26) eV, theoretical 8048.11(45) eV. With exact h, c and e the experimental energy corresponds to λ = 154.0593 pm.
+
+These pages confirm the copper density used in the many-atoms lesson and the Cu Kα₁ wavelength used in the diffraction lesson. NIST data are US government works; cite the database and access date. Neither page states further terms.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_E3WJ8K87YB1B7ZNXYR3Y23FRHH

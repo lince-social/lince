@@ -1,8 +1,9 @@
 Import "../Nanophysics-and-surface-science.lingua"
 Import "../sources/Microscopio-de-Forca-Atomica-CBPF.lingua"
+Import "../sources/Quantizacao-da-condutancia-Rodrigues-Ugarte-RBEF.lingua"
 
-Investigate a reported nanoscale step or plateau (@nanophys-investigate-a-reported-nanoscale-step-or-plateau: 0, is #chapter, #part-of @nanophysics-and-surface-science, #source "../sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V") { r_4P9SF01517BJ0MFYMZQ1BTRWB0
-**Read:** [Funcionamento e utilização de um microscópio de força atômica — Laboratório de Nanoscopia, CBPF](../sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V). Read the CBPF discussion of AFM signal formation. Inspect the original image scale and acquisition metadata for an open topography map.
+Investigate a reported nanoscale step or plateau (@nanophys-investigate-a-reported-nanoscale-step-or-plateau: 0, is #chapter, #part-of @nanophysics-and-surface-science, #source "../sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V", #source "../sources/Quantizacao-da-condutancia-Rodrigues-Ugarte-RBEF.lingua#r_S1MSA58D2BV1S84Z7TDJS4TBPE") { r_4P9SF01517BJ0MFYMZQ1BTRWB0
+**Read:** [Funcionamento e utilização de um microscópio de força atômica — Laboratório de Nanoscopia, CBPF](../sources/Microscopio-de-Forca-Atomica-CBPF.lingua#r_0EF0T7MXA4NE4H3W0R0J7YBN8V). Read the CBPF discussion of AFM signal formation. Inspect the original image scale and acquisition metadata for an open topography map. For plateaus in a transport trace, read [Quantização da condutância: um experimento simples para o ensino de física — Rodrigues e Ugarte, RBEF](../sources/Quantizacao-da-condutancia-Rodrigues-Ugarte-RBEF.lingua#r_S1MSA58D2BV1S84Z7TDJS4TBPE), seções III O experimento proposto e IV Discussão, in Portuguese, on telling integer from non-integer conductance plateaus.
 
 A tip scanning an abrupt step broadens its apparent lateral extent. Height estimated from two sufficiently broad terraces can be more robust than width; subtracting a fitted plane through a step can bias both. If flat-terrace means are 2.14 and 1.78 nm their difference is 0.36 nm. With independent 0.04 nm standard errors the random uncertainty is 0.057 nm; a common height offset cancels but scale error remains.
 

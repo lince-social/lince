@@ -1,0 +1,11 @@
+Import "../Condensed-matter-physics.lingua"
+
+Copper, Crystallography Open Database entry 9008468 (@cmp-cod-copper: 0, is #reference, #part-of @cmp-sources) { r_H2X9FTGKDZ2FX0CCQPQYDH2NJD
+Crystallography Open Database, entry 9008468, copper (Cu). Data taken from R. W. G. Wyckoff, Crystal Structures, volume 1, second edition (Interscience, New York, 1963), pages 7–83, "Cubic closest packed, ccp, structure". English. [COD entry](https://www.crystallography.net/cod/9008468.html).
+
+Read on 2026-12-11: space group F m −3 m (number 225), cubic cell parameter a = 3.61496 Å; no temperature or uncertainty is given on the entry page. It confirms the lattice constant 0.3615 nm used in the Fermi-surface lesson; the same value follows, to four figures, from the density and atomic weight, a = (4M/ρN_A)^(1/3).
+
+The COD states that all its data and the database itself are dedicated to the public domain under CC0.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_H2X9FTGKDZ2FX0CCQPQYDH2NJD

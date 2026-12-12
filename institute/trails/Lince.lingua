@@ -765,20 +765,20 @@ Here are the subjects wanted to create Trails for, from fields of knowledge to s
 	- [x] Meal Preparation - Optimizer: It had also an optimizer for price of the items and to get all the nutrients you needed with least amount of price and restrictions on minimum and maximum amount of grams per item you'd be able to build a set of meals for X days, so it would be a good guide on what groceries to buy. The optimizer minimizes total generic-currency price over food gram variables.
   It uses a two-phase simplex tableau with these constraints: - per-food min, max, and forced grams - total marmita volume from pot count and pot volume - minimum calories from Mifflin-St Jeor estimated expenditure - minimum daily protein - minimum daily fiber If the LP is infeasible, the UI reports the violated class of constraint and keeps a generated fallback rather than silently producing a broken plan.
 
-- [ ] Ergon - The product of sweat to build and maintain a complex production society.
-  - [ ] From mineration to mechanical machines and computers (needs probably to be intertwined with other parts, there should be instructions from using hands to break trees to building wood pickaxes to creating GPUs).
-  - [ ] Ergon:
-    - [ ] Math
-    - [ ] Physics
-    - [ ] Chemistry
-    - [ ] Production Engineering:
-      - [ ] Production Planning Programming and Control.
-    - [ ] Computer Science:
-      - [ ] Data Structures and Algorithms
-      - [ ] Eletronics
-      - [ ] Programming Languages
-      - [ ] Operating Systems
-      - [ ] Software Engineering
+- [x] Ergon - The product of sweat to build and maintain a complex production society.
+  - [x] From mineration to mechanical machines and computers (needs probably to be intertwined with other parts, there should be instructions from using hands to break trees to building wood pickaxes to creating GPUs).
+  - [x] Ergon:
+    - [x] Math
+    - [x] Physics
+    - [x] Chemistry
+    - [x] Production Engineering:
+      - [x] Production Planning Programming and Control.
+    - [x] Computer Science:
+      - [x] Data Structures and Algorithms
+      - [x] Eletronics
+      - [x] Programming Languages
+      - [x] Operating Systems
+      - [x] Software Engineering
 } r_Q46Z5FZHZFACPNSNPJP2GEDC1D
 
 Development scheme (@development-example: 0, #part-of @trail, #requires @philosophy-level-one, #contains @reading-state, #reading-scheme-for "scholazein/philosophy/Philosophy.lingua#r_00000000000000000000001001") { r_00000000000000000000004001

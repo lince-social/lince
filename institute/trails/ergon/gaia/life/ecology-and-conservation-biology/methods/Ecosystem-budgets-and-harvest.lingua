@@ -1,7 +1,7 @@
 Import "../Ecology-and-conservation-biology.lingua"
 
 Ecosystem budgets and harvest (@ecology-and-conservation-biology-methods-ecosystem-budgets-and-harvest: 0, is #chapter, #part-of @ecology-and-conservation-biology, #source "../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA", #ecology-and-conservation-biology "Assessing-extinction-risk-from-evidence.lingua#r_7WMKPC43C5SA6X2ETE59KXKAJJ") { r_6FWKG2KS11X2MAT170GCFBZBVA
-**Read:** [Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009](../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA). A fishery teaching model has logistic production rN(1−N/K). At r=0.4/year, K=1000 and N=500, production is 100 individuals/year. The same fixed removal at N=200 exceeds production of 64.
+**Read:** [Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009](../sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA), the handout for lectures 13–14 (logistic growth and carrying capacity) and lecture 12 Secondary productivity/food webs; [Conservation Biology in Sub-Saharan Africa — John W. Wilson and Richard B. Primack](../sources/Conservation-Biology-Sub-Saharan-Africa.lingua#r_0BN58X63WTNEPN2AAP2C1BYQ7K), 9.2.5 Maximum sustainable yield and 7.2.2 Overfishing. A fishery teaching model has logistic production rN(1−N/K). At r=0.4/year, K=1000 and N=500, production is 100 individuals/year. The same fixed removal at N=200 exceeds production of 64.
 
 **Work:** Sketch net growth under fixed harvest. Compare a proportional policy under uncertain carrying capacity, environmental variability and sampling bias.
 

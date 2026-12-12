@@ -1,0 +1,9 @@
+Import "../Bare-hands-to-processors.lingua"
+
+SkyWater SKY130 PDK documentation — Google and SkyWater Technology (@bhp-src-sky130: 0, is #reference, #part-of @bhp-sources) { r_NFSCC2KRBSSXNP1Q81VW5VR03T
+Google, SkyWater Technology and contributors. *SkyWater SKY130 PDK documentation*. English. [Documentation home](https://skywater-pdk.readthedocs.io/en/main/).
+
+Read on 2026-12-11: the home page, which says the documentation is a work in progress, that Google and SkyWater treat the content as an experimental preview or alpha release, and that the open source PDK is not intended for production settings; and its list of sections (Current Status, Resources, indices). The licence was not stated on that page. The process stack, masks and device tables are cited from a fixed snapshot in [SKY130 process and device references](../../../hephaestus/computer-science/semiconductor-devices-and-fabrication/sources/SKY130-process-and-device-references.lingua#r_6KCXSCDVCJD86VDM4NZ0TCBJJ2), which records the Apache 2.0 repository licence.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_NFSCC2KRBSSXNP1Q81VW5VR03T

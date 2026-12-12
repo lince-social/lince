@@ -1,0 +1,13 @@
+Import "../Condensed-matter-physics.lingua"
+
+Critical analysis of heat-capacity data and thermodynamic properties of copper, silver and gold from 0 to 300 K — Furukawa, Saba and Reilly, NSRDS-NBS 18 (@cmp-nbs-copper-heat-capacity: 0, is #reference, #part-of @cmp-sources) { r_QJT85YC5TMZGHFQHRF8J3SAZWB
+George T. Furukawa, William G. Saba and Martin L. Reilly. Critical Analysis of the Heat-Capacity Data of the Literature and Evaluation of Thermodynamic Properties of Copper, Silver, and Gold from 0 to 300 °K. National Standard Reference Data Series, National Bureau of Standards 18, April 1968; literature searched to March 1967. DOI 10.6028/NBS.NSRDS.18. English. [NIST PDF](https://nvlpubs.nist.gov/nistpubs/Legacy/NSRDS/nbsnsrds18.pdf).
+
+An evaluation, not a single experiment: the authors collect every published low-temperature heat-capacity measurement of the three metals, compare them on deviation plots and select best values with stated uncertainties. Section 4.1 assesses the copper data; Table 1 lists the copper data sources with their reported electronic coefficients γ and limiting Debye temperatures θ_D(0); Figure 1 compares those values and gives the selected ones, γ = 0.695 ± 0.005 mJ K⁻² mol⁻¹ and θ_D(0) = 344.5 ± 1.5 K; Table 2 gives the thermodynamic functions of copper from 1 to 300 K, among them C_p = 0.0555 J K⁻¹ mol⁻¹ at 10 K and 24.46 J K⁻¹ mol⁻¹ at 300 K. Individual reported values in Table 1 range from about 0.69 to 0.70 mJ K⁻² mol⁻¹ and from about 342 to 346 K, which is the spread behind the often quoted 343 K.
+
+It is the primary reference for copper's γ and θ_D in the heat-capacity lessons of this subject and of statistical physics. Note that θ_D(T) fitted at each temperature drifts with temperature, so θ_D(0) is the limit for the T³ law and not a constant for all temperatures.
+
+A US government publication made freely available by NIST; no other licence is stated. The scanned PDF was opened on 2026-12-11 and its text layer read for section 4.1, Table 1, Figure 1 and Table 2; the figures themselves were not examined beyond their captions and printed values.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_QJT85YC5TMZGHFQHRF8J3SAZWB

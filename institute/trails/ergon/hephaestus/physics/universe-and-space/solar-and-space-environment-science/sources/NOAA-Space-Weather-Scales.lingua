@@ -5,9 +5,11 @@ National Oceanic and Atmospheric Administration, Space Weather Prediction Center
 
 The page defines three scales, for geomagnetic storms, solar radiation storms, and radio blackouts, each with five levels and with frequencies per eleven-year cycle. The geomagnetic scale runs from G1, minor, at Kp = 5, about 1700 times per cycle, through G2 at Kp = 6, G3 at Kp = 7, and G4 at Kp = 8 including 9−, to G5, extreme, at Kp = 9, about four times per cycle. The radiation-storm scale uses the flux of protons above 10 MeV, from 10 for S1 to 10⁵ for S5. The radio-blackout scale uses the peak X-ray flare class, from M1 for R1 to X20 for R5.
 
-The reference for the space-weather lesson's scales. The scales PDF and its footnotes on units were not opened, so units are taken from the lessons' own definitions.
+The reference for the space-weather lesson's scales. The scales PDF and its footnotes on units were not opened in round 1; see the evidence check below.
 
 The page links the National Weather Service disclaimer, which says its information is in the public domain unless noted otherwise and asks that it not be presented as endorsed or modified official content. Scales and terms checked on 2026-12-10.
+
+**Evidence check — 2026-12-11.** Opened the [scales PDF](https://www.spaceweather.gov/sites/default/files/images/NOAAscales.pdf), dated 11 December 2023. It confirms the G scale (G1 at Kp = 5, 1700 events and 900 storm days per cycle; G4 at Kp = 8 including 9−, 100 events and 60 days; G5 at Kp = 9, 4 events and 4 days), with the footnote that Kp is the basis but other physical measures are also considered. The S scale uses five-minute averages of the flux of particles above 10 MeV in particles s⁻¹ sr⁻¹ cm⁻², from 10 for S1 to 10⁵ for S5. The R scale uses the GOES X-ray peak flux in the 0.1–0.8 nm band in W m⁻², from M1 (10⁻⁵) for R1 to X20 (2 × 10⁻³) for R5. These agree with the units and frequencies used in the flare and space-weather lessons.
 
 **Return:** [Solar and space-environment sources — open books, reviews, agency references, and Portuguese articles](../Sources.lingua#r_092FAQ8H7N91C86NZ8BDPCR88T).
 } r_3K7FF296RDCFFRQ32WM9SW6CBB

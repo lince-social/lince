@@ -1,0 +1,11 @@
+Import "../Environmental-chemistry.lingua"
+
+Rates, Constants, and Kinetics Formulations in Surface Water Quality Modeling, second edition — Bowie et al., US EPA, 1985 (@envc-epa-rates-1985: 0, is #reference, #part-of @envc-sources) { r_0BR47P01ABB0A42K2HFGXSZK4Z
+George L. Bowie, William B. Mills, Donald B. Porcella, Carrie L. Campbell, James R. Pagenkopf, Gretchen L. Rupp, Kay M. Johnson, Peter W. H. Chan and Steven A. Gherini (Tetra Tech) and Charles E. Chamberlin (Humboldt State University). Rates, Constants, and Kinetics Formulations in Surface Water Quality Modeling, second edition. EPA/600/3-85/040, U.S. Environmental Protection Agency, Environmental Research Laboratory, Athens, Georgia, June 1985. English. [PDF, copy hosted outside the EPA](https://www.literature.wolkersdorfer.info/literature/Rates%20Constants%20and%20Kinetics%20Formulations%20In%20Surface%20Water%20Quality%20Modeling.pdf).
+
+The EPA handbook of the coefficients used in river and lake water-quality models. Chapter 3 treats 3.1 Dissolved Oxygen Saturation, 3.2 Reaeration and 3.3 Carbonaceous Deoxygenation. In 3.2, Table 3-9 summarises temperature factors θ for reaeration, and the text states that values of 1.022 to 1.024 are used in most modelling applications. In 3.3, Table 3-13 summarises θ for CBOD decay; the text states that 1.047 is very widely used, corresponds to an activation energy of 7900 cal mol⁻¹, and is valid between 20 and 30 °C, with higher values appropriate at lower temperatures (1.11 at 10 °C and 1.15 at 5 °C suggested by Fair et al.). It is the source of the temperature factors in the oxygen-sag investigation.
+
+A US government report. No EPA-hosted copy was confirmed on 2026-12-11; the 471-page scan linked above was downloaded and the passages named were read in its extracted text. The USGS report by Kilpatrick, Rathbun, Yotsukura, Parker and DeLong, Determination of stream reaeration coefficients by use of tracers (Open-File Report 87-245), opened the same day, uses 1.0241 for reaeration in the same way.
+
+**Return:** [Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](../Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV).
+} r_0BR47P01ABB0A42K2HFGXSZK4Z

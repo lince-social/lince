@@ -1,0 +1,11 @@
+Import "../Sources.lingua"
+
+Thermodynamic properties of minerals and related substances — Robie and Hemingway, USGS Bulletin 2131 (@inorg-usgs-robie-hemingway: 0, is #reference, #part-of @inorg-sources) { r_251V1YWW1T6JEWMGQXGV2FAPBR
+Richard A. Robie and Bruce S. Hemingway. Thermodynamic Properties of Minerals and Related Substances at 298.15 K and 1 Bar (10⁵ Pascals) Pressure and at Higher Temperatures. U.S. Geological Survey Bulletin 2131. United States Government Printing Office, Washington, 1995; 470 PDF pages. English. [PDF from the USGS](https://pubs.usgs.gov/bul/2131/report.pdf).
+
+A critically evaluated table of standard enthalpies and Gibbs energies of formation and entropies at 298.15 K (its table 1), followed by tables of the same properties at higher temperatures for each phase. It replaces the textbook values in the main-group lesson's carbonate example and is the data source for that lesson's Work: calcite CaCO₃ Δ_fH° −1207.4 kJ mol⁻¹, S° 91.71 J mol⁻¹ K⁻¹; lime CaO −635.1 and 38.10; carbon dioxide −393.5 and 213.79; halite NaCl −411.3 kJ mol⁻¹; and the rows for magnesite, periclase, witherite and barium monoxide that OpenStax's Appendix G lacks.
+
+A U.S. Government publication, free to download; no licence statement was seen. The PDF was downloaded and its table 1 and the high-temperature tables for calcite, lime and carbon dioxide (298.15–1200 K) were read on 2026-12-11. The text layer is an OCR of a scan, so a few characters are garbled (for example "·" for "−" in some coefficients); values used were read from the clean rows quoted here.
+
+**Return:** [Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text](../Sources.lingua#r_150QQJRGCNNHBT7MN5D9MKMN88).
+} r_251V1YWW1T6JEWMGQXGV2FAPBR

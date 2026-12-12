@@ -1,0 +1,11 @@
+Import "../Regional-Ergon-ecosystem.lingua"
+
+Comex Stat — foreign trade statistics by municipality — MDIC (@rege-src-comexstat: 0, is #reference, #part-of @rege-sources) { r_ZC06GRKJGV8WK4T0N6TAEPSX6H
+Ministério do Desenvolvimento, Indústria, Comércio e Serviços (MDIC), Secretaria de Comércio Exterior. *Comex Stat*. [Web interface](https://comexstat.mdic.gov.br/pt/home) and [public API](https://api-comexstat.mdic.gov.br/). Brazilian Portuguese.
+
+Queried on 2026-12-11: the [list of municipalities](https://api-comexstat.mdic.gov.br/tables/cities), the [available filters and details](https://api-comexstat.mdic.gov.br/cities/filters) (country, economic block, state, municipality, HS4 heading, HS2 chapter, section), and a POST query to `https://api-comexstat.mdic.gov.br/cities` for imports (`"flow": "import"`) in January–December 2024 by the municipality of the importing firm, detailed by HS2 chapter, metric FOB value in US dollars. For São José dos Campos the total was USD 2 753 868 645 across 77 chapters, led by chapter 84 (machinery and mechanical appliances, USD 562 010 547), 30 (pharmaceutical products, 545 390 343), 85 (electrical machinery and equipment, 405 817 197), 88 (aircraft and parts, 267 825 472) and 90 (optical, measuring and precision instruments, 173 037 966).
+
+Two properties matter for regional study. Comex Stat uses its own municipality codes, which can differ from IBGE's: São José dos Campos is 3449904 in Comex Stat and 3549904 at IBGE, and a query with the IBGE code returned an empty list. And the municipality is that of the registered importing or exporting firm, not necessarily where the goods are used. The web interface was opened but its explanatory notes were not read. Public government statistics.
+
+**Return:** [Regional Ergon ecosystem — sources](../Sources.lingua#r_AM2CRMJCWZRYY8YP933GZRQ7HD).
+} r_ZC06GRKJGV8WK4T0N6TAEPSX6H

@@ -3,7 +3,7 @@ Import "../sources/Computational-Physics-Hjorth-Jensen.lingua"
 Import "Compare-many-body-solvers-against-a-dimer.lingua"
 
 Distinguish particle noise from force error (@compphys-distinguish-particle-noise-from-force-error: 0, is #chapter, #part-of @computational-physics, #source "../sources/Computational-Physics-Hjorth-Jensen.lingua#r_J4BDSGTRCRV7DMKCHBKRWMW10P", #computational-physics "Compare-many-body-solvers-against-a-dimer.lingua#r_7HTQ2VPPCWGR6H9BX6SMSHVXHT") { r_1CHQECPKF341N60CVADD7BE77G
-**Read:** [Computational Physics lecture notes and course — Morten Hjorth-Jensen](../sources/Computational-Physics-Hjorth-Jensen.lingua#r_J4BDSGTRCRV7DMKCHBKRWMW10P). Read the numerical integration and many-particle material alongside the round-2 orbit calculation.
+**Read:** [Computational Physics lecture notes and course — Morten Hjorth-Jensen](../sources/Computational-Physics-Hjorth-Jensen.lingua#r_J4BDSGTRCRV7DMKCHBKRWMW10P), the 2015 notes: section 8.3.2 Verlet and Leapfrog algorithms and exercises 8.3, the Earth–Sun orbit, and 8.4, the argon molecular-dynamics project, alongside the round-2 orbit calculation.
 
 An N-body integrator samples pairwise gravity or a field mesh. Softening suppresses unphysical close scattering in a collisionless model but resolves less small-scale structure. A particle-in-cell plasma model deposits charge, solves fields and interpolates forces back to particles. Grid aliasing and particle noise have different convergence signatures: increasing particles per cell by four usually halves independent sampling noise, whereas changing the grid modifies the field operator.
 

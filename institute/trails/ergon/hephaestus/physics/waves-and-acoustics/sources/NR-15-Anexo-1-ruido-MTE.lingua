@@ -1,0 +1,13 @@
+Import "../Waves-and-acoustics.lingua"
+
+NR-15, Anexo n.º 1 — Limites de tolerância para ruído contínuo ou intermitente, Ministério do Trabalho e Emprego (@wac-nr15-ruido: 0, is #reference, #part-of @wac-sources) { r_XZNFBS86RH6RJVPP61NPWD49SK
+Brasil, Ministério do Trabalho e Emprego. NR 15 — Atividades e operações insalubres, Anexo n.º 1: Limites de tolerância para ruído contínuo ou intermitente. Official text as posted on gov.br by the Comissão Tripartite Paritária Permanente (PDF of 2 pages, file created 28 January 2019). Português. [PDF no gov.br](https://www.gov.br/trabalho-e-emprego/pt-br/acesso-a-informacao/participacao-social/conselhos-e-orgaos-colegiados/comissao-tripartite-partitaria-permanente/arquivos/normas-regulamentadoras/nr-15-anexo-01.pdf).
+
+Brazil's occupational limits for continuous or intermittent noise. The Quadro gives the maximum permissible daily exposure for each level in dB(A): 85 dB(A) for 8 hours, 90 for 4 hours, 95 for 2 hours, 100 for 1 hour, 105 for 30 minutes, 110 for 15 minutes and 115 for 7 minutes, with intermediate levels between, so that each 5 dB halves the permitted time. Items 1–7 define continuous or intermittent noise as any noise that is not impact noise; require measurement with the A weighting and the slow response, near the worker's ear; take the next higher tabulated level for intermediate readings; forbid exposure above 115 dB(A) without adequate protection; combine several exposures by the sum C₁/T₁ + C₂/T₂ + … + Cₙ/Tₙ, which must not exceed one; and class exposure above 115 dB(A) without protection as a serious and imminent risk.
+
+Leia em português com a lição sobre audição e ruído: it is the official source for the 85 dB(A) reference and the 5 dB exchange rate used in the worked example, and its dose sum is the equal-time-fraction counterpart of the equivalent level L_eq. It is a legal text, not a textbook; for a workplace assessment check the current consolidated norm and any later revision on the ministry's pages.
+
+A Brazilian government regulatory text, free to read. The whole annex was read on 2026-12-11 from this PDF, whose text layer extracted cleanly; round 1 had found a copy without an extractable text layer.
+
+**Return:** [Waves and acoustics sources — textbook, course, animations, a Brazilian measurement and noise guidelines](../Sources.lingua#r_3XZZAWRQNCKYFWE4M4CHMDGE7F).
+} r_XZNFBS86RH6RJVPP61NPWD49SK

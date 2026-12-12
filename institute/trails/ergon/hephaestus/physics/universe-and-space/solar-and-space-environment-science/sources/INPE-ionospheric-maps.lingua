@@ -5,5 +5,7 @@ Brazilian government service guides, Portuguese. Read the product descriptions f
 
 Access and cited passages checked on 2026-12-11.
 
+**Evidence check — 2026-12-11.** Both gov.br service pages were re-read: the irregularity-map page describes the atomic-oxygen emission layer about 50 km thick used to follow plasma bubbles and travelling ionospheric disturbances, especially on summer nights, links the product at www2.inpe.br/climaespacial/portal/video-georeferenciado/, and says the service is free (last modified 15 December 2025); the S4 page describes scintillation as rapid amplitude and phase variation of radio signals caused by irregularities and bubbles, which can make GNSS signals unavailable, links www2.inpe.br/climaespacial/portal/sci-inicio/, and is likewise free and last modified 15 December 2025. The EMBRACE portal itself again failed TLS certificate verification on 2026-12-11 and was not opened. The Portuguese article by Piassi and colleagues, section 4, shows EMBRACE magnetometer records from four Brazilian stations and so supplies a readable Brazilian example while the portal is unreachable.
+
 **Return:** [Solar and space-environment sources](../Sources.lingua#r_092FAQ8H7N91C86NZ8BDPCR88T).
 } r_76AP2WJA8GMC0Y1SPV5J77MNTQ

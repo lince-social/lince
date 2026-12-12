@@ -7,6 +7,8 @@ Whitfield Diffie and Martin E. Hellman. "New Directions in Cryptography." **IEEE
 
 **Inspected on 10 December 2026:** the publication list and the author-hosted PDF. The PDF is an 11-page image scan with no text layer, so its headings could not be read directly. A retyped copy hosted elsewhere gives the section titles Introduction; Conventional Cryptography; Public Key Cryptography; One-Way Authentication; Problem Interrelations and Trap Doors; Computational Complexity; Historical Perspective. The paper's own cross-references suggest Roman numerals; the numbering in the scan was not confirmed. Assignments below therefore name sections by title, not number.
 
+**Evidence check, 11 December 2026:** the author-hosted scan was rendered page by page and the page images read. The printed headings are "I. Introduction" (page 644), "II. Conventional Cryptography" (page 645) and "III. Public Key Cryptography" (page 647); the introduction's own roadmap names Section III (public key cryptosystems and distribution), Section IV (one-way authentication and signatures), Section V (problem interrelations and trap doors) and Section VI (computational complexity). The Roman numbering suggested in round 1 is therefore confirmed; the retyped copy's titles match. The lessons may cite sections I and III by number.
+
 **How to use it:** read the sections "Public Key Cryptography" and "One-Way Authentication" with the key-exchange lesson. The paper proposes public-key cryptography and the key-exchange method now named after its authors; its complexity discussion reflects 1976 knowledge.
 
 **Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).

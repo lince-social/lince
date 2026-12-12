@@ -1,0 +1,11 @@
+Import "../Sources.lingua"
+
+Porosity and Specific Surface Area Measurements for Solid Materials — Klobes, Meyer and Munro, NIST (@crs-nist-porosity: 0, is #reference, #part-of @crs-sources) { r_N8GZ7CC190PZWY4H2XV100STZT
+Peter Klobes, Klaus Meyer and Ronald G. Munro. Porosity and Specific Surface Area Measurements for Solid Materials. NIST Recommended Practice Guide, Special Publication 960-17, National Institute of Standards and Technology, Gaithersburg, September 2006. English. [PDF on the NIST publications server](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication960-17.pdf).
+
+A practical guide to gas adsorption, mercury porosimetry and related methods for porous solids, with sampling, sample preparation, reference materials and reporting. Chapter 5, Specific Surface Area and Pore Analysis by Gas Adsorption, describes in section 5.1, Principle of Measurement, the six physisorption isotherm types; section 5.2, Determination of Surface Area, states the BET equation in linear form, restricts the linear range usually to p/p₀ below about 0.3, defines A(BET) = n_m L a_m and gives the conventional nitrogen cross-sectional area at 77 K, a_m(N₂) = 0.162 nm², with the warning that a constant a_m is unlikely on strongly or weakly interacting surfaces and that the BET constant C should not be below about 100, and an analysis with C below 20 is of doubtful value. In this subject it replaces, for the BET calculation, the IUPAC 2015 physisorption report, which could not be opened on 2026-12-11.
+
+Access: a United States government publication, free to download; no licence statement was read beyond the title pages. Checked on 2026-12-11: the title pages, contents, publication date and chapter 5, sections 5.1 to 5.3. No text is copied here.
+
+**Return:** [Catalysis sources — benchmarking, surface kinetics and Portuguese introductions](../Sources.lingua#r_4RGPQS67CB5Y4J0G9DKAT1GKTJ).
+} r_N8GZ7CC190PZWY4H2XV100STZT

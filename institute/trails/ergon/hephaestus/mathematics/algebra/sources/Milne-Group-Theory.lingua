@@ -1,7 +1,7 @@
 Import "../Algebra.lingua"
 
 Group Theory, version 4.01 — J. S. Milne (@alg-src-milne: 0, is #reference, #part-of @alg-sources) { r_56WNJ7A5H375DMCG7P0Q9NE7FF
-James S. Milne. *Group Theory*, course notes, version 4.01, 2021 (version 4.00 is dated 23 June 2021). English. [Author's page with the PDF and history](https://www.jmilne.org/math/CourseNotes/gt.html).
+James S. Milne. *Group Theory*, course notes, version 4.01, dated 6 November 2025 on its title page (the history gives 7 November 2025, "Completed Chapter 7"; version 4.00 is dated 23 June 2021), 139 pages. English. [Author's page with the PDF and history](https://www.jmilne.org/math/CourseNotes/gt.html).
 
 Chapters: 1 Basic Definitions and Results; 2 Free Groups and Presentations; Coxeter Groups; 3 Automorphisms and Extensions; 4 Groups Acting on Sets; 5 The Sylow Theorems; Applications; 6 Subnormal Series; Solvable and Nilpotent Groups; 7 Representations of Finite Groups. Round 1 assigns only chapter 1, as a compact graduate-level restatement of groups, subgroups, cosets and Lagrange's theorem that the reader can compare with Judson's longer treatment. Round 2 assigns chapter 4 Groups Acting on Sets and chapter 5 The Sylow Theorems; Applications, as compact second readings after Judson; chapters 2, 3, 6 and 7 belong to round 3.
 
@@ -10,4 +10,6 @@ The author's page offers the notes as a free PDF under Creative Commons BY-NC-SA
 **Return:** [Algebra sources — school algebra, groups, rings and fields](../Sources.lingua#r_2N56FB0DMFDJAH9A10GNQ6RZ2G).
 
 The group-theory PDF was subsequently inspected for the representation and character sections, including the regular representation. Use these with the advanced character calculation.
+
+**Evidence check, 2026-12-11:** the version 4.01 PDF ([GT.pdf](https://www.jmilne.org/math/CourseNotes/GT.pdf)) was opened and read as extracted text: title page, version history, licence notice (CC BY-NC-SA 4.0, copyright 1996–2025) and the complete contents. Chapter 1 has Definitions and examples, Subgroups, Homomorphisms, Cosets, Normal subgroups, Kernels and quotients, Theorems concerning homomorphisms and Direct products (pages 7–29); chapter 3 has Semidirect products (page 46) and Extensions of groups; chapter 4 has Definition and examples (where the class equation is Proposition 4.12), Permutation groups and Primitive actions (pages 57–75); chapter 5 has The Sylow theorems, Alternative approach and Examples (pages 77–85); chapter 7 has The characters of G (page 115), with the inner product on class functions (Lemma 7.48) and the orthonormality of the simple characters (Corollary 7.52), and The character table of a group (page 118). Every chapter assigned by the lessons is therefore confirmed by number and title; the earlier statement that the PDF was not read is superseded.
 } r_56WNJ7A5H375DMCG7P0Q9NE7FF

@@ -1,0 +1,11 @@
+Import "../Food-and-nutritional-chemistry.lingua"
+
+Food composition data: production, management and use — H. Greenfield and D.A.T. Southgate, FAO (@fnc-greenfield-southgate: 0, is #reference, #part-of @fnc-sources) { r_5WWK2PASV51X6AN31G94R4C9GH
+H. Greenfield (University of New South Wales) and D.A.T. Southgate. Food composition data: production, management and use. Second edition, technical editors B.A. Burlingame and U.R. Charrondiere. Food and Agriculture Organization of the United Nations, Rome, 2003; ISBN 92-5-104949-1. English. [Online edition](https://www.fao.org/4/y4705e/y4705e00.htm) · [Appendix 5](https://www.fao.org/4/y4705e/y4705e22.htm).
+
+FAO and INFOODS's handbook on how food composition tables are made, from sampling and analysis to data management and use. Appendix 5, Calculations of fatty acids in 100 g food and 100 g total fatty acids, gives Table A5.1, conversion factors from total fat to total fatty acids (source Paul and Southgate, 1978, with Weihrauch and co-workers for cereals): 0.956 for fats and oils other than coconut oil, and for avocado and nuts; 0.942 for coconut oil; 0.945 for milk and milk products and for poultry; 0.83 for eggs; 0.916 and 0.953 for lean and fat beef; 0.67–0.94 for cereals; 0.80 for vegetables and fruits; 0.90 and 0.70 for fatty and white fish; with the worked example 4.5 g fat × 0.945 = 4.25 g fatty acids in 100 g goat milk. The chromatography lesson uses it to justify a fat-to-fatty-acid factor; TACO states that it converted its fatty-acid percentages with the factors of Holland and co-workers (McCance and Widdowson), from the same tradition.
+
+"© FAO 2003. All rights reserved"; educational and other non-commercial reproduction is authorised without prior permission if the source is fully acknowledged. The title page, rights statement and Appendix 5 with Table A5.1 were inspected on 2026-12-11 (the October 2014 erratum adding the table's source is noted on the title page); the chapters were not read.
+
+**Return:** [Food and nutritional chemistry sources — open food-chemistry texts, a nutrition textbook, FAO energy factors, composition databases and a Brazilian table](../Sources.lingua#r_032430BHMVDSTHMA04Q1GVQY5F).
+} r_5WWK2PASV51X6AN31G94R4C9GH

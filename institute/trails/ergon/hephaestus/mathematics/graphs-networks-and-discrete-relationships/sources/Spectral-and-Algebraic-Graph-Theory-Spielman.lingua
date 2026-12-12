@@ -1,0 +1,13 @@
+Import "../Graphs-networks-and-discrete-relationships.lingua"
+
+Spectral and Algebraic Graph Theory — Daniel A. Spielman (@gnd-src-spielman: 0, is #reference, #part-of @gnd-sources) { r_AN50E22E4HGGPBV1T86YQ6D0SP
+Daniel A. Spielman. *Spectral and Algebraic Graph Theory*. Incomplete draft dated 2 April 2025, Yale University, author-hosted; 400 pages. English. [Author's page](http://cs-www.cs.yale.edu/homes/spielman/sagt/) · [current draft PDF](http://cs-www.cs.yale.edu/homes/spielman/sagt/sagt.pdf) · [code for the book's examples](https://github.com/danspielman/sagt_code).
+
+**Passages used.** Chapter 3 *The Laplacian and Graph Drawing* (3.1 *The Laplacian Matrix*, 3.2 *Drawing with Laplacian Eigenvalues*); chapter 2 *Eigenvalues and Optimization: The Courant-Fischer Theorem*; chapter 20 *Graph Partitioning* (20.1 *Isoperimetry and λ2*, 20.2 *Conductance*, 20.3 *The Normalized Laplacian*); chapter 21 *Cheeger's Inequality*. Chapters 22 *Local Graph Clustering* and 23 *Spectral Partitioning in a Stochastic Block Model* continue towards community detection. It is the dedicated spectral-graph-theory text that rounds 2 and 3 planned, written by one of the field's principal contributors for a graduate course.
+
+**Access terms.** The title page states "Copyright ©2025 by Daniel A. Spielman. All rights reserved." It is free to read from the author's page but not openly licensed. Link to it; do not copy it.
+
+**Inspection, 11 December 2026:** the author's page and the PDF's title page, copyright notice, chapter list and the contents of chapters 1–5 and 20–25 were read as extracted text. The HTTPS address of the page failed certificate verification on this machine during the round-2 check and again on this date; the plain HTTP address served the page and the PDF. Chapter bodies were not audited.
+
+**Return:** [Graphs and networks sources — open textbooks, a networks book, and a Brazilian introduction](../Sources.lingua#r_8NDKYW1ABHHJA8V6A8PJ49G7CC).
+} r_AN50E22E4HGGPBV1T86YQ6D0SP

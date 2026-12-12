@@ -1,7 +1,7 @@
 Import "../Surface-colloid-and-interface-chemistry.lingua"
 
 Distinguish surface potential from electrokinetic mobility (@surface-colloid-and-interface-chemistry-distinguish-surface-potential-from-electrokinetic-mobility: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V", #surface-colloid-and-interface-chemistry "Connect-an-interaction-barrier-to-aggregation-kinetics.lingua#r_0K3RRGT69RDV8P2C9ZTJQF7MGE") { r_3WKJSAH6S34SGVGA2RDZVFF2K6
-**Read:** [Measurement and interpretation of electrokinetic phenomena — Delgado and colleagues](../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V). Read the sections defining the slip plane and the validity range of electrokinetic models.
+**Read:** [Measurement and interpretation of electrokinetic phenomena — Delgado and colleagues](../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V). Read the sections defining the slip plane and the validity range of electrokinetic models. Its full text could not be reached on 2026-12-11 (see the Record); for the Stern and diffuse layers read lectures 14 and 15 of [Nanomechanics of Materials and Biomaterials — MIT 3.052, Spring 2007, Christine Ortiz](../sources/MIT-Nanomechanics-3-052.lingua#r_X6DKA7W20P4PW7GSDXZVVBSYF8), which do not treat the zeta potential.
 
 In the thin-double-layer approximation μ = εξ/η, where ξ denotes zeta potential. Taking ε = 7.0 × 10⁻¹⁰ F/m and η = 0.001 Pa s gives ξ = −0.030 V for μ = −2.1 × 10⁻⁸ m²/(V s). A compact Stern layer and a diffuse layer separate the wall from the slip plane. A mobility measurement cannot locate the plane on its own.
 

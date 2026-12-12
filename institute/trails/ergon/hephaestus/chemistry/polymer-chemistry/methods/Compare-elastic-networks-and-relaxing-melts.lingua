@@ -1,7 +1,7 @@
 Import "../Polymer-chemistry.lingua"
 
 Compare elastic networks and relaxing melts (@polymer-chemistry-compare-elastic-networks-and-relaxing-melts: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Investigate-crystallization-kinetics-and-an-apparent-induction-period.lingua#r_6G1016YWKDJV83F7491H6V9818") { r_2EVVTJSWZTNH9M7RFSBVC2EHRW
-**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read sections 4.3, 4.8 and 4.9 on polymer properties.
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read sections 4.3 Rheology, 4.8 Storage and Loss Modulus and 4.9 Modulus, Temperature, Time on flow and dynamic mechanical analysis. They do not derive rubber elasticity or the Maxwell model: for the network modulus read lecture 8 (diffusion of polymers, reptation, elasticity, ending with Young's modulus of a rubber, E = 3ρRT/Mx) of the soft-matter trail's [Polymer Physics — Edwin Thomas, MIT 3.063](../../../physics/soft-matter-and-complex-materials/sources/Polymer-Physics-MIT-3-063.lingua#r_68FW6VRM0VV1XP95JPQ4T0JQBJ).
 
 An ideal rubber with 100 mol/m³ elastically active strands has G = νRT ≈ 248 kPa at 298 K. A Maxwell melt can have the same short-time modulus but relax as exp(−t/τ). At t = τ it retains 36.8 percent of an initial step stress. Heating can shift relaxation times as well as change morphology.
 

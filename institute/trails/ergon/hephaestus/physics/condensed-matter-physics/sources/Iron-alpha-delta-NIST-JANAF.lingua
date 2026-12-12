@@ -1,0 +1,11 @@
+Import "../Condensed-matter-physics.lingua"
+
+Iron, alpha–delta, crystal — NIST-JANAF Thermochemical Tables (@cmp-janaf-iron: 0, is #reference, #part-of @cmp-sources) { r_2YNX21F4XVP225ZX7FZ0C7S73G
+NIST-JANAF Thermochemical Tables, NIST Standard Reference Database 13 (fourth edition; data content last updated 1998), table "Iron, Alpha-Delta (Fe)", Fe₁ (cr), table dated March 1978 (previous version March 1965). DOI 10.18434/T42S31. English. [Table Fe-004](https://janaf.nist.gov/tables/Fe-004.html).
+
+Read on 2026-12-11: the table lists, besides its regular temperature rows, a row at 1042.000 K marked "Cp LAMBDA MAXIMUM" and "TRANSITION", where C_p° = 83.68 J K⁻¹ mol⁻¹ against 54.43 at 1000 K and 46.40 at 1100 K; this is the heat-capacity peak of α-iron's ferromagnetic-to-paramagnetic transition, the Curie temperature. The α–γ transition follows at 1184 K. The magnetic-order lesson takes iron's Curie temperature from this row.
+
+NIST Standard Reference Data are protected under the Standard Reference Data Act; cite the table and do not copy it wholesale.
+
+**Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
+} r_2YNX21F4XVP225ZX7FZ0C7S73G

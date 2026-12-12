@@ -1,0 +1,11 @@
+Import "../Environmental-chemistry.lingua"
+
+Relationship between the NO₂ photolysis frequency and the solar global irradiance — Trebs et al., Atmospheric Measurement Techniques, 2009 (@envc-trebs-jno2: 0, is #reference, #part-of @envc-sources) { r_2YA06TV21XKFZRM83XM639SBMW
+I. Trebs, B. Bohn, C. Ammann, U. Rummel, M. Blumthaler, R. Königstedt, F. X. Meixner, S. Fan and M. O. Andreae. Relationship between the NO₂ photolysis frequency and the solar global irradiance. Atmospheric Measurement Techniques 2, 725–739, 2009, doi:10.5194/amt-2-725-2009. English. [Article PDF](https://amt.copernicus.org/articles/2/725/2009/amt-2-725-2009.pdf).
+
+Field measurements of j(NO₂) with spectro- or filter radiometers beside pyranometers at several sites, one of them Jarú in Rondônia, Brazil, during the Amazonian biosphere–atmosphere experiment. The abstract gives the empirical relation j(NO₂) = B₁G + B₂G², with B₁ = (1.47 ± 0.03) × 10⁻⁵ W⁻¹ m² s⁻¹ and B₂ = (−4.84 ± 0.31) × 10⁻⁹ W⁻² m⁴ s⁻¹ and an absolute residual of ±6 × 10⁻⁴ s⁻¹ (2σ), valid below 800 m above sea level and over surfaces of low albedo, not over snow, ice or dry sandy soil. It gives the atmospheric kinetics lesson a measured basis for the size of J_NO₂: about 8.7 × 10⁻³ s⁻¹ at a global irradiance of 800 W m⁻².
+
+The article states that it is distributed under the Creative Commons Attribution 3.0 License. The PDF was read on 2026-12-11 outside the repository: abstract, site descriptions and the fitted relation; the radiative-transfer comparisons were not studied.
+
+**Return:** [Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](../Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV).
+} r_2YA06TV21XKFZRM83XM639SBMW

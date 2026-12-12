@@ -1,7 +1,7 @@
 Import "../Materials-chemistry.lingua"
 
 Test an energy material against charge and heat balances (@materials-chemistry-test-an-energy-material-against-charge-and-heat-balances: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS", #materials-chemistry "Read-a-computational-materials-entry-with-a-competing-phase.lingua#r_61F2V0KN5PGCRGGZZMZXGRYHVW") { r_7076DBWKZHKNRCVR49N1YXS81X
-**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Read the defect and electronic materials topics and bring the phase and transport balances from R2.
+**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Read Bonus Lecture 2 The Chemistry of Batteries, Lectures 15 and 16 Semiconductors and Doping and Lecture 23 Point and Line Defects I, and [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20), the package Batteries (Basic principles, Thermodynamics and kinetics, Lithium batteries); bring the phase and transport balances from R2.
 
 For one electron per 150 g/mol formula unit the theoretical charge is F/(3.6 × 150) = 178.7 mAh/g of active material. At 80 percent active material and 75 percent utilization the electrode-level result becomes 107.2 mAh/g before including cell hardware. For a thermoelectric leg, ZT = S²σT/κ also joins electronic and thermal properties on one basis.
 

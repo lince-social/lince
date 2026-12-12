@@ -1,0 +1,11 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+
+Dielectric and elastic constant data for bent-core and calamitic liquid crystals and their mixtures — Srigengan and Gleeson, University of Leeds (@smc-srigengan-gleeson: 0, is #reference, #part-of @smc-sources) { r_4P7J6S119SEWF9G87GK6537RVZ
+Shajeth Srigengan and Helen Gleeson. Dielectric and elastic constant data for bent-core and calamitic liquid crystals and their mixtures. Research Data Leeds Repository, University of Leeds, 2019. DOI [10.5518/482](https://doi.org/10.5518/482). English. [Dataset page](https://archive.researchdata.leeds.ac.uk/591/). Associated article: S. Srigengan, H. Liu, M. A. Osipov, R. Mandle, S. J. Cowling and H. F. Gleeson, Anomalies in the twist elastic behaviour of mixtures of calamitic and bent-core liquid crystals, Liquid Crystals 47(6), 895–907 (2020), DOI [10.1080/02678292.2019.1687767](https://doi.org/10.1080/02678292.2019.1687767), [open copy at White Rose Research Online](https://eprints.whiterose.ac.uk/153225/).
+
+Measured data with uncertainties for 5CB, 8CB, ZLI 1132, two bent-core compounds and their mixtures. The spreadsheet Pure_Compounds_and_Mixtures_-_Dielectric_Anisotropy_vs_T-Tni gives Δε of 5CB from T − T_NI = −1 to −11 K, and the sheet K11 of Pure_Compounds_and_Mixtures_-_Elastic_Constants_vs_T-Tni gives its splay constant over the same range; at T − T_NI = −10 K they are Δε = 12.21 ± 0.57 and K₁₁ = 5.68 ± 0.3 pN, and at −1 K, 8.68 and 2.92 pN. The article's section 2.2, Measurement of the dielectric anisotropy and elastic constants, says both come from fits to the permittivity measured across the Fréedericksz transition, and its Table 1 gives 5CB as Iso 35 N 18 Cr (°C, on cooling), so −10 K corresponds to about 25 °C. The liquid-crystal lesson takes its 5CB constants from these tables.
+
+The dataset is licensed CC BY 4.0; the article's deposited published version is CC BY 4.0, © 2019 The Author(s), published by Informa UK Limited. Dataset page, ReadMe, the two spreadsheets, the article's White Rose record and its PDF (sections 2.2 and Table 1) inspected on 2026-12-11.
+
+**Return:** [Soft matter sources — lecture notes, polymer physics, colloids, a historical experiment and liquid crystals in Portuguese](../Sources.lingua#r_4ATXM8RM78DNBTSR6TAWKSST6Y).
+} r_4P7J6S119SEWF9G87GK6537RVZ

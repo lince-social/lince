@@ -1,7 +1,7 @@
 Import "../Statistics-and-inference.lingua"
 
 Derive the three likelihood tests (@statistics-and-inference-advanced-derive-the-three-likelihood-tests: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2", #statistics-and-inference "Choose-an-estimator-under-a-loss.lingua#r_1PTJVGX2PPPX3K1YT68JFYWKRX") { r_7N33TSNEQV1HRA77FBX1HMNY1Z
-**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), the maximum likelihood, Fisher information and parametric testing slides.
+**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), slide set 3 *Maximum Likelihood Estimation* (Fisher information and the asymptotic normality of the estimator) and slide set 5 *Parametric Hypothesis Testing*, its Wald and likelihood-ratio tests; the slides do not present the score test, which this lesson derives itself.
 
 For n independent Bernoulli outcomes, score U(p)=k/p−(n−k)/(1−p) vanishes at p̂=k/n for interior counts. Expected information is n/[p(1−p)]. Consistency follows from the law of large numbers and asymptotic normality from the central limit theorem. Under smooth identifiable interior models, Taylor expanding the score explains why inverse Fisher information controls first-order variance and efficient regular estimators attain that bound. Boundary cases and dependence require new arguments.
 

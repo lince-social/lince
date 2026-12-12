@@ -1,7 +1,7 @@
 Import "../Optimisation-and-operations-research.lingua"
 
 Prove a computational hardness reduction (@optimisation-and-operations-research-advanced-prove-a-computational-hardness-reduction: 0, is #chapter, #part-of @optimisation-and-operations-research, #source "../sources/MIT-15-053-Optimization-Methods.lingua#r_10MSP6XFCQMNY1QNNM9MCCR0P2", #optimisation-and-operations-research "Investigate-a-timed-visitor-service-against-public-observations.lingua#r_5J2J51DZQG5X0V0RR27HAF918M") { r_031YAX1642JB7CBJ1CKWW8CFEW
-**Read:** [Optimization Methods in Management Science — MIT OpenCourseWare 15.053](../sources/MIT-15-053-Optimization-Methods.lingua#r_10MSP6XFCQMNY1QNNM9MCCR0P2), the integer optimisation assignments alongside the pricing and capacity examples.
+**Read:** [Optimization Methods in Management Science — MIT OpenCourseWare 15.053](../sources/MIT-15-053-Optimization-Methods.lingua#r_10MSP6XFCQMNY1QNNM9MCCR0P2), lecture L10 *Introduction to integer programming*, its opening slides on combinatorial optimization problems (input, feasible solutions, objective; the balanced-partition and integer-programming examples) and its remarks on why integer programs are much harder than linear programs, then lecture L17 *Networks 3: Traveling salesman problem*, its slides on heuristics.
 
 SUBSET SUM with positive integers aᵢ and target T becomes the binary feasibility problem Σaᵢxᵢ=T. The coefficients keep their original binary encoding, so the construction has polynomial length. A polynomial general binary-IP solver would solve SUBSET SUM. This does not say every small instance is difficult. Dynamic programming over T is pseudo-polynomial because T can be exponential in its bit length.
 

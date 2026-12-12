@@ -1,7 +1,7 @@
 Import "../Materials-chemistry.lingua"
 
 Refine diffraction peaks against competing models (@materials-chemistry-refine-diffraction-peaks-against-competing-models: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20", #materials-chemistry "Track-film-growth-by-mass-and-thickness.lingua#r_18GTMVDACE60KZYR8GJ1C8XANF") { r_5QET1HRB64A2Y95PBW8GVH3D5R
-**Read:** [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20). Read the crystallography package on reciprocal spacing and diffraction.
+**Read:** [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20). Read the package Reciprocal Space (Reciprocal space, Ewald sphere) and, in X-ray Diffraction Techniques 2, the pages Bragg's law and Determining lattice parameters accurately, which derives δd/d = −δθ/tan θ and so explains why an angle error matters most at low angles.
 
 For first-order diffraction, wavelength 0.154 nm and 2θ = 30° give d = λ/(2 sin 15°) = 0.298 nm. A shift in every peak can reflect a zero-angle error. Systematic changes in only one family can reflect directional strain. A small least-squares residual does not test an omitted crystalline phase.
 

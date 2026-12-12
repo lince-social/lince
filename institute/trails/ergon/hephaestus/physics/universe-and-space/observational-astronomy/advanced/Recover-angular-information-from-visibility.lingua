@@ -3,7 +3,7 @@ Import "../sources/Astronomy-2e-OpenStax.lingua"
 Import "Test-an-apparent-period-against-the-observing-window.lingua"
 
 Recover angular information from visibility (@observastro-recover-angular-information-from-visibility: 0, is #chapter, #part-of @observational-astronomy, #source "../sources/Astronomy-2e-OpenStax.lingua#r_02TXAQSZ8TP2EMEWHPHHX3TWK5", #observational-astronomy "Test-an-apparent-period-against-the-observing-window.lingua#r_6HQ3T3ZY1WCYW3KDQ1AYTBXA9M") { r_7J0CWKZS2ASV12MPMS1BCWDQN2
-**Read:** [Astronomy 2e, sky and instrument chapters — Fraknoi, Morrison, and Wolff, OpenStax](../sources/Astronomy-2e-OpenStax.lingua#r_02TXAQSZ8TP2EMEWHPHHX3TWK5). Read the interferometry discussion in the telescopes chapter. Sketch which projected baseline orientations sample which Fourier coordinates.
+**Read:** [Astronomy 2e, sky and instrument chapters — Fraknoi, Morrison, and Wolff, OpenStax](../sources/Astronomy-2e-OpenStax.lingua#r_02TXAQSZ8TP2EMEWHPHHX3TWK5). Read section 6.4 Radio Telescopes, its part Radio Interferometry, in the telescopes chapter. Sketch which projected baseline orientations sample which Fourier coordinates.
 
 A separated pair of equal unresolved sources has normalized complex visibility cos(πuθ) for a baseline aligned with the separation, with u=B/λ. The first null lies at B=λ/(2θ). At λ=2 μm for θ=1 milliarcsecond this gives 206 m. A perpendicular baseline sees zero projected separation. Optical phase noise motivates closure phases: station-based phases cancel around a triangle. Radio synthesis similarly needs calibration, earth rotation and a sampling function; incomplete coverage convolves the image with a dirty beam.
 

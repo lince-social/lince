@@ -5,7 +5,7 @@ Math Modeling: Getting Started and Getting Solutions — SIAM handbook (@amm-src
 
 Chapters: 1 Introduction; 2 Defining the Problem Statement; 3 Making Assumptions; 4 Defining Variables; 5 Building Solutions; 6 Analysis and Model Assessment; 7 Putting it All Together. It is a short, practical guide written for secondary and early undergraduate students, and the clearest open account of the first steps of a modelling project. The companion *Math Modeling: Computing and Communicating* (SIAM, 2018, ISBN 978-1-611975-23-9; chapters 1 Introduction, 2 Statistics, 3 Visualization, 4 Computations, 5 Programming and Simulation, 6 Resources: Choosing Your Tech Tool) is useful for the fitting and validation lessons.
 
-Access: AIM states that SIAM offers it as a free download in PDF and LaTeX form, with copyright held by SIAM; print copies are sold. No open licence is stated. Inspected on 2026-12-10: the AIM listing and the MathWorks page for the companion; the SIAM pages and PDFs were not reachable.
+Access: AIM states that SIAM offers it as a free download in PDF and LaTeX form, with copyright held by SIAM; print copies are sold. No open licence is stated. Inspected on 2026-12-10: the AIM listing and the MathWorks page for the companion; the SIAM pages and PDFs were not reachable. **Evidence check, 2026-12-11:** the SIAM handbook page was tried again through an ordinary fetch and returned HTTP 403; the handbook remains unverified beyond the AIM listing, and its chapter titles above are those of that listing.
 
 **Return:** [Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations](../Sources.lingua#r_AKDY68Z2ME4Y2JFRPY1A1K0VHN).
 } r_BHTYKBR01FCVFJYAGKB2RYD8T8

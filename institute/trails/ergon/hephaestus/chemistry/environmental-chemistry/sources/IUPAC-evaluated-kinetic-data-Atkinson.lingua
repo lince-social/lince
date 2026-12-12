@@ -1,0 +1,11 @@
+Import "../Environmental-chemistry.lingua"
+
+Evaluated kinetic and photochemical data for atmospheric chemistry, Volumes I and II — Atkinson et al., IUPAC Subcommittee (@envc-iupac-kinetics: 0, is #reference, #part-of @envc-sources) { r_3HRACBQVVZ3M06K6X8M44T718K
+R. Atkinson, D. L. Baulch, R. A. Cox, J. N. Crowley, R. F. Hampson, R. G. Hynes, M. E. Jenkin, M. J. Rossi and J. Troe, for the IUPAC Subcommittee on Gas Kinetic Data Evaluation for Atmospheric Chemistry. Evaluated kinetic and photochemical data for atmospheric chemistry: Volume I – gas phase reactions of Ox, HOx, NOx and SOx species. Atmospheric Chemistry and Physics 4, 1461–1738, 2004. Volume II – gas phase reactions of organic species. Atmospheric Chemistry and Physics 6, 3625–4055, 2006. English. [Volume I PDF](https://acp.copernicus.org/articles/4/1461/2004/acp-4-1461-2004.pdf) · [Volume II PDF](https://acp.copernicus.org/articles/6/3625/2006/acp-6-3625-2006.pdf).
+
+The critical evaluation of gas-phase rate constants that the atmospheric kinetics lesson names. Volume I's Table 1, Summary of recommended rate coefficients, gives for NO + O₃ → NO₂ + O₂ k(298 K) = 1.8 × 10⁻¹⁴ cm³ molecule⁻¹ s⁻¹, Δlog k = ±0.08, and k = 1.4 × 10⁻¹² exp(−1310/T) for 195–308 K. Volume II's summary of HO reactions gives for HO + CH₄ → H₂O + CH₃ k(298 K) = 6.4 × 10⁻¹⁵, Δlog k = ±0.08, and k = 1.85 × 10⁻¹² exp(−1690/T) for 200–300 K; and for HO + CO → H + CO₂ k(298 K) = 1.44 × 10⁻¹³ (1 + [N₂]/4.2 × 10¹⁹ molecule cm⁻³), or 1.3 × 10⁻¹³ (1 + 0.6 P/bar) for 200–300 K, about 2.1 × 10⁻¹³ at 1 atm. Use it for any rate constant a lesson's Work asks for, and note its date: the subcommittee's datasheets on its website are updated after these volumes.
+
+Open access in Atmospheric Chemistry and Physics; Volume I carries © European Geosciences Union 2004, Volume II states a Creative Commons licence. Both PDFs (278 and 431 pages) were downloaded on 2026-12-11 and their summary tables and the datasheet headings for these three reactions read outside the repository. The subcommittee's current online datasheets were not opened, so later revisions of these values were not checked.
+
+**Return:** [Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](../Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV).
+} r_3HRACBQVVZ3M06K6X8M44T718K

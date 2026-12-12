@@ -1,7 +1,7 @@
 Import "../Genetics-and-genomics.lingua"
 
 Migration selection and allele frequencies (@genetics-and-genomics-methods-migration-selection-and-allele-frequencies: 0, is #chapter, #part-of @genetics-and-genomics, #source "../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44", #genetics-and-genomics "Linkage-disequilibrium-and-ancestry-structure.lingua#r_3P4WNB7CYR1CD1XQYD4BZV0Z9N") { r_31ABD8RXZWNK76HD0QQPV4WS97
-**Read:** [Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004](../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44). If a wildflower population with allele frequency 0.2 receives a fraction 0.1 of individuals from a source at 0.8, its post-migration frequency is 0.26 under equal reproductive weighting. An observed rise can therefore occur without local selection.
+**Read:** [Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004](../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44), lecture 25 Population Genetics: Hardy-Weinberg, point 5 Migration of individuals between different populations, and lecture 26 Population Genetics: Mutation and Selection, which defines selective disadvantage S and fitness 1 − S. If a wildflower population with allele frequency 0.2 receives a fraction 0.1 of individuals from a source at 0.8, its post-migration frequency is 0.26 under equal reproductive weighting. An observed rise can therefore occur without local selection.
 
 **Work:** Calculate the trajectory for three repeated migration events and compare a single pulse. Identify temporal and spatial evidence that would discriminate the two scenarios.
 

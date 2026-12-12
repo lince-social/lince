@@ -5,7 +5,7 @@ Instituto de Pesquisas Energéticas e Nucleares (IPEN), São Paulo. "IPEN 70 ANO
 
 Leia em português com a investigação do gerador. The page recalls IPEN's effort, from 1997, to produce molybdenum-99 domestically in its IEA-R1 research reactor with a gel-type generator, together with the reactor's power increase that year; that the technology did not replace imported Mo-99 in commercial generators; that IPEN still imports Mo-99 and manufactures Mo-99/Tc-99m generators weekly for nuclear-medicine services across Brazil; that demand had been growing by about a quarter per year; and that Mo-99's short half-life prevents stockpiling, making supply interruptions a real risk.
 
-It gives the Brazilian, infrastructural side of the round-2 investigation: why a decay chain's half-lives shape a country's medical supply. The product leaflet of IPEN's generator could not be reached (connection refused), so no technical data are taken from IPEN.
+It gives the Brazilian, infrastructural side of the round-2 investigation: why a decay chain's half-lives shape a country's medical supply. The product leaflet of IPEN's generator could not be reached (connection refused). On 2026-12-11 the professional leaflet of the GERADOR-IPEN-TEC, found at ipen.br/portal_por/conteudo/centro_de_radiofarmacia/bulas/, timed out again by direct request and through a second fetch tool, so no technical data are taken from IPEN; the investigation takes its decay data from ENSDF instead (see the NuDat Record).
 
 The site states that its content is published under Creative Commons Attribution-NoDerivs 3.0 Unported. The page's title, date and content were inspected on 2026-12-10.
 

@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+On Non-Computable Functions — Tibor Radó, 1962 (@mflp-rado: 0, is #reference, #part-of @mflp-sources) { r_KHESFE180Y8S0V9J4MJHHRXF74
+Tibor Radó. "On Non-Computable Functions." **Bell System Technical Journal** 41(3), May 1962, pages 877–884. English. [Internet Archive item](https://archive.org/details/bstj41-3-877) · [Archive OCR text](https://archive.org/download/bstj41-3-877/bstj41-3-877_djvu.txt).
+
+**Access:** the Internet Archive copy carries no rights statement beyond the archive's terms. Read it; do not copy it.
+
+**Inspected on 11 December 2026:** the archive's OCR text of the whole paper. Radó defines the busy beaver game (no centre shift, so the machine shifts after every overprint instruction; "cards" for states), the score as the number of 1s left, and Σ(n) as the largest score among n-card entries that stop on a blank tape. In section IV he writes that evidently Σ(1) = 1 and that "it has been proved that Σ(2) = 4", while Σ(3) ≥ 6 was then only plausible as an equality; section V proves that Σ(n) eventually exceeds every computable function. The OCR renders Σ as "2", so check the page images when quoting.
+
+**How to use it:** the primary source for the definition of the busy beaver game and for Σ(2) = 4; read it with the busy beaver investigation. The step function S(n) and S(2) = 6 are taken from the bbchallenge paper's Record.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_KHESFE180Y8S0V9J4MJHHRXF74

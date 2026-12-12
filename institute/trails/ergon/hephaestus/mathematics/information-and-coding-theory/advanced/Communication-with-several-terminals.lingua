@@ -1,7 +1,7 @@
 Import "../Information-and-coding-theory.lingua"
 
 Communication with several terminals (@information-and-coding-theory-advanced-communication-with-several-terminals: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7", #information-and-coding-theory "Testing-and-learning-from-finite-evidence.lingua#r_2XBQBJ6FQYFEVCCZZHRRB7A09V") { r_0BQTWAYWA4J3TFDE54HBQ4D9NC
-**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), chapters on multiple-access channels, broadcast and distributed compression.
+**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), chapter 7 *Fixed-length (almost lossless) compression. Slepian-Wolf problem.*, chapter 26 *Multiple-access channel* and chapter 27 *Examples of MACs. Maximal Pe and zero-error capacity.* The notes have no chapter on broadcast channels; the degraded-broadcast example below is the lesson's own.
 
 Two independent users of a noiseless binary XOR multiple-access channel can recover at most one aggregate bit per use: R₁+R₂≤1. Time sharing reaches every nonnegative pair in the triangle. Independent fair inputs give each user one conditional bit with the other known, yet the output alone cannot resolve two independent input bits. In a degraded broadcast channel one sender supplies several receivers. For receiver one seeing the bit perfectly and receiver two always seeing an erasure, only the first can receive positive rate.
 

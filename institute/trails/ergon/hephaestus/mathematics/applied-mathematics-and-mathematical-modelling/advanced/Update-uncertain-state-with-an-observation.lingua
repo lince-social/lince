@@ -1,7 +1,7 @@
 Import "../Applied-mathematics-and-mathematical-modelling.lingua"
 
 Update uncertain state with an observation (@applied-mathematics-and-mathematical-modelling-advanced-update-uncertain-state-with-an-observation: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling, #source "../sources/Chasnov-Mathematical-Biology.lingua#r_7CT1DR9X2N69RN38ECH9H71CMH", #applied-mathematics-and-mathematical-modelling "Follow-waves-and-shocks-by-characteristics.lingua#r_1A27X5DV2SWGYZ6X2AQ14S1PY3") { r_3HXR3H7DHS6HM7436CV6JYQA3R
-**Read:** [Mathematical Biology, lecture notes for MATH 4333 — Jeffrey R. Chasnov, HKUST](../sources/Chasnov-Mathematical-Biology.lingua#r_7CT1DR9X2N69RN38ECH9H71CMH), the model-fitting and dynamical state examples, extending them with a linear Gaussian observation model.
+**Read:** [Mathematical Biology, lecture notes for MATH 4333 — Jeffrey R. Chasnov, HKUST](../sources/Chasnov-Mathematical-Biology.lingua#r_7CT1DR9X2N69RN38ECH9H71CMH), chapter 3 Stochastic Population Growth, §3.2 Asymptotics of large initial populations, for a state whose mean and variance evolve and become approximately normal. The notes have no section on fitting or on updating a state from an observation; the linear Gaussian update below is this lesson's own extension.
 
 For a scalar prior with mean m and variance P, observe y=x+ε with independent Gaussian error variance R. Completing the square gives posterior gain K=P/(P+R), mean m+K(y−m) and variance (1−K)P. If m=10,P=4,y=13,R=1, the new mean is 12.4 and variance 0.8. Reusing the same measurement twice under an independence assumption invents information. In a dynamic model propagate process noise before each new update.
 

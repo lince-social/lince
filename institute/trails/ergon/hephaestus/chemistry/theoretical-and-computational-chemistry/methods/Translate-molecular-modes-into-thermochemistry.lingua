@@ -1,7 +1,7 @@
 Import "../Theoretical-and-computational-chemistry.lingua"
 
 Translate molecular modes into thermochemistry (@theoretical-and-computational-chemistry-translate-molecular-modes-into-thermochemistry: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG", #theoretical-and-computational-chemistry "Track-standard-states-through-a-solvation-cycle.lingua#r_37EJDQZ9YQ9E9CCXMD9394FJ46") { r_370839G793W7G82EF080J63VHG
-**Read:** [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG). Use the experimental/calculated vibration comparison and its frequency conventions.
+**Read:** [Computational Chemistry Comparison and Benchmark DataBase — NIST SRD 101](../sources/NIST-CCCBDB.lingua#r_2XK3G0RH7C95860RZZJM2SG0FG). Use the experimental/calculated vibration comparison and its frequency conventions, and the Vibrational Frequency Scaling Factors table (Release 22 lists, for example, 0.8985 for HF/6-31G* and 0.9603 for B3LYP/6-31G*). The [Psi4 — open-source quantum chemistry](../sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9) manual page Vibrational and Thermochemical Analysis warns that program thermochemistry is absolute, not a formation value, and defaults to P = 101325 Pa rather than 1 bar.
 
 For a harmonic mode, zero-point molar energy is Nₐhcν̃/2. A 1,000 cm⁻¹ mode contributes 5.98 kJ/mol. Frequency scaling changes zero-point estimates, while treating a very soft torsion as harmonic can dominate entropy error. Comparing electronic energy to an experimental enthalpy silently mixes observables.
 

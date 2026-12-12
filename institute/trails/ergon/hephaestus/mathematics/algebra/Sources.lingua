@@ -9,6 +9,7 @@ Import "sources/Milne-Group-Theory.lingua"
 Import "sources/Maier-Algebra-I-UnB.lingua"
 Import "sources/MIT-OCW-18-702-Algebra-II.lingua"
 Import "sources/Conrad-Expository-Papers.lingua"
+Import "sources/Gomes-Aneis-e-Corpos-FCUL.lingua"
 
 Algebra sources — school algebra, groups, rings and fields (@alg-sources: 0, is #chapter, #part-of @algebra) { r_2N56FB0DMFDJAH9A10GNQ6RZ2G
 The books carry the sustained reading; the lessons give original connecting explanations, worked examples with checked numbers, and exercises. Open licences, free-to-read material without a reuse licence, and commercial texts referred to by open courses are identified separately in each Record. Source links do not add a Record to the `algebra` learning selection.
@@ -27,6 +28,8 @@ Shared Mathematics sources also used: [Abstract Algebra Theory and Applications 
 Access, licences and chapter lists were checked on 2026-12-10 where hosts permitted. Books, PDFs and course media stay external; download authorized copies to your own study storage when useful, never into this repository.
 
 - [Fields and Galois Theory — J. S. Milne](sources/Milne-Fields.lingua#r_12846JAP65CEX520JA0HSW2XB6)
+
+- [Anéis e Corpos, uma introdução, 2.ª edição — Gracinda M. S. Gomes, Universidade de Lisboa](sources/Gomes-Aneis-e-Corpos-FCUL.lingua#r_BT5G8TN8W3NYT2ARRT7YSBE5K5): Portuguese-language companion for factorization domains, irreducibility, field extensions and finite fields (evidence check, 2026-12-11).
 
 - [Computing with polynomial ideals — SageMath reference](sources/Sage-Ideals.lingua#r_6R3ZGFWR0DPGN7AEPCB09ZKAX8)
 

@@ -1,0 +1,11 @@
+Import "../Bare-hands-to-processors.lingua"
+
+Determinação da relação e/k — Laboratório Avançado de Física, IFSC-USP (@bhp-src-usp-ek: 0, is #reference, #part-of @bhp-sources) { r_56VA78YG645M1EYZ074B2T716M
+Universidade de São Paulo, Instituto de Física de São Carlos, Laboratório Avançado de Física. *Determinação da relação e/k, carga eletrônica à constante de Boltzmann*. Laboratory guide, version 09/2005, 9 pages, file dated 2024. Brazilian Portuguese. [PDF on the IFSC-USP site](https://www.ifsc.usp.br/lavfis/wp-content/uploads/2024/08/e-k-2024.pdf).
+
+Read on 2026-12-11: page 1, which explains that in many commercial silicon transistors, operated in common base, the collector current is an exponential function of the base–emitter voltage, I_C = I₀ exp(eV_EB/kT), so that a semi-logarithmic plot is a straight line of slope e/kT; and that conduction in a p–n junction involves diffusion, generation and surface currents. Pages 8–9: the Shockley relation for the ideal junction, the transistor as two coupled junctions, the statement that for many silicon transistors the exponential law holds within 1 % over six or more decades of collector current, the apparatus (a TIP 34D transistor on a Peltier element from −10 to 80 °C) and the questions. Pages 2–7 are mostly equations and figures that did not extract as text and were read only as far as the rendered first page.
+
+No licence statement was found. Used as the Portuguese-language companion for stage 10.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_56VA78YG645M1EYZ074B2T716M

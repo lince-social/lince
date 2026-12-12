@@ -4,6 +4,7 @@ Import "sources/Biology-2e-OpenStax.lingua"
 Import "sources/Conceitos-em-Biologia-Portugues.lingua"
 Import "sources/MIT-7-012-Introduction-to-Biology.lingua"
 Import "sources/Understanding-Science-UCMP.lingua"
+Import "sources/Biologia-Celular-UFSC.lingua"
 
 General biology sources — two open textbooks, an MIT course, a guide to how science works, and a Portuguese translation (@gbio-sources: 0, is #chapter, #part-of @general-biology) { r_3SQ7NHBFA1B43C42NAQA54E3QG
 OpenStax Concepts of Biology is the main reading because it covers the whole of biology in 21 short chapters; Biology 2e is the deeper second reading and the main textbook of several neighbouring subjects; MIT 7.012 adds video lectures from research biologists; Understanding Science explains how scientific knowledge is made. Portuguese readers have the LibreTexts translation of Concepts of Biology and the Saber Ciência translation of Understanding Science (European Portuguese). Source links and discovery imports do not add a Record to the general biology learning selection.
@@ -13,8 +14,9 @@ OpenStax Concepts of Biology is the main reading because it covers the whole of 
 - [Conceitos em Biologia, tradução de Concepts of Biology da OpenStax — LibreTexts](sources/Conceitos-em-Biologia-Portugues.lingua#r_3XHW8E0D33KC4FZRABY9JTNKQC) — Portuguese, CC BY 4.0 as shown by LibreTexts.
 - [Introduction to Biology — Lander, Weinberg, Chess, and Gardel, MIT 7.012, Fall 2004](sources/MIT-7-012-Introduction-to-Biology.lingua#r_42SYWM1MEVK40291ECGAMV71F5) — CC BY-NC-SA 4.0.
 - [Understanding Science 101, and its Portuguese translation Saber Ciência — UCMP and Instituto Superior Técnico](sources/Understanding-Science-UCMP.lingua#r_42WA6WEK0M0FRDB5WAA956Q4KX) — free to read; reproduction beyond short quotation needs permission.
+- [Biologia Celular — Zenilda Laurita Bouzon, Rogério Gargioni, and Luciane Cristina Ouriques, UFSC](sources/Biologia-Celular-UFSC.lingua#r_DQBMGDFKCRVT2CSYZ1KKCS9TGC) — Portuguese, Brazilian-authored textbook, free download, all rights reserved. Added on 2026-12-11.
 
-Metadata, contents, and access terms were checked on 2026-12-10. No Brazilian-authored open general-biology textbook with a visible contents list was found in this round; the Portuguese sources are a translation hosted by LibreTexts and a Portuguese university's translation of Understanding Science. Books, videos, and files stay external links.
+Metadata, contents, and access terms were checked on 2026-12-10. No Brazilian-authored open general-biology textbook with a visible contents list was found in this round, nor in the search of 2026-12-11 recorded on the [General biology](General-biology.lingua#r_3D807AMV509WERNJZ45QABKASV) entrance, which added a Brazilian cell-biology textbook for the cell lesson; the Portuguese sources are a translation hosted by LibreTexts and a Portuguese university's translation of Understanding Science. Books, videos, and files stay external links.
 
 **Return:** [General biology](General-biology.lingua#r_3D807AMV509WERNJZ45QABKASV).
 } r_3SQ7NHBFA1B43C42NAQA54E3QG

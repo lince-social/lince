@@ -4,6 +4,7 @@ Import "sources/Biologia-Geral-Ecologia-Portugues.lingua"
 Import "sources/Conservation-Biology-Sub-Saharan-Africa.lingua"
 Import "sources/MIT-1-018J-Ecology.lingua"
 Import "sources/IUCN-Red-List-Categories.lingua"
+Import "sources/IUCN-Red-List-Guidelines.lingua"
 Import "sources/Livro-Vermelho-ICMBio-2018.lingua"
 Import "sources/Diagnostico-BPBES-2019.lingua"
 
@@ -15,10 +16,11 @@ OpenStax Biology 2e, unit 8, is the main textbook; Wilson and Primack's open con
 - [Conservation Biology in Sub-Saharan Africa — John W. Wilson and Richard B. Primack](sources/Conservation-Biology-Sub-Saharan-Africa.lingua#r_0BN58X63WTNEPN2AAP2C1BYQ7K) — CC BY 4.0 for the text.
 - [Ecology I: The Earth System — DeLong and Chisholm, MIT 1.018J, Fall 2009](sources/MIT-1-018J-Ecology.lingua#r_0F6BBWBJZ5W1N95068HDKZW4TA) — CC BY-NC-SA 4.0.
 - [IUCN Red List Categories and Criteria, version 3.1, second edition — IUCN Species Survival Commission](sources/IUCN-Red-List-Categories.lingua#r_0H8TWHXVTKNKPSERY3AHJTBR99) — free download, no licence stated.
+- [Guidelines for Using the IUCN Red List Categories and Criteria, version 16 — IUCN Standards and Petitions Committee](sources/IUCN-Red-List-Guidelines.lingua#r_7ZHS8KK6ZVCBKMXRWJQ7695JKD) — free download, no licence stated; added 2026-12-11.
 - [Livro Vermelho da Fauna Brasileira Ameaçada de Extinção 2018 — ICMBio](sources/Livro-Vermelho-ICMBio-2018.lingua#r_0J8C2WWJDJW75YXJJGQWP9JW9N) — Portuguese, free on gov.br; site-wide CC BY-ND 3.0 notice.
 - [Diagnóstico brasileiro de biodiversidade e serviços ecossistêmicos, 2019 — BPBES, Joly and colleagues](sources/Diagnostico-BPBES-2019.lingua#r_0P3P04Q4BT147JJ1NEP74XRF6Z) — Portuguese chapter under CC BY-NC-ND 4.0 and English summary under CC BY 4.0.
 
-Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected: the Open Book Publishers site itself (browser verification page; the OpenEdition copy was used instead), the IUCN Red List website's categories page (HTTP 403), and the full texts of every source. Books, reports, and PDFs stay external links.
+Metadata, contents, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected: the Open Book Publishers site itself (browser verification page; a security checkpoint again on 2026-12-11; the OpenEdition copy was used instead), the IUCN Red List website's categories page (HTTP 403, again on 2026-12-11), and the full texts of every source. The IUCN Categories PDF, the IUCN Guidelines, ICMBio red-book volume I, and the MIT 1.018J lecture notes were inspected on 2026-12-11; see the evidence check in [Ecology and conservation biology](Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3). Books, reports, and PDFs stay external links.
 
 **Return:** [Ecology and conservation biology](Ecology-and-conservation-biology.lingua#r_6S5VD9BZ6D6MBHHXY7DF8VX5G3).
 } r_046P4VHKQH68N8B747PJK6MZH6

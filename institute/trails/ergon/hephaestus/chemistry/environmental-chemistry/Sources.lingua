@@ -9,6 +9,12 @@ Import "sources/CONAMA-Resolucao-357-2005.lingua"
 Import "sources/Cadernos-Tematicos-Quimica-Ambiental-QNEsc.lingua"
 Import "sources/Relatorio-anual-qualidade-do-ar-2025-MMA.lingua"
 Import "sources/WHO-global-air-quality-guidelines-2021.lingua"
+Import "sources/CONAMA-Resolucao-506-2024.lingua"
+Import "sources/PHREEQC-Version-3-USGS.lingua"
+Import "sources/IUPAC-evaluated-kinetic-data-Atkinson.lingua"
+Import "sources/Trebs-NO2-photolysis-frequency-AMT-2009.lingua"
+Import "sources/EPA-Rates-constants-and-kinetics-Bowie-1985.lingua"
+Import "sources/USGS-oxygen-solubility-memorandum-2011-03.lingua"
 
 Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles (@envc-sources: 0, is #chapter, #part-of @environmental-chemistry) { r_07JRPGQ49X2AF73T0J61N6J0GV
 Van Gestel's open book carries chemical fate and partitioning; Lower's gives budgets, waters and the atmosphere; MIT 1.725J is the quantitative spine for water and fate, MIT 1.84J for atmospheric chemistry; the WHO guidelines and the WMO ozone assessment are primary international syntheses; CONAMA 357 and the Química Nova na Escola thematic issue give the Brazilian legal frame and vocabulary in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
@@ -27,7 +33,16 @@ Added in round 2, for the major branches:
 - [Relatório anual de acompanhamento da qualidade do ar 2025, sumário executivo — Ministério do Meio Ambiente e Mudança do Clima](sources/Relatorio-anual-qualidade-do-ar-2025-MMA.lingua#r_6JJRTM5TGBHRXF9JGZCV7HWHFY) — rede de monitoramento e padrões da Resolução CONAMA 506/2024, em português; Brazilian federal publication.
 - [WHO global air quality guidelines: particulate matter, ozone, nitrogen dioxide, sulfur dioxide and carbon monoxide — World Health Organization, 2021](sources/WHO-global-air-quality-guidelines-2021.lingua#r_7HS13VF00KATQSRV8Y49AZ9V5A) — health-based guideline levels for the classical air pollutants; CC BY-NC-SA 3.0 IGO.
 
-All ten were inspected on 2026-12-10 at the level stated in each Record. Round 2 also read the section lists of van Gestel chapters 3, 4 and 6 and the headings of sections 3.3 and 4.7, the MIT 1.725J calendar and the MIT 1.84J lecture list, recorded in those Records. Not inspected: the section bodies of both LibreTexts books beyond the headings named, the body of the WHO air-quality guidelines, the data chapters of the federal air-quality report and the text of Resolução CONAMA 506/2024 at its official source, the MIT lecture notes, the WHO PDF tables and numerical values, the ozone assessment PDFs, the amendments to CONAMA 357, and the bodies of the QNEsc articles. The IPCC AR6 chapter 5, cited in one Work task, was seen only on Cambridge Core (open access, CC BY-NC-ND 4.0) because ipcc.ch refused automated access, so it is not a source Record. Every document stays external to the repository.
+Added in the evidence check of 2026-12-11, to replace values that had been quoted without a source:
+
+- [Resolução CONAMA nº 506, de 5 de julho de 2024 — Conselho Nacional do Meio Ambiente](sources/CONAMA-Resolucao-506-2024.lingua#r_5409EB9PGSE7G3KQYPBX3F8MAP) — padrões nacionais de qualidade do ar, etapas PI-1 a PF, em português; Brazilian federal law.
+- [Description of Input and Examples for PHREEQC Version 3 and its phreeqc.dat database — Parkhurst and Appelo, USGS, 2013](sources/PHREEQC-Version-3-USGS.lingua#r_3F5907YNFQ6PWVQM1PBSF0FZ6X) — equilibrium constants for iron, carbonate and Dzombak and Morel's surface complexation; public domain.
+- [Evaluated kinetic and photochemical data for atmospheric chemistry, Volumes I and II — Atkinson et al., IUPAC Subcommittee](sources/IUPAC-evaluated-kinetic-data-Atkinson.lingua#r_3HRACBQVVZ3M06K6X8M44T718K) — preferred gas-phase rate constants; open access.
+- [Relationship between the NO₂ photolysis frequency and the solar global irradiance — Trebs et al., Atmospheric Measurement Techniques, 2009](sources/Trebs-NO2-photolysis-frequency-AMT-2009.lingua#r_2YA06TV21XKFZRM83XM639SBMW) — measured j(NO₂) near the ground, including a Brazilian site; CC BY 3.0.
+- [Rates, Constants, and Kinetics Formulations in Surface Water Quality Modeling, second edition — Bowie et al., US EPA, 1985](sources/EPA-Rates-constants-and-kinetics-Bowie-1985.lingua#r_0BR47P01ABB0A42K2HFGXSZK4Z) — reaeration and deoxygenation coefficients and their temperature factors; US government report.
+- [Change to Solubility Equations for Oxygen in Water, Office of Water Quality Technical Memorandum 2011.03 — U.S. Geological Survey](sources/USGS-oxygen-solubility-memorandum-2011-03.lingua#r_598N3SYC94K3V06RD1W4W70MNC) — the Benson and Krause oxygen-solubility equations; public domain.
+
+All ten original sources were inspected on 2026-12-10 at the level stated in each Record. Round 2 also read the section lists of van Gestel chapters 3, 4 and 6 and the headings of sections 3.3 and 4.7, the MIT 1.725J calendar and the MIT 1.84J lecture list, recorded in those Records. Those round-1 and round-2 gaps (section bodies of both LibreTexts books, the WHO air-quality guidelines, the federal report's data chapters, Resolução CONAMA 506/2024, the MIT lecture notes, the WHO tables and numerical values, the ozone assessment PDFs and the QNEsc articles) were closed by the evidence check of 2026-12-11, recorded in each Record and in [Environmental chemistry](Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95); what remains unopened is stated there. The IPCC AR6 chapter 5, cited in one Work task, was seen only on Cambridge Core (open access, CC BY-NC-ND 4.0) because ipcc.ch refused automated access, so it is not a source Record. Every document stays external to the repository.
 
 **Return:** [Environmental chemistry](Environmental-chemistry.lingua#r_4EM6Z7FA3FBC03GCVTXW7R3N95).
 } r_07JRPGQ49X2AF73T0J61N6J0GV

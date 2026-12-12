@@ -1,7 +1,7 @@
 Import "../Neuroscience-and-cognitive-science.lingua"
 
 Repeated observations and individual variation (@neuroscience-and-cognitive-science-research-repeated-observations-and-individual-variation: 0, is #chapter, #part-of @neuroscience-and-cognitive-science, #source "../sources/Psychology-2e-OpenStax.lingua#r_2YXW8NVRQ3G58RSRFKJCYQZCQE", #neuroscience-and-cognitive-science "Independent-criticism-of-a-behavioural-inference.lingua#r_66NV3XBXHQQV8P3HK4QMSQEVSN") { r_11K6TPDPTAJ2899GWFHAP74PS1
-**Read:** [Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax](../sources/Psychology-2e-OpenStax.lingua#r_2YXW8NVRQ3G58RSRFKJCYQZCQE). The [historical sleep data](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/sleep.html) contain paired observations on ten people. Common participant effects cancel in within-person differences. Treating the two columns as independent discards that pairing and changes uncertainty.
+**Read:** [Psychology 2e, chapters 2–3 and 5–8 — Spielman, Jenkins, and Lovett, OpenStax](../sources/Psychology-2e-OpenStax.lingua#r_2YXW8NVRQ3G58RSRFKJCYQZCQE), 2.3 Analyzing Findings, on experimental design, random assignment, and statistical interpretation. The [historical sleep data](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/sleep.html) contain paired observations on ten people. Common participant effects cancel in within-person differences. Treating the two columns as independent discards that pairing and changes uncertainty.
 
 **Work:** Reconstruct the ten paired changes, compare paired and unpaired standard errors and identify the role of covariance. Discuss recruitment and design limits without turning the comparison into a treatment recommendation.
 

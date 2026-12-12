@@ -1,0 +1,14 @@
+Import "../Bare-hands-to-processors.lingua"
+
+PVEducation — refining silicon and intrinsic carrier concentration — Christiana Honsberg and Stuart Bowden (@bhp-src-pveducation: 0, is #reference, #part-of @bhp-sources) { r_634MWMTYGD13XCMPG09M9MRMT8
+Christiana Honsberg and Stuart Bowden. *PVCDROM*, PVEducation web textbook on photovoltaic devices. English. [Site home](https://www.pveducation.org/).
+
+Pages read on 2026-12-11:
+
+- ["Refining Silicon"](https://www.pveducation.org/pvcdrom/manufacturing-si-cells/refining-silicon): reduction of quartz with carbon from coal or charcoal in an electrode arc furnace at 1500–2000 °C to metallurgical-grade silicon of about 98 % purity, with carbon, metals and hundreds of ppmw of boron and phosphorus as contaminants, at an energy cost of 14–16 kWh/kg; chlorination with anhydrous HCl at about 300 °C to trichlorosilane; distillation (trichlorosilane boils at 31.8 °C) to below 1 ppba of electrically active impurities; and deposition with hydrogen at about 1100 °C onto polysilicon rods in the Siemens process. The page writes the reduction as SiO₂ + C → Si + CO₂; the overall equation used by general chemistry and by this route is SiO₂ + 2C → Si + 2CO. The difference is discussed in stage 8.
+- ["Intrinsic Carrier Concentration"](https://www.pveducation.org/pvcdrom/pn-junctions/intrinsic-carrier-concentration): the generally accepted value nᵢ = 9.65 × 10⁹ cm⁻³ for silicon at 300 K, attributed to Altermatt, and 8.3 × 10⁹ cm⁻³ at 25 °C.
+
+The Czochralski page of the same site did not respond and was not read. No licence was read on the two pages; the trail links them and writes its own explanations.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_634MWMTYGD13XCMPG09M9MRMT8

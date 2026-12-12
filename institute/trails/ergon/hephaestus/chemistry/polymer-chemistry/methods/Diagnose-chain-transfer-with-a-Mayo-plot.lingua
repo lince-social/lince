@@ -1,7 +1,7 @@
 Import "../Polymer-chemistry.lingua"
 
 Diagnose chain transfer with a Mayo plot (@polymer-chemistry-diagnose-chain-transfer-with-a-mayo-plot: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC", #polymer-chemistry "Compare-particles-and-droplets-in-polymerization.lingua#r_4A8HBPM2B49PXAN9W09N3YR62X") { r_2GPC7CZCVP6CFX02M7A2MW82A9
-**Read:** [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC). Read the chain-growth kinetics topics before plotting reciprocal chain length.
+**Read:** [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC). Read lecture notes 11 (homogeneous rate kinetics and chain transfer; the reciprocal relation 1/p̄n = (1/p̄n)₀ + C_S[S]/[M] and a table of transfer constants are on pages 3 and 4) and 12 (kinetic chain length, molar-mass distribution and chain transfer) before plotting reciprocal chain length.
 
 Use 1/Xn = 1/Xn,0 + Cₛ[S]/[M]. If Xn,0 = 1,000 and S/M = 0.02 gives Xn = 500, then Cₛ = 0.05. The reciprocal plot makes a finite intercept visible. Conversion drift changes the concentration ratio, and molar-mass calibration can bias both axes of the inference.
 

@@ -1,0 +1,11 @@
+Import "../Materials-chemistry.lingua"
+
+O Estado Sólido: Descrição Cristalográfica e Cálculos sob Condições Periódicas de Contorno — Calisto, Diniz e De Abreu, Revista Virtual de Química (@matc-rvq-estado-solido: 0, is #reference, #part-of @matc-sources) { r_AH7K8F8C6XNZV86BJ6M80CFW48
+Victória F. M. Calisto, Renata Diniz e Heitor A. De Abreu (Departamento de Química, Universidade Federal de Minas Gerais). O Estado Sólido: Descrição Cristalográfica e Cálculos sob Condições Periódicas de Contorno. Revista Virtual de Química 17(6), 935–950, 2025, Sociedade Brasileira de Química; publicado online em 15 de dezembro de 2025. Português brasileiro. DOI [10.21577/1984-6835.20250075](http://dx.doi.org/10.21577/1984-6835.20250075) · [Página do artigo](https://rvq-sub.sbq.org.br/index.php/rvq/article/view/5069).
+
+A didactic article in the journal's quantum-mechanics centenary series that joins crystallography to periodic electronic-structure calculation. Section 1.1 compares graphite, diamond and C₆₀ (layers held by van der Waals forces against a rigid tetrahedral network); section 2 treats point and space symmetry, crystallographic directions and planes, Bravais lattices and the Wigner–Seitz cell (2.4); section 3 treats density-functional theory, the exchange–correlation functionals LDA, GGA, meta-GGA and hybrids (3.1.1), Bloch's theorem, plane-wave bases, the Brillouin zone and band structure (3.2–3.5), explaining why a primitive cell rather than the conventional cell is the usual input to a calculation. It is the route's Portuguese reading for crystal description and for reading a computed materials entry; it does not discuss convex hulls or phase stability.
+
+The article page states the Creative Commons Attribution 4.0 licence and the PDF footer the Creative Commons Attribution License. The article page, metadata, abstract and the full PDF (16 pages; section headings, section 1.1 and the scope of sections 2–3) were inspected on 2026-12-11.
+
+**Return:** [Materials chemistry sources — MIT solid-state chemistry, Cambridge teaching packages, an open inorganic text, OpenStax, an open structure database and a Brazilian thematic issue](../Sources.lingua#r_01ZSM208E1F46QVE2YDKWB6GET).
+} r_AH7K8F8C6XNZV86BJ6M80CFW48

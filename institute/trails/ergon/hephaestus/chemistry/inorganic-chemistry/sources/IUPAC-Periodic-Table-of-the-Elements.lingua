@@ -5,7 +5,7 @@ International Union of Pure and Applied Chemistry. IUPAC Periodic Table of the E
 
 The current official table with IUPAC's standard atomic weights, including intervals for elements whose isotopic composition varies in nature. Use it as the reference table for every lesson, and compare its atomic weights with the values printed in textbooks.
 
-The page says only that the table is "yours to use", with no formal licence. The page and the date of the current version were inspected on 2026-12-10.
+The page says only that the table is "yours to use", with no formal licence. The page and the date of the current version were inspected on 2026-12-10. On 2026-12-11 the IUPAC page returned HTTP 403 to automated requests, but the PDF was read again (niobium 92.906, oxygen 15.999). The [CIAAW table of standard atomic weights 2024](https://ciaaw.org/atomic-weights.htm), read the same day, revises gadolinium (157.249(2)), lutetium (174.966 69(5)) and zirconium (91.222(3)) after this table was issued, so for those three elements use the CIAAW table or the [Química Nova 2025 table in Portuguese](Tabelas-periodicas-da-SBQ-Quimica-Nova-2025.lingua#r_1AC8Q7W7GW2GW5SBZ4GRPGG66A).
 
 **Return:** [Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text](../Sources.lingua#r_150QQJRGCNNHBT7MN5D9MKMN88).
 } r_2RK6T79DVY4CYNK7K5MRGHBRDH

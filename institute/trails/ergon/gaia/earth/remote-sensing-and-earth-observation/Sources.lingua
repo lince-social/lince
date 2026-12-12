@@ -5,6 +5,7 @@ Import "sources/Synthetic-Aperture-Radar-NASA.lingua"
 Import "sources/Landsat-9-USGS.lingua"
 Import "sources/Landsat-Collection-2-Level-2-USGS.lingua"
 Import "sources/Sentinel-2-Mission-ESA.lingua"
+Import "sources/SAR-Handbook-NASA-SERVIR.lingua"
 
 Remote sensing sources — a Portuguese open textbook, agency primers, and mission documentation (@rs-sources: 0, is #chapter, #part-of @remote-sensing-and-earth-observation) { r_09RBVW8D35BHH35YDR81RQYWS9
 A Brazilian open textbook carries the sustained reading: Meneses, Almeida and Sano's Processamento de imagens de sensoriamento remoto, published by the Universidade de Brasília under CC BY 4.0, from physical principles through corrections, band arithmetic and classification. NASA Earthdata's primers give English introductions to resolution, the spectrum, active and passive instruments and radar. The USGS and ESA mission pages are primary documentation of two real observing systems, Landsat 9 and Sentinel-2, with their orbits, bands and product scaling, which every worked example uses.
@@ -15,6 +16,7 @@ A Brazilian open textbook carries the sustained reading: Meneses, Almeida and Sa
 - [Landsat 9 — U.S. Geological Survey Landsat Missions](sources/Landsat-9-USGS.lingua#r_3WZ54GWXCSNRJ5TNW2S1AVZ3VY)
 - [Landsat Collection 2 Level-2 Science Products — U.S. Geological Survey](sources/Landsat-Collection-2-Level-2-USGS.lingua#r_4RNT7THB70N9MTEPH7JJZKGRZ3)
 - [S2 Mission — European Space Agency SentiWiki](sources/Sentinel-2-Mission-ESA.lingua#r_4TKS0YPHM45B2X0X0CCN02N7TN)
+- [The SAR Handbook: Comprehensive Methodologies for Forest Monitoring and Biomass Estimation — NASA and SERVIR](sources/SAR-Handbook-NASA-SERVIR.lingua#r_4M4DSBEN7VQNZQXGJ2ANA3GHPE)
 
 All six were opened on their official pages on 2026-12-10; each Record says what was seen and what was not. Licences differ: the UnB book is CC BY 4.0, USGS pages are public domain, NASA material is generally free of US copyright with credited exceptions, and the ESA page states no licence. The Canada Centre for Remote Sensing's Fundamentals of Remote Sensing tutorial was intended as a further English textbook, but its official page and archived copy refused automated requests, so it is not cited. Books, imagery and datasets stay external; keep downloads in your own study storage, never in this repository.
 

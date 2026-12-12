@@ -3,7 +3,7 @@ Import "../sources/Acoustics-and-Vibration-Animations-Russell.lingua"
 Import "Investigate-a-decibel-claim-with-an-uncertainty-budget.lingua"
 
 Measure decay beyond a diffuse room model (@wavesound-measure-decay-beyond-a-diffuse-room-model: 0, is #chapter, #part-of @waves-and-acoustics, #source "../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1", #waves-and-acoustics "Investigate-a-decibel-claim-with-an-uncertainty-budget.lingua#r_3F6PNJH34JA75C4HTBCV210GRR") { r_47F087B3FPRSNK4Y2GDGJ2M11F
-**Read:** [Acoustics and Vibration Animations — Daniel A. Russell, Penn State](../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1). Read the animations for standing waves and room modes. Contrast modal pressure with the spatially averaged energy assumption in reverberation models.
+**Read:** [Acoustics and Vibration Animations — Daniel A. Russell, Penn State](../sources/Acoustics-and-Vibration-Animations-Russell.lingua#r_757SWKKNRG00C8G9TMYZYJSTX1). Read Driving Room Modes: Source Location and Reverberation Time in a Small (but very reverberant) Room, a measured decay. Contrast modal pressure with the spatially averaged energy assumption in reverberation models.
 
 Sabine gives T≈0.161V/(Sα) while Eyring replaces α by −ln(1−α) for uniform absorption. For V=100 m³, S=150 m² and α=0.40 these give 0.268 and 0.210 s. At low frequencies individual modes and source/receiver positions dominate. A sound-level meter’s averaging, weighting, decay-fit range and noise floor must accompany any comparison with a room measurement. Active control introduces an opposing field; cancellation at one point may increase level elsewhere when path phases change.
 

@@ -1,7 +1,7 @@
 Import "../Probability-and-stochastic-processes.lingua"
 
 Estimate tails and diffusion scales (@probability-and-stochastic-processes-advanced-estimate-tails-and-diffusion-scales: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Investigate-the-timing-of-a-real-renewal-model.lingua#r_7G2EK7DPFKXA7AZC7D3WHA4W4X") { r_0AV53ZED6F85M1P7EGQS9FAAP8
-**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), sections on exponential bounds and Brownian motion.
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), section 2.7 *Large Deviations* for exponential bounds, and chapter 7 *Brownian Motion*, section 7.1 *Definition and Construction* with its exercise 7.1.6 (squared increments over dyadic partitions of [0, t] sum to t in the limit) and section 7.6 *Itô's formula*.
 
 For iid Bernoulli(p), Markov’s inequality applied to exp(tΣXᵢ) bounds P(mean≥a) by [exp(−ta)(1−p+peᵗ)]ⁿ for a>p. Minimising yields exponent −nD(a‖p), where D=a log(a/p)+(1−a)log((1−a)/(1−p)). This is an upper bound, not an exact probability. Typical O(√n) fluctuations instead motivate Brownian scaling. Brownian increments over duration h have variance h. Their squared sum over n equal steps on [0,T] has mean T and variance 2T²/n, converging in L² to T.
 

@@ -7,7 +7,7 @@ Chapters on LibreTexts: 1 A brief History of Classical Mechanics; 2 Review of Ne
 
 This is the subject's main open textbook beyond a first course: an intermediate-level treatment that develops Newtonian, Lagrangian, and Hamiltonian mechanics in parallel and later reaches chaos, continuous systems, and the transition to quantum physics. The university's own edition site failed with a certificate error during the check, so the LibreTexts edition is the one assigned.
 
-LibreTexts states CC BY-NC-SA 4.0; the Open Textbook Library lists CC BY-NC-SA for the second edition. Edition statements, chapter list, and licence checked on 2026-12-10.
+LibreTexts states CC BY-NC-SA 4.0; the Open Textbook Library lists CC BY-NC-SA for the second edition. Edition statements, chapter list, and licence checked on 2026-12-10. On 2026-12-11 the university's edition was tried again: the library address found by search, dslab.lib.rochester.edu/classical-mechanics/, answers with a permanent redirect to a malformed library.rochester.edu address that returns HTTP 404, and the corrected address also returned 404, so the Rochester edition remains uninspected and the LibreTexts edition stays the one assigned.
 
 **Return:** [Classical mechanics sources — open books, lecture notes, and courses](../Sources.lingua#r_CFV970FS0JXNFZQGT8JDGMDSMQ).
 } r_CW8G5QM7F2RS7R9SP95G93C5K4

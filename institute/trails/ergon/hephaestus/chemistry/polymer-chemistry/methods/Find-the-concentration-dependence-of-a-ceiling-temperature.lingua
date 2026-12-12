@@ -1,7 +1,7 @@
 Import "../Polymer-chemistry.lingua"
 
 Find the concentration dependence of a ceiling temperature (@polymer-chemistry-find-the-concentration-dependence-of-a-ceiling-temperature: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Separate-chain-length-from-network-connectivity.lingua#r_44YH48GECW6YQ2GZWBTNZSZ2EN") { r_2SFYQHJWDJ5TPFCRGYZG59MZZQ
-**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read section 3.1 on the thermodynamics of polymerization.
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read section 3.1 Thermodynamics of Polymerization, which defines the ceiling temperature but does not give its dependence on monomer concentration. That relation, Tc = ΔH°/(ΔS° + R ln[M]c) with a 1 mol/L standard state, is on the first page of lecture notes 13 (thermodynamics of free radical polymerizations, ceiling temperatures) of [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC).
 
 For unit polymer activity and dimensionless monomer activity a, ΔG = ΔH° − T(ΔS° + R ln a). With illustrative −50 kJ/mol and −100 J/(mol K), at a = 1 the ceiling is 500 K. At a = 0.10 the denominator is more negative and the ceiling drops to about 420 K. The estimate assumes constant enthalpy and entropy.
 

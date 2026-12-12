@@ -1,7 +1,7 @@
 Import "../Surface-colloid-and-interface-chemistry.lingua"
 
 Use packing geometry to interpret a surfactant transition (@surface-colloid-and-interface-chemistry-use-packing-geometry-to-interpret-a-surfactant-transition: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Ambientes-Micelares-Maniasso.lingua#r_1TX7T6X2MZ4TCSDMVWQWV61THH", #surface-colloid-and-interface-chemistry "Distinguish-surface-potential-from-electrokinetic-mobility.lingua#r_3WKJSAH6S34SGVGA2RDZVFF2K6") { r_26WF8JR6HRSG1CFCTVPZB1J94W
-**Read:** [Ambientes micelares em química analítica — Nelson Maniasso, Química Nova](../sources/Ambientes-Micelares-Maniasso.lingua#r_1TX7T6X2MZ4TCSDMVWQWV61THH). Read the Portuguese review on micellar environments and aggregate structure.
+**Read:** [Ambientes micelares em química analítica — Nelson Maniasso, Química Nova](../sources/Ambientes-Micelares-Maniasso.lingua#r_1TX7T6X2MZ4TCSDMVWQWV61THH). Read section 3, Formação das micelas (p. 89), and Table 2 (p. 90), which compares micelles, reverse micelles, microemulsions, monolayers, bilayers and vesicles by constituents, diameter and stability and notes that bilayers and vesicles form from two-tailed surfactants. The review does not give the packing parameter, which this lesson states itself.
 
 The packing ratio v/(a₀l) compares a tail volume with the volume under its head. For 0.30 nm³, 0.60 nm² and 1.50 nm it is 1/3. Reducing head area to 0.40 nm² gives 0.50, favouring a lower-curvature aggregate in the geometric model. Salt, concentration and coexistence can complicate the transition.
 

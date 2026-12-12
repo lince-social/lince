@@ -7,5 +7,7 @@ Read the entire authorized paper alongside the current manual. Separate the orig
 
 Publisher metadata and abstract were available on 29 October 2026; an attempted MIT author-file route returned 502. Full-article inspection or a specific open-article licence is not claimed. Obtain a permitted complete copy before making a method claim depending on it. GPL software availability is not evidence that the publisher's article is identically licensed. No article is bundled.
 
+*Inspected 2026-12-11.* The author-hosted copy at ab-initio.mit.edu/~oskooi/papers/Oskooi10.pdf was retrieved: it is the publisher's 16-page typeset article, Computer Physics Communications 181 (2010) 687–702, received 2 October 2009, available online 20 November 2009, carrying "© 2009 Elsevier B.V. All rights reserved" (the program summary gives the software's licence as GNU GPL). Sections: 1 Introduction; 2 Grids and boundary conditions; 3 Interpolation and the illusion of continuity; 4 Materials (4.1 Nonlinear materials); 5 Enabling typical computations (5.1 Computing flux spectra, 5.2 Analyzing resonant modes); 6 User interface and scripting; 7 Abstraction versus performance; 8 Concluding remarks. The Elsevier page itself returned HTTP 403 on the same day. Read the author copy; the article is not openly licensed.
+
 **Return:** [Electromagnetic sources — complete books, courses, methods and research](../Sources.lingua#r_6XW0N80NM6WSDWED10N8N7WX3P).
 } r_6VNPZYYD3SYGHFATA6VKQ5QD8K

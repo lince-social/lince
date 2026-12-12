@@ -1,0 +1,13 @@
+Import "../Sources.lingua"
+
+Nanomechanics of Materials and Biomaterials — MIT 3.052, Spring 2007, Christine Ortiz (@sfc-mit-3-052: 0, is #reference, #part-of @sfc-sources) { r_X6DKA7W20P4PW7GSDXZVVBSYF8
+Christine Ortiz. Nanomechanics of Materials and Biomaterials, MIT course 3.052, Spring 2007, undergraduate. MIT OpenCourseWare. English. [Course home](https://ocw.mit.edu/courses/3-052-nanomechanics-of-materials-and-biomaterials-spring-2007/) · [Lecture notes](https://ocw.mit.edu/courses/3-052-nanomechanics-of-materials-and-biomaterials-spring-2007/pages/lecture-notes/).
+
+The lecture-notes page lists 24 sessions; the PDFs of lectures 11, 14 and 15 were opened and read on 2026-12-11. Lecture 11, Colloids and Interparticle Potentials (8 pages), derives sphere–plane van der Waals interactions with the Hamaker constant (page 5), gives formulas for other geometries (page 6), and on pages 7 and 8 treats colloidal stability: the total interaction as van der Waals plus electrostatic, steric, structural and depletion terms, double-layer repulsion as entropic in origin, DLVO theory, steric and electrosteric stabilisation. Lecture 14, The Electrical Double Layer (EDL), part 1 (9 pages), covers the origins of surface charge, the Stern or Helmholtz layer and the diffuse layer, the Poisson–Boltzmann formulation for a monovalent electrolyte and, on page 7, the Debye–Hückel solution with a table of Debye lengths (about 950 nm in pure water, 30 nm at 0.0001 mol/L NaCl, 9.5 nm at 0.001, 3.0 nm at 0.01, 0.8 nm at 0.15). Lecture 15, part 2 (8 pages), solves the linearised Poisson–Boltzmann equation for a 1:1 electrolyte and calculates the double-layer force between two surfaces.
+
+The readable open source for double-layer and DLVO theory that rounds 1 and 2 lacked. The notes do not define the zeta potential or the hydrodynamic slip plane, which remain with the IUPAC report by Delgado and colleagues.
+
+The course page links CC BY-NC-SA 4.0. Instructor, term, level, lecture list, the three lecture PDFs and licence checked on 2026-12-11.
+
+**Return:** [Surface, colloid, and interface chemistry sources — open books, a course, and a Brazilian review](../Sources.lingua#r_3W6M9KN93DVGNZTRBEHGHMQJ9T).
+} r_X6DKA7W20P4PW7GSDXZVVBSYF8

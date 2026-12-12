@@ -1,0 +1,50 @@
+Import "Sources.lingua"
+Import "lessons/Map-a-regional-ecosystem.lingua"
+Import "lessons/Utilities-and-logistics-dependencies.lingua"
+Import "lessons/Maintenance-and-spare-parts.lingua"
+Import "lessons/Education-and-a-continuing-skilled-workforce.lingua"
+Import "lessons/Outside-dependencies-and-Transfers.lingua"
+Import "lessons/Investigate-one-regional-chain.lingua"
+
+Sustaining a regional Ergon ecosystem (@regional-ergon-ecosystem: 0, is #chapter, #contains "lessons/Map-a-regional-ecosystem.lingua#r_69773J707MZWEYS3ZQE4BGT6TE", #contains "lessons/Utilities-and-logistics-dependencies.lingua#r_TX2JPT63V07S2TQDPV9B9KGNX8", #contains "lessons/Maintenance-and-spare-parts.lingua#r_TYVDR6JMT0GAMNTY8BV2D72WP4", #contains "lessons/Education-and-a-continuing-skilled-workforce.lingua#r_EQV6200H2QXVC4RJ9A5M44SPFA", #contains "lessons/Outside-dependencies-and-Transfers.lingua#r_FAV13QS93AETK88V73VJ6WR5WJ", #contains "lessons/Investigate-one-regional-chain.lingua#r_RQC6M39RHH15NK7A73Z9V2D3VZ", #regional-ergon-ecosystem "lessons/Map-a-regional-ecosystem.lingua#r_69773J707MZWEYS3ZQE4BGT6TE") { r_HY0C91BJPG48SDH7FW76H6BT52
+This route develops the Ergon scope *Sustaining a regional Ergon ecosystem*: the people, knowledge, facilities, resources, services and agreements needed to keep advanced technical activity going in a region. It treats education, research, production, utilities, logistics, maintenance, governance and Transfers as one system, and makes outside dependencies and cooperation between specialised communities explicit parts of it rather than hidden assumptions.
+
+**How to use it.** Six short lessons, each built on open Brazilian public data that you can query again for your own region. It is an orientation: each lesson points to the subjects and development-scope routes where the full study lives. Begin with [Map a region's people, knowledge, facilities, resources, services and agreements](lessons/Map-a-regional-ecosystem.lingua#r_69773J707MZWEYS3ZQE4BGT6TE).
+
+| Lesson | Question | Main data |
+|---|---|---|
+| [1. Map a region's people, knowledge, facilities, resources, services and agreements](lessons/Map-a-regional-ecosystem.lingua#r_69773J707MZWEYS3ZQE4BGT6TE) | What does the region have, and what does the data not show? | IBGE CEMPRE, IBGE immediate regions |
+| [2. Trace the utility and logistics dependencies of regional production](lessons/Utilities-and-logistics-dependencies.lingua#r_TX2JPT63V07S2TQDPV9B9KGNX8) | Which services must run continuously, and who runs them? | IBGE CEMPRE, national energy balance |
+| [3. Keep equipment working: maintenance, repair and spare parts](lessons/Maintenance-and-spare-parts.lingua#r_TYVDR6JMT0GAMNTY8BV2D72WP4) | What fails, how fast can it be restored, and from where do parts come? | IBGE CEMPRE division 33 |
+| [4. Reproduce skill: education and a continuing skilled workforce](lessons/Education-and-a-continuing-skilled-workforce.lingua#r_EQV6200H2QXVC4RJ9A5M44SPFA) | How many people must be trained each year to keep a capability? | IBGE CEMPRE division 85, Plataforma Nilo Peçanha |
+| [5. Make outside dependencies explicit and agree Transfers](lessons/Outside-dependencies-and-Transfers.lingua#r_FAV13QS93AETK88V73VJ6WR5WJ) | What comes from outside, and on what terms? | Comex Stat |
+| [6. Investigate one regional chain from open data and defend what is missing](lessons/Investigate-one-regional-chain.lingua#r_RQC6M39RHH15NK7A73Z9V2D3VZ) | Independent investigation | Your choice of open data |
+
+**Development scopes this route connects.** Each of these routes describes one productive system; this one asks how a region keeps several of them going together.
+
+- *From scientific discovery to manufactured application* in [Production engineering](../../hephaestus/production/Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4).
+- *From energy supply to connected computation* in [Computing](../../hephaestus/computer-science/Computing.lingua#r_02FE84C805C79A9D396F478641).
+- *From water sources to a healthy community* in [Water, sanitation and industrial utilities](../../hephaestus/utilities/water-and-sanitation/Water-sanitation-and-industrial-utilities.lingua#r_7B9GRCJFHVBEEQEXKWCR2QMMPN).
+- *From basic materials to buildings and transport* in [Civil and structural engineering](../../hephaestus/engineering/civil-and-structural-engineering/Civil-and-structural-engineering.lingua#r_2W2ZDGHB5D1F79MBF1B1QJNCK4).
+- *From soil to food and nutrient cycles* in [Farming](../../gaia/farming/Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
+- *From learner to a continuing skilled workforce* in [Teaching, apprenticeship, and assessment](../../hephaestus/inquiry/learning-and-teaching/teaching-apprenticeship-and-assessment/Teaching-apprenticeship-and-assessment.lingua#r_757VJ3M3MM162D3AEZ2TWFSSQM).
+- The material chain itself, stage by stage, in [From bare hands to processors](../bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G).
+
+**Transfers.** In Lince, a Transfer is an agreement between people or Cells about the resources each will give and receive, or a donation; see [Lince, the tool](../../../Lince.lingua#r_YJQ36ETAKE8J7F8Y65DG7V43MB). Lesson 5 uses Transfers to record a region's outside dependencies as explicit promises with quantities, dates and responsibilities.
+
+**Sources.** [Regional Ergon ecosystem — sources](Sources.lingua#r_AM2CRMJCWZRYY8YP933GZRQ7HD).
+
+**Completed work — 2026-12-11.** This entrance, 6 lessons in `lessons/`, a sources index and 3 source Records in `sources/`, with two sources shared from the bootstrapping route. The worked examples use IBGE CEMPRE 2024 and Comex Stat 2024 values queried on 2026-12-11, with every derived number checked in Python 3 on that date; two examples also use clearly labelled teaching values.
+
+**Unfinished scope.** Utility service data by municipality (water and sanitation from the national sanitation information system, electricity distribution from the regulator) were not opened and are left to the learner in lessons 2 and 6. Plataforma Nilo Peçanha enrolment data and labour-market data by occupation were not queried. Learner investigations remain to be collected.
+
+**Parent:** [Ergon — useful labor and productive knowledge](../../Ergon.lingua#r_FE78A5A2D2A3261F711703DCC1).
+
+The `#regional-ergon-ecosystem` predicate selects the lessons in reading order, from this entrance to the independent investigation. `#source` references and links into subject lessons keep their own meaning.
+} r_HY0C91BJPG48SDH7FW76H6BT52
+
+Extension @regional-ergon-ecosystem "lince.vocabulary" {
+ definitions {
+  regional-ergon-ecosystem "A continuation through the orientation on sustaining a regional Ergon ecosystem: mapping, utilities and logistics, maintenance, workforce, outside dependencies and Transfers, and an independent regional investigation. Source references and links to subject lessons keep their own predicates."
+ }
+}

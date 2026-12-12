@@ -5,7 +5,9 @@ Photutils, a coordinated package of the Astropy project, documentation for versi
 
 Free Python software for detecting and measuring sources in astronomical images. User-guide sections seen: Backgrounds; Centroids; Source Detection; Segmentation and Source Measurements; Aperture Photometry; PSF Photometry; PSF Matching; Profiles; Elliptical Isophotes; Datasets and Simulation; Serialization; Utilities. Assigned in the astrometry, aperture-and-PSF, and differential-photometry lessons, so that the reader can practise with free tools.
 
-The pages read did not state the software's licence or name its maintainers; the reader should check the licence file of the package before redistributing code. Version, user-guide contents, and the absence of a licence statement on those pages checked on 2026-12-10.
+The documentation pages read on 2026-12-10 did not state the software's licence or name its maintainers. Version and user-guide contents checked on 2026-12-10.
+
+*Evidence check, 2026-12-11.* The licence file of the package, [LICENSE.rst in the astropy/photutils repository](https://github.com/astropy/photutils/blob/main/LICENSE.rst), was opened: it is the three-clause BSD licence, "Copyright (c) 2011-2026, Photutils Developers", which allows redistribution of source and binary forms with the copyright notice and disclaimer retained. The user-guide page [Aperture Photometry](https://docs.astropy.org/projects/photutils/en/stable/user_guide/aperture.html) was opened and has, among others, the sections Aperture Photometry Error Estimation and Background Subtraction, with Global Background Subtraction and Local Background Subtraction, which are the backgrounds-and-uncertainty passages the photometry lessons assign.
 
 **Return:** [Observational astronomy sources — open books, guides, data, and Portuguese texts](../Sources.lingua#r_00D15MNMYKX7QPMBSJF5A092C3).
 } r_6A4398K130V2EJ4HGVGEW16PGA

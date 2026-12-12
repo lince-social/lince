@@ -7,5 +7,7 @@ Optional authorized commercial reference for advanced electronic-chemical supply
 
 The publisher listed F57-0622 as current on 29 October 2026. Only the public abstract and revision catalogue were inspected, not the paid standard. Earlier provisional F57-0301 copies circulating online are not substitutes for this edition. Copyright and referenced standards retain their own rights. No commercial text is bundled and access is not presumed.
 
+**Access check, 11 December 2026:** the SEMI store answered HTTP 429 (too many requests) to all four requests made that day (three for the product page, one for its JSON view; one response asked for a 60-second wait), so the current revision could not be reconfirmed from the publisher today. A search-engine listing still shows F57-0622 as current, but that is not an inspection and is not relied on. The paid standard remains unread; the lessons use it only as an optional authorized reference after its public scope.
+
 **Return:** [Chemical supply sources — books, methods, complete cases and research](../Sources.lingua#r_76J82CV79QKHQ2CSCT63MFYJYN).
 } r_4CJR70PGX15X3VQENBZ0S1RA25

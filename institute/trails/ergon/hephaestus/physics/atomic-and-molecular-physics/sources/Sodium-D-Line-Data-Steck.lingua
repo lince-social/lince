@@ -1,0 +1,11 @@
+Import "../Atomic-and-molecular-physics.lingua"
+
+Sodium D Line Data — Daniel A. Steck (@amp-steck-sodium: 0, is #reference, #part-of @amp-sources) { r_5PGP7RQHYPKN7EGPEEZQ6CCPJF
+Daniel A. Steck, Oregon Center for Optics and Department of Physics, University of Oregon. Sodium D Line Data, revision 2.3.4, 8 August 2025 (original revision posted 27 May 2000). 32 pages. English. [Author's data page](https://steck.us/alkalidata/) · [PDF](https://steck.us/alkalidata/sodiumnumbers.pdf).
+
+A compilation of the optical, hyperfine and field-interaction properties of the sodium D lines, each value referenced to its measurement. Tables used here: Table 3, Sodium D2 (3²S₁/₂ → 3²P₃/₂) Transition Optical Properties, which gives the vacuum wavelength 589.158 326 4(15) nm, the lifetime 16.2492(77) ns, the decay rate 61.542(29) × 10⁶ s⁻¹ and the natural line width 2π · 9.7946(46) MHz; and Table 7, Sodium Dipole Matrix Elements, Saturation Intensities, and Resonant Scattering Cross Sections, which gives the saturation intensity of the |F = 2, m_F = ±2⟩ → |F′ = 3, m_F′ = ±3⟩ cycling transition in σ± light as 6.2600(30) mW/cm², and 13.4144(63) mW/cm² for isotropic light on F = 2 → F′ = 3. The two-level lesson compares its NIST-based numbers with these.
+
+Copyright © 2000 Daniel Adam Steck; distributed under the Open Publication License v1.0 or later, with distribution of substantively modified versions prohibited without the author's permission. Link and cite by revision; do not adapt. Title page, licence and Tables 3 and 7 inspected on 2026-12-11.
+
+**Return:** [Atomic and molecular physics sources — open books, courses, and reference data](../Sources.lingua#r_1XBFF05838F0EAVADNR59P7Y9P).
+} r_5PGP7RQHYPKN7EGPEEZQ6CCPJF

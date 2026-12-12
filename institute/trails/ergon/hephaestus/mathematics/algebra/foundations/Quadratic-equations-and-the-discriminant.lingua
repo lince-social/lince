@@ -1,7 +1,7 @@
 Import "../Algebra.lingua"
 
 Solve quadratic equations by completing the square and read what the discriminant decides (@alg-quadratic: 0, is #chapter, #part-of @algebra, #source "../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD", #source "../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX", #algebra "Symmetries-as-composable-operations.lingua#r_17XTBWM9E4Y1PAHK9BBXB5SB1V") { r_16RH2P5XEWJ7S5PH94ZFWFFBM6
-**Read:** [College Algebra 2e — Abramson and contributors, OpenStax](../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD), chapter 2, the sections Complex Numbers and Quadratic Equations, and 5.1 Quadratic Functions; [Pré-cálculo: Um Livro Colaborativo — REAMAT, UFRGS](../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX), 8.2 Equações do 2º grau.
+**Read:** [College Algebra 2e — Abramson and contributors, OpenStax](../sources/College-Algebra-2e-OpenStax.lingua#r_2NQ4X5HQXT64ZPGY66MDR5VXHD), 2.4 Complex Numbers and 2.5 Quadratic Equations, and 5.1 Quadratic Functions; [Pré-cálculo: Um Livro Colaborativo — REAMAT, UFRGS](../sources/REAMAT-Pre-calculo.lingua#r_33PE0T35RRXAP94R0PDTXMKKTX), 8.2 Equações do 2º grau.
 
 A quadratic equation ax² + bx + c = 0 with a ≠ 0 can always be solved by completing the square. Divide by a, move the constant, and add (b/2a)² to both sides so that the left side becomes the perfect square (x + b/2a)². The right side is then (b² − 4ac)/4a². Taking square roots, which is reversible only when both signs are kept, gives the familiar formula x = (−b ± √(b² − 4ac))/2a. Derive it yourself once; afterwards the formula is a summary of a reasoning you can reconstruct, not a rule to trust.
 

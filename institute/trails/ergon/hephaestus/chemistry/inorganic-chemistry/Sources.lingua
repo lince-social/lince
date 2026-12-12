@@ -7,6 +7,12 @@ Import "sources/IUPAC-Red-Book-2005.lingua"
 Import "sources/IUPAC-Periodic-Table-of-the-Elements.lingua"
 Import "sources/Principles-of-Inorganic-Chemistry-III-MIT-5-05.lingua"
 Import "sources/Quimica-Inorganica-I-UFMG.lingua"
+Import "sources/Thermodynamic-properties-of-minerals-USGS-Bulletin-2131.lingua"
+Import "sources/NIST-atomic-ionisation-energies-and-electron-affinity.lingua"
+Import "sources/PHREEQC-thermodynamic-databases-USGS.lingua"
+Import "sources/Tabelas-periodicas-da-SBQ-Quimica-Nova-2025.lingua"
+Import "sources/Nomes-de-ligantes-Faria-UFRJ.lingua"
+Import "sources/Mossbauer-spectroscopy-SERC-Dyar.lingua"
 
 Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text (@inorg-sources: 0, is #chapter, #part-of @inorganic-chemistry) { r_150QQJRGCNNHBT7MN5D9MKMN88
 Haas's LibreTexts book is the main text and the Penn State Wikibook a second, solid-state-minded one; OpenStax chapters 18 and 19 give the descriptive base; IUPAC's Red Book and periodic table are the authorities for names and atomic weights; MIT 5.05 shows where main-group chemistry goes next; UFMG's distance-education book gives the same foundation in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
@@ -18,8 +24,14 @@ Haas's LibreTexts book is the main text and the Penn State Wikibook a second, so
 - [IUPAC Periodic Table of the Elements, version of 4 May 2022](sources/IUPAC-Periodic-Table-of-the-Elements.lingua#r_2RK6T79DVY4CYNK7K5MRGHBRDH) — the current IUPAC periodic table and standard atomic weights; free to use.
 - [Principles of Inorganic Chemistry III — Christopher Cummins, MIT 5.05, Spring 2005](sources/Principles-of-Inorganic-Chemistry-III-MIT-5-05.lingua#r_2XN9KXFRYEZEY0D4CVV0HJ65CM) — graduate main-group chemistry; CC BY-NC-SA 4.0.
 - [Química Inorgânica I — José Danilo Ayala e Vito Modesto De Bellis, UFMG](sources/Quimica-Inorganica-I-UFMG.lingua#r_36TEVTHX6KN42P482CDT2DQ95D) — princípios, ácidos e bases, química descritiva, coordenação, campo cristalino, em português; CC BY-NC-ND 3.0.
+- [Thermodynamic properties of minerals and related substances — Robie and Hemingway, USGS Bulletin 2131](sources/Thermodynamic-properties-of-minerals-USGS-Bulletin-2131.lingua#r_251V1YWW1T6JEWMGQXGV2FAPBR) — evaluated standard enthalpies, Gibbs energies and entropies of minerals, 298–1800 K; U.S. Government publication.
+- [NIST reference data — Atomic Spectra Database ionisation energies and the Chemistry WebBook electron affinity of chlorine](sources/NIST-atomic-ionisation-energies-and-electron-affinity.lingua#r_3D3WQ0QJ36REAS7XZ7VC5VHBX6) — ionisation energies and electron affinities for the Born–Haber and Slater examples; U.S. Government data.
+- [PHREEQC version 3 thermodynamic databases — U.S. Geological Survey](sources/PHREEQC-thermodynamic-databases-USGS.lingua#r_6Y571J0AG5WYR9CD1W92VD2WCE) — hydrolysis constants of Fe³⁺ and Al³⁺ at infinite dilution; public domain.
+- [30 anos das tabelas periódicas da SBQ: cursos passados e estado atual — Química Nova, 2025](sources/Tabelas-periodicas-da-SBQ-Quimica-Nova-2025.lingua#r_1AC8Q7W7GW2GW5SBZ4GRPGG66A) — a tabela de pesos atômicos padrão 2024 da IUPAC, em português; CC BY.
+- [Nomes, abreviaturas e fórmulas dos ligantes presentes nos compostos de coordenação — Roberto B. Faria, UFRJ](sources/Nomes-de-ligantes-Faria-UFRJ.lingua#r_3RVTT2E9A6FGHBX65WSM43CMGW) — nomes dos ligantes segundo a tradução portuguesa do Red Book de 2005; free to read.
+- [Mössbauer Spectroscopy — M. Darby Dyar, Geochemical Instrumentation and Analysis, SERC at Carleton College](sources/Mossbauer-spectroscopy-SERC-Dyar.lingua#r_5R9SDJPJA31G2CE1F3M1AH7120) — ⁵⁷Fe Mössbauer parameters, recoil-free fraction and the valence of iron in minerals; CC BY-NC-SA 4.0.
 
-All seven were inspected on 2026-12-10 at the level stated in each Record. Not inspected: the chapter bodies of the textbooks, the MIT 5.05 lecture notes, the RSC e-book page of the Red Book, the Portuguese Red Book translation itself, and the unit bodies of the UFMG text. MIT 5.03 has no open edition and the archived 5.04 pages could not be opened, so neither is a source Record. Every document stays external to the repository.
+The first seven were inspected on 2026-12-10 at the level stated in each Record; the chapter and unit bodies the lessons assign, the MIT 5.05 lecture notes and the Portuguese Red Book were opened on 2026-12-11, and the six data and Portuguese-language sources after them were added then (see the evidence check of 2026-12-11 in [Inorganic chemistry](Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D)). Still not openly available: the RSC e-book page of the Red Book and the text of its Portuguese translation, which is a paid book. MIT 5.03 has no open edition and the archived 5.04 pages could not be opened, so neither is a source Record. Every document stays external to the repository.
 
 **Return:** [Inorganic chemistry](Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
 

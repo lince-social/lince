@@ -7,6 +7,8 @@ Claude E. Shannon. "Communication Theory of Secrecy Systems." **Bell System Tech
 
 **Inspected on 10 December 2026:** the archive item and the section headings in its text layer. Part I "Mathematical Structure of Secrecy Systems" (sections 2–8); Part II "Theoretical Secrecy", including 10 Perfect Secrecy, 11 Equivocation, 15 Application to Standard Ciphers and 17 Ideal Secrecy Systems; Part III "Practical Secrecy", including 21 The Work Characteristic and 27 Incompatibility of the Criteria for Good Systems. The archive's text layer is machine OCR and places the Part III heading ambiguously; check the page images.
 
+**Evidence check, 11 December 2026:** the archive's full OCR text (bstj28-4-656_djvu.txt) was read for Part II. The section headings there are 9 Introduction, 10 Perfect Secrecy, 11 Equivocation, 12 Properties of Equivocation, 13 Equivocation for Simple Substitution on a Two Letter Language, 14 The Equivocation Characteristic for a "Random" Cipher, 15 Application to Standard Ciphers, 16 Validity of a Cryptogram Solution and 17 Ideal Secrecy Systems. Section 14 ends with the statement that the unicity distance of the random cipher is approximately H(K)/D, and the summary in section 1 gives about 30 letters for simple substitution on English. The advanced equivocation lesson now cites sections 11, 12 and 14 by number. The PDF itself has no text layer.
+
 **How to use it:** read section 1 and sections 9–10 with the perfect-secrecy lesson; read section 21 with the lesson on security definitions, as the origin of measuring security by the work an attacker must do.
 
 **Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).

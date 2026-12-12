@@ -1,7 +1,7 @@
 Import "../Materials-chemistry.lingua"
 
 Separate electronic and ionic charge transport (@materials-chemistry-separate-electronic-and-ionic-charge-transport: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Chemistry-2e-solids-OpenStax.lingua#r_34Z9ZF697T4XCAV9VBN9TPDF28", #materials-chemistry "Distinguish-layered-carbon-from-a-porous-framework.lingua#r_0P8J67R2GPH0JBVRAG3DNVV5QJ") { r_0NGH4N88S5Z8WHMCEKV3SJYTCJ
-**Read:** [Chemistry 2e, sections 10.5 and 10.6 on solids — Flowers, Theopold, Langley and Robinson, OpenStax](../sources/Chemistry-2e-solids-OpenStax.lingua#r_34Z9ZF697T4XCAV9VBN9TPDF28). Read the sections on defects and nonstoichiometry in ionic solids.
+**Read:** [Chemistry 2e, sections 10.5 and 10.6 on solids — Flowers, Theopold, Langley and Robinson, OpenStax](../sources/Chemistry-2e-solids-OpenStax.lingua#r_34Z9ZF697T4XCAV9VBN9TPDF28). Read section 10.5, the part Crystal Defects (vacancies, interstitials, substitutional impurities and doping); it does not treat nonstoichiometry or charge compensation, so read also [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20), the package Fuel Cells, page Solid oxide fuel cells: Electrolyte, on fluorite oxides and the oxygen vacancies created by doping zirconia with lower-valent cations.
 
 In a fluorite oxide each two trivalent cations replacing tetravalent cations can charge-balance one oxygen vacancy. Nominal M₀.₉Y₀.₁O₁.₉₅ is neutral when M is +4 and Y +3. Stoichiometry constrains carrier inventory, while conductivity also depends on carrier mobility and association.
 

@@ -1,7 +1,7 @@
 Import "../Theoretical-and-computational-chemistry.lingua"
 
 Estimate free energy from weighted configurations (@theoretical-and-computational-chemistry-estimate-free-energy-from-weighted-configurations: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM", #theoretical-and-computational-chemistry "Investigate-a-diatomic-prediction-across-methods-and-basis-sets.lingua#r_3EFDE29HJQWDPMM8Q4AKP4999N") { r_1KFNHRG641AVN840Q7N0DCBP8T
-**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read the molecular dynamics and statistical sampling topics.
+**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read lectures 17 (Monte Carlo simulation, sampling errors and metastability), 18 (Monte Carlo simulation II and free energies, with thermodynamic integration) and 19 (free energies and coarse-graining).
 
 For dimensionless perturbations ΔU/kBT of 0 and ln 4 with equal prior probability, the free-energy perturbation estimate is −ln[(1+1/4)/2] = 0.470 kBT. Averaging the energies instead gives 0.693 kBT. Rare low-energy configurations can dominate the exponential average. Force-field agreement for a single optimized geometry does not establish ensemble overlap.
 

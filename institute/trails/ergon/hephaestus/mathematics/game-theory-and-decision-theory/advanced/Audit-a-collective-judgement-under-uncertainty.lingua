@@ -1,7 +1,7 @@
 Import "../Game-theory-and-decision-theory.lingua"
 
 Audit a collective judgement under uncertainty (@game-theory-and-decision-theory-advanced-audit-a-collective-judgement-under-uncertainty: 0, is #chapter, #part-of @game-theory-and-decision-theory, #source "../sources/Social-Choice-Theory-SEP-List.lingua#r_7MK1H2599XNFY5ZVBH1D54561P", #game-theory-and-decision-theory "Distinguish-learning-dynamics-from-solution-computation.lingua#r_0G9NJGMEEMTPDDXGBQ3VEAHAT1") { r_5STMXJEN6M0AF6F0V4P2NKD8TT
-**Read:** [Social Choice Theory — Christian List, Stanford Encyclopedia of Philosophy](../sources/Social-Choice-Theory-SEP-List.lingua#r_7MK1H2599XNFY5ZVBH1D54561P), sections 4–5 on judgement aggregation and welfare.
+**Read:** [Social Choice Theory — Christian List, Stanford Encyclopedia of Philosophy](../sources/Social-Choice-Theory-SEP-List.lingua#r_7MK1H2599XNFY5ZVBH1D54561P), section 4 *The aggregation of welfare measures or qualitative ratings* and section 5 *The aggregation of judgments* (5.1 *The paradoxes of judgment aggregation*, 5.2 *The basic framework and a simple impossibility result*, 5.5 *Probabilistic opinion pooling*).
 
 Three voters submit consistent truth values for P,Q and P∧Q: (T,T,T), (T,F,F), (F,T,F). Issue-wise majority accepts P and Q but rejects the conjunction. Aggregating complete rankings or premises rather than each conclusion changes the decision rule. A social welfare functional also embeds choices about interpersonal comparisons and rights that preference rankings alone cannot fix.
 

@@ -1,0 +1,86 @@
+Import "Bare-hands-to-processors.lingua"
+Import "sources/FAO-Simple-technologies-for-charcoal-making.lingua"
+Import "sources/Embrapa-CT305-Eucalyptus-benthamii-charcoal.lingua"
+Import "sources/ANM-Sumario-Mineral-2024-Ferro.lingua"
+Import "sources/NIST-Doiron-20C-reference-temperature.lingua"
+Import "sources/USGS-Hydroelectric-power-how-it-works.lingua"
+Import "sources/Agencia-Gov-BEN-2025.lingua"
+Import "sources/PVEducation-silicon-and-carriers.lingua"
+Import "sources/SKY130-PDK-documentation.lingua"
+Import "sources/FAPESP-Porto-Alegre-IC-design-centre.lingua"
+Import "sources/Nand2Tetris-course.lingua"
+Import "sources/NVIDIA-CUDA-guide-and-A100.lingua"
+Import "sources/Roofline-Williams-Waterman-Patterson.lingua"
+Import "sources/ERAD-2024-Galante-paralelismo.lingua"
+Import "sources/Goeldi-Falci-Rodet-Carajas-stone-beads.lingua"
+Import "sources/Embrapa-CT293-umidade-e-energia-da-lenha.lingua"
+Import "sources/IFSC-Suski-Materiais-ceramicos.lingua"
+Import "sources/IFSC-CEFET-SC-Apostila-de-metrologia.lingua"
+Import "sources/Holos-Dias-2014-quartzo-de-Tanhacu-SiGM.lingua"
+Import "sources/EPA-WARM-Glass-chapter.lingua"
+Import "sources/DOE-Glass-bandwidth-study-2017.lingua"
+Import "sources/ASML-Rayleigh-criterion.lingua"
+Import "sources/nanoHUB-ECE695-optical-lithography-lecture.lingua"
+Import "sources/USP-BT-PEE-9609-Seki-Saito-fotomascara.lingua"
+Import "sources/USP-IFSC-Determinacao-da-relacao-e-k.lingua"
+Import "sources/NIST-NAPMP-vision-paper.lingua"
+Import "sources/Pesquisa-FAPESP-Cooperacao-estrategica-HT-Micron.lingua"
+Import "sources/ACCEITEC-Senado-CCTCI-2021.lingua"
+
+Bare hands to processors — sources (@bhp-sources: 0, is #chapter, #part-of @bare-hands-to-processors) { r_KG5AXS0QRDBFXC2YB25CRR146V
+These are the sources the route's own stages cite. Each Record states what was actually opened on 2026-12-11 and what was not. The subject lessons linked from each stage keep their own, more substantial readings. Source links do not add a Record to the `bare-hands-to-processors` selection.
+
+**Hands, stone and wood**
+
+- [Adornos corporais em Carajás — Falci and Rodet, Boletim do Museu Paraense Emílio Goeldi](sources/Goeldi-Falci-Rodet-Carajas-stone-beads.lingua#r_VDT2RQTG7PTR8AEPGCH9N68FKQ): how stone beads were flaked, shaped, smoothed and drilled by hand (Portuguese, stage 1).
+- [Impacto do teor de umidade e da espécie florestal no custo da energia útil da lenha — Embrapa Florestas](sources/Embrapa-CT293-umidade-e-energia-da-lenha.lingua#r_DGMBBCK9ZD5PA9W4XRJR43Q1JD): moisture on a wet basis and the useful heat of firewood (Portuguese, stage 2).
+
+**Fire, charcoal, clay and kilns**
+
+- [Simple technologies for charcoal making — FAO Forestry Paper 41](sources/FAO-Simple-technologies-for-charcoal-making.lingua#r_BZCWR8W5NXEV13RYMECAJZKQTV): felling and drying, the stages and yields of carbonisation, and brick kilns.
+- [Potencial do Eucalyptus benthamii para produção de carvão em fornos convencionais — Embrapa Florestas](sources/Embrapa-CT305-Eucalyptus-benthamii-charcoal.lingua#r_27EE88CT4HZ0P2CWHXPA1VB87M): Brazilian batch yield with its definition.
+- [Materiais cerâmicos — Suski, Revista de Educação a Distância do IFSC](sources/IFSC-Suski-Materiais-ceramicos.lingua#r_QJG427A7DJETJ7KW6TG277TWA3): traditional ceramics, and glass melting and forming (Portuguese, stages 4 and 9).
+
+**Ore, metal and accurate machines**
+
+- [Sumário Mineral Brasileiro 2024, Ferro — ANM](sources/ANM-Sumario-Mineral-2024-Ferro.lingua#r_PBC0Y10FF6PKEK1GETBNSCVXD0): Brazilian iron ore production, grade and reserves.
+- [20 °C — standard reference temperature — Doiron, NIST](sources/NIST-Doiron-20C-reference-temperature.lingua#r_89BC8X6XB3YBMHKNE6BKJBKSHJ): why accurate parts need a reference temperature.
+- [Módulo I: Metrologia — CEFET-SC Chapecó, now IFSC](sources/IFSC-CEFET-SC-Apostila-de-metrologia.lingua#r_SRVW75CNEK6DEKDQX9WA7ZACK7): the 20 °C reference and the measuring instruments of a machine shop (Portuguese, stage 6).
+
+**Power**
+
+- [Hydroelectric power: how it works — USGS](sources/USGS-Hydroelectric-power-how-it-works.lingua#r_N3XJD5PQ8KQ7PFR124G6ZPDZGB): from falling water to a turbine and generator.
+- [Balanço Energético Nacional 2025 news — Agência Gov](sources/Agencia-Gov-BEN-2025.lingua#r_A6ANM5B8BWMZ75XBWZGR5NWMMX): the renewable share of Brazilian electricity in 2024.
+
+**Silicon, glass and optics**
+
+- [PVEducation — refining silicon and intrinsic carrier concentration](sources/PVEducation-silicon-and-carriers.lingua#r_634MWMTYGD13XCMPG09M9MRMT8): from quartz to polysilicon, and the carrier concentration of pure silicon.
+- [Beneficiamento do quartzo de Tanhaçu/BA — Dias and others, HOLOS 2014](sources/Holos-Dias-2014-quartzo-de-Tanhacu-SiGM.lingua#r_R6Z42KQ104R6BGRZ6M4K873HQ3): quartz purification for metallurgical-grade silicon (Portuguese, stage 8).
+- [WARM Version 13 — Glass chapter, US EPA](sources/EPA-WARM-Glass-chapter.lingua#r_WQ2ST15P2H202VVJB2XHG0GM2A): the composition of container glass and the role of each oxide.
+- [Bandwidth study on energy use in U.S. glass manufacturing — US DOE, 2017](sources/DOE-Glass-bandwidth-study-2017.lingua#r_6AEEZCDWTDC2M316WWABMWQCXH): melting energy, cullet and the thermodynamic minimum.
+- [The Rayleigh criterion — ASML](sources/ASML-Rayleigh-criterion.lingua#r_8CC8M2S4E0G0DEW73B1C78W3X7): CD = k₁ λ / NA and the limit k₁ = 0.25.
+- [Optical lithography — ECE 695 lecture 7, nanoHUB](sources/nanoHUB-ECE695-optical-lithography-lecture.lingua#r_6WYAHGV4MAFKWBCTXZCD48W8A3): resolution, numerical aperture, exposure wavelengths and depth of focus.
+- [Determinação de parâmetros de processo para fotomáscara Balzers — Seki and Saito, Poli-USP](sources/USP-BT-PEE-9609-Seki-Saito-fotomascara.lingua#r_PEC1GXZ2H5Z323ZMHMNQSJYPG4): writing chromium-on-glass photomasks with a university pattern generator (Portuguese, stage 9).
+
+**Devices, chips, packages and boards**
+
+- [Determinação da relação e/k — Laboratório Avançado de Física, IFSC-USP](sources/USP-IFSC-Determinacao-da-relacao-e-k.lingua#r_56VA78YG645M1EYZ074B2T716M): the exponential current of a silicon junction (Portuguese, stage 10).
+- [SkyWater SKY130 PDK documentation](sources/SKY130-PDK-documentation.lingua#r_NFSCC2KRBSSXNP1Q81VW5VR03T): an open process design kit and its status.
+- [Porto Alegre ganha centro de excelência — Agência FAPESP](sources/FAPESP-Porto-Alegre-IC-design-centre.lingua#r_3E8V5NVAP5V4PG3800532SQXR3): a Brazilian training centre for chip designers.
+- [From Nand to Tetris — Nisan and Schocken](sources/Nand2Tetris-course.lingua#r_06XAJXRRE4WBYZTYMBEV02FPT4): building gates, adders, memory and a computer from one gate type.
+- [The Vision for the National Advanced Packaging Manufacturing Program — NIST](sources/NIST-NAPMP-vision-paper.lingua#r_5MXZ69NBJDPVXDBXQDGWP3KYRJ): what packaging does and where it is going.
+- [Cooperação estratégica — Revista Pesquisa FAPESP](sources/Pesquisa-FAPESP-Cooperacao-estrategica-HT-Micron.lingua#r_AN5HJVDX6FM8V3BD6285WXDJ95): a chip-packaging plant in São Leopoldo (Portuguese, stage 12).
+- [ACCEITEC presentation to the Brazilian Senate, October 2021](sources/ACCEITEC-Senado-CCTCI-2021.lingua#r_M7SJ63X7BMDN3PHG43BSXZT788): the back-end steps of a Brazilian semiconductor plant; an advocacy document, cited for process steps only (Portuguese, stage 12).
+
+**Parallel processors**
+
+- [CUDA Programming Guide 13.5 and A100 page — NVIDIA](sources/NVIDIA-CUDA-guide-and-A100.lingua#r_11R74AGKNDTJS1BDS1PACDM6FJ): streaming multiprocessors, warps and one product's peak figures.
+- [Roofline — Williams, Waterman and Patterson](sources/Roofline-Williams-Waterman-Patterson.lingua#r_DX1RKCNQRYF19GX0J69S1RH0FH): the bound set by computation and memory traffic.
+- [Exploração do paralelismo nas arquiteturas de computadores atuais — Galante, ERAD-RS 2024](sources/ERAD-2024-Galante-paralelismo.lingua#r_NSP50G86152PGWFBXF2RC3X374): Portuguese companion on GPUs and heterogeneous computing.
+
+Sources found but not readable from this environment and therefore not cited: the USDA *Wood Handbook* (FPL-GTR-282) chapters, the USGS *Mineral Commodity Summaries 2026* silicon and iron-ore sheets, the ANM *Sumário Mineral 2026* iron chapter and the IBGE web pages (the IBGE data service was readable and is used by the regional route); the ANM *Sumário Mineral 2026* silicon chapter (too large for the fetch tool; direct download refused) and the CETEM *Rochas e Minerais Industriais* quartz chapter (its server's certificate could not be verified); the Unicamp microfabrication course chapters on junctions and lithography (all returned "not found"); the USP e-Disciplinas slides on lithography, photolithography and electronic packaging (login required); the UFRGS EMICRO short course on the MOS transistor (access refused); the MCTI EU–Brazil semiconductor study (a captcha); and the nanoHUB resource page for the lithography lecture (access refused; the PDF itself was read). The Editora da Unicamp sample of Swart's *Semicondutores* holds only front matter and was not used.
+
+**Searched and not found.** A free, official Portuguese-language text that states and explains the resolution relation of projection lithography, CD = k₁ λ / NA, was searched for on 2026-12-11 through web searches naming SciELO and eduCAPES, and in the material of USP, Unicamp, UFRGS, UFSC, UFCG, the IFSC wiki, CEITEC and the MCTI. The candidates found were either unreadable as listed above, course plans without content, or student theses; none is cited. Stage 9 uses Seki and Saito for the Portuguese account of optical patterning and the ASML page and nanoHUB lecture for the relation. Books, PDFs and datasets stay external; download authorised copies to your own study storage when useful, never into this repository.
+
+**Return:** [From bare hands to processors](Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G).
+} r_KG5AXS0QRDBFXC2YB25CRR146V

@@ -1,0 +1,13 @@
+Import "../Sources.lingua"
+
+Porosity and Specific Surface Area Measurements for Solid Materials — NIST SP 960-17 (@sfc-nist-sp-960-17: 0, is #reference, #part-of @sfc-sources) { r_G9MGPEKA5CJ2NXPBJGPNJWD1CY
+Peter Klobes and Klaus Meyer (Bundesanstalt für Materialforschung und -prüfung, BAM) and Ronald G. Munro (NIST). Porosity and Specific Surface Area Measurements for Solid Materials. NIST Recommended Practice Guide, Special Publication 960-17, September 2006, 89 pages. English. [PDF at NIST](https://nvlpubs.nist.gov/nistpubs/Legacy/SP/nistspecialpublication960-17.pdf).
+
+Opened and read on 2026-12-11. Chapter 2 defines physisorption, multilayer adsorption and monolayer capacity (pages 4 to 7) and classifies pores. Chapter 5, Specific Surface Area and Pore Analysis by Gas Adsorption, gives the principle of measurement (5.1, page 24), the determination of surface area by the BET method (5.2, pages 26 and 27), mesoporosity and the Kelvin equation (5.3, page 27) and microporosity (5.4). Section 5.2 states that the BET plot is linear only over a limited range, usually not above p/p₀ ≈ 0.3, that the area is A(BET) = n_m L a_m, that a close-packed nitrogen monolayer is usually assumed to give a_m(N₂) = 0.162 nm² at 77 K, that a constant a_m is unlikely on surfaces with especially strong or weak interactions, and that a reliable n_m needs a fairly sharp knee in the isotherm.
+
+The practice guide behind the BET lessons: it supplies the cross-sectional area used in the foundation example and the limits within which a BET fit measures an area.
+
+A publication of the U.S. government agency NIST, freely downloadable; the PDF states no separate licence. Authors, date, contents and the passages above checked on 2026-12-11.
+
+**Return:** [Surface, colloid, and interface chemistry sources — open books, a course, and a Brazilian review](../Sources.lingua#r_3W6M9KN93DVGNZTRBEHGHMQJ9T).
+} r_G9MGPEKA5CJ2NXPBJGPNJWD1CY

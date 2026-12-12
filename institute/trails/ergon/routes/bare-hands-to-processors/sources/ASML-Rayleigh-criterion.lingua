@@ -1,0 +1,9 @@
+Import "../Bare-hands-to-processors.lingua"
+
+The Rayleigh criterion — ASML (@bhp-src-asml-rayleigh: 0, is #reference, #part-of @bhp-sources) { r_8CC8M2S4E0G0DEW73B1C78W3X7
+ASML. "The Rayleigh criterion for resolution", in *Lithography principles*. Web page by the maker of lithography systems. English. [Page on asml.com](https://www.asml.com/en/technology/lithography-principles/rayleigh-criterion).
+
+Read on 2026-12-11 in full: CD = k₁ · λ / NA, with CD the critical dimension or smallest possible feature, λ the wavelength of light, NA the numerical aperture of the optics (how much light they can collect), and k₁ a coefficient that depends on many factors of the manufacturing process; and the statement that the physical limit is k₁ = 0.25. The page gives no specific wavelengths or apertures; those come from the nanoHUB lecture. A manufacturer's explainer, cited for the definition only.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_8CC8M2S4E0G0DEW73B1C78W3X7

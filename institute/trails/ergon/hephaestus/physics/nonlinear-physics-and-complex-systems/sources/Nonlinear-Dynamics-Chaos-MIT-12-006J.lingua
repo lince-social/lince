@@ -7,7 +7,7 @@ An undergraduate introduction to nonlinear dynamics and chaos in dissipative sys
 
 This is the main text of the round-1 route; each lesson names the matching lecture notes. The course uses calculus and ordinary differential equations; the lessons introduce what they need.
 
-OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page and the lecture-note list were inspected on 2026-12-10; the notes' PDFs and the problem sets were not opened.
+OpenCourseWare publishes the course under CC BY-NC-SA 4.0. The course page and the lecture-note list were inspected on 2026-12-10. On 2026-12-11 three note files were opened, each headed "Lecture notes for 12.006J/18.353J/2.050J, Nonlinear Dynamics: Chaos, D. H. Rothman, MIT": lectures 17–18 (24 October 2022), Fluid dynamics and Rayleigh–Bénard convection, which states that a detailed stability calculation gives the critical Rayleigh number 1708; lecture 24 (16 November 2022), Lyapunov exponents, sections 1.1–1.7 from sensitivity in a chemical reaction to numerical evaluation, attractors in three dimensions and Smale's horseshoe; and lectures 25–27 (21 November 2022), Period doubling route to chaos, sections 1.1–1.11 from the instability of a limit cycle and the logistic map, written there as f(x) = 4μx(1 − x), to scaling and universality, the doubling operator, the computation of α and δ (δ = 4.669…, α = 2.5028…) and comparison with experiments. The titles match the lessons' assignments. The other note files and the problem sets were not opened.
 
 **Return:** [Nonlinear physics sources — oscillations, a dynamics course, an open chaos course, ChaosBook and Portuguese mechanics notes](../Sources.lingua#r_1MD6780PK3PBS0XD9V67W5NP6E).
 } r_6X5ZQ5HGB1ZMGT4104AXXTQFW6

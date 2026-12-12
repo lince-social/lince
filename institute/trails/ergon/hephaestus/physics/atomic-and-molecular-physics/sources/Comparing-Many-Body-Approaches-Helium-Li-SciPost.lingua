@@ -1,0 +1,11 @@
+Import "../Atomic-and-molecular-physics.lingua"
+
+Comparing many-body approaches against the helium atom exact solution — Li, Drummond, Schuck and Olevano (@amp-li-helium-benchmark: 0, is #reference, #part-of @amp-sources) { r_3PY7BCXCQD7KXESE2TCGFNZVNH
+Jing Li, N. D. Drummond, Peter Schuck and Valerio Olevano. Comparing many-body approaches against the helium atom exact solution. SciPost Physics 6, 040, published 1 April 2019. DOI [10.21468/SciPostPhys.6.4.040](https://doi.org/10.21468/SciPostPhys.6.4.040). arXiv [1801.09977](https://arxiv.org/abs/1801.09977), version 3 of 1 March 2019. English.
+
+The paper uses helium as a benchmark and compares Hartree, Hartree–Fock, density-functional, random-phase, GW and Bethe–Salpeter, configuration-interaction and quantum Monte Carlo results with the exact solution. Its Table II, Ground-state energy as calculated by different many-body approaches, with the zero of energy at He²⁺ + 2e⁻, lists Hartree −1.9517 Ha, Hartree–Fock −2.8616 Ha, configuration interaction −2.9032 Ha and the exact value −2.903 724 377 034 119 598 Ha; the text states that the Hartree–Fock calculation, in a Gaussian d-aug-cc-pV5Z basis, is converged to about 10⁻⁴ Ha. The helium lesson takes its Hartree–Fock energy and correlation energy from this table.
+
+SciPost states that its content is licensed under Creative Commons Attribution 4.0 International except where otherwise noted; the arXiv copy carries arXiv's non-exclusive distribution licence. The SciPost article page, the arXiv record and Table II of the arXiv PDF inspected on 2026-12-11.
+
+**Return:** [Atomic and molecular physics sources — open books, courses, and reference data](../Sources.lingua#r_1XBFF05838F0EAVADNR59P7Y9P).
+} r_3PY7BCXCQD7KXESE2TCGFNZVNH

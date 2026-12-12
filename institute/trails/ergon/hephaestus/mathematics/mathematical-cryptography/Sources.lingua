@@ -8,6 +8,7 @@ Import "sources/Digital-Signatures-and-Public-Key-Cryptosystems-RSA.lingua"
 Import "sources/Secure-Hash-Standard-FIPS-180-4.lingua"
 Import "sources/Digital-Signature-Standard-FIPS-186-5.lingua"
 Import "sources/Criptografia-Coutinho-OBMEP.lingua"
+Import "sources/Atividades-de-Contagem-Criptografia-Malagutti-OBMEP.lingua"
 Import "sources/Block-Cipher-Modes-SP-800-38A.lingua"
 Import "sources/Key-Management-SP-800-57-Part-1.lingua"
 Import "sources/Advanced-Encryption-Standard-FIPS-197.lingua"
@@ -34,9 +35,13 @@ Added in round 2:
 - [FIPS 197 Advanced Encryption Standard — NIST, 2001, updated 2023](sources/Advanced-Encryption-Standard-FIPS-197.lingua#r_1BJF62Y2YJX1QGG4DJHVJJB9C2)
 - [Curvas elípticas e criptografia — Maria Cristina Antunes Lana, PROFMAT UFJF, 2016](sources/Curvas-Elipticas-e-Criptografia-Lana-PROFMAT.lingua#r_1HZRX4VHF2VFG8ZBSBK7HV2D7G)
 
+Added in the evidence check of 11 December 2026:
+
+- [Atividades de Contagem a partir da Criptografia — Pedro Luiz Malagutti, OBMEP](sources/Atividades-de-Contagem-Criptografia-Malagutti-OBMEP.lingua#r_HVQ54TKQ1AZ90AN96WRSQ5CNQM)
+
 Access differs: Boneh and Shoup is a free download with no licence stated; Hoffstein, Pipher and Silverman is paywalled apart from sample material on the authors' page; the NIST standards are free of charge; the founding papers are author-hosted scans or archive copies without a stated licence; Coutinho's booklet is free from OBMEP with no licence stated. Each Record gives the details.
 
-All entries were checked on 10 December 2026. The round-2 additions are two free NIST special publications, one free federal standard inspected only on its publication page, and a Brazilian open-access PROFMAT dissertation on elliptic curves; the Boneh–Shoup and FIPS 186-5 Records record the sections added in round 2. The Nokia Bell Labs and IEEE Xplore pages for Shannon's paper could not be opened, so the Internet Archive copy is cited; the Diffie–Hellman author copy is an image scan whose headings could not be read and were taken from a retyped copy, as its Record explains.
+All entries were checked on 10 December 2026. The round-2 additions are two free NIST special publications, one free federal standard inspected only on its publication page, and a Brazilian open-access PROFMAT dissertation on elliptic curves; the Boneh–Shoup and FIPS 186-5 Records record the sections added in round 2. The Nokia Bell Labs and IEEE Xplore pages for Shannon's paper could not be opened, so the Internet Archive copy is cited; the Diffie–Hellman author copy is an image scan whose headings could not be read and were taken from a retyped copy, as its Record explains. *Evidence check, 11 December 2026:* the Diffie–Hellman scan's page images were read and confirm the Roman section numbers; the Hoffstein–Pipher–Silverman second-edition section list was read from a library scan of the printed contents, the publisher page being behind a browser challenge; FIPS 197, SP 800-186 and FIPS 203–205 were read as PDFs; OBMEP booklet 10 was opened and added.
 
 **Return:** [Mathematical cryptography](Mathematical-cryptography.lingua#r_43616S50S5ZA8KQES0Y8PQ4M0A).
 

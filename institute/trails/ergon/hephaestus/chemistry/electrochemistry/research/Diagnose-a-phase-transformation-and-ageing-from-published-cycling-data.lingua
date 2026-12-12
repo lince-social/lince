@@ -1,7 +1,7 @@
 Import "../Electrochemistry.lingua"
 
 Diagnose a phase transformation and ageing from published cycling data (@electrochemistry-diagnose-a-phase-transformation-and-ageing-from-published-cycling-data: 0, is #chapter, #part-of @electrochemistry, #source "../sources/Batteries-DoITPoMS.lingua#r_6G9M0VSYK9QQ2QNC7FSWQ83V2A") { r_0JB72GC61WRHZ8R7CTR9WXC131
-**Read:** [Batteries — DoITPoMS teaching package, University of Cambridge](../sources/Batteries-DoITPoMS.lingua#r_6G9M0VSYK9QQ2QNC7FSWQ83V2A). Read the phase and discharge discussions and choose a cited public cycling dataset with current, voltage and time.
+**Read:** [Batteries — DoITPoMS teaching package, University of Cambridge](../sources/Batteries-DoITPoMS.lingua#r_6G9M0VSYK9QQ2QNC7FSWQ83V2A). Read the pages Battery characteristics (its items Discharge curve, Capacity, Charge/discharge cycle and Cycle life) and Lithium batteries (intercalation electrodes). The package has no page on phase transformations, so read them in [Electrochemical Energy Systems — Martin Bazant, MIT 10.626, Spring 2014](../sources/Electrochemical-Energy-Systems-MIT-10-626.lingua#r_2A16N4ETSA34X3HYAWHFHNXKDT), the 2014 PDF of sessions 20–21 Electrochemical Phase Transformations. Then choose a cited public cycling dataset with current, voltage and time.
 
 Voltage plateaus can indicate phase coexistence, while terminal voltage also contains ohmic and kinetic drops. Integrate I dt separately over charge and discharge with time in hours for ampere-hours. If charge was 2.00 Ah and recovery 1.96 Ah, coulombic efficiency is 98 percent. Energy efficiency additionally weights each increment by voltage. Capacity loss can reflect loss of active inventory, isolation of particles or loss of cyclable ions.
 

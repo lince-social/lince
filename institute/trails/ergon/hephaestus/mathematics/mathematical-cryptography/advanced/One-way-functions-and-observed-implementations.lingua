@@ -1,7 +1,7 @@
 Import "../Mathematical-cryptography.lingua"
 
 One-way functions and observed implementations (@mathematical-cryptography-advanced-one-way-functions-and-observed-implementations: 0, is #chapter, #part-of @mathematical-cryptography, #source "../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF", #mathematical-cryptography "Equivocation-and-a-standards-evidence-portfolio.lingua#r_6WGW7H1ZFN0YMQ7NANM320DDTA") { r_7QYHECXB8WGM2B8AA75B2ZB9V1
-**Read:** [A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup](../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF), the definitions of one-way functions, pseudorandomness and concrete security.
+**Read:** [A Graduate Course in Applied Cryptography, version 0.6 — Dan Boneh and Victor Shoup](../sources/Graduate-Course-in-Applied-Cryptography-Boneh-Shoup.lingua#r_7WPGZ5JBGQWKAHHGZWZ3TPWKGF), sections 2.3.1 "Negligible, super-poly, and poly-bounded functions" and 2.3.3 "Efficient adversaries and attack games", 3.1.1 "Definition of a pseudo-random generator", 8.11.1 "Second preimage resistance" (Definition 8.6, the one-wayness game), 4.3.2 "Side-channel attacks" and 7.7 "A fun application: timing attacks".
 
 A one-way function family is efficiently computable and hard to invert on the output of a random input for every probabilistic polynomial-time adversary, up to negligible success. Inversion requires any valid preimage. A difficult worst-case instance alone gives no average-case guarantee. A negligible function eventually lies below every inverse polynomial. Thus 2⁻ⁿ is negligible and n⁻³ is not: use the inverse fourth power as a witness. P≠NP alone is not known to give one-way functions.
 

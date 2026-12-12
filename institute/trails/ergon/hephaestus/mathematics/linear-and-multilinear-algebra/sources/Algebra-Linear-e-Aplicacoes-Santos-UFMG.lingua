@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Álgebra Linear e Aplicações — Reginaldo J. Santos, UFMG (@lma-santos: 0, is #reference, #part-of @lma-sources) { r_ED4PZM2BY2Y99M1CGYH6TB480T
+Reginaldo J. Santos, Departamento de Matemática, Universidade Federal de Minas Gerais. **Álgebra Linear e Aplicações**, Imprensa Universitária da UFMG, Belo Horizonte, July 2013 edition (ISBN 85-7470-017-7); the inspected PDF is the author's revision stamped 2026.1.14, 552 pages. Português brasileiro. [Author's book list](https://regijs.github.io/livros.html) · [PDF linked from that list](https://www.dropbox.com/s/g0oiimnfeicnefl/gaalt2.pdf?dl=0).
+
+**Licence:** "Copyright ©2013 by Reginaldo J. Santos"; the copyright page forbids reproduction by any means without the author's written permission. The author offers the PDF free to read from his own book list. Read and link; do not copy.
+
+**Inspected on 11 December 2026:** the author's book list (titles, dates, links) and the PDF's title page, copyright page and contents, read as extracted text. Chapters used: 3.3.3 Semelhança; 4 Diagonalização — 4.1 Diagonalização de Operadores (4.1.3 Autovalores e Autovetores; 4.1.4 Subespaços Invariantes e o Teorema de Cayley-Hamilton; 4.1.5 Aplicação: Cálculo das Potências de uma Matriz) and 4.4 Forma Canônica de Jordan (4.4.1 Autoespaço Generalizado; 4.4.2 Ciclos de Autovetores Generalizados; 4.4.3 Aplicação: Funções de Matrizes e Sistemas de Equações Diferenciais Lineares). Section bodies were not audited line by line. Earlier attempts on 10 December 2026 reached only the frameset of the author's site; the book list page itself opened on this date.
+
+**How to use it:** the Portuguese reading for the round-2 operator lessons: 4.1.4 for invariant subspaces and Cayley–Hamilton, 4.4.1 for generalized eigenspaces and 4.4.2 for cycles and Jordan form. It has no exterior powers or polar decomposition.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_ED4PZM2BY2Y99M1CGYH6TB480T

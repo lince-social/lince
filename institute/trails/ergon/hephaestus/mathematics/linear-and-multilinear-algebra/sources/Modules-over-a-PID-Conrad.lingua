@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Modules over a PID — Keith Conrad (@lma-conrad-modules: 0, is #reference, #part-of @lma-sources) { r_E0TYM5MJPJ253DGG02EH8HTXNP
+Keith Conrad, Department of Mathematics, University of Connecticut. **Modules over a PID**, expository paper in his "Expository papers" collection, linear and multilinear algebra section; 25 pages, PDF created 12 November 2026. English. No publisher; the file is hosted by the author and revised without notice. [PDF](https://kconrad.math.uconn.edu/blurbs/linmultialg/modulesoverPID.pdf) · [Index of expository papers](https://kconrad.math.uconn.edu/blurbs/).
+
+**Licence:** none stated, as for the author's other papers. Free to read and link; not licensed for copying or adaptation, so this trail only links it and writes its own explanations.
+
+**Inspected on 11 December 2026:** the whole PDF read as extracted text. Sections: 1 Preliminary results; 2 Submodules of a finite free module; 3 Applications to matrix groups; 4 Finitely generated modules; 5 Cardinality and Index over a PID; exercises. Section 4 proves Theorem 4.1 (every finitely generated module over a PID is F ⊕ T with F finite free and T a finite direct sum of cyclic modules A/(aⱼ)) and Corollary 4.3 (a finitely generated torsion module is a direct sum of cyclic torsion modules). Exercise 7 makes a finite-dimensional space V a K[X]-module through an operator f and asks for the characteristic polynomial and the number of Jordan blocks from that module. The paper does not itself derive the rational or Jordan canonical form; the trail's module lesson does that step.
+
+**How to use it:** read section 4 for the cyclic decomposition, after Algebra's invariant-factor lesson, and then do exercise 7 as the bridge from modules to operators.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_E0TYM5MJPJ253DGG02EH8HTXNP

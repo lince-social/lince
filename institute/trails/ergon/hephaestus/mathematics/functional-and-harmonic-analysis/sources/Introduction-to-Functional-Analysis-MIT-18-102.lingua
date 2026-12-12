@@ -11,5 +11,7 @@ Casey Rodriguez. *18.102 Introduction to Functional Analysis*, Spring 2021. Mass
 
 **Inspection, 10 December 2026:** course page (instructor, term, licence, resource types) and the lecture-notes page (titles and reading schedule) were read. The PDFs of individual lectures were not opened; the assignment above is by lecture title only.
 
+**Inspection, 11 December 2026:** the complete lecture notes (MIT18_102s21_full_lec.pdf, 125 pages, notes by Andrew Lin of Casey Rodriguez's lectures, Spring 2021) were opened from the course's *Complete Lecture Notes* resource and read as extracted text. Passages checked: Theorem 36 (uniform boundedness), Theorem 37 (open mapping), Theorem 40 (closed graph), Theorem 48 (Hahn–Banach), Theorem 139 (Riesz–Fischer), Theorem 174 (Fejér), Theorem 184 (Riesz representation), Remark 222 (self-adjoint unbounded operators in quantum mechanics), Theorem 232 (spectral theorem for a compact self-adjoint operator) and Problem 233 (the Dirichlet problem, solved in the last lecture through a compact self-adjoint inverse). The notes treat bounded operators only; the unbounded-operator lesson therefore adds Hunter and Nachtergaele chapter 10.
+
 **Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
 } r_3132K4ADR5FKFT1VCDP2WNSCND

@@ -1,7 +1,7 @@
 Import "../Applied-mathematics-and-mathematical-modelling.lingua"
 
 Match a rapidly varying phase to a slow envelope (@applied-mathematics-and-mathematical-modelling-advanced-match-a-rapidly-varying-phase-to-a-slow-envelope: 0, is #chapter, #part-of @applied-mathematics-and-mathematical-modelling, #source "../sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua#r_7T95R3EWFPV2JQ1SMCJJHAMR2G", #applied-mathematics-and-mathematical-modelling "Investigate-a-network-model-with-competing-mechanisms.lingua#r_0T509MBN6HHSQNVX880X5F24RH") { r_2WFXNWREQCRBNZHRTM7G6MFK4Q
-**Read:** [Advanced Analytic Methods in Science and Engineering, MIT 18.305, Fall 2004 — Hung Cheng, MIT OpenCourseWare](../sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua#r_7T95R3EWFPV2JQ1SMCJJHAMR2G), notes 9–15 on multiple scales, WKB and asymptotic integration.
+**Read:** [Advanced Analytic Methods in Science and Engineering, MIT 18.305, Fall 2004 — Hung Cheng, MIT OpenCourseWare](../sources/MIT-OCW-18-305-Advanced-Analytic-Methods.lingua#r_7T95R3EWFPV2JQ1SMCJJHAMR2G), notes 9–10 The WKB Approximation, 11 Turning Point, 12 The Laplace Method, 13 Method of Stationary Phase and 14–15 Asymptotic Expansions of Integrals. The course notes have no lecture on multiple scales; for that paragraph use the syllabus topic on two-scale methods and the reasoning given here.
 
 For ε²y″+q(x)y=0 with q>0 smooth, put y=A exp(iS/ε). Leading order yields S′²=q; the next order gives 2A′S′+AS″=0 and A proportional to q⁻¹ᐟ⁴. Where q vanishes the ansatz blows up, signalling a turning region rather than infinite physical amplitude. Multiple scales similarly introduces fast and slow independent variables so resonant terms determine amplitude evolution.
 

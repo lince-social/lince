@@ -1,7 +1,7 @@
 Import "../Polymer-chemistry.lingua"
 
 Choose a membrane or conducting polymer by measured function (@polymer-chemistry-choose-a-membrane-or-conducting-polymer-by-measured-function: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Nanotecnologia-Aplicada-a-Polimeros.lingua#r_14JWD8S7C2A5N4721EFFFPCHDR", #polymer-chemistry "Audit-recycling-and-service-life-in-a-published-polymer-case.lingua#r_4CK1BWJ8T1C9Z9VH0N1SRSDQ5M") { r_22K4QA3JZT5FVG72QW3VEAF8PJ
-**Read:** [Nanotecnologia aplicada a polímeros — Sanfelice, Pavinatto, and Correa, organizers](../sources/Nanotecnologia-Aplicada-a-Polimeros.lingua#r_14JWD8S7C2A5N4721EFFFPCHDR). Read the Brazilian source on polymer nanotechnology and identify the scale of the claimed effect.
+**Read:** [Nanotecnologia aplicada a polímeros — Sanfelice, Pavinatto, and Correa, organizers](../sources/Nanotecnologia-Aplicada-a-Polimeros.lingua#r_14JWD8S7C2A5N4721EFFFPCHDR). Read chapter 7, Membranas Poliméricas (pp. 233–274), especially section 7.3 Propriedades de transporte em membranas, whose solution–diffusion model is on pp. 245–247, and identify the scale of the claimed effect.
 
 For solution–diffusion transport P = DS. Two films with equal diffusivity but unequal sorption can separate gases differently. If D doubles while S halves, permeability is unchanged. A biopolymer may change water uptake or age under service conditions. Electronic charge transport and biocompatibility require their own observables and reference conditions.
 

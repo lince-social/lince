@@ -1,7 +1,7 @@
 Import "../Game-theory-and-decision-theory.lingua"
 
 Prove truthful bidding in a private-value auction (@game-theory-and-decision-theory-advanced-prove-truthful-bidding-in-a-private-value-auction: 0, is #chapter, #part-of @game-theory-and-decision-theory, #source "../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0", #game-theory-and-decision-theory "Construct-a-stable-matching.lingua#r_2ZQC2WQQDTYSY613N0ZS19DXHG") { r_7WAZ6X0MPG3G6KRWRE4NMN88JG
-**Read:** [Game Theory, Alive — Anna R. Karlin and Yuval Peres](../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0), chapters 14–16 on auctions, incentive compatibility and revenue equivalence.
+**Read:** [Game Theory, Alive — Anna R. Karlin and Yuval Peres](../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0), chapter 14 *Auctions* (14.2 *Independent private values*, 14.4 *Toward revenue equivalence*), chapter 15 *Truthful auctions in win/lose settings* (15.1 *The second-price auction and beyond*, 15.3 *Social surplus and the VCG mechanism*) and chapter 16 *VCG and scoring rules*.
 
 In a second-price auction, fix the largest rival bid b. Winning yields value v−b; losing yields zero. If v>b a bid high enough to win is optimal; if v<b losing is optimal. Bidding v achieves both decisions regardless of rivals, subject to tie handling. This dominant-strategy proof uses quasilinear private values. In direct revelation a type reports to an allocation-and-payment rule; any equilibrium of an indirect mechanism can be simulated by a direct mechanism which maps a report to that type’s equilibrium action. Truthful reporting is then an equilibrium under the original information and deviation model.
 

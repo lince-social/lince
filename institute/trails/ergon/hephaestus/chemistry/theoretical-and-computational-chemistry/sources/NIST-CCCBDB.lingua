@@ -9,5 +9,7 @@ The evidence base for the validation lesson: it lets a reader compare the same p
 
 The page asks that it be cited as above and shows a 2015 copyright notice of the U.S. Secretary of Commerce, with all rights reserved; no further reuse terms were shown. Name, release, contents, citation and copyright notice checked on 2026-12-10.
 
+*Evidence check, 2026-12-11.* Two comparison tables were opened, both headed Release 22 (May 2022). The [List of Experimental Diatomic Bond Lengths](https://cccbdb.nist.gov/diatomicexpbondx.asp), in ångström, gives for example H₂ 0.741, N₂ 1.098, CO 1.128 and HF 0.917. The [Vibrational Frequency Scaling Factors](https://cccbdb.nist.gov/vsfx.asp) table, which lets a user store their own factors, gives for Hartree–Fock 0.8165 with STO-3G, 0.9056 with 3-21G and 0.8985 with 6-31G*, and 0.9603 for B3LYP/6-31G*. Most other comparison pages are forms that take a molecule or method as input.
+
 **Return:** [Theoretical and computational chemistry sources — a course, a benchmark database, open software, and a Brazilian article](../Sources.lingua#r_36J8RCM1R9S29C42WVCVH6GYJD).
 } r_2XK3G0RH7C95860RZZJM2SG0FG

@@ -1,7 +1,7 @@
 Import "../Theoretical-and-computational-chemistry.lingua"
 
 Challenge a periodic or machine-learned material prediction (@theoretical-and-computational-chemistry-challenge-a-periodic-or-machine-learned-material-prediction: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM", #theoretical-and-computational-chemistry "Reproduce-a-published-molecular-calculation-and-isolate-the-discrepancy.lingua#r_4M3P7PR0J6MF0Q9ZS4FNDX8VY4") { r_4DWRR2GB2K40THVVY5DXF2S5TG
-**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read the periodic atomistic modelling topics and compare them to the R2 method/basis comparison.
+**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read lecture 2 (potentials, supercells and relaxation), lectures 7 and 9 on density-functional practice in periodic solids, and Labs 2 and 3, which run the plane-wave code Quantum-ESPRESSO, and compare them to the R2 method/basis comparison.
 
 Increasing a cubic cell's linear size twofold increases atom count eightfold at fixed density. Periodic-image error and reciprocal-space sampling must be converged separately. A machine-learned potential can interpolate neighbouring snapshots with low test error while missing another phase altogether. Random frame splits leak correlated configurations across sets.
 

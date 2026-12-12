@@ -2,7 +2,7 @@ Import "../Continuum-and-solid-mechanics.lingua"
 Import "../sources/Mechanics-of-Materials-Roylance.lingua"
 
 Investigate a measured time dependent modulus (@continuum-investigate-a-measured-time-dependent-modulus: 0, is #chapter, #part-of @continuum-and-solid-mechanics, #source "../sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q") { r_3FD27806GZ9CVADKY9N0YNEWAG
-**Read:** [Mechanics of Materials — David Roylance](../sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q). Read the stress, strain and viscoelastic material discussion. Choose an open measurement on a polymer, biological tissue or geological sample with time and temperature metadata.
+**Read:** [Mechanics of Materials — David Roylance](../sources/Mechanics-of-Materials-Roylance.lingua#r_GHEMP6FAYJ48BJFEJP30KCE01Q). Read section 5.4 Linear Viscoelasticity, especially its parts 3 Phenomenological Aspects and 4 Mathematical Models for Linear Viscoelastic Response. Choose an open measurement on a polymer, biological tissue or geological sample with time and temperature metadata.
 
 A simple relaxation law E(t)=E∞+(E₀−E∞)exp(−t/τ) predicts that the excess modulus falls to 36.8 percent after τ. If E₀=9 and E∞=3 MPa, E(τ)=5.21 MPa. A spectrum of relaxation times or temperature drift can mimic a stretched decay. Real tissues additionally have directional structure; rock samples may close cracks during the initial loading cycle.
 

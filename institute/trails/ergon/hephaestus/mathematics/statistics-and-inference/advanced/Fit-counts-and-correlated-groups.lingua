@@ -1,7 +1,7 @@
 Import "../Statistics-and-inference.lingua"
 
 Fit counts and correlated groups (@statistics-and-inference-advanced-fit-counts-and-correlated-groups: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2", #statistics-and-inference "Control-multiplicity-and-causal-claims.lingua#r_0EV0RXT8F4F45SP2Q39ZZT0GG5") { r_7PJ2XJQ9NM696DG7SAKGG2MQNA
-**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), the regression and generalised linear model slides, compared to the round-2 partial-pooling study.
+**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), slide set 7 *Regression* and slide set 10 *Generalized Linear Models*, including its Poisson examples, compared to the round-2 partial-pooling study.
 
 A Poisson count with exposure e can use log μ=log e+β₀+β₁x. Doubling e doubles the expected count, holding rate fixed. Variance larger than the mean can reflect heterogeneity or dependence. If yᵢⱼ=μ+bᵢ+εᵢⱼ with independent zero-mean group effects and errors, measurements in a group have covariance Var b. Their difference cancels b whereas treating all measurements as independent understates uncertainty for group-level effects.
 

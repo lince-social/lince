@@ -7,5 +7,7 @@ The primary source of the BB84 key-distribution protocol, five pages long. Read 
 
 Crossref records the 2014 reprint under CC BY-NC-ND 3.0; the arXiv scan is under arXiv’s non-exclusive distribution licence. The arXiv record and the Crossref metadata were checked on 10 December 2026; the publisher’s page refused automated reading and was not inspected. Nothing is copied here.
 
+**Checked again 11 December 2026.** The arXiv PDF of the 1984 paper was downloaded: it is a scanned page image with no text layer, so its wording could not be read by machine and no passage of it is quoted. The ScienceDirect page of the 2014 reprint returned HTTP 403 to an automated request on the same day. The lesson’s account of BB84 rests on de Wolf section 18.2 and the Shor–Preskill paper, both inspected; read the scan yourself for the original wording.
+
 **Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
 } r_FR92VD0F56HTSJ4WMP2E0X8G8Y

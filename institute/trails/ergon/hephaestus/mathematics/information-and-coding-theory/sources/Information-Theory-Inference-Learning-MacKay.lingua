@@ -11,5 +11,7 @@ David J. C. MacKay. *Information Theory, Inference, and Learning Algorithms*. Ca
 
 **Inspection, 10 December 2026:** the home page, the download page (terms and formats) and the complete contents page were read. The book's PDF exceeded the fetch tool's size limit and was not opened; chapter bodies are not audited.
 
+**Inspection, 11 December 2026:** the full PDF (https://www.inference.org.uk/itprnn/book.pdf, "Version 7.2 (fourth printing) March 28, 2005", 640 pages; each page carries "Copyright Cambridge University Press 2003. On-screen viewing permitted. Printing not permitted.") was downloaded directly and read as extracted text, closing the round-2 gap of section titles. Sections confirmed: 1.1 *How can we achieve perfect communication over an imperfect, noisy communication channel?*, 1.2 *Error-correcting codes for the binary symmetric channel*; 6.2 *Arithmetic codes*, 6.4 *Lempel–Ziv coding*; 13.1 *Distance properties of a code* to 13.10 *Dual codes*; Part VI *Sparse Graph Codes* (p. 555): 47 *Low-Density Parity-Check Codes* (47.3 *Decoding with the sum–product algorithm*, 47.5 *Density evolution*), 48 *Convolutional Codes and Turbo Codes* (48.4 *Turbo codes*), 49 *Repeat–Accumulate Codes*, 50 *Digital Fountain Codes*.
+
 **Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
 } r_34SP1EZ26ABRD8BV2HCCA7W3T2

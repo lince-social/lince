@@ -1,7 +1,7 @@
 Import "../Genetics-and-genomics.lingua"
 
 Simpson reversals in pooled genetic associations (@genetics-and-genomics-research-simpson-reversals-in-pooled-genetic-associations: 0, is #chapter, #part-of @genetics-and-genomics, #source "../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44", #genetics-and-genomics "Independent-replication-of-a-published-plant-segregation-analysis.lingua#r_0573WHF0AZ7Z6065AJZ7QV2AGR") { r_75XHWA3NDWXDBK8NF9KEGBRR9X
-**Read:** [Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004](../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44). A trait class can be more frequent among one marker group in each field yet less frequent when fields are pooled if group prevalence and field outcome rates differ. Marginal marker association may therefore reflect sampling structure.
+**Read:** [Genetics — Kaiser, Fink, Samson, and Mischke, MIT 7.03, Fall 2004](../sources/MIT-7-03-Genetics.lingua#r_59MFA9KYGVZ3745R4PA1BQFF44), lecture 31 Genetic Heterogeneity and Complex Traits (allelic and nonallelic heterogeneity) and lectures 29–30 Statistical Evaluation of Genetic Linkage (phase and lod scores). The notes do not discuss pooling or Simpson's paradox; that is this lesson's own. A trait class can be more frequent among one marker group in each field yet less frequent when fields are pooled if group prevalence and field outcome rates differ. Marginal marker association may therefore reflect sampling structure.
 
 **Work:** Construct a two-field 2×2 example, standardise by a common field distribution and compare the pooled estimate. Draw a causal account in which adjustment helps and a second in which it blocks part of the effect.
 

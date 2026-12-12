@@ -1,7 +1,7 @@
 Import "../Materials-chemistry.lingua"
 
 Track film growth by mass and thickness (@materials-chemistry-track-film-growth-by-mass-and-thickness: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS", #materials-chemistry "Separate-electronic-and-ionic-charge-transport.lingua#r_0NGH4N88S5Z8WHMCEKV3SJYTCJ") { r_18GTMVDACE60KZYR8GJ1C8XANF
-**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Read the solid-state kinetics and diffusion material as preparation for comparing deposition modes.
+**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Read Lecture 27 Reaction Rates, Lectures 35 and 36 Diffusion I and II and the extra notes on Fick's second law as preparation; then read [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20), the package Physical Vapour Deposition of Thin Films, page Growth Modes, for the deposition modes compared below.
 
 For a dense film, thickness equals mass per area divided by density. A mass gain of 0.60 mg over 10 cm² at 3.0 g/cm³ implies 200 nm. Cycle-limited growth at 0.1 nm per cycle would need 2,000 cycles. Apparent linearity may hide island growth or pore filling.
 

@@ -7,6 +7,7 @@ Import "sources/Fusion-Physics-IAEA.lingua"
 Import "sources/Fusao-Nuclear-em-Plasma-Cruz-Marinelli-Moraes.lingua"
 Import "sources/Grad-Shafranov-RBEF-Nunes-dos-Santos.lingua"
 Import "sources/Plasma-Roadmap-2022-Adamovich.lingua"
+Import "sources/Apresentando-o-Plasma-Classico-Portela-IFUSP.lingua"
 
 Plasma physics sources — online texts, a formulary, and a fusion reference (@pla-sources: 0, is #chapter, #part-of @plasma-physics) { r_EVBB2B23915TKXV5KFK8QWVG39
 Hutchinson’s online text is the round-1 reading spine, with its openly licensed OpenCourseWare transcription; Fitzpatrick’s notes give a second account of the same foundations; the NRL formulary checks every estimate; the IAEA book orients the fusion branch. Each Record states what was inspected and what was not. Source links and discovery imports do not add a Record to the plasma learning selection.
@@ -23,7 +24,11 @@ Hutchinson’s online text is the round-1 reading spine, with its openly license
 - [Enhancing learning of the Grad-Shafranov equation, part 2 — Nunes dos Santos and colleagues](sources/Grad-Shafranov-RBEF-Nunes-dos-Santos.lingua#r_5YM7D0WNAG0HW9977EQ5M5941P)
 - [The 2022 Plasma Roadmap: low temperature plasma science and technology — Adamovich and colleagues](sources/Plasma-Roadmap-2022-Adamovich.lingua#r_6BRN4JRRRK14WTTZG8EJ5TVHVV)
 
-All sources were checked on 10 December 2026; the NRL and IAEA official pages refused automated reading and were read through public web-archive snapshots. In round 1 no Portuguese-language source had been inspected. *Closed in round 2:* the UFSC article Fusão nuclear em plasma is the Portuguese companion, and the Univap Grad–Shafranov series is a Brazilian stretch reading; a Brazilian introductory plasma textbook with an open licence has still not been found. The MIT 22.611J lecture-notes page was read in full in round 2, so round-2 lessons cite its numbered sections. Books, notes and PDFs remain external links.
+All sources were checked on 10 December 2026; the NRL and IAEA official pages refused automated reading and were read through public web-archive snapshots. In round 1 no Portuguese-language source had been inspected. *Closed in round 2:* the UFSC article Fusão nuclear em plasma is the Portuguese companion, and the Univap Grad–Shafranov series is a Brazilian stretch reading; a Brazilian introductory plasma textbook with an open licence has still not been found. *Added on 11 December 2026:* an IF-USP presentation in Portuguese on what a plasma is and on Debye shielding, free to read though without a stated licence:
+
+- [Apresentando o Plasma Clássico — Jefferson Stafusa Elias Portela, IF-USP](sources/Apresentando-o-Plasma-Classico-Portela-IFUSP.lingua#r_305D6Z3HY9C1NS5Z5NGPMXV6P6)
+
+The MIT 22.611J lecture-notes page was read in full in round 2, so round-2 lessons cite its numbered sections. On 11 December 2026 the IAEA book was opened directly and the formulary and Fitzpatrick's notes could not be reached; see the evidence check on [Plasma physics](Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN). Books, notes and PDFs remain external links.
 
 **Return:** [Plasma physics](Plasma-physics.lingua#r_0S8HNABDKT1SVXEGYD76B04ERN).
 } r_EVBB2B23915TKXV5KFK8QWVG39

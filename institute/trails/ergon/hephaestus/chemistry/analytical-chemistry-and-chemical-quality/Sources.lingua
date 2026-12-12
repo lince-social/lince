@@ -9,6 +9,7 @@ Import "sources/FDA-PAT-Framework-Guidance.lingua"
 Import "sources/NIST-SEMATECH-e-Handbook-Control-Charts.lingua"
 Import "sources/Quimiometria-I-Calibracao-Multivariada-Ferreira.lingua"
 Import "sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua"
+Import "sources/DOQ-CGCRE-008-Validacao-de-Metodos-Inmetro.lingua"
 
 Analytical chemistry sources — terminology, validation and open textbooks (@acq-sources: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality) { r_2K6CEA5JDMK2MRZVW7TG8SGBDX
 The sustained textbook for this subject is David Harvey's open Analytical Chemistry 2.1, already described in the shared general-chemistry sources and reused here rather than duplicated. The Records below add the vocabulary, validation and Brazilian-language sources this subject needs. Source links and discovery imports do not add a Record to the analytical-chemistry learning selection.
@@ -28,9 +29,13 @@ Round 2, the major branches, adds:
 - [Quimiometria I: calibração multivariada, um tutorial — Ferreira, Antunes, Melgo and Volpe](sources/Quimiometria-I-Calibracao-Multivariada-Ferreira.lingua#r_743P8EA7AX70MTFG0DH5WJ27T2), in Portuguese
 - [RDC 166 of 24 July 2017 — validation of analytical methods, Anvisa](sources/RDC-166-2017-Validacao-de-Metodos-Anvisa.lingua#r_7JRMW2B8EF2FKBENS6EZZRR13V), Brazil's validation regulation, read in Anvisa's English translation
 
+The 2026-12-11 evidence check adds:
+
+- [DOQ-CGCRE-008 — Orientação sobre validação de métodos analíticos, Inmetro, revision 09](sources/DOQ-CGCRE-008-Validacao-de-Metodos-Inmetro.lingua#r_8JJTS0VB5FW4WGAMZAY6MXW3NC), in Portuguese, the accreditation guidance for laboratories validating chemical methods in Brazil
+
 Shared sources reused: [Analytical Chemistry 2.1 — David Harvey](../general-chemistry/sources/Analytical-Chemistry-Harvey.lingua#r_0XMY75E3FRXRGR3BK28V3JAC0T); on 2026-12-10 its fifteen chapter titles, the sections of chapter 5, Standardizing Analytical Methods, and of chapter 7, Obtaining and Preparing Samples for Analysis, and the CC BY-NC-SA 4.0 notice on chapter 7 were inspected on the LibreTexts host. Also [The Fitness for Purpose of Analytical Methods — Eurachem](../../inquiry/metrology/sources/Method-Validation.lingua#r_5XXJY86AVZZ7XRT71EY7TRYDJY), [Quantifying Uncertainty in Analytical Measurement — Eurachem/CITAC](../../inquiry/metrology/sources/Analytical-Uncertainty.lingua#r_41N1P8BNZH26X9679RHB0THQNS), [Measurement uncertainty arising from sampling — Ramsey, Ellison, and Rostron](../../inquiry/metrology/sources/Sampling-Uncertainty.lingua#r_3Q0NEPSBDFX8Z1JWAG3C3HRHJM), [Measurement uncertainty in conformity assessment — JCGM 106](../../inquiry/metrology/sources/GUM-Conformity.lingua#r_0VFKYJZJC8BXM2T2TSY58DD6SY) and [Reference materials, certificates, and their scope — NIST](../../inquiry/metrology/sources/Reference-Materials.lingua#r_6M66GJE1X11ZY0R3517A3VEYM3).
 
-The INMETRO guidance DOQ-CGCRE-008 on validation of analytical methods and ANVISA's RDC 166/2017 are Brazilian documents in this area, the latter reported in search records of a 2021 ANVISA board vote as due for regulatory review; on 2026-12-10 no official INMETRO copy could be located for inspection, and the ANVISA text was not opened, so neither is listed yet. In round 2 the Anvisa-hosted text of RDC 166/2017 was inspected and is now listed; INMETRO's DOQ-CGCRE-008 is still not listed. Each Record states what was and was not inspected. PDFs remain external.
+The INMETRO guidance DOQ-CGCRE-008 on validation of analytical methods and ANVISA's RDC 166/2017 are Brazilian documents in this area, the latter reported in search records of a 2021 ANVISA board vote as due for regulatory review; on 2026-12-10 no official INMETRO copy could be located for inspection, and the ANVISA text was not opened, so neither is listed yet. In round 2 the Anvisa-hosted text of RDC 166/2017 was inspected and is now listed; INMETRO's DOQ-CGCRE-008 is still not listed. On 2026-12-11 revision 09 (June 2020) of DOQ-CGCRE-008 was found and inspected in a copy on a federal gov.br site and is now listed; the Portuguese Diário Oficial text of RDC 166/2017 was searched for on official sites and not located, so the Anvisa English translation stays the inspected text. Each Record states what was and was not inspected. PDFs remain external.
 
 **Return:** [Analytical chemistry and chemical quality](Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1).
 } r_2K6CEA5JDMK2MRZVW7TG8SGBDX

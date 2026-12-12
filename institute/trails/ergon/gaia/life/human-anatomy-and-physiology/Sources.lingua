@@ -4,6 +4,7 @@ Import "sources/Anatomia-e-Fisiologia-Portugues.lingua"
 Import "sources/Terminologia-Anatomica-TA2.lingua"
 Import "sources/SEER-Training-Anatomy-Physiology.lingua"
 Import "sources/Biology-2e-Animal-Physiology-OpenStax.lingua"
+Import "sources/Histologia-Montanari-UFRGS.lingua"
 
 Human anatomy and physiology sources — OpenStax, its Portuguese translation, the anatomical terminology, and the NCI training modules (@hap-sources: 0, is #chapter, #part-of @human-anatomy-and-physiology) { r_6BV35C4XXHEW011B9BVARCCQBB
 OpenStax Anatomy and Physiology 2e is the main textbook; the LibreTexts Portuguese translation follows it chapter by chapter; Terminologia Anatomica is the international standard for anatomical names; the NCI's SEER modules give a compact second reading on each system; Biology 2e's animal chapters add a comparative view. Source links and discovery imports do not add a Record to the human anatomy and physiology learning selection.
@@ -13,8 +14,9 @@ OpenStax Anatomy and Physiology 2e is the main textbook; the LibreTexts Portugue
 - [Terminologia Anatomica, second edition — FIPAT, International Federation of Associations of Anatomists](sources/Terminologia-Anatomica-TA2.lingua#r_6GPK0RJVMNZ10HZZ4FW7JKBEGM) — CC BY-ND 4.0; terms in the public domain.
 - [SEER Training Modules, Anatomy and Physiology — US National Cancer Institute](sources/SEER-Training-Anatomy-Physiology.lingua#r_6PRERER7Y04AE156J6B68DZEDZ) — free to read; reuse status not stated on the index page.
 - [Biology 2e, unit 7 Animal Structure and Function — Clark, Douglas, and Choi, OpenStax](sources/Biology-2e-Animal-Physiology-OpenStax.lingua#r_6RC35B5Y58J6B3X2AN112X1ZFY) — CC BY-NC-SA 4.0 as now stated by OpenStax; link only.
+- [Histologia: texto, atlas e roteiro de aulas práticas, 3ª edição — Tatiana Montanari, UFRGS](sources/Histologia-Montanari-UFRGS.lingua#r_25YCCXP10B6TX3SFE2FTQ447PB) — Portuguese, open-access digital book, rights reserved by the author; added 2026-12-11.
 
-Metadata, contents, and access terms were checked on 2026-12-10. Not inspected: Tatiana Montanari's UFRGS histology book (the UFRGS hosts did not respond to automated requests that day; the medicine subject keeps a Record for it), a Portuguese edition of the anatomical terminology, the TA2 chapters beyond the front matter, and the full texts of the textbooks. Books and files stay external links.
+Metadata, contents, and access terms were checked on 2026-12-10. Not inspected: the full texts of the textbooks. Tatiana Montanari's histology book, TA2 Part 1, and the SEER unit pages were inspected on 2026-12-11, and no open Portuguese edition of the anatomical terminology was found; see the evidence check in [Human anatomy and physiology](Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ). Books and files stay external links.
 
 **Return:** [Human anatomy and physiology](Human-anatomy-and-physiology.lingua#r_268GXQW6R4AHP8HW3JX0M2FSNJ).
 } r_6BV35C4XXHEW011B9BVARCCQBB

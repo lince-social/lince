@@ -1,7 +1,7 @@
 Import "../Surface-colloid-and-interface-chemistry.lingua"
 
 Identify what a BET fit measures (@surface-colloid-and-interface-chemistry-identify-what-a-bet-fit-measures: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD", #surface-colloid-and-interface-chemistry "Use-packing-geometry-to-interpret-a-surfactant-transition.lingua#r_26WF8JR6HRSG1CFCTVPZB1J94W") { r_0EHXH4P09EG2FPGV20KFCJG85S
-**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read Nix on physisorption and compare the Langmuir and BET plots.
+**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read Nix section 2.2 How do Molecules Bond to Surfaces? on physisorption and chapter 3 on the Langmuir isotherm; Nix does not treat the BET isotherm, so read section 5.2 Determination of Surface Area (pages 26 and 27) of [Porosity and Specific Surface Area Measurements for Solid Materials — NIST SP 960-17](../sources/NIST-SP-960-17-Porosity-and-Surface-Area.lingua#r_G9MGPEKA5CJ2NXPBJGPNJWD1CY) for the BET plot, its usual range below p/p₀ ≈ 0.3 and the assumed nitrogen cross-section, and compare the Langmuir and BET plots.
 
 For x = p/p₀, y = x/[n(1−x)], a BET line has slope (C−1)/(nₘC) and intercept 1/(nₘC). With slope 9 and intercept 1 in reciprocal uptake units the monolayer uptake is 0.10 and C = 10. Capillary condensation and micropore filling can give apparently straight segments without making the inferred area meaningful.
 

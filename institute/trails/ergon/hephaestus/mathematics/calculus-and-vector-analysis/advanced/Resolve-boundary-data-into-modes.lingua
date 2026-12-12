@@ -1,7 +1,7 @@
 Import "../Calculus-and-vector-analysis.lingua"
 
 Resolve boundary data into modes (@calculus-and-vector-analysis-advanced-resolve-boundary-data-into-modes: 0, is #chapter, #part-of @calculus-and-vector-analysis, #source "../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y", #calculus-and-vector-analysis "Investigate-transport-through-a-cylindrical-shell.lingua#r_0CP41QKDYBB7SW5SRM2HVTWZC4") { r_0TAGR26JVFMCGWYW88WVZZXB15
-**Read:** [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y), the worked integral-theorem examples, alongside the Fourier source linked from Functional and harmonic analysis.
+**Read:** [CLP-4 Vector Calculus — Joel Feldman, Andrew Rechnitzer and Elyse Yeager, UBC](../sources/CLP-4-Vector-Calculus-UBC.lingua#r_7V0FT0WD0HAERQPTP4Y9811G6Y), §4.2 The Divergence Theorem, with its optional Subsection 4.2.1 deriving the heat equation from the divergence theorem, alongside the Fourier source linked from Functional and harmonic analysis.
 
 On [0,π] the functions sin(nx) vanish at both ends and have mutually zero inner products for distinct positive integers n. This follows by writing the product as a difference of cosines and integrating. For heat conduction with fixed zero endpoint temperature, one separated mode sin(nx)e^(−κn²t) solves uₜ=κuₓₓ. Its coefficient is fixed by integrating the initial profile against that sine. If f=sin x+½sin 3x the solution is exactly e^(−κt)sin x+½e^(−9κt)sin 3x. The high mode decays more rapidly although both start from the same boundary.
 

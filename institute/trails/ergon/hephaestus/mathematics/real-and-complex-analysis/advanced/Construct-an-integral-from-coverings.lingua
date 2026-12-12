@@ -1,7 +1,7 @@
 Import "../Real-and-complex-analysis.lingua"
 
 Construct an integral from coverings (@real-and-complex-analysis-advanced-construct-an-integral-from-coverings: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4", #real-and-complex-analysis "Change-integration-order-and-differentiate-a-measure.lingua#r_7KPDSVT1FRNTZ5QQFZTD34J5CJ") { r_4Q9DTJ132WGEHWDJ77V8PA3S59
-**Read:** [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4), the construction of measure from outer measure and the integration of nonnegative functions.
+**Read:** [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4), chapter 5 *Construção de Medidas*, section *Medidas Exteriores e o Teorema da Extensão*, and chapter 2 *Integrando Funções em Espaços de Medida*, sections *Integrando Funções Simples não Negativas* and *Integrando Funções Mensuráveis não Negativas*.
 
 Cover a subset of the line by countably many intervals and take the infimum of their total lengths. Countable subadditivity follows by choosing covers within ε2⁻ᵏ of each infimum and uniting them. Outer measure alone need not be additive on disjoint arbitrary sets. Carathéodory measurability requires that splitting every test set into the part inside and outside the proposed measurable set preserves outer measure additively. The resulting measurable sets form a σ-algebra and the restriction is a measure. Countable sets have measure zero by covering their nth point with an interval shorter than ε2⁻ⁿ.
 

@@ -1,7 +1,7 @@
 Import "../Sources.lingua"
 
 Compare standard gas entropies in the NIST–JANAF tables (@physical-chemistry-and-chemical-physics-janaf-diatomic-tables: 0, is #reference, #part-of @pcp-sources) { r_7Y2CFEJTNCT1EAE1R6F0B3NWSW
-M. W. Chase Jr., NIST–JANAF Thermochemical Tables, fourth edition, 1998, NIST SRD 13. English numerical tables, standard pressure 0.1 MPa. Read Cp° and S° in the 298.15 and 1000 K rows. The [carbon monoxide](https://janaf.nist.gov/tables/C-093.html) and [nitrogen](https://janaf.nist.gov/tables/N-023.html) tables have distinct species labels and common units. Inspected 2026-12-11. The data remain on the NIST site, subject to its SRD terms.
+M. W. Chase Jr., NIST–JANAF Thermochemical Tables, fourth edition, 1998, NIST SRD 13. English numerical tables, standard pressure 0.1 MPa. Read Cp° and S° in the 298.15 and 1000 K rows. The [carbon monoxide](https://janaf.nist.gov/tables/C-093.html) and [nitrogen](https://janaf.nist.gov/tables/N-023.html) tables have distinct species labels and common units. Inspected 2026-12-11. On the same day the tables for [hydrogen-d₁, HD](https://janaf.nist.gov/tables/D-005.html) (June 1977), [hydrogen, H₂](https://janaf.nist.gov/tables/H-050.html) (March 1977) and [deuterium, D₂](https://janaf.nist.gov/tables/D-012.html) (March 1982) were opened for the isotope-exchange equilibrium: HD has ΔfH° = 0.320 kJ/mol and ΔfG° = −1.463 kJ/mol at 298.15 K, so K = exp(−2ΔfG°/RT) = 3.26 for H₂ + D₂ ⇌ 2HD, rising to 3.48 at 400 K and 3.79 at 700 K. The data remain on the NIST site, subject to its SRD terms.
 
 **Return:** [Physical chemistry and chemical physics sources — open textbooks, MIT courses, constants, and a Brazilian text](../Sources.lingua#r_37GDM8CXBVJH4H3BDGAEXXS8HF).
 } r_7Y2CFEJTNCT1EAE1R6F0B3NWSW

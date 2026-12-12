@@ -11,5 +11,7 @@ Brad G. Osgood. *EE261 — The Fourier Transform and its Applications*, course r
 
 **Inspection, 10 December 2026:** the course page, its file list and the topic summaries of Lectures 1–10 were read. The reader PDF itself was not opened, so no chapter numbers are cited.
 
+**Inspection, 11 December 2026:** the reader PDF (book-fall-07.pdf, 428 pages, created 17 August 2007) was opened and its contents read as extracted text: 1 *Fourier Series* (1.9 *Orthogonality*, 1.12 *Appendix: Best L2 Approximation by Finite Fourier Series*, 1.13 *Fourier Series in Action*, whose 1.13.1 treats heat flow on a circle, 1.18 *Appendix: More on the Gibbs Phenomenon*); 2 *Fourier Transform*; 3 *Convolution* (3.11 *Appendix: Heisenberg's Inequality*); 4 *Distributions and Their Fourier Transforms*; 5 *III, Sampling, and Interpolation* (5.5 *Sampling Signals*, 5.6 *Sampling and Interpolation for Bandlimited Signals*, 5.9 *Troubles with Sampling*); 6 *Discrete Fourier Transform* (6.2 *The Discrete Fourier Transform (DFT)*, 6.10 *The FFT Algorithm*); 7 *Linear Time-Invariant Systems*; 8 *n-dimensional Fourier Transform*. The reader defines the transform with e^{−2πist} in the integrand. It has no chapter on wavelets or time–frequency analysis beyond the Heisenberg appendix, so the wavelet lesson now pairs it with Hunter and Nachtergaele 7.6. The PDF carries no licence statement.
+
 **Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
 } r_4HVGE43F0SWFXYSCKTXKG2SRRE

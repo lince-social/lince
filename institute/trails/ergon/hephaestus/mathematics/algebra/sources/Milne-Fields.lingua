@@ -3,5 +3,7 @@ Import "../Algebra.lingua"
 Fields and Galois Theory — J. S. Milne (@algebra-source-milne-fields: 0, is #reference, #part-of @alg-sources) { r_12846JAP65CEX520JA0HSW2XB6
 James S. Milne, Fields and Galois Theory, version 5.10, September 2022. English. The [author’s PDF](https://www.jmilne.org/math/CourseNotes/FT.pdf) is freely downloadable under CC BY-NC-SA 4.0. Inspected chapter 3, the fundamental theorem and its fixed-field proof, and chapter 5 on roots of unity and solvable equations. The worked examples are original reconstructions.
 
+**Evidence check, 2026-12-11:** the PDF was opened again and its title page, version history (version 5.10, September 2022, "Revised Chapters 2 and 6; some numbering changed", 144 pages), licence notice (CC BY-NC-SA 4.0, copyright 1996–2022) and contents read as extracted text. Chapter 3 The Fundamental Theorem of Galois Theory (pages 35–46) has Groups of automorphisms of fields, Separable, normal, and Galois extensions, The fundamental theorem of Galois theory, Examples and Solvability of equations; chapter 5 Applications of Galois Theory (pages 61–86) has Cyclotomic extensions (page 64) and Proof of Galois's solvability theorem (page 76). The chapter assignments of the three advanced lessons match these titles.
+
 **Return:** [Algebra sources](../Sources.lingua#r_2N56FB0DMFDJAH9A10GNQ6RZ2G).
 } r_12846JAP65CEX520JA0HSW2XB6

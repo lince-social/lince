@@ -9,5 +9,7 @@ G. David Forney, Jr. *6.451 Principles of Digital Communication II*, Spring 2005
 
 **Inspection, 10 December 2026:** the course home, the readings page (which offers the full lecture notes as one PDF of about 3.1 MB) and the calendar (chapter titles) were read. The lecture-notes PDF was not opened, so assignments are by chapter title.
 
+**Inspection, 11 December 2026:** the complete lecture notes PDF (MIT6_451S05_FullLecNotes.pdf, 202 pages) was opened. Most chapters gave extractable text (for example 7.7 *The multiplicative group of F*q is cyclic*, 9.2 *Rate-1/n binary linear convolutional codes*, 10.2 *Minimal trellises and the state space theorem*, 12.1 *The sum-product algorithm on cycle-free graphs*, 13.4 *Analysis of LDPC codes on the binary erasure channel*). Chapter 8 uses fonts without a text layer, so its pages were read by optical character recognition: 8.1 *Linear codes over finite fields*, 8.2 *The Singleton bound and MDS codes*, 8.3 *Reed-Solomon (RS) Codes*, 8.4 *Introduction to RS decoding* (error-locator polynomials), 8.5 *Applications of RS codes*, 8.6 *Binary BCH codes*. The BCH lesson now reads 8.4 and 8.6.
+
 **Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
 } r_5QSY2JFFFTE2CGNTCH00YQPXC1

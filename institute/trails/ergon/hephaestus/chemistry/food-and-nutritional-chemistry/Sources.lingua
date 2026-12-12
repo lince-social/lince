@@ -9,6 +9,9 @@ Import "sources/Carboidratos-estrutura-propriedades-e-funcoes-QNEsc.lingua"
 Import "sources/Biology-2e-macromolecules-OpenStax.lingua"
 Import "sources/Metodos-fisico-quimicos-para-analise-de-alimentos-IAL.lingua"
 Import "sources/Analytical-Chemistry-Harvey-chromatographic-methods.lingua"
+Import "sources/RDC-778-2023-e-IN-211-2023-aditivos-alimentares-ANVISA.lingua"
+Import "sources/Food-composition-data-Greenfield-Southgate-FAO.lingua"
+Import "sources/Procedimentos-analiticos-antocianinas-Quimica-Nova.lingua"
 
 Food and nutritional chemistry sources — open food-chemistry texts, a nutrition textbook, FAO energy factors, composition databases and a Brazilian table (@fnc-sources: 0, is #chapter, #part-of @food-and-nutritional-chemistry) { r_032430BHMVDSTHMA04Q1GVQY5F
 Two LibreTexts books give the chemistry of food and cooking at an accessible level; the University of Hawai'i Human Nutrition text gives the nutritional side; OpenStax Biology gives the macromolecular structures; FAO Food and Nutrition Paper 77 is the international reference on analysis and energy factors; FoodData Central and the Brazilian TACO table supply measured composition data; a Química Nova na Escola article gives Portuguese carbohydrate vocabulary. Source links and imports do not add a Record to the subject's learning selection.
@@ -27,7 +30,13 @@ Added in round 2, for the major branches:
 - [Métodos físico-químicos para análise de alimentos, 4ª edição, 1ª edição digital — Instituto Adolfo Lutz](sources/Metodos-fisico-quimicos-para-analise-de-alimentos-IAL.lingua#r_7SDC342KFZA9NETDJP8K06YVYB) — métodos oficiais de umidade, cinzas, lipídios, proteínas, fibra e análises por grupo de alimentos, em português; free public document.
 - [Analytical Chemistry 2.1, chapter 12 Chromatographic and Electrophoretic Methods — David Harvey](sources/Analytical-Chemistry-Harvey-chromatographic-methods.lingua#r_7Y1AKPJ13QNH3B2XGW0KYZB1RB) — column chromatography theory, GC and HPLC; CC BY-NC-SA 4.0.
 
-All ten were inspected on 2026-12-10 at the level stated in each Record. Round 2 also read the section lists of Chemistry of Cooking chapters 1, 2, 5 and 6 and of Science of Food chapter 10, recorded in those Records. Not inspected: the section bodies of the LibreTexts and Pressbooks texts, the method bodies of the Instituto Adolfo Lutz book, the FAO PDF and chapter bodies, FoodData Central's documentation pages, TACO's later tables and spreadsheet, the QNEsc article's last page and licence terms, and the OpenStax section pages. A LibreTexts Food Chemistry course from Shasta College was found but left out because its licence is not declared. Every document and dataset stays external to the repository.
+Added in the evidence check of 2026-12-11, for gaps the earlier rounds left open:
+
+- [RDC nº 778/2023 e IN nº 211/2023, aditivos alimentares e coadjuvantes de tecnologia — Agência Nacional de Vigilância Sanitária](sources/RDC-778-2023-e-IN-211-2023-aditivos-alimentares-ANVISA.lingua#r_5D8GMP88N0G0SY1GK7ZFDJKWCV) — princípios, IDA, funções tecnológicas e limites máximos dos aditivos no Brasil, em português; official acts, no licence stated.
+- [Food composition data: production, management and use — H. Greenfield and D.A.T. Southgate, FAO](sources/Food-composition-data-Greenfield-Southgate-FAO.lingua#r_5WWK2PASV51X6AN31G94R4C9GH) — how composition tables are made, with the fat-to-fatty-acid conversion factors of Appendix 5; free for non-commercial use with acknowledgement.
+- [Procedimentos analíticos para identificação de antocianinas presentes em extratos naturais — Março, Poppi e Scarminio, Química Nova](sources/Procedimentos-analiticos-antocianinas-Quimica-Nova.lingua#r_7W7ZA65FWV557AZ3CMDTZ9SQF0) — formas das antocianinas em função do pH e sua análise, em português; open access.
+
+All ten earlier sources were inspected on 2026-12-10 at the level stated in each Record. Round 2 also read the section lists of Chemistry of Cooking chapters 1, 2, 5 and 6 and of Science of Food chapter 10, recorded in those Records. The section bodies, method bodies, chapter bodies, documentation pages, tables and licence terms that round left uninspected were opened on 2026-12-11; what was read and what remains closed is recorded in each Record and in the entrance's evidence check of that date. A LibreTexts Food Chemistry course from Shasta College was found but left out because its licence is not declared. Every document and dataset stays external to the repository.
 
 **Return:** [Food and nutritional chemistry](Food-and-nutritional-chemistry.lingua#r_78BKD1J97NYVP5RMP10MNWECTC).
 } r_032430BHMVDSTHMA04Q1GVQY5F

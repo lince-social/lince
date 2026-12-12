@@ -9,7 +9,9 @@ Chapters 5–7, inspected for round 2, have: 5 Surface Analytical Techniques (5.
 
 This is the surface-science spine of the subject: short, clear chapters written for chemistry and physics undergraduates. Read chapters 1–4 with the round-1 lessons and chapters 5–7 with round 2 (spectroscopies, diffraction and imaging).
 
-LibreTexts shows CC BY-NC-SA 4.0. The chapter list, chapter 1 section titles, author and licence were inspected on 2026-12-10, and the section titles and summaries of chapters 5–7 on the same date for round 2; chapter texts beyond their titles and summaries were not audited.
+LibreTexts shows CC BY-NC-SA 4.0. The chapter list, chapter 1 section titles, author and licence were inspected on 2026-12-10, and the section titles and summaries of chapters 5–7 on the same date for round 2; chapter texts beyond their titles and summaries were not audited in those rounds.
+
+*Evidence check, 2026-12-11.* Section 4.2, Why is UHV required for surface studies?, was read in full: it gives the gas density, the hard-sphere mean free path and the Hertz–Knudsen flux F = P/√(2πmkT), then defines the langmuir unit of exposure, which is the route the monolayer-time lesson follows. The page metadata shows the author tag nixr and CC BY-NC-SA 4.0.
 
 **Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
 } r_C4NRP52683AEVJB5S0M16C54KB

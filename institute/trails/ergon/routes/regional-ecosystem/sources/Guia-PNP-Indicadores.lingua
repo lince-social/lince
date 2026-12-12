@@ -1,0 +1,9 @@
+Import "../Regional-Ergon-ecosystem.lingua"
+
+Guia PNP Indicadores — Plataforma Nilo Peçanha (@rege-src-pnp: 0, is #reference, #part-of @rege-sources) { r_FYFSTXXS48ABJS8R5K1HRT1A77
+*Guia PNP Indicadores*, guide to the Plataforma Nilo Peçanha. [Guide site](https://pnp-ccv.github.io/guiapnp/). Brazilian Portuguese. The page does not name its authoring body; it shows a federal government logo.
+
+Read on 2026-12-11: the guide's home page, which describes the Plataforma Nilo Peçanha (PNP) as the official data observatory of the Rede Federal de Educação Profissional, Científica e Tecnológica (RFEPCT), consolidating information about the network to support evidence-based educational management, with menu sections for courses (*Cursos*), enrolments (*Matrículas*), units (*Unidades*), municipalities (*Municípios*) and teaching indicators (*Indicadores de Ensino*). It links the platform at [gov.br/mec/pt-br/pnp](https://www.gov.br/mec/pt-br/pnp), which presented a human-verification page to this environment and was not read; the full PDF guide exceeded the size this environment can fetch. The data themselves were therefore not queried; the workforce lesson asks the learner to do so.
+
+**Return:** [Regional Ergon ecosystem — sources](../Sources.lingua#r_AM2CRMJCWZRYY8YP933GZRQ7HD).
+} r_FYFSTXXS48ABJS8R5K1HRT1A77

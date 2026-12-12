@@ -9,6 +9,9 @@ Import "sources/SEP-Turing-Machines-De-Mol.lingua"
 Import "sources/Set-Theory-Open-Introduction-Open-Logic.lingua"
 Import "sources/Incompleteness-and-Computability-Open-Logic.lingua"
 Import "sources/Mathematics-in-Lean-Avigad-Massot.lingua"
+Import "sources/On-Non-Computable-Functions-Rado.lingua"
+Import "sources/Determination-of-the-Fifth-Busy-Beaver-Value-bbchallenge.lingua"
+Import "sources/Inducao-Matematica-Hefez-OBMEP.lingua"
 
 Mathematical foundations, logic, and proof sources — open books and reference entries (@mflp-sources: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof) { r_BM0WQ422S6JFD6M894X8NWZW0R
 The sustained reading pairs open proof-writing books with an open metalogic text in English and Portuguese and three reference entries of the Stanford Encyclopedia of Philosophy. The lessons give original explanations and examples and point to exact chapters and sections. All books and entries stay external.
@@ -29,9 +32,15 @@ Added in round 2:
 - [Incompleteness and Computability — Richard Zach and the Open Logic Project](sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH)
 - [Mathematics in Lean — Jeremy Avigad and Patrick Massot](sources/Mathematics-in-Lean-Avigad-Massot.lingua#r_0B4QP6SES57QT9GVS6J169N1A5)
 
+Added in the evidence check of 11 December 2026:
+
+- [On Non-Computable Functions — Tibor Radó, 1962](sources/On-Non-Computable-Functions-Rado.lingua#r_KHESFE180Y8S0V9J4MJHHRXF74)
+- [Determination of the fifth Busy Beaver value — the bbchallenge Collaboration](sources/Determination-of-the-Fifth-Busy-Beaver-Value-bbchallenge.lingua#r_V452BVSCW8F6SF29NWABDREG24)
+- [Indução Matemática — Abramo Hefez, OBMEP](sources/Inducao-Matematica-Hefez-OBMEP.lingua#r_X3CYDR0C5M672T0RVAQXJ4539F)
+
 Shared mathematics sources used here, kept in their own Records: [Book of Proof — Richard Hammack](../sources/Book-of-Proof-Hammack.lingua#r_027C6E588EEF719F2C13655FF8), the main proof-writing text for the first six lessons; [forall x Calgary formal logic](../sources/forall-x-Calgary-formal-logic.lingua#r_00A7D972F37307C8A2E5871D87), already used by the foundations and structures block for formal logic; and [Mathematics for Computer Science Lehman Leighton and Meyer](../sources/Mathematics-for-Computer-Science-Lehman-Leighton-and-Meyer.lingua#r_004640451E14878C1AA242D107) for proofs about computation.
 
-All new entries were checked on 10 December 2026. The three round-2 additions are CC BY 4.0 texts (the Lean book's exercise code is Apache 2.0); the English and Portuguese Open Logic Records gained round-2 inspection notes with section numbers read from the current PDFs. The Open Logic Project books are CC BY 4.0, Newstead's book CC BY-SA 4.0 and Sundstrom's CC BY-NC-SA 3.0; the encyclopedia entries are free to read under the encyclopedia's terms, with authors keeping copyright. A Portuguese OBMEP booklet on induction and a 2025 Portuguese book from Atena Editora were considered but not added, because their texts or licences could not be read on the check date.
+All new entries were checked on 10 December 2026. The three round-2 additions are CC BY 4.0 texts (the Lean book's exercise code is Apache 2.0); the English and Portuguese Open Logic Records gained round-2 inspection notes with section numbers read from the current PDFs. The Open Logic Project books are CC BY 4.0, Newstead's book CC BY-SA 4.0 and Sundstrom's CC BY-NC-SA 3.0; the encyclopedia entries are free to read under the encyclopedia's terms, with authors keeping copyright. A Portuguese OBMEP booklet on induction and a 2025 Portuguese book from Atena Editora were considered but not added, because their texts or licences could not be read on the check date. *Evidence check, 11 December 2026:* the OBMEP booklet, Hefez's *Indução Matemática* (apostila 4), opened and was added; the Atena Editora book was not pursued further, since the OBMEP booklet fills the induction gap. The Sundstrom version 3 PDF on ScholarWorks still answers with a browser challenge (HTTP 403), so the online edition remains the cited form.
 
 **Return:** [Mathematical foundations, logic, and proof](Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
 } r_BM0WQ422S6JFD6M894X8NWZW0R

@@ -1,7 +1,7 @@
 Import "../Inorganic-chemistry.lingua"
 
 Investigate an octahedral assignment with independent observables (@inorganic-chemistry-investigate-an-octahedral-assignment-with-independent-observables: 0, is #chapter, #part-of @inorganic-chemistry, #source "../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2", #inorganic-chemistry "../research/Separate-site-assignment-from-oxidation-state-evidence.lingua#r_2TBHRK0C86DYBSB4GH1QF0GCMV") { r_2T4FJ9CGKBZBX0D3FBG39VBTG9
-**Read:** [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2). Read the ligand field, spectra and magnetism discussions together.
+**Read:** [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2). Read sections 10.1.2 Magnetic Susceptibility, 10.3.2 Orbital Splitting and Electron Spin and 11.3.3 Tanabe-Sugano Diagrams together.
 
 A teaching d⁶ complex has a spin-only moment near 4.90 Bohr magnetons and absorbs near 500 nm. For four unpaired electrons √24 = 4.899, whereas a low-spin d⁶ configuration predicts zero. Check this independently by enumerating five d orbitals with six electrons under Hund filling. A 500 nm photon carries 239.3 kJ per mole, but that observation alone does not measure the pairing energy.
 

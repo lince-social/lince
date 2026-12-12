@@ -9,5 +9,7 @@ Sheldon Axler. *Measure, Integration & Real Analysis*. Graduate Texts in Mathema
 
 **Inspection, 10 December 2026:** the author's page (open-access statement, free PDF dated 12 June 2026, errata, no table of contents shown), the Springer book page (chapter list, dates, DOI) and two Springer chapter pages (chapter 2 and chapter 10, each with the CC BY-NC 4.0 statement) were read. The PDF's front matter and table of contents were then read as extracted text; its chapter bodies were not audited. Record the PDF date of the copy you use, because the author revises it.
 
+**Inspection, 11 December 2026:** the author's PDF (12 June 2026 build, 426 pages) was opened again for one body passage: Definition 11.47 gives the Fourier transform on L¹(ℝ) as f̂(t) = ∫ f(x)e^{−2πitx} dx and explains the 2π as the normalisation that makes the transform an isometry on L²(ℝ) (result 11.82). The transform lessons, which use the angular convention, now say so.
+
 **Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
 } r_6K02E3CHAHXDEFQFZHX6FZZNP2

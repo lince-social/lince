@@ -7,7 +7,7 @@ Lectures, as named in the site's navigation file in the repository: 1 Einstein m
 
 It is the most openly licensed full course in this list, with exercises and solutions and code that draws its plots, and it follows the same heat-capacity-first order as Simon's course. The published site timed out during the check, so the content was confirmed from the source repository; authors' names were not confirmed there and are not given.
 
-The repository footer and licence file state CC BY-SA 4.0 for the content (copyright 2017–2022 Delft University of Technology), with the site and plotting code under a BSD licence. Repository, lecture list, and licence checked on 2026-12-10.
+The repository footer and licence file state CC BY-SA 4.0 for the content (copyright 2017–2022 Delft University of Technology), with the site and plotting code under a BSD licence. Repository, lecture list, and licence checked on 2026-12-10. On 2026-12-11 the published site answered: its navigation groups the same lectures as Phonons and Specific Heat (Einstein, Debye), Free Electron Model (Drude, Sommerfeld), Atoms and Bonds, Electrons and Phonons in 1D, Crystal Structure and Diffraction, Tight Binding and Nearly Free Electrons, Semiconductors, and Summary and Review, with solutions and an attic holding magnetism; it names Anton Akhmerov and Toeno van der Sar as lecturers and states CC BY-SA 4.0, copyright 2017–2022 Delft University of Technology.
 
 **Return:** [Condensed matter physics sources — lecture notes, open books, teaching packages, and data](../Sources.lingua#r_P3WT1FECM1M8C9B0G5W9NMAQ6F).
 } r_PS28TE1GZMP7FF5EKXPS5W4Y6Q

@@ -1,7 +1,7 @@
 Import "../Microbiology-and-virology.lingua"
 
 Investigation tracing a changing microbial biodiversity count (@microbiology-and-virology-methods-investigation-tracing-a-changing-microbial-biodiversity-count: 0, is #chapter, #part-of @microbiology-and-virology, #source "../sources/ICTV-Report.lingua#r_2VZWNPK1296E8XDT9V60QSKW79", #microbiology-and-virology "../research/Identifiability-in-environmental-microbiome-summaries.lingua#r_5ZRFCP6Y2PHKQHA8SC1QCQGC3B") { r_62RCM27DEV5JSVQZSQTKAJHTC6
-**Read:** [The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses](../sources/ICTV-Report.lingua#r_2VZWNPK1296E8XDT9V60QSKW79). Download two named public ICTV taxonomy releases and their release notes. Work exclusively with taxon names, ranks, identifiers and status. A simple row count can mix parent and descendant ranks and count a renamed entity twice.
+**Read:** [The ICTV Report on Virus Classification and Taxon Nomenclature — International Committee on Taxonomy of Viruses](../sources/ICTV-Report.lingua#r_2VZWNPK1296E8XDT9V60QSKW79), together with the ICTV [Master Species Lists](https://ictv.global/msl), which offers each taxonomy release as a spreadsheet from MSL23 (2005) to MSL41 (2025), CC BY 4.0 unless otherwise noted. Download two named public ICTV taxonomy releases and their release notes. Work exclusively with taxon names, ranks, identifiers and status. A simple row count can mix parent and descendant ranks and count a renamed entity twice.
 
 **Reproduce the worked comparison.** This teaching catalogue contains one split of B and one rename from C to D. Raw added and retired name counts differ from the net change in recognised entities. Use a versioned catalogue crosswalk before counting.
 

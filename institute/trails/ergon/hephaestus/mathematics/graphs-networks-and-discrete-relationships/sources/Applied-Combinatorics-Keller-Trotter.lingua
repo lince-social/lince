@@ -9,7 +9,9 @@ Mitchel T. Keller and William T. Trotter. *Applied Combinatorics*. Open textbook
 
 **Licence.** The book site states Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0).
 
-**Inspection, 10 December 2026:** the book site (authors, release history, licence, topic description) and the online table of contents (16 chapter titles) were read. The chapter pages returned empty content to the fetch tool, so section titles are not cited.
+**Inspection, 10 December 2026:** the book site (authors, release history, licence, topic description) and the online table of contents (16 chapter titles) were read. The chapter pages returned empty content to the fetch tool on that date; section titles were taken from the online book in round 2 and checked again on 11 December 2026 (below).
+
+**Inspection, 11 December 2026:** the online book's full contents page (https://www.rellek.net/book/app-comb.html) and the section pages for 5.5 *Planar Graphs* (which states Kuratowski's theorem and Euler's formula) and 11.2 *Small Ramsey Numbers* (which gives R(3,3) = 6 and R(4,4) = 18) were read; the section pages now return their text. Contents confirmed for the round-3 lessons: 5.4.2 *Cliques and Chromatic Number*; chapter 11 *Applying Probability to Combinatorics* (11.1 *A First Taste of Ramsey Theory* to 11.6 *The Probabilistic Method*); 12.1 *Minimum Weight Spanning Trees* (12.1.2 *Kruskal's Algorithm*, 12.1.3 *Prim's Algorithm*), 12.2 *Digraphs*, 12.3 *Dijkstra's Algorithm for Shortest Paths*. The book has no sections on Turán's theorem, graph minors, tour approximation or minimum-cost flow.
 
 **Return:** [Graphs and networks sources — open textbooks, a networks book, and a Brazilian introduction](../Sources.lingua#r_8NDKYW1ABHHJA8V6A8PJ49G7CC).
 } r_4ED72ANGK94T3SN3590HTCR8CD

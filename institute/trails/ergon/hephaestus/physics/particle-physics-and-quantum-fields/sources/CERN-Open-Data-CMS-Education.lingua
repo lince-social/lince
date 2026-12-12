@@ -7,5 +7,7 @@ The guide has three levels: visualise collisions with the CMS event display and 
 
 The terms state that metadata and datasets are released under the CC0 waiver; software is usually GPL and other content follows the licence on its own page. Guide, about page and terms were checked on 10 December 2026; the education search loads by script and was not inspected. Datasets stay external; download them into your own study storage, never into this repository.
 
+**Inspected 11 December 2026.** The portal’s record search was read through its public API instead of the script-loaded page. Record 700, Dimuon event information derived from the Run2010B public Mu dataset (2014, DOI 10.7483/OPENDATA.CMS.CB8H.MFFA), holds 100 000 dimuon events in CSV files, one event per line, for use in the histogram visualiser; its description says the selection may differ from CMS physics results and the data are not suitable for a full physics analysis. Record 301, J/psi to two muons from 2010, is another derived CSV set, marked CC0-1.0. The investigation lessons now name record 700 as an example.
+
 **Return:** [Particle physics sources — beginner tours, open texts, data compilations, and collision records](../Sources.lingua#r_A4YYDCGWPKRARG8NPQSC684RWG).
 } r_5HM33V73CK2CG72N8B5BW5589B

@@ -1,7 +1,7 @@
 Import "../Inorganic-chemistry.lingua"
 
 Count electrons through an organometallic cycle (@inorganic-chemistry-count-electrons-through-an-organometallic-cycle: 0, is #chapter, #part-of @inorganic-chemistry, #source "../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2", #inorganic-chemistry "Compare-transition-and-inner-transition-ion-evidence.lingua#r_071FJ5NJK4QQV5CDM041ZR4WZY") { r_3MTC3S6V2Y0NQA7K9VEXPXA48E
-**Read:** [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2). Read the metal–ligand bonding and coordination chapters before applying ionic electron counting.
+**Read:** [Inorganic Chemistry, LibreTexts — curated by Kathryn Haas](../sources/Inorganic-Chemistry-LibreTexts-Haas.lingua#r_1F870SF4JDE23XFK32J10EV1T2). Read chapter 13, section 13.3 Electron Counting in Organometallic Complexes with 13.3.1 The 18 Electron Rule, after the coordination chapters 9 and 10.
 
 In an octahedral low-spin Fe(II) complex with six neutral two-electron ligands the count is d⁶ + 12 = 18. Removing one neutral donor gives 16. Oxidative addition may raise the formal oxidation number by two while adding two bonds. Electron count and charge balance describe possible intermediates without establishing a rate law.
 

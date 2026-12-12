@@ -1,7 +1,7 @@
 Import "../Graphs-networks-and-discrete-relationships.lingua"
 
 Prove an extremal threshold and a Ramsey bound (@graphs-networks-and-discrete-relationships-advanced-prove-an-extremal-threshold-and-a-ramsey-bound: 0, is #chapter, #part-of @graphs-networks-and-discrete-relationships, #source "../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD", #graphs-networks-and-discrete-relationships "Recognise-a-minor-and-bound-a-tour.lingua#r_3RTR2XTAS2TWRKXWYV64WWN42V") { r_2F89TCDE331T51P8EYDYRHRHHV
-**Read:** [Applied Combinatorics — Mitchel T. Keller and William T. Trotter](../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD), the graph colouring and Ramsey passages.
+**Read:** [Applied Combinatorics — Mitchel T. Keller and William T. Trotter](../sources/Applied-Combinatorics-Keller-Trotter.lingua#r_4ED72ANGK94T3SN3590HTCR8CD), 5.4.2 *Cliques and Chromatic Number* and chapter 11 *Applying Probability to Combinatorics* (11.1 *A First Taste of Ramsey Theory*, 11.2 *Small Ramsey Numbers*, which proves R(3,3) = 6, 11.5 *Ramsey's Theorem*, 11.6 *The Probabilistic Method*). The book does not prove Mantel's or Turán's theorem; the triangle-free bound below is argued here.
 
 In a triangle-free graph, endpoints of any edge have disjoint neighbour sets, so d(u)+d(v)≤n. Sum over edges to get Σd(v)²≤nm. Cauchy–Schwarz bounds the left side below by (2m)²/n, hence m≤n²/4. A balanced complete bipartite graph attains the integer bound. For R(3,3), among five incident edges at a vertex of K₆ at least three share a colour. Either two of those neighbours are joined in that colour or all three form a triangle in the other. A five-cycle coloured red with its complement blue supplies the matching lower bound.
 

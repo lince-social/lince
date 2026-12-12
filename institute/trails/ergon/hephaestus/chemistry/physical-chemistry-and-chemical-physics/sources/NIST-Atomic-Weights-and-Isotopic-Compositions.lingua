@@ -1,0 +1,11 @@
+Import "../Sources.lingua"
+
+Atomic Weights and Isotopic Compositions with Relative Atomic Masses — NIST (@pcp-nist-atomic-masses: 0, is #reference, #part-of @pcp-sources) { r_VKQ8ABEHN2AM0KJQ7FVVR11KM2
+J. S. Coursey, D. J. Schwab, J. J. Tsai and R. A. Dragoset. Atomic Weights and Isotopic Compositions with Relative Atomic Masses. NIST Physical Measurement Laboratory, online since September 1999, database last updated January 2015 according to its main page. English. [Main page](https://www.nist.gov/pml/atomic-weights-and-isotopic-compositions-relative-atomic-masses) · [Hydrogen](https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=H&ascii=ascii2&isotype=some) · [Chlorine](https://physics.nist.gov/cgi-bin/Compositions/stand_alone.pl?ele=Cl&ascii=ascii2&isotype=some).
+
+The element pages for hydrogen and chlorine, opened on 2026-12-11, give the relative atomic masses with their uncertainties in the last digits: ¹H 1.00782503223(9), ²H (D) 2.01410177812(12), ³⁵Cl 34.968852682(37) and ³⁷Cl 36.965902602(55), with isotopic abundances 0.999885(70) for ¹H, 0.000115(70) for ²H, 0.7576(10) for ³⁵Cl and 0.2424(10) for ³⁷Cl. The main page names its sources as the AME2012 atomic mass evaluation, Atomic Weights of the Elements 2013 and Isotopic Compositions of the Elements 2009. These are the masses for the isotopologue calculations in [Read molecular vibration and rotation from quantum models](../foundations/Read-molecular-vibration-and-rotation-from-quantum-models.lingua#r_627TSRMGM40NQDBW787NWVW8AM) and [Ground an equilibrium constant in molecular states](../foundations/Ground-an-equilibrium-constant-in-molecular-states.lingua#r_6AHWRR6B9PBR34M9FRF4ER3X2E).
+
+NIST data pages carry the NIST disclaimer; no reuse licence or citation format was shown on the pages opened. Authors, dates and the four isotope masses checked on 2026-12-11.
+
+**Return:** [Physical chemistry and chemical physics sources — open textbooks, MIT courses, constants, and a Brazilian text](../Sources.lingua#r_37GDM8CXBVJH4H3BDGAEXXS8HF).
+} r_VKQ8ABEHN2AM0KJQ7FVVR11KM2

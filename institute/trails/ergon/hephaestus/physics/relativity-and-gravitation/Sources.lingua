@@ -11,6 +11,7 @@ Import "sources/Relativistic-Measurements-from-Timing-PSR-B1913-16-Weisberg-Huan
 Import "sources/Gravity-Probe-B-Final-Results-Everitt.lingua"
 Import "sources/First-M87-Event-Horizon-Telescope-Results-I-EHT.lingua"
 Import "sources/Influencia-da-massa-na-geometria-do-espaco-tempo-RBEF.lingua"
+Import "sources/IAU-2015-Resolution-B3-Nominal-Solar-and-Planetary-Constants.lingua"
 
 Relativity and gravitation sources — lecture notes, courses, textbook, timing and gravitational-wave evidence (@rg-sources: 0, is #chapter, #part-of @relativity-and-gravitation) { r_30S8X0E16CB2XVSXQE0P044991
 OpenStax refreshes special relativity; Carroll's and Tong's lecture notes are the reading spine for geometry, geodesics and black holes; MIT 8.962 supplies lectures and problem sets; Ashby's review and the Brazilian RBEF article show relativity at work in satellite navigation; the GW150914 letter is the primary evidence for gravitational waves. The physics core's shared sources — [Dynamics and Relativity by David Tong](../sources/Dynamics-and-Relativity-by-David-Tong.lingua#r_007464FDC6A818524F8C87C426), [Local equivalence and tidal gravity with Einstein Online](../sources/Local-equivalence-and-tidal-gravity-with-Einstein-Online.lingua#r_009C1733C562E19E367FFDB22C) and [Optical Clocks and Relativity by Chou and colleagues](../sources/Optical-Clocks-and-Relativity-by-Chou-and-colleagues.lingua#r_00AEF309F5C11169468349E93D) — remain the references for the preparation this subject builds on. Source links and imports do not add a Record to this subject's learning selection.
@@ -30,8 +31,11 @@ OpenStax refreshes special relativity; Carroll's and Tong's lecture notes are th
 - [Gravity Probe B: Final Results of a Space Experiment to Test General Relativity — Everitt and colleagues, Physical Review Letters](sources/Gravity-Probe-B-Final-Results-Everitt.lingua#r_6669J3T2GZEZ17CH2931EHKEGZ) — geodetic and frame-dragging precession; free preprint.
 - [First M87 Event Horizon Telescope Results I, The Shadow of the Supermassive Black Hole — EHT Collaboration](sources/First-M87-Event-Horizon-Telescope-Results-I-EHT.lingua#r_770SD3SP6BCH35TVXTTQDWWYZD) — the first black-hole shadow image; open access.
 - [Influência da massa na geometria do espaço-tempo — Garms, Grime e Caldas, RBEF](sources/Influencia-da-massa-na-geometria-do-espaco-tempo-RBEF.lingua#r_666QMXXPNS43VNES9BEV2AN2Q6) — Portuguese derivation of the Schwarzschild coefficients without tensors; CC BY 4.0.
+- [IAU 2015 Resolution B3 on recommended nominal conversion constants for selected solar and planetary properties — International Astronomical Union](sources/IAU-2015-Resolution-B3-Nominal-Solar-and-Planetary-Constants.lingua#r_3RJ8PB1X8KXWDCHQQYA495DC8T) — nominal solar irradiance, radius and mass parameter; added in the evidence check of 2026-12-11.
 
 The seven round-1 sources were inspected on 2026-12-10 at the level stated in each Record: bibliographic records, abstracts, chapter or section lists and, for Ashby, the section on satellite clocks. The lecture-note PDFs, videos and problem sets were not audited. In round 2 the five new sources were inspected on 2026-12-10 as each Record states — the full texts of Will's review and of Weisberg and Huang through arXiv's HTML rendering, the Garms article on SciELO, the abstracts of Gravity Probe B and the EHT paper with the EHT introduction — and the topics within each chapter of Tong's notes were read from his course page. Every document stays external.
+
+The evidence check of 2026-12-11 opened the PDFs of Carroll's and Tong's notes, the full Gravity Probe B paper and Table 7 of Will's review, and added the IAU resolution; each Record says what was read.
 
 **Return:** [Relativity and gravitation](Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW).
 } r_30S8X0E16CB2XVSXQE0P044991

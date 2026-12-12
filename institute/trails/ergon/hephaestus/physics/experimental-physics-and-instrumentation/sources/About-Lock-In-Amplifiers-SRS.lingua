@@ -9,5 +9,7 @@ Read the whole note with the signal-recovery lesson. It is written by an instrum
 
 Copyright Stanford Research Systems; freely downloadable from the manufacturer, not openly licensed. The first pages and the numerical opening example were read on 2026-12-10 from the manufacturer's PDF, held outside the repository; the later pages on instrument architecture were not audited.
 
+**Inspected 11 December 2026.** The rest of the note was read from the manufacturer’s PDF: in-phase (X) and quadrature (Y) outputs, magnitude and phase; analog against digital phase-sensitive detection, where the digital multiplier removes harmonic response, output offset and gain error and the dynamic reserve rises from about 60 dB to more than 100 dB; the definition of dynamic reserve; intrinsic noise sources (Johnson, shot and 1/f noise); and external noise paths illustrated by stray capacitance, ground loops and loop area. These later pages support the grounding and interference lesson as well as the signal-recovery lesson.
+
 **Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
 } r_FA83E4WNK0CKMCVSHX0S5J6XPM

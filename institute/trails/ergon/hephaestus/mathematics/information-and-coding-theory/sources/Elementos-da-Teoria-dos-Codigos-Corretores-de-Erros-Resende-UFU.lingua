@@ -9,5 +9,7 @@ Wanderson Gustavo Jacó de Resende. *Elementos da Teoria dos Códigos Corretores
 
 **Inspection, 10 December 2026:** the repository record (author, advisor, date, type, licence) and the PDF's title page, examining board, abstract and table of contents were read, the PDF as extracted text. Chapter bodies were not audited. This closes the round-1 gap of a missing Portuguese source for this subject, for its coding-theory half.
 
+**Inspection, 11 December 2026:** the PDF (53 pages) was read in full as extracted text to check the round-3 assignment. It treats syndromes and decoding of linear codes (Lema 3.36 and the coset-leader method) and cyclic codes, but it never mentions BCH codes; the BCH lesson, which had assigned "BCH codes" here, now reads Forney 6.451 §8.6 for them.
+
 **Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
 } r_6AVBW7BCND52JAA8ZDTSC5NQ3D

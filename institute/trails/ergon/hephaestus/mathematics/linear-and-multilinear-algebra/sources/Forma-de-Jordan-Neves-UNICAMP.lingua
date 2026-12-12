@@ -1,0 +1,13 @@
+Import "../Linear-and-multilinear-algebra.lingua"
+
+Forma de Jordan e Equações Diferenciais Lineares — Aloisio Freiria Neves, UNICAMP (@lma-neves: 0, is #reference, #part-of @lma-sources) { r_4ABQJ1PQ46CCW6R61R7SF413DG
+Aloisio Freiria Neves, Instituto de Matemática, Estatística e Computação Científica (IMECC), Universidade Estadual de Campinas. **Notas de Aula — Forma de Jordan e Equações Diferenciais Lineares**, 23 pages, PDF created 13 February 2008. Português brasileiro. [Author's texts page](https://www.ime.unicamp.br/~aloisio/textos.html) · [PDF on the UNICAMP server](https://www.ime.unicamp.br/~aloisio/documentos/jordan.pdf).
+
+**Licence:** none stated in the PDF or on the texts page, which offers it free to "interessados em Álgebra Linear e/ou Equações Diferenciais Ordinárias". Read and link; do not copy.
+
+**Inspected on 11 December 2026:** the author's home and texts pages and the whole PDF, read as extracted text. Sections: 1 Prefácio; 2 Introdução; 3 A Forma de Jordan (Definição 3.1 nilpotent matrix and index; Proposição 3.1; the splitting V = H ⊕ K with A nilpotent on H and invertible on K; Definição 3.2 generalized eigenspaces; Proposição 3.3 on the cyclic chain v, Av, …, Aᵏ⁻¹v; the nilpotent Jordan form, figure 2); 4 Sistemas Lineares 2 × 2; 5 Sistemas de Equações Diferenciais Lineares (the exponential e^(At) and its entries tʲe^(λt)); 6 Exercícios; bibliography (Figueiredo and Neves, Halmos, Hirsch and Smale).
+
+**How to use it:** a short Portuguese route through generalized eigenspaces, nilpotent chains and Jordan form, ending with e^(At); it matches the round-2 Jordan lesson and the Cayley–Hamilton lesson's remark on t·e^(λt) solutions.
+
+**Return:** [Linear and multilinear algebra sources — open books, a course, and expository notes](../Sources.lingua#r_01XGF2GR6H04WYX0GKCX4Q23J5).
+} r_4ABQJ1PQ46CCW6R61R7SF413DG

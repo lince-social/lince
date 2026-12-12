@@ -1,7 +1,7 @@
 Import "../Experimental-physics-and-instrumentation.lingua"
 
 Sampling, digitization and timing (@xp-sampling: 0, is #chapter, #part-of @experimental-physics-and-instrumentation, #source "../sources/Junior-Lab-MIT-8-13-14.lingua#r_38S6CP0W383HAAJ10CNKRNB20S", #source "../sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S", #experimental-physics-and-instrumentation "Averaging-filtering-and-phase-sensitive-detection.lingua#r_NG5MM3MVP03GB5H3BYX669TVDF") { r_K20DMVJ3N6V2Y4159SEJ9CK5BT
-**Read:** [Experimental Physics I and II, Junior Lab — MIT 8.13–8.14](../sources/Junior-Lab-MIT-8-13-14.lingua#r_38S6CP0W383HAAJ10CNKRNB20S), the data-acquisition parts of the preliminary-experiments guide and the notebook requirements on recording settings; [Guide to the Expression of Uncertainty in Measurement and the VIM — JCGM](../sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S), the VIM entries for resolution and for the digital indication of an instrument.
+**Read:** [Experimental Physics I and II, Junior Lab — MIT 8.13–8.14](../sources/Junior-Lab-MIT-8-13-14.lingua#r_38S6CP0W383HAAJ10CNKRNB20S), the data-acquisition parts of the preliminary-experiments guide and the notebook requirements on recording settings; [Guide to the Expression of Uncertainty in Measurement and the VIM — JCGM](../sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S), VIM entries 4.14 resolution and 4.15 resolution of a displaying device.
 
 Once the signal is a voltage, it is turned into numbers by sampling at discrete times and quantizing each sample to one of a finite set of levels. Both steps lose information, and both can create artefacts that look like physics if they are not understood.
 

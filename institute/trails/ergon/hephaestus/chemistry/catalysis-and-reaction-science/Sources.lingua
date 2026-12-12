@@ -10,6 +10,8 @@ Import "sources/Surface-Science-Nix.lingua"
 Import "sources/Quimica-OpenStax-Catalise.lingua"
 Import "sources/Tipos-de-Catalise-em-Sintese-Organica-Dias.lingua"
 Import "sources/IZA-Database-of-Zeolite-Structures.lingua"
+Import "sources/Porosity-and-Surface-Area-NIST-SP-960-17.lingua"
+Import "sources/Modificacao-de-Zeolitas-Luna-Schuchardt.lingua"
 
 Catalysis sources — benchmarking, surface kinetics and Portuguese introductions (@crs-sources: 0, is #chapter, #part-of @catalysis-and-reaction-science) { r_4RGPQS67CB5Y4J0G9DKAT1GKTJ
 A benchmarking perspective sets how catalytic performance should be reported, an open surface-science text gives the Langmuir treatment of adsorption and surface rates, and two Portuguese sources, an OpenStax section and a Brazilian review, give the introduction and the synthetic setting. The shared reaction-engineering and general-chemistry sources carry the kinetic and transport background. Source links and discovery imports do not add a Record to the catalysis learning selection.
@@ -42,4 +44,9 @@ The IUPAC Gold Book definitions of catalyst and turnover frequency, and Johnson 
 [Catalyst and turnover frequency — IUPAC Gold Book](sources/Gold-Book-catalysis.lingua#r_0FVYECZ5AMCREW2YA0XWDYEGSV).
 
 [Invertase progress curves from Michaelis and Menten](sources/Invertase-1913.lingua#r_5QE2Y8JN8REHK3M9JEYDMA9ZJM).
+
+The evidence check of 2026-12-11 adds a replacement for the unreachable physisorption report and a Brazilian zeolite review:
+
+- [Porosity and Specific Surface Area Measurements for Solid Materials — Klobes, Meyer and Munro, NIST](sources/Porosity-and-Surface-Area-NIST-SP-960-17.lingua#r_N8GZ7CC190PZWY4H2XV100STZT)
+- [Modificação de zeólitas para uso em catálise — Luna and Schuchardt](sources/Modificacao-de-Zeolitas-Luna-Schuchardt.lingua#r_1XQ57G0D974VKG4SY858TY9755)
 } r_4RGPQS67CB5Y4J0G9DKAT1GKTJ

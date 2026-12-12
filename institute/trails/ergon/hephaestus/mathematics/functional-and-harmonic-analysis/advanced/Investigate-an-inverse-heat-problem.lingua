@@ -1,7 +1,7 @@
 Import "../Functional-and-harmonic-analysis.lingua"
 
 Investigate an inverse heat problem (@functional-and-harmonic-analysis-advanced-investigate-an-inverse-heat-problem: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW") { r_30X4GTG7XG9B5JXPA0XPXKA3RX
-**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), the heat equation and Fourier expansion passages, revisiting the round-2 heat spectrum investigation.
+**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), 7.3 *The heat equation* (with 7.1 *The Fourier basis* for the expansion), revisiting the round-2 heat spectrum investigation.
 
 On [0,π] with zero boundary data, the heat equation multiplies sine mode n by e⁻ⁿ²ᵗ. At time t=1/4 the fourth mode is attenuated by e⁻⁴. An additive observation error 0.01 in that coefficient becomes about 0.546 on naive inversion. The sequence of normalised input modes maps to observations tending to zero, proving that the formal inverse cannot be bounded on the full L² observation space.
 

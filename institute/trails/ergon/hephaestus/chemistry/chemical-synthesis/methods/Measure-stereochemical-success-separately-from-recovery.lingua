@@ -1,7 +1,7 @@
 Import "../Chemical-synthesis.lingua"
 
 Measure stereochemical success separately from recovery (@chemical-synthesis-measure-stereochemical-success-separately-from-recovery: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Trace-atoms-through-a-ring-construction.lingua#r_7B4QPR6FWQZTSXV8WHDVSPWJAR") { r_3MBZN039W44T4S8DBV5Q2F7FYG
-**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read the asymmetric synthesis topics and distinguish a configuration assignment from abundance.
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read the lecture list, 25 lectures on stereocontrolled synthesis from Strategies for Stereocontrolled Synthesis I to Stereocontrolled Epoxidation II, and the notes of lectures 1 to 6, and distinguish a configuration assignment from abundance; the required text, Gawley and Aubé's Principles of Asymmetric Synthesis, is not free.
 
 A 94:6 peak-area ratio with equal detector response implies 88 percent enantiomeric excess. It cannot establish the absolute configuration of the major peak. At 70 percent combined recovery the major product accounts for 0.70 × 0.94 = 65.8 percent of theoretical material.
 

@@ -1,7 +1,7 @@
 Import "../Probability-and-stochastic-processes.lingua"
 
 Prove the strong law by truncation (@probability-and-stochastic-processes-advanced-prove-the-strong-law-by-truncation: 0, is #chapter, #part-of @probability-and-stochastic-processes, #source "../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV", #probability-and-stochastic-processes "Prove-convergence-from-characteristic-functions.lingua#r_6K1BBW1H1ZW2DX43AQMN76F4PX") { r_5HWV7EDJXJRRBKVVBY673S0FQ8
-**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), chapter 2, strong laws for independent identically distributed variables.
+**Read:** [Probability: Theory and Examples — Rick Durrett](../sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), chapter 2 *Laws of Large Numbers*, section 2.4 *Strong Law of Large Numbers* (Theorem 2.4.1, Etemadi's proof, which begins by truncating), with 2.2.3 *Truncation* and 2.3 *Borel-Cantelli Lemmas* as preparation.
 
 Let Xₙ be independent copies of integrable X. Set Yₙ=Xₙ1{∣Xₙ∣≤n}. The sum of P(∣X∣>n) is finite by the tail integral, so Borel–Cantelli makes Xₙ and Yₙ eventually equal almost surely. Moreover ΣVar(Yₙ)/n²≤E[X²Σₙ≥max(1,⌈abs X⌉)1/n²]≤C E∣X∣, using the tail bound for the reciprocal-square series. Independence and Kolmogorov’s convergence criterion yield almost-sure convergence of Σ(Yₙ−EYₙ)/n. To see the criterion, apply the maximal inequality to tail partial sums, choose a subsequence with tail variances summably small relative to shrinking thresholds, and invoke Borel–Cantelli.
 

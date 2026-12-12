@@ -7,5 +7,7 @@ A primary experimental paper on superconducting qubits, used in the surface-code
 
 The arXiv record states CC BY 4.0. The abstract page was read on 10 December 2026; the journal page redirected to a login service and was not read, and the full text was not opened. The figures quoted are those of the abstract; nothing else is reproduced.
 
+**Inspected 11 December 2026.** The full text of the Nature version was read through Europe PMC ([PMC11864966](https://europepmc.org/article/PMC/PMC11864966)), Nature 638, 920–926. Sections: Main; A surface code memory below threshold; Logical error sensitivity; A repetition code memory in the ultralow-error regime; Real-time decoding; Outlook. The journal version is licensed CC BY-NC-ND 4.0, not CC BY as on arXiv. The quoted figures are confirmed in the journal text: Λ = 2.14 ± 0.02 with the neural-network decoder (2.04 ± 0.02 with ensembled matching synthesis), ε₇ = (1.43 ± 0.03) × 10⁻³ per cycle on a 101-qubit distance-7 code, a logical lifetime 2.4 ± 0.3 times that of the best physical qubit, and a net average decoder latency of 63 ± 17 µs with a 1.1 µs cycle time. The nature.com page itself still redirects to a login service.
+
 **Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
 } r_747QCW06AWPZBX3JHYAH91AP2T

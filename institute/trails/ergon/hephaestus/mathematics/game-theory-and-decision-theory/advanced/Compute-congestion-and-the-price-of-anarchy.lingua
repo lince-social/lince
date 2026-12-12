@@ -1,7 +1,7 @@
 Import "../Game-theory-and-decision-theory.lingua"
 
 Compute congestion and the price of anarchy (@game-theory-and-decision-theory-advanced-compute-congestion-and-the-price-of-anarchy: 0, is #chapter, #part-of @game-theory-and-decision-theory, #source "../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0", #game-theory-and-decision-theory "Audit-a-collective-judgement-under-uncertainty.lingua#r_5STMXJEN6M0AF6F0V4P2NKD8TT") { r_5KX4QKFS56CNKBA5TMDZ53TV50
-**Read:** [Game Theory, Alive — Anna R. Karlin and Yuval Peres](../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0), chapter 8 on routing games and network inefficiency.
+**Read:** [Game Theory, Alive — Anna R. Karlin and Yuval Peres](../sources/Game-Theory-Alive-Karlin-Peres.lingua#r_0NJM5S7FCBTRWQH557TXHVMPV0), chapter 8 *The price of anarchy*, section 8.1 *Selfish routing* (8.1.1 *Bounding the price of anarchy*, 8.1.2 *Affine latency functions*) and 8.4 *Atomic selfish routing*.
 
 One unit of nonatomic traffic chooses routes with travel times x on the variable route and 1 on the constant route. At Wardrop equilibrium all flow can occupy the variable route with time 1. Social total is x²+(1−x), minimised at x=1/2 with cost 3/4. The ratio is 4/3. An individual traveller ignores the delay imposed on existing users. A marginal toll x on the variable route gives perceived cost 2x, inducing the social split. A toll measured in money requires an assumption connecting time and money across people.
 

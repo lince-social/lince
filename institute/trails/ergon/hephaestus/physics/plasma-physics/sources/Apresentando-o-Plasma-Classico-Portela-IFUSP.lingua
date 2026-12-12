@@ -1,0 +1,11 @@
+Import "../Plasma-physics.lingua"
+
+Apresentando o Plasma Clássico — Jefferson Stafusa Elias Portela, IF-USP (@pla-portela-ifusp: 0, is #reference, #part-of @pla-sources) { r_305D6Z3HY9C1NS5Z5NGPMXV6P6
+Jefferson Stafusa Elias Portela, Instituto de Física da Universidade de São Paulo. Apresentando o Plasma Clássico, the first presentation of a series by the institute's Grupo de Estudos Plasmáticos; PDF of 28 pages (10 numbered slides with overlays), undated, built with LaTeX. Português. [PDF no portal do IF-USP](https://portal.if.usp.br/controle/sites/portal.if.usp.br.ifusp/files/4.pdf).
+
+A short Brazilian introduction to what a plasma is, based, as it says on its second slide, on chapter 1 of Francis F. Chen's Introduction to Plasma Physics and Controlled Fusion, volume 1, second edition, 1984. Its slides are: O Nome (Langmuir, 1928); Definição Intuitiva, with collective behaviour and quasi-neutrality; Ocorrência de Plasmas, with the Saha equation applied to room-temperature nitrogen and to hydrogen in the TCA-BR tokamak of IF-USP; Blindagem de Debye, derived for a charged grid in a plasma with Boltzmann electrons; Definição de Plasma, with the three conditions ω_p > ω_c, λ_D ≪ L and N_D ≫ 1; and Aplicações, from controlled fusion and the ionosphere to astrophysics, magnetohydrodynamic and ion propulsion. Leia em português com as lições sobre o que é um plasma e sobre a blindagem de Debye. It is a student-group presentation, not a course text: it gives the Portuguese vocabulary and the Brazilian tokamak example, not a full treatment.
+
+No licence or date is stated in the PDF; it is free to read on the university's site and is not copied here. The whole PDF was read on 11 December 2026.
+
+**Return:** [Plasma physics sources — online texts, a formulary, and a fusion reference](../Sources.lingua#r_EVBB2B23915TKXV5KFK8QWVG39).
+} r_305D6Z3HY9C1NS5Z5NGPMXV6P6

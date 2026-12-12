@@ -11,5 +11,7 @@ Yury Polyanskiy (instructor) and Yihong Wu. *6.441 Information Theory*, Spring 2
 
 **Inspection, 10 December 2026:** the course page (instructor, term, licence, materials) and the lecture-notes page (authors and all 28 chapter titles in six parts) were read. The chapter PDFs were not opened.
 
+**Inspection, 11 December 2026:** the complete course notes PDF (MIT6_441S16_course_notes.pdf, 295 pages) was opened from the lecture-notes page and its contents read as extracted text. Besides the chapters above it confirms: 10 *Binary hypothesis testing* (10.2 *Neyman-Pearson formulation*), 11 *Hypothesis testing asymptotics I* (11.1 *Stein's regime*), §5.4 *Fano, LeCam and minimax risks* with Theorem 5.3 (Fano's inequality), 23 *Rate-distortion theory*, 24 *Rate distortion: achievability bounds* (24.2 *Shannon's rate-distortion theorem*), 25 *Evaluating R(D). Lossy Source-Channel separation.* (25.1.1 *Bernoulli Source*, R(D) = |h(p) − h(D)|⁺), 26 *Multiple-access channel*, 27 *Examples of MACs. Maximal Pe and zero-error capacity.* and 28 *Random number generators*. There is no chapter on broadcast channels. The Polyanskiy–Wu book (Cambridge 2025) was not sought again.
+
 **Return:** [Information and coding theory sources — Shannon, open course notes, and a classic textbook](../Sources.lingua#r_CQ7TDR8X3DSWC2NQS4WNFZT69D).
 } r_8V9FH1TFVCJC3KNFGDD433X8N7

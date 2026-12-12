@@ -1,7 +1,7 @@
 Import "../Statistics-and-inference.lingua"
 
 Choose an estimator under a loss (@statistics-and-inference-advanced-choose-an-estimator-under-a-loss: 0, is #chapter, #part-of @statistics-and-inference, #source "../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2", #statistics-and-inference "Fit-counts-and-correlated-groups.lingua#r_7PJ2XJQ9NM696DG7SAKGG2MQNA") { r_1PTJVGX2PPPX3K1YT68JFYWKRX
-**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), the estimation slides on bias, risk and efficiency.
+**Read:** [Statistics for Applications — Philippe Rigollet, MIT OpenCourseWare 18.650](../sources/MIT-18-650-Statistics-for-Applications.lingua#r_4456ZRD1QH08KYCKVA7SBT4SX2), slide set 2 *Parametric Inference*, its slides on the bias and the quadratic risk of an estimator ("quadratic risk = bias² + variance"), and slide set 3 *Maximum Likelihood Estimation*, its Fisher-information slides, for efficiency.
 
 With model X∼N(θ,1), the estimator δ=X has constant squared-error risk 1. Shrinking to δ=X/2 gives variance 1/4, bias −θ/2 and risk (1+θ²)/4. The shrinker improves risk near zero but loses for ∣θ∣>√3. Admissibility demands no competitor with everywhere no greater risk and some strict improvement; demonstrating improvement at one parameter cannot settle it.
 

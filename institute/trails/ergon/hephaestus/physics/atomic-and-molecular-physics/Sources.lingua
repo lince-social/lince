@@ -7,6 +7,9 @@ Import "sources/NIST-Atomic-Spectra-Database.lingua"
 Import "sources/CODATA-2022-Fundamental-Constants.lingua"
 Import "sources/Os-100-anos-do-atomo-de-Bohr.lingua"
 Import "sources/NIST-Chemistry-WebBook.lingua"
+Import "sources/Sodium-D-Line-Data-Steck.lingua"
+Import "sources/Unperturbed-Hydrogen-Hyperfine-Frequency-Hellwig-NBS.lingua"
+Import "sources/Comparing-Many-Body-Approaches-Helium-Li-SciPost.lingua"
 
 Atomic and molecular physics sources — open books, courses, and reference data (@amp-sources: 0, is #chapter, #part-of @atomic-and-molecular-physics) { r_1XBFF05838F0EAVADNR59P7Y9P
 The OpenStax volume is the accessible reading spine; the LibreTexts book adds the spectroscopic, chemistry-facing treatment of rotation, vibration, and molecular structure; Tong's notes and the MIT graduate course mark the formal and research-level end. NIST's evaluated data and constants are the measured references against which every simple model in the foundation lessons is tested, and the Brazilian article gives the Portuguese-language historical companion. Source links do not add a Record to the subject's learning selection.
@@ -19,8 +22,11 @@ The OpenStax volume is the accessible reading spine; the LibreTexts book adds th
 - [CODATA 2022 recommended values of the fundamental physical constants — NIST](sources/CODATA-2022-Fundamental-Constants.lingua#r_3WC55HWFVRW78V45M5J9PT3FPW) — constants used in every calculation.
 - [Os 100 anos do átomo de Bohr — Parente, dos Santos, and Tort](sources/Os-100-anos-do-atomo-de-Bohr.lingua#r_3ZKSHC33KF7T7GA8P14F6V6D9T) — Revista Brasileira de Ensino de Física, Portuguese, CC BY 4.0.
 - [NIST Chemistry WebBook, Standard Reference Database 69 — molecular constants and vibrational data](sources/NIST-Chemistry-WebBook.lingua#r_71XRGMT8DCPKH98R3ZQPA427VT) — evaluated molecular data, added in round 2 for the molecular lessons and the HCl investigation.
+- [Sodium D Line Data — Daniel A. Steck](sources/Sodium-D-Line-Data-Steck.lingua#r_5PGP7RQHYPKN7EGPEEZQ6CCPJF) — referenced data compilation, Open Publication License; added in the evidence check of 2026-12-11.
+- [Measurement of the unperturbed hydrogen hyperfine transition frequency — Hellwig and colleagues, NBS](sources/Unperturbed-Hydrogen-Hyperfine-Frequency-Hellwig-NBS.lingua#r_5ZACTVF3HVQFS9WXA7EA0HMK6M) — the maser measurement of the 21 cm frequency; added in the evidence check of 2026-12-11.
+- [Comparing many-body approaches against the helium atom exact solution — Li, Drummond, Schuck and Olevano](sources/Comparing-Many-Body-Approaches-Helium-Li-SciPost.lingua#r_3PY7BCXCQD7KXESE2TCGFNZVNH) — SciPost Physics 2019, CC BY 4.0, helium energies by method; added in the evidence check of 2026-12-11.
 
-The first seven were opened in round 1 and the WebBook in round 2, each on 2026-12-10 through its official pages, and their bibliographic data, contents, and terms were read there; the notes in each Record say what was and was not seen. Tong's chapter PDFs were not opened, so no section numbers inside them are cited. Round 2 also read new values from the NIST Atomic Spectra Database level and line lists, for hydrogen, helium, carbon, and sodium, recorded in the lessons that use them. Books, PDFs, videos, and data files stay external to this repository.
+The first seven were opened in round 1 and the WebBook in round 2, each on 2026-12-10 through its official pages, and their bibliographic data, contents, and terms were read there; the notes in each Record say what was and was not seen. Tong's chapter PDFs were not opened in rounds 1 and 2; the evidence check of 2026-12-11 opened them, and their section numbers are now in his Record and in the lessons' reading assignments. Round 2 also read new values from the NIST Atomic Spectra Database level and line lists, for hydrogen, helium, carbon, and sodium, recorded in the lessons that use them. Books, PDFs, videos, and data files stay external to this repository.
 
 **Return:** [Atomic and molecular physics](Atomic-and-molecular-physics.lingua#r_03W9BFZS0RH01E9MB5V1DY1Q41).
 } r_1XBFF05838F0EAVADNR59P7Y9P

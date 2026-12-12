@@ -1,7 +1,7 @@
 Import "../Chemical-synthesis.lingua"
 
 Change the evidence when the target becomes a solid (@chemical-synthesis-change-the-evidence-when-the-target-becomes-a-solid: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua#r_6E344Y5SYXG4X0ZKHF5JM1DKKY", #chemical-synthesis "Carry-a-route-from-a-flask-model-into-a-flow-balance.lingua#r_1K3FRCE4C1VQFC6FSFNCFZGXFS") { r_0FVP93ZNFGF3A70CFF2B9PV39R
-**Read:** [Chemistry Laboratory Techniques and the Digital Lab Techniques Manual — MIT 5.301](../sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua#r_6E344Y5SYXG4X0ZKHF5JM1DKKY). Read the characterization and laboratory measurement topics.
+**Read:** [Chemistry Laboratory Techniques and the Digital Lab Techniques Manual — MIT 5.301](../sources/MIT-5-301-Chemistry-Laboratory-Techniques.lingua#r_6E344Y5SYXG4X0ZKHF5JM1DKKY). Read the Recrystallization and Single Crystal lab page, whose second part grows single crystals for X-ray diffraction, and Digital Lab Techniques Manual video 12, Melting Point Determination; the course has no separate characterization topic.
 
 Coordination solids, gels and polymers rarely have a single informative molecular-ion peak. An ideal oxide with one metal atom per two oxygens has atomic O/M = 2. Finding 2.0 in bulk analysis is compatible with separate oxygen-rich and oxygen-poor phases. A diffraction pattern can reveal crystalline phases while missing amorphous material.
 

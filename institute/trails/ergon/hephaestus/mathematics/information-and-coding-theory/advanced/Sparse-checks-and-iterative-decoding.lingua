@@ -1,7 +1,7 @@
 Import "../Information-and-coding-theory.lingua"
 
 Sparse checks and iterative decoding (@information-and-coding-theory-advanced-sparse-checks-and-iterative-decoding: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2", #information-and-coding-theory "BCH-syndromes-and-the-shortest-recurrence.lingua#r_4P2FT62CT3WBK8PJ13442SFSMK") { r_2JX2BB0PXR16WP6BZ3E1QJDZHN
-**Read:** [Information Theory, Inference, and Learning Algorithms — David J. C. MacKay](../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2), Part VI on sparse graphs, sum-product and sparse generator matrices.
+**Read:** [Information Theory, Inference, and Learning Algorithms — David J. C. MacKay](../sources/Information-Theory-Inference-Learning-MacKay.lingua#r_34SP1EZ26ABRD8BV2HCCA7W3T2), Part VI *Sparse Graph Codes*: chapter 47 *Low-Density Parity-Check Codes* (47.3 *Decoding with the sum–product algorithm*), chapter 48 *Convolutional Codes and Turbo Codes* (48.4 *Turbo codes*) and chapter 50 *Digital Fountain Codes*.
 
 For a binary erasure channel, belief propagation on a parity-check graph passes known bits into adjacent checks. A check with one unknown reveals it by XOR. With parity equations x₁+x₂+x₃=0 and x₃+x₄=0, receiving (1,?, ?,0) fixes x₃=0 and then x₂=1. Receiving (?, ?,0,0) stalls: the first two unknowns form a stopping set. Over noisy channels send likelihood messages excluding the destination edge to avoid immediately double counting. Tree messages give exact marginals; cycles can recycle evidence.
 

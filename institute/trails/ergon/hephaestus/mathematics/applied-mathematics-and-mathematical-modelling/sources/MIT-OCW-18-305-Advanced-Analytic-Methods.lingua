@@ -7,5 +7,7 @@ The syllabus covers series solutions near regular and irregular singular points,
 
 The syllabus page shows Creative Commons BY-NC-SA 4.0. Inspected on 2026-12-10: the syllabus and lecture-notes pages; the note PDFs were not opened for this Record.
 
+**Evidence check, 2026-12-11.** Two note PDFs were opened and read as extracted text. Notes 16–17, *Boundary Layers and Singular Perturbation* (10 pages, PDF dated December 2004), have the parts A Regular Perturbation (a weakly time-dependent oscillator expanded in powers of the small parameter) and B Boundary Layer Theory (a model problem with a layer of width of order of the small parameter near x = 0); they match the perturbation lesson. Notes 9–10, *The WKB Approximation* (5 pages), confirm the WKB title. The lecture-notes page lists no note on multiple scales or two-timing: those methods appear only in the syllabus topics (two-scale and renormalization methods for small nonlinear oscillations), so notes 9–15 cover WKB, turning points, the Laplace method, stationary phase and asymptotic expansions of integrals, and nothing on multiple scales.
+
 **Return:** [Applied mathematics and mathematical modelling sources — modelling practice, scaling, balances and difference equations](../Sources.lingua#r_AKDY68Z2ME4Y2JFRPY1A1K0VHN).
 } r_7T95R3EWFPV2JQ1SMCJJHAMR2G

@@ -1,0 +1,11 @@
+Import "../Sources.lingua"
+
+NIST reference data — Atomic Spectra Database ionisation energies and the Chemistry WebBook electron affinity of chlorine (@inorg-nist-atomic-reference-data: 0, is #reference, #part-of @inorg-sources) { r_3D3WQ0QJ36REAS7XZ7VC5VHBX6
+National Institute of Standards and Technology. NIST Atomic Spectra Database, ionisation-energies query; NIST Chemistry WebBook, SRD 69, ion energetics page for atomic chlorine. English. [ASD ionisation energies](https://physics.nist.gov/PhysRefData/ASD/ionEnergy.html) · [WebBook, chlorine atom, ion energetics](https://webbook.nist.gov/cgi/cbook.cgi?ID=C22537151&Mask=20).
+
+The reference values behind two worked examples: the first ionisation energies of sodium, 5.139 077 eV (495.85 kJ mol⁻¹), and fluorine, 17.422 82 eV; and the electron affinity of chlorine, listed by several determinations near 3.6127 eV (348.57 kJ mol⁻¹). Use them, rather than rounded textbook values, when a Born–Haber cycle or a Slater comparison needs an ionisation or electron-attachment energy.
+
+U.S. Government data, free to use. Both queries were run and read on 2026-12-11: the ASD query returned Na I, F I and Ti IV ionisation energies with their uncertainties and references; the WebBook page listed the chlorine electron-affinity determinations.
+
+**Return:** [Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text](../Sources.lingua#r_150QQJRGCNNHBT7MN5D9MKMN88).
+} r_3D3WQ0QJ36REAS7XZ7VC5VHBX6

@@ -1,0 +1,11 @@
+Import "../Bare-hands-to-processors.lingua"
+
+From Nand to Tetris — Noam Nisan and Shimon Schocken (@bhp-src-nand2tetris: 0, is #reference, #part-of @bhp-sources) { r_06XAJXRRE4WBYZTYMBEV02FPT4
+Noam Nisan and Shimon Schocken. *From Nand to Tetris: Building a Modern Computer From First Principles*. Course site, copyright © 2017, 2025 Shimon Schocken. English. [Course page](https://www.nand2tetris.org/course).
+
+Read on 2026-12-11: the course page listing the Part I hardware projects (1 Boolean Logic, 2 Boolean Arithmetic, 3 Memory, 4 Machine Language, 5 Computer Architecture, 6 Assembler) and the [licence page](https://www.nand2tetris.org/license), which states that the materials and tools are under the Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Unported licence and is signed by Noam Nisan and Shimon Schocken. The companion book's title and edition were not shown on the pages read.
+
+Use projects 1–3 for stage 11 (integrated circuits and logic) and projects 4–5 for stage 12 (a working computer), as preparation for stage 13. The projects run in the course's own simulators; no hardware is needed.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_06XAJXRRE4WBYZTYMBEV02FPT4

@@ -1,7 +1,7 @@
 Import "../Information-and-coding-theory.lingua"
 
 Testing and learning from finite evidence (@information-and-coding-theory-advanced-testing-and-learning-from-finite-evidence: 0, is #chapter, #part-of @information-and-coding-theory, #source "../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7", #information-and-coding-theory "Inspect-one-gzip-member-end-to-end.lingua#r_4KM3MZ2P6P7SWKYDGNJMKH3MVW") { r_2XBQBJ6FQYFEVCCZZHRRB7A09V
-**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), binary hypothesis testing and Fano converses.
+**Read:** [Information Theory lecture notes — Yury Polyanskiy and Yihong Wu, MIT 6.441](../sources/Information-Theory-MIT-6-441-Polyanskiy-Wu.lingua#r_8V9FH1TFVCJC3KNFGDD433X8N7), chapter 10 *Binary hypothesis testing* (10.2 *Neyman-Pearson formulation*), §11.1 *Stein's regime*, and §5.4 *Fano, LeCam and minimax risks* (Theorem 5.3, Fano's inequality).
 
 In testing P against Q on n independent draws, constrain rejection under P below a fixed ε between zero and one. Stein's lemma gives the optimal exponent of acceptance under Q as D(P∥Q). For Bernoulli(¾) versus Bernoulli(½) this is ¾ log₂(1.5)+¼ log₂(0.5)≈0.189 bits per sample. The order of the arguments follows the null and the error being exponentiated.
 

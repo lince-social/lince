@@ -7,6 +7,8 @@ IEEE Computer Society, Microprocessor Standards Committee, working group 754. **
 
 **Inspected on 10 December 2026:** the standards page only (status active, dates, sponsoring committee, supersession, related ISO/IEC/IEEE 60559). No section of the standard itself was inspected.
 
+**Evidence check, 11 December 2026:** the standards page was opened again (status active; PAR approval 3 September 2015, board approval 13 June 2019, published 22 July 2019). It still offers the text only through "Purchase" and "Access via Subscription". The standard remains unread; the enclosure lesson names it only as the definition of directed rounding, without citing a clause.
+
 **How to use it:** the authoritative definition of binary and decimal floating-point formats, rounding and exceptions. The lessons rely on Goldberg's paper and the open textbooks for its content; cite the standard itself only after consulting it through a library.
 
 **Return:** [Numerical analysis sources — open textbooks, courses, notes, and the floating-point standard](../Sources.lingua#r_TEZG8GB874YWEFZBX4GGKK2KSJ).

@@ -1,7 +1,7 @@
 Import "../Surface-colloid-and-interface-chemistry.lingua"
 
 Distinguish colloid retention from transformation (@surface-colloid-and-interface-chemistry-distinguish-colloid-retention-from-transformation: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V", #surface-colloid-and-interface-chemistry "Reanalyse-fourteen-published-adsorption-observations.lingua#r_5NBS2WCEM4YBQ6MS77XZ4R9G3Y") { r_4GHYR39ZFHSFC6B5HAPMCWQRPY
-**Read:** [Measurement and interpretation of electrokinetic phenomena — Delgado and colleagues](../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V). Read the interpretation limits for electrophoretic mobility and compare them with the R2 aggregation model.
+**Read:** [Measurement and interpretation of electrokinetic phenomena — Delgado and colleagues](../sources/Delgado-electrokinetics.lingua#r_6R6RJJZJKZCJH32DT24H9TJ63V). Read the interpretation limits for electrophoretic mobility and compare them with the R2 aggregation model. Its full text could not be reached on 2026-12-11 (see the Record); the double-layer background is in lectures 14 and 15 of [Nanomechanics of Materials and Biomaterials — MIT 3.052, Spring 2007, Christine Ortiz](../sources/MIT-Nanomechanics-3-052.lingua#r_X6DKA7W20P4PW7GSDXZVVBSYF8).
 
 An effluent particle concentration can decrease when particles aggregate, settle or adhere to a collector. For two 100 nm spheres coalescing at conserved volume the new diameter is 100 × 2^(1/3) ≈ 126 nm. The object count halves although material mass is conserved. Protein coronas or water chemistry can also shift the apparent slip plane without reversing the underlying surface charge.
 

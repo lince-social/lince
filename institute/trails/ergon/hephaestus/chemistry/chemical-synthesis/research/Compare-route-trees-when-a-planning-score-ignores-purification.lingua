@@ -1,7 +1,7 @@
 Import "../Chemical-synthesis.lingua"
 
 Compare route trees when a planning score ignores purification (@chemical-synthesis-compare-route-trees-when-a-planning-score-ignores-purification: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Reconcile-a-published-esterification-with-a-competing-process-boundary.lingua#r_0F1KDP8W0WXH1PRKVJ8EMEHFKZ") { r_079WBRJRPR08XX116SSC6XJHFH
-**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read the discussion of synthetic strategy. Use the same ethyl acetate target and product basis as the undergraduate investigation.
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Read lectures 1 to 6, Strategies for Stereocontrolled Synthesis I to VI. Use the same ethyl acetate target and product basis as the undergraduate investigation.
 
 A graph search can rank short sequences by estimated transformations or precedents. A branch requiring two independently made inputs inherits both resource burdens. Multiplying all isolated yields is valid for a linear sequence on a single traced reactant. In a convergent assembly, normalize each arm to the final limiting amount. Two arms delivering 0.8 and 0.5 mol support at most 0.5 mol of a 1:1 product before coupling loss.
 

@@ -9,5 +9,7 @@ The 23-page manuscript's introduction, tensile-method and uncertainty passages, 
 
 NIST-authored government contributions have their stated US copyright treatment; preserve other component credits. Dataset metadata and complete raw files still need inspection for any chosen reproduction. Nothing is bundled.
 
+**Inspected on 11 December 2026:** the dataset's NIST record (mds2-2587, version 1.4.2, modified 25 March 2022, public access, NIST open licence) lists a 2.99 GB challenge archive, a 4.41 GB answers archive, a prediction template and a 13-page README, each with a SHA-256 file. The README was read in full: one as-built IN625 laser powder bed fusion specimen (gauge about 0.2 mm × 0.2 mm × 1 mm) tested at room temperature and 0.001 s⁻¹ on a miniature stage with a 250 N load cell (force uncertainty 0.5 N), strain from a custom digital image correlation program benchmarked against VIC2D; predictions requested for elastic modulus, 0.2 % yield strength, ultimate strength, strain values, fracture location and width reduction, submitted by 15 July 2022. The two archives (7.4 GB together) were not downloaded, so the raw images and answers remain uninspected.
+
 **Return:** [Materials-engineering sources — reading and primary evidence](../Sources.lingua#r_51JAH6DB4WV2HZAB69G21ZHSMK).
 } r_72TG9WD15YP5DCTVCCX26W7FND

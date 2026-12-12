@@ -5,7 +5,9 @@ Walter A. Boeger, Michel P. Valim, and about 625 further authors from the catalo
 
 The article describes the national catalogue of animal names for Brazil, maintained by more than 800 specialists, and reports, from data extracted on 1 January 2024, 133 691 nominal species of which 125 138 were treated as valid, with arthropods 82.3 % of valid species. The catalogue itself is online at fauna.jbrj.gov.br, hosted by the Jardim Botânico do Rio de Janeiro; on 2026-12-10 that site showed an automated bot check, which was not bypassed, so the catalogue's pages were not inspected and the article stands in for it. A 2025 note in the same journal reported 127 203 valid species by February 2025, which shows that the numbers grow as the catalogue is revised.
 
-The article is open access under CC BY 4.0. Article metadata, licence, and the counts above checked on 2026-12-10; the full text was read only in part.
+On 2026-12-11 the site still answered with an automated bot check, which again was not bypassed, but the JBRJ data-publishing page for the catalogue ([IPT resource catalogo_taxonomico_da_fauna_do_brasil](https://ipt.jbrj.gov.br/jbrj/resource?r=catalogo_taxonomico_da_fauna_do_brasil)) opened: it publishes the catalogue as a Darwin Core checklist of 206 416 records, last published on 1 December 2026, updated monthly, under CC BY 4.0, to be cited as Brazilian Zoology Group, *Catálogo Taxonômico da Fauna do Brasil*, with the GBIF DOI 10.48580/dfl4v. The record count includes names of every rank and synonyms, so it is not a species count and does not contradict the article's figures.
+
+The article is open access under CC BY 4.0. Article metadata, licence, and the counts above checked on 2026-12-10; the full text was read only in part. Data-publishing page checked on 2026-12-11.
 
 **Return:** [Zoology sources — open textbooks, an animal database, and the Brazilian fauna catalogue](../Sources.lingua#r_1E8KP4AQVHMRASHA657RH6JBDY).
 } r_1ZM3R43A6G1QRP2YN54AFREDWR

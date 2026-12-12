@@ -1,0 +1,13 @@
+Import "../Mathematical-foundations-logic-and-proof.lingua"
+
+Determination of the fifth Busy Beaver value — the bbchallenge Collaboration (@mflp-bbchallenge: 0, is #reference, #part-of @mflp-sources) { r_V452BVSCW8F6SF29NWABDREG24
+The bbchallenge Collaboration (Justin Blanchard, Daniel Briggs, Konrad Deka, Nathan Fenner, Yannick Forster, Georgi Georgiev, Matthew L. House, Rachel Hunter, Iijil, Maja Kądziołka, Pavel Kropitz, Shawn Ligocki, mxdys, Mateusz Naściszewski, savask, Tristan Stérin, Chris Xu, Jason Yuen and Théo Zimmermann). **Determination of the fifth Busy Beaver value**. arXiv:2509.12337, version 2, 23 March 2026 (first submitted 15 September 2025). English. [arXiv record](https://arxiv.org/abs/2509.12337) · [PDF](https://arxiv.org/pdf/2509.12337).
+
+**Licence:** Creative Commons Attribution 4.0 (CC BY 4.0), as linked from the arXiv record.
+
+**Inspected on 11 December 2026:** the version 2 PDF, read as extracted text: the abstract, the introduction with its table of known values (S(1) = 1, S(2) = 6 citing Radó 1962, S(3) = 21, S(4) = 107, S(5) = 47,176,870), the statement that the Coq development (Coq-BB5) also re-proves S(2), S(3) and S(4), and appendix B "Busy Beaver winners and champions", which lists the five two-state machines in tree normal form reaching S(2) = 6 and states that Σ(2) = 4 is reached only by the first of them. The Coq proofs themselves were not run.
+
+**How to use it:** the formally verified source for S(2) = 6 and Σ(2) = 4 cited by the busy beaver investigation, and an example of a large enumeration whose non-halting verdicts are machine-checked rather than assumed from a step cap. Its machine count uses tree normal form, so it differs from the lesson's 20736 raw tables.
+
+**Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).
+} r_V452BVSCW8F6SF29NWABDREG24

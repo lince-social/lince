@@ -6,6 +6,8 @@ Import "sources/Imunologia-Fiocruz-EPSJV.lingua"
 Import "sources/WHO-How-do-vaccines-work.lingua"
 Import "sources/Vacinacao-Ministerio-da-Saude.lingua"
 Import "sources/Biologia-Geral-OpenStax-Portugues.lingua"
+Import "sources/Anatomy-and-Physiology-2e-OpenStax.lingua"
+Import "sources/Microbiologia-OpenStax-Portugues.lingua"
 
 Immunology sources — open textbooks, an MIT course, Brazilian public material, and WHO guidance (@imm-sources: 0, is #chapter, #part-of @immunology-and-hostpathogen-interactions) { r_1FNKYTT1MX5RE62HDZK6C90GXV
 OpenStax *Microbiology* is the main textbook, because its chapters 15 and 17–20 cover host defences, pathogenicity, immune disorders, and antibody tests in one connected account; chapter 42 of *Biology 2e* is the shortest first overview; the MIT HST.176 lecture notes are a more detailed graduate-level second reading. Three Portuguese sources serve Brazilian readers: the Fiocruz/EPSJV immunology chapter written for health-laboratory technicians, the LibreTexts Portuguese translation of the OpenStax immune-system chapter, and the Ministry of Health's vaccination page with the national calendar. The WHO page gives a short public account of vaccines and herd immunity. Source links and discovery imports do not add a Record to the immunology learning selection.
@@ -17,8 +19,10 @@ OpenStax *Microbiology* is the main textbook, because its chapters 15 and 17–2
 - [How do vaccines work? — World Health Organization](sources/WHO-How-do-vaccines-work.lingua#r_2J298WR5QBS765RV3TQ7HZR142) — WHO copyright terms, not read in detail.
 - [Vacinação — Ministério da Saúde, Brasil](sources/Vacinacao-Ministerio-da-Saude.lingua#r_2GJHF32GWCVRZWTR5SDWKRXH37) — Portuguese, CC BY-ND 3.0.
 - [General Biology, OpenStax, tradução para o português, capítulo 42 O sistema imunológico — LibreTexts](sources/Biologia-Geral-OpenStax-Portugues.lingua#r_1K2MF3TXMMK75Y0YNXFB3XFMP5) — Portuguese, CC BY 4.0 as stated by LibreTexts.
+- [Anatomy and Physiology 2e, chapter 21 The Lymphatic and Immune System — Betts, Young, Wise, and colleagues, OpenStax](sources/Anatomy-and-Physiology-2e-OpenStax.lingua#r_2CC3P8DMK3HFK09KEPNXY98F9P) — CC BY-NC-SA as now stated by OpenStax; added 2026-12-11.
+- [Microbiologia, OpenStax, tradução para o português, capítulos 17–19 — LibreTexts](sources/Microbiologia-OpenStax-Portugues.lingua#r_27XRA26J1G7S22GRA0X8X3W1Y4) — Portuguese, CC BY 4.0 as tagged by LibreTexts; added 2026-12-11.
 
-Metadata, chapter or section lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: the section list of chapter 21 of OpenStax *Anatomy and Physiology 2e* (only section 21.1 was visible to the check, so the chapter is left for round 2), the individual HST.176 note files, NCBI Bookshelf immunology books (not opened, because that host shows a CAPTCHA to automated readers), and the textbook by Abbas and Lichtman, which is not open. Laboratory protocols in any source are outside this route. Books, pages, and courses stay external links.
+Metadata, chapter or section lists, and access terms were checked on 2026-12-10 where the hosts allowed it. Not inspected, and therefore not assigned: NCBI Bookshelf immunology books (not opened, because that host shows a CAPTCHA to automated readers), and the textbook by Abbas and Lichtman, which is not open. The chapter 21 section list and the HST.176 note files were inspected on 2026-12-11; see the evidence check in [Immunology and host–pathogen interactions](Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ). Laboratory protocols in any source are outside this route. Books, pages, and courses stay external links.
 
 **Return:** [Immunology and host–pathogen interactions](Immunology-and-hostpathogen-interactions.lingua#r_0R6YM4J47VRR2MSX43T1HT8EVZ).
 } r_1FNKYTT1MX5RE62HDZK6C90GXV

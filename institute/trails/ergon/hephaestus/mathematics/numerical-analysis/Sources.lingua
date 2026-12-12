@@ -25,7 +25,7 @@ Added in round 2:
 
 Shared source used here, kept in its own Record: [What Every Computer Scientist Should Know About Floating-Point Arithmetic — Goldberg](../../inquiry/reproducible-computation/sources/Floating-Point-Goldberg.lingua#r_4FHXH9WWX5Q535CD32ESSVSEHH), already the floating-point reference of the reproducible-computation trail.
 
-Access differs: REAMAT's book is CC BY-SA 3.0; MIT OpenCourseWare is CC BY-NC-SA 4.0; the Holistic Numerical Methods site is CC BY-NC-ND 4.0; Driscoll and Braun's online edition is free of charge with SIAM's copyright and no licence stated; Chasnov's HKUST notes state no licence; the IEEE standard is paywalled. All entries were checked on 10 December 2026.
+Access differs: REAMAT's book is CC BY-SA 3.0; MIT OpenCourseWare is CC BY-NC-SA 4.0; the Holistic Numerical Methods site is CC BY-NC-ND 4.0; Driscoll and Braun's online edition is free of charge with SIAM's copyright and no licence stated; Chasnov's HKUST notes state no licence; the IEEE standard is paywalled. All entries were checked on 10 December 2026. *Evidence check, 11 December 2026:* Chasnov's PDF itself states CC BY 3.0 Hong Kong (©2012), and the Driscoll–Braun repository licence puts the exercises under CC BY-SA 4.0 with the text under SIAM's copyright; the Records give the details.
 
 Round 2 added Shewchuk's conjugate-gradient notes (free to duplicate unchanged, non-commercially) and extended the Driscoll–Braun, REAMAT and MIT 18.330 Records with the sections read for round 2; three 18.330 lecture-note PDFs were opened, partly closing a round-1 gap. For the FFT lesson the Portuguese reading is the number-theory subject's Moreira–Saldanha Record, whose chapter 4 treats FFT multiplication.
 

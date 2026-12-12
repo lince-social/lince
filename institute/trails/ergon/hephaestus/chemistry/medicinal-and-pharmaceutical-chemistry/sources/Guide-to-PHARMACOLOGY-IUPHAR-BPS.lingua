@@ -9,5 +9,7 @@ The target and inhibition lessons use it as the place where a reader meets real,
 
 Terms as stated on the about page: the database is licensed under the Open Data Commons Open Database License (ODbL), and its contents under a Creative Commons Attribution-ShareAlike 4.0 International License. Preserve attribution and share-alike terms for anything reused. No data files are downloaded into this repository.
 
+On 2026-12-11 the ligand page for caffeine (ligand 407), a target page and the access-policy page all returned the GtoPdb login page, which states that the database now requires every user to register and log in, that registration is free, that commercial organisations pay access fees, and that a guest login remains for a limited time; the web services answered HTTP 401 asking for an API key. No account was created and the guest login was not used, so the target and ligand pages remain uninspected. The lessons now name [ChEMBL](ChEMBL-EMBL-EBI.lingua#r_JWJHGK8RBNP089T96340EAPDPJ) as the openly reachable alternative for curated affinity values with assay conditions; a reader who registers may still use this guide.
+
 **Return:** [Medicinal and pharmaceutical chemistry sources — open books, courses, reference lists, and the Brazilian pharmacopoeia](../Sources.lingua#r_3KA26SFYJ2R7CSKNN2Z5RE5MY7).
 } r_5JVHCBHQBT9RT5HGSTVFBH9N8W

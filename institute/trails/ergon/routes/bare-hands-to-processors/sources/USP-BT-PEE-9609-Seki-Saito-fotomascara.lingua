@@ -1,0 +1,11 @@
+Import "../Bare-hands-to-processors.lingua"
+
+Determinação de parâmetros de processo para fotomáscara Balzers — Seki and Saito, Boletim Técnico da Poli-USP (@bhp-src-usp-photomask: 0, is #reference, #part-of @bhp-sources) { r_PEC1GXZ2H5Z323ZMHMNQSJYPG4
+Jorge Seki and Megumi Saito. *Determinação de parâmetros de processo para fotomáscara "Balzers" utilizando gerador de padrões*. Boletim Técnico da Escola Politécnica da USP, Departamento de Engenharia Eletrônica, BT/PEE/9609. São Paulo: EPUSP, 1996. ISSN 1413-2206. 14 pages; a summary of Seki's master's dissertation defended on 27 February 1996. Brazilian Portuguese. [PDF in the USP repository](https://repositorio.usp.br/directbitstream/89857abb-fdae-4fea-a07f-3e56d85e452c/BT-PEE-09_96_251022_091758.pdf).
+
+Read on 2026-12-11: the introduction to the steps of making a photomask (exposure and development of a photoresist on chromium-on-glass plates); the description of the pattern generator in the USP Microelectronics Laboratory (LME) — a low-cost instrument with a nominal resolution of two micrometres, a mercury-arc lamp, objective lenses of 40×, 20×, 10× and 5×, and selectable filters, one a band-pass filter at 435.8 nm; the worked rule of three for exposure time; and the conclusion that the nominal 2 µm resolution was reached with slightly degraded contrast. The text is an OCR scan and contains character errors.
+
+No licence statement was found. Used as the Portuguese-language companion for the optical side of lithography in stage 9.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_PEC1GXZ2H5Z323ZMHMNQSJYPG4

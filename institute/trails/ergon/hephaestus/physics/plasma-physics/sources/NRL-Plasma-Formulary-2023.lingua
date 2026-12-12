@@ -5,7 +5,7 @@ A. Beresnyak, Radiation Hydrodynamics Branch, Plasma Physics Division, US Naval 
 
 A compact reference of formulas and typical values. Sections read include Fundamental Plasma Parameters, Collisions and Transport, Approximate Magnitudes in Some Typical Plasmas, Ionospheric Parameters, Solar Physics Parameters, Physical Constants (SI), Dimensions and Units, Formula Conversion and Maxwell’s Equations. Use the Fundamental Plasma Parameters and Approximate Magnitudes sections to check every estimate in this route; mind its mixed unit conventions and convert carefully.
 
-The page states there is no charge for the formulary; no licence statement was seen. The official page refused automated reading, so it and the PDF were read through a public web-archive snapshot of 8 December 2026 at the check, checked on 10 December 2026. Nothing is copied here.
+The page states there is no charge for the formulary; no licence statement was seen. The official page refused automated reading, so it and the PDF were read through a public web-archive snapshot of 8 December 2026 at the check, checked on 10 December 2026. A direct retry on 11 December 2026 again returned HTTP 403 for both the page and the PDF, so the formula pages were not reread; the transport lesson’s Spitzer coefficient and collision rate were instead confirmed against Hutchinson’s online text, equations 3.142 and 3.121. Nothing is copied here.
 
 **Return:** [Plasma physics sources — online texts, a formulary, and a fusion reference](../Sources.lingua#r_EVBB2B23915TKXV5KFK8QWVG39).
 } r_BHECQBW8RZH0HYMHQV4PYM7TX2

@@ -3,7 +3,7 @@ Import "../sources/MIT-8-06-Quantum-Physics-III.lingua"
 Import "Follow-geometric-phase-in-a-charged-system.lingua"
 
 Match scattering and tunnelling approximations (@quantmech-match-scattering-and-tunnelling-approximations: 0, is #chapter, #part-of @quantum-mechanics, #source "../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1", #quantum-mechanics "Follow-geometric-phase-in-a-charged-system.lingua#r_40E0BZ1KH2ZSKBG614HKYW10R9") { r_62ZMQRHNPS3S3CTKYZ623V8T2X
-**Read:** [Quantum Physics III, MIT 8.06 — Barton Zwiebach](../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1). Read the course’s scattering and semiclassical approximation material. Identify each small parameter before comparing predictions.
+**Read:** [Quantum Physics III, MIT 8.06 — Barton Zwiebach](../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1), chapter 7 Scattering, sections 7.2 Phase shifts and 7.3.1 The Born approximation, and chapter 3 Semiclassical Approximation, sections 3.2 WKB approximation scheme, 3.3 Connection formula and 3.5 Tunnelling through a barrier. Identify each small parameter before comparing predictions.
 
 Spherical symmetry separates scattering into partial waves. The l=0 contribution is 4π sin²δ₀/k², reaching its unitarity bound when δ₀=π/2. The first Born amplitude samples a Fourier component of a weak potential; applying it to a resonance misses repeated scattering. WKB tunnelling weights the classically forbidden action with exp(−2∫κ dx). An error of 0.5 in that dimensionless integral changes transmission by e^(−1), large even when the potential error looks small.
 

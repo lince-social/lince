@@ -1,0 +1,9 @@
+Import "../Bare-hands-to-processors.lingua"
+
+Optical lithography — lithography system, ECE 695 lecture 7, nanoHUB (@bhp-src-nanohub-litho: 0, is #reference, #part-of @bhp-sources) { r_6WYAHGV4MAFKWBCTXZCD48W8A3
+*ECE 695 Nanometer Scale Patterning and Processing*, Spring 2016, Lecture 7: "Optical Lithography — Lithography System". Lecture slides, 34 pages, distributed through nanoHUB as resource 24304; the PDF's author field is "mtlee". English. [PDF on nanoHUB](https://nanohub.org/resources/24304/download/2016.01.27-ECE695Q-L07.pdf).
+
+Read on 2026-12-11: the slides on the Airy disk and the Rayleigh criterion for a circular aperture, L_min = 1.22 λ / (2 n sin α) = 1.22 λ / (2 NA); numerical aperture (NA = n sin α); the generalised resolution R = k₁ λ / NA, where k₁ depends on lens aberrations, resist contrast and process control; the warning that higher resolution reduces depth of focus; the sequence of exposure wavelengths 436, 365, 248, 193 and 157 nm (g-line, i-line, KrF, ArF, F₂); the physical limit NA = 1 in air and a practical limit near 0.93; and immersion projection at 193 nm, where NA above 1 becomes possible. The resource page, which would name the author and institution, refused automated access and was not read; the authorship is therefore not stated here.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_6WYAHGV4MAFKWBCTXZCD48W8A3

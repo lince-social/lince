@@ -7,7 +7,9 @@ Leia em português. The authors drive each LED through a 120 Ω resistor from a 
 
 It is the Brazilian source for the investigation of round 2, which uses the same physical idea but fits a line through several LEDs, so that a common offset cancels, and studies the systematic effects that the per-LED method leaves in.
 
-The article is open access under CC BY 4.0. Title, authors, DOI, licence, section headings, method and reported results were inspected on 2026-12-10 from the SciELO page. The per-LED values are summarized, not reused; the percentage deviations printed in the article were not recomputed from its tables.
+The article is open access under CC BY 4.0. Title, authors, DOI, licence, section headings, method and reported results were inspected on 2026-12-10 from the SciELO page. The per-LED values are summarized, not reused.
+
+**Recomputed 11 December 2026.** Tables 1–4 of the SciELO HTML were read: grating period 1.0 μm, first order, grating-to-scale distance 171 mm, first-maximum distances 140, 98 and 87 mm, angles 0.6889, 0.5229 and 0.4730 rad, thresholds 1.893, 2.529 and 2.724 V, with e = 1.602 × 10⁻¹⁹ C and c = 3.0 × 10⁸ m/s. From h = eU₀d sin θ/c the tabulated angles give 6.426, 6.744 and 6.627 × 10⁻³⁴ J s against the printed 6.425, 6.744 and 6.633; deviations from 6.626 × 10⁻³⁴ J s are 3.0, 1.8 and 0.1 per cent, against the printed 2.939, 1.879 and 0.192 per cent, whose method of calculation the tables do not show. The angles are about 0.4–0.5 per cent larger than arctan of the tabulated distances (0.6860, 0.5204 and 0.4706 rad), which is also not explained in the tables. The article’s conclusion, agreement within a few per cent, holds either way.
 
 **Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
 } r_2783WBYJRH5Q9S86E5MEBWB4J3

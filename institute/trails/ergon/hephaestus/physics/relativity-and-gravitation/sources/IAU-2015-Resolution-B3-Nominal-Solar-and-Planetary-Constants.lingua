@@ -1,0 +1,11 @@
+Import "../Relativity-and-gravitation.lingua"
+
+IAU 2015 Resolution B3 on recommended nominal conversion constants for selected solar and planetary properties — International Astronomical Union (@rg-iau-2015-b3: 0, is #reference, #part-of @rg-sources) { r_3RJ8PB1X8KXWDCHQQYA495DC8T
+International Astronomical Union, XXIXth General Assembly, Honolulu, 2015. Resolution B3 on recommended nominal conversion constants for selected solar and planetary properties, proposed by the IAU Inter-Division A–G Working Group on Nominal Units for Stellar and Planetary Astronomy. 6 pages. English. [Resolution PDF on the IAU site](https://www.iau.org/common/Uploaded%20files/IAUGA2015-Resolution-B3-recommended-nominal-conversion.pdf) · [arXiv copy, 1510.07674](https://arxiv.org/abs/1510.07674).
+
+The resolution adopts nominal solar conversion constants, among them the nominal solar radius 6.957 × 10⁸ m, the nominal total solar irradiance 1361 W m⁻², the nominal solar luminosity 3.828 × 10²⁶ W, the nominal effective temperature 5772 K and the nominal solar mass parameter 1.327 124 4 × 10²⁰ m³ s⁻². Its note 3 explains that the nominal irradiance is the mean electromagnetic energy from the Sun per unit area and time at 1 au, corresponding to the cycle-23 average TSI of 1361 ± 1 W m⁻² (2σ), and that the TSI itself varies at about the 0.08 % level; the resolution stresses that nominal values are conversion factors, not best estimates. The stress–energy lesson takes its irradiance from here, and the Schwarzschild-scales lesson's solar radius equals the nominal value.
+
+An official resolution of the International Astronomical Union; no licence statement appears in the PDF. Read and cite. The IAU PDF (resolution text, constants table and notes) inspected on 2026-12-11.
+
+**Return:** [Relativity and gravitation sources — lecture notes, courses, textbook, timing and gravitational-wave evidence](../Sources.lingua#r_30S8X0E16CB2XVSXQE0P044991).
+} r_3RJ8PB1X8KXWDCHQQYA495DC8T

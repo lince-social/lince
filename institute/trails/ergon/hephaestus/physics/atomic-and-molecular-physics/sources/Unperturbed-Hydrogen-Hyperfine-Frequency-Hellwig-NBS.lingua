@@ -1,0 +1,11 @@
+Import "../Atomic-and-molecular-physics.lingua"
+
+Measurement of the unperturbed hydrogen hyperfine transition frequency — Hellwig and colleagues, NBS (@amp-hellwig-hydrogen-hyperfine: 0, is #reference, #part-of @amp-sources) { r_5ZACTVF3HVQFS9WXA7EA0HMK6M
+H. Hellwig, D. W. Allan and D. J. Glaze (National Bureau of Standards, Boulder), R. F. C. Vessot and M. Levine (Smithsonian Astrophysical Observatory), P. W. Zitzewitz (Harvard University) and H. E. Peters (NASA Goddard Space Flight Center). Measurement of the unperturbed hydrogen hyperfine transition frequency. Two-page summary of a joint experiment, held in NIST's Time and Frequency Division publication archive as item 2060; undated on the page, its latest reference is from 1970. English. [PDF in the NIST Time and Frequency publication archive](https://tf.nist.gov/general/pdf/2060.pdf).
+
+Two experiments, one transporting the Smithsonian maser to Harvard and then to Boulder, the other refitting the NBS maser successively with 15 storage bulbs of 7.5–20 cm diameter to determine the wall shift, were corrected for all known perturbing effects and agreed closely. Their mean is ν_H = 1 420 405 751.768 Hz for the (F = 1, m_F = 0) → (F = 0, m_F = 0) transition, in terms of the caesium hyperfine frequency defined as 9 192 631 770 Hz; the main contribution to its uncertainty is the wall-shift determination. The hyperfine lesson compares its calculated 21 cm frequency with this value.
+
+A work of the US National Bureau of Standards, now NIST; no licence statement appears on the scan. The scanned text layer is partly garbled and loses the exponents of the agreement and uncertainty figures (the uncertainty reads as "about 10⁻³ Hz"), so read them from the page image. PDF inspected on 2026-12-11.
+
+**Return:** [Atomic and molecular physics sources — open books, courses, and reference data](../Sources.lingua#r_1XBFF05838F0EAVADNR59P7Y9P).
+} r_5ZACTVF3HVQFS9WXA7EA0HMK6M

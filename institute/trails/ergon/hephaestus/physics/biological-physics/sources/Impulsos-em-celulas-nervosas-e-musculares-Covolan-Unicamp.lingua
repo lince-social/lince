@@ -1,0 +1,13 @@
+Import "../Biological-physics.lingua"
+
+Impulsos em células nervosas e musculares — Roberto J. M. Covolan, IFGW Unicamp (@bph-covolan-impulsos: 0, is #reference, #part-of @bph-sources) { r_08YW9KQRSK13RGTZ4X1S1SFET7
+Roberto J. M. Covolan, Instituto de Física Gleb Wataghin, Universidade Estadual de Campinas. Capítulo 6, Impulsos em Células Nervosas e Musculares. Lecture slides, 75 pages, PDF created 25 April 2013, hosted on the author's page on the institute's site. Português brasileiro. [PDF on the IFGW site](https://sites.ifi.unicamp.br/covolan/files/2014/01/Cap_6.pdf) · [Author's page](https://sites.ifi.unicamp.br/covolan/).
+
+The slides follow a textbook chapter whose equation and figure numbers they keep (Eqs. 6.33–6.73, Figs. 6.26–6.42); the book itself is not named in the text that could be extracted. Slide headings, in order: Introdução; Fisiologia de Células Nervosas e Musculares; O modelo do cabo para o axônio, ending with the cable equation ("equação do cabo ou equação do telegrafista") and passive spread (eletrotônus); Experimentos de voltage clamp; O Modelo de Hodgkin-Huxley para a corrente de membrana, with slides headed Condutância do Potássio, Condutância do Sódio and Corrente de Fuga; Variações de tensão em um axônio space-clamped; Propagação do impulso nervoso; and Fibras mielinizadas e condução saltatória.
+
+It is the Portuguese-language reading for the cable-model and Hodgkin–Huxley lessons, and it gives the squid-axon parameters the advanced lesson uses: a maximum potassium conductance of 360 S m⁻² and a maximum sodium conductance of 1200 S m⁻² (36 and 120 mS cm⁻²), a leak conductance of 3 S m⁻² (0.3 mS cm⁻²), Nernst potentials of about 50 mV for sodium and about −77 mV for potassium, a leak potential v_L = v_r + 10.6 = −54.4 mV chosen to make the membrane current zero at a resting potential of −65 mV, and a temperature factor 3^((T − 6.3)/10) for the rate constants, 3.82 at 18.5 °C. Text extraction turns the micro sign into "m", so lengths such as "1 mm" for small axon radii should be read as micrometres.
+
+No licence or copyright statement appears in the PDF or on the author's page; treat the slides as free to read, not open for adaptation, and keep them external. PDF text and the author's page inspected on 2026-12-11.
+
+**Return:** [Biological physics sources — numbers, courses, and classic papers](../Sources.lingua#r_793RWA43A0Z2QXK3N8Q6SE8Y1T).
+} r_08YW9KQRSK13RGTZ4X1S1SFET7

@@ -1,7 +1,7 @@
 Import "../Number-theory.lingua"
 
 Complete the rationals in a new metric (@number-theory-advanced-complete-the-rationals-in-a-new-metric: 0, is #chapter, #part-of @number-theory, #source "../sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua#r_09E08HK70RCPHWJS23XYF2KW9H", #number-theory "Connect-prime-counts-to-analytic-functions.lingua#r_5CE91A8CA4BVW330KG70KBB2EW") { r_2G169HSE516E3HSPDZ755E00K5
-**Read:** [A Computational Introduction to Number Theory and Algebra, second edition — Victor Shoup](../sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua#r_09E08HK70RCPHWJS23XYF2KW9H), the prime-power congruence material and the Hensel lesson immediately before the investigation.
+**Read:** [A Computational Introduction to Number Theory and Algebra, second edition — Victor Shoup](../sources/Computational-Introduction-Number-Theory-Algebra-Shoup.lingua#r_09E08HK70RCPHWJS23XYF2KW9H), section 12.5 "Computing modular square roots", subsection 12.5.2 "Prime-power modulus", where square roots modulo pᵉ are found by Hensel lifting; the book does not construct the p-adic numbers, so read it with the Hensel lesson immediately before the investigation.
 
 The p-adic norm of nonzero pᵏa/b with a,b prime to p is p⁻ᵏ. Its triangle inequality is ultrametric because valuation of a sum is at least the minimum valuation. A compatible family of residues modulo p,p²,… defines a p-adic integer; extending the valuation to negative powers gives ℚₚ. Solving a congruence to ever greater power constructs a root only if the lifts are compatible.
 

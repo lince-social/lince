@@ -1,11 +1,11 @@
 Import "../Electrochemistry.lingua"
 
 Batteries — DoITPoMS teaching package, University of Cambridge (@echem-doitpoms-batteries: 0, is #reference, #part-of @echem-sources) { r_6G9M0VSYK9QQ2QNC7FSWQ83V2A
-Batteries. DoITPoMS Teaching and Learning Package, Department of Materials Science and Metallurgy, University of Cambridge. English. [Package](https://www.doitpoms.ac.uk/tlplib/batteries/index.php).
+R. Vasant Kumar (academic consultant), Emily Weal (content development) and Jin Chong Tan (web development). Batteries. DoITPoMS Teaching and Learning Package, first created November 2005, converted to HTML5 November 2021; Department of Materials Science and Metallurgy, University of Cambridge. English. [Package](https://www.doitpoms.ac.uk/tlplib/batteries/index.php).
 
 An undergraduate materials package. Its pages are Aims; Before you start; Introduction; Basic principles; Thermodynamics and kinetics; Primary batteries; Zinc/carbon batteries; Alkaline/manganese oxide batteries; Zinc/silver oxide batteries; Secondary batteries; Lead/acid batteries; Lithium batteries; Battery characteristics; The future; Questions; Going further. The round-2 battery-chemistries lesson uses Basic principles, Secondary batteries, Lithium batteries and Battery characteristics as the materials view of electrode reactions.
 
-The package states copyright 2004–2026 University of Cambridge and, except where otherwise noted, a CC BY-NC-SA 4.0 licence. The contents page and licence statement were inspected on 2026-12-10; the individual page bodies and the credits page, which names the authors, were not opened, so no authors are given here.
+The package states copyright 2004–2026 University of Cambridge and, except where otherwise noted, a CC BY-NC-SA 4.0 licence. The contents page and licence statement were inspected on 2026-12-10. Evidence check, 2026-12-11: the package's credits page was opened for the names above, and the bodies of Basic principles (the electrochemical series and equilibrium potential), Secondary batteries, Lead/acid batteries, Lithium batteries (lithium anodes, organic electrolytes, intercalation or rocking-chair electrodes) and Battery characteristics (a numbered list from type, voltage and discharge curve to capacity, energy and power density, cycle life and cost) were read. No page treats phase transformations in electrodes, so the research lesson that asked for them now reads MIT 10.626 sessions 20–21 for that part.
 
 **Return:** [Electrochemistry sources — an open textbook chapter, a graduate course, an analytical text, IUPAC terms, a corrosion package and Brazilian articles](../Sources.lingua#r_1WACPPBGXVD7WR0MB2510E49TH).
 } r_6G9M0VSYK9QQ2QNC7FSWQ83V2A

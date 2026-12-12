@@ -1,9 +1,9 @@
 Import "../Organic-chemistry.lingua"
 
 Read a biochemical structure using organic evidence (@organic-chemistry-read-a-biochemical-structure-using-organic-evidence: 0, is #chapter, #part-of @organic-chemistry, #source "../sources/Organic-Chemistry-McMurry-OpenStax.lingua#r_0661E2AW8HPRP9E18XPAG96F0E", #organic-chemistry "Test-a-physical-organic-mechanism-against-a-rate-correlation.lingua#r_30Q05CTK2PP6XWPDD8ERFBF3XY") { r_6YH5WYHP5WNDB97TWYDVT2X3RE
-**Read:** [Organic Chemistry, tenth edition — John McMurry, OpenStax, the chapters of the organic route](../sources/Organic-Chemistry-McMurry-OpenStax.lingua#r_0661E2AW8HPRP9E18XPAG96F0E). Read the biomolecule chapters on carbohydrates, amino acids, lipids and nucleic acids.
+**Read:** [Organic Chemistry, tenth edition — John McMurry, OpenStax, the chapters of the organic route](../sources/Organic-Chemistry-McMurry-OpenStax.lingua#r_0661E2AW8HPRP9E18XPAG96F0E). Read the biomolecule chapters: 25 on carbohydrates, sections 25.1 to 25.10, with 25.5 Cyclic Structures of Monosaccharides: Anomers; 26 on amino acids, peptides and proteins, 26.1 to 26.11; 27 on lipids, 27.1 to 27.7; and 28 on nucleic acids, 28.1 to 28.8.
 
-A cyclic reducing sugar can exchange anomers through its open-chain form. In a simplified two-anomer equilibrium with β/α = 2, β accounts for 2/3 and ΔG° for α→β is −RT ln 2 ≈ −1.72 kJ/mol at 298 K. Amides in peptides, esters in lipids and phosphodiesters in nucleic acids have different hydrolysis and structural constraints.
+A cyclic reducing sugar can exchange anomers through its open-chain form. In a simplified two-anomer equilibrium with β/α = 2, β accounts for 2/3 and ΔG° for α→β is −RT ln 2 ≈ −1.72 kJ/mol at 298 K. McMurry's section 25.5 reports the measured mutarotation equilibrium of D-glucose as 37:63 α:β, so β/α = 1.70 and ΔG° = −1.32 kJ/mol at 298.15 K, recalculated with `python3 -I` on 2026-12-11: the simplified ratio overstates the preference by about 0.4 kJ/mol but not its sign. Amides in peptides, esters in lipids and phosphodiesters in nucleic acids have different hydrolysis and structural constraints.
 
 **Work:** Draw one anomeric centre and one peptide linkage and identify the observation needed to support their assignment. Explain why a single molecular mass can fit both anomers.
 

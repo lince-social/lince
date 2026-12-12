@@ -1,0 +1,9 @@
+Import "../Bare-hands-to-processors.lingua"
+
+The Vision for the National Advanced Packaging Manufacturing Program — NIST CHIPS R&D Office (@bhp-src-nist-napmp: 0, is #reference, #part-of @bhp-sources) { r_5MXZ69NBJDPVXDBXQDGWP3KYRJ
+CHIPS Research and Development Office, National Institute of Standards and Technology. *The Vision for the National Advanced Packaging Manufacturing Program*. 20 November 2023, 10 pages. English; a US Government work. [Document page on nist.gov](https://www.nist.gov/document/vision-national-advanced-packaging-manufacturing-program).
+
+Read on 2026-12-11: the section "Opportunities in advanced packaging" — packaging serves two purposes, to protect the chip mechanically, thermally and environmentally, and to allow reliable communication between chips, deliver power and give a stable platform for test and system integration; "scale-down" (smaller features on the package) and "scale-out" (more chips on one substrate); and the statement that most advanced-packaging capacity is in Asia. Also the list of research areas: substrates with fine wiring and via pitches based on silicon, glass or organic materials; power delivery and thermal management; and chiplets assembled at tight pitch. The funding figures were not used.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_5MXZ69NBJDPVXDBXQDGWP3KYRJ

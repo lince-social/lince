@@ -1,7 +1,7 @@
 Import "../Functional-and-harmonic-analysis.lingua"
 
 Prove existence by coercivity (@functional-and-harmonic-analysis-advanced-prove-existence-by-coercivity: 0, is #chapter, #part-of @functional-and-harmonic-analysis, #source "../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW", #functional-and-harmonic-analysis "Read-the-domain-of-an-unbounded-operator.lingua#r_2JMERQ0BZ94KGTMWS3VYS9601G") { r_1FHZQQ6G6N4E2CXY2D1BEFERJG
-**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), the Hilbert space and weak elliptic equation sections.
+**Read:** [Applied Analysis — John K. Hunter and Bruno Nachtergaele](../sources/Applied-Analysis-Hunter-Nachtergaele.lingua#r_38MN8JHNM36A9CWP9J9NQ85HEW), 8.2 *The dual of a Hilbert space* (the Riesz representation theorem), 12.9 *Sobolev spaces* and 12.11 *Laplace's equation*, which defines weak solutions and proves Theorem 12.81 (Lax–Milgram).
 
 On H¹₀(0,1), write a(u,v)=∫u′v′ and ℓ(v)=∫fv. Integration by parts changes −u″=f with zero boundary values into a(u,v)=ℓ(v). Poincaré’s inequality controls the L² norm by the derivative norm. For a general bounded coercive bilinear form on a real Hilbert space, Riesz representation defines A by ⟨Au,v⟩=a(u,v). Coercivity gives ∥Au∥≥c∥u∥, so its range is closed. A vector orthogonal to the range satisfies a(v,v)=0 and hence vanishes, so the range is dense and therefore all of H. This proves Lax–Milgram and the stability estimate ∥u∥≤∥ℓ∥/c.
 

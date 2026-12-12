@@ -3,7 +3,7 @@ Import "../sources/The-Physics-of-Waves-Georgi.lingua"
 Import "Measure-decay-beyond-a-diffuse-room-model.lingua"
 
 Follow nonlinear waves through a resonator (@wavesound-follow-nonlinear-waves-through-a-resonator: 0, is #chapter, #part-of @waves-and-acoustics, #source "../sources/The-Physics-of-Waves-Georgi.lingua#r_08VX78THBG6EPDHDVYP84WH9F9", #waves-and-acoustics "Measure-decay-beyond-a-diffuse-room-model.lingua#r_47F087B3FPRSNK4Y2GDGJ2M11F") { r_0TRR7CSZ2JPDRTGCVVR1J2F1J4
-**Read:** [The Physics of Waves — Howard Georgi, Harvard](../sources/The-Physics-of-Waves-Georgi.lingua#r_08VX78THBG6EPDHDVYP84WH9F9). Read the sections on propagation and resonances. Compare the linear superposition model with a pressure-dependent propagation speed.
+**Read:** [The Physics of Waves — Howard Georgi, Harvard](../sources/The-Physics-of-Waves-Georgi.lingua#r_08VX78THBG6EPDHDVYP84WH9F9). Read chapter 2 Forced Oscillation and Resonance and section 7.3 The Speed of Sound, where the speed follows from the adiabatic stiffness of the air. Georgi treats linear waves only; derive yourself how a speed that rises with local pressure breaks linear superposition.
 
 A compression can travel faster than a rarefaction, steepening a smooth wave until dissipation balances the formation of sharp gradients. Harmonics can therefore appear even without resonances. In a reed instrument, pressure-dependent flow supplies energy to selected bore modes; in brass, vibrating lips provide the nonlinear valve. Doubling length approximately halves resonant frequencies in geometrically similar columns, but neither the oscillation threshold nor spectral balance follows from length alone. Seismic P and S modes show how material elasticity changes which motions propagate.
 

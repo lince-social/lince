@@ -1,7 +1,7 @@
 Import "../Polymer-chemistry.lingua"
 
 Compare particles and droplets in polymerization (@polymer-chemistry-compare-particles-and-droplets-in-polymerization: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Macrogalleria-PSLC.lingua#r_2PM64107MNZ9KMTQ8SG8GD4JNY", #polymer-chemistry "Predict-a-copolymer-composition-at-low-conversion.lingua#r_2Y2K2VY6XDQQHH8PMTTB1Z2DNW") { r_4A8HBPM2B49PXAN9W09N3YR62X
-**Read:** [The Macrogalleria — Polymer Science Learning Center, University of Southern Mississippi](../sources/Macrogalleria-PSLC.lingua#r_2PM64107MNZ9KMTQ8SG8GD4JNY). Read the entries on emulsion and addition polymers and follow the distinction between dispersed and continuous phases.
+**Read:** [The Macrogalleria — Polymer Science Learning Center, University of Southern Mississippi](../sources/Macrogalleria-PSLC.lingua#r_2PM64107MNZ9KMTQ8SG8GD4JNY). Read the Level Four pages Emulsion Polymerization, by Dennis Parrish, and Free Radical Vinyl Polymerization, and follow monomer between droplets, micelles and growing particles. The Macrogalleria has no suspension-polymerization page, so read lecture notes 14 (emulsion polymerization) and 15 (suspension, or bead, polymerization) of [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC).
 
 A suspension droplet can serve as a miniature reactor. In an emulsion the dominant reaction locus may be small particles supplied by larger monomer droplets. At fixed total polymer volume, halving particle radius multiplies particle count by eight and total area by two. Surfactant demand can therefore change without any change in polymer mass.
 

@@ -1,7 +1,7 @@
 Import "../Topology.lingua"
 
 Pair cycles and cochains on a manifold (@trail-topology-advanced-pair-cycles-and-cochains-on-a-manifold: 0, is #chapter, #part-of @trail-topology, #source "../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149", #trail-topology "Use-degree-to-force-a-fixed-point.lingua#r_141JA4P47ET71DA7KHEV5ZK5H8") { r_3AC66BH99B2ZNV12WS7Y1AADXA
-**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), chapter 3, cohomology, cup product and Poincaré duality.
+**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), chapter 3 *Cohomology*: §3.1 *Cohomology Groups*, §3.2 *Cup Product* and §3.3 *Poincaré Duality* (*Orientations and Homology*, *The Duality Theorem*, *Connection with Cup Product*).
 
 A k-cochain evaluates k-chains linearly; composing with ∂ gives its coboundary. Closed cochains vanish on boundaries, making their evaluations descend to homology. An oriented closed n-manifold has a fundamental class; capping with it identifies degree-k cohomology with degree-(n−k) homology. Boundary or nonorientability changes this statement and may require relative groups or twisted coefficients.
 

@@ -1,7 +1,7 @@
 Import "../Topology.lingua"
 
 Use degree to force a fixed point (@trail-topology-advanced-use-degree-to-force-a-fixed-point: 0, is #chapter, #part-of @trail-topology, #source "../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149", #trail-topology "Test-a-knot-invariant-through-diagram-moves.lingua#r_53H99S1DHTR9P7728Z78PZBPP8") { r_141JA4P47ET71DA7KHEV5ZK5H8
-**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), §2.2 on degree and Lefschetz, and chapter 4 on homotopy groups.
+**Read:** [Algebraic Topology — Allen Hatcher](../sources/Algebraic-Topology-Hatcher.lingua#r_5BVXCTQKS0M6R38XF6V8P00149), §2.2, its subsection *Degree*; §2.C *Simplicial Approximation*, which contains the Lefschetz fixed point theorem; and §4.1 *Homotopy Groups*.
 
 A map Sⁿ→Sⁿ induces multiplication by an integer on top homology; this is its degree. Homotopic maps share degree, composition multiplies degrees. If f:Dⁿ→Dⁿ avoided fixed points, the ray from f(x) through x would meet the boundary in a continuous retraction. Inclusion followed by retraction would act identically on the sphere’s top homology, but the map factors through a disk with zero reduced homology, a contradiction. Lefschetz generalises the obstruction: on a finite complex a nonzero alternating sum of traces of induced homology maps forces a fixed point.
 

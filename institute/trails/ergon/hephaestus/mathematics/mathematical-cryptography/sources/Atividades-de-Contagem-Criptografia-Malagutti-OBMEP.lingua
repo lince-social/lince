@@ -1,0 +1,13 @@
+Import "../Mathematical-cryptography.lingua"
+
+Atividades de Contagem a partir da Criptografia — Pedro Luiz Malagutti, OBMEP (@mcr-malagutti: 0, is #reference, #part-of @mcr-sources) { r_HVQ54TKQ1AZ90AN96WRSQ5CNQM
+Pedro Luiz Malagutti. **Atividades de Contagem a partir da Criptografia**. Apostila 10 of the Programa de Iniciação Científica (PIC) of the Olimpíada Brasileira de Matemática das Escolas Públicas (OBMEP); page headers dated 2010. Português brasileiro. [OBMEP booklets page](https://www.obmep.org.br/apostilas.htm) · [PDF](https://www.obmep.org.br/docs/apostila10.pdf).
+
+**Access:** distributed free of charge by OBMEP. No ISBN, copyright or licence statement was found in the text layer. Treat it as free to read and link, not as openly licensed.
+
+**Inspected on 11 December 2026:** the PDF, read as extracted text: title page, contents and chapter 1. Contents: 1 Mensagens Secretas Obtidas por Substituição – Introdução ao Estudo de Permutações (1.1 Criptografia de Júlio César; 1.2 Construção de Aparatos que Ajudam a Criptografar; 1.3 Princípios de Contagem em Criptografia; 1.4 Quantas Maneiras Diferentes de Criptografar Podemos Construir?; 1.5 Como Quebrar o Código de Júlio César); 2 A Escrita Braille e o Código Binário – Introdução ao Estudo de Combinações (2.1–2.5). Section 1.4 counts the substitution keys as 26!.
+
+**How to use it:** a Portuguese reading for the first lesson's Caesar cipher and key-space count; it is a counting workbook, not a security text.
+
+**Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).
+} r_HVQ54TKQ1AZ90AN96WRSQ5CNQM

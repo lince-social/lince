@@ -1,7 +1,7 @@
 Import "../Mathematical-foundations-logic-and-proof.lingua"
 
 Coding proofs and the diagonal lemma (@mathematical-foundations-logic-and-proof-advanced-coding-proofs-and-the-diagonal-lemma: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH", #mathematical-foundations-logic-and-proof "Two-incompleteness-theorems-and-internal-reflection.lingua#r_6QBKX5XEGNG0W1ETQAG0WN3DBH") { r_1ABT0XKJDJ1RWTCC3HPVB5YK50
-**Read:** [Incompleteness and Computability — Richard Zach and the Open Logic Project](../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH), chapters 3–5 on syntax, representation and substitution.
+**Read:** [Incompleteness and Computability — Richard Zach and the Open Logic Project](../sources/Incompleteness-and-Computability-Open-Logic.lingua#r_06Z1PYE2NBP7D7Q090W54RR4KH), chapter 3 "Arithmetization of Syntax" (3.2 Coding Symbols, 3.3 Coding Terms, 3.4 Coding Formulas, 3.5 Substitution, 3.6 Derivations in Natural Deduction), chapter 4 "Representability in Q" (4.1 Introduction, 4.3 The Beta Function Lemma, 4.9 Representing Relations) and section 5.2 "The Fixed-Point Lemma".
 
 Number a finite word of positive symbols by successive prime powers. The word (2,1,3) has code 2²·3·5³=1500. Unique factorisation recovers the word. Testing whether a finite sequence is a proof is effective for a decidable proof calculus. For computably enumerable axioms include the enumeration witness in each axiom step. Robinson arithmetic Q represents the resulting primitive recursive checks on individual numerals. This does not make truth decidable.
 

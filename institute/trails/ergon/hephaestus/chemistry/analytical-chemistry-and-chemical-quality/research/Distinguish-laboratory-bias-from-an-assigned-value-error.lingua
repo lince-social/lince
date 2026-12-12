@@ -1,7 +1,7 @@
 Import "../Analytical-chemistry-and-chemical-quality.lingua"
 
 Distinguish laboratory bias from an assigned-value error (@analytical-chemistry-and-chemical-quality-distinguish-laboratory-bias-from-an-assigned-value-error: 0, is #chapter, #part-of @analytical-chemistry-and-chemical-quality, #source "../sources/Eurachem-Terminology-in-Analytical-Measurement.lingua#r_2NKZ92SVMB9JF188MJG4CTZ5AY", #analytical-chemistry-and-chemical-quality "Challenge-a-spectral-calibration-with-genuinely-independent-samples.lingua#r_01J20B1JCH3EJDC7S0S8EJGD65") { r_5ZHTQ1NH4N4343QJTKM5J270W1
-**Read:** [Terminology in Analytical Measurement — Introduction to VIM 3, Eurachem, second edition](../sources/Eurachem-Terminology-in-Analytical-Measurement.lingua#r_2NKZ92SVMB9JF188MJG4CTZ5AY). Read the discussion of comparison and traceability terminology.
+**Read:** [Terminology in Analytical Measurement — Introduction to VIM 3, Eurachem, second edition](../sources/Eurachem-Terminology-in-Analytical-Measurement.lingua#r_2NKZ92SVMB9JF188MJG4CTZ5AY). Read sections 1.21 and 1.22 on metrological comparability and compatibility of results, chapter 2 on metrological traceability, calibration, measurement standards and calibrators, and 4.5 on trueness.
 
 Five lab means are 9.8, 10.0, 10.1, 10.1 and 13.0 mg/L. Median is 10.1 and arithmetic mean 10.6. With independently assigned 10.0 and proficiency standard deviation 0.5, the last z-score is +6. An uncertain consensus assigned from the same participants changes both interpretation and independence.
 

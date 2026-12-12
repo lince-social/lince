@@ -1,0 +1,11 @@
+Import "../Soft-matter-and-complex-materials.lingua"
+
+The flow rate of granular materials through an orifice — Mankoc, Janda, Arévalo, Pastor, Zuriguel, Garcimartín and Maza (@smc-mankoc: 0, is #reference, #part-of @smc-sources) { r_369Y6421TSQ0EA6J2BKVF66YE4
+C. Mankoc, A. Janda, R. Arévalo, J. M. Pastor, I. Zuriguel, A. Garcimartín and D. Maza, Departamento de Física y Matemática Aplicada, Universidad de Navarra. The flow rate of granular materials through an orifice. Preprint arXiv:0707.4550, version 1 of 31 July 2007, submitted to Granular Matter according to its comments; 11 pages. English. [arXiv record](https://arxiv.org/abs/0707.4550).
+
+An experimental and numerical test of the Beverloo law, W = Cρ_b√g(D₀ − kd_p)^(5/2), from the group that measured silo clogging; the modified expression it proposes fits outlets from 1.5 to 100 grain diameters. Its introduction states that Beverloo and colleagues found the discharge coefficient C in the range 0.55 < C < 0.65, that the shape coefficient k is usually found between 1 and 2 depending on particle and hopper, with sand an exception at k = 2.9, and that the law has been tested for grains larger than 0.5 mm and outlets well above the clogging size. Section III.A, Validity of Beverloo's law, shows that a single (C, k) pair fits a narrow range of outlets but not the whole range, and section III.B, Modification to Beverloo's statement, proposes a corrected expression without k. The granular lesson takes its Beverloo constants and their caveats from this paper.
+
+The arXiv record links the licence assumed for older submissions; no Creative Commons licence is stated. Free to read; link, do not copy. arXiv record and the full preprint text inspected on 2026-12-11.
+
+**Return:** [Soft matter sources — lecture notes, polymer physics, colloids, a historical experiment and liquid crystals in Portuguese](../Sources.lingua#r_4ATXM8RM78DNBTSR6TAWKSST6Y).
+} r_369Y6421TSQ0EA6J2BKVF66YE4

@@ -9,5 +9,7 @@ Esequia Sauter and Fabio Souto de Azevedo (organizers), with collaborators. *An�
 
 **Inspection, 10 December 2026:** the repository README, licence statement, organizer file, main file and the chapter and section headings of each chapter file were read. The project's rendered HTML/PDF pages refused connections during the check, so no page numbers are cited; build or download the current version yourself.
 
+**Inspection, 11 December 2026:** the rendered HTML edition (https://www.ufrgs.br/reamat/TransformadasIntegrais/livro-af/main.html, page generated 26 July 2022, under CC BY-SA 3.0) answered this time and gives the chapter numbers: 2 *Revisão de números complexos e funções trigonométricas*; 3 *Séries de Fourier* (3.1, 3.2); 4 *Representações da série de Fourier e diagramas de espectro* (4.1 *Forma harmônica*, 4.2 *Forma exponencial*, 4.3 *Diagramas de espectro*); 5 *Propriedades das Séries de Fourier* (5.1 *Teorema de Parseval*, 5.2 *Fenômeno de Gibbs*); 6 *Transformada de Fourier*; 7 *Representações da transformada de Fourier e diagramas de espectro*; 8 *Propriedades da transformada de Fourier* (8.2 *O teorema de Parseval e o princípio da Incerteza*); 9 *Equações diferenciais parciais* (9.1 *Equação do Calor*, 9.3 *Equação da Onda*). The rendered PDF link on the old path (livro/livro.pdf) returned 404.
+
 **Return:** [Functional and harmonic analysis sources — open books, course notes, and a Portuguese companion](../Sources.lingua#r_CHRQYS33TYPKM6EXR0HZXKA5J2).
 } r_6M6K6EZC74Q41CKYPFF09KJEMD

@@ -9,7 +9,9 @@ The Johnson and shot noise page describes measuring the two intrinsic electrical
 
 Read the syllabus, the safety and notebook pages, and the lab guides for the Poisson statistics and noise experiments with the matching lessons; return to the other guides as later rounds develop detectors, spectroscopy and cryogenics. The apparatus is MIT's; a reader without a laboratory uses the guides to understand the measurement chain and to analyse published or self-collected benign data.
 
-OpenCourseWare publishes the course under CC BY-NC-SA 4.0 (© MIT). The course page, experiment list and the noise experiment page with its reference list were inspected on 2026-12-10; the lab guide PDFs themselves were not opened.
+OpenCourseWare publishes the course under CC BY-NC-SA 4.0 (© MIT). The course page, experiment list and the noise experiment page with its reference list were inspected on 2026-12-10; the lab guide PDFs themselves were not opened in round 1.
+
+**Inspected 11 December 2026.** Three lab guides were opened. Johnson Noise and Shot Noise: The Determination of the Boltzmann Constant, Absolute Zero Temperature and the Charge of the Electron, with parts on Nyquist’s theorem, the Johnson-noise apparatus (amplifier, filter, oscilloscope), calibrating the measurement chain, the shot-noise procedure and the analysis. Poisson Statistics: a photomultiplier and charge-sensitive preamplifier counting radioactive decays, with procedure, analysis, simulation and a statistical exercise. Compton Scattering: 661.6 keV photons from ¹³⁷Cs, two 2-inch thallium-activated sodium iodide scintillation counters on photomultipliers, coincidence and gating of the multichannel analyser, and measurements of scattered-photon and recoil-electron energies, angular rate and total cross section. The energy-resolution lesson now describes the Compton apparatus from the guide.
 
 **Return:** [Experimental physics sources — laboratory course, measurement guides, signal recovery and kinetic theory](../Sources.lingua#r_1FKNBDB1E8QR9SM28HNEKA1JPT).
 } r_38S6CP0W383HAAJ10CNKRNB20S

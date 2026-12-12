@@ -11,6 +11,7 @@ Import "sources/SAD69-to-SIRGAS2000-EPSG-15485.lingua"
 Import "sources/IBGE-PPP-Servico-Online.lingua"
 Import "sources/Norma-Tecnica-Georreferenciamento-INCRA.lingua"
 Import "sources/Lei-10267-Georreferenciamento.lingua"
+Import "sources/Manual-Tecnico-de-Posicionamento-INCRA.lingua"
 
 Geodesy and surveying sources — reference texts, registries, courses, and Brazilian standards (@gds-sources: 0, is #chapter, #part-of @geodesy-and-surveying) { r_N0JMZ0TBWMZ5NT3TC12CJRPDPY
 Geodesy for the Layman gives the conceptual and historical first reading; the EPSG registry supplies authoritative ellipsoid parameters; TU Delft's open Surveying and Mapping is the surveying textbook; Bell's Introduction to Geomatics explains coordinates and projections; MIT 12.540 gives the mathematics of GNSS and estimation. IBGE's resolution adopting SIRGAS2000, its GNSS survey recommendations and its hgeoHNOR height model give the Brazilian, Portuguese-language practice.
@@ -30,6 +31,10 @@ Round 2 adds four sources, three in Portuguese: the EPSG registry's SAD69-to-SIR
 - [IBGE-PPP, serviço online para pós-processamento de dados GNSS — IBGE](sources/IBGE-PPP-Servico-Online.lingua#r_705CKERRN3P4474WQGQXAWJ547)
 - [Norma Técnica para Georreferenciamento de Imóveis Rurais, 3ª edição — INCRA](sources/Norma-Tecnica-Georreferenciamento-INCRA.lingua#r_73PH86NKWWR0T7PMVX7PBZGM4R)
 - [Lei nº 10.267, de 28 de agosto de 2001 — georreferenciamento de imóveis rurais](sources/Lei-10267-Georreferenciamento.lingua#r_7ZN13MF76K67KBTTF5FFMZAB2G)
+
+The evidence check of 2026-12-11 adds the INCRA positioning manual that the norm makes binding, in Portuguese:
+
+- [Manual Técnico de Posicionamento: georreferenciamento de imóveis rurais, 1ª edição — INCRA](sources/Manual-Tecnico-de-Posicionamento-INCRA.lingua#r_55HMK90XPTZSDXTEMY2ZGF8VP6)
 
 Checked on 2026-12-10. Inspection limits are stated in each Record: the TU Delft book's contents and Guidance Note 7-2's text were not seen, the hgeoHNOR report and the SIRGAS2000 annex were not read. In round 2 the annex PDF was found to be a scanned image without text; its SAD69-to-SIRGAS2000 parameters were read instead in the EPSG registry record. The TU Delft PDF was downloaded to private storage but its text could not be extracted, so its contents remain unseen. The INCRA norm and Lei 10.267 are official texts without a licence statement. Geodesy for the Layman states no copyright; MIT OCW and the TU Delft book are non-commercial Creative Commons; Bell is CC BY-SA; IBGE items state no licence. Nothing is copied into this repository.
 

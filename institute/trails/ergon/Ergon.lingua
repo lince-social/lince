@@ -1,7 +1,9 @@
 Import "hephaestus/Hephaestus.lingua"
 Import "gaia/Nature.lingua"
+Import "routes/bare-hands-to-processors/Bare-hands-to-processors.lingua"
+Import "routes/regional-ecosystem/Regional-Ergon-ecosystem.lingua"
 
-Ergon — useful labor and productive knowledge (@ergon: 0, is #chapter, #ergon "hephaestus/Hephaestus.lingua#r_00000000000000000000002001", #ergon "gaia/Nature.lingua#r_5DAMNRQZX9M2PRPHVJB673XX21", #contains "hephaestus/Hephaestus.lingua#r_00000000000000000000002001", #contains "gaia/Nature.lingua#r_5DAMNRQZX9M2PRPHVJB673XX21") { r_FE78A5A2D2A3261F711703DCC1
+Ergon — useful labor and productive knowledge (@ergon: 0, is #chapter, #ergon "hephaestus/Hephaestus.lingua#r_00000000000000000000002001", #ergon "gaia/Nature.lingua#r_5DAMNRQZX9M2PRPHVJB673XX21", #ergon "routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G", #ergon "routes/regional-ecosystem/Regional-Ergon-ecosystem.lingua#r_HY0C91BJPG48SDH7FW76H6BT52", #contains "hephaestus/Hephaestus.lingua#r_00000000000000000000002001", #contains "gaia/Nature.lingua#r_5DAMNRQZX9M2PRPHVJB673XX21", #contains "routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G", #contains "routes/regional-ecosystem/Regional-Ergon-ecosystem.lingua#r_HY0C91BJPG48SDH7FW76H6BT52") { r_FE78A5A2D2A3261F711703DCC1
 Follow [Hephaestus](hephaestus/Hephaestus.lingua) for mathematics, hard sciences, engineering, computing, and productive infrastructure. Follow [Gaia](gaia/Nature.lingua) for Earth, life, food, and health. Their subject entrances connect shared productive work without duplicating lessons. Questions about reasons, values, and institutions connect to [Philosophy](../scholazein/philosophy/Philosophy.lingua).
 
 [Trail authoring](../Lince.lingua#r_7A4AY51TXG87NVHR9J1XNZTJQ9).
@@ -15,17 +17,21 @@ Follow [Hephaestus](hephaestus/Hephaestus.lingua) for mathematics, hard sciences
 - [Hephaestus — hard sciences and productive work](hephaestus/Hephaestus.lingua#r_00000000000000000000002001)
 - [Gaia — Earth, living systems, and their relationships](gaia/Nature.lingua#r_5DAMNRQZX9M2PRPHVJB673XX21)
 
-**Work left.** The 176 formerly outlined subjects now have foundation lessons, undergraduate methods and an independent investigation. The remaining work is to verify evidence:
+**Routes across subjects:**
 
-- Where a reading note records only a table-of-contents inspection, check the assigned passage. Where it identifies a missing Brazilian or Portuguese-language source, inspect one that addresses the specific gap and record the edition and passage.
-- Check numerical inputs still labelled provisional against the original measurement or reference table. Recalculate the affected example and record whether its conclusion changes.
+- [From bare hands to processors — a bootstrapping orientation](routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G): fourteen stages from stone, wood, fibre and fire through charcoal, clay, smelting, machine tools, power, chemical feedstocks and purified silicon, glass and optics to semiconductor devices, integrated circuits, packages and boards, and a GPU-class processor, each linking to the subjects that study it in depth.
+- [Sustaining a regional Ergon ecosystem](routes/regional-ecosystem/Regional-Ergon-ecosystem.lingua#r_HY0C91BJPG48SDH7FW76H6BT52): six lessons on mapping a region's capacities, its utility and logistics dependencies, maintenance and spare parts, a continuing skilled workforce, outside dependencies and Transfers, ending in an independent investigation from open data.
+
+**Work left.** The 176 formerly outlined subjects have foundation lessons, undergraduate methods and an independent investigation, and the routes across subjects are built. On 2026-12-11 every subject's reading notes, table-of-contents-only assignments, missing Brazilian or Portuguese-language sources and provisional numbers were checked against the sources themselves; each subject entrance records the result in its **Evidence check — 2026-12-11** paragraph, naming the passages inspected, the assignments and numbers corrected, and the sources that could not be reached (paywalls, bot checks, dead servers) with the date of the attempt. What remains:
+
+- Retry the sources each evidence check lists as unreachable, and replace any that stay closed with a free official source covering the same passage.
 - Independent learner results still need evidence. Complete the investigation from its cited data, preserve the calculations or observations, and revise the conclusion after testing an alternative explanation. Field and laboratory claims require the corresponding observations.
 
 **Development scope — Sustaining a regional Ergon ecosystem.**
 
-This route brings together the people, knowledge, facilities, resources, services, and agreements needed to sustain advanced technical activity in a region. It connects education, research, production, utilities, logistics, maintenance, governance, and Transfers, treating outside dependencies and cooperation between specialised communities as explicit parts of the system.
+This route brings together the people, knowledge, facilities, resources, services, and agreements needed to sustain advanced technical activity in a region. It connects education, research, production, utilities, logistics, maintenance, governance, and Transfers, treating outside dependencies and cooperation between specialised communities as explicit parts of the system. Follow it in [Sustaining a regional Ergon ecosystem](routes/regional-ecosystem/Regional-Ergon-ecosystem.lingua#r_HY0C91BJPG48SDH7FW76H6BT52).
 
-**Work across subjects.** Follow a declared chain such as minerals to microchips, or sources to a continuing library. Offer an orientation through its stages with optional depth into each branch; do not concatenate every participating field into one compulsory curriculum.
+**Work across subjects.** Follow a declared chain such as minerals to microchips, or sources to a continuing library. Offer an orientation through its stages with optional depth into each branch; do not concatenate every participating field into one compulsory curriculum. [From bare hands to processors](routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G) is an orientation of this kind.
 } r_FE78A5A2D2A3261F711703DCC1
 
 Extension @ergon "lince.vocabulary" {

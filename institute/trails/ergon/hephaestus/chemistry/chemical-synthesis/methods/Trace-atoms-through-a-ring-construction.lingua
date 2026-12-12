@@ -1,7 +1,7 @@
 Import "../Chemical-synthesis.lingua"
 
 Trace atoms through a ring construction (@chemical-synthesis-trace-atoms-through-a-ring-construction: 0, is #chapter, #part-of @chemical-synthesis, #source "../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP", #chemical-synthesis "Change-the-evidence-when-the-target-becomes-a-solid.lingua#r_0FVP93ZNFGF3A70CFF2B9PV39R") { r_7B4QPR6FWQZTSXV8WHDVSPWJAR
-**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Use the synthetic strategy discussion to annotate a five-membered heterocycle.
+**Read:** [Synthetic Organic Chemistry II — MIT 5.512, Spring 2005](../sources/MIT-5-512-Synthetic-Organic-Chemistry-II.lingua#r_6MTMEZ66WDBZW55ZNJ37FA1HEP). Its 25 lectures all treat stereocontrolled synthesis and none treats heterocycles; use lectures 1 to 6 only for how a planning argument is laid out, and [Organic Chemistry tenth edition by John McMurry](../../sources/Organic-Chemistry-tenth-edition-by-John-McMurry.lingua#r_00F02946DB1C7E37631D69129A), section 24.9, Heterocyclic Amines, for pyrrole's six π electrons and furan as its oxygen analogue, to annotate a five-membered heterocycle.
 
 Number furan consecutively from oxygen. Its oxygen and four carbons form a five-membered ring with six aromatic pi electrons. A formal disconnection of both C–O bonds leaves a contiguous four-carbon skeleton. A paper scheme retaining that skeleton may still reverse the labels of its ends when ring substituents break symmetry.
 

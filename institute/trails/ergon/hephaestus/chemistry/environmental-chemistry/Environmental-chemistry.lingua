@@ -44,7 +44,7 @@ Environmental chemistry investigates how substances move, react, accumulate, and
 
 **Shared foundations reused, not repeated.** General chemistry: [Use carbonate chemistry to connect gas, acid/base, and mineral equilibria](../general-chemistry/aqueous/Carbonate-water-and-open-boundaries.lingua#r_0WTZ0V8V2K18X7XJZQFAQ4KB07), [Use Henry’s law only after identifying its convention and scope](../general-chemistry/solutions/Gas-solubility-and-Henry-conventions.lingua#r_72CFKEPYR9QEVHN4KETB2Q220N), [Track free species and complexes without losing the component total](../general-chemistry/aqueous/Complexation-and-conditional-equilibria.lingua#r_2GGA9G5GPPJ46R3D8ZMR8FHNMK), [Account for what a separation distributes, removes, and leaves behind](../general-chemistry/measurement/Separations-and-distribution.lingua#r_7AKDFABRZJJ53MR6EQQZ8GAW2G), [Define water quality through species, use, and a measurement chain](../general-chemistry/connections/Water-chemistry-and-purpose-specific-quality.lingua#r_4KTZB3C20MY7CC4ZKG7ZS3B2AG) and [Judge a chemical method for a specified use and specimen](../general-chemistry/measurement/Validate-a-chemical-method.lingua#r_35SBSG78BYDMNMGSEKHB7PGZBR). Chemistry core: [Distinguish a dissolved component from its chemical species](../core/Distinguish-a-dissolved-component-from-its-chemical-species.lingua#r_00F9AB4A31E0A317BDB0CC50C1) and [Combine component and charge constraints without discarding spectators](../core/Combine-component-and-charge-constraints-without-discarding-spectators.lingua#r_00FBD6BF76E407B3AFCCF72B70). Industrial chemistry's environment block, which follows releases from their source: [Trace chemical constituents through wastewater collection, treatment and recovery](../industrial-chemistry/environment/Wastewater-speciation-collection-treatment-and-returned-water.lingua#r_4GAQKC90SG8M9C30PYNMP86KSH) and [Explain air releases through source chemistry, transport, measurement and actual treatment](../industrial-chemistry/environment/Gases-vapors-diffuse-losses-capture-and-chemical-fate.lingua#r_7KTHFESRPTNWH9ZXEV12K27JW0). Geology: [Explain weathering through reactions, fragmentation, and transport conditions](../../../gaia/earth/geology/surface/Weathering-reactions-and-material-transfer.lingua#r_68BN017EPADZ0CG7V3JJ8R8TSA), [Join geological flow pathways with chemical evolution and transport](../../../gaia/earth/geology/water/Groundwater-chemistry-karst-and-transport.lingua#r_2T5QS13EZDV9X8YS73ETRFA5V2) and [Derive a groundwater-flow account from head, properties, and boundaries](../../../gaia/earth/geology/water/Groundwater-head-conductivity-and-flow.lingua#r_104ZRDJ685JFSD9E3RDJVN8NQB). Measurement: [A specimen, a sampling target, and a result about a population](../../inquiry/metrology/foundations/Sampling-and-representativeness.lingua#r_0F0VEC42GPQPRZM0S7MXF7GAEH). Neighbouring Earth subjects: [Environmental systems science](../../../gaia/earth/environmental-systems-science/Environmental-systems-science.lingua#r_52CP06B7XRSDSDAA5CW1A7ZHX6), [Climate science](../../../gaia/earth/climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35), [Meteorology and atmospheric science](../../../gaia/earth/meteorology-and-atmospheric-science/Meteorology-and-atmospheric-science.lingua#r_0PDR5YA2K07ZYX6QZ552Q50PDH), [Hydrology and water science](../../../gaia/earth/hydrology-and-water-science/Hydrology-and-water-science.lingua#r_54WB3G2TZZMH1E36ZR5SBGWV25) and [Soil science](../../../gaia/earth/soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK).
 
-[Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV) lists the ten inspected sources, eight from round 1 and two from round 2, with editions, licences and the limits of inspection. Select both endpoints of `#environmental-chemistry` assertions to follow this subject's learning route; source references and contextual links keep their own predicates.
+[Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV) lists the sixteen inspected sources, eight from round 1, two from round 2 and six added in the evidence check of 2026-12-11, with editions, licences and the limits of inspection. Select both endpoints of `#environmental-chemistry` assertions to follow this subject's learning route; source references and contextual links keep their own predicates.
 
 **Round 1 foundation block — 2026-12-10.**
 
@@ -77,6 +77,43 @@ Environmental chemistry investigates how substances move, react, accumulate, and
 Hand in the independent study with its source extract, calculation, alternative interpretation and revised conclusion. The final lesson gives the checks and the continuation.
 
 **Verification, 2026-12-11.** Following the subject predicate from this entrance reaches all 23 local lessons in order. Its source index and reference Records are included among the 35 files in the subject. The combined chemistry directory passes the CI-built Lingua parser.
+
+**Evidence check — 2026-12-11.** Every source with an un-inspected passage was opened again, and every value flagged as provisional was checked against an opened reference. Downloads were kept outside the repository; calculations were redone with python3.
+
+*Inspected.* Resolução CONAMA 357/2005 at SISCONAMA: the numerical conditions of arts. 10 and 14–17 and Tabelas I–III, now extractable with pdftotext. The WHO drinking-water guidelines, fourth edition with the first, second and third addenda (2026): Annex 3 Table A3.3, chapter 8 and the Nitrate and nitrite and Lead fact sheets of chapter 12. The WHO global air quality guidelines (2021, 300 pp.): the executive summary's Table 0.1 and the licence. The federal air-quality report: chapters 3 and 4 and its reproduction notice. Resolução CONAMA 506/2024 at its official source: arts. 1–7 and Anexos I and II. Van Gestel's sections 2.1–2.3, 3.1, 3.2, 3.4, 3.5, 4.1, 4.3, 4.5, 4.6, 6.1 and 6.3–6.5; section 4.1 is now reachable. Lower's sections 2.1–2.4, 3.1 and 3.2. The MIT 1.725J lecture-notes PDF and sixteen MIT 1.84J lecture PDFs. The six QNEsc caderno articles. The WMO Twenty Questions (2022 update) and Executive Summary. Each source Record states the passages read.
+
+*New sources.* Six new source Records replace unsourced values: Resolução CONAMA 506/2024; the USGS PHREEQC version 3 manual and its phreeqc.dat database; the IUPAC evaluations of Atkinson et al. (Volumes I and II); Trebs et al. (2009) on j(NO₂); Bowie et al., the EPA rates manual (1985); and USGS Technical Memorandum 2011.03 on oxygen solubility.
+
+*Provisional values resolved.*
+- WHO nitrate guideline: confirmed as 50 mg L⁻¹ as nitrate (0.226 → 11.3 mg L⁻¹ as N); the worked example is unchanged.
+- Fe(OH)₃ constant: log K 16.0 (unsourced) → 17.0, from van Gestel's Table 1. Fe²⁺ in oxic water at pH 7 becomes 10⁻¹⁷·⁶ instead of 10⁻¹⁸·⁶ mol L⁻¹, and the boundaries become pe 4.0, 1.0 and −2.0 at pH 6, 7 and 8 (before: 3.0, 0.0 and −3.0). PHREEQC's amorphous Fe(OH)₃ gives 17.9. The conclusion is unchanged.
+- Sorption constant and site density: kept, and now compared with Dzombak and Morel's weak-site constants (cadmium −2.91) and their 2.25 mmol g⁻¹ of weak sites, which would move the edge 0.35 pH units lower; the conclusion is unchanged.
+- Hydrolysis, photolysis and biodegradation constants: these belong to a constructed ester and name no chemical, so no reference value applies; the half-lives 668.5, 72.9, 0.80, 9.9 and 35.7 days were recomputed and stand.
+- OH and NO rate constants (IUPAC, 298 K): HO + CH₄ 6.4 × 10⁻¹⁵ confirmed; HO + CO 2.4 × 10⁻¹³ → 2.1 × 10⁻¹³ at 1 atm, so the CO lifetime is 55 days instead of 48.2; NO + O₃ 1.9 × 10⁻¹⁴ → 1.8 × 10⁻¹⁴, so the photostationary ozone is 18.1 ppb instead of 17.1.
+- J_NO₂: 8 × 10⁻³ s⁻¹ was kept as a typical value; it corresponds to about 710 W m⁻² in Trebs et al.'s measured relation.
+- Oxygen saturation: 8.26 and 9.09 mg L⁻¹ at 25 and 20 °C are confirmed by the Benson and Krause equation.
+- Oxygen-sag temperature factors: 1.047 and 1.024 are confirmed in Bowie et al. (1.047 valid for 20–30 °C, which covers the 25 °C case). The sag results (1.69 d, 43.8 km, 3.44 mg L⁻¹) were recomputed and stand.
+- The 5.0 mg L⁻¹ oxygen target is the class 2 minimum of CONAMA 357, art. 15 VI.
+- The illustrative 0.030 mg L⁻¹ of phosphorus equals the class 2 lentic limit, art. 15 IX a).
+- Also checked: the round-1 carbonate constants K_H = 10⁻¹·⁴⁷ and K_a1 = 10⁻⁶·³⁵ agree with phreeqc.dat, and the Dobson unit (2.687 × 10¹⁶ molecules cm⁻²) agrees with the WMO glossary.
+
+The older dated summaries above keep the values of their day.
+
+*Corrected.*
+- The redox lesson's reading of Lower 2.3, which has no anoxic deep waters, now names the parts that exist and adds section 2.2's Coastal Upwelling.
+- The metals lesson's "introduction to inorganic chemicals", which chapter 8 does not have, is now sections 8.1 and 8.5.1.
+- Other lessons' Read lines now name exact passages: the WHO Table A3.3, CONAMA articles and tables, the MMA report's section 3.6, CONAMA 506 Anexo I and WHO Table 0.1.
+
+*Still unopened, and why.*
+- The amending Resoluções CONAMA 410/2009 and 430/2011, and Resolução CONAMA 513/2026, which a search showed restructures the national air-quality programme. They were not needed for the passages checked.
+- The IUPAC subcommittee's current online datasheets, so revisions after 2006 were not checked.
+- The WMO chapter PDFs and the other chapters of the 2026 WHO consolidation.
+- Van Gestel's section 3.3 was not re-opened.
+- Karickhoff's K_oc ≈ 0.41 K_ow, which neither van Gestel nor the other opened sources state.
+- The MIT 1.725J notes are a handwritten scan that cannot be read as text, so they still support only the calendar topics.
+- No EPA-hosted copy of Bowie et al. was found; the copy opened is hosted elsewhere.
+
+Learner-demonstrated work remains none; nothing here adds learner results.
 } r_4EM6Z7FA3FBC03GCVTXW7R3N95
 
 Extension @environmental-chemistry "lince.vocabulary" {

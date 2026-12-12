@@ -7,5 +7,7 @@ Sections seen include 2.1 Leis de Kepler, 3 Técnica do trânsito para detecçã
 
 The article states that it is open access under the Creative Commons Attribution licence. Bibliography, sections, and licence checked on 2026-12-10; the article number was not shown.
 
+*Evidence check, 2026-12-11.* The full text was opened on SciELO ([texto](https://www.scielo.br/j/rbef/a/gCsTTSM8XypVnqVpyj8xJqJ/?lang=pt)). Its sections are 1 Introdução; 2 Leis de Kepler e as leis da radiação térmica para as estrelas, with 2.1 Leis de Kepler and 2.2 Leis da radiação térmica aplicadas às estrelas; 3 Técnica do trânsito para detecção de Exoplanetas; 4 Estudo do Exoplaneta CoRoT-1b; and 5 Considerações Finais; received 27 September 2016, accepted 21 November 2016. Section 3 derives R_p = (ΔF)^(1/2) R★ and, for a central transit of a circular orbit, the period τ = πGM★T_D³/(4R★³) from the transit duration T_D. Section 4 applies them to CoRoT-1b with a depth of about 0.02, R★ = 1.11 R_⊙, M★ = 0.95 M_⊙, and T_D = 139 minutes, obtaining R_p ≈ 0.15 R_⊙, about 1.5 Jupiter radii, a period of about 1.5 days, and a = 0.025 au. Recomputed in Python on 2026-12-11: 0.157 R_⊙, 1.44 days, and 0.025 au, so the article's rounded conclusions stand. The licence statement on the full-text page reads Creative Commons Attribution (CC BY).
+
 **Return:** [Planetary science sources — open books, courses, reference data, and Portuguese texts](../Sources.lingua#r_063YVH7D6JFS33ZDSH0MN7BFFG).
 } r_1X30TJQR42KPAM4GJ9HRF3JJXN

@@ -1,7 +1,7 @@
 Import "../Real-and-complex-analysis.lingua"
 
 Change integration order and differentiate a measure (@real-and-complex-analysis-advanced-change-integration-order-and-differentiate-a-measure: 0, is #chapter, #part-of @real-and-complex-analysis, #source "../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4", #real-and-complex-analysis "Continue-a-holomorphic-function-and-count-zeros.lingua#r_12F6P1G4CFXYA56HBBNEM68ZB8") { r_7KPDSVT1FRNTZ5QQFZTD34J5CJ
-**Read:** [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4), the product measure, Fubini and Radon–Nikodym sections.
+**Read:** [Notas Para o Curso de Medida e Integração — Daniel V. Tausk](../sources/Notas-de-Medida-e-Integracao-Tausk.lingua#r_37XM02PB1GC19ER804QY88B5D4), chapter 6 *Medidas Produto e o Teorema de Fubini*, sections *Medidas Produto* and *O Teorema de Fubini*. These notes contain no Radon–Nikodym theorem; read it in [Probability: Theory and Examples — Rick Durrett](../../probability-and-stochastic-processes/sources/Probability-Theory-and-Examples-Durrett.lingua#r_24C0DFT2GTST07RP73EVYXRAEV), Appendix A.4 *Radon-Nikodym Theorem*.
 
 Tonelli gives equal iterated integrals for nonnegative measurable functions even if infinite. For signed integrands, absolute integrability allows application separately to positive and negative parts. Counting measure on positive integers exposes the danger: an array has +1 on the diagonal and −1 immediately to its right. Each row sums to zero; summing columns first gives 1. Its absolute sum diverges.
 

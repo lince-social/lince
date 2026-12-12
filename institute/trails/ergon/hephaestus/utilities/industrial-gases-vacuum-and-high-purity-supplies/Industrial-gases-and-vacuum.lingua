@@ -280,6 +280,7 @@ Import "sources/Ionization-Gauge-Calibration-Fedchak.lingua"
 Import "sources/Gas-Mixture-Reference-Materials-NIST.lingua"
 Import "sources/Outgassing-Comparison-Fedchak.lingua"
 Import "sources/Ciencia-e-Tecnologia-do-Vacuo-Stempniak.lingua"
+Import "sources/Introducao-a-Ciencia-e-Tecnologia-de-Vacuo-Gama-UNICAMP.lingua"
 Import "sources/Nitrogen-PSA-Dynamics-Schytt.lingua"
 Import "sources/Oxygen-PSA-Digital-Twin-Dhamanekar.lingua"
 Import "sources/Cleaning-for-Oxygen-Service-EIGA.lingua"
@@ -394,4 +395,7 @@ Further research leads are recorded without claiming inspection: CERN's full 374
 | Scope | Developed material | Verification |
 | --- | --- | --- |
 | ERG-179 Industrial gases, vacuum and high-purity supplies | [Entrance](Industrial-gases-and-vacuum.lingua), 260 authored Records including 35 sources, plus 41 shared learning Records | Exact 265-Record selection/reachability; six-entry discovery of 2,401 documents; sixteen composed routes, external URLs, internal learning/source URI locations and all inline Python blocks preserved after relocated export and fresh-library reopening; syntax, identities, references, independent physical/probability calculations and original shared-content audits |
+
+**Evidence check — 2026-12-11.** Three open gaps from the opening and pumping/surface rounds were rechecked. (1) Schytt, Biegler and Jørgensen: the supplement LAPSE:2026.0016, which returned HTTP 429 on 30 October, now opens; its three-page PDF holds literature parameters only (Table 1 adsorbent, Tables 2–3 isotherm constants and heats of adsorption, the section 2.2 rate model) and no code. The published version, *Systems and Control Transactions* 5, 1422–1430 (2026), DOI 10.69997/sct.185245, CC BY-SA, still defines φ = ε/(1 − ε) and uses R = −φ ∂ₜq in equation (8), so the phase-volume reconciliation required by the learning balance stands, and the Julia implementation is still not published. (2) Taborelli: the whole 11-page paper was read; its section numbers (2 Cleaning, 4.1 Non-Evaporable Getters, 4.2–4.3 SEY and conductivity films, 5 Quality control) match every lesson assignment, and section 4.1's activation at about 200 °C for 24 hours after evacuation agrees with the getter lesson's activated-state account. (3) Stempniak's Sociedade Brasileira de Vácuo PDF returned 404 again and is no longer linked from the society's site; the Portuguese opening now assigns chapter I of [Gama's UNICAMP F 640 notes](sources/Introducao-a-Ciencia-e-Tecnologia-de-Vacuo-Gama-UNICAMP.lingua#r_25WM10CDV8AX5KYBP5B1KM6PVR) (August 2002, 248 pages, hosted by the Instituto de Física Gleb Wataghin's vacuum and cryogenics laboratory), whose chapter headings and chapter I were read; it carries no reuse licence. The source Records state each inspection. No numbers in the lessons changed. Still not done: any reproduction of the PSA model or of Taborelli's cited coating studies, and an audit of Gama's chapters II–VIII.
+
 } r_3GHQJEYMYEN6JDKSF4PPJ403RF

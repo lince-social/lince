@@ -5,7 +5,7 @@ Andrew G. McDonald, maintainer, for the Nomenclature Committee of the Internatio
 
 ExplorEnz gives each enzyme its EC number, recommended and systematic names, the reaction catalysed and references, browsable by class. Use it in the enzyme lesson to read an enzyme name as a statement about the reaction catalysed, and to check the class of an enzyme met in reading.
 
-Entries are copyright IUBMB and the website copyright Andrew G. McDonald; the list can be downloaded as SQL or XML and is also published as PDFs. No open adaptation licence is stated. Checked on 2026-12-10: the home page with its description, maintainer, support, copyright lines, download formats and citation. The list of EC classes was not shown on the page inspected and should be read from the class browser.
+Entries are copyright IUBMB and the website copyright Andrew G. McDonald; the list can be downloaded as SQL or XML and is also published as PDFs. No open adaptation licence is stated. Checked on 2026-12-10: the home page with its description, maintainer, support, copyright lines, download formats and citation. The list of EC classes was not shown on the page inspected and should be read from the class browser. Checked on 2026-12-11: the class browser, Enzymes by Class, which arranges entries as in the Enzyme Nomenclature book and lists seven top-level classes, EC 1 Oxidoreductases, EC 2 Transferases, EC 3 Hydrolases, EC 4 Lyases, EC 5 Isomerases, EC 6 Ligases and EC 7 Translocases; a reading that lists only six classes omits EC 7.
 
 **Return:** [Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study](../Sources.lingua#r_3TWSG017QBYEP7G4YHMQF13NW2).
 } r_435ZAXTRP81R8573PDEW9E5ZTZ

@@ -10,6 +10,8 @@ Import "sources/Fluid-Lipid-Membranes-a-Primer-Deserno.lingua"
 Import "sources/Liquid-Crystals-DoITPoMS-Cambridge.lingua"
 Import "sources/Meios-granulares-e-experimentos-simples-Lopez-Vercik-Costa-RBEF.lingua"
 Import "sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua"
+Import "sources/Flow-rate-of-granular-materials-through-an-orifice-Mankoc.lingua"
+Import "sources/Dielectric-and-elastic-constants-of-5CB-Srigengan-Gleeson-Leeds.lingua"
 
 Soft matter sources — lecture notes, polymer physics, colloids, a historical experiment and liquid crystals in Portuguese (@smc-sources: 0, is #chapter, #part-of @soft-matter-and-complex-materials) { r_4ATXM8RM78DNBTSR6TAWKSST6Y
 The Leipzig lecture notes are the reading spine across forces, Brownian motion, polymers, viscoelasticity and liquid crystals; MIT 3.063 supplies polymer-physics lectures and problem sets; OpenStax gives the chemical introduction to colloids; Perrin's account is the primary historical experiment; Jeschke's section gives the statistical mechanics of the ideal chain; Figueiredo Neto's article introduces liquid crystals in Portuguese. Rheology is sourced in the fluid-dynamics trail and linked rather than re-sourced. Source links and imports do not add a Record to this subject's learning selection.
@@ -30,6 +32,11 @@ All six were inspected on 2026-12-10 at the level stated in each Record: tables 
 - [Liquid Crystals, a DoITPoMS teaching and learning package — University of Cambridge](sources/Liquid-Crystals-DoITPoMS-Cambridge.lingua#r_79722EAVAJ3VWSNC7DDPQHCHVC) — defects and the twisted-nematic display; three pages read; CC BY-NC-SA 4.0.
 - [Meios granulares e experimentos simples para a sala de aula — López, Vercik e Costa, RBEF](sources/Meios-granulares-e-experimentos-simples-Lopez-Vercik-Costa-RBEF.lingua#r_6VXDKPAGHQFXPFE8SC6V9F1KHJ) — granular experiments in Portuguese; abstract and sections read; CC BY 4.0.
 - [Jamming during the discharge of granular matter from a silo — Zuriguel, Garcimartín, Maza, Pugnaloni and Pastor](sources/Jamming-during-the-discharge-of-granular-matter-from-a-silo-Zuriguel.lingua#r_71EQBD6NTH6FZDRNWC44MZ1SSV) — clogging statistics; abstract read; arXiv preprint free to read.
+
+**Evidence check — 2026-12-11.** Two Records were added for numbers that round 2 had flagged as commonly quoted values:
+
+- [The flow rate of granular materials through an orifice — Mankoc, Janda, Arévalo, Pastor, Zuriguel, Garcimartín and Maza](sources/Flow-rate-of-granular-materials-through-an-orifice-Mankoc.lingua#r_369Y6421TSQ0EA6J2BKVF66YE4) — the Beverloo constants and the limits of the law; arXiv preprint, free to read.
+- [Dielectric and elastic constant data for bent-core and calamitic liquid crystals and their mixtures — Srigengan and Gleeson, University of Leeds](sources/Dielectric-and-elastic-constants-of-5CB-Srigengan-Gleeson-Leeds.lingua#r_4P7J6S119SEWF9G87GK6537RVZ) — measured Δε and K₁₁ of 5CB against temperature; CC BY 4.0.
 
 Considered but not used: the IUPAC technical report on electrokinetic phenomena by Delgado and colleagues (2005), whose official pages refused automated reading, and a review article on the Janssen effect in PubMed Central, which presented a verification page.
 

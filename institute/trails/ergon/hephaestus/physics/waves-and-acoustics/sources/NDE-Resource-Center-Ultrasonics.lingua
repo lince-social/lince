@@ -1,0 +1,13 @@
+Import "../Waves-and-acoustics.lingua"
+
+NDE Resource Center, Ultrasonic Testing — nde-ed.org, Iowa State University (@wac-nde-ultrasonics: 0, is #reference, #part-of @wac-sources) { r_TPDNC20D0N5BRRRNRBR0G4HBG1
+NDE Resource Center (nde-ed.org), an educational site on nondestructive testing and evaluation which, as its home page states, was created by nondestructive-testing professionals and educators at Iowa State University and from around the world. Continuously maintained web pages. English. [Ultrasonic Testing index](https://www.nde-ed.org/NDETechniques/Ultrasonics/index.xhtml) · [Radiated Fields of Ultrasonic Transducers](https://www.nde-ed.org/NDETechniques/Ultrasonics/EquipmentTrans/radiatedfields.xhtml) · [Transducer Beam Spread](https://www.nde-ed.org/NDETechniques/Ultrasonics/EquipmentTrans/beamspread.xhtml).
+
+A practitioner's course on ultrasonic inspection. The index lists, among many pages, Basic Principles of Ultrasonic Testing, Piezoelectric Transducers, Characteristics of Piezoelectric Transducers, Radiated Fields of Ultrasonic Transducers, Transducer Beam Spread, Couplant, Normal Beam Inspection, Angle Beams I and II, Attenuation Measurements, Distance Amplitude Correction and Ultrasonic Inspection Formulas. Radiated Fields of Ultrasonic Transducers describes a round transducer as a piston source, separates the near field from the far field and gives the near-field length N = D²/(4λ) = D²F/(4V), with a worked example for a 5 MHz, 0.375-inch transducer on brass. Transducer Beam Spread explains that the beam leaves the near-field cylinder and spreads in the far, Fraunhofer, zone, distinguishes beam spread (the whole angle of the main lobe) from beam divergence (half of it), and notes that the far-field maximum lies on the acoustic axis.
+
+It is the reading for the transducer's beam in the ultrasonics lesson and the engineering counterpart of the baffled-piston lesson, in place of Russell's Baffled Piston animation, which the index lists without a link. Use it for vocabulary and procedure; take the physics from the lessons and from Georgi.
+
+No licence or terms of use were found on the pages read: free to read, not openly licensed. The ultrasonics index, the home page's description and the two transducer pages were read on 2026-12-11; round 2 had recorded that Iowa State's NDE education server refused automated requests, but these pages answered normally on the check date.
+
+**Return:** [Waves and acoustics sources — textbook, course, animations, a Brazilian measurement and noise guidelines](../Sources.lingua#r_3XZZAWRQNCKYFWE4M4CHMDGE7F).
+} r_TPDNC20D0N5BRRRNRBR0G4HBG1

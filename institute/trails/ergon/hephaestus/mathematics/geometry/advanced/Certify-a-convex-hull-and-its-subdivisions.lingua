@@ -1,7 +1,7 @@
 Import "../Geometry.lingua"
 
 Certify a convex hull and its subdivisions (@geometry-advanced-certify-a-convex-hull-and-its-subdivisions: 0, is #chapter, #part-of @geometry, #source "../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ", #geometry "Read-singularities-in-a-plane-curve.lingua#r_2A0SH0B26TMS2BEK2192WN5VED") { r_45Y3MRE6FJ8CNZET22SZDBA4GX
-**Read:** [Euclidean plane and its relatives — Anton Petrunin](../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ), the sections on convexity and polygonal regions, then the orientation construction below.
+**Read:** [Euclidean plane and its relatives — Anton Petrunin](../sources/Euclidean-Plane-and-its-Relatives-Petrunin.lingua#r_384P5PBH12ZXWA4NDZZPEJ68EQ), chapter 3 *Half-planes* (3A *Sign of an angle*, 3D *Half-planes*) and chapter 20 *Area* (20A *Solid triangles*, whose Exercise 20.1 introduces convex sets, 20B *Polygonal sets*, 20D *Vanishing area and subdivisions*), then the orientation construction below; the book does not treat convex hulls or algorithms, so the certificate below is this trail's own.
 
 For directed edge AB use the signed determinant of B−A and P−A to decide the side of a point P. A counterclockwise convex hull of a finite planar set encloses every point to the left of every boundary edge. To certify it, establish that each reported vertex belongs to the original set and the polygon is simple and convex, then check containment. Adding a diagonal splits a polygonal face and raises edge and face counts together. For a connected plane graph forming the boundary of a convex polyhedron, reducing to a tree by deleting cycle edges preserves V−E+F; the tree and exterior face give 2.
 

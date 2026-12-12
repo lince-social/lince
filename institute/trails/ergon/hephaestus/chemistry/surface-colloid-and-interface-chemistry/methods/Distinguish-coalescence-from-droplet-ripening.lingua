@@ -1,7 +1,7 @@
 Import "../Surface-colloid-and-interface-chemistry.lingua"
 
 Distinguish coalescence from droplet ripening (@surface-colloid-and-interface-chemistry-distinguish-coalescence-from-droplet-ripening: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB", #surface-colloid-and-interface-chemistry "Read-a-moving-contact-line-and-a-surface-tension-gradient.lingua#r_6BAK570FFETNNSMZBZ0M4KF4V0") { r_1XCVHCQS04ZWB2T57VSNDR78ZK
-**Read:** [Chemistry 2e — OpenStax, the liquid-property and colloid sections](../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB). Read the colloid and surface tension sections and draw an interface on each droplet.
+**Read:** [Chemistry 2e — OpenStax, the liquid-property and colloid sections](../sources/Chemistry-2e-Liquids-and-Colloids-OpenStax.lingua#r_2XJS08FA1WZDV2V4MWRYGMB5KB). Read section 10.2 Properties of Liquids, on surface tension, and section 11.5 Colloids, on emulsions and their preparation, and draw an interface on each droplet. Lecture 2 of [Interfacial Phenomena — MIT 18.357, Fall 2010, John W. M. Bush](../sources/MIT-Interfacial-Phenomena-18-357.lingua#r_13ETPFP1KX8Z5DSX5J8046KB30), section 2.6, names Ostwald ripening of foams and emulsions as a consequence of the Laplace pressure.
 
 A spherical interface has Laplace pressure 2γ/r. With γ = 0.030 N/m, droplets of 0.5 and 2 µm have excess pressures of 120 and 30 kPa. Curvature can drive matter from small drops to large ones without collisions. Foam drainage can occur without immediate rupture of a film.
 

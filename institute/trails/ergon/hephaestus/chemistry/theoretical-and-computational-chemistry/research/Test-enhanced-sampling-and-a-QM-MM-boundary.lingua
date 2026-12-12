@@ -1,7 +1,7 @@
 Import "../Theoretical-and-computational-chemistry.lingua"
 
 Test enhanced sampling and a QM/MM boundary (@theoretical-and-computational-chemistry-test-enhanced-sampling-and-a-qm-mm-boundary: 0, is #chapter, #part-of @theoretical-and-computational-chemistry, #source "../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM", #theoretical-and-computational-chemistry "Challenge-a-periodic-or-machine-learned-material-prediction.lingua#r_4DWRR2GB2K40THVVY5DXF2S5TG") { r_58EAADG7DCHQ155AM4YZBW6QRX
-**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read the simulation and free-energy material, recording the ensemble and thermostat assumptions.
+**Read:** [Atomistic Computer Modeling of Materials — MIT 3.320, Spring 2005, Ceder and Marzari](../sources/MIT-Atomistic-Computer-Modeling-3-320.lingua#r_01T39RA8VF9GVQZ62TA8T0M4TM). Read lectures 13 and 14 on molecular dynamics (NVE and NVT ensembles, velocity rescaling and Nosé–Hoover thermostats), 18 and 19 on free energies and 23 on accelerated molecular dynamics and kinetic Monte Carlo, recording the ensemble and thermostat assumptions. The course has no QM/MM material, so the boundary analysis rests on this lesson and the cited study.
 
 QM/MM divides a system into electronic and classical regions. Moving the boundary across a polarizable group can shift relative energies. Umbrella windows add a known bias and must overlap in their sampled coordinate. For observed population ratio 1:9 after removing bias, the free-energy difference is RT ln 9 ≈ 5.45 kJ/mol at 298 K for the less populated state. Unvisited basins are invisible in that estimate.
 

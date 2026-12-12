@@ -1,8 +1,7 @@
 Import "../Quantum-mechanics.lingua"
-Import "../sources/MIT-8-06-Quantum-Physics-III.lingua"
 
-Investigate decoherence with a density matrix (@quantmech-investigate-decoherence-with-a-density-matrix: 0, is #chapter, #part-of @quantum-mechanics, #source "../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1") { r_5NGJTNS2XTNJTVVHDX4BR07R91
-**Read:** [Quantum Physics III, MIT 8.06 — Barton Zwiebach](../sources/MIT-8-06-Quantum-Physics-III.lingua#r_70JCANSR24XAZ4FXQDG3TX7KE1). Use the course material on two-state systems and interaction with an environment.
+Investigate decoherence with a density matrix (@quantmech-investigate-decoherence-with-a-density-matrix: 0, is #chapter, #part-of @quantum-mechanics, #source "../../quantum-information-science/sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5") { r_5NGJTNS2XTNJTVVHDX4BR07R91
+**Read:** [Quantum Computation, Physics 219 — John Preskill, lecture notes](../../quantum-information-science/sources/Quantum-Computation-Preskill-Ph219.lingua#r_F49296WQAA3RYN1HNFBRRDMEB5), chapter 2 Foundations I: States and Ensembles, section 2.3 The density operator, and chapter 3 Foundations II: Measurement and Evolution, sections 3.4.2 Dephasing channel, 3.5 Master equations for open quantum systems, 3.6.1 Gaussian phase noise and 3.6.2 Spin echo. The MIT 8.06 notes, assigned here before 11 December 2026, have no chapter on density matrices or environments, so the reading was moved.
 
 Tracing over an environment changes an apparent pure superposition into a reduced density matrix. For equal populations and real coherence c, purity is 1/2+2c². If c falls from 0.5 to 0.25, purity falls from 1 to 0.625 while both populations remain 1/2. Measurements only in that basis cannot distinguish the two states. Phase damping predicts a visibility envelope; its empirical success does not by itself choose between interpretations of measurement.
 

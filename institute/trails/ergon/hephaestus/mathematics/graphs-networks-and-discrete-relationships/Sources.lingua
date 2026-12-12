@@ -1,4 +1,5 @@
 Import "sources/Network-evidence.lingua"
+Import "sources/Spectral-and-Algebraic-Graph-Theory-Spielman.lingua"
 Import "Graphs-networks-and-discrete-relationships.lingua"
 Import "sources/Discrete-Mathematics-Open-Introduction-Levin.lingua"
 Import "sources/Applied-Combinatorics-Keller-Trotter.lingua"
@@ -22,4 +23,5 @@ All books and PDFs remain external.
 **Return:** [Graphs, networks, and discrete relationships](Graphs-networks-and-discrete-relationships.lingua#r_71FC22AAFF4VJ4AMPEGYVJWA17).
 
 - [A measured club network and spectral cut bounds](sources/Network-evidence.lingua#r_3VK89XG9RRZRWRCQKGJVP1AFEV)
+- [Spectral and Algebraic Graph Theory — Daniel A. Spielman](sources/Spectral-and-Algebraic-Graph-Theory-Spielman.lingua#r_AN50E22E4HGGPBV1T86YQ6D0SP) — free author draft of 2 April 2025, all rights reserved; Laplacian, conductance, Cheeger's inequality. Evidence check, 11 December 2026.
 } r_8NDKYW1ABHHJA8V6A8PJ49G7CC

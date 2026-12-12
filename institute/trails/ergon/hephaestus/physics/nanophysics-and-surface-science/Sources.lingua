@@ -8,6 +8,8 @@ Import "sources/Introducao-a-Fisica-Moderna-Lima-UFJF.lingua"
 Import "sources/Microscopio-de-Forca-Atomica-CBPF.lingua"
 Import "sources/Electronic-Properties-of-Graphene-Castro-Neto.lingua"
 Import "sources/Von-Klitzing-Constant-NIST-CODATA.lingua"
+Import "sources/Quantizacao-da-condutancia-Rodrigues-Ugarte-RBEF.lingua"
+Import "sources/Tecnicas-de-analise-de-superficies-UFRJ.lingua"
 
 Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility (@nano-sources: 0, is #chapter, #part-of @nanophysics-and-surface-science) { r_0F1KA7TE1RMDMJ12X0VC1VAX0B
 OpenStax supplies the accessible quantum entry (confinement and tunneling); Baldo's MIT course builds nanoelectronics from atoms; Chen's MIT course connects carriers, scattering and size effects in transport; Nix's book is the surface-science spine; the LNNano pages show, in Portuguese, the shared facilities that real nanoscale work depends on; Lima's UFJF notes give the wells and barriers in Portuguese. Source links and imports do not add a Record to the subject's learning selection.
@@ -27,6 +29,13 @@ Round 2 adds three sources and extends two:
 - The Nix Record now lists the inspected sections of chapters 5–7, and the MIT 6.701 Record the course calendar's 26 lecture topics.
 
 All nine were inspected on 2026-12-10 at the level stated in each Record. The MIT 6.701 textbook PDF was still not inspected; the round-2 lessons assign its lectures by calendar number instead. The CBPF notes close round 1's gap of a Portuguese text on scanning probes and surfaces; no Portuguese text on mesoscopic transport was identified. Every document stays external.
+
+The evidence check of 2026-12-11 adds two Portuguese sources and closes both remaining gaps:
+
+- [Quantização da condutância: um experimento simples para o ensino de física — Rodrigues e Ugarte, RBEF](sources/Quantizacao-da-condutancia-Rodrigues-Ugarte-RBEF.lingua#r_S1MSA58D2BV1S84Z7TDJS4TBPE) — Brazilian conductance-quantum experiment and the channel picture, in Portuguese; free to read.
+- [Técnicas de análise de superfícies — Pereira e Nascente (org.), Editora UFRJ](sources/Tecnicas-de-analise-de-superficies-UFRJ.lingua#r_F6WDRZN3W1S58Y3M7WTCJ0AD28) — vacuum, XPS and AES, UPS, LEED and AFM by Brazilian surface physicists, in Portuguese; open access.
+
+The same check opened the MIT 6.701 textbook PDF, the MIT 2.57 lecture notes, the graphene review's contents and representative chapter pages of Nix and Lima; each Record states what was read.
 
 **Return:** [Nanophysics and surface science](Nanophysics-and-surface-science.lingua#r_6QMJF5G8RY6N4MP55QC238WM2B).
 } r_0F1KA7TE1RMDMJ12X0VC1VAX0B

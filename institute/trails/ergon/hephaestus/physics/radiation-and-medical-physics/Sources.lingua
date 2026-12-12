@@ -11,6 +11,7 @@ Import "sources/Tecnicas-quantitativas-de-imagens-por-ressonancia-magnetica-RBFM
 Import "sources/Radon-exposure-and-lung-cancer-in-nonsmokers-JBP.lingua"
 Import "sources/Ionizing-Radiation-Metrology-LNMRI-IRD.lingua"
 Import "sources/Radiation-Sources-and-Doses-EPA.lingua"
+Import "sources/Norma-ANSN-3-01-Requisitos-Basicos-de-Radioprotecao.lingua"
 
 Radiation and medical physics sources — textbooks, attenuation data, dosimetry and protection (@rmp-sources: 0, is #chapter, #part-of @radiation-and-medical-physics) { r_MQY3MRAV3M9PNWQAAF94EW5Q2J
 OpenStax gives the accessible first reading; the MIT 22.01 course is the full undergraduate spine for decay, interactions and dose; the IAEA handbook is the professional syllabus for diagnostic imaging; the NIST tables supply the measured attenuation data that every worked example uses; the IRD/CNEN book gives the same subject in Brazilian Portuguese with the vocabulary of Brazilian practice. Source links and imports do not add a Record to this subject's learning selection.
@@ -23,15 +24,21 @@ OpenStax gives the accessible first reading; the MIT 22.01 course is the full un
 
 **Round 2 additions — 2026-12-10.** Seven new Records serve the major branches: dosimetry and calibration, imaging, and radiation biology with natural background.
 
-- [Principles of Radiation Interactions — Jeffrey Coderre, MIT 22.55J](sources/Principles-of-Radiation-Interactions-MIT-22-55J.lingua#r_3SAYMT01MD3WHJZ88P24J59H02) — radiation chemistry, DNA damage, cell survival, fractionation, late effects and background; CC BY-NC-SA 4.0; lecture titles inspected.
+- [Principles of Radiation Interactions — Jeffrey Coderre, MIT 22.55J](sources/Principles-of-Radiation-Interactions-MIT-22-55J.lingua#r_3SAYMT01MD3WHJZ88P24J59H02) — radiation chemistry, DNA damage, cell survival, fractionation, late effects and background; CC BY-NC-SA 4.0; lecture titles inspected, sessions 6 and 17 opened on 2026-12-11.
 - [Nuclear Medicine Physics: A Handbook for Teachers and Students — Bailey, Humm, Todd-Pokropek and van Aswegen, IAEA](sources/Nuclear-Medicine-Physics-IAEA.lingua#r_637NC5Q5FQ3A2JB7MRS4VNBFVX) — gamma cameras, SPECT, PET and reconstruction; free PDF, copyrighted; OSTI record inspected, book pages refused.
-- [Principles of Computerized Tomographic Imaging — Avinash C. Kak and Malcolm Slaney](sources/Principles-of-Computerized-Tomographic-Imaging-Kak-Slaney.lingua#r_5ZA49J3EWK0PN3K9Q6E8RK5MK7) — projections, the Fourier slice theorem, filtered back-projection, artefacts; free for personal use; table of contents inspected.
-- [Técnicas quantitativas de imagens por ressonância magnética — Castellano e Salmon, Revista Brasileira de Física Médica](sources/Tecnicas-quantitativas-de-imagens-por-ressonancia-magnetica-RBFM.lingua#r_5BBAAXMVKGXZV8SC2BY7THSKXK) — Brazilian review of relaxometry and other quantitative MRI; CC BY-NC-ND 4.0; article page inspected.
+- [Principles of Computerized Tomographic Imaging — Avinash C. Kak and Malcolm Slaney](sources/Principles-of-Computerized-Tomographic-Imaging-Kak-Slaney.lingua#r_5ZA49J3EWK0PN3K9Q6E8RK5MK7) — projections, the Fourier slice theorem, filtered back-projection, artefacts; free for personal use; table of contents inspected, chapter PDFs 3–5 opened on 2026-12-11.
+- [Técnicas quantitativas de imagens por ressonância magnética — Castellano e Salmon, Revista Brasileira de Física Médica](sources/Tecnicas-quantitativas-de-imagens-por-ressonancia-magnetica-RBFM.lingua#r_5BBAAXMVKGXZV8SC2BY7THSKXK) — Brazilian review of relaxometry and other quantitative MRI; CC BY-NC-ND 4.0; article page inspected, full text opened on 2026-12-11.
 - [Radon exposure: a major cause of lung cancer in nonsmokers — Urrutia-Pereira, Chatkin, Chong-Neto and Solé, Jornal Brasileiro de Pneumologia](sources/Radon-exposure-and-lung-cancer-in-nonsmokers-JBP.lingua#r_5JA3Y7HVN1C5MSZP4EVCYQMWYB) — Brazilian review with Brazilian radon surveys, English and Portuguese; CC BY-NC 4.0; article page inspected.
 - [Ionizing Radiation Metrology — LNMRI, Instituto de Radioproteção e Dosimetria, CNEN](sources/Ionizing-Radiation-Metrology-LNMRI-IRD.lingua#r_7QPMRBT95QD5M8M9B5EZC6N9BH) — the Brazilian national laboratory at the top of the calibration chain; CC BY-ND 3.0; page inspected.
 - [Radiation Sources and Doses — United States Environmental Protection Agency](sources/Radiation-Sources-and-Doses-EPA.lingua#r_6AG22JWCMYV209T655E7ZJZMD1) — average doses by source, citing NCRP Report No. 160; US government work; page inspected.
 
 The OpenStax Record now also lists sections 17.7 Ultrasound, 22.11 More Applications of Magnetism and 32.3 Therapeutic Uses of Ionizing Radiation, read in round 2, and the NIST Record lists the air, aluminium, tungsten and further water and bone values used by the round-2 lessons.
+
+**Evidence check addition — 2026-12-11.**
+
+- [Norma ANSN 3.01, Requisitos Básicos de Radioproteção e Segurança Radiológica de Fontes de Radiação — CNEN/ANSN](sources/Norma-ANSN-3-01-Requisitos-Basicos-de-Radioprotecao.lingua#r_A3VW4W109TCESJJ3RTD8PXRFX7) — the Brazilian dose limits and radon reference levels, the current form of NN-3.01; Portuguese; federal regulation, free to read; articles 52 and 139 and Anexo K inspected.
+
+On 2026-12-11 the IRD book's PDF, the Kak and Slaney chapter PDFs, two MIT 22.55J lecture PDFs and the RBFM article's full text were opened; each Record says what was read. The IAEA hosts still refused automated requests, so the two IAEA handbooks remain assigned by topic.
 
 The five round-1 sources were inspected on 2026-12-10 at the level stated in each Record. The IAEA and IRD books themselves could not be opened by the fetch tools (host refusal and file size), so their assignments are by topic; the OpenStax sections and NIST tables were read directly. Every book, PDF and table stays external.
 

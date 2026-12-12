@@ -11,7 +11,7 @@ Two numbers organise the subject. The **specific surface area**, area per unit m
 
 **Worked example.** Cut a 1 cm cube into cubes 10 nm on a side. The number of small cubes is (10⁻² m/10⁻⁸ m)³ = 10¹⁸, each with surface 6 × (10⁻⁸ m)² = 6 × 10⁻¹⁶ m², so the total surface is 600 m², up from 6 cm². For a cube built of n atoms along each edge, the fraction of atoms on the surface is 1 − ((n − 2)/n)³: about 49 % for n = 10, 5.9 % for n = 100 and 0.60 % for n = 1000. Nanoparticles a few nanometres across are mostly surface. Checked with a short Python calculation on 2026-12-10.
 
-**Work:** list ten colloids from daily life and classify each by dispersed phase and medium. For a spherical particle of radius r and density ρ, derive the specific surface area 3/(ρr) and compute it for silica spheres (ρ ≈ 2.2 g/cm³, an approximate density to confirm) of 10 nm, 1 μm and 1 mm. Then explain, in terms of surface, why fine dusts of otherwise harmless materials can be hazardous, without describing any procedure.
+**Work:** list ten colloids from daily life and classify each by dispersed phase and medium. For a spherical particle of radius r and density ρ, derive the specific surface area 3/(ρr) and compute it for silica spheres (ρ = 2.20 g/cm³ for amorphous silica; PubChem's record for silicon dioxide, checked on 2026-12-11, gives 2.20 for the amorphous form and 2.648 for α-quartz) of 10 nm, 1 μm and 1 mm. Then explain, in terms of surface, why fine dusts of otherwise harmless materials can be hazardous, without describing any procedure.
 
 **Continue:** [Connect surface tension, curvature, and vapour pressure](Connect-surface-tension-curvature-and-vapour-pressure.lingua#r_5DNRQXT7Y3TTQC5W3S019E87NP).
 

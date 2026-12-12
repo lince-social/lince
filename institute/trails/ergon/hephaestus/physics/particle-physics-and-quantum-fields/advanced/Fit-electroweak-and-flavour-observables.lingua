@@ -3,7 +3,7 @@ Import "../sources/Review-of-Particle-Physics-PDG.lingua"
 Import "Investigate-an-open-dimuon-collision-sample.lingua"
 
 Fit electroweak and flavour observables (@particleqft-fit-electroweak-and-flavour-observables: 0, is #chapter, #part-of @particle-physics-and-quantum-fields, #source "../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX", #particle-physics-and-quantum-fields "Investigate-an-open-dimuon-collision-sample.lingua#r_2V9KB3KJ8XWRTPC3NCPYMFQQNE") { r_5X0B0ZJYD2V72Z06YFF36XZHJK
-**Read:** [Review of Particle Physics, 2026 edition — Particle Data Group](../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX). Read the electroweak model and neutral-meson mixing summaries. Identify measured inputs and fitted parameters.
+**Read:** [Review of Particle Physics, 2026 edition — Particle Data Group](../sources/Review-of-Particle-Physics-PDG.lingua#r_5HAP7YTHNER35KD2MA7DTB8WEX). Read the reviews Electroweak Model and Constraints on New Physics (sections Introduction, Electroweak precision physics and Global fit results), B0–B̄0 mixing and CP violation in the quark sector. Identify measured inputs and fitted parameters.
 
 Symmetry breaking leaves an unbroken electromagnetic gauge direction and massive weak bosons. Precision fits test loop corrections with a correlated set of observables. If two measurements share calibration, adding their individual pulls in quadrature can overstate evidence. Neutral meson flavour states are superpositions of mass and width eigenstates; neglecting width differences the transition probability oscillates as sin²(Δm t/2ℏ). CP violation changes amplitudes and interference, so a yield asymmetry also requires a detector-asymmetry control.
 

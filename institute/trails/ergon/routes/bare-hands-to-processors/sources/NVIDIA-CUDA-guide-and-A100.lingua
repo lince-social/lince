@@ -1,0 +1,15 @@
+Import "../Bare-hands-to-processors.lingua"
+
+CUDA Programming Guide, version 13.5, and the A100 product page — NVIDIA (@bhp-src-nvidia: 0, is #reference, #part-of @bhp-sources) { r_11R74AGKNDTJS1BDS1PACDM6FJ
+NVIDIA Corporation. *CUDA Programming Guide*, version v13.5. English. [Guide home](https://docs.nvidia.com/cuda/cuda-c-programming-guide/index.html).
+
+Read on 2026-12-11:
+
+- [1.1 Introduction](https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/introduction.html), section 1.1.2 The Benefits of Using GPUs: GPUs devote more transistors to data processing, CPUs more to data caching and flow control; a GPU accepts lower single-thread performance to run thousands of threads in parallel.
+- [1.2 Programming Model](https://docs.nvidia.com/cuda/cuda-programming-guide/01-introduction/programming-model.html), section 1.2.2 GPU Hardware Model (the GPU as a collection of streaming multiprocessors, each with a register file, unified data cache and functional units), section 1.2.2.2 Warps and SIMT (warps of 32 threads executing one instruction stream, with divergent threads masked), and section 1.2.3 on global memory, shared memory, registers and the L1 and L2 caches.
+- The [A100 product page](https://www.nvidia.com/en-us/data-center/a100/), specification table for the A100 80GB PCIe: FP32 19.5 TFLOPS, memory bandwidth 1 935 GB/s, maximum thermal design power 300 W (the SXM form gives 2 039 GB/s and 400 W).
+
+Manufacturer documentation, free to read; no open licence. Product figures are manufacturer claims, not independent measurements.
+
+**Return:** [Bare hands to processors — sources](../Sources.lingua#r_KG5AXS0QRDBFXC2YB25CRR146V).
+} r_11R74AGKNDTJS1BDS1PACDM6FJ

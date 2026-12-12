@@ -1,7 +1,7 @@
 Import "../Polymer-chemistry.lingua"
 
 Separate chain length from network connectivity (@polymer-chemistry-separate-chain-length-from-network-connectivity: 0, is #chapter, #part-of @polymer-chemistry, #source "../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52", #polymer-chemistry "Diagnose-chain-transfer-with-a-Mayo-plot.lingua#r_2GPC7CZCVP6CFX02M7A2MW82A9") { r_44YH48GECW6YQ2GZWBTNZSZ2EN
-**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read the chapters on step polymerization and crosslinking.
+**Read:** [Polymer Chemistry — Chris Schaller, LibreTexts](../sources/Polymer-Chemistry-Schaller.lingua#r_0BGA7WY7HDW182SPH2Z1BZNW52). Read sections 2.3 Step Growth and Chain Growth, 3.2 Kinetics of Step-Growth Polymerization and 1.8 Polymer Topology, which introduces crosslinks. Schaller does not treat gelation, so read lecture notes 7 (crosslinking and branching, network formation and gelation, the Carothers approach) and 8 (the statistical approach) of [Synthesis of Polymers — MIT 10.569, Fall 2006, Paula Hammond](../sources/MIT-Synthesis-of-Polymers-10-569.lingua#r_0Z4KWFHA1Y0PPJQ36GQB7AP3NC).
 
 For ideal balanced bifunctional feed, number-average degree Xn = 1/(1−p). At p = 0.98 it reaches 50 without forming a branched network. With equivalent trifunctional units and random bonding, the expected number of continuing bonds is 2p, so the ideal tree gels at p = 0.5. Loops consume bonds without adding new reachable units.
 

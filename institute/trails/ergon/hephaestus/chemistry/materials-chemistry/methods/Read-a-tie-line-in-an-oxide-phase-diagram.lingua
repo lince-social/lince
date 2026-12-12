@@ -1,7 +1,7 @@
 Import "../Materials-chemistry.lingua"
 
-Read a tie line in an oxide phase diagram (@materials-chemistry-read-a-tie-line-in-an-oxide-phase-diagram: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS", #materials-chemistry "Read-a-site-occupancy-in-a-crystal-structure.lingua#r_7JBH6JS3HBKB5MYBW7A9GDN643") { r_29E6RBPDGMZKT57S57JNP0W0EB
-**Read:** [Introduction to Solid-State Chemistry — Jeffrey Grossman, MIT 3.091, Fall 2018](../sources/Introduction-to-Solid-State-Chemistry-MIT-3-091.lingua#r_04AKBB56EBCYXCKVW93YY4YTYS). Use the phase-diagram lectures and label the composition basis on the horizontal axis.
+Read a tie line in an oxide phase diagram (@materials-chemistry-read-a-tie-line-in-an-oxide-phase-diagram: 0, is #chapter, #part-of @materials-chemistry, #source "../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20", #materials-chemistry "Read-a-site-occupancy-in-a-crystal-structure.lingua#r_7JBH6JS3HBKB5MYBW7A9GDN643") { r_29E6RBPDGMZKT57S57JNP0W0EB
+**Read:** [DoITPoMS Teaching and Learning Packages — University of Cambridge](../sources/DoITPoMS-Teaching-and-Learning-Packages.lingua#r_2JBG8RXJHV3B9Y553WVPC44Y20), the package Phase Diagrams and Solidification, pages Phase diagrams 1, The Gibbs phase rule and The lever rule; its lever-rule example works in weight percent, so label the composition basis on the horizontal axis before applying it. (MIT 3.091's only phase lecture, Bonus Lecture 1 Phases, treats one-component pressure–temperature diagrams and has no tie lines.)
 
 A two-phase field has endpoints 20 and 70 mol percent B. For an overall 40 percent, the B-rich phase occupies (40−20)/(70−20) = 0.40 of the amount on that basis. Substitute into the balance: 0.60 × 20 + 0.40 × 70 = 40. At a boundary one phase fraction must vanish.
 

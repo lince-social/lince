@@ -1,7 +1,7 @@
 Import "../Surface-colloid-and-interface-chemistry.lingua"
 
 Investigate a monolayer with two independent area estimates (@surface-colloid-and-interface-chemistry-investigate-a-monolayer-with-two-independent-area-estimates: 0, is #chapter, #part-of @surface-colloid-and-interface-chemistry, #source "../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD", #surface-colloid-and-interface-chemistry "../research/Separate-a-surface-inventory-from-an-active-site-count.lingua#r_29E8JTHAMSMWX7XKFJY138A314") { r_7MVM59N51MWKBAJZQASTY4KE4T
-**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read the surface structure and imaging sections and inspect an adsorption or film-area data figure.
+**Read:** [Surface Science — Roger Nix, LibreTexts](../sources/Surface-Science-Nix.lingua#r_0Q90CTPE3HAJK7SQNCPMDWT5JD). Read chapter 1 on surface structure, chapter 6 on overlayer structures and diffraction and chapter 7 on surface imaging, and inspect an adsorption or film-area data figure. For a spread film, section 12.4 Termodinâmica de Interfaces (pp. 378–387) of the polymer trail's [Nanotecnologia aplicada a polímeros — Sanfelice, Pavinatto, and Correa, organizers](../../polymer-chemistry/sources/Nanotecnologia-Aplicada-a-Polimeros.lingua#r_14JWD8S7C2A5N4721EFFFPCHDR) gives pressure–area isotherms, the minimum area per molecule and monolayer collapse.
 
 An illustrative insoluble film of 1.0 µmol covers 0.30 m² at the chosen onset of compression. Its area per molecule is 0.30/(10⁻⁶ Nₐ) = 0.498 nm². The reciprocal path starts with a supposed 0.50 nm² footprint and predicts 0.301 m². A 10 percent loss into the subphase raises the inferred area per remaining molecule to 0.554 nm².
 

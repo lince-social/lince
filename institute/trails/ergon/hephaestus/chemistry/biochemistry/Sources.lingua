@@ -6,6 +6,7 @@ Import "sources/ExplorEnz-IUBMB-Enzyme-List.lingua"
 Import "sources/Cinetica-Enzimatica-Solanum-Quimica-Nova-na-Escola.lingua"
 Import "sources/Biochemistry-Free-For-All-Ahern-Rajagopal-Tan.lingua"
 Import "sources/PDB-101-Structure-Methods-and-Hemoglobin.lingua"
+Import "sources/Vertebrate-globins-Storz-Opazo-Hoffmann.lingua"
 
 Biochemistry sources — open textbooks, a course, enzyme nomenclature and a Brazilian classroom study (@bch-sources: 0, is #chapter, #part-of @biochemistry) { r_3TWSG017QBYEP7G4YHMQF13NW2
 An introductory biology textbook gives the first pass, an open biochemistry textbook carries the sustained reading, an MIT course adds a mechanism-centred view with problem sets, the IUBMB list fixes enzyme names, and a Brazilian classroom report in Portuguese connects enzyme kinetics with a safe observation. Source links and discovery imports do not add a Record to the biochemistry learning selection.
@@ -28,4 +29,8 @@ Kevin Ahern, Indira Rajagopal and Taralyn Tan's Biochemistry Free For All, Orego
 **Return:** [Biochemistry](Biochemistry.lingua#r_69JW8BHGEX6WKH8X7FT49H75K1).
 
 [The deposited structure of human deoxyhaemoglobin at 1.74 Å](sources/Hemoglobin-4HHB.lingua#r_5XKGZW8JAMQG4WS3KWCN08CHHK).
+
+The evidence check of 2026-12-11 adds, to confirm the haemoglobin P₅₀ used in the ligand-binding lesson:
+
+- [Gene duplication, genome duplication, and the functional diversification of vertebrate globins — Storz, Opazo and Hoffmann](sources/Vertebrate-globins-Storz-Opazo-Hoffmann.lingua#r_T3RBX2GQAN96BW5HGMT1CXKRZ1)
 } r_3TWSG017QBYEP7G4YHMQF13NW2

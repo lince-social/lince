@@ -2,7 +2,7 @@ Import "../Astrophysics.lingua"
 Import "../sources/MIT-Astrophysics-II.lingua"
 
 Investigate a galaxy mass profile with tracers (@astrophysics-investigate-a-galaxy-mass-profile-with-tracers: 0, is #chapter, #part-of @astrophysics, #source "../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY") { r_0JJB8APT5NKPCWQC4S7HAJT0YJ
-**Read:** [Astrophysics II — Paul Schechter, MIT 8.902](../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY). Read the material on galaxies and dynamics. Select a published resolved rotation curve or velocity-dispersion profile with uncertainties.
+**Read:** [Astrophysics II — Paul Schechter, MIT 8.902](../sources/MIT-Astrophysics-II.lingua#r_7P8ZRYMFGWKW39X8Q4X5J9DHKY), the lecture notes for lectures 6 Orbits in Spherical Potentials and Integrals, 7 Orbits in Axisymmetric Potentials; Epicyclic Approximation, and 9–10 on Jeans' equations, the galaxy-dynamics notes that OpenCourseWare publishes. Select a published resolved rotation curve or velocity-dispersion profile with uncertainties.
 
 Investigation. For a spherical circular orbit, enclosed mass is rv²/G. A speed of 200 km/s at 10 kpc gives 9.30×10¹⁰ solar masses. A 10 percent velocity shift changes the mass by 21 percent before distance uncertainty. For a pressure-supported tracer the spherical Jeans equation involves d(νσᵣ²)/dr and the unknown orbital anisotropy β. A line-of-sight dispersion alone therefore leaves mass and anisotropy partially degenerate. Galaxy formation changes both the baryonic mass profile and the orbital distribution.
 

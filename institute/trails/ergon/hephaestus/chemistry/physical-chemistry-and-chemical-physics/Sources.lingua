@@ -7,6 +7,7 @@ Import "sources/MIT-Physical-Chemistry-5-61.lingua"
 Import "sources/MIT-Physical-Chemistry-II-5-62.lingua"
 Import "sources/Fisico-Quimica-UFPA.lingua"
 Import "sources/CODATA-2022-NIST.lingua"
+Import "sources/NIST-Atomic-Weights-and-Isotopic-Compositions.lingua"
 
 Physical chemistry and chemical physics sources — open textbooks, MIT courses, constants, and a Brazilian text (@pcp-sources: 0, is #chapter, #part-of @physical-chemistry-and-chemical-physics) { r_37GDM8CXBVJH4H3BDGAEXXS8HF
 Fleming's LibreTexts book carries gases, equilibrium and kinetics; MIT 5.61 carries quantum mechanics for chemists and MIT 5.62 the statistical mechanics, kinetic theory and rate theory between them. The UFPA book is the Portuguese-language companion, and the CODATA 2022 values are the constants behind every calculation. Classical chemical thermodynamics is read in the shared [Thermodynamics and Chemistry — Howard DeVoe](../../physics/thermodynamics-and-heat-transfer/sources/Thermodynamics-and-Chemistry-DeVoe.lingua#r_2YHHGY26Y8X9MS9DB3MXZHD1D1) and introductory chapters in the shared [Chemistry 2e — Flowers, Theopold, Langley, and Robinson](../general-chemistry/sources/Chemistry-OpenStax.lingua#r_02Y5N2VMTTPBDSNYPD4Z26EZ94). Source links do not add a Record to the subject's learning selection.
@@ -16,8 +17,9 @@ Fleming's LibreTexts book carries gases, equilibrium and kinetics; MIT 5.61 carr
 - [Physical Chemistry II — MIT 5.62, Spring 2008, Field and Griffin](sources/MIT-Physical-Chemistry-II-5-62.lingua#r_29VMGD8W0QWJV7P7C9GVYSVCBS) — MIT OpenCourseWare, CC BY-NC-SA 4.0.
 - [Físico-química — Bastos, Rodrigues, and Souza, EDUFPA](sources/Fisico-Quimica-UFPA.lingua#r_2KRJS0MZR824BPH0FQY92R289C) — Portuguese, CC BY-NC-ND 4.0.
 - [CODATA 2022 recommended values of the fundamental physical constants — NIST](sources/CODATA-2022-NIST.lingua#r_2WV9NP8JVX3YBCM11C1SD612X7) — reference data.
+- [Atomic Weights and Isotopic Compositions with Relative Atomic Masses — NIST](sources/NIST-Atomic-Weights-and-Isotopic-Compositions.lingua#r_VKQ8ABEHN2AM0KJQ7FVVR11KM2) — reference data. Added on 2026-12-11.
 
-All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The MIT lecture-note PDFs and the UFPA PDF were not opened. Books, PDFs, videos and data stay external to this repository.
+All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The MIT lecture-note PDFs and the UFPA PDF, not opened then, were opened on 2026-12-11; see the evidence check in [Physical chemistry and chemical physics](Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC). Books, PDFs, videos and data stay external to this repository.
 
 **Return:** [Physical chemistry and chemical physics](Physical-chemistry-and-chemical-physics.lingua#r_1ZHYBV5NWN4Y4GV6NWPGEKZ7JC).
 

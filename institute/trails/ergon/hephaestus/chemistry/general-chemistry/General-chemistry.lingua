@@ -151,6 +151,13 @@ The inline ideal monoprotic titration program ran in a fresh Python 3.13.13 proc
 Five reused Records (`ql-units`, `ql-balances`, `ql-concentrations`, `rc-numericaltests`, and `met-chemistry-case`) have distinct `#general-chemistry` continuations and visible body links. Their existing imports and learning connections remain usable. The Chemistry entrance is connected through STEM and returns to Inquiry, Ergon, and Philosophy. The completed ERG-055 planning Record is removed, with its UID preserved in the developed root.
 
 The final chemistry checkpoint's Lingua checks passed for 213 Inquiry files, 109 STEM files, and the updated register. The combined audit checked 3,703 local targets, confirmed 322 unique Inquiry/STEM identities, synchronized 196 remaining original subject scopes and the group counts, and found no bundled source media or views directories. The wider goal and the eight additional connected pathways remain active.
+
+**Evidence check — 2026-12-11.** Three access gaps left in the source Records were retried.
+- [Chem1 General Chemistry Virtual Textbook — Stephen Lower](sources/Chem1-Lower.lingua#r_0NFQA43WZVMECZY6SKZJMRXWBZ): the acid/base page that was "inaccessible" in October was a stale address (HTTP 404). The current unit 21, Acid-base equilibria and calculations, was opened at chem1.com/acad/webtext/acid2/ with its seven lesson titles. The menu page's CC BY 3.0 Unported statement was confirmed.
+- [NIST Chemistry WebBook — evaluated properties and their sources](sources/NIST-Chemistry-WebBook.lingua#r_7MMJR7YZKCS02QYACZM15GFQVP): the Bridgeman–Aldrich paper behind the water Antoine row is still unreachable (ASME HTTP 403, no licence in Crossref). The row was checked instead against the WebBook's IAPWS-95 saturation table (Wagner and Pruss 2002) from 273.16 to 303.16 K. Its pressures are 0.07–0.11 % low. Its apparent vaporisation enthalpy at 298.15 K, 44.087 kJ/mol, is 0.23 % above the IAPWS-95 value of 43.987 kJ/mol, as the ideal-vapour approximation leads one to expect. No number in the vapour-pressure study changes and its conclusion stands.
+- [Quantities, Units and Symbols in Physical Chemistry — IUPAC Green Book](sources/IUPAC-Green-Book.lingua#r_5SR8CP04E580VSV69MYQNSZ73F): the Gold Book pH entry and the IUPAC-hosted 2002 pH recommendations still return HTTP 403 behind a browser challenge. The pH definition rests on the Green Book pages already inspected.
+
+No Read line needed correction, no provisional number was found in this subject, and no new source Record was added: the UECE Portuguese companion already covers the Portuguese-language need.
 } r_206GS6CVXD8WSY1VX7PRF7136V
 
 Extension @general-chemistry "lince.vocabulary" {

@@ -1,0 +1,11 @@
+Import "../Environmental-chemistry.lingua"
+
+Change to Solubility Equations for Oxygen in Water, Office of Water Quality Technical Memorandum 2011.03 — U.S. Geological Survey (@envc-usgs-oxygen-solubility: 0, is #reference, #part-of @envc-sources) { r_598N3SYC94K3V06RD1W4W70MNC
+U.S. Geological Survey, Office of Water Quality. Change to Solubility Equations for Oxygen in Water. Office of Water Quality Technical Memorandum 2011.03, 13 July 2011, with an attachment on the rationale. English. [PDF](https://water.usgs.gov/water-resources/memos/documents/WQ.2011.03.pdf).
+
+The memorandum by which the USGS replaced the Weiss (1970) equations with those of Benson and Krause (1980, 1984) in its field manual, its DOTABLES program and other software, after finding discrepancies with Standard Methods. Its attachment gives the Benson and Krause equation for the oxygen solubility of fresh water at 1 atm, ln DO₀ = −139.34411 + 1.575701 × 10⁵/T − 6.642308 × 10⁷/T² + 1.243800 × 10¹⁰/T³ − 8.621949 × 10¹¹/T⁴ with DO₀ in mg L⁻¹ and T in kelvin, and its salinity and pressure factors. Evaluated with python3, it gives 9.092 mg L⁻¹ at 20 °C, 8.263 mg L⁻¹ at 25 °C and 14.621 mg L⁻¹ at 0 °C, the saturation values used in the dissolved-oxygen lesson and the oxygen-sag investigation.
+
+A USGS document in the public domain. The 13-page PDF was read on 2026-12-11 outside the repository; the DOTABLES program itself was not used.
+
+**Return:** [Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](../Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV).
+} r_598N3SYC94K3V06RD1W4W70MNC

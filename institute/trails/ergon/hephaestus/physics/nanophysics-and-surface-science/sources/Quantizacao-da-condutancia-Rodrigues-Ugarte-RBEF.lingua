@@ -1,0 +1,13 @@
+Import "../Nanophysics-and-surface-science.lingua"
+
+Quantização da condutância: um experimento simples para o ensino de física — Rodrigues e Ugarte, RBEF (@nano-rbef-condutancia: 0, is #reference, #part-of @nano-sources) { r_S1MSA58D2BV1S84Z7TDJS4TBPE
+Varlei Rodrigues e Daniel M. Ugarte (Laboratório Nacional de Luz Síncrotron, Campinas). Quantização da condutância: um experimento simples para o ensino de física (Conductance quantization: an easy experiment for the physics student lab). Revista Brasileira de Ensino de Física 21, número 2, junho de 1999, páginas 264–271; recebido em 26 de fevereiro de 1998. Português, com resumo em inglês. [PDF no site da Sociedade Brasileira de Física](http://www.sbfisica.org.br/rbef/pdf/v21_264.pdf).
+
+A Brazilian teaching article on the quantum of conductance. Two macroscopic metal wires are made to touch and vibrate; as the contact narrows to atomic size, the conductance falls in steps close to integer multiples of G₀ = 2e²/h, read with a battery, a resistive voltage divider and a digital oscilloscope. Sections: I Introdução; II Quantização da condutância, which treats the narrowed contact as a waveguide with transmission channels and states Landauer's formula, citing Landauer's 1957 paper; III O experimento proposto, with the divider circuit, the pendulum mounting that worked best and the plateaus seen for n = 1, 2 and 3; IV Discussão; V Conclusão.
+
+Leia em português com as lições de condutância e de Landauer–Büttiker, e com a investigação de um degrau ou patamar relatado: section II gives the channel picture of the conductance lesson, and sections III–IV show, with real oscilloscope traces, how hard it is to say which plateaus are integer. It closes the recorded gap of a Portuguese text on mesoscopic transport.
+
+The PDF, 8 pages, is free to read on the society's site; it carries no licence statement, so treat it as free to read and cite, not open for adaptation. The whole article was read on 2026-12-11 from the PDF, held outside the repository.
+
+**Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
+} r_S1MSA58D2BV1S84Z7TDJS4TBPE

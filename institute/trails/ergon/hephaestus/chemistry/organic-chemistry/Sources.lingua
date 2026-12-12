@@ -18,7 +18,7 @@ McMurry's OpenStax textbook is the reading spine, and Soderberg's book teaches t
 - [Organic Chemistry II — MIT 5.13, Fall 2006, Berkowski and Jamison](sources/MIT-Organic-Chemistry-II-5-13.lingua#r_7A02KXAPVCHJS4V34R947MVYFT) — MIT OpenCourseWare, CC BY-NC-SA 4.0. Added in round 2 for pericyclic chemistry, advanced stereochemistry and the second-semester functional groups.
 - [Lapachol como modelo para o ensino de RMN: modificação estrutural e caracterização](sources/Lapachol-RMN-Quimica-Nova.lingua#r_7EQ2S4DNV3T9J1F1CHCG37ZCTP) — Portuguese, Química Nova, CC BY 4.0. Added in round 2 as the published one- and two-dimensional data set behind the investigation.
 
-All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The UFPA PDF, Soderberg's PDF volumes and the MIT handouts were not opened. Books, PDFs, spectra and course media stay external to this repository.
+All five were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. In rounds 1 and 2 the UFPA PDF, Soderberg's PDF volumes and the MIT handouts were not opened; the evidence check of 2026-12-11 opened all of them except Soderberg's PDFs, which returned HTTP 403, and also the IUPAC brochure, the lapachol article's PDF and supplementary material and the remaining McMurry section lists, as each Record and the subject entrance now record. Books, PDFs, spectra and course media stay external to this repository.
 
 **Return:** [Organic chemistry](Organic-chemistry.lingua#r_6HKENEEN1T52PB3XZ1H3FZNTW8).
 } r_2ZHDMMSVHNSTDG2B0906MZAFBD

@@ -7,6 +7,8 @@ Euclid, **Elements**, in the online edition by David E. Joyce, Clark University.
 
 **Inspected on 10 December 2026:** the table of contents, Book VII's heading, the statements of propositions VII.1 and VII.2 (finding the greatest common measure of two numbers by repeated subtraction, with a corollary) and IX.20 (there are more primes than any assigned multitude), and the copyright page.
 
+**Evidence check, 11 December 2026:** proposition IX.36 (https://mathcs.clarku.edu/~djoyce/elements/bookIX/propIX36.html) was opened: "If as many numbers as we please beginning from a unit are set out continuously in double proportion until the sum of all becomes prime, and if the sum multiplied into the last makes some number, then the product is perfect." The perfect-number lesson now cites it by number.
+
 **How to use it:** read VII.1–VII.2 with the lesson on the Euclidean algorithm and IX.20 with the lesson on primes. Euclid works with lengths and "measuring" rather than with modern integers and division; translating his argument into modern notation is itself a good exercise.
 
 **Return:** [Number theory sources — open textbooks, a course, Euclid, and Brazilian texts](../Sources.lingua#r_J868R65ANH905ZC23KPAJ8K1YP).

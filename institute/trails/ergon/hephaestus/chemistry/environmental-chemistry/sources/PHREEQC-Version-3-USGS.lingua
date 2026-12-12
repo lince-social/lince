@@ -1,0 +1,11 @@
+Import "../Environmental-chemistry.lingua"
+
+Description of Input and Examples for PHREEQC Version 3 and its phreeqc.dat database — Parkhurst and Appelo, USGS, 2013 (@envc-phreeqc: 0, is #reference, #part-of @envc-sources) { r_3F5907YNFQ6PWVQM1PBSF0FZ6X
+David L. Parkhurst and C. A. J. Appelo. Description of Input and Examples for PHREEQC Version 3 — A Computer Program for Speciation, Batch-Reaction, One-Dimensional Transport, and Inverse Geochemical Calculations. U.S. Geological Survey Techniques and Methods, book 6, chapter A43, 2013. English. [Report PDF](https://pubs.usgs.gov/tm/06/a43/pdf/tm6-A43.pdf) · [phreeqc.dat in the USGS PHREEQC source repository](https://raw.githubusercontent.com/usgs-coupled/phreeqc3/master/database/phreeqc.dat).
+
+The manual of the USGS speciation program and the thermodynamic database distributed with it, used here as a citable table of equilibrium constants. In phreeqc.dat, Fe²⁺ = Fe³⁺ + e⁻ has log K = −13.02, amorphous Fe(OH)₃(a) + 3H⁺ = Fe³⁺ + 3H₂O has log K = 4.891, CO₂(g) = CO₂ has log K = −1.468, and CO₃²⁻ + H⁺ = HCO₃⁻ and CO₃²⁻ + 2H⁺ = CO₂ + H₂O have log K = 10.329 and 16.681, so K_a1 = 10⁻⁶·³⁵². Its SURFACE_SPECIES block, "All surface data from Dzombak and Morel, 1990", gives the hydrous ferric oxide (Hfo) surface with strong and weak sites, intrinsic acidity constants 7.29 and −8.93, and weak-site binding constants for M²⁺ + Hfo_wOH = Hfo_wOM⁺ + H⁺ of −2.91 for cadmium, −1.99 for zinc, 0.6 for copper and 0.3 for lead. The manual's Notes to the SURFACE keyword state that Dzombak and Morel used 0.2 mol of weak and 0.005 mol of strong sites per mol Fe, 5.33 × 10⁴ m² per mol Fe and 89 g of Hfo per mol Fe. It supports the redox and sorption lessons and the natural-waters lesson's carbonate constants.
+
+A USGS publication in the public domain. On 2026-12-11 the 519-page PDF and the database file (54 438 bytes, master branch) were downloaded and read outside the repository, in the passages named above; the program was not run. The database in the repository can change between releases, so record the date when citing a constant from it.
+
+**Return:** [Environmental chemistry sources — open textbooks, two MIT courses, WHO guidelines, the ozone assessment and Brazilian law and articles](../Sources.lingua#r_07JRPGQ49X2AF73T0J61N6J0GV).
+} r_3F5907YNFQ6PWVQM1PBSF0FZ6X

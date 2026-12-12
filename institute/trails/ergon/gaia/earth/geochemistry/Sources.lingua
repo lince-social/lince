@@ -10,6 +10,7 @@ Import "sources/Levantamento-Geoquimico-Guia-SGB.lingua"
 Import "sources/Mineral-Dissolution-Rate-Parameters-Palandri-Kharaka-USGS.lingua"
 Import "sources/Fundamentals-of-Stable-Isotope-Geochemistry-USGS.lingua"
 Import "sources/Fitness-for-Purpose-of-Analytical-Methods-Eurachem.lingua"
+Import "sources/Manual-de-Validacao-Controle-de-Qualidade-MAPA.lingua"
 
 Geochemistry sources — books, survey reports, software, courses, and reference scales (@gch-sources: 0, is #chapter, #part-of @geochemistry) { r_DZKZ7MJFN79B8EG9HW732DKVDW
 Hem's USGS report is the open reading spine for natural waters; PHREEQC and its manual let a reader check equilibrium calculations; two MIT courses cover trace elements and marine chemistry; CIAAW defines the isotope scales. The Serviço Geológico do Brasil supplies a Brazilian regional geochemical atlas and a field-sampling procedure in Portuguese. White's Geochemistry is the most complete textbook but is commercial, so every lesson that recommends it also names an open reading.
@@ -28,6 +29,10 @@ Round 2 adds three sources for the major branches: Palandri and Kharaka's USGS c
 - [A compilation of rate parameters of water–mineral interaction kinetics — Palandri and Kharaka, USGS](sources/Mineral-Dissolution-Rate-Parameters-Palandri-Kharaka-USGS.lingua#r_6D0W9S7C2XMW0XKEA9J0XXWG2X)
 - [Fundamentals of Stable Isotope Geochemistry — USGS Isotope Tracers project](sources/Fundamentals-of-Stable-Isotope-Geochemistry-USGS.lingua#r_6KFK2K1DCCG2ANGA1HSX7AK31S)
 - [The Fitness for Purpose of Analytical Methods, third edition — Eurachem](sources/Fitness-for-Purpose-of-Analytical-Methods-Eurachem.lingua#r_7G78YVQZ3VCAKP2H262Y4NZ5P8)
+
+The evidence check of 2026-12-11 adds a Brazilian, Portuguese-language guide to method validation and internal quality control:
+
+- [Manual de validação, verificação/confirmação de desempenho, estimativa da incerteza de medição e controle de qualidade intralaboratorial — Ministério da Agricultura](sources/Manual-de-Validacao-Controle-de-Qualidade-MAPA.lingua#r_A2KX06C07BCV6MG9R613BTH5B5)
 
 Checked on 2026-12-10. The geology subject's geochronology sources, such as [Introduction to Geochronology — Pieter Vermeesch](../geology/sources/Introduction-to-Geochronology-Vermeesch.lingua#r_30AEAXYK3VV89FDX1TF9ZKJ84J), serve radiogenic-isotope work and are linked rather than duplicated. USGS works are public domain; MIT OCW is CC BY-NC-SA; SGB items have their own terms; White is all rights reserved; the Eurachem guide is free to download under Eurachem's copyright, and the USGS isotope page rests on an Elsevier book. Nothing is copied into this repository.
 

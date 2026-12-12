@@ -3,7 +3,7 @@ Import "../sources/Classical-Dynamics-Tong.lingua"
 Import "Test-adiabatic-invariance-near-resonance.lingua"
 
 Choose canonical coordinates with an invariant test (@classmech-choose-canonical-coordinates-with-an-invariant-test: 0, is #chapter, #part-of @classical-mechanics, #source "../sources/Classical-Dynamics-Tong.lingua#r_DF45RF34MJ4948RWNXB03R2YFG", #classical-mechanics "Test-adiabatic-invariance-near-resonance.lingua#r_2PSY9DE40643SDCSGBF9669V4P") { r_7RTV36P568DS4HSHSKCZQBNC2Q
-**Read:** [Classical Dynamics — David Tong](../sources/Classical-Dynamics-Tong.lingua#r_DF45RF34MJ4948RWNXB03R2YFG). Use chapter 4 on Poisson brackets, canonical transformations and Hamilton–Jacobi theory.
+**Read:** [Classical Dynamics — David Tong](../sources/Classical-Dynamics-Tong.lingua#r_DF45RF34MJ4948RWNXB03R2YFG). Use chapter 4 on Poisson brackets, canonical transformations and Hamilton–Jacobi theory: sections 4.3, 4.4 and 4.7.
 
 A change Q=aq, P=p/a preserves {Q,P}=1. Scaling both coordinates by a instead multiplies the bracket by a². For the harmonic oscillator an energy ellipse encloses area 2πE/ω; the action J=E/ω makes H=ωJ and angle speed constant. A Hamilton–Jacobi generating function solves H(q,∂S/∂q,t)+∂S/∂t=0, replacing trajectory integration by constructing surfaces of equal action.
 

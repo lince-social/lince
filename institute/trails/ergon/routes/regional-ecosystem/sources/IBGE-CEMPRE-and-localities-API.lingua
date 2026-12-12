@@ -1,0 +1,16 @@
+Import "../Regional-Ergon-ecosystem.lingua"
+
+Cadastro Central de Empresas and territorial divisions — IBGE data service (@rege-src-ibge: 0, is #reference, #part-of @rege-sources) { r_59EGWEQ59B37CJB4RNA5NJNG76
+Instituto Brasileiro de Geografia e Estatística (IBGE). *Cadastro Central de Empresas* (CEMPRE), tables published in SIDRA, and the IBGE *Localidades* service. Brazilian Portuguese. Queried through the public data service on 2026-12-11.
+
+Tables and queries used:
+
+- [Table 9510 metadata](https://servicodados.ibge.gov.br/api/v3/agregados/9510/metadados), viewable as [SIDRA table 9510](https://sidra.ibge.gov.br/tabela/9510): local units, enterprises, persons employed, wages and mean monthly wage by CNAE 2.0 section and division, **for municipalities of 50 000 inhabitants or more**, annual 2022–2024. Queried for 2024, variables 706 (number of local units) and 707 (persons employed, *pessoal ocupado total*), for the total and divisions 26, 27, 28, 33, 35, 36, 49, 72 and 85, for Porto Alegre (4314902), São José dos Campos (3549904), the eight municipalities of the São José dos Campos immediate region, and Brazil (N1). In this table "..." marks a municipality outside the table's coverage and "-" a zero.
+- [Table 9509 metadata](https://servicodados.ibge.gov.br/api/v3/agregados/9509/metadados) (SIDRA table 9509): the same totals for every municipality, 2022–2024, without the activity breakdown. Queried for persons employed in 2024 in the eight municipalities.
+- [Municipality record for São José dos Campos](https://servicodados.ibge.gov.br/api/v1/localidades/municipios/3549904) and the [municipalities of immediate geographic region 350049](https://servicodados.ibge.gov.br/api/v1/localidades/regioes-imediatas/350049/municipios): Caçapava, Igaratá, Jacareí, Jambeiro, Monteiro Lobato, Paraibuna, Santa Branca and São José dos Campos.
+- [Table 6579](https://servicodados.ibge.gov.br/api/v3/agregados/6579/metadados), estimated resident population: São José dos Campos 724 756 in 2024.
+
+The IBGE web pages for REGIC (*Regiões de Influência das Cidades*) and CEMPRE returned "403 Forbidden" to this environment and were not read; their descriptions are not used. Whether the Brazil (N1) row of table 9510 covers all municipalities or only those of 50 000 inhabitants or more was not established from the metadata; the lessons flag this. IBGE data are public; cite IBGE and the table number when reusing them.
+
+**Return:** [Regional Ergon ecosystem — sources](../Sources.lingua#r_AM2CRMJCWZRYY8YP933GZRQ7HD).
+} r_59EGWEQ59B37CJB4RNA5NJNG76

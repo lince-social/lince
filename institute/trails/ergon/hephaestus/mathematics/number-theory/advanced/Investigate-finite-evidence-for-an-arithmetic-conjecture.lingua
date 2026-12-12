@@ -1,7 +1,7 @@
 Import "../Number-theory.lingua"
 
 Investigate finite evidence for an arithmetic conjecture (@number-theory-advanced-investigate-finite-evidence-for-an-arithmetic-conjecture: 0, is #chapter, #part-of @number-theory, #source "../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z") { r_0VDZXYM2YX29Y318MZKDCZAWBQ
-**Read:** [Number Theory: In Context and Interactive, 2024/6 edition — Karl-Dieter Crisman](../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z), the prime-distribution chapters and their numerical examples.
+**Read:** [Number Theory: In Context and Interactive, 2024/6 edition — Karl-Dieter Crisman](../sources/Number-Theory-in-Context-Crisman.lingua#r_KC7NZ1WQAD75GMH5VP20Z0F15Z), chapter 21 "The Prime Counting Function" (21.1 "First Steps") and chapter 22 "More on Prime Numbers" (22.1 "Prime Races", 22.3 "Types of Primes"), with their interactive computations.
 
 Compare primes 1 and 3 modulo 4. Through 100 their counts are 11 and 13 respectively; the remaining prime is 2. Summing one character over the odd primes gives −2, which independently checks the difference. The finite lead does not prove that one class remains ahead. A claim “both classes contain infinitely many primes” has different quantifiers from “their count difference changes sign infinitely often.”
 

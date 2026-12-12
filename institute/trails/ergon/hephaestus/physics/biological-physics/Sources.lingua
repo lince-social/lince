@@ -10,6 +10,7 @@ Import "sources/Einstein-e-a-teoria-do-movimento-browniano.lingua"
 Import "sources/Bouchiat-1999-Worm-like-chain-persistence-length.lingua"
 Import "sources/Berg-Purcell-1977-Physics-of-chemoreception.lingua"
 Import "sources/Hodgkin-Huxley-1952-Quantitative-description-of-membrane-current.lingua"
+Import "sources/Impulsos-em-celulas-nervosas-e-musculares-Covolan-Unicamp.lingua"
 
 Biological physics sources — numbers, courses, and classic papers (@bph-sources: 0, is #chapter, #part-of @biological-physics) { r_793RWA43A0Z2QXK3N8Q6SE8Y1T
 Milo and Phillips's book and the BioNumbers database are the numerical spine: every estimate in the foundation lessons can be checked against a measured value and traced to its original paper. The two OpenStax books give the accessible physical and biological description; the two MIT graduate courses mark the calculus-based continuation; Purcell's paper is the classic argument on swimming at low Reynolds number; and the Salinas article is the Portuguese-language companion on Einstein's theory of Brownian motion. Source links do not add a Record to the subject's learning selection.
@@ -25,8 +26,9 @@ Milo and Phillips's book and the BioNumbers database are the numerical spine: ev
 - [Estimating the persistence length of a worm-like chain molecule from force-extension measurements — Bouchiat and colleagues](sources/Bouchiat-1999-Worm-like-chain-persistence-length.lingua#r_6B7JPA9JHTFEZ3RY995W6564N6) — Biophysical Journal 1999, free at PubMed Central; added in round 2.
 - [Physics of chemoreception — Howard C. Berg and Edward M. Purcell](sources/Berg-Purcell-1977-Physics-of-chemoreception.lingua#r_75NKRT6HFEHESV0D7X7JAE3RKT) — Biophysical Journal 1977, free at PubMed Central; added in round 2.
 - [A quantitative description of membrane current and its application to conduction and excitation in nerve — A. L. Hodgkin and A. F. Huxley](sources/Hodgkin-Huxley-1952-Quantitative-description-of-membrane-current.lingua#r_75W08THAFRC5GYXF5SN88EN7GK) — Journal of Physiology 1952, free at PubMed Central; added in round 2.
+- [Impulsos em células nervosas e musculares — Roberto J. M. Covolan, IFGW Unicamp](sources/Impulsos-em-celulas-nervosas-e-musculares-Covolan-Unicamp.lingua#r_08YW9KQRSK13RGTZ4X1S1SFET7) — Portuguese lecture slides on the cable model and the Hodgkin–Huxley model, free to read, no licence stated; added in the evidence check of 2026-12-11.
 
-All eight round-1 sources were opened on 2026-12-10 through their official pages, and the three round-2 papers on the same day through PubMed and PubMed Central, where their abstracts and records, not their full texts, were read. Purcell's text was not available without purchase, so only its bibliographic record was inspected and the lessons develop the argument independently. Books, PDFs, slides, and datasets stay external to this repository.
+All eight round-1 sources were opened on 2026-12-10 through their official pages, and the three round-2 papers on the same day through PubMed and PubMed Central, where their abstracts and records, not their full texts, were read. Purcell's text was not available without purchase, so only its bibliographic record was inspected and the lessons develop the argument independently. The evidence check of 2026-12-11 is recorded in the subject entrance and in each touched Record. Books, PDFs, slides, and datasets stay external to this repository.
 
 **Return:** [Biological physics](Biological-physics.lingua#r_0BDXQ37554WA4ZX0W3R3MSDW0D).
 } r_793RWA43A0Z2QXK3N8Q6SE8Y1T

@@ -1,0 +1,11 @@
+Import "../Sources.lingua"
+
+PHREEQC version 3 thermodynamic databases — U.S. Geological Survey (@inorg-usgs-phreeqc-databases: 0, is #reference, #part-of @inorg-sources) { r_6Y571J0AG5WYR9CD1W92VD2WCE
+U.S. Geological Survey. PHREEQC version 3, database files phreeqc.dat and wateq4f.dat, as distributed in the program's public source repository. English. [phreeqc.dat](https://raw.githubusercontent.com/usgs-coupled/phreeqc3/master/database/phreeqc.dat) · [wateq4f.dat](https://raw.githubusercontent.com/usgs-coupled/phreeqc3/master/database/wateq4f.dat) · [USGS software page](https://www.usgs.gov/software/phreeqc-version-3).
+
+Both files give the first hydrolysis constants at infinite dilution and 25 °C used in the acid–base lesson: Fe³⁺ + H₂O = FeOH²⁺ + H⁺, log K −2.19, and Al³⁺ + H₂O = AlOH²⁺ + H⁺, log K −5.00 (pK_a 2.19 and 5.00). They are thermodynamic constants for an ideal dilute solution; textbook values measured at finite ionic strength can differ, as OpenStax's pK_a 2.74 for iron(III) does.
+
+U.S. Government software and data, public domain. The two database files were downloaded and the iron and aluminium hydrolysis entries read on 2026-12-11; the USGS software page refused automated access (HTTP 403) on that date.
+
+**Return:** [Inorganic chemistry sources — two open inorganic textbooks, OpenStax, IUPAC nomenclature and periodic table, an MIT course and a Brazilian text](../Sources.lingua#r_150QQJRGCNNHBT7MN5D9MKMN88).
+} r_6Y571J0AG5WYR9CD1W92VD2WCE

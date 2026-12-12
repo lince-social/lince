@@ -7,7 +7,7 @@ Read the manufacturing description, final methods and data documentation togethe
 
 Dataset metadata, README, the IN625 neutron text table and its measurement document were inspected on 30 October 2026, including the geometry figure. Coordinates locate centers of approximately 1.5 mm cubic gauge volumes; column order is X position, Z position, YY strain, XX strain, ZZ strain. The inspected table has 204 distinct sampling locations. Sampling is asymmetric near some surfaces. Keep dimensionless strain distinct from microstrain and millimetres from metres.
 
-The dataset refers to NIST public-data terms; retain attribution, version and access date. Its associated 2019 journal paper was not fully inspected because direct access failed. The public dataset and methods remain usable independently. All data files stay external.
+The dataset refers to NIST public-data terms; retain attribution, version and access date. Its associated 2019 journal paper was not fully inspected because direct access failed. On 11 December 2026 the University of California eScholarship copy (item 4pc2s4fh) returned HTTP 403 to a direct PDF request and an empty bot-check page to the item page, and the Springer article page returned a client challenge; the paper remains unread. Its full citation, confirmed from the 2022 challenge README's reference list, is Phan, Strantza, Hill and colleagues, *Integrating Materials and Manufacturing Innovation* 8, 318–334 (2019), DOI 10.1007/s40192-019-00149-0. The public dataset and methods remain usable independently. All data files stay external.
 
 **Return:** [Materials-engineering sources — reading and primary evidence](../Sources.lingua#r_51JAH6DB4WV2HZAB69G21ZHSMK).
 } r_1JF3D3C7YNFKCJET729ADPZWPM

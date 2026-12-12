@@ -1,0 +1,13 @@
+Import "../Industrial-gases-and-vacuum.lingua"
+
+Introdução à Ciência e Tecnologia de Vácuo — Sergio Gama, UNICAMP (@gas-vacuum-pt-unicamp: 0, is #reference, #part-of @gas-sources) { r_25WM10CDV8AX5KYBP5B1KM6PVR
+Sergio Gama. *F 640 — Introdução à Ciência e Tecnologia de Vácuo*, course notes, August 2002, Laboratório de Vácuo e Criogenia, Instituto de Física Gleb Wataghin, Universidade Estadual de Campinas (UNICAMP). Portuguese, 248 PDF pages. [Notes hosted by the laboratory](https://sites.ifi.unicamp.br/labvacrio/files/2014/09/F-640-apostila.pdf) · [Laboratory and F 640 course pages](https://sites.ifi.unicamp.br/labvacrio/).
+
+A Portuguese university text for the opening and for review. Chapters: I *Introdução* (history from Torricelli and von Guericke to ionization gauges, with a table of milestones, and the course aims); II *Escoamento de Gases*; III *Fenômenos de Superfície*; IV *Cálculo de Sistemas de Vácuo*; V *Detecção de Vazamentos*; VI *Bombas de Vácuo*; VII *Medidores de Vácuo*; VIII *Componentes de Sistemas de Vácuo*. Read chapter I with the opening lesson, then chapters II, IV and VI–VII beside the Leybold handbook as a second explanation of flow regimes, conductance, pumps and gauges. The author states that formulas are presented briefly rather than derived, so the technical route still runs through the Leybold, Al-Dmour and CERN readings.
+
+**Inspected on 11 December 2026:** the PDF was downloaded from the laboratory's site at the Instituto de Física (HTTP 200, 248 pages, author metadata "Sergio Gama", file created 31 May 2012). The title page, the whole of chapter I and the chapter headings (I on PDF page 2, II on 21, III on 30, IV on 46, V on 54, VI on 69, VII on 139, VIII on 172) were read as extracted text. The laboratory's current F 640 pages (first semester 2026) list class slides and experiment guides but not this file, which remains hosted in the site's files directory. Chapters II–VIII were not audited line by line, and the historical table was not checked against primary sources.
+
+No licence or reuse statement appears in the pages read; treat the notes as the author's copyright, free to read and link but not to copy. Keep the file external.
+
+**Return:** [Gas and vacuum sources — books, methods and primary evidence](../Sources.lingua#r_0KQ1MK1BQV5KMNS3DVQT2N1VXB).
+} r_25WM10CDV8AX5KYBP5B1KM6PVR

@@ -7,5 +7,7 @@ Master’s-level notes centred on algorithms and complexity. Chapters read in th
 
 arXiv’s non-exclusive distribution licence, not a Creative Commons licence; the preface reads “© Ronald de Wolf, August 2026” and states that translations into other languages are unauthorized, so no Portuguese adaptation may be made from it. Abstract, contents and preface checked on 10 December 2026; only the opening of the HTML text was read. Nothing is copied here.
 
+**Inspected 11 December 2026.** The section headings of the whole HTML version 6 were read. The chapter numbers above are confirmed; version 6 also has chapter 12 Quantum Algorithms from the Generalized Adversary Bound, 13 Quantum Complexity Theory, 14 QMA and the Local Hamiltonian Problem, 15 Quantum Encodings, with a Non-Quantum Application, and 16 Quantum Communication Complexity. Sections now assigned by lessons: 1.3 Qubits and quantum memory, 1.4 Elementary gates; 2.1–2.3 and 2.4 The early algorithms; 4.4 The quantum Fourier transform to 4.6 Application: phase estimation; 7.1 The problem, 7.2 Grover’s algorithm; 17.1 Quantum non-locality, 17.2 CHSH: Clauser-Horne-Shimony-Holt; 18.2 Quantum key distribution; 21.1 Introduction to 21.3 Quantum errors (where the three-bit repetition code and bitflip errors are introduced), 21.5 Fault-tolerant quantum computation, 21.6 Concatenated codes and the threshold theorem.
+
 **Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
 } r_F04BBBWA5HSXQQ5VC366QEJ78A

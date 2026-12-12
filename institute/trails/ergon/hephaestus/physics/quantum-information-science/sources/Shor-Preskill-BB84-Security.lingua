@@ -3,9 +3,11 @@ Import "../Quantum-information-science.lingua"
 Simple proof of security of the BB84 quantum key distribution protocol — Shor and Preskill (@qis-shor-preskill: 0, is #reference, #part-of @qis-sources) { r_7BVZBB01A0VYDH9EY01BWZ7GVE
 Peter W. Shor and John Preskill. Simple Proof of Security of the BB84 Quantum Key Distribution Protocol. Physical Review Letters 85, 441–444 (2000), DOI 10.1103/PhysRevLett.85.441; preprint arXiv:quant-ph/0003004, version 1 of 1 March 2000, revised 12 May 2000. English. [arXiv abstract](https://arxiv.org/abs/quant-ph/0003004).
 
-The classic short security proof of BB84. It shows that an entanglement-purification protocol is secure and that BB84 with suitable classical error correction and privacy amplification is equivalent to it. The key-rate formula used in the security lesson, one minus twice the binary entropy of the error rate, is the well-known consequence of this argument; the abstract read on arXiv states the strategy but no numerical threshold, so the lesson computes the threshold itself.
+The classic short security proof of BB84. It shows that an entanglement-purification protocol is secure and that BB84 with suitable classical error correction and privacy amplification is equivalent to it. The key-rate formula used in the security lesson, one minus twice the binary entropy of the error rate, is the well-known consequence of this argument; the abstract states the strategy but no numerical threshold, so the lesson computes the threshold itself.
 
 The arXiv record was read on 10 December 2026; no licence beyond arXiv's default distribution licence was seen, and the full text was not opened. Nothing is copied here.
+
+**Inspected 11 December 2026.** The arXiv PDF was opened and its text read. The paper states that the protocol works as long as the measured bit and phase error rates are less than 11%, the point at which the Shannon rate 1 − 2H(δ) reaches zero. The security lesson’s bisection, which gives Q ≈ 11.0 percent (0.1100), agrees with this statement.
 
 **Return:** [Quantum information sources — open courses, lecture notes, Portuguese texts, and a primary paper](../Sources.lingua#r_JANJD38WHPVBTR64R9BP42VPF2).
 } r_7BVZBB01A0VYDH9EY01BWZ7GVE

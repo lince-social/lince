@@ -3,7 +3,7 @@ Import "../sources/GUM-and-VIM-JCGM.lingua"
 Import "Reproduce-a-classic-excitation-measurement.lingua"
 
 Design a blind waveform analysis (@experphys-design-a-blind-waveform-analysis: 0, is #chapter, #part-of @experimental-physics-and-instrumentation, #source "../sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S", #experimental-physics-and-instrumentation "Reproduce-a-classic-excitation-measurement.lingua#r_6RC0Z574ENW3FP3VEA1DBZD4WP") { r_6CHX5DJEE4HDCZ6CRWTA6BGXNK
-**Read:** [Guide to the Expression of Uncertainty in Measurement and the VIM — JCGM](../sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S). Read the treatment of measurement models and correlated inputs; write the measurand and units before selecting a digital filter.
+**Read:** [Guide to the Expression of Uncertainty in Measurement and the VIM — JCGM](../sources/GUM-and-VIM-JCGM.lingua#r_5ZPRY9MB6PZ8FY3HQN0T103J4S). Read GUM clauses 4.1 Modelling the measurement and 5.2 Correlated input quantities; write the measurand and units before selecting a digital filter.
 
 For independent white noise, averaging N samples reduces its standard deviation as 1/√N. A digital filter correlates samples, so the same formula applied after smoothing can exaggerate precision. An undersampled waveform aliases into the recorded band and cannot be recovered by later low-pass filtering. Blinding can conceal the result while timing windows and pulse-shape cuts are chosen, reducing selection bias. Instrument logs identify gain changes which a fit might instead call physical drift.
 

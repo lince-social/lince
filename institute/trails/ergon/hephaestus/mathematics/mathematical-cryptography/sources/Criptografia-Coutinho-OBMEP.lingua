@@ -7,6 +7,8 @@ S. C. Coutinho. **Criptografia**. Apostila 7 of the Programa de Iniciação Cien
 
 **Inspected on 10 December 2026:** the booklets page and the PDF table of contents: Introdução (Criptografia; Criptografia RSA); 1 Números Inteiros; 2 Aritmética Modular (2.1 Fenômenos Periódicos e Aritmética; 2.2 Definições e Primeiras Propriedades; 2.3 Critérios de Divisibilidade); 3 Inversos Modulares; 4 Algoritmo Chinês do Resto; 5 Potências (5.2 O Teorema de Fermat); 6 Criptografia RSA (6.1 Pré-codificação; 6.2 Codificando e Decodificando uma Mensagem; 6.3 Por que funciona?); 7 Encontrando Primos (7.3 Um Teste de Composição); Soluções. The introduction includes a Portuguese letter-frequency table. OBMEP's booklet 10, "Atividades de Contagem a partir da Criptografia", is related and was not opened.
 
+**Evidence check, 11 December 2026:** OBMEP booklet 10 was opened and now has its own Record, [Atividades de Contagem a partir da Criptografia — Pedro Luiz Malagutti, OBMEP](Atividades-de-Contagem-Criptografia-Malagutti-OBMEP.lingua#r_HVQ54TKQ1AZ90AN96WRSQ5CNQM); it is a counting workbook on substitution ciphers and Braille, not a second RSA text.
+
 **How to use it:** an accessible Portuguese route through exactly the arithmetic needed for RSA, written for secondary-school students. Read it alongside the first five lessons.
 
 **Return:** [Mathematical cryptography sources — textbooks, founding papers, and standards](../Sources.lingua#r_6ERB1PVWY2A8PNFYZ1859B24JF).

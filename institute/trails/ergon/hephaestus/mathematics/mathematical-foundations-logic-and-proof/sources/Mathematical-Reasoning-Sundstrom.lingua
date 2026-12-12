@@ -7,6 +7,8 @@ Ted Sundstrom, Grand Valley State University. **Mathematical Reasoning: Writing 
 
 **Inspected on 10 December 2026:** the ScholarWorks pages for versions 2.1 and 3 (chapter titles) and the online edition's table of contents and colophon. The version 3 full-text PDF link returned an error (403), so chapter numbers below are those of the online edition, which match the ScholarWorks titles but were not compared with the printed version 3 page by page: 1 Introduction to Writing Proofs in Mathematics; 2 Logical Reasoning (Statements and Logical Operators; Logically Equivalent Statements; Open Sentences and Sets; Quantifiers and Negations); 3 Constructing and Writing Proofs in Mathematics (Direct Proofs; More Methods of Proof; Proof by Contradiction; Using Cases in Proofs; The Division Algorithm and Congruence); 4 Mathematical Induction; 5 Set Theory; 6 Functions (Injections, Surjections, and Bijections; Composition of Functions; Inverse Functions); 7 Equivalence Relations; 8 Topics in Number Theory; 9 Finite and Infinite Sets (Countable Sets; Uncountable Sets).
 
+**Evidence check, 11 December 2026:** the version 3 full-text PDF link on ScholarWorks again returned HTTP 403, now with a browser challenge page. The online edition's contents were read again and give chapter 4 "Mathematical Induction", as cited.
+
 **How to use it:** a patient proof-writing course with many preview activities and exercises; use it alongside Hammack for every lesson up to cardinality.
 
 **Return:** [Mathematical foundations, logic, and proof sources — open books and reference entries](../Sources.lingua#r_BM0WQ422S6JFD6M894X8NWZW0R).

@@ -12,7 +12,7 @@ MIT 3.320 is the computational spine, from force fields through Hartree–Fock a
 - [Psi4 — open-source quantum chemistry](sources/Psi4-Open-Source-Quantum-Chemistry.lingua#r_2YJAY4E86NKD5S5MNHFEK7RMJ9) — software, LGPL-3.0.
 - [Uma forma simplificada de deduzir as equações de Hartree e Hartree-Fock — Rogério Custodio, Química Nova](sources/Hartree-Fock-Custodio-Quimica-Nova.lingua#r_31G8CMWPZW0FYCE8K6SXX81AD5) — Portuguese, CC BY 4.0.
 
-All four were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. The MIT lecture notes, Psi4's documentation and the full text of the Química Nova article were not opened. Books, PDFs, data and software stay external to this repository.
+All four were checked on 2026-12-10 through their official pages; each Record says what was and was not seen. In round 1 the MIT lecture notes, Psi4's documentation and the full text of the Química Nova article were not opened; the evidence check of 2026-12-11 on the entrance opened them, and two CCCBDB comparison tables. Books, PDFs, data and software stay external to this repository.
 
 **Return:** [Theoretical and computational chemistry](Theoretical-and-computational-chemistry.lingua#r_07S85GJHHQKWQXPHM31EA9Z9Q6).
 } r_36J8RCM1R9S29C42WVCVH6GYJD

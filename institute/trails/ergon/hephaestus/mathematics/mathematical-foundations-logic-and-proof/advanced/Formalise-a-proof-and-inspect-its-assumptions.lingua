@@ -1,7 +1,7 @@
 Import "../Mathematical-foundations-logic-and-proof.lingua"
 
 Formalise a proof and inspect its assumptions (@mathematical-foundations-logic-and-proof-advanced-formalise-a-proof-and-inspect-its-assumptions: 0, is #chapter, #part-of @mathematical-foundations-logic-and-proof, #source "../sources/Mathematics-in-Lean-Avigad-Massot.lingua#r_0B4QP6SES57QT9GVS6J169N1A5") { r_5V0B5QWBS4Z7NQEAE46ZK3NPY8
-**Read:** [Mathematics in Lean — Jeremy Avigad and Patrick Massot](../sources/Mathematics-in-Lean-Avigad-Massot.lingua#r_0B4QP6SES57QT9GVS6J169N1A5), the tactics for implication and induction, followed by the section on rewriting.
+**Read:** [Mathematics in Lean — Jeremy Avigad and Patrick Massot](../sources/Mathematics-in-Lean-Avigad-Massot.lingua#r_0B4QP6SES57QT9GVS6J169N1A5), section 3.1 "Implication and the Universal Quantifier" and 3.3 "Negation" for the propositional checks, section 5.2 "Induction and Recursion" for the inductive proof, and section 2.1 "Calculating" for rewriting with rw.
 
 Build a small Lean 4 file proving that an explicitly recursive doubled count agrees with addition. Define twice by cases, with twice 0=0 and twice (n+1)=twice n+2. Prove twice n=n+n by induction. In the successor case rewrite with the induction hypothesis and normalise addition. Finally prove that applying twice twice gives four copies by rewriting the theorem twice. This instantiates induction at a predicate; it does not make the whole system complete.
 

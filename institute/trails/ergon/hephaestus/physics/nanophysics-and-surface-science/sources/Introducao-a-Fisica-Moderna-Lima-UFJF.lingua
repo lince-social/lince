@@ -7,7 +7,9 @@ Six chapters: 1 Teoria da Relatividade Especial; 2 Propriedades corpusculares da
 
 Leia o capítulo 6 em português junto com as lições de confinamento e tunelamento: section 6.4 treats the finite as well as the infinite well, which the confinement lesson only mentions, and 6.3 develops the barrier that the tunneling lesson uses. Chapters 4–5 are a Portuguese route into wavefunctions for a reader who needs one.
 
-Freely posted on the department's lecture-notes page; no licence statement was found in the inspected front matter, so treat it as free to read, not open for adaptation. The title page, the chapter 1 contents, the six chapter headings and the chapter 6 section list were read on 2026-12-10 from the PDF, held outside the repository; the chapter texts and exercises were not audited.
+Freely posted on the department's lecture-notes page; no licence statement was found in the inspected front matter, so treat it as free to read, not open for adaptation. The title page, the chapter 1 contents, the six chapter headings and the chapter 6 section list were read on 2026-12-10 from the PDF, held outside the repository; the chapter texts and exercises were not audited in that round.
+
+*Evidence check, 2026-12-11.* The PDF's body pages are handwritten scans without a text layer, so pages were viewed as images. Chapter 6 begins on PDF page 367 with the index and the note on optional sections. Page 386 completes the barrier of section 6.3: the transmission for E < V₀ and, for a thick barrier, T ≈ 16(E/V₀)(1 − E/V₀)e^(−2k_II a) (eq. 6.43), followed by the statement that this penetration is called tunelamento. Page 397, in section 6.4, writes the finite well's solutions for E < V₀ inside and outside the well (eqs. 6.67–6.70). The chapter 6 exercise list, which has a text layer, includes barrier-transmission and finite- and infinite-well problems.
 
 **Return:** [Nanophysics and surface science sources — quantum foundations, nanoelectronics, transport, surfaces and a Brazilian facility](../Sources.lingua#r_0F1KA7TE1RMDMJ12X0VC1VAX0B).
 } r_FS0EHEYT7CV1RTXJQHB2KY5FKG

@@ -23,6 +23,30 @@ pub struct Saved {
     pub area: Option<String>,
     pub authority_node_id: Option<String>,
 }
+impl Saved {
+    // Location grants and the viewpoint they reveal belong to the live session.
+    fn for_scene(
+        mut self,
+        camera: Camera,
+        private: bool,
+        invited: bool,
+        high_contrast: bool,
+    ) -> Self {
+        self.high_contrast = high_contrast;
+        self.camera = if private || invited || !self.records.is_empty() || self.area.is_some() {
+            Camera::default()
+        } else {
+            camera
+        };
+        if invited {
+            self.records.clear();
+            self.authority_node_id = None;
+            self.person.clear();
+        }
+        self
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 pub enum Task {
     Feed(super::feed::Scope),
@@ -171,24 +195,14 @@ impl Castle {
         })
     }
     pub fn snapshot(&self, w: &mut World) -> String {
-        let mut saved = self.saved.borrow().clone();
-        saved.high_contrast = w.get(self.high_contrast);
-        let camera = w.get(self.camera);
-        saved.camera = if self.private_center.get()
-            || !self.feed.public.borrow().is_empty()
-            || !saved.records.is_empty()
-            || saved.area.is_some()
-        {
-            Camera::default()
-        } else {
-            camera
-        };
-        if self.feed.invitation.borrow().is_some() {
-            saved.records.clear();
-            saved.authority_node_id = None;
-            saved.person.clear();
-            saved.camera = Camera::default();
-        }
+        // Switching a feed can leave the viewpoint unchanged.
+        w.get(self.feed.scope);
+        let saved = self.saved.borrow().clone().for_scene(
+            w.get(self.camera),
+            self.private_center.get() || !self.feed.public.borrow().is_empty(),
+            self.feed.invitation.borrow().is_some(),
+            w.get(self.high_contrast),
+        );
         serde_json::to_string(&saved).unwrap_or_default()
     }
     pub(super) fn move_to(&self, w: &mut World, camera: Camera) {
@@ -805,5 +819,46 @@ impl Castle {
             }),
         ));
         w.hit_dirty.insert(self.item);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scene_reopens_with_contrast_and_only_a_public_camera() {
+        let camera = Camera {
+            zoom: 8.,
+            center: Coordinate {
+                latitude: 5.,
+                longitude: 22.,
+            },
+        };
+        let old: Saved = serde_json::from_str("{}").unwrap();
+        assert!(!old.high_contrast);
+        let browse = old.for_scene(camera, false, false, true);
+        let json = serde_json::to_string(&browse).unwrap();
+        let reopened: Saved = serde_json::from_str(&json).unwrap();
+        assert_eq!(reopened.camera, camera);
+        assert!(reopened.high_contrast);
+
+        let device = reopened.for_scene(camera, true, false, true);
+        assert_eq!(device.camera, Camera::default());
+        let linked = Saved {
+            records: vec!["member".into()],
+            person: "holder".into(),
+            authority_node_id: Some("host".into()),
+            ..device
+        };
+        let linked = linked.for_scene(camera, false, false, true);
+        assert_eq!(linked.camera, Camera::default());
+        assert_eq!(linked.records.len(), 1);
+        let invitation = linked.for_scene(camera, false, true, true);
+        assert_eq!(invitation.camera, Camera::default());
+        assert!(invitation.records.is_empty());
+        assert!(invitation.person.is_empty());
+        assert!(invitation.authority_node_id.is_none());
+        assert!(invitation.high_contrast);
     }
 }

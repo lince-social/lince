@@ -432,13 +432,15 @@ async fn cancelling_a_running_area_keeps_completed_tiles_and_stops_more_requests
         directory.path(),
     )
     .unwrap();
+    let completed = Tile { z: 5, x: 0, y: 10 };
+    store.load(completed).await.unwrap();
     let cancelled = Arc::new(AtomicBool::new(false));
     let job = tokio::spawn(store.clone().download(
         (0..16).map(|x| Tile { z: 5, x, y: 10 }).collect(),
         cancelled.clone(),
     ));
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        while count.load(Ordering::SeqCst) == 0 {
+        while count.load(Ordering::SeqCst) == 1 {
             tokio::task::yield_now().await;
         }
     })
@@ -448,7 +450,18 @@ async fn cancelling_a_running_area_keeps_completed_tiles_and_stops_more_requests
     let progress = job.await.unwrap();
     assert!(progress.cancelled);
     assert!(progress.completed < progress.total);
-    assert!(count.load(Ordering::SeqCst) <= 4);
+    assert!(progress.completed >= 1);
+    assert!(count.load(Ordering::SeqCst) <= 5);
+    let offline = TileStore::new(
+        Settings {
+            online: false,
+            ..store.settings().clone()
+        },
+        directory.path(),
+    )
+    .unwrap();
+    offline.load(completed).await.unwrap();
+    assert_eq!(offline.progress(&[completed]).downloaded_bytes, 0);
     server.abort();
 }
 
@@ -561,6 +574,71 @@ async fn zooming_fetches_visible_street_detail_and_reuses_it_without_area_prepar
     assert_eq!(offline.progress(&visible).downloaded_bytes, 0);
     let unavailable = Tile { z: 14, x: 0, y: 0 };
     assert!(offline.load(unavailable).await.is_err());
+    assert_eq!(count.load(Ordering::SeqCst), requests);
+    server.abort();
+}
+
+#[tokio::test]
+async fn selected_area_reopens_across_zoom_levels_and_panning_stays_offline() {
+    let directory = tempfile::tempdir().unwrap();
+    let count = Arc::new(AtomicUsize::new(0));
+    let (url, server) = server(fixture(), count.clone()).await;
+    let mut settings = Settings {
+        server: url,
+        ..Settings::browsing()
+    };
+    let mut camera = Camera {
+        center: Coordinate {
+            latitude: 64.14,
+            longitude: -21.94,
+        },
+        zoom: 16.0,
+    };
+    let size = [500., 360.];
+    let area = camera.area([0., 0.], size, size);
+    let tiles: Vec<_> = area
+        .pyramid(camera.data_zoom(settings.max_zoom))
+        .unwrap()
+        .into_iter()
+        .filter(|tile| tile.z >= 3)
+        .collect();
+    assert!(tiles.iter().any(|t| t.z == 3));
+    assert!(tiles.iter().any(|t| t.z == 14));
+    let store = TileStore::new(settings.clone(), directory.path()).unwrap();
+    let result = store
+        .download(tiles.clone(), Arc::new(AtomicBool::new(false)))
+        .await;
+    assert_eq!(result.completed, tiles.len(), "{:?}", result.errors);
+    let requests = count.load(Ordering::SeqCst);
+    assert_eq!(requests, tiles.len());
+
+    settings.online = false;
+    let path = directory.path().join("settings.json");
+    settings.save_atomic(&path).unwrap();
+    let saved: Settings = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    assert!(!saved.online);
+    let offline = TileStore::new(saved, directory.path()).unwrap();
+    for tile in &tiles {
+        offline.load(*tile).await.unwrap();
+    }
+    assert_eq!(offline.progress(&tiles).downloaded_bytes, 0);
+
+    let visible = camera.visible_tiles(size, settings.max_zoom);
+    assert!(visible.iter().all(|tile| tiles.contains(tile)));
+    camera.pan([4096., 0.]);
+    let distant = camera.visible_tiles(size, settings.max_zoom);
+    assert!(!distant.is_empty());
+    for tile in &distant {
+        assert!(!tiles.contains(tile));
+        assert!(offline.load(*tile).await.is_err());
+    }
+    assert_eq!(offline.progress(&distant).failed, distant.len());
+    camera.pan([-4096., 0.]);
+    assert_eq!(camera.visible_tiles(size, settings.max_zoom), visible);
+    for tile in &visible {
+        offline.load(*tile).await.unwrap();
+    }
+    assert_eq!(offline.progress(&visible).completed, visible.len());
     assert_eq!(count.load(Ordering::SeqCst), requests);
     server.abort();
 }

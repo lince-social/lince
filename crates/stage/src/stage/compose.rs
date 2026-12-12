@@ -3231,6 +3231,20 @@ impl<H: Host> Stage<H> {
             let view_off = enc.staging().push_pod(std::slice::from_ref(&vf.gpu), 256)?;
             let list = &lists[vf.id as usize];
             let spatial_view = vf.gpu.flags & view_flags::SPATIAL != 0;
+            // The full-frame path ordinarily replays the entire cached list.
+            // Only pay for a second pass over large, dense lists during a pan.
+            let clip_pan = vf.gpu.flags & view_flags::MOVING != 0
+                && vf.gpu.flags & (view_flags::SPATIAL | view_flags::SCALING | view_flags::CAPTURE)
+                    == 0
+                && vf.gpu.flags & view_flags::AXIS_ALIGNED != 0
+                && list.cmds.len() >= 64
+                && list.prims >= 8192
+                && region.is_full()
+                && skip_rows.is_empty()
+                && hole_count[k] == 0
+                && blur.is_none()
+                && !shell.views[vf.id as usize].is_overlay()
+                && shell.views[vf.id as usize].target == vf.target;
             let (cmd_off, count) = if list.cmds.is_empty() {
                 (0, 0)
             } else if partial && !spatial_view {
@@ -3296,15 +3310,25 @@ impl<H: Host> Stage<H> {
                         .sum::<u64>();
                 }
                 (enc.staging().push_pod(&cmd_scratch[at..], 16)?, kept as u32)
-            } else if !skip_rows.is_empty()
-                && !spatial_view
-                && list.owner.iter().any(|ow| skip_rows.contains(ow))
+            } else if clip_pan
+                || (!skip_rows.is_empty()
+                    && !spatial_view
+                    && list.owner.iter().any(|ow| skip_rows.contains(ow)))
             {
                 let at = cmd_scratch.len();
                 cmd_scratch.extend_from_slice(&list.cmds);
-                for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
-                    if skip_rows.contains(ow) {
-                        c.instance_count = 0;
+                if clip_pan {
+                    list.clip_pan_summaries(
+                        &shell.views[vf.id as usize],
+                        &shell.placements,
+                        items,
+                        &mut cmd_scratch[at..],
+                    );
+                } else {
+                    for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
+                        if skip_rows.contains(ow) {
+                            c.instance_count = 0;
+                        }
                     }
                 }
                 filtered_at[k] = Some(at);

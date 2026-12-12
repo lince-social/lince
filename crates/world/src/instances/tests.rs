@@ -396,6 +396,116 @@ fn far_occurrences_take_coarser_levels() {
     assert!(out.triangles[4] < out.triangles[0]);
 }
 
+/// Compare a span of odd length with testing each sphere and walking each tier in leaf order.
+/// The table starts at the origin and its first (zero-scale) occurrence has radius 0.001.
+fn check_line(errors: &[f32], view: ListView) -> InstanceCulled {
+    let mut data = unit_box();
+    data.levels = errors
+        .iter()
+        .enumerate()
+        .map(|(level, &error)| LevelData {
+            indices: (0, 36 - 6 * level as u32),
+            first_vertex: 0,
+            error,
+        })
+        .collect();
+    let mut meshes = Meshes::default();
+    let mesh = meshes.add(&data);
+    let _ = meshes.take_uploads(usize::MAX);
+    let mut world = World::new();
+    let material = world.add_material(Material::default());
+    let line = (0..257)
+        .map(|i| {
+            Instance::at(Pose {
+                pos: DVec3::new(i as f64, 0.0, 0.0),
+                rot: Quat::IDENTITY,
+                scale: Vec3::splat(if i == 0 { 0.0 } else { 1.0 }),
+            })
+        })
+        .collect();
+    let table = world.add_instances(mesh, material, line, &meshes);
+    let mut out = InstanceCulled::default();
+    cull(&world, &meshes, &view, &mut Scratch::default(), &mut out);
+
+    let b = world.instances().get(table).unwrap().bvh();
+    let mut rows = Vec::new();
+    let mut levels = Vec::new();
+    let mut triangles = [0u64; TIERS];
+    let mut counts = [[0u32; MAX_LEVELS]; TIERS];
+    let mut covered = 0.0;
+    let d = view.detail;
+    for (j, &i) in b.index.iter().enumerate() {
+        let centre = Vec3::new(b.x[j], b.y[j], b.z[j]) - view.origin.as_vec3();
+        let radius = b.r[j];
+        if !view.frustum.sphere(centre, radius) {
+            continue;
+        }
+        rows.push(world.instances().row_of(table, i).unwrap());
+        let dist = (centre.length() - radius).max(0.0).max(d.near);
+        let px = (radius * d.focal_px / (dist + radius)).min(d.focal_px);
+        covered += (std::f32::consts::PI * px * px) as f64;
+        let base = TOLERANCE_PX * dist / (d.focal_px * b.s[j].max(1e-6));
+        let mut level = 0;
+        let mut packed = 0u16;
+        for (tier, scale) in d.scales.into_iter().enumerate() {
+            let limit = base * (1.0 / scale.max(1e-6));
+            while level + 1 < errors.len() && errors[level + 1] <= limit {
+                level += 1;
+            }
+            counts[tier][level] += 1;
+            triangles[tier] += u64::from(data.levels[level].indices.1 / 3);
+            packed |= (level as u16) << (tier * 2);
+        }
+        levels.push(packed);
+    }
+    assert_eq!(out.visible as usize, rows.len());
+    assert_eq!(out.rows, rows);
+    assert_eq!(out.levels, levels);
+    assert_eq!(out.triangles, triangles);
+    assert_eq!(out.covered_px, covered);
+    if rows.is_empty() {
+        assert!(out.groups.is_empty());
+    } else {
+        assert_eq!(out.groups[0].counts, counts);
+    }
+    out
+}
+
+#[test]
+fn a_contained_subtree_keeps_order_and_detail_without_visiting_its_children() {
+    let mut view = ListView::perspective(&camera(), 1080.0);
+    view.origin = DVec3::ZERO;
+    view.frustum.n = 0;
+    view.detail.focal_px = 4.0;
+    let errors = [0.0, 2.0, 8.0, 32.0];
+    let mixed = check_line(&errors, view);
+    assert_eq!((mixed.nodes, mixed.tested, mixed.visible), (1, 0, 257));
+    assert!(mixed.groups[0].counts[0].iter().all(|&n| n > 0));
+
+    view.origin.x = -1024.0;
+    let far = check_line(&errors, view);
+    assert_eq!(far.groups[0].counts, [[0, 0, 0, 257]; TIERS]);
+    check_line(&[0.0], view);
+    check_line(&[0.0, 2.0, 500.0, 32.0], view);
+    check_line(&[0.0, f32::NAN, 32.0], view);
+}
+
+#[test]
+fn a_straddling_subtree_tests_the_edge_and_keeps_a_tangent_sphere() {
+    let mut view = ListView::perspective(&camera(), 1080.0);
+    view.origin = DVec3::ZERO;
+    view.frustum.n = 1;
+    view.detail.focal_px = 4.0;
+    let errors = [0.0, 2.0, 8.0, 32.0];
+    view.frustum.planes[0] = [1.0, 0.0, 0.0, -37.5];
+    let clipped = check_line(&errors, view);
+    assert!(clipped.tested > 0 && clipped.tested < clipped.visible);
+    view.frustum.planes[0] = [-1.0, 0.0, 0.0, -0.001];
+    assert_eq!(check_line(&errors, view).visible, 1);
+    view.frustum.planes[0][3] = -0.002;
+    assert_eq!(check_line(&errors, view).visible, 0);
+}
+
 #[test]
 fn a_flush_within_a_budget_leaves_the_rest_for_later() {
     let mut t: Table<ObjectGpu> = Table::new();

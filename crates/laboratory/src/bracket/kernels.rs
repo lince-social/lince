@@ -106,7 +106,8 @@ const OPERATIONS: [Operation; 15] = {
 /// Every driver receives the same sealed third-party STEP and this JSON
 /// metadata. Fillet, shell, loft and near-tolerance trials start from the
 /// plain bored bracket. SplitTop starts from the widened bracket.
-#[derive(Serialize, Deserialize)]
+#[derive(PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Trial {
     pub driver: String,
     pub source: [u8; 32],
@@ -254,7 +255,14 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, Str
         match evaluate(&path, scratch.path(), driver, step, cancel) {
             Ok(record) => {
                 if slug == "occt" {
-                    reference = record.volume_mm3.filter(|v| v.is_finite() && *v > 0.);
+                    reference = record.volume_mm3.filter(|v| {
+                        v.is_finite()
+                            && *v > 0.
+                            && record
+                                .results
+                                .get(&Operation::BoreBoolean)
+                                .is_some_and(|r| matches!(r.outcome, ResultKind::Supported))
+                    });
                 }
                 lines.extend(record.lines(reference));
             }
@@ -269,15 +277,8 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, Str
     }
     Ok(lines)
 }
-fn evaluate(
-    path: &Path,
-    scratch: &Path,
-    driver: &str,
-    step: &[u8],
-    cancel: &Cancel,
-) -> Result<Evidence, String> {
-    let launcher = Launcher::new(path, vec![lince_worker::CHILD_COMMAND.into()], scratch);
-    let trial = Trial {
+fn fixed_trial(driver: &str, step: &[u8]) -> Trial {
+    Trial {
         driver: driver.to_owned(),
         source: *blake3::hash(step).as_bytes(),
         operations: OPERATIONS.to_vec(),
@@ -290,7 +291,18 @@ fn evaluate(
         loft_scale: 1.1,
         resize_mm: 100.,
         section_z_mm: 4.,
-    };
+    }
+}
+
+fn evaluate(
+    path: &Path,
+    scratch: &Path,
+    driver: &str,
+    step: &[u8],
+    cancel: &Cancel,
+) -> Result<Evidence, String> {
+    let launcher = Launcher::new(path, vec![lince_worker::CHILD_COMMAND.into()], scratch);
+    let trial = fixed_trial(driver, step);
     let args = serde_json::to_vec(&trial).map_err(|e| e.to_string())?;
     let answer = dispatch(&launcher, METHOD, step, &args, cancel)?;
     let e: Evidence = serde_json::from_slice(&answer).map_err(|e| e.to_string())?;
@@ -343,11 +355,9 @@ pub fn adapter_method(
     }
     let trial: Trial = serde_json::from_slice(params).map_err(|e| e.to_string())?;
     let (name, version) = driver.identity();
-    if name != trial.driver
-        || !DRIVERS.iter().any(|&(n, _)| n == name)
-        || trial.operations != OPERATIONS
-        || trial.bracket != BRACKET
-        || trial.source != *blake3::hash(step).as_bytes()
+    if !DRIVERS.iter().any(|&(n, _)| n == name)
+        || !step.starts_with(b"ISO-10303-21;")
+        || trial != fixed_trial(name, step)
     {
         return Err("candidate, sketch, operations or STEP digest mismatch".into());
     }

@@ -6,7 +6,7 @@ pub const ENTRY: Entry = Entry {
     kind: "workspace.bracket_editor",
     name: "Dimensioned solid",
     description: "Edit a constrained bracket, compare its solid and mesh volumes, and inspect its section.",
-    size: [640., 560.],
+    size: [780., 820.],
     group: StoreGroup::Castles,
 };
 pub const COMPONENTS: ComponentKinds = ComponentKinds {
@@ -341,6 +341,13 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
         1024,
     );
     let running = Rc::new(RefCell::new(None::<Arc<Cancel>>));
+    let stop = running.clone();
+    w.on_cleanup(move |_| {
+        if let Some(cancel) = stop.borrow_mut().take() {
+            cancel.cancel();
+        }
+    });
+    let page = w.signal(0usize);
     let rebuild = Rc::new(RefCell::new(None::<Rebuild>));
     for (label, edit) in [
         ("Approve kernel comparison", None),
@@ -409,7 +416,7 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
                             return Err("Choose a third-party STEP file first.".into());
                         }
                         let mut step = Vec::new();
-                        std::fs::File::open(filename.trim())
+                        std::fs::File::open(crate::place_form::path(&filename))
                             .map_err(|e| e.to_string())?
                             .take(32 * 1024 * 1024 + 1)
                             .read_to_end(&mut step)
@@ -435,6 +442,7 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
                     };
                     *rebuild.borrow_mut() = current;
                     if w.peek(result).is_some() {
+                        w.set(page, 0);
                         w.set(result, Arc::from(status));
                     }
                 },
@@ -446,5 +454,35 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
             cancel.cancel();
         }
     });
-    look::status(w, body, "CAD study", move |w| w.get(result));
+    const LINES: usize = 5;
+    let nav = look::wrap_row(w, body);
+    for (label, next) in [("Previous results", false), ("Next results", true)] {
+        look::button(w, nav, label, move |w| {
+            let pages = w.get(result).lines().count().div_ceil(LINES).max(1);
+            let p = w.get(page);
+            w.set(
+                page,
+                if next {
+                    (p + 1).min(pages - 1)
+                } else {
+                    p.saturating_sub(1)
+                },
+            );
+        });
+    }
+    look::status(w, body, "CAD study", move |w| {
+        let report = w.get(result);
+        let pages = report.lines().count().div_ceil(LINES).max(1);
+        if pages == 1 {
+            return report;
+        }
+        let p = w.get(page).min(pages - 1);
+        let lines = report
+            .lines()
+            .skip(p * LINES)
+            .take(LINES)
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("Results {} / {pages}\n{lines}", p + 1).into()
+    });
 }

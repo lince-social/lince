@@ -1,0 +1,3 @@
+# These optional packages have independent dependency resolutions.
+[build]
+target-dir = "../../../target/cad-workers"

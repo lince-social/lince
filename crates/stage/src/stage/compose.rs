@@ -3000,6 +3000,7 @@ impl<H: Host> Stage<H> {
             cmd_scratch,
             surfaces,
             items,
+            summary_tails,
             spatial,
             ..
         } = self;
@@ -3237,6 +3238,7 @@ impl<H: Host> Stage<H> {
                 && vf.gpu.flags & (view_flags::SPATIAL | view_flags::SCALING | view_flags::CAPTURE)
                     == 0
                 && vf.gpu.flags & view_flags::AXIS_ALIGNED != 0
+                && vf.gpu.root_base == 0
                 && list.cmds.len() >= 64
                 && list.prims >= 8192
                 && region.is_full()
@@ -3322,6 +3324,8 @@ impl<H: Host> Stage<H> {
                         &shell.views[vf.id as usize],
                         &shell.placements,
                         items,
+                        tables,
+                        summary_tails.as_ref(),
                         &mut cmd_scratch[at..],
                     );
                 } else {

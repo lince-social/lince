@@ -381,6 +381,8 @@ impl DrawList {
         view: &View,
         pl: &Placements,
         items: &[ItemContent],
+        tables: &super::Tables,
+        tails: Option<&super::summary::SummaryTails>,
         staged: &mut [DrawCmd],
     ) {
         use super::chunk::chunk_flags;
@@ -405,7 +407,7 @@ impl DrawList {
         };
         for (i, cmd) in staged.iter_mut().enumerate() {
             let row = self.owner[i];
-            if row == OWNER_MANY || cmd.instance_count < 32 || padded.intersects(&pl.bounds(row)) {
+            if row == OWNER_MANY || cmd.instance_count < 32 {
                 continue;
             }
             let k = row as usize;
@@ -445,9 +447,14 @@ impl DrawList {
                 && world.y0 >= -LIMIT
                 && world.x1 <= LIMIT
                 && world.y1 <= LIMIT
-                && !padded.intersects(&world)
             {
-                cmd.instance_count = 0;
+                if !padded.intersects(&world) {
+                    cmd.instance_count = 0;
+                } else if let Some(tails) = tails
+                    && extent * ppu <= 65536.0
+                {
+                    cmd.instance_count = tails.kept(item, row, range, tables, view);
+                }
             }
         }
     }
@@ -842,9 +849,10 @@ mod tests {
         view.target = IRect::from_size(310, 180);
         view.camera.zoom = 1.0;
         let original = list.cmds.clone();
+        let tables = super::super::Tables::new();
         let staged = |view: &View| {
             let mut copy = list.cmds.clone();
-            list.clip_pan_summaries(view, &shell.placements, &items, &mut copy);
+            list.clip_pan_summaries(view, &shell.placements, &items, &tables, None, &mut copy);
             copy
         };
         view.camera.centre = [0.0, 0.0];

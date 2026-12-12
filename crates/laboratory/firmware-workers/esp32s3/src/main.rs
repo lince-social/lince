@@ -25,6 +25,8 @@ fn checkpoint(m: &Machine) -> String {
     h.update(&m.bus.cycles.to_le_bytes());
     h.update(&m.bus.sram);
     h.update(&m.bus.psram);
+    h.update(&m.bus.rtc_fast);
+    h.update(&m.bus.rtc_slow);
     h.update(&m.bus.flash);
     h.update(&m.bus.gpio_input().to_le_bytes());
     h.update(&m.console.all);

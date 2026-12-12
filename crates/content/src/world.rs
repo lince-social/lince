@@ -312,7 +312,14 @@ struct Timer {
     from: &'static std::panic::Location<'static>,
     due: u64,
     id: TimerId,
+    needs_readers: Option<crate::reactive::SignalId>,
     f: Box<dyn FnOnce(&mut World)>,
+}
+
+impl Timer {
+    fn active(&self, rt: &Rt<World>) -> bool {
+        self.needs_readers.is_none_or(|s| !rt.readers(s).is_empty())
+    }
 }
 
 /// The state of the Content thread.
@@ -1236,6 +1243,16 @@ impl World {
     /// there, or the code that made it cancels it ([`World::cancel_timer`]).
     #[cfg_attr(feature = "measure", track_caller)]
     pub fn after(&mut self, delay_ns: u64, f: impl FnOnce(&mut World) + 'static) -> TimerId {
+        self.schedule(delay_ns, None, f)
+    }
+
+    #[cfg_attr(feature = "measure", track_caller)]
+    fn schedule(
+        &mut self,
+        delay_ns: u64,
+        needs_readers: Option<crate::reactive::SignalId>,
+        f: impl FnOnce(&mut World) + 'static,
+    ) -> TimerId {
         self.timer_seq += 1;
         let id = self.timer_seq;
         self.timers.push(Timer {
@@ -1243,6 +1260,7 @@ impl World {
             from: std::panic::Location::caller(),
             due: lince_wire::now_ns().saturating_add(delay_ns),
             id,
+            needs_readers,
             f: Box::new(f),
         });
         id
@@ -1255,19 +1273,24 @@ impl World {
 
     /// When the earliest timer is due (`now_ns` time).
     pub fn next_timer(&self) -> Option<u64> {
-        self.timers.iter().map(|t| t.due).min()
+        self.timers
+            .iter()
+            .filter(|t| t.active(&self.rt))
+            .map(|t| t.due)
+            .min()
     }
 
     /// Runs the timers due at `now`, earliest first, and says whether any ran. Content's turn
     /// calls it; a test may pass a later time to run timers early.
     pub fn run_timers(&mut self, now: u64) -> bool {
-        if !self.timers.iter().any(|t| t.due <= now) {
+        let ready = |t: &Timer| t.due <= now && t.active(&self.rt);
+        if !self.timers.iter().any(ready) {
             return false;
         }
         let mut due = Vec::new();
         let mut k = 0;
         while k < self.timers.len() {
-            if self.timers[k].due <= now {
+            if ready(&self.timers[k]) {
                 due.push(self.timers.swap_remove(k));
             } else {
                 k += 1;
@@ -2563,6 +2586,14 @@ impl World {
         let s = self.local_sig();
         let v = self.peek(s).unwrap_or(0);
         self.set(s, v.wrapping_add(1));
+    }
+
+    /// Check for a zone change only while a computation depends on local time.
+    /// A check that came due with no readers runs when a reader returns.
+    #[cfg_attr(feature = "measure", track_caller)]
+    pub fn check_local_time_after(&mut self, delay_ns: u64, f: impl FnOnce(&mut World) + 'static) {
+        let signal = self.local_sig();
+        self.schedule(delay_ns, Some(signal.id), f);
     }
 
     fn local_sig(&mut self) -> crate::reactive::Signal<u32> {

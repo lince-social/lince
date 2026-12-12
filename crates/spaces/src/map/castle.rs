@@ -562,7 +562,7 @@ impl Castle {
                 });
             });
             w.on_cleanup(move |w| {
-                if let Some(id) = w.get(job) {
+                if let Some(id) = w.peek(job).flatten() {
                     w.forget_run(id);
                     w.set(job, None);
                 }

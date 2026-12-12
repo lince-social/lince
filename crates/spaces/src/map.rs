@@ -98,7 +98,9 @@ struct Editor {
     picking_archive: Cell<Option<bool>>,
     changed: Signal<()>,
     status: Signal<Arc<str>>,
-    job: Signal<Option<MutationId>>,
+    // Cleanup runs after the editor's signals have been disposed. Keep the
+    // in-flight handle alive until cleanup can stop the request and its reply.
+    job: Cell<Option<MutationId>>,
 }
 
 impl Editor {
@@ -125,14 +127,15 @@ impl Editor {
         })
     }
     fn request(self: &Rc<Self>, w: &mut World, request: Request) {
-        if w.get(self.job).is_some() {
+        if self.job.get().is_some() {
             return;
         }
         let Ok(json) = serde_json::to_string(&request) else {
             return;
         };
         let id = w.run(Some(self.item), None, &format!("{PREFIX}{json}"));
-        w.set(self.job, Some(id));
+        self.job.set(Some(id));
+        w.notify(self.status.id);
         let before = self.fields(w);
         let sources = (
             self.directory.borrow().clone(),
@@ -141,7 +144,8 @@ impl Editor {
         );
         let p = self.clone();
         w.on_run_end(id, move |w, state| {
-            w.set(p.job, None);
+            p.job.set(None);
+            w.notify(p.status.id);
             if let Some(snapshot) = state.reply().and_then(|r| r.get::<Arc<Snapshot>>()) {
                 let after = p.fields(w);
                 let draft = &snapshot.draft;
@@ -210,7 +214,7 @@ impl Editor {
         });
     }
     fn pick(&self, w: &mut World, archive: bool) {
-        if self.picking_archive.get().is_some() || w.get(self.job).is_some() {
+        if self.picking_archive.get().is_some() || self.job.get().is_some() {
             return;
         }
         self.picking_archive.set(Some(archive));
@@ -250,7 +254,7 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         picking_archive: Cell::new(None),
         changed: w.signal(()),
         status: w.signal("Loading map sources".into()),
-        job: w.signal(None),
+        job: Cell::new(None),
     });
     let panel = p.clone();
     w.on_shell(Rc::new(move |w, event| match event {
@@ -353,9 +357,9 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
     crate::parts::button(w, row, "Reload map sources", false, move |w| {
         panel.request(w, Request::Load)
     });
-    let job = p.job;
+    let panel = p.clone();
     crate::parts::button(w, row, "Cancel import", false, move |w| {
-        if let Some(id) = w.get(job) {
+        if let Some(id) = panel.job.get() {
             w.stop(id);
         }
     });
@@ -366,9 +370,10 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         look::INK,
         "Zooming downloads missing detail automatically when external downloads are on. Local tiles are used first. The overview always works offline.",
     );
-    let status = p.status;
+    let panel = p.clone();
     look::status(w, parent, "Map sources", move |w| {
-        if let Some(state) = w.get(job).and_then(|id| w.run_state(id)) {
+        let status = w.get(panel.status);
+        if let Some(state) = panel.job.get().and_then(|id| w.run_state(id)) {
             if let Some(progress) = state.progress() {
                 return progress
                     .note
@@ -376,10 +381,11 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
                     .unwrap_or_else(|| "Checking map sources…".into());
             }
         }
-        w.get(status)
+        status
     });
+    let panel = p.clone();
     w.on_cleanup(move |w| {
-        if let Some(id) = w.get(job) {
+        if let Some(id) = panel.job.take() {
             w.forget_run(id);
         }
     });

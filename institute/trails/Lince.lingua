@@ -518,7 +518,7 @@ Keep the desktop Transfer and map checks in the Linux suite. Use temporary Cells
 - [x] Reopening an unchanged draft keeps its request ID. Editing the payload changes it. Discarding a draft and cancelling an agreement have separate checks.
 - [x] Active journeys and history page correctly when switching views or when rows disappear.
 - [x] Geocoding and routing URLs can be saved separately without changing shared settings.
-- [ ] Verify reopening a draft in the desktop interface and rejecting late replies after Person or Organ changes.
+- [x] Desktop drafts reopen with unfinished fields. Changing Person or Organ discards late replies.
 - [ ] Check panning, street detail, offline coverage, saved regions, cancellation and reopening in the desktop map without changing Record locations.
 - [ ] Check large text, long queries, keyboard focus, map themes and idle activity on desktop.
 }

@@ -1,6 +1,7 @@
 case transfer_search_survives_refresh
 tags interface transfers input
 output 2000x1250 scale 1.25
+data "transfer-demo"
 place "Transfer Castle"
 wait for field "Search transfers"
 click field "Search transfers"
@@ -10,3 +11,4 @@ expect field "Search transfers" value "Garden tools for the community orchard an
 click button "Refresh"
 wait for button "Transport"
 expect field "Search transfers" value "Garden tools for the community orchard and the greenhouse shared with neighbours"
+settle 2

@@ -1,0 +1,5 @@
+case transfer_reopen
+tags interface transfers input
+output 2000x1250 scale 1.25
+data "transfer-demo"
+expect field "Search transfers" value "Garden tools for the community orchard and the greenhouse shared with neighbours"

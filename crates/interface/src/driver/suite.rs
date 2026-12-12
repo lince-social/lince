@@ -193,6 +193,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     ("health.case", include_str!("../../cases/health.case")),
     ("transfers.case", include_str!("../../cases/transfers.case")),
     (
+        "transfers-reopen.case",
+        include_str!("../../cases/transfers-reopen.case"),
+    ),
+    (
         "protein-lifecycle.case",
         include_str!("../../cases/protein-lifecycle.case"),
     ),

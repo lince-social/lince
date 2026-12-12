@@ -827,7 +827,7 @@ impl Content {
     }
 
     fn run_action(&mut self, a: &Action, n: NodeIdx) {
-        self.w.perform_action(a,n);
+        self.w.perform_action(a, n);
     }
 
     /// A key, delivered to Content's own focus inside native content (C12.2).

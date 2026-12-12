@@ -246,7 +246,7 @@ impl Tool for NativeTool {
         if matches!(self.kind, Kind::Fiotes | Kind::Delegate | Kind::Handoffs) {
             return bounded(self.native.origin(self.run_assistant(arguments)).await?);
         }
-        if matches!(self.kind,Kind::Geist) {
+        if matches!(self.kind, Kind::Geist) {
             return bounded(self.native.origin(self.run_geist(arguments)).await?);
         }
         if matches!(self.kind, Kind::Action)

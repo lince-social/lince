@@ -191,6 +191,14 @@ fn current(world: &World) -> Option<Value> {
     app::row(world, "transfer", uid)
 }
 
+pub(crate) fn pending_request(world: &World) -> Option<&str> {
+    world
+        .get_resource::<State>()?
+        .pending
+        .as_ref()
+        .map(|(id, _)| id.as_str())
+}
+
 fn send(world: &mut World, action: Value, kind: &str) -> Result<(), String> {
     ensure_scope(world);
     if world.resource::<State>().pending.is_some() || !app::action_idle(world) {
@@ -624,7 +632,7 @@ pub fn apply(world: &mut World, intent: Intent) -> Result<(), String> {
             let row = current(world).ok_or("Select a Transfer")?;
             let draft =
                 lince_mobile_presentation::karma::transfers::automation(&row, &person, mode)?;
-            app::queue_intent(world, app::Intent::OpenKarmaDraft(draft));
+            app::apply_intent(world, app::Intent::OpenKarmaDraft(draft))?;
         }
         Intent::RefreshAgreement => {
             let row = current(world).ok_or("Open a Transfer first")?;

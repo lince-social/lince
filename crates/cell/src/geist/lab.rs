@@ -2,87 +2,160 @@
 //! the same Laboratory worker boundary as an interactive experiment.
 use super::*;
 use lince_laboratory::geist::{
-    control::{jobs::{Operation,Queue},model::Model,service::Endpoint,train::Example,worker::{ResultData,Task,dispatch}},
-    goals,worker,
+    control::{
+        jobs::{Operation, Queue},
+        model::Model,
+        service::Endpoint,
+        train::Example,
+        worker::{ResultData, Task, dispatch},
+    },
+    goals, worker,
 };
-use lince_worker::{Launcher,Cancel};
-use std::sync::{Mutex,Weak};
+use lince_worker::{Cancel, Launcher};
+use std::sync::{Mutex, Weak};
 mod sites;
 mod training;
+pub(super) use training::recover_jobs;
 
 pub(super) struct Resources {
-    engine:Weak<Engine>,
-    active:Arc<Mutex<Fields<Arc<Cancel>>>>,
+    engine: Weak<Engine>,
+    active: Arc<Mutex<Fields<Arc<Cancel>>>>,
 }
 
 impl Resources {
-    pub(super) fn new(engine:&Arc<Engine>)->Self{
-        Self{engine:Arc::downgrade(engine),active:Default::default()}
+    pub(super) fn new(engine: &Arc<Engine>) -> Self {
+        Self {
+            engine: Arc::downgrade(engine),
+            active: Default::default(),
+        }
     }
 }
 
 impl Drop for Resources {
-    fn drop(&mut self){
-        for cancel in self.active.lock().unwrap_or_else(|p|p.into_inner()).values(){cancel.cancel();}
+    fn drop(&mut self) {
+        for cancel in self
+            .active
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .values()
+        {
+            cancel.cancel();
+        }
     }
 }
 
 struct Interrupt(Arc<Cancel>);
 impl Drop for Interrupt {
-    fn drop(&mut self){self.0.cancel();}
+    fn drop(&mut self) {
+        self.0.cancel();
+    }
 }
 
 impl Private {
-    fn launcher(&self)->Result<Launcher,String>{
-        let dir=self.0.join("scratch");
+    fn launcher(&self) -> Result<Launcher, String> {
+        let dir = self.0.join("scratch");
         archive::private(&dir)?;
         Launcher::this_program(dir).map_err(error)
     }
-    fn queue(&self)->Result<Queue,String>{Queue::open(&self.0.join("jobs"))}
-    fn save_model(&self,model:&Model)->Result<String,String>{
-        let id=digest(model)?;
-        archive::write(&self.artifact(&id)?,model)?;
+    fn queue(&self) -> Result<Queue, String> {
+        Queue::open(&self.0.join("jobs"))
+    }
+    fn save_model(&self, model: &Model) -> Result<String, String> {
+        let id = digest(model)?;
+        archive::write(&self.artifact(&id)?, model)?;
         Ok(id)
     }
-    fn open_model(&self,id:&str)->Result<Model,String>{
-        let model:Model=archive::load(&self.artifact(id)?)?.ok_or("Missing artifact")?;
-        if digest(&model)?!=id {return Err("Artifact failed its content check".into());}
+    fn open_model(&self, id: &str) -> Result<Model, String> {
+        let model: Model = archive::load(&self.artifact(id)?)?.ok_or("Missing artifact")?;
+        if digest(&model)? != id {
+            return Err("Artifact failed its content check".into());
+        }
         Ok(model)
     }
-    async fn run<T:Send+'static>(&self,work:impl FnOnce(Self,&Launcher,&Cancel)->Result<T,String>+Send+'static)->Result<T,String>{
-        let account=self.clone();
-        let cancel=Arc::new(Cancel::new().map_err(error)?);
-        let _interrupt=Interrupt(cancel.clone());
-        tokio::task::spawn_blocking(move||{
-            let launcher=account.launcher()?;
-            work(account,&launcher,&cancel)
-        }).await.map_err(error)?
+    async fn run<T: Send + 'static>(
+        &self,
+        work: impl FnOnce(Self, &Launcher, &Cancel) -> Result<T, String> + Send + 'static,
+    ) -> Result<T, String> {
+        let account = self.clone();
+        let cancel = Arc::new(Cancel::new().map_err(error)?);
+        let _interrupt = Interrupt(cancel.clone());
+        tokio::task::spawn_blocking(move || {
+            let launcher = account.launcher()?;
+            work(account, &launcher, &cancel)
+        })
+        .await
+        .map_err(error)?
     }
 }
 
-impl Context<'_>{
-    pub(super) async fn numeric(&self,runtime:&Runtime,input:Vec<f64>,state:&[f64],ms:u32)->Result<(Vec<f64>,Vec<f64>),String>{
-        let runtime=runtime.clone();
-        let state=state.to_vec();
-        self.store.run(move |storage,launcher,cancel|match runtime {
-            Runtime::Model{artifact,..}=>{
-                let model=storage.open_model(&artifact)?;
-                let reply=dispatch(launcher,Task::Infer{model,input,state},cancel)?;
-                let ResultData::Inference{output,state}=reply.result else {return Err("Worker returned a different result".into());};
-                Ok((output,state))
-            }
-            Runtime::Service{provider,outputs,..}=>{
-                let service=Endpoint::new(storage.endpoint(&provider)?,u64::from(ms))?;
-                let example=Example{input,episode:0,target:vec![]};
-                let mut predictions=service.predict(&[example],outputs.len(),||cancel.is_cancelled())?;
-                Ok((predictions.pop().ok_or("Missing prediction")?.target,vec![]))
-            }
-            _=>Err("Expected a numeric model".into()),
-        }).await
+impl Context<'_> {
+    pub(super) async fn numeric(
+        &self,
+        runtime: &Runtime,
+        input: Vec<f64>,
+        state: &[f64],
+        ms: u32,
+    ) -> Result<(Vec<f64>, Vec<f64>), String> {
+        let runtime = runtime.clone();
+        let state = state.to_vec();
+        self.store
+            .run(move |storage, launcher, cancel| match runtime {
+                Runtime::Model { artifact, .. } => {
+                    let model = storage.open_model(&artifact)?;
+                    let reply = dispatch(
+                        launcher,
+                        Task::Infer {
+                            model,
+                            input,
+                            state,
+                        },
+                        cancel,
+                    )?;
+                    let ResultData::Inference { output, state } = reply.result else {
+                        return Err("Worker returned a different result".into());
+                    };
+                    Ok((output, state))
+                }
+                Runtime::Service {
+                    provider, outputs, ..
+                } => {
+                    let service = Endpoint::new(storage.endpoint(&provider)?, u64::from(ms))?;
+                    let example = Example {
+                        input,
+                        episode: 0,
+                        target: vec![],
+                    };
+                    let mut predictions =
+                        service.predict(&[example], outputs.len(), || cancel.is_cancelled())?;
+                    Ok((
+                        predictions.pop().ok_or("Missing prediction")?.target,
+                        vec![],
+                    ))
+                }
+                _ => Err("Expected a numeric model".into()),
+            })
+            .await
     }
 
-    pub(super) async fn model(&self,task:Value)->Result<Value,String>{
-        self.engine.require_permission(self.actor,"record:update").await.map_err(error)?;
+    pub(super) async fn model(&self, task: Value) -> Result<Value, String> {
+        self.engine
+            .require_permission(self.actor, "record:update")
+            .await
+            .map_err(error)?;
+        if let Some(runtime) = task.get("infer_artifact") {
+            let runtime: Runtime = serde_json::from_value(runtime.clone()).map_err(error)?;
+            let input: Vec<f64> = serde_json::from_value(task["input"].clone()).map_err(error)?;
+            let state: Vec<f64> = serde_json::from_value(task["state"].clone()).map_err(error)?;
+            let ms = task["budget_ms"].as_u64().unwrap_or(5000).clamp(1, 300000) as u32;
+            self.store.runtime_key(&runtime)?;
+            return tokio::time::timeout(
+                std::time::Duration::from_millis(ms.into()),
+                self.numeric(&runtime, input, &state, ms),
+            )
+            .await
+            .map_err(error)?
+            .map(|v| json!(v));
+        }
         self.store.run(move |storage,launcher,cancel|{
             if let Some(id)=task.get("export").and_then(Value::as_str) {
                 return serde_json::from_slice(&storage.open_model(id)?.bytes()?).map_err(error);
@@ -119,45 +192,86 @@ impl Context<'_>{
     }
 }
 
-pub(super) fn describe(member:Option<String>)->Result<Value,String>{
-    let methods:Vec<_>=lince_laboratory::METHODS.iter().map(|m|m.name).collect();
-    Ok(json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect"],
-        "workers":methods,"commands":training::commands(),"site":sites::commands()}))
+pub(super) fn describe(member: Option<String>) -> Result<Value, String> {
+    let methods: Vec<_> = lince_laboratory::METHODS.iter().map(|m| m.name).collect();
+    Ok(
+        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect"],
+        "workers":methods,"commands":training::commands(),"site":sites::commands()}),
+    )
 }
 
-fn command(call:&Call)->Result<Request,String>{
-    if call.version!=1 || !call.part.is_empty() {return Err("Invalid Laboratory member".into());}
-    match call.member.as_str(){
-        "train"=>Ok(Request::Train{operation:call.args.clone(),provider:None}),
-        "model"=>Ok(Request::Model{task:call.args.clone()}),
-        "site"=>Ok(Request::Site{branch:call.subject.clone(),operation:call.args.clone()}),
-        "jobs"=>Ok(Request::Train{operation:json!("List"),provider:None}),
-        "inspect"=>Ok(Request::Train{operation:json!({"Inspect":{"id":call.subject,"after":call.args.get("after").and_then(Value::as_u64).unwrap_or(0)}}),provider:None}),
-        _=>Err("Unknown Laboratory operation".into()),
+fn command(call: &Call) -> Result<Request, String> {
+    if call.version != 1 || !call.part.is_empty() {
+        return Err("Invalid Laboratory member".into());
+    }
+    match call.member.as_str() {
+        "train" => Ok(Request::Train {
+            operation: call.args.clone(),
+            provider: None,
+        }),
+        "model" => Ok(Request::Model {
+            task: call.args.clone(),
+        }),
+        "site" => Ok(Request::Site {
+            branch: call.subject.clone(),
+            operation: call.args.clone(),
+        }),
+        "jobs" => Ok(Request::Train {
+            operation: json!("List"),
+            provider: None,
+        }),
+        "inspect" => Ok(Request::Train {
+            operation: json!({"Inspect":{"id":call.subject,"after":call.args.get("after").and_then(Value::as_u64).unwrap_or(0)}}),
+            provider: None,
+        }),
+        _ => Err("Unknown Laboratory operation".into()),
     }
 }
 
-pub(super) fn check(call:&Call)->Result<bool,String>{
-    let request=command(call)?;
+pub(super) fn check(call: &Call) -> Result<bool, String> {
+    let request = command(call)?;
     Ok(match request {
-        Request::Train{operation,..}=>matches!(serde_json::from_value::<Operation>(operation).map_err(error)?,Operation::Delete{..}),
-        Request::Model{..}=>false,
-        Request::Site{operation,..}=>sites::review(&operation)?,
-        _=>return Err("Use a bounded Laboratory operation".into()),
+        Request::Train { operation, .. } => matches!(
+            serde_json::from_value::<Operation>(operation).map_err(error)?,
+            Operation::Delete { .. }
+        ),
+        Request::Model { .. } => false,
+        Request::Site { operation, .. } => sites::review(&operation)?,
+        _ => return Err("Use a bounded Laboratory operation".into()),
     })
 }
 
-pub(super) async fn apply(engine:&Engine,actor:Option<&str>,call:&Call,_ticket:&str)->Result<Value,String>{
-    engine.geist(actor,command(call)?).await.map_err(error)
+pub(super) async fn apply(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &Call,
+    _ticket: &str,
+) -> Result<Value, String> {
+    engine.geist(actor, command(call)?).await.map_err(error)
 }
 
-pub(super) async fn discover(engine:&Engine,actor:Option<&str>)->Result<Value,String>{
-    engine.geist(actor,Request::Train{operation:json!("List"),provider:None}).await.map_err(error)
+pub(super) async fn discover(engine: &Engine, actor: Option<&str>) -> Result<Value, String> {
+    engine
+        .geist(
+            actor,
+            Request::Train {
+                operation: json!("List"),
+                provider: None,
+            },
+        )
+        .await
+        .map_err(error)
 }
 
-pub(super) async fn read(engine:&Engine,actor:Option<&str>,call:&Call)->Result<Value,String>{
-    if !matches!(call.member.as_str(),"jobs"|"inspect") && !(call.member=="site" && sites::is_read(&call.args)) {
+pub(super) async fn read(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &Call,
+) -> Result<Value, String> {
+    if !matches!(call.member.as_str(), "jobs" | "inspect")
+        && !(call.member == "site" && sites::is_read(&call.args))
+    {
         return Err("Select a Laboratory reading".into());
     }
-    engine.geist(actor,command(call)?).await.map_err(error)
+    engine.geist(actor, command(call)?).await.map_err(error)
 }

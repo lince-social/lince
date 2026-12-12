@@ -31,7 +31,10 @@ fn reading(task: Digest, episode: u64, at: u64, values: &[f64]) -> Digest {
 impl Capture {
     pub fn run(self, stop: impl Fn() -> bool) -> Result<Dataset, String> {
         let p = &self.problem;
-        if !matches!(p.world, World::Hinge { .. } | World::Hover { .. }) {
+        if !matches!(
+            p.world,
+            World::Hinge { .. } | World::Hover { .. } | World::Physical(_)
+        ) {
             return Err("Use independent owner measurements for this selection. A learned prediction cannot validate itself".into());
         }
         p.charge(self.episodes.into())?;
@@ -42,6 +45,10 @@ impl Capture {
         let task = fingerprint(&("geist/native-measure/1", p, &self.teacher), 96 << 20)?.0;
         let mut sim = Simulation::new(p, None)?;
         let schema = sim.schema()?;
+        let width = schema.inputs.len() + schema.outputs.len();
+        if width > 4096 || count.saturating_mul(width as u64) > 4 << 20 {
+            return Err("Choose fewer observations or shorter measurement episodes".into());
+        }
         let generation = schema.digest()?;
         let mut controller = if let Some(model) = &self.teacher {
             model.verify_import()?;
@@ -110,8 +117,10 @@ impl Capture {
                     Decision::Pass | Decision::Waiting if at_ns < leased_until => Source::Held,
                     _ => Source::Passive,
                 };
+                sim.advance_until(&stop)?;
+                // Held impulses, scope changes and per-body effort bounds
+                // only become effective while integrating the interval.
                 let applied = sim.levels().to_vec();
-                sim.advance()?;
                 let after_id = reading(task, episode, sim.now(), sim.state());
                 let receipt = fingerprint(
                     &(before_id, after_id, decision, source, &applied, &proposed),

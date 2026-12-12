@@ -120,6 +120,8 @@ impl Pair {
                     let now = left.now();
                     let da = a.tick(&mut left, now)?;
                     let db = b.tick(&mut right, now)?;
+                    left.advance_until(&stop)?;
+                    right.advance_until(&stop)?;
                     let differs = da != db || left.levels() != right.levels();
                     if differs || (report.first_output.is_none() && a.output() != b.output()) {
                         let frame = Difference {
@@ -137,8 +139,6 @@ impl Pair {
                             break;
                         }
                     }
-                    left.advance()?;
-                    right.advance()?;
                 }
                 a.release(&mut left)?;
                 b.release(&mut right)?;

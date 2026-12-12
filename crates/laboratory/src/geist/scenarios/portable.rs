@@ -5,7 +5,9 @@ use crate::geist::{
     Digest,
     control::{
         Binding, Channel, Command, Controller, Decision, Deployment, Feature, Mode, Schema,
-        model::{Model,Prepared}, store::Snapshot, train::Example,
+        model::{Model, Prepared},
+        store::Snapshot,
+        train::Example,
     },
     fingerprint,
 };
@@ -223,8 +225,12 @@ impl Role {
 
     /// The same policy, mapping and owner schema are available for training
     /// or installation. Current grants are checked again by the target host.
+    pub fn schema(&self, owner: &Schema) -> Result<Schema, String> {
+        Ok(self.project(owner)?.schema)
+    }
+
     pub fn deployment(&self, owner: &Schema, period_ns: u64) -> Result<Deployment, String> {
-        let schema = self.project(owner)?.schema;
+        let schema = self.schema(owner)?;
         let Driver::Policy { model, binding } = &self.driver else {
             return Err("a recording is not a trained policy".into());
         };
@@ -246,8 +252,10 @@ impl<'a> Actor<'a> {
         let schema = &experiment.start.schema;
         let ports = role.project(schema)?;
         let controller = match &role.driver {
-            Driver::Policy { model,binding } => {
-                let mapping=binding.clone().unwrap_or_else(||Binding::direct(&ports.schema,experiment.period_ns));
+            Driver::Policy { model, binding } => {
+                let mapping = binding
+                    .clone()
+                    .unwrap_or_else(|| Binding::direct(&ports.schema, experiment.period_ns));
                 if !mapping.period_ns.is_multiple_of(experiment.period_ns)
                     || !mapping.hold_ns.is_multiple_of(experiment.period_ns)
                 {
@@ -255,7 +263,13 @@ impl<'a> Actor<'a> {
                         "policy due time and lease must align with the scenario clock".into(),
                     );
                 }
-                Some(Controller::attach(&ports.schema,&mapping,model, &ports, Mode::Live)?)
+                Some(Controller::attach(
+                    &ports.schema,
+                    &mapping,
+                    model,
+                    &ports,
+                    Mode::Live,
+                )?)
             }
             Driver::Recorded { source, commands } => {
                 if *source == [0; 32] || commands.keys().any(|&k| k >= experiment.steps) {
@@ -512,7 +526,7 @@ fn verdicts(e: &Experiment, frames: &[Frame]) -> Result<Vec<Verdict>, String> {
 
 fn episode(
     e: &Experiment,
-    dynamics:&Prepared,
+    dynamics: &Prepared,
     variant: Option<&Variant>,
     withdraw: Option<u32>,
     stop: &dyn Fn() -> bool,
@@ -601,13 +615,13 @@ fn episode(
 pub fn run(experiment: &Experiment, stop: impl Fn() -> bool) -> Result<Report, String> {
     let source = fingerprint(experiment, 16 << 20)?.0;
     experiment.validate()?;
-    let dynamics=experiment.transition.prepare()?;
-    let ordinary = episode(experiment,&dynamics, None, None, &stop)?;
+    let dynamics = experiment.transition.prepare()?;
+    let ordinary = episode(experiment, &dynamics, None, None, &stop)?;
     let mut comparisons = Vec::new();
     for v in &experiment.variants {
-        comparisons.push(episode(experiment,&dynamics, Some(v), None, &stop)?);
+        comparisons.push(episode(experiment, &dynamics, Some(v), None, &stop)?);
         if let Some(t) = experiment.withdrawal_at {
-            comparisons.push(episode(experiment,&dynamics, Some(v), Some(t), &stop)?);
+            comparisons.push(episode(experiment, &dynamics, Some(v), Some(t), &stop)?);
         }
     }
     let report = Report {

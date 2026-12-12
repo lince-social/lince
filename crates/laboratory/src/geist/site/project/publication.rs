@@ -1,8 +1,9 @@
 //! A project keeps sealed products and durable material postings in one
 //! generation. The optional journal bridge stores exact editable placements
 //! in the user's model. The journal receipt decides both owners' recovery.
-use super::{Candidate,Digest, Origin, Part, Reply, Request, Selection, World, digest, execute,run};
-use lince_worker::{Launcher,Cancel};
+use super::{
+    Candidate, Digest, Origin, Part, Reply, Request, Selection, World, digest, execute, run,
+};
 use crate::geist::site::survey::to_room;
 use crate::geist::{
     adoption::{Branch, Manifest, Product, Proposal},
@@ -20,8 +21,11 @@ use lince_scene::{
     },
     ids::{DocumentId, ObjectId, RevisionId, SlotId},
 };
+use lince_worker::{Cancel, Launcher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+mod author;
+pub use author::{DesignCommand,Finish};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -39,9 +43,9 @@ struct Evidence {
 pub struct Verified(Candidate);
 
 impl Candidate {
-    pub fn verify(self, launcher:&Launcher,cancel:&Cancel)->Result<Verified,String>{
-        let replay=run(launcher,&self.input,cancel)?;
-        if digest(&replay)?!=digest(&self.reply)?{
+    pub fn verify(self, launcher: &Launcher, cancel: &Cancel) -> Result<Verified, String> {
+        let replay = run(launcher, &self.input, cancel)?;
+        if digest(&replay)? != digest(&self.reply)? {
             return Err("project differs from worker replay".into());
         }
         Ok(Verified(self))
@@ -49,23 +53,67 @@ impl Candidate {
 }
 
 impl Verified {
-    pub fn preview(launcher:&Launcher,cancel:&Cancel,branch:String,parent:Option<Digest>,input:Request)->Result<Self,String>{
-        let reply=run(launcher,&input,cancel)?;
-        Ok(Self(Candidate{branch,parent,input,reply}))
+    pub fn preview(
+        launcher: &Launcher,
+        cancel: &Cancel,
+        branch: String,
+        parent: Option<Digest>,
+        input: Request,
+    ) -> Result<Self, String> {
+        let reply = run(launcher, &input, cancel)?;
+        Ok(Self(Candidate {
+            branch,
+            parent,
+            input,
+            reply,
+        }))
     }
 
-    pub fn candidate(&self)->&Candidate{&self.0}
-
-    fn proposal(&self,branch:&Branch<'_>,actor:Digest,transaction:Digest)->Result<Proposal,String>{
-        self.0.reply.proposal(&self.0.input,branch,self.0.parent,actor,transaction,encode(&self.0.reply)?)
+    pub fn candidate(&self) -> &Candidate {
+        &self.0
     }
 
-    pub fn keep(&self,branch:&mut Branch<'_>,actor:Digest,transaction:Digest,validate:impl FnOnce(&Manifest)->Result<(),String>)->Result<Digest,String>{
-        let proposal=self.proposal(branch,actor,transaction)?;
-        branch.publish(&proposal,validate)
+    fn proposal(
+        &self,
+        branch: &Branch<'_>,
+        actor: Digest,
+        transaction: Digest,
+    ) -> Result<Proposal, String> {
+        self.0.reply.proposal(
+            &self.0.input,
+            branch,
+            self.0.parent,
+            actor,
+            transaction,
+            encode(&self.0.reply)?,
+        )
     }
-    pub fn review<S:Storage,C:Chunks>(&self,branch:&Branch<'_>,store:&ModelStore<S,C>,selection:Option<&Selection>,actor:Digest,transaction:Digest)->Result<NativeReview,String>{
-        self.0.reply.review_native(&self.0.input,branch,store,selection,self.proposal(branch,actor,transaction)?)
+
+    pub fn keep(
+        &self,
+        branch: &mut Branch<'_>,
+        actor: Digest,
+        transaction: Digest,
+        validate: impl FnOnce(&Manifest) -> Result<(), String>,
+    ) -> Result<Digest, String> {
+        let proposal = self.proposal(branch, actor, transaction)?;
+        branch.publish(&proposal, validate)
+    }
+    pub fn review<S: Storage, C: Chunks>(
+        &self,
+        branch: &Branch<'_>,
+        store: &ModelStore<S, C>,
+        selection: Option<&Selection>,
+        actor: Digest,
+        transaction: Digest,
+    ) -> Result<NativeReview, String> {
+        self.0.reply.review_native(
+            &self.0.input,
+            branch,
+            store,
+            selection,
+            self.proposal(branch, actor, transaction)?,
+        )
     }
 }
 
@@ -90,7 +138,7 @@ impl Reply {
         parent: Option<Digest>,
         actor: Digest,
         transaction: Digest,
-        state:Vec<u8>,
+        state: Vec<u8>,
     ) -> Result<Proposal, String> {
         if actor == [0; 32] || transaction == [0; 32] {
             return Err("missing owner or operation identity".into());
@@ -147,7 +195,14 @@ impl Reply {
         transaction: Digest,
         validate: impl FnOnce(&Manifest) -> Result<(), String>,
     ) -> Result<Digest, String> {
-        let proposal = self.proposal(original, branch, parent, actor, transaction,self.prepare(original)?)?;
+        let proposal = self.proposal(
+            original,
+            branch,
+            parent,
+            actor,
+            transaction,
+            self.prepare(original)?,
+        )?;
         branch.publish(&proposal, validate)
     }
 
@@ -202,6 +257,11 @@ pub struct NativeReview {
 impl NativeReview {
     pub fn operations(&self) -> &[DocOp] {
         &self.edit.ops
+    }
+    /// Hash the exact journal payload used for persistence and replay. This
+    /// deliberately excludes the future confirmation ticket.
+    pub fn operations_digest(&self) -> Digest {
+        *blake3::hash(&self.proposal.products[&Product::Journal]).as_bytes()
     }
     pub fn keep<S: Storage, C: Chunks>(
         &self,
@@ -379,7 +439,20 @@ impl Reply {
         actor: Digest,
         transaction: Digest,
     ) -> Result<NativeReview, String> {
-        self.review_native(original, branch, store, None,self.proposal(original, branch, parent, actor, transaction,self.prepare(original)?)?)
+        self.review_native(
+            original,
+            branch,
+            store,
+            None,
+            self.proposal(
+                original,
+                branch,
+                parent,
+                actor,
+                transaction,
+                self.prepare(original)?,
+            )?,
+        )
     }
 
     /// Include translations of the selected existing placements or nested
@@ -400,7 +473,14 @@ impl Reply {
             branch,
             store,
             Some(selection),
-            self.proposal(original, branch, parent, actor, transaction,self.prepare(original)?)?,
+            self.proposal(
+                original,
+                branch,
+                parent,
+                actor,
+                transaction,
+                self.prepare(original)?,
+            )?,
         )
     }
 
@@ -410,9 +490,9 @@ impl Reply {
         branch: &Branch<'_>,
         store: &ModelStore<S, C>,
         selection: Option<&Selection>,
-        mut proposal:Proposal,
+        mut proposal: Proposal,
     ) -> Result<NativeReview, String> {
-        let parent=proposal.parent;
+        let parent = proposal.parent;
         let document = store.document();
         let mut ops = match selection {
             Some(s) => s.moves(store, &original.world, &self.world)?,
@@ -428,17 +508,21 @@ impl Reply {
                 m.products.contains_key(&Product::Native)
                     && !m.products.contains_key(&Product::Empty)
             });
-        if joined && branch.product(parent.ok_or("missing native parent")?,Product::Native)? != document.id.pid().0.to_le_bytes(){
+        if joined
+            && branch.product(parent.ok_or("missing native parent")?, Product::Native)?
+                != document.id.pid().0.to_le_bytes()
+        {
             return Err("different native document".into());
         }
         for p in old.parts.values() {
-            if matches!(p.origin, Origin::Document { .. }) {
-                if selection.is_none()
-                    && self.world.parts.get(&p.id).map(digest).transpose()? != Some(digest(p)?)
-                {
+            if let Origin::Document { revision, .. } = &p.origin {
+                if selection.is_none() {
                     return Err(
                         "apply changes to captured occurrences through the scene owner".into(),
                     );
+                }
+                if !joined && *revision != store.revision().0 {
+                    return Err("recapture the changed source scene before first adoption".into());
                 }
             } else if joined {
                 let (slot, definition, placed) = block(document.id, old, p)?;
@@ -501,7 +585,10 @@ impl Reply {
             });
             ops.push(DocOp::Place { slot, placement });
         }
-        proposal.products.insert(Product::Native,store.document().id.pid().0.to_le_bytes().to_vec());
+        proposal.products.insert(
+            Product::Native,
+            store.document().id.pid().0.to_le_bytes().to_vec(),
+        );
         NativeReview::create(proposal, store, ops)
     }
 }
@@ -588,7 +675,7 @@ impl Selection {
             let at = doc.resolve(key).map_err(|e| e.to_string())?.pose.metres();
             if *revision != store.revision().0
                 || current != occurrence
-                || !same_point(at, to_room(part.centre_m, [0.; 3]))
+                || !same_point(source.centre_m,part.centre_m)
                 || doc.hidden(key)
             {
                 return Err("selected occurrence changed or unavailable".into());
@@ -605,10 +692,13 @@ impl Selection {
                     "use the native shape or relation owner for non-translation edits".into(),
                 );
             }
+            // An exact part's site projection is centred on its enclosing
+            // box. The native pivot can be on a face or outside that box.
+            let shift=to_room([0,1,2].map(|i|next.centre_m[i]-part.centre_m[i]),[0.;3]);
             targets.push((
                 frame_depth(doc, key)?,
                 key,
-                to_room(next.centre_m, [0.; 3]),
+                [0,1,2].map(|i|at[i]+shift[i]),
                 next.centre_m != part.centre_m,
             ));
         }

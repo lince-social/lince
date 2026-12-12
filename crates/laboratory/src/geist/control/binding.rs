@@ -697,6 +697,22 @@ impl Controller {
     pub fn input(&self) -> &[f64] {
         self.route.input()
     }
+    pub(super) fn fork_budget(&self) -> usize {
+        let r = self.model.requirements();
+        let schema = &self.route.schema;
+        let routing = (schema.inputs.len()
+            + schema.outputs.len()
+            + self.route.binding.senses.len()
+            + self.route.binding.outputs)
+            * 512;
+        4096 + r.scratch_bytes + r.registers * 16 + r.components * 1024 + routing
+    }
+    pub(super) fn reserve_decisions(&self, count: u64) -> Result<(), String> {
+        if count.saturating_mul(self.model.requirements().work as u64) > 32_000_000_000 {
+            return Err("Shorten the run for this controller".into());
+        }
+        Ok(())
+    }
     pub fn output(&self) -> &[f64] {
         &self.output
     }

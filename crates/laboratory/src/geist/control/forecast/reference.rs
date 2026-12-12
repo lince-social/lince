@@ -35,7 +35,7 @@ impl Reference {
     pub fn run(self, stop: impl Fn() -> bool) -> Result<Verified, String> {
         if !matches!(
             self.problem.world,
-            World::Hinge { .. } | World::Hover { .. }
+            World::Hinge { .. } | World::Hover { .. } | World::Physical(_)
         ) {
             return Err("Use independent owner dynamics to verify this forecast".into());
         }
@@ -109,7 +109,15 @@ impl Preview for Branch<'_> {
             if sim.levels() != step.action {
                 return Err("Owner changed the planned action".into());
             }
-            sim.advance()?;
+            sim.advance_until(self.stop)?;
+            if sim
+                .levels()
+                .iter()
+                .zip(&step.action)
+                .any(|(actual, expected)| (actual - expected).abs() > 1e-12 * (1. + expected.abs()))
+            {
+                return Err("Effective action changed during the reference interval".into());
+            }
             if trial::penalty(&mut sim, self.goal, index + 1 == steps.len())?.1 {
                 return Err(format!("Owner objective refused step {}", index + 1));
             }

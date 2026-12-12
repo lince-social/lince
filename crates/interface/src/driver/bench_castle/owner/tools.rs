@@ -1,0 +1,181 @@
+//! Native fields and buttons call exactly the same preview and adoption
+//! operations as the supervisor. Socket paths originate only in local input.
+use super::{Arc, AtomicBool, Bench, Path, control, preview};
+use lince_journal::model::ModelStore;
+use lince_laboratory::geist::control::{
+    scene::motion::{Area, Settings},
+    store,
+};
+
+pub(in crate::driver::bench_castle) const FIELDS: &[(&str, &str)] = &[
+    ("Motion period in ms", "20"),
+    (
+        "Mass kg, inertia kg·m², damping per s, gravity z m/s²",
+        "1,1,0,0",
+    ),
+    ("Area centre x,y,z and half extents x,y,z in m", ""),
+    ("Physical drives (index=value)", "0=0.25"),
+    ("Private design edits (index=value)", ""),
+    ("Motion settings JSON (optional full override)", ""),
+    ("Engineering checks JSON (optional)", "[]"),
+];
+
+const INSPECT: &str = "Inspect motion channels";
+const OFFER: &str = "Send motion to Geist";
+const EDIT: &str = "Preview redesign";
+const DRIVE: &str = "Preview physical drive";
+const POLICY: &str = "Preview motion controller";
+const KEEP: &str = "Keep private candidate";
+
+pub(in crate::driver::bench_castle) const ACTIONS: &[&[&str]] =
+    &[&[INSPECT, OFFER], &[EDIT, DRIVE], &[POLICY, KEEP]];
+
+fn numbers<const N: usize>(text: &str) -> Result<[f64; N], String> {
+    let values = text
+        .split(',')
+        .map(|s| {
+            s.trim()
+                .parse::<f64>()
+                .map_err(|_| "Choose comma-separated numbers")
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    values
+        .try_into()
+        .map_err(|_| format!("Enter {N} comma-separated values"))
+}
+
+fn settings(fields: &[String]) -> Result<Settings, String> {
+    let extra = fields.get(11).map_or("", |s| s.trim());
+    if !extra.is_empty() {
+        return serde_json::from_str(extra).map_err(|e| e.to_string());
+    }
+    let mut s = Settings::default();
+    let [mass, inertia, damping, g] = numbers(fields.get(7).ok_or("Enter mass and inertia")?)?;
+    s.body.mass_kg = mass;
+    s.body.inertia_kg_m2 = inertia;
+    s.body.damping_per_s = damping;
+    s.gravity_m_s2[2] = g;
+    let area = fields.get(8).map_or("", |s| s.trim());
+    if !area.is_empty() {
+        let [x, y, z, a, b, c] = numbers(area)?;
+        s.area = Some(Area {
+            centre_m: [x, y, z],
+            half_m: [a, b, c],
+            margin_m: (0.02_f64).min(0.1 * a.min(b).min(c)),
+            ..Area::default()
+        });
+    }
+    Ok(s)
+}
+
+pub(in crate::driver::bench_castle) fn native<B: Bench>(
+    host: &mut control::Host,
+    store: &mut ModelStore,
+    dir: &Path,
+    action: &str,
+    fields: &[String],
+    stop: &dyn Fn() -> bool,
+) -> Result<String, String> {
+    let selection = fields.first().ok_or("Select a scene part")?.clone();
+    if action == KEEP {
+        let entries = control::catalog(store.document())?;
+        let targets = control::resolve(&entries, fields)?;
+        if host
+            .proposal
+            .as_ref()
+            .is_none_or(|p| !p.scene.matches(&targets))
+        {
+            return Err("Preview the chosen selection before keeping it".into());
+        }
+        let receipt = preview::keep(host, store, dir, stop)?;
+        return Ok(format!("Kept private candidate · receipt {receipt}"));
+    }
+    let mut req = preview::Input {
+        selection,
+        ..preview::Input::example()
+    };
+    if let Some(edits) = fields.get(10).filter(|s| !s.trim().is_empty()) {
+        req.edits = control::pairs(edits)?;
+    }
+    if let Some(text) = fields.get(12).filter(|s| !s.trim().is_empty()) {
+        req.requirements = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    }
+    if action != EDIT {
+        req.simulate = true;
+        req.periods = fields
+            .get(3)
+            .and_then(|s| s.trim().parse().ok())
+            .ok_or("Choose a number of periods")?;
+        req.period_ns = fields
+            .get(6)
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .and_then(|ms| ms.checked_mul(1_000_000))
+            .ok_or("Use a whole period in ms")?;
+        req.settings = settings(fields)?;
+    }
+    if matches!(action, INSPECT | OFFER) {
+        use lince_laboratory::geist::control::Feature;
+        let mut scene = preview::select::<B>(store, &req)?;
+        if !req.edits.is_empty() {
+            scene.apply(&req.edits)?;
+        }
+        let plant = scene.physical(req.settings)?;
+        let snapshot = plant.snapshot()?;
+        if action == OFFER {
+            if stop() {
+                return Err("Motion offer cancelled".into());
+            }
+            store::offer_motion(
+                &control::laboratory(dir)?,
+                &plant,
+                req.period_ns,
+                req.periods,
+            )?;
+            return Ok(format!(
+                "Sent {} motion axes to Geist · choose Use selection to compare or train",
+                plant.dimensions()
+            ));
+        }
+        let schema = &snapshot.schema;
+        return control::page(
+            schema
+                .outputs
+                .iter()
+                .enumerate()
+                .map(|(i, c)| format!("#{i} {} [{} … {}] {}", c.name, c.min, c.max, c.unit))
+                .chain(
+                    schema
+                        .inputs
+                        .iter()
+                        .zip(snapshot.values)
+                        .enumerate()
+                        .map(|(i, (c, x))| {
+                            format!(
+                                "sense #{i} {} = {} {}",
+                                c.name,
+                                x.unwrap_or_default(),
+                                c.unit
+                            )
+                        }),
+                ),
+            fields,
+        );
+    }
+    if action == DRIVE
+        && let Some(text) = fields.get(9).filter(|s| !s.trim().is_empty())
+    {
+        req.drive = control::pairs(text)?;
+    }
+    req.installed = action == POLICY;
+    let socket = fields.get(5).map_or("", |s| s.trim());
+    preview::prepare::<B>(
+        host,
+        store,
+        dir,
+        req,
+        socket,
+        Arc::new(AtomicBool::new(false)),
+        stop,
+    )
+    .map(|(text, _)| text)
+}

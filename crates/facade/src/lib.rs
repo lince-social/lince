@@ -97,7 +97,10 @@ impl Facade {
             .map_err(|(_, message)| io::Error::other(message))?;
         let router = Router::new()
             .route("/session", get(auth::session))
-            .route("/geist", post(geist::request).layer(DefaultBodyLimit::max(64 << 20)))
+            .route(
+                "/geist",
+                post(geist::request).layer(DefaultBodyLimit::max(64 << 20)),
+            )
             .route("/login", post(auth::login))
             .route("/logout", post(auth::logout))
             .route("/live", get(live::upgrade))

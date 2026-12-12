@@ -104,9 +104,12 @@ impl Engine {
         now: DateTime<Utc>,
         signer: Option<&crate::trust::Signer>,
     ) -> Result<Option<nucleus::Fact>, EngineError> {
-        let (Some(signal), Some(value)) = (&request.binding.signal, reply.value) else {
+        let Some(signal) = &request.binding.signal else {
             return Ok(None);
         };
+        let value = reply
+            .value
+            .ok_or_else(|| invalid("The producer returned no numeric Signal sample"))?;
         let actor = request.actor.as_deref();
         let expires = request
             .issued_at_ms

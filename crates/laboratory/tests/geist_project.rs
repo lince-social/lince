@@ -10,7 +10,8 @@ fn registered_scenario_worker_seals_the_offer_and_its_replay() {
     let home = tempfile::tempdir().unwrap();
     let sandbox = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         sandbox.path(),
     );

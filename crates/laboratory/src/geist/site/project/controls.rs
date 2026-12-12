@@ -97,7 +97,8 @@ impl World {
                         (
                             p.extent_m[axis],
                             Channel::real(&f.name, "m", 1e-9, 1e7),
-                            p.stock.is_none(),
+                            p.stock.is_none()
+                                && !matches!(p.origin, super::Origin::Document { .. }),
                             stamp,
                         )
                     }
@@ -133,9 +134,7 @@ impl World {
             };
             if let Some([min, max]) = f.write {
                 if !editable || !port.accepts(min) || !port.accepts(max) || min > max {
-                    return Err(
-                        "field requires an inventory posting or has an invalid grant".into(),
-                    );
+                    return Err("read-only field or invalid write grant".into());
                 }
                 writable.push(i);
                 outputs.push(Channel::real(&f.name, &port.unit, min, max));

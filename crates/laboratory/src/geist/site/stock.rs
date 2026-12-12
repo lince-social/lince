@@ -174,13 +174,45 @@ pub struct Receipt {
 /// boundary. Reserved grams are part of the closing balance until consumed.
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Balance {
+    #[serde(with = "total")]
     pub opening_g: u128,
+    #[serde(with = "total")]
     pub incoming_g: u128,
+    #[serde(with = "total")]
     pub created_g: u128,
+    #[serde(with = "total")]
     pub outgoing_g: u128,
+    #[serde(with = "total")]
     pub removed_g: u128,
+    #[serde(with = "total")]
     pub closing_g: u128,
+    #[serde(with = "total")]
     pub reserved_g: u128,
+}
+
+/// A cumulative flow can exceed one lot's u64 range. Keep such totals
+/// lossless through both serde_json::Value and the native read envelope.
+mod total {
+    use serde::{Deserialize, Deserializer, Serializer};
+    pub fn serialize<S: Serializer>(value: &u128, writer: S) -> Result<S::Ok, S::Error> {
+        if let Ok(n) = u64::try_from(*value) {
+            writer.serialize_u64(n)
+        } else {
+            writer.serialize_str(&value.to_string())
+        }
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(reader: D) -> Result<u128, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Number {
+            Small(u64),
+            Large(String),
+        }
+        match Number::deserialize(reader)? {
+            Number::Small(n) => Ok(u128::from(n)),
+            Number::Large(text) => text.parse().map_err(serde::de::Error::custom),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]

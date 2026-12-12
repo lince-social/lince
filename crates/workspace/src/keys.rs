@@ -16,9 +16,19 @@ pub mod m {
 }
 
 /// The key Mod stands for (SK46).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(rename_all="kebab-case",deny_unknown_fields)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    Default,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum ModKey {
     #[default]
     Super,
@@ -164,9 +174,19 @@ pub const MOUSE: [&str; 5] = [
 ];
 
 /// A key combination: modifiers and one key or mouse button.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(rename_all="kebab-case",deny_unknown_fields)]
+#[derive(
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    Hash,
+    PartialOrd,
+    Ord,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Chord {
     pub mods: u8,
     pub key: Arc<str>,
@@ -452,9 +472,10 @@ pub struct CommandDef {
 
 /// Bindings as the file holds them: Mod, and an entry for each command the user set (`None`: an
 /// explicit Unbound; no entry: the default, SK57).
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(rename_all="kebab-case",deny_unknown_fields)]
+#[derive(
+    Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Bindings {
     pub mod_key: ModKey,
     pub set: BTreeMap<Arc<str>, Option<Chord>>,

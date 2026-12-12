@@ -1,141 +1,247 @@
 use super::*;
-use crate::{commands,store::{KINDS,Placing}};
-use lince_workspace::model::{Op,Setting};
+use crate::{
+    commands,
+    store::{KINDS, Placing},
+};
+use lince_workspace::model::{Op, Setting};
 
-fn model(w:&World)->Result<Rc<lince_workspace::model::Model>,String>{
-    Ok(w.ext::<Placing>().ok_or("No Workspace on this client")?.workspace.model())
+pub(super) fn model(w: &World) -> Result<Rc<lince_workspace::model::Model>, String> {
+    Ok(w.ext::<Placing>()
+        .ok_or("No Workspace on this client")?
+        .workspace
+        .model())
 }
 
-pub(super) fn describe(member:Option<&str>,session:bool)->Result<Value,String>{
-    let commands:Vec<_>=commands::table().into_iter().filter(|c|member.is_none_or(|m|m==format!("command/{}",c.id)))
-        .map(|c|json!({"member":format!("command/{}",c.id),"name":c.name,
-            "scope":format!("{:?}",c.scope),"reason":commands::unavailable(&c.id,c.scope,session)})).collect();
-    let kinds:Vec<_>=KINDS.iter().map(|e|json!({"kind":e.kind,"name":e.name,"size":e.size,"description":e.description})).collect();
-    Ok(json!({"version":1,"items":kinds,"commands":commands,"workspace":schemars::schema_for!(Op),
-        "controls":control::verbs(),"reads":["workspace","item","control","bench","component","document"],
+pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, String> {
+    let commands: Vec<_> = commands::table()
+        .into_iter()
+        .filter(|c| member.is_none_or(|m| m == format!("command/{}", c.id)))
+        .map(|c| {
+            json!({"member":format!("command/{}",c.id),"name":c.name,
+            "scope":format!("{:?}",c.scope),"reason":commands::unavailable(&c.id,c.scope,session)})
+        })
+        .collect();
+    let kinds: Vec<_> = KINDS
+        .iter()
+        .map(|e| json!({"kind":e.kind,"name":e.name,"size":e.size,"description":e.description}))
+        .collect();
+    Ok(
+        json!({"version":1,"items":kinds,"commands":commands,"workspace":schemars::schema_for!(Op),
+        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","bench","component","document","window"],
         "document":schemars::schema_for!(lince_workspace::scene::Command),
         "component":schemars::schema_for!(lince_workspace::component::Command),
         "bench":crate::driver::bench_castle::owner::describe(),
-        "address":"Use the placement UID as subject. For controls supply the stable part path from discovery. Workspace members use workspace/<op>. Item and workspace references are placement UIDs."}))
+        "address":"Use the placement UID as subject. For controls supply the stable part path from discovery. Workspace members use workspace/<op>. Item and workspace references are placement UIDs."}),
+    )
 }
 
-pub(super) fn read(w:&World)->Result<Value,String>{
-    let m=model(w)?;
-    let selected=w.peek(m.selection).unwrap_or_default().into_iter().filter_map(|id|subject(w,id)).collect::<Vec<_>>();
-    let pids=crate::workspace::saved_pids(w);
+pub(super) fn read(w: &World) -> Result<Value, String> {
+    let m = model(w)?;
+    let selected = w
+        .peek(m.selection)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|id| subject(w, id))
+        .collect::<Vec<_>>();
+    let pids = crate::workspace::saved_pids(w);
     let workspaces=w.peek(m.workspaces).unwrap_or_default().into_iter().map(|row|json!({
         "uid":pids.get(row.id as usize).copied().map(Pid::ulid),"name":row.name,"active":row.active})).collect::<Vec<_>>();
     let trash=w.peek(m.trash).unwrap_or_default().into_iter().map(|row|json!({
         "uid":pids.get(row.id as usize).copied().map(Pid::ulid),"name":row.name,"days_left":row.days_left})).collect::<Vec<_>>();
-    Ok(json!({"active":crate::workspace::active(w).map(Pid::ulid),"workspaces":workspaces,"trash":trash,
-        "selected":selected,"settings":m.settings_now(w),"edit":w.peek(m.edit),"bindings":w.peek(m.bindings)}))
+    Ok(
+        json!({"active":crate::workspace::active(w).map(Pid::ulid),"workspaces":workspaces,"trash":trash,
+        "selected":selected,"windows":presentation::list(w)?,"settings":m.settings_now(w),"edit":w.peek(m.edit),"bindings":w.peek(m.bindings)}),
+    )
 }
 
-pub(super) fn inspect(w:&World,id:ItemId)->Result<Value,String>{
-    let it=w.items.get(&id).ok_or("Item unavailable")?;
-    let kind=w.ext::<Placing>().and_then(|p|p.sands.borrow().iter().find(|e|e.item==id).map(|e|e.entry.kind));
-    Ok(json!({"uid":subject(w,id),"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
-        "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}))
+pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
+    let it = w.items.get(&id).ok_or("Item unavailable")?;
+    let kind = w.ext::<Placing>().and_then(|p| {
+        p.sands
+            .borrow()
+            .iter()
+            .find(|e| e.item == id)
+            .map(|e| e.entry.kind)
+    });
+    Ok(
+        json!({"uid":subject(w,id),"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
+        "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}),
+    )
 }
 
-pub(super) fn discover(w:&mut World,query:&Value)->Result<Value,String>{
-    if let Some(uid)=query.get("subject").and_then(Value::as_str){
-        let id=item(w,uid)?;
-        if query.get("mount")==Some(&Value::Bool(true)) && !w.items[&id].is_live() {
+pub(super) fn discover(w: &mut World, query: &Value) -> Result<Value, String> {
+    if query["kind"] == "window" {
+        return Ok(json!({"windows":presentation::list(w)?}));
+    }
+    if let Some(uid) = query.get("subject").and_then(Value::as_str) {
+        if uid.starts_with("window/") {
+            return presentation::inspect(w, uid);
+        }
+        let id = item(w, uid)?;
+        if query.get("mount") == Some(&Value::Bool(true)) && !w.items[&id].is_live() {
             w.build_item(id);
         }
-        return inspect(w,id);
+        return inspect(w, id);
     }
-    let m=model(w)?;
-    let selected=w.peek(m.selection).unwrap_or_default();
-    let selected_only=query.get("selected")==Some(&Value::Bool(true));
-    let first=query.get("offset").and_then(Value::as_u64).unwrap_or_default() as usize;
-    let count=query.get("limit").and_then(Value::as_u64).unwrap_or(128).clamp(1,512) as usize;
-    let mut ids=w.items.keys().copied().filter(|&id|!w.is_inert(id) && (!selected_only || selected.contains(&id)))
-        .filter_map(|id|Some((subject(w,id)?,id))).collect::<Vec<_>>();
+    let m = model(w)?;
+    let selected = w.peek(m.selection).unwrap_or_default();
+    let selected_only = query.get("selected") == Some(&Value::Bool(true));
+    let first = query
+        .get("offset")
+        .and_then(Value::as_u64)
+        .unwrap_or_default() as usize;
+    let count = query
+        .get("limit")
+        .and_then(Value::as_u64)
+        .unwrap_or(128)
+        .clamp(1, 512) as usize;
+    let mut ids = w
+        .items
+        .keys()
+        .copied()
+        .filter(|&id| !w.is_inert(id) && (!selected_only || selected.contains(&id)))
+        .filter_map(|id| Some((subject(w, id)?, id)))
+        .collect::<Vec<_>>();
     ids.sort_unstable();
     let items=ids.iter().skip(first).take(count).map(|(uid,id)|{
         let it=&w.items[id];
         json!({"uid":uid,"title":it.title,"mounted":it.is_live(),"selected":selected.contains(id)})
     }).collect::<Vec<_>>();
-    let next=first.saturating_add(items.len());
-    Ok(json!({"items":items,"next":(next<ids.len()).then_some(next),"total":ids.len()}))
+    let next = first.saturating_add(items.len());
+    Ok(
+        json!({"items":items,"next":(next<ids.len()).then_some(next),"total":ids.len(),"windows":presentation::list(w)?}),
+    )
 }
 
-fn workspace(w:&World,uid:&str)->Result<u32,String>{
-    let pid=Pid::from_ulid(uid).ok_or("Choose a workspace UID")?;
-    crate::workspace::saved_pids(w).iter().position(|x|*x==pid).map(|i|i as u32).ok_or("Workspace no longer available".into())
+fn workspace(w: &World, uid: &str) -> Result<u32, String> {
+    let pid = Pid::from_ulid(uid).ok_or("Choose a workspace UID")?;
+    crate::workspace::saved_pids(w)
+        .iter()
+        .position(|x| *x == pid)
+        .map(|i| i as u32)
+        .ok_or("Workspace no longer available".into())
 }
 
-fn targets(w:&World,args:&Value)->Result<Vec<ItemId>,String>{
-    let uids=args.as_array().ok_or("Expected a list of placement UIDs")?;
-    if uids.len()>4096 {return Err("Select at most 4096 items".into());}
-    uids.iter().map(|uid|item(w,uid.as_str().ok_or("Invalid placement UID")?)).collect()
+fn targets(w: &World, args: &Value) -> Result<Vec<ItemId>, String> {
+    let uids = args.as_array().ok_or("Expected a list of placement UIDs")?;
+    if uids.len() > 4096 {
+        return Err("Select at most 4096 items".into());
+    }
+    uids.iter()
+        .map(|uid| item(w, uid.as_str().ok_or("Invalid placement UID")?))
+        .collect()
 }
 
-fn resolve(w:&World,call:&Call)->Result<Op,String>{
-    if let Some(command)=call.member.strip_prefix("command/"){
+fn resolve(w: &World, call: &Call) -> Result<Op, String> {
+    if let Some(command) = call.member.strip_prefix("command/") {
         return Ok(Op::RunCommand(commands::path_of(command).into()));
     }
-    let member=call.member.strip_prefix("workspace/").ok_or("Unknown desktop operation")?;
-    let mut args=call.args.clone();
-    let id=||workspace(w,&call.subject);
+    let member = call
+        .member
+        .strip_prefix("workspace/")
+        .ok_or("Unknown desktop operation")?;
+    let mut args = call.args.clone();
+    let id = || workspace(w, &call.subject);
     match member {
-        "switch-workspace"|"trash-workspace"|"restore-workspace"=>args=json!(id()?),
-        "rename-workspace"=>args=json!({"id":id()?,"name":args["name"]}),
-        "open-workspace"=>{
-            let selected=args.get("item").and_then(Value::as_str).map(|s|item(w,s)).transpose()?;
-            args=json!({"workspace":id()?,"item":selected});
+        "switch-workspace" | "trash-workspace" | "restore-workspace" => args = json!(id()?),
+        "rename-workspace" => args = json!({"id":id()?,"name":args["name"]}),
+        "open-workspace" => {
+            let selected = args
+                .get("item")
+                .and_then(Value::as_str)
+                .map(|s| item(w, s))
+                .transpose()?;
+            args = json!({"workspace":id()?,"item":selected});
         }
-        "set-spatial"=>{
-            let pid=Pid::from_ulid(&call.subject).ok_or("Invalid workspace UID")?;
-            let stage=(0..=u8::MAX).find(|&stage|crate::workspace::pid_of_stage(w,stage)==Some(pid)).ok_or("Workspace not mounted")?;
-            args=json!({"workspace":stage,"spatial":args["spatial"]});
+        "set-spatial" => {
+            let pid = Pid::from_ulid(&call.subject).ok_or("Invalid workspace UID")?;
+            let stage = (0..=u8::MAX)
+                .find(|&stage| crate::workspace::pid_of_stage(w, stage) == Some(pid))
+                .ok_or("Workspace not mounted")?;
+            args = json!({"workspace":stage,"spatial":args["spatial"]});
         }
-        "edit-text"|"edit-component"|"remove-item"|"surface-effect"=>args=json!(item(w,&call.subject)?),
-        "delete-items"=>args=json!(targets(w,&args)?),
-        _=>{}
+        "edit-text" | "edit-component" | "remove-item" | "surface-effect" => {
+            args = json!(item(w, &call.subject)?)
+        }
+        "delete-items" => args = json!(targets(w, &args)?),
+        _ => {}
     }
-    let mut payload=json!({"op":member});
-    if !args.is_null(){payload["args"]=args;}
-    serde_json::from_value(payload).map_err(|e|e.to_string())
+    let mut payload = json!({"op":member});
+    if !args.is_null() {
+        payload["args"] = args;
+    }
+    serde_json::from_value(payload).map_err(|e| e.to_string())
 }
 
-pub(super) fn invoke(w:&mut World,call:&Call,session:bool,apply:bool)->Result<Value,String>{
-    let m=model(w)?;
-    if w.gated() || w.rows.semantics.values().any(|s|s.modal){return Err("Finish the current modal or guided interaction".into());}
-    if call.member=="select" {
-        let ids=targets(w,&call.args)?;
-        if apply {w.select(ids);}
+pub(super) fn invoke(
+    w: &mut World,
+    call: &Call,
+    session: bool,
+    apply: bool,
+) -> Result<Value, String> {
+    let m = model(w)?;
+    if w.gated() || w.rows.semantics.values().any(|s| s.modal) {
+        return Err("Finish the current modal or guided interaction".into());
+    }
+    if call.member == "select" {
+        let ids = targets(w, &call.args)?;
+        if apply {
+            w.select(ids);
+        }
         return Ok(json!({"review":false,"queued":apply}));
     }
-    let op=resolve(w,call)?;
-    let review=match &op {
-        Op::RunCommand(path)=>{
-            let id=commands::id_of(path).ok_or("Choose a registered command")?;
-            let entry=commands::table().into_iter().find(|c|c.id.as_ref()==id).ok_or("Unknown command")?;
-            if let Some(reason)=commands::unavailable(id,entry.scope,session){return Err(reason.into());}
+    let op = resolve(w, call)?;
+    let review = match &op {
+        Op::RunCommand(path) => {
+            let id = commands::id_of(path).ok_or("Choose a registered command")?;
+            let entry = commands::table()
+                .into_iter()
+                .find(|c| c.id.as_ref() == id)
+                .ok_or("Unknown command")?;
+            if let Some(reason) = commands::unavailable(id, entry.scope, session) {
+                return Err(reason.into());
+            }
             true
         }
-        Op::Set(s)=>match s {
-            Setting::ConfirmRecords(_)|Setting::ConfirmItems(_)|Setting::RetentionDays(_)=>true,
-            _=>false,
+        Op::Set(s) => match s {
+            Setting::ConfirmRecords(_) | Setting::ConfirmItems(_) | Setting::RetentionDays(_) => {
+                true
+            }
+            _ => false,
         },
-        Op::SaveBindings(bindings)=>{
-            let table=commands::table();
-            let encoded=commands::encode(&table,bindings,None)?;
-            if commands::decode(&table,&encoded)?!=*bindings{return Err("Invalid shortcut binding".into());}
+        Op::SaveBindings(bindings) => {
+            let table = commands::table();
+            let encoded = commands::encode(&table, bindings, None)?;
+            if commands::decode(&table, &encoded)? != *bindings {
+                return Err("Invalid shortcut binding".into());
+            }
             true
         }
-        Op::AddItem{kind}=>{
-            if !KINDS.iter().any(|e|e.kind==kind.as_ref()){return Err("Item kind unavailable".into());}
+        Op::AddItem { kind } => {
+            if !KINDS.iter().any(|e| e.kind == kind.as_ref()) {
+                return Err("Item kind unavailable".into());
+            }
             false
         }
-        Op::OpenGallery|Op::ReloadWorkspaceSettings|Op::CreateWorkspace|Op::RenameWorkspace{..}|
-        Op::SwitchWorkspace(_)|Op::RestoreWorkspace(_)|Op::EditText(_)|Op::EditComponent(_)|
-        Op::SurfaceEffect(_)|Op::OpenWorkspace{..}|Op::SetSpatial{..}=>false,
-        Op::DeleteItems(_)|Op::RemoveItem(_)|Op::TrashWorkspace(_)|Op::Tutorial(_)|Op::FolderChosen{..}=>true,
+        Op::OpenGallery
+        | Op::ReloadWorkspaceSettings
+        | Op::CreateWorkspace
+        | Op::RenameWorkspace { .. }
+        | Op::SwitchWorkspace(_)
+        | Op::RestoreWorkspace(_)
+        | Op::EditText(_)
+        | Op::EditComponent(_)
+        | Op::SurfaceEffect(_)
+        | Op::OpenWorkspace { .. }
+        | Op::SetSpatial { .. } => false,
+        Op::DeleteItems(_)
+        | Op::RemoveItem(_)
+        | Op::TrashWorkspace(_)
+        | Op::Tutorial(_)
+        | Op::FolderChosen { .. } => true,
     };
-    if apply {m.push(op);}
+    if apply {
+        m.push(op);
+    }
     Ok(json!({"review":review,"queued":apply,"readback":"workspace"}))
 }

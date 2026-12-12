@@ -134,21 +134,30 @@ pub struct Cell {
 #[cfg(test)]
 mod shutdown_tests;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Services,
+    Mobile,
+    Command,
+}
+
 impl Cell {
     pub async fn open(options: CellOptions) -> Result<Cell, IoError> {
-        Self::open_with_services(options, true).await
+        Self::open_with_services(options, Mode::Services).await
     }
 
     /// A trusted local command uses the same store, without starting a second scheduler.
     pub async fn open_command(options: CellOptions) -> Result<Cell, IoError> {
-        Self::open_with_services(options, false).await
+        Self::open_with_services(options, Mode::Command).await
     }
 
     pub async fn open_mobile(options: CellOptions) -> Result<Cell, IoError> {
-        Self::open_with_services(options, false).await
+        Self::open_with_services(options, Mode::Mobile).await
     }
 
-    async fn open_with_services(options: CellOptions, services: bool) -> Result<Cell, IoError> {
+    async fn open_with_services(options: CellOptions, mode: Mode) -> Result<Cell, IoError> {
+        let services = mode == Mode::Services;
+        let automation = mode != Mode::Command;
         if let Some(directory) = options.data_dir.clone() {
             utils::config::set_lince_data_dir_override(directory)?;
         }
@@ -188,7 +197,12 @@ impl Cell {
             .await
             .map_err(IoError::other)?;
         social_host::configure(&engine).await?;
-        geist::install(&engine, this_cell.uid.clone(), key_dir.join("geist").join("v1")).map_err(IoError::other)?;
+        let geist = geist::prepare(
+            &engine,
+            this_cell.uid.clone(),
+            key_dir.join("geist").join("v1"),
+        )
+        .map_err(IoError::other)?;
 
         if services {
             engine
@@ -218,7 +232,11 @@ impl Cell {
 
         let mut tasks = Vec::new();
         let lanes = Arc::new(LaneHub::new());
-        let wire = bind_wire(&engine, &store, &local_organ, &key_dir, &lanes, &mut tasks).await;
+        let wire = if automation {
+            bind_wire(&engine, &store, &local_organ, &key_dir, &lanes, &mut tasks).await
+        } else {
+            None
+        };
         let fiote = if services {
             Some(Arc::new(
                 fiote::Host::open(engine.clone(), key_dir.join("fiote"))
@@ -250,8 +268,18 @@ impl Cell {
             fiote,
         };
 
+        if automation {
+            tasks.push(geist.supervise(engine.clone(), automation));
+        }
         tasks.push(geist::services::attach(&runtime).map_err(IoError::other)?);
-        if services {
+        if !automation {
+            return Ok(Cell {
+                runtime,
+                supervisors,
+                tasks,
+            });
+        }
+        if automation {
             match start_karma(&engine, &this_cell.uid) {
                 Ok(handle) => supervisors.push(handle),
                 Err(error) => tracing::warn!(%error, "Karma schedules will not fire on this Cell"),
@@ -276,14 +304,15 @@ impl Cell {
 
         if services {
             supervisors.push(engine::file_sync::spawn_supervisor(engine.clone()));
-            supervisors.push(engine.clone().run(HEARTBEAT_PERIOD_SECS));
-            supervisors.push(engine.clone().start_effect_worker());
+
             supervisors.push(engine.clone().start_plugin_sync());
         }
         if let Some(fiote) = &runtime.fiote {
             tasks.push(fiote.spawn_assignments());
         }
-        if services {
+        if automation {
+            supervisors.push(engine.clone().run(HEARTBEAT_PERIOD_SECS));
+            supervisors.push(engine.clone().start_effect_worker());
             match startup_identity() {
                 Ok(identity) => {
                     let engine = engine.clone();

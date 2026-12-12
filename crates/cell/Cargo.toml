@@ -30,7 +30,7 @@ serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 store = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "io-util", "signal", "rt-multi-thread", "sync", "time"] }
 tracing = { workspace = true }
 transport = { workspace = true, features = ["mcp", "terminal"] }
 utils = { workspace = true, features = ["update-net"] }

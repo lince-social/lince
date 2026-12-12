@@ -5,8 +5,8 @@
 
 mod admin;
 mod build_info;
-mod geist;
 mod fiote_laboratory;
+mod geist;
 mod lingua;
 
 use std::{env, io::Error, net::SocketAddr, path::PathBuf};
@@ -44,15 +44,17 @@ fn bounded_worker() -> Result<(), Error> {
 }
 
 #[cfg(all(target_os = "linux", not(any(feature = "ui", feature = "park"))))]
-fn bounded_worker() -> Result<(),Error> {
-    if cell::geist::bounded_worker()==std::process::ExitCode::SUCCESS {Ok(())} else {std::process::exit(70)}
+fn bounded_worker() -> Result<(), Error> {
+    if cell::geist::bounded_worker() == std::process::ExitCode::SUCCESS {
+        Ok(())
+    } else {
+        std::process::exit(70)
+    }
 }
 
-#[cfg(not(target_os="linux"))]
+#[cfg(not(target_os = "linux"))]
 fn bounded_worker() -> Result<(), Error> {
-    Err(Error::other(
-        "Bounded workers require a Linux host.",
-    ))
+    Err(Error::other("Bounded workers require a Linux host."))
 }
 
 fn main() -> Result<(), Error> {

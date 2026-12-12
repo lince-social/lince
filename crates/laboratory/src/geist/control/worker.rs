@@ -8,11 +8,13 @@ use super::{
     train::{self, Checkpoint, Config, Example, Report},
     trial::{self, Comparison, Problem},
 };
-use crate::geist::{digest, fingerprint};
+use crate::geist::{
+    digest, fingerprint,
+    worker::admission::{self, Block, Usage},
+};
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use lince_worker::{
-    Budget, Cancel, ContentDir, Input, Job, JobResult, Launcher, Limits, Outcome, Request,
-    Requirement, SealedBlob,
+    Cancel, ContentDir, Input, Job, JobResult, Launcher, Outcome, Request, Requirement, SealedBlob,
 };
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufWriter, Read, Write};
@@ -204,7 +206,9 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
             return Ok(ResultData::Profile(profile::measure(&d, &s, 128, stop)?));
         }
         Task::Compare(p, m) => {
-            p.charge(2)?;
+            if m.has_imports() {
+                m.verify_import()?;
+            }
             return Ok(ResultData::Comparison(trial::rollout(
                 &p,
                 &m,
@@ -358,17 +362,63 @@ pub struct Answer {
     pub result: ResultData,
     pub source: Digest,
     pub enforcement: String,
+    pub usage: Usage,
+}
+
+/// Bridge an owner's local lifetime and release flag to the child
+/// launcher's independent interrupt channel. Call from a background job.
+pub fn supervised(task: Task, stop: &dyn Fn() -> bool) -> Result<Answer, String> {
+    use std::{sync::mpsc, time::Duration};
+    if stop() {
+        return Err("Controller cancelled".into());
+    }
+    let cancel = Cancel::new().map_err(|e| e.to_string())?;
+    let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
+    let launcher = Launcher::this_program(scratch.path()).map_err(|e| e.to_string())?;
+    std::thread::scope(|scope| {
+        let (send, receive) = mpsc::sync_channel(1);
+        let token = &cancel;
+        let child = std::thread::Builder::new()
+            .name("geist-controller".into())
+            .spawn_scoped(scope, move || {
+                let _ = send.send(dispatch(&launcher, task, token));
+            })
+            .map_err(|e| e.to_string())?;
+        let reply = loop {
+            if stop() {
+                cancel.cancel();
+                break Err("Controller cancelled".into());
+            }
+            match receive.recv_timeout(Duration::from_millis(20)) {
+                Ok(value) => break value,
+                Err(mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(mpsc::RecvTimeoutError::Disconnected) => {
+                    break Err("Controller worker stopped".into());
+                }
+            }
+        };
+        child.join().map_err(|_| "Controller supervisor stopped")?;
+        if stop() {
+            return Err("Retired controller reply".into());
+        }
+        reply
+    })
 }
 
 pub fn dispatch(launcher: &Launcher, task: Task, cancel: &Cancel) -> Result<Answer, String> {
+    let mut block = Block::acquire(launcher, cancel)?;
+    dispatch_in(&mut block, task, cancel)
+}
+
+pub(super) fn dispatch_in(
+    block: &mut Block<'_>,
+    task: Task,
+    cancel: &Cancel,
+) -> Result<Answer, String> {
     if cancel.is_cancelled() {
         return Err("Cancelled".into());
     }
-    let limits = Limits::LABORATORY;
-    let lease = crate::geist::worker::POOL
-        .get_or_init(|| Budget::new(limits.memory, limits.cores))
-        .reserve(&limits)
-        .map_err(|e| e.to_string())?;
+    let limits = admission::LAB;
     let mut bytes = Vec::new();
     transfer(&task, &mut bytes, || cancel.is_cancelled())?;
     drop(task);
@@ -389,7 +439,7 @@ pub fn dispatch(launcher: &Launcher, task: Task, cancel: &Cancel) -> Result<Answ
     };
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut store = ContentDir::new(scratch.path()).map_err(|e| e.to_string())?;
-    let result = launcher.run(request, lease, cancel, &mut store);
+    let (result, usage) = block.run(request, cancel, &mut store);
     if cancel.is_cancelled() {
         return Err("Training or import cancelled".into());
     }
@@ -408,13 +458,31 @@ pub fn dispatch(launcher: &Launcher, task: Task, cancel: &Cancel) -> Result<Answ
     if file.name != "answer" || file.len > 64 << 20 || answer.as_slice() != file.hash.as_bytes() {
         return Err("Invalid stored reply".into());
     }
+    // Recheck the seal while reading and poll cancellation at bounded
+    // decompression boundaries. The expansion and its decoded result stay
+    // charged against the block until the receiver has accepted the reply.
+    let source_file = std::fs::File::open(&file.kept).map_err(|e| e.to_string())?;
+    let mut compressed = Vec::with_capacity(file.len as usize);
+    let mut transfer = Bounded {
+        sink: &mut compressed,
+        remaining: file.len,
+        stop: || cancel.is_cancelled(),
+    };
+    io::copy(&mut source_file.take(file.len + 1), &mut transfer).map_err(|e| e.to_string())?;
+    if compressed.len() as u64 != file.len || digest(&compressed).as_slice() != answer.as_slice() {
+        return Err("Worker reply changed after transfer".into());
+    }
     let mut data = Vec::new();
-    ZlibDecoder::new(std::fs::File::open(&file.kept).map_err(|e| e.to_string())?)
-        .take(LIMIT + 1)
-        .read_to_end(&mut data)
+    let mut transfer = Bounded {
+        sink: &mut data,
+        remaining: LIMIT,
+        stop: || cancel.is_cancelled(),
+    };
+    io::copy(&mut ZlibDecoder::new(compressed.as_slice()), &mut transfer)
         .map_err(|e| e.to_string())?;
-    if data.len() as u64 > LIMIT {
-        return Err("Model report too large".into());
+    drop(compressed);
+    if cancel.is_cancelled() {
+        return Err("Cancelled while receiving worker reply".into());
     }
     let (name, id, result): (&str, Digest, ResultData) =
         serde_json::from_slice(&data).map_err(|e| e.to_string())?;
@@ -425,5 +493,6 @@ pub fn dispatch(launcher: &Launcher, task: Task, cancel: &Cancel) -> Result<Answ
         result,
         source,
         enforcement,
+        usage,
     })
 }

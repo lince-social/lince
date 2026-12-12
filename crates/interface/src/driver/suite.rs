@@ -201,6 +201,10 @@ pub const BUNDLED: &[(&str, &str)] = &[
     ("resources.case", include_str!("../../cases/resources.case")),
     ("geist.case", include_str!("../../cases/geist.case")),
     (
+        "geist-binding.case",
+        include_str!("../../cases/geist-binding.case"),
+    ),
+    (
         "geist-controls.case",
         include_str!("../../cases/geist-controls.case"),
     ),

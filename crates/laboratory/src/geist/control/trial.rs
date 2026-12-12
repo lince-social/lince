@@ -4,10 +4,13 @@
 use super::{
     Binding, Channel, Command, Controller, Decision, Feature, Mode, Schema,
     model::{Model, Prepared},
+    scene::motion,
     store::Snapshot,
     train::{Checkpoint, Config, Example, Split},
 };
+mod drive;
 use crate::geist::runtime::{Board, Motion, Pendulum};
+pub use drive::{constant, installed};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -24,6 +27,7 @@ pub enum World {
         target_m: f64,
     },
     Selection(Snapshot),
+    Physical(Box<motion::Plant>),
     Prediction {
         start: Snapshot,
         ordinary: Vec<f64>,
@@ -107,6 +111,7 @@ impl World {
                 }
             }
             Self::Selection(s) => s.clone(),
+            Self::Physical(plant) => plant.snapshot()?,
             Self::Prediction {
                 start,
                 ordinary,
@@ -200,7 +205,13 @@ impl Problem {
         if matches!(&self.world, World::Selection(_)) {
             return Err("A selection is a still observation. Attach a transition model or use demonstrations".into());
         }
-        if g.measure.is_none() && predictor.is_none() && g.port >= 2 {
+        if matches!(&self.world, World::Physical(plant) if g.port >= 2*plant.dimensions()) {
+            return Err("Use position or rate for the physical target and jitter".into());
+        }
+        if g.measure.is_none()
+            && matches!(self.world, World::Hinge { .. } | World::Hover { .. })
+            && g.port >= 2
+        {
             return Err("Score position or speed. A fixed target or weather input does not respond to actions".into());
         }
         let measure = g
@@ -269,6 +280,10 @@ impl Problem {
             .and_then(|n| n.checked_mul(substeps))
             .filter(|&n| (1..=100_000_000).contains(&n))
             .ok_or("Reserve 1 to 100 million simulation steps per dispatch")?;
+        if matches!(&self.world, World::Physical(plant) if steps.saturating_mul(plant.dimensions() as u64)>100_000_000)
+        {
+            return Err("Use smaller blocks for this many motion axes".into());
+        }
         let work = predictor
             .iter()
             .chain(&measure)
@@ -287,6 +302,7 @@ impl Problem {
 enum System {
     Swing(Pendulum),
     Float(f64),
+    Physical(Box<motion::Solver>),
     Model(Box<Prepared>),
 }
 #[derive(Clone)]
@@ -318,6 +334,10 @@ impl Simulation {
         let (system, ordinary) = match &p.world {
             World::Hinge { body, .. } => (System::Swing(*body), vec![0.]),
             World::Hover { board, .. } => (System::Float(board.mass_kg), vec![0.]),
+            World::Physical(plant) => (
+                System::Physical(Box::new(motion::Solver::new(plant))),
+                vec![0.; plant.dimensions() * 2],
+            ),
             World::Prediction { ordinary, .. } => (
                 System::Model(Box::new(predictor.ok_or("Missing transition model")?)),
                 ordinary.clone(),
@@ -392,6 +412,9 @@ impl Simulation {
                 return Err("Invalid perturbed start".into());
             }
         }
+        if let System::Physical(solver) = &mut self.system {
+            solver.reset(&mut self.state);
+        }
         Ok(())
     }
     pub fn now(&self) -> u64 {
@@ -404,6 +427,9 @@ impl Simulation {
         &self.scratch[self.state.len()..]
     }
     pub fn advance(&mut self) -> Result<(), String> {
+        self.advance_until(&|| false)
+    }
+    pub(super) fn advance_until(&mut self, stop: &dyn Fn() -> bool) -> Result<(), String> {
         let end = self
             .at
             .checked_add(self.period)
@@ -439,6 +465,14 @@ impl Simulation {
                 }
                 self.next[0] = board.height_m;
                 self.next[1] = board.speed_m_s;
+            }
+            System::Physical(solver) => {
+                let applied = &mut self.scratch[n..];
+                solver.advance(&mut self.next, applied, self.at, end, stop)?;
+                // An average of bounded levels can round just outside the interval.
+                for (x, limit) in applied.iter_mut().zip(&self.schema.outputs) {
+                    *x = x.clamp(limit.min, limit.max);
+                }
             }
             System::Model(m) => {
                 self.scratch[..n].copy_from_slice(&self.state);
@@ -490,9 +524,15 @@ impl Feature for Simulation {
         for c in commands {
             self.scratch[self.state.len() + c.port] = c.value;
         }
+        if let System::Physical(solver) = &mut self.system {
+            solver.write(&self.scratch[self.state.len()..]);
+        }
         Ok(())
     }
     fn release(&mut self) -> Result<(), String> {
+        if let System::Physical(solver) = &mut self.system {
+            solver.release();
+        }
         self.scratch[self.state.len()..].copy_from_slice(&self.ordinary);
         Ok(())
     }
@@ -526,6 +566,10 @@ pub struct Comparison {
     pub first_violation_ns: Option<u64>,
     #[serde(default)]
     pub ordinary_violations: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub motion: Option<motion::Stats>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ordinary_motion: Option<motion::Stats>,
 }
 
 pub(super) fn penalty(
@@ -652,23 +696,29 @@ pub fn rollout(
     sample: impl FnMut(&Controller, &Simulation, Decision) -> Result<(), String>,
     stop: impl Fn() -> bool,
 ) -> Result<Comparison, String> {
+    p.charge(if compare { 2 } else { 1 })?;
     let mut sim = Simulation::new(p, start)?;
     let mut c = Controller::attach(&sim.schema, &p.binding, model, &sim, Mode::Live)?;
+    c.reserve_decisions(u64::from(p.goal.horizon))?;
     run_episode(p, &mut sim, &mut c, compare, sample, |_, _| {}, stop)
 }
 
-fn run_episode(
+fn run_episode<D: drive::Driver>(
     p: &Problem,
     sim: &mut Simulation,
-    c: &mut Controller,
+    c: &mut D,
     compare: bool,
-    mut before: impl FnMut(&Controller, &Simulation, Decision) -> Result<(), String>,
-    mut after: impl FnMut(&Controller, &Simulation),
+    mut before: impl FnMut(&D, &Simulation, Decision) -> Result<(), String>,
+    mut after: impl FnMut(&D, &Simulation),
     stop: impl Fn() -> bool,
 ) -> Result<Comparison, String> {
     let mut ordinary = compare.then(|| sim.clone());
     let mut result = Comparison {
-        frames: Vec::new(),
+        frames: Vec::with_capacity(if compare {
+            p.goal.horizon.min(121) as usize
+        } else {
+            0
+        }),
         score: 0.,
         ordinary: 0.,
         decisions: 0,
@@ -677,6 +727,8 @@ fn run_episode(
         violations: 0,
         first_violation_ns: None,
         ordinary_violations: 0,
+        motion: None,
+        ordinary_motion: None,
     };
     let horizon = p.goal.horizon;
     let stride = horizon.div_ceil(120);
@@ -686,13 +738,13 @@ fn run_episode(
                 return Err("Simulation cancelled".into());
             }
             let now = sim.now();
-            let decision = c.tick(sim, now)?;
+            let decision = c.decide(sim, now, &stop)?;
             before(c, sim, decision)?;
             result.decisions += 1;
             if decision == Decision::Applied {
                 result.applied += 1;
             }
-            sim.advance()?;
+            sim.advance_until(&stop)?;
             after(c, sim);
             let (cost, failed) = penalty(sim, &p.goal, i + 1 == horizon)?;
             result.score -= cost;
@@ -701,15 +753,15 @@ fn run_episode(
                 result.first_violation_ns.get_or_insert(sim.now());
             }
             if let Some(base) = &mut ordinary {
-                base.advance()?;
+                base.advance_until(&stop)?;
                 let (cost, failed) = penalty(base, &p.goal, i + 1 == horizon)?;
                 result.ordinary -= cost;
                 result.ordinary_violations += u32::from(failed);
                 if i % stride == 0 || i + 1 == horizon {
                     result.frames.push(Frame {
                         at_ns: now,
-                        input: c.input().to_vec(),
-                        output: c.output().to_vec(),
+                        input: c.seen().to_vec(),
+                        output: c.said().to_vec(),
                         at: sim.now(),
                         state: sim.state.clone(),
                         ordinary: base.state.clone(),
@@ -726,8 +778,14 @@ fn run_episode(
     })();
     // Release after a decoder failure, a failed observation callback or a
     // cancellation too. Partial episodes cannot become training labels.
-    c.release(sim)?;
+    c.withdraw(sim)?;
     outcome?;
+    if let System::Physical(s) = &sim.system {
+        result.motion = Some(s.stats.clone());
+    }
+    if let Some(System::Physical(s)) = ordinary.as_ref().map(|s| &s.system) {
+        result.ordinary_motion = Some(s.stats.clone());
+    }
     result.score /= f64::from(horizon);
     result.ordinary /= f64::from(horizon);
     Ok(result)
@@ -783,6 +841,7 @@ fn capture(
         return Err("Use smaller teacher batches".into());
     }
     let mut c = Controller::attach(&sim.schema, &p.binding, teacher, &sim, Mode::Live)?;
+    c.reserve_decisions(count)?;
     let mut rows = Vec::with_capacity(count as usize);
     for i in 0..episodes {
         let id = seed.checked_add(i.into()).ok_or("Episode overflow")?;

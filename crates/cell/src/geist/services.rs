@@ -2,49 +2,70 @@
 //! belongs to one principal and one binding. Release drops subscriptions and
 //! interactive terminals, while durable jobs remain with the owning service.
 use super::*;
-use crate::{CellRuntime,ClientMessage as Message,ServerMessage,Session,SyncEvents,terminal};
-use engine::geist::{Intent,Owner};
-use std::{collections::{BTreeMap,VecDeque},sync::Mutex,time::Duration};
-use tokio::sync::{mpsc,oneshot};
+use crate::{CellRuntime, ClientMessage as Message, ServerMessage, Session, SyncEvents, terminal};
+use engine::geist::{Intent, Owner};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Mutex,
+    time::Duration,
+};
+use tokio::sync::{mpsc, oneshot};
 
-type Key=(Option<String>,String);
-type Sessions=Mutex<BTreeMap<Key,Stream>>;
+type Key = (Option<String>, String);
+type Sessions = Mutex<BTreeMap<Key, Stream>>;
 struct Services {
-    runtime:CellRuntime,
-    streams:Sessions,
+    runtime: CellRuntime,
+    streams: Sessions,
 }
 
-pub(super) fn attach(runtime:&CellRuntime)->Result<tokio::task::JoinHandle<()>,String>{
-    let service=Arc::new(Services{runtime:runtime.clone(),streams:Default::default()});
-    let lease=runtime.engine.behaviors.attach("services".into(),service)?;
-    Ok(tokio::spawn(async move{
-        let _lifetime=lease;
+pub(super) fn attach(runtime: &CellRuntime) -> Result<tokio::task::JoinHandle<()>, String> {
+    let service = Arc::new(Services {
+        runtime: runtime.clone(),
+        streams: Default::default(),
+    });
+    let lease = runtime
+        .engine
+        .behaviors
+        .attach("services".into(), service)?;
+    Ok(tokio::spawn(async move {
+        let _lifetime = lease;
         std::future::pending::<()>().await;
     }))
 }
 
 #[derive(Default)]
-struct Events{
-    log: VecDeque<(u64,usize,Value)>,
-    bytes:usize,
-    sequence:u64,
+struct Events {
+    log: VecDeque<(u64, usize, Value)>,
+    bytes: usize,
+    sequence: u64,
 }
 
-impl Events{
-    fn push(&mut self,value:Value){
-        const CAP:usize=2<<20;
-        self.sequence+=1;
-        let n=nucleus::json::encoded_len(&value).unwrap_or(usize::MAX);
-        let (v,n)=if n>CAP {(json!({"omitted":"Page the result at the owner"}),64)}else{(value,n)};
-        self.log.push_back((self.sequence,n,v));
-        self.bytes+=n;
-        while self.log.len()>256 || self.bytes>CAP{
-            if let Some((_,n,_))=self.log.pop_front(){self.bytes-=n;}
+impl Events {
+    fn push(&mut self, value: Value) {
+        const CAP: usize = 2 << 20;
+        self.sequence += 1;
+        let n = nucleus::json::encoded_len(&value).unwrap_or(usize::MAX);
+        let (v, n) = if n > CAP {
+            (json!({"omitted":"Page the result at the owner"}), 64)
+        } else {
+            (value, n)
+        };
+        self.log.push_back((self.sequence, n, v));
+        self.bytes += n;
+        while self.log.len() > 256 || self.bytes > CAP {
+            if let Some((_, n, _)) = self.log.pop_front() {
+                self.bytes -= n;
+            }
         }
     }
-    fn page(&self,after:u64)->Value{
-        let rows=self.log.iter().filter(|(s,_,_)|*s>after).take(64)
-            .map(|(seq,_,v)|json!({"sequence":seq,"event":v})).collect::<Vec<_>>();
+    fn page(&self, after: u64) -> Value {
+        let rows = self
+            .log
+            .iter()
+            .filter(|(s, _, _)| *s > after)
+            .take(64)
+            .map(|(seq, _, v)| json!({"sequence":seq,"event":v}))
+            .collect::<Vec<_>>();
         json!({"after":after,"cursor":self.sequence,"rows":rows,
             "gap":self.log.front().is_some_and(|(s,_,_)|*s>after.saturating_add(1))})
     }
@@ -52,125 +73,214 @@ impl Events{
 
 struct Pending {
     message: Message,
-    expires:i64,
-    reply:oneshot::Sender<Result<Value,String>>,
-    ancestry:Vec<String>,
-    origin:Option<(String,String)>,
+    expires: i64,
+    reply: oneshot::Sender<Result<Value, String>>,
+    ancestry: Vec<String>,
+    origin: Option<(String, String)>,
 }
 
 struct Stream {
-    binding:Revision,
-    sender:mpsc::Sender<Pending>,
-    events:Arc<Mutex<Events>>,
-    generation:String,
+    binding: Revision,
+    sender: mpsc::Sender<Pending>,
+    events: Arc<Mutex<Events>>,
+    generation: String,
 }
 
-fn message(call:&Call)->Result<Message,String>{
-    if call.version!=1 || !call.part.is_empty(){return Err("Unsupported service address".into());}
-    let mut fields=call.args.clone();
-    let args=fields.as_object_mut().ok_or("Provide the service arguments")?;
-    if args.contains_key("type"){return Err("Choose the message in member".into());}
-    args.insert("type".into(),json!(call.member));
-    let m=serde_json::from_value(fields).map_err(error)?;
+fn message(call: &Call) -> Result<Message, String> {
+    if call.version != 1 || !call.part.is_empty() {
+        return Err("Unsupported service address".into());
+    }
+    let mut fields = call.args.clone();
+    let args = fields
+        .as_object_mut()
+        .ok_or("Provide the service arguments")?;
+    if args.contains_key("type") {
+        return Err("Choose the message in member".into());
+    }
+    args.insert("type".into(), json!(call.member));
+    let m = serde_json::from_value(fields).map_err(error)?;
     match m {
         Message::LiveLogin{..}|Message::SessionAuthenticate{..}|Message::SignedAct{..}=>Err("Complete identity proof in the authenticated owner session. Use an authorized action for subsequent work".into()),
         _=>Ok(m)
     }
 }
 
-fn describe(member:Option<String>)->Result<Value,String>{
-    let source=coverage::inventory();
-    let operations=&source["services"]["fields"];
-    let names=|key:&str|source[key]["fields"].as_object().map(|o|o.keys().cloned().collect::<Vec<_>>()).unwrap_or_default();
-    let schema=match &member{
-        Some(s) if s=="events"=>json!({"after":"u64"}),
-        Some(s)=>operations.get(s).cloned().ok_or("Unknown client request")?,
-        None=>operations.clone()
+fn describe(member: Option<String>) -> Result<Value, String> {
+    let source = coverage::inventory();
+    let operations = &source["services"]["fields"];
+    let names = |key: &str| {
+        source[key]["fields"]
+            .as_object()
+            .map(|o| o.keys().cloned().collect::<Vec<_>>())
+            .unwrap_or_default()
     };
-    Ok(json!({"version":1,"owner":"services","members":names("services"),"services":names("services"),
+    let schema = match &member {
+        Some(s) if s == "events" => json!({"after":"u64"}),
+        Some(s) => operations.get(s).cloned().ok_or("Unknown client request")?,
+        None => operations.clone(),
+    };
+    Ok(
+        json!({"version":1,"owner":"services","members":names("services"),"services":names("services"),
         "replies":names("replies"),"parameters":schema,"reads":["events"],"review":"Required for service effects",
         "subject":"Private stream name. Use a distinct name for each behavior.",
-        "interactive":["session_authenticate","signed_act","live_login"]}))
+        "interactive":["session_authenticate","signed_act","live_login"]}),
+    )
 }
 
 #[async_trait::async_trait]
-impl Owner for Services{
-    async fn handle(&self,actor:Option<&str>,intent:Intent)->Result<Value,String>{
-        let principal=actor.map(str::to_owned);
-        let streams=||self.streams.lock().unwrap_or_else(|e|e.into_inner());
-        match intent{
-            Intent::Describe(member)=>describe(member),
-            Intent::Discover(_)=>{
-                let items=streams().iter().filter(|((a,_),s)|a==&principal && !s.sender.is_closed())
-                    .map(|((_,name),s)|json!({"subject":name,"binding":s.binding})).collect::<Vec<_>>();
+impl Owner for Services {
+    async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String> {
+        let principal = actor.map(str::to_owned);
+        let streams = || self.streams.lock().unwrap_or_else(|e| e.into_inner());
+        match intent {
+            Intent::Describe(member) => describe(member),
+            Intent::Discover(_) => {
+                let items = streams()
+                    .iter()
+                    .filter(|((a, _), s)| a == &principal && !s.sender.is_closed())
+                    .map(|((_, name), s)| json!({"subject":name,"binding":s.binding}))
+                    .collect::<Vec<_>>();
                 Ok(json!({"items":items,"operations":describe(None)?}))
             }
-            Intent::Release(binding)=>{
-                streams().retain(|(a,_),s|a!=&principal || s.binding!=binding);
+            Intent::Release(binding) => {
+                streams().retain(|(a, _), s| a != &principal || s.binding != binding);
                 Ok(json!({"released":binding}))
             }
-            Intent::Read(call)=>{
-                if call.member!="events" || call.version!=1 {return Err("Read the events stream".into());}
-                let after=call.args["after"].as_u64().unwrap_or_default();
-                let streams=streams();
-                let Some(link)=streams.get(&(principal,call.subject)) else{return Ok(Events::default().page(after));};
-                let value=link.events.lock().unwrap_or_else(|e|e.into_inner()).page(after);
+            Intent::Read(call) => {
+                if call.member != "events" || call.version != 1 {
+                    return Err("Read the events stream".into());
+                }
+                let after = call.args["after"].as_u64().unwrap_or_default();
+                let streams = streams();
+                let Some(link) = streams.get(&(principal, call.subject)) else {
+                    return Ok(Events::default().page(after));
+                };
+                let value = link
+                    .events
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .page(after);
                 Ok(value)
             }
-            Intent::Check(call)=>{
-                let m=message(&call)?;
-                if principal.is_some() && matches!(m,Message::Command{..}|Message::TerminalOpen{..}|Message::TerminalInput{..}
-                    |Message::TerminalResize{..}|Message::TerminalClose{..}|Message::FioteTerminal{..}|Message::Speech{..}|Message::Fiote{..}){
+            Intent::Check(call) => {
+                let m = message(&call)?;
+                if principal.is_some()
+                    && matches!(
+                        m,
+                        Message::Command { .. }
+                            | Message::TerminalOpen { .. }
+                            | Message::TerminalInput { .. }
+                            | Message::TerminalResize { .. }
+                            | Message::TerminalClose { .. }
+                            | Message::FioteTerminal { .. }
+                            | Message::Speech { .. }
+                            | Message::Fiote { .. }
+                    )
+                {
                     return Err("Local service requires the device operator".into());
                 }
-                if let Message::Act{action,..}=&m{self.runtime.engine.authorize_action(action,actor).await.map_err(error)?;}
-                let review=!matches!(m,Message::Subscribe{..}|Message::SubscribeSaved{..}|Message::Unsubscribe{..}
-                    |Message::Watch{..}|Message::Demand{..}|Message::Arrange{..}|Message::Resync{..}|Message::Acknowledge{..}
-                    |Message::LaneJoin{..}|Message::LaneLeave{..}|Message::WorkspaceSubscribe{..}|Message::SyncInspect{..});
-                let guard=streams().get(&(principal,call.subject)).filter(|s|!s.sender.is_closed()).map(|s|s.generation.clone());
+                if let Message::Act { action, .. } = &m {
+                    self.runtime
+                        .engine
+                        .authorize_action(action, actor)
+                        .await
+                        .map_err(error)?;
+                }
+                let review = !matches!(
+                    m,
+                    Message::Subscribe { .. }
+                        | Message::SubscribeSaved { .. }
+                        | Message::Unsubscribe { .. }
+                        | Message::Watch { .. }
+                        | Message::Demand { .. }
+                        | Message::Arrange { .. }
+                        | Message::Resync { .. }
+                        | Message::Acknowledge { .. }
+                        | Message::LaneJoin { .. }
+                        | Message::LaneLeave { .. }
+                        | Message::WorkspaceSubscribe { .. }
+                        | Message::SyncInspect { .. }
+                );
+                let guard = streams()
+                    .get(&(principal, call.subject))
+                    .filter(|s| !s.sender.is_closed())
+                    .map(|s| s.generation.clone());
                 Ok(json!({"guard":guard,"review":review}))
             }
-            Intent::Apply{call,guard,binding,ticket,expires_at_ms}=>{
-                let m=message(&call)?;
-                let (reply,rx)=oneshot::channel();
+            Intent::Apply {
+                call,
+                guard,
+                binding,
+                ticket,
+                expires_at_ms,
+            } => {
+                let m = message(&call)?;
+                let (reply, rx) = oneshot::channel();
                 {
-                    let mut map=streams();
-                    map.retain(|_,s|!s.sender.is_closed());
-                    let key=(principal.clone(),call.subject);
-                    if map.len()>=128 && !map.contains_key(&key){return Err("Release an idle service stream".into());}
-                    let slot=map.entry(key).or_insert_with(||self.open(principal,binding.clone()));
-                    if binding!=slot.binding || guard.as_str().is_some_and(|s|s!=slot.generation){
+                    let mut map = streams();
+                    map.retain(|_, s| !s.sender.is_closed());
+                    let key = (principal.clone(), call.subject);
+                    if map.len() >= 128 && !map.contains_key(&key) {
+                        return Err("Release an idle service stream".into());
+                    }
+                    let slot = map
+                        .entry(key)
+                        .or_insert_with(|| self.open(principal, binding.clone()));
+                    if binding != slot.binding
+                        || guard.as_str().is_some_and(|s| s != slot.generation)
+                    {
                         return Err("Service stream changed. Refresh the binding".into());
                     }
-                    slot.sender.try_send(Pending{message:m,reply,expires:expires_at_ms,ancestry:store::karma::geist::ancestry(),
-                        origin:engine::operation_origin::current_fiote()}).map_err(|_|"Service session busy")?;
+                    slot.sender
+                        .try_send(Pending {
+                            message: m,
+                            reply,
+                            expires: expires_at_ms,
+                            ancestry: store::karma::geist::ancestry(),
+                            origin: engine::operation_origin::current_fiote(),
+                        })
+                        .map_err(|_| "Service session busy")?;
                 }
-                let result=rx.await.map_err(|_|"Service session closed")??;
+                let result = rx.await.map_err(|_| "Service session closed")??;
                 Ok(json!({"ticket":ticket,"messages":result}))
             }
         }
     }
 }
 
-impl Services{
-    fn open(&self,actor:Option<String>,binding:Revision)->Stream{
-        let (tx,mut rx)=mpsc::channel::<Pending>(8);
-        let events=Arc::new(Mutex::new(Events::default()));
-        let log=events.clone();
-        let generation=nucleus::new_uid("connection");
-        let session=if actor.is_none(){self.runtime.local_session()}else{
-            Session::new(self.runtime.engine.clone(),self.runtime.lanes.clone(),generation.clone(),actor)
+impl Services {
+    fn open(&self, actor: Option<String>, binding: Revision) -> Stream {
+        let (tx, mut rx) = mpsc::channel::<Pending>(8);
+        let events = Arc::new(Mutex::new(Events::default()));
+        let log = events.clone();
+        let generation = nucleus::new_uid("connection");
+        let session = if actor.is_none() {
+            self.runtime.local_session()
+        } else {
+            Session::new(
+                self.runtime.engine.clone(),
+                self.runtime.lanes.clone(),
+                generation.clone(),
+                actor,
+            )
         };
-        let runtime=self.runtime.clone();
+        let runtime = self.runtime.clone();
         tokio::spawn(async move {
-            let mut sync=SyncEvents::new(&runtime.engine);
-            let (out,mut output)=mpsc::channel(64);
-            let (done,mut closed)=mpsc::channel(16);
-            let mut client=Client{session,runtime,pty:terminal::TerminalHost::new(),out,done,rooms:BTreeMap::new()};
-            let idle=tokio::time::sleep(Duration::from_secs(3600));
+            let mut sync = SyncEvents::new(&runtime.engine);
+            let (out, mut output) = mpsc::channel(64);
+            let (done, mut closed) = mpsc::channel(16);
+            let mut client = Client {
+                session,
+                runtime,
+                pty: terminal::TerminalHost::new(),
+                out,
+                done,
+                rooms: BTreeMap::new(),
+            };
+            let idle = tokio::time::sleep(Duration::from_secs(3600));
             tokio::pin!(idle);
-            loop{
-                let messages=tokio::select!{
+            loop {
+                let messages = tokio::select! {
                     pending=rx.recv()=>{
                         let Some(Pending{message,reply,expires,ancestry,origin})=pending else{break;};
                         if reply.is_closed(){continue;}
@@ -190,63 +300,133 @@ impl Services{
                     Some(id)=closed.recv()=>{client.pty.forget(&id);continue;}
                     _=&mut idle=>break,
                 };
-                for m in messages{
-                    if let Ok(value)=serde_json::to_value(m){log.lock().unwrap_or_else(|e|e.into_inner()).push(value);}
+                for m in messages {
+                    if let Ok(value) = serde_json::to_value(m) {
+                        log.lock().unwrap_or_else(|e| e.into_inner()).push(value);
+                    }
                 }
             }
             client.pty.shutdown().await;
         });
-        Stream{binding,sender:tx,events,generation}
+        Stream {
+            binding,
+            sender: tx,
+            events,
+            generation,
+        }
     }
 }
 
 struct Client {
-    session:Session,
-    runtime:CellRuntime,
-    pty:terminal::TerminalHost,
-    out:mpsc::Sender<ServerMessage>,
-    done:mpsc::Sender<String>,
-    rooms:BTreeMap<String,tokio::task::JoinHandle<()>>,
+    session: Session,
+    runtime: CellRuntime,
+    pty: terminal::TerminalHost,
+    out: mpsc::Sender<ServerMessage>,
+    done: mpsc::Sender<String>,
+    rooms: BTreeMap<String, tokio::task::JoinHandle<()>>,
 }
 
-impl Drop for Client{
-    fn drop(&mut self){for worker in self.rooms.values(){worker.abort();}}
+impl Drop for Client {
+    fn drop(&mut self) {
+        for worker in self.rooms.values() {
+            worker.abort();
+        }
+    }
 }
 
 impl Client {
-    async fn dispatch(&mut self,message:Message)->Result<Value,String>{
-        match message{
-            Message::Command{id,request}=>{
-                let result=self.runtime.commands.request(&self.runtime.engine,request).await?;
+    async fn dispatch(&mut self, message: Message) -> Result<Value, String> {
+        match message {
+            Message::Command { id, request } => {
+                let result = self
+                    .runtime
+                    .commands
+                    .request(&self.runtime.engine, request)
+                    .await?;
                 return Ok(json!({"id":id,"result":result}));
             }
-            Message::TerminalOpen{id,cols,rows,pixel_width,pixel_height}=>self.pty.open(id,terminal::pty_size(cols,rows,pixel_width,pixel_height),self.out.clone(),self.done.clone()).await?,
-            Message::TerminalInput{id,data_base64}=>self.pty.input(&id,&data_base64).await?,
-            Message::TerminalResize{id,cols,rows,pixel_width,pixel_height}=>self.pty.resize(&id,terminal::pty_size(cols,rows,pixel_width,pixel_height)).await?,
-            Message::TerminalClose{id}=>self.pty.close(&id).await?,
-            other=>{
-                let replies=self.session.handle(other).await;
-                self.rooms.retain(|room,task|{
-                    if self.session.joined_rooms().contains(room){true}else{task.abort();false}
+            Message::TerminalOpen {
+                id,
+                cols,
+                rows,
+                pixel_width,
+                pixel_height,
+            } => {
+                self.pty
+                    .open(
+                        id,
+                        terminal::pty_size(cols, rows, pixel_width, pixel_height),
+                        self.out.clone(),
+                        self.done.clone(),
+                    )
+                    .await?
+            }
+            Message::TerminalInput { id, data_base64 } => self.pty.input(&id, &data_base64).await?,
+            Message::TerminalResize {
+                id,
+                cols,
+                rows,
+                pixel_width,
+                pixel_height,
+            } => {
+                self.pty
+                    .resize(
+                        &id,
+                        terminal::pty_size(cols, rows, pixel_width, pixel_height),
+                    )
+                    .await?
+            }
+            Message::TerminalClose { id } => self.pty.close(&id).await?,
+            other => {
+                let replies = self.session.handle(other).await;
+                self.rooms.retain(|room, task| {
+                    if self.session.joined_rooms().contains(room) {
+                        true
+                    } else {
+                        task.abort();
+                        false
+                    }
                 });
-                for room in self.session.joined_rooms(){
-                    if self.rooms.contains_key(room){continue;}
-                    let mut messages=self.runtime.lanes.join(room);
-                    let tx=self.out.clone();
-                    let engine=self.runtime.engine.clone();
-                    let actor=self.session.geist_subject().map(str::to_owned);
-                    let connection=self.session.connection_id().to_owned();
-                    self.rooms.insert(room.clone(),tokio::spawn(async move{
-                        while let Ok(event)=messages.recv().await{
-                            if event.from==connection{continue;}
-                            if engine.require_permission(actor.as_deref(),"view:stream").await.is_err(){break;}
-                            let message=ServerMessage::LaneEvent{room:event.room,from:event.from,payload:event.payload,
-                                identity:event.from_subject,organ:event.organ};
-                            if tx.send(message).await.is_err(){break;}
-                        }
-                    }));
+                for room in self.session.joined_rooms() {
+                    if self.rooms.contains_key(room) {
+                        continue;
+                    }
+                    let mut messages = self.runtime.lanes.join(room);
+                    let tx = self.out.clone();
+                    let engine = self.runtime.engine.clone();
+                    let actor = self.session.geist_subject().map(str::to_owned);
+                    let connection = self.session.connection_id().to_owned();
+                    self.rooms.insert(
+                        room.clone(),
+                        tokio::spawn(async move {
+                            while let Ok(event) = messages.recv().await {
+                                if event.from == connection {
+                                    continue;
+                                }
+                                if engine
+                                    .require_permission(actor.as_deref(), "view:stream")
+                                    .await
+                                    .is_err()
+                                {
+                                    break;
+                                }
+                                let message = ServerMessage::LaneEvent {
+                                    room: event.room,
+                                    from: event.from,
+                                    payload: event.payload,
+                                    identity: event.from_subject,
+                                    organ: event.organ,
+                                };
+                                if tx.send(message).await.is_err() {
+                                    break;
+                                }
+                            }
+                        }),
+                    );
                 }
-                if let [ServerMessage::Error{message,..}]=replies.as_slice(){return Err(message.clone());}
+                if let [ServerMessage::Error { message, .. }] = replies.as_slice() {
+                    return Err(message.clone());
+                }
                 return serde_json::to_value(replies).map_err(error);
             }
         }

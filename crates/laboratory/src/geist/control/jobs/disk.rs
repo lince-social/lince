@@ -445,6 +445,7 @@ impl Job {
             }
             events.push(event);
         }
+        out["pool"] = json!(crate::geist::worker::admission::pressure());
         out["events"] = Value::Array(events);
         out["next"] = json!(end);
         Ok(out)

@@ -46,7 +46,6 @@ pub enum Intent {
     CancelDownload,
     Sources,
     SaveSources,
-    #[cfg(target_os = "android")]
     ChoosePack,
     Online,
     Locate,
@@ -664,6 +663,23 @@ pub fn apply(world: &mut World, intent: Intent) -> Result<(), String> {
             world.resource_mut::<State>().picked_pack = Some(PickedPack(epoch));
             world.resource_mut::<State>().notice = "Choose a folder containing manifest.json and its map files. The pack will be verified before use.".into();
         }
+        #[cfg(not(target_os = "android"))]
+        Intent::ChoosePack => {
+            let folder = world.resource::<Mobile>().draft(
+                "map-source",
+                "local",
+                &world
+                    .resource::<State>()
+                    .settings
+                    .local_directory
+                    .to_string_lossy(),
+            );
+            if folder.trim().is_empty() {
+                return Err("Enter a local pack directory first".into());
+            }
+            select_pack(world, folder)?;
+            close_surface(world);
+        }
         Intent::Locate => {
             static NEXT: AtomicU64 = AtomicU64::new(1);
             let epoch = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -867,37 +883,39 @@ pub fn receive_pack(world: &mut World, epoch: u64, result: Result<String, String
         crate::android::cancel_map_pack(epoch);
         return;
     }
-    let result = result.and_then(|path| {
-        let root = std::path::PathBuf::from(path);
-        let manifest = data::pack::manifest(&root)?;
-        let mobile = &mut *world.resource_mut::<Mobile>();
-        match manifest.format {
-            data::pack::Format::Directory => {
-                mobile
-                    .drafts
-                    .insert("map-source/local".into(), root.to_string_lossy().into());
-                mobile
-                    .drafts
-                    .insert("map-source/archives".into(), String::new());
-            }
-            data::pack::Format::Pmtiles => {
-                mobile
-                    .drafts
-                    .insert("map-source/local".into(), String::new());
-                mobile.drafts.insert(
-                    "map-source/archives".into(),
-                    root.join(&manifest.files[0].path).to_string_lossy().into(),
-                );
-            }
-        }
-        start_import(world)
-    });
+    let result = result.and_then(|path| select_pack(world, path));
     if let Err(error) = result {
         world.resource_mut::<State>().picked_pack = None;
         world.resource_mut::<State>().notice = error;
     }
     close_surface(world);
     world.resource_mut::<Mobile>().dirty = true;
+}
+
+fn select_pack(world: &mut World, path: String) -> Result<(), String> {
+    let root = std::path::PathBuf::from(path);
+    let manifest = data::pack::manifest(&root)?;
+    let mobile = &mut *world.resource_mut::<Mobile>();
+    match manifest.format {
+        data::pack::Format::Directory => {
+            mobile
+                .drafts
+                .insert("map-source/local".into(), root.to_string_lossy().into());
+            mobile
+                .drafts
+                .insert("map-source/archives".into(), String::new());
+        }
+        data::pack::Format::Pmtiles => {
+            mobile
+                .drafts
+                .insert("map-source/local".into(), String::new());
+            mobile.drafts.insert(
+                "map-source/archives".into(),
+                root.join(&manifest.files[0].path).to_string_lossy().into(),
+            );
+        }
+    }
+    start_import(world)
 }
 
 fn start_import(world: &mut World) -> Result<(), String> {
@@ -1069,7 +1087,7 @@ pub fn render(world: &mut World, _parent: Entity) {
         node.overflow = Overflow::scroll_y();
     }
     app::button(world, controls, "Back", app::Intent::Back);
-    crate::geist::launch(world,controls);
+    crate::geist::launch(world, controls);
     for (label, intent) in [
         ("−", Intent::Zoom(-1.0)),
         ("+", Intent::Zoom(1.0)),
@@ -1180,11 +1198,14 @@ pub fn render(world: &mut World, _parent: Entity) {
             Intent::Online,
         );
         map_button(world, owner, "Verify and save sources", Intent::SaveSources);
-        #[cfg(target_os = "android")]
         map_button(
             world,
             owner,
-            "Choose and verify a local map pack folder",
+            if cfg!(target_os = "android") {
+                "Choose and verify a local map pack folder"
+            } else {
+                "Use the local folder's manifest and verify its map pack"
+            },
             Intent::ChoosePack,
         );
     }
@@ -2001,34 +2022,96 @@ fn click(mut event: On<PointerClick>, mut commands: Commands) {
             .unwrap_or([400.0; 2]);
         let state = &mut *world.resource_mut::<State>();
         if !state.dragged && !state.select_area {
-            let selected=state.camera.coordinate(point, size);
-            pick(state,selected);
+            let selected = state.camera.coordinate(point, size);
+            pick(state, selected);
         }
     });
     event.propagate(false);
 }
 
-fn pick(state:&mut State,point:Coordinate){
-    state.picked=Some(point);
-    state.changed=true;
+fn pick(state: &mut State, point: Coordinate) {
+    state.picked = Some(point);
+    state.changed = true;
 }
 
-pub(crate) fn geist_camera(world:&World,modal:Option<Entity>)->Option<serde_json::Value>{
-    let state=world.get_resource::<State>()?;
-    let owner=state.surface?;
-    if modal.is_some_and(|foreground|foreground!=owner)
-        || !state.touches.is_empty() || state.list_open || state.sources_open || state.credits_open {
+pub(crate) fn pending_save(world: &World) -> Option<&str> {
+    world
+        .get_resource::<State>()?
+        .pending
+        .iter()
+        .find(|(_, request)| matches!(request.kind, Kind::Save))
+        .map(|(id, _)| id.as_str())
+}
+
+pub(crate) fn geist_camera(world: &World, modal: Option<Entity>) -> Option<serde_json::Value> {
+    let state = world.get_resource::<State>()?;
+    let owner = state.surface?;
+    if modal.is_some_and(|foreground| foreground != owner)
+        || !state.touches.is_empty()
+        || state.list_open
+        || state.sources_open
+        || state.credits_open
+    {
         return None;
     }
-    Some(json!({"latitude":state.camera.center.latitude,"longitude":state.camera.center.longitude,
+    Some(
+        json!({"latitude":state.camera.center.latitude,"longitude":state.camera.center.longitude,
         "zoom":state.camera.zoom,"layers":state.layers,"selecting_area":state.select_area,
-        "picked":state.picked.as_ref().map(|point|json!({"latitude":point.latitude,"longitude":point.longitude}))}))
+        "viewport":state.viewport_size,"area":state.selection,
+        "picked":state.picked.as_ref().map(|point|json!({"latitude":point.latitude,"longitude":point.longitude}))}),
+    )
 }
 
-pub(crate) fn geist_pick(world:&mut World,latitude:f64,longitude:f64)->Result<(),String>{
-    let mut state=world.get_resource_mut::<State>().ok_or("Open the map")?;
-    if state.select_area || !state.touches.is_empty(){return Err("Finish selecting the area first".into());}
-    pick(&mut state,Coordinate{latitude,longitude});
+pub(crate) fn geist_zoom(world: &mut World, amount: f64, anchor: [f64; 2]) -> Result<(), String> {
+    let state = world.get_resource::<State>().ok_or("Open the map")?;
+    let viewport = world
+        .get::<Surface>(state.surface.ok_or("Open the map")?)
+        .ok_or("Wait for the map")?
+        .viewport;
+    let node = world
+        .get::<ComputedNode>(viewport)
+        .ok_or("Wait for layout")?;
+    let size = (node.size() * node.inverse_scale_factor())
+        .to_array()
+        .map(f64::from);
+    if size.iter().any(|v| !v.is_finite() || *v <= 0.) {
+        return Err("Wait for layout".into());
+    }
+    let state = &mut *world.resource_mut::<State>();
+    state
+        .camera
+        .zoom_at(amount, [anchor[0] * size[0], anchor[1] * size[1]], size);
+    reset_geometry(state);
+    Ok(())
+}
+
+pub(crate) fn geist_area(world: &mut World, start: [f64; 2], end: [f64; 2]) -> Result<(), String> {
+    let state = &mut *world.get_resource_mut::<State>().ok_or("Open the map")?;
+    if !state.select_area || !state.touches.is_empty() {
+        return Err("Choose Draw area first".into());
+    }
+    let coord = |[latitude, longitude]: [f64; 2]| Coordinate {
+        latitude,
+        longitude,
+    };
+    state.anchor = None;
+    state.selection = Some(Bounds::between(coord(start), coord(end)));
+    reset_geometry(state);
+    Ok(())
+}
+
+pub(crate) fn geist_pick(world: &mut World, latitude: f64, longitude: f64) -> Result<(), String> {
+    let mut state = world.get_resource_mut::<State>().ok_or("Open the map")?;
+    if state.select_area || !state.touches.is_empty() {
+        return Err("Finish selecting the area first".into());
+    }
+    pick(
+        &mut state,
+        Coordinate {
+            latitude,
+            longitude,
+        },
+    );
     Ok(())
 }
 

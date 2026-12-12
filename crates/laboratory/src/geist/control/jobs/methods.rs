@@ -1,5 +1,5 @@
 use super::{
-    Digest, Example, Launcher, Project, ResultData, Task, Value, disk::Run, fingerprint, json, ppo,
+    Block, Digest, Example, Project, ResultData, Task, Value, disk::Run, fingerprint, json, ppo,
     worker,
 };
 use crate::geist::control::{
@@ -307,7 +307,7 @@ impl Run {
 
     pub(super) fn assess(
         &self,
-        launcher: &Launcher,
+        slot: &mut Block<'_>,
         cancel: &Cancel,
         include_exam: bool,
     ) -> Result<Value, String> {
@@ -322,7 +322,7 @@ impl Run {
                 config,
             }
         };
-        match worker::dispatch(launcher, task, cancel)?.result {
+        match worker::dispatch_in(slot, task, cancel)?.result {
             ResultData::Comparison(report) => serde_json::to_value(report),
             ResultData::Assessment(report) => serde_json::to_value(report),
             _ => return Err("Unexpected evaluation result".into()),

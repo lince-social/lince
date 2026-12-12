@@ -228,13 +228,17 @@ impl<'a> Branch<'a> {
 
     /// Look up a prior decision within this owner's branch. A caller must
     /// still verify the effect against the request it is acknowledging.
-    pub fn published(&self,actor:Digest,transaction:Digest)->Result<Option<Digest>,String>{
+    pub fn published(&self, actor: Digest, transaction: Digest) -> Result<Option<Digest>, String> {
         self.head()?;
-        if let Some(root)=self.receipt(transaction)? {
-            let record=self.manifest(root)?;
-            if record.actor!=actor || record.transaction!=transaction{return Err("conflicting receipt".into());}
+        if let Some(root) = self.receipt(transaction)? {
+            let record = self.manifest(root)?;
+            if record.actor != actor || record.transaction != transaction {
+                return Err("conflicting receipt".into());
+            }
             Ok(Some(root))
-        }else{Ok(None)}
+        } else {
+            Ok(None)
+        }
     }
 
     fn acknowledge(&self, root: Digest, transaction: Digest) -> Result<(), String> {

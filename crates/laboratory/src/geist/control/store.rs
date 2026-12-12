@@ -148,6 +148,7 @@ fn update(
     snapshot: &Snapshot,
     row: Option<Example>,
     clear: bool,
+    motion: Option<Vec<u8>>,
 ) -> Result<(), String> {
     snapshot.validate()?;
     let id = snapshot.schema.digest()?;
@@ -175,18 +176,16 @@ fn update(
         rows.push(r);
     }
     fingerprint(&rows, 32 << 20)?;
-    publish(
-        &mut branch,
-        id,
-        [
-            (Product::State, encode(snapshot)?),
-            (Product::Feedback, encode(&rows)?),
-            (Product::Selection, encode(&index)?),
-            (Product::Evidence, encode(&(1, id, rows.len()))?),
-        ]
-        .into(),
-        || false,
-    )?;
+    let mut products = BTreeMap::from([
+        (Product::State, encode(snapshot)?),
+        (Product::Feedback, encode(&rows)?),
+        (Product::Selection, encode(&index)?),
+        (Product::Evidence, encode(&(1, id, rows.len()))?),
+    ]);
+    if let Some(motion) = motion {
+        products.insert(Product::Scene, motion);
+    }
+    publish(&mut branch, id, products, || false)?;
     Ok(())
 }
 
@@ -210,14 +209,60 @@ pub fn capture(
             target: t.to_vec(),
         }),
         false,
+        None,
     )
 }
 pub fn offer(dir: &Path, snapshot: &Snapshot) -> Result<(), String> {
-    update(dir, snapshot, None, false)
+    update(dir, snapshot, None, false, None)
 }
 pub fn clear(dir: &Path, snapshot: &Snapshot) -> Result<(), String> {
-    update(dir, snapshot, None, true)
+    update(dir, snapshot, None, true, None)
 }
+/// Atomically offer both the readings and a worker-safe dynamics model.
+/// Private document identities, owner permissions and edit handles stay local.
+pub fn offer_motion(
+    dir: &Path,
+    plant: &super::scene::motion::Plant,
+    period_ns: u64,
+    horizon: u32,
+) -> Result<(), String> {
+    let snapshot = plant.project(period_ns, horizon)?.snapshot()?;
+    update(
+        dir,
+        &snapshot,
+        None,
+        false,
+        Some(encode(&(plant, period_ns, horizon))?),
+    )
+}
+
+/// Read both products at one branch generation. A physical world must reproduce
+/// the exact offered readings before any user can start a search on it.
+pub fn recording_with_motion(
+    dir: &Path,
+) -> Result<(Recording, Option<super::project::Project>), String> {
+    let path = dir.join("offers");
+    let branch = Branch::open(&path)?;
+    let (head, snapshot) = selection(&branch)?;
+    let rows = decode(&branch.product(head, Product::Feedback)?)?;
+    let motion = if branch
+        .manifest(head)?
+        .products
+        .contains_key(&Product::Scene)
+    {
+        let (plant, period, horizon): (super::scene::motion::Plant, u64, u32) =
+            decode(&branch.product(head, Product::Scene)?)?;
+        let project = plant.project(period, horizon)?;
+        if project.snapshot()? != snapshot {
+            return Err("Motion and selection have different sources".into());
+        }
+        Some(project)
+    } else {
+        None
+    };
+    Ok((Recording { snapshot, rows }, motion))
+}
+
 pub fn offer_head(dir: &Path) -> Result<Option<Digest>, String> {
     Branch::open(&dir.join("offers"))?.head()
 }

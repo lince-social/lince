@@ -89,6 +89,7 @@ fn open_panel(world: &mut World, record: &str, transfer: Option<&str>, observer:
     let parent = world
         .spawn((
             Overlay,
+            crate::geist::Context(format!("location/{record}/{transfer:?}/{observer}")),
             modal,
             GlobalZIndex(100),
             BackgroundColor(lince_mobile_presentation::theme::PAPER),
@@ -100,7 +101,7 @@ fn open_panel(world: &mut World, record: &str, transfer: Option<&str>, observer:
         "Close location",
         crate::app::Intent::CloseLocation,
     );
-    crate::geist::launch(world,parent);
+    crate::geist::launch(world, parent);
     if observer {
         ui::mount_observer(world, parent, record, person.as_deref())
     } else {
@@ -128,6 +129,7 @@ fn send(
                 },
             },
         ) {
+            crate::geist::acknowledge(world, &request.id, Err(error.clone()));
             ui::receive(world, &request.id, Err(error));
         }
     }
@@ -145,6 +147,7 @@ fn send(
                 },
             },
         ) {
+            crate::geist::acknowledge(world, &request.id, Err(error.clone()));
             ui::receive(world, &request.id, Err(error));
         }
     }
@@ -165,6 +168,7 @@ fn send(
                 },
             },
         ) {
+            crate::geist::acknowledge(world, &request.id, Err(error.clone()));
             ui::receive(world, &request.id, Err(error));
         }
     }

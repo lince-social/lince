@@ -79,8 +79,8 @@ pub fn page(w: &mut World, page: NodeIdx, t: &Rc<ItemControls>, target: Placed) 
         move |w| m.placed_name(w, target),
     );
     look::label(w, page, SMALL, MUTED, &kind_line(target));
-    if let Some(behaviors)=w.ext::<Behaviors>() {
-        (behaviors.0)(w,page,target);
+    if let Some(behaviors) = w.ext::<Behaviors>() {
+        (behaviors.0)(w, page, target);
     }
     let Some(host) = w.ext::<ItemRecords>() else {
         look::paragraph(w, page, SMALL, MUTED, UNAVAILABLE);

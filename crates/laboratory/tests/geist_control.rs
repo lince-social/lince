@@ -15,7 +15,7 @@ use lince_laboratory::geist::control::{
 use lince_worker::{CHILD_COMMAND, Cancel, Launcher};
 use std::sync::Arc;
 
-// Each dispatch reserves the entire per-process Laboratory budget.
+// Isolate pressure and release measurements from the other child tests.
 static WORKER: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 struct Owner {
@@ -298,7 +298,8 @@ fn registered_worker_learns_restarts_exports_and_replays_on_the_same_mapping() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let scratch = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );
@@ -418,7 +419,15 @@ fn an_installed_controller_can_be_profiled_forked_and_replaced_at_an_owner_bound
     let proof = p.preview().unwrap();
     store::keep(scratch.path(), None, &d, &proof, &p.notes, || false).unwrap();
     let measured = profile::measure(&d, &snap, 5, || false).unwrap();
-    assert!(measured.median_ns <= measured.p95_ns && measured.p95_ns <= measured.worst_ns);
+    assert!(measured.median_ns <= measured.p95_ns && measured.p95_ns <= measured.p99_ns);
+    assert!(measured.p99_ns <= measured.worst_ns);
+    assert_eq!(measured.batches.len(), 2);
+    assert!(
+        measured
+            .batches
+            .iter()
+            .all(|b| b.p99_ns.is_some() && b.refused.is_none())
+    );
     assert_eq!(f.applied, None);
     let owner: &mut dyn Feature = &mut f;
     let mut c = Policy::installed(scratch.path(), owner, Mode::Live, "").unwrap();
@@ -512,7 +521,8 @@ fn queue_keeps_durable_progress_and_reopens_a_trainable_binding() {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let scratch = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );
@@ -622,5 +632,100 @@ fn queue_keeps_durable_progress_and_reopens_a_trainable_binding() {
             after: 0
         })
         .is_err()
+    );
+}
+
+#[test]
+fn pressure_refuses_before_dispatch_but_cannot_block_cancellation_or_inspection() {
+    use lince_laboratory::geist::{
+        control::jobs::{self, Lifetime, Operation, Queue},
+        worker::admission,
+    };
+    let _worker = WORKER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let scratch = tempfile::tempdir().unwrap();
+    let launcher = Launcher::new(
+        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        vec![CHILD_COMMAND.into()],
+        scratch.path(),
+    );
+    let queue = Queue::open(&scratch.path().join("pool")).unwrap();
+    let cancel = Cancel::new().unwrap();
+    let call = |op| queue.execute(op, &launcher, &cancel, None);
+    let project = Project::new(World::default()).unwrap();
+    let state = call(Operation::Create {
+        project: Box::new(project),
+        method: jobs::Method::Reward,
+        lifetime: Lifetime::View,
+    })
+    .unwrap();
+    let id = state["id"].as_str().unwrap().to_owned();
+    let queued = call(Operation::Enqueue { id: id.clone() }).unwrap();
+    let first = admission::preview().unwrap();
+    let second = admission::preview().unwrap();
+    let full = admission::pressure();
+    assert_eq!(full.active, 2);
+    assert_eq!(full.reserved_cores, full.core_capacity);
+    assert_eq!(full.reserved_bytes, full.memory_capacity);
+    assert!(admission::reconstruction().is_err());
+    assert!(
+        call(Operation::Start { id: id.clone() })
+            .unwrap_err()
+            .contains("pool is full")
+    );
+    let after = call(Operation::Inspect {
+        id: id.clone(),
+        after: 0,
+    })
+    .unwrap();
+    assert_eq!(
+        after["cursor"], queued["cursor"],
+        "a refused dispatch must not claim an epoch"
+    );
+    assert_eq!(after["pool"]["active"], 2);
+    assert_eq!(
+        call(Operation::Cancel { id }).unwrap()["status"],
+        "Cancelled"
+    );
+    assert!(admission::pressure().refused >= full.refused + 2);
+    drop(first);
+    let answer = worker::dispatch(
+        &launcher,
+        Task::Infer {
+            model: Model::rule("x0*2", 1, 1).unwrap(),
+            input: vec![3.],
+            state: vec![],
+        },
+        &cancel,
+    )
+    .unwrap();
+    assert_eq!(answer.usage.reserved_cores, 1);
+    assert!(answer.usage.input_bytes > 0);
+    assert!(matches!(answer.result,ResultData::Inference{output,..} if output==[6.]));
+    assert_eq!(admission::pressure().active, 1);
+    drop(second);
+    let reconstruction = admission::reconstruction().unwrap();
+    assert!(admission::preview().is_err());
+    cancel.cancel();
+    assert!(
+        worker::dispatch(
+            &launcher,
+            Task::Verify(Model::rule("x0", 1, 1).unwrap()),
+            &cancel
+        )
+        .err()
+        .is_some_and(|s| s.contains("Cancelled"))
+    );
+    drop(reconstruction);
+    let idle = admission::pressure();
+    assert_eq!(
+        (
+            idle.active,
+            idle.reserved_bytes,
+            idle.reserved_tasks,
+            idle.reserved_cores
+        ),
+        (0, 0, 0, 0)
     );
 }

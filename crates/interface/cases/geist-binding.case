@@ -1,0 +1,30 @@
+# The same supervised lifecycle as the command client, through Content.
+case geist_native_binding_review_and_release
+tags geist
+output 1920x1200
+timeout 75
+
+place "Laboratory"
+wait for button "Geist" in "Laboratory"
+click button "Geist" in "Laboratory"
+wait for button "Rules and models" in "Laboratory"
+click button "Rules and models" in "Laboratory"
+wait for field "Behavior draft" in "Laboratory"
+click button "Add reading" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "Draft changed*"
+click button "Validate" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "Ready*"
+click button "Save new" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "inert"
+click button "Enable" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "enabled"
+click button "Run" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "passed"
+click button "Replay" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "Ready*"
+click button "Pause" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "paused"
+click button "Resume" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "enabled"
+click button "Release" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "released"

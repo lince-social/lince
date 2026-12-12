@@ -168,3 +168,47 @@ fn external_predictions_use_the_saved_mapping_at_the_real_owner() {
     assert!(act(&mut host, &mut owner, &dir, UNDO, &entry).starts_with("Undid"));
     assert_eq!(owner.model().unwrap().document(), &before);
 }
+
+#[test]
+fn native_preview_obeys_engineering_limits_and_round_trips_the_motion_offer() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().join("joint").join("item");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut owner = Joint::open(&dir).unwrap();
+    let mut h = Host::default();
+    let mut f = fields();
+    f.push(String::new());
+    f.extend(
+        super::owner::FIELDS
+            .iter()
+            .map(|(_, initial)| initial.to_string()),
+    );
+    f[3] = "10".into();
+    f[9] = "1=0.2".into();
+    f[12] = r#"[{"reading":{"port":0,"unit":"rad","min":0,"max":0.001}}]"#.into();
+    let before = owner.model().unwrap().document().clone();
+    assert!(act(&mut h, &mut owner, &dir, "Preview physical drive", &f).contains("failed"));
+    assert!(act(&mut h, &mut owner, &dir, "Keep private candidate", &f).contains("failed"));
+    assert_eq!(owner.model().unwrap().document(), &before);
+    f[12] = "[]".into();
+    assert!(act(&mut h, &mut owner, &dir, "Send motion to Geist", &f).starts_with("Sent"));
+    let lab = laboratory(&dir).unwrap();
+    let (r, project) = store::recording_with_motion(&lab).unwrap();
+    let mut p = project.unwrap();
+    p.model = Some(Model::rule("0.25,0", p.binding().senses.len(), 2).unwrap());
+    let deployment = p.deployment().unwrap();
+    let receipt = Preview::run(&deployment, &r.snapshot).unwrap();
+    store::keep(&lab, None, &deployment, &receipt, "motion", || false).unwrap();
+    assert!(
+        act(&mut h, &mut owner, &dir, "Preview motion controller", &f)
+            .starts_with("Private candidate")
+    );
+    act(&mut h, &mut owner, &dir, RELEASE, &[]);
+    assert!(!act(&mut h, &mut owner, &dir, "Keep private candidate", &f).starts_with("Kept"));
+    assert_eq!(owner.model().unwrap().document(), &before);
+    act(&mut h, &mut owner, &dir, "Preview motion controller", &f);
+    assert!(act(&mut h, &mut owner, &dir, "Keep private candidate", &f).starts_with("Kept"));
+    assert_ne!(owner.model().unwrap().document(), &before);
+    act(&mut h, &mut owner, &dir, UNDO, &f);
+    assert_eq!(owner.model().unwrap().document(), &before);
+}

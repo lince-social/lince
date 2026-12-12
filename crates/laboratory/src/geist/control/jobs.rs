@@ -17,7 +17,7 @@ use super::{
     trial::World,
     worker::{self, ResultData, Task},
 };
-use crate::geist::fingerprint;
+use crate::geist::{fingerprint, worker::admission::Block};
 use lince_worker::{Cancel, Launcher};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -197,6 +197,19 @@ impl Queue {
         endpoint: Option<&Endpoint>,
     ) -> Result<Value, String> {
         use Operation::*;
+        // Stopping and inspection do not compete with training for
+        // capacity. Every other operation reserves once, before reopening
+        // an entire trajectory, contacting a provider, or claiming an epoch.
+        match &op {
+            List => return self.list(),
+            Inspect { id, after } => return self.job(id)?.events(*after),
+            Enqueue { id } | Pause { id } | Cancel { id } | Close { id } => {
+                return self.job(id)?.change(&op);
+            }
+            Delete { id } => return self.job(id)?.delete(),
+            _ => {}
+        }
+        let slot = &mut Block::acquire(launcher, cancel)?;
         // Binary leaves first pass the isolated runtime and golden probes.
         // Subsequent epochs reopen the immutable, content-addressed source.
         let mut imports = match &op {
@@ -216,7 +229,7 @@ impl Queue {
         }
         for model in imports {
             if model.has_imports() {
-                worker::dispatch(launcher, Task::Verify(model.clone()), cancel)?;
+                worker::dispatch_in(slot, Task::Verify(model.clone()), cancel)?;
             }
         }
         match op {
@@ -264,7 +277,7 @@ impl Queue {
                     event,
                     plan: plan.map(|p| *p),
                 };
-                let answer = worker::dispatch(launcher, Task::Forecast(Box::new(request)), cancel)?;
+                let answer = worker::dispatch_in(slot, Task::Forecast(Box::new(request)), cancel)?;
                 let ResultData::Forecast(report) = answer.result else {
                     return Err("Expected horizon report".into());
                 };
@@ -312,13 +325,8 @@ impl Queue {
                 )
             }
             Estimate { id } => self.job(&id)?.read()?.estimate(),
-            List => self.list(),
-            Inspect { id, after } => self.job(&id)?.events(after),
-            Enqueue { ref id } | Pause { ref id } | Cancel { ref id } | Close { ref id } => {
-                self.job(id)?.change(&op)
-            }
             Start { ref id } | Resume { ref id } | Step { ref id } => {
-                self.job(id)?.advance(&op, launcher, cancel, endpoint)
+                self.job(id)?.advance(&op, slot, cancel, endpoint)
             }
             Fork { id, config } => {
                 let job = self.job(&id)?;
@@ -346,7 +354,7 @@ impl Queue {
             }
             Evaluate { id } => {
                 let run = self.job(&id)?.read()?;
-                run.assess(launcher, cancel, run.head.status == Status::Completed)
+                run.assess(slot, cancel, run.head.status == Status::Completed)
             }
             Compare { id, other } => {
                 let a = self.job(&id)?.read()?;
@@ -359,10 +367,10 @@ impl Queue {
                 }
                 let include_exam =
                     a.head.status == Status::Completed && b.head.status == Status::Completed;
-                let first = a.assess(launcher, cancel, include_exam)?;
-                let second = b.assess(launcher, cancel, include_exam)?;
+                let first = a.assess(slot, cancel, include_exam)?;
+                let second = b.assess(slot, cancel, include_exam)?;
                 let task = Task::ComparePair(Box::new(a.pair(&b, include_exam)?));
-                let answer = worker::dispatch(launcher, task, cancel)?;
+                let answer = worker::dispatch_in(slot, task, cancel)?;
                 let ResultData::Pair(difference) = answer.result else {
                     return Err("Missing paired trial".into());
                 };
@@ -380,7 +388,7 @@ impl Queue {
                 let project = self.project(&id)?;
                 if project.problem.goal.measure.is_some() {
                     let trial = Task::Compare(project.problem.clone(), project.model()?.clone());
-                    let answer = worker::dispatch(launcher, trial, cancel)?;
+                    let answer = worker::dispatch_in(slot, trial, cancel)?;
                     let ResultData::Comparison(result) = answer.result else {
                         return Err("Missing objective assessment".into());
                     };
@@ -394,7 +402,13 @@ impl Queue {
                 let d = project.deployment()?;
                 Ok(json!({"digest": d.digest()?, "example": project.preview()?, "deployment": d}))
             }
-            Delete { id } => self.job(&id)?.delete(),
+            List
+            | Inspect { .. }
+            | Enqueue { .. }
+            | Pause { .. }
+            | Cancel { .. }
+            | Close { .. }
+            | Delete { .. } => unreachable!("metadata operations were handled before admission"),
         }
     }
 }

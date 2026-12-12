@@ -1,10 +1,9 @@
 //! Scenario workers receive a sealed snapshot. Publication and live editor
 //! access remain in the owner process after reply verification.
 use super::{INPUT_LIMIT, OUTPUT_LIMIT, Reply, Request, execute, fingerprint};
-use crate::geist::{digest, encode, worker::POOL};
+use crate::geist::{digest, encode, worker::admission};
 use lince_worker::{
-    Budget, Cancel, ContentDir, Input, Job, JobResult, Launcher, Limits, Outcome, Requirement,
-    SealedBlob,
+    Cancel, ContentDir, Input, Job, JobResult, Launcher, Outcome, Requirement, SealedBlob,
 };
 use std::io::Read;
 
@@ -30,11 +29,8 @@ pub fn run(launcher: &Launcher, request: &Request, cancel: &Cancel) -> Result<Re
     if cancel.is_cancelled() {
         return Err("project cancelled".into());
     }
-    let limits = Limits::LABORATORY;
-    let lease = POOL
-        .get_or_init(|| Budget::new(limits.memory, limits.cores))
-        .reserve(&limits)
-        .map_err(|e| e.to_string())?;
+    let limits = admission::LAB;
+    let mut block = admission::Block::acquire(launcher, cancel)?;
     let (source, _) = fingerprint(request, INPUT_LIMIT)?;
     let input = SealedBlob::from_bytes("scenario", &encode(request)?).map_err(|e| e.to_string())?;
     let job = lince_worker::Request {
@@ -51,7 +47,7 @@ pub fn run(launcher: &Launcher, request: &Request, cancel: &Cancel) -> Result<Re
     };
     let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
     let mut store = ContentDir::new(temp.path()).map_err(|e| e.to_string())?;
-    let result = launcher.run(job, lease, cancel, &mut store);
+    let (result, _) = block.run(job, cancel, &mut store);
     if cancel.is_cancelled() {
         return Err("project cancelled".into());
     }

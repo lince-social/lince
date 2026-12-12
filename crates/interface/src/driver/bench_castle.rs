@@ -8,6 +8,7 @@
 //! a job off the Content thread, one at a time; while one runs, another button says so.
 
 mod control;
+pub(crate) mod owner;
 
 use std::cell::{Cell, RefCell};
 use std::path::{Path, PathBuf};
@@ -208,6 +209,7 @@ pub fn declare<B: Bench>(w: &mut World, item: ItemId, title: &str, pid: Pid, spe
     if inert {
         w.set(castle.check, Arc::from(spec.about));
     } else {
+        owner::register(w, &castle, pid);
         run(w, &castle, None);
     }
 }

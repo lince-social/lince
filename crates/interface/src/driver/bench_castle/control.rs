@@ -1,6 +1,7 @@
 //! Document control lives with the selected Castle. Observations and
 //! demonstrations are exported by an explicit user action. The Laboratory
 //! never receives a live store or permission to publish an edit.
+use super::owner;
 use super::{Bench, Castle, Lifetime, NodeIdx, Path, Rc, RtExt, World, look, run};
 use crate::driver::action_binding::controller::policy::{NOTICE, Policy};
 use lince_journal::model::{ModelStore, Revision};
@@ -37,7 +38,10 @@ const ACTIONS: &[&[&str]] = &[
 ];
 
 pub(super) fn owns(action: &str) -> bool {
-    ACTIONS.iter().any(|row| row.contains(&action))
+    ACTIONS
+        .iter()
+        .chain(owner::ACTIONS)
+        .any(|row| row.contains(&action))
 }
 
 pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B>>) {
@@ -49,7 +53,7 @@ pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B
         look::MUTED,
         "Choose parts by name or number, separated by commas. Use ? for observation only, such as Arm, ?Base. * selects all top-level parts. Send a selection to Laboratory, open Geist and choose Use selection. Keep a controller there to try it here.",
     );
-    let fields = vec![
+    let mut fields = vec![
         look::field(w, body, "Scene selection", B::SELECTION, 1024),
         look::field(w, body, "Teaching episode", "1", 20),
         look::field(w, body, "Example outputs (index=value)", "0=0.25", 2048),
@@ -58,7 +62,7 @@ pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B
         look::field(w, body, "Scene model socket (optional)", "", 256),
     ];
     look::paragraph(w, body, look::SMALL, look::MUTED, NOTICE);
-    *castle.controls.borrow_mut() = fields;
+
     for buttons in ACTIONS {
         let row = look::wrap_row(w, body);
         for action in buttons.iter().copied() {
@@ -73,6 +77,31 @@ pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B
         look::MUTED,
         "Record an ordinary edit or enter example values in channel units. Walls round to the nearest micrometre. Start a new episode for each independent run. Review first, then run one or more periods privately. Keep writes a single design edit. Release discards the trial and stops recording.",
     );
+    look::paragraph(
+        w,
+        body,
+        look::BODY,
+        look::INK,
+        "Physical motion and redesign",
+    );
+    look::paragraph(
+        w,
+        body,
+        look::SMALL,
+        look::MUTED,
+        "Set Controller periods above. Motion uses independent joints or free bodies with uniform rotational inertia. Include an optional redesign first. Forces and torques repeat each period. Impulses act once. Use full settings JSON for a moving Area, waves or different bodies. Preview before keeping. Use Release scene controller to cancel and Undo scene result to revert.",
+    );
+    for &(label, initial) in owner::FIELDS {
+        fields.push(look::field(w, body, label, initial, 8192));
+    }
+    *castle.controls.borrow_mut() = fields;
+    for buttons in owner::ACTIONS {
+        let row = look::wrap_row(w, body);
+        for action in buttons.iter().copied() {
+            let c = castle.clone();
+            look::button(w, row, action, move |w| run(w, &c, Some(action)));
+        }
+    }
     let review = castle.review;
     look::status(w, body, "Scene controller status", move |w| w.get(review));
 }
@@ -82,7 +111,8 @@ pub(super) struct Host {
     catalog: Option<Catalog>,
     teaching: Option<Lesson>,
     trial: Option<Trial>,
-    status: String,
+    pub(super) status: String,
+    pub(super) proposal: Option<owner::Proposal>,
 }
 
 struct Catalog {
@@ -120,6 +150,10 @@ fn episode(fields: &[String]) -> Result<u64, String> {
 
 fn examples(fields: &[String]) -> Result<Vec<Command>, String> {
     let text = fields.get(2).ok_or("Enter output index=value pairs")?;
+    pairs(text)
+}
+
+pub(super) fn pairs(text: &str) -> Result<Vec<Command>, String> {
     let mut values = Vec::new();
     for item in text.split(',') {
         let (p, v) = item
@@ -134,7 +168,10 @@ fn examples(fields: &[String]) -> Result<Vec<Command>, String> {
     Ok(values)
 }
 
-fn page(items: impl Iterator<Item = String>, fields: &[String]) -> Result<String, String> {
+pub(super) fn page(
+    items: impl Iterator<Item = String>,
+    fields: &[String],
+) -> Result<String, String> {
     const WIDTH: usize = 12;
     let n = fields
         .get(4)
@@ -156,7 +193,7 @@ fn page(items: impl Iterator<Item = String>, fields: &[String]) -> Result<String
 
 /// Numeric choices are resolved against the current occurrence catalog on
 /// each invocation. Retained lessons and trials compare durable paths too.
-fn catalog(doc: &Document) -> Result<Vec<(Occurrence, String)>, String> {
+pub(super) fn catalog(doc: &Document) -> Result<Vec<(Occurrence, String)>, String> {
     let mut entries = Vec::new();
     for &slot in doc.placements.keys() {
         let mut path = Vec::<String>::new();
@@ -174,7 +211,10 @@ fn catalog(doc: &Document) -> Result<Vec<(Occurrence, String)>, String> {
     Ok(entries)
 }
 
-fn resolve(entries: &[(Occurrence, String)], fields: &[String]) -> Result<Vec<Selection>, String> {
+pub(super) fn resolve(
+    entries: &[(Occurrence, String)],
+    fields: &[String],
+) -> Result<Vec<Selection>, String> {
     let text = fields.first().ok_or("Choose a scene part")?;
     let mut selected = Vec::new();
     for name in text.split(',').map(str::trim) {
@@ -277,7 +317,8 @@ impl Host {
         }
     }
 
-    fn reset(&mut self) {
+    pub(super) fn reset(&mut self) {
+        self.proposal = None;
         self.teaching = None;
         if let Some(mut trial) = self.trial.take()
             && let Some(mut c) = trial.controller.take()
@@ -307,7 +348,7 @@ impl Host {
             let end = owner.model().map(|s| (s.revision(), s.seen()));
             if start != end {
                 let lesson = self.teaching.take();
-                let active = self.trial.is_some();
+                let active = self.trial.is_some() || self.proposal.is_some();
                 self.reset();
                 if let Some(lesson) = lesson {
                     let result = (|| {
@@ -350,6 +391,9 @@ impl Host {
     ) -> Result<String, String> {
         if !running(life) {
             return Err("Scene action cancelled".into());
+        }
+        if owner::ACTIONS.iter().any(|r| r.contains(&action)) {
+            return owner::native::<B>(self, store, dir, action, fields, &|| !running(life));
         }
         if action == UNDO {
             let receipt = scene::undo(store, dir, || running(life))?;
@@ -431,6 +475,12 @@ impl Host {
             return result;
         }
         if action == INSPECT
+            && let Some(scene) = self.proposal.as_ref().and_then(|p| p.view(store))
+            && scene.matches(&selected)
+        {
+            return channels(scene, fields);
+        }
+        if action == INSPECT
             && let Some(trial) = &self.trial
         {
             return channels(&trial.scene, fields);
@@ -500,7 +550,7 @@ impl Host {
     }
 }
 
-fn laboratory(dir: &Path) -> Result<std::path::PathBuf, String> {
+pub(super) fn laboratory(dir: &Path) -> Result<std::path::PathBuf, String> {
     Ok(dir
         .parent()
         .and_then(Path::parent)

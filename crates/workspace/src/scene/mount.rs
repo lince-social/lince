@@ -104,8 +104,7 @@ pub fn reopened_attached(face: &str, wall: &str) -> String {
 }
 
 /// The store and the wall's surface.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
     /// Twelve digits of its revision.
@@ -116,8 +115,7 @@ pub struct Store {
 }
 
 /// The Sand's mount, as the inspector shows it.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Mounted {
     /// The supporting wall's name, "removed" once it is gone.
     pub support: Arc<str>,
@@ -140,8 +138,7 @@ pub struct Mounted {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub mount: Option<Mounted>,
@@ -160,9 +157,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// A new store holding the wall and the Sand, in place of the one there.
     Open,

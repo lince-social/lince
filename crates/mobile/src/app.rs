@@ -46,6 +46,7 @@ pub struct Mobile {
     pub deleting: Option<Intent>,
     confirmed: bool,
     pub ready: bool,
+    pub(crate) suspended: bool,
     pub dirty: bool,
     pending: BTreeMap<String, Pending>,
     active_record: Option<String>,
@@ -129,6 +130,7 @@ impl Mobile {
             deleting: None,
             confirmed: false,
             ready: false,
+            suspended: false,
             dirty: true,
             pending: Default::default(),
             active_record: None,
@@ -332,11 +334,16 @@ fn flush_on_suspend(
     mut exit: MessageReader<AppExit>,
     mut state: ResMut<Mobile>,
 ) {
-    if lifecycle
-        .read()
-        .any(|event| matches!(event, bevy::window::AppLifecycle::WillSuspend))
-        || exit.read().next().is_some()
-    {
+    for event in lifecycle.read() {
+        match event {
+            bevy::window::AppLifecycle::WillSuspend | bevy::window::AppLifecycle::Suspended => {
+                state.suspended = true
+            }
+            bevy::window::AppLifecycle::Running => state.suspended = false,
+            _ => {}
+        }
+    }
+    if state.suspended || exit.read().next().is_some() {
         state.save_after = std::time::Instant::now();
     }
 }
@@ -404,6 +411,7 @@ fn password_masks(inputs: Query<&EditableText>, mut masks: Query<(&PasswordMask,
 fn poll_status(world: &mut World) {
     let state = world.resource::<Mobile>();
     if !state.ready
+        || crate::geist::opened(world)
         || state.identity == crate::session::Identity::Locked
         || state.navigation.current != Page::Organ
         || state.deleting.is_some()
@@ -444,25 +452,27 @@ pub fn capture(world: &mut World) {
             )
         })
         .collect();
-    let mut changed=false;
+    let mut changed = false;
     let mut state = world.resource_mut::<Mobile>();
     for (key, initial, value) in values {
         if value == initial {
             if state.drafts.remove(&key).is_some() {
-                changed=true;
+                changed |= !key.starts_with("geist/");
                 state.save_after =
                     std::time::Instant::now() + std::time::Duration::from_millis(400);
             }
         } else {
             if state.drafts.get(&key) != Some(&value) {
-                changed=true;
+                changed |= !key.starts_with("geist/");
                 state.drafts.insert(key, value);
                 state.save_after =
                     std::time::Instant::now() + std::time::Duration::from_millis(400);
             }
         }
     }
-    if changed {crate::geist::change(world);}
+    if changed {
+        crate::geist::edited(world);
+    }
 }
 
 fn editing(world: &mut World) -> bool {
@@ -486,7 +496,7 @@ pub fn send(world: &World, request: ClientMessage) -> Result<(), String> {
     world
         .get_non_send::<Connection>()
         .ok_or("The connection is unavailable")?
-        .send(request)
+        .send_scoped(crate::geist::dispatch(world, &request), request)
 }
 
 pub fn act(
@@ -830,7 +840,7 @@ fn receive(world: &mut World) {
     }
     for event in events {
         match event {
-            Event::Geist(id,result)=>crate::geist::handle_response(world,id,result),
+            Event::Geist(id, result) => crate::geist::handle_response(world, id, result),
             Event::LocationAuthenticated(id, result) => {
                 lince_mobile_presentation::location::authentication_reply(world, &id, result);
             }
@@ -870,14 +880,39 @@ fn receive(world: &mut World) {
                 state.status = error;
             }
             Event::Message(message) => {
-                let result=match &message {
-                    ServerMessage::ActionOk{id,created,facts,..}=>Some((id.clone(),Ok(serde_json::json!({"id":id,"created":created,"facts":facts})))),
-                    ServerMessage::Error{id,message,..}=>Some((id.clone(),Err(message.clone()))),
-                    _=>None,
+                let result = match &message {
+                    ServerMessage::ActionOk {
+                        id, created, facts, ..
+                    } => Some((
+                        id.clone(),
+                        Ok(serde_json::json!({"id":id,"created":created,"facts":facts})),
+                    )),
+                    ServerMessage::Snapshot { id, .. } if id.starts_with("mobile-workflow_") => {
+                        Some((id.clone(), Ok(serde_json::json!({"id":id}))))
+                    }
+                    ServerMessage::Snapshot { id, rows } | ServerMessage::Update { id, rows }
+                        if id == "mobile/link" =>
+                    {
+                        let result = rows
+                            .first()
+                            .and_then(|row| row["uid"].as_str())
+                            .map(|uid| serde_json::json!({"id":id,"record":uid}))
+                            .ok_or_else(|| "That Record is unavailable to this Person".into());
+                        Some((id.clone(), result))
+                    }
+                    ServerMessage::Error { id, message, .. } => {
+                        Some((id.clone(), Err(message.clone())))
+                    }
+                    _ => None,
                 };
-                receive_message(world,message);
+                if let Some((id, _)) = &result {
+                    crate::geist::resume(world, id);
+                }
+                receive_message(world, message);
                 crate::geist::change(world);
-                if let Some((id,result))=result {crate::geist::acknowledge(world,&id,result);}
+                if let Some((id, result)) = result {
+                    crate::geist::acknowledge(world, &id, result);
+                }
             }
         }
     }
@@ -1036,7 +1071,8 @@ fn save(world: &mut World, organ: String) -> Result<(), String> {
     if state.save_error {
         return Err("Restore draft storage before saving more changes".into());
     }
-    let saved = draft_snapshot(state, organ);
+    let mut saved = draft_snapshot(state, organ);
+    crate::geist::preserve_drafts(world, &mut saved.drafts);
     crate::storage::write(&draft_directory(state), &saved).map_err(|error| error.to_string())?;
     let mut state = world.resource_mut::<Mobile>();
     state.last_saved = state.drafts.clone();
@@ -1116,7 +1152,11 @@ fn receive_message(world: &mut World, message: ServerMessage) {
                 let _ = send(world, ClientMessage::Unsubscribe { id });
                 world.resource_mut::<Mobile>().active_topics.remove("link");
                 if let Some(uid) = rows.first().and_then(|row| row["uid"].as_str()) {
-                    queue_intent(world, Intent::Open(Page::Record(uid.into())));
+                    if let Err(error) = apply_intent(world, Intent::Open(Page::Record(uid.into())))
+                    {
+                        crate::geist::acknowledge(world, "mobile/link", Err(error.clone()));
+                        world.resource_mut::<Mobile>().status = error;
+                    }
                 } else {
                     world.resource_mut::<Mobile>().status =
                         "That Record is unavailable to this Person".into();
@@ -1176,6 +1216,7 @@ fn receive_message(world: &mut World, message: ServerMessage) {
             if pending.task_concept {
                 if let Some(uid) = created {
                     if let Err(error) = create_record(world, Some(uid)) {
+                        crate::geist::acknowledge(world, &id, Err(error.clone()));
                         world.resource_mut::<Mobile>().status = error;
                     }
                 }
@@ -1199,6 +1240,7 @@ fn receive_message(world: &mut World, message: ServerMessage) {
                         )
                     });
                 if let Err(error) = result {
+                    crate::geist::acknowledge(world, &id, Err(error.clone()));
                     world.resource_mut::<Mobile>().status = error;
                 }
                 return;
@@ -1451,7 +1493,10 @@ fn refresh_document(world: &mut World, uid: &str, snapshot: &str) -> Result<(), 
 
 fn apply(world: &mut World) {
     let intents: Vec<_> = world.resource_mut::<Intents>().0.drain(..).collect();
-    let manual=!intents.is_empty() || world.resource::<Mobile>().confirmed;
+    let manual = intents.iter().any(|intent| {
+        !matches!(intent, Intent::Geist(_))
+            && !(matches!(intent, Intent::Back) && crate::geist::opened(world))
+    }) || world.resource::<Mobile>().confirmed;
     for intent in intents {
         if let Err(error) = apply_intent(world, intent) {
             world.resource_mut::<Mobile>().status = error;
@@ -1463,7 +1508,7 @@ fn apply(world: &mut World) {
             world.resource_mut::<Mobile>().status = error;
         }
     }
-    crate::geist::pump(world,manual);
+    crate::geist::pump(world, manual);
 }
 
 pub(crate) fn apply_intent(world: &mut World, intent: Intent) -> Result<(), String> {
@@ -1471,11 +1516,14 @@ pub(crate) fn apply_intent(world: &mut World, intent: Intent) -> Result<(), Stri
     if composing(world) {
         return Err("Finish typing before changing pages or saving".into());
     }
-    if matches!(intent,Intent::Back) && crate::geist::opened(world) {
-        return crate::geist::apply(world,crate::geist::Editor::Close);
+    if matches!(intent, Intent::Back) && crate::geist::opened(world) {
+        return crate::geist::apply(world, crate::geist::Editor::Close);
     }
     if let Intent::Geist(editor) = intent {
-        return crate::geist::apply(world,editor);
+        return crate::geist::apply(world, editor);
+    }
+    if crate::geist::opened(world) {
+        return Err("Close Geist before changing the screen".into());
     }
     world.resource_mut::<Mobile>().dirty = true;
     world.resource_mut::<Mobile>().save_requested = true;
@@ -2133,8 +2181,11 @@ fn render(world: &mut World) {
         let header = controls::row(world, root);
         button(world, header, "Pages", Intent::Menu);
         button(world, header, "Back", Intent::Back);
-        if world.resource::<Mobile>().ready && world.resource::<Mobile>().identity!=crate::session::Identity::Locked && !world.resource::<Mobile>().setup_required {
-            crate::geist::launch(world,header);
+        if world.resource::<Mobile>().ready
+            && world.resource::<Mobile>().identity != crate::session::Identity::Locked
+            && !world.resource::<Mobile>().setup_required
+        {
+            crate::geist::launch(world, header);
         }
         let title = world.resource::<Mobile>().navigation.current.title();
         label(world, header, title, 24.0);

@@ -19,8 +19,12 @@ pub enum Event {
 }
 
 enum Request {
-    Geist(String, crate::session::Identity, Box<nucleus::geist::Request>),
-    Message(Box<ClientMessage>),
+    Geist(
+        String,
+        crate::session::Identity,
+        Box<nucleus::geist::Request>,
+    ),
+    Message(Option<crate::geist::Dispatch>, Box<ClientMessage>),
     Stop,
     Login(String, engine::private_password::PasswordInput),
     Logout,
@@ -113,13 +117,32 @@ impl Connection {
                                                 });
                                                 continue;
                                             }
-                                            Some(Request::Message(request)) => {
+                                            Some(Request::Message(dispatch,request)) => {
+                                                if let Some(scope)=&dispatch
+                                                    && !attachment.as_ref().is_some_and(|lease|lease.permits(scope)){
+                                                    if let ClientMessage::Act{id,..}=*request {
+                                                        let _=responses.send(Event::Message(ServerMessage::Error{
+                                                            id,message:"The mobile activation expired or changed session".into(),code:None
+                                                        }));
+                                                        wake.ring();
+                                                    }
+                                                    continue;
+                                                }
                                                 let Some(session) = session.as_mut() else { continue; };
                                                 let request = match signing.as_mut() {
                                                     Some(signing) => signing.sign(*request).map_err(std::io::Error::other)?,
                                                     None => *request,
                                                 };
-                                                session.handle(request).await
+                                                match dispatch {
+                                                    Some(scope)=>{
+                                                        let work=store::karma::geist::ANCESTRY.scope(scope.ancestry,session.handle(request));
+                                                        match scope.origin {
+                                                            Some((agent,thread))=>engine::operation_origin::fiote(&agent,&thread,work).await,
+                                                            None=>work.await,
+                                                        }
+                                                    }
+                                                    None=>session.handle(request).await,
+                                                }
                                             }
                                             Some(Request::Login(username, password)) => {
                                                 match crate::session::Signing::open(&runtime, &username, password).await {
@@ -224,8 +247,14 @@ impl Connection {
         })
     }
 
-    pub(crate) fn geist(&self, id: String, identity: crate::session::Identity, request: nucleus::geist::Request) -> Result<(), String> {
-        self.outgoing.try_send(Request::Geist(id, identity, Box::new(request)))
+    pub(crate) fn geist(
+        &self,
+        id: String,
+        identity: crate::session::Identity,
+        request: nucleus::geist::Request,
+    ) -> Result<(), String> {
+        self.outgoing
+            .try_send(Request::Geist(id, identity, Box::new(request)))
             .map_err(|_| "Wait for the current mobile request to finish".into())
     }
 
@@ -237,8 +266,16 @@ impl Connection {
     }
 
     pub fn send(&self, request: ClientMessage) -> Result<(), String> {
+        self.send_scoped(None, request)
+    }
+
+    pub(crate) fn send_scoped(
+        &self,
+        dispatch: Option<crate::geist::Dispatch>,
+        request: ClientMessage,
+    ) -> Result<(), String> {
         self.outgoing
-            .try_send(Request::Message(Box::new(request)))
+            .try_send(Request::Message(dispatch, Box::new(request)))
             .map_err(|error| match error {
                 tokio::sync::mpsc::error::TrySendError::Full(_) => {
                     "Lince is busy. Your edit is still here; try again.".into()

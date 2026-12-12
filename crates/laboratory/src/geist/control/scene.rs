@@ -4,11 +4,12 @@
 //! it is a separate, guarded request at the design owner's current revision.
 mod edit;
 mod fields;
-mod mount;
 pub mod motion;
+mod mount;
 mod publication;
 #[cfg(test)]
 mod tests;
+pub mod verify;
 
 use super::{Channel, Command, Feature, Schema};
 use fields::Property;

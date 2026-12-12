@@ -1,12 +1,11 @@
 //! One bounded method, with a sealed source, a canonical task and separate results.
 //! Candidate code has no access to the Desk, private branch or provider credentials.
 use std::io::{Read, Write};
-use std::sync::OnceLock;
 use std::time::Instant;
 
 use flate2::{Compression, read::ZlibDecoder, write::ZlibEncoder};
 use lince_worker::{
-    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome as Exit, Request,
+    Cancel, Discard, Input, Job, JobResult, Launcher, Limits, Outcome as Exit, Request,
     Requirement, SealedBlob,
 };
 use serde::{Deserialize, Serialize};
@@ -18,7 +17,7 @@ use super::goals::{
 use super::runtime::{VisitPlan, Will};
 use super::{Digest, digest, encode, engineering, learning, scenarios, site, wind};
 
-pub(super) static POOL: OnceLock<Budget> = OnceLock::new();
+pub mod admission;
 
 pub const NAME: &str = "laboratory.geist/1";
 pub const METHOD: lince_worker::Method = lince_worker::Method {
@@ -924,6 +923,7 @@ fn dispatch_from(
     if cost.wall_ms == 0 {
         return Err("wall budget exhausted".into());
     }
+    let mut block = admission::Block::acquire(launcher, cancel)?;
     let ticket = session.reserve(method, product, cost)?;
     let started = Instant::now();
     let result = (|| {
@@ -940,12 +940,10 @@ fn dispatch_from(
             return Err("experiment too large".into());
         }
         let blob = SealedBlob::from_bytes("geist", &bytes).map_err(|e| e.to_string())?;
-        let mut limits = Limits::LABORATORY;
-        limits.wall = std::time::Duration::from_millis(cost.wall_ms);
-        let lease = POOL
-            .get_or_init(|| Budget::new(limits.memory, limits.cores))
-            .reserve(&limits)
-            .map_err(|e| e.to_string())?;
+        let mut limits = admission::LAB;
+        limits.wall = limits
+            .wall
+            .min(std::time::Duration::from_millis(cost.wall_ms));
         let request = Request {
             name: "geist-trial".into(),
             job: Job::Method {
@@ -958,7 +956,7 @@ fn dispatch_from(
             readable: Vec::new(),
             requirement: Requirement::LabelTrusted,
         };
-        let r = launcher.run(request, lease, cancel, &mut Discard);
+        let (r, _) = block.run(request, cancel, &mut Discard);
         let elapsed_ms = started.elapsed().as_millis().try_into().unwrap_or(u64::MAX);
         let enforcement = r
             .enforcement

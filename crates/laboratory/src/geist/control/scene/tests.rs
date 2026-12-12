@@ -263,3 +263,124 @@ fn mounted_offsets_are_native_and_the_final_foot_must_still_be_on_the_wall() {
     undo(&mut store, dir.path(), || true).unwrap();
     assert_eq!(store.document(), &doc);
 }
+
+#[test]
+fn physical_policy_and_manual_impulse_settle_the_same_native_joint() {
+    use crate::geist::control::{store as offers, trial};
+    let (doc, parts) = relation::arm_mechanism();
+    let (dir, mut store) = store(doc.clone());
+    let mut scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.arm))]).unwrap();
+    let plant = scene.physical(motion::Settings::default()).unwrap();
+    assert_eq!(plant.dimensions(), 1);
+    offers::offer_motion(dir.path(), &plant, 20_000_000, 10).unwrap();
+    let (recording, project) = offers::recording_with_motion(dir.path()).unwrap();
+    let p = project.unwrap().problem;
+    assert_eq!(p.validate().unwrap(), recording.snapshot);
+    let model = Model::rule("m0=m0+1;0,if(m0==1,0.2,0)", p.binding.senses.len(), 2).unwrap();
+    let run = trial::rollout(&p, &model, None, true, |_, _, _| Ok(()), || false).unwrap();
+    let manual = trial::constant(
+        &p,
+        &[Command {
+            port: 1,
+            value: 0.2,
+        }],
+        || false,
+    )
+    .unwrap();
+    assert_eq!(run.motion.as_ref().unwrap().steps, 200);
+    assert_eq!(run.motion, manual.motion);
+    assert_eq!(run.frames[0].action, vec![0., 0.2]);
+    assert_eq!(run.frames[1].action, vec![0., 0.]);
+    let final_frame = run.frames.last().unwrap();
+    assert_eq!(final_frame.state, manual.frames.last().unwrap().state);
+    assert!((final_frame.state[0] - 0.04).abs() < 1e-10);
+    assert_eq!(final_frame.state[1], 0.2);
+    assert_eq!(final_frame.ordinary[0], 0.);
+    scene.settle_motion(&plant, &final_frame.state).unwrap();
+    assert!(scene.settle_motion(&plant, &final_frame.state).is_err());
+    assert_eq!(store.document(), &doc);
+    scene
+        .keep(&mut store, dir.path(), plant.digest().unwrap(), 200, || {
+            true
+        })
+        .unwrap();
+    assert_eq!(store.document(), scene.preview());
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+}
+
+#[test]
+fn crossed_area_does_not_replay_a_masked_pulse_and_release_removes_continuous_force() {
+    use crate::geist::control::trial;
+    let (doc, parts) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.base))]).unwrap();
+    let mut settings = motion::Settings::default();
+    settings.area = Some(motion::Area {
+        centre_m: [-2., 0., 0.],
+        velocity_m_s: [4000., 0., 0.],
+        ..Default::default()
+    });
+    let plant = scene.physical(settings).unwrap();
+    let p = plant.project(1_000_000, 2).unwrap().problem;
+    let result = trial::constant(&p, &[Command { port: 6, value: 1. }], || false).unwrap();
+    let stats = result.motion.unwrap();
+    assert_eq!(
+        (stats.masked, stats.swept_visits, stats.entries, stats.exits),
+        (1, 1, 1, 1)
+    );
+    assert_eq!(result.frames.last().unwrap().state[0], 0.);
+    let plant = scene.physical(motion::Settings::default()).unwrap();
+    let p = plant.project(1_000_000, 2).unwrap().problem;
+    let mut sim = trial::Simulation::new(&p, None).unwrap();
+    sim.apply(&[
+        Command { port: 0, value: 1. },
+        Command {
+            port: 6,
+            value: 0.5,
+        },
+    ])
+    .unwrap();
+    sim.advance().unwrap();
+    sim.advance().unwrap();
+    assert!((sim.state()[6] - 0.502).abs() < 1e-12);
+    assert_eq!(sim.levels()[6], 0.);
+    sim.release().unwrap();
+    sim.advance().unwrap();
+    assert!((sim.state()[6] - 0.502).abs() < 1e-12);
+}
+
+#[test]
+fn redesign_recomputes_solid_mass_and_attached_constraints_from_private_geometry() {
+    use verify::Requirement;
+    let (doc, parts) = exact_finish::finished_mechanism();
+    let (_dir, store) = store(doc);
+    let mut scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.arm))]).unwrap();
+    let mass = Requirement::Mass {
+        selection: 0,
+        density_kg_m3: 720.,
+        limit_kg: 1e-12,
+    };
+    let report = scene.verify(std::slice::from_ref(&mass)).unwrap();
+    assert!(!report.accepted());
+    assert!(report.parts[0].relation_residual.is_some());
+    let radius = port(&scene, "radius");
+    scene
+        .apply(&[Command {
+            port: radius,
+            value: 0.008,
+        }])
+        .unwrap();
+    let revised = scene.verify(&[mass]).unwrap();
+    assert_ne!(report.checks[0].value, revised.checks[0].value);
+    assert!(
+        scene
+            .verify(&[Requirement::Reading {
+                port: radius,
+                unit: "rad".into(),
+                min: 0.,
+                max: 1.
+            }])
+            .is_err()
+    );
+}

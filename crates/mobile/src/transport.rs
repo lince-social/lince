@@ -254,7 +254,7 @@ pub(crate) fn render(world: &mut World, parent: Entity) {
         GlobalZIndex(60),
     ));
     button(world, header, "Back", Intent::Back);
-    crate::geist::launch(world,header);
+    crate::geist::launch(world, header);
     button(
         world,
         header,

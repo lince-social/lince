@@ -44,9 +44,19 @@ pub const NO_ROOM: &str = "Load the B34/B36 room first.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// A participant of B34.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(rename_all="kebab-case")]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    PartialEq,
+    Eq,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
 pub enum Who {
     Host,
     Editor,
@@ -100,16 +110,14 @@ pub fn captured(n: usize) -> String {
 }
 
 /// The room that is loaded.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Room {
     pub placements: usize,
     pub hidden: usize,
 }
 
 /// The asking participant's grant.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Grant {
     pub sources: usize,
     pub fields: Arc<str>,
@@ -117,8 +125,7 @@ pub struct Grant {
 }
 
 /// The last reply.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Reply {
     /// The positions of its first and last items, from 1.
     pub first: usize,
@@ -137,8 +144,7 @@ pub struct Reply {
 }
 
 /// What the captured selection holds now.
-#[derive(Clone, Copy, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Capture {
     pub members: usize,
     pub current: usize,
@@ -147,8 +153,7 @@ pub struct Capture {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub room: Option<Room>,
     pub who: Who,
@@ -161,9 +166,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// Starts a new store of the B34/B36 room and grants the three participants.
     Load,

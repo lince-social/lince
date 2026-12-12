@@ -29,13 +29,28 @@ pub struct Call {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Domain {
-    Number { min: f64, max: f64, unit: String },
-    Integer { min: i64, max: i64 },
-    Decimal { min: crate::DecimalValue, max: crate::DecimalValue },
+    Number {
+        min: f64,
+        max: f64,
+        unit: String,
+    },
+    Integer {
+        min: i64,
+        max: i64,
+    },
+    Decimal {
+        min: crate::DecimalValue,
+        max: crate::DecimalValue,
+    },
     Boolean,
-    Text { bytes: u32 },
+    Text {
+        bytes: u32,
+    },
     Choice(Vec<Value>),
-    List { max: u32, element: Box<Self> },
+    List {
+        max: u32,
+        element: Box<Self>,
+    },
     Object(Fields<Self>),
 }
 
@@ -90,14 +105,41 @@ pub struct Action {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Runtime {
     Rule,
-    Model { artifact: String, inputs: Vec<Expr>, outputs: Vec<String> },
-    Service { provider: String, inputs: Vec<Expr>, outputs: Vec<String> },
-    Structured { provider: String, inputs: Fields<Expr>, outputs: Fields<Domain> },
+    Model {
+        artifact: String,
+        inputs: Vec<Expr>,
+        outputs: Vec<String>,
+    },
+    Service {
+        provider: String,
+        inputs: Vec<Expr>,
+        outputs: Vec<String>,
+    },
+    Structured {
+        provider: String,
+        inputs: Fields<Expr>,
+        outputs: Fields<Domain>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Wake {
+    /// Watch only these named inputs. An empty set means run on each tick.
+    #[serde(default)]
+    pub changes: Vec<String>,
+    pub period_ms: u32,
+    /// A finite run count also bounds a feedback loop across owners.
+    pub limit: u32,
+    #[serde(default)]
+    pub review: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Draft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake: Option<Wake>,
     pub name: String,
     pub reads: Fields<Call>,
     pub runtime: Runtime,
@@ -141,24 +183,100 @@ pub enum Change {
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Request {
-    Describe { #[serde(default)] owner: Option<String>, #[serde(default)] member: Option<String> },
-    Discover { owner: String, #[serde(default)] query: Value },
+    Describe {
+        #[serde(default)]
+        owner: Option<String>,
+        #[serde(default)]
+        member: Option<String>,
+    },
+    Discover {
+        owner: String,
+        #[serde(default)]
+        query: Value,
+    },
     Coverage,
-    Read { call: Call },
-    Validate { draft: Box<Draft> },
-    Preview { draft: Box<Draft>, #[serde(default)] event: Value },
-    Install { draft: Box<Draft>, #[serde(default)] replace: Option<Revision> },
-    Change { binding: Revision, change: Change },
-    Invoke { binding: Revision, ticket: String, #[serde(default)] event: Value, #[serde(default)] review: bool },
-    Review { binding: Revision, ticket: String, accept: bool },
-    Inspect { binding: Revision },
-    History { binding: Revision, #[serde(default)] after: u64 },
-    Replay { binding: Revision, ticket: String },
+    Read {
+        call: Call,
+    },
+    Offer {
+        call: Call,
+        #[serde(default)]
+        write: bool,
+    },
+    Validate {
+        draft: Box<Draft>,
+    },
+    Preview {
+        draft: Box<Draft>,
+        #[serde(default)]
+        event: Value,
+    },
+    Install {
+        draft: Box<Draft>,
+        #[serde(default)]
+        replace: Option<Revision>,
+    },
+    Change {
+        binding: Revision,
+        change: Change,
+    },
+    Invoke {
+        binding: Revision,
+        ticket: String,
+        #[serde(default)]
+        event: Value,
+        #[serde(default)]
+        review: bool,
+    },
+    Review {
+        binding: Revision,
+        ticket: String,
+        accept: bool,
+    },
+    Reconcile {
+        binding: Revision,
+        ticket: String,
+        applied: bool,
+        evidence: String,
+    },
+    Inspect {
+        binding: Revision,
+    },
+    History {
+        binding: Revision,
+        #[serde(default)]
+        after: u64,
+    },
+    Replay {
+        binding: Revision,
+        ticket: String,
+    },
     List,
-    Provider { name: String, #[serde(default)] socket: Option<String> },
-    Train { operation: Value, #[serde(default)] provider: Option<String> },
-    Model { task: Value },
-    Site { branch: String, operation: Value },
-    Connect { program: String, template: String, target: String, binding: Option<crate::karma::GeistBinding> },
-    Trigger { program: String, ticket: String },
+    Provider {
+        name: String,
+        #[serde(default)]
+        socket: Option<String>,
+    },
+    Train {
+        operation: Value,
+        #[serde(default)]
+        provider: Option<String>,
+    },
+    Model {
+        task: Value,
+    },
+    Site {
+        branch: String,
+        operation: Value,
+    },
+    Connect {
+        program: String,
+        template: String,
+        target: String,
+        binding: Option<crate::karma::GeistBinding>,
+    },
+    Trigger {
+        program: String,
+        ticket: String,
+    },
 }

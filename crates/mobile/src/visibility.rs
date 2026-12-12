@@ -35,6 +35,7 @@ pub fn open(world: &mut World, record: &str, data: Data) {
     let parent = world
         .spawn((
             Overlay,
+            crate::geist::Context(format!("visibility/{record}/{data:?}")),
             modal,
             GlobalZIndex(100),
             BackgroundColor(lince_mobile_presentation::theme::PAPER),
@@ -46,7 +47,7 @@ pub fn open(world: &mut World, record: &str, data: Data) {
         "Close visibility",
         crate::app::Intent::CloseVisibility,
     );
-    crate::geist::launch(world,parent);
+    crate::geist::launch(world, parent);
     ui::mount(world, parent, record, data);
 }
 
@@ -65,6 +66,7 @@ fn send(world: &mut World, mut cursor: Local<bevy::ecs::message::MessageCursor<u
                 },
             },
         ) {
+            crate::geist::acknowledge(world, &request.id, Err(error.clone()));
             ui::receive(world, &request.id, Err(error));
         }
     }

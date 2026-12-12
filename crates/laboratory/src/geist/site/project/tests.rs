@@ -37,6 +37,9 @@ fn editable_drawings_are_independent_of_owner_names() {
     assert!(report.ordinary.feasible);
     assert_eq!(report.ordinary.intervention, vec![0.]);
     assert_eq!(report.ordinary.frames.last().unwrap().after, [7.]);
+    let mut forged = report.ordinary.frames.clone();
+    forged.last_mut().unwrap().after[0] = 6.;
+    assert!(portable::score(&wait, &forged).is_err());
     wait.disturbances.clear();
     let dry = portable::run(&wait, || false).unwrap();
     assert!(!dry.ordinary.feasible);
@@ -198,6 +201,45 @@ fn terrain() -> Terrain {
         max_extra_drain_cells: 0,
         max_ponding_m: 20.,
     }
+}
+
+#[test]
+fn catchment_pages_cross_edges_and_expire_with_the_grant() {
+    let mut ground = terrain();
+    for (cell, h) in ground.heights_m.iter_mut().enumerate() {
+        *h = (cell % 10 + cell / 10) as f64;
+    }
+    let mut world = World::empty("watershed", "metres", 1);
+    world.terrain = Some(ground);
+    let index = world.drainage_index().unwrap();
+    let task = [42; 32];
+    let mut walk = index.start("operator", task, 0).unwrap();
+    let p = index
+        .page(&mut walk, "operator", task, |e, _| e == 1, |_| true)
+        .unwrap();
+    assert!(!p.complete && p.inspected_edges <= 256 && p.area_m2.is_none());
+    assert!(
+        index
+            .page(&mut walk, "operator", task, |_, _| false, |_| true)
+            .is_err()
+    );
+    assert!(
+        index
+            .page(&mut walk, "operator", task, |_, _| true, |_| true)
+            .is_err()
+    );
+    let reply = execute_ok(&Request::new(
+        world,
+        vec![Operation::Upstream {
+            outlet: 0,
+            slices: 4,
+        }],
+    ));
+    let Outcome::Upstream(p) = &reply.receipts[0].outcome else {
+        panic!("missing drainage report");
+    };
+    assert_eq!(p.contributors.len(), 100);
+    assert_eq!(p.area_m2, Some(100.));
 }
 
 fn world_with_stock(component: Component, grams: u64) -> World {

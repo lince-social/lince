@@ -66,8 +66,7 @@ pub fn imported(count: usize, reused: usize) -> String {
 
 /// What a placement pins: the document a definition comes from, its identity there and its
 /// content's revision.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Pin {
     pub document: Arc<str>,
     pub part: Arc<str>,
@@ -90,8 +89,7 @@ impl Pin {
 }
 
 /// What a definition is.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Kind {
     Part,
     Material { grade: Arc<str> },
@@ -109,16 +107,14 @@ impl Kind {
 }
 
 /// A definition listed by name: one the source publishes, or one of this document.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Entry {
     pub name: Arc<str>,
     pub pin: Pin,
 }
 
 /// What importing would do with one definition of a review.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub enum Status {
     BringIn,
     Reuse,
@@ -126,8 +122,7 @@ pub enum Status {
 }
 
 /// One definition of a review: the one chosen or one it requires.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Item {
     pub pin: Pin,
     /// None for a required definition the source does not name.
@@ -139,8 +134,7 @@ pub struct Item {
 }
 
 /// The source scene browsed.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Source {
     pub document: Arc<str>,
     pub revision: Arc<str>,
@@ -149,8 +143,7 @@ pub struct Source {
 }
 
 /// The review of one source definition.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Review {
     pub items: Vec<Item>,
     /// Every definition of it is available.
@@ -160,8 +153,7 @@ pub struct Review {
 }
 
 /// The document's definition being inspected.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Inspected {
     pub name: Arc<str>,
     pub kind: Kind,
@@ -174,8 +166,7 @@ pub struct Inspected {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub struct View {
     pub source: Option<Source>,
     pub review: Option<Review>,
@@ -185,9 +176,15 @@ pub struct View {
 }
 
 /// What the user asked of the section; a definition is named by its place in the list shown.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
+#[derive(
+    Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// Ask for the source scene's folder and list what it publishes.
     Browse,

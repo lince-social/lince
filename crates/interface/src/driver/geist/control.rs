@@ -675,8 +675,14 @@ impl Workshop {
         match edit {
             Edit::Overview => self.overview(),
             Edit::Selection => {
-                let r = store::recording(dir)?;
-                self.choose(World::Selection(r.snapshot.clone()))?;
+                let (r, motion) = store::recording_with_motion(dir)?;
+                if let Some(physical) = motion {
+                    self.choose(physical.problem.world)?;
+                    self.project.problem.binding = physical.problem.binding;
+                    self.project.problem.goal = physical.problem.goal;
+                } else {
+                    self.choose(World::Selection(r.snapshot.clone()))?;
+                }
                 self.recording = Some(r);
                 let msg = self.refresh_rows();
                 Ok(format!("Selection · {}\n{msg}", self.overview()?))
@@ -700,14 +706,31 @@ impl Workshop {
                 let ResultData::Profile(r) = answer.result else {
                     return Err("Expected a profile".into());
                 };
+                let batches = r
+                    .batches
+                    .iter()
+                    .map(|b| match b.p99_ns {
+                        Some(ns) => format!(
+                            "{} controllers · p99 {ns} ns · {} late",
+                            b.controllers, b.late
+                        ),
+                        None => format!(
+                            "{} controllers · {}",
+                            b.controllers,
+                            b.refused.as_deref().unwrap_or("Unavailable")
+                        ),
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n");
                 Ok(format!(
-                    "CPU profile · {} decisions · {} exceeded the {} ns interval\nPreparation {} ns · median {} ns · p95 {} ns · worst {} ns\nFrozen observations and shadow decisions · {}",
+                    "CPU profile · {} decisions · {} exceeded the {} ns interval\nPreparation {} ns · median {} ns · p95 {} ns · p99 {} ns · worst {} ns\n{batches}\nFrozen observations and shadow decisions · {}",
                     r.samples,
                     r.late,
                     r.period_ns,
                     r.prepare_ns,
                     r.median_ns,
                     r.p95_ns,
+                    r.p99_ns,
                     r.worst_ns,
                     answer.enforcement
                 ))

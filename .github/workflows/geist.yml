@@ -1,0 +1,83 @@
+name: Geist integration
+on:
+  push:
+    branches: [codex/geist-integration]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_TERM_COLOR: never
+  RUST_MIN_STACK: "33554432"
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+  LINCE_REVISION: ${{ github.sha }}
+  GIT_REVISION: ${{ github.sha }}
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: geist-joined
+          fallback-scope: stage-checks
+      - name: Compile product, mobile, headless and integration targets
+        shell: bash
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y --no-install-recommends patchelf
+          mkdir -p target
+          : > target/messages.jsonl
+          assemble() {
+            cargo "$@" --locked --keep-going --message-format=json-render-diagnostics | tee -a target/messages.jsonl | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
+          }
+          failed=0
+          assemble build -p lince -p lince-laboratory --features lince/facade,lince/park --bin lince --bin lince-laboratory-worker || failed=1
+          assemble test --no-run --lib -p lince-cell -p engine -p lince-laboratory -p nucleus -p lince-mobile -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics -p lince-kernel -p lince-journal -p lince-workspace -p lince-content -p lince-karma -p store --test geist --test geist_project --test geist_control --test geist_learning --test karma_geist --test geist_karma || failed=1
+          assemble check -p lince --no-default-features || failed=1
+          assemble check -p lince-mobile --features preview --bin lince-mobile-preview || failed=1
+          exit "$failed"
+      - name: Preserve compatible inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
+      - name: Prepare the local test suite
+        run: |
+          python3 -I -B .github/scripts/geist_bundle.py target/messages.jsonl
+          tar -C target -cf - geist-suite | pigz -1 > target/geist-suite.tar.gz
+      - name: Publish prebuilt programs
+        uses: actions/upload-artifact@v4
+        with:
+          name: geist-suite-${{ github.sha }}
+          path: target/geist-suite.tar.gz
+          retention-days: 5
+          if-no-files-found: error
+          compression-level: 0
+      - name: Run integrated checks
+        run: python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite --output target/geist-actions
+      - name: Preserve suite evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geist-evidence-${{ github.sha }}
+          path: target/geist-actions
+          retention-days: 5
+          if-no-files-found: ignore

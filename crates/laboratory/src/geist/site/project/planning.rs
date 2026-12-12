@@ -57,15 +57,22 @@ impl Element {
         // Skip only the obstructed prefix. Material skipped before the
         // first clean interval and the extra separation cut are posted
         // separately, including when defects overlap or arrive unsorted.
-        let limit=b.length_mm.checked_sub(b.allowance_mm)?;
-        loop{
+        let limit = b.length_mm.checked_sub(b.allowance_mm)?;
+        loop {
             let end = start.checked_add(self.size_mm[self.axis])?;
             let next = end.checked_add(brief.kerf_mm)?;
-            if next>limit{return None;}
-            let Some(blocked)=b.defects_mm.iter().filter_map(|&[a,z]|(a<end&&z>start).then_some(z)).max() else{
+            if next > limit {
+                return None;
+            }
+            let Some(blocked) = b
+                .defects_mm
+                .iter()
+                .filter_map(|&[a, z]| (a < end && z > start).then_some(z))
+                .max()
+            else {
                 return Some(next);
             };
-            start=blocked.checked_add(brief.kerf_mm)?;
+            start = blocked.checked_add(brief.kerf_mm)?;
         }
     }
 }
@@ -335,19 +342,26 @@ fn stock(
         let (&component, &total) = origin.grams.first_key_value().ok_or("empty stock")?;
         let mut pieces = Vec::new();
         let leftover = billet.length_mm - search.used[b];
-        let mut cursor=brief.trim_mm.checked_add(brief.kerf_mm).ok_or("trim overflow")?;
-        let mut excluded=0u64;
-        let mut extra_cuts=0u64;
+        let mut cursor = brief
+            .trim_mm
+            .checked_add(brief.kerf_mm)
+            .ok_or("trim overflow")?;
+        let mut excluded = 0u64;
+        let mut extra_cuts = 0u64;
         for (index, end) in group {
             let e = &brief.elements[index];
             let key = identity(&("element", brief.transaction, e.id))?;
             let finish = end - brief.kerf_mm;
-            let start=finish-e.size_mm[e.axis];
-            if start>cursor{
-                excluded+=u64::from((start-cursor).checked_sub(brief.kerf_mm).ok_or("defect kerf mismatch")?);
-                extra_cuts+=1;
+            let start = finish - e.size_mm[e.axis];
+            if start > cursor {
+                excluded += u64::from(
+                    (start - cursor)
+                        .checked_sub(brief.kerf_mm)
+                        .ok_or("defect kerf mismatch")?,
+                );
+                extra_cuts += 1;
             }
-            cursor=end;
+            cursor = end;
             cuts.push(Cut {
                 element: e.id,
                 from: billet.lot,
@@ -363,11 +377,11 @@ fn stock(
                 u64::from(e.size_mm[e.axis]),
             ));
         }
-        let kerf = u64::from(brief.kerf_mm) * (pieces.len() as u64 + 1+extra_cuts);
+        let kerf = u64::from(brief.kerf_mm) * (pieces.len() as u64 + 1 + extra_cuts);
         for (name, length) in [
             ("trim", u64::from(brief.trim_mm)),
             ("kerf", kerf),
-            ("excluded segment",excluded),
+            ("excluded segment", excluded),
             ("offcut", u64::from(leftover)),
         ] {
             if length == 0 {

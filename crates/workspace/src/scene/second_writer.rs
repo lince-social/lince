@@ -39,9 +39,10 @@ pub const DISCARDED: &str = "Discarded the kept drafts.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// One of the two writers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(rename_all="kebab-case")]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
 pub enum Writer {
     /// The local operator.
     This,
@@ -115,8 +116,7 @@ pub fn reconnected(accepted: usize, kept: usize) -> String {
 }
 
 /// The store both writers publish to.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     /// Twelve digits of its revision.
     pub revision: Arc<str>,
@@ -130,8 +130,7 @@ pub struct Store {
 }
 
 /// One writer's draft.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Side {
     pub writer: Writer,
     /// Unpublished moves.
@@ -143,8 +142,7 @@ pub struct Side {
 }
 
 /// A kept conflict, as the conflict view shows it.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Kept {
     pub writer: Writer,
     /// What the kept move does: "move of Bracket assembly 1 to 0.2 m".
@@ -156,8 +154,7 @@ pub struct Kept {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub sides: Vec<Side>,
@@ -165,9 +162,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
-#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
-#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// A new store of the bracket assembly, both writers holding its revision.
     Open,

@@ -132,7 +132,7 @@ fn visit_from_a_real_child_is_repeatable_after_reopen_and_relaunch() {
     let scratch = tempfile::tempdir().unwrap();
     let store = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER").unwrap_or_else(||env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );
@@ -354,7 +354,7 @@ fn integrated_studies_one_worker_binary() {
     let scratch = tempfile::tempdir().unwrap();
     let store = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        std::env::var_os("LINCE_GEIST_TEST_WORKER").unwrap_or_else(||env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );

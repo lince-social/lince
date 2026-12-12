@@ -1304,7 +1304,11 @@ pub fn run_on(
                     content_uids.clone(),
                 );
                 c.w.set_ext(std::rc::Rc::new(content_lamp_connection.clone()));
-                crate::scene_doc::network::install(&mut c.w, content_document_cell.clone(), &lesson_dir);
+                crate::scene_doc::network::install(
+                    &mut c.w,
+                    content_document_cell.clone(),
+                    &lesson_dir,
+                );
                 crate::fiote::install(&mut c.w, content_uids.clone(), &lesson_dir);
                 let opening_uids = content_uids.clone();
                 crate::records::install(&mut c.w, content_uids.clone());
@@ -1482,6 +1486,7 @@ pub fn run_on(
                         poster.post(move |w: &mut lince_content::world::World| {
                             if let Some(placing) = w.ext::<crate::store::Placing>() {
                                 let m = placing.workspace.model();
+                                crate::geist::windows_changed(w, &windows);
                                 w.set(m.windows, windows);
                             }
                         });
@@ -1855,8 +1860,18 @@ pub fn run_on(
     let backend = opened;
     let backend = backend?;
     document_cell.attach(backend.handle(), backend.cell());
-    let _design = content_poster.clone().map(|poster|crate::geist::design::attach(&backend.cell().engine,&config.data_dir,poster)).transpose().map_err(io::Error::other)?;
-    let _geist = content_poster.clone().map(|poster|crate::geist::attach(&backend.cell().engine,poster,park_session)).transpose().map_err(io::Error::other)?;
+    let _design = content_poster
+        .clone()
+        .map(|poster| {
+            crate::geist::design::attach(&backend.cell().engine, &config.data_dir, poster)
+        })
+        .transpose()
+        .map_err(io::Error::other)?;
+    let _geist = content_poster
+        .clone()
+        .map(|poster| crate::geist::attach(&backend.cell().engine, poster, park_session))
+        .transpose()
+        .map_err(io::Error::other)?;
     if let Some(host) = backend.cell().fiote.clone() {
         lamp_connection.attach(backend.handle(), host);
     }

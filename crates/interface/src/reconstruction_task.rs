@@ -11,16 +11,10 @@ use lince_content::{
 use lince_controls::look;
 use lince_scene::{Pid, Text, Value};
 use lince_worker::{
-    Budget, Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, Outcome, Request,
-    Requirement, SealedBlob,
+    Cancel, Discard, Input, Job, JobResult, Launcher, Lease, Limits, Outcome, Request, Requirement,
+    SealedBlob,
 };
-use std::{
-    cell::RefCell,
-    io::Read,
-    path::Path,
-    rc::Rc,
-    sync::{Arc, OnceLock},
-};
+use std::{cell::RefCell, io::Read, path::Path, rc::Rc, sync::Arc};
 pub(crate) struct Operation {
     pub method: &'static str,
     pub pack: fn(&Path, &Cancel) -> Result<Vec<u8>, String>,
@@ -59,12 +53,7 @@ pub(crate) fn sibling(recipe: &Path, name: &str, limit: u64) -> Result<Vec<u8>, 
 }
 /// The reconstruction worker allowance every item shares, taken for one run, or why not.
 fn hold() -> Result<Lease, String> {
-    let limits = Limits::RECONSTRUCTION;
-    static SHARED: OnceLock<Budget> = OnceLock::new();
-    SHARED
-        .get_or_init(|| Budget::new(limits.memory, limits.cores))
-        .reserve(&limits)
-        .map_err(|e| e.to_string())
+    lince_laboratory::geist::worker::admission::reconstruction()
 }
 fn run(op: &Operation, path: &Path, lease: Lease, cancel: &Cancel) -> Result<Vec<u8>, String> {
     let limits = Limits::RECONSTRUCTION;

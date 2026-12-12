@@ -10,17 +10,35 @@ use std::sync::Weak;
 /// The local operator can base a separate, full native design on the
 /// currently open saved scene. The worker receives only the host's saved
 /// folder and revision. Neither the provider nor the request names a path.
-pub(crate) fn saved_for_design(w: &World) -> Result<(Pid, PathBuf, CanonicalHash), String> {
+pub(crate) fn saved_for_design(
+    w: &World,
+) -> Result<((Pid, PathBuf, CanonicalHash), Adder), String> {
     let ws = crate::workspace::active(w).ok_or("Open a saved workspace first")?;
     let docs = w.ext::<Docs>().ok_or("Scene owner unavailable")?;
     let slots = docs.slots.borrow();
-    let session = slots.get(&ws).filter(|s| !s.waiting).and_then(|s| s.session.as_ref())
+    let session = slots
+        .get(&ws)
+        .filter(|s| !s.waiting)
+        .and_then(|s| s.session.as_ref())
         .ok_or("Open a saved scene and wait for its last edit")?;
     if session.dirty || session.scene.is_none() {
         return Err("Save the current scene before using it in a design".into());
     }
-    let path = session.directory.as_ref().ok_or("Choose the scene folder")?.path.clone();
-    Ok((ws, path, session.revision.clone().ok_or("Save the scene first")?))
+    let path = session
+        .directory
+        .as_ref()
+        .ok_or("Choose the scene folder")?
+        .path
+        .clone();
+    let stage = docs.adder.clone().ok_or("Canvas unavailable")?;
+    Ok((
+        (
+            ws,
+            path,
+            session.revision.clone().ok_or("Save the scene first")?,
+        ),
+        stage,
+    ))
 }
 
 pub(crate) struct Task {

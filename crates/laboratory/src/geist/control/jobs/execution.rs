@@ -1,5 +1,5 @@
 use super::{
-    Cancel, Endpoint, Job, Launcher, Method, Operation, ResultData, Status, Task, Value, disk::Run,
+    Block, Cancel, Endpoint, Job, Method, Operation, ResultData, Status, Task, Value, disk::Run,
     json, worker,
 };
 use std::sync::mpsc::{self, RecvTimeoutError};
@@ -11,7 +11,7 @@ impl Job {
     pub fn advance(
         &self,
         op: &Operation,
-        launcher: &Launcher,
+        slot: &mut Block<'_>,
         caller: &Cancel,
         endpoint: Option<&Endpoint>,
     ) -> Result<Value, String> {
@@ -71,7 +71,7 @@ impl Job {
                         }
                     }
                 });
-                let result = run.compute(launcher, &cancel, endpoint);
+                let result = run.compute(slot, &cancel, endpoint);
                 drop(tx);
                 result
             })?;
@@ -110,13 +110,13 @@ impl Job {
 impl Run {
     fn compute(
         &mut self,
-        launcher: &Launcher,
+        slot: &mut Block<'_>,
         cancel: &Cancel,
         endpoint: Option<&Endpoint>,
     ) -> Result<(bool, Value), String> {
         if matches!(self.method, Method::External | Method::Provider(_)) {
             let endpoint = endpoint.ok_or("Trainer dependency is unavailable")?;
-            return self.external(launcher, cancel, endpoint);
+            return self.external(slot, cancel, endpoint);
         }
         if let Method::Latent { encoder } = &self.method {
             let task = Task::Latent(Box::new(super::super::train::latent::Request {
@@ -125,7 +125,7 @@ impl Run {
                 config: self.project.config.clone(),
                 resume: self.latent.take(),
             }));
-            let answer = worker::dispatch(launcher, task, cancel)?;
+            let answer = worker::dispatch_in(slot, task, cancel)?;
             let ResultData::Latent(r) = answer.result else {
                 return Err("Expected a latent training result".into());
             };
@@ -138,7 +138,7 @@ impl Run {
             return Ok((
                 r.complete,
                 json!({
-                    "source":answer.source,"enforcement":answer.enforcement,
+                    "source":answer.source,"enforcement":answer.enforcement,"worker":answer.usage,
                     "steps":r.steps, "min_latent_std":r.training_std.iter().copied().reduce(f64::min),
                     "latent_validation":r.latent_validation,"readout_validation":r.readout_validation,
                     "latent_test":r.latent_test,"readout_test":r.readout_test,
@@ -147,7 +147,7 @@ impl Run {
         }
         if matches!(self.method, Method::Ppo(_)) {
             let task = Task::Ppo(Box::new(self.ppo_request()?));
-            let answer = worker::dispatch(launcher, task, cancel)?;
+            let answer = worker::dispatch_in(slot, task, cancel)?;
             let ResultData::Ppo(r) = answer.result else {
                 return Err("Expected PPO report".into());
             };
@@ -164,7 +164,7 @@ impl Run {
             return Ok((
                 r.complete,
                 json!({
-                    "source":answer.source,"enforcement":answer.enforcement,
+                    "source":answer.source,"enforcement":answer.enforcement,"worker":answer.usage,
                     "best_epoch":r.best_epoch, "steps":r.steps,"training":r.training,
                     "validation":r.validation, "best_validation":r.best_validation,
                     "test":r.test, "stress":r.stress, "surrogate":r.surrogate,
@@ -173,7 +173,7 @@ impl Run {
         }
         let (method, fit) = self.fit()?;
         let cost = fit.cost()?;
-        let answer = worker::dispatch(launcher, Task::Fit(Box::new(fit)), cancel)?;
+        let answer = worker::dispatch_in(slot, Task::Fit(Box::new(fit)), cancel)?;
         let ResultData::Training(report) = answer.result else {
             return Err("Expected a training checkpoint".into());
         };
@@ -181,7 +181,7 @@ impl Run {
         self.head.epoch = report.epochs;
         self.head.best_validation = report.has_validation.then_some(report.validation);
         let metrics = json!({
-            "source":answer.source,"enforcement":answer.enforcement,
+            "source":answer.source,"enforcement":answer.enforcement,"worker":answer.usage,
             "best_epoch":report.best_epoch,"cost":cost,"steps":report.steps,
             "split_counts":report.split_counts, "latest":report.checkpoint.history().last(),
             "best_training":report.training, "best_validation":self.head.best_validation,
@@ -200,7 +200,7 @@ impl Run {
 
     fn external(
         &mut self,
-        launcher: &Launcher,
+        slot: &mut Block<'_>,
         cancel: &Cancel,
         endpoint: &Endpoint,
     ) -> Result<(bool, Value), String> {
@@ -222,13 +222,13 @@ impl Run {
             self.head.epoch = self.head.epochs;
             model
         };
-        let verified = worker::dispatch(launcher, Task::Verify(model), cancel)?;
+        let verified = worker::dispatch_in(slot, Task::Verify(model), cancel)?;
         let ResultData::Policy { model, description } = verified.result else {
             return Err("Unexpected import result".into());
         };
         let (rows, config) = Self::cohort(p, false);
-        let report = worker::dispatch(
-            launcher,
+        let report = worker::dispatch_in(
+            slot,
             Task::Evaluate {
                 model: model.clone(),
                 rows,
@@ -254,11 +254,11 @@ impl Run {
         }
         let complete = self.head.epoch == self.head.epochs;
         let mut metrics = json!({
-            "source":verified.source, "enforcement":verified.enforcement,
+            "source":verified.source, "enforcement":verified.enforcement, "worker":verified.usage,"assessment_worker":report.usage,
             "training":a.training,"validation":a.validation,"best_validation":self.head.best_validation,
         });
         if complete {
-            metrics["final_assessment"] = self.assess(launcher, cancel, true)?;
+            metrics["final_assessment"] = self.assess(slot, cancel, true)?;
         }
         Ok((complete, metrics))
     }

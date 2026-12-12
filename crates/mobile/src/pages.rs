@@ -738,7 +738,7 @@ fn karma(world: &mut World, parent: Entity) {
     label(
         world,
         parent,
-        "This app edits Karma. Automatic execution needs an active desktop Cell.",
+        "Rules run on active Cells with execution enabled. Attach a Geist binding in a draft and review its consequence before saving.",
         16.0,
     );
     button(world, parent, "New Karma", Intent::EditKarma(None));
@@ -761,6 +761,12 @@ fn karma(world: &mut World, parent: Entity) {
             );
         }
         button(world, parent, "Save Karma", Intent::SaveKarma);
+        button(
+            world,
+            parent,
+            "Attach Geist",
+            Intent::Geist(crate::geist::Editor::Karma),
+        );
     }
     for row in rows(world, "karma") {
         let Ok(rule) = serde_json::from_value::<lince_mobile_presentation::karma::Rule>(row) else {
@@ -792,6 +798,18 @@ fn karma(world: &mut World, parent: Entity) {
 
 fn karma_scope(draft: &lince_mobile_presentation::karma::Draft) -> String {
     format!("karma/{}", draft.rule.as_deref().unwrap_or("new"))
+}
+
+pub(crate) fn write_karma_consequence(world: &mut World, source: String) -> Result<(), String> {
+    let mut state = world.resource_mut::<Mobile>();
+    if state.navigation.current != crate::navigation::Page::Karma {
+        return Err("Open a Karma draft first".into());
+    }
+    let scope = karma_scope(state.karma.as_ref().ok_or("Open a Karma draft first")?);
+    state.drafts.insert(format!("{scope}/2"), source);
+    state.dirty = true;
+    state.request_save();
+    Ok(())
 }
 
 pub fn edit_karma(world: &mut World, uid: Option<String>) -> Result<(), String> {
@@ -844,7 +862,7 @@ fn frequency(world: &mut World, parent: Entity) {
     label(
         world,
         parent,
-        "This app edits schedules. Automatic execution needs an active desktop Cell.",
+        "Schedules run on active Cells with execution enabled.",
         16.0,
     );
     button(world, parent, "New Frequency", Intent::EditFrequency(None));

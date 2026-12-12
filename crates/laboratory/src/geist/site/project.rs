@@ -18,7 +18,7 @@ pub use geometry::*;
 pub use homestead::*;
 pub use photos::*;
 pub use planning::*;
-pub use publication::{NativeReview, Verified};
+pub use publication::{DesignCommand, Finish, NativeReview, Verified};
 pub use terrain::*;
 pub use worker::{METHOD, run};
 
@@ -332,7 +332,10 @@ pub enum Operation {
         edit: Geometry,
     },
     Terrain(Box<Grade>),
-    Upstream { outlet:usize, slices:u16 },
+    Upstream {
+        outlet: usize,
+        slices: u16,
+    },
     Plan(Box<Brief>),
     Build {
         study: Box<super::Study>,
@@ -348,9 +351,11 @@ pub enum Operation {
 }
 
 /// Public operation names match the externally tagged wire representation.
-pub fn operations()->&'static [&'static str]{
-    &["Observe","Promote","Revert","Edit","Reserve","Release","Expire","Post","Terrain",
-        "Upstream","Plan","Build","Offer","Drive","Drawings","Simulate","Compare","Audit"]
+pub fn operations() -> &'static [&'static str] {
+    &[
+        "Observe", "Promote", "Revert", "Edit", "Reserve", "Release", "Expire", "Post", "Terrain",
+        "Upstream", "Plan", "Build", "Offer", "Drive", "Drawings", "Simulate", "Compare", "Audit",
+    ]
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -610,7 +615,11 @@ impl World {
                 Some(change.transaction)
             }
             Operation::Terrain(edit) => return self.grade(*edit).map(Outcome::Terrain),
-            Operation::Upstream{outlet,slices}=>return self.contributors(outlet,slices,stop).map(Outcome::Upstream),
+            Operation::Upstream { outlet, slices } => {
+                return self
+                    .contributors(outlet, slices, stop)
+                    .map(Outcome::Upstream);
+            }
             Operation::Plan(brief) => return self.plan(*brief, stop).map(Outcome::Plan),
             Operation::Build { study, select } => {
                 return self.build(&study, select, stop).map(Outcome::Construction);

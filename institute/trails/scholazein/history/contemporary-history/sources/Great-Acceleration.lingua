@@ -7,6 +7,8 @@ J. R. McNeill and Peter Engelke. **The Great Acceleration: An Environmental Hist
 
 **Inspected on 12 December 2026:** not inspected. The Harvard University Press page answered with an interstitial (HTTP 202) and no readable content; SAGE returned 403 for the article; the IGBP page failed to connect. Both works are named from the bibliography of environmental history, and their chapter structure should be checked in a library copy.
 
+**Second check, 12 December 2026.** The Harvard University Press page answered again with an interstitial, and SAGE again with 403. The article's Crossref record was read instead: The Anthropocene Review 2, number 1, pages 81–98, published 16 January 2015, with its abstract. The graphs, first published in 2004 for 1750–2000, are updated to 2010; the socio-economic graphs now separate the wealthy OECD countries, the emerging economies and the rest of the world where the data permit; most population growth since 1950 has been outside the OECD, while the world economy and consumption are still dominated by the OECD; "strong equity issues are masked by considering global aggregates only"; and the authors judge the beginning of the Great Acceleration, in the mid-twentieth century, the most convincing start date for the Anthropocene. McNeill and Engelke's book was not opened.
+
 **How to use it:** the claim tested by the Cold War lesson and the independent investigation. Use the book for the argument that the Cold War drove the acceleration, and the article's indicator charts for the claim of a break around 1950; rebuild the indicators yourself from Our World in Data.
 
 **Return:** [Contemporary history sources — documents, data and readings](../Sources.lingua#r_Q27J613X2J3GCWFKB2K61PNJBS).

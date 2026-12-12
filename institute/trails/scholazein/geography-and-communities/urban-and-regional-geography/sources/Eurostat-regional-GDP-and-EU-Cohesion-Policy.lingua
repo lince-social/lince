@@ -1,0 +1,13 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Regional GDP per inhabitant in purchasing power, NUTS 2, and the EU Cohesion Policy — Eurostat and the European Commission (@urbgeo-eu-regional-gdp-cohesion: 0, is #reference, #part-of @urbgeo-sources) { r_KEH2YDCQ0AVVR5QS3VKMMVXWJ7
+Eurostat. **Gross domestic product (GDP) at current market prices by NUTS 2 region**, dataset nama_10r_2gdp, unit PPS_HAB_EU27_2020, purchasing power standards per inhabitant as a percentage of the EU average. [Dataset through the API](https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/nama_10r_2gdp?unit=PPS_HAB_EU27_2020&time=2023&geo=ITC4&geo=ITF3&geo=ITF6&geo=ITG1&format=JSON). European Commission, Directorate-General for Regional and Urban Policy, **Cohesion Policy** pages on Inforegio: [investment policy](https://ec.europa.eu/regional_policy/policy/what/investment-policy_en) and [is my region covered](https://ec.europa.eu/regional_policy/policy/how/is-my-region-covered_en). English.
+
+**Licence:** Eurostat data and Commission pages may be reused with acknowledgement, under the Commission's reuse policy.
+
+**Inspected on 12 December 2026:** the API response for 2023, dataset updated 10 February 2026: Lombardia 133, Provincia Autonoma di Bolzano 166, Campania 64, Sicilia 60, Calabria 57, Darmstadt 149, Mecklenburg-Vorpommern 87, Île-de-France 160, Comunidad de Madrid 125, Andalucía 68, Warszawski stołeczny 155, Lubelskie 53, Bucureşti-Ilfov 181, Nord-Est of Romania 47; the Cohesion Policy page, with 392 billion euros, almost a third of the EU budget, for 2021–2027; the coverage page, with most funds targeted at regions whose GDP per head is under 75 per cent of the EU average.
+
+**How to use it:** the European comparison in [Divide a territory into regions and explain regional inequality](../foundations/Regions-and-regional-inequality.lingua#r_NTPED9DF9SB33RWNQGCHASTKMQ).
+
+**Return:** [Urban and regional geography sources — IBGE data, international urban statistics, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_KEH2YDCQ0AVVR5QS3VKMMVXWJ7

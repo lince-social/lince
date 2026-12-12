@@ -1,0 +1,13 @@
+Import "../Sanskrit.lingua"
+
+Vālmīki, Rāmāyaṇa — GRETIL text of the critical edition (@sktread-src-gretil-ramayana: 0, is #reference, #part-of @sktread-sources) { r_95HNYCCECQW2AZJEWM2G7K6E95
+Vālmīki. **Rāmāyaṇa**, seven kāṇḍas, Sanskrit in IAST. Data entry by Muneo Tokunaga, with contributions by John Smith, from John Smith's Rāmāyaṇa page; GRETIL version of 16 April 2020, published by the Göttingen Register of Electronic Texts in Indian Languages, SUB Göttingen. The verse numbering is that of the Baroda critical edition. [HTML transformation](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/html/sa_rAmAyaNa.htm).
+
+**Licence:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0, with GRETIL's notice that the file was provided in good faith that no copyright is infringed.
+
+**Inspected on 12 December 2026:** the header, with data entry, source, date and licence; book 1, sarga 1, verses 1–6 and 78–79; and book 1, sarga 2, verses 1–21. In this transformation each reference, in the form R_1,002.014, is printed after the verse it numbers. The curse mā niṣāda is therefore 1.2.14, and the naming of the śloka is 1.2.17. All Sanskrit quoted in the epic lesson was copied from this file.
+
+**How to use it:** the text for [the epic reading](../readings/Epic-narrative-Ramayana-and-Mahabharata.lingua#r_DJ8S12SFES0S5B0XJXW670XVS8). Read a whole sarga before you quote one verse, and record the reference as the file gives it.
+
+**Return:** [Sanskrit sources — open texts, grammars, dictionaries and translations](../Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_95HNYCCECQW2AZJEWM2G7K6E95

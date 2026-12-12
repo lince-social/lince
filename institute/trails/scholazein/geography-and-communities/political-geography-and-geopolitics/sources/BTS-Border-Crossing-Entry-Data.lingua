@@ -1,0 +1,13 @@
+Import "../Political-geography-and-geopolitics.lingua"
+
+Border Crossing Entry Data — United States Bureau of Transportation Statistics (@polgeo-src-bts-border-crossings: 0, is #reference, #part-of @polgeo-sources) { r_NZSBJE6F03SFZQMR4WWS3E9D99
+United States Department of Transportation, Bureau of Transportation Statistics. **Border Crossing Entry Data.** Inbound crossings at the land ports of entry on the United States–Canada and United States–Mexico borders, by port, month and mode. English. [Dataset page](https://data.bts.gov/Research-and-Statistics/Border-Crossing-Entry-Data/keg4-3bc2).
+
+**Licence:** United States government data, public domain.
+
+**Inspected on 12 December 2026:** the dataset page was reached, with the title "Border Crossing Entry Data | BTS Data Inventory"; the data were not downloaded and the field list was not read.
+
+**How to use it:** crossing counts for twin cities on the United States' borders, such as El Paso and Ciudad Juárez or San Diego and Tijuana, in the investigation; record the port, the measure and the months you extract.
+
+**Return:** [Political geography sources — Ratzel, Mackinder, Lacoste, treaties, laws and Brazilian geopolitics](../Sources.lingua#r_RB8VX2DTCY9G71HQHNTN192YSX).
+} r_NZSBJE6F03SFZQMR4WWS3E9D99

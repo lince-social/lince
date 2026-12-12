@@ -5,9 +5,14 @@ Import "sources/Brazilian-mobility-studies.lingua"
 Import "sources/Brazilian-religion-studies.lingua"
 Import "sources/Engels-Origin-of-the-Family.lingua"
 Import "sources/Structure-and-inequality-books.lingua"
+Import "sources/Indigenous-and-quilombola-census-data.lingua"
+Import "sources/Indigenous-and-maroon-studies.lingua"
+Import "sources/Age-disability-and-networks-readings.lingua"
+Import "sources/Population-ageing-and-disability-data.lingua"
+Import "sources/Cross-national-income-microdata.lingua"
 
-Social structure sources — IBGE studies, Brazilian research and the classics (@socstruct-sources: 0, is #chapter, #part-of @social-structure-institutions-and-inequality) { r_TZ1Z8G55EAF563B36R331STV6M
-This trail studies inequality with Brazilian evidence first: IBGE's published studies of colour or race, gender and mobility, read with the open-access Brazilian research that analysed the same data, and the microdata recorded once in the methods trail. Classic and international works are named with chapter assignments. The shared introduction, OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapters 9–16, and the [Durkheim](../sociological-theory-and-social-explanation/sources/Durkheim-Alcan-editions.lingua#r_3XKABQ50V2P6HTKQX59DT9QWKQ) and [Marx](../sociological-theory-and-social-explanation/sources/Marx-and-Engels-Marxists-Internet-Archive.lingua#r_DVSFPCW14MVZXJCEZ7C897W625) records are in the theory trail; [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q) are in the methods trail.
+Social structure sources — official statistics, comparative research and the classics (@socstruct-sources: 0, is #chapter, #part-of @social-structure-institutions-and-inequality) { r_TZ1Z8G55EAF563B36R331STV6M
+This trail studies inequality with the official statistics of several countries — IBGE's studies of colour or race, gender and mobility in Brazil, the censuses of Canada, Australia and Mexico, the UN and World Bank population series, and the harmonised microdata of LIS and IPUMS — read with the research that analysed them, and with the microdata recorded once in the methods trail. Classic and international works are named with chapter assignments. The shared introduction, OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapters 9–16, and the [Durkheim](../sociological-theory-and-social-explanation/sources/Durkheim-Alcan-editions.lingua#r_3XKABQ50V2P6HTKQX59DT9QWKQ) and [Marx](../sociological-theory-and-social-explanation/sources/Marx-and-Engels-Marxists-Internet-Archive.lingua#r_DVSFPCW14MVZXJCEZ7C897W625) records are in the theory trail; [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q) are in the methods trail.
 
 - [IBGE social indicator studies — colour or race, gender, mobility and the Síntese](sources/IBGE-social-indicator-studies.lingua#r_0JMWTP9MJBZ8702N4DVCKPJDHP)
 - [Brazilian race-relations studies — Nogueira, and Hasenbalg's legacy](sources/Brazilian-race-relations-studies.lingua#r_X20E09WTEN1GB0M2C4WNHAVZ19)
@@ -15,6 +20,11 @@ This trail studies inequality with Brazilian evidence first: IBGE's published st
 - [Brazilian religion studies — Pierucci on the 2000 Census](sources/Brazilian-religion-studies.lingua#r_PG09EEG7NS5C6TNWMW7FA31ACJ)
 - [The Origin of the Family, Private Property and the State — Friedrich Engels](sources/Engels-Origin-of-the-Family.lingua#r_0QE6TPANRXWWAAKPKWRYY94CYT)
 - [Structure and inequality — books and articles named for assignments](sources/Structure-and-inequality-books.lingua#r_HPR59PZPSGGR3CFC76XBA4XE35)
+- [Indigenous and quilombola census data — Brazil, Canada, Australia and Mexico](sources/Indigenous-and-quilombola-census-data.lingua#r_F36SK1CBV3M0CN7SFGWVAVKGHN)
+- [Indigenous and maroon studies — UN Declaration, ILO 169, Price, Carneiro da Cunha, Kopenawa and Coulthard](sources/Indigenous-and-maroon-studies.lingua#r_3MNHEJVN0N5JDC3SE8GB864DAS)
+- [Age, disability and networks — Mannheim, Elder, Oliver, Goffman, Diniz, Granovetter, Bian, Burt, Putnam and Marques](sources/Age-disability-and-networks-readings.lingua#r_JJMJWBNN9DBMQ2RH2SEWAVM2X2)
+- [Population ageing and disability data — UN, World Bank, Washington Group, IBGE and WHO](sources/Population-ageing-and-disability-data.lingua#r_JTQAQWBXYH58NSDNQG3XWTH0WS)
+- [Cross-national income microdata — LIS, IPUMS International and IPUMS CPS](sources/Cross-national-income-microdata.lingua#r_VRXCC1DFEJWQK3VKRZZ47RCS4C)
 
 Access, checked on 12 December 2026: IBGE's FTP tables, the SciELO articles through their DOIs and Gutenberg answered; IBGE's main site refused automated requests. The books named for assignments are in copyright and were not opened.
 

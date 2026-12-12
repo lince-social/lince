@@ -1,0 +1,49 @@
+Import "../Public-finance-collective-provision-and-commons.lingua"
+
+Compare how countries pay for health care — the NHS, German sickness funds, the SUS, American insurance and Thailand's universal coverage (@pepub-health-financing-universal-coverage: 0, is #chapter, #part-of @public-finance-collective-provision-and-commons, #source "../sources/Global-Health-Expenditure-Database-WHO.lingua#r_6GE922NZH74EVMGESKAY60DNCC", #source "../sources/Brazilian-Fiscal-and-Social-Legislation-Planalto.lingua#r_DVFPP0PJQK1YHVJ6CV84BG0BC0", #source "../sources/Social-Insurance-and-Allied-Services-Beveridge.lingua#r_E4448A0RDCAG5GNV2305D7CAB7", #source "../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2", #public-finance-collective-provision-and-commons "Public-debt-and-fiscal-rules.lingua#r_6KXE1BZR3YP5XFRKJHWXKEVD0S") { r_92DF26ZB3ZHG8J542219E2HCMQ
+**Read:** the [WHO Global Health Expenditure Database](../sources/Global-Health-Expenditure-Database-WHO.lingua#r_6GE922NZH74EVMGESKAY60DNCC), the indicators of current health expenditure as a share of GDP, the government's share and out-of-pocket payments; the Brazilian [Constitution, articles 196 to 198, and Lei 8.080 of 1990, article 2](../sources/Brazilian-Fiscal-and-Social-Legislation-Planalto.lingua#r_DVFPP0PJQK1YHVJ6CV84BG0BC0), on the Planalto site; [Beveridge's report](../sources/Social-Insurance-and-Allied-Services-Beveridge.lingua#r_E4448A0RDCAG5GNV2305D7CAB7), its assumption B on comprehensive health services; Kenneth Arrow's "Uncertainty and the Welfare Economics of Medical Care", American Economic Review, 1963, in a library, sections on the special characteristics of medical care.
+
+**The source first.** Every country pays for health care through some mix of four channels: general taxes, compulsory social insurance contributions, voluntary private insurance and payments out of pocket when care is used. The mix decides who is covered, who bears the risk and how much is spent. Arrow argued in 1963 that medical care differs from ordinary goods: illness is unpredictable, patients cannot judge what they need, and doctors both advise and sell, so markets alone will fail and trust, licensing and non-profit institutions arise to fill the gap.
+
+Five models show the range:
+
+- *Germany, from 1883.* Bismarck's sickness insurance law made contributions compulsory for industrial workers, paid to self-governing sickness funds; the model of social insurance financed by employers and employees spread across continental Europe, Japan and Korea.
+- *The United Kingdom, from 1948.* The National Health Service, built on Beveridge's assumption that a comprehensive health service would be available to all, is financed mainly from general taxation and free at the point of use.
+- *The United States.* Most working-age people are insured through employers; Medicare for those over 65 and Medicaid for some of the poor came in 1965, and the Affordable Care Act of 2010 extended coverage, but many remain uninsured or underinsured.
+- *Brazil, from 1988.* Article 196 of the Constitution declares that "a saúde é direito de todos e dever do Estado", guaranteed by universal and equal access; Lei 8.080 of 1990 organised the Sistema Único de Saúde, decentralised to states and municipalities, while private plans cover about a quarter of the population. Constitutional amendment 29 of 2000, revised by amendment 86 of 2015, sets minimum health spending: for the Union, 15 percent of its net current revenue.
+- *Thailand, from 2002.* The Universal Coverage Scheme, financed from general taxes, extended cover to the people outside the civil-service and social-security schemes, paying providers by capitation.
+
+**The numbers.** The WHO database, read on 12 December 2026, gives for 2023 current health expenditure as a share of GDP, the share of it paid by domestic general government and the share paid out of pocket:
+
+| Country | Spending, % of GDP | Government, % | Out of pocket, % |
+| --- | --- | --- | --- |
+| United States | 16.7 | 54.0 | 10.9 |
+| Germany | 11.7 | 79.1 | 11.1 |
+| United Kingdom | 11.0 | 81.8 | 14.6 |
+| Brazil | 9.7 | 44.1 | 26.2 |
+| South Africa | 8.9 | 61.6 | 6.7 |
+| Korea | 8.6 | 58.6 | 31.8 |
+| China | 5.9 | 57.1 | 32.2 |
+| Mexico | 5.5 | 48.6 | 41.2 |
+| Thailand | 4.5 | 77.9 | 9.9 |
+| India | 3.3 | 39.0 | 43.9 |
+
+The government share in the American figure includes Medicare, Medicaid and tax-financed public employee cover; the German includes compulsory social insurance. Brazil's universal system receives less than half of health spending, and Brazilian households pay more than a quarter out of pocket, mostly for medicines.
+
+**Its conditions.** Health systems grew from labour politics and war. Bismarck's insurance aimed to win workers from socialism; the NHS came from the wartime coalition and the Labour victory of 1945; the SUS from the sanitary reform movement of doctors and public-health activists who opposed the military regime's contracted private care and wrote their programme into the 1988 Constitution; Thailand's scheme from an election promise in 2001 backed by reformers in the Ministry of Public Health. Where employer insurance came first, as in the United States, it created interests that later blocked a single public system.
+
+**Interpretation.** The main reading in health economics, from Arrow to the World Health Organization's World Health Report of 2010, holds that pooled, prepaid and mostly public financing protects people from catastrophic costs and achieves better health for the money, which the table supports: the United States spends most and does not live longest. The strongest rival, from market-oriented economists, stresses that free care at the point of use invites overuse, queues and rationing, and that competition among insurers and providers, as in the Netherlands since 2006, can raise quality. A third, from political economy and sociology, asks who controls the system, showing that underfunding of a public system, as critics say of the SUS, pushes the middle class to private plans and erodes the coalition that defends universal care.
+
+**Work:**
+
+1. A family earns 2,000 a month. An illness costs 6,000. Compare what it pays under full public cover, under insurance with a 20 percent co-payment, and with no cover. The WHO counts spending above 10 percent of annual household income as catastrophic: which cases are catastrophic?
+2. From the WHO database, choose two countries not in the table and find the same three indicators for the latest year. Place them in the table and say which model each resembles.
+3. Read article 196 and article 198 of the Brazilian Constitution and the summary of the NHS's founding principles on the NHS website, and list the commitments they share and where they differ.
+4. Write 600 words on why out-of-pocket spending is high in Brazil, Mexico and India and low in Thailand and South Africa, using the conditions above.
+
+**Shared foundations:** [the welfare-states lesson](Welfare-states-from-Beveridge-to-the-1988-Constitution.lingua#r_1X384FKZ9RBS9TQST19TPNA59H); [Social structure, institutions, and inequality](../../../sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE) for who the systems reach. Solutions are in the [worked solutions](../methods/Worked-solutions.lingua#r_8M55A4K5NYKCJWSKWGC99J9MZ5).
+
+**Continue:** [Debate public debt and fiscal rules — Keynesian and Ricardian answers and the rules of Europe, Chile and Brazil](Public-debt-and-fiscal-rules.lingua#r_6KXE1BZR3YP5XFRKJHWXKEVD0S).
+
+**Return:** [Public finance, collective provision, and commons](../Public-finance-collective-provision-and-commons.lingua#r_2EE3Y6NDNF2VNYQEW6AZCJNZ09).
+} r_92DF26ZB3ZHG8J542219E2HCMQ

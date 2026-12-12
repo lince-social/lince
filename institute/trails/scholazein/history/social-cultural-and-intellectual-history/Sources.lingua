@@ -18,13 +18,30 @@ Import "sources/Confissoes-da-Bahia-1591-1592.lingua"
 Import "sources/Hemeroteca-Digital-Brasileira.lingua"
 Import "sources/Historia-digital-Hemeroteca-Brasil-Nascimento.lingua"
 Import "sources/Codigo-Penal-1890.lingua"
+Import "sources/Gobekli-Tepe-Stone-Age-Sanctuaries-Schmidt.lingua"
+Import "sources/Printing-Press-Agent-of-Change-Eisenstein.lingua"
+Import "sources/Great-Cat-Massacre-Darnton.lingua"
+Import "sources/Jesuit-Relations-Volume-6-Thwaites.lingua"
+Import "sources/Interesting-Narrative-Equiano.lingua"
+Import "sources/Heresia-dos-Indios-Vainfas.lingua"
+Import "sources/Public-Opinion-Lippmann.lingua"
+Import "sources/Decreto-lei-1915-DIP-1939.lingua"
+Import "sources/OWID-Internet-Use.lingua"
+Import "sources/Futures-Past-Koselleck.lingua"
+Import "sources/Condition-of-the-South-Schurz-1865.lingua"
+Import "sources/Colonies-et-emancipation-Galos-1848.lingua"
+Import "sources/Misere-a-Paris-Haussonville-1881.lingua"
+Import "sources/EB1911-Vagrancy.lingua"
+Import "sources/Papachristou-v-Jacksonville-1972.lingua"
+Import "sources/Digitised-Newspaper-Archives.lingua"
 
 Social, cultural, and intellectual history sources — symbols, mentalities, ideas and their readers (@scih-sources: 0, is #chapter, #part-of @social-cultural-and-intellectual-history) { r_N2QESRS97VW3XCE45909T40VRY
-The trail reads primary objects and texts first — the Chauvet cave, Hesiod, the Rule of Benedict, Luther, Kant, Engels, João do Rio, the Bahia confessions of 1591–92 and the Penal Code of 1890 — and sets beside them the historians and theorists who interpreted such evidence: Le Goff, Weber, Thompson, Benjamin, Skinner, Ginzburg and Revel. The investigation works in the Biblioteca Nacional's Hemeroteca Digital Brasileira with a methodological guide to its limits. All books, scans and downloads stay outside this repository.
+The trail reads primary objects and texts first — the Chauvet cave, Hesiod, the Rule of Benedict, Luther, Kant, Engels, the Jesuit Relations of New France, the Bahia confessions of 1591–92, Equiano, Lippmann, João do Rio, the Brazilian decree that created the DIP, and the vagrancy laws and witnesses of France, the United States, Britain and Brazil — and sets beside them the historians and theorists who interpreted such evidence: Le Goff, Weber, Thompson, Benjamin, Skinner, Ginzburg and Revel. The investigation works in the Biblioteca Nacional's Hemeroteca Digital Brasileira with a methodological guide to its limits. All books, scans and downloads stay outside this repository.
 
 *Symbols, scripture and medieval time.*
 
 - [La Grotte Chauvet-Pont d'Arc — Ministère de la Culture](sources/Grotte-Chauvet-Ministere-de-la-Culture.lingua#r_QKW39897C4VTSMN12X91WKRVJZ)
+- [Göbekli Tepe — the Stone Age Sanctuaries — Klaus Schmidt, 2010](sources/Gobekli-Tepe-Stone-Age-Sanctuaries-Schmidt.lingua#r_02G02ZABH5BNA3TASRMWG2ENWC)
 - [Works and Days — Hesiod, translated by Hugh G. Evelyn-White](sources/Works-and-Days-Hesiod-Evelyn-White.lingua#r_3NSF06AVDX7PP05YHN4W9W2BFN)
 - [St. Benedict's Rule for Monasteries — translated by Leonard J. Doyle](sources/Rule-of-Benedict-Doyle.lingua#r_YWBDTY2M87N4HJVZHETE5ZZMJC)
 - [Au Moyen Âge: temps de l'Église et temps du marchand — Jacques Le Goff](sources/Temps-de-l-Eglise-Le-Goff.lingua#r_B9A81Z8E93Z9AMFEGPWEY8Q3ZX)
@@ -38,10 +55,35 @@ The trail reads primary objects and texts first — the Chauvet cave, Hesiod, th
 - [Time, Work-Discipline, and Industrial Capitalism — E. P. Thompson](sources/Time-Work-Discipline-Thompson.lingua#r_7TASBVJR0EGNZZCHFVWGRCTTGE)
 - [The Work of Art in the Age of Mechanical Reproduction — Walter Benjamin, translated by Harry Zohn](sources/Work-of-Art-Benjamin.lingua#r_9XKB2CG7DGN8T27VXC60VE6QP6)
 
+- [The Printing Press as an Agent of Change — Elizabeth L. Eisenstein](sources/Printing-Press-Agent-of-Change-Eisenstein.lingua#r_MVMXZ198QTZMXBKVN9VAKTHTZ6)
+- [The Great Cat Massacre and Other Episodes in French Cultural History — Robert Darnton](sources/Great-Cat-Massacre-Darnton.lingua#r_5276BV3MNFNNACVQHKAA5K4GR5)
+
+*The Atlantic world — religion and conversion.*
+
+- [The Jesuit Relations and Allied Documents, volume 6 — Quebec, 1633–1634, edited by Reuben Gold Thwaites](sources/Jesuit-Relations-Volume-6-Thwaites.lingua#r_BTK0FTZKPHQXCXD37QV7N3VV8H)
+- [The Interesting Narrative of the Life of Olaudah Equiano, or Gustavus Vassa, the African](sources/Interesting-Narrative-Equiano.lingua#r_QHQ4GX4XH3W6K1F62ZKNX0ZY1B)
+- [A heresia dos índios: catolicismo e rebeldia no Brasil colonial — Ronaldo Vainfas](sources/Heresia-dos-Indios-Vainfas.lingua#r_WVP617TNDQZH3WTS0P8SY4DNNE)
+
+*Mass media and the public.*
+
+- [Public Opinion — Walter Lippmann, 1922](sources/Public-Opinion-Lippmann.lingua#r_XWAJTKD70GQBEPTVQ5PK8GVT8R)
+- [Decreto-lei nº 1.915, de 27 de dezembro de 1939 — the Departamento de Imprensa e Propaganda](sources/Decreto-lei-1915-DIP-1939.lingua#r_4337JSA2EHS7KX8P5CJBB994QM)
+- [Share of the population using the Internet — Our World in Data, from the ITU](sources/OWID-Internet-Use.lingua#r_X6WHCPZX34MC4MYXJ06058B6VF)
+
 *Method — ideas in context and microhistory.*
 
 - [Meaning and Understanding in the History of Ideas — Quentin Skinner](sources/Meaning-and-Understanding-Skinner.lingua#r_TCY7322A7D4RNFS7J8YFVVGQSX)
 - [The Cheese and the Worms — Carlo Ginzburg](sources/Cheese-and-the-Worms-Ginzburg.lingua#r_77A55CXHG7FJ648M5NYKJKGZ2R)
+- [Futures Past: On the Semantics of Historical Time — Reinhart Koselleck](sources/Futures-Past-Koselleck.lingua#r_7H6NAD5Y4JDKR1HT16WQF4V82F)
+
+*Vagrancy after emancipation — laws, witnesses and archives.*
+
+- [Condition of the South — report of Carl Schurz, with the message of President Andrew Johnson, 1865](sources/Condition-of-the-South-Schurz-1865.lingua#r_41KW4EVBH0KVJE80CXNQJ66QX2)
+- [Les colonies et l'émancipation depuis la révolution de février — Henri Galos, 1848](sources/Colonies-et-emancipation-Galos-1848.lingua#r_8V3D12132PZDD0ATR7VCCWPH2Z)
+- [La misère à Paris, II — la population nomade, les asiles de nuit et la vie populaire — Othenin d'Haussonville, 1881](sources/Misere-a-Paris-Haussonville-1881.lingua#r_61TRNKB950T2P67QAKS814EABA)
+- [Vagrancy — Encyclopædia Britannica, eleventh edition, 1911](sources/EB1911-Vagrancy.lingua#r_PJ4NDMFB8AJ4G97JEAM0YKWQR8)
+- [Papachristou v. City of Jacksonville, 405 U.S. 156, 1972 — opinion of the Court](sources/Papachristou-v-Jacksonville-1972.lingua#r_G7KHJB9ZYH434GWGWJHVT9F6V0)
+- [Digitised newspaper archives — Chronicling America, Gallica, Trove and Delpher](sources/Digitised-Newspaper-Archives.lingua#r_Y3Q7PP9KN2H8MMAK5NMQMCBARQ)
 
 *Brazilian and Portuguese-language sources and data.*
 
@@ -53,7 +95,7 @@ The trail reads primary objects and texts first — the Chauvet cave, Hesiod, th
 - [História digital: reflexões a partir da Hemeroteca Digital Brasileira — Eric Brasil and Leonardo Fernandes Nascimento](sources/Historia-digital-Hemeroteca-Brasil-Nascimento.lingua#r_DZZ6NPYA9SX9XG4MJ91QBJJ514)
 - [Código Penal dos Estados Unidos do Brasil — Decreto 847 of 11 October 1890](sources/Codigo-Penal-1890.lingua#r_BPTCA1D5Q5FZWVXA4Y5B77W6FR)
 
-Access differs. Hesiod, Benedict, Luther and Engels are public domain in the United States and read through Project Gutenberg; João do Rio through Wikisource; the Bahia confessions through an Internet Archive scan marked not in copyright; the Penal Code on the Câmara dos Deputados portal. Kant, Weber and Benjamin are read on free educational sites whose translations remain in copyright in some countries. The SciELO articles of Silva, Revel and Brasil and Nascimento are open access under Creative Commons licences; Le Goff is free to read on Persée. Thompson, Skinner and Ginzburg are in copyright: their Records say exactly what was inspected, and the lessons assign them whole. All entries were checked on 12 December 2026. Readings named in the lessons but not given Records — Breuil, Leroi-Gourhan, Clottes and Lewis-Williams on cave art; Klaus Schmidt and E. B. Banning on Göbekli Tepe; Jaspers, Bellah, Goody and Watt, and Brian Street; Bloch's Feudal Society and Dohrn-van Rossum on the clock; Eisenstein, Johns, Darnton and Habermas; Freyre and Sérgio Buarque de Holanda; Koselleck, Pocock, Lovejoy and Austin; and Ronaldo Vainfas — were named from the scholarly literature without inspection and should be checked before they carry an argument.
+Access differs. Hesiod, Benedict, Luther and Engels are public domain in the United States and read through Project Gutenberg; João do Rio through Wikisource; the Bahia confessions through an Internet Archive scan marked not in copyright; the Penal Code on the Câmara dos Deputados portal. Kant, Weber and Benjamin are read on free educational sites whose translations remain in copyright in some countries. The SciELO articles of Silva, Revel and Brasil and Nascimento are open access under Creative Commons licences; Le Goff is free to read on Persée. Thompson, Skinner and Ginzburg are in copyright: their Records say exactly what was inspected, and the lessons assign them whole. Added in round 2: Equiano, the Jesuit Relations and Lippmann through Project Gutenberg; Schmidt on Göbekli Tepe in the open-access Documenta Praehistorica; the Britannica of 1911, Schurz's report, Papachristou and the two Revue des Deux Mondes articles through Wikisource; the DIP decree on Planalto; Our World in Data under CC BY. Eisenstein, Darnton, Koselleck and Vainfas are in copyright and have Records from catalogue data only. The four foreign newspaper archives could not be opened from here; their Record says so. All entries were checked on 12 December 2026. Readings named in the lessons but not given Records — Breuil, Leroi-Gourhan, Clottes and Lewis-Williams on cave art; E. B. Banning on Göbekli Tepe; Jaspers, Bellah, Goody and Watt, and Brian Street; Bloch's Feudal Society and Dohrn-van Rossum on the clock; Johns and Habermas; Freyre and Sérgio Buarque de Holanda; Pocock, Lovejoy and Austin; Ricard, Thornton and Carretta on Atlantic religions; Dewey, Adorno and Horkheimer, Lazarsfeld and Stuart Hall on the media — were named from the scholarly literature without inspection and should be checked before they carry an argument.
 
 **Return:** [Social, cultural, and intellectual history](Social-cultural-and-intellectual-history.lingua#r_6KTBZD5S9MQP7X644VN1AXS90B).
 } r_N2QESRS97VW3XCE45909T40VRY

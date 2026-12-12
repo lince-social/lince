@@ -1,6 +1,6 @@
 Import "../Research-ethics-and-professional-practice.lingua"
 
-The Belmont Report and the Tuskegee study (@resethic-belmont: 0, is #chapter, #part-of @research-ethics-and-professional-practice, #source "../sources/Belmont-Report.lingua#r_14BQ9SWX4V5FG79CJEB6H8ZCYY", #research-ethics-and-professional-practice "CNS-466-and-the-CEP-Conep-system.lingua#r_NJ490AKWN19MP72DXNRH0JBHBN") { r_KKVPG2Y76DHKV2NJ2412YN9CPS
+The Belmont Report and the Tuskegee study (@resethic-belmont: 0, is #chapter, #part-of @research-ethics-and-professional-practice, #source "../sources/Belmont-Report.lingua#r_14BQ9SWX4V5FG79CJEB6H8ZCYY", #research-ethics-and-professional-practice "CIOMS-and-the-UNESCO-Declaration.lingua#r_ZQZTWPRA3E2TMTY9N2GRKG0VVR") { r_KKVPG2Y76DHKV2NJ2412YN9CPS
 **Read:** [The Belmont Report](../sources/Belmont-Report.lingua#r_14BQ9SWX4V5FG79CJEB6H8ZCYY), 1978, complete: the summary; Part A, "Boundaries Between Practice and Research"; Part B, "Basic Ethical Principles"; Part C, "Applications". About ten pages in the Wikisource text.
 
 **The source first.** The report separates practice from research: practice aims at the well-being of a particular patient or client; research is an activity designed to test a hypothesis and contribute to general knowledge, and it is research that needs review. It then states three basic principles. *Respect for persons* means treating individuals as autonomous agents and protecting those whose autonomy is diminished. *Beneficence* means two rules: do not harm, and maximise possible benefits while minimising possible harms. *Justice* asks who ought to receive the benefits of research and bear its burdens. Here the report recalls that in the nineteenth and early twentieth centuries the burdens of serving as research subjects fell largely on poor ward patients while the benefits went to private patients; it names the exploitation of unwilling prisoners in Nazi concentration camps, and the Tuskegee syphilis study, which "used disadvantaged, rural black men" to study a disease that was by no means confined to them.
@@ -16,9 +16,9 @@ Part C turns each principle into a practice. Respect for persons becomes informe
 1. For each of the three principles, write one example of a study that respects the other two but violates it.
 2. The report admits that some research cannot disclose everything to subjects in advance. List the conditions it sets, and apply them to an observation study of how bank clerks treat customers of different colour.
 3. Write a one-page account of the Tuskegee study in terms of each principle. Which wrong was the gravest, and which would a consent form alone have prevented?
-4. Read the Brazilian case in the next lessons and say whether Resolution 466's four principles are Belmont's three with one added, or something different.
+4. Set Belmont's three principles beside the core principles of [Canada's TCPS 2](../sources/Canada-TCPS-2-2022.lingua#r_F6PT9G9368M04NHG8EGK559QJA), article 4 of [China's 2023 Measures](../sources/China-2023-Measures-for-Ethical-Review.lingua#r_6Y4JV9K9STZMKJJEGE81MFRC0Z) and the preliminary provisions of [Brazil's Resolution 466](../sources/CNS-resolutions-466-510-674.lingua#r_NVRMC39BASKFP43JRADCBXFSHX). Which principle does each add or drop?
 
-**Continue:** [Resolution 466/2012 and the CEP/Conep system](CNS-466-and-the-CEP-Conep-system.lingua#r_NJ490AKWN19MP72DXNRH0JBHBN).
+**Continue:** [CIOMS and the UNESCO Declaration — research across borders](CIOMS-and-the-UNESCO-Declaration.lingua#r_ZQZTWPRA3E2TMTY9N2GRKG0VVR).
 
 **Return:** [Research ethics and professional practice](../Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ). Weighing principles against cases: [Reason with cases and principles](../../../philosophy/ethics-value-and-moral-reasoning/methods/Cases-principles-and-the-meaning-of-ought.lingua#r_P153696G9MT3S7HP8Z96RWYG3S).
 } r_KKVPG2Y76DHKV2NJ2412YN9CPS

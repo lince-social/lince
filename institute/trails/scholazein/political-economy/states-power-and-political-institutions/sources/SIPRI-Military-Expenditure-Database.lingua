@@ -1,0 +1,13 @@
+Import "../States-power-and-political-institutions.lingua"
+
+SIPRI Military Expenditure Database (@pestate-sipri-milex: 0, is #reference, #part-of @pestate-sources) { r_8N75234Y5KJ1P3Q9FZV6C85VJS
+Stockholm International Peace Research Institute. **SIPRI Military Expenditure Database**, annual estimates of military spending by country from 1949, in local currency, constant dollars and as a share of GDP; republished by Our World in Data. English. [SIPRI Milex](https://www.sipri.org/databases/milex).
+
+**Licence:** free for non-commercial use with attribution, under SIPRI's terms.
+
+**Inspected on 12 December 2026:** the database page answered. Our World in Data's series of military expenditure as a share of GDP was downloaded for sixteen countries in selected years from 1965 to 2024; the values in the military lesson are taken from it. SIPRI's sources and definitions page was not read here.
+
+**How to use it:** the comparable measure of military spending in the military lesson; it excludes spending through military-owned firms and is uncertain for some regimes.
+
+**Return:** [States and power sources — Hobbes, Marx, Downs, North and comparative political economy](../Sources.lingua#r_W4ZN5CK8KBK7DSKB3B28D39R2D).
+} r_8N75234Y5KJ1P3Q9FZV6C85VJS

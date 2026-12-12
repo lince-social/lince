@@ -8,9 +8,17 @@ Import "sources/Art-as-Experience-Dewey.lingua"
 Import "sources/Stanford-Encyclopedia-aesthetics-entries.lingua"
 Import "sources/Revista-de-Antropofagia-Brasiliana.lingua"
 Import "sources/Pedrosa-Barros-ARS.lingua"
+Import "sources/Hume-Of-the-Standard-of-Taste-1757.lingua"
+Import "sources/Natyasastra-Ghosh.lingua"
+Import "sources/Xie-He-six-principles-and-Giles.lingua"
+Import "sources/Okakura-Book-of-Tea-and-Kuki-Iki.lingua"
+Import "sources/The-Blind-Man-no-2-1917.lingua"
+Import "sources/Weitz-Danto-Dickie-catalogue-records.lingua"
+Import "sources/Whistler-Gentle-Art-of-Making-Enemies.lingua"
+Import "sources/Adorno-Aesthetic-Theory-catalogue.lingua"
 
 Aesthetics and philosophy of art — sources (@aespa-sources: 0, is #chapter, #part-of @aesthetics-and-philosophy-of-art) { r_HT6ZRD6HQCXTF9NKWTN97CNF1H
-The trail reads the classic texts of aesthetics in open editions, with the Stanford Encyclopedia as guide and two Brazilian sources: a facsimile of the Revista de Antropofagia of 1928 and an open article on the critic Mário Pedrosa. Every book and article stays outside the repository; the lessons give original explanations and exact passages.
+The trail reads the classic texts of aesthetics in open editions, with the Stanford Encyclopedia as guide; adds Indian, Chinese and Japanese texts on art and beauty; and for its investigation offers primary sources from Rio de Janeiro, London and New York: a facsimile of the Revista de Antropofagia of 1928 and an open article on the critic Mário Pedrosa, Whistler's record of his libel action against Ruskin, and the little magazine that defended Duchamp's Fountain. Every book and article stays outside the repository; the lessons give original explanations and exact passages.
 
 **Source Records of this trail:**
 
@@ -23,14 +31,22 @@ The trail reads the classic texts of aesthetics in open editions, with the Stanf
 - [Stanford Encyclopedia of Philosophy — entries on aesthetics and its classic authors](sources/Stanford-Encyclopedia-aesthetics-entries.lingua#r_GBTDC59RGF2GW7GHSR8EFGPH77) — free to read, authors' copyright.
 - [Revista de Antropofagia, 1928–1929, with Oswald de Andrade's Manifesto Antropófago — Brasiliana facsimile](sources/Revista-de-Antropofagia-Brasiliana.lingua#r_W14Q1QQ3MA54MSPXZ6DRZM6G2E) — Brasiliana Guita e José Mindlin, USP; Portuguese.
 - [José D'Assunção Barros — Mario Pedrosa e a crítica de arte no Brasil, ARS, 2008](sources/Pedrosa-Barros-ARS.lingua#r_ZZGTPTB4NE2T8BYF5YF8AXBT9V) — SciELO, CC BY-NC 4.0; Portuguese.
+- [David Hume — Of the Standard of Taste, in Four Dissertations, 1757](sources/Hume-Of-the-Standard-of-Taste-1757.lingua#r_8NJMFSQYECBAJXYB53M5J2ZCNX) — English Wikisource, public domain.
+- [The Nāṭyaśāstra — translated by Manomohan Ghosh](sources/Natyasastra-Ghosh.lingua#r_Z2H59KEXPKJVDKT3JQZ5P63RR8) — Internet Archive scan; English.
+- [Xie He's six principles — the 古畫品錄 and Herbert Giles, 1918](sources/Xie-He-six-principles-and-Giles.lingua#r_V35CQEPWC45XSX5JMAYY1VD6R6) — Chinese Wikisource and Internet Archive, public domain.
+- [Okakura Kakuzō, The Book of Tea, 1906, and Kuki Shūzō, 「いき」の構造, 1930](sources/Okakura-Book-of-Tea-and-Kuki-Iki.lingua#r_7T3PWDVS26D7STRK7P5DB2J0DR) — Project Gutenberg and Aozora Bunko, public domain.
+- [The Blind Man, number 2, New York, 1917 — Fountain and "The Richard Mutt Case"](sources/The-Blind-Man-no-2-1917.lingua#r_M8Y1ZX1A02PT3A6QDF9ZNWK5TJ) — Internet Archive, public domain in the United States.
+- [Weitz, Danto and Dickie — catalogue records](sources/Weitz-Danto-Dickie-catalogue-records.lingua#r_RVFTY53GZ28TK4JAN0VDN0T2DM) — in copyright, not opened.
+- [James McNeill Whistler — The Gentle Art of Making Enemies, 1892, with Whistler v. Ruskin](sources/Whistler-Gentle-Art-of-Making-Enemies.lingua#r_APF594VNFBEAR3JVHYMSEQKYXA) — Project Gutenberg, public domain.
+- [Theodor W. Adorno — Ästhetische Theorie and its translations: catalogue record](sources/Adorno-Aesthetic-Theory-catalogue.lingua#r_6RBJ3GS3JG3NX5MD90GMP6SEV6) — in copyright, not opened.
 
 **Shared with Ancient Greek philosophy.** Plato's Republic and Aristotle's Poetics are read in the editions already recorded by the built Greek trail: [The Republic, translated by Benjamin Jowett](../ancient-greek-philosophy/sources/Republic-Jowett.lingua#r_2K96NK6GTRV5ZT0DD1DWJA9BZF) and [The Poetics of Aristotle, translated by S. H. Butcher](../ancient-greek-philosophy/sources/Poetics.lingua#r_188F7W37RPBA4RSDC6C373SN67), Project Gutenberg ebooks 1497 and 1974. Their Book X and chapters IV, VI, IX, XIII and XIV were reread for this trail on 12 December 2026.
 
 **Shared with the Art branch.** Benjamin's essay, Clement Greenberg's "Avant-Garde and Kitsch", Partisan Review, 1939, John Berger's Ways of Seeing, 1972, and Mário Pedrosa's criticism are read in both this trail and [Thought about art — theory and criticism](../../art/art-theory-and-criticism/Art-theory-and-criticism.lingua#r_C2G9PYGXB94R9ZV8D650JGTA1M); read Greenberg and Berger through that trail, since this one names them without inspection.
 
-**Named from the bibliography, not inspected:** David Hume, "Of the Standard of Taste", 1757 — the Project Gutenberg selection of Hume's Essays, ebook 36120, was opened and does not contain it; Adorno, Aesthetic Theory, translated by Robert Hullot-Kentor, Minnesota, 1997; Kant in Portuguese, translated by Valerio Rohden and António Marques; Benjamin in Portuguese, Magia e técnica, arte e política, translated by Sérgio Paulo Rouanet; Nietzsche, O Nascimento da Tragédia, translated by J. Guinsburg; Dewey, Arte como experiência, translated by Vera Ribeiro; Otília Arantes's edition of Pedrosa, Forma e Percepção Estética, EDUSP, 1995; Arthur Danto's essays on the end of art; Pierre Bourdieu, Distinction, 1979.
+**Named from the bibliography, not inspected:** Adorno, Aesthetic Theory, translated by Robert Hullot-Kentor, Minnesota, 1997; Kant in Portuguese, translated by Valerio Rohden and António Marques; Benjamin in Portuguese, Magia e técnica, arte e política, translated by Sérgio Paulo Rouanet; Nietzsche, O Nascimento da Tragédia, translated by J. Guinsburg; Dewey, Arte como experiência, translated by Vera Ribeiro; Otília Arantes's edition of Pedrosa, Forma e Percepção Estética, EDUSP, 1995; Arthur Danto's essays on the end of art; Pierre Bourdieu, Distinction, 1979.
 
-**Unreachable on 12 December 2026:** SciELO's search page returned HTTP 403 to automated requests, so the Pedrosa article was found by web search and opened directly; the Hemeroteca Digital Brasileira returned HTTP 403, so the newspaper pages for the independent investigation are left for the learner to search in a browser.
+**Unreachable on 12 December 2026:** SciELO's search page returned HTTP 403 to automated requests, so the Pedrosa article was found by web search and opened directly; the Hemeroteca Digital Brasileira returned HTTP 403, so the newspaper pages for the independent investigation are left for the learner to search in a browser. On a second attempt the same day, the Hemeroteca Digital Brasileira again refused both a command-line request and the WebFetch tool with HTTP 403; Gallica and the Musée d'Orsay also refused automated requests.
 
 **Return:** [Aesthetics and philosophy of art](Aesthetics-and-philosophy-of-art.lingua#r_28Z7XY50BG67Y8WWMVFRVWK0QW).
 } r_HT6ZRD6HQCXTF9NKWTN97CNF1H

@@ -16,6 +16,10 @@ Import "sources/Vieira-Sermao-Armas-Holanda.lingua"
 Import "sources/Voltaire-Toleration-and-other-essays-McCabe.lingua"
 Import "sources/Voltaire-Candide-Modern-Library.lingua"
 Import "sources/Stanford-Encyclopedia-entries.lingua"
+Import "sources/Kumarila-Slokavarttika-Jha.lingua"
+Import "sources/James-Varieties-and-Memories-Gutenberg.lingua"
+Import "sources/Mackie-Rowe-Nishitani-catalogue-records.lingua"
+Import "sources/Tohoku-2011-divine-punishment-reports.lingua"
 
 Religion, existence and the meaning of life — sources (@relem-sources: 0, is #chapter, #part-of @religion-existence-and-the-meaning-of-life) { r_NYJRN0TTRN55CAJMS9AJEC803D
 The trail reads the primary texts in open editions wherever they exist and names the one copyrighted core reading, Camus, with sections assigned. Each Record gives the edition, language, access terms and the passages actually opened on 12 December 2026. All books stay external to the repository.
@@ -28,6 +32,14 @@ The trail reads the primary texts in open editions wherever they exist and names
 - [Ibn Rushd — On the Harmony of Religions and Philosophy, translated by Mohammed Jamil-al-Rahman](sources/Averroes-Harmony-Jamil-al-Rahman.lingua#r_3DSFRKJ779XYKCPC0N8QVRVQVT)
 - [David Hume — Dialogues Concerning Natural Religion](sources/Hume-Dialogues-Natural-Religion.lingua#r_DBKGJK5M8GH73TVZDW0713V2WH)
 - [Immanuel Kant — The Critique of Pure Reason, translated by J. M. D. Meiklejohn](sources/Kant-Critique-Pure-Reason-Meiklejohn.lingua#r_VA85MC0X3BHV42M28QVV14867A)
+
+**A creator, evil and experience**
+
+- [Kumārila Bhaṭṭa — Ślokavārttika, translated by Ganganatha Jha, 1907](sources/Kumarila-Slokavarttika-Jha.lingua#r_EC331B2Z3WAW3EX9C267RJGQ9P)
+- [William James — The Varieties of Religious Experience and Memories and Studies](sources/James-Varieties-and-Memories-Gutenberg.lingua#r_889PWE606FMYN7K3NVPZY48P96)
+- [Mackie, Rowe and Nishitani — modern works named from catalogue records](sources/Mackie-Rowe-Nishitani-catalogue-records.lingua#r_Q6H28MWC3PXVFD7NRBNZ3FYY7J)
+
+**Shared with the era trails.** These Records belong to other trails and are read here: [Spinoza, Ethics](../early-modern-philosophy/sources/Spinoza-Ethics-and-Treatise.lingua#r_1ZPF3ETM5HY11CBQF5MV4V3JQK) and [Leibniz, Theodicy](../early-modern-philosophy/sources/Leibniz-Monadology-and-Theodicy.lingua#r_MGHMXPMH7T5GSCNHZ6CV4P8BW4) in Renaissance and early modern philosophy; [Augustine, Confessions](../medieval-philosophy/sources/Confessions-Pusey.lingua#r_W4PNK4W0CXMGYWWFRTR8735XSE) in Late antiquity and medieval philosophy; [the Nyāya Sūtras](../karmic-philosophy/indian-schools/sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV) and [the Internet Encyclopedia entries](../karmic-philosophy/indian-schools/sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT) in Indian philosophical schools; [Nishida and Tanabe on Aozora Bunko](../chinese-and-japanese-philosophy/sources/Nishida-and-Tanabe-Aozora.lingua#r_J2ZCGQY836N73R2EAY8E832XD7) in Chinese and Japanese philosophy.
 
 **Faith, death of god and the absurd**
 
@@ -42,19 +54,21 @@ The trail reads the primary texts in open editions wherever they exist and names
 - [Laozi — The Tao Teh King, translated by James Legge](sources/Laozi-Tao-Teh-King-Legge.lingua#r_H4F8C00VRN43F7XPEZJKSJZ1PP)
 - [Zhuangzi — Chuang Tzu: Mystic, Moralist, and Social Reformer, translated by Herbert A. Giles](sources/Zhuangzi-Giles.lingua#r_PAY01REVG7XTS537Z3W8Q2KSPR)
 
-**Disaster and providence, Bahia and Lisbon**
+**Disaster and providence, Bahia, Lisbon, San Francisco and Tōhoku**
 
 - [António Vieira — Sermão pelo Bom Sucesso das Armas de Portugal contra as de Holanda](sources/Vieira-Sermao-Armas-Holanda.lingua#r_WS7RC7DSVJVSC47KEF48QRG8H5)
 - [Voltaire — Toleration and other essays, with the Poem on the Lisbon Disaster, translated by Joseph McCabe](sources/Voltaire-Toleration-and-other-essays-McCabe.lingua#r_E0SZB1V9XWH6CDT2R4GC6HGTQ7)
 - [Voltaire — Candide, Modern Library edition](sources/Voltaire-Candide-Modern-Library.lingua#r_0PV23QR880DHF35S0DND71CJD8)
+- [Tōhoku 2011 — reports of the divine punishment remarks in Tokyo and Rome](sources/Tohoku-2011-divine-punishment-reports.lingua#r_F2BYAMSJXC06XD5N0E72S23K4K)
+- William James on the San Francisco earthquake, in [Memories and Studies](sources/James-Varieties-and-Memories-Gutenberg.lingua#r_889PWE606FMYN7K3NVPZY48P96)
 
 **Guides**
 
 - [Stanford Encyclopedia of Philosophy — entries on god, faith, evil and meaning](sources/Stanford-Encyclopedia-entries.lingua#r_7THEJYWGS5YENKFGRXPWB00PED)
 
-**Access.** Fifteen of the primary texts are public domain and linked through Project Gutenberg, Paul Halsall's Internet Medieval Sourcebook at Fordham University, SuttaCentral, whose translations are CC0, and the Biblioteca Online de Ciências da Comunicação of the Universidade da Beira Interior for Vieira. Camus is copyrighted and was not inspected; the Stanford Encyclopedia is free to read under its own copyright. Several translations are old — Deane 1903, Field 1909, Common 1910, Hollander 1923, Legge 1891, Giles 1889 — and each Record names the modern translation to compare where the old one is abridged or dated.
+**Access.** Fifteen of the primary texts are public domain and linked through Project Gutenberg, Paul Halsall's Internet Medieval Sourcebook at Fordham University, SuttaCentral, whose translations are CC0, the Biblioteca Online de Ciências da Comunicação of the Universidade da Beira Interior and Portuguese Wikisource's 1854 edition for Vieira, and the Internet Archive for Kumārila. Global Voices is CC BY 3.0. Mackie, Rowe and Nishitani are in copyright and named from catalogue records. Camus is copyrighted and was not inspected; the Stanford Encyclopedia is free to read under its own copyright. Several translations are old — Deane 1903, Field 1909, Common 1910, Hollander 1923, Legge 1891, Giles 1889 — and each Record names the modern translation to compare where the old one is abridged or dated.
 
-**Unreachable on 12 December 2026.** The Chinese Text Project returned a security check to automated requests, so the Daoist texts are read in Gutenberg's Legge and Giles; the Brazilian Domínio Público library returned HTTP 403; the Biblioteca Nacional's digital copy of Vieira's sermon did not finish downloading within two minutes; Portuguese Wikisource's search interface refused requests for exceeding its rate limit.
+**Unreachable on 12 December 2026.** The Chinese Text Project returned a security check to automated requests, so the Daoist texts are read in Gutenberg's Legge and Giles; the Brazilian Domínio Público library returned HTTP 403; the Biblioteca Nacional's digital copy of Vieira's sermon did not finish downloading within two minutes; Portuguese Wikisource's search interface refused requests for exceeding its rate limit. On a second attempt the same day, Domínio Público again returned HTTP 403, and Wikisource answered, giving Vieira's sermon in the 1854 edition; the Japan Times and the Library of Congress's Chronicling America refused automated requests with HTTP 403 and a security check.
 
 **Portuguese-language sources.** Vieira's sermon is read in the original Portuguese. Paulo César de Souza's Portuguese translation of Nietzsche, A Gaia Ciência, is named without inspection in its Record.
 

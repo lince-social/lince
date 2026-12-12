@@ -9,7 +9,9 @@ Marc Bloch. **Apologie pour l'histoire ou Métier d'historien**, edited by Lucie
 
 **How to use it:** read chapter II with the first lesson and chapter III with the source-criticism lesson; read chapter I with the schools lesson. In Portuguese use the Zahar edition, whose apparatus explains Bloch's references.
 
-**Not reached:** classiques.uqac.ca, timed out twice on 12 December 2026.
+**Second-round check, 12 December 2026:** the UQAC page of the French text was retried once with WebFetch, which received no data for thirty seconds, and once with curl, which got no connection; it was not tried again. No other open copy of the French text was found. The Internet Archive holds lending copies of the English translation — the Knopf edition of 1953 and the Vintage paperback of 1964 among them — which were not borrowed, and its search-inside service refused automated queries. The Fondo de Cultura Económica Spanish edition of 2001 has an Open Library record with page numbers for its sections: Prefacio, 9; Introducción, 41; chapter I, "La historia, los hombres y el tiempo", 53; chapter II, "La observación histórica", 75, with "Los testimonios" at 83 and "La transmisión de los testimonios" at 90; chapter III, "La crítica", 97, with "Perseguir la mentira y el error" at 105 and the logic of the critical method at 120; chapter IV, "El análisis histórico", 139. Use these to find the passages in that edition; for the French, English and Brazilian editions the chapter assignments above stand.
 
-**Return:** [Historical inquiry sources — Bloch, Carr, Langlois and Seignobos, IntCal, the schools and Brazilian readings](../Sources.lingua#r_GK2X0GNEVYKVYFXZ25RMZ84AVB).
+**Not reached:** classiques.uqac.ca, timed out twice on the first visit and again at the second-round retry on 12 December 2026.
+
+**Return:** [Historical inquiry sources — Bloch, Carr, Langlois and Seignobos, IntCal, the schools and readings from several countries](../Sources.lingua#r_GK2X0GNEVYKVYFXZ25RMZ84AVB).
 } r_SW02F2TG66JB5A7VQRKSXTMXSG

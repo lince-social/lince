@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Geocentric Datum of Australia 2020, GDA2020 — Geoscience Australia (@carto-gda2020: 0, is #reference, #part-of @carto-sources) { r_0Y226MEVGHFEANAB0RQYC1QETS
+Geoscience Australia. **Geocentric Datum of Australia 2020 (GDA2020)**, topic page. English. [GDA2020 page](https://www.ga.gov.au/scientific-topics/positioning-navigation/geodesy/datums-projections/gda2020). The datum is maintained with the Intergovernmental Committee on Surveying and Mapping, whose former site icsm.gov.au now redirects to the ANZLIC site.
+
+**Licence:** the page's copyright terms were not read; it is linked and summarised, not copied.
+
+**Inspected on 12 December 2026:** the topic page: GDA94 was based on ITRF1992 at epoch 1994.0; because of plate motion Australia has moved about 7 cm a year, so GDA94 coordinates diverged from the international frame, by about 1.8 m by 2020. The ICSM pages were not reached; search results pointed to the GDA2020 technical manual on icsm.gov.au, not opened.
+
+**How to use it:** the datum lesson's case of a continent moving under its own coordinates.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_0Y226MEVGHFEANAB0RQYC1QETS

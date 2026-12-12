@@ -1,0 +1,43 @@
+Import "../Population-and-migration.lingua"
+
+Compare demographic transitions across the world, from England and Japan to Korea, India and Nigeria (@popmig-world-transitions: 0, is #chapter, #part-of @population-and-migration, #source "../sources/Demographic-transition-Roser-OWID.lingua#r_FPC5BH6DQ44PCWW5FDTX5AHA6F", #source "../sources/UN-World-Population-Prospects-via-OWID.lingua#r_GSSEB29EK4ND91S86T1NFBPXVA", #population-and-migration "../foundations/Age-structure-and-pyramids.lingua#r_BSY23XHXCH51991S66EBJ8X5NG") { r_TEF0SKX5TT30N76RR3WB37JYXT
+**Read:** [Roser, Demographic transition, Our World in Data](../sources/Demographic-transition-Roser-OWID.lingua#r_FPC5BH6DQ44PCWW5FDTX5AHA6F) again, its sections on the speed of the transition; the [United Nations World Population Prospects series as served by Our World in Data](../sources/UN-World-Population-Prospects-via-OWID.lingua#r_GSSEB29EK4ND91S86T1NFBPXVA): fertility rate, crude birth rate, crude death rate and life expectancy, downloaded as CSV with the documented URL pattern. Every number below comes from those files and can be recomputed by the learner.
+
+**The source first.** The United Nations Population Division estimates each country's births, deaths and age structure from 1950 onwards, revising the whole series every two years. Thirteen countries, set side by side for 1950 and 2023, show the transition as a world event with very different timings.
+
+| Country | Children per woman 1950 | 1970 | 1990 | 2023 | Life expectancy 1950 | 2023 |
+| --- | --- | --- | --- | --- | --- | --- |
+| United Kingdom | 2.22 | 2.42 | 1.83 | 1.56 | 68.6 | 81.3 |
+| France | 2.97 | 2.48 | 1.78 | 1.64 | 66.4 | 83.3 |
+| Italy | 2.52 | 2.40 | 1.33 | 1.20 | 65.7 | 83.7 |
+| United States | 3.09 | 2.52 | 2.07 | 1.62 | 68.1 | 79.3 |
+| Japan | 3.62 | 2.04 | 1.51 | 1.21 | 59.3 | 84.7 |
+| South Korea | 6.06 | 4.46 | 1.60 | 0.72 | — | 84.3 |
+| China | 5.81 | 6.09 | 2.51 | 1.00 | 43.8 | 78.0 |
+| Iran | 6.97 | 6.80 | 4.93 | 1.70 | 38.2 | 77.7 |
+| Brazil | 6.12 | 4.93 | 2.90 | 1.62 | 48.5 | 75.8 |
+| Mexico | 6.71 | 6.53 | 3.44 | 1.91 | 43.8 | 75.1 |
+| India | 5.73 | 5.62 | 4.05 | 1.98 | 41.2 | 72.0 |
+| Bangladesh | 6.37 | 6.84 | 4.51 | 2.16 | 37.4 | 74.7 |
+| Nigeria | 6.42 | 6.47 | 6.46 | 4.48 | 35.5 | 54.5 |
+
+South Korea's 1950 life expectancy is left blank because the series gives 22.2 years, a figure produced by the deaths of the Korean War, not by ordinary mortality. Crude rates tell the same story from another side. In 1950 the United Kingdom and France had birth rates of 16.3 and 20.7 per thousand; Brazil had 46.4, India 44.1 and China 41.0. By 2023 Brazil's birth rate was 12.3, India's 16.1 and China's 6.3, while Nigeria's was still 33.0. Death rates converged sooner: Mexico's crude death rate fell from 21.6 per thousand in 1950 to 6.9 in 1980. Japan's rose from 6.3 in 1980 to 12.3 in 2023. Its people did not become less healthy. The population aged.
+
+**Its conditions.** These are estimates, not registrations. For the United Kingdom, France and Japan, the Population Division works from complete civil registers. For Nigeria, whose last census was taken in 2006, and for China and India before the 1980s, it works from surveys, partial registration and models, so successive revisions can change the estimates for the same past year. The series is also a political object: governments contest it, and the UN's projection to 2100 is used in arguments about pensions, immigration and aid. Our World in Data republishes it under a Creative Commons licence, in some charts combined with other sources for earlier years. Always state which revision a number comes from.
+
+**Interpretation.** The main reading, in the transition model, is **one path at different speeds**. In England and France the decline from high fertility began in the nineteenth century and took several generations, before the series starts. Japan fell from 3.6 children in 1950 below replacement, 2.1, by 1957. In the series, South Korea crossed 3 in 1977 and 2.1 in 1984, Brazil in 1990 and 2002, Mexico in 1996 and 2016, India in 2005 and 2020. Iran went from 4.9 in 1990 to 2.0 in 2000, one of the fastest falls on record. On this reading, later transitions are faster because medicine, schooling, contraception and urban life arrive together and spread by imitation.
+
+The strongest rival reading is that **there is no single path and no end point**. Fertility did not stop at two children, as the classic model assumed. It fell to 1.2 in Italy and Japan, 1.0 in China and 0.72 in South Korea, a level at which each generation is about a third the size of its parents'. That is a new regime that the model did not predict, and that pro-natalist policies in Korea, Japan and Europe have not reversed so far. In the other direction, Nigeria and much of Sahelian Africa have declined far more slowly than the model's pace implies, so world population projections now depend mostly on them. Policy also cuts across the model. China's birth limits from 1980, Iran's family-planning programme and India's sterilisation campaigns of the 1970s show states forcing or steering a change that the model describes as spontaneous. The test is to set the timing of fertility decline against the timing of urbanisation, female schooling and policy in each country and see which runs first.
+
+**Work.**
+
+1. Download the fertility, birth-rate and death-rate series for five countries of your choice, at least one from each of Africa, Asia, Europe and the Americas. Draw each country's crude birth and death rates from 1950 to 2023 on one chart, and mark the year when the gap between them was widest.
+2. For each country, find the year in which fertility first fell below 3 and the year it first fell below 2.1. Rank the countries by the number of years between the two.
+3. Compare South Korea, Japan and Italy with France and the United States. Write 300 words on why fertility stopped falling in some rich countries and not in others, naming the evidence each explanation needs.
+4. Choose one country with a state birth policy, China, India or Iran, and write a page weighing the policy against urbanisation and schooling as explanations of its decline.
+5. Find the same figure in two revisions of World Population Prospects, for example Nigeria's fertility in 2000, and report how much it changed.
+
+**Continue:** [Read an age pyramid and the ageing of Brazil](../foundations/Age-structure-and-pyramids.lingua#r_BSY23XHXCH51991S66EBJ8X5NG).
+
+**Return:** [Population and migration](../Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E).
+} r_TEF0SKX5TT30N76RR3WB37JYXT

@@ -24,9 +24,13 @@ Import "sources/Marx-Capital-genesis-of-the-industrial-capitalist.lingua"
 Import "sources/Hobson-Imperialism.lingua"
 Import "sources/Lenin-Imperialism.lingua"
 Import "sources/Merriman-European-Civilization-Yale.lingua"
+Import "sources/Treaty-of-Tordesillas.lingua"
+Import "sources/Sieyes-What-is-the-Third-Estate.lingua"
+Import "sources/Treaty-of-Nanking.lingua"
+Import "sources/Bolivar-Carta-de-Jamaica.lingua"
 
 Early modern and modern world history sources (@emmh-sources: 0, is #chapter, #part-of @early-modern-and-modern-world-history) { r_K2YD9HZRK6EQJJZ56NN3JKW0JB
-The trail reads primary sources in open editions — Luther, Las Casas, Antonil, Smith, Hobbes, Galileo, Bacon, the Qianlong emperor, the Tokugawa edict of 1635, the French declaration of 1789, the Haitian constitution of 1801 and act of independence, Engels, Marx, Hobson and Lenin — beside two open datasets, an open textbook, an open lecture course, Brazilian sources in Portuguese and four copyrighted modern classics named for their arguments. Each Record gives the edition, language, access and licence, and what was actually opened on 12 December 2026.
+The trail reads primary sources in open editions — Luther, Las Casas, Antonil, Smith, Hobbes, Galileo, Bacon, the Qianlong emperor, the Tokugawa edict of 1635, the French declaration of 1789, the Haitian constitution of 1801 and act of independence, Sieyès, Bolívar, the treaties of Tordesillas and Nanking, Engels, Marx, Hobson and Lenin — beside two open datasets, an open textbook, an open lecture course, Brazilian sources in Portuguese and four copyrighted modern classics named for their arguments. Each Record gives the edition, language, access and licence, and what was actually opened on 12 December 2026.
 
 - [World History, Volume 2, from 1400 — OpenStax](sources/OpenStax-World-History-Volume-2.lingua#r_BSCN15DCCZMAQK45KPFDY0XH3J)
 - [SlaveVoyages — the Trans-Atlantic Slave Trade Database and Estimates](sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ)
@@ -53,10 +57,14 @@ The trail reads primary sources in open editions — Luther, Las Casas, Antonil,
 - [Imperialism: A Study — John A. Hobson, Econlib](sources/Hobson-Imperialism.lingua#r_R73WE0WW5AEGR8XCASRST60V10)
 - [Imperialism, the Highest Stage of Capitalism — V. I. Lenin, Marxists Internet Archive, English and Portuguese](sources/Lenin-Imperialism.lingua#r_ZDRF0H246K7RM0BFDS91R4B0MD)
 - [European Civilization, 1648–1945 — John Merriman, Open Yale Courses HIST 202](sources/Merriman-European-Civilization-Yale.lingua#r_QG0ZRPR5TV1MN38ZC2QETTFPGS)
+- [Treaty between Spain and Portugal concluded at Tordesillas, 7 June 1494 — Avalon Project, from Davenport 1917](sources/Treaty-of-Tordesillas.lingua#r_V3V37CDSMEDWWYWF5P64N2S1AB)
+- [What is the Third Estate?, 1789 — Emmanuel-Joseph Sieyès, Fordham Sourcebook and French Wikisource](sources/Sieyes-What-is-the-Third-Estate.lingua#r_VHRQFFPWGTQZT6G7W01HBR12TV)
+- [Treaty of Nanking, 29 August 1842 — English Wikisource](sources/Treaty-of-Nanking.lingua#r_3Q0M03YPMV74NESSBBWPHV8FB2)
+- [Carta de Jamaica, Kingston, 6 September 1815 — Simón Bolívar, Spanish Wikisource](sources/Bolivar-Carta-de-Jamaica.lingua#r_EQ6WSFTSV3NHH6WMZDSX6ME6K0)
 
 **Brazilian and Portuguese-language sources:** Antonil and Capistrano de Abreu in the Brasiliana Guita e José Mindlin at USP; Marquese's article in SciELO under CC BY-NC; the Portuguese translations of Marx's Capital and Lenin's Imperialism in the Marxists Internet Archive. The History of Brazil trail holds the Hemeroteca Digital, CPDOC and Arquivo Nacional records for the Brazilian side of every lesson.
 
-**Access.** Public domain or open: the Gutenberg texts, the Avalon and Sourcebook documents, Econlib's Hobson, the Marxists Internet Archive translations, the Brasiliana facsimiles. Openly licensed: OpenStax, CC BY-NC-SA; Open Yale Courses, CC BY-NC-SA 3.0; Maddison 2023, CC BY 4.0; Marquese, CC BY-NC 4.0. Read only, rights reserved: the Asia for Educators edict excerpt and the Portuguese translation of Capital. Copyrighted and named for their arguments, with only catalogue metadata or a recorded table of contents inspected: Eisenstein, Crosby, Pomeranz and Hobsbawm. SlaveVoyages renders by script and its tables could not be read by plain fetch; its published totals are marked for the learner to confirm.
+**Access.** Public domain or open: the Gutenberg texts, the Avalon and Sourcebook documents, the Wikisource texts of Nanking, Bolívar and Sieyès, Econlib's Hobson, the Marxists Internet Archive translations, the Brasiliana facsimiles. Openly licensed: OpenStax, CC BY-NC-SA; Open Yale Courses, CC BY-NC-SA 3.0; Maddison 2023, CC BY 4.0; Marquese, CC BY-NC 4.0. Read only, rights reserved: the Asia for Educators edict excerpt and the Portuguese translation of Capital. Copyrighted and named for their arguments, with only catalogue metadata or a recorded table of contents inspected: Eisenstein, Crosby, Pomeranz and Hobsbawm. SlaveVoyages renders by script and its tables could not be read by plain fetch; its published totals are marked for the learner to confirm.
 
 **Return:** [Early modern and modern world history](Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH).
 } r_K2YD9HZRK6EQJJZ56NN3JKW0JB

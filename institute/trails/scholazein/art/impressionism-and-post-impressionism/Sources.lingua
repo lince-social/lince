@@ -15,6 +15,13 @@ Import "sources/Gasquet-Cezanne.lingua"
 Import "sources/MASP-Collection-Impressionism.lingua"
 Import "sources/Fabris-Cezanne-Impressionismo-Brasil.lingua"
 Import "sources/Moffett-New-Painting-1986.lingua"
+Import "sources/Leroy-Exposition-des-impressionnistes.lingua"
+Import "sources/Duret-Manet-and-the-French-Impressionists.lingua"
+Import "sources/Segard-Mary-Cassatt-1913.lingua"
+Import "sources/Morisot-retrospective-1896-Mallarme.lingua"
+Import "sources/NMWA-Matsukata-Collection.lingua"
+Import "sources/Cavalcanti-Visconti-e-o-impressionismo.lingua"
+Import "sources/Alves-Para-alem-do-termo-impressionista.lingua"
 
 Impressionism and Post-Impressionism sources — critics, artists' writings, colour science, a patent and the São Paulo collection (@impr-sources: 0, is #chapter, #part-of @impressionism-and-post-impressionism) { r_ZHV4H6TY2K7VTFK852WA0QZGVT
 The trail reads the period first in its own documents: the critics who fought over Manet, the artists' letters and manifestos, the colour science that painters cited, the patent for the collapsible tube, and the records of the museum in São Paulo that holds the largest group of these paintings in the southern hemisphere. T. J. Clark's social history is the main modern reading; two catalogues and a Brazilian article are named for the investigation. The lessons write their own explanations and quote only short passages from public-domain texts. All books, PDFs and images stay outside the repository.
@@ -26,6 +33,10 @@ The trail reads the period first in its own documents: the critics who fought ov
 - [Le Peintre de la vie moderne — Charles Baudelaire, 1863](sources/Baudelaire-Peintre-de-la-vie-moderne.lingua#r_B1182MCF9MM0DAH1A9VFG600D8)
 - [The French Impressionists 1860–1900 — Camille Mauclair, translated by P. G. Konody](sources/Mauclair-French-Impressionists.lingua#r_Y904F5REQTXN3Q82A8EHGY3QXC)
 - [L'Œuvre — His Masterpiece — Émile Zola, 1886](sources/Zola-His-Masterpiece.lingua#r_HGWMVJCD1PZ12HC5R86KCW88F0)
+- [L'Exposition des impressionnistes — Louis Leroy, Le Charivari, 25 April 1874](sources/Leroy-Exposition-des-impressionnistes.lingua#r_QH92RRHRPG7K4CJ4NYWDD77SXZ)
+- [Manet and the French Impressionists — Théodore Duret, translated by J. E. Crawford Flitch, 1910](sources/Duret-Manet-and-the-French-Impressionists.lingua#r_GZAQ5MEBZPBFKCRQP19AX5BWRY)
+- [Un peintre des enfants et des mères, Mary Cassatt — Achille Segard, 1913](sources/Segard-Mary-Cassatt-1913.lingua#r_5E4KBBZW2NBQBP168T6KXK9AHJ)
+- [Berthe Morisot, Madame Eugène Manet — retrospective catalogue, Durand-Ruel, 1896, preface by Stéphane Mallarmé](sources/Morisot-retrospective-1896-Mallarme.lingua#r_QMF56H67S90H94H17WE7MD4S5M)
 
 **Artists' writings**
 
@@ -41,15 +52,18 @@ The trail reads the period first in its own documents: the critics who fought ov
 - [United States Patent 2,252 — John Rand, improvement in vessels for preserving paint, 1841](sources/Rand-Paint-Tube-Patent-1841.lingua#r_TKEWKQFJWCGWC6PWQ83ZWT1YH9)
 - [ColourLex — chrome yellow, cobalt blue and emerald green](sources/ColourLex-Nineteenth-century-pigments.lingua#r_3X3856SH0TE1Y827K7VP6CG2H6)
 
-**Collections, catalogues and Brazilian scholarship**
+**Collections abroad, catalogues and Brazilian scholarship**
 
+- [The Matsukata Collection — National Museum of Western Art, Tokyo](sources/NMWA-Matsukata-Collection.lingua#r_4D01QM6W72F1NY5HQP60PGTNYP)
+- [Eliseu Visconti, o impressionismo e o meio artístico parisiense do final do século XIX — Ana Maria Tavares Cavalcanti, ArtCultura, 2005](sources/Cavalcanti-Visconti-e-o-impressionismo.lingua#r_35PHG5ABD3JNK9QTCW5FB3DE1W)
+- [Para além do termo impressionista: o debate crítico e o caso viscontiano no Brasil — Fabíola Cristina Alves, Visualidades, 2021](sources/Alves-Para-alem-do-termo-impressionista.lingua#r_DM4FXQXGM4STYYJ35DVKPKXRMB)
 - [MASP — the online collection and the French painting of the Museu de Arte de São Paulo](sources/MASP-Collection-Impressionism.lingua#r_7Q8MFSRGER8AH45MCVC0MEG8AV)
 - [Paul Cézanne e o Impressionismo francês no Brasil hoje — Marcos Fabris, Revista USP, 2019](sources/Fabris-Cezanne-Impressionismo-Brasil.lingua#r_C9YFB3S081NNKWXYY8QKDBHD0E)
 - [The New Painting: Impressionism 1874–1886 — Charles S. Moffett and others, 1986](sources/Moffett-New-Painting-1986.lingua#r_YQN2QPZZVMVFNP0WD4BTAHYQHW)
 
 **Access.** Gutenberg, Wikisource and Internet Archive scans of nineteenth-century texts are public domain; Wikisource transcriptions carry Creative Commons Attribution-ShareAlike. The WebExhibits van Gogh letters may be freely used under the site's terms. The Revista USP article is CC BY-NC-SA 4.0. Clark's book and the 1986 catalogue are in copyright and reachable only through controlled lending; neither text was inspected. MASP, ColourLex and Google Arts & Culture are free to read with rights reserved.
 
-**Named, not yet recorded.** These belong to the reading list but have no source Record because they were not reached on 12 December 2026: John Rewald's The History of Impressionism (Museum of Modern Art, 1946; fourth edition 1973), on the Internet Archive for lending only; Harrison and Cynthia White's Canvases and Careers (1965) on the dealer–critic system; Linda Nochlin's essays on Seurat and on women artists; Abigail Solomon-Godeau's "Going Native" (1989) on Gauguin; Roger Fry's Cézanne: A Study of His Development (1927) and Maurice Merleau-Ponty's "Le doute de Cézanne" (1945); Louis Leroy's review "L'Exposition des impressionnistes" in Le Charivari, 25 April 1874, which Gallica should hold; the National Gallery, London, Art in the Making: Impressionism (1990) and its Technical Bulletin; and the Metropolitan Museum's Heilbrunn Timeline essays, which answered with a bot check.
+**Named, not yet recorded.** These belong to the reading list but have no source Record because they were not reached on 12 December 2026: John Rewald's The History of Impressionism (Museum of Modern Art, 1946; fourth edition 1973), on the Internet Archive for lending only; Harrison and Cynthia White's Canvases and Careers (1965) on the dealer–critic system; Linda Nochlin's essays on Seurat and on women artists; Abigail Solomon-Godeau's "Going Native" (1989) on Gauguin; Roger Fry's Cézanne: A Study of His Development (1927) and Maurice Merleau-Ponty's "Le doute de Cézanne" (1945); the National Gallery, London, Art in the Making: Impressionism (1990) and its Technical Bulletin; and the Metropolitan Museum's Heilbrunn Timeline essays, which answered with a bot check.
 
 **Return:** [Impressionism and Post-Impressionism](Impressionism-and-Post-Impressionism.lingua#r_YSQ0DR454XEP5G7A5MDJSZJT0K).
 } r_ZHV4H6TY2K7VTFK852WA0QZGVT

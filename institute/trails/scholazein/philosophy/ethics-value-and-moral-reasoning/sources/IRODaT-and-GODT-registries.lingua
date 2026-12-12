@@ -1,0 +1,16 @@
+Import "../Ethics-value-and-moral-reasoning.lingua"
+
+IRODaT and GODT — international registries of organ donation and transplantation (@ethvm-src-irodat-godt: 0, is #reference, #part-of @ethvm-sources) { r_QP0RFYZ81HFTHWJP1CBZFYCXWP
+Two international databases. English.
+
+- **IRODaT, International Registry in Organ Donation and Transplantation**, maintained by the DTI Foundation, Barcelona. [Database](https://www.irodat.org/?p=database); each country has its own page, for example [Spain](https://www.irodat.org/?p=database&c=ES), with a year selector from the 1990s to 2025. The home page reports data from 117 countries since 1996. The source of each country's figures is named on its page: the Organización Nacional de Trasplantes for Spain, NHS Blood and Transplant for the United Kingdom, UNOS for the United States, the Japan Organ Transplant Network for Japan, and the General Coordination of the National Transplant System of the Ministry of Health for Brazil.
+- **GODT, Global Observatory on Donation and Transplantation**, run with the World Health Organization by the Organización Nacional de Trasplantes. [Data, charts and tables](https://www.transplant-observatory.org/data-charts-and-tables/), with a "Download database" link and a summary by country.
+
+**Licence:** IRODaT gives free access to its public tables and states no reuse licence; cite the page and year. GODT's disclaimer says the data are provisional, may be modified without notice, and "cannot be reproduced or quoted unless shown with the above warning and the date of consultation of the website".
+
+**Inspected on 12 December 2026:** the IRODaT database page, the list of 2019–2024 worldwide charts, and the country pages for Spain, the United Kingdom, the United States, Japan, Brazil, the Netherlands, Argentina, Germany, South Korea, India and Chile for the years 2015, 2019, 2024 and 2025, each page showing "Last update 2026-12-11". Actual deceased donors per million in 2025: Spain 53.20, United States 47.70, Argentina 20.80, United Kingdom 20.70, Brazil 18.70, Netherlands 17.23, Germany 11.71, Chile 10.20, South Korea 7.16, Japan 1.27, India 0.8. Living donors per million in 2025: South Korea 44.02, Netherlands 28.91, United States 20.79, United Kingdom 14.77, Japan 14.24, India 11.35. Errors noticed: Spain's 2025 donors after circulatory death are given as 1,416 but "229.60" per million; the United States' 2025 living liver donors as 697 but "35.5" per million; India's 2015 page repeats the 2025 figures; Spain's 2015 page gives a rate without a count. The GODT data page and its disclaimer were read; the database download was not opened.
+
+**How to use it:** the cross-country table for the [independent investigation](../research/Investigate-consent-to-organ-donation-in-Brazil.lingua#r_VKJFHGM2C7Z221QPNSZADXQAZP). Record the year, the column and the date you read each figure. Check every rate against the count and the stated population, and compare at least one country with its national source, such as the ABTO report for Brazil or NHSBT for the United Kingdom.
+
+**Return:** [Ethics sources — open texts, a course, encyclopedia guides, law and data](../Sources.lingua#r_F29TJNMM0ZNEPNYRJC6C3ZNZYA).
+} r_QP0RFYZ81HFTHWJP1CBZFYCXWP

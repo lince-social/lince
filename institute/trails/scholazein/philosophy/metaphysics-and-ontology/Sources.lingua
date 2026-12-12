@@ -14,9 +14,14 @@ Import "sources/SEP-Material-Constitution-and-Temporal-Parts.lingua"
 Import "sources/Museu-Nacional-Vive.lingua"
 Import "sources/Compendio-em-Linha-metafisica.lingua"
 Import "sources/Named-books-metaphysics.lingua"
+Import "sources/Milindapanha-Rhys-Davids.lingua"
+Import "sources/SEP-Mereology-Varzi.lingua"
+Import "sources/Mill-Composition-of-Causes-Gutenberg.lingua"
+Import "sources/SEP-Emergent-Properties-OConnor.lingua"
+Import "sources/Rebuilding-cases-Notre-Dame-and-Ise.lingua"
 
 Metaphysics sources — open primary texts, encyclopedias, a Brazilian case and Portuguese-language work (@phmet-sources: 0, is #chapter, #part-of @metaphysics-and-ontology) { r_VJGY8F2PGPK5RCNKYE18KZ1WW3
-The primary texts are read in open editions: Aristotle in the Oxford translations, Porphyry in Owen's, Spinoza in Elwes's, Locke and Hume in Gutenberg editions, Leibniz in Bennett's version, McTaggart on Wikisource, Plutarch in the Dryden–Clough translation. Al-Ghazali, Quine, Lewis, Armstrong and Heidegger are copyrighted and assigned by chapter, with open Stanford entries as guides. The investigation's case evidence is the official record of the Museu Nacional's reconstruction in Rio de Janeiro. The Portuguese-language companion is the Lisbon Compêndio em Linha, with entries by Portuguese and Brazilian metaphysicians. The Parmenides and Heraclitus fragments are read through the Ancient Greek trail's own sources.
+The primary texts are read in open editions: Aristotle in the Oxford translations, Porphyry in Owen's, Spinoza in Elwes's, Locke and Hume in Gutenberg editions, Leibniz in Bennett's version, McTaggart on Wikisource, Plutarch in the Dryden–Clough translation. Al-Ghazali, Quine, Lewis, Armstrong and Heidegger are copyrighted and assigned by chapter, with open Stanford entries as guides. The investigation's case evidence is the official record of the Museu Nacional's reconstruction in Rio de Janeiro, of the restoration of Notre-Dame de Paris, and of the periodic rebuilding of Ise Jingū. The Milindapañha is read in Rhys Davids's translation and Mill's System of Logic in the Gutenberg edition. The Portuguese-language companion is the Lisbon Compêndio em Linha, with entries by Portuguese and Brazilian metaphysicians. The Parmenides and Heraclitus fragments are read through the Ancient Greek trail's own sources.
 
 | Source | Used in |
 | --- | --- |
@@ -35,6 +40,11 @@ The primary texts are read in open editions: Aristotle in the Oxford translation
 | [Projeto Museu Nacional Vive](sources/Museu-Nacional-Vive.lingua#r_TVPMC0PY06FFM800XTANGRFHAW) | The investigation |
 | [Compêndio em Linha — metaphysics entries](sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS) | Portuguese companion to every lesson |
 | [Copyrighted readings named by chapter](sources/Named-books-metaphysics.lingua#r_CY31M34FSSE6CG8R7REXWTF6KP) | Universals; causation; time, possibility and being |
+| [The Questions of King Milinda — Rhys Davids, Sacred Books of the East 35](sources/Milindapanha-Rhys-Davids.lingua#r_B1W52XJ07YTSD9EKYEAJA74N81) | Parts and wholes |
+| [Mereology — Stanford Encyclopedia](sources/SEP-Mereology-Varzi.lingua#r_2P3EWVP1HB99ADVR660PFYYGH3) | Parts and wholes |
+| [Mill, System of Logic III.6, Of the Composition of Causes — Gutenberg](sources/Mill-Composition-of-Causes-Gutenberg.lingua#r_1KYABVT7Q768V784KPTBDJP5TE) | Emergence and reduction |
+| [Emergent Properties — Stanford Encyclopedia](sources/SEP-Emergent-Properties-OConnor.lingua#r_KGPKPAZSQ4TCEJWKG8STJKG1J3) | Emergence and reduction |
+| [Rebâtir Notre-Dame de Paris and the Shikinen Sengū of Ise Jingū](sources/Rebuilding-cases-Notre-Dame-and-Ise.lingua#r_69F1A2XPAX62JGW0KJ5M3GMSQR) | The investigation |
 
 **Return:** [Metaphysics and ontology](Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
 } r_VJGY8F2PGPK5RCNKYE18KZ1WW3

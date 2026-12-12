@@ -14,8 +14,12 @@ Import "sources/Women-and-Economics-Gilman.lingua"
 Import "sources/Unsettled-Questions-Mill.lingua"
 Import "sources/Methodology-of-Positive-Economics-Friedman.lingua"
 Import "sources/Dois-Metodos-Bresser-Pereira.lingua"
+Import "sources/Principles-of-Economics-Menger.lingua"
+Import "sources/Economic-Calculation-Mises.lingua"
+Import "sources/Historical-Pattern-of-Economic-Growth-Akamatsu.lingua"
+Import "sources/Pensamento-Economico-Brasileiro-Bielschowsky.lingua"
 
-History and methods sources — classics, companions and Brazilian methodology (@pehist-sources: 0, is #chapter, #part-of @history-and-methods-of-political-economy) { r_PKXT72NEM52H4P75JX54TZJPJ3
+History and methods sources — classics, companions and economic thought (@pehist-sources: 0, is #chapter, #part-of @history-and-methods-of-political-economy) { r_PKXT72NEM52H4P75JX54TZJPJ3
 The trail reads the classics in open editions: Project Gutenberg, the Marxists Internet Archive and the Internet Archive's public-domain scans. Copyrighted companions are named with their editions and read in a library or owned copy. Each Record says what was inspected on 12 December 2026.
 
 - [An Inquiry into the Nature and Causes of the Wealth of Nations — Adam Smith](sources/Wealth-of-Nations-Smith.lingua#r_Z676EKRQA734N3YVY3Y5ASV2HA)
@@ -33,8 +37,12 @@ The trail reads the classics in open editions: Project Gutenberg, the Marxists I
 - [Essays on Some Unsettled Questions of Political Economy — John Stuart Mill](sources/Unsettled-Questions-Mill.lingua#r_KT4VE6H1REYSPPJDW4W6AB1087)
 - [The Methodology of Positive Economics — Milton Friedman](sources/Methodology-of-Positive-Economics-Friedman.lingua#r_C17SKZVW80GZ2QFFRT1MZKMFSY)
 - [Os dois métodos e o núcleo duro da teoria econômica — Luiz Carlos Bresser-Pereira](sources/Dois-Metodos-Bresser-Pereira.lingua#r_6XYHC31JW29ZQC4QD9AJ2VNGZW)
+- [Principles of Economics — Carl Menger, 1871](sources/Principles-of-Economics-Menger.lingua#r_0JS1DKJHBGE2889377YNFK58VX)
+- [Economic Calculation in the Socialist Commonwealth — Ludwig von Mises, 1920](sources/Economic-Calculation-Mises.lingua#r_QC7C71GKG54DBZSS3X4NC10BET)
+- [A Historical Pattern of Economic Growth in Developing Countries — Kaname Akamatsu, 1962](sources/Historical-Pattern-of-Economic-Growth-Akamatsu.lingua#r_AZ8SPKXBMEQGC2DDAQPEVSYHNF)
+- [Pensamento econômico brasileiro — Ricardo Bielschowsky, 1988](sources/Pensamento-Economico-Brasileiro-Bielschowsky.lingua#r_ABRV5QVV2VA4M0RV08X51KH5HY)
 
-Access differs: Smith, Malthus, Mill, Veblen and Gilman are Project Gutenberg public-domain texts; Quesnay's translation is under a Creative Commons non-commercial licence on the MIA; Jevons, Marshall and Mill's Unsettled Questions are public-domain texts on the MIA; Mun is a public-domain scan; Heilbroner, Schumpeter and Friedman are in copyright and available through controlled lending; Bresser-Pereira's article is open access on SciELO.
+Access differs: Smith, Malthus, Mill, Veblen and Gilman are Project Gutenberg public-domain texts; Quesnay's translation is under a Creative Commons non-commercial licence on the MIA; Jevons, Marshall and Mill's Unsettled Questions are public-domain texts on the MIA; Mun is a public-domain scan; Heilbroner, Schumpeter and Friedman are in copyright and available through controlled lending; Bresser-Pereira's article is open access on SciELO; Menger's translation is free to read from the Mises Institute; Mises, Akamatsu and Bielschowsky are in copyright.
 
 Borrowed from other Political-Economy trails and the area:
 
@@ -46,6 +54,10 @@ Borrowed from other Political-Economy trails and the area:
 - [marx](../political-economy-value-production-and-distribution/sources/Capital-Volume-I-Marx.lingua#r_7ZNJR5DA04F1GCXXBZK7285SZP)
 - [keynes](../money-finance-and-macroeconomic-systems/sources/General-Theory-Keynes.lingua#r_NQNYFHDSB3KH82JP31KK5H6QGM)
 - [hayek](../markets-organisations-and-economic-coordination/sources/Use-of-Knowledge-in-Society-Hayek.lingua#r_PVA9V6YXD8AF6H1PWBJ1BRQVMF)
+- [Oskar Lange — On the Economic Theory of Socialism](../markets-organisations-and-economic-coordination/sources/Economic-Theory-of-Socialism-Lange.lingua#r_S61NETN22473JP67VM4RGMT5HE)
+- [Raúl Prebisch — The Economic Development of Latin America](../development-inequality-and-international-political-economy/sources/Economic-Development-of-Latin-America-Prebisch.lingua#r_TK5K0ZGWT7ZQARN832ZJDX5WWQ)
+- [W. Arthur Lewis — Economic Development with Unlimited Supplies of Labour](../development-inequality-and-international-political-economy/sources/Unlimited-Supplies-of-Labour-Lewis.lingua#r_QCD8G0NV8EXA1Z7FVAX8YTJYFP)
+- [World Development Indicators](../money-finance-and-macroeconomic-systems/sources/World-Bank-World-Development-Indicators.lingua#r_M4ZG8AQDRE7Q9TJH1EGBQV30FM)
 
 **Return:** [History and methods of Political-Economy](History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE).
 } r_PKXT72NEM52H4P75JX54TZJPJ3

@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+USGS Water Data OGC API — channel measurements and monitoring locations (@physgeo-usgs-channel-measurements: 0, is #reference, #part-of @physgeo-sources) { r_JQVCY9YVJ7S6MJH7FVX99TRVYD
+U.S. Geological Survey. **Water Data APIs, OGC API – Features**, collections channel-measurements, field-measurements and monitoring-locations. English. [API collections list](https://api.waterdata.usgs.gov/ogcapi/v0/collections).
+
+**Licence:** USGS data are in the public domain in the United States.
+
+**Inspected on 12 December 2026:** the list of collections, which includes channel-measurements, field-measurements, daily and continuous values, peaks and monitoring-locations; the channel-measurements items for three stations, downloaded as JSON: USGS-07010000, Mississippi River at St. Louis, MO, drainage area 697,000 square miles, 3,646 records of which 2,938 complete from 1933 to 2026; USGS-06768000, Platte River near Overton, Nebr., 2,771 records of which 2,203 complete; USGS-01646500, Potomac River near Washington, D.C., Little Falls Pump Station, 415 records. Each record gives the time, channel discharge, width, area, velocity, measurement type and, for recent ones, bed material and stability. Exponents were fitted in Python by least squares on logarithms; for St. Louis b = 0.11, f = 0.44, m = 0.45; for the Platte b = 0.42, f = 0.37, m = 0.21. The waterdata.usgs.gov web pages answered with a CloudFront block, so only the API was used.
+
+**How to use it:** the open record of measured river channels for the channel-measurement lesson and for any investigation of a United States river.
+
+**Return:** [Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_JQVCY9YVJ7S6MJH7FVX99TRVYD

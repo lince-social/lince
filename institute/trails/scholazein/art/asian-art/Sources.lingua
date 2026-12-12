@@ -23,6 +23,10 @@ Import "sources/Rusgas-do-mundo-flutuante-Araujo.lingua"
 Import "sources/Artistas-nipo-brasilenos-Okano.lingua"
 Import "sources/Instituto-Tomie-Ohtake.lingua"
 Import "sources/Orientalism-Said.lingua"
+Import "sources/Xu-Jing-Gaoli-tujing.lingua"
+Import "sources/Entrecolles-Jingdezhen-La-Harpe.lingua"
+Import "sources/Lourido-Macau-gosto-chines-Europa-Brasil.lingua"
+Import "sources/Gustlin-Periodo-Mogol-LibreTexts.lingua"
 
 Asian art sources — open texts, museum records, Chinese originals and Portuguese-language studies (@asianart-sources: 0, is #chapter, #part-of @asian-art) { r_2Q010J2WS33TS5J4CCTWW8PFXS
 The trail reads primary texts in open editions — Chinese treatises in the original on Wikisource, Okakura and Coomaraswamy as first published, Abu'l Fazl and Qadi Ahmad in their English translations, the dealer Bing's journal and van Gogh's letter — beside museum records retrieved from the open collections of the Metropolitan Museum, the Victoria and Albert Museum and the Van Gogh Museum. Brazilian and Portuguese-language studies cover Japonisme, the Orientalist critique and Japanese-Brazilian art. Every lesson gives original explanations and exact passages; books and images stay external.
@@ -33,6 +37,12 @@ The trail reads primary texts in open editions — Chinese treatises in the orig
 - [Chinese Painters: A Critical Study — Raphaël Petrucci, translated by Frances Seaver](sources/Chinese-Painters-Petrucci.lingua#r_3Q6NNV9YYM4HX19N0ZDKMAZTJ5)
 - [Chinese Painting — James Cahill, Skira, Treasures of Asia, 1960](sources/Chinese-Painting-Cahill.lingua#r_2D0WWQ9BY2KMJ42YC5RY65QP86)
 - [Song Dynasty China — Asia for Educators, Columbia University](sources/Song-Dynasty-China-Asia-for-Educators.lingua#r_MSK8PEW89QWM90JSD6588AWJEP)
+
+**Korea and the porcelain trade**
+
+- [宣和奉使高麗圖經, Illustrated Account of the Xuanhe Embassy to Goryeo — Xu Jing, 1124, Chinese Wikisource](sources/Xu-Jing-Gaoli-tujing.lingua#r_W97VTTGJTPQWAJNX1WZKRQYSJF)
+- [Abrégé de l'histoire générale des voyages, tome IX, chapter VII: d'Entrecolles on the porcelain of Jingdezhen — Jean-François de La Harpe, 1825 edition, French Wikisource](sources/Entrecolles-Jingdezhen-La-Harpe.lingua#r_BQJG2A04XHK747K6VB5YQKHCMC)
+- [Macau, pólo fundamental para a difusão do gosto e estética chineses na Europa e Brasil — Rui D'Ávila Lourido, Revista de Cultura, 2007](sources/Lourido-Macau-gosto-chines-Europa-Brasil.lingua#r_SQH3B0K52FYQGWD9W8BTWEA69H)
 
 **Japan: tea, prints and Japonisme**
 
@@ -51,6 +61,7 @@ The trail reads primary texts in open editions — Chinese treatises in the orig
 - [The A'in-i Akbari of Abu'l Fazl, volume 1 — translated by H. Blochmann, Calcutta 1873](sources/Ain-i-Akbari-Blochmann.lingua#r_A3MGJ26SPF09F1DEM6B33R7YB4)
 - [The Akbarnama paintings — Victoria and Albert Museum collection records IS.2-1896](sources/Akbarnama-Victoria-and-Albert-Museum.lingua#r_SX81DMKZY55YJRKKF5C54FFA3H)
 - [Calligraphers and Painters — a treatise by Qadi Ahmad, translated by V. Minorsky, Freer Gallery 1959](sources/Calligraphers-and-Painters-Qadi-Ahmad.lingua#r_AYDYAAA11J7FE9W6FEEEYYNVCG)
+- [Período Mogol, 1526–1857 — Deborah Gustlin and Zoe Gustlin, Uma perspectiva mundial da apreciação da arte, LibreTexts](sources/Gustlin-Periodo-Mogol-LibreTexts.lingua#r_NQ8B750R9HGCKRPRR6XD7H2CB7)
 
 **Across the trail**
 

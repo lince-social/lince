@@ -15,10 +15,16 @@ Import "sources/SEP-ethics-entries.lingua"
 Import "sources/Brazil-organ-donation-law-Planalto.lingua"
 Import "sources/ABTO-Registro-Brasileiro-de-Transplantes-2025.lingua"
 Import "sources/Pimentel-Sarsur-Dadalto-Revista-Bioetica-2018.lingua"
+Import "sources/Organ-donation-laws-compared.lingua"
+Import "sources/IRODaT-and-GODT-registries.lingua"
+Import "sources/NHSBT-opt-out-summary-report-2024-25.lingua"
+Import "sources/Spain-attitudes-to-donation-study-2026.lingua"
+Import "sources/Darwin-Descent-of-Man-Gutenberg.lingua"
+Import "sources/Moral-Machine-experiment-Nature-2018.lingua"
 Import "sources/Modern-works-named-not-inspected.lingua"
 
-Ethics sources — open texts, a course, encyclopedia guides, Brazilian law and data (@ethvm-sources: 0, is #chapter, #part-of @ethics-value-and-moral-reasoning) { r_F29TJNMM0ZNEPNYRJC6C3ZNZYA
-The trail reads the classics of moral philosophy in open editions. It uses one open course and the Stanford Encyclopedia as guides, a Brazilian commentary on Kant, and, for the investigation, Brazilian law, national transplant data and an open bioethics article. The lessons give their own explanations and assign exact chapters, sections and passages. All books and data files stay outside the repository.
+Ethics sources — open texts, a course, encyclopedia guides, law and data (@ethvm-sources: 0, is #chapter, #part-of @ethics-value-and-moral-reasoning) { r_F29TJNMM0ZNEPNYRJC6C3ZNZYA
+The trail reads the classics of moral philosophy in open editions. It uses one open course and the Stanford Encyclopedia as guides, a Brazilian commentary on Kant, an evolutionary and an experimental source for moral psychology, and, for the investigation, the donation laws of six countries, two international registries, British, Spanish and Brazilian national data and an open bioethics article. The lessons give their own explanations and assign exact chapters, sections and passages. All books and data files stay outside the repository.
 
 **Primary texts.**
 
@@ -32,6 +38,9 @@ The trail reads the classics of moral philosophy in open editions. It uses one o
 - [Thomas Hobbes — Leviathan, Project Gutenberg](sources/Hobbes-Leviathan-Gutenberg.lingua#r_TRZ7F5ZZ0WT833A403A0Q13S15)
 - [G. E. Moore — Principia Ethica, Project Gutenberg](sources/Moore-Principia-Ethica-Gutenberg.lingua#r_S39C4VNFZ9RFZ36J8MPD2FB40E)
 - [Sartre, Existentialism is a Humanism, and Beauvoir, The Ethics of Ambiguity — Marxists Internet Archive](sources/Sartre-and-Beauvoir-Marxists-Internet-Archive.lingua#r_CTFVWJZ3452AXGS0T4TNEN6MZF)
+- [Charles Darwin — The Descent of Man, Project Gutenberg 2300](sources/Darwin-Descent-of-Man-Gutenberg.lingua#r_8K6R0SA38M0AEV6WABSG2S93X3)
+
+Mencius, Mozi, Adam Smith and the *Gītā* are read in the editions recorded by the era trails, linked from the lessons: [Legge's Mencius](../chinese-and-japanese-philosophy/sources/Mencius-Legge-1875.lingua#r_CBB8J7JP7H65B3VCM1RPYAWHJB), [Mei's Mozi](../chinese-and-japanese-philosophy/sources/Mozi-Mei-1929.lingua#r_RME9QVVBDPVDJ0F2GHQS1MRR8H), [Smith's Theory of Moral Sentiments](../enlightenment-and-kant/sources/Smith-Theory-of-Moral-Sentiments-1777.lingua#r_RCDVDE5K005DSE5DA3CYHZZQV6) and [Telang's Bhagavadgītā](../karmic-philosophy/indian-schools/sources/Telang-Bhagavadgita-SBE.lingua#r_MC3GESV734FCPT8BRHSA3ACDWV).
 
 Aristotle's *Nicomachean Ethics* and Epictetus's *Encheiridion* are read in the editions recorded by the Greek trail: [The Nicomachean Ethics of Aristotle](../ancient-greek-philosophy/sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835) and [A Selection from the Discourses of Epictetus with the Encheiridion](../ancient-greek-philosophy/sources/Epictetus-Long.lingua#r_5VCYFDR3KPWTJ3T35X5MW4T4BD), with the Portuguese [Encheirídion of Dinucci and Julien](../ancient-greek-philosophy/sources/Epictetus-Dinucci-Julien.lingua#r_0T9SP89H4SNVSN6XV25QY7EF9W).
 
@@ -39,17 +48,23 @@ Aristotle's *Nicomachean Ethics* and Epictetus's *Encheiridion* are read in the 
 
 - [Stanford Encyclopedia of Philosophy — entries used by the ethics trail](sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ)
 - [Tamar Gendler — Philosophy and the Science of Human Nature, Open Yale Courses PHIL 181](sources/Gendler-PHIL-181-Open-Yale.lingua#r_3KDYKR9S7C0AJMJQ9PVB5GYX90)
+- [The Moral Machine experiment — Awad and colleagues, Nature 2018](sources/Moral-Machine-experiment-Nature-2018.lingua#r_DCTBADWE70TNPJ0QPEGS9GQN25)
 - [Comentários às obras de Kant — Fundamentação da Metafísica dos Costumes, NEFIPO UFSC 2022](sources/Kant-Comentarios-NEFIPO-UFSC.lingua#r_4KWN6ZHA2DKVK0027DFA7DYWWP)
 
-**Investigation: Brazilian law, data and scholarship.**
+**Investigation: laws, registries, national data and scholarship.**
+
+- [Organ-donation laws compared — Spain, England and the United Kingdom, the United States, Japan and Argentina](sources/Organ-donation-laws-compared.lingua#r_J2H8BEK0EGBMD2NWY3KMY3SP1F)
+- [IRODaT and GODT — international registries of organ donation and transplantation](sources/IRODaT-and-GODT-registries.lingua#r_QP0RFYZ81HFTHWJP1CBZFYCXWP)
+- [NHS Blood and Transplant — Opt out legislation summary report, July 2025](sources/NHSBT-opt-out-summary-report-2024-25.lingua#r_7XQH6VDHGM5Y28819EM571JTKJ)
+- [Spain — attitudes of the population toward organ donation, 2026, and the 2024 activity note](sources/Spain-attitudes-to-donation-study-2026.lingua#r_VABXY6FWP9HYZ7VZ8QDRH5A4EX)
 
 - [Brazil — Lei 9.434 of 1997, Lei 10.211 of 2001 and Decreto 9.175 of 2017 on organ donation, Planalto](sources/Brazil-organ-donation-law-Planalto.lingua#r_X88T36RZW78Q0NB7BGV3EWDHCZ)
 - [ABTO — Registro Brasileiro de Transplantes 2025, population edition](sources/ABTO-Registro-Brasileiro-de-Transplantes-2025.lingua#r_DMCDYNEYM26W9QGRVWJMQEF4DA)
 - [Pimentel, Sarsur and Dadalto — Autonomia na doação de órgãos post mortem no Brasil, Revista Bioética 2018](sources/Pimentel-Sarsur-Dadalto-Revista-Bioetica-2018.lingua#r_T7E8H0345YYGFFZM4F30F1DZQ0)
 
-**Named, not inspected.** [Modern ethics readings named from the bibliography, not inspected](sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH): Anscombe, MacIntyre, Singer, Rawls, Scanlon, Gilligan, Foot, Thomson, Ayer, Mackie and Marilena Chauí's *Convite à Filosofia*.
+**Named, not inspected.** [Modern ethics readings named from the bibliography, not inspected](sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH): Anscombe, MacIntyre, Singer, Rawls, Scanlon, Gilligan, Foot, Thomson, Ayer, Mackie, Haidt, Greene, Williams, Metz, Keown, Abadie and Gay, Johnson and Goldstein, and Marilena Chauí's *Convite à Filosofia*.
 
-**Access.** Gutenberg texts are public domain in the USA, and all but Moore's are public domain in Brazil too. Bennett's versions and the New Advent web edition are free to read with rights reserved. The NEFIPO volume is CC BY-NC 3.0, the Revista Bioética article CC BY 4.0, and Open Yale Courses CC BY-NC-SA 3.0. Brazilian statutes are free of copyright. The ABTO report is free to read with no licence stated, and the SEP is free to read. The Sartre and Beauvoir translations are in copyright and are only linked. Every entry was checked on 12 December 2026. The Chinese Text Project answered with an access notice; planalto.gov.br timed out for direct requests but was read through the WebFetch tool.
+**Access.** Gutenberg texts are public domain in the USA, and all but Moore's are public domain in Brazil too. Bennett's versions and the New Advent web edition are free to read with rights reserved. The NEFIPO volume is CC BY-NC 3.0, the Revista Bioética article CC BY 4.0, and Open Yale Courses CC BY-NC-SA 3.0. Brazilian, Spanish, Argentine and Japanese statutes are free of copyright; the NHSBT report, the Spanish ministry's notes and the Maine statutes may be quoted with citation; IRODaT states no licence and GODT requires its warning and the date of consultation; the Moral Machine article is behind a subscription apart from its abstract and figure captions. The ABTO report is free to read with no licence stated, and the SEP is free to read. The Sartre and Beauvoir translations are in copyright and are only linked. Every entry was checked on 12 December 2026. The Chinese Text Project answered with an access notice; planalto.gov.br timed out for direct requests but was read through the WebFetch tool. In the second round, legislation.gov.uk and Harvard University Press returned empty responses, and utilitarian.net timed out again.
 
 **Return:** [Ethics, value, and moral reasoning](Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X).
 } r_F29TJNMM0ZNEPNYRJC6C3ZNZYA

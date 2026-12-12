@@ -20,8 +20,14 @@ Import "sources/Mario-Pedrosa-e-a-critica-de-arte-Barros.lingua"
 Import "sources/Lasar-Segall-entre-viagens-Schpun.lingua"
 Import "sources/Avant-Garde-and-Kitsch-Greenberg.lingua"
 Import "sources/Theory-of-the-Avant-Garde-Buerger.lingua"
+Import "sources/Malevich-From-Cezanne-to-Suprematism-1920.lingua"
+Import "sources/Malevich-Die-gegenstandslose-Welt-1927.lingua"
+Import "sources/Klaxon-1922-Brasiliana.lingua"
+Import "sources/Martin-Fierro-AHIRA.lingua"
+Import "sources/Amauta-Presentacion-Mariategui.lingua"
+Import "sources/Galerie-Fischer-Lucerne-1939-catalogue.lingua"
 
-Modernism and the avant-gardes sources — manifestos, inventories, period criticism and Brazilian scholarship (@avant-sources: 0, is #chapter, #part-of @modernism-and-the-avant-gardes) { r_9S5EP1HWK4Z5C48E7CZR8FR0TJ
+Modernism and the avant-gardes sources — manifestos, inventories, period criticism and scholarship from the Americas (@avant-sources: 0, is #chapter, #part-of @modernism-and-the-avant-gardes) { r_9S5EP1HWK4Z5C48E7CZR8FR0TJ
 The trail reads the avant-gardes first in their own documents: manifestos, treatises, speeches, a confiscation inventory, a little magazine and an artist's memoir. Period criticism and party statements show how patrons and enemies read the same works. Modern scholarship in Spanish and Portuguese, and two copyrighted theoretical books, supply the interpretations that the lessons test. All books, PDFs and images stay external to this repository.
 
 **Primary texts and documents**
@@ -40,7 +46,16 @@ The trail reads the avant-gardes first in their own documents: manifestos, treat
 - [Datenbank Entartete Kunst — Forschungsstelle Entartete Kunst, Freie Universität Berlin](sources/Datenbank-Entartete-Kunst-FU-Berlin.lingua#r_055EJ4SE5B889FQRDWVPMHCMB8)
 - [Digital Dada Library — International Dada Archive, University of Iowa](sources/Digital-Dada-Library-Iowa.lingua#r_3QK4XER7F5AN9G6280W6NWV2TM)
 - [The Interpretation of Dreams — Sigmund Freud, translated by A. A. Brill, Project Gutenberg](sources/Interpretation-of-Dreams-Freud.lingua#r_GJ6PF5TAEYMRNH5P851JNNWT86)
+- [От Сезанна до Супрематизма, From Cézanne to Suprematism — Kazimir Malevich, Narkompros, 1920](sources/Malevich-From-Cezanne-to-Suprematism-1920.lingua#r_TFB4EGGSD6H464340TP3T81VD5)
+- [Die gegenstandslose Welt — Kasimir Malewitsch, Bauhausbücher 11, 1927](sources/Malevich-Die-gegenstandslose-Welt-1927.lingua#r_E3EKB9VAP8CRC4DX0Y5N5GZHKZ)
+- [Gemälde und Plastiken moderner Meister aus deutschen Museen — Galerie Fischer, Lucerne, auction catalogue, 30 June 1939](sources/Galerie-Fischer-Lucerne-1939-catalogue.lingua#r_86SMNHARTKK208KC9WJCP646S3)
 - [Destruction in Rockefeller Center — Diego Rivera's account, PBS American Experience](sources/Destruction-in-Rockefeller-Center-PBS.lingua#r_R4Q5334CTZ0PF1X954WSKRNR5S)
+
+**Little magazines of the Americas**
+
+- [Klaxon: mensário de arte moderna, São Paulo, 1922–1923 — Brasiliana Guita e José Mindlin](sources/Klaxon-1922-Brasiliana.lingua#r_673EZXWDG3EQGZDVF5G2FYXY5V)
+- [Martín Fierro, periódico quincenal de arte y crítica libre, Buenos Aires, 1924–1927 — Archivo Histórico de Revistas Argentinas](sources/Martin-Fierro-AHIRA.lingua#r_K58GW7R2RKA0WH5CWHAGWS4HWQ)
+- [Presentación de Amauta — José Carlos Mariátegui, Lima, 1926](sources/Amauta-Presentacion-Mariategui.lingua#r_16T7MB77JHD15E6K0R0WD4TH3T)
 
 **Open courses and scholarship in Spanish and Portuguese**
 
@@ -49,7 +64,7 @@ The trail reads the avant-gardes first in their own documents: manifestos, treat
 - [Mario Pedrosa e a crítica de arte no Brasil — José D'Assunção Barros, ARS, 2008](sources/Mario-Pedrosa-e-a-critica-de-arte-Barros.lingua#r_S48S9P9G8744XW0S0K332WYJR7)
 - [Lasar Segall entre viagens e migrações — Mônica Raisa Schpun, Sociologias, 2018](sources/Lasar-Segall-entre-viagens-Schpun.lingua#r_YS9V5QC86H5RKNQ1CW78Z5QNJC)
 
-**Theory, copyrighted and not inspected**
+**Theory, copyrighted; Portuguese editions confirmed from catalogues**
 
 - [Avant-Garde and Kitsch, 1939 — Clement Greenberg](sources/Avant-Garde-and-Kitsch-Greenberg.lingua#r_YHXN5YDNCFW11AFPS0SDRMZNV2)
 - [Theory of the Avant-Garde, 1974 — Peter Bürger](sources/Theory-of-the-Avant-Garde-Buerger.lingua#r_S2YZXYW05H62SA29QJ59BJG0NX)

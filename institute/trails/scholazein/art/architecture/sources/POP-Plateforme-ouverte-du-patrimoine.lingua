@@ -1,0 +1,13 @@
+Import "../Architecture.lingua"
+
+POP — Plateforme ouverte du patrimoine, French Ministry of Culture (@archh-src-pop-france: 0, is #reference, #part-of @archh-sources) { r_27ST79TFCNCJRJ2FHW30FPT6SJ
+Ministère de la Culture, **POP — Plateforme ouverte du patrimoine**: [pop.culture.gouv.fr](https://pop.culture.gouv.fr/). French. An open catalogue of about four million records of cultural property studied or kept in France, with reusable data.
+
+**Licence:** records are open data of the French state; images carry their own credits.
+
+**Inspected on 12 December 2026:** the home page and its list of databases: Mérimée for architectural heritage — buildings and sites protected as Monuments historiques and those studied by the regional Inventaire services; Palissy for movable objects; Mémoire for photographs; Joconde for museum collections; Enluminures for illuminated manuscripts.
+
+**How to use it:** the model of an open national heritage register. A Mérimée record gives dates, architects, materials, protection status and bibliography; compare it with an IPHAN listing or a national register in another country when you build your source register.
+
+**Return:** [Architecture sources — Vitruvius, Palladio, Suger, Sullivan, Lúcio Costa and the critical histories](../Sources.lingua#r_PY2E8QYTVFWR6F30860J3Y33DJ).
+} r_27ST79TFCNCJRJ2FHW30FPT6SJ

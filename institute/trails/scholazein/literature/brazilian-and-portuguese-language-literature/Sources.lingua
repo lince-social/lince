@@ -27,6 +27,11 @@ Import "sources/Caldwell-Brazilian-Othello.lingua"
 Import "sources/Brasiliana-Mindlin.lingua"
 Import "sources/Hemeroteca-Digital.lingua"
 Import "sources/Machado-de-Assis-em-Linha.lingua"
+Import "sources/Gonzaga-Marilia-de-Dirceo-Gutenberg.lingua"
+Import "sources/Cruz-e-Sousa-Broqueis-and-Pessanha-Clepsydra.lingua"
+Import "sources/Machado-Bons-Dias-and-Larra-Figaro.lingua"
+Import "sources/Hatoum-Evaristo-Itamar-contemporary-editions.lingua"
+Import "sources/Critical-readings-added-in-round-2.lingua"
 
 Brazilian and Portuguese-language literature sources — open editions, archives and criticism (@brlit-sources: 0, is #chapter, #part-of @brazilian-and-portuguese-language-literature) { r_HT2CSA517YBB0SEA8VV1408KWP
 The trail reads the classics in open editions wherever they exist: Project Gutenberg transcriptions of first or early editions, Portuguese Wikisource, and the digitised first editions and magazines of the Brasiliana Guita e José Mindlin at the Universidade de São Paulo. Works of the twentieth century that are still under copyright are named with their first editions and read in any complete Brazilian edition. The criticism of Antonio Candido, Alfredo Bosi and Roberto Schwarz is named with the books and essays the lessons assign; only Candido's "Dialética da malandragem" is open online. Every source Record states what was opened on 12 December 2026 and what was not.
@@ -35,6 +40,7 @@ The trail reads the classics in open editions wherever they exist: Project Guten
 
 - [Sermões do Padre António Vieira — Wikisource transcriptions and the 1854–1858 Lisbon edition](sources/Vieira-Sermoes.lingua#r_048NBV2Z5RFQ91QSHQVV14N92E)
 - [Obras poéticas de Gregório de Mattos Guerra, tomo I, 1882](sources/Gregorio-de-Matos-Obras-poeticas-1882.lingua#r_CSEFSTQR1DQB7HMCW5RHCGTKFV)
+- [Tomás António Gonzaga, Marilia de Dirceo — Lisbon 1824, Project Gutenberg](sources/Gonzaga-Marilia-de-Dirceo-Gutenberg.lingua#r_WFT6RAS9XXFC135VPBSSBY7M23)
 - [Gonçalves Dias, Cantos — third edition, Leipzig: Brockhaus, 1860](sources/Goncalves-Dias-Cantos-1860.lingua#r_VB6AXJNWP2ZVMAF2E3GZSBCXT3)
 - [José de Alencar, Iracema — Project Gutenberg 1890 edition and the 1865 first edition](sources/Alencar-Iracema.lingua#r_XF8EB7QJE10TTB6XZCD46DWAN3)
 - [Castro Alves, O navio negreiro — Wikisource](sources/Castro-Alves-Navio-negreiro.lingua#r_B3645TKJ8AKD3Y0TQ68HQ4QKCE)
@@ -46,15 +52,18 @@ The trail reads the classics in open editions wherever they exist: Project Guten
 - [machadodeassis.net — annotated edition of Machado de Assis's fiction, Marta de Senna](sources/Machadodeassis-net-annotated-edition.lingua#r_CHB0R9R6HF8DKDGCK45FXET1SF)
 - [Portal Machado de Assis and the Domínio Público library — Brazilian Ministry of Education](sources/Portal-Machado-and-Dominio-Publico.lingua#r_C7QQXGH5182V8BPHWK12HYM7PF)
 - [Machado de Assis, Crítica — Rio de Janeiro: Garnier, 1910, on Wikisource](sources/Machado-Critica-1910.lingua#r_5AES3CCWHFPPTMWBNC6SMPHRBV)
+- [Machado de Assis, Bons Dias! of 20–21 May 1888 on Wikisource, and Larra's Fígaro on Project Gutenberg](sources/Machado-Bons-Dias-and-Larra-Figaro.lingua#r_Y223E0AS4XV0VP1WREWP7KW5JS)
 
 *The Republic, Modernism and after.*
 
 - [Aluísio Azevedo, O Cortiço — fourth edition, Rio de Janeiro: H. Garnier](sources/Aluisio-Azevedo-O-Cortico.lingua#r_9BH0EEA8GXAQBS7YYKNA9DWCMF)
 - [Euclides da Cunha, Os Sertões — 1902 first edition on Wikisource and the 1905 third edition](sources/Euclides-Os-Sertoes.lingua#r_NMG4RAK126MWCZMB6GXG7VJ03N)
 - [Lima Barreto, Triste fim de Policarpo Quaresma — 1915 first book edition](sources/Lima-Barreto-Policarpo-Quaresma.lingua#r_Y50PCF0GZ487C8BZ2YNG3Z3ASK)
+- [Cruz e Sousa, Broquéis, 1893, on Wikisource; Camilo Pessanha, Clepsydra, 1920, on Project Gutenberg](sources/Cruz-e-Sousa-Broqueis-and-Pessanha-Clepsydra.lingua#r_2K579GC6Z1709NZSMVCJGVQV0E)
 - [Mário de Andrade, Macunaíma — 1928 first edition on Wikisource](sources/Mario-de-Andrade-Macunaima-1928.lingua#r_VKMR3RB5SGYVQX9YB3XDG1NWFZ)
 - [Graciliano Ramos, Vidas seccas — 1938 first edition on Wikisource](sources/Graciliano-Vidas-secas-1938.lingua#r_T7PVNQ9837306YWE51GJTM3DN4)
 - [Modern Brazilian editions — twentieth-century works under copyright](sources/Modern-Brazilian-editions.lingua#r_FVG5R6DQMA88MM21EEQ9KXMWQF)
+- [Milton Hatoum, Conceição Evaristo and Itamar Vieira Junior — editions](sources/Hatoum-Evaristo-Itamar-contemporary-editions.lingua#r_3S5JAY5XBAQYSAQD72SD5BTKPB)
 
 *Portugal.*
 
@@ -70,6 +79,7 @@ The trail reads the classics in open editions wherever they exist: Project Guten
 - [Alfredo Bosi, História concisa da literatura brasileira](sources/Bosi-Historia-concisa.lingua#r_WZJYJENXX1SKP1SWM07SRZNWSK)
 - [Roberto Schwarz, Ao vencedor as batatas, Um mestre na periferia do capitalismo and Duas meninas](sources/Schwarz-Ao-vencedor-and-Um-mestre.lingua#r_N47BR886MV9D7ZCRZA416SPCSX)
 - [Helen Caldwell, The Brazilian Othello of Machado de Assis](sources/Caldwell-Brazilian-Othello.lingua#r_PZ3TXFVTCV8DVZKVCCZ1CSRAGK)
+- [Critical readings added in round 2 — Candido on the chronicle, Bastide on Cruz e Sousa, Dalcastagnè, Evaristo and Benjamin](sources/Critical-readings-added-in-round-2.lingua#r_C1ERMTFZGEH3XX1FQ6FHP2Z0A4)
 
 *Archives and journals.*
 

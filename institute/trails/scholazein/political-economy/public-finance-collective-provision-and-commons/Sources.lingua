@@ -9,9 +9,16 @@ Import "sources/Progressividade-Tributaria-Gobetti-2024.lingua"
 Import "sources/Social-Insurance-and-Allied-Services-Beveridge.lingua"
 Import "sources/Federalismo-e-Politicas-Sociais-Arretche.lingua"
 Import "sources/Manejo-Comunitario-de-Lagos-McGrath.lingua"
+Import "sources/Global-Health-Expenditure-Database-WHO.lingua"
+Import "sources/Brazilian-Fiscal-and-Social-Legislation-Planalto.lingua"
+Import "sources/Subnational-Government-Finance-OECD-UCLG.lingua"
+Import "sources/Pure-Theory-of-Local-Expenditures-Tiebout.lingua"
+Import "sources/Essay-on-Fiscal-Federalism-Oates.lingua"
+Import "sources/Commitment-to-Equity-Handbook-Lustig.lingua"
+Import "sources/Siconfi-Finbra-Tesouro-Nacional.lingua"
 
-Public finance and commons sources — Smith, Samuelson, Ostrom and Brazilian fiscal studies (@pepub-sources: 0, is #chapter, #part-of @public-finance-collective-provision-and-commons) { r_J89MEM91WW05GJWJ221R0K5ZS7
-The trail reads Smith in the open Gutenberg edition, Ostrom in her Nobel lecture and in a lending copy of her book, the Receita Federal's official reports, and Brazilian research from Ipea and SciELO. Each Record says what was inspected on 12 December 2026.
+Public finance and commons sources — Smith, Samuelson, Ostrom and fiscal studies (@pepub-sources: 0, is #chapter, #part-of @public-finance-collective-provision-and-commons) { r_J89MEM91WW05GJWJ221R0K5ZS7
+The trail reads Smith in the open Gutenberg edition, Ostrom in her Nobel lecture and in a lending copy of her book, the Receita Federal's official reports, Brazilian research from Ipea and SciELO, the Brazilian legal texts on the Planalto site, and comparative data and studies from the WHO, the OECD and United Cities and Local Governments, and the Commitment to Equity Institute. Each Record says what was inspected on 12 December 2026.
 
 - [Governing the Commons — Elinor Ostrom, 1990, and her Nobel lecture of 2009](sources/Governing-the-Commons-Ostrom.lingua#r_2XR5C4H8FFWYS8H95DKE7974C4)
 - [The Tragedy of the Commons — Garrett Hardin, 1968](sources/Tragedy-of-the-Commons-Hardin.lingua#r_2HVNVTW425WSYK39GD9QXADHMP)
@@ -23,8 +30,15 @@ The trail reads Smith in the open Gutenberg edition, Ostrom in her Nobel lecture
 - [Social Insurance and Allied Services — William Beveridge, 1942](sources/Social-Insurance-and-Allied-Services-Beveridge.lingua#r_E4448A0RDCAG5GNV2305D7CAB7)
 - [Federalismo e políticas sociais no Brasil — Marta Arretche, 2004](sources/Federalismo-e-Politicas-Sociais-Arretche.lingua#r_6QA7TJ4W90EPX21N6D056HBNAJ)
 - [Manejo comunitário de lagos de várzea e o desenvolvimento sustentável da pesca na Amazônia — McGrath and co-authors](sources/Manejo-Comunitario-de-Lagos-McGrath.lingua#r_K13BCN9H9E7XE20EAKVY8VGND8)
+- [Global Health Expenditure Database — World Health Organization](sources/Global-Health-Expenditure-Database-WHO.lingua#r_6GE922NZH74EVMGESKAY60DNCC)
+- [Brazilian fiscal and social legislation — Planalto](sources/Brazilian-Fiscal-and-Social-Legislation-Planalto.lingua#r_DVFPP0PJQK1YHVJ6CV84BG0BC0)
+- [World Observatory on Subnational Government Finance and Investment — OECD and UCLG](sources/Subnational-Government-Finance-OECD-UCLG.lingua#r_6A32PJS7DCQQ23BNE835WX616P)
+- [A Pure Theory of Local Expenditures — Charles M. Tiebout, 1956](sources/Pure-Theory-of-Local-Expenditures-Tiebout.lingua#r_V9DF3A868KCX33Q3T4RX1XX2J8)
+- [An Essay on Fiscal Federalism — Wallace E. Oates, 1999](sources/Essay-on-Fiscal-Federalism-Oates.lingua#r_VQMZB06XMAV0BBGTGFHSVC1SB6)
+- [Commitment to Equity Handbook — Nora Lustig, editor](sources/Commitment-to-Equity-Handbook-Lustig.lingua#r_2P1GB45T74GPF7QWHCHBC577PD)
+- [Siconfi and Finbra — Tesouro Nacional](sources/Siconfi-Finbra-Tesouro-Nacional.lingua#r_0B294WNXX2XCDF8TZ8AN4VVTBS)
 
-Access differs: Smith is public domain; Ostrom's lecture is free and her book in copyright; Hardin, Samuelson and Beveridge are in copyright or Crown copyright; the Receita and Ipea publications are official and open; SciELO and NAEA articles are open access.
+Access differs: Smith is public domain; Ostrom's lecture is free and her book in copyright; Hardin, Samuelson and Beveridge are in copyright or Crown copyright; the Receita and Ipea publications are official and open; SciELO and NAEA articles are open access; Planalto texts are official; the WHO and SNG-WOFI data may be reused with attribution; the CEQ handbook is open access; Tiebout and Oates are in copyright.
 
 Borrowed from other Political-Economy trails and the area:
 

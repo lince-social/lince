@@ -1,0 +1,13 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Proportion of urban population living in slums, SDG indicator 11.1.1 — UN-Habitat, as served by Our World in Data (@urbgeo-sdg-11-1-1: 0, is #reference, #part-of @urbgeo-sources) { r_F52C7HG3EKW90DY87ZM5P92TTT
+United Nations Human Settlements Programme, UN-Habitat. **Proportion of urban population living in slums**, Sustainable Development Goal indicator 11.1.1, EN_LND_SLUM, processed and served by Our World in Data. English. [Chart and data](https://ourworldindata.org/grapher/share-of-urban-population-living-in-slums) · [CSV](https://ourworldindata.org/grapher/share-of-urban-population-living-in-slums.csv?v=1&csvType=full&useColumnShortNames=true).
+
+**Licence:** Our World in Data's processed data are under Creative Commons Attribution 4.0; cite UN-Habitat as the original producer.
+
+**Inspected on 12 December 2026:** the CSV and its metadata: the definition of a slum household as people under one roof lacking one or more of access to improved water and sanitation, sufficient living area, housing durability and security of tenure; values for Brazil 8.1 in 2022, Mexico 10.7 and China 26.32 in 2024, Nigeria 56 in 2021, Kenya 57.2 in 2019, India 5.41 in 2019, Bangladesh 2.96 in 2022 and the world 24.78 in 2024; data last updated 31 July 2026.
+
+**How to use it:** for the world comparison in [Read the favela](../foundations/The-favela.lingua#r_AXW31EYJJFVT0M7518Y5YZK7BD); read each country's value as the product of its own surveys.
+
+**Return:** [Urban and regional geography sources — IBGE data, international urban statistics, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_F52C7HG3EKW90DY87ZM5P92TTT

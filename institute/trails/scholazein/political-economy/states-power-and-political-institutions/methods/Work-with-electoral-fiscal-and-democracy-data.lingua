@@ -1,6 +1,6 @@
 Import "../States-power-and-political-institutions.lingua"
 
-Work with electoral, fiscal and democracy data — event studies around elections (@pestate-methods-electoral-data: 0, is #chapter, #part-of @states-power-and-political-institutions, #source "../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM", #source "../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA", #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #states-power-and-political-institutions "../research/Investigate-the-political-business-cycle-in-Brazil.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y") { r_7QMQG4Z4MXCQDJBXSZRZ6MGGKK
+Work with electoral, fiscal and democracy data — event studies around elections (@pestate-methods-electoral-data: 0, is #chapter, #part-of @states-power-and-political-institutions, #source "../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM", #source "../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA", #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #states-power-and-political-institutions "../research/Investigate-the-political-business-cycle.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y") { r_7QMQG4Z4MXCQDJBXSZRZ6MGGKK
 **Read:** [TSE open data portal](../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM), the descriptions of results and candidates; [V-Dem](../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA), the codebook entries for the electoral and liberal democracy indices; [Ipeadata](../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7) and the Banco Central for fiscal and macroeconomic series; [IBGE and SIDRA](../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV) for quarterly GDP.
 
 **The source first.** Political economy needs three kinds of data put together. *Electoral data* give the dates and results of elections, the parties of winners and their vote shares; the Tribunal Superior Eleitoral publishes them by municipality and polling section. *Policy and outcome data* give spending, revenue, the primary balance, inflation, unemployment and growth, monthly or quarterly. *Institutional indices* give scores for democracy, rule of law or corruption; V-Dem builds them from the coded judgments of thousands of country experts, with measures of uncertainty. Brazil's general elections, for president, Congress and governors, take place in October every four years, 1994, 1998 and so on to 2022 and 2026; municipal elections in the even years between, 1996 to 2024.
@@ -13,14 +13,14 @@ Work with electoral, fiscal and democracy data — event studies around election
 
 **Work:**
 
-1. Download from the TSE portal the results of one presidential election and compute the winner's share by state.
-2. From Ipeadata or the Banco Central, take a monthly fiscal series and compute its average in the twelve months before and after each general election since 1998.
-3. From V-Dem, compare Brazil with two other Latin American countries since 1985, and report the uncertainty intervals as well as the point estimates.
+1. Download the results of one national election from the TSE portal for Brazil or from another country's electoral commission, and compute the winner's share by state or region.
+2. Take a fiscal series, monthly from Ipeadata or the Banco Central for Brazil or annual from the IMF's World Economic Outlook for another democracy, and compute its average before and after each general election since 1998.
+3. From V-Dem, compare Brazil with two other countries from different regions since 1985, and report the uncertainty intervals as well as the point estimates.
 4. Write a data note for the investigation, with sources, series codes and dates.
 
 **Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) and [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
 
-**Continue:** [Investigate whether Brazil has a political business cycle](../research/Investigate-the-political-business-cycle-in-Brazil.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y).
+**Continue:** [Investigate whether governments time the economy to elections — Brazil and a second democracy](../research/Investigate-the-political-business-cycle.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y).
 
 **Return:** [States, power, and political institutions](../States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ).
 } r_7QMQG4Z4MXCQDJBXSZRZ6MGGKK

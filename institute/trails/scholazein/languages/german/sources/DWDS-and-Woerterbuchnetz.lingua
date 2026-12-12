@@ -1,0 +1,13 @@
+Import "../German.lingua"
+
+DWDS, Digitales Wörterbuch der deutschen Sprache, and Wörterbuchnetz, with the Grimms' Deutsches Wörterbuch (@deread-src-dwds: 0, is #reference, #part-of @deread-sources) { r_DE85SQ6JGPNSM2HTRGE1J5VZ68
+**DWDS — Digitales Wörterbuch der deutschen Sprache**, Berlin-Brandenburgische Akademie der Wissenschaften. German. A dictionary of modern German with etymology, word-frequency curves, typical collocations and corpus examples from the eighteenth century to the present. [Example: Unmündigkeit](https://www.dwds.de/wb/Unm%C3%BCndigkeit). And **Wörterbuchnetz**, Trier Center for Digital Humanities, which serves historical dictionaries including Jacob and Wilhelm Grimm's *Deutsches Wörterbuch*, 1854–1961, and Adelung's dictionary of the late eighteenth century. German. [Wörterbuchnetz](https://woerterbuchnetz.de/).
+
+**Licence:** free to consult online; the dictionary texts are copyright of their publishers and institutions, except the public-domain historical dictionaries.
+
+**Inspected on 12 December 2026:** the DWDS article Unmündigkeit, with sense 1, in law, the state of being under age, a synonym of Minderjährigkeit, and sense 2, "Unvermögen, selbstbestimmt und verantwortungsvoll zu handeln", with the collocation "die (selbst)verschuldete Unmündigkeit"; and the Wörterbuchnetz home page with its list of dictionaries. No Wörterbuchnetz entry was opened in this check.
+
+**How to use it:** the dictionary of the trail. For words that philosophy made, open DWDS first for the modern sense and its collocations, then the Grimm dictionary through Wörterbuchnetz for the sense in Kant's or Hegel's time. Unmündigkeit shows why: the legal sense of 1784, a minor under a guardian, is the image Kant's essay is built on, and the modern sense has absorbed Kant's own use.
+
+**Return:** [German sources — texts, editions, translations, grammars and courses in Portuguese](../Sources.lingua#r_AGKQ3104VQZ7FZQW1DCYMDVYX2) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_DE85SQ6JGPNSM2HTRGE1J5VZ68

@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+ESA WorldCover — global land cover at 10 m for 2020 and 2021 (@physgeo-esa-worldcover: 0, is #reference, #part-of @physgeo-sources) { r_5FW4AQ1VQ6R4VVG3JGVC16GY56
+European Space Agency and VITO. **ESA WorldCover**, global land cover at 10 m resolution for 2020 and 2021, produced from Sentinel-1 and Sentinel-2. English. [WorldCover site](https://esa-worldcover.org/en).
+
+**Licence:** the products are open; the site's data pages give the licence terms, which were not read on the inspection date.
+
+**Inspected on 12 December 2026:** the home page, describing the first global land-cover products at 10 m for 2020 and 2021, developed and validated with Sentinel-1 and Sentinel-2 data.
+
+**How to use it:** a land-cover layer for watersheds outside Brazil, where MapBiomas does not reach; compare its classes with MapBiomas's before mixing them.
+
+**Return:** [Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_5FW4AQ1VQ6R4VVG3JGVC16GY56

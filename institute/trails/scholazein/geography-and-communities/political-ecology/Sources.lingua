@@ -9,9 +9,18 @@ Import "sources/CPT-Conflitos-no-Campo.lingua"
 Import "sources/MapBiomas.lingua"
 Import "sources/INPE-PRODES-TerraBrasilis.lingua"
 Import "sources/Lei-9433-1997-Recursos-Hidricos.lingua"
+Import "sources/Lei-9985-2000-SNUC-e-Decreto-99144-1990.lingua"
+Import "sources/Lei-12651-2012-Codigo-Florestal.lingua"
+Import "sources/Scheidel-Environmental-conflicts-and-defenders-2020.lingua"
+Import "sources/EJAtlas-Environmental-Justice-Atlas.lingua"
+Import "sources/FAO-SOFI-2025.lingua"
+Import "sources/IBGE-PNAD-Seguranca-Alimentar-2023.lingua"
+Import "sources/Mount-Polley-Review-Panel-2015.lingua"
+Import "sources/CPI-Brumadinho-Camara-2019.lingua"
+Import "sources/Wolf-Ownership-and-Political-Ecology-1972.lingua"
 
 Political ecology sources — Josué de Castro, Blaikie and Brookfield, Brazilian research and public records of land, water and forest conflicts (@polecol-sources: 0, is #chapter, #part-of @political-ecology) { r_2FVPAWBPCNY7DJKT37Q3H1XF1V
-The reading joins Josué de Castro's Geografia da Fome and Blaikie and Brookfield's Land Degradation and Society, named for library reading, with open Brazilian research on SciELO — Vasconcelos on Castro, Acselrad on environmental conflicts, Negret on the Chico Mendes extractive reserve — and with public records: the Fiocruz map of conflicts, the Pastoral Land Commission's yearly reports, MapBiomas land cover, INPE's PRODES and the water law.
+The reading joins Josué de Castro's Geografia da Fome and Blaikie and Brookfield's Land Degradation and Society, named for library reading, with open Brazilian research on SciELO — Vasconcelos on Castro, Acselrad on environmental conflicts, Negret on the Chico Mendes extractive reserve — and with public records: the Fiocruz map of conflicts, the Pastoral Land Commission's yearly reports, MapBiomas land cover, INPE's PRODES and the water law. Round 2 adds the worldwide record — the Environmental Justice Atlas and its global overview, FAO's world hunger report, the Mount Polley review — beside Brazil's food-insecurity survey, the Brumadinho inquiry, the conservation-units law and the Forest Code.
 
 The following source Records belong to this trail:
 
@@ -25,8 +34,17 @@ The following source Records belong to this trail:
 - [MapBiomas — annual land cover and land use of Brazil](sources/MapBiomas.lingua#r_3MPAZFJ3DA42XDQ642S21BCD66)
 - [PRODES on TerraBrasilis — INPE](sources/INPE-PRODES-TerraBrasilis.lingua#r_ECW15EVCQYN7AJSKMPJ57BCVV8)
 - [Lei 9.433 of 1997 — national water resources policy](sources/Lei-9433-1997-Recursos-Hidricos.lingua#r_D5JGD8RGQV2PEX2RTM85FAJGK0)
+- [Lei 9.985 of 2000, the SNUC, and Decreto 99.144 of 1990 creating the Reserva Extrativista Chico Mendes](sources/Lei-9985-2000-SNUC-e-Decreto-99144-1990.lingua#r_BBZ7DABJWCY235QPMHQSHV0HQJ)
+- [Lei 12.651 of 2012 — the Forest Code](sources/Lei-12651-2012-Codigo-Florestal.lingua#r_MKWKH0BBPWQHK0AGKG2Y82H1NK)
+- [Environmental conflicts and defenders: A global overview — Scheidel and others, 2020](sources/Scheidel-Environmental-conflicts-and-defenders-2020.lingua#r_W7STR9PATZZY833141EEHH3XP3)
+- [Environmental Justice Atlas — EJAtlas](sources/EJAtlas-Environmental-Justice-Atlas.lingua#r_227JEA3J7N7HHK3NF40TE8NPS9)
+- [The State of Food Security and Nutrition in the World 2025 — FAO and others](sources/FAO-SOFI-2025.lingua#r_AWW5WXWB8J9HSCD2C9E65SX87N)
+- [PNAD Contínua: Segurança alimentar 2023 — IBGE](sources/IBGE-PNAD-Seguranca-Alimentar-2023.lingua#r_JFAM306ZKHGD122E4RTJQCRFFH)
+- [Report on Mount Polley Tailings Storage Facility Breach — Independent Expert Panel, 2015](sources/Mount-Polley-Review-Panel-2015.lingua#r_FPEF5ZYVED3ZXY2Z8C2W7TRTJ5)
+- [CPI Rompimento da Barragem de Brumadinho — Câmara dos Deputados, 2019](sources/CPI-Brumadinho-Camara-2019.lingua#r_RBW3DPVW8FEYHFG9D5CACN593H)
+- [Ownership and Political Ecology — Eric R. Wolf, 1972](sources/Wolf-Ownership-and-Political-Ecology-1972.lingua#r_HW9QJDPVSQNW08J69RMN66H4JB)
 
-Access differs: the SciELO articles are open under CC BY-NC; the Fiocruz map, the CPT reports, MapBiomas and PRODES are freely accessible, PRODES under CC BY-SA; Castro's and Blaikie and Brookfield's books are in copyright and only catalogue records were seen. All entries were checked on 12 December 2026. Unreachable that day: the Planalto legislation site, for Lei 9.433, the SNUC law 9.985 of 2000 and the 1990 decree creating the Chico Mendes reserve; the Journal of Political Ecology's site, behind a bot check; and the domain once used by the Rede PENSSAN food-insecurity surveys, which now serves unrelated content.
+Access differs: the SciELO articles are open under CC BY-NC; the Fiocruz map, the CPT reports, MapBiomas and PRODES are freely accessible, PRODES under CC BY-SA; Castro's and Blaikie and Brookfield's books are in copyright and only catalogue records were seen. Of the round-2 additions, Scheidel and others and the FAO report are open under CC BY 4.0, the EJAtlas under CC BY-NC-SA 3.0; the laws, IBGE's survey and the CPI are official texts; the Mount Polley report is free to read under the Province of British Columbia's copyright; Wolf's article is in copyright on JSTOR. All entries were checked on 12 December 2026. The Planalto site, unreachable in the first check, answered on the second. Still unreachable: the Journal of Political Ecology's site, behind a bot check; and the domain once used by the Rede PENSSAN food-insecurity surveys, which now serves unrelated content.
 
 **Return:** [Political ecology](Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV).
 } r_2FVPAWBPCNY7DJKT37Q3H1XF1V

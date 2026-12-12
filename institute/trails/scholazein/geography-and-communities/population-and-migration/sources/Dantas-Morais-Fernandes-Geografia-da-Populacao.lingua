@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Geografia da População — Eugênia Maria Dantas, Ione Rodrigues Diniz Morais and Maria José da Costa Fernandes, UFRN, eduCAPES (@popmig-src-dantas-geografia-da-populacao: 0, is #reference, #part-of @popmig-sources) { r_HNXW5BX5ZD3DKA97H230Y471ZP
+Eugênia Maria Dantas, Ione Rodrigues Diniz Morais and Maria José da Costa Fernandes. **Geografia da População.** Universidade Federal do Rio Grande do Norte, digital book for the Universidade Aberta do Brasil geography course, deposited in eduCAPES on 11 January 2018. Portuguese. [eduCAPES record](https://educapes.capes.gov.br/handle/capes/203642). The repository also holds a two-volume *Geografia da População* under records 195013 and 195014, whose metadata pages returned no fields.
+
+**Licence:** Creative Commons Attribution-NonCommercial-ShareAlike 3.0 Brazil, as stated in the record.
+
+**Inspected on 12 December 2026:** the full metadata record: authors, contributing university, subjects geografia da população, demografia and estrutura populacional, PDF of about 23 MB, and the abstract, which presents the book as tracing the relation between geography and population studies and how people became a statistical population in modernity. The PDF itself returned an empty file to curl and to a web fetch, behind the repository's human check, so the book's chapters, publisher details and date of publication were not read.
+
+**How to use it:** a Portuguese-language open textbook to read beside [Dorrell and Henderson](Introduction-to-Human-Geography-Dorrell-Henderson.lingua#r_ATFYVBR7EVBJJ89HZAH9YQT61E) once its PDF can be opened; nothing in the lessons quotes it yet.
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_HNXW5BX5ZD3DKA97H230Y471ZP

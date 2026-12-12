@@ -1,0 +1,16 @@
+Import "../Critical-geography.lingua"
+
+Official housing programme data for England and Mexico (@critgeo-src-housing-data-uk-mexico: 0, is #reference, #part-of @critgeo-sources) { r_567BN93QCHK165K5CTE46014JA
+Two official portals for comparing where subsidised housing is built:
+
+- Ministry of Housing, Communities and Local Government, United Kingdom. **Live tables on affordable housing supply.** [GOV.UK page](https://www.gov.uk/government/statistical-data-sets/live-tables-on-affordable-housing-supply). English. Table 1011 gives additional affordable housing supply by local authority in England, with open CSV data and a data dictionary.
+- Comisión Nacional de Vivienda and SEDATU, Mexico. **Sistema Nacional de Información e Indicadores de Vivienda, SNIIV.** [Portal](https://sniiv.sedatu.gob.mx/). Spanish. Data on housing supply, the register of new housing, financing by CONAVI, FOVISSSTE and INFONAVIT, the housing deficit, prices and federal subsidies, with open data downloads and an API.
+
+**Licence:** UK Open Government Licence for the GOV.UK data; Mexican official open data.
+
+**Inspected on 12 December 2026:** the GOV.UK page, last updated 10 December 2026, with its current tables 1000, 1009, 1011, 1012, 1013 and 1014, and the note that the local-authority starts and completions tables 1006 to 1008 were removed and are expected back in early 2027; the SNIIV home page with its menus and key indicators, among them 21.9 per cent of dwellings in housing deficit in 2024. The older SNIIV address at conavi.gob.mx no longer resolves. No table was downloaded.
+
+**How to use it:** with Brazil's MCMV data, the sources for the comparative investigation of where social housing is built.
+
+**Return:** [Critical geography sources — Engels, Marx, Lefebvre, Harvey, Massey, Milton Santos and Brazilian urban research](../Sources.lingua#r_0G0XJXWDKZWJF1EKY3JNVT6F07).
+} r_567BN93QCHK165K5CTE46014JA

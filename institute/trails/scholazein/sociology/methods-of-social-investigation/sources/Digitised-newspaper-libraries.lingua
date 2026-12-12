@@ -1,0 +1,13 @@
+Import "../Methods-of-social-investigation.lingua"
+
+Digitised newspaper libraries — Chronicling America, Gallica and RetroNews, Trove and Delpher (@socmeth-newspaper-libraries: 0, is #reference, #part-of @socmeth-sources) { r_QCXT0CP51XEDFYE36EBAHPCW13
+Four national collections of digitised newspapers, searchable by word, title and date, for documentary research beside Brazil's Hemeroteca Digital, which is recorded in the [Brazilian archives and collections](Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW). Library of Congress and National Endowment for the Humanities, **Chronicling America: Historic American Newspapers**, English and other languages of the American press, [collection page](https://www.loc.gov/collections/chronicling-america/). Bibliothèque nationale de France, **Gallica**, French, [site](https://gallica.bnf.fr/), with **RetroNews**, the BnF's press portal, [site](https://www.retronews.fr/), partly by subscription. National Library of Australia, **Trove**, English, [site](https://trove.nla.gov.au/). Koninklijke Bibliotheek, **Delpher**, Dutch, [site](https://www.delpher.nl/).
+
+**Licence:** the newspapers in these collections are mostly in the public domain in their countries; each site states its own terms of reuse for its scans and text, and RetroNews reserves part of its content to subscribers.
+
+**Inspected on 12 December 2026:** RetroNews's home page answered with its title, "Archives de presse ancienne". Chronicling America and Gallica answered with bot-protection pages (HTTP 403), and Trove and Delpher with "not a bot" checks, so their search interfaces were not opened from this machine; they are named from their public descriptions and must be opened in a browser.
+
+**How to use it:** for content analysis of newspapers over long periods in the documentary-methods lesson, and for comparing the press of two countries in the investigations of the Sociology trails.
+
+**Return:** [Methods of social investigation sources](../Sources.lingua#r_0BSDPEXM7TA2G0X4C85MR0NCXF).
+} r_QCXT0CP51XEDFYE36EBAHPCW13

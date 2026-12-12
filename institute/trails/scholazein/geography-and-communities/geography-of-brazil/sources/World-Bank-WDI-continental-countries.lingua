@@ -1,0 +1,13 @@
+Import "../Geography-of-Brazil.lingua"
+
+World Development Indicators: land, forest, arable land, population and urban share for seven continental countries — World Bank (@geobr-src-wdi: 0, is #reference, #part-of @geobr-sources) { r_WTZWQJKDNA1EJA3DEDWJA89TBB
+World Bank. **World Development Indicators**, series AG.SRF.TOTL.K2 surface area, SP.POP.TOTL population, EN.POP.DNST population density, AG.LND.FRST.ZS forest area, AG.LND.ARBL.ZS arable land and SP.URB.TOTL.IN.ZS urban population, through the World Bank's indicators API. English. [API, surface area example](https://api.worldbank.org/v2/country/AUS;BRA;CAN;CHN;IND;RUS;USA/indicator/AG.SRF.TOTL.K2?format=json&mrnev=1) · [WDI](https://datatopics.worldbank.org/world-development-indicators/).
+
+**Licence:** World Bank open data, Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the latest values for Australia, Brazil, Canada, China, India, Russia and the United States: surface area 2024, population 2025, density 2024, forest and arable shares 2024 and urban share 2025, as tabulated in the lesson. The series documentation names its upstream producers — FAO for land and forest, the UN's World Urbanization Prospects for the urban share — so the urban share rests on each country's own definition of urban.
+
+**How to use it:** for [Compare Brazil with the other continental countries](../foundations/Brazil-among-continental-countries.lingua#r_BV4KF8GWMKS4AE0RC7TDSE69A2).
+
+**Return:** [Geography of Brazil sources — IBGE, INPE, Sudene, Brazilian geographers, primary documents and international comparisons](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_WTZWQJKDNA1EJA3DEDWJA89TBB

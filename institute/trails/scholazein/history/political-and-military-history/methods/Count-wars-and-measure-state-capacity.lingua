@@ -1,6 +1,6 @@
 Import "../Political-and-military-history.lingua"
 
-Count wars and measure state capacity — Correlates of War and Seshat (@polmil-count-wars-and-capacity: 0, is #chapter, #part-of @political-and-military-history, #source "../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH", #source "../sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG", #political-and-military-history "../research/Did-war-make-the-Brazilian-state.lingua#r_50MSGS7JW9X94M9P574FSS3TH1") { r_EVTTZD05DQT4ADHKRJYK26XDWZ
+Count wars and measure state capacity — Correlates of War and Seshat (@polmil-count-wars-and-capacity: 0, is #chapter, #part-of @political-and-military-history, #source "../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH", #source "../sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG", #political-and-military-history "../research/Did-war-make-the-state.lingua#r_50MSGS7JW9X94M9P574FSS3TH1") { r_EVTTZD05DQT4ADHKRJYK26XDWZ
 **Read:** [Correlates of War data sets](../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH): the page "COW War Data, 1816 – 2007", with Meredith Reid Sarkees's paper on the war typology and the Inter-State War Data version 4.0; the National Material Capabilities page and the version 7.0 documentation, its list of variables and units; [Turchin and colleagues, 2022, with the Seshat Equinox data](../sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG): the Materials and Methods subsections "Defining the response variables", "Hypothesis 16" and "Hypothesis 17", and "Multiple imputation and nonparametric bootstrap". For statistics, any introductory text; the [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1) trail covers measurement and sampling.
 
 Since the 1960s political scientists and historians have tried to answer old questions — do wars make states, are wars becoming less deadly, what made societies grow — by coding the past into datasets. Two are central for this trail. The Correlates of War project, founded by J. David Singer in 1963, lists wars since 1816 and measures the material capabilities of every state in the international system. Seshat: Global History Databank, founded by Peter Turchin, Harvey Whitehouse and colleagues, codes hundreds of polities from the Neolithic to the nineteenth century on variables of scale, government, religion, economy and military technology. Using them well means knowing how they were made.
@@ -26,14 +26,14 @@ Since the 1960s political scientists and historians have tried to answer old que
 
 **Work:**
 
-1. Download the Inter-State War Data, version 4.0, and list every war in which Brazil appears, with years and battle deaths. Record the file name, version and download date.
-2. From NMC version 7.0, compute Brazil's military personnel per thousand inhabitants for 1850–1889. Recompute 1865–1867 with a smoothed population line between 1864 and 1868 and report the difference.
+1. Download the Inter-State War Data, version 4.0, and list every war in which two countries of different regions appear — for example Brazil and Japan, Turkey and Mexico, or Ethiopia and Thailand — with years and battle deaths. Which country fought more interstate wars, and what does the list leave out? Record the file name, version and download date.
+2. From NMC version 7.0, compute military personnel per thousand inhabitants for Brazil, 1850–1889, and for one state of another continent over the same years, such as Japan, the Ottoman Empire or Spain. Recompute 1865–1867 with a smoothed population line between 1864 and 1868 and report the difference.
 3. Compare Brazil's average military expenditure for 1871–1876 with two different pre-war windows, 1852–1857 and 1858–1863, skipping years coded -9. Explain why the choice of baseline changes the answer.
 4. Read Turchin's definitions of hypotheses 16 and 17. Write 300 words on what a coder must decide to mark "iron weapons" present in a polity.
 
 **Era trails:** [Early modern and modern world history](../../early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH) and [Contemporary history](../../contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98), whose wars these data count.
 
-**Continue:** [Investigate whether war made the Brazilian state](../research/Did-war-make-the-Brazilian-state.lingua#r_50MSGS7JW9X94M9P574FSS3TH1).
+**Continue:** [Investigate whether war made the state — Brazil, Argentina and Paraguay in the Paraguayan War, tested against Chile and Japan](../research/Did-war-make-the-state.lingua#r_50MSGS7JW9X94M9P574FSS3TH1).
 
 **Return:** [Political and military history](../Political-and-military-history.lingua#r_XE9B3XFH45D289G29PWG3NPWZ0).
 } r_EVTTZD05DQT4ADHKRJYK26XDWZ

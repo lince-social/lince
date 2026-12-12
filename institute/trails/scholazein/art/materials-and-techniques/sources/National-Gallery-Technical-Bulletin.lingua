@@ -7,6 +7,8 @@ The National Gallery, London, **National Gallery Technical Bulletin**, published
 
 **Inspected on 12 December 2026:** unreachable. The page redirected in a loop between two addresses and was not read. The Bulletin is named from its reputation as the leading open series of technical studies of paintings.
 
+Retried in round 2 the same day, once with WebFetch, which stopped after too many redirects, and once with curl, which received a permanent redirect looping between two addresses of the site's hosting service. Still unreachable.
+
 **How to use it:** choose one article on a painting in the National Gallery for the methods lesson or the investigation, once the site can be reached from the learner's browser.
 
 **Return:** [Art materials and techniques sources — Cennini, Vasari, Vitruvius, Cellini, ColourLex and a Brazilian technical study](../Sources.lingua#r_5YHM4JRMQB16BDBS7FKY0F8SGB).

@@ -19,6 +19,16 @@ Import "sources/Great-Acceleration-McNeill-Engelke.lingua"
 Import "sources/With-Broadax-and-Firebrand-Dean.lingua"
 Import "sources/Bases-teoricas-da-historia-ambiental-Padua.lingua"
 Import "sources/Para-fazer-historia-ambiental-Worster.lingua"
+Import "sources/OWID-Forests-and-Deforestation.lingua"
+Import "sources/Hansen-Global-Forest-Change.lingua"
+Import "sources/History-of-Herodotus-Macaulay.lingua"
+Import "sources/Shiji-Treatise-on-Rivers-and-Canals.lingua"
+Import "sources/Diary-of-John-Evelyn-Bray.lingua"
+Import "sources/Lei-11428-Mata-Atlantica.lingua"
+Import "sources/Global-Crisis-Parker.lingua"
+Import "sources/Oriental-Despotism-Wittfogel.lingua"
+Import "sources/Green-Archipelago-Totman.lingua"
+Import "sources/Changes-in-the-Land-Cronon.lingua"
 
 Environmental history sources — data, primary texts and scholarship (@envh-sources: 0, is #chapter, #part-of @environmental-history) { r_NF9VQSXKXX924GTD6GJFPZP91V
 The trail reads three kinds of evidence together: measured data from ice, trees, the atmosphere and satellites; primary texts written by people who lived through epidemics and environmental change, or who first argued about it; and the scholarship that turned these into explanations and rival explanations. The lessons give original explanations and assign exact sections, chapters, pages and data files. All books, PDFs and data stay outside this repository.
@@ -28,6 +38,8 @@ The trail reads three kinds of evidence together: measured data from ice, trees,
 - [NOAA paleoclimatology ice-core and tree-ring data — EPICA Dome C carbon dioxide and the Alps and Altai summer temperatures](sources/NOAA-Paleoclimatology-Ice-Core-and-Tree-Ring-Data.lingua#r_MKFQA7AGJP9MPKC61TFFQWD4GE)
 - [NOAA Mauna Loa carbon dioxide record — annual means from 1959](sources/NOAA-Mauna-Loa-Carbon-Dioxide-Record.lingua#r_SB1FT6AF2E1A9BTF4TRYQ9WT75)
 - [MapBiomas land cover and land use, Collection 11 — Projeto MapBiomas](sources/MapBiomas-Land-Cover-Collection-11.lingua#r_TYPVQGRN5MTRV9TFH33PCBPT9C)
+- [Forests and Deforestation — Our World in Data, with FAO forest area and Global Forest Watch tree cover loss](sources/OWID-Forests-and-Deforestation.lingua#r_W70Y11VHAJQBJB07MZN7D60820)
+- [High-Resolution Global Maps of 21st-Century Forest Cover Change — Hansen and others, with the Global Forest Change data](sources/Hansen-Global-Forest-Change.lingua#r_GEN3ZM0QB2VGF9DYP2HYZS68WF)
 
 **Primary texts and a museum guide.**
 
@@ -37,6 +49,10 @@ The trail reads three kinds of evidence together: measured data from ice, trees,
 - [The Decameron — Giovanni Boccaccio, translated by John Payne](sources/Decameron-Boccaccio-Payne.lingua#r_852ACMAV0EPRFQJN10H94M4Z9X)
 - [An Essay on the Principle of Population — T. R. Malthus, 1798](sources/Essay-on-the-Principle-of-Population-Malthus.lingua#r_2SNEY2YSGHT22ZV6FPK1HJTPKS)
 - [Man and Nature, or Physical Geography as Modified by Human Action — George Perkins Marsh, 1864](sources/Man-and-Nature-Marsh.lingua#r_5Z1HDDQ4WS4FVT7ZGCKX2CRXRG)
+- [The History of Herodotus, volume 1 — translated by G. C. Macaulay](sources/History-of-Herodotus-Macaulay.lingua#r_1RXH4VZBHDK1S36T5B1A4R1YG7)
+- [Shiji, chapter 29, Treatise on Rivers and Canals — Sima Qian](sources/Shiji-Treatise-on-Rivers-and-Canals.lingua#r_KWN127KJGBH8NAX97FPJ6GRPRM)
+- [The Diary of John Evelyn, volume 2 — edited by William Bray](sources/Diary-of-John-Evelyn-Bray.lingua#r_1P813RNPE628E8VC52H1NPKX1D)
+- [Lei nº 11.428, de 22 de dezembro de 2006 — the Atlantic Forest Law](sources/Lei-11428-Mata-Atlantica.lingua#r_GH262K4EJYY6M07ZZGGEYK6Z3C)
 
 **Research articles.**
 
@@ -52,15 +68,19 @@ The trail reads three kinds of evidence together: measured data from ice, trees,
 - [Ecological Imperialism — Alfred W. Crosby, second edition](sources/Ecological-Imperialism-Crosby.lingua#r_BC0JNRNTTHJS8A3NKEKP18AH48)
 - [The Great Acceleration — J. R. McNeill and Peter Engelke](sources/Great-Acceleration-McNeill-Engelke.lingua#r_19DFNMPHTBSGJRKTK5MSBZZ25X)
 - [With Broadax and Firebrand, A ferro e fogo — Warren Dean](sources/With-Broadax-and-Firebrand-Dean.lingua#r_GXVDPSGH862M1R282DQQMNDJNR)
+- [Global Crisis: War, Climate Change and Catastrophe in the Seventeenth Century — Geoffrey Parker](sources/Global-Crisis-Parker.lingua#r_QSSSA2WG34DZ1RP8KBEZH1TT61)
+- [Oriental Despotism: A Comparative Study of Total Power — Karl A. Wittfogel](sources/Oriental-Despotism-Wittfogel.lingua#r_CK4E06005Y8YQTR9Z76RCS2AZZ)
+- [The Green Archipelago: Forestry in Pre-Industrial Japan — Conrad Totman](sources/Green-Archipelago-Totman.lingua#r_M225JRY1F03ZMVMT6B62WENWKH)
+- [Changes in the Land: Indians, Colonists, and the Ecology of New England — William Cronon](sources/Changes-in-the-Land-Cronon.lingua#r_5TFF2YKBMP117EEDA2FKJDZN7Z)
 
-**Brazilian and Portuguese-language scholarship.**
+**Portuguese-language scholarship.**
 
 - [As bases teóricas da história ambiental — José Augusto Pádua](sources/Bases-teoricas-da-historia-ambiental-Padua.lingua#r_AM53AF9ZD7FZ0ZETRWD2YMFMHJ)
 - [Para fazer história ambiental — Donald Worster](sources/Para-fazer-historia-ambiental-Worster.lingua#r_RGCQ97XHPGNB3SJNXYR2HPPAB1)
 
-Dean's book is also read in Portuguese as A ferro e fogo, and MapBiomas publishes in Portuguese first, so four of the twenty Records serve Portuguese readers directly.
+Dean's book is also read in Portuguese as A ferro e fogo, and MapBiomas publishes in Portuguese first, so five of the thirty Records serve Portuguese readers directly, with the Atlantic Forest Law; Sima Qian is read in classical Chinese.
 
-Access differs. Open: the NOAA files (United States government data), MapBiomas (CC BY 4.0), the Kaniewski article (CC BY), Pádua's article (CC BY-NC 4.0), and the five Project Gutenberg texts (public domain in the United States). Free to read without an open licence: the Smithsonian pages, Butzer's article in PubMed Central and Worster's essay in the FGV repository. In copyright and borrowed or bought: McNeill, Crosby, McNeill and Engelke, and Dean. Behind subscriptions: Crutzen, Büntgen and Steffen; Büntgen's data are open at NOAA. All entries were checked on 12 December 2026; each Record states what was actually opened.
+Access differs. Open: the NOAA files (United States government data), MapBiomas (CC BY 4.0), the Kaniewski article (CC BY), Pádua's article (CC BY-NC 4.0), the seven Project Gutenberg texts (public domain in the United States), Sima Qian on Wikisource, Our World in Data (CC BY 4.0) with the Global Forest Change data, and the Atlantic Forest Law as an official act. Free to read without an open licence: the Smithsonian pages, Butzer's article in PubMed Central and Worster's essay in the FGV repository. In copyright and borrowed or bought: McNeill, Crosby, McNeill and Engelke, Dean, Parker, Wittfogel, Totman and Cronon. Behind subscriptions: Crutzen, Büntgen, Steffen and Hansen's article; Büntgen's data are open at NOAA. All entries were checked on 12 December 2026; each Record states what was actually opened.
 
 **Return:** [Environmental history](Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89).
 } r_NF9VQSXKXX924GTD6GJFPZP91V

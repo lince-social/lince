@@ -1,6 +1,6 @@
 Import "../Philosophical-inquiry-argument-and-dialectic.lingua"
 
-Test and answer an argument: counterexamples, dilemmas and replies (@phinq-test-answer: 0, is #chapter, #part-of @philosophical-inquiry-argument-and-dialectic, #source "../sources/Plato-Euthyphro-Jowett.lingua#r_9KN9FCTQQBE31XCRKQSFBSA418", #source "../sources/Plato-Republic-Jowett.lingua#r_D71B3N3BKG7DRJD64JHTZFH8GJ", #source "../sources/IEP-Argument-McKeon.lingua#r_GRE3E2W0ZDJRBTB9M22X4F6VJ3", #philosophical-inquiry-argument-and-dialectic "Socratic-dialogue.lingua#r_CXYGP6BPZXGV6FG8HJXRXKKPJC") { r_MMER4KJZSMN0VFVCFP86DA5X4E
+Test and answer an argument: counterexamples, dilemmas and replies (@phinq-test-answer: 0, is #chapter, #part-of @philosophical-inquiry-argument-and-dialectic, #source "../sources/Plato-Euthyphro-Jowett.lingua#r_9KN9FCTQQBE31XCRKQSFBSA418", #source "../sources/Plato-Republic-Jowett.lingua#r_D71B3N3BKG7DRJD64JHTZFH8GJ", #source "../sources/IEP-Argument-McKeon.lingua#r_GRE3E2W0ZDJRBTB9M22X4F6VJ3", #philosophical-inquiry-argument-and-dialectic "Name-the-fallacy.lingua#r_Y55W00E4Y4SD67CM2PJFXA1463") { r_MMER4KJZSMN0VFVCFP86DA5X4E
 **Read:** [Plato, Republic, translated by Benjamin Jowett](../sources/Plato-Republic-Jowett.lingua#r_D71B3N3BKG7DRJD64JHTZFH8GJ), Book I, 331c–336a: Cephalus's view that justice is telling the truth and paying one's debts, the counterexample of the friend who "when in his right mind has deposited arms with me" and asks for them back when mad, and Polemarchus's revision. Then [Plato, Euthyphro, translated by Jowett](../sources/Plato-Euthyphro-Jowett.lingua#r_9KN9FCTQQBE31XCRKQSFBSA418), 5d–11b: Euthyphro's three definitions of piety and Socrates' question "whether the pious or holy is beloved by the gods because it is holy, or holy because it is beloved of the gods". Find both by these sentences in the Gutenberg texts, which lack Stephanus numbers.
 
 **The inherited question.** Once an argument is reconstructed, how do we decide whether to accept it? There are only two ways to defeat a deductive argument: show that it is invalid, or show that a premise is false. Philosophers have refined a small set of tools for each, and an equal set of honest replies. This lesson teaches both sides, because an objection is only as good as the best answer to it.
@@ -30,7 +30,7 @@ Test and answer an argument: counterexamples, dilemmas and replies (@phinq-test-
 3. Use parity of reasoning against this argument: "If the minimum wage rises, some prices rise. Some prices rose. So the minimum wage rose."
 4. Write a dialogue of twelve exchanges in which one speaker defends the second horn of the Euthyphro dilemma by biting the bullet and the other presses the strongest objection.
 
-**Continue:** [Socratic dialogue: the elenchus, perplexity and the midwife](Socratic-dialogue.lingua#r_CXYGP6BPZXGV6FG8HJXRXKKPJC).
+**Continue:** [Name the fallacy: Aristotle's sophistical refutations, Locke's four arguments and the modern list](Name-the-fallacy.lingua#r_Y55W00E4Y4SD67CM2PJFXA1463).
 
 **Return:** [Philosophical inquiry, argument, and dialectic](../Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
 } r_MMER4KJZSMN0VFVCFP86DA5X4E

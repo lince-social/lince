@@ -1,0 +1,53 @@
+Import "foundations/What-a-world-region-is.lingua"
+Import "foundations/Europe.lingua"
+Import "foundations/Russia-and-Central-Asia.lingua"
+Import "foundations/North-America.lingua"
+Import "foundations/Latin-America-and-the-Caribbean.lingua"
+Import "foundations/Sub-Saharan-Africa.lingua"
+Import "foundations/North-Africa-and-Southwest-Asia.lingua"
+Import "foundations/South-Asia.lingua"
+Import "foundations/East-Asia.lingua"
+Import "foundations/Southeast-Asia.lingua"
+Import "foundations/Oceania.lingua"
+Import "methods/Compare-regions-with-open-data.lingua"
+Import "research/Compare-two-world-regions.lingua"
+Import "Sources.lingua"
+
+World regional geography (@world-regional-geography: 0, is #chapter, #world-regional-geography "foundations/What-a-world-region-is.lingua#r_PKEPJBCKD1KECDAX1V7MJ0G204") { r_VGE8HAW4DMF5CKRMEPKPVQFZM3
+World regional geography describes the Earth region by region: for each major region, its physical setting, its people, its economy, its political organisation and the questions it faces today. Its outlook is that places cannot be understood one at a time — climates, rivers and mountains, histories of empire and migration, trade and the state join neighbouring countries into regions, and the regions into one world — but that every division into regions is a choice to be examined. The trail starts by asking what a world region is and who draws the lines, from Élisée Reclus's universal geography of 1875 to the open textbooks and the United Nations' statistical regions of today. It then reads ten regions in turn: Europe; Russia and Central Asia; North America; Latin America and the Caribbean; Sub-Saharan Africa; North Africa and Southwest Asia; South Asia; East Asia; Southeast Asia; and Oceania. Each lesson joins an open textbook chapter with the world's public data — the UN's population estimates, the World Bank's development indicators, the Maddison Project's long-run incomes, V-Dem's measures of democracy and the Köppen-Geiger climate maps — and ends with a main reading and its strongest rival.
+
+**Where to begin.** Start with [Divide the world into regions and ask who draws the lines](foundations/What-a-world-region-is.lingua#r_PKEPJBCKD1KECDAX1V7MJ0G204). It needs an outline map of the world and the open textbook's first chapter. The route then reads the ten regions in the order above, followed by a methods lesson on comparing regions with open data and an independent investigation comparing two regions.
+
+| Reading area | Records |
+| --- | --- |
+| What a region is | [Divide the world into regions and ask who draws the lines](foundations/What-a-world-region-is.lingua#r_PKEPJBCKD1KECDAX1V7MJ0G204) |
+| Europe and northern Eurasia | [Read Europe: a peninsula of states, unions and migrations](foundations/Europe.lingua#r_6E0ZABYWJDWNDAK1D4EZ51CA3T) · [Read Russia and Central Asia: the largest state and its southern neighbours](foundations/Russia-and-Central-Asia.lingua#r_SVXNQM0S9MWGYWW9N6S47T0ZQ5) |
+| The Americas | [Read North America: two federations, one continent](foundations/North-America.lingua#r_63298S219NBDQK815SMY7KR9SH) · [Read Latin America and the Caribbean: the most urban developing region](foundations/Latin-America-and-the-Caribbean.lingua#r_G562HT8S52TNDJT829CT5SD30K) |
+| Africa and Southwest Asia | [Read Sub-Saharan Africa: the youngest region](foundations/Sub-Saharan-Africa.lingua#r_1CE6PF197HSJGTV8YVY8CPB4TN) · [Read North Africa and Southwest Asia: deserts, rivers and oil](foundations/North-Africa-and-Southwest-Asia.lingua#r_HNB7HD22NWJY8TPXFYABQNFRKX) |
+| Asia | [Read South Asia: monsoon, density and the world's largest democracy](foundations/South-Asia.lingua#r_66Q1WJP3S37C2951D7VR70QEPS) · [Read East Asia: rivers, ageing and the fastest industrialisation](foundations/East-Asia.lingua#r_Q7ASCSCWVTDBFE8SR2RNRPYX3W) · [Read Southeast Asia: straits, islands and production networks](foundations/Southeast-Asia.lingua#r_6VA4A834S7S622K419TZPW861M) |
+| Oceania | [Read Oceania: a continent, islands and the ocean](foundations/Oceania.lingua#r_JMP94HWD0285HZPGPKZA0PFACH) |
+| Method | [Compare world regions with open data](methods/Compare-regions-with-open-data.lingua#r_KDF0PDMD5CYPWTZZN39QCFDYNK) |
+| Independent investigation | [Compare two world regions in an independent investigation](research/Compare-two-world-regions.lingua#r_G2HCGVX65XSVPD9DQX3N3TEWAV) |
+
+**Shared foundations reused, not repeated.** [Geography, cartography, and geographic information](../geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4) teaches maps, projections and the GIS the methods lesson uses; [Physical geography and landscapes](../physical-geography/Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR) the climates, landforms and hazards each region lesson summarises; [Population and migration](../population-and-migration/Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E) the demographic measures; [Urban and regional geography](../urban-and-regional-geography/Urban-and-regional-geography.lingua#r_KPR1KFF723CDWCG74SGXVWF6K7) the growth of the world's cities; [Agrarian geography](../agrarian-geography/Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46) farming systems. The thematic trails take up each region's questions in depth: [Economic geography](../economic-geography/Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG) production networks and the relocation of industry; [Political geography and geopolitics](../political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA) borders and states; [Cultural geography](../cultural-geography/Cultural-geography.lingua#r_C7VCSJ3FW35KAZTS7FXSJ9GZ40) sacred places and festivals; [Critical geography and the production of space](../critical-geography/Critical-geography.lingua#r_QF8QVB0D88595T3F7A88FNJJAF) cities, mega-events and housing; [Political ecology](../political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV) hunger, mining and environmental conflicts. [Geography of Brazil](../geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH) studies one country of Latin America region by region, as this trail studies the world.
+
+**Mastery.**
+
+- *Foundation:* describe each of the ten regions — physical setting, population, economy, political organisation and two main questions today — and locate its main physical features, countries and cities on an outline map; explain formal, functional and vernacular regions.
+- *Undergraduate:* read the open textbooks and the documentation of the world datasets unaided, compute regional figures weighted and unweighted, show the spread within regions, and write a sustained argument weighing a geographical, a historical and an institutional explanation of a regional difference.
+- *Independent:* complete the comparison of two regions, or an equivalent one, with preserved data and scripts, test whether the regional difference survives matched country pairs, revise after criticism and state the uncertainty.
+
+[World regional geography sources — open textbooks, Reclus and world data](Sources.lingua#r_PP5TEEY1GW0P9S7TB6RXV1CXES) gives editions, access terms and inspection notes. Follow the selection of `world-regional-geography` assertions to traverse the route; `source` and `part-of` assertions keep their own meanings.
+
+**Evidence check — round 2, 2026-12-12.** Inspected: Finlayson's World Regional Geography on LibreTexts — the book page with author and licence, the section lists of all ten chapters, and the full text of sections 1.1, 1.3 and 1.6; the Open Textbook Library entry of the Minnesota textbook with its contents; the OCR text of the "Avertissement" of Reclus's first volume at the Internet Archive; the key messages and notes of World Population Prospects 2024 as extracted text; the catalogue entry of the World Development Indicators; the release page of the Maddison Project Database 2023; the V-Dem dataset page; Our World in Data's about page; the article page of Beck and others' Köppen-Geiger maps. Closed: the Pressbooks edition of Finlayson and the Minnesota book's own site (browser checks); Natural Earth's site (refused the request). The region lessons summarise each region from general knowledge, checked against the textbook sections assigned only where those were read; their figures for regional population are rounded from the UN's 2024 estimates and should be checked against the data portal. Statements about Reclus's exile, Hau'ofa's "sea of islands", Said's Orientalism and the history of each region come from general knowledge.
+
+**Work left.** Read the regional chapters of both open textbooks in full and add section references to each claim; read Hau'ofa, Said and the scholarly works named in the region lessons in library copies; download and preserve the indicators each lesson asks for, and replace rounded figures with dated values from the UN, World Bank and V-Dem portals.
+
+**Parent:** [Geography and communities](../Geography-and-communities.lingua#r_51B6N9Q9KVNQJTZRYTSJVGZ54P).
+} r_VGE8HAW4DMF5CKRMEPKPVQFZM3
+
+Extension @world-regional-geography "lince.vocabulary" {
+ definitions {
+  world-regional-geography "A continuation through world regional geography: what a world region is, the ten major regions from Europe to Oceania with their physical setting, population, economy, political organisation and present questions, a methods lesson on comparing regions with open data, and an investigation comparing two regions. Other learning selections and source references keep their own predicates."
+ }
+}

@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+World Development Indicators API — World Bank (@carto-world-bank-wdi: 0, is #reference, #part-of @carto-sources) { r_TTYN8XP29YH4E5EZ8FKNYZKN87
+World Bank. **World Development Indicators**, through the indicators API, version 2. English. [API example: surface area for seven countries](https://api.worldbank.org/v2/country/BRA;USA;CHN;IND;RUS;CAN;AUS/indicator/AG.SRF.TOTL.K2?format=json&mrnev=1).
+
+**Licence:** the World Bank publishes most WDI data under Creative Commons Attribution 4.0; check each indicator's source notes.
+
+**Inspected on 12 December 2026:** JSON responses of the API for surface area, population, population density and personal remittances received for named countries; each record carries the ISO 3166 alpha-3 code, the year and the value. One request returned HTTP 502 and succeeded when repeated.
+
+**How to use it:** world indicators keyed by ISO codes, to be joined to Natural Earth country polygons for world choropleths.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_TTYN8XP29YH4E5EZ8FKNYZKN87

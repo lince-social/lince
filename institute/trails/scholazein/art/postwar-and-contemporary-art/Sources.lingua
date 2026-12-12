@@ -12,8 +12,13 @@ Import "sources/Pena-Insercoes-Outra-Travessia.lingua"
 Import "sources/Arquivo-Historico-Wanda-Svevo.lingua"
 Import "sources/Portal-Lygia-Clark.lingua"
 Import "sources/Critical-texts-named-from-the-bibliography.lingua"
+Import "sources/SAAM-Paik-Electronic-Superhighway.lingua"
+Import "sources/La-Biennale-di-Venezia-history.lingua"
+Import "sources/documenta-11-retrospective.lingua"
+Import "sources/Orzes-reformulacao-do-modelo-bienal-MODOS.lingua"
+Import "sources/Carvalho-A-cor-na-obra-de-Donald-Judd-ARS.lingua"
 
-Postwar and contemporary art sources — catalogues, intelligence histories, market reports and Brazilian scholarship (@postwar-sources: 0, is #chapter, #part-of @postwar-and-contemporary-art) { r_H7DC2224CZNVN5CR0S0Z2MQCJC
+Postwar and contemporary art sources — catalogues, intelligence histories, market reports and scholarship from the Americas (@postwar-sources: 0, is #chapter, #part-of @postwar-and-contemporary-art) { r_H7DC2224CZNVN5CR0S0Z2MQCJC
 The trail reads works through period documents: a museum's touring catalogue and wall text, the CIA's own historians, a museum bulletin, an artist's essay, two annual market reports and a column on a famous auction. Museum collection records and a Brazilian artist's archive give the objects, and two articles from Brazilian university journals give the São Paulo and Meireles cases in Portuguese. The critical essays and books that the lessons argue with are named in one Record; they were not inspected for this build. All files stay external to the repository.
 
 **Primary documents and data**
@@ -29,11 +34,16 @@ The trail reads works through period documents: a museum's touring catalogue and
 - [Tate collection records and art-term entries](sources/Tate-collection-and-art-terms.lingua#r_TPW6D4SAY68KZHVHZ1JEPJGKZA)
 - [Arquivo Histórico Wanda Svevo — Fundação Bienal de São Paulo](sources/Arquivo-Historico-Wanda-Svevo.lingua#r_RR4PGMAATHG9V5HT5VEW3DPNT1)
 - [Portal Lygia Clark — Associação Cultural Lygia Clark](sources/Portal-Lygia-Clark.lingua#r_AC00V4ATQGVB3431Y6V8C6VGCF)
+- [Electronic Superhighway, 1995 — Nam June Paik, Smithsonian American Art Museum record](sources/SAAM-Paik-Electronic-Superhighway.lingua#r_9EDQTMA69EYFJB54ZTX6V15X2P)
+- [History of the Venice Biennale, 1895 to the 1960s — La Biennale di Venezia](sources/La-Biennale-di-Venezia-history.lingua#r_X5VQ1SWCRQ5K6ZE2Z5XCXCTRMB)
+- [documenta 11, Kassel, 2002 — documenta archive retrospective page](sources/documenta-11-retrospective.lingua#r_B9NNBFTX0Z2PS6DBR2DDDZHY7A)
 
 **Scholarship and criticism**
 
 - [Who Paid the Piper? — Frances Stonor Saunders](sources/Saunders-Who-Paid-the-Piper.lingua#r_BPJC1SJMRXP3FFJ51MGS689VER)
 - [Embates da Revista Fundamentos com a Abstração — Almerinda da Silva Lopes, MODOS, 2021](sources/Lopes-Fundamentos-e-a-abstracao-MODOS.lingua#r_R8CR385ZQJKTFMY770KHQQVW7Q)
+- [Dos dois lados do Atlântico: a reformulação do modelo bienal entre teoria e prática, 1968–1989 — Anita Orzes, MODOS, 2024](sources/Orzes-reformulacao-do-modelo-bienal-MODOS.lingua#r_XNZ9ZND428MQDASZCBFG4ZE0PS)
+- [A cor na obra de Donald Judd: interação entre matéria e luz — Paloma Carvalho, ARS, 2009](sources/Carvalho-A-cor-na-obra-de-Donald-Judd-ARS.lingua#r_1BXRQGH29WT5FMX9J2XBQ41T0V)
 - [Deflagrar o zero: observador e linguagem em Inserções em Circuitos Ideológicos — Victor Hermann Mendes Pena, Outra Travessia, 2017](sources/Pena-Insercoes-Outra-Travessia.lingua#r_GATCFBC3BA5TWYRMH3AGHW8SC6)
 - [The Gray Market: the 1973 Scull auction — Tim Schneider, The Art Newspaper](sources/Schneider-Scull-auction-Art-Newspaper.lingua#r_C851G8134CEMBC71H33NVDRGS6)
 - [Critical texts named from the bibliography — Greenberg, Rosenberg, Fried, LeWitt, Kosuth, Kaprow, Cockcroft, Kozloff, Guilbaut, Crow](sources/Critical-texts-named-from-the-bibliography.lingua#r_SXE19W2PY0VX3PVB9VK2NBZBJF)
@@ -51,7 +61,8 @@ Checked on 12 December 2026.
 
 - smarthistory.org, the Enciclopédia Itaú Cultural and the HTML pages of moma.org answered 403.
 - Artforum's archive redirects automated readers to a paid gateway, which was not used.
-- The record pages of the Bienal archive answered 403 to the fetch tool.
+- The record pages of the Bienal archive answered 403 to the fetch tool, again on the round-2 retry.
+- The Havana Bienal's site did not answer, and the Gwangju Biennale's site gave no history page.
 
 **Return:** [Postwar and contemporary art](Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4).
 } r_H7DC2224CZNVN5CR0S0Z2MQCJC

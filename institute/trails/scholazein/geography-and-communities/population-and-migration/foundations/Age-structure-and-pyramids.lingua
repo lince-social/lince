@@ -1,6 +1,6 @@
 Import "../Population-and-migration.lingua"
 
-Read an age pyramid and the ageing of Brazil (@popmig-age-structure: 0, is #chapter, #part-of @population-and-migration, #source "../sources/IBGE-Censo-Demografico-SIDRA.lingua#r_4S99H0Z9VB2MXZY1SJT8KB3M9W", #source "../sources/IBGE-Projecoes-da-Populacao-2024.lingua#r_WWY9MS73KYBG6KPJQR4ZWDTNJM", #population-and-migration "../foundations/Theories-of-migration.lingua#r_FFP87SRTFPGAEQTZ2VDBWDQ893") { r_BSY23XHXCH51991S66EBJ8X5NG
+Read an age pyramid and the ageing of Brazil (@popmig-age-structure: 0, is #chapter, #part-of @population-and-migration, #source "../sources/IBGE-Censo-Demografico-SIDRA.lingua#r_4S99H0Z9VB2MXZY1SJT8KB3M9W", #source "../sources/IBGE-Projecoes-da-Populacao-2024.lingua#r_WWY9MS73KYBG6KPJQR4ZWDTNJM", #population-and-migration "Mortality-inequality-by-place-and-group.lingua#r_RTF47KE65HQHH7XZJ0E6QNN7AY") { r_BSY23XHXCH51991S66EBJ8X5NG
 **Read:** [IBGE Censo Demográfico tables](../sources/IBGE-Censo-Demografico-SIDRA.lingua#r_4S99H0Z9VB2MXZY1SJT8KB3M9W): table 9514 for 2022 by sex and five-year age group, and table 200 for the 1970 sample by age group. [IBGE Projeções da População, revisão 2024](../sources/IBGE-Projecoes-da-Populacao-2024.lingua#r_WWY9MS73KYBG6KPJQR4ZWDTNJM): spreadsheet table 4 (median age, dependency ratios, ageing index) and the 2018 revision's table 7360 in SIDRA for comparison.
 
 **The source first.** An age pyramid draws, for each age group, the share of men to the left and of women to the right. Its shape is the memory of past births, deaths and migrations. In 1970, according to table 200, 39,121,822 of Brazil's 93,134,846 people in the sample were aged 0–14, or 42.0%, and 2,946,721, or 3.2%, were 65 or older: a wide-based pyramid of a young, fast-growing population. In 2022, table 9514 gives 40,129,261 people aged 0–14 out of 203,080,756, or 19.8%, and 22,169,101 aged 65 or more, or 10.9%. The number of children is almost the same as half a century earlier; everything else has grown. The largest five-year groups in 2022 are now those aged 35–44, and from age 25 upward women outnumber men in every group, increasingly so with age.
@@ -18,7 +18,7 @@ From these numbers two standard indicators follow. The total dependency ratio, c
 3. Look for heaping at ages ending in 0 and 5 in the single-year ages of table 9514 for your state. Is there any? What would it mean for the five-year groups?
 4. Compare the 2018 and 2024 projection revisions for the year in which the population stops growing, and explain in one paragraph why a census changes a projection.
 
-**Continue:** [Compare theories of migration from Ravenstein to Singer](../foundations/Theories-of-migration.lingua#r_FFP87SRTFPGAEQTZ2VDBWDQ893).
+**Continue:** [Measure mortality inequality by place, income and race](Mortality-inequality-by-place-and-group.lingua#r_RTF47KE65HQHH7XZJ0E6QNN7AY).
 
 **Return:** [Population and migration](../Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E).
 } r_BSY23XHXCH51991S66EBJ8X5NG

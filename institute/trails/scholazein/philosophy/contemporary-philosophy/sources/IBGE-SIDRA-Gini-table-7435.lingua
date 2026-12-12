@@ -5,9 +5,9 @@ Instituto Brasileiro de Geografia e Estatística (IBGE), Sistema IBGE de Recuper
 
 **Licence:** IBGE data are public; the terms of use were not inspected.
 
-**Inspected on 12 December 2026:** only the table title, through a web reader. Direct requests to sidra.ibge.gov.br, to the SIDRA description service and to www.ibge.gov.br were refused with HTTP 403, so the survey, the periods and the territorial levels of this table were not confirmed.
+**Inspected on 12 December 2026:** in round one, only the table title, through a web reader; direct requests to sidra.ibge.gov.br and www.ibge.gov.br were refused with HTTP 403. In round two the SIDRA data service, `apisidra.ibge.gov.br`, answered. The table comes from the annual Pesquisa Nacional por Amostra de Domicílios Contínua, covers 2012–2025, and is published for Brazil, the five major regions and the 27 federative units. Brazil: 0.540 in 2012, 0.545 in 2018, 0.523 in 2020, 0.543 in 2021, 0.517 in 2022 and 2023, 0.504 in 2024 and 0.511 in 2025. In 2025 the lowest value is Santa Catarina's, 0.425, and the highest the Federal District's, 0.570; São Paulo 0.491, Rio de Janeiro 0.543, Bahia 0.466.
 
-**How to use it:** a check on whether the regional pattern of inequality in the 2010 Census persists in later household-survey years. Confirm in SIDRA which survey and years the table covers, and at which levels, before using it in the investigation.
+**How to use it:** a check on whether the regional pattern of inequality in the 2010 Census persists in later household-survey years. Brazil's national series can be set beside the World Bank's, which uses the same survey, to see whether the two agree.
 
 **Return:** [Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship](../Sources.lingua#r_RCARJQY1CS49KDRRTRWEJYY58D).
 } r_EHVME2D67ZVRG3ZHHPHS0VRWK4

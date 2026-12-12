@@ -1,0 +1,55 @@
+Import "French.lingua"
+Import "sources/Descartes-Discours-Adam-Tannery.lingua"
+Import "sources/Descartes-Discours-Cousin-Gutenberg.lingua"
+Import "sources/Montaigne-Essais-Bordeaux-Wikisource.lingua"
+Import "sources/Florio-Of-the-Caniballes.lingua"
+Import "sources/Cotton-Of-Cannibals-Gutenberg.lingua"
+Import "sources/Abilio-Dos-canibais-Theobaldo.lingua"
+Import "sources/Rousseau-Contrat-social-1762.lingua"
+Import "sources/Voltaire-Candide-Gutenberg.lingua"
+Import "sources/Baudelaire-Fleurs-du-mal-Gutenberg.lingua"
+Import "sources/Baudelaire-Fleurs-du-mal-Van-Bever.lingua"
+Import "sources/Flaubert-Madame-Bovary-Gutenberg.lingua"
+Import "sources/Braudel-Longue-duree-Persee.lingua"
+Import "sources/Texs-French-Grammar.lingua"
+Import "sources/CNRTL-Portail-lexical.lingua"
+Import "sources/Leitura-em-frances-USP-UEM.lingua"
+
+French sources — texts, editions, translations, grammars and Brazilian courses (@frread-sources: 0, is #chapter, #part-of @french-for-sources) { r_63RYQ4B8611WWRTAW3PDGK6G69
+The trail reads French from one open grammar, one portal of historical and modern dictionaries, open texts and editions of the authors other Scholazein trails assign, and published translations to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external; the trail keeps only addresses, quotations and the learner's own work.
+
+**Grammar and dictionaries.**
+
+- [Tex's French Grammar and Français interactif](sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52) — University of Texas at Austin, Creative Commons Attribution 3.0; the reference grammar of the foundation lessons.
+- [The CNRTL Portail lexical](sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y) — the Trésor de la langue française, the Académie dictionaries including that of 1762, Littré and the Dictionnaire du Moyen Français in one search.
+
+**Texts of the seventeenth and eighteenth centuries.**
+
+- [Descartes, Discours de la méthode, 1637, in Adam and Tannery's text on Wikisource](sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6) — the original spelling, with the long s.
+- [Descartes, Discours de la méthode, in Victor Cousin's edition of 1824, Project Gutenberg](sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3) — a nineteenth-century reading text.
+- [Montaigne, Essais, the Bordeaux state on Wikisource](sources/Montaigne-Essais-Bordeaux-Wikisource.lingua#r_1Y9QFB0PEQF2ZAG17FVDSW2D6D) — "Des Cannibales" and "De la présomption".
+- [Rousseau, Du contrat social, Amsterdam, Rey, 1762, on Wikisource](sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3).
+- [Voltaire, Candide, Project Gutenberg 4650](sources/Voltaire-Candide-Gutenberg.lingua#r_9DJ8BYV11W8JFMWKSD21ZXSGMF).
+
+**Texts of the nineteenth and twentieth centuries.**
+
+- [Baudelaire, Les Fleurs du mal, Project Gutenberg 6099](sources/Baudelaire-Fleurs-du-mal-Gutenberg.lingua#r_EX6D62NDENZEFJ7RJB9XP3GWCE) — the reading copy.
+- [Baudelaire, Les Fleurs du mal, Van Bever's critical edition, Crès, 1917](sources/Baudelaire-Fleurs-du-mal-Van-Bever.lingua#r_3Y578Y8CM4ZNJKWSJ8RA8ZR9BQ) — variants and first printings.
+- [Flaubert, Madame Bovary, Project Gutenberg 14155](sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N).
+- [Braudel, "Histoire et sciences sociales: la longue durée", Annales, 1958, on Persée](sources/Braudel-Longue-duree-Persee.lingua#r_ZRDZWA2SQP12VGC3P4NATTYYP1).
+
+**Translations to test against.**
+
+- [Florio's English of "Des Cannibales", 1603](sources/Florio-Of-the-Caniballes.lingua#r_4SMVWVZKP3TN8F2DMXQPP39TR2).
+- [Cotton's English, edited by Hazlitt, Project Gutenberg 3600](sources/Cotton-Of-Cannibals-Gutenberg.lingua#r_CV2DHYWVMSJ7VDJ7D9ZA7ZWF82).
+- [Rosemary Costhek Abílio's Portuguese, as quoted by Maria Cristina Theobaldo, 2020](sources/Abilio-Dos-canibais-Theobaldo.lingua#r_D4STPMMRV0FJ9Y7Y39BJ1S3Z2B).
+- English translations of Rousseau, Sartre, Beauvoir, Foucault, Braudel and Bloch, and Brazilian translations of Voltaire, Baudelaire, Flaubert, Camus and Beauvoir, are recorded in the trails that read those authors and linked from the lessons.
+
+**Courses in Portuguese.** [Leitura em francês para a universidade](sources/Leitura-em-frances-USP-UEM.lingua#r_SFBJ4J9MMRG2XRXTNBXPG3CYNH) records the reading-practice courses of the Centro Interdepartamental de Línguas of the Universidade de São Paulo and the Oficina de Francês Instrumental of the Universidade Estadual de Maringá, both built, as this trail is, on reading strategies and grammar for reading.
+
+**Texts read in library copies.** Sartre, L'existentialisme est un humanisme, Nagel, 1946; Beauvoir, Le Deuxième Sexe, Gallimard, 1949; Camus, L'Étranger, Gallimard, 1942; Foucault, Surveiller et punir, Gallimard, 1975; and Bloch, Apologie pour l'histoire ou Métier d'historien, Armand Colin, 1949, are in copyright in France and are read in library copies of their French editions. The lessons quote only single sentences of them.
+
+**Could not be reached on 12 December 2026.** Gallica, the digital library of the Bibliothèque nationale de France, answered every automated request with HTTP 403. The Montaigne Project of the University of Chicago, with its facsimile of the Bordeaux copy, did not connect. The Pressbooks versions of Tex's grammar and Français interactif answered HTTP 403. Les Classiques des sciences sociales of the Université du Québec à Chicoutimi, which holds Bloch's Apologie pour l'histoire, did not connect. Persée's PDF of Braudel's article answered HTTP 403, though its page with page 725 as text opened.
+
+**Return:** [French for reading the sources](French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_63RYQ4B8611WWRTAW3PDGK6G69

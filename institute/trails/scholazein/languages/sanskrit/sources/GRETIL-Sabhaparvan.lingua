@@ -1,0 +1,13 @@
+Import "../Sanskrit.lingua"
+
+Mahābhārata, book 2, Sabhāparvan — GRETIL text of the Pune critical edition (@sktread-src-gretil-sabhaparvan: 0, is #reference, #part-of @sktread-sources) { r_XWVP9VXRCPYZ72NAHQ9HWA9WC6
+**Mahābhārata**, book 2, Sabhāparvan, Sanskrit in IAST. Electronic text copyright Bhandarkar Oriental Research Institute, Pune, 1999, on the basis of the text entered by Muneo Tokunaga and others and revised by John Smith, Cambridge, and others; GRETIL Unicode file. Each half-line carries its reference, book, chapter, verse and pāda, as in 02,060.004a. Lines with an asterisk, as in 02,060.007f*0528_01, are passages that the critical edition prints only in its apparatus. [GRETIL file](https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/2_epic/mbh/mbh_02_u.htm).
+
+**Licence:** the header states "for reference purposes only" and refers to the terms of the source file; copyright of the electronic text is claimed by BORI. Quote short passages with the reference.
+
+**Inspected on 12 December 2026:** the header, and chapter 60 from verse 1 to verse 46, including Draupadī's question at 2.60.7 and 2.60.8, the starred lines 0528, 0529, 0530 and 0538, and Bhīṣma's answer at 2.60.40–41. The metre was checked by counting the syllables of sample pādas: verses 1–6 and 12 are triṣṭubh, verses 7–11 śloka.
+
+**How to use it:** the text for the Mahābhārata half of [the epic reading](../readings/Epic-narrative-Ramayana-and-Mahabharata.lingua#r_DJ8S12SFES0S5B0XJXW670XVS8). The Indian literature trail keeps a Record of GRETIL's Sanskrit texts as a whole, and Ganguli's translation of a vulgate text with different numbering.
+
+**Return:** [Sanskrit sources — open texts, grammars, dictionaries and translations](../Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_XWVP9VXRCPYZ72NAHQ9HWA9WC6

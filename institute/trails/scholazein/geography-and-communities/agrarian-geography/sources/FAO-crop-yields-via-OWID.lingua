@@ -1,0 +1,13 @@
+Import "../Agrarian-geography.lingua"
+
+Crop yields from FAOSTAT, as served by Our World in Data (@agrgeo-src-fao-yields: 0, is #reference, #part-of @agrgeo-sources) { r_S79BNKSX4DKYCS7B1DT4X3SSE1
+Food and Agriculture Organization of the United Nations, **FAOSTAT** production data, processed and served by Our World in Data as the datasets wheat-yields and cereal-yield. English. [Wheat yields CSV](https://ourworldindata.org/grapher/wheat-yields.csv?v=1&csvType=full&useColumnShortNames=true) · [Cereal yields CSV](https://ourworldindata.org/grapher/cereal-yield.csv?v=1&csvType=full&useColumnShortNames=true).
+
+**Licence:** Our World in Data's processed data are under Creative Commons Attribution 4.0; cite FAO as the original producer.
+
+**Inspected on 12 December 2026:** both CSV files, read with Python for India, China, the United States, Brazil, France, Nigeria and the world, 1961–2023: India's wheat yield 0.85 tonnes per hectare in 1961, 1.21 in 1970, 1.44 in 1980, 2.78 in 2000 and 3.52 in 2023; China's cereal yield 2.13 in 1970, 2.94 in 1980 and 4.75 in 2000.
+
+**How to use it:** for [Compare land systems](../foundations/Land-systems-compared.lingua#r_E1RXPQMBRPG1DGJR5MJHZCFYKC).
+
+**Return:** [Agrarian geography sources — law, census data, classics, Brazilian scholarship and the world's land systems](../Sources.lingua#r_ZE409MVNPPZRE75QRQHHTQ00H2).
+} r_S79BNKSX4DKYCS7B1DT4X3SSE1

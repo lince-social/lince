@@ -1,6 +1,6 @@
 Import "../Classical-Chinese.lingua"
 
-Read the Daodejing in two editions (@lzhread-daodejing: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET", #source "../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW", #source "../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8", #source "../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY", #classical-chinese-for-sources "Reading-Tang-poems.lingua#r_V9A0Z4TCH6N5HDA02D9GTD8SBS") { r_199N2R4A4CBFNZCDECWH4XG2W8
+Read the Daodejing in two editions (@lzhread-daodejing: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET", #source "../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW", #source "../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8", #source "../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY", #classical-chinese-for-sources "Reading-Mengzi-and-Zhuangzi.lingua#r_YFV1K5RMCYRPH8XZAAMQE375M6") { r_199N2R4A4CBFNZCDECWH4XG2W8
 **Read:** chapters 1, 2, 8 and 11 with Wang Bi's commentary in [the Wang Bi Daodejing on Wikisource](../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET), where the commentary appears in angle brackets after each line. Then read the same four chapters in [the collated Mawangdui silk text](../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW), where the received chapter 1 is numbered 45 because the silk manuscripts put the De part first. Compare with [Legge's Tao Teh King](../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8) only after your own gloss, and in Portuguese with [Mario Bruno Sproviero's bilingual Dao de jing](../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY) if you can reach it.
 
 **Why this text is harder than the Analects.** The Analects reports conversations with named people. The Daodejing speaks in short rhymed and parallel sentences, without speakers or situations, and plays on the double meanings of its key words. 道 dào is "way, road" and also "to speak, to say"; 名 míng is "name" and also "to name". Chapter 1 uses both senses in one breath.
@@ -38,7 +38,7 @@ Chapter 11 gives a smaller test. Wang Bi's text reads 三十輻共一轂，當�
 
 **Connections.** The Daodejing as philosophy is read in [Chinese and Japanese philosophy](../../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM).
 
-**Continue:** [Read three Tang poems](Reading-Tang-poems.lingua#r_V9A0Z4TCH6N5HDA02D9GTD8SBS).
+**Continue:** [Read argument in the Mengzi and the Zhuangzi](Reading-Mengzi-and-Zhuangzi.lingua#r_YFV1K5RMCYRPH8XZAAMQE375M6).
 
 **Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
 } r_199N2R4A4CBFNZCDECWH4XG2W8

@@ -2,31 +2,60 @@ Import "Research-ethics-and-professional-practice.lingua"
 Import "sources/Nuremberg-Code.lingua"
 Import "sources/WMA-Declaration-of-Helsinki.lingua"
 Import "sources/Belmont-Report.lingua"
+Import "sources/CIOMS-2016-International-Ethical-Guidelines.lingua"
+Import "sources/UNESCO-Declaration-on-Bioethics-and-Human-Rights.lingua"
+Import "sources/Cases-records-Guatemala-to-Shenzhen.lingua"
+Import "sources/US-Common-Rule-45-CFR-46.lingua"
+Import "sources/Canada-TCPS-2-2022.lingua"
+Import "sources/UK-Policy-Framework-and-UKRIO.lingua"
+Import "sources/Australia-National-Statement-and-AIATSIS-Code.lingua"
+Import "sources/EU-GDPR-and-Clinical-Trials-Regulation.lingua"
+Import "sources/India-ICMR-2017-and-DPDP-Act-2023.lingua"
+Import "sources/China-2023-Measures-for-Ethical-Review.lingua"
+Import "sources/Japan-Ethical-Guidelines-2021.lingua"
 Import "sources/CNS-resolutions-466-510-674.lingua"
 Import "sources/LGPD-and-the-ANPD-research-guide.lingua"
-Import "sources/Professional-codes-and-research-integrity.lingua"
 Import "sources/Brazilian-debate-on-ethics-review-in-the-social-sciences.lingua"
+Import "sources/Professional-codes-and-research-integrity.lingua"
+Import "sources/CARE-principles-and-Indigenous-research-guidance.lingua"
+Import "sources/AoIR-guidelines-and-the-Facebook-experiment.lingua"
 
-Research ethics sources — the founding documents, Brazilian law and the debate (@resethic-sources: 0, is #chapter, #part-of @research-ethics-and-professional-practice) { r_CQ9FQZF3NNJZYZ57P1P68Y1TPA
-The trail is read in its primary documents, which are short and open: the Nuremberg Code, the Declaration of Helsinki and the Belmont Report; Brazil's National Health Council resolutions and the General Data Protection Law; the codes of professional associations and funders. Two open SciELO articles carry the Brazilian debate on reviewing research in the human and social sciences.
+Research ethics sources — international instruments, national regimes, cases and codes (@resethic-sources: 0, is #chapter, #part-of @research-ethics-and-professional-practice) { r_CQ9FQZF3NNJZYZ57P1P68Y1TPA
+The trail is read in its primary documents, which are short and mostly open: the international instruments; the records of the cases that made the rules; the rules of nine national regimes, each in its own language with translations where they exist; the data-protection laws; the codes of professional associations and integrity bodies; and guidance for Indigenous and online research. Two open SciELO articles carry the Brazilian debate on reviewing research in the human and social sciences.
 
-**The founding documents**
+**International instruments**
 
 - [The Nuremberg Code — the Avalon Project text](sources/Nuremberg-Code.lingua#r_8BY581MT1R881GRRDVJC5CBHCP)
 - [Declaration of Helsinki — World Medical Association, 2024 revision](sources/WMA-Declaration-of-Helsinki.lingua#r_0100K15SZVRX57JYZQE9X378C3)
 - [The Belmont Report — National Commission, 1978](sources/Belmont-Report.lingua#r_14BQ9SWX4V5FG79CJEB6H8ZCYY)
+- [CIOMS International Ethical Guidelines, 2016](sources/CIOMS-2016-International-Ethical-Guidelines.lingua#r_SH83NBZ6A1JAR75ZWGKW2M91WN)
+- [UNESCO Universal Declaration on Bioethics and Human Rights, 2005](sources/UNESCO-Declaration-on-Bioethics-and-Human-Rights.lingua#r_Y8Z7WEEHA2N2M1YHY2R7DXJZD5)
 
-**Brazilian law and the review system**
+**The cases**
 
-- [National Health Council resolutions 466/2012, 510/2016 and 674/2022](sources/CNS-resolutions-466-510-674.lingua#r_NVRMC39BASKFP43JRADCBXFSHX)
-- [The General Data Protection Law and the ANPD guide for academic research](sources/LGPD-and-the-ANPD-research-guide.lingua#r_SDC8DT0XMC07G9YQ7Z9NBJNTQQ)
-- [The Brazilian debate on ethics review in the human and social sciences — open articles](sources/Brazilian-debate-on-ethics-review-in-the-social-sciences.lingua#r_0KAARW02BHQ4E77NR67WT1GAQS)
+- [Case records — Khabarovsk, Guatemala, Auckland, Kano, Arizona, Seoul and Shenzhen](sources/Cases-records-Guatemala-to-Shenzhen.lingua#r_E0NYY786E31PCE9JVAEH26WEMX)
 
-**Professional practice**
+**National regimes**
 
-- [Professional codes and research integrity — ISA, FAPESP and the Brazilian associations](sources/Professional-codes-and-research-integrity.lingua#r_Y6E35GVHJRWNP3760GKS9RKRGS)
+- [United States — the Common Rule, 45 CFR part 46](sources/US-Common-Rule-45-CFR-46.lingua#r_HZXAP49JPHPNASWS9TR6TYHJMQ)
+- [Canada — TCPS 2, 2022](sources/Canada-TCPS-2-2022.lingua#r_F6PT9G9368M04NHG8EGK559QJA)
+- [United Kingdom — the UK Policy Framework and the UKRIO Code](sources/UK-Policy-Framework-and-UKRIO.lingua#r_SD83CMY3XB2NW8DP2E057SVW2J)
+- [Australia — the National Statement, 2023, and the AIATSIS Code](sources/Australia-National-Statement-and-AIATSIS-Code.lingua#r_6Z38CZEVR6GQZZNMFEQGD77MZW)
+- [European Union — the GDPR and the Clinical Trials Regulation](sources/EU-GDPR-and-Clinical-Trials-Regulation.lingua#r_5E2X7J8ZH2RW38Y047AYR7BJB3)
+- [India — the ICMR guidelines, 2017, and the Data Protection Act, 2023](sources/India-ICMR-2017-and-DPDP-Act-2023.lingua#r_WMXZRYJPTM77K32Q320DAJZXZ3)
+- [China — the 2023 Measures for ethical review](sources/China-2023-Measures-for-Ethical-Review.lingua#r_6Y4JV9K9STZMKJJEGE81MFRC0Z)
+- [Japan — the 2021 Ethical Guidelines](sources/Japan-Ethical-Guidelines-2021.lingua#r_T6ZV01JQHHSV721PH7XNADDVXE)
+- [Brazil — National Health Council resolutions 466/2012, 510/2016 and 674/2022](sources/CNS-resolutions-466-510-674.lingua#r_NVRMC39BASKFP43JRADCBXFSHX)
+- [Brazil — the General Data Protection Law and the ANPD guide for academic research](sources/LGPD-and-the-ANPD-research-guide.lingua#r_SDC8DT0XMC07G9YQ7Z9NBJNTQQ)
+- [Brazil — the debate on ethics review in the human and social sciences, open articles](sources/Brazilian-debate-on-ethics-review-in-the-social-sciences.lingua#r_0KAARW02BHQ4E77NR67WT1GAQS)
 
-Access, checked on 12 December 2026: the Avalon Project, Wikisource, the WMA, Saúde Legis, the Planalto, the ANPD, the National Health Council, Plataforma Brasil, SciELO, FAPESP and the ISA answered. The HHS Office for Human Research Protections, the NIH history office, the American Sociological Association and the Associação Brasileira de Antropologia refused or challenged automated requests, and the bioethics pages of the Universidade Federal do Rio Grande do Sul did not answer.
+**Professional practice, Indigenous and online research**
+
+- [Professional codes and research integrity — Singapore, the European Code, ISA, ABA and FAPESP](sources/Professional-codes-and-research-integrity.lingua#r_Y6E35GVHJRWNP3760GKS9RKRGS)
+- [Indigenous data governance — the CARE Principles, Te Ara Tika and the Yanomami samples](sources/CARE-principles-and-Indigenous-research-guidance.lingua#r_TWYNJGB0ABF4KZVXTNJ6SNNRGR)
+- [Internet research — the AoIR guidelines and the Facebook experiment](sources/AoIR-guidelines-and-the-Facebook-experiment.lingua#r_AXJ2C8340ENZB3YQY9EHDDYE98)
+
+Access, checked on 12 December 2026: the Avalon Project, Wikisource, the WMA, CIOMS, the eCFR, the Government of Canada's ethics site, the HRA, UKRIO, the EMA, the ICMR Bioethics Unit, India's electronics ministry, gov.cn, Japan's health ministry, Saúde Legis, the Planalto, the ANPD, the National Health Council, Plataforma Brasil, SciELO's article pages, FAPESP, the ISA, the ABA, the WCRIF, ALLEA, GIDA, the *Data Science Journal*, the Health Research Council of New Zealand, the AoIR, PubMed Central, the Embryo Project, the Women's Health Council, the Center for a Public Anthropology and the Presidential Commission's archive answered. Refused, challenged or empty: the HHS Office for Human Research Protections, the NIH history office, the American Sociological Association, EUR-Lex, legislation.gov.uk, the NHMRC, AIATSIS, *PNAS*, SciELO's search, JURIST, NPR and the New Zealand Ministry of Health; the UNESCO page answered only the second fetch tool; the Instituto Socioambiental's reports gave server errors, and the bioethics pages of the Universidade Federal do Rio Grande do Sul did not answer.
 
 **Return:** [Research ethics and professional practice](Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ).
 } r_CQ9FQZF3NNJZYZ57P1P68Y1TPA

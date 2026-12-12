@@ -27,7 +27,7 @@ Scholazein is the free time of a well-spent life given to understanding: what pe
 - [Literature](literature/Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3)
 - [Political-Economy](political-economy/Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W)
 - [Ethics and responsibility](ethics-and-responsibility/Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8)
-- [Languages of the sources](languages/Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA) — optional: Latin, Classical Chinese and Sanskrit beside the Ancient Greek already built
+- [Languages of the sources](languages/Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA) — optional: Ancient Greek, Latin, Classical Chinese, Sanskrit, French and German
 
 **Outlook.** Six commitments shape every trail in this branch.
 
@@ -36,7 +36,7 @@ Scholazein is the free time of a well-spent life given to understanding: what pe
 3. **Impact decides the selection.** The trails follow the mainstream understanding of each field and concentrate on the thinkers, events, works and movements that actually changed the world. Popular culture is studied beside the classics, because it shows how ordinary people lived and imagined.
 4. **The sweep is complete.** Philosophy runs from the Presocratics to Sartre and on to the present. History runs from human origins and archaeology to current events. Sociology covers every school.
 5. **The areas are one fabric.** A period can be followed across history, philosophy, art and literature at once, and the tools that history studies are the same ones [Ergon](../ergon/Ergon.lingua#r_FE78A5A2D2A3261F711703DCC1) teaches the learner to make.
-6. **Brazil is home.** Every trail names Brazilian and Portuguese-language sources where they exist, and Brazilian history, society, geography, art and literature each have their own trail inside the larger ones.
+6. **Many countries, Brazil among them.** Lessons, examples and investigations compare cases from many countries in balance, so that no single country becomes the default. Brazilian and Portuguese-language sources are one strand among them, and Brazilian history, society, geography, art and literature keep their own trails inside the larger ones.
 
 Where scholars disagree, a lesson presents the leading rival explanations, and the learner tests them against the evidence before concluding.
 
@@ -47,7 +47,7 @@ Where scholars disagree, a lesson presents the leading rival explanations, and t
 3. **Interpretation.** Reconstruct the argument, the reading or the explanation, then set the strongest rival reading against it.
 4. **A real task.** An argument reconstruction, a source criticism, a visual analysis, a close reading, a reception study, a map or a small analysis of public data.
 
-**Mastery.** A trail is mastered at three levels. Foundation: the learner can explain the main questions, periods and figures, and read an accessible primary text with guidance. Undergraduate: the learner reads primary sources unaided, uses the field's methods and secondary literature, and writes a sustained argument. Independent: the learner completes an original investigation from primary sources or data, tests an alternative explanation, revises the conclusion and preserves the evidence. Optional language trails in [Languages of the sources](languages/Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA) open the originals: the existing Ancient Greek, then Latin, Classical Chinese and Sanskrit; French and German for modern philosophy and criticism are still to be written.
+**Mastery.** A trail is mastered at three levels. Foundation: the learner can explain the main questions, periods and figures, and read an accessible primary text with guidance. Undergraduate: the learner reads primary sources unaided, uses the field's methods and secondary literature, and writes a sustained argument. Independent: the learner completes an original investigation from primary sources or data, tests an alternative explanation, revises the conclusion and preserves the evidence. Optional language trails in [Languages of the sources](languages/Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA) open the originals: Ancient Greek, Latin, Classical Chinese and Sanskrit for the older traditions, and [French](languages/french/French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ) and [German](languages/german/German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS) for modern philosophy, social theory and criticism.
 
 **Resources shared by the whole branch.** These collections serve several areas; each trail cites the exact work, edition and passage it uses.
 
@@ -178,6 +178,7 @@ Where scholars disagree, a lesson presents the leading rival explanations, and t
   - [Cultural geography](geography-and-communities/cultural-geography/Cultural-geography.lingua#r_C7VCSJ3FW35KAZTS7FXSJ9GZ40): place and landscape as meaning; Yi-Fu Tuan's Space and Place.
   - [Critical geography and the production of space](geography-and-communities/critical-geography/Critical-geography.lingua#r_QF8QVB0D88595T3F7A88FNJJAF): Henri Lefebvre's The Production of Space, David Harvey's Social Justice and the City and The Limits to Capital, Doreen Massey's For Space, and Milton Santos's A Natureza do Espaço and Por uma Outra Globalização.
   - [Political ecology](geography-and-communities/political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV): struggles over land, water and forests; Josué de Castro's Geografia da Fome, which also connects to Ergon's food and nutrition trails.
+- **World regional geography** — [World regional geography](geography-and-communities/world-regional-geography/World-regional-geography.lingua#r_VGE8HAW4DMF5CKRMEPKPVQFZM3): what a region is, then the world's great regions one by one — Europe, Russia and Central Asia, North America, Latin America and the Caribbean, North Africa and Southwest Asia, Sub-Saharan Africa, South Asia, East Asia, Southeast Asia and Oceania — each read through relief, climate, population, economy and borders, ending with a comparison of two regions from open data.
 - **Geography of Brazil** — [Geography of Brazil](geography-and-communities/geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH): biomes, regions, territory and its formation, the Amazon, the semi-arid Northeast, the Centre-West frontier and the metropolises. Reading: Jurandyr Ross's Geografia do Brasil. Data: IBGE geosciences and censuses.
 
 *Mastery.* Read a landscape in the field and explain both its physical formation and its human use; produce a thematic map in QGIS from public data; and complete an independent investigation of one territory — a watershed, a neighbourhood, a municipality — joining physical and social evidence.
@@ -312,13 +313,13 @@ Where scholars disagree, a lesson presents the leading rival explanations, and t
 3. The strands and regional trails: the History strands, Brazilian trails in every area, Asian traditions, social geography, popular literature, and the fields of sociology.
 4. The routes across areas and the optional language trails.
 
-**Built — 2026-12-12.** Every trail in this plan now exists as an entrance with foundation lessons, methods, an independent investigation, its own source Records and an **Evidence check — 2026-12-12** paragraph. The 65 new trails and the 44 former outlines hold 2,911 Lingua files, of which about 1,680 are source Records: Philosophy 902 files, History 338, Sociology 123, Geography 252, Art 385, Literature 560, Political economy 171, Ethics 18, Languages 94 and the two routes 67. `lince lingua check` passes on the whole branch and every internal link resolves.
+**Built — 2026-12-12.** Every trail in this plan exists as an entrance with foundation lessons, methods, an independent investigation, its own source Records and evidence checks. A second round the same day completed each trail's doable work: it retried the sources the first check could not reach, read copyrighted books' tables of contents where they are open, confirmed editions, added the lessons each entrance named as missing, and made every investigation comparative, with a choice of countries or a comparison of two or more. It also added the [French](languages/french/French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ) and [German](languages/german/German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS) language trails and [World regional geography](geography-and-communities/world-regional-geography/World-regional-geography.lingua#r_VGE8HAW4DMF5CKRMEPKPVQFZM3). Scholazein now holds 3,951 Lingua files: Philosophy 1,117, History 443, Sociology 160, Geography 397, Art 544, Literature 757, Political economy 248, Ethics 38, Languages 172 and the two routes 74. `lince lingua check` passes on the whole branch and every internal link resolves.
 
-**Work left.**
+**Work left.** Each entrance's own **Work left** now lists only what cannot be done from here:
 
-- Retry the sources each evidence check lists as unreachable — several Brazilian portals, ctext, SciELO search and some museum sites refused automated requests on 2026-12-12 — and replace any that stay closed with an open source covering the same passage.
-- Inspect the copyrighted books that are assigned by chapter but named from bibliographies, and confirm the Brazilian editions each trail lists as unconfirmed.
-- Write the second rounds each trail entrance names under its own **Work left**, and the French and German language trails.
+- Read the copyrighted books assigned by chapter in a library copy, and add their page references.
+- Open in a browser the archives and portals that refuse automated requests — among them ctext, SciELO search, Domínio Público, Gallica, the Hemeroteca Digital, Chronicling America and several museum collections — and replace any that stay closed with an open source covering the same passage.
+- Confirm the translations and editions each trail still marks as unconfirmed.
 - Independent learner results still need evidence: complete an investigation from its cited sources and data, preserve the work, and revise the conclusion after testing the rival explanation.
 } r_E8E2D1B2D2994E0AD5F5D002D6
 

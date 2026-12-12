@@ -1,11 +1,13 @@
 Import "../Chinese-literature.lingua"
 
-Chinese Text Project — unreachable on 12 December 2026 (@chinlit-src-ctext: 0, is #reference, #part-of @chinlit-sources) { r_2PVM82XNY97VRS5BD2BDE2ECYC
+Chinese Text Project — still unreachable on the second attempt of 12 December 2026 (@chinlit-src-ctext: 0, is #reference, #part-of @chinlit-sources) { r_2PVM82XNY97VRS5BD2BDE2ECYC
 Donald Sturgeon, founder and maintainer. **Chinese Text Project**, 中國哲學書電子化計劃, an online library of pre-modern Chinese texts, widely used for its parallel English translations of the classics; this description comes from the plan and general knowledge, since the site could not be read. Chinese and English. [Site](https://ctext.org/) · [Book of Poetry section](https://ctext.org/book-of-poetry).
 
 **Licence:** not checked, because the site could not be read.
 
 **Inspected on 12 December 2026:** not inspected. Both a direct request and a fetch tool received the site's security-check page, with a notice that automated access is not authorised and an invitation for research institutions to subscribe; the request was not repeated and the protection was not bypassed. The Scholazein plan names this site as the resource for the trail, and it is recorded here so that a later check can open it in an ordinary browser.
+
+**Second attempt, 12 December 2026:** one more fetch, of the page for The Western Chamber, again received the security-check page and the same notice that automated tools are not authorised to read the site and that scrapers may be served deliberately corrupted data. The matching curl request was not sent, since the notice withholds consent to automated access. The lessons therefore use Project Gutenberg's Chinese texts and Lu Xun's literary history for the passages that ctext would have given, and the site stays named here for a reader with a browser or an institutional subscription.
 
 **How to use it:** once reachable, use its Book of Poetry and Chuci sections for character-by-character text with Legge's parallel translation and its dictionary links, and replace the Gutenberg and Wikisource links in the Book of Songs and Qu Yuan lessons with exact chapter URLs where that helps learners.
 

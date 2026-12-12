@@ -4,6 +4,7 @@ Import "sources/Baudelaire-Fleurs-du-mal.lingua"
 Import "sources/Benjamin-Einbahnstrasse.lingua"
 Import "sources/Chikamatsu-Sonezaki-shinju-NDL.lingua"
 Import "sources/Courbet-Burial-at-Ornans.lingua"
+Import "sources/Cury-1998-Constituicao-de-Weimar.lingua"
 Import "sources/Dufay-Nuper-rosarum-flores.lingua"
 Import "sources/Guo-Xi-Linquan-gaozhi.lingua"
 Import "sources/Hegel-Reason-in-History-Hartman.lingua"
@@ -14,7 +15,9 @@ Import "sources/Lobato-A-proposito-da-exposicao-Malfatti.lingua"
 Import "sources/Lorenzo-de-Medici-Canzona-di-Bacco.lingua"
 Import "sources/Mario-de-Andrade-Pauliceia-desvairada.lingua"
 Import "sources/Marx-Civil-War-in-France.lingua"
+Import "sources/Matiusso-2022-Traducao-comentada-Su-Dongpo.lingua"
 Import "sources/Marx-Eighteenth-Brumaire.lingua"
+Import "sources/Moronobu-Wakoku-hyakujo-Met.lingua"
 Import "sources/Offenbach-Orphee-aux-enfers.lingua"
 Import "sources/Online-Catasto-of-1427.lingua"
 Import "sources/Pico-Oratio-de-hominis-dignitate.lingua"
@@ -47,6 +50,7 @@ This route's own sources are the primary works the period lessons put side by si
 - [Jinsilu, Reflections on Things at Hand — Zhu Xi and Lü Zuqian, Chinese Wikisource](sources/Jinsilu-Zhu-Xi-Lu-Zuqian.lingua#r_TEVCFXC52FV9VHQJ6GJFRVV29H)
 - [Linquan gaozhi, The Lofty Message of Forests and Streams — Guo Xi and Guo Si, Chinese Wikisource](sources/Guo-Xi-Linquan-gaozhi.lingua#r_P7Z1JKRQ5D9HG63JCX48BPEX45)
 - [Su Shi's Red Cliff writings of 1082 — the Former Ode and the song lyric to Niannujiao, Chinese Wikisource](sources/Su-Shi-Red-Cliff.lingua#r_JG11M05P80CAAA8C37CFHK6M7J)
+- [Meditação sobre o passado: tradução comentada da poesia de Su Dongpo — Cesar Augusto Miranda Matiusso, 2022](sources/Matiusso-2022-Traducao-comentada-Su-Dongpo.lingua#r_1XY0SSZS8SQYYATC4Z7B9AEA86)
 
 **Florence in the fifteenth century.**
 
@@ -59,6 +63,7 @@ This route's own sources are the primary works the period lessons put side by si
 **Edo Japan.**
 
 - [Japanese Confucian Philosophy — John Tucker, Stanford Encyclopedia of Philosophy](sources/SEP-Japanese-Confucian-Philosophy-Tucker.lingua#r_8962JR0C5WVRC3D0DZ66WNRZKH)
+- [One Hundred Women of Japan, Wakoku hyakujo — Hishikawa Moronobu, The Metropolitan Museum of Art, JIB65](sources/Moronobu-Wakoku-hyakujo-Met.lingua#r_MX10F24QDRG4C1H7D6D98BX0MN)
 - [Under the Wave off Kanagawa — Katsushika Hokusai, The Metropolitan Museum of Art, JP1847](sources/Hokusai-Great-Wave-Met.lingua#r_ES8291RJRWKAVRT6ME163JN9J7)
 - [Oku no hosomichi — Matsuo Bashō, Japanese Wikisource](sources/Basho-Oku-no-hosomichi.lingua#r_R6DP9D22ED58NDPC6TQHQWYQ5V)
 - [Sonezaki shinjū in Chikamatsu sewa jōruri — Chikamatsu Monzaemon, edited by Aeba Kōson, National Diet Library Digital Collections](sources/Chikamatsu-Sonezaki-shinju-NDL.lingua#r_CP2T7T8WKWG0RJY2XMEWK033EP)
@@ -75,11 +80,12 @@ This route's own sources are the primary works the period lessons put side by si
 
 - [Klaxon, mensário de arte moderna, São Paulo 1922–1923 — Biblioteca Brasiliana Guita e José Mindlin](sources/Klaxon-1922-1923.lingua#r_MBMXV5KCC8QFZNNSPMN3W42NA1)
 - [A propósito da exposição Malfatti — Monteiro Lobato, O Estado de S. Paulo, 20 December 1917, Portuguese Wikisource](sources/Lobato-A-proposito-da-exposicao-Malfatti.lingua#r_EXBQDCZ9JFH3BSE2C7HAY5CYH9)
-- [Paulicéia desvairada — Mário de Andrade, in Poesias completas, critical edition by Diléa Zanotto Manfio, Internet Archive upload](sources/Mario-de-Andrade-Pauliceia-desvairada.lingua#r_3HN38VQZCJEGEXQTYHYFCZSY03)
+- [Paulicéia desvairada — Mário de Andrade, in Poesias completas, critical edition by Diléa Zanotto Manfio, Internet Archive upload, with the first edition of 1922 in two scans](sources/Mario-de-Andrade-Pauliceia-desvairada.lingua#r_3HN38VQZCJEGEXQTYHYFCZSY03)
 
 **Weimar Germany 1919–1933.**
 
 - [Die Verfassung des Deutschen Reiches, 11 August 1919 — verfassungen.de](sources/Weimar-constitution-1919.lingua#r_AKDDP1KQAJQYY45B3MX1ZEDAZJ)
+- [A Constituição de Weimar: um capítulo para a educação — Carlos Roberto Jamil Cury, 1998](sources/Cury-1998-Constituicao-de-Weimar.lingua#r_NZ2HYSNAHT4V8GX6JZDE6A4VQX)
 - [Einbahnstraße — Walter Benjamin, Berlin 1928, German Wikisource](sources/Benjamin-Einbahnstrasse.lingua#r_H6NG4FT6CFSB5ZF3RZGZCG0EG2)
 - [Die Dreigroschenoper — Kurt Weill and Bertolt Brecht, Universal Edition 1928, IMSLP](sources/Weill-Brecht-Dreigroschenoper.lingua#r_1ZC86X8FC7FMQ0DHJD04C4ADH2)
 **Shared with other trails.** The Athens lesson also reads Plato's [Republic in Jowett's translation](../../philosophy/ancient-greek-philosophy/sources/Republic-Jowett.lingua#r_2K96NK6GTRV5ZT0DD1DWJA9BZF), book III, 398c–400c, on musical modes, and points Portuguese readers to the parallel Greek and Portuguese [Apologia de Sócrates / Críton of EdUFPA](../../philosophy/ancient-greek-philosophy/sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW); both are recorded in [Ancient Greek philosophy](../../philosophy/ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3).
@@ -87,6 +93,8 @@ This route's own sources are the primary works the period lessons put side by si
 **Named, not inspected.** E. H. Gombrich, In Search of Cultural History, Oxford: Clarendon Press, 1969, the rival to Hegel in the method lesson; Raymond Williams's "structures of feeling" in Marxism and Literature, Oxford University Press, 1977; Michael Baxandall, Painting and Experience in Fifteenth-Century Italy, Oxford, 1972; Mark Elvin, The Pattern of the Chinese Past, 1973; Conrad Totman, The Green Archipelago: Forestry in Preindustrial Japan, 1989; T. J. Clark, Image of the People, 1973, and The Painting of Modern Life, 1985; Detlev Peukert, Die Weimarer Republik: Krisenjahre der Klassischen Moderne, 1987; Peter Gay, Weimar Culture, 1968. They are cited from their bibliographic records as interpretations to test, with no page claims.
 
 **Access on 12 December 2026.** Reached and read: Perseus, Project Gutenberg, the Marxists Internet Archive in English and Portuguese, Chinese, Japanese, Latin, Italian, German and Portuguese Wikisource, IMSLP, the Brown Online Catasto, the Chicago scroll viewer, NDL Search, POP, the Stanford Encyclopedia, the Biblioteca Brasiliana Mindlin and the Internet Archive. Refused or failed: the Chinese Text Project (bot check), the Metropolitan Museum (HTTP 429), the Musée d'Orsay and the National Palace Museum in Taipei (HTTP 403), the Palace Museum's English collection page (HTTP 502), documentArchiv.de (TLS error), the Unicamp digital library and Domínio Público (HTTP 403). None was retried after the first refusals.
+
+**Access in round 2, 12 December 2026.** Each site refused on the first pass was tried again on this date; the Met's object page and IMSLP's score file were tried twice, by direct request and through another client. Reached: the Metropolitan Museum's open Collection API, though its object pages again answered HTTP 429; the NDL's IIIF page images; the Unicamp digital library, which delivered an incomplete PDF of Paulicéia's first edition, and Wikimedia Commons, with a complete scan of another copy; SciELO; and the USP theses library. Still refused: the Chinese Text Project, with a bot check; IMSLP's score files, with a bot check; the Musée d'Orsay, the National Palace Museum in Taipei and Domínio Público, HTTP 403; the Palace Museum's English site, HTTP 502; documentArchiv.de, no connection.
 
 **Return:** [An age in full — one period across every area](An-age-in-full.lingua#r_ZW92E7CDMPK7HPK6GZPWB8CYHB).
 } r_4ZMBXYAANGPVDMHB2FHXEP04DT

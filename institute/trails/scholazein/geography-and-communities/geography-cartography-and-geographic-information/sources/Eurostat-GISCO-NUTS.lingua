@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+NUTS — Nomenclature of territorial units for statistics, GISCO geodata — Eurostat (@carto-gisco-nuts: 0, is #reference, #part-of @carto-sources) { r_JR2BKA0JCQY35RM70WX660KF6F
+Eurostat, GISCO, the Geographic Information System of the Commission. **Territorial units for statistics (NUTS)**, geodata. English, French and German. [GISCO NUTS page](https://ec.europa.eu/eurostat/web/gisco/geodata/statistical-units/territorial-units-statistics).
+
+**Licence:** the page links a copyright notice and the rules for free re-use of the data; boundaries derived from EuroGeographics data carry their own attribution conditions, to be read before publishing.
+
+**Inspected on 12 December 2026:** the page: NUTS revisions 2003, 2006, 2010, 2013, 2016, 2021 and 2024 available for download, at scales 01M, 03M, 10M, 20M and 60M; the note that the NUTS legislation is amended periodically; access also through the GISCO distribution API with different projections and as single-country files.
+
+**How to use it:** the European equivalent of the IBGE mesh for the join lesson; always match the NUTS revision of the boundaries to that of the table.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_JR2BKA0JCQY35RM70WX660KF6F

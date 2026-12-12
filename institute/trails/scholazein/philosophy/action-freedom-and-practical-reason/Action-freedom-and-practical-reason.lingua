@@ -1,6 +1,8 @@
 Import "foundations/What-is-up-to-us.lingua"
+Import "foundations/Karma-intention-and-action-without-attachment.lingua"
 Import "foundations/Will-grace-and-the-divided-self.lingua"
 Import "foundations/Necessity-and-compatibilist-freedom.lingua"
+Import "foundations/Character-and-the-will.lingua"
 Import "foundations/Condemned-to-be-free-under-given-circumstances.lingua"
 Import "methods/Reasons-intentions-and-responsibility.lingua"
 Import "research/Investigate-the-readiness-potential.lingua"
@@ -16,8 +18,10 @@ The philosophy of action investigates intentions, reasons, choices, habits, agen
 | Reading area | Records |
 | --- | --- |
 | Voluntary action, fate and what depends on us | [What is up to us — Aristotle, Chrysippus and Epictetus](foundations/What-is-up-to-us.lingua#r_1D0GMX4KS9KZCBS843NJBS0A16) |
+| Deeds, intention and their fruits | [Karma, intention and action without attachment — the Bhagavad Gītā and the Buddha on cetanā](foundations/Karma-intention-and-action-without-attachment.lingua#r_CZPRKAVKMXXMFHEDW0X9FTZJCE) |
 | The will divided and the debate on grace | [Will, grace and the divided self — Augustine, Aquinas, Erasmus and Luther](foundations/Will-grace-and-the-divided-self.lingua#r_QPH9Y600V4BERQC98ECG6NQSYJ) |
 | Determinism and compatibilism | [Necessity and compatibilist freedom — Hobbes, Spinoza, Hume and Kant](foundations/Necessity-and-compatibilist-freedom.lingua#r_SSVGKEZKKKXFD29HKD2PPS67MA) |
+| Character and the critique of free will | [Character and the will — Schopenhauer's prize essay and Nietzsche's causa sui](foundations/Character-and-the-will.lingua#r_QRKPG2SPG5NGV6RNF8N5EM7H5P) |
 | Existential freedom and social conditions | [Condemned to be free under given circumstances — Sartre, Beauvoir, Marx and Freire](foundations/Condemned-to-be-free-under-given-circumstances.lingua#r_9CHHX89NY41M5PJJX94ZCYEMD8) |
 | Method: explaining and assessing actions | [Reasons, intentions and responsibility — Anscombe, Davidson, Frankfurt and Strawson](methods/Reasons-intentions-and-responsibility.lingua#r_C5NB3D5R5445K3B5QQ9TMNZZRV) |
 | Independent investigation | [Investigate whether the readiness potential shows the will is an illusion](research/Investigate-the-readiness-potential.lingua#r_NV403636ZMHDR3F9SKKJQ3BGWJ) |
@@ -41,7 +45,7 @@ The philosophy of action investigates intentions, reasons, choices, habits, agen
 
 **Mastery.**
 
-- *Foundation:* explain the main positions — libertarianism, hard determinism, compatibilism, Stoic and Kantian freedom, existential freedom, and the social critique of freedom — and read Hume's section on liberty and necessity or Epictetus's Enchiridion with guidance.
+- *Foundation:* explain the main positions — libertarianism, hard determinism, compatibilism, Stoic and Kantian freedom, action without attachment and intention as the deed, Schopenhauer's character, existential freedom, and the social critique of freedom — and read Hume's section on liberty and necessity or Epictetus's Enchiridion with guidance.
 - *Undergraduate:* reconstruct the consequence argument, a Frankfurt case and Strawson's reactive-attitude argument with their strongest replies; read a full primary work unaided; distinguish explanatory from justifying reasons in a real case; write a sustained essay defending one view against a named rival.
 - *Independent:* evaluate an empirical claim about free will from the published data, operationalise the philosophical terms, test an alternative explanation and revise the conclusion with the evidence preserved.
 
@@ -49,13 +53,15 @@ The philosophy of action investigates intentions, reasons, choices, habits, agen
 
 **Evidence check — 2026-12-12.** Inspected on this date: the Nicomachean Ethics, Project Gutenberg ebook 8438, Book III chapter 1; C. D. Yonge's 1853 translation of Cicero's On Fate in the Internet Archive scan, the cylinder passage in chapter XIX, and the Latin of sections 41–43 at The Latin Library; Higginson's Enchiridion, ebook 45109, chapter 1; Pusey's Confessions, ebook 3296, Book VIII; Aquinas, Summa Theologiae I question 83 article 1 at New Advent; Elwes's Ethics of Spinoza, ebook 3800, the appendix to Part I and Part II proposition 48; Bennett's version of Spinoza's correspondence at Early Modern Texts, letter 58; Leviathan, ebook 3207, chapter XXI; Hume's Enquiry, ebook 9662, section VIII paragraph 73; Abbott's translation of Kant's Groundwork, ebook 5682, the third section; Sartre's Existentialism Is a Humanism, Beauvoir's Ethics of Ambiguity index and Marx's Eighteenth Brumaire in English and Portuguese at the Marxists Internet Archive; the PubMed records of Libet and colleagues 1983, Schurger, Sitt and Dehaene 2012 and Gavenas, Schurger and Maoz 2025; three SEP entries; and two Portuguese articles, Andrade and Cardoso 2023 on SciELO and Nascimento 2006 in the Revista de Filosofia Aurora. Not inspected: Anscombe, Davidson, Frankfurt, Strawson, Freire and Augustine's On Free Choice of the Will, named from standard citations; Luther's Bondage of the Will at CCEL, which answered with a 403 on 12 December 2026; the Latin Augustine at augustinus.it, which did not answer; and the Domínio Público library, which returned a 403 bot check and was not retried.
 
-**Work left.** Add a lesson on the Gita and on karma and intention once the Indian schools trail exists to link; add Schopenhauer's prize essay on the freedom of the will and Nietzsche when the nineteenth-century trail names its editions; find an open English or Portuguese text of Augustine's On Free Choice of the Will; add a Brazilian open edition of Freire if the Instituto Paulo Freire publishes one.
+**Evidence check — round 2, 2026-12-12.** Added two lessons, on karma and intention and on character and the will, and four source Records. Inspected: Telang's Bhagavadgītā, chapters II–III, pages 46–58 of the Internet Archive text; Aṅguttara Nikāya 6.63 in Pali and in Sujato's English through SuttaCentral's segmented text; Schopenhauer's Grundprobleme der Ethik, 1841, in the Internet Archive scan, whose Fraktur OCR is rough: the title page, the contents, the prize question and the passages of chapters II and V quoted in the lesson; Zimmern's Beyond Good and Evil, Gutenberg 4363, sections 19 and 21; Abbott's Groundwork, the opening of the first section; Hume's definition of liberty in the Enquiry, section VIII; and Augustine's De libero arbitrio, Book III, in Latin at Augustinus.it, which now answers. Retried: CCEL, which again answered 403; the Paulo Freire Institute's repository, whose search answered 404 to curl and to WebFetch.
+
+**Work left.** Read Freire's Pedagogia do oprimido in a library edition, since no open edition authorised by the Paulo Freire Institute was found; read an English translation of Augustine's On Free Choice and of Schopenhauer's prize essay in a library, since all modern ones are in copyright.
 
 **Parent:** [Philosophy](../Philosophy.lingua#r_00000000000000000000001001).
 } r_36FFA1JH7A8DEDJPJEKCBS1Q4F
 
 Extension @action-freedom-and-practical-reason "lince.vocabulary" {
  definitions {
-  action-freedom-and-practical-reason "A continuation through the problem of action and freedom, from Aristotle and the Stoics through grace, determinism and existential freedom to reasons, responsibility and an empirical investigation. Other learning selections and source references keep their own predicates."
+  action-freedom-and-practical-reason "A continuation through the problem of action and freedom, from Aristotle and the Stoics through karma and intention, grace, determinism, character and existential freedom to reasons, responsibility and an empirical investigation. Other learning selections and source references keep their own predicates."
  }
 }

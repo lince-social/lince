@@ -17,6 +17,10 @@ Import "sources/Correlates-of-War.lingua"
 Import "sources/Constituicoes-1824-1988-Camara.lingua"
 Import "sources/Atlas-Historico-do-Brasil-FGV.lingua"
 Import "sources/Maldita-Guerra-Doratioto.lingua"
+Import "sources/Cieza-Second-Part-Chronicle-of-Peru-Markham.lingua"
+Import "sources/Busbecq-Life-and-Letters-Forster-Daniell.lingua"
+Import "sources/Ain-i-Akbari-Blochmann.lingua"
+Import "sources/Ato-Institucional-1-1964.lingua"
 
 Political and military history sources — documents, treatises, data and Brazilian works (@polmil-sources: 0, is #chapter, #part-of @political-and-military-history) { r_ZS67SDYDHRETN2J5J1D0SJT4EG
 The sources fall into four groups. Primary documents in open editions: law codes, charters, treaties and constitutions, from Hammurabi to the United Nations Charter and the Brazilian constitutions of 1824 and 1988. Treatises on war and the state in public-domain translations: Thucydides, the Arthashastra, Sun Tzu, Machiavelli, Hobbes, Clausewitz and Weber. Data: the Correlates of War project and the Seshat databank with the 2022 test of theories of social complexity. Interpretation: Tilly, Centeno, Parker and Clastres, and in Portuguese Doratioto and the FGV CPDOC atlas. The lessons give original explanations and assign exact passages; all books, scans and data files stay outside this repository.
@@ -27,6 +31,9 @@ The sources fall into four groups. Primary documents in open editions: law codes
 - [Kautilya's Arthashastra — translated by R. Shamasastry](sources/Arthashastra-Shamasastry.lingua#r_8W5W5ZP872D8BPK0WB5PXGJWNB)
 - [The Art of War — Sun Tzu, translated by Lionel Giles](sources/Sun-Tzu-Giles.lingua#r_WZG67B21T2TMHBM0Q8SC4MB4H7)
 - [The Prince — Niccolò Machiavelli, translated by W. K. Marriott](sources/Prince-Marriott.lingua#r_V3D87XKHC23ZXPWB780MZFVA1Q)
+- [The Second Part of the Chronicle of Peru — Pedro de Cieza de León, translated by Clements R. Markham](sources/Cieza-Second-Part-Chronicle-of-Peru-Markham.lingua#r_99EWKZY87PX4DFHHEFEP3DD18S)
+- [The Life and Letters of Ogier Ghiselin de Busbecq, volume 1 — Charles Thornton Forster and F. H. Blackburne Daniell](sources/Busbecq-Life-and-Letters-Forster-Daniell.lingua#r_TYW8PSY507QCZFM7CJCS8AZTFT)
+- [The Ain-i-Akbari, volume 1 — Abu'l-Fazl, translated by H. Blochmann](sources/Ain-i-Akbari-Blochmann.lingua#r_BRNBRHDWBCWK8R4KZK1G8P4AQ6)
 - [Leviathan — Thomas Hobbes, 1651](sources/Leviathan-Hobbes.lingua#r_DA6XQBVRNSXH9H6BF7156542RE)
 - [On War — Carl von Clausewitz, translated by J. J. Graham](sources/On-War-Clausewitz-Graham.lingua#r_NHQ1QQ0EJKD78P9MAKSQ0WK9A4)
 - [Politik als Beruf — Max Weber, 1919](sources/Politik-als-Beruf-Weber.lingua#r_910D665CWPNT3DKVXEXJ6PE45K)
@@ -37,10 +44,11 @@ The sources fall into four groups. Primary documents in open editions: law codes
 - [Disentangling the evolutionary drivers of social complexity — Turchin and colleagues, 2022, with the Seshat Equinox data](sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG)
 - [Correlates of War — war data and national material capabilities](sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH)
 - [Constituições brasileiras de 1824 e 1988 — Legislação Informatizada, Câmara dos Deputados](sources/Constituicoes-1824-1988-Camara.lingua#r_PRZ6DNZJ29RQ9AWM1J6SN56B2A)
+- [Ato Institucional nº 1, de 9 de abril de 1964](sources/Ato-Institucional-1-1964.lingua#r_RY6NQ40Y9Q3K5CPE3WMCNN1H2N)
 - [Atlas Histórico do Brasil — FGV CPDOC](sources/Atlas-Historico-do-Brasil-FGV.lingua#r_R7S2RTFTT4B61NTT2MW534JGWE)
 - [Maldita guerra — nova história da Guerra do Paraguai, Francisco Doratioto](sources/Maldita-Guerra-Doratioto.lingua#r_KVC2RZAR3R16WQH8R00G2F3ANW)
 
-Access differs. The Gutenberg texts are public domain in the United States; the Avalon Project and the Internet History Sourcebooks are free to read; the Brazilian constitutions are official texts free of copyright; Weber's German original is public domain on Wikisource; the Turchin article is open access and its Zenodo data are CC BY; the Correlates of War data are free with citation. Tilly, Centeno, Parker, Clastres and Doratioto are in copyright and were identified from catalogue records, not read. All entries were checked on 12 December 2026. Not reachable that day: the Planalto legislation site, the Comissão Nacional da Verdade site, the Center for Research Libraries' Brazilian Government Documents and the Hemeroteca Digital Brasileira entry page.
+Access differs. The Gutenberg texts are public domain in the United States; the Avalon Project and the Internet History Sourcebooks are free to read; the Brazilian constitutions and the Institutional Act of 1964 are official texts free of copyright; Cieza, Busbecq and the Ain-i-Akbari are nineteenth-century translations, the first two on Project Gutenberg and the third in the Digital Library of India scan on the Internet Archive; Weber's German original is public domain on Wikisource; the Turchin article is open access and its Zenodo data are CC BY; the Correlates of War data are free with citation. Tilly, Centeno, Parker, Clastres and Doratioto are in copyright and were identified from catalogue records, not read. All entries were checked on 12 December 2026. Not reachable in round 1: the Planalto legislation site, the Comissão Nacional da Verdade site, the Center for Research Libraries' Brazilian Government Documents and the Hemeroteca Digital Brasileira entry page. In round 2 Planalto answered WebFetch, and the Truth Commission's report is recorded in the History of Brazil trail at its new address in Memórias Reveladas, [Relatório da Comissão Nacional da Verdade](../history-of-brazil/sources/Comissao-Nacional-da-Verdade.lingua#r_6Y5JWXD185TGRWAWFKGGM569X4); the Powell and Thyne coup data address returned 404.
 
 **Return:** [Political and military history](Political-and-military-history.lingua#r_XE9B3XFH45D289G29PWG3NPWZ0).
 } r_ZS67SDYDHRETN2J5J1D0SJT4EG

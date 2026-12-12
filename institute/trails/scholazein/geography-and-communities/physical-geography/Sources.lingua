@@ -11,30 +11,65 @@ Import "sources/Macrodiagnostico-Zona-Costeira-MMA.lingua"
 Import "sources/Landslide-susceptibility-Corrego-dAntas-Silva.lingua"
 Import "sources/Cartas-topograficas-e-MDE-IBGE.lingua"
 Import "sources/MapBiomas-cobertura-e-uso-da-terra.lingua"
+Import "sources/Climatologia-dinamica-e-analise-ritmica-Ribeiro.lingua"
+Import "sources/Linhas-de-pedra-Paraiba-do-Sul-Seixas.lingua"
+Import "sources/Teoria-dos-refugios-Haffer-Prance.lingua"
+Import "sources/Pulso-de-inundacao-Pantanal-Embrapa.lingua"
+Import "sources/GLAMOS-Swiss-glacier-monitoring.lingua"
+Import "sources/Hindu-Kush-Himalaya-Assessment-ICIMOD.lingua"
+Import "sources/Rainfall-regimes-of-the-Green-Sahara-Tierney.lingua"
+Import "sources/Land-area-change-in-coastal-Louisiana-USGS.lingua"
+Import "sources/Karst-in-the-United-States-USGS.lingua"
+Import "sources/Hydraulic-geometry-of-stream-channels-Leopold-Maddock.lingua"
+Import "sources/USGS-Water-Data-channel-measurements.lingua"
+Import "sources/Global-Runoff-Data-Centre.lingua"
+Import "sources/HydroSHEDS-HydroBASINS.lingua"
+Import "sources/Copernicus-DEM.lingua"
+Import "sources/ESA-WorldCover.lingua"
+Import "sources/World-Weather-Attribution-floods.lingua"
 
-Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data (@physgeo-sources: 0, is #chapter, #part-of @physical-geography) { r_PS7AEGD578FVZEXR7DJQFXESA5
-The trail reads landscapes through two classic Brazilian geographers, one open English textbook, one climate paper, two Brazilian research texts on the coast and on landslides, and the official maps and data of IBGE, ANA and MapBiomas. The underlying physics, chemistry and geology are taught in the linked Ergon trails, whose own source records carry their editions. All books, maps and datasets stay outside this repository; each record says what was actually opened on 12 December 2026.
+Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world (@physgeo-sources: 0, is #chapter, #part-of @physical-geography) { r_PS7AEGD578FVZEXR7DJQFXESA5
+The trail reads landscapes through two classic Brazilian geographers, one open English textbook, research papers on climate, stone lines, refuges, floodplains, deserts, glaciers and river channels, the official maps and data of IBGE, ANA and MapBiomas, and open records from the United States, Switzerland, the Himalaya and global datasets. The underlying physics, chemistry and geology are taught in the linked Ergon trails, whose own source records carry their editions. All books, maps and datasets stay outside this repository; each record says what was actually opened on 12 December 2026.
 
-**Brazilian geographers**
+**Brazilian geographers and research on Brazilian landscapes**
 
 - [Os Domínios de Natureza no Brasil: potencialidades paisagísticas — Aziz Nacib Ab'Sáber](sources/Dominios-de-Natureza-no-Brasil-Ab-Saber.lingua#r_6BWCVRE2PA3VBSP2C2HBMW8VXC) — copyrighted book; chapter plan from an open review
 - [Sertões e sertanejos: uma geografia humana sofrida — Aziz Nacib Ab'Sáber, Estudos Avançados, 1999](sources/Sertoes-e-sertanejos-Ab-Saber.lingua#r_06YA50R9EVX7MTPZHYQ662E5D2) — open, read in full text
 - [Relevo brasileiro: uma nova proposta de classificação — Jurandyr Luciano Sanches Ross, 1985](sources/Relevo-brasileiro-Ross-1985.lingua#r_C3RZCS3M3YBA4EPETXCTPJSKH2) — open scan, read as page images
+- [A climatologia dinâmica na perspectiva da análise rítmica — Antonio Giacomini Ribeiro, Sociedade & Natureza 2000](sources/Climatologia-dinamica-e-analise-ritmica-Ribeiro.lingua#r_BA7DQSFBB21MADTMY83BHNBYEH) — Monteiro's dynamic climatology, open
+- [Linhas de pedra no médio vale do Paraíba do Sul — Seixas and others, Revista da ANPEGE 2019](sources/Linhas-de-pedra-Paraiba-do-Sul-Seixas.lingua#r_2ART9SRHF76DD3FGPQ874JZC1M) — open, read in full
+- [Teoria dos Refúgios — Haffer and Prance, Estudos Avançados 2002](sources/Teoria-dos-refugios-Haffer-Prance.lingua#r_CFJNWCSAF1JCD0SHQPVC95DS5F)
+- [Pulso de inundação no Pantanal — Emiko Kawakami de Resende, Embrapa Pantanal 2008](sources/Pulso-de-inundacao-Pantanal-Embrapa.lingua#r_N7JTJ0HXA3CPBBABXDRA44CW5Y) — open, read in full
 
-**Open textbook and research**
+**Open textbook and research papers**
 
 - [The Physical Environment: an Introduction to Physical Geography — Michael E. Ritter, LibreTexts edition](sources/The-Physical-Environment-Ritter.lingua#r_36EJW34MAHHE0HSWS7B6AEMB67)
 - [Köppen's climate classification map for Brazil — Alvares, Stape, Sentelhas, Gonçalves and Sparovek, 2013](sources/Koppen-climate-map-for-Brazil-Alvares.lingua#r_0TBDGVT1P0V85GW8AACQHXDRJN)
 - [Macrodiagnóstico da Zona Costeira e Marinha do Brasil, chapter Geomorfologia — Dieter Muehe and João Luiz Nicolodi, MMA 2008](sources/Macrodiagnostico-Zona-Costeira-MMA.lingua#r_GZ4S6N8XN9DXYC09NW3CGZCJ7V)
 - [Hydro-geomorphological conditions for the classification of terrain susceptibility to shallow translational landslides — Silva, Coelho Netto and Lacerda, Soils and Rocks 2023](sources/Landslide-susceptibility-Corrego-dAntas-Silva.lingua#r_74FC6HP4WVEWZFHYCB2AY61F54)
+- [The hydraulic geometry of stream channels — Leopold and Maddock, USGS Professional Paper 252, 1953](sources/Hydraulic-geometry-of-stream-channels-Leopold-Maddock.lingua#r_HSVQADFSABCCB7DGPPPS9NDBC7)
+- [Rainfall regimes of the Green Sahara — Tierney, Pausata and deMenocal, Science Advances 2017](sources/Rainfall-regimes-of-the-Green-Sahara-Tierney.lingua#r_S7AJVVK5R8D3Z2PM5JTTEQF4MP)
+- [The Hindu Kush Himalaya Assessment — Wester and others, editors, ICIMOD and Springer 2019](sources/Hindu-Kush-Himalaya-Assessment-ICIMOD.lingua#r_TEQJQ0AK5BZM8FTMTDK9JDGQ8W) — chapter text not reached
+- [World Weather Attribution — the western European floods of 2021 and the Pakistan floods of 2022](sources/World-Weather-Attribution-floods.lingua#r_C8HS8DE43XH7T0JJJPW98NNNMW)
 
-**Official maps and data**
+**Official maps and data of Brazil**
 
 - [Macrocaracterização dos compartimentos de relevo do Brasil — IBGE](sources/Macrocompartimentos-do-relevo-IBGE.lingua#r_DHBG63CTJKWFCCJ6RQEDW5V2H8)
 - [Biomas e Sistema Costeiro-Marinho do Brasil — IBGE](sources/Biomas-e-Sistema-Costeiro-Marinho-IBGE.lingua#r_DVQXCQP703WMFWQDGH4ZXJ9HGN)
 - [Divisão Hidrográfica Nacional, DHN250 — IBGE and ANA, technical documentation 2021](sources/Divisao-Hidrografica-Nacional-DHN250.lingua#r_AQPT8RBKVFRJ85E3SHFT1YTT6H)
 - [Cartas topográficas and digital elevation models — IBGE geosciences file server](sources/Cartas-topograficas-e-MDE-IBGE.lingua#r_STHRHXN9DSXDKX44PQRRTAP2WV)
 - [MapBiomas Brasil — annual land cover and land use, Collection 11](sources/MapBiomas-cobertura-e-uso-da-terra.lingua#r_NJ7NK5VE9NYGKRH2R9YMEZMSW0)
+
+**Official and open data beyond Brazil**
+
+- [GLAMOS — Glacier Monitoring in Switzerland, length change and inventories](sources/GLAMOS-Swiss-glacier-monitoring.lingua#r_VAMEZ8TC40TP0B7MB2GJK4PJEP)
+- [Land area change in coastal Louisiana, 1932 to 2016 — USGS SIM 3381](sources/Land-area-change-in-coastal-Louisiana-USGS.lingua#r_DEVBNWCAACBQ859A661ZYTEQNJ)
+- [Karst in the United States — USGS Open-File Report 2014-1156](sources/Karst-in-the-United-States-USGS.lingua#r_P5YF1QTVKKVJ1Q3NHQJV1G5FGS)
+- [USGS Water Data — channel measurements](sources/USGS-Water-Data-channel-measurements.lingua#r_JQVCY9YVJ7S6MJH7FVX99TRVYD)
+- [Global Runoff Data Centre and national river-flow archives](sources/Global-Runoff-Data-Centre.lingua#r_6KB1GA4187ARY42H309VXTZ7TW)
+- [HydroSHEDS and HydroBASINS — global nested basins](sources/HydroSHEDS-HydroBASINS.lingua#r_8FZZZQH0S795MDSWW5Y0HWY082)
+- [Copernicus DEM — global elevation models](sources/Copernicus-DEM.lingua#r_CCB0CMCT3JA9ZA7QFMPAHY0K10)
+- [ESA WorldCover — global land cover at 10 m](sources/ESA-WorldCover.lingua#r_5FW4AQ1VQ6R4VVG3JGVC16GY56)
 
 Hydrological series from ANA's HidroWeb and Cemaden's monitoring are already documented in Ergon's [Índices e Estatísticas Hidrometeorológicas](../../../ergon/gaia/earth/hydrology-and-water-science/sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P) and [Cemaden](../../../ergon/gaia/earth/natural-hazards-and-disaster-science/sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG) records and are reused from there.
 

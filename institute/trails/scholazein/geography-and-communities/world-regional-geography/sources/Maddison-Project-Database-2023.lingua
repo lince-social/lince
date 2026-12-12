@@ -1,0 +1,13 @@
+Import "../World-regional-geography.lingua"
+
+Maddison Project Database 2023 — Groningen Growth and Development Centre (@worldreg-src-maddison-2023: 0, is #reference, #part-of @worldreg-sources) { r_0G158MBE3XWG0N27X1CSHM3SG5
+Jutta Bolt and Jan Luiten van Zanden. **Maddison Project Database, version 2023.** Groningen Growth and Development Centre, University of Groningen. DOI [10.34894/INZBF2](https://doi.org/10.34894/INZBF2). Documented in Bolt and van Zanden, "Maddison-style estimates of the evolution of the world economy: A new 2023 update", Journal of Economic Surveys, 2024, DOI [10.1111/joes.12618](https://doi.org/10.1111/joes.12618). English. [Release page](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023).
+
+**Licence:** Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the release page, with the coverage of 169 countries up to 2022, the dataset DOI, the licence and the reference article. The data file was not opened.
+
+**How to use it:** long-run estimates of GDP per head and population, back to antiquity for some countries, for asking when each region became richer or poorer than the others.
+
+**Return:** [World regional geography sources — open textbooks, Reclus and world data](../Sources.lingua#r_PP5TEEY1GW0P9S7TB6RXV1CXES).
+} r_0G158MBE3XWG0N27X1CSHM3SG5

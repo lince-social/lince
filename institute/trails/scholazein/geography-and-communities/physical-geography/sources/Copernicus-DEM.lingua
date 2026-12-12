@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Copernicus DEM — GLO-30 and GLO-90 global elevation models (@physgeo-copernicus-dem: 0, is #reference, #part-of @physgeo-sources) { r_CCB0CMCT3JA9ZA7QFMPAHY0K10
+European Space Agency and the European Union's Copernicus programme. **Copernicus Digital Elevation Model**, instances GLO-30, GLO-90 and EEA-10. English. [Copernicus Data Space collection page](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM).
+
+**Licence:** the page states that all registered users can freely access the 30 m and 90 m instances; the 10 m European instance is restricted to certain users under the ESA licence for Copernicus contributing missions.
+
+**Inspected on 12 December 2026:** the collection page: the model is a digital surface model, including buildings and vegetation, in three resolutions and several formats, and the page refers to Guth and others 2021 for elevation-model terminology. No tile was downloaded.
+
+**How to use it:** an open elevation model for any part of the world, for profiles, slopes and basin delineation where national models such as IBGE's or the USGS's are not available.
+
+**Return:** [Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_CCB0CMCT3JA9ZA7QFMPAHY0K10

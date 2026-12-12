@@ -1,0 +1,33 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Check knowledge by its success: Gaṅgeśa and the new logic of Navya-Nyāya (@indphil-gangesa: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Vidyabhusana-History-of-Indian-Logic.lingua#r_RCF5VB9RGX8W29NQWBGWZZ5HKM", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV", #indian-philosophical-schools "Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM") { r_JB42S2H4V89QGKWN2BX8BCWD1Y
+**Read:**
+- Satis Chandra Vidyabhusana, [A History of Indian Logic](../sources/Vidyabhusana-History-of-Indian-Logic.lingua#r_RCF5VB9RGX8W29NQWBGWZZ5HKM), 1921, Modern School, chapter II, sections 39–41: the importance of the Tattvacintāmaṇi, its author, and the summary of Book I on perception, especially "The Validity of Knowledge — Prāmāṇya-vāda", then the opening of Book II on inference and *vyāpti*.
+- In Sanskrit, the opening of the Śabdakhaṇḍa, the book on testimony, in the [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS): "atha śabdo nirūpyate", with Gaṅgeśa's definition of testimony as a means of knowledge.
+- Guide: the Stanford entry on classical Indian epistemology in the [Stanford Encyclopedia entries](../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7), the passages on Gaṅgeśa, on *tarka* and on extrinsic certification.
+- Background: the Nyāya Sūtra on the means of knowledge, in [Vidyabhusana's translation](../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV), read in the Nyāya and Vaiśeṣika lesson.
+
+**The inherited question.** Kumārila had said that knowledge is valid by default. Nyāya had always answered that validity must be established. By Gaṅgeśa's time the debate had been joined by Buddhists, Jainas and Advaitins, and Śrīharṣa's Khaṇḍanakhaṇḍakhādya had attacked the Nyāya definitions one by one. Gaṅgeśa, a Brahmin of Mithilā whom the Stanford entry places in the fourteenth century — Vidyabhusana argued for about 1200 — answered by rebuilding Nyāya on more exact definitions. His Tattvacintāmaṇi, "the wish-fulfilling gem of reality", in four books on perception, inference, comparison and testimony, founded the "new" Nyāya.
+
+**The source first.** Vidyabhusana's summary sets out the question in two parts: whence is the validity of knowledge derived, and how are we conscious of it? To the Mīmāṃsaka who answers "from the general grounds of knowledge" and "with the knowledge itself", Gaṅgeśa makes two objections. If validity came from the general grounds of all knowledge, invalid knowledge would be the same as valid. And if we were conscious of validity together with every cognition, doubt could never arise; but we often doubt. So validity is produced by a special cause — for perception, the unobstructed contact of the sense with its object — and it is known by a different act: by inference from "the fruitful correspondence between our knowledge and the activity prompted by it". Vidyabhusana renders his formula: "This knowledge is valid because it is conducive to activity which is fruitful; whatever is not conducive to activity which is fruitful, is not valid knowledge." His example is a person who takes a white thing at a distance for silver.
+
+The book on testimony opens with a definition in the same spirit: *prayogahetubhūtārthatattvajñānajanyaḥ śabdaḥ pramāṇam*, roughly — the gloss is ours — a word is a means of knowledge when it is produced by a true knowledge of the meaning that caused its utterance. Testimony is valid because its speaker knew, the opposite of the Mīmāṃsaka's authorless Veda.
+
+**Its conditions.** Mithilā, in the north of present-day Bihar, was a centre of Brahmin learning under local dynasties. Vidyabhusana describes how the study of the Tattvacintāmaṇi passed from Mithilā to Navadvīpa in Bengal in the fifteenth century and from there across India, generating a vast literature of commentaries — Vardhamāna, Pakṣadhara, Raghunātha Śiromaṇi, Mathurānātha, Jagadīśa, Gadādhara. Navya-Nyāya became the technical language of Sanskrit scholarship in law, grammar and poetics.
+
+**Interpretation.** *The main reading.* Gaṅgeśa makes validity a matter of evidence: a cognition is known to be true by the success of the action it guides, which is a public, testable criterion. His technical vocabulary — the limitor, *avacchedaka*, the counter-positive, *pratiyogin*, the definition of *vyāpti* — is a formal language for stating exactly what a cognition is about, comparable to the logic of relations in modern philosophy.
+
+*The strongest rival reading.* Success shows at most that a belief was useful, not that it was true; and the inference "this cognition was valid because it led to success" is itself a cognition whose validity would need checking, which is Kumārila's regress returning. On this view Gaṅgeśa only moves the default: he trusts the inference from success as Kumārila trusted the first cognition.
+
+*Place in the conversation.* The appeal to successful action invites comparison with the pragmatists, Peirce and James, whom the nineteenth-century trail reads; the analysis of *vyāpti* invites comparison with Mill's and Russell's problems of induction, and with Hume.
+
+**Work.**
+1. State both of Gaṅgeśa's objections to intrinsic validity as arguments, and give Kumārila's best reply to each.
+2. Apply Gaṅgeśa's test to the silver example and to one case where an action succeeds on a false belief. What must Gaṅgeśa say?
+3. Compare Gaṅgeśa's definition of testimony with Mīmāṃsā Sūtra 1.1.5 and Nyāya Sūtra 2.1.69. Which account of the Veda's authority does each support?
+4. In 400 words, compare Gaṅgeśa's success test with the pragmatist theory of truth in one author you choose.
+
+**Continue:** [Decide how the self relates to Brahman: Śaṅkara, Rāmānuja and Madhva](Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_JB42S2H4V89QGKWN2BX8BCWD1Y

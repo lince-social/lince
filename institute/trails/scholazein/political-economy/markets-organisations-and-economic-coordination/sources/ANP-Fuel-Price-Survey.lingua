@@ -5,9 +5,9 @@ Agência Nacional do Petróleo, Gás Natural e Biocombustíveis, **ANP**. **Leva
 
 **Licence:** open government data.
 
-**Inspected on 12 December 2026:** both pages answered; the historical-series page states that the ANP follows the prices charged by retailers of automotive fuels and of LPG in 13-kilogram cylinders through a weekly price survey carried out by a contracted company. The data files themselves were not downloaded in this check.
+**Inspected on 12 December 2026:** both pages answered; the historical-series page states that the ANP follows the prices charged by retailers of automotive fuels and of LPG in 13-kilogram cylinders through a weekly price survey carried out by a contracted company. The data files themselves were not downloaded in this check. In round 2, on the same day, the semester file of automotive fuel prices for the first half of 2026 was downloaded as a ZIP and read: one semicolon-separated CSV with the fields region, state, municipality, retailer, its CNPJ and address, product, collection date, sale price, purchase price, unit and brand; 422,412 observations over 136 collection days from 1 January to 30 June 2026, about 111,000 of them for ordinary petrol; the purchase-price field is empty in every row, so margins need the ANP's separate distribution prices. The city statistics in the methods lesson were computed from it. The page also lists LPG files and semester files back to 2004.
 
 **How to use it:** the data for the methods lesson and the investigation; download station-level files and keep their dates.
 
-**Return:** [Markets and coordination sources — Smith, Hayek, Polanyi, Coase and Brazilian markets](../Sources.lingua#r_F0R41497EGB17AX042D8VE8FQ1).
+**Return:** [Markets and coordination sources — Smith, Hayek, Polanyi, Coase and markets in several countries](../Sources.lingua#r_F0R41497EGB17AX042D8VE8FQ1).
 } r_TTHP9J6JW5KJRQEQZP9E6S0VA3

@@ -1,0 +1,45 @@
+Import "../French.lingua"
+
+Read participles, infinitive constructions, on and pronominal verbs in Rousseau, Flaubert and Beauvoir (@frread-participles: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #source "../sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N", #source "../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3", #source "../sources/Montaigne-Essais-Bordeaux-Wikisource.lingua#r_1Y9QFB0PEQF2ZAG17FVDSW2D6D", #french-for-sources "Abstract-prose-and-false-friends.lingua#r_Z78QRREMFJWXK89HJRXNM523AS") { r_S3NKMCB1SQYQBCS93F34APM7YY
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), the verbs section on pronominal verbs, infinitive constructions including past and negative infinitives, causative faire, transitive and intransitive constructions and the present participle; the adjectives section on participles as adjectives; the subject pronoun on; and active voice against passive voice. Then [Madame Bovary](../sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N), Part Two, chapter 9, the paragraph from "Et, dès qu'elle fut débarrassée de Charles" to the end of the next paragraph.
+
+**The source first.** French prose compresses whole clauses into participles and infinitives, and hides its agents behind on and se.
+
+*Flaubert*, Madame Bovary II.9:
+
+> Et, dès qu'elle fut débarrassée de Charles, elle monta s'enfermer dans sa chambre. … Mais, en s'apercevant dans la glace, elle s'étonna de son visage. … Quelque chose de subtil épandu sur sa personne la transfigurait. Elle se répétait : «J'ai un amant ! un amant !» se délectant à cette idée comme à celle d'une autre puberté qui lui serait survenue.
+
+- **fut débarrassée** — être with a past participle: here a state reached, "was rid of".
+- **monta s'enfermer** — a verb of motion followed directly by an infinitive, "went up to shut herself in"; s'enfermer is pronominal and reflexive.
+- **en s'apercevant** — the gérondif, en with the present participle: an action at the same time as the main verb, "on seeing herself", "as she caught sight of herself". Its subject is always the subject of the main verb.
+- **s'étonna de** — a pronominal verb that is not reflexive in meaning: s'étonner, "to be astonished".
+- **épandu** — past participle of épandre used as an adjective, "spread", agreeing with quelque chose de subtil.
+- **se délectant** — present participle without en, a looser addition: "delighting in".
+- **qui lui serait survenue** — a past conditional as a future seen from the past: "which would have come to her".
+
+*Rousseau*, Book I: "recouvrant sa liberté par le même droit qui la lui a ravie" — present participle whose subject is the people of the main clause; "chacun s'unissant à tous", chapter 6 — a participle with its own subject; "Je crois pouvoir résoudre cette question", chapter 1 — croire with an infinitive when the subject is the same, where English needs "that I can".
+
+*Montaigne*, I.31, on European cruelty: "le faire rostir par le menu, le faire mordre et meurtrir aux chiens et aux pourceaux". Faire with an infinitive is causative: "to have him roasted bit by bit, to have him bitten and mangled by dogs and pigs". The agent of the infinitive comes with à or par, here aux.
+
+*Beauvoir*, the first sentence of the second volume of Le Deuxième Sexe, 1949: "On ne naît pas femme : on le devient." On is the general subject, "one"; naître, "to be born"; le is the neuter pronoun repeating femme, as Rousseau's le repeated fondé; devenir, "to become". Femme stands without an article because French uses none before a noun of status or kind after verbs like être, naître and devenir: "il est médecin".
+
+**Its conditions.** Flaubert wrote Madame Bovary between 1851 and 1856, revising sentences aloud, and published it in the Revue de Paris in 1856; he and the review were prosecuted for offence to public morals and acquitted in February 1857, and the book edition carries the dedication to his lawyer, Senard, that the Gutenberg text reproduces. The prosecution read passages such as this one, with its "J'ai un amant !", as the book's own approval of adultery; the defence answered that the novel shows the punishment. Who speaks in such a sentence is a question of grammar, and the next reading returns to it. Beauvoir published Le Deuxième Sexe with Gallimard in 1949, four years after Sartre's lecture on existentialism; it was placed on the Vatican's Index and read across the world. Her book is in copyright and is read here only in this short quotation.
+
+**Interpretation.** The usual reading takes Beauvoir's sentence as the claim that gender is made, not given: what a society calls woman is produced by education, law, work and myth, and the second volume follows that making from childhood on.
+
+The strongest rival reading insists on the verb, devenir, and on the existentialist sense of becoming: Beauvoir does not deny the body, which the first volume studies at length, but holds that each woman assumes, refuses or transforms the situation she is given; becoming is something she also does. The grammar adds a translator's problem. As [the Beauvoir lesson](../../../philosophy/phenomenology-and-existentialism/foundations/Beauvoir-the-second-sex.lingua#r_6QC1Q9B2PS953F0WRPBX0PTGH8) reports from the Stanford Encyclopedia, the translation of 1953 gives "One is not born but becomes a woman", that of 2010 "One is not born but becomes woman". French femme without an article fits both an individual and a kind. Decide which English, or which Portuguese, mulher or uma mulher, the sentence and the chapter support.
+
+**Work.**
+
+1. Find every present participle and gérondif in Flaubert's two paragraphs and give each its subject.
+2. Rewrite "en s'apercevant dans la glace" as a full clause with quand. What is lost?
+3. Translate Montaigne's causative phrase, and the same phrase with the passive instead of faire. Which makes the human agents more visible?
+4. List the pronominal verbs in the Flaubert passage and say for each whether se is reflexive, reciprocal or part of the verb.
+5. Write 200 words on the two English translations of Beauvoir's sentence, then compare [the Brazilian translation named in the Beauvoir editions Record](../../../philosophy/phenomenology-and-existentialism/sources/Beauvoir-Second-Sex-editions.lingua#r_97P6EX915XD4VZCNPR7WBPFJZW) if you can borrow it.
+
+**Shared foundations:** how translation choices change a philosophy is the method of [Read a philosophical text across its translations](../../../philosophy/phenomenology-and-existentialism/methods/Read-across-translations.lingua#r_SRFZF2W2NA3BX6CFAEKP9QWHTW); Flaubert is read as literature in [Read Balzac, Stendhal and Flaubert as the novel that claims to be a mirror of society](../../../literature/nineteenth-century-literature/foundations/Balzac-Stendhal-Flaubert-and-French-realism.lingua#r_7KSX7YSM8GSPAG25EFDQCS64TR).
+
+**Continue:** [Read the abstract prose of the twentieth century: nominal style, cleft sentences and false friends in Braudel, Sartre and Foucault](Abstract-prose-and-false-friends.lingua#r_Z78QRREMFJWXK89HJRXNM523AS).
+
+**Return:** [Recognise the subjunctive and the conditional, and follow the connectors of an argument](Subjunctive-conditional-and-connectors.lingua#r_73N7BRDZ340NG5FS7EXCW02GJE) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_S3NKMCB1SQYQBCS93F34APM7YY

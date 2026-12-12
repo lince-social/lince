@@ -1,0 +1,13 @@
+Import "../Political-Economy-of-production-and-infrastructure.lingua"
+
+ILOSTAT — International Labour Organization statistics (@peprod-ilostat: 0, is #reference, #part-of @peprod-sources) { r_QF89E29WTNXW5QJNBEMGRFBNEB
+International Labour Organization. **ILOSTAT**, the ILO's database of labour statistics, with an open data interface at rplumber.ilo.org. English, French and Spanish. [ILOSTAT](https://ilostat.ilo.org/).
+
+**Licence:** ILO terms of use; the data may be reused with attribution.
+
+**Inspected on 12 December 2026:** the web site answered 403 to automated access; the open data interface answered. Indicator HOW_TEMP_SEX_ECO_NB_A, mean weekly hours actually worked per employed person by economic sector, total for both sexes, sector industry, read for 2025: Brazil 40.0, Germany 36.4, India 48.2, Korea 41.0, Mexico 43.8, United States 40.4. Industry includes mining, utilities and construction as well as manufacturing.
+
+**How to use it:** comparable hours, employment and earnings for the production-regimes lesson and the investigation; check the source survey of each value.
+
+**Return:** [Production and infrastructure sources — Babbage, List, Solow and industrial debates](../Sources.lingua#r_MW28KRAPF6SMQJHABJ5H4A7MRP).
+} r_QF89E29WTNXW5QJNBEMGRFBNEB

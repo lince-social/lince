@@ -1,6 +1,6 @@
 Import "../Latin.lingua"
 
-Scan and read Lucretius — the hymn to Venus and the praise of Epicurus (@latread-lucretius-verse: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1", #source "../sources/Munro-Lucretius-edition-and-translation.lingua#r_B5PNV7K0Y3BB0B1B2NSRKGRRYG", #source "../sources/Bennett-New-Latin-Grammar.lingua#r_80DHVQMQEYQ0ZG4FP88EV18A39", #source "../sources/Ronai-Hino-a-Venus.lingua#r_GBPTVQT4TK79ANS4NKFC24SF5T", #source "../sources/Leonard-Lucretius-translation.lingua#r_4QQ1TCA1KVC6ZZVFZHJBXK8C61", #latin-for-sources "Augustine-Aquinas-Spinoza.lingua#r_85AHGH74JGWA0PYQB3X9RSR9KJ") { r_F469GXAZNRSXFMMRB0TE0W0A81
+Scan and read Lucretius — the hymn to Venus and the praise of Epicurus (@latread-lucretius-verse: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1", #source "../sources/Munro-Lucretius-edition-and-translation.lingua#r_B5PNV7K0Y3BB0B1B2NSRKGRRYG", #source "../sources/Bennett-New-Latin-Grammar.lingua#r_80DHVQMQEYQ0ZG4FP88EV18A39", #source "../sources/Ronai-Hino-a-Venus.lingua#r_GBPTVQT4TK79ANS4NKFC24SF5T", #source "../sources/Leonard-Lucretius-translation.lingua#r_4QQ1TCA1KVC6ZZVFZHJBXK8C61", #latin-for-sources "Cicero-philosophical-prefaces.lingua#r_YBKKZ005E36PX48WQS9A8671GA") { r_F469GXAZNRSXFMMRB0TE0W0A81
 The second graded reading moves from prose to verse. Poetry adds three difficulties: a metre that decides vowel length and sometimes word choice, a word order freer than prose, and an archaic vocabulary that Lucretius chose on purpose.
 
 **Read:**
@@ -36,7 +36,7 @@ Munro's apparatus shows that editors' decisions can change a passage's meaning. 
 
 **Shared foundations:** the poem is read as philosophy in [Roman philosophy — Lucretius, Cicero, Seneca and Marcus Aurelius](../../../philosophy/ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) and as poetry in [Ancient literature](../../../literature/ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23); metre as a form is treated in [Literary reading, forms, and interpretation](../../../literature/literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T). The atomism Lucretius versifies is the Greek atomists' doctrine, studied in [Ancient Greek philosophy](../../../philosophy/ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3).
 
-**Continue:** [Read the Latin of Augustine, Aquinas and Spinoza](Augustine-Aquinas-Spinoza.lingua#r_85AHGH74JGWA0PYQB3X9RSR9KJ).
+**Continue:** [Read Cicero's prefaces on writing philosophy in Latin — De finibus 1.1–12 and De natura deorum 1.1–12](Cicero-philosophical-prefaces.lingua#r_YBKKZ005E36PX48WQS9A8671GA).
 
 **Return:** [Read a whole letter of Seneca and Cicero on human nature](Seneca-and-Cicero-prose.lingua#r_Y8F2WP9JBCZKPR036X9ZTSBWQF) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
 } r_F469GXAZNRSXFMMRB0TE0W0A81

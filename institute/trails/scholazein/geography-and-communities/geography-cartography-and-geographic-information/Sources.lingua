@@ -13,9 +13,19 @@ Import "sources/MapBiomas-Brasil-Colecao-11.lingua"
 Import "sources/INPE-PRODES-TerraBrasilis.lingua"
 Import "sources/PSU-GEOG486-Cartography-and-Visualization.lingua"
 Import "sources/Harley-Deconstructing-the-Map.lingua"
+Import "sources/GRASS-r-watershed-manual.lingua"
+Import "sources/Humanitarian-OpenStreetMap-Team.lingua"
+Import "sources/Map-Kibera.lingua"
+Import "sources/Haklay-quality-of-OpenStreetMap.lingua"
+Import "sources/Hansen-Global-Forest-Change.lingua"
+Import "sources/GDA2020-Geoscience-Australia.lingua"
+Import "sources/NOAA-NGS-new-datums.lingua"
+Import "sources/Eurostat-GISCO-NUTS.lingua"
+Import "sources/US-Census-TIGER-Line.lingua"
+Import "sources/World-Bank-WDI-API.lingua"
 
-Geography, cartography, and geographic information sources — QGIS manuals, IBGE geodesy and data, INPE and MapBiomas land cover (@carto-sources: 0, is #chapter, #part-of @geography-cartography-and-geographic-information) { r_C7R3TJBJ2P3E5ZZJ4KM53KSH77
-The sustained reading combines the QGIS documentation, which is free and openly licensed, an open cartography course, a Brazilian textbook chapter on cartography for GIS from INPE, IBGE's legal and technical documents on the geodetic system and the municipal mesh, and four public data infrastructures: IBGE's census API, Natural Earth, OpenStreetMap, and the land-cover records of MapBiomas and INPE. Most sources are Brazilian and in Portuguese. The lessons give original explanations and exercises, assign exact sections, and record what was inspected. All documents and datasets stay external to this repository.
+Geography, cartography, and geographic information sources — QGIS manuals, national geodesy and census geography, and land-cover records from Brazil and the world (@carto-sources: 0, is #chapter, #part-of @geography-cartography-and-geographic-information) { r_C7R3TJBJ2P3E5ZZJ4KM53KSH77
+The sustained reading combines the QGIS documentation, which is free and openly licensed, an open cartography course, a Brazilian textbook chapter on cartography for GIS from INPE, IBGE's legal and technical documents on the geodetic system and the municipal mesh, and four public data infrastructures: IBGE's census API, Natural Earth, OpenStreetMap, and the land-cover records of MapBiomas and INPE. Most sources are Brazilian and in Portuguese. The lessons give original explanations and exercises, assign exact sections, and record what was inspected. All documents and datasets stay external to this repository. Round 2 adds the geodetic agencies of the United States and Australia, Eurostat's and the United States Census Bureau's boundary files, the World Bank's indicators, the global Global Forest Change record, the GRASS hydrology tools, and the sources of community mapping.
 
 Manuals and textbooks:
 
@@ -25,6 +35,8 @@ Manuals and textbooks:
 - [Análise Espacial de Dados Geográficos — Druck, Carvalho, Câmara and Monteiro, Embrapa 2004](sources/Analise-Espacial-Dados-Geograficos-Druck.lingua#r_XFEKWDH70XTAMDFJME0M2H8QA0)
 - [GEOG 486 Cartography and Visualization — Penn State](sources/PSU-GEOG486-Cartography-and-Visualization.lingua#r_PWS223BYJFVR3MKW29T59RJZQG)
 - [Deconstructing the Map — J. B. Harley, 1989](sources/Harley-Deconstructing-the-Map.lingua#r_K4TW6YQWZ3K06P7AHNKYNJY9GC)
+- [How good is volunteered geographical information? — Mordechai Haklay, 2010](sources/Haklay-quality-of-OpenStreetMap.lingua#r_DDPD98P0V02QW7WQ9J5V6XYKTD)
+- [r.watershed and r.water.outlet — GRASS GIS manual](sources/GRASS-r-watershed-manual.lingua#r_YYSXP2JHHXF5778WXYRGCEHWMH)
 
 IBGE documents and data:
 
@@ -33,12 +45,28 @@ IBGE documents and data:
 - [SIDRA and the IBGE aggregate-data API — Censo Demográfico 2022, table 4714](sources/IBGE-SIDRA-API-Censo-2022.lingua#r_0TW5V09CCG5QGZ9NKJREGP44KV)
 - [IBGE topographic sheets at 1:1,000,000 — the Carta Internacional do Mundo ao Milionésimo](sources/IBGE-Folhas-Topograficas-Milionesimo.lingua#r_GDANSJJQCG5Z2SMWAQHWTDRF11)
 
+Geodesy and census geography of other countries:
+
+- [New Datums: replacing NAVD 88 and NAD 83 — NOAA National Geodetic Survey](sources/NOAA-NGS-new-datums.lingua#r_T8ARQTNAAQT5KWD2H79FYY3D6B)
+- [GDA2020 — Geoscience Australia](sources/GDA2020-Geoscience-Australia.lingua#r_0Y226MEVGHFEANAB0RQYC1QETS)
+- [NUTS boundaries — Eurostat GISCO](sources/Eurostat-GISCO-NUTS.lingua#r_JR2BKA0JCQY35RM70WX660KF6F)
+- [TIGER/Line Shapefiles — United States Census Bureau](sources/US-Census-TIGER-Line.lingua#r_SJ0BVB145D1WP855J288822KY6)
+- [World Development Indicators API — World Bank](sources/World-Bank-WDI-API.lingua#r_TTYN8XP29YH4E5EZ8FKNYZKN87)
+
 Open base data and land-cover records:
 
 - [Natural Earth — public-domain map data at 1:10m, 1:50m and 1:110m](sources/Natural-Earth.lingua#r_PAC3JMN97B9DF5CD2RJP5FXSCC)
 - [OpenStreetMap and the Geofabrik extracts for Brazil](sources/OpenStreetMap.lingua#r_40EPT4HCJACS14EE4NSCVSM6SK)
 - [MapBiomas Brasil — Collection 11 of annual land cover and land use](sources/MapBiomas-Brasil-Colecao-11.lingua#r_ZY2F40CBCTFMCSYM2S5FFDZG09)
 - [INPE PRODES and the TerraBrasilis platform](sources/INPE-PRODES-TerraBrasilis.lingua#r_KZQ6CSFRHA3D4YTXSD0TT43635)
+- [Global Forest Change 2000–2024 — Hansen and others, University of Maryland](sources/Hansen-Global-Forest-Change.lingua#r_5DRYRHESVBRFY9S18ZF12F45W7)
+
+Community mapping:
+
+- [Humanitarian OpenStreetMap Team and the WikiProject Haiti](sources/Humanitarian-OpenStreetMap-Team.lingua#r_F2YQWE8G7T78FH3F55ND8R77TT)
+- [Map Kibera](sources/Map-Kibera.lingua#r_TV8S039HECEC4GR266MM9NQ0TH)
+
+Shared with [Physical geography and landscapes](../physical-geography/Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR), and used here: the [Copernicus DEM](../physical-geography/sources/Copernicus-DEM.lingua#r_CCB0CMCT3JA9ZA7QFMPAHY0K10), [HydroBASINS](../physical-geography/sources/HydroSHEDS-HydroBASINS.lingua#r_8FZZZQH0S795MDSWW5Y0HWY082) and [ESA WorldCover](../physical-geography/sources/ESA-WorldCover.lingua#r_5FW4AQ1VQ6R4VVG3JGVC16GY56).
 
 **Return:** [Geography, cartography, and geographic information](Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4).
 } r_C7R3TJBJ2P3E5ZZJ4KM53KSH77

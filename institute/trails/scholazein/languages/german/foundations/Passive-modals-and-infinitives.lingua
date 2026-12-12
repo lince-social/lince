@@ -1,0 +1,52 @@
+Import "../German.lingua"
+
+Read the passive, the modal verbs and the infinitive with zu in Kant, Nietzsche and Weber (@deread-passive-modals: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1", #source "../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8", #source "../sources/Nietzsche-Froehliche-Wissenschaft.lingua#r_Y1RJCZQPZFF5SASQW33WWMDDSA", #source "../sources/Weber-Protestantische-Ethik-Zeno.lingua#r_P14EWXXPVX27TRP353RVX0D793", #source "../sources/Hegel-Phaenomenologie-Vorrede.lingua#r_CCEJJBT1ATDXEB0DZ0XKNQEQFT", #source "../sources/Kroeh-German-Science-Reader.lingua#r_WS6DCGBQ9SK9NPPXF29MDEFD09", #german-for-sources "Subjunctive-I-and-II.lingua#r_3YPN34KKAYXF3B40MRYZAMZ0R7") { r_CJDF4CY8KFEB5ANA0Y25ES7ZQC
+**Read:** [Grimm Grammar](../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1), the sections on the modal verbs dürfen, können, mögen, müssen, sollen and wollen, their meanings and their perfect; the future with werden; the passive with werden and the state passive with sein; the alternatives to the passive, man, sich lassen and sein with zu; and infinitive clauses with zu, um … zu, ohne … zu and statt … zu. Then Kant's essay from "Ich antworte: der öffentliche Gebrauch" to the end of the next paragraph, in [the 1784 text](../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8), and section 125 of Nietzsche's Fröhliche Wissenschaft, "Der tolle Mensch", on [Projekt Gutenberg-DE](../sources/Nietzsche-Froehliche-Wissenschaft.lingua#r_Y1RJCZQPZFF5SASQW33WWMDDSA).
+
+**The source first.** One verb, werden, does three jobs: alone it means "become"; with an infinitive it makes the future; with a past participle it makes the passive. The modals add necessity, permission and possibility. Philosophy argues in these forms.
+
+*Kant*, the central distinction of the essay:
+
+> Ich antworte: der öffentliche Gebrauch seiner Vernunft muß jederzeit frei sein, und der allein kann Aufklärung unter Menschen zu Stande bringen; der Privatgebrauch derselben aber darf öfters sehr enge eingeschränkt sein, ohne doch darum den Fortschritt der Aufklärung sonderlich zu hindern.
+
+- **muß … frei sein** — müssen, necessity: "must be free".
+- **kann … zu Stande bringen** — können, possibility: "can bring about"; zu Stande bringen, modern zustande bringen.
+- **darf … eingeschränkt sein** — dürfen, permission: "may be restricted"; eingeschränkt sein, the state passive with sein, a condition, not an event.
+- **ohne … zu hindern** — ohne … zu with the infinitive, "without hindering".
+
+Note the modals: what must be free is the public use; what may be restricted is the private. Kant does not say the private use must be restricted. The next sentences define the terms against our expectations: the public use is that which a scholar makes before the whole reading public; the private use, that which a person makes in an office entrusted to him.
+
+*Nietzsche*, section 125:
+
+> Wohin ist Gott? rief er, ich will es euch sagen! Wir haben ihn getödtet, – ihr und ich! … Müssen nicht Laternen am Vormittage angezündet werden? … Müssen wir nicht selber zu Göttern werden, um nur ihrer würdig zu erscheinen?
+
+- **ich will es euch sagen** — wollen, will and intention, "I will tell you"; not the future, which would be ich werde.
+- **haben … getödtet** — the perfect, active: we have done it.
+- **Müssen nicht Laternen … angezündet werden?** — müssen with the passive infinitive angezündet werden, "must not lanterns be lit?"; the agent is unnamed.
+- **zu Göttern werden** — werden alone, "become": werden zu, "turn into".
+- **um nur ihrer würdig zu erscheinen** — um … zu, purpose, "in order merely to appear worthy of it"; würdig takes the genitive, ihrer, "of it", referring back to die That, the deed, in Nietzsche's spelling.
+
+*Weber*: "Der Puritaner wollte Berufsmensch sein, – wir müssen es sein." Wollen against müssen: the Puritan wanted to be a man of the calling; we must be. The whole argument of the book's end is in two modals.
+
+*Hegel*: "So widersprechend es scheinen mag, daß das Absolute wesentlich als Resultat zu begreifen sei" — sein with zu and the infinitive is a passive of necessity: "is to be grasped, must be grasped". Mögen in "es scheinen mag" is concessive: "however contradictory it may seem". Kroeh's note on the gerundive, "der Dividend die zu teilende Zahl", "the number to be divided", is the same construction as an attribute.
+
+**Its conditions.** Nietzsche published Die fröhliche Wissenschaft in 1882 and an enlarged edition in 1887; section 125 belongs to the third book of the first edition. He had left his chair of classical philology at Basel in 1879 because of illness and lived on a small pension, moving between Swiss, Italian and French towns. His aphorisms were printed by small publishers in small editions and read by very few before his collapse in 1889; their fame came afterwards, through his sister's editions and the European culture of the 1890s. The madman speaks in a marketplace to people who do not believe in God. Read this frame carefully: the scandal is not addressed to believers.
+
+**Interpretation.** The usual reading takes "Gott ist todt" as Nietzsche's announcement of atheism, or of the end of belief in Europe, with its passive and its modals expressing what must now follow: new values, the overman.
+
+The strongest rival reading follows the passives and the questions. The madman does not argue that God does not exist; he says we have killed him, an act, and asks in a sequence of unanswered questions what must now be done, by whom, with what water we could clean ourselves. The listeners, unbelievers, do not understand, and he says "Ich komme zu früh". On this reading the text is not a thesis but a diagnosis of the unbelievers themselves: they have not grasped what their unbelief entails. The modals of necessity, müssen, mark consequences they have not drawn. Read the whole section and decide whether any sentence asserts, rather than asks.
+
+**Work.**
+
+1. In the Kant passage, classify every modal by meaning: necessity, possibility, permission, wish. Then classify every passive as werden or sein.
+2. Rewrite "der Privatgebrauch derselben aber darf öfters sehr enge eingeschränkt sein" with man and an active verb.
+3. In section 125, list every question and say which modal or passive it uses.
+4. Translate the section complete into English or Portuguese.
+5. Compare your translation with the Levy English recorded in [the nineteenth-century philosophy trail](../../../philosophy/nineteenth-century-philosophy/sources/Nietzsche-Levy-edition-Gutenberg.lingua#r_6G40QZZPWEAWYCXSSVD9DKF1SH). Where does it turn a question into a statement, or a passive into an active?
+
+**Shared foundations:** [Nietzsche — the death of God and genealogy](../../../philosophy/nineteenth-century-philosophy/foundations/Nietzsche-death-of-god-and-genealogy.lingua#r_EHVWDT4EX0R54TGWW6KT4PK1W1) reads the section; [What is Enlightenment?](../../../philosophy/enlightenment-and-kant/foundations/What-is-Enlightenment.lingua#r_GYDA5210SYSZMK8GWN5JYFX8MT) reads Kant's distinction of public and private reason.
+
+**Continue:** [Recognise the subjunctive of report and the subjunctive of unreality in Kant, Goethe, Rilke and Benjamin](Subjunctive-I-and-II.lingua#r_3YPN34KKAYXF3B40MRYZAMZ0R7).
+
+**Return:** [Track pronouns, relatives and da-compounds in Kant, Marx and Benjamin](Pronouns-relatives-and-da-compounds.lingua#r_XSMZ0DTTF7HFACXFV4K3Y7ENMC) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_CJDF4CY8KFEB5ANA0Y25ES7ZQC

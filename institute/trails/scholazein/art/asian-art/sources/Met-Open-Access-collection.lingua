@@ -21,7 +21,21 @@ The Metropolitan Museum of Art, New York. **Collection API and Open Access datas
 - Divan of Hafiz folio, Dancing Dervishes, Herat, ca. 1480, painting attributed to Bihzad, 17.81.4, object 446892.
 - Shahnama of Shah Tahmasp folios: Zal Expounds the Mysteries of the Magi, folio 87v, ca. 1525, attributed to Qadimi and 'Abd al-'Aziz, 1970.301.14, object 452123; Kai Khusrau Rides Bihzad for the First Time, folio 212r, ca. 1525–30, attributed to Qasim ibn 'Ali, 1970.301.33, object 452142; Nushirvan Promulgates His Reforms, folio 602v, ca. 1530–35, attributed to Muzaffar 'Ali, Tabriz, 1970.301.68, object 452177.
 
-**Not reached:** the metmuseum.org web pages, including the Heilbrunn Timeline essays, answered with HTTP 429 and a security checkpoint; only the API was used.
+**Added in round 2, 12 December 2026,** through the API's version 1.1 search, since the earlier search route had been retired:
+
+- Maebyeong, plum bottle, decorated with cranes and clouds, Korea, Goryeo dynasty, second half 12th century, stoneware with inlaid decoration under celadon glaze, gift of Sadajiro Yamanaka, 1911, 11.8.1, object 42301.
+- Gourd-shaped ewer decorated with waterfowl and reeds, Korea, Goryeo, early 12th century, stoneware with carved and incised design under celadon glaze, 27.119.2, object 39589.
+- Six-lobed bowl, Korea, Goryeo, early 12th century, stoneware with celadon glaze, 2009.417, object 75553.
+- Moon jar, Korea, Joseon dynasty, second half 18th century, porcelain, 1979.413.1, object 45432.
+- Faceted jar decorated with plum blossoms and bamboo, Korea, Joseon, end of the 18th–early 19th century, porcelain with cobalt-blue design, 2005.123, object 72737.
+- Gathering of government officials, Korea, Joseon, ca. 1551, hanging scroll, ink and colour on silk, 2008.55, object 74448.
+- General View of Inner Geumgang, Korea, Joseon, mid-19th century, six sheets mounted as a panel, ink and light colour on paper, 2017.185, object 748432.
+- Pouring vessel, kendi, with flowers and fruits, China, Ming dynasty, Wanli period, late 16th century, porcelain painted with cobalt blue under transparent glaze, Jingdezhen ware, 19.136.4, object 42210.
+- Dish with warrior, China, Ming dynasty, Chongzhen period, 1627–44, Jingdezhen kraak ware, 2016.487, object 714952.
+- Plate with vase of flowers, China, Ming dynasty, mid-17th century, porcelain with overglaze polychrome enamels, Jingdezhen ware, 2018.656, object 76751.
+- Basin, Mexican, 1660–80, tin-glazed earthenware, gift of Mrs. Robert W. de Forest, 1911, 11.87.3, object 9728, in the American Wing.
+
+**Not reached:** the metmuseum.org web pages, including the Heilbrunn Timeline essays, answered with HTTP 429 and a security checkpoint; only the API was used. Retried in round 2, 12 December 2026, once with a fetching tool and once directly: still 429.
 
 **How to use it:** the shared image and data source for every lesson. Note the accession number and the attribution wording exactly; "attributed to" and "painting by" are claims of different strength.
 

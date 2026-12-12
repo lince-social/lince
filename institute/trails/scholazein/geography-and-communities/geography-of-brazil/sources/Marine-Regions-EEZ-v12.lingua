@@ -1,0 +1,13 @@
+Import "../Geography-of-Brazil.lingua"
+
+Maritime Boundaries Geodatabase, version 12 — Flanders Marine Institute, Marine Regions (@geobr-src-marine-regions-eez: 0, is #reference, #part-of @geobr-sources) { r_VKHD9TPWJN7EEM49CVVPY8NJXC
+Flanders Marine Institute. **Maritime Boundaries Geodatabase: Maritime Boundaries and Exclusive Economic Zones (200NM), version 12.** 2023. doi:10.14284/632. English. [Marine Regions](https://www.marineregions.org/) · [WFS layer used](https://geo.vliz.be/geoserver/MarineRegions/wfs?service=WFS&version=1.0.0&request=GetFeature&typeName=MarineRegions:eez&propertyName=geoname,sovereign1,pol_type,area_km2&outputFormat=application/json).
+
+**Licence:** Creative Commons Attribution, according to the site's licence page, which asks users to cite Marine Regions and not to redistribute the files elsewhere.
+
+**Inspected on 12 December 2026:** the attribute table of the 285 polygons of the EEZ layer, read with Python: 229 zones of 200 nautical miles, 35 overlapping claims and 21 joint regimes; areas for Brazil's zone, 3,205,183 km², and Trindade's, 472,481 km²; and for the zones of Australia, Canada, China, India, Russia and the United States, as used in the lesson. The gazetteer entry for the Brazilian zone, MRGID 8464, with its source citation.
+
+**How to use it:** for [Measure Brazil's coast and sea territory against the law of the sea](../foundations/Coast-and-sea-territory.lingua#r_KXCCM0JFKFZ29H6X3YQ04RS6EX). Download the shapefile from the site to map the zones yourself.
+
+**Return:** [Geography of Brazil sources — IBGE, INPE, Sudene, Brazilian geographers, primary documents and international comparisons](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_VKHD9TPWJN7EEM49CVVPY8NJXC

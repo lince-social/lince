@@ -5,7 +5,7 @@ Library of Congress, Prints and Photographs Division, **Farm Security Administra
 
 **Licence:** the Library states that most FSA/OWI photographs, made by federal employees, have no known restrictions on publication.
 
-**Inspected on 12 December 2026:** unreachable. The collection and item pages answered automated requests with a browser check (HTTP 403) and were not read. The description in the lessons follows the standard history of the collection; confirm details on the site when it can be reached.
+**Inspected on 12 December 2026:** unreachable. The collection and item pages answered automated requests with a browser check (HTTP 403) and were not read. The description in the lessons follows the standard history of the collection; confirm details on the site when it can be reached. Retried in round 2 on the same day, once with WebFetch and once with curl: both received HTTP 403 again.
 
 **How to use it:** for the documentary lesson and for the independent investigation, if the site is reachable from the learner's browser.
 

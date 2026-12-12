@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Remittances and migration, and personal remittances received — World Bank (@popmig-src-world-bank-remittances: 0, is #reference, #part-of @popmig-sources) { r_65VQ05JZGZKMRSNJZYH4CYN580
+World Bank. **Remittances & Migration**, web page, and the World Development Indicators **Personal remittances, received** in current US dollars, BX.TRF.PWKR.CD.DT, and as percent of GDP, BX.TRF.PWKR.DT.GD.ZS. English. [Remittances page](https://www.worldbank.org/en/topic/migration) · [Indicator through the API](https://api.worldbank.org/v2/country/IND;MEX;PHL;BRA/indicator/BX.TRF.PWKR.CD.DT?format=json&mrnev=1).
+
+**Licence:** World Development Indicators are published under Creative Commons Attribution 4.0; the web page is the World Bank's.
+
+**Inspected on 12 December 2026:** the page, which defines remittances, puts remittances to home countries at about 656 billion dollars in 2023, counts more than 60 countries where they are 3 percent of GDP or more, and records that KNOMAD was active from 2013 to 2024; the indicators for 2023 through the API for India, Mexico, the Philippines, Pakistan, China, Bangladesh, Egypt and Brazil in dollars, and for Honduras, El Salvador, the Philippines, Bangladesh, Mexico, India and Brazil as shares of GDP. The API answered slowly and once with an error; repeated requests succeeded.
+
+**How to use it:** for [Follow diasporas and remittances](../foundations/Diasporas-and-remittances.lingua#r_2C0TCWCPBJE4ZDMR39SC15C0RN). Remittance data come from balance-of-payments statistics and miss informal channels.
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_65VQ05JZGZKMRSNJZYH4CYN580

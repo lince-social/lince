@@ -1,0 +1,13 @@
+Import "../Ancient-and-medieval-histories.lingua"
+
+Historical Prices and Wages — International Institute of Social History, with Şevket Pamuk's prices and wages in Istanbul, 1469–1914 (@amh-src-iish-hpw: 0, is #reference, #part-of @amh-sources) { r_AAMH1GV4JY5P183YTZ0NMHXCEW
+International Institute of Social History, Amsterdam. **Historical Prices and Wages Dataset**, deposited by Bram van den Hout, version 2, released 28 May 2026 on DataverseNL. doi 10.34894/6XKTMN. [Project page](https://iisg.amsterdam/en/research/projects/hpw) · [Dataset](https://hdl.handle.net/10622/VY7UY3). English and other languages. Within it, the file istanbul.xls: **Prices and wages in Istanbul, 1469–1914**, prepared by Şevket Pamuk.
+
+**Licence:** Creative Commons Attribution-ShareAlike 4.0 for the dataset as deposited.
+
+**Inspected on 12 December 2026:** the IISH project page, which describes data before 1914 for Europe and non-European, especially Asian, countries, and the deposit's metadata: 580 files, the remains of the old Historical Prices and Wages website, with spreadsheets, PDF notes and pages. Among the spreadsheets are series for Babylonia, Istanbul, Canton, Peking and Suzhou, Korea, India, Java, Argentina and Bolivia, the Cape Colony, Natal, the Gambia, the Gold Coast, Kenya, Nigeria, Sierra Leone and Uganda, and many towns of the Low Countries, England, Sweden and Poland. The Istanbul file was downloaded to a scratch folder outside the repository and its labels read: prices in akçes of wheat, flour, rice, bread, butter, olive oil, mutton, honey, sugar, chickpeas, coffee, soap, wood, charcoal, nails, woollen and imported cloth and velvet; a consumer price index with 1469 as 1.0; the silver content of the akçe; daily wages of skilled and unskilled construction workers in akçes and in grams of silver; and the purchasing power of daily wages with 1489–1490 as 1.0. The numbers themselves were not analysed.
+
+**How to use it:** the second series for the [wages investigation](../research/Investigate-wages-after-the-Black-Death.lingua#r_K1S7EJFN60285E2VTWW63Z76FH): set Istanbul's builders' real wages beside England's from 1469 and ask whether the post-plague high wages lasted in both.
+
+**Return:** [Ancient and medieval history sources](../Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M).
+} r_AAMH1GV4JY5P183YTZ0NMHXCEW

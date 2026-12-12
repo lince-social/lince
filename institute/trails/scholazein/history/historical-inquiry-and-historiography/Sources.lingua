@@ -10,9 +10,15 @@ Import "sources/Marx-Preface-1859-and-Eighteenth-Brumaire.lingua"
 Import "sources/Braudel-La-longue-duree.lingua"
 Import "sources/Thompson-Making-of-the-English-working-class.lingua"
 Import "sources/Yamashita-Strasbourg-and-the-Annales.lingua"
+Import "sources/Beyond-radiocarbon-dating-papers.lingua"
+Import "sources/Early-site-chronologies.lingua"
+Import "sources/Putnam-Transnational-and-text-searchable.lingua"
+Import "sources/Digital-newspaper-libraries.lingua"
+Import "sources/Oral-history-collections.lingua"
+Import "sources/Portelli-and-Thompson-oral-history.lingua"
 
-Historical inquiry sources — Bloch, Carr, Langlois and Seignobos, IntCal, the schools and Brazilian readings (@hih-sources: 0, is #chapter, #part-of @historical-inquiry-and-historiography) { r_GK2X0GNEVYKVYFXZ25RMZ84AVB
-The trail reads three classics of method — a positivist manual, Bloch's unfinished defence of the craft and Carr's lectures — beside an archaeology textbook, the open calibration curves and tree-ring archive that every radiocarbon date now depends on, one founding act of source criticism, the programmatic texts of the main schools, and a Brazilian article on the birth of the Annales. The lessons give original explanations and assign chapters, sections or pages. Books and downloads stay outside the repository.
+Historical inquiry sources — Bloch, Carr, Langlois and Seignobos, IntCal, the schools and readings from several countries (@hih-sources: 0, is #chapter, #part-of @historical-inquiry-and-historiography) { r_GK2X0GNEVYKVYFXZ25RMZ84AVB
+The trail reads three classics of method — a positivist manual, Bloch's unfinished defence of the craft and Carr's lectures — beside an archaeology textbook, the open calibration curves and tree-ring archive that every radiocarbon date now depends on, dating case papers from Morocco, Australia, Spain, Chile, the United States and Turkey, one founding act of source criticism, a critique of digitised archives with the newspaper libraries of six countries, oral-history collections and handbooks, the programmatic texts of the main schools, and a Brazilian article on the birth of the Annales. The lessons give original explanations and assign chapters, sections or pages. Books and downloads stay outside the repository.
 
 The following source Records belong to this trail:
 
@@ -27,10 +33,16 @@ The following source Records belong to this trail:
 - [Histoire et sciences sociales: la longue durée — Fernand Braudel, Annales 1958](sources/Braudel-La-longue-duree.lingua#r_05JARR08P6SM055TGPD3TSQJ6Z)
 - [The Making of the English Working Class — E. P. Thompson](sources/Thompson-Making-of-the-English-working-class.lingua#r_MSATW9EC55ZTZR1SPE7863XPM5)
 - [De Straßburg a Strasbourg: Marc Bloch, Lucien Febvre e o nascimento dos Annales — Jougi Guimarães Yamashita, Revista Maracanã 2021](sources/Yamashita-Strasbourg-and-the-Annales.lingua#r_N45Y9J7GB1EDE9P3KZ24C1AEA0)
+- [Beyond the radiocarbon limit — luminescence and uranium-series case papers from Morocco, Australia and Spain](sources/Beyond-radiocarbon-dating-papers.lingua#r_0ZJRQTQS1JY3SEJFHY5NJ2T8D7)
+- [Early site chronologies — Monte Verde in Chile, Cooper's Ferry in Idaho and Çatalhöyük in Anatolia](sources/Early-site-chronologies.lingua#r_A55GWYF3PMM9GSNQT1KRYM21K8)
+- [The Transnational and the Text-Searchable — Lara Putnam, American Historical Review 2016](sources/Putnam-Transnational-and-text-searchable.lingua#r_C8RXDGS21VBHK0QZ0JTX4APQCW)
+- [Digitised newspaper and document libraries — Chronicling America, Gallica, Delpher, Trove, the NDL Digital Collections and the Hemeroteca Digital Brasileira](sources/Digital-newspaper-libraries.lingua#r_0AJY9BF05K0FRWNJ1JAWJAZJHH)
+- [Oral-history collections — the USC Shoah Foundation, the 1947 Partition Archive, the Federal Writers' Project slave narratives and FGV CPDOC](sources/Oral-history-collections.lingua#r_KVDPP8ZNG9CXMCZ24H7ME7KN06)
+- [Oral history as method — Alessandro Portelli's The Death of Luigi Trastulli and Paul Thompson's The Voice of the Past](sources/Portelli-and-Thompson-oral-history.lingua#r_NR73E3Q8MB22N0BB640MJH81V8)
 
-Shared with the era trails: the Lagoa Santa papers, the p3k14c database, the Smithsonian's Human Origins site and the Posth genome study live in [Human origins and prehistory sources](../human-origins-and-prehistory/Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD); OpenStax World History and Thucydides live in [Ancient and medieval history sources](../ancient-and-medieval-histories/Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M).
+Shared with the era trails: the Lagoa Santa papers, the Lapa do Santo rock-art paper, the p3k14c database, the Smithsonian's Human Origins site and the Posth genome study live in [Human origins and prehistory sources](../human-origins-and-prehistory/Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD); OpenStax World History and Thucydides live in [Ancient and medieval history sources](../ancient-and-medieval-histories/Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M). The Hemeroteca Digital Brasileira and FGV CPDOC live in [History of Brazil sources](../history-of-brazil/Sources.lingua#r_WZ6HWQV6373376SEQA1BP8F50S).
 
-Access differs. Open and public domain: Langlois and Seignobos on Project Gutenberg; Valla in Coleman's 1922 translation; the Marx texts at the Marxists Internet Archive. Open access under Creative Commons Attribution: the IntCal20 and SHCal20 papers. Free to read: the Persée edition of Braudel's article, the NOAA archive, the Revista Maracanã article. Copyrighted and assigned by chapter, not inspected: Carr, Renfrew and Bahn, Thompson; Bloch's book was located through library records and its French text at UQAC did not answer on 12 December 2026. Every entry was checked on that date.
+Access differs. Open and public domain: Langlois and Seignobos on Project Gutenberg; Valla in Coleman's 1922 translation; the Marx texts at the Marxists Internet Archive. Open access under Creative Commons Attribution: the IntCal20 and SHCal20 papers. Free to read: the Persée edition of Braudel's article, the NOAA archive, the Revista Maracanã article. Open access: the Monte Verde and Lapa do Santo papers. Abstracts free, texts by subscription: the dating papers in Nature and Science, Putnam's article. Copyrighted and assigned by chapter, not inspected: Carr, Renfrew and Bahn, Thompson, Portelli, Paul Thompson; Bloch's book was located through library records and its French text at UQAC did not answer on 12 December 2026, at the first visit or at the second-round retry. Every entry was checked on that date.
 
 **Return:** [Historical inquiry and historiography](Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
 } r_GK2X0GNEVYKVYFXZ25RMZ84AVB

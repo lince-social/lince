@@ -1,0 +1,13 @@
+Import "../Twentieth-century-and-contemporary-literature.lingua"
+
+Censorship laws — Brazil's Decree-Law 1.077 of 1970 and Spain's Press and Printing Law of 1966 (@lit20-src-censorship-laws: 0, is #reference, #part-of @lit20-sources) { r_0S8E4ANG93T0X466G9YYJXPB79
+Brazil, **Decreto-Lei nº 1.077, de 26 de janeiro de 1970**, on the official legislation site of the Presidency, [Planalto](https://www.planalto.gov.br/ccivil_03/decreto-lei/1965-1988/del1077.htm). Portuguese. Spain, **Ley 14/1966, de 18 de marzo, de Prensa e Imprenta**, Boletín Oficial del Estado, [BOE-A-1966-3501](https://www.boe.es/buscar/doc.php?id=BOE-A-1966-3501). Spanish.
+
+**Licence:** official legislation, free to read and quote.
+
+**Inspected on 12 December 2026:** the Brazilian decree-law, read through WebFetch because the site refused curl: article 1, "Não serão toleradas as publicações e exteriorizações contrárias à moral e aos bons costumes quaisquer que sejam os meios de comunicação", and article 2, giving the Ministry of Justice, through the Federal Police, the power to verify books and periodicals before publication; the later articles on seizure, imported publications and fines. The Spanish law on the BOE site: article 1 on freedom of expression through printed matter, and article 2, which lists its limits — "el respeto a la verdad y a la moral; el acatamiento a la Ley de Principios del Movimiento Nacional y demás Leyes Fundamentales; las exigencias de la defensa Nacional, de la seguridad del Estado y del mantenimiento del orden" and more.
+
+**How to use it:** the legal texts for [Investigate what readers could read under censorship](../research/Investigate-what-readers-could-read-under-censorship.lingua#r_V8RNZFRZPGWJZ1H8635KN5G8CK). Read the whole of each law; then compare what the law said with what the censors did.
+
+**Return:** [Twentieth-century and contemporary literature sources — editions, Brazilian translations, Nobel records, essays and corpus data](../Sources.lingua#r_361WJBNS7XATPPG7T6N4DSB2K1).
+} r_0S8E4ANG93T0X466G9YYJXPB79

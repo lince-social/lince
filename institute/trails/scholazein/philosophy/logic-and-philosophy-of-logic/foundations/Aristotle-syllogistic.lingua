@@ -19,7 +19,7 @@ Aristotle's syllogistic: terms, figures and the first theory of validity (@phlog
 
 **Work.**
 
-1. Write the four forms A, E, I, O for the terms "Brazilian" and "voter", and state which pairs are contradictories and which contraries.
+1. Write the four forms A, E, I, O for the terms "citizen" and "voter", in a country of your choice where voting is compulsory and in one where it is not,, and state which pairs are contradictories and which contraries.
 2. Prove *Camestres*, second figure: every A is B; no C is B; so no C is A, by reduction to the first figure. Name the conversion you use.
 3. Show by Aristotle's method of terms that "every B is A; some C is not B" yields no conclusion: give one triple of terms where "no C is A" is false and one where "every C is A" is false, with true premises in both.
 4. Translate *Barbara* and *Darapti*, third figure: every B is A; every B is C; so some C is A, into first-order notation, using Ergon's [Read a statement's logical form](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/foundations/Logical-form-and-truth-tables.lingua#r_EJRJE2APT6MGVYYDWDVT9RSFVX) for the symbols. Which one fails when B is empty, and why?

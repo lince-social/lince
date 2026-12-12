@@ -1,0 +1,13 @@
+Import "../Environmental-history.lingua"
+
+High-Resolution Global Maps of 21st-Century Forest Cover Change — Hansen and others, with the Global Forest Change data (@envh-src-hansen: 0, is #reference, #part-of @envh-sources) { r_GEN3ZM0QB2VGF9DYP2HYZS68WF
+M. C. Hansen, P. V. Potapov, R. Moore, M. Hancher and eleven others. "High-Resolution Global Maps of 21st-Century Forest Cover Change". **Science** 342, no. 6160 (15 November 2013): 850–853. DOI [10.1126/science.1244693](https://doi.org/10.1126/science.1244693). English. Data: University of Maryland GLAD laboratory, [Global Forest Change 2000–2024, version 1.12](https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html), viewed at [glad.earthengine.app](https://glad.earthengine.app/view/global-forest-change); country statistics through Global Forest Watch.
+
+**Licence:** the article is behind the journal's subscription; the data are free to download and use with citation.
+
+**Inspected on 12 December 2026:** the article's metadata through Crossref; the data download page for version 1.12, whose usage notes warn that changes in Landsat sensors, in the number of images and in the algorithm make comparison across intervals delicate, that years from 2011 onward were reprocessed while earlier years were not, and that a moving average helps to read trends.
+
+**How to use it:** the method behind tree cover loss in the tropical frontiers investigation. Read the usage notes before drawing any trend.
+
+**Return:** [Environmental history sources — data, primary texts and scholarship](../Sources.lingua#r_NF9VQSXKXX924GTD6GJFPZP91V).
+} r_GEN3ZM0QB2VGF9DYP2HYZS68WF

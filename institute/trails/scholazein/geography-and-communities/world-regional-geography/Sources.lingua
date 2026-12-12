@@ -1,0 +1,30 @@
+Import "World-regional-geography.lingua"
+Import "sources/Finlayson-World-Regional-Geography.lingua"
+Import "sources/UMN-World-Regional-Geography-2016.lingua"
+Import "sources/Reclus-Nouvelle-Geographie-Universelle-1875.lingua"
+Import "sources/UN-World-Population-Prospects-2024.lingua"
+Import "sources/World-Bank-World-Development-Indicators.lingua"
+Import "sources/Maddison-Project-Database-2023.lingua"
+Import "sources/V-Dem-Dataset.lingua"
+Import "sources/Our-World-in-Data.lingua"
+Import "sources/Beck-Koppen-Geiger-Maps-2018.lingua"
+
+World regional geography sources — open textbooks, Reclus and world data (@worldreg-sources: 0, is #chapter, #part-of @world-regional-geography) { r_PP5TEEY1GW0P9S7TB6RXV1CXES
+The reading joins two open textbooks of world regional geography with the classic universal geography of Élisée Reclus and with the world's main open datasets for comparing regions: population from the United Nations, development indicators from the World Bank, long-run income from the Maddison Project, democracy from V-Dem, climate classes from the Köppen-Geiger maps, and Our World in Data as a guide to them. The lessons write their own regional summaries and assign the textbook sections by number.
+
+The following source Records belong to this trail:
+
+- [World Regional Geography — Caitlin Finlayson](sources/Finlayson-World-Regional-Geography.lingua#r_NWZ9G49NXWARM728B6AWYQK8FA)
+- [World Regional Geography: People, Places and Globalization — University of Minnesota Libraries Publishing, 2016](sources/UMN-World-Regional-Geography-2016.lingua#r_GD65T5A5KA7RXG1NWQPST8GW5T)
+- [Nouvelle géographie universelle, volume 1 — Élisée Reclus, 1875](sources/Reclus-Nouvelle-Geographie-Universelle-1875.lingua#r_PSC6WKA46B5XM5Y1T03PEXXRB2)
+- [World Population Prospects 2024 — United Nations Population Division](sources/UN-World-Population-Prospects-2024.lingua#r_YAEQ0T2RMSA6R0CXEV5K4ZXWCS)
+- [World Development Indicators — World Bank](sources/World-Bank-World-Development-Indicators.lingua#r_7HGTHBRATHNNH8ZG1MRS47K3K8)
+- [Maddison Project Database 2023 — Groningen Growth and Development Centre](sources/Maddison-Project-Database-2023.lingua#r_0G158MBE3XWG0N27X1CSHM3SG5)
+- [The V-Dem Dataset — Varieties of Democracy Institute](sources/V-Dem-Dataset.lingua#r_ZK31XJ73NHQH55Q6ZR91NNVH5B)
+- [Our World in Data — Global Change Data Lab](sources/Our-World-in-Data.lingua#r_K86W5GMJSRHXJ5S5ZC6E3X1NFX)
+- [Present and future Köppen-Geiger climate classification maps — Beck and others, 2018](sources/Beck-Koppen-Geiger-Maps-2018.lingua#r_TRQQMV48CR5MTYRF9MEFHY5JDM)
+
+Access differs: both textbooks are open under CC BY-NC-SA; Reclus is public domain on the Internet Archive; the World Bank, Maddison and Köppen-Geiger data and Our World in Data are under CC BY 4.0, V-Dem under CC BY-SA 4.0, and the UN's population data are free with attribution. All entries were checked on 12 December 2026. Unreachable that day: the Pressbooks edition of Finlayson and the Minnesota book's own site, both behind browser checks.
+
+**Return:** [World regional geography](World-regional-geography.lingua#r_VGE8HAW4DMF5CKRMEPKPVQFZM3).
+} r_PP5TEEY1GW0P9S7TB6RXV1CXES

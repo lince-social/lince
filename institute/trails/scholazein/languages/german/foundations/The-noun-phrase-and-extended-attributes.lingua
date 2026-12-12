@@ -1,0 +1,54 @@
+Import "../German.lingua"
+
+Read the noun phrase: adjective endings, the genitive chain and the extended attribute in Hegel, Weber and Marx (@deread-noun-phrase: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1", #source "../sources/Kroeh-German-Science-Reader.lingua#r_WS6DCGBQ9SK9NPPXF29MDEFD09", #source "../sources/Weber-Protestantische-Ethik-Zeno.lingua#r_P14EWXXPVX27TRP353RVX0D793", #source "../sources/Hegel-Phaenomenologie-Vorrede.lingua#r_CCEJJBT1ATDXEB0DZ0XKNQEQFT", #source "../sources/Marx-Achtzehnte-Brumaire.lingua#r_7Y9JP7VW1SF8MSNY45YW0801X9", #german-for-sources "Pronouns-relatives-and-da-compounds.lingua#r_XSMZ0DTTF7HFACXFV4K3Y7ENMC") { r_M743VDDACG40KYSP21JJTKZFY9
+**Read:** [Grimm Grammar](../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1), the sections on adjective endings after der-words, after ein-words and without an article, on adjectives used as nouns, on present and past participles, and on the genitive. The grammar has no section on the extended attribute; read notes 1.[10] and following of [Kroeh's German Science Reader](../sources/Kroeh-German-Science-Reader.lingua#r_WS6DCGBQ9SK9NPPXF29MDEFD09) instead. Then the last four pages of part II, chapter 2, of Weber's Protestantische Ethik on [Zeno.org](../sources/Weber-Protestantische-Ethik-Zeno.lingua#r_P14EWXXPVX27TRP353RVX0D793), from "Der Puritaner wollte Berufsmensch sein" to "aus diesem Gehäuse entwichen", and the paragraph of Hegel's Vorrede that contains "Das Wahre ist das Ganze" on [Projekt Gutenberg-DE](../sources/Hegel-Phaenomenologie-Vorrede.lingua#r_CCEJJBT1ATDXEB0DZ0XKNQEQFT).
+
+**The source first.** German builds long noun phrases that English and Portuguese would turn into relative clauses. The reader must learn to see where a noun phrase begins and where it ends.
+
+*Adjective endings.* An adjective before a noun takes an ending that shows gender, number and case, and it takes the strong ending only if no article has already shown them: "der letzte Zentner", "ein dünner Mantel", "fossilen Brennstoffs". The ending is your guide to which noun the adjective belongs to, when other words stand between.
+
+*The extended attribute.* Kroeh's note shows the principle with three steps:
+
+> die werdende Stelle — die leer werdende Stelle — die dadurch leer werdende Stelle
+
+"The becoming place, the empty-becoming place, the thereby empty-becoming place": the place that thereby becomes empty. A participle, werdende, stands before its noun as an adjective, and everything that depends on it stands before it in turn. "In English the corresponding words follow the noun in the reverse order." The rule for reading: when an article is followed not by its noun but by a preposition, an adverb or another article, an extended attribute has begun. Hold the article, jump to the participle with the adjective ending just before the next noun, and read backwards.
+
+*Weber*, the great example:
+
+> … half sie an ihrem Teile mit daran, jenen mächtigen Kosmos der modernen, an die technischen und ökonomischen Voraussetzungen mechanisch-maschineller Produktion gebundenen, Wirtschaftsordnung erbauen, der heute den Lebensstil aller einzelnen … mit überwältigendem Zwange bestimmt …
+
+- **jenen mächtigen Kosmos** — accusative, "that mighty cosmos", object of erbauen.
+- **der modernen, … gebundenen, Wirtschaftsordnung** — genitive: "of the modern … economic order". Between der modernen and Wirtschaftsordnung stands the attribute an die technischen und ökonomischen Voraussetzungen mechanisch-maschineller Produktion gebundenen, built on the participle gebunden, "bound", with its own complement an die Voraussetzungen, "to the conditions", and their genitive mechanisch-maschineller Produktion. Weber even marks it with commas.
+- Read it in English order: "that mighty cosmos of the modern economic order, bound to the technical and economic conditions of mechanical, machine production, which today determines …"
+- **der heute … bestimmt** — a relative clause whose antecedent is Kosmos, with its verb at the end; the grammar of the previous lesson.
+
+And then the short sentence that everybody quotes: "Aber aus dem Mantel ließ das Verhängnis ein stahlhartes Gehäuse werden." Ließ … werden, "let become, made into"; stahlhart, a compound adjective, "steel-hard"; Gehäuse, a casing, a shell, a housing.
+
+*Hegel*, the Vorrede:
+
+> Das Wahre ist das Ganze. Das Ganze aber ist nur das durch seine Entwicklung sich vollendende Wesen.
+
+Das Wahre and das Ganze are adjectives used as nouns, "the true" and "the whole". Das … Wesen frames an extended attribute: durch seine Entwicklung sich vollendende, "completing itself through its development". In English order: "the essence that completes itself through its development".
+
+*Marx*: "unter unmittelbar vorgefundenen, gegebenen und überlieferten Umständen" — three participles, the first with its adverb, all waiting for the noun: "under circumstances directly encountered, given and transmitted".
+
+**Its conditions.** The extended attribute grew with the written German of officials, lawyers and scholars in the eighteenth and nineteenth centuries; it allowed a dense, nominal style that the universities made the style of science. Weber, a jurist and economist by training, wrote the Protestantische Ethik in 1904–1905 for the Archiv für Sozialwissenschaft und Sozialpolitik, which he co-edited, and revised it in 1920 shortly before his death, adding long footnotes that answer his critics. The closing pages are among the few places where his prose turns from scholarship to prophecy. Hegel wrote the Vorrede early in 1807, after the book it introduces, which he had finished at Jena in October 1806, the month of Napoleon's victory over Prussia there.
+
+**Interpretation.** The usual reading of Weber's image, fixed for English readers by Talcott Parsons's "iron cage" of 1930, is of a prison: modern capitalism, once driven by religious duty, now compels everyone by mechanical necessity, and there is no way out.
+
+The strongest rival reading starts from the words. Gehäuse is not a cage but a casing, the shell of a snail or the housing of a machine: something one lives inside, that grows with its inhabitant and protects as well as confines. Stahlhart is "hard as steel", not "iron". On this reading Weber describes a form of life that has become our own shape, harder to leave than a cage because it is part of us. Peter Baehr and Gordon Wells, in their translation of 2002, named here from the bibliography without inspection, chose "a shell as hard as steel". Read the paragraph that follows, with its "mechanisierte Versteinerung" and "Fachmenschen ohne Geist, Genußmenschen ohne Herz", and decide which image Weber's German supports.
+
+**Work.**
+
+1. Mark every adjective ending in the Weber passage and draw an arrow to its noun.
+2. Read Weber's sentence on the cosmos aloud in German order, then write it out in English order. Number the steps.
+3. Make three extended attributes of your own on Kroeh's model from the Hegel sentence and translate them.
+4. Look up Gehäuse and stahlhart in the [DWDS and the Grimm dictionary](../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68). What lives in a Gehäuse?
+5. Compare Parsons's English in the sociology trail's [Weber source](../../../sociology/sociological-theory-and-social-explanation/sources/Weber-Protestant-Ethic-Parsons.lingua#r_VFS6P7ABK2Y3WEK8VZX3K2TJX5) with your own, and write 200 words on cage or casing.
+
+**Shared foundations:** [the Weber lesson](../../../sociology/sociological-theory-and-social-explanation/foundations/Weber.lingua#r_0P2ACAZ2KVKG26J202B87M3Z3Q) reads the argument of the Protestantische Ethik; [Hegel — recognition, spirit and history](../../../philosophy/nineteenth-century-philosophy/foundations/Hegel-recognition-spirit-and-history.lingua#r_KV9CH9NCQEPJB94ZWWW3B1FHVT) and [Hegelian dialectic](../../../philosophy/philosophical-inquiry-argument-and-dialectic/methods/Hegelian-dialectic.lingua#r_W9M3D2B9NF6KG7CA743QK81RXN) read Hegel's Vorrede.
+
+**Continue:** [Track pronouns, relatives and da-compounds in Kant, Marx and Benjamin](Pronouns-relatives-and-da-compounds.lingua#r_XSMZ0DTTF7HFACXFV4K3Y7ENMC).
+
+**Return:** [Find the verb: verb second, verb last and the sentence bracket in Kant and Marx](Verb-position-and-the-bracket.lingua#r_GYX9AYSJV3CZCBGRQ05FVVH9H0) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_M743VDDACG40KYSP21JJTKZFY9

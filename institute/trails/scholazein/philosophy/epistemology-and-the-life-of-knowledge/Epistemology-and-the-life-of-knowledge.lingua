@@ -1,5 +1,7 @@
 Import "foundations/Knowledge-true-belief-and-an-account.lingua"
 Import "foundations/Doubt-and-certainty.lingua"
+Import "foundations/Perception-and-memory.lingua"
+Import "foundations/Pramana-and-the-certification-of-knowledge.lingua"
 Import "foundations/Experience-and-induction.lingua"
 Import "foundations/Kant-and-the-synthetic-a-priori.lingua"
 Import "methods/Science-testimony-and-the-growth-of-knowledge.lingua"
@@ -17,6 +19,7 @@ Epistemology investigates knowledge, belief, truth, justification, error, and th
 | --- | --- |
 | What knowledge is | [Knowledge as true belief with an account — from the Meno and Theaetetus to Gettier](foundations/Knowledge-true-belief-and-an-account.lingua#r_5G8Y3CWQNK1W7MK3BG92A0PWDJ) |
 | Scepticism and foundations | [Doubt and certainty — the sceptic's modes and Descartes's method of doubt](foundations/Doubt-and-certainty.lingua#r_F5E5DHSKH9H37ZYNYWNB90NYAF) |
+| Sources of knowledge | [Perception and memory as sources of knowledge — Augustine's palaces, Hume's vivacity and Reid's original faculty](foundations/Perception-and-memory.lingua#r_Y2ZGBT1YH8V4EMCQV9QY0SWQ3D) · [Pramāṇa and the certification of knowledge — the regress, self-validation and Gettier in Sanskrit terms](foundations/Pramana-and-the-certification-of-knowledge.lingua#r_QM5YENB7MCM28CDGAH6D5CD8DB) |
 | Experience and its limits | [Experience and induction — Hume's problem and the sceptical solution](foundations/Experience-and-induction.lingua#r_7WPGR8VP0JAD6JA0Z31N35XKDN) · [Kant and the synthetic a priori](foundations/Kant-and-the-synthetic-a-priori.lingua#r_CQ6SMRX91CDET5844CYY039KJJ) |
 | Methods — science and testimony | [Science, testimony and the growth of knowledge — Popper, Kuhn, Lakatos, and knowing from others](methods/Science-testimony-and-the-growth-of-knowledge.lingua#r_W8ZXQJVJ5JKZA6DNY4F4AHEMV5) |
 | Independent investigation | [Investigate whether Gettier intuitions are universal](research/Investigate-whether-Gettier-intuitions-are-universal.lingua#r_SB0ACMYTR6RPQEXNJSSP9VV0RM) |
@@ -45,7 +48,7 @@ Epistemology investigates knowledge, belief, truth, justification, error, and th
 
 **Mastery.**
 
-- *Foundation:* explain the analysis of knowledge and Gettier's challenge, the sceptical arguments of Sextus and Descartes, Hume's problem of induction and Kant's synthetic a priori, and read the assigned passages with this trail's guidance.
+- *Foundation:* explain the analysis of knowledge and Gettier's challenge, the sceptical arguments of Sextus and Descartes, the empiricist and common-sense accounts of memory, the Nyāya means of knowledge and the debate over self-certification, Hume's problem of induction and Kant's synthetic a priori, and read the assigned passages with this trail's guidance.
 - *Undergraduate:* read the Theaetetus, the Meditations, the Enquiry and the Prolegomena unaided; reconstruct each central argument with its strongest objection; use the Stanford entries and the Compêndio em Linha as secondary literature; and write a sustained essay comparing Popper and Kuhn, or Hume and Reid on testimony.
 - *Independent:* complete the [Gettier investigation](research/Investigate-whether-Gettier-intuitions-are-universal.lingua#r_SB0ACMYTR6RPQEXNJSSP9VV0RM), testing the method-artefact explanation, preserving its evidence, and revising the conclusion after criticism.
 
@@ -53,13 +56,15 @@ Epistemology investigates knowledge, belief, truth, justification, error, and th
 
 **Evidence check — 2026-12-12.** Inspected: the plain texts of Plato's Meno and Theaetetus in Jowett's translation, Gutenberg 1643 and 1726, for the Daedalus and juror passages; Patrick's translation of Outlines of Pyrrhonism I, Gutenberg 17556, chapters I–IV, XIV and XV; the Wikisource contents and edition note of Veitch's Meditations and the Early Modern Texts file list; Hume's Enquiry, Gutenberg 9662, with Selby-Bigge's paragraph numbers checked for paragraphs 20–23, 32, 36, 60 and 86–87; Kant's Prolegomena, Gutenberg 52821, preface and §§1–5, and Meiklejohn's Critique, Gutenberg 4280, Introduction IV–V; the Stanford entries on the analysis of knowledge, Popper, Kuhn, social epistemology and experimental philosophy; Crossref and OpenAlex records and abstracts of the five experimental studies; the Principia article page; and five Compêndio em Linha entries, two of them read in their opening sections. Not reached: dominiopublico.gov.br, which answered 403; the SciELO search, behind a bot check; the University of Lisbon repository, behind a bot check; the full texts of the experimental studies, which are paywalled. Gettier's article and the books of Popper, Kuhn, Lakatos and Fricker are named by chapter, not inspected. Stephanus and Kant's A/B page numbers are the standard ones and must be confirmed in an edition that prints them.
 
-**Work left.** Add a lesson on perception and memory once the Mind trail's perception lessons exist, and a lesson on Indian pramāṇa theory when the Indian schools trail is built; read the Compêndio entries on scepticism, the a priori and scientific revolutions in full; add an open Portuguese translation of Descartes once Domínio Público can be checked by hand; confirm the experimental studies' tables in full text.
+**Evidence check — round 2, 2026-12-12.** Added two lessons, on perception and memory and on pramāṇa and the certification of knowledge, and six source Records. Inspected: Augustine's Confessions X.8 in Pusey's translation, Gutenberg 3296; Hume's Treatise, Gutenberg 4705, I.i.3 and I.iii.5; Reid's Essay 3, "Memory", in Bennett's PDF, chapters 1, 2, 4, 6 and 7; Michaelian's Stanford entry "Memory", section 4.2 and the paragraph on the misinformation effect; the Vidyabhusana Nyāya Sūtras, I.1.3–4 and II.1.17–19, pages 2–3 and 27–28; Phillips and Vaidya's Stanford entry on classical Indian epistemology, sections 1.1, 3 and 9.1 with its bibliography; the OpenAlex records of Williges in DoisPontos and Sacrini in Discurso. The three Compêndio entries on scepticism, the a priori and scientific revolutions were downloaded from the Compêndio site and read through in extracted text. Portuguese Wikisource, searched on 12 December 2026, holds no translation of the Meditations or the Discourse on Method; Domínio Público answered HTTP 403 again.
+
+**Work left.** Add an open Portuguese translation of Descartes after checking Domínio Público from a browser, since it refuses automated access; confirm the experimental studies' tables in their full texts, which are paywalled, through a library.
 
 **Parent:** [Philosophy](../Philosophy.lingua#r_00000000000000000000001001).
 } r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D
 
 Extension @epistemology-and-the-life-of-knowledge "lince.vocabulary" {
  definitions {
-  epistemology-and-the-life-of-knowledge "A continuation through the problem of knowledge: true belief and its account, doubt and certainty, induction, the synthetic a priori, science and testimony, and an independent investigation of epistemic intuitions. Other learning selections and source references keep their own predicates."
+  epistemology-and-the-life-of-knowledge "A continuation through the problem of knowledge: true belief and its account, doubt and certainty, perception and memory, the pramāṇa theory of the sources of knowledge, induction, the synthetic a priori, science and testimony, and an independent investigation of epistemic intuitions. Other learning selections and source references keep their own predicates."
  }
 }

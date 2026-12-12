@@ -21,6 +21,14 @@ Import "sources/Revista-de-Antropofagia-Brasiliana.lingua"
 Import "sources/Damrosch-What-Is-World-Literature.lingua"
 Import "sources/Casanova-World-Republic-of-Letters.lingua"
 Import "sources/Alencar-Como-e-porque-sou-romancista.lingua"
+Import "sources/Sue-Mysteres-de-Paris-Wikisource.lingua"
+Import "sources/Dickens-Pickwick-Papers.lingua"
+Import "sources/Soseki-Kokoro-Aozora.lingua"
+Import "sources/Meyer-Folhetim-uma-historia.lingua"
+Import "sources/Rizal-Social-Cancer-Derbyshire.lingua"
+Import "sources/Lizardi-Periquillo-Sarniento-1897.lingua"
+Import "sources/Defoe-Moll-Flanders.lingua"
+Import "sources/Marinetti-Manifesti-del-futurismo.lingua"
 
 Literary history and comparative literature sources — critics, catalogues and open primary texts (@lithist-sources: 0, is #chapter, #part-of @literary-history-and-comparative-literature) { r_GB7QH16QXZC19G8T9EWHHX203K
 The trail reads open primary texts first — Goethe through Eckermann, the Communist Manifesto, Eliot, Hugo, Machado de Assis, Alencar, Chateaubriand, Galland and Burton — then the critics who built the field, then one open catalogue and one Brazilian corpus for counting. Portuguese-language sources are included wherever they exist: Machado and Alencar on Wikisource and Project Gutenberg, the Manifesto in Portuguese, the Revista de Antropofagia at the Brasiliana USP, and open articles from Cadernos de Tradução, Via Atlântica and Texto Digital. Copyrighted books are assigned by chapter and marked as not inspected where that is the case.
@@ -58,6 +66,17 @@ The trail reads open primary texts first — Goethe through Eckermann, the Commu
 - [Project Gutenberg catalogue data](sources/Project-Gutenberg-catalogue.lingua#r_4AHN51PXX6C98KQAEJEZ2BNVFC)
 - [Stanford Literary Lab pamphlets](sources/Stanford-Literary-Lab-Pamphlets.lingua#r_MRZFQY28MERBJFYR8T2WH85CHV)
 - [The OBras corpus of Linguateca and a distant-reading study in Texto Digital, 2023](sources/Linguateca-OBras-and-Texto-Digital.lingua#r_3VZ5789YF7J4NW3WTB5N6WN185)
+
+**Serial novels, the picaresque across eras, and a manifesto.**
+
+- [Les Mystères de Paris — Eugène Sue, Gosselin edition of 1842–1843 on French Wikisource](sources/Sue-Mysteres-de-Paris-Wikisource.lingua#r_VYSEHBNY992W0VT2QRY4YGFBBZ)
+- [The Pickwick Papers — Charles Dickens, Project Gutenberg ebook 580](sources/Dickens-Pickwick-Papers.lingua#r_N2JGHMF30FZEHJJZ0HRCG2V994)
+- [Kokoro — Natsume Sōseki, Aozora Bunko card 773](sources/Soseki-Kokoro-Aozora.lingua#r_6WNPS1Q7T4HREQ32FA398SW5HG)
+- [Folhetim: uma história — Marlyse Meyer, Companhia das Letras, 1996](sources/Meyer-Folhetim-uma-historia.lingua#r_5VRZ1NC6NG2J50EMED8AM0K99M)
+- [The Social Cancer, Noli Me Tangere — José Rizal, translated by Charles Derbyshire, Project Gutenberg ebook 6737](sources/Rizal-Social-Cancer-Derbyshire.lingua#r_CG44ZG7X2X81E2B9ZRV2G8C9KW)
+- [El Periquillo Sarniento — José Joaquín Fernández de Lizardi, Ballescá edition of 1897 at the Internet Archive](sources/Lizardi-Periquillo-Sarniento-1897.lingua#r_PV98ME5RV1JSME0FS77BA2KMSR)
+- [Moll Flanders — Daniel Defoe, Project Gutenberg ebook 370](sources/Defoe-Moll-Flanders.lingua#r_KQ91617YAXY0NR3ED35WXSB35V)
+- [I manifesti del futurismo — F. T. Marinetti, Project Gutenberg ebook 28144](sources/Marinetti-Manifesti-del-futurismo.lingua#r_QN546PZBN9H7JHFHMV5HP2XX1P)
 
 **Access.** Public-domain texts: Goethe in Oxenford's translation, the 1888 Manifesto, Hugo, Machado, Alencar, Chateaubriand, Galland, Caussin de Perceval and Burton. Eliot's Sacred Wood is public domain in the United States but protected in Brazil until the end of 2035. The three journal articles are under Creative Commons Attribution 4.0. The Portuguese Manifesto translation, the Literary Lab pamphlets and the Gutenberg catalogue are free to read with the terms stated in their Records. Anderson, Moretti, Damrosch, Casanova, Candido and Schwarz are in copyright. All entries were checked on 12 December 2026; Domínio Público, the Portal Machado de Assis and the Hemeroteca Digital Brasileira answered with HTTP 403, UNESCO's Index Translationum did not answer, and Verso's site answered with HTTP 429.
 

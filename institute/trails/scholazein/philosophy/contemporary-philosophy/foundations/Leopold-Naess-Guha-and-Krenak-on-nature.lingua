@@ -1,0 +1,40 @@
+Import "../Contemporary-philosophy.lingua"
+
+Ask whether nature has value of its own with Leopold, Naess, Guha and Krenak (@contphil-environment: 0, is #chapter, #part-of @contemporary-philosophy, #source "../sources/SEP-Environmental-Ethics.lingua#r_5QQVZ85WQGESW8TVF08VCVFM9J", #source "../sources/Environmental-texts-Leopold-Naess-Guha-Krenak.lingua#r_5QG9BNDKD2N16BCF67ADTF1WMV", #contemporary-philosophy "../methods/Reconstruct-thought-experiment-arguments.lingua#r_BDQB68WXS8TNQJF5Z45CRAYG0F") { r_P8MHZ76SNZF5GY9DHDNRXRXPBW
+**Read:** the [Stanford Encyclopedia entry "Environmental Ethics"](../sources/SEP-Environmental-Ethics.lingua#r_5QQVZ85WQGESW8TVF08VCVFM9J) by Andrew Brennan and Norva Y. S. Lo, sections 1, 2, 3.1 and 5; then, from the [texts of the debate](../sources/Environmental-texts-Leopold-Naess-Guha-Krenak.lingua#r_5QG9BNDKD2N16BCF67ADTF1WMV), Arne Naess's six-page summary "The Shallow and the Deep, Long-Range Ecology Movement" (1973), Ramachandra Guha's "Radical American Environmentalism and Wilderness Preservation: A Third World Critique" (1989), the chapter "The Land Ethic" of Aldo Leopold's *A Sand County Almanac* (1949), and Ailton Krenak's *Ideias para adiar o fim do mundo* (2019), a short book of about eighty-five pages, with Solange Gayoso's open review of it.
+
+**The inherited question.** Every theory of justice in this trail, Rawls's, Nozick's, Sen's and Nussbaum's, asks what human beings owe one another. Singer extended the circle to animals that can suffer. The previous lesson asked what technology does to our relation to the world. Environmental ethics asks whether the circle should be wider still: do rivers, forests, species and ecosystems have value of their own, independent of their usefulness to us? And if they do, whose idea of nature is being defended, and at whose cost?
+
+**The source first.** Leopold, an American forester, proposed a "land ethic" that enlarges the community to include soils, waters, plants and animals. Its rule, quoted in the SEP: "A thing is right when it tends to preserve the integrity, stability, and beauty of the biotic community. It is wrong when it tends otherwise." The Australian philosopher Richard Routley, later Sylvan, sharpened the point in 1973 with his "last man" argument: if the last human being, surviving a catastrophe, destroyed every remaining living thing, would he do wrong? If we think so, value does not depend only on human interests.
+
+Naess, a Norwegian philosopher and mountaineer, distinguished in 1973 two movements. The "shallow" one fights pollution and resource depletion for "the health and affluence of people in the developed countries". The "deep" one holds that all living things have value in their own right, and, drawing on Spinoza, rejects the idea of the self as separate from the world: organisms are "knots" in the biospherical net.
+
+Guha, an Indian historian, answered in 1989 that deep ecology, for all its talk of the whole planet, was a peculiarly American programme of wilderness preservation. Exported to countries like India, it served "green missionaries" who displaced peasants and indigenous peoples to make parks, while what he saw as the fundamental problems, the overconsumption of the rich countries and of elites and the growth of militarism, went unaddressed. Krenak, born in 1954 in the Rio Doce valley in Minas Gerais and a leader of the indigenous movement since the 1980s, argued in 2019, in a book made of two lectures and an interview, the first opening with his visit to Portugal, that the very idea of "humanity" as a single club separated from the Earth is the root of the destruction; for his people, as Gayoso's review summarises, nature is kin, and "sustainability" is a myth invented by corporations to justify their taking of it.
+
+**Reconstruction of the last-man argument.**
+
+1. If only human interests have value, an act that harms no human interest is not wrong.
+2. The last man's destruction of all remaining life harms no human interest.
+3. Therefore, if only human interests have value, the last man does nothing wrong.
+4. But the last man does something wrong.
+5. Therefore not only human interests have value.
+
+**The strongest objection.** Premise 4 rests on an intuition formed by people who have always lived among other human beings. The intuition may express our horror at the man's character, a vice, rather than a wrong done to the trees. Use the [method of the next lesson](../methods/Reconstruct-thought-experiment-arguments.lingua#r_BDQB68WXS8TNQJF5Z45CRAYG0F) to decide whether the case isolates what it claims to isolate.
+
+**Their conditions.** Leopold wrote after decades as a forester and game manager in the American West and Midwest. Naess, as the SEP recounts, came to deep ecology after Himalayan journeys with Norwegian colleagues, impressed by Sherpa guides who would not climb mountains they held sacred. Guha wrote from India, where the Chipko movement of Himalayan villagers protecting their forests had shown an environmentalism of the poor. Krenak spoke after the collapse of a mining dam at Mariana in 2015 had poured waste into the Rio Doce, the river of his people. Each defended the nature he knew.
+
+**Interpretation.** The main reading, the SEP's, tells the story as a widening of moral concern from human beings to animals to ecosystems, with the central dispute between anthropocentric and non-anthropocentric theories, and with sustainability and climate change, since the Brundtland report of 1987, as the problems that now organise the field. The strongest rival reading comes from Guha and from indigenous thinkers like Krenak: the opposition between "human" and "nature" that the debate assumes is itself the problem, and an ethics that defends nature from all humans equally misdescribes a crisis caused by some ways of living and suffered most by others.
+
+**Its place in the conversation.** Environmental ethics extends the debates on justice of [Rawls](Rawls-justice-as-fairness.lingua#r_MZY2M61F0S295QC0QNEP0G5BVD) to future generations and Singer's to animals, and answers the account of technology in the [previous lesson](Heidegger-Winner-and-Hui-on-technology.lingua#r_CKKEE557GHZS122C8GJMFXPMVW). Indigenous thought of the Americas is studied further in [Philosophy in Brazil and Latin America](../../brazilian-and-latin-american-philosophy/Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R).
+
+**Work.**
+
+1. Choose one conflict over a protected area or a dam, in at least two countries if you can: a national park that displaced its residents in India, Tanzania or the United States; the Belo Monte dam in Brazil; the Narmada dams in India. Describe it from Naess's position and from Guha's. Which description explains more of what happened?
+2. Compare carbon dioxide emissions per person in four countries of different income, using the open data of [Our World in Data](https://ourworldindata.org/co2-and-greenhouse-gas-emissions). What does the comparison add to Guha's charge against the overconsumption of the rich?
+3. Reconstruct Leopold's rule as a criterion of right action and apply it to one decision of land use near you. Where does "integrity, stability, and beauty" fail to decide?
+4. Write 500 words: is Krenak's critique of "humanity" an argument against anthropocentrism, or against a particular way of being human?
+
+**Continue:** [Reconstruct an argument built on a thought experiment and find where it bends](../methods/Reconstruct-thought-experiment-arguments.lingua#r_BDQB68WXS8TNQJF5Z45CRAYG0F).
+
+**Return:** [Contemporary philosophy](../Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH).
+} r_P8MHZ76SNZF5GY9DHDNRXRXPBW

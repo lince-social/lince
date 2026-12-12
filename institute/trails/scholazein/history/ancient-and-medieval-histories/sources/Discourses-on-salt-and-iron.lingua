@@ -1,13 +1,15 @@
 Import "../Ancient-and-medieval-histories.lingua"
 
 Discourses on Salt and Iron — Huan Kuan (@amh-src-salt-iron: 0, is #reference, #part-of @amh-sources) { r_126EFP2SND9Q4DWB6WMD13JVBK
-Huan Kuan. **Yantie lun**, the Discourses on Salt and Iron, compiled in the first century BCE from the court debate of 81 BCE. English translation of chapters 1–19: Esson M. Gale, **Discourses on Salt and Iron**, Leiden, E. J. Brill, 1931. Chinese text: [Chinese Text Project, Yantie lun](https://ctext.org/yan-tie-lun).
+Huan Kuan. **Yantie lun**, the Discourses on Salt and Iron, compiled in the first century BCE from the court debate of 81 BCE. English translation of chapters 1–19: Esson M. Gale, **Discourses on Salt and Iron**, Leiden, E. J. Brill, 1931. Chinese text: [Wikisource, 鹽鐵論, in ten juan](https://zh.wikisource.org/wiki/%E9%B9%BD%E9%90%B5%E8%AB%96) · [Chinese Text Project, Yantie lun](https://ctext.org/yan-tie-lun).
 
-**Licence:** the Chinese text is in the public domain; the Chinese Text Project's site has its own terms; Gale's 1931 translation may be in the public domain in some countries.
+**Licence:** the Chinese text is in the public domain; Wikisource's transcription is free to reuse; the Chinese Text Project's site has its own terms; Gale's 1931 translation may be in the public domain in some countries.
 
 **Inspected on 12 December 2026:** the Chinese Text Project's index page for the Yantie lun answered; its chapter pages answered with a security check and were not opened, and no work-around was tried. Gale's translation was confirmed in an Open Library record; no online copy was found on the Internet Archive.
 
-**How to use it:** read the first chapter, Ben yi, in Gale's translation from a library or with the Chinese text and a dictionary, after the Classical Chinese trail's first lessons.
+**Second check, 12 December 2026.** The Chinese Text Project's chapter page was tried once through a web fetch and once with curl; both times it answered with a security check and a notice asking automated readers not to scrape, so it was left. An open copy of the full Chinese text was found on Chinese Wikisource, in ten juan, headed by the note of the Qing imperial catalogue, with separate Siku quanshu and Sibu congkan versions linked. Juan 1 holds chapters 1 to 6, beginning with 本議第一, Ben yi; its opening exchange was read: the scholars, 文學, ask the court to abolish the salt and iron monopolies, the liquor monopoly and the equable-transport system, because they "compete with the people for profit", 與民爭利, and turn people from the root, farming, to the branch, trade; the Lord Grand Secretary, 大夫, answers that these revenues pay for the forts, beacons and garrisons of the frontier against the Xiongnu, and that abolishing them would leave the soldiers hungry and cold.
+
+**How to use it:** read the first chapter, Ben yi, in Gale's translation from a library or in the Chinese text on Wikisource with a dictionary, after the Classical Chinese trail's first lessons.
 
 **Return:** [Ancient and medieval history sources](../Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M).
 } r_126EFP2SND9Q4DWB6WMD13JVBK

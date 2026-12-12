@@ -1,0 +1,13 @@
+Import "../World-regional-geography.lingua"
+
+The V-Dem Dataset — Varieties of Democracy Institute (@worldreg-src-vdem: 0, is #reference, #part-of @worldreg-sources) { r_ZK31XJ73NHQH55Q6ZR91NNVH5B
+V-Dem Institute, University of Gothenburg. **The V-Dem Dataset, version 16.** Published March 2026. English. [Dataset page](https://www.v-dem.net/data/the-v-dem-dataset/).
+
+**Licence:** Creative Commons Attribution-ShareAlike 4.0, as stated on the page.
+
+**Inspected on 12 December 2026:** the dataset page: version 16 of March 2026 in Stata, CSV, R and SPSS formats; the Core dataset with the five high-level democracy indices, 93 sub-indices and the 179 indicators that make them up; the explanation that country experts' scores are combined with a Bayesian item-response measurement model; and the licence and citation terms. No data were downloaded.
+
+**How to use it:** the source for comparing the political organisation of regions — electoral, liberal, participatory, deliberative and egalitarian democracy — country by country and year by year.
+
+**Return:** [World regional geography sources — open textbooks, Reclus and world data](../Sources.lingua#r_PP5TEEY1GW0P9S7TB6RXV1CXES).
+} r_ZK31XJ73NHQH55Q6ZR91NNVH5B

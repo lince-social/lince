@@ -1,0 +1,16 @@
+Import "../Latin.lingua"
+
+Boethius, Consolatio Philosophiae — the Loeb Latin of Stewart and Rand, 1918, and Migne's Patrologia Latina 63, 1847 (@latread-src-boethius-latin: 0, is #reference, #part-of @latread-sources) { r_ZGXDHN1J3S44GRQRX6TMFQS7BZ
+Two Latin texts of the Consolation of Philosophy, for comparison.
+
+1. Boethius. **The Theological Tractates**, with an English translation by H. F. Stewart and E. K. Rand; **The Consolation of Philosophy**, with the English translation of "I.T." (1609) revised by H. F. Stewart. Loeb Classical Library. London: Heinemann; New York: Putnam, 1918. Latin and English, which the printed book sets on facing pages and the electronic text alternates. Project Gutenberg [ebook 13316](https://www.gutenberg.org/ebooks/13316), released 29 August 2004, updated 28 October 2024.
+2. Boethius. **De consolatione philosophiae**, in J.-P. Migne, Patrologia Latina, volume 63, Paris, 1847, as encoded for the Corpus Corporum of the University of Zurich in 2013 and transcribed on Latin Wikisource: [De consolatione philosophiae (Migne)](https://la.wikisource.org/wiki/De_consolatione_philosophiae_%28Migne%29). Latin, with Migne's column numbers and the "Argumentum" summaries of the early modern edition he reprinted.
+
+**Licence:** the Loeb volume of 1918 is public domain in the United States, and the Gutenberg text carries the Project Gutenberg licence. The Migne text is public domain; the Wikisource transcription is under Creative Commons Attribution-ShareAlike. Its header describes it as an early modern edition without apparatus.
+
+**Inspected on 12 December 2026:** the Gutenberg text: title page, transcriber's note, book 5 prose 3 to "praeuiderit" and book 5 prose 6 from "Quoniam igitur" to "momenti", with the facing translation of prose 6 beginning "Seeing, therefore, as hath been showed". The Wikisource text: the header with edition and source, and book 5 prose 3, columns 324–325, and prose 6, columns 348–350. The differences cited in the lessons were found by comparing these two passages word by word.
+
+**How to use it:** the Latin of [the Boethius reading](../readings/Augustine-City-of-God-and-Boethius.lingua#r_6256K1GZVQZ6V0M31RWDNVNXAK) and the second test case of [the methods lesson](../methods/Manuscripts-abbreviations-and-early-print.lingua#r_FKK1R9PR5MNMSMR1GV6M72VHAG). Read from the Loeb; use Migne to see what an older reprint did to the same sentences. The modern critical edition is Claudio Moreschini's Teubner text, named here from the bibliography without inspection.
+
+**Return:** [Latin sources — grammars, texts, editions and translations](../Sources.lingua#r_DN5AVWYTBM2R8TXZ1C021KDY1P) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_ZGXDHN1J3S44GRQRX6TMFQS7BZ

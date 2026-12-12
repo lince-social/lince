@@ -1,0 +1,13 @@
+Import "../Social-cultural-and-intellectual-history.lingua"
+
+Share of the population using the Internet — Our World in Data, from the ITU (@scih-src-owid-internet: 0, is #reference, #part-of @scih-sources) { r_X6WHCPZX34MC4MYXJ06058B6VF
+Our World in Data. **Share of the population using the Internet**, from the International Telecommunication Union's World Telecommunication/ICT Indicators Database, via the World Bank, 1990–2025, updated 27 July 2026. English. [Chart and CSV](https://ourworldindata.org/grapher/share-of-individuals-using-the-internet).
+
+**Licence:** Our World in Data under CC BY 4.0; the ITU data keep their own terms.
+
+**Inspected on 12 December 2026:** the CSV and metadata, read in Python: the world share was about 28.4 per cent in 2010, 60.1 in 2020 and 71.2 in 2024; Brazil 2.9 in 2000, 40.6 in 2010, 84.5 in 2024; India 0.5, 7.5 and 64.9; Nigeria 0.1, 11.5 and 41.2; China 1.8, 34.3 and 92.0; South Korea 44.7, 83.7 and 97.9; the United States 43.1, 71.7 and 94.7.
+
+**How to use it:** the comparative data of the lesson on mass media and the digital public.
+
+**Return:** [Social, cultural, and intellectual history sources — symbols, mentalities, ideas and their readers](../Sources.lingua#r_N2QESRS97VW3XCE45909T40VRY).
+} r_X6WHCPZX34MC4MYXJ06058B6VF

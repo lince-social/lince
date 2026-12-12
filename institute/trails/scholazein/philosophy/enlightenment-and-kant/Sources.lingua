@@ -25,6 +25,15 @@ Import "sources/Rodrigues-Sequestros-Inconfidencia.lingua"
 Import "sources/Menezes-Crime-d-encyclopedisme.lingua"
 Import "sources/Stanford-Encyclopedia-entries.lingua"
 Import "sources/Open-Yale-PLSC-114-Rousseau.lingua"
+Import "sources/Mendelssohn-Was-heisst-aufklaeren-Wikisource.lingua"
+Import "sources/Condorcet-Sketch-Bennett.lingua"
+Import "sources/Condorcet-Political-Rights-of-Women-Vickery.lingua"
+Import "sources/Montesquieu-Persian-Letters-Davidson.lingua"
+Import "sources/Autos-de-Devassa-ALMG-2016.lingua"
+Import "sources/Os-Pensadores-Enlightenment-volumes.lingua"
+Import "sources/Jefferson-1783-Catalog-of-Books.lingua"
+Import "sources/Haiti-Acte-de-l-Independance-1804.lingua"
+Import "sources/Open-data-for-the-Enlightenment-trail.lingua"
 
 Enlightenment and Kant sources — open editions, Portuguese translations and Brazilian scholarship (@enlphil-sources: 0, is #chapter, #part-of @enlightenment-and-kant) { r_JAWVZYA82K4F64X3XK79SMZ1RW
 The trail reads every thinker first in a complete open text — Project Gutenberg, Wikisource, the Internet Archive — and, where Jonathan Bennett prepared one, in his modernised version at Early Modern Texts. The Encyclopédie is read in French on Wikisource and in the ARTFL edition's plates. Portuguese-language readings are an open Brazilian translation of Kant's essay on enlightenment, the LusoSofia translations at the Marxists Internet Archive, Verney's Verdadeiro método de estudar, and two Brazilian studies of the libraries of the Inconfidência Mineira. The Stanford Encyclopedia of Philosophy and Steven Smith's Open Yale course are the guides. Each Record gives the edition, language, access terms and what was opened on 12 December 2026.
@@ -56,6 +65,7 @@ The trail reads every thinker first in a complete open text — Project Gutenber
 
 - [The Spirit of Laws — Montesquieu, Thomas Nugent's translation of 1758, English Wikisource](sources/Montesquieu-Spirit-of-Laws-Nugent.lingua#r_WC3NM35XDTKWXKJWVSQ069NDVV)
 - [Lettres persanes — Montesquieu, André Lefèvre's edition, Lemerre 1873, Project Gutenberg 30268 and 33856](sources/Montesquieu-Lettres-persanes-Lefevre.lingua#r_1988Z5PA5CR4TXZTFAFGBD31Y9)
+- [Persian Letters — Montesquieu, translated by John Davidson, Routledge 1891, Internet Archive](sources/Montesquieu-Persian-Letters-Davidson.lingua#r_ZRCWERQVZNSQEDF3W5W0RXARPJ)
 
 **Rousseau**
 
@@ -68,6 +78,23 @@ The trail reads every thinker first in a complete open text — Project Gutenber
 - [The Theory of Moral Sentiments — Adam Smith, Dublin 1777 printing, Project Gutenberg 67363](sources/Smith-Theory-of-Moral-Sentiments-1777.lingua#r_RCDVDE5K005DSE5DA3CYHZZQV6)
 - [The Theory of Moral Sentiments and The Wealth of Nations — Adam Smith, Jonathan Bennett's versions, Early Modern Texts](sources/Smith-Bennett-Early-Modern-Texts.lingua#r_1KBK391YM4BQB6ST6389RNFM29)
 
+**Mendelssohn and Condorcet**
+
+- [Ueber die Frage: was heißt aufklären? — Moses Mendelssohn, Berlinische Monatsschrift 1784, German Wikisource](sources/Mendelssohn-Was-heisst-aufklaeren-Wikisource.lingua#r_3GHV7M1AZX35X9E7H0R8ZP7QY2)
+- [Sketch for an Historical Picture of the Advances of the Human Mind — Condorcet, Jonathan Bennett's version, Early Modern Texts](sources/Condorcet-Sketch-Bennett.lingua#r_F196D1QBYXM44FRQ21TEJ1H7Z5)
+- [The first essay on the political rights of women — Condorcet, translated by Alice Drysdale Vickery, Project Gutenberg 31550](sources/Condorcet-Political-Rights-of-Women-Vickery.lingua#r_8SFE3KHPCX0PMWAFB4Q4QY6YJW)
+
+**Brazilian editions**
+
+- [Os Pensadores, first edition — the volumes on Montesquieu, Voltaire and Diderot, Rousseau, Kant and Adam Smith](sources/Os-Pensadores-Enlightenment-volumes.lingua#r_J78216X52TNXX6J8H0A51ABGXH)
+
+**The Atlantic revolutions**
+
+- [Thomas Jefferson's 1783 Catalog of Books — Massachusetts Historical Society, with the Declaration of Independence at the National Archives](sources/Jefferson-1783-Catalog-of-Books.lingua#r_YQDQYCN25HGQ84XZES4BREEK39)
+- [Acte de l'Indépendance de la République d'Haïti, 1 January 1804 — French Wikisource](sources/Haiti-Acte-de-l-Independance-1804.lingua#r_SQVXZ17GABDH0XEKX87TPH1DED)
+- [Autos de Devassa da Inconfidência Mineira — Assembleia Legislativa de Minas Gerais facsimile edition 2016, Internet Archive](sources/Autos-de-Devassa-ALMG-2016.lingua#r_P5J7FX9DYRSMYFGWWV3NTTSNP2)
+- [Open data for the Enlightenment trail — Our World in Data charts of literacy, GDP per capita, freedom of expression and women in parliament](sources/Open-data-for-the-Enlightenment-trail.lingua#r_KVH1YP8E7EX7G943YY3VRYB29C)
+
 **Portugal and Brazil**
 
 - [Verdadeiro método de estudar — Luís António Verney, 1746, Internet Archive scans from the University of Toronto](sources/Verney-Verdadeiro-Metodo.lingua#r_BW1VSQ2Y12ZKVDFYD53V46YBGG)
@@ -79,11 +106,11 @@ The trail reads every thinker first in a complete open text — Project Gutenber
 - [Stanford Encyclopedia of Philosophy — entries on the Enlightenment, Kant, Rousseau, Smith, Montesquieu, Voltaire and Diderot](sources/Stanford-Encyclopedia-entries.lingua#r_BYPNNF923Z2CQBKRQ65WC4ZVPZ)
 - [Introduction to Political Philosophy, PLSC 114 — Steven B. Smith, Open Yale Courses, the Rousseau lectures](sources/Open-Yale-PLSC-114-Rousseau.lingua#r_NWKSMB4Z7T5YA57DBZWX1XMPG3)
 
-**Access.** Gutenberg texts are public domain in the United States under the Project Gutenberg licence; Wikisource transcriptions are public domain texts under CC BY-SA; Bennett's versions are "All rights reserved" but free to read; Araujo's translation and Rodrigues's article are CC BY 4.0; Menezes's article is CC BY-NC-SA 4.0; Open Yale Courses are mostly CC BY-NC-SA 3.0; the SEP, ARTFL and the Marxists Internet Archive Portuguese texts are free to read with no reuse licence stated.
+**Access.** Gutenberg texts are public domain in the United States under the Project Gutenberg licence; Wikisource transcriptions are public domain texts under CC BY-SA; Bennett's versions are "All rights reserved" but free to read; Araujo's translation and Rodrigues's article are CC BY 4.0; Menezes's article is CC BY-NC-SA 4.0; Open Yale Courses are mostly CC BY-NC-SA 3.0; Our World in Data is CC BY 4.0; the Autos de Devassa facsimile may be reproduced with the source cited; Os Pensadores is in copyright; the SEP, ARTFL and the Marxists Internet Archive Portuguese texts are free to read with no reuse licence stated.
 
-**Named but not inspected.** Brazilian book editions: Valerio Rohden's translations of the Critique of Practical Reason and, with António Marques, of the Critique of the Power of Judgment; Brazilian editions of the Critique of Pure Reason, the Social Contract (including the Domínio Público copy), The Spirit of Laws and A Riqueza das Nações. Scholarship: Robert Darnton, The Business of Enlightenment and The Forbidden Best-Sellers of Pre-Revolutionary France; Roger Chartier, The Cultural Origins of the French Revolution; Kenneth Maxwell, Conflicts and Conspiracies: Brazil and Portugal 1750–1808, in Portuguese A devassa da devassa; Eduardo Frieiro, O diabo na livraria do cônego; Barry Stroud, "Transcendental Arguments", 1968; the Cambridge Edition of the Works of Immanuel Kant. They are cited in lessons as readings to find in a library, not as inspected sources.
+**Named but not inspected.** Brazilian book editions: Valerio Rohden's translations of the Critique of Practical Reason and, with António Marques, of the Critique of the Power of Judgment; Brazilian editions other than Os Pensadores of the Critique of Pure Reason, the Social Contract (including the Domínio Público copy), The Spirit of Laws and A Riqueza das Nações. Scholarship: Robert Darnton, The Business of Enlightenment and The Forbidden Best-Sellers of Pre-Revolutionary France; Roger Chartier, The Cultural Origins of the French Revolution; Kenneth Maxwell, Conflicts and Conspiracies: Brazil and Portugal 1750–1808, in Portuguese A devassa da devassa; Eduardo Frieiro, O diabo na livraria do cônego; Barry Stroud, "Transcendental Arguments", 1968; the Cambridge Edition of the Works of Immanuel Kant. They are cited in lessons as readings to find in a library, not as inspected sources.
 
-**Unreachable on 12 December 2026.** Domínio Público (dominiopublico.gov.br) returned HTTP 403; the Michigan Encyclopedia of Diderot and d'Alembert Collaborative Translation Project returned 403 with a browser check; lusosofia.net did not answer; the Online Library of Liberty returned 403. None was retried.
+**Unreachable on 12 December 2026.** Domínio Público (dominiopublico.gov.br) returned HTTP 403; the Michigan Encyclopedia of Diderot and d'Alembert Collaborative Translation Project returned 403 with a browser check; lusosofia.net did not answer; the Online Library of Liberty returned 403. In a second attempt the same day, the Michigan project returned 403 again both to curl and to a fetch tool, and was not tried further; Domínio Público had already been retried once from the early modern trail, with the same 403.
 
 **Return:** [Enlightenment and Kant](Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4).
 } r_JAWVZYA82K4F64X3XK79SMZ1RW

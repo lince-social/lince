@@ -1,0 +1,13 @@
+Import "../World-regional-geography.lingua"
+
+World Population Prospects 2024 — United Nations Population Division (@worldreg-src-wpp-2024: 0, is #reference, #part-of @worldreg-sources) { r_YAEQ0T2RMSA6R0CXEV5K4ZXWCS
+United Nations, Department of Economic and Social Affairs, Population Division. **World Population Prospects 2024: Summary of Results.** New York: United Nations, 2024. English. [Publication page](https://desapublications.un.org/publications/world-population-prospects-2024-summary-results), [PDF](https://desapublications.un.org/file/20622/download), [data portal](https://population.un.org/wpp/).
+
+**Licence:** United Nations publication; the data are free to use with attribution.
+
+**Inspected on 12 December 2026:** the extracted text of the explanatory notes and key messages: the six continental regions used — Africa, Asia, Europe, Latin America and the Caribbean, Northern America and Oceania — with the UN M49 standard behind them; the world population of 8.2 billion in 2024, projected to peak at about 10.3 billion in the mid-2080s and to fall to 10.2 billion by 2100; the 63 countries and areas, with 28 per cent of the world's people, whose population had already peaked, including China, Germany, Japan and the Russian Federation; the 126 still growing through 2054, including India, Indonesia, Nigeria, Pakistan and the United States; the global fertility rate of 2.25 births per woman, against 3.31 in 1990, with over one in ten countries, mostly in sub-Saharan Africa, at four or more; ultra-low fertility in China, Italy, the Republic of Korea and Spain; immigration as the main driver of growth in some countries; and life expectancy at birth of 73.3 years in 2024.
+
+**How to use it:** the reference for every region's population: size, growth, fertility, age and migration, country by country, in the data portal.
+
+**Return:** [World regional geography sources — open textbooks, Reclus and world data](../Sources.lingua#r_PP5TEEY1GW0P9S7TB6RXV1CXES).
+} r_YAEQ0T2RMSA6R0CXEV5K4ZXWCS

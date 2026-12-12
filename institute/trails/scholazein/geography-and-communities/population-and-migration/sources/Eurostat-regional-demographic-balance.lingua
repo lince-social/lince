@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Population change — demographic balance and crude rates at regional level, NUTS 3 — Eurostat (@popmig-src-eurostat-regional: 0, is #reference, #part-of @popmig-sources) { r_3YZV2XYEN93EZVD8AQ0N61ACHH
+Eurostat. **Population change — Demographic balance and crude rates at regional level (NUTS 3)**, dataset demo_r_gind3. English, French and German. [Dataset through the API](https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/demo_r_gind3?geo=DE&geo=ES&geo=IT&geo=PL&time=2023&indic_de=CNMIGRATRT&format=JSON).
+
+**Licence:** Eurostat data may be reused free of charge with acknowledgement of the source, under the Commission's reuse policy.
+
+**Inspected on 12 December 2026:** the API response for indicator CNMIGRATRT, crude rate of net migration plus statistical adjustment, for 2023, dataset updated 21 July 2026: Spain 13.4, Germany 8.1, Romania 5.1, Italy 4.5, Sweden 2.3, Poland 0.1 per thousand.
+
+**How to use it:** an option in [Investigate why a state's migration balance changed](../research/Investigate-a-state-migration-balance.lingua#r_TBF5ZE5763D9Y4BMZ5B4H67ED3); the rate is a residual that mixes internal and international migration with corrections.
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_3YZV2XYEN93EZVD8AQ0N61ACHH

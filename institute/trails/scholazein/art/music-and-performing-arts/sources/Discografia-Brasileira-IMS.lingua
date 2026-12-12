@@ -7,6 +7,8 @@ Discografia Brasileira — Instituto Moreira Salles (@mpa-src-discografia: 0, is
 
 **Inspected on 12 December 2026:** the home page and one record page, fonograma 2577, which describes Nanzinha, a choro by the Grupo do Malaquias on Odeon R 10023, matrix R-308, with a cached release year of 1904 and an audio file. IMSLP's pages for Chiquinha Gonzaga's Gaúcho cite this catalogue for their Odeon and Columbia recordings.
 
+In round 2 the site was retried to find the record page of Pelo telefone: both WebFetch and curl received a Cloudflare browser challenge, so the record could not be read; the recording's history is taken from the Jornal da USP article instead.
+
 **How to use it:** the main source for the choro and samba lessons and the investigation. Search by title — Pelo telefone, Gaúcho, Odeon — and record every label datum.
 
 **Return:** [Music and performing arts sources — IMSLP, Mário de Andrade, the Discografia Brasileira, Aristotle and Sophocles](../Sources.lingua#r_T5QME026N8ZS53MKYKQ35V49RN).

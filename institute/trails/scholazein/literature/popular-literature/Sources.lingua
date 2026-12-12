@@ -30,9 +30,14 @@ Import "sources/Suvin-Metamorphoses-of-Science-Fiction.lingua"
 Import "sources/Verne-Twenty-Thousand-Leagues.lingua"
 Import "sources/Wells-Time-Machine-and-War-of-the-Worlds.lingua"
 Import "sources/Williams-The-Long-Revolution.lingua"
+Import "sources/Rampo-D-zaka-Aozora.lingua"
+Import "sources/Tales-of-the-uncanny-Hoffmann-Gogol-Hearn.lingua"
+Import "sources/Collodi-Pinocchio.lingua"
+Import "sources/English-Broadside-Ballad-Archive.lingua"
+Import "sources/Posada-calaveras-Commons.lingua"
 
 Popular literature sources — open texts, Brazilian readings and reader data (@poplit-sources: 0, is #chapter, #part-of @popular-literature) { r_BG5Q0T8A2AJEZ8XD7QQFK13BAC
-The trail reads popular works first in open editions — Project Gutenberg texts, Portuguese Wikisource transcriptions of Monteiro Lobato and of Leandro Gomes de Barros's folhetos, and the Wikimedia Commons scans of Little Nemo — and sets beside them Brazilian scholarship, the critical classics of the field, and two sources of data on readers. Each Record gives the edition, language, access terms and what was actually opened on 12 December 2026. Books still in copyright are named with chapter-level assignments and marked as not inspected where they were not.
+The trail reads popular works first in open editions — Project Gutenberg texts, Portuguese Wikisource transcriptions of Monteiro Lobato and of Leandro Gomes de Barros's folhetos, Aozora Bunko's Edogawa Rampo, the English Broadside Ballad Archive, and the Wikimedia Commons scans of Little Nemo, of Leandro's folhetos and of Posada's prints — and sets beside them Brazilian scholarship, the critical classics of the field, and two sources of data on readers. Each Record gives the edition, language, access terms and what was actually opened on 12 December 2026. Books still in copyright are named with chapter-level assignments and marked as not inspected where they were not.
 
 *The serial novel and the folhetim.*
 
@@ -47,6 +52,7 @@ The trail reads popular works first in open editions — Project Gutenberg texts
 - [The Mysterious Affair at Styles — Agatha Christie](sources/Christie-Mysterious-Affair-at-Styles.lingua#r_6J9ZWZ5R7309B6A8CMS6FZ6DVY)
 - [A Study in Scarlet — Arthur Conan Doyle](sources/Doyle-A-Study-in-Scarlet.lingua#r_X5WJ92S552AVAP2M4VQDNYXWZY)
 - [The Works of Edgar Allan Poe, Volume 1](sources/Poe-Works-Volume-1.lingua#r_4B7SP3NY9WT6SK8C9K3M1HWTA0)
+- [The Case of the Murder on D Hill — Edogawa Rampo, Aozora Bunko](sources/Rampo-D-zaka-Aozora.lingua#r_M9FWW307SVD17VW8E1KZV15CEG)
 
 *Science fiction.*
 
@@ -59,6 +65,7 @@ The trail reads popular works first in open editions — Project Gutenberg texts
 
 - [The Call of Cthulhu — H. P. Lovecraft](sources/Lovecraft-Call-of-Cthulhu.lingua#r_78B46PM4WGARHW45G2ZPTAN2F0)
 - [Dracula — Bram Stoker](sources/Stoker-Dracula.lingua#r_BXXEJ593XH9E2Y1V2H1BWDSGPP)
+- [Tales of the uncanny — Hoffmann's Der Sandmann, Gogol's The Viy and Hearn's Kwaidan on Project Gutenberg](sources/Tales-of-the-uncanny-Hoffmann-Gogol-Hearn.lingua#r_DKM65P09FFFEZZJP733XVRZB52)
 
 *Adventure, romance and wuxia.*
 
@@ -76,12 +83,15 @@ The trail reads popular works first in open editions — Project Gutenberg texts
 
 - [Andersen's Fairy Tales — Hans Christian Andersen](sources/Andersen-Fairy-Tales.lingua#r_S7TN363P7NT6026ZPH10KV9S4J)
 - [Alice's Adventures in Wonderland — Lewis Carroll](sources/Carroll-Alice.lingua#r_54V2F2AXNRKVE9D9S41A711F11)
+- [The Adventures of Pinocchio — Carlo Collodi, in Italian and English on Project Gutenberg](sources/Collodi-Pinocchio.lingua#r_ADK9VQ4W7G2TH9KMQH1KM30SQ0)
 - [Grimms' Fairy Tales, translated by Edgar Taylor and Marian Edwardes](sources/Grimm-Fairy-Tales-Taylor-Edwardes.lingua#r_J7DZP3QBCNYDHEQSC9M916M3EV)
 - [A Menina do Narizinho Arrebitado — Monteiro Lobato, 1920, on Portuguese Wikisource](sources/Lobato-A-Menina-do-Narizinho-Arrebitado.lingua#r_4632GCHR9Z35YJ41CM29FHX23A)
 - [Brazilian Short Stories — Monteiro Lobato, Little Blue Book 733, 1925](sources/Lobato-Brazilian-Short-Stories-1925.lingua#r_2TJY60T8WW9J5PP4ATR6T6H2WS)
 
-*Cordel.*
+*Street verse and cordel.*
 
+- [English Broadside Ballad Archive — University of California, Santa Barbara](sources/English-Broadside-Ballad-Archive.lingua#r_PGQNQFR60G8BZ2S0GPMY26C0BM)
+- [José Guadalupe Posada's calavera prints — Wikimedia Commons](sources/Posada-calaveras-Commons.lingua#r_YFSNGZ7A3K3CTJTF5H313GQGR6)
 - [Leandro Gomes de Barros on Portuguese Wikisource — folhetos de cordel](sources/Leandro-Gomes-de-Barros-Wikisource.lingua#r_J9MEP6WDZ0MGYYR66NZGX8CZ4J)
 - [Do rapa ao registro: a literatura de cordel como patrimônio cultural do Brasil — Rosilene Alves de Melo](sources/Melo-Do-rapa-ao-registro.lingua#r_BYBAEGPR9GJGVKEYHGZ4TAQM80)
 
@@ -92,7 +102,7 @@ The trail reads popular works first in open editions — Project Gutenberg texts
 - [Retratos da Leitura no Brasil — Instituto Pró-Livro](sources/Retratos-da-Leitura-no-Brasil.lingua#r_K60YAT6D9DT0T3A485CGCS5HXX)
 - [The Long Revolution — Raymond Williams](sources/Williams-The-Long-Revolution.lingua#r_8CXRXSTR04RS0ZW4G5HA2A094V)
 
-**Access.** The Gutenberg texts are public domain in the United States and carry the Project Gutenberg licence; Christie's novel is still protected in countries with life-plus-seventy terms, Brazil among them. The Lobato and Leandro texts are public domain in Brazil. Melo's article is CC BY 4.0. Meyer, Eco, Williams, Suvin, Radway, McCloud and Schodt are in copyright and must be borrowed or bought. Unreachable on 12 December 2026 and not retried: the Fundação Casa de Rui Barbosa cordel pages (no response), the IPHAN portal (no response), the Biblioteca Nacional's Hemeroteca Digital (HTTP 403 to automated access), the Publishnews bestseller ranking (HTTP 403), and the Domínio Público library (HTTP 403).
+**Access.** The Gutenberg texts are public domain in the United States and carry the Project Gutenberg licence; Christie's novel is still protected in countries with life-plus-seventy terms, Brazil among them. The Lobato and Leandro texts are public domain in Brazil. Melo's article is CC BY 4.0. Rampo is public domain in Japan. EBBA is CC BY-NC 4.0. Posada's prints are marked public domain on Commons. Meyer, Eco, Williams, Suvin, Radway, McCloud and Schodt are in copyright and must be borrowed or bought. Unreachable on 12 December 2026 and not retried: the Fundação Casa de Rui Barbosa cordel pages (no response), the IPHAN portal (no response), the Biblioteca Nacional's Hemeroteca Digital (HTTP 403 to automated access), the Publishnews bestseller ranking (HTTP 403), and the Domínio Público library (HTTP 403).
 
 **Return:** [Popular literature — genres and their readers](Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T).
 } r_BG5Q0T8A2AJEZ8XD7QQFK13BAC

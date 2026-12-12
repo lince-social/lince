@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Global Forest Change 2000–2024, version 1.12 — Hansen and others, University of Maryland (@carto-hansen-gfc: 0, is #reference, #part-of @carto-sources) { r_5DRYRHESVBRFY9S18ZF12F45W7
+Matthew C. Hansen, Peter V. Potapov, Rebecca Moore, Matt Hancher, Svetlana A. Turubanova, Alexandra Tyukavina, David Thau, Stephen V. Stehman, Scott J. Goetz, Thomas R. Loveland, Anil Kommareddy, Alexey Egorov, Louise Chini, Christopher O. Justice and John R. G. Townshend. "High-Resolution Global Maps of 21st-Century Forest Cover Change." **Science** 342 (15 November 2013). Data: **Global Forest Change 2000–2024**, version 1.12, Global Land Analysis and Discovery laboratory, University of Maryland, with Global Forest Watch. English. [Download page](https://storage.googleapis.com/earthenginepartners-hansen/GFC-2024-v1.12/download.html) · [Viewer](https://glad.earthengine.app/view/global-forest-change).
+
+**Licence:** Creative Commons Attribution 4.0 International; display credit "Source: Hansen/UMD/Google/USGS/NASA".
+
+**Inspected on 12 December 2026:** the download page in full: the usage notes on inconsistencies from sensor changes, from data richness growing from under 150,000 Landsat acquisitions a year in the early 2000s to over 250,000, and from algorithm changes; the advice to use a three-year moving average for trends and the warning that definitive area estimation should not be made from pixel counts; the reference to IPCC guidance requiring estimators with known uncertainty; the notes for version 1.12 — Landsat 8 from 2013 and Landsat 9 from 2022, reprocessing from 2011, improved detection of boreal fire loss, smallholder clearing, selective logging and short-cycle plantations, and no full validation with Landsat 8; the licence and the citation. The Science article was not read.
+
+**How to use it:** the global record of tree-cover loss for the land-cover lesson and the investigation, always read as gross loss of tree cover, not deforestation in PRODES's sense.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_5DRYRHESVBRFY9S18ZF12F45W7

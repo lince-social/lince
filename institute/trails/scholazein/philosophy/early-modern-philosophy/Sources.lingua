@@ -20,6 +20,16 @@ Import "sources/Stanford-Encyclopedia-entries.lingua"
 Import "sources/History-of-Philosophy-without-any-gaps.lingua"
 Import "sources/Portuguese-editions.lingua"
 Import "sources/Scholarship.lingua"
+Import "sources/Descartes-Objections-and-Replies-Bennett.lingua"
+Import "sources/Galileo-Sidereal-Messenger-Carlos.lingua"
+Import "sources/Galileo-Italian-texts-Wikisource.lingua"
+Import "sources/Grotius-Rights-of-War-and-Freedom-of-the-Seas.lingua"
+Import "sources/Pascal-Pensees-Bennett-and-Trotter.lingua"
+Import "sources/Bayle-Philosophical-Commentary-1708.lingua"
+Import "sources/Thevet-Singularitez-de-la-France-antarctique.lingua"
+Import "sources/Staden-Captivity-Hakluyt-1874.lingua"
+Import "sources/Las-Casas-Brief-Account-1689.lingua"
+Import "sources/SEP-Galileo-Grotius-Pascal-Bayle.lingua"
 
 Early modern philosophy sources — open primary texts, Bennett's versions, Brazilian scholarship and reference works (@emphil-sources: 0, is #chapter, #part-of @early-modern-philosophy) { r_T8RK4G53BHZ5PBB26SQRFMABCP
 The primary texts are read in two forms: Jonathan Bennett's modernised English versions at [Early Modern Texts](https://www.earlymoderntexts.com/), which keep the argument and smooth the prose, and older public-domain translations or originals on Project Gutenberg and the Internet Archive, which keep the words of their time. The methods lesson teaches how to use the two together. Brazilian and Portuguese-language readings come from SciELO, a Unicamp teaching edition and a journal of the Federal University of Santa Catarina; Brazilian printed translations are listed with their status. All books stay external to this repository.
@@ -30,15 +40,24 @@ The primary texts are read in two forms: Jonathan Bennett's modernised English v
 - [The Prince — Machiavelli, translated by W. K. Marriott](sources/Prince-Marriott.lingua#r_DPZMH0ZKXAB8Z0WWVEMT2J19D9)
 - [Essays of Michel de Montaigne — translated by Charles Cotton](sources/Montaigne-Essays-Cotton.lingua#r_KQDYA8SC2Y9FHGZNW1YMZA7V4Q)
 - [The New Organon — Bacon, Bennett's version and the Devey edition](sources/Bacon-New-Organon.lingua#r_ATV0D6HQKRSV48SNQCB8W0FA14)
+- [The Sidereal Messenger — Galileo, translated by E. S. Carlos](sources/Galileo-Sidereal-Messenger-Carlos.lingua#r_1K0C01QVC4WAYYYJKJJM30M72F)
+- [Il Saggiatore and the Dialogo — Galileo in Italian on Wikisource](sources/Galileo-Italian-texts-Wikisource.lingua#r_SJZ0J6R1ADN9RHCGHA8FR7N5W2)
+- [The Rights of War and Peace and The Freedom of the Seas — Grotius](sources/Grotius-Rights-of-War-and-Freedom-of-the-Seas.lingua#r_J87QW74QZMNXFN4WDVEQDY58NW)
 - [Meditations on First Philosophy — Descartes, Bennett's version, the Latin and the Discourse](sources/Descartes-Meditations.lingua#r_6H1NN8GMYX0XT669K7TASTJ0BT)
 - [Correspondence between Descartes and Elisabeth of Bohemia — Bennett's version](sources/Descartes-Elisabeth-correspondence.lingua#r_6V29QRF39S4KBRNBB5PXQ277AV)
+- [Objections to the Meditations and Descartes's Replies — Bennett's version](sources/Descartes-Objections-and-Replies-Bennett.lingua#r_0P39RXG2NZHCR0BS1X37K0DX4P)
 - [Leviathan — Hobbes, Bennett's version and Project Gutenberg](sources/Hobbes-Leviathan.lingua#r_MS8VYNAY74B01FMVN1M5XNKB1N)
+- [Pensées — Pascal, Bennett's version and Trotter's translation](sources/Pascal-Pensees-Bennett-and-Trotter.lingua#r_8DN7JB72B6SA2G2KKBAG22P2WW)
 - [Ethics and Theological-Political Treatise — Spinoza](sources/Spinoza-Ethics-and-Treatise.lingua#r_1ZPF3ETM5HY11CBQF5MV4V3JQK)
 - [Monadology and Theodicy — Leibniz](sources/Leibniz-Monadology-and-Theodicy.lingua#r_MGHMXPMH7T5GSCNHZ6CV4P8BW4)
 - [Essay Concerning Human Understanding and Second Treatise — Locke](sources/Locke-Essay-and-Second-Treatise.lingua#r_SF2HY9TX561ZW7H7ZDTJAHHTZ5)
+- [A Philosophical Commentary on Compel them to come in — Bayle, English translation of 1708](sources/Bayle-Philosophical-Commentary-1708.lingua#r_NE71659EXQX8JMXDA133DWXBE5)
 - [Principles of Human Knowledge — Berkeley](sources/Berkeley-Principles.lingua#r_2YS3F66JHQTSYRXF9K5SFW9PY5)
 - [Enquiry Concerning Human Understanding — Hume](sources/Hume-Enquiry.lingua#r_2P0H48E0180W9KPXVPJ9RXBTWY)
 - [Histoire d'un voyage fait en la terre du Brésil — Jean de Léry, 1578 and 1880](sources/Lery-Histoire-d-un-voyage.lingua#r_2H9PT9C5RNHP1V5PDJ3BQF0R1M)
+- [Les Singularitez de la France antarctique — André Thevet, 1558 and 1878](sources/Thevet-Singularitez-de-la-France-antarctique.lingua#r_C8R3QEPQ0QCSD1CJC89BJ1RSQ7)
+- [The Captivity of Hans Stade of Hesse — Hakluyt Society, 1874](sources/Staden-Captivity-Hakluyt-1874.lingua#r_DGFJ71QWM8A7WZBJE2NDA75ADA)
+- [A Brief Account of the Destruction of the Indies — Las Casas, English of 1689](sources/Las-Casas-Brief-Account-1689.lingua#r_7XBEDC1P5A6NZ541DN76MDRZBZ)
 
 **Brazilian and Portuguese-language readings**
 
@@ -46,15 +65,16 @@ The primary texts are read in two forms: Jonathan Bennett's modernised English v
 - [O Brasil de Montaigne — Frank Lestringant, Revista de Antropologia 2006](sources/Lestringant-O-Brasil-de-Montaigne.lingua#r_PV6WMYZSS9XXRHNVPXRPYM3S1C)
 - [Maquiavel e a construção da política — Raquel Kritsch, Lua Nova 2001](sources/Kritsch-Maquiavel.lingua#r_2BNYSYXW3HB5ZBEQ95SQTHEHW9)
 - [Quem tem medo da liberdade de expressão? — Antônio David on Spinoza, Ethic journal 2021](sources/David-Espinosa-liberdade-de-expressao.lingua#r_VDKMTBRFX4X9SJE3RKCCZMVTEP)
-- [Brazilian and Portuguese editions, named and not inspected](sources/Portuguese-editions.lingua#r_3R4ED6M9V44HFD44RRFN7BVS99)
+- [Brazilian and Portuguese editions, with the Os Pensadores volumes](sources/Portuguese-editions.lingua#r_3R4ED6M9V44HFD44RRFN7BVS99)
 
 **Guides and scholarship**
 
 - [Stanford Encyclopedia of Philosophy — twelve entries](sources/Stanford-Encyclopedia-entries.lingua#r_THCK0YN17HMHSC114VZRE8R1C6)
+- [Stanford Encyclopedia of Philosophy — Galileo, Grotius, Pascal and Bayle](sources/SEP-Galileo-Grotius-Pascal-Bayle.lingua#r_JPP2YVJDVV4E20TT8A8TCBKTFT)
 - [History of Philosophy without any gaps — Peter Adamson](sources/History-of-Philosophy-without-any-gaps.lingua#r_MKF8R248FEEAHCZBQ9W2DHBNA8)
 - [Scholarship named for the rival readings, not inspected](sources/Scholarship.lingua#r_5QQ3DPPW0NHFRMWMCF12J2R4QS)
 
-**Access.** Project Gutenberg texts are public domain in the USA. Bennett's versions say "Copyright © Jonathan Bennett 2017. All rights reserved" and are free to read online; Bennett died in March 2024 and the site continues without additions. The SciELO and Ethic articles are open access; the Unicamp teaching text is free with no licence stated. All entries were checked on 12 December 2026. Unreachable that day: the Domínio Público portal (HTTP 403 to automated requests) and SciELO's search service (HTTP 403); individual SciELO article pages opened normally.
+**Access.** Project Gutenberg texts are public domain in the USA. Bennett's versions say "Copyright © Jonathan Bennett 2017. All rights reserved" and are free to read online; Bennett died in March 2024 and the site continues without additions. The SciELO and Ethic articles are open access; the Unicamp teaching text is free with no licence stated. All entries were checked on 12 December 2026. The Internet Archive scans of Thevet, Staden and Bayle's 1708 *Commentary*, and Wikisource's Galileo, are public domain texts; the Os Pensadores volumes are in copyright and are for library reading. Unreachable that day: the Domínio Público portal (HTTP 403 to automated requests, again on a second attempt), SciELO's search service (HTTP 403) and the Online Library of Liberty (HTTP 403); individual SciELO article pages opened normally.
 
 **Return:** [Renaissance and early modern philosophy](Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT).
 } r_T8RK4G53BHZ5PBB26SQRFMABCP

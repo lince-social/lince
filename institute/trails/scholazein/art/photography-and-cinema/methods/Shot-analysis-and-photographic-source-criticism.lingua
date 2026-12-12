@@ -1,11 +1,29 @@
 Import "../Photography-and-cinema.lingua"
 
-Shot analysis and the source criticism of photographs (@phcin-methods: 0, is #chapter, #part-of @photography-and-cinema, #source "../sources/Internet-Archive-early-and-silent-films.lingua#r_8QPX2EMPBHCR9KFTGVZKYXFMQT", #source "../sources/Library-of-Congress-FSA-OWI.lingua#r_4AN7SSCMQ5QHV18NJZ94C0TZRB", #source "../sources/Instituto-Moreira-Salles-photography.lingua#r_8882XGP0H351GH4242VRQJBKYW", #photography-and-cinema "../research/Investigate-a-photograph-or-film.lingua#r_M2K52KMYCQXHKBP2MGT1R3D9VC") { r_XS8TC7RBSQ0QPZVNFS442G0C3Y
+Shot analysis and the source criticism of photographs (@phcin-methods: 0, is #chapter, #part-of @photography-and-cinema, #source "../sources/Internet-Archive-early-and-silent-films.lingua#r_8QPX2EMPBHCR9KFTGVZKYXFMQT", #source "../sources/Library-of-Congress-FSA-OWI.lingua#r_4AN7SSCMQ5QHV18NJZ94C0TZRB", #source "../sources/Instituto-Moreira-Salles-photography.lingua#r_8882XGP0H351GH4242VRQJBKYW", #source "../sources/Wikimedia-Commons-file-record-Ferrez.lingua#r_EPBNZ1JQS1ZF6XGH2GM4KD3AY7", #source "../sources/Korean-Film-Archive-YouTube.lingua#r_SFMDK5EHRCJAHYJX2FT3RY003Y", #photography-and-cinema "../research/Investigate-a-photograph-or-film.lingua#r_M2K52KMYCQXHKBP2MGT1R3D9VC") { r_XS8TC7RBSQ0QPZVNFS442G0C3Y
 **Read:** your notes on the Odessa steps; then any museum record of Roger Fenton's two photographs of the Valley of the Shadow of Death (1855) and the published debate on Robert Capa's Falling Soldier (1936).
 
 This undergraduate methods lesson gives two procedures: one for moving images, one for still photographs. Both treat the image as a source whose making must be reconstructed before it is interpreted.
 
 **1. Shot analysis.** Divide a sequence into shots. For each shot record: its number; start and end time; its scale (extreme long, long, medium, close-up, extreme close-up); camera angle and height; camera movement (pan, tilt, tracking, handheld); what moves in the frame and in which direction; the sound; and the transition to the next shot (cut, fade, dissolve). Compute the average shot length. Then ask what the editing does: does it construct a space the viewer can map, or break it; does it stretch or compress time; whose point of view does it adopt? This découpage is the film historian's equivalent of a close reading.
+
+**Two worked lists.** The lists below divide each sequence into segments, the unit above the shot. They describe what any copy shows; shot counts and timings vary between restorations and frame rates, so number the shots and time them yourself in the copy you use, and record which copy it is.
+
+*The Odessa steps, Battleship Potemkin, 1925, act four.*
+1. Crowd on the steps and the quay greeting the mutinous ship: long shots of the crowd, medium shots and close-ups of individuals waving — a woman with a parasol, a legless man, a mother and boy, a student with pince-nez. Rhythm calm.
+2. An intertitle announcing the sudden turn; a woman's head jerking in close-up; the crowd begins to run down the steps. Cuts accelerate.
+3. Soldiers' boots and rifles descend in step, filmed from low and from the side, their shadows across the steps; the crowd flees below them. The descent is longer on screen than it could be in reality — time is stretched by repetition.
+4. The mother whose boy is shot picks him up and climbs alone towards the soldiers; the line fires.
+5. A young mother is shot; the pram rolls down the steps, intercut with horrified faces — the student, an old woman.
+6. A Cossack swings his sabre; close-up of an old woman with shattered spectacles and a bleeding eye.
+7. The ship's guns answer and fire on the generals' headquarters; three shots of stone lions — sleeping, waking, rising — edited as if one lion stood up.
+Questions to ask: where do the cuts break spatial continuity on purpose; how does the length of segment 3 compare with the real time of a descent; which shots in segment 7 are metaphor rather than space?
+
+*The opening of Vidas Secas, 1963.*
+1. Over the credits, a single long take with a fixed camera on a dry, overexposed landscape: the family appears far away and walks slowly towards the camera. The only sound is the high creak of an ox-cart wheel, which continues without a visible cart.
+2. Closer shots of the family walking — Fabiano, Sinhá Vitória, the two boys, the dog Baleia — with little or no dialogue.
+3. The halt at the abandoned farm. The light is white and hard: the cinematographer Luiz Carlos Barreto filmed without the usual filters to keep the glare of the sertão.
+Questions to ask: what does the uncut duration of segment 1 do to the viewer's sense of time; why is the sound not synchronised with any image; how does the opening differ from the editing of Potemkin, and from the long takes of Ozu in the lesson on Asian cinemas?
 
 **2. Source criticism of a photograph.** Ask, in order:
 - *Provenance.* Who made it, when and where? Which archive holds the negative or the earliest print? What does the archive's record say, and on what evidence?
@@ -14,7 +32,7 @@ This undergraduate methods lesson gives two procedures: one for moving images, o
 - *Framing and intervention.* What is cropped out? Was the scene staged, posed or rearranged? Are there variant exposures?
 - *Caption and circulation.* What text accompanied it on first publication, and how did later captions change its meaning?
 
-**Two test cases.** Fenton photographed the same road in the Crimea twice in 1855, once with cannonballs on the road and once with the road clear. Which came first, and were the balls placed for the picture? The question was argued in detail in the 2000s by comparing the positions of individual stones between the two plates. Capa's Falling Soldier, published in 1936 as the moment of a Republican militiaman's death in the Spanish Civil War, has been questioned on the place and on whether the scene was staged during a demonstration; researchers have used the landscape in the background and the sequence of Capa's other frames. In both cases the method is the same: compare variants, locate the scene, and rebuild the sequence of exposures.
+**Two test cases.** Fenton photographed the same road in the Crimea twice in 1855, once with cannonballs on the road and once with the road clear. Which came first, and were the balls placed for the picture? The question was argued in detail in the 2000s by comparing the positions of individual stones between the two plates. Capa's Falling Soldier, published in 1936 as the moment of a Republican militiaman's death in the Spanish Civil War, has been questioned on the place and on whether the scene was staged during a demonstration; researchers have used the landscape in the background and the sequence of Capa's other frames. In both cases the method is the same: compare variants, locate the scene, and rebuild the sequence of exposures. A third, everyday case is the online reproduction: the Wikimedia Commons file of a Marc Ferrez view of Botafogo credits the IMS digitising unit as its "artist" and gives no date, as described in [A file record on Wikimedia Commons — Enseada de Botafogo, Instituto Moreira Salles](../sources/Wikimedia-Commons-file-record-Ferrez.lingua#r_EPBNZ1JQS1ZF6XGH2GM4KD3AY7). Before using it, find the holding archive's own record and number.
 
 **The four lenses as a checklist.** For every image: the ideas it was meant to carry; the patron and their wishes; the maker's position; the technique and materials, which limit what could have been done.
 
@@ -22,8 +40,9 @@ This undergraduate methods lesson gives two procedures: one for moving images, o
 
 **Work:**
 1. Make a full shot list of three minutes of a film from the Internet Archive and compute its average shot length.
-2. Write a source-criticism report of one photograph held by the Instituto Moreira Salles, using its catalogue record.
-3. Find a photograph in a Brazilian newspaper of the 1960s whose caption you think misleads, and explain why.
+2. Write a source-criticism report of one photograph held by a public archive with open catalogue records — the Instituto Moreira Salles, the French Mémoire base, the Rijksmuseum, the National Diet Library of Japan or the Library of Congress — using its catalogue record.
+3. Find a press photograph of the 1960s in a digitised newspaper of any country whose caption you think misleads, and explain why.
+4. Make a shot list of the opening ten minutes of a Korean film of the 1960s from the Korean Film Archive's channel and compare its average shot length with the Vidas Secas opening.
 
 **Connections:** [Historical inquiry and historiography](../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3) for the criticism of sources; [Foundations of looking](../../foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y) for formal analysis of the still image.
 

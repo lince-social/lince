@@ -1,0 +1,13 @@
+Import "../French.lingua"
+
+Portail lexical — Centre National de Ressources Textuelles et Lexicales: the Trésor de la langue française, the Académie dictionaries, Littré and the Dictionnaire du Moyen Français (@frread-src-cnrtl: 0, is #reference, #part-of @frread-sources) { r_C1BE77ATJBKGV17FQCE87AN95Y
+Centre National de Ressources Textuelles et Lexicales, CNRTL, Nancy: **Portail lexical**. French. One search page gives tabs for the *Trésor de la langue française informatisé*, TLFi, covering 1960–1990 in its print form; the *Dictionnaire de l'Académie française* in its 9th, current, 8th and 4th, 1762, editions; Littré; and the *Dictionnaire du Moyen Français*, DMF, 1330–1500; with etymology, synonyms and concordance tabs. [Example: conscience](https://www.cnrtl.fr/definition/conscience).
+
+**Licence:** free to consult online; the dictionaries are copyright of their publishers and of the ATILF laboratory, except the public-domain Littré and older Académie editions.
+
+**Inspected on 12 December 2026:** the entry conscience, with its TLFi article, its psychological, philosophical and moral senses, and quotations including Sartre and Merleau-Ponty, and its Académie 9e article opening "Perception que nous avons de notre existence"; the tabs for police, which list the Académie 4th edition of 1762 beside the 8th and 9th; and the DMF tab for mire, whose first article is mire, médecin, with medieval quotations, followed by further homographs. The texts of the 1762 article police were not displayed to the automated reader.
+
+**How to use it:** the dictionary of the trail. For any word in a text older than about 1800, open the 1762 Académie tab and, for Montaigne, the DMF and Littré, before trusting a modern sense: police, mire, usage, sens and conscience all changed. For twentieth-century prose the TLFi's quotations show a word at work in the philosophers themselves.
+
+**Return:** [French sources — texts, editions, translations, grammars and Brazilian courses](../Sources.lingua#r_63RYQ4B8611WWRTAW3PDGK6G69) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_C1BE77ATJBKGV17FQCE87AN95Y

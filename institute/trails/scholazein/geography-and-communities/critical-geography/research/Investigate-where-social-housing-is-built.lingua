@@ -1,14 +1,23 @@
 Import "../Critical-geography.lingua"
 
-Investigate where social housing is built and why (@critgeo-investigate-social-housing-location: 0, is #chapter, #part-of @critical-geography, #source "../sources/Rolnik-MCMV-Cadernos-Metropole-2015.lingua#r_FRWYZKW7XD1QGJVXJF24ND7S00", #source "../sources/Estatuto-da-Cidade-2001.lingua#r_P7B7SA0D77BRR033H8CVV9V531", #source "../sources/Harvey-Limits-to-Capital.lingua#r_VWKDH5ZS5383WP1TH2WAZDAQDN", #source "../sources/Lefebvre-Production-of-Space.lingua#r_5P2VCH49TB2419HZK78VC6WC59", #source "../sources/Santos-A-Natureza-do-Espaco.lingua#r_1NEW0PT4TQXFWSXH35N858F26C") { r_C258AK24WE8T6ZGSD8QYPYP9SH
-**The question.** In one Brazilian metropolitan region or large city other than those Rolnik's team studied, where were the developments of Minha Casa Minha Vida for the lowest income band, or of a later housing programme, built — and why there?
+Investigate where social housing is built and why, in one country or two (@critgeo-investigate-social-housing-location: 0, is #chapter, #part-of @critical-geography, #source "../sources/Rolnik-MCMV-Cadernos-Metropole-2015.lingua#r_FRWYZKW7XD1QGJVXJF24ND7S00", #source "../sources/Estatuto-da-Cidade-2001.lingua#r_P7B7SA0D77BRR033H8CVV9V531", #source "../sources/Harvey-Limits-to-Capital.lingua#r_VWKDH5ZS5383WP1TH2WAZDAQDN", #source "../sources/Lefebvre-Production-of-Space.lingua#r_5P2VCH49TB2419HZK78VC6WC59", #source "../sources/Santos-A-Natureza-do-Espaco.lingua#r_1NEW0PT4TQXFWSXH35N858F26C", #source "../sources/Housing-Programme-Data-UK-Mexico.lingua#r_567BN93QCHK165K5CTE46014JA", #source "../sources/UN-Rolnik-Mega-events-and-Housing-2009.lingua#r_4707A6284M8XZJV81RD5KBT3BK") { r_C258AK24WE8T6ZGSD8QYPYP9SH
+**The question.** Governments on every continent have built or subsidised housing for low-income households on a mass scale, and the same complaint recurs: the homes are put far from work and services. In one metropolitan region, or in two in different countries, where were the developments of a national housing programme built — and why there?
 
-**Read:** [Rolnik and others, 2015](../sources/Rolnik-MCMV-Cadernos-Metropole-2015.lingua#r_FRWYZKW7XD1QGJVXJF24ND7S00) as the model study; the [Estatuto da Cidade](../sources/Estatuto-da-Cidade-2001.lingua#r_P7B7SA0D77BRR033H8CVV9V531) and your municipality's master plan, especially any special zones of social interest; chapter 11 "The theory of rent" of [The Limits to Capital](../sources/Harvey-Limits-to-Capital.lingua#r_VWKDH5ZS5383WP1TH2WAZDAQDN); and the lessons on Lefebvre and Santos.
+**Choose your case.** Pick a programme whose project locations you can obtain from public sources:
+
+- *Brazil:* Minha Casa Minha Vida for the lowest income band, or its successor, in a metropolitan region other than those Rolnik's team studied.
+- *Mexico:* the mass housing financed through INFONAVIT from the 2000s, many of whose peripheral estates were later abandoned, with SNIIV's data on registered housing, financing and the housing deficit.
+- *England:* affordable housing supply by local authority since 2010, from Table 1011 of the government's live tables.
+- *Another country* with open project data — for example South Africa's subsidised housing since 1994 or Chile's housing subsidies since the 1980s — if you can document the locations to the same standard.
+
+A comparison of two countries is stronger than one case, because it shows which pattern follows from a programme's rules and which from land markets common to both.
+
+**Read:** [Rolnik and others, 2015](../sources/Rolnik-MCMV-Cadernos-Metropole-2015.lingua#r_FRWYZKW7XD1QGJVXJF24ND7S00) as the model study; the [housing data for England and Mexico](../sources/Housing-Programme-Data-UK-Mexico.lingua#r_567BN93QCHK165K5CTE46014JA) if you choose those countries; chapter III of the [UN report on mega-events and housing](../sources/UN-Rolnik-Mega-events-and-Housing-2009.lingua#r_4707A6284M8XZJV81RD5KBT3BK) for the international vocabulary of the right to housing; the planning law of your country — in Brazil the [Estatuto da Cidade](../sources/Estatuto-da-Cidade-2001.lingua#r_P7B7SA0D77BRR033H8CVV9V531) — and your municipality's plan, especially any zones reserved for social housing; chapter 11 "The theory of rent" of [The Limits to Capital](../sources/Harvey-Limits-to-Capital.lingua#r_VWKDH5ZS5383WP1TH2WAZDAQDN); and the lessons on Lefebvre and Santos.
 
 **Evidence to assemble and preserve.**
 
 - A list of developments with addresses or coordinates, from public sources — the programme's open data where available, municipal licences, the Caixa, news or the builders' own records — with your geocoding method and success rate.
-- Census tract data on income, infrastructure and subnormal settlements, and the master plan's zoning map with any ZEIS.
+- Small-area census data on income, infrastructure and informal settlements, and the plan's zoning map with any zones reserved for social housing, such as Brazil's ZEIS.
 - Accessibility: travel time by public transport from each development to the main employment centres, from a routing service or the transport authority's timetables, with the date of computation.
 - Land-price evidence over time from transfer-tax records, appraisals or advertisements.
 - The programme's rules on cost ceilings and the approval process, quoted from official documents.
@@ -20,9 +29,9 @@ Investigate where social housing is built and why (@critgeo-investigate-social-h
 2. *The production of space by capital and the state.* Following Harvey and Lefebvre, the programme also served to absorb surplus capital in construction and to value land held by developers on the fringe, with public infrastructure following the projects. It predicts that land near projects was acquired by builders before approval and appreciated afterwards, and that municipalities extended zoning or infrastructure to them.
 3. *Urban economics and household choice.* Families accept long journeys in exchange for ownership and space; the periphery reflects their preferences under budget limits. It predicts that comparable families in the private market make similar choices.
 
-**An alternative to test explicitly.** Test whether ZEIS in central areas, created under the Estatuto da Cidade, received programme projects. If they did not, find out why, from the master plan's rules and from records of proposals.
+**An alternative to test explicitly.** Test whether zones reserved for social housing in central areas — Brazil's ZEIS, or planning obligations on private developers such as England's section 106 agreements — received programme projects. If they did not, find out why, from the plan's rules and from records of proposals.
 
-**Report.** Write 3,000 to 5,000 words with maps of developments, income, ZEIS and accessibility; a section on land prices; a section weighing the three explanations against evidence chosen in advance; and a section on the limits of your data. After one reader's criticism, revise the conclusion and record what changed.
+**Report.** Write 3,000 to 5,000 words with maps of developments, income, ZEIS and accessibility; a section on land prices; a section weighing the three explanations against evidence chosen in advance; if you compared two countries, a section on what differs between them and why; and a section on the limits of your data, including differences of definition between countries. After one reader's criticism, revise the conclusion and record what changed.
 
 **Mastery check.** The investigation reaches the independent level when the project list and geocoding can be rerun from your files, the land-price series states its sources and biases, each explanation has been given a fair test, and the conclusion names the strongest evidence against itself.
 

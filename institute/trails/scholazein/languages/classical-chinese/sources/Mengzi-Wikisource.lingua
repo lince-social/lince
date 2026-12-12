@@ -1,0 +1,13 @@
+Import "../Classical-Chinese.lingua"
+
+孟子 Mengzi — Chinese Wikisource text (@lzhread-src-mengzi: 0, is #reference, #part-of @lzhread-sources) { r_T9310J03Q8DHMTBYBNT9R41H8X
+The Mengzi, 孟子, in seven books, each divided into two parts, classical Chinese, as transcribed and punctuated by the editors of Chinese Wikisource. [Index](https://zh.wikisource.org/wiki/%E5%AD%9F%E5%AD%90) · [公孫丑上, book 2A](https://zh.wikisource.org/wiki/%E5%AD%9F%E5%AD%90/%E5%85%AC%E5%AD%AB%E4%B8%91%E4%B8%8A) · [告子上, book 6A](https://zh.wikisource.org/wiki/%E5%AD%9F%E5%AD%90/%E5%91%8A%E5%AD%90%E4%B8%8A). The conventional numbers such as 2A6, book 2, part A, paragraph 6, count the paragraphs within each part.
+
+**Licence:** the text is ancient and in the public domain; Wikisource's punctuation and editorial matter are under Creative Commons Attribution-ShareAlike 4.0. The punctuation is modern and editorial.
+
+**Inspected on 12 December 2026:** the wiki source of both pages, read through the site's raw-text address: the header of 公孫丑上, which names Mengzi and his disciples Gongsun Chou and Wan Zhang as authors, and the whole of 2A6; and in 告子上, 6A1 on the willow, 6A2 on water and 6A8 on Ox Mountain, in full. Every Mengzi quotation in the trail was copied from these pages. The site uses 茍 for 苟 in 2A6 and 6A8, a common confusion of two similar graphs; read it as 苟, "if".
+
+**How to use it:** the base text for [the Mengzi reading](../readings/Reading-Mengzi-and-Zhuangzi.lingua#r_YFV1K5RMCYRPH8XZAAMQE375M6). For English, use Legge's Mencius, kept by the philosophy trail, which also prints the Chinese.
+
+**Return:** [Classical Chinese sources — texts, commentaries, grammars and dictionaries](../Sources.lingua#r_3FQN7DK1M916CRBHX6JQZNMEZS) · [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_T9310J03Q8DHMTBYBNT9R41H8X

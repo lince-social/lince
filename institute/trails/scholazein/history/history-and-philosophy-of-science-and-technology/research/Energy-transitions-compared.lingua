@@ -1,0 +1,58 @@
+Import "../History-and-philosophy-of-science-and-technology.lingua"
+
+Investigate energy transitions since 1965 — substitution, addition or policy leap, country by country (@hpst-energy-transitions-compared: 0, is #chapter, #part-of @history-and-philosophy-of-science-and-technology, #source "../sources/OWID-Energy-Production-and-Consumption.lingua#r_S4JTXCPBTBRA8Y2XDSFS3XV00G", #source "../sources/Balanco-Energetico-Nacional-EPE.lingua#r_K2HP56GYTW50QVJJAND4JB5N5Y", #source "../sources/Lenha-na-coccao-Gioda.lingua#r_13XTGQXXD4216NGTXRE111KP60", #source "../sources/Energy-and-Civilization-Smil.lingua#r_9JVVVRX3PF0NY4HP4RH81D4EMJ", #source "../sources/Fressoz-Sans-transition.lingua#r_BCKFAGX9N97FTX5N9FP5WNGBWN", #source "../sources/Arquivo-Lepecki-Pereira.lingua#r_PR4714R09B1MRCEYNRH6YAMEQM") { r_38T19KF14G0D9VQKSFSXF2NBZG
+**Read:** [Our World in Data — Energy Production and Consumption](../sources/OWID-Energy-Production-and-Consumption.lingua#r_S4JTXCPBTBRA8Y2XDSFS3XV00G) and its open dataset, the file owid-energy-data.csv in the owid/energy-data repository on GitHub, with its codebook, for the columns of primary energy and the share of each source; for one country with a long official series that includes firewood, Brazil's [Balanço Energético Nacional](../sources/Balanco-Energetico-Nacional-EPE.lingua#r_K2HP56GYTW50QVJJAND4JB5N5Y), "BEN — Séries Históricas Completas", chapter 1 workbook, tables 1.3.a–b, with [Gioda's article on firewood](../sources/Lenha-na-coccao-Gioda.lingua#r_13XTGQXXD4216NGTXRE111KP60) in Portuguese; the national energy statistics of any second country you choose, for example the United Kingdom's Digest of UK Energy Statistics, France's Bilan énergétique, India's Energy Statistics or China's statistical yearbook; [Smil](../sources/Energy-and-Civilization-Smil.lingua#r_9JVVVRX3PF0NY4HP4RH81D4EMJ), chapter 5 "Fossil fuels, primary electricity, and renewables"; and [Fressoz, Sans transition](../sources/Fressoz-Sans-transition.lingua#r_BCKFAGX9N97FTX5N9FP5WNGBWN), the introduction and chapter 11 "L'invention de la crise énergétique".
+
+**The question.** Do nations change their energy base by slow substitution, by policy leaps, or by adding new sources on top of old ones? Three positions predict different patterns in national series.
+
+1. *Slow substitution* (Smil): new sources gain share over decades and displace older ones gradually.
+2. *Policy leap* (Sovacool): a state that decides can move the mix within a decade or two.
+3. *Addition, not transition* (Fressoz): new sources are added on top; old sources shrink as a share but not in absolute amount.
+
+The investigation compares at least two countries whose paths differ, and tests the three positions on each.
+
+**The source first.** The table below was computed on 12 December 2026 from Our World in Data's energy dataset (the 2024 values come from the Energy Institute's Statistical Review). Shares are of primary energy by the substitution method, which counts electricity from dams, wind and sun as the fuel a thermal plant would have burned; traditional biomass such as firewood is not included. They orient the work; download the data and recompute.
+
+| Country, source | 1965 | 1985 | 2000 | 2024 |
+| --- | --- | --- | --- | --- |
+| United Kingdom, coal | 59.0% | 30.6% | 16.1% | 2.5% |
+| United Kingdom, gas | 0.4% | 22.7% | 38.1% | 32.3% |
+| France, nuclear | 0.2% | 26.0% | 37.4% | 37.4% |
+| Denmark, wind | 0 | 0.1% | 5.0% | 26.1% |
+| Germany, coal | 63.0% | 40.6% | 25.0% | 13.9% |
+| China, coal | 86.8% | 77.2% | 69.8% | 52.8% |
+| India, coal | 67.1% | 54.4% | 51.5% | 56.6% |
+| Indonesia, coal | 1.8% | 2.5% | 13.2% | 43.8% |
+| Brazil, hydropower | 26.3% | 37.1% | 36.6% | 26.3% |
+| World, coal | 37.5% | 28.6% | 25.0% | 26.2% |
+
+In absolute amounts the same file shows the difference between shrinking and shrinking in share only. British coal use fell from about 1,365 TWh in 1965 to 47 in 2024; German from about 1,870 to 438. China's rose from about 1,331 to 25,599 TWh and the world's from about 16,178 to 45,851, even though coal's world share fell. Brazil's own balance, which counts firewood, shows the same pattern for an old fuel: firewood and charcoal fell from 47.6 per cent of supply in 1970 to 8.3 in 2025, but in absolute terms only from 31,852 to 27,147 thousand toe.
+
+**Its conditions.** Every series is a historical document. National energy balances were mostly created or expanded after the oil shocks of 1973 and 1979, when states wanted to measure their dependence; the International Energy Agency was founded in 1974. Conventions differ: the substitution method raises the share of hydropower, wind and solar compared with the "physical content" method used by many national offices. Firewood and dung, which still matter in India, Nigeria and rural Brazil, are missing or estimated weakly, as Gioda shows for Brazil. Behind each row stand decisions: Britain's North Sea gas and the defeat of the miners' strike of 1984–1985; France's nuclear plan of 1974; Denmark's wind industry after 1979; Germany's nuclear exit, completed in April 2023; China's coal-fired growth after 2000; Indonesia's coal exports and domestic plants; Brazil's dams, its ethanol programme and the wind and solar auctions after 2009.
+
+**Dialectic card.**
+
+| Element | National energy transitions since 1965 |
+| --- | --- |
+| Tools and techniques | Coal mines and power stations; gas pipelines and North Sea platforms; reactors; large dams; ethanol distilleries; wind turbines and photovoltaic panels |
+| Environment | Coal seams, rivers, gas fields, wind and sun, distributed very unequally between countries; air pollution and climate change as new constraints |
+| Organisation of work and power | Miners' unions and state coal boards; state utilities and nuclear agencies; oil majors and national oil companies; planning ministries; households that still burn wood |
+| What changed what | Oil shocks and local resources shaped each state's plan; the plans changed the mix; the mix changed employment, regions and politics, as the coalfields of Britain, the Ruhr and Shanxi show |
+
+**The task.**
+
+1. Choose at least two countries with different paths — for example the United Kingdom and India, France and Germany, Denmark and Indonesia, or Brazil and China. Rebuild the table above for every year from 1965 to the latest year, in shares and in absolute amounts, and plot both.
+2. For each source that rose or fell, measure the years its share took to move from 5 to 15 per cent, or to fall from 45 to 15 per cent. Compare with Smil's claim that such shifts take decades.
+3. Mark the policy dates of your countries on the chart and test whether the steepest changes follow them.
+4. Test Fressoz: in each country, did any source fall in absolute amount, or only in share? Which countries have truly left a fuel, and which have only outgrown it?
+
+**Alternative explanation to test.** The strongest alternative to all three positions is that the series record structural change rather than energy policy: urbanisation, which moves households from wood to gas and electricity, and deindustrialisation or the move of heavy industry abroad, which lowers a country's coal use while its imports embody coal burned elsewhere. Test it with the urban share of population from the World Bank and with Our World in Data's consumption-based carbon dioxide emissions, which add the emissions embodied in imports.
+
+**Evidence to preserve.** Keep, outside this repository, the downloaded files with their names, URLs and download dates; a note of each source's conversion conventions; your recomputed tables and charts; the population and urbanisation series with their table identifiers; and a revision log recording any conclusion you changed after testing the alternative.
+
+**Result to write.** A report of 2,000–3,000 words that states which position fits which country, source and period, shows the evidence, reports the structural-change test honestly even if it weakens your conclusion, and ends with what data would be needed to settle what remains open. Present it to a reader who knows energy engineering, through [Thermal and energy engineering](../../../../ergon/hephaestus/engineering/thermal-and-energy-engineering/Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V) or [Electricity infrastructure and energy storage](../../../../ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H), and revise after their criticism.
+
+**Era trails:** [Contemporary history](../../contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98) · [History of Brazil](../../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for Petrobras, the dams and Proálcool, with the nuclear archive described by [Pereira](../sources/Arquivo-Lepecki-Pereira.lingua#r_PR4714R09B1MRCEYNRH6YAMEQM). Companion strands: [Environmental history](../../environmental-history/Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89) and [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+
+**Return:** [History and philosophy of science and technology](../History-and-philosophy-of-science-and-technology.lingua#r_0TXHW7BDPTZZNGWMERY21QJPAJ).
+} r_38T19KF14G0D9VQKSFSXF2NBZG

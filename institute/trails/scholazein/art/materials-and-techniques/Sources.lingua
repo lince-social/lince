@@ -10,9 +10,17 @@ Import "sources/Pericia-em-pinturas-artisticas-QNEsc.lingua"
 Import "sources/Artists-Handbook-Mayer.lingua"
 Import "sources/Bright-Earth-Ball.lingua"
 Import "sources/Serra-da-Capivara-UNESCO.lingua"
+Import "sources/Theophilus-De-diversis-artibus-Hendrie.lingua"
+Import "sources/Tiangong-Kaiwu-Song-Yingxing.lingua"
+Import "sources/In-Praise-of-Shadows-Tanizaki-Aozora.lingua"
+Import "sources/UNESCO-World-Heritage-mosaics.lingua"
+Import "sources/Bayeux-Tapestry-Museum.lingua"
+Import "sources/Histoire-d-un-voyage-Lery-materials.lingua"
+Import "sources/Digital-Florentine-Codex-Getty.lingua"
+Import "sources/Campigli-paintings-MAC-USP-Anais-Museu-Paulista.lingua"
 
 Art materials and techniques sources — Cennini, Vasari, Vitruvius, Cellini, ColourLex and a Brazilian technical study (@artmat-sources: 0, is #chapter, #part-of @art-materials-and-techniques) { r_5YHM4JRMQB16BDBS7FKY0F8SGB
-The open primary treatises are Cennini in Herringham's translation, Vasari's technical introduction to the Lives in Maclehose's translation, Vitruvius's Book VII and Cellini's Autobiography and Treatises. ColourLex gives the chemistry and history of pigments; the Getty symposium volume and the National Gallery Technical Bulletin give technical studies; a 2025 article in Química Nova na Escola gives a Brazilian, Portuguese-language account of the scientific examination of paintings. Mayer and Ball are copyrighted and named with chapter-level assignments.
+The open primary treatises are Cennini in Herringham's translation, Vasari's technical introduction to the Lives in Maclehose's translation, Vitruvius's Book VII and Cellini's Autobiography and Treatises. ColourLex gives the chemistry and history of pigments; the Getty symposium volume and the National Gallery Technical Bulletin give technical studies; a 2025 article in Química Nova na Escola gives a Brazilian, Portuguese-language account of the scientific examination of paintings. Theophilus's medieval workshop manual, Song Yingxing's Tiangong Kaiwu of 1637 and Léry's account of Tupinambá materials widen the treatises beyond Italy; the Digital Florentine Codex records Mexica crafts; Tanizaki's essay gives a Japanese view of lacquer; UNESCO and the Bayeux Museum give the mosaic sites and the Tapestry; and the 2024 study of six Campigli paintings at MAC USP is the trail's complete open technical study. Mayer and Ball are copyrighted and named with chapter-level assignments.
 
 - [The Book of the Art of Cennino Cennini — translated by Christiana J. Herringham](sources/Book-of-the-Art-Cennini-Herringham.lingua#r_CPYC407493RFZFQV40T06M3T4A)
 - [Vasari on Technique — translated by Louisa S. Maclehose, edited by G. Baldwin Brown](sources/Vasari-on-Technique-Maclehose.lingua#r_M640ND1RNRARCQF6P08NX3RK3F)
@@ -25,8 +33,16 @@ The open primary treatises are Cennini in Herringham's translation, Vasari's tec
 - [The Artist's Handbook of Materials and Techniques — Ralph Mayer](sources/Artists-Handbook-Mayer.lingua#r_FJZCB2AG8T56BJWMVMBDTA010G)
 - [Bright Earth: The Invention of Colour — Philip Ball](sources/Bright-Earth-Ball.lingua#r_9BPY9WJ2Q155XR1F0MS0HB6H3M)
 - [Serra da Capivara National Park — UNESCO World Heritage listing](sources/Serra-da-Capivara-UNESCO.lingua#r_CNRDBQ4M7M1VVFBVN8TY4FYBYV)
+- [Theophilus, On Divers Arts — translated by Robert Hendrie, 1847](sources/Theophilus-De-diversis-artibus-Hendrie.lingua#r_EA0KJC7MXAERQKRS54TP5HFCAS)
+- [Tiangong Kaiwu — The Works of Heaven and the Inception of Things, Song Yingxing, 1637](sources/Tiangong-Kaiwu-Song-Yingxing.lingua#r_7TK2FWFEFSN6YT521EMH98EFPB)
+- [In Praise of Shadows — Tanizaki Jun'ichirō, 1933–1934, on Aozora Bunko](sources/In-Praise-of-Shadows-Tanizaki-Aozora.lingua#r_55RKRCXJ4MZ62E68PV23AHABS0)
+- [UNESCO World Heritage — mosaic sites of Ravenna and Istanbul](sources/UNESCO-World-Heritage-mosaics.lingua#r_MH0SDKYET1H3BEVA28TAJZHF8Y)
+- [The Bayeux Tapestry — Bayeux Museum](sources/Bayeux-Tapestry-Museum.lingua#r_B75JMX985XJMFWKZ5YZR24HRZB)
+- [Histoire d'un voyage fait en la terre du Brésil — Jean de Léry, 1578, for materials](sources/Histoire-d-un-voyage-Lery-materials.lingua#r_MPXZN6K5GKZP3FG485ATSC7X05)
+- [The Digital Florentine Codex — Getty Research Institute](sources/Digital-Florentine-Codex-Getty.lingua#r_G1QM02A7EHAWF9YEYHMQVYXBCM)
+- [As seis pinturas de Massimo Campigli do MAC USP — Rocco and others, Anais do Museu Paulista, 2024](sources/Campigli-paintings-MAC-USP-Anais-Museu-Paulista.lingua#r_P77FZ56A5HY7AC63PZSE9163TB)
 
-Access was checked on 12 December 2026. The National Gallery Technical Bulletin page redirected in a loop and was not read; the UNESCO Serra da Capivara page was reached but its description not read; the Getty volume was seen only in its catalogue metadata. Mayer and Ball were not inspected.
+Access was checked on 12 December 2026 and again in round 2 the same day. The National Gallery Technical Bulletin page redirected in a loop both times and was not read; the Getty volume's free PDF was downloaded but its text could not be extracted; the UNESCO Serra da Capivara page was reached but its description not read; Mayer and Ball were not inspected.
 
 **Return:** [Art materials and techniques](Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ).
 } r_5YHM4JRMQB16BDBS7FKY0F8SGB

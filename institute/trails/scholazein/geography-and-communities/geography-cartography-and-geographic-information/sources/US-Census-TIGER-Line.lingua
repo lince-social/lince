@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+TIGER/Line Shapefiles — United States Census Bureau (@carto-tiger-line: 0, is #reference, #part-of @carto-sources) { r_SJ0BVB145D1WP855J288822KY6
+United States Census Bureau. **TIGER/Line Shapefiles**, 2007 to present, and TIGER/Line ASCII files for 2006 and earlier. English. [TIGER/Line page](https://www.census.gov/geographies/mapping-files/time-series/geo/tiger-line-file.html).
+
+**Licence:** a work of the United States government, in the public domain in the United States.
+
+**Inspected on 12 December 2026:** the page: shapefiles from 2007 and older ASCII files; the statement that the core files do not include demographic data but contain geographic entity codes that link to the Bureau's data on data.census.gov; the pointer to the technical documentation, not opened.
+
+**How to use it:** the American equivalent of the IBGE mesh for the join lesson; join on the GEOID codes, never on names.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_SJ0BVB145D1WP855J288822KY6

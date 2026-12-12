@@ -1,0 +1,13 @@
+Import "../Public-finance-collective-provision-and-commons.lingua"
+
+Global Health Expenditure Database — World Health Organization (@pepub-who-ghed: 0, is #reference, #part-of @pepub-sources) { r_6GE922NZH74EVMGESKAY60DNCC
+World Health Organization. **Global Health Expenditure Database**, health spending by source for about 190 countries from 2000, following the System of Health Accounts 2011; also served through the WHO Global Health Observatory interface, ghoapi.azureedge.net. English. [GHED](https://apps.who.int/nha/database).
+
+**Licence:** WHO terms of use; the data may be reused with attribution.
+
+**Inspected on 12 December 2026:** the database page answered; the Global Health Observatory interface was queried for three indicators, GHED_CHEGDP_SHA2011, current health expenditure as a percentage of GDP; GHED_GGHE-DCHE_SHA2011, domestic general government health expenditure as a percentage of current health expenditure; and GHED_OOPSCHE_SHA2011, out-of-pocket expenditure as a percentage of current health expenditure. The 2023 values for Brazil, China, Germany, India, Korea, Mexico, South Africa, Thailand, the United Kingdom and the United States are those in the health-financing lesson.
+
+**How to use it:** the comparative evidence for the health-financing lesson; the indicators are comparable across countries, though national accounts of health spending are revised.
+
+**Return:** [Public finance and commons sources — Smith, Samuelson, Ostrom and fiscal studies](../Sources.lingua#r_J89MEM91WW05GJWJ221R0K5ZS7).
+} r_6GE922NZH74EVMGESKAY60DNCC

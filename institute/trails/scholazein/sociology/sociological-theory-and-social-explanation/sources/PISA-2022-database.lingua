@@ -1,0 +1,13 @@
+Import "../Sociological-theory-and-social-explanation.lingua"
+
+PISA 2022 database — OECD Programme for International Student Assessment (@soctheo-pisa: 0, is #reference, #part-of @soctheo-sources) { r_3TEEXZFDEWPTVCZE35VN2XZV6R
+Organisation for Economic Co-operation and Development, OECD. **PISA 2022 Database**: student, school, teacher and parent questionnaire files and cognitive results for the countries and economies that took part in the 2022 cycle, with the technical report and codebooks. English, with national questionnaires in each language of testing. [Database page](https://www.oecd.org/en/data/datasets/pisa-2022-database.html) · [PISA 2022 Assessment and Analytical Framework](https://www.oecd.org/en/publications/pisa-2022-assessment-and-analytical-framework_dfe0bf9c-en/full-report/component-6.html).
+
+**Licence:** the OECD distributes the PISA data free of charge for research and teaching under its terms and conditions, which ask users to cite the database; read them on the download page before use.
+
+**Inspected on 12 December 2026:** the OECD site answered HTTP 403 to both WebFetch and curl from this machine on this date, so the database page itself was not opened. Its description — the full set of responses from students, school principals, teachers and parents — was read in search summaries of the page. The OECD's description of the 2022 index of economic, social and cultural status, ESCS, as built with equal weight from parents' education, parents' occupation and home possessions, including books at home, was read in summaries of the 2022 results and framework. The books-at-home item, ST013 in the 2018 student questionnaire hosted by the United States National Center for Education Statistics, was identified, with its answer bands from 0–10 books to more than 500, in a search summary of that questionnaire, not opened; its 2022 code must be checked in the 2022 codebook.
+
+**How to use it:** the cross-national data of the investigation of unequal school results. Use the student weights and the plausible values for proficiency, as the technical report prescribes; compare at least two countries; keep the files outside the repository. National assessments — Brazil's Saeb, the United States' NAEP, Germany's IQB studies — can be added for one country.
+
+**Return:** [Sociological theory sources](../Sources.lingua#r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D).
+} r_3TEEXZFDEWPTVCZE35VN2XZV6R

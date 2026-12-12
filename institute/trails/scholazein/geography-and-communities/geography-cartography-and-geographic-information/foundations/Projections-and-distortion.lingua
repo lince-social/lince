@@ -15,7 +15,7 @@ The rival reading is that projections carry ideologies, and the famous case is t
 
 **Work.**
 
-1. Using 1/cos²φ, compute the Mercator area factor for Boa Vista, Brasília and Porto Alegre from their latitudes, and the ratio between the most and least exaggerated.
+1. Using 1/cos²φ, compute the Mercator area factor for Boa Vista, Brasília and Porto Alegre from their latitudes, and the ratio between the most and least exaggerated. Then do the same for Singapore, Cairo, London and Oslo, and explain why Greenland looks as large as Africa on a Mercator world map.
 2. Find the UTM zone and central meridian for your municipality's seat. If your state crosses a zone boundary, explain, with D'Alge's section 6.7, the two ways of handling a project that straddles zones.
 3. In QGIS, follow training manual 6.1.1 to 6.1.3 with a world layer, then display Brazil in EPSG 4674, in a UTM zone of SIRGAS 2000, and in an equal-area projection of your choice. Measure the area of one state in each with the measure tool and record the differences.
 4. Write a short recommendation, with reasons, of which projection to use for three maps: a national map of deforested area by municipality, a sketch map for a field visit to one neighbourhood, and a world map of migration flows to Brazil.

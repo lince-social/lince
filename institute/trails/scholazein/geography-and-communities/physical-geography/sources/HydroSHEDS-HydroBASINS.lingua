@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+HydroSHEDS and HydroBASINS — global river networks and nested basins (@physgeo-hydrosheds: 0, is #reference, #part-of @physgeo-sources) { r_8FZZZQH0S795MDSWW5Y0HWY082
+HydroSHEDS project. **HydroSHEDS** and its product **HydroBASINS**, global vector layers of sub-basins in twelve nested levels. English. [HydroBASINS page](https://www.hydrosheds.org/products/hydrobasins).
+
+**Licence:** the page states that HydroBASINS is freely available for scientific, educational and commercial use under the HydroSHEDS licence in its technical documentation.
+
+**Inspected on 12 December 2026:** the HydroBASINS page: about 1.0 million sub-basin polygons at the finest level, with an average area of 130.6 km², covering 135.0 million km² of land outside Antarctica; the rule of splitting a basin wherever two rivers meet above a threshold size; the standard and lakes-customised formats; and the downloads by continent. The technical documentation was not opened.
+
+**How to use it:** a consistent basin delineation for any country, for the watershed investigation when national basin maps are missing or hard to reach.
+
+**Return:** [Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_8FZZZQH0S795MDSWW5Y0HWY082

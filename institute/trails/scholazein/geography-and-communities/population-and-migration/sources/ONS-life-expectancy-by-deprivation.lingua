@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Health state life expectancies by national deprivation deciles, England: 2018 to 2020 — Office for National Statistics (@popmig-src-ons-deprivation: 0, is #reference, #part-of @popmig-sources) { r_3NKK882Q1XPS5MQJC9DFHZ655G
+Office for National Statistics. **Health state life expectancies by national deprivation deciles, England: 2018 to 2020.** Statistical bulletin. English. [Bulletin](https://www.ons.gov.uk/peoplepopulationandcommunity/healthandsocialcare/healthinequalities/bulletins/healthstatelifeexpectanciesbyindexofmultipledeprivationimd/2018to2020).
+
+**Licence:** Open Government Licence v3.0, as for ONS publications.
+
+**Inspected on 12 December 2026:** the bulletin's main points and sections on life expectancy and healthy life expectancy: male life expectancy at birth of 73.5 years in the most deprived tenth of areas and 83.2 in the least, a gap of 9.7 years; female 78.3 and 86.3, a gap of 7.9; gaps in healthy life expectancy of 18.6 years for men and 19.3 for women; significant widening of the life expectancy gaps since 2015–2017; deciles based on the Index of Multiple Deprivation 2019.
+
+**How to use it:** for [Measure mortality inequality by place, income and race](../foundations/Mortality-inequality-by-place-and-group.lingua#r_RTF47KE65HQHH7XZJ0E6QNN7AY).
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_3NKK882Q1XPS5MQJC9DFHZ655G

@@ -21,9 +21,20 @@ Import "sources/Guimaraes-Caldwell-Hemley-2019.lingua"
 Import "sources/Millecco-Capitu-na-tela-2017.lingua"
 Import "sources/Fry-Introduction-to-Theory-of-Literature.lingua"
 Import "sources/Candido-Estudo-Analitico-do-Poema.lingua"
+Import "sources/Machado-Varias-Historias-1896-Wikisource.lingua"
+Import "sources/Machado-Historia-de-Quinze-Dias.lingua"
+Import "sources/Chekhov-Lady-with-the-Dog-Garnett.lingua"
+Import "sources/Poe-Review-of-Twice-Told-Tales.lingua"
+Import "sources/Braga-Cronicas-Record.lingua"
+Import "sources/Pessoa-Arquivo-Pessoa.lingua"
+Import "sources/Browning-Shorter-Poems-Baker.lingua"
+Import "sources/Dickinson-Poems-Three-Series.lingua"
+Import "sources/James-Turn-of-the-Screw.lingua"
+Import "sources/Ford-Good-Soldier.lingua"
+Import "sources/Akutagawa-Yabu-no-naka-Aozora.lingua"
 
 Literary reading — sources: open editions in Portuguese, English, Greek and French, a course, and Brazilian criticism (@litread-sources: 0, is #chapter, #part-of @literary-reading-forms-and-interpretation) { r_7XNSMXXD00S65QQSPQQDWBM8GH
-The trail reads every form through works that made an impact and are open to read: Camões and Gonçalves Dias on Portuguese Wikisource, Machado de Assis's two great novels in their first editions on Project Gutenberg, Gil Vicente's auto, Odorico Mendes's Brazilian Ilíada, Shakespeare, Austen, Blake, Aristotle, Homer in Greek and in three translations, and Montaigne in French and English. Paul Fry's open Yale course supplies the critical vocabulary, and two open-access articles in the Brazilian journal Machado de Assis em Linha supply the reception history for the independent investigation. All texts stay external; the lessons quote short public-domain passages and give their own explanations.
+The trail reads every form through works that made an impact and are open to read: Camões and Gonçalves Dias on Portuguese Wikisource, Machado de Assis's two great novels in their first editions on Project Gutenberg, Gil Vicente's auto, Odorico Mendes's Brazilian Ilíada, Shakespeare, Austen, Blake, Aristotle, Homer in Greek and in three translations, and Montaigne in French and English. For the short forms and the lyric I it adds Machado's "A Cartomante" from the facsimile of Várias histórias and one of his crônicas, Poe's theory of the tale, Chekhov in Garnett's translation, Pessoa from the Arquivo Pessoa, Browning and Dickinson; for the investigation, three works from England, the United States and Japan whose narrators can be tested like Bento Santiago's. Paul Fry's open Yale course supplies the critical vocabulary, and two open-access articles in the Brazilian journal Machado de Assis em Linha supply the reception history for the independent investigation. All texts stay external; the lessons quote short public-domain passages and give their own explanations.
 
 The following source Records belong to this trail:
 
@@ -49,8 +60,19 @@ The following source Records belong to this trail:
 - [No princípio era o texto — Dom Casmurro no papel, Capitu na tela, Mariana Millecco, 2017](sources/Millecco-Capitu-na-tela-2017.lingua#r_H613E1F7ATPXJZ74YMS4F8PEDJ)
 - [Introduction to Theory of Literature, ENGL 300 — Paul H. Fry, Open Yale Courses](sources/Fry-Introduction-to-Theory-of-Literature.lingua#r_4NCEE46RZF8YDNGZ7TNEMGRV5Q)
 - [O Estudo Analítico do Poema — Antonio Candido](sources/Candido-Estudo-Analitico-do-Poema.lingua#r_VRY6FQGJJYG2AH3SVYW5WAQ281)
+- [A Cartomante — Machado de Assis, Várias histórias, 1896, facsimile-backed on Portuguese Wikisource](sources/Machado-Varias-Historias-1896-Wikisource.lingua#r_QG1XM8RZAQ1JAV4229B5RHAQE7)
+- [História de Quinze Dias — Machado de Assis, crônicas of the Ilustração Brasileira, 1876–1878](sources/Machado-Historia-de-Quinze-Dias.lingua#r_Q5QGQJ4WXXSJ37Y6T4CS9PYXH0)
+- [The Lady with the Dog and Other Stories — Anton Chekhov, translated by Constance Garnett, Project Gutenberg ebook 13415](sources/Chekhov-Lady-with-the-Dog-Garnett.lingua#r_CGD1YRV4YPJB2Q2FYS24QY4FV3)
+- [Review of Twice-Told Tales — Edgar Allan Poe, Graham's Magazine, May 1842, at the Edgar Allan Poe Society of Baltimore](sources/Poe-Review-of-Twice-Told-Tales.lingua#r_2NHZTHB2S7JWRYE77FK8KB2X2M)
+- [Crônicas of Rubem Braga — 200 crônicas escolhidas and Ai de ti, Copacabana!, Editora Record](sources/Braga-Cronicas-Record.lingua#r_W0RBJABZV0JEQG6MTM11ZDBRN5)
+- [Arquivo Pessoa — the published work of Fernando Pessoa and his heteronyms, with facsimiles](sources/Pessoa-Arquivo-Pessoa.lingua#r_A6R0EPJZ7JVEV2WDSAGYD0VRJ5)
+- [Browning's Shorter Poems — edited by Franklin T. Baker, Project Gutenberg ebook 16376](sources/Browning-Shorter-Poems-Baker.lingua#r_EVWBCY11WWRWZGADJEFK8CCV8B)
+- [Poems by Emily Dickinson, Three Series, Complete — Project Gutenberg ebook 12242](sources/Dickinson-Poems-Three-Series.lingua#r_XXD2PB4MN7QHNKZNDHDVZB8J9T)
+- [The Turn of the Screw — Henry James, Project Gutenberg ebook 209](sources/James-Turn-of-the-Screw.lingua#r_ZBD3NX0M7REXJGBAA7KENY7CMY)
+- [The Good Soldier — Ford Madox Ford, Project Gutenberg ebook 2775](sources/Ford-Good-Soldier.lingua#r_6C3N60T0ECTACGR5BK3HAAQCMS)
+- [Yabu no naka, In a Grove — Akutagawa Ryūnosuke, Aozora Bunko card 179](sources/Akutagawa-Yabu-no-naka-Aozora.lingua#r_J5EHZ44FZE7CVKM0N8GGGNNNV1)
 
-**Access.** The literary texts are in the public domain. Project Gutenberg files carry Project Gutenberg's licence and trademark terms; Wikisource transcriptions are under Creative Commons Attribution-ShareAlike; the Perseus Greek text is under Creative Commons Attribution-ShareAlike 3.0 United States; Open Yale Courses are mostly Creative Commons Attribution-NonCommercial-ShareAlike 3.0; Guimarães's article is Creative Commons Attribution 4.0. Candido's and Schwarz's books are in copyright and were not inspected; they are named with that status. Every open source was opened and the cited passages read on 12 December 2026. The Brazilian Domínio Público library refused automated requests with an error 403 that day, so open Brazilian texts were taken from Wikisource and Project Gutenberg instead.
+**Access.** The literary texts are in the public domain. Project Gutenberg files carry Project Gutenberg's licence and trademark terms; Wikisource transcriptions are under Creative Commons Attribution-ShareAlike; the Perseus Greek text is under Creative Commons Attribution-ShareAlike 3.0 United States; Open Yale Courses are mostly Creative Commons Attribution-NonCommercial-ShareAlike 3.0; Guimarães's article is Creative Commons Attribution 4.0. Candido's, Schwarz's and Rubem Braga's books are in copyright and were not opened; their editions were confirmed in library and publisher catalogues on 12 December 2026. Every open source was opened and the cited passages read on 12 December 2026. The Brazilian Domínio Público library refused automated requests with an error 403 that day, so open Brazilian texts were taken from Wikisource and Project Gutenberg instead.
 
 **Return:** [Literary reading, forms, and interpretation](Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T).
 } r_7XNSMXXD00S65QQSPQQDWBM8GH

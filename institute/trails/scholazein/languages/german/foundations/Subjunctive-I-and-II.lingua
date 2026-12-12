@@ -1,0 +1,49 @@
+Import "../German.lingua"
+
+Recognise the subjunctive of report and the subjunctive of unreality in Kant, Goethe, Rilke and Benjamin (@deread-subjunctive: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1", #source "../sources/Rilke-Torso-and-Duineser-Elegien.lingua#r_JBZDCFHPMWPZ3F18N0QX1AVCAQ", #source "../sources/Benjamin-Begriff-der-Geschichte.lingua#r_V41WZSSYZYTGVSBPY1Z0JBS8YQ", #source "../sources/Goethe-Werther-and-Faust.lingua#r_N1C494YBQB4WG0E86CEY82XTFQ", #source "../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8", #source "../sources/Hegel-Phaenomenologie-Vorrede.lingua#r_CCEJJBT1ATDXEB0DZ0XKNQEQFT", #german-for-sources "Word-formation-and-philosophical-vocabulary.lingua#r_P75Y9GXPC256YW4YR7CQRK8CS3") { r_3YPN34KKAYXF3B40MRYZAMZ0R7
+**Read:** [Grimm Grammar](../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1), the sections on Konjunktiv II in the present and the past, with würde and the irregular forms wäre, hätte, käme, ginge, and on Konjunktiv I in reported speech. Then Rilke's "Archaïscher Torso Apollos" and the opening of the first Duino Elegy in [the Rilke Record](../sources/Rilke-Torso-and-Duineser-Elegien.lingua#r_JBZDCFHPMWPZ3F18N0QX1AVCAQ); Werther's letter of 10 May in [the Gutenberg Werther](../sources/Goethe-Werther-and-Faust.lingua#r_N1C494YBQB4WG0E86CEY82XTFQ); and thesis IX of Benjamin on [textlog.de](../sources/Benjamin-Begriff-der-Geschichte.lingua#r_V41WZSSYZYTGVSBPY1Z0JBS8YQ).
+
+**The source first.** German has two subjunctives. Konjunktiv I, built on the present stem, marks reported speech and some formulas: er sei, es habe, man nehme. Konjunktiv II, built on the past stem with umlaut where possible, marks the unreal, the wished-for and the polite: wäre, hätte, könnte, nähme, verginge; in modern speech it is often replaced by würde with the infinitive. Philosophers use the first to keep a claim at a distance and the second to imagine; poets use the second to open what is not.
+
+*Rilke*, the first Duino Elegy:
+
+> Wer, wenn ich schriee, hörte mich denn aus der Engel / Ordnungen? und gesetzt selbst, es nähme / einer mich plötzlich ans Herz: ich verginge von seinem / stärkeren Dasein.
+
+- **wenn ich schriee** — Konjunktiv II of schreien: "if I cried out", an unreal condition.
+- **hörte** — Konjunktiv II of hören, identical with the past indicative; the condition tells you which it is: "who would hear me".
+- **aus der Engel Ordnungen** — a genitive placed before its noun, der Engel, "of the angels", poetic order: "from the orders of the angels".
+- **gesetzt selbst, es nähme einer mich …** — gesetzt, "supposing", with a clause in Konjunktiv II, nähme from nehmen; einer, "one of them".
+- **ich verginge** — Konjunktiv II of vergehen: "I would perish".
+
+Then the indicative returns: "Denn das Schöne ist nichts / als des Schrecklichen Anfang … Ein jeder Engel ist schrecklich." The poem moves from what would happen to what is.
+
+*Rilke*, the Torso sonnet: "Sonst könnte nicht der Bug / der Brust dich blenden … Sonst stünde dieser Stein entstellt und kurz … und flimmerte nicht so wie Raubtierfelle; // und bräche nicht aus allen seinen Rändern / aus wie ein Stern". Sonst, "otherwise", with four Konjunktiv II forms: könnte, stünde, flimmerte, bräche … aus. The sonnet argues by counterfactuals: the lost head's gaze must still be present in the body, or else none of this could happen. Then the indicative: "denn da ist keine Stelle, / die dich nicht sieht. Du mußt dein Leben ändern."
+
+*Benjamin*, thesis IX: "der aussieht, als wäre er im Begriff, sich von etwas zu entfernen" — als with Konjunktiv II, verb immediately after als: "as if he were about to move away". "Er möchte wohl verweilen" — möchte, Konjunktiv II of mögen, a wish: "he would like to stay".
+
+*Goethe*, Werther, 10 May: "ach könntest du das wieder ausdrücken, könntest du dem Papiere das einhauchen, was so voll, so warm in dir lebt, daß es würde der Spiegel deiner Seele, wie deine Seele ist der Spiegel des unendlichen Gottes!" Könntest, a wish without wenn, the verb first; "daß es würde der Spiegel deiner Seele" — Konjunktiv II of werden, with the predicate after the verb, against the rule of the second lesson: Werther's grammar breaks under feeling.
+
+*Kant*: "Wer sie auch abwürfe, würde dennoch … einen nur unsicheren Sprung thun" — abwürfe, Konjunktiv II of abwerfen, and würde … thun: "whoever threw them off would still make only an uncertain leap".
+
+*Konjunktiv I*: Hegel's "daß das Absolute wesentlich als Resultat zu begreifen sei" uses sei after scheinen to present a claim as a claim, not as the speaker's assertion. In newspapers and scholarship, Konjunktiv I marks what someone else says: "Kant sagt, die Aufklärung sei ein Ausgang." Translate it with "says that", "according to", never as the author's own view.
+
+**Its conditions.** Goethe wrote Werther in 1774, at twenty-four, as a novel in letters; its hero's suicide, his blue coat and yellow waistcoat were imitated across Europe, and translations reached French in 1776 and English in 1779. Rilke began the Duino Elegies in 1912 at Duino castle near Trieste, as the guest of Princess Marie von Thurn und Taxis, and finished them in a few weeks of February 1922 at Muzot in the Swiss Valais; they appeared in 1923. The Torso sonnet comes from his Paris years, when he worked as secretary to Rodin and learnt from him to look at things; the poem describes a Greek torso in the Louvre.
+
+**Interpretation.** The usual reading of the Torso's last line takes it as a moral command addressed to the reader by the work of art: the perfection of the torso, which sees you from every point, judges your life and demands that you change it.
+
+The strongest rival reading insists on the grammar of the sonnet. Its argument runs in counterfactuals, "sonst könnte nicht", "sonst stünde", and its final sentence turns on a description, "da ist keine Stelle, die dich nicht sieht". The command arrives without connector, after a full stop; it may be the speaker's own conclusion, said to himself in the second person, as Rilke's poems often do, not the statue's voice. On this reading the poem dramatises looking, not moral law. Read the poem aloud, mark every Konjunktiv II and the place where the indicative returns, and decide who says "Du mußt dein Leben ändern".
+
+**Work.**
+
+1. List every Konjunktiv II form in the Torso and the opening of the first Elegy, with its infinitive.
+2. Translate the opening of the first Elegy, keeping the conditions. Then translate the Torso sonnet in prose.
+3. In Werther's letter, find each wish and each comparison; explain the irregular word order of "daß es würde der Spiegel deiner Seele".
+4. Write five sentences of reported speech from the lessons so far, in Konjunktiv I: "Kant sagt, …", "Marx schreibt, …".
+5. Compare your Rilke with a translation named in [the modernism trail's Rilke Record](../../../literature/modernism/sources/Eliot-Waste-Land-and-Rilke.lingua#r_5J695KNQXTGKAMW08WG35M13TJ).
+
+**Shared foundations:** Rilke is read with Eliot in [the modernism trail](../../../literature/modernism/foundations/Eliot-The-Waste-Land-and-Rilke.lingua#r_HPF0KYGK4VVEQFKHKH419MRKBQ); Werther in [the Sturm und Drang lesson](../../../literature/eighteenth-century-literature/foundations/Goethe-Werther-Schiller-and-Sturm-und-Drang.lingua#r_0HPBW38KVC1B8BFC8WH1FCB02S); verse form in [Literary reading, forms, and interpretation](../../../literature/literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T).
+
+**Continue:** [Take words apart: compounds, prefixes, suffixes and nominalisation in Kant, Hegel, Husserl and Heidegger](Word-formation-and-philosophical-vocabulary.lingua#r_P75Y9GXPC256YW4YR7CQRK8CS3).
+
+**Return:** [Read the passive, the modal verbs and the infinitive with zu](Passive-modals-and-infinitives.lingua#r_CJDF4CY8KFEB5ANA0Y25ES7ZQC) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_3YPN34KKAYXF3B40MRYZAMZ0R7

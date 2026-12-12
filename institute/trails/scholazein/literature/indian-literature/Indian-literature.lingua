@@ -3,25 +3,30 @@ Import "foundations/Mahabharata.lingua"
 Import "foundations/Ramayana.lingua"
 Import "foundations/Shakuntala.lingua"
 Import "foundations/Panchatantra.lingua"
+Import "foundations/Tamil-Sangam-Kural-and-Kamban.lingua"
 Import "foundations/Kabir-and-Mirabai.lingua"
+Import "foundations/Urdu-ghazal-Mir-Ghalib-Faiz.lingua"
 Import "foundations/Tagore.lingua"
 Import "foundations/Modern-novel.lingua"
+Import "foundations/Narayan-and-Rushdie.lingua"
+Import "foundations/Women-writers-Mahasweta-Chughtai-Roy.lingua"
 Import "methods/Tellings-and-translations.lingua"
 Import "research/Investigation.lingua"
 
 Indian literature (@indian-literature: 0, is #chapter, #indian-literature "foundations/Mahabharata.lingua#r_YVRVC52KD172T0YKG3E0HMDH3E") { r_GCRS0TX250YV6FHET58ED6PE0X
-Indian literature is one of the oldest continuous literary traditions and one of the most widely travelled. Its two epics, the Mahabharata and the Rāmāyaṇa, are still retold on stage, in comic books and on television. Kālidāsa's Śakuntalā gave European Romantics their idea of Sanskrit poetry. The Pañcatantra's animal fables passed through Persian and Arabic into the fable books of medieval and early modern Europe. Bhakti singers such as Kabīr and Mīrābāī made the regional languages literary. In the twentieth century, Tagore became the first Nobel laureate from outside Europe, Premchand founded the realist novel in Hindi and Urdu, and R. K. Narayan and Salman Rushdie made the Indian novel in English a world form. This trail reads those works as they were made. It asks who composed and recited them, for which courts, temples, presses and readers, in which language, and with which inherited forms. It then follows what they did in the world: their translations, retellings and adaptations, including their arrival in Portuguese.
+Indian literature is one of the oldest continuous literary traditions and one of the most widely travelled. Its two epics, the Mahabharata and the Rāmāyaṇa, are still retold on stage, in comic books and on television. Kālidāsa's Śakuntalā gave European Romantics their idea of Sanskrit poetry. The Pañcatantra's animal fables passed through Persian and Arabic into the fable books of medieval and early modern Europe. The Tamil Sangam poems and the Tirukkuṟaḷ form a classical tradition of their own in the south, and Kampan retold the Rāmāyaṇa in Tamil. Bhakti singers such as Kabīr and Mīrābāī made the regional languages literary, and the Urdu ghazal of Mir and Ghalib became the most sung poetry of the subcontinent. In the twentieth century, Tagore became the first Nobel laureate from outside Europe, Premchand founded the realist novel in Hindi and Urdu, R. K. Narayan and Salman Rushdie made the Indian novel in English a world form, and Ismat Chughtai, Mahasweta Devi and Arundhati Roy wrote the body, caste and the state into Urdu, Bengali and English fiction. This trail reads those works as they were made. It asks who composed and recited them, for which courts, temples, presses and readers, in which language, and with which inherited forms. It then follows what they did in the world: their translations, retellings and adaptations, including their arrival in Portuguese.
 
 **Outlook.** The works come first, read in open originals with open translations beside them. Each lesson places one work in its time: its patrons, its audience, its medium, whether recitation, manuscript, court performance, print or television, and the political order it served or questioned. Each lesson then follows its reception and tests one theory lens against a rival reading. Classical and popular are taken together. The epics' television versions and the Pañcatantra's children's books count as evidence, not as afterthoughts. Brazil and the Portuguese language are part of the story. Portuguese translators met the Rāmāyaṇa in 1873, Śakuntalā in 1878 and Gitanjali in 1914, and Cecília Meireles carried on a lifelong dialogue with Tagore and India.
 
-**Where to begin.** Start with [The Mahabharata — the dicing, Draupadi's question and a war over dharma](foundations/Mahabharata.lingua#r_YVRVC52KD172T0YKG3E0HMDH3E). It needs no Sanskrit. It reads one famous episode in Ganguli's open English and points to the exact verses in the Sanskrit, so the learner sees from the first day how translation and original relate. The route then runs chronologically through the Rāmāyaṇa, Śakuntalā, the Pañcatantra, the bhakti poets, Tagore and the modern novel. A methods lesson follows on comparing translations and tracing tellings, and the route ends with an independent investigation.
+**Where to begin.** Start with [The Mahabharata — the dicing, Draupadi's question and a war over dharma](foundations/Mahabharata.lingua#r_YVRVC52KD172T0YKG3E0HMDH3E). It needs no Sanskrit. It reads one famous episode in Ganguli's open English and points to the exact verses in the Sanskrit, so the learner sees from the first day how translation and original relate. The route then runs chronologically through the Rāmāyaṇa, Śakuntalā, the Pañcatantra, the Tamil classics, the bhakti poets, the Urdu ghazal, Tagore, Premchand, Narayan and Rushdie, and three women writers. A methods lesson follows on comparing translations and tracing tellings, and the route ends with an independent investigation.
 
 | Reading area | Records |
 | --- | --- |
 | The epics | [The Mahabharata — the dicing, Draupadi's question and a war over dharma](foundations/Mahabharata.lingua#r_YVRVC52KD172T0YKG3E0HMDH3E) · [Valmiki's Ramayana — the first poem and the measure of a king](foundations/Ramayana.lingua#r_H1FD50XGW58W6133GDRS5N2J7H) |
 | Classical Sanskrit drama and story | [Kalidasa's Shakuntala — courtly drama, memory and the ring](foundations/Shakuntala.lingua#r_XYPPQQZB1H9D63RHP60TTKKABP) · [The Panchatantra — fables for princes that travelled the world](foundations/Panchatantra.lingua#r_FH40CXK8ACB3CMVW1PCBT7AKJV) |
-| Devotional poetry in the regional languages | [Kabir and Mirabai — bhakti songs in the languages of the people](foundations/Kabir-and-Mirabai.lingua#r_4HKVVF7P5W8GYH28VFEMK3Y8TV) |
-| Modern literature | [Tagore — Gitanjali, the Nobel Prize and the home and the world](foundations/Tagore.lingua#r_MKNGSDHK9F13YBYSE97WZ80HXP) · [Premchand, Narayan and Rushdie — the village, the small town and the nation in the novel](foundations/Modern-novel.lingua#r_MT0RRR32TTNNNNEJ68MP4EWKYC) |
+| Tamil classics | [Tamil literature — the Sangam poems, the Tirukkuṟaḷ and Kampan's Rāmāyaṇa](foundations/Tamil-Sangam-Kural-and-Kamban.lingua#r_EZQPC0VSKKE8X9A38YAY3JMNHC) |
+| Devotional and lyric poetry in the regional languages | [Kabir and Mirabai — bhakti songs in the languages of the people](foundations/Kabir-and-Mirabai.lingua#r_4HKVVF7P5W8GYH28VFEMK3Y8TV) · [The Urdu ghazal — Mir, Ghalib and Faiz from the Mughal court to the protest song](foundations/Urdu-ghazal-Mir-Ghalib-Faiz.lingua#r_XRA6CVPZQFTC42H22HN6V5TC92) |
+| Modern literature | [Tagore — Gitanjali, the Nobel Prize and the home and the world](foundations/Tagore.lingua#r_MKNGSDHK9F13YBYSE97WZ80HXP) · [Premchand and the Hindi–Urdu novel — the village, the debt and the cow](foundations/Modern-novel.lingua#r_MT0RRR32TTNNNNEJ68MP4EWKYC) · [Narayan and Rushdie — Malgudi, Bombay and the Indian novel in English](foundations/Narayan-and-Rushdie.lingua#r_00HBQ39NFFW8G335R7D304B3DA) · [Women writers — Mahasweta Devi, Ismat Chughtai and Arundhati Roy](foundations/Women-writers-Mahasweta-Chughtai-Roy.lingua#r_Z7ZMKGE4YQQ451NNCK8ZJ9T6M8) |
 | Methods | [Many tellings — compare translations and trace the Ramayana from manuscript to television](methods/Tellings-and-translations.lingua#r_W39KEM9MH38B5ZTAE3SFT4GHVJ) |
 | Independent work | [Independent investigation — how Indian literature reached Portuguese readers](research/Investigation.lingua#r_DX8G0M6NF6ZA1EM4XHQA39NXD2) |
 
@@ -47,19 +52,19 @@ Indian literature is one of the oldest continuous literary traditions and one of
 
 Not reachable: Domínio Público and the Fundação Biblioteca Nacional website (HTTP 403), UNESCO's Index Translationum (bot check) and Kavita Kosh (HTTP 403), none retried. A Hindi Wikisource search request was refused by Wikimedia's rate limit and was not repeated. No open scan of the 1878 Lisbon Śakuntalā was found. Named but not inspected: Narayan's The Guide and the other copyrighted readings listed in the source index. Dates for composition of the ancient works are given as scholarly ranges, and Hertel's Kashmir dating of the Pañcatantra is reported as Ryder reports it, not endorsed.
 
+**Evidence check — round 2, 2026-12-12.** Added four lessons — Tamil literature, the Urdu ghazal, Narayan and Rushdie in a lesson of their own, and the women writers — rewrote the modern-novel lesson around Premchand, and added three source Records. Read this day on Project Madurai: the list of works; Kuṟuntokai 1–7 and 40; Puṟanāṉūṟu 192; the Tirukkuṟaḷ's first chapter in Tamil and in Pope's English of 1886; the opening of Kampan's book 1; and the publisher's preface to Annadurai's Kambarasam of 1947. On Project Gutenberg: Inayat Khan and Westbrook's Hindustani Lyrics of 1919 (foreword, notes on Ghalib and Mir, poems XX, XXI and XXXI). Confirmed by search: the Brazilian edition of Arundhati Roy, with a discrepancy of one year between a bookseller's date and a scholarly article, recorded in the source. Retried once each by fetch tool and by curl: Domínio Público, the Fundação Biblioteca Nacional and Kavita Kosh, all HTTP 403, and UNESCO's Index Translationum, still a bot check. Searched the Internet Archive for Vasconcelos Abreu: it holds his Manual para o estudo do sãoskrito classico of 1881–1883, his Investigações sobre o caracter da civilisação arya-hindu of 1878 and his Os contos, apologos e fabulas da India of 1902, but no scan of the 1878 Śakuntalā. Frances Pritchett's Ghalib and Mir pages at Columbia answered with a security check, and Rekhta limits free pages, so neither was used. The investigation now compares the Portuguese register with a second language.
+
 **Work left.**
 
-- A lesson on Tamil literature, from the Sangam anthologies and the Tirukkuṟaḷ to Kampaṉ, with open texts from Project Madurai and GRETIL's Tamil section, which this trail did not inspect.
-- A lesson on Urdu poetry from Mir and Ghalib to Faiz.
-- A second modern lesson on women writers: Mahasweta Devi, Ismat Chughtai and Arundhati Roy.
-- A scan of the 1878 Lisbon Śakuntalā, and checks of Cecília Meireles's Tagore translations in a Brazilian library.
-- English page references for the copyrighted novels once a library edition is in hand.
+- A scan or library copy of the 1878 Lisbon Śakuntalā, and checks of Cecília Meireles's Tagore translations in a Brazilian library; Domínio Público and the Biblioteca Nacional still refuse automated requests.
+- English page references for the copyrighted novels and stories once library editions are in hand: Narayan, Rushdie, Chughtai, Mahasweta Devi, Roy, Ramanujan's Tamil translations and the Faiz translations.
+- A reading of Frances Pritchett's annotated Ghalib in an ordinary browser, to add couplet numbers to the Urdu lesson.
 
 **Parent:** [Literature](../Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3).
 } r_GCRS0TX250YV6FHET58ED6PE0X
 
 Extension @indian-literature "lince.vocabulary" {
  definitions {
-  indian-literature "A useful continuation through Indian literature, from the Sanskrit epics, Kalidasa and the Panchatantra through bhakti poetry to Tagore and the modern novel, then to comparing translations and tracing tellings, and finally an independent investigation of reception. Other learning selections and source references keep their own predicates."
+  indian-literature "A useful continuation through Indian literature, from the Sanskrit epics, Kalidasa and the Panchatantra through the Tamil classics, bhakti poetry and the Urdu ghazal to Tagore, Premchand, Narayan, Rushdie and the women writers of the modern novel and story, then to comparing translations and tracing tellings, and finally an independent investigation of reception. Other learning selections and source references keep their own predicates."
  }
 }

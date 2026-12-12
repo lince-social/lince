@@ -1,6 +1,6 @@
 Import "../Indian-philosophical-schools.lingua"
 
-Read the Veda as command: Mīmāṃsā on dharma, injunction and authorless scripture (@indphil-mimamsa: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV", #source "../sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB", #indian-philosophical-schools "Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM") { r_94F91X3MG65CEBVW78D0Q4921P
+Read the Veda as command: Mīmāṃsā on dharma, injunction and authorless scripture (@indphil-mimamsa: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV", #source "../sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB", #indian-philosophical-schools "Kumarila-intrinsic-validity.lingua#r_HBDFZMWYK7X4320QKZWENZHQ3Z") { r_94F91X3MG65CEBVW78D0Q4921P
 **Read:**
 - Jaimini's Mīmāṃsā Sūtra, Book I, chapter 1, sūtras 1–5 with the translator's notes and the preface, in [The Mīmāṃsā Sūtras of Jaimini — Mohan Lal Sandal, Sacred Books of the Hindus 27, 1923](../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3). Then read the rest of Book I, chapter 1, on whether words are eternal and whether the Veda has an author.
 - Find the same sūtras in the Sanskrit e-text, which is based on the same Sacred Books of the Hindus edition. Śabara's commentary on the first sūtras and Kumārila's Ślokavārttika are also in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS).
@@ -44,7 +44,7 @@ Set this beside the two other schools:
 3. Pick a statute or a set of house rules with an apparent conflict between two clauses. Resolve it by ranking explicit statement above inference from context. Then explain what Mīmāṃsā adds to ordinary legal reading.
 4. In 400 words, assess the intrinsic-validity thesis against the Nyāya view that truth must be confirmed by successful action.
 
-**Continue:** [Decide how the self relates to Brahman: Śaṅkara, Rāmānuja and Madhva](Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM).
+**Continue:** [Trust a cognition until it is defeated: Kumārila on intrinsic validity](Kumarila-intrinsic-validity.lingua#r_HBDFZMWYK7X4320QKZWENZHQ3Z).
 
 **Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
 } r_94F91X3MG65CEBVW78D0Q4921P

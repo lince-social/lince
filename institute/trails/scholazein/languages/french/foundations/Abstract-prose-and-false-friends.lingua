@@ -1,0 +1,59 @@
+Import "../French.lingua"
+
+Read the abstract prose of the twentieth century: nominal style, cleft sentences and false friends in Braudel, Sartre and Foucault (@frread-abstract-prose: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Braudel-Longue-duree-Persee.lingua#r_ZRDZWA2SQP12VGC3P4NATTYYP1", #source "../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y", #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #source "../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3", #french-for-sources "../readings/Descartes-Rousseau-Voltaire.lingua#r_41EFKMDBM31CCX3E87T54VYW0C") { r_Z78QRREMFJWXK89HJRXNM523AS
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), the determiners section again, on the definite article, and the pronoun section on c'est against il est and on demonstrative pronouns. Then the first page of Fernand Braudel's ["Histoire et sciences sociales: la longue durée"](../sources/Braudel-Longue-duree-Persee.lingua#r_ZRDZWA2SQP12VGC3P4NATTYYP1), Annales 1958, page 725, on Persée. Keep the [CNRTL portal](../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y) open: its TLFi quotes the twentieth-century philosophers themselves.
+
+**The source first.** Twentieth-century French theory and history write in nouns. The grammar is the grammar you know; the difficulty is that verbs have become nouns, agents have disappeared, and common words carry technical senses.
+
+*Braudel*, the article's first sentence:
+
+> Il y a crise générale des sciences de l'homme : elles sont toutes accablées sous leurs propres progrès, ne serait-ce qu'en raison de l'accumulation des connaissances nouvelles et de la nécessité d'un travail collectif, dont l'organisation intelligente reste à mettre sur pied ; directement ou indirectement, toutes sont touchées, qu'elles le veuillent ou non, par les progrès des plus agiles d'entre elles …
+
+- **Il y a crise** — a set phrase without the article, "there is a crisis", as in il y a lieu, il y a urgence.
+- **les sciences de l'homme** — "the human sciences": in French sciences covers the social and historical disciplines, not only the natural sciences.
+- **ne serait-ce qu'en raison de** — a fixed concessive formula: the conditional of être, inverted, with ne … que, "if only because of".
+- **l'accumulation des connaissances, la nécessité d'un travail collectif, l'organisation intelligente** — three nouns doing the work of verbs: knowledge accumulates, work must be collective, someone must organise it. Ask, for each noun, who does what.
+- **dont** — "of which", a relative standing for de with lequel.
+- **reste à mettre sur pied** — rester à with an infinitive, "remains to be set up".
+- **qu'elles le veuillent ou non** — present subjunctive of vouloir in a concessive pair, "whether they like it or not".
+- **des plus agiles d'entre elles** — a superlative used as a noun, "the most agile among them".
+
+*Sartre*, Existentialism Is a Humanism, 1945, the formula that Philip Mairet's English renders "existence comes before essence": in French, l'existence précède l'essence. French uses the definite article with abstract and general nouns where English omits it: l'existence, la liberté, la raison, l'histoire. Do not translate "the existence".
+
+*The cleft sentence.* C'est … que, c'est … qui put one element in focus: "c'est à cause que j'espère …", "it is because I hope …", writes Descartes in Part Six, AT VI 77, explaining why he wrote in French. Theory uses it constantly: c'est le pouvoir qui …, "it is power that …".
+
+*Foucault.* The title Surveiller et punir: Naissance de la prison, 1975, joins two infinitives used as nouns and a noun of process, naissance. Foucault's prose multiplies such nouns, dispositif, savoir, pouvoir, discipline, and gives familiar words technical senses that the book itself defines.
+
+*False friends.* Check each of these in the TLFi before trusting an English or Portuguese look-alike.
+
+- **actuel, actuellement** — current, now; not actual.
+- **éventuel** — possible; not eventual.
+- **conscience** — consciousness and conscience; the TLFi article quotes Sartre's L'Être et le néant, 1943, page 22, for the first sense.
+- **expérience** — experience and experiment.
+- **histoire** — history and story; Descartes calls his book "une histoire, ou … une fable".
+- **sens** — sense, meaning and direction.
+- **sensible** — perceptible by the senses, or sensitive; not sensible.
+- **prétendre** — to claim; not to pretend.
+- **police**, before about 1800 — the ordering of a society, its government; Montaigne's "parfaicte police".
+- **durée** — in Braudel, a span of historical time: la longue durée, the slow history of structures, against the short time of events.
+
+**Its conditions.** Braudel wrote this article as president of the sixth section of the École pratique des hautes études and director of the Annales, which he had led since Lucien Febvre's death in 1956. The review, founded by Febvre and Marc Bloch at Strasbourg in 1929, had become an institution with posts, money and rivals, and the article argues for history's place among the social sciences at a moment when structural anthropology claimed to unify them. The rubric under which it appeared, "Débats et combats", says what kind of text it is: a polemic in the form of a programme.
+
+**Interpretation.** The usual reading takes the article as Braudel's statement of method: three times of history, the event, the conjuncture and the longue durée, and the claim that the slow time of structures, of climate, routes and mentalities, is the common ground of all the human sciences, with history as their meeting place.
+
+The strongest rival reading treats the article as institutional strategy: an answer to Claude Lévi-Strauss's structural anthropology, which offered the social sciences a model without history, and an argument for the Annales' leadership in the new house of the human sciences. On this reading the nominal style itself does political work: it turns contested claims into states of affairs, "il y a crise". Read pages 725–731 and mark every sentence where a noun hides an agent. Does naming the agents change the argument?
+
+**Work.**
+
+1. Rewrite Braudel's first sentence with verbs instead of the nouns accumulation, nécessité and organisation, and with named subjects.
+2. Translate "ne serait-ce qu'en raison de" and "qu'elles le veuillent ou non" into English and Portuguese, and say which language keeps the construction.
+3. For each false friend above, write one sentence from a trail text and its correct translation.
+4. Find three cleft sentences in the pages you read and translate each without the cleft. What emphasis is lost?
+5. Read the first paragraph of [Sartre's lecture in Mairet's English](../../../philosophy/phenomenology-and-existentialism/sources/Sartre-Existentialism-is-a-Humanism-MIA.lingua#r_GTD12CQT3HB858WBAD6XJED6C5) and list the French abstract nouns you expect behind it.
+
+**Shared foundations:** Braudel and Bloch are compared with other schools in [Compare the schools of history on one question](../../../history/historical-inquiry-and-historiography/methods/Schools-of-history.lingua#r_G47BFP1TJBX98ZYDND3EAH0VFH); Foucault is read in [Read Foucault on the order of things, discipline and power](../../../philosophy/structuralism-and-post-structuralism/foundations/Foucault-archaeology-discipline-and-power.lingua#r_24B0YBHDQPWHFGYT5QGA916Y6J); Sartre's lecture in [Sartre III — Existentialism Is a Humanism](../../../philosophy/phenomenology-and-existentialism/foundations/Sartre-existentialism-is-a-humanism.lingua#r_F5F8YDC7NDNH4JW07KKJNFSD4C).
+
+**Continue:** [Read Descartes's Part Four, Rousseau's Book One and the last chapter of Candide whole](../readings/Descartes-Rousseau-Voltaire.lingua#r_41EFKMDBM31CCX3E87T54VYW0C).
+
+**Return:** [Read participles, infinitive constructions, on and pronominal verbs](Participles-infinitives-and-pronominal-verbs.lingua#r_S3NKMCB1SQYQBCS93F34APM7YY) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_Z78QRREMFJWXK89HJRXNM523AS

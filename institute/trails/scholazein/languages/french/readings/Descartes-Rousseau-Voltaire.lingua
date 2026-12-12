@@ -1,0 +1,41 @@
+Import "../French.lingua"
+
+Read Descartes's Part Four, Rousseau's Book One and the last chapter of Candide whole (@frread-reading-classical-prose: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3", #source "../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6", #source "../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3", #source "../sources/Voltaire-Candide-Gutenberg.lingua#r_9DJ8BYV11W8JFMWKSD21ZXSGMF", #source "../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y", #french-for-sources "Baudelaire-and-Flaubert.lingua#r_7ZVZYZ9319YAR6MJ8DF999M8K9") { r_41EFKMDBM31CCX3E87T54VYW0C
+The first graded reading puts the seven lessons to work on three whole units of classical French prose, from 1637, 1759 and 1762. Read each unit first without a dictionary, marking what you understand; then parse; then translate.
+
+**Read:**
+
+1. Descartes, Discours de la méthode, Part Four complete, AT VI 31–40, in [Cousin's text](../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3); check its first two paragraphs against the 1637 spelling in [Adam and Tannery](../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6).
+2. Rousseau, Du contrat social, Book I, chapters 1 to 8 complete, in [the 1762 edition](../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3).
+3. Voltaire, Candide, chapter 30, "Conclusion", complete, in [the Gutenberg text](../sources/Voltaire-Candide-Gutenberg.lingua#r_9DJ8BYV11W8JFMWKSD21ZXSGMF).
+
+**The source first.**
+
+*Descartes.* Part Four tells the metaphysics in eight paragraphs: the decision to reject as false everything open to the least doubt; the discovery that "je pense, donc je suis" resists every doubt; the conclusion that "j'étois une substance dont toute l'essence ou la nature n'est que de penser"; the rule that what we conceive very clearly and very distinctly is true; two proofs of God; and the return to the senses and to dreams. Watch the tenses: the passé simple of decisions, je résolus, je pris garde, je jugeai; the imparfait of states; the present of the rule, "les choses que nous concevons fort clairement et fort distinctement sont toutes vraies". Watch the subjunctives after il falloit que and the pluperfect subjunctive of supposition: "si j'eusse seulement cessé de penser, … je n'avois aucune raison de croire que j'eusse été".
+
+*Rousseau.* Book I moves from a question to a definition. Chapters 2 to 5 clear the ground: the family is the only natural society; the "right of the strongest" is no right; slavery is null; a people must first be a people before it gives itself a king. Chapter 6 states the problem and the clauses of the pact; chapter 7 the sovereign; chapter 8 the change that the civil state makes in man: "Ce passage de l'état de nature à l'état civil produit dans l'homme un changement très rémarquable, en substituant dans sa conduite la justice à l'instinct". Mark every gérondif, en substituant, and every participle with its subject. The 1762 printing writes "rémarquable" with an accent the modern word has lost; such slips of the press are part of the evidence.
+
+*Voltaire.* The last chapter is dialogue. Candide, Pangloss, Martin and the old woman meet a Turk who cultivates twenty acres with his children, and the novel ends on Candide's answer to Pangloss's last chain of causes: "Cela est bien dit, répondit Candide, mais il faut cultiver notre jardin." The grammar is easy; the irony is in the tenses and connectors. Pangloss reasons in long sentences with car and donc; Candide answers in a present of obligation, il faut.
+
+**Its conditions.** Three different publics. Descartes wrote for the honnête homme without Latin and published at Leiden. Rousseau wrote as citizen of Geneva and printed in Amsterdam to escape French censorship; both Geneva and Paris condemned his books in 1762. Voltaire published Candide anonymously in 1759, at Geneva and in several pirate printings at once, after the Lisbon earthquake of 1755 had made Leibniz's optimism, "tout est au mieux", look obscene; the book was condemned and sold everywhere. All three wrote in French because French had become the language of educated Europe, from Saint Petersburg to Lisbon.
+
+**Interpretation.** Read each text for its strongest disputed point.
+
+- *Descartes.* Is "je pense, donc je suis" an inference, with an unstated premise that whatever thinks exists, or an intuition grasped at once? The donc suggests inference; Descartes, answering objections to the Meditations, denied that it was a syllogism. Decide what the French connector commits him to.
+- *Rousseau.* Chapter 8 says that man, if abuses did not degrade him, ought to bless without ceasing "l'instant heureux qui l'en arracha pour jamais, & qui, d'un animal stupide & borné, fit un être intelligent & un homme". Does this praise of the civil state contradict the opening sentence, that man is born free and everywhere in chains? The usual reading separates the legitimate civil state of the pact from the existing states that enchain; the rival reading finds Rousseau holding both views and leaving the tension open.
+- *Voltaire.* Does "il faut cultiver notre jardin" counsel retreat from public life into private work, or name a practical, collective labour against both optimism and despair? The usual reading says retreat; the rival points out that Voltaire himself, at Ferney, ran an estate, a watch workshop and public campaigns such as the defence of Calas from 1762, so that "cultiver" may mean improving the world within reach.
+
+**Work.**
+
+1. Translate Part Four, paragraphs 1 and 2, into English or Portuguese; parse every verb.
+2. Translate Book I, chapter 6, from "Trouver une forme d'association" to the end of the chapter, and compare [Cole's English](../../../philosophy/social-philosophy-and-political-judgment/sources/Social-Contract-Discourses-Rousseau-Cole.lingua#r_GY0ACRY8WE2J77MKXNHK2EE6E0). List every difference of construal, not of style.
+3. Translate the last page of Candide; then compare Mário Laranjeira's [Brazilian translation](../../../literature/eighteenth-century-literature/sources/Candido-ou-o-otimismo-Laranjeira-Penguin-Companhia.lingua#r_3SEXZHPEFZG4326K5V22G7150G) if you can borrow it, and say how he renders cultiver and jardin.
+4. Look up état, droit, liberté and volonté in the 1762 Académie through the [CNRTL portal](../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y).
+5. Write 300 words on one of the three disputes above, quoting the French.
+
+**Shared foundations:** Descartes in [Renaissance and early modern philosophy](../../../philosophy/early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT); Rousseau in [Authority, consent and the social contract](../../../philosophy/social-philosophy-and-political-judgment/foundations/Authority-consent-and-the-social-contract.lingua#r_SSBXRPG5337W5HM6M4QWNAQCPG); Candide in [Read Candide as the Enlightenment's attack on optimism, and read O Uraguai beside it](../../../literature/eighteenth-century-literature/foundations/Voltaire-Candide-and-the-Atlantic-world.lingua#r_2V8ETV0PN42RP634AB3AWDANME); the age in [Enlightenment and Kant](../../../philosophy/enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4).
+
+**Continue:** [Read a sonnet of Baudelaire and two chapters of Madame Bovary in French](Baudelaire-and-Flaubert.lingua#r_7ZVZYZ9319YAR6MJ8DF999M8K9).
+
+**Return:** [Read the abstract prose of the twentieth century](../foundations/Abstract-prose-and-false-friends.lingua#r_Z78QRREMFJWXK89HJRXNM523AS) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_41EFKMDBM31CCX3E87T54VYW0C

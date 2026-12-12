@@ -9,9 +9,21 @@ Import "sources/Lei-8617-1993-mar-territorial.lingua"
 Import "sources/UNCLOS-1982.lingua"
 Import "sources/Lacoste-A-Geografia-isso-serve-para-fazer-a-guerra.lingua"
 Import "sources/Becker-Geopolitica-da-Amazonia-2005.lingua"
+Import "sources/Brazil-Statement-Misiones-1894.lingua"
+Import "sources/RIAA-Award-Argentina-Brazil-1895.lingua"
+Import "sources/RIAA-Award-Brazil-French-Guiana-1900.lingua"
+Import "sources/Tratado-de-Petropolis-1903.lingua"
+Import "sources/Amorim-Almeida-Carneiro-Atlas-Cidades-Gemeas-2025.lingua"
+Import "sources/Treaty-of-Guadalupe-Hidalgo-1848.lingua"
+Import "sources/OAU-Border-Disputes-Resolution-1964.lingua"
+Import "sources/EU-Border-Regions-Communication-2017.lingua"
+Import "sources/BTS-Border-Crossing-Entry-Data.lingua"
+Import "sources/States-Reorganisation-Commission-India-1955.lingua"
+Import "sources/Emendas-15-1996-e-57-2008-Municipios.lingua"
+Import "sources/Rucho-v-Common-Cause-2019.lingua"
 
 Political geography sources — Ratzel, Mackinder, Lacoste, treaties, laws and Brazilian geopolitics (@polgeo-sources: 0, is #chapter, #part-of @political-geography-and-geopolitics) { r_RB8VX2DTCY9G71HQHNTN192YSX
-The reading pairs the founding texts of political geography and geopolitics in open editions — Ratzel's Politische Geographie and Mackinder's lecture and book — with primary documents of Brazil's territory: the 1750 Treaty of Madrid in its Lisbon printing, Argentina's brief in the Misiones arbitration, the constitutional and legal texts on the border strip and the sea, and the UN Convention on the Law of the Sea. Lacoste's critique is named for library reading, and Bertha Becker's open article gives a Brazilian geopolitics of the Amazon. The lessons write their own explanations and assign exact sections and pages.
+The reading pairs the founding texts of political geography and geopolitics in open editions — Ratzel's Politische Geographie and Mackinder's lecture and book — with primary documents of Brazil's territory: the 1750 Treaty of Madrid in its Lisbon printing, Argentina's brief in the Misiones arbitration, the constitutional and legal texts on the border strip and the sea, and the UN Convention on the Law of the Sea. Round 2 adds the documents of borders in North America, Africa and Europe, of the Misiones, Amapá and Acre settlements, of India's linguistic states, Brazil's municipalities and United States redistricting, and an open atlas of Brazil's twin cities. Lacoste's critique is named for library reading, and Bertha Becker's open article gives a Brazilian geopolitics of the Amazon. The lessons write their own explanations and assign exact sections and pages.
 
 The following source Records belong to this trail:
 
@@ -25,8 +37,20 @@ The following source Records belong to this trail:
 - [United Nations Convention on the Law of the Sea, 1982](sources/UNCLOS-1982.lingua#r_E31J477P955W8RHX2XRKH7MG0Q)
 - [A Geografia — isso serve, em primeiro lugar, para fazer a guerra — Yves Lacoste](sources/Lacoste-A-Geografia-isso-serve-para-fazer-a-guerra.lingua#r_1P9336WST7FXGA9RA7WS8PQA2N)
 - [Geopolítica da Amazônia — Bertha K. Becker, 2005](sources/Becker-Geopolitica-da-Amazonia-2005.lingua#r_X2CSZ41EPSAP90KP446SA3KKZS)
+- [Statement submitted by the United States of Brazil to the President of the United States as arbitrator, 1894](sources/Brazil-Statement-Misiones-1894.lingua#r_W1X72Z2B5Z143DTXZCATE2JSDK)
+- [Award on the boundary between Argentina and Brazil at the Uruguay and Iguaçu rivers, 1895](sources/RIAA-Award-Argentina-Brazil-1895.lingua#r_DDDVS5F2X9A88DZSFEGQRJQD09)
+- [Arbitral award on the boundaries between Brazil and French Guiana, 1900](sources/RIAA-Award-Brazil-French-Guiana-1900.lingua#r_TB4CAK0KY8ZS8EFR2HFVRFETHM)
+- [Tratado de Petrópolis, 1903](sources/Tratado-de-Petropolis-1903.lingua#r_WCNP4N2CADKHTGCK523997ZXW1)
+- [Atlas das cidades gêmeas da fronteira do Brasil — Amorim, Almeida and Carneiro, 2025](sources/Amorim-Almeida-Carneiro-Atlas-Cidades-Gemeas-2025.lingua#r_RN81BVM5XTNZ41D7Q61FTMWFDQ)
+- [Treaty of Guadalupe Hidalgo, 1848](sources/Treaty-of-Guadalupe-Hidalgo-1848.lingua#r_V40P24QYE72AGQWVNW3NRQV7S7)
+- [Border Disputes among African States, OAU resolution, 1964](sources/OAU-Border-Disputes-Resolution-1964.lingua#r_E4BPBM7SNNJRJREMGMNZ35S8SE)
+- [Boosting growth and cohesion in EU border regions — European Commission, 2017](sources/EU-Border-Regions-Communication-2017.lingua#r_JSD8H90JM7EQPFR1SRPNZDGFG9)
+- [Border Crossing Entry Data — US Bureau of Transportation Statistics](sources/BTS-Border-Crossing-Entry-Data.lingua#r_NZSBJE6F03SFZQMR4WWS3E9D99)
+- [Report of the States Reorganisation Commission, India, 1955](sources/States-Reorganisation-Commission-India-1955.lingua#r_K9BE06NFWE5H6TQDC4Y2TY1WFV)
+- [Emendas Constitucionais 15 of 1996 and 57 of 2008 on the creation of municipalities](sources/Emendas-15-1996-e-57-2008-Municipios.lingua#r_98XXXR251EQH7D6886D2C58Q07)
+- [Rucho v. Common Cause, 2019](sources/Rucho-v-Common-Cause-2019.lingua#r_Q601MVM4AHZ6GB1R7D6PKGW1JZ)
 
-Access differs: Ratzel, Mackinder, the 1750 treaty and Zeballos are public domain on the Internet Archive; the laws are official Brazilian texts outside copyright; UNCLOS is an official UN text; Becker's article is open on SciELO under CC BY-NC; Lacoste's book is in copyright. All entries were checked on 12 December 2026. Unreachable that day: Wikisource pages for the 1750 treaty and for Mackinder's lecture (no page at the titles tried), the Brazilian Navy's Amazônia Azul page (403), the UN page on Brazil's continental shelf submission (403), the FUNAG digital library address tried (404) and the Hérodote site (no answer). Direct requests to Planalto timed out; its texts were read through a reader.
+Access differs: Ratzel, Mackinder, the 1750 treaty and Zeballos are public domain on the Internet Archive; the laws are official Brazilian texts outside copyright; UNCLOS is an official UN text; Becker's article is open on SciELO under CC BY-NC; Lacoste's book is in copyright. The round-2 additions are public documents — treaties, awards, resolutions, laws, a court opinion and official data — except the European Commission's communication, reusable with acknowledgement, and the GeoPantanal article, free to read. All entries were checked on 12 December 2026. Unreachable that day: Wikisource pages for the 1750 treaty and for Mackinder's lecture (no page at the titles tried), the Brazilian Navy's Amazônia Azul page (403), the UN page on Brazil's continental shelf submission (403), the FUNAG digital library address tried (404) and the Hérodote site (no answer). Direct requests to Planalto timed out; its texts were read through a reader.
 
 **Return:** [Political geography and geopolitics](Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA).
 } r_RB8VX2DTCY9G71HQHNTN192YSX

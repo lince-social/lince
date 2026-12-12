@@ -15,6 +15,9 @@ Import "sources/Berkeley-New-Theory-of-Vision.lingua"
 Import "sources/Held-2011-Newly-sighted.lingua"
 Import "sources/SEP-Molyneux.lingua"
 Import "sources/Named-readings-mind.lingua"
+Import "sources/Hume-Treatise-personal-identity.lingua"
+Import "sources/SEP-Personal-Identity-Olson.lingua"
+Import "sources/Verissimo-Esquema-corporal-Merleau-Ponty.lingua"
 
 Sources for Mind, experience, and subjectivity (@phmind-sources: 0, is #chapter, #part-of @mind-experience-and-subjectivity) { r_FJ8GJK6Z0GSFAXTZF2KSTP06T2
 The trail reads primary texts in open editions — Aristotle at the Internet Classics Archive, Descartes and Elisabeth in Jonathan Bennett's versions at Early Modern Texts, Brentano's 1874 original in the Internet Archive, Locke and Berkeley at Project Gutenberg — with Chalmers's own online copy of his 1995 paper, the PubMed record of the Project Prakash study, five entries of the Stanford Encyclopedia of Philosophy, and two Brazilian articles from SciELO. Twentieth-century papers and books still in copyright are named with chapter-level assignments in one Record, marked as not inspected. All books stay external to the repository; the lessons give original explanations and short quotations only.
@@ -36,6 +39,11 @@ The following source Records belong to this trail:
 - [An Essay Towards a New Theory of Vision — George Berkeley, Project Gutenberg ebook 4722](sources/Berkeley-New-Theory-of-Vision.lingua#r_RVQFYZ3NJ862FMBDT5DZ2R82PV)
 - [The newly sighted fail to match seen with felt — Held, Ostrovsky, de Gelder, Gandhi, Ganesh, Mathur and Sinha, Nature Neuroscience, 2011](sources/Held-2011-Newly-sighted.lingua#r_7TTJDDHPY90SKGXW8EKCQ29MD1)
 - [Molyneux's Problem — Marjolein Degenaar, Stanford Encyclopedia of Philosophy](sources/SEP-Molyneux.lingua#r_8NGGNE4AE2C68NZ9Z9B9081YKN)
+- [David Hume, A Treatise of Human Nature, Book I, Part IV, Section VI, Of Personal Identity — Project Gutenberg ebook 4705](sources/Hume-Treatise-personal-identity.lingua#r_PKJS5FTW159SH81GT37NEMT2CP)
+- [Personal Identity — Eric T. Olson, Stanford Encyclopedia of Philosophy](sources/SEP-Personal-Identity-Olson.lingua#r_HQXZF8JXRF21Q2BJQE40N685TE)
+- [A noção de esquema corporal na filosofia de Merleau-Ponty — Danilo Saretta Veríssimo, Estudos e Pesquisas em Psicologia, 2012](sources/Verissimo-Esquema-corporal-Merleau-Ponty.lingua#r_XVB4PQ5KTF9H6FKDG3VHYEKT2A)
+- [The Questions of King Milinda — Rhys Davids, recorded by the metaphysics trail](../metaphysics-and-ontology/sources/Milindapanha-Rhys-Davids.lingua#r_B1W52XJ07YTSD9EKYEAJA74N81)
+- [Thomas Reid, Essay 3, Memory — Bennett, recorded by the epistemology trail](../epistemology-and-the-life-of-knowledge/sources/Reid-Essay-on-Memory-Bennett.lingua#r_P4J7PR9YG9547AGAGHHH54RQ8N)
 - [Named twentieth-century readings for the philosophy of mind — not inspected](sources/Named-readings-mind.lingua#r_K7RSFM7C1CFTVBBVRPJQYXA3JH)
 
 **Return:** [Mind, experience, and subjectivity](Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K).

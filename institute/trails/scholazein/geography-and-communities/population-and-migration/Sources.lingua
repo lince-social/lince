@@ -17,15 +17,29 @@ Import "sources/Classic-population-and-migration-theory.lingua"
 Import "sources/Singer-and-Darcy-Ribeiro.lingua"
 Import "sources/SlaveVoyages.lingua"
 Import "sources/OBMigra.lingua"
+Import "sources/UN-World-Population-Prospects-via-OWID.lingua"
+Import "sources/UN-DESA-International-Migrant-Stock-2024.lingua"
+Import "sources/World-Bank-remittances-and-KNOMAD.lingua"
+Import "sources/China-NBS-Migrant-Workers-Monitoring-Survey-2024.lingua"
+Import "sources/India-Economic-Survey-2016-17-migration.lingua"
+Import "sources/US-Census-2020-coverage-estimates.lingua"
+Import "sources/ONS-life-expectancy-by-deprivation.lingua"
+Import "sources/Chetty-income-and-life-expectancy-2016.lingua"
+Import "sources/Chiavegatto-Filho-racial-disparities-life-expectancy-2014.lingua"
+Import "sources/Caldas-Santos-Cardoso-infant-mortality-race-2022.lingua"
+Import "sources/US-Census-State-to-State-Migration-Flows.lingua"
+Import "sources/Eurostat-regional-demographic-balance.lingua"
+Import "sources/Dantas-Morais-Fernandes-Geografia-da-Populacao.lingua"
 
-Population and migration sources — census data, classic texts, Brazilian demography and archives (@popmig-sources: 0, is #chapter, #part-of @population-and-migration) { r_80NQQD8KVD4Q8ZKSD293MN6042
-The trail reads three kinds of source. Official data come first: IBGE's census tables through the SIDRA and aggregates APIs, and the 2024 revision of the population projections with its life tables. Classic texts give the theories their own words: Malthus's first Essay and Ravenstein's laws of migration in public-domain scans. Brazilian demography supplies the interpretation and its disputes: open articles from the Revista Brasileira de Estudos de População and Mercator, with the Museu da Imigração's archive for the documents of the great immigration. An open textbook and Our World in Data give the shared vocabulary. Copyrighted classics are named with what was and was not inspected; two portals that could not be read are recorded as such. All files stay external.
+Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world (@popmig-sources: 0, is #chapter, #part-of @population-and-migration) { r_80NQQD8KVD4Q8ZKSD293MN6042
+The trail reads three kinds of source. Official data come first: IBGE's census tables through the SIDRA and aggregates APIs, and the 2024 revision of the population projections with its life tables. Classic texts give the theories their own words: Malthus's first Essay and Ravenstein's laws of migration in public-domain scans. Brazilian demography supplies the interpretation and its disputes: open articles from the Revista Brasileira de Estudos de População and Mercator, with the Museu da Imigração's archive for the documents of the great immigration. An open textbook and Our World in Data give the shared vocabulary. The comparisons with other countries rest on the United Nations' population and migrant-stock estimates, the World Bank's remittance data, China's and India's official migration estimates, the statistical offices of the United States, England and the European Union, and studies of mortality inequality in the United States and Brazil. Copyrighted classics are named with what was and was not inspected; two portals that could not be read are recorded as such. All files stay external.
 
 The following source Records belong to this subject:
 
 - [An Essay on the Principle of Population, first edition of 1798 — T. R. Malthus](sources/Malthus-Essay-on-Population-1798.lingua#r_YC8KW1YBPGPZGFWKHJ0R2HPQWP)
 - [The Laws of Migration, 1885 and 1889 — E. G. Ravenstein](sources/Ravenstein-Laws-of-Migration.lingua#r_VVSPPGP5ZSPY8KRSPDVEPAQSW4)
 - [Introduction to Human Geography — David Dorrell and Joseph P. Henderson, LibreTexts edition](sources/Introduction-to-Human-Geography-Dorrell-Henderson.lingua#r_ATFYVBR7EVBJJ89HZAH9YQT61E)
+- [Geografia da População — Dantas, Morais and Fernandes, UFRN, eduCAPES](sources/Dantas-Morais-Fernandes-Geografia-da-Populacao.lingua#r_HNXW5BX5ZD3DKA97H230Y471ZP)
 - [Demographic transition: why is rapid population growth a temporary phenomenon? — Max Roser, Our World in Data](sources/Demographic-transition-Roser-OWID.lingua#r_FPC5BH6DQ44PCWW5FDTX5AHA6F)
 - [A demografia brasileira e o declínio da fecundidade no Brasil — José Alberto Magno de Carvalho and Fausto Brito, 2005](sources/Carvalho-Brito-declinio-da-fecundidade-2005.lingua#r_ZRPFS1Q37BCC0SF8TXV6CD6QMC)
 - [A transição da fecundidade no Brasil ao longo do século XX, uma perspectiva regional — Gonçalves, Carvalho, Wong and Turra, 2019](sources/Goncalves-et-al-transicao-da-fecundidade-2019.lingua#r_9RWJ7Z2K3BA2X04XY1F1Y9JNVJ)
@@ -41,6 +55,21 @@ The following source Records belong to this subject:
 - [Brazilian classics on migration and the formation of the people — Paul Singer and Darcy Ribeiro](sources/Singer-and-Darcy-Ribeiro.lingua#r_QKM71DGPXWBEPYTEVD3TTW7501)
 - [SlaveVoyages — the Trans-Atlantic and Intra-American slave trade databases](sources/SlaveVoyages.lingua#r_PNC1WC4TJ566VP7YQTDE7CC4ZN)
 - [OBMigra — Observatório das Migrações Internacionais, annual reports](sources/OBMigra.lingua#r_S089EQ3MQRDV347KTNHPR24PS5)
+
+World demography and migration statistics, and research beyond Brazil:
+
+- [United Nations World Population Prospects, as served by Our World in Data](sources/UN-World-Population-Prospects-via-OWID.lingua#r_GSSEB29EK4ND91S86T1NFBPXVA)
+- [International Migrant Stock 2024 — United Nations Population Division](sources/UN-DESA-International-Migrant-Stock-2024.lingua#r_NCV383MSJ3JG4QZ35HJ1F9JEPR)
+- [Remittances and migration, and personal remittances received — World Bank](sources/World-Bank-remittances-and-KNOMAD.lingua#r_65VQ05JZGZKMRSNJZYH4CYN580)
+- [China's 2024 Migrant Workers Monitoring Survey — National Bureau of Statistics](sources/China-NBS-Migrant-Workers-Monitoring-Survey-2024.lingua#r_A9R6PMHMXHCQYN8TFMMFY60K1A)
+- [India on the Move and Churning — Economic Survey 2016–17, chapter 12](sources/India-Economic-Survey-2016-17-migration.lingua#r_WF5P40DVWGJTY1R4TZJ4N89DXQ)
+- [Estimates of undercount and overcount in the 2020 Census — United States Census Bureau](sources/US-Census-2020-coverage-estimates.lingua#r_M71XNDBK7TZ63XQ4984H71QJ8A)
+- [Health state life expectancies by national deprivation deciles, England, 2018 to 2020 — ONS](sources/ONS-life-expectancy-by-deprivation.lingua#r_3NKK882Q1XPS5MQJC9DFHZ655G)
+- [The Association Between Income and Life Expectancy in the United States, 2001–2014 — Chetty and others, 2016](sources/Chetty-income-and-life-expectancy-2016.lingua#r_N5VRA0AD30GYVQ32C8KQMSMHHW)
+- [Racial disparities in life expectancy in Brazil — Chiavegatto Filho, Beltrán-Sánchez and Kawachi, 2014](sources/Chiavegatto-Filho-racial-disparities-life-expectancy-2014.lingua#r_BEYR95SD11NP6GWZPWAZ9AH604)
+- [Iniquidades étnico-raciais na mortalidade infantil — Caldas, Santos and Cardoso, 2022](sources/Caldas-Santos-Cardoso-infant-mortality-race-2022.lingua#r_V9DYBN7J9KKQ7DWG6JXM6NVG7A)
+- [State-to-State Migration Flows — United States Census Bureau](sources/US-Census-State-to-State-Migration-Flows.lingua#r_R0AP7SYZJHCJKFCJCJZBNRGPGX)
+- [Demographic balance and crude rates at regional level — Eurostat](sources/Eurostat-regional-demographic-balance.lingua#r_3YZV2XYEN93EZVD8AQ0N61ACHH)
 
 **Return:** [Population and migration](Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E).
 } r_80NQQD8KVD4Q8ZKSD293MN6042

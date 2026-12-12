@@ -17,9 +17,16 @@ Import "sources/Les-liaisons-dangereuses-Laclos-Gutenberg.lingua"
 Import "sources/As-relacoes-perigosas-Bruchard-and-Drummond.lingua"
 Import "sources/The-Rise-of-the-Novel-Watt.lingua"
 Import "sources/Capital-volume-I-chapter-1-Marx-MIA.lingua"
+Import "sources/The-Spectator-Addison-and-Steele-Gutenberg.lingua"
+Import "sources/Structural-Transformation-of-the-Public-Sphere-Habermas.lingua"
+Import "sources/Tristram-Shandy-and-A-Sentimental-Journey-Sterne.lingua"
+Import "sources/Letters-of-Ignatius-Sancho-Gutenberg.lingua"
+Import "sources/Lessing-Nathan-Emilia-Galotti-Minna-Laocoon-Gutenberg.lingua"
+Import "sources/Lessing-Obras-Perspectiva-and-Laocoonte-Iluminuras.lingua"
+Import "sources/As-amorosas-paixoes-do-joven-Werther-1842-Wikisource.lingua"
 
 Eighteenth-century literature sources — open editions, Brazilian translations and studies of reading (@lit18-sources: 0, is #chapter, #part-of @eighteenth-century-literature) { r_94CCVENBXG2RF3D8W22NZAD0MK
-The trail reads every primary work in an open edition — Project Gutenberg and Standard Ebooks for English, French and German texts, Portuguese Wikisource and Project Gutenberg for the Brazilian Arcadians — and names a Brazilian translation for each major novel, checked on its publisher's page. The secondary readings are chosen for the history of reading and reception: Ian Watt on the rise of the novel, Marx on Robinson, Márcia Abreu on the censorship of Werther in the Luso-Brazilian world, Marlova Aseff on Drummond as Laclos's translator, and the sociological studies of the Werther effect. Project Gutenberg texts are in the public domain in the United States and are free to reuse under the Project Gutenberg licence; Standard Ebooks releases its editions into the public domain; Wikisource texts are public domain or free-licensed; the Brazilian translations and modern studies are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
+The trail reads every primary work in an open edition — Project Gutenberg and Standard Ebooks for English, French and German texts, Portuguese Wikisource and Project Gutenberg for the Brazilian Arcadians — and names a Brazilian translation for each major novel, checked on its publisher's page. The secondary readings are chosen for the history of reading and reception: Habermas on the public sphere, Ian Watt on the rise of the novel, Marx on Robinson, Márcia Abreu on the censorship of Werther in the Luso-Brazilian world, Marlova Aseff on Drummond as Laclos's translator, and the sociological studies of the Werther effect. Project Gutenberg texts are in the public domain in the United States and are free to reuse under the Project Gutenberg licence; Standard Ebooks releases its editions into the public domain; Wikisource texts are public domain or free-licensed; the Brazilian translations and modern studies are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
 
 - [The Life and Adventures of Robinson Crusoe — Daniel Defoe, Project Gutenberg ebook 521 and Standard Ebooks](sources/Robinson-Crusoe-Defoe-Gutenberg.lingua#r_VVFJK0WNH24E83PJM47J433BRC)
 - [Robinson Crusoé — Daniel Defoe, translated by Sergio Flaksman, Penguin-Companhia 2012](sources/Robinson-Crusoe-Flaksman-Penguin-Companhia.lingua#r_D4WV80B798RGDMD3FPSZGH76PQ)
@@ -39,6 +46,13 @@ The trail reads every primary work in an open edition — Project Gutenberg and 
 - [As relações perigosas — Laclos, translated by Dorothée de Bruchard, Penguin-Companhia 2012; and Drummond as Laclos's translator, Marlova Aseff, Tradterm 2005](sources/As-relacoes-perigosas-Bruchard-and-Drummond.lingua#r_QTNH6NWVVBPQC1M4ED2KE7VREZ)
 - [The Rise of the Novel — Ian Watt, 1957; Brazilian translation A ascensão do romance by Hildegard Feist](sources/The-Rise-of-the-Novel-Watt.lingua#r_MB2VCQM2RGM4SP4RTC91KT9ZKF)
 - [Capital, volume I, chapter 1, section 4 — Karl Marx, Marxists Internet Archive](sources/Capital-volume-I-chapter-1-Marx-MIA.lingua#r_6EKHQ64DGD8E9JFXW67MS3KMS1)
+- [The Spectator — Joseph Addison and Richard Steele, edited by Henry Morley, Project Gutenberg ebook 12030](sources/The-Spectator-Addison-and-Steele-Gutenberg.lingua#r_EKQ3J81FGHWJDR9D2NAWAGZVRC)
+- [The Structural Transformation of the Public Sphere — Jürgen Habermas, 1962; Brazilian edition, Editora Unesp 2014](sources/Structural-Transformation-of-the-Public-Sphere-Habermas.lingua#r_Q19K001SWDXMQEFVEWJNEGM0HJ)
+- [Tristram Shandy and A Sentimental Journey — Laurence Sterne, Project Gutenberg; translated by José Paulo Paes, Penguin-Companhia 2022](sources/Tristram-Shandy-and-A-Sentimental-Journey-Sterne.lingua#r_V4W7AJBDK4AC5H4W4B3HMQHR85)
+- [Letters of the Late Ignatius Sancho, an African — third edition, 1784, Project Gutenberg ebook 66908](sources/Letters-of-Ignatius-Sancho-Gutenberg.lingua#r_E7KVK6RTJ7H7FPC1AW5HGAE547)
+- [Nathan der Weise, Emilia Galotti, Minna von Barnhelm and Laocoon — Lessing, Project Gutenberg](sources/Lessing-Nathan-Emilia-Galotti-Minna-Laocoon-Gutenberg.lingua#r_E4ZX5BMMMCMWQDCB62PMNC9EZN)
+- [Lessing: Obras — Perspectiva 2016; and Laocoonte, translated by Márcio Seligmann-Silva, Iluminuras 1998](sources/Lessing-Obras-Perspectiva-and-Laocoonte-Iluminuras.lingua#r_YQVDH040EBCG5VQ2RMTWZQM978)
+- [As amorosas paixões do joven Werther — the Rio de Janeiro translation of 1842, Wikisource and Commons](sources/As-amorosas-paixoes-do-joven-Werther-1842-Wikisource.lingua#r_XWGN7JTB1SZZTGFRH0Y5SFA227)
 
 **Return:** [Eighteenth-century literature](Eighteenth-century-literature.lingua#r_TKVS3R57Y3KTK3E9SKRH6SDQFS).
 } r_94CCVENBXG2RF3D8W22NZAD0MK

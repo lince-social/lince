@@ -1,0 +1,13 @@
+Import "../Agrarian-geography.lingua"
+
+Censo Demográfico 2022: Indigenous and quilombola population by territory — IBGE tables 9718 and 10089 (@agrgeo-src-ibge-territorios: 0, is #reference, #part-of @agrgeo-sources) { r_8TANWRREMHAFTM2JCVD2QQVQ7R
+Instituto Brasileiro de Geografia e Estatística. **Censo Demográfico 2022**, table 9718, *População residente, total e indígena, por localização do domicílio e quesito de declaração indígena*, and table 10089, *População residente, total e quilombola, por sexo e grupos de idade, segundo localização e situação do domicílio*. Portuguese. [Aggregates API, table 10089 metadata](https://servicodados.ibge.gov.br/api/v3/agregados/10089/metadados) · [table 9718 metadata](https://servicodados.ibge.gov.br/api/v3/agregados/9718/metadados).
+
+**Licence:** public information; cite IBGE, the census and the table.
+
+**Inspected on 12 December 2026:** the metadata and values of both tables for Brazil: 1,694,836 Indigenous people, 622,844 in Indigenous lands and 1,071,992 outside them; 1,330,186 quilombolas, 0.66 per cent of the population, 820,906 rural and 509,280 urban, 167,769 in quilombola territories and 1,162,417 outside them. The aggregates list also shows the agricultural census tables by belonging to an Indigenous land, such as 8768.
+
+**How to use it:** for [Read Indigenous and quilombola territories](../foundations/Indigenous-and-quilombola-territories.lingua#r_CHN04RETR6T3R9VZX2NC8RC5NS).
+
+**Return:** [Agrarian geography sources — law, census data, classics, Brazilian scholarship and the world's land systems](../Sources.lingua#r_ZE409MVNPPZRE75QRQHHTQ00H2).
+} r_8TANWRREMHAFTM2JCVD2QQVQ7R

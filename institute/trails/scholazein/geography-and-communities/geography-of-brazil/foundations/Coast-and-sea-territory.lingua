@@ -1,0 +1,42 @@
+Import "../Geography-of-Brazil.lingua"
+
+Measure Brazil's coast and sea territory against the law of the sea (@geobr-sea: 0, is #chapter, #part-of @geography-of-brazil, #source "../sources/Lei-8617-1993-maritime-zones.lingua#r_J1JY6S3BGGN3J603JADM2F1J34", #source "../sources/CLCS-submission-by-Brazil.lingua#r_TM2VY0SN0NFPX5XJZFWEYBKW1X", #source "../sources/Marine-Regions-EEZ-v12.lingua#r_VKHD9TPWJN7EEM49CVVPY8NJXC", #source "../sources/World-Bank-WDI-continental-countries.lingua#r_WTZWQJKDNA1EJA3DEDWJA89TBB", #geography-of-brazil "Metropolises-and-the-urban-network.lingua#r_4ECZE9DA1VS6N3D41VZZD710HE") { r_KXCCM0JFKFZ29H6X3YQ04RS6EX
+**Read:** [Lei nº 8.617 of 1993](../sources/Lei-8617-1993-maritime-zones.lingua#r_J1JY6S3BGGN3J603JADM2F1J34), articles 1, 4, 6–12; [Brazil's submission to the Commission on the Limits of the Continental Shelf](../sources/CLCS-submission-by-Brazil.lingua#r_TM2VY0SN0NFPX5XJZFWEYBKW1X), the executive summary of 2004, the summary of the recommendations, paragraphs 61–63, and the Commission's table of submissions; the attribute table of the [Marine Regions EEZ layer, version 12](../sources/Marine-Regions-EEZ-v12.lingua#r_VKHD9TPWJN7EEM49CVVPY8NJXC).
+
+**The source first.** Brazil's law of 1993 draws its sea in belts measured from the baselines along the coast: a territorial sea of twelve nautical miles, where Brazil is sovereign; a contiguous zone to twenty-four miles; an exclusive economic zone to two hundred miles, where Brazil has sovereign rights over the living and non-living resources of the water, the seabed and the subsoil, while all States keep freedom of navigation and overflight; and a continental shelf, the seabed and subsoil of the natural prolongation of the land, to the outer edge of the continental margin or to 200 miles, with outer limits set by article 76 of the United Nations Convention on the Law of the Sea.
+
+Marine Regions' geodatabase gives the areas of the 200-mile zones:
+
+| | Exclusive economic zone, km² | Of which, around distant islands or territories | Zone as share of land surface |
+| --- | --- | --- | --- |
+| Brazil | 3,677,664 | Trindade 472,481 | 43% |
+| United States | 11,733,355 | Alaska, Hawaii and the Pacific and Caribbean islands 9,282,446 | 119% |
+| Australia | 8,993,463 | five islands and island groups 2,119,633 | 116% |
+| Russia | 7,730,566 | — | 45% |
+| Canada | 5,740,658 | — | 37% |
+| India | 2,323,948 | Andaman and Nicobar 664,448 | 71% |
+| China | 963,556 | — | 10% |
+
+The shares divide each zone by the World Bank surface area used in the lesson on continental countries. China's figure covers only the zone the database draws without dispute; its claims in the East and South China Seas are mapped separately as overlapping claims.
+
+Beyond 200 miles a State may claim the shelf if it proves to the Commission that its continental margin extends farther. Brazil's submission of 17 May 2004 was the second the Commission received, after Russia's of 2001; Australia's followed in November 2004. Brazil claimed 911,847 km² beyond 200 miles, in five segments, each limited by the foot of the continental slope plus 60 miles, by the thickness of the sediments, by 350 miles from the baselines or by the 200-mile line itself. In April 2007 the Commission adopted its recommendations, region by region, and for the Northern and Amazonas Fan Region recommended a revised or new submission. Brazil answered with three partial revised submissions — the Southern Region in 2015, with recommendations in 2019; the Equatorial Margin in 2017, with recommendations in February 2025; the Oriental and Meridional Margins in 2018, still awaiting recommendations.
+
+**Its conditions.** The zones are a product of the twentieth century. Until the 1940s many States claimed only three miles of territorial sea. Claims to the shelf and to fisheries grew after 1945; the Convention, signed at Montego Bay in 1982, settled the belts, and Brazil wrote them into its law in 1993. The boundaries are measured from the coast, so the coast's shape and its islands decide the area: Trindade and Martim Vaz, more than a thousand kilometres off Espírito Santo, add almost half a million square kilometres. Article 121 of the Convention denies a zone to rocks that cannot sustain human habitation or economic life of their own, which is one reason States keep stations on remote islands.
+
+The shelf claim is a work of geology and geodesy: seismic lines, sediment cores and bathymetry, sent to a commission of scientists who judge the data, not the politics. The Commission's recommendations on Brazil discuss velocity analysis and seismic interpretation. The prize is the seabed and subsoil: the oil fields beneath the salt layer in the Santos and Campos basins lie within the 200-mile zone, and the Equatorial Margin off the Amazon is where oil exploration has been most disputed.
+
+**Interpretation.** The main reading, official in Brazil, treats the sea as a second territory to be known, occupied and defended — the Navy calls it the Blue Amazon — and the shelf claim as the continuation of the frontier-making that the treaties of the eighteenth century began on land. On this reading, the sea completes the continental country: a coast of fisheries and ports, a shelf of oil, a zone that must be patrolled.
+
+The strongest rival holds that sea territory is a different kind of space, graduated rather than bounded. In the zone Brazil has rights over resources, not sovereignty; other States sail and fly freely; fish migrate across lines; and beyond the shelf lies the seabed beyond national jurisdiction, which the Convention calls the common heritage of mankind. On this reading, the value of the zone depends on technology and markets — the pre-salt oil was worthless until deep-water drilling made it reachable — and on the environment, which the drawing of lines does not protect. Test the readings with the Commission's documents: what did Brazil have to prove, and to whom, to extend its shelf?
+
+**Work.**
+
+1. Download the EEZ layer from Marine Regions and load it in QGIS. Recompute the area of Brazil's zone in an equal-area projection and compare it with the attribute value. Repeat for one other country in the table.
+2. From the executive summary, list the five segments of Brazil's outer limit and the criterion that sets each. Explain in a paragraph why the 1 per cent sediment-thickness rule and the 60-mile rule give different lines.
+3. Using the Commission's table of submissions, compare Brazil's process with Russia's in the Arctic or Australia's: dates of submission, of recommendations, and of revised submissions. What does the time taken tell you about the Commission's method?
+4. Read article 121 of the Convention and list Brazil's oceanic islands and archipelagos. For each, decide whether it could sustain a zone of its own, and find what presence Brazil keeps there.
+
+**Continue:** [Rank the metropolises and explain the Rio–São Paulo axis](Metropolises-and-the-urban-network.lingua#r_4ECZE9DA1VS6N3D41VZZD710HE). The law of the sea as a question of political geography is taken up in [Political geography and geopolitics](../../political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA).
+
+**Return:** [Geography of Brazil](../Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH).
+} r_KXCCM0JFKFZ29H6X3YQ04RS6EX

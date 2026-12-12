@@ -5,7 +5,7 @@ PNUD, Ipea and FJP. **Atlas do Desenvolvimento Humano no Brasil** — online pla
 
 **Licence:** not inspected.
 
-**Inspected on 12 December 2026:** not reachable. The secure site failed with an expired TLS certificate both by direct request and through a web reader; the plain-http address redirected to the same secure site. The page was not read with certificate checking disabled. Ipea's repository has a leaflet on the Atlas (`Atlas_do_desenvolvimento_humano_folder.pdf`), downloaded but not used as a source.
+**Inspected on 12 December 2026:** not reachable. The secure site failed with an expired TLS certificate both by direct request and through a web reader; the plain-http address redirected to the same secure site. The page was not read with certificate checking disabled. Retried once more in round two, the same day, by a web reader and by a command-line request: the same certificate error. Ipea's repository has a leaflet on the Atlas (`Atlas_do_desenvolvimento_humano_folder.pdf`), downloaded but not used as a source.
 
 **How to use it:** the data source for the investigation. When you reach it, record the date, the platform version, the indicator glossary and the download format before analysing anything. If it is still unavailable, the investigation can start from the 27 states using the 2013 report's tables, and from IBGE for later years.
 

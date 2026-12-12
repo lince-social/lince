@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+International Migrant Stock 2024 — United Nations Population Division (@popmig-src-un-migrant-stock: 0, is #reference, #part-of @popmig-sources) { r_NCV383MSJ3JG4QZ35HJ1F9JEPR
+United Nations, Department of Economic and Social Affairs, Population Division. **International Migrant Stock 2024**, POP/DB/MIG/Stock/Rev.2024. English. [UN DESA Population Division, international migrant stock](https://www.un.org/development/desa/pd/content/international-migrant-stock). Three spreadsheets: by sex and destination, by sex and origin, and by sex, destination and origin, for 1990, 1995, 2000, 2005, 2010, 2015, 2020 and 2024.
+
+**Licence:** Creative Commons Attribution 3.0 IGO, as stated with the data.
+
+**Inspected on 12 December 2026:** the three spreadsheets, read with Python: the world totals, 153,916,063 in 1990, 221,020,392 in 2010 and 304,021,813 in 2024; the stocks and shares for the destinations, origins and corridors quoted in the lessons; the "Migrant notes" sheet, with the codes B, foreign-born, C, foreign citizens, and R, refugees and asylum seekers added, and the footnotes on territories counted together.
+
+**How to use it:** for [Map the world's migration systems](../foundations/World-migration-systems.lingua#r_ABBC1P03QQBAJJF63NRSEBDK7C) and [Follow diasporas and remittances](../foundations/Diasporas-and-remittances.lingua#r_2C0TCWCPBJE4ZDMR39SC15C0RN). Check each country's data type before comparing.
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_NCV383MSJ3JG4QZ35HJ1F9JEPR

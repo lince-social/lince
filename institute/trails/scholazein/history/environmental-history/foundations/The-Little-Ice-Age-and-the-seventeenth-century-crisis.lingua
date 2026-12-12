@@ -1,0 +1,41 @@
+Import "../Environmental-history.lingua"
+
+The Little Ice Age and the seventeenth-century crisis (@envh-little-ice-age: 0, is #chapter, #part-of @environmental-history, #source "../sources/Global-Crisis-Parker.lingua#r_QSSSA2WG34DZ1RP8KBEZH1TT61", #source "../sources/NOAA-Paleoclimatology-Ice-Core-and-Tree-Ring-Data.lingua#r_MKFQA7AGJP9MPKC61TFFQWD4GE", #source "../sources/Diary-of-John-Evelyn-Bray.lingua#r_1P813RNPE628E8VC52H1NPKX1D", #source "../sources/Essay-on-the-Principle-of-Population-Malthus.lingua#r_2SNEY2YSGHT22ZV6FPK1HJTPKS", #environmental-history "Forests-and-the-Mata-Atlantica.lingua#r_PE7J7E93GHK0T51W1ZH87SVR0M") { r_NR84Q5Y8G7R8AG26ZM4MRFJTR1
+**Read:** [Geoffrey Parker, Global Crisis: War, Climate Change and Catastrophe in the Seventeenth Century](../sources/Global-Crisis-Parker.lingua#r_QSSSA2WG34DZ1RP8KBEZH1TT61) (Yale, 2013), its introduction and the chapters on China and on the British Isles, which a library copy's contents will locate; the Alps summer temperature reconstruction among the [NOAA tree-ring data](../sources/NOAA-Paleoclimatology-Ice-Core-and-Tree-Ring-Data.lingua#r_MKFQA7AGJP9MPKC61TFFQWD4GE), file alps2016temp.txt, the column "tempanom-JJA" for 1550–1720; [The Diary of John Evelyn](../sources/Diary-of-John-Evelyn-Bray.lingua#r_1P813RNPE628E8VC52H1NPKX1D), volume 2, the entries for January 1684; and, as a later theory of what such crises were, chapter 1 of [Malthus's Essay on the Principle of Population](../sources/Essay-on-the-Principle-of-Population-Malthus.lingua#r_2SNEY2YSGHT22ZV6FPK1HJTPKS).
+
+The last lesson followed disease pools from the Black Death to the Columbian exchange. In the same centuries the northern hemisphere was cooler than before or after, and in the middle of the seventeenth century wars, revolts and famines struck almost every large state at once. This lesson asks whether that coincidence was caused by climate.
+
+**The source first.** Start with the proxy. The Alps reconstruction is built from the ring widths of trees and calibrated against measured summer temperatures of 1900–2003. Computed here from the NOAA file: summers in 1550–1699 average about −0.52 °C against that baseline, colder than 1000–1299 (about −0.21) and than the twentieth century (about +0.03). The coldest single summers between 1550 and 1720 are 1601 (−2.48), 1596, 1675, 1602 and 1699; 1601 follows the eruption of Huaynaputina in Peru in February 1600, one of the largest of the last two thousand years. The years 1590–1610 average −1.61. But 1641, which Parker and many Chinese and Japanese records mark as a terrible year, is only −0.14 in the Alps: a global signal does not fall evenly. Then read Evelyn. In January 1684 he walks across the frozen Thames past "streets of booths", coaches and a printing press; on the same page "men and cattle" perish, the seas are "locked up with ice", fuel is dear and trees split in the frost. A witness records a winter; a tree records a summer. Neither alone is a climate.
+
+**Its conditions.** The seventeenth century was a time of large, fiscally strained states fighting long wars: the Thirty Years War in Central Europe (1618–1648), the wars of the Ottoman empire with Safavid Persia and Venice, the Manchu conquest of Ming China (1618–1683), the British civil wars and the revolts in Catalonia, Portugal, Naples and the Ukraine in the 1640s. Populations had grown in the sixteenth century, so many regions lived close to the limits of their harvests. Cold, wet summers shortened growing seasons in Europe and Japan; droughts struck northern China in the late 1630s and early 1640s, and Japan suffered the Kan'ei famine of 1640–1643. Gujarat and the Deccan, in the Mughal empire, suffered a great famine in 1630–1632. Volcanic eruptions and, some argue, low solar activity in the Maunder Minimum (about 1645–1715) added to natural variability.
+
+**Dialectic card.**
+
+| Element | The seventeenth-century crisis |
+| --- | --- |
+| Tools and techniques | Grain agriculture with few reserves; granaries and relief systems of uneven strength; muskets and artillery that made war expensive; printing, which spread news of revolt |
+| Environment | Cooler and more erratic weather, volcanic winters, droughts in Asia and floods in Europe; epidemics that followed hunger |
+| Organisation of work and power | Peasant households paying rent and taxes; states raising taxes for war; armies living off the land; elites divided over religion and succession |
+| What changed what | Bad harvests raised prices and cut tax revenue just as war raised spending; states that squeezed harder faced revolts; war and revolt destroyed fields and spread disease, deepening the crisis climate had begun |
+
+**Accumulation and leap.** Population growth and state debt accumulated through the long sixteenth century. The leap was a cluster of breakdowns within a few decades — the fall of the Ming in 1644, the execution of Charles I in 1649, the Fronde in France — after which some states rebuilt with stronger fiscal machinery and others did not.
+
+**Interpretation.** Parker's main reading is a "fatal synergy": a cold, erratic climate met overstretched states, and the result was a crisis on every continent between about 1618 and the 1680s. His evidence is a vast set of chronicles, petitions and diaries from China, Japan, the Ottoman lands, Mughal India and Europe, read with the proxy record.
+
+**Rival explanation.** The older "general crisis" debate of the 1950s–1960s, begun by Eric Hobsbawm and Hugh Trevor-Roper, explained the crisis without climate: as a crisis of the transition to capitalism or of the swollen Renaissance court. Others question the simultaneity: some regions — much of Mughal India after 1632, the Dutch Republic, Tokugawa Japan after 1643 — recovered quickly or did well. Critics of climate history warn that with enough local records any bad decade can be found somewhere. Test Parker against the Alps data and Evelyn: do the worst years in the proxy match the worst years in the human record?
+
+**Comparison.** Compare two societies under the same climate. Tokugawa Japan answered the Kan'ei famine with relief, controls on the movement of rice and a long peace; Ming China, already fighting the Manchus and rebels, collapsed. England fought a civil war; the Dutch Republic prospered on Baltic grain and trade. In the Americas, colonial societies of New Spain and Brazil had their own droughts and epidemics, while the Indigenous population of the Americas was still falling after the Columbian exchange.
+
+**Work:**
+
+1. Download the Alps file and recompute the mean summer anomaly for 1550–1699 and for each decade. Mark the eruptions you can document. Do the coldest decades match Parker's crisis years?
+2. Read Evelyn's January 1684 entries. List every consequence of the frost he records. Which affected the poor, which the rich?
+3. Choose two societies from the comparison and write 600 words: why did one recover faster? Use the dialectic card and weigh climate against state capacity.
+4. Explain, in 300 words, why a single tree-ring site cannot show a global climate. What other proxies would you need?
+
+**Era trails:** [Early modern and modern world history](../../early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH). [Political and military history](../../political-and-military-history/Political-and-military-history.lingua#r_XE9B3XFH45D289G29PWG3NPWZ0) for the wars and revolts; [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) for prices and taxes. In Ergon: [Climate science](../../../../ergon/gaia/earth/climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+
+**Continue:** [Clearing and saving forests — Europe, Tokugawa Japan, New England and the Mata Atlântica](Forests-and-the-Mata-Atlantica.lingua#r_PE7J7E93GHK0T51W1ZH87SVR0M).
+
+**Return:** [Environmental history](../Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89).
+} r_NR84Q5Y8G7R8AG26ZM4MRFJTR1

@@ -1,0 +1,45 @@
+Import "../French.lingua"
+
+Recognise the subjunctive and the conditional, and follow the connectors of an argument in Descartes, Rousseau and Flaubert (@frread-subjunctive: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #source "../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6", #source "../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3", #source "../sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N", #french-for-sources "Participles-infinitives-and-pronominal-verbs.lingua#r_S3NKMCB1SQYQBCS93F34APM7YY") { r_73N7BRDZ340NG5FS7EXCW02GJE
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), under tense, aspect, mood and voice: the subjunctive, its regular and irregular formation, its uses after obligation, doubt, will and emotion, the conjunctions that take it and the past subjunctive; the conditional, the past conditional and the summary of si clauses; and the coordinating and subordinating conjunctions. Tex does not teach the imperfect and pluperfect subjunctive, which every text before 1900 uses; this lesson does. Then Part Four of the Discours to "le premier principe de la Philosophie" in [Adam and Tannery](../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6); the second paragraph of chapter 1 of the [1762 Contrat social](../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3); and the last paragraph of Part One, chapter 5, of [Madame Bovary](../sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N).
+
+**The source first.** The subjunctive marks a clause as wanted, needed, feared, doubted or merely conceived, not asserted. The conditional marks what would be, or would have been.
+
+*Descartes*, AT VI 31–32, in modern spelling: "je pensai qu'il fallait que je fisse tout le contraire, et que je rejetasse, comme absolument faux, tout ce en quoi je pourrais imaginer le moindre doute". Fisse and rejetasse are imperfect subjunctives of faire and rejeter, required after il fallait que because the main verb is past. Pourrais is a conditional: "anything in which I might imagine the least doubt". A few lines later: "il fallait nécessairement que moi, qui le pensais, fusse quelque chose" — fusse, imperfect subjunctive of être, with moi as its subject.
+
+*The imperfect subjunctive, by sight.* Take the passé simple, remove its ending and add -sse, -sses, -ât or -ît or -ût, -ssions, -ssiez, -ssent: il fit gives que je fisse, il fut que je fusse, il eut qu'il eût, il connut que je connusse, il se maria qu'elle se mariât. The pluperfect subjunctive is the imperfect subjunctive of avoir or être with a participle: qu'elle se fût trompée. Brazilian readers have the advantage here: Portuguese still speaks its imperfect subjunctive, se eu fosse, que eu fizesse, where French has given its own up. Fusse is fosse, fisse is fizesse.
+
+*Rousseau*, Book I, chapter 1: "Si je ne considérois que la force, & l'effet qui en dérive, je dirois ; tant qu'un Peuple est contraint d'obéir & qu'il obéït, il fait bien ; sitôt qu'il peut secouer le joug & qu'il le secoüe, il fait encore mieux". Si with the imparfait, considérois, and the conditional in the main clause, dirois: "If I considered only force, I would say". The whole maxim that follows is what Rousseau would say on a hypothesis he is about to reject: "Mais l'ordre social est un droit sacré".
+
+*Flaubert*, the close of Part One, chapter 5:
+
+> Avant qu'elle se mariât, elle avait cru avoir de l'amour ; mais le bonheur qui aurait dû résulter de cet amour n'étant pas venu, il fallait qu'elle se fût trompée, songeait-elle.
+
+- **Avant qu'elle se mariât** — avant que always takes the subjunctive; imperfect subjunctive of se marier.
+- **aurait dû** — past conditional of devoir, "should have".
+- **n'étant pas venu** — a participle clause with its own subject, le bonheur: "the happiness … not having come"; the next lesson treats it.
+- **il fallait qu'elle se fût trompée** — pluperfect subjunctive after il fallait que; here falloir is a conclusion, not an obligation: "she must have been mistaken".
+- **songeait-elle** — "she thought": the inverted incise tells you the whole sentence was her reasoning.
+
+*Connectors.* Arguments turn on small words. Car gives a reason after the fact; donc draws a conclusion; or, "now", introduces the next premise, and opens Montaigne's paragraph in the last lesson; ainsi, "thus, so"; pourtant, cependant and toutefois, "yet, however"; puisque, "since", gives a reason the reader already grants; bien que and quoique, "although", and afin que and pour que, "so that", take the subjunctive; Descartes's à cause que is the older parce que.
+
+**Its conditions.** Classical French imposed a sequence of tenses on the subjunctive, as Latin did: a past main verb required the imperfect subjunctive. Grammarians of the seventeenth and eighteenth centuries defended the rule, and educated writers kept it into the nineteenth; Flaubert, who weighed every syllable, uses it naturally. It was already dying in speech, and in the twentieth century writers replaced it, outside the third person, with the present subjunctive. When you meet it, the text is classical, deliberately formal, or ironic.
+
+**Interpretation.** The usual reading of Rousseau's conditional is the one the grammar gives: the maxim of revolt is a counterfactual, what a theorist of mere force would have to conclude, and Rousseau sets it up only to deny that force makes right; legitimate authority must rest on convention.
+
+The strongest rival reading notes that the maxim is the most quotable sentence of the chapter, that it reads as a maxim of revolt and is easily quoted as Rousseau's own, and that nothing in chapter 3, "Du droit du plus fort", denies that a people that can throw off an illegitimate yoke does well to do so. On this reading the conditional distances Rousseau from the argument, not from its conclusion. Read chapters 1 and 3 and decide whether the mood of dirois expresses a rejected premise or a conclusion Rousseau reaches by another road.
+
+**Work.**
+
+1. Find every subjunctive in the Descartes paragraph and give its infinitive, its tense and the word that requires it.
+2. Form the imperfect subjunctive, third person singular, of avoir, être, faire, pouvoir, venir and voir from their passés simples.
+3. Translate Flaubert's sentence twice: once keeping it as Emma's thought, once as the narrator's statement. What did you have to change?
+4. Mark every connector in Rousseau's chapter 1 and label it reason, conclusion, concession or contrast.
+5. In Portuguese: translate "il fallait qu'elle se fût trompée" with the Portuguese pluperfect subjunctive and say whether it keeps the inference.
+
+**Shared foundations:** the logic of conditionals and of arguments from premises is taught in [Philosophical inquiry, argument, and dialectic](../../../philosophy/philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM); the [Latin subjunctive lesson](../../latin/foundations/The-subjunctive-in-clauses.lingua#r_5DZAFS6C5G7N16PCQA2K92X1JW) shows where the French rule of sequence came from.
+
+**Continue:** [Read participles, infinitive constructions, on and pronominal verbs in Rousseau, Flaubert and Beauvoir](Participles-infinitives-and-pronominal-verbs.lingua#r_S3NKMCB1SQYQBCS93F34APM7YY).
+
+**Return:** [Read negation and the early modern spelling of Montaigne and the 1637 Descartes](Negation-and-early-modern-spelling.lingua#r_CNX61C5HBBYY2DKDFJZ6N9VYAQ) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_73N7BRDZ340NG5FS7EXCW02GJE

@@ -1,0 +1,13 @@
+Import "../Sanskrit.lingua"
+
+Manual para o estudo do sãoskrito classico — G. de Vasconcellos Abreu, Lisboa, 1881–1883 (@sktread-src-vasconcellos-abreu: 0, is #reference, #part-of @sktread-sources) { r_AB18GVPX1KP8EEWB2T8W5A5ECK
+Guilherme de Vasconcellos Abreu, 1842–1907, professor in the Curso Superior de Letras in Lisbon. **Manual para o estudo do sãoskrito classico**, two tomes, Lisboa: Imprensa Nacional, 1881–1883. Portuguese, with Sanskrit in Devanagari and transliteration. Google scan on the Internet Archive: [vasconcellos-abreu-manual-para-o-estudo-do-saoskrito-classico-1881-83-tomo-1-2](https://archive.org/details/vasconcellos-abreu-manual-para-o-estudo-do-saoskrito-classico-1881-83-tomo-1-2). Its companion: **Esercicios e primeiras leituras de sámscrito**, Apéndice ao Manual, Lisbôa: Imprensa Nacional, 1889, University of Toronto scan: [esercicioseprime02vasc](https://archive.org/details/esercicioseprime02vasc).
+
+**Licence:** the Manual is marked on the Archive with the Public Domain Mark 1.0; the 1889 appendix states no rights, and its author died in 1907.
+
+**Inspected on 12 December 2026:** the Archive metadata of both items, and the OCR text of the Manual: the title page with the author's titles, the dedication, the preface, which presents the book as the first summary in Portuguese of the grammar of classical Sanskrit, and the index. The index divides the book into Preliminares; Phonologia, §§ 16–65; and Morphologia, §§ 66–462, with Declinação from § 66 and Conjugação from § 130. Under the general tenses it lists the aorists, simple, reduplicated and sibilant; the reduplicated preterite, the perfect; and the futures, §§ 288–303, including the conditional, § 296, and the periphrastic future, §§ 297–303. The OCR garbles the section numbers of the aorists and the perfect; read them on the page images. The appendix was seen only in its metadata.
+
+**How to use it:** the open Sanskrit grammar in Portuguese. Its terminology is that of the nineteenth century, sãoskrito for sânscrito and preterito reduplicado for the perfect, and its spelling is pre-reform. Use it beside Whitney or Perry, not instead of them. It is assigned in [the lesson on the perfect, aorist and future](../foundations/Perfect-aorist-and-future.lingua#r_3GGHC8RRFM41Z4096EBKZBF4XB).
+
+**Return:** [Sanskrit sources — open texts, grammars, dictionaries and translations](../Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_AB18GVPX1KP8EEWB2T8W5A5ECK

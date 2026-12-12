@@ -9,9 +9,16 @@ Import "sources/Fatores-Aceleradores-Bresser-Nakano.lingua"
 Import "sources/Inflacao-Inercial-Lopes.lingua"
 Import "sources/Inflationary-Inertia-Arida-Lara-Resende.lingua"
 Import "sources/Banco-Central-Time-Series.lingua"
+Import "sources/Modern-Hyper-and-High-Inflations-Fischer-Sahay-Vegh.lingua"
+Import "sources/World-Bank-World-Development-Indicators.lingua"
+Import "sources/Balance-of-Payments-Crises-Krugman.lingua"
+Import "sources/Exchange-Rate-Regime-Classification-Ilzetzki-Reinhart-Rogoff.lingua"
+Import "sources/Implementing-Inflation-Targeting-Brazil-BCB.lingua"
+Import "sources/State-Owned-Development-Banks-BNDES-Lazzarini.lingua"
+Import "sources/Government-Ownership-of-Banks-La-Porta.lingua"
 
-Money and finance sources — Keynes, Shiller, Bagehot, Minsky and Brazilian inflation theory (@pemoney-sources: 0, is #chapter, #part-of @money-finance-and-macroeconomic-systems) { r_YHPZSFWNY8YDBSC0J69BQYWWDX
-The trail reads Keynes and Bagehot in open texts, Shiller's course at Open Yale Courses, Minsky in the Levy Institute's working paper, and Brazilian inflation theory in the Revista de Economia Política on SciELO. Data come from Ipeadata and the Banco Central. Each Record says what was inspected on 12 December 2026.
+Money and finance sources — Keynes, Shiller, Bagehot, Minsky and inflation theory (@pemoney-sources: 0, is #chapter, #part-of @money-finance-and-macroeconomic-systems) { r_YHPZSFWNY8YDBSC0J69BQYWWDX
+The trail reads Keynes and Bagehot in open texts, Shiller's course at Open Yale Courses, Minsky in the Levy Institute's working paper, Brazilian inflation theory in the Revista de Economia Política on SciELO, and comparative inflation and exchange-rate studies from the NBER and the Banco Central's working papers. Data come from Ipeadata, the Banco Central and the World Bank. Each Record says what was inspected on 12 December 2026.
 
 - [The General Theory of Employment, Interest and Money — John Maynard Keynes](sources/General-Theory-Keynes.lingua#r_NQNYFHDSB3KH82JP31KK5H6QGM)
 - [Financial Markets, ECON 252 — Robert J. Shiller, Open Yale Courses](sources/Financial-Markets-Shiller-Open-Yale.lingua#r_GFG4WH3SQSYQ8R7CBGSFFZN6W0)
@@ -23,8 +30,15 @@ The trail reads Keynes and Bagehot in open texts, Shiller's course at Open Yale 
 - [Inflação inercial, hiperinflação e desinflação: notas e conjecturas — Francisco L. Lopes, 1985](sources/Inflacao-Inercial-Lopes.lingua#r_X86NJ68FTC6JRQY5T5B1AEB7FX)
 - [Inflationary Inertia and Monetary Reform: Brazil — Persio Arida and André Lara-Resende](sources/Inflationary-Inertia-Arida-Lara-Resende.lingua#r_Z6M9HEVM9Q1T5RJQCG18EQ4BK1)
 - [Banco Central do Brasil — time series and history pages](sources/Banco-Central-Time-Series.lingua#r_EYHR3NMDCN7PXJMV5AQRH3J8F7)
+- [Modern Hyper- and High Inflations — Fischer, Sahay and Végh, 2002](sources/Modern-Hyper-and-High-Inflations-Fischer-Sahay-Vegh.lingua#r_9EJM36H5Q1VQ3HPNN6CW1A07Y3)
+- [World Development Indicators — World Bank](sources/World-Bank-World-Development-Indicators.lingua#r_M4ZG8AQDRE7Q9TJH1EGBQV30FM)
+- [A Model of Balance-of-Payments Crises — Paul Krugman, 1979](sources/Balance-of-Payments-Crises-Krugman.lingua#r_32CH5EP4QPRN5T2JPJXWRRZYNW)
+- [Exchange rate regime classification — Ilzetzki, Reinhart and Rogoff](sources/Exchange-Rate-Regime-Classification-Ilzetzki-Reinhart-Rogoff.lingua#r_020ZPTZJNVTWR3E9K31R15TPW4)
+- [Implementing Inflation Targeting in Brazil — Bogdanski, Tombini and Werlang, 2000](sources/Implementing-Inflation-Targeting-Brazil-BCB.lingua#r_MD593VD8NM357R12KR2DDY2NQE)
+- [What Do State-Owned Development Banks Do? — Lazzarini and co-authors, 2015](sources/State-Owned-Development-Banks-BNDES-Lazzarini.lingua#r_1FNAJ58XJEAB4A7GCCSFBQ7F55)
+- [Government Ownership of Banks — La Porta, Lopez-de-Silanes and Shleifer](sources/Government-Ownership-of-Banks-La-Porta.lingua#r_KWPFW29ZRHWTP9SB6P5A3NVR35)
 
-Access differs: Bagehot is public domain; the General Theory is free on the MIA and public domain in Brazil; Shiller's course is CC BY-NC-SA 3.0; Minsky's paper and the Nobel lectures are free to read; the Brazilian articles are open access on SciELO; Arida and Lara-Resende is in copyright; Banco Central data are official statistics.
+Access differs: Bagehot is public domain; the General Theory is free on the MIA and public domain in Brazil; Shiller's course is CC BY-NC-SA 3.0; Minsky's paper and the Nobel lectures are free to read; the Brazilian articles are open access on SciELO; Arida and Lara-Resende is in copyright; Banco Central data are official statistics; the World Bank's indicators are CC BY 4.0; Krugman, La Porta and Lazzarini's journal versions are in copyright, with free working-paper copies.
 
 Borrowed from other Political-Economy trails and the area:
 
@@ -33,6 +47,7 @@ Borrowed from other Political-Economy trails and the area:
 - [Ipeadata](../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7)
 - [IBGE and SIDRA](../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV)
 - [Maddison Project Database](../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP)
+- [BNDES](../political-economy-of-production-and-infrastructure/sources/BNDES.lingua#r_7YTQEE5E746D7577426C54BQ6Y)
 
 **Return:** [Money, finance, and macroeconomic systems](Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H).
 } r_YHPZSFWNY8YDBSC0J69BQYWWDX

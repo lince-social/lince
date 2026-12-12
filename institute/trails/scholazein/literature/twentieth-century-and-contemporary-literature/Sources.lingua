@@ -10,9 +10,16 @@ Import "sources/Kundera-and-Saramago-Brazilian-editions-and-Nobel-lecture.lingua
 Import "sources/Ferrante-My-Brilliant-Friend-A-amiga-genial.lingua"
 Import "sources/Google-Books-Ngram-Viewer.lingua"
 Import "sources/Critical-readings-for-twentieth-century-literature.lingua"
+Import "sources/Primo-Levi-and-testimony-editions.lingua"
+Import "sources/Grass-Boll-and-the-German-postwar-novel.lingua"
+Import "sources/Lessing-Bernhard-Sebald-editions-and-Nobel-record.lingua"
+Import "sources/Censorship-laws-of-Brazil-and-Spain.lingua"
+Import "sources/Censored-books-in-Portugal-DSC-card-files-Seica.lingua"
+Import "sources/Reimao-censorship-of-books-under-the-Brazilian-dictatorship.lingua"
+Import "sources/Critical-readings-added-in-round-2.lingua"
 
 Twentieth-century and contemporary literature sources — editions, Brazilian translations, Nobel records, essays and corpus data (@lit20-sources: 0, is #chapter, #part-of @twentieth-century-and-contemporary-literature) { r_361WJBNS7XATPPG7T6N4DSB2K1
-Almost every work in this trail is still in copyright. Each is therefore given in a Brazilian translation checked on the publisher's page where possible; the few open texts are Orwell's, which are in the public domain in Brazil and Australia, though not in the United States. The evidence for prizes, censorship and reception comes from the Nobel Prize's records, the Orwell Foundation and the Google Books Ngram Viewer. Critical books are named without inspection. All entries were checked on 12 December 2026.
+Almost every work in this trail is still in copyright. Each is therefore given in a Brazilian translation checked on the publisher's page where possible; the few open texts are Orwell's, which are in the public domain in Brazil and Australia, though not in the United States. The evidence for prizes, censorship and reception comes from the Nobel Prize's records, the Orwell Foundation, the Google Books Ngram Viewer, the translation records of the LTAB database, the censorship laws of Brazil and Spain, the open dataset of Portugal's censorship cards and Sandra Reimão's study of Brazilian book censorship. Critical books are named without inspection. All entries were checked on 12 December 2026.
 
 - [Nineteen Eighty-Four and Animal Farm — George Orwell, Project Gutenberg Australia; 1984, translated by Alexandre Hubner and Heloisa Jahn, Companhia das Letras 2009](sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G)
 - [Why I Write and Politics and the English Language — George Orwell, The Orwell Foundation](sources/Orwell-Why-I-Write-and-Politics-and-the-English-Language.lingua#r_N203Z8P92RA6DYBM38SPEASKAA)
@@ -25,6 +32,13 @@ Almost every work in this trail is still in copyright. Each is therefore given i
 - [My Brilliant Friend — Elena Ferrante; A amiga genial, translated by Maurício Santana Dias, Biblioteca Azul 2015](sources/Ferrante-My-Brilliant-Friend-A-amiga-genial.lingua#r_07MM1AFBM7633RQ78ME8DPJ0V9)
 - [Google Books Ngram Viewer — yearly frequencies of words and phrases in scanned books](sources/Google-Books-Ngram-Viewer.lingua#r_3GPXCGFQQWDW6ZEV79ZDG6R4V6)
 - [Critical readings — Esslin, Adorno, Benjamin, Bakhtin, Hutcheon, Eco, Sartre, Casanova, Daoud, named without inspection](sources/Critical-readings-for-twentieth-century-literature.lingua#r_3EMEF00079Y5EY93NFDGF4T0KZ)
+- [Primo Levi — É isto um homem?, Rocco 1988; A trégua, Companhia de Bolso 2010; A tabela periódica, Companhia das Letras 2025; Kertész's Nobel record](sources/Primo-Levi-and-testimony-editions.lingua#r_ZDZ6PBH8TFG1810PNEXK21G6HM)
+- [Grass, Böll, Christa Wolf and Celan — O tambor, Nova Fronteira 1982–2017; A honra perdida de Katharina Blum, Artenova 1976 and Carambaia 2019; the Nobel records](sources/Grass-Boll-and-the-German-postwar-novel.lingua#r_THSZK21CTCVAG542N55M11DQF9)
+- [Doris Lessing, Thomas Bernhard and W. G. Sebald — O carnê dourado, Extinção, O náufrago, Austerlitz and Guerra aérea e literatura; Lessing's Nobel record](sources/Lessing-Bernhard-Sebald-editions-and-Nobel-record.lingua#r_XMWBCHK52414CFJ5VMD8RZ6WYK)
+- [Censorship laws — Brazil's Decree-Law 1.077 of 1970 and Spain's Press and Printing Law of 1966](sources/Censorship-laws-of-Brazil-and-Spain.lingua#r_0S8E4ANG93T0X466G9YYJXPB79)
+- [Censored books in Portugal 1934–1974 — the censorship commission's cards, letters A and B, open dataset by Álvaro Seiça](sources/Censored-books-in-Portugal-DSC-card-files-Seica.lingua#r_34MR9WN77ZFBJTZT7SZTKHSXVW)
+- [Sandra Reimão — censorship of books under the Brazilian military dictatorship, Estudos Avançados 2014](sources/Reimao-censorship-of-books-under-the-Brazilian-dictatorship.lingua#r_JX2772P38Y4PGG6YTJ6YXGM14E)
+- [Critical readings added in round 2 — Agamben, Felman and Laub, Hirsch, the Mitscherlichs, Adorno, Sebald, Darnton and Coetzee](sources/Critical-readings-added-in-round-2.lingua#r_QQTHS30SPP8MVG324Q42D02C3X)
 
 **Return:** [Twentieth-century and contemporary literature](Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND).
 } r_361WJBNS7XATPPG7T6N4DSB2K1

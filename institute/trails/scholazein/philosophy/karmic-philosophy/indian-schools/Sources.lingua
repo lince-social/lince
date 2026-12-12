@@ -17,6 +17,10 @@ Import "sources/SEP-Classical-Indian-philosophy.lingua"
 Import "sources/Adamson-History-of-Philosophy-India.lingua"
 Import "sources/Loundo-Ser-sujeito-atman.lingua"
 Import "sources/Loundo-Upanisads-avidya-Sankara.lingua"
+Import "sources/Jha-Slokavartika.lingua"
+Import "sources/Vidyabhusana-History-of-Indian-Logic.lingua"
+Import "sources/Subba-Rau-Vedanta-Sutras-Madhva.lingua"
+Import "sources/Botelho-Problematica-traducao-upanixades.lingua"
 
 Indian philosophical schools sources — Sanskrit e-texts, public-domain translations, encyclopedias and Brazilian studies (@indphil-sources: 0, is #chapter, #part-of @indian-philosophical-schools) { r_21ZZP4ZGJ3ZBE95T0NF5VPGAWJ
 The trail reads each school in three layers:
@@ -24,7 +28,7 @@ The trail reads each school in three layers:
 - a public-domain English translation, from the Sacred Books of the East, the Sacred Books of the Hindus, the Harvard Oriental Series or Project Gutenberg, read in Internet Archive scans
 - open encyclopedia articles and a podcast for guidance
 
-Portuguese readings come from Brazilian university journals: an annotated translation of the Gita published by the Revista de História of the University of São Paulo, and two articles by Dilip Loundo. The lessons write their own explanations and assign exact sections and pages. All scans and PDFs stay outside the repository.
+Portuguese readings come from Brazilian university journals: an annotated translation of the Gita published by the Revista de História of the University of São Paulo, two articles by Dilip Loundo, and Octavio da Cunha Botelho's study of how the Upanishads are translated. The lessons write their own explanations and assign exact sections and pages. All scans and PDFs stay outside the repository.
 
 The following source Records belong to this trail:
 
@@ -46,9 +50,14 @@ The following source Records belong to this trail:
 - [History of Philosophy without any gaps — Indian philosophy series](sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB)
 - [Ser sujeito: considerações sobre a noção de ātman nos Upaniṣads — Dilip Loundo](sources/Loundo-Ser-sujeito-atman.lingua#r_RBTGHADWGSYXQT0JB0YTGA824C)
 - [Os Upaniṣads e a noção de ignorância segundo Śaṅkarācārya — Dilip Loundo, REVER 2021](sources/Loundo-Upanisads-avidya-Sankara.lingua#r_3FY62FV08QDYG1BK03C6RR2B15)
+- [Ślokavārttika — Kumārila Bhaṭṭa, translated by Ganganatha Jha, Calcutta 1900–1908, Internet Archive](sources/Jha-Slokavartika.lingua#r_AER94QFWV4TDA62B565R6VMSG5)
+- [A History of Indian Logic — Satis Chandra Vidyabhusana, Calcutta University 1921, Internet Archive](sources/Vidyabhusana-History-of-Indian-Logic.lingua#r_RCF5VB9RGX8W29NQWBGWZZ5HKM)
+- [The Vedanta-Sutras with the commentary by Sri Madhwacharya — S. Subba Rau, Madras 1904, Internet Archive](sources/Subba-Rau-Vedanta-Sutras-Madhva.lingua#r_M5PHY5VJ2B58SK94AF1BMVDCRA)
+- [A problemática da tradução dos upanixades — Octavio da Cunha Botelho, Revista de Estudos Orientais 2006](sources/Botelho-Problematica-traducao-upanixades.lingua#r_Q9PRWB5VQMBC301YQHKZVASYRW)
 
 Access differs:
-- The SBE, SBH, Harvard Oriental Series and Gutenberg translations are in the public domain in the United States by date of publication.
+- The SBE, SBH, Harvard Oriental Series and Gutenberg translations, and Jha's, Vidyabhusana's and Subba Rau's, are in the public domain in the United States by date of publication.
+- Botelho's article is free to read, with the journal's copyright.
 - GRETIL's files are CC BY-NC-SA 4.0.
 - Stella's article is CC BY 4.0, as stated by its journal.
 - Loundo's articles are CC BY and CC BY-NC 4.0.

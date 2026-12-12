@@ -9,6 +9,12 @@ Import "sources/Vargas-Llosa-and-Allende-editions-and-Nobel-lecture.lingua"
 Import "sources/Bolano-Os-detetives-selvagens-Brandao.lingua"
 Import "sources/Google-Books-Ngram-Viewer-Spanish-corpus.lingua"
 Import "sources/Critical-readings-for-Spanish-American-literature.lingua"
+Import "sources/Chronicles-Garcilaso-Bernal-Diaz-Las-Casas-Guaman-Poma.lingua"
+Import "sources/Mistral-and-Vallejo-texts-and-Nobel-record.lingua"
+Import "sources/Carpentier-Fuentes-editions-and-open-comparisons.lingua"
+Import "sources/Onetti-and-Clarice-Lispector-editions.lingua"
+Import "sources/Luiselli-Schweblin-Enriquez-Brazilian-editions.lingua"
+Import "sources/Critical-readings-added-in-round-2.lingua"
 
 Spanish American literature sources — open texts, Brazilian translations, Nobel records and corpus data (@litspam-sources: 0, is #chapter, #part-of @spanish-american-literature) { r_JZG9BENEFYZ6S9E13GSJ8XZYT9
 The colonial and nineteenth-century texts are open on Spanish Wikisource and Project Gutenberg. The twentieth-century works are in copyright, so each is given in a Brazilian translation checked on the publisher's page where possible, and the Nobel Prize's records and the Google Books Ngram Viewer provide open evidence for the Boom. Critical books are named without inspection. All entries were checked on 12 December 2026.
@@ -23,6 +29,12 @@ The colonial and nineteenth-century texts are open on Spanish Wikisource and Pro
 - [The Savage Detectives — Roberto Bolaño; Os detetives selvagens, translated by Eduardo Brandão, Companhia das Letras 2006](sources/Bolano-Os-detetives-selvagens-Brandao.lingua#r_Z1GZ1Z244P47YSEKJJCP8ZYQF1)
 - [Google Books Ngram Viewer — the Spanish corpus](sources/Google-Books-Ngram-Viewer-Spanish-corpus.lingua#r_ZKZSYPY3KGX535QFSHGJSKF99E)
 - [Critical readings — Paz, Rama, Carpentier, Donoso, Foucault, Todorov, Sarlo, McOndo, named without inspection](sources/Critical-readings-for-Spanish-American-literature.lingua#r_ACXC36XS578DY6PE5E81G46KX4)
+- [Chronicles of conquest — the Inca Garcilaso on Wikisource, Bernal Díaz and Las Casas on Project Gutenberg, Guaman Poma at the Royal Danish Library](sources/Chronicles-Garcilaso-Bernal-Diaz-Las-Casas-Guaman-Poma.lingua#r_Q0X626MG32KGPWR1BBZ6NTQKP6)
+- [Gabriela Mistral and César Vallejo — Los heraldos negros on Wikisource and Mistral's Nobel record](sources/Mistral-and-Vallejo-texts-and-Nobel-record.lingua#r_1VVE8813NVTCQ006YZDA3EP299)
+- [Carpentier and Fuentes — editions, with Azuela, Kleist and Hugo on Project Gutenberg](sources/Carpentier-Fuentes-editions-and-open-comparisons.lingua#r_XZGP6CWVG0D1TMZP5DKMT6P3Y6)
+- [Juan Carlos Onetti and Clarice Lispector — 47 contos, Companhia das Letras 2006, and Clarice's editions](sources/Onetti-and-Clarice-Lispector-editions.lingua#r_KVWB1JYPKAN1DVQ2Q3ZSMWRM79)
+- [Valeria Luiselli, Samanta Schweblin and Mariana Enríquez — Brazilian translations](sources/Luiselli-Schweblin-Enriquez-Brazilian-editions.lingua#r_823B0W6K50PHR9QAQ2VN1DK472)
+- [Critical readings added in round 2 — Rama, Pratt, Adorno, Franco, Fiol-Matta, González Echevarría, Jameson, Ludmer, Cixous, Fisher and Sarlo](sources/Critical-readings-added-in-round-2.lingua#r_RACFCPTTVAQZR2D84CPRW9T072)
 
 **Return:** [Spanish American literature](Spanish-American-literature.lingua#r_CGW854Z6GSJYKVE0A01GGCXBYX).
 } r_JZG9BENEFYZ6S9E13GSJ8XZYT9

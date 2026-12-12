@@ -1,0 +1,49 @@
+Import "../Environmental-history.lingua"
+
+Investigate tropical forest frontiers since 2001 — Amazonia, Southeast Asia and the Congo Basin (@envh-investigate-tropical-frontiers: 0, is #chapter, #part-of @environmental-history, #source "../sources/OWID-Forests-and-Deforestation.lingua#r_W70Y11VHAJQBJB07MZN7D60820", #source "../sources/Hansen-Global-Forest-Change.lingua#r_GEN3ZM0QB2VGF9DYP2HYZS68WF", #source "../../history-of-brazil/sources/PRODES-TerraBrasilis.lingua#r_38B8ZCAFSG6XJZP4H6D8E9K0VV", #source "../sources/MapBiomas-Land-Cover-Collection-11.lingua#r_TYPVQGRN5MTRV9TFH33PCBPT9C") { r_5NNGW4YSP9TJGTP6G53A7M9T9G
+**The question.** Why did tree cover loss fall in some tropical forest countries in the 2000s and 2010s while it rose in others? Three great tropical forest regions followed different paths after 2001: Amazonia, shared by Brazil, Bolivia, Peru, Colombia and five other countries; the islands of Indonesia and Malaysia; and the Congo Basin, above all the Democratic Republic of the Congo. Each path has a favoured explanation — law enforcement and monitoring, commodity prices and company pledges, or poverty, smallholder farming and charcoal. The investigation tests them against each other.
+
+**Read and gather.** [Our World in Data's Forests and Deforestation](../sources/OWID-Forests-and-Deforestation.lingua#r_W70Y11VHAJQBJB07MZN7D60820), the CSV of tree cover loss by country, 2001–2024, from Global Forest Watch; the method and its warnings in the usage notes of [Hansen and others' Global Forest Change data](../sources/Hansen-Global-Forest-Change.lingua#r_GEN3ZM0QB2VGF9DYP2HYZS68WF); for the Brazilian Amazon, INPE's official annual rates in [PRODES](../../history-of-brazil/sources/PRODES-TerraBrasilis.lingua#r_38B8ZCAFSG6XJZP4H6D8E9K0VV) on TerraBrasilis, 1988 to the present; for land cover by class, [MapBiomas](../sources/MapBiomas-Land-Cover-Collection-11.lingua#r_TYPVQGRN5MTRV9TFH33PCBPT9C), whose method has been extended by partner networks to other countries — find and cite the collection for the country you choose; for prices, the World Bank's commodity price data for soybeans, beef and palm oil.
+
+**A verified starting point.** Summed from Our World in Data's tree cover loss file, read on 12 December 2026, in millions of hectares:
+
+| Country | 2001–2008 | 2009–2016 | 2017–2024 | Worst single year |
+| --- | --- | --- | --- | --- |
+| Brazil | 24.72 | 21.50 | 26.92 | 2016, 5.37 |
+| Bolivia | 1.71 | 2.34 | 5.71 | 2024, 1.81 |
+| Colombia | 1.66 | 1.61 | 2.31 | 2017, 0.42 |
+| Indonesia | 8.82 | 14.20 | 8.89 | 2016, 2.42 |
+| Malaysia | 2.66 | 4.14 | 2.70 | 2014, 0.65 |
+| Democratic Republic of the Congo | 3.43 | 7.04 | 10.53 | 2017, 1.47 |
+| Cameroon | 0.25 | 0.63 | 1.33 | 2023, 0.20 |
+
+These are loss of tree cover for all causes, including fire, plantation harvest and natural disturbance; they are not deforestation. INPE's PRODES measures clear-cutting of primary forest in the Brazilian Amazon only, by a different method: its annual rate fell from over 27,000 km² in 2004 to a minimum of 4,571 km² in 2012, rose again, and was estimated at 3,335 km² for August 2025 to July 2026, the lowest of the series. Recompute everything yourself.
+
+**Its conditions.** Brazil's fall after 2004 coincided with a federal action plan for the Amazon, near-real-time satellite alerts, new protected areas and Indigenous lands, credit restrictions on illegal clearing and the soy moratorium of 2006, and also with a fall in commodity prices; its rise after 2012 coincided with weaker enforcement and a new Forest Code (2012). Indonesia's peak in 2015–2016 coincided with drought and peatland fires; it was followed by a moratorium on new permits in primary forest and peatland, a peat restoration agency and the "no deforestation" pledges of palm-oil buyers. In the Democratic Republic of the Congo, loss rose steadily with population, shifting cultivation and charcoal for cities such as Kinshasa, in a state with little capacity to monitor or enforce.
+
+**The claim to test.** "State monitoring and enforcement explain the differences between countries."
+
+**The alternative explanations to test.**
+
+1. **Markets.** Loss follows the prices of the commodities that replace forest: soy and beef in Brazil and Bolivia, palm oil and pulp in Indonesia and Malaysia. If prices explain it, loss should move with prices in all countries, whatever their laws.
+2. **Poverty and population.** Where clearing is done by smallholders for food and charcoal, as in much of the Congo Basin, loss should follow rural population growth, not prices or law.
+3. **Climate and fire.** Loss peaks in drought years — 2015–2016 in Indonesia and the Amazon, 2023–2024 in Bolivia and Brazil — and these are measurement of fire, not of policy.
+
+**Method.**
+
+1. Choose at least two countries from different regions. Download the tree cover loss series and, for Brazil, the PRODES series. Plot them and a three-year moving average, as the Global Forest Change notes advise.
+2. Build a timeline of each country's main forest policies, with dates and sources.
+3. Add the price series of the main commodity and the rural population from the World Bank. For each country, test whether the turning points of loss follow policy, price or drought.
+4. Separate fire years: compare the years of the worst loss with drought records, and say how much your conclusion changes if you leave them out.
+5. Use the dialectic card: which tools (satellites, chainsaws, tractors, fire), which environment (drought, peat, river access) and which organisation of work and power (ranchers, companies, smallholders, enforcement agencies, Indigenous territories) changed which?
+
+**Evidence to preserve.** The file names, URLs, dataset versions and download dates; the scripts and output tables; the policy timeline with a source for every date; and a note of every decision — which years, which countries, how fire years were treated. Keep the data outside this repository.
+
+**What would change the conclusion.** If loss moved with prices in countries with very different laws, enforcement is not the main cause. If PRODES and tree cover loss disagree about the direction of change in Brazil, explain why before drawing any conclusion. If a policy's effect disappears when fire years are removed, it was never shown.
+
+**Deliverable.** A report of 2,000–3,000 words with a chart per country, the policy timelines, a section on the strongest alternative explanation, and a revision note after criticism from a reader who knows remote sensing, through Ergon's [Remote sensing and Earth observation](../../../../ergon/gaia/earth/remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782).
+
+**Connections:** [History of Brazil](../../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for the Amazon frontier since the 1970s; [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) for commodity booms; [Political ecology](../../../geography-and-communities/political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV); in Ergon, [Forestry and land stewardship](../../../../ergon/gaia/farming/forestry-and-land-stewardship/Forestry-and-land-stewardship.lingua#r_2YCQFY7S7YR040JSVP7DNK6WTR).
+
+**Return:** [Environmental history](../Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89).
+} r_5NNGW4YSP9TJGTP6G53A7M9T9G

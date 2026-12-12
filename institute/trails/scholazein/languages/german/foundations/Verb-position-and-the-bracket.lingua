@@ -1,0 +1,47 @@
+Import "../German.lingua"
+
+Find the verb: verb second, verb last and the sentence bracket in Kant and Marx (@deread-verb-position: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1", #source "../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8", #source "../sources/Marx-Achtzehnte-Brumaire.lingua#r_7Y9JP7VW1SF8MSNY45YW0801X9", #source "../sources/Kroeh-German-Science-Reader.lingua#r_WS6DCGBQ9SK9NPPXF29MDEFD09", #german-for-sources "The-noun-phrase-and-extended-attributes.lingua#r_M743VDDACG40KYSP21JJTKZFY9") { r_GYX9AYSJV3CZCBGRQ05FVVH9H0
+**Read:** [Grimm Grammar](../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1), the sections on present-tense conjugation, the irregular verbs sein, haben and werden, the simple past and the perfect with haben and sein, separable and inseparable prefix verbs, word order in main clauses, word order in subordinate clauses with dass, weil, wenn and ob, and coordinating conjunctions. Then the second and third paragraphs of Kant's essay in [the 1784 text](../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8), and the first two paragraphs of section I of Marx's Achtzehnter Brumaire on [Projekt Gutenberg-DE](../sources/Marx-Achtzehnte-Brumaire.lingua#r_7Y9JP7VW1SF8MSNY45YW0801X9).
+
+**The source first.** German puts its verbs in fixed places, and the reader who knows the places can find the frame of any sentence however long. Three rules do most of the work.
+
+1. **Verb second.** In a main clause the finite verb is the second element. The first element can be the subject or anything else: "Faulheit und Feigheit sind die Ursachen" — subject first; "Daher giebt es nur Wenige" — adverb first, then the verb giebt, then the subject es.
+2. **Verb last.** In a subordinate clause, introduced by a conjunction or a relative pronoun, the finite verb goes to the end: "wenn die Ursache derselben nicht am Mangel des Verstandes … liegt". Read to the end of the clause before you translate it.
+3. **The bracket.** When a verb has two parts, the finite part takes second place and the rest goes to the end of the clause, enclosing everything between: "Er hat vergessen, hinzuzufügen" — hat … vergessen, the perfect tense; "der Privatgebrauch derselben aber darf öfters sehr enge eingeschränkt sein" — darf … eingeschränkt sein, a modal and its infinitive.
+
+*Kant*, paragraph 3:
+
+> Es ist so bequem, unmündig zu sein. Habe ich ein Buch, das für mich Verstand hat, einen Seelsorger, der für mich Gewissen hat, einen Arzt der für mich die Diät beurtheilt, u. s. w. so brauche ich mich ja nicht selbst zu bemühen.
+
+The second sentence begins with its verb, Habe, but it is neither a question nor a command. A verb-first clause followed by so is a condition: "If I have a book …, then I need not trouble myself." Kroeh's [German Science Reader](../sources/Kroeh-German-Science-Reader.lingua#r_WS6DCGBQ9SK9NPPXF29MDEFD09) gave the rule to engineers in 1907: when a sentence "begins with a verb, but is not a question, nor a command; also … the next clause begins with so", supply "if". Inside the condition, three relative clauses, das … hat, der … hat, der … beurtheilt, each with its verb last. In the main clause, brauche … zu bemühen forms a bracket around ich mich ja nicht selbst.
+
+*Marx*, section I:
+
+> Die Menschen machen ihre eigene Geschichte, aber sie machen sie nicht aus freien Stücken, nicht unter selbstgewählten, sondern unter unmittelbar vorgefundenen, gegebenen und überlieferten Umständen.
+
+Two main clauses, each with the verb second, machen. The second clause holds its contrast in three prepositional phrases: nicht aus freien Stücken, "not of their own free will"; nicht unter selbstgewählten …; sondern unter … Umständen. The adjectives selbstgewählten and vorgefundenen wait for their noun, Umständen, at the very end; the next lesson teaches how to read such delays.
+
+Earlier in the paragraph: "Hegel bemerkte irgendwo, daß alle großen weltgeschichtlichen Tatsachen und Personen sich sozusagen zweimal ereignen. Er hat vergessen, hinzuzufügen: das eine Mal als Tragödie, das andere Mal als Farce." Bemerkte, the simple past, takes second place; the daß clause puts ereignen last; hat … vergessen brackets nothing but stands apart from its infinitive clause, hinzuzufügen, where the separable prefix hinzu- has taken zu inside the word.
+
+*Separable verbs.* Many German verbs are built from a prefix and a verb. In a main clause the prefix goes to the end: from heraufbeschwören, "to conjure up", Marx writes "beschwören sie ängstlich die Geister der Vergangenheit zu ihrem Dienste herauf". You cannot understand beschwören until you have found herauf.
+
+**Its conditions.** Marx wrote the Brumaire in London between December 1851 and March 1852, as a series of articles for Joseph Weydemeyer's weekly Die Revolution in New York; it was printed there in 1852 for German emigrants, with a revised second edition at Hamburg in 1869. Its subject was Louis Bonaparte's coup d'état of 2 December 1851, which repeated, as farce, his uncle's coup of 18 Brumaire in the year VIII of the revolutionary calendar, November 1799. Marx wrote for exiled revolutionaries after the defeats of 1848–1849. His German is the educated prose of the Hegelian school, rich in irony, with long periods built on contrast. Kant wrote seventy years earlier, for the readers of a Berlin monthly; his period is the classical German period, which holds the main verb back.
+
+**Interpretation.** The usual reading takes Marx's sentence on making history as a balanced statement of historical materialism: human beings act, but within conditions they did not choose, inherited from the past; neither pure freedom nor pure determination.
+
+The strongest rival reading points to the emphasis of the grammar. "Die Menschen machen ihre eigene Geschichte" is a short main clause; everything after aber is negation and qualification, three phrases long, ending on a crushing image: "Die Tradition aller toten Geschlechter lastet wie ein Alp auf dem Gehirne der Lebenden." On this reading the sentence is not balanced: it concedes agency in five words and spends the rest of the paragraph on the weight of the past. Count the words on each side; then read the following sentences, on revolutionaries who borrow the costumes of the past, and decide where Marx puts the weight.
+
+**Work.**
+
+1. In Kant's paragraphs 2 and 3, underline every finite verb and number it 1 if it is first, 2 if second, L if last in its clause. Explain each L by the word that introduced the clause.
+2. Mark every bracket in the same paragraphs and the words it encloses.
+3. Translate "Habe ich ein Buch … zu bemühen" twice, once with "if" and once without. Which keeps Kant's irony?
+4. Find every separable verb in Marx's first two paragraphs and give its infinitive.
+5. In Portuguese: translate Marx's sentence on making history and compare it with a Brazilian or Portuguese translation from a library. Does the translation keep the order of the three phrases?
+
+**Shared foundations:** Marx and Engels are read in [Feuerbach, Marx and Engels](../../../philosophy/nineteenth-century-philosophy/foundations/Feuerbach-Marx-and-Engels.lingua#r_AJ4PS4TYD8CDSAFTX7ZX3119G1), with [the texts on the Marxists Internet Archive](../../../philosophy/nineteenth-century-philosophy/sources/Marx-and-Engels-Marxists-Internet-Archive.lingua#r_ETEWP1RA3JAVSAN0MPWRMR3F4B); history made under inherited conditions is a question of [Historical inquiry and historiography](../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
+
+**Continue:** [Read the noun phrase: adjective endings, the genitive chain and the extended attribute in Hegel, Weber and Marx](The-noun-phrase-and-extended-attributes.lingua#r_M743VDDACG40KYSP21JJTKZFY9).
+
+**Return:** [Read German aloud, learn the old spelling and find the four cases in Kant's first sentence](Script-spelling-and-cases.lingua#r_XQGJPXZDXF938GTB2H5MQH45J2) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_GYX9AYSJV3CZCBGRQ05FVVH9H0

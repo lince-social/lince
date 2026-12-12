@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+State-to-State Migration Flows — United States Census Bureau, American Community Survey (@popmig-src-us-state-flows: 0, is #reference, #part-of @popmig-sources) { r_R0AP7SYZJHCJKFCJCJZBNRGPGX
+United States Census Bureau. **State-to-State Migration Flows**, from the American Community Survey and the Puerto Rico Community Survey, 2005 onwards. English. [Tables page](https://www.census.gov/data/tables/time-series/demo/geographic-mobility/state-to-state-migration.html).
+
+**Licence:** a work of the United States government, in the public domain in the United States.
+
+**Inspected on 12 December 2026:** the page: the question on residence one year ago asked of people aged one and over; flows available from the 2005 survey; yearly tables listed up to 2024, with no table for 2020. The spreadsheets themselves were not opened.
+
+**How to use it:** an option in [Investigate why a state's migration balance changed](../research/Investigate-a-state-migration-balance.lingua#r_TBF5ZE5763D9Y4BMZ5B4H67ED3); report the margins of error.
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_R0AP7SYZJHCJKFCJCJZBNRGPGX

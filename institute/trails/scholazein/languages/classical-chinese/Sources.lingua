@@ -5,9 +5,14 @@ Import "sources/Daodejing-Wang-Bi-Wikisource.lingua"
 Import "sources/Laozi-Mawangdui-Wikisource.lingua"
 Import "sources/Tang-poems-Wikisource.lingua"
 Import "sources/Shuowen-jiezi-Wikisource.lingua"
+Import "sources/Mengzi-Wikisource.lingua"
+Import "sources/Zhuangzi-Wikisource.lingua"
+Import "sources/Zuozhuan-Wikisource.lingua"
+Import "sources/Shiji-Wikisource.lingua"
 Import "sources/Chinese-Text-Project.lingua"
 Import "sources/Analects-Legge-Gutenberg.lingua"
 Import "sources/Tao-Teh-King-Legge-Gutenberg.lingua"
+Import "sources/Chinese-Classics-V-Legge.lingua"
 Import "sources/Introduction-to-Literary-Chinese-Eno.lingua"
 Import "sources/Introduction-to-Classical-Chinese-Rebus.lingua"
 Import "sources/Classical-Chinese-for-Everyone-Van-Norden.lingua"
@@ -20,7 +25,7 @@ Import "sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua"
 Import "sources/Ziyue-Revista-de-Sinologia-USP.lingua"
 
 Classical Chinese sources — texts, commentaries, grammars and dictionaries (@lzhread-sources: 0, is #chapter, #part-of @classical-chinese-for-sources) { r_3FQN7DK1M916CRBHX6JQZNMEZS
-The trail reads the Analects, the Daodejing and three Tang poems in public-domain Chinese texts from Chinese Wikisource, with the commentaries of Zhu Xi and Wang Bi and the Mawangdui silk text as an older witness. Legge's translations on Project Gutenberg are the published translations everyone can open; Eno's primer is the grammar course; the Portuguese books and articles give Brazilian readers translations, a USP journal and a USP study of translating Tang verse. The lessons give original explanations and assign exact chapters, lines and grammar notes. All books and PDFs stay outside the repository.
+The trail reads the Analects, the Daodejing, the Mengzi, the Zhuangzi, the Zuozhuan, the Shiji and three Tang poems in public-domain Chinese texts from Chinese Wikisource, with the commentaries of Zhu Xi and Wang Bi and the Mawangdui silk text as an older witness. Legge's translations on Project Gutenberg and the Internet Archive are the published translations everyone can open; Eno's primer is the grammar course and the Rebus textbook the second, with longer readings; the Portuguese books and articles give readers of Portuguese translations, a USP journal and a study of translating Tang verse. For the Mengzi and the Zhuangzi in English the trail uses Legge's Mencius and Giles's Chuang Tzŭ, kept by [Chinese and Japanese philosophy](../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM). The lessons give original explanations and assign exact chapters, lines and grammar notes. All books and PDFs stay outside the repository.
 
 **Texts and commentaries.**
 
@@ -30,17 +35,22 @@ The trail reads the Analects, the Daodejing and three Tang poems in public-domai
 - [老子 帛書校勘版 — the Mawangdui silk Laozi, collated text on Chinese Wikisource](sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW)
 - [唐詩三百首 and three Tang poems — Chinese Wikisource](sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM)
 - [說文解字 Shuowen jiezi — Xu Shen, Chinese Wikisource](sources/Shuowen-jiezi-Wikisource.lingua#r_T0Z0J892FDFQ91Y1HSTWQ4BJ3T)
+- [孟子 Mengzi — Chinese Wikisource text](sources/Mengzi-Wikisource.lingua#r_T9310J03Q8DHMTBYBNT9R41H8X)
+- [莊子 Zhuangzi — Chinese Wikisource text](sources/Zhuangzi-Wikisource.lingua#r_5K67XEY3RPGZQHESXX7BAYQMHH)
+- [春秋左氏傳 Zuozhuan, with the Spring and Autumn chronicle — Chinese Wikisource text](sources/Zuozhuan-Wikisource.lingua#r_GQ9VEXQRQ133HABMDX4YT9CNBS)
+- [史記 Shiji — Wikisource punctuated edition](sources/Shiji-Wikisource.lingua#r_BBY7VTK31ME8CXCDGBQ1NFHAK1)
 - [Chinese Text Project — ctext.org](sources/Chinese-Text-Project.lingua#r_F42TE6V04KY6M05KVGKBMYR4T6)
 
 **Translations.**
 
 - [The Analects of Confucius — James Legge, Project Gutenberg](sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR)
 - [The Tao Teh King — James Legge, Project Gutenberg](sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8)
+- [The Ch'un Ts'ew, with the Tso Chuen — James Legge, The Chinese Classics volume V, 1872](sources/Chinese-Classics-V-Legge.lingua#r_M201ZY84A6AP0WQK8A4K7AEHV9)
 
 **Grammars and courses.**
 
 - [Introduction to Literary Chinese, Parts I and II — Robert Eno, Indiana University ScholarWorks](sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908)
-- [Introduction to Classical Chinese — Patrick Hanan, ed. Andrew Schonebaum and Kong Mei, Rebus Community](sources/Introduction-to-Classical-Chinese-Rebus.lingua#r_1PTM0PVRYJ769W3D2PQPYC2J6H)
+- [Introduction to Classical Chinese — Patrick Hanan, ed. Andrew Schonebaum and Kong Mei, Rebus Community, 2024](sources/Introduction-to-Classical-Chinese-Rebus.lingua#r_1PTM0PVRYJ769W3D2PQPYC2J6H)
 - [Classical Chinese for Everyone: A Guide for Absolute Beginners — Bryan W. Van Norden](sources/Classical-Chinese-for-Everyone-Van-Norden.lingua#r_8W1NED3XA5EMAZSZ0KMDAC1QKP)
 - [Outline of Classical Chinese Grammar — Edwin G. Pulleyblank](sources/Outline-Classical-Chinese-Grammar-Pulleyblank.lingua#r_DP1PXAG7M1G87PGXYQ6BCY34VP)
 
@@ -56,7 +66,7 @@ The trail reads the Analects, the Daodejing and three Tang poems in public-domai
 - [Poesia Clássica Chinesa — Dinastia Tang: princípios e roteiro de uma antologia em português — Ricardo Primo Portugal](sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua#r_BA6DCMKADJF9011BB1KG7J956C)
 - [子曰 Zi Yue: Revista de Sinologia da Universidade de São Paulo](sources/Ziyue-Revista-de-Sinologia-USP.lingua#r_HA2HW70CQBTGV7YVVMX3JQ2VAT)
 
-**Access.** Wikisource texts are public domain with CC BY-SA 4.0 transcription and punctuation; Legge on Gutenberg is public domain in the United States; CC-CEDICT is CC BY-SA 4.0; Portugal's article is CC BY 4.0; the Rebus textbook is listed as CC BY-NC-SA but could not be opened; Eno's primer is free to read with no licence stated; the books by Kroll, Van Norden, Pulleyblank, Sinedino and Sproviero are copyrighted and were not inspected. The Chinese Text Project refused automated access with a security check on 12 December 2026 and was not inspected. Further textbooks named but not recorded here, because they were not inspected: Paul Rouzer's A New Practical Primer of Literary Chinese and Michael Fuller's An Introduction to Literary Chinese, both standard university primers.
+**Access.** Wikisource texts are public domain with CC BY-SA 4.0 transcription and punctuation; Legge on Gutenberg is public domain in the United States; CC-CEDICT is CC BY-SA 4.0; Portugal's article is CC BY 4.0; the Rebus textbook is CC BY-NC-SA 4.0; Legge's 1872 volume V is public domain; Eno's primer is free to read with no licence stated; the books by Kroll, Van Norden, Pulleyblank, Sinedino and Sproviero are copyrighted and were checked only through publishers' contents pages, catalogues, a review and booksellers' listings. The Chinese Text Project refused automated access with a security check on 12 December 2026, twice, and was not inspected. Further textbooks named but not recorded here, because they were not inspected: Paul Rouzer's A New Practical Primer of Literary Chinese and Michael Fuller's An Introduction to Literary Chinese, both standard university primers.
 
 **Return:** [Classical Chinese for reading the sources](Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
 } r_3FQN7DK1M916CRBHX6JQZNMEZS

@@ -1,0 +1,34 @@
+Import "../States-power-and-political-institutions.lingua"
+
+Check your work — worked solutions to the states and power exercises (@pestate-worked-solutions: 0, is #chapter, #part-of @states-power-and-political-institutions) { r_4M6SDWPM2BQX1WQEKVP75KVJ24
+These are model answers for the exercises that have a definite answer, and outlines for the essays. Try each exercise first; then compare your reasoning, not only your number. Where an exercise asks you to choose countries, the solution works one choice and shows the method for the others.
+
+**What a state is, exercise 1.** Hobbes's argument in five steps, from chapters XIII and XVII of Leviathan: people are roughly equal in ability, so each can hope to get what another has; equality of hope plus scarcity produces competition, diffidence and the search for glory; without a common power there is a war of every man against every man, in which life is "solitary, poore, nasty, brutish, and short"; reason finds the laws of nature, but they bind only if others keep them; so people covenant to give their power to one person or assembly, the commonwealth, which keeps them in awe. A good answer notes that step two is a claim about psychology and step five a claim about the only remedy, and that both have been disputed.
+
+**Voters, parties and interest groups, exercise 1.** Put voters' preferred minimum wages on a line. If each votes for the closer of two parties, a party at the median position cannot be beaten: any other platform loses at least half the voters. Both parties converge on the median. The result may fail in a multiparty system with proportional representation, as in Brazil or India: parties win seats by holding a distinct share of voters rather than the median, and policy is then decided by bargaining in a coalition. It also fails if preferences have more than one dimension.
+
+**Voters, parties and interest groups, exercise 2.** A tariff on imported cars raises the price of every car. The gain is concentrated on a few producers and their organised workers, each of whom gains a lot and finds it worth paying for lobbying. The loss is spread over millions of buyers, each of whom loses a little and would gain nothing personally by organising. Olson's prediction is that the small group organises and the large one does not, so the tariff can survive even if its total cost exceeds its total benefit.
+
+**Coalition presidentialism, exercise 2.** The effective number of parties is one divided by the sum of the squared seat shares. With shares of 0.3, 0.2, 0.2, 0.1, 0.1 and 0.1, the squares are 0.09, 0.04, 0.04, 0.01, 0.01 and 0.01, which sum to 0.20, so the effective number is 5.0. Two equal parties give 2; one dominant party with 0.9 and many tiny ones gives a number close to 1.2. With TSE data, compute the shares from seats won, not from votes, and say which election and which source you used.
+
+**Corruption, exercise 1.** Random assignment makes the villages with a higher chance of audit the same, on average, as the others in every respect, observed or not: wealth, leaders, distance, history. Any later difference in missing funds can then be attributed to the audit treatment and not to those differences. Without randomisation, audits would go to places chosen for a reason, and that reason could itself explain the outcome.
+
+**Corruption, exercise 3.** Klitgaard's formula says corruption equals monopoly plus discretion minus accountability. In Hong Kong before 1974, police and officials held monopolies over licences and enforcement, with wide discretion and weak accountability. The Independent Commission Against Corruption, reporting to the governor and with its own powers of investigation, raised accountability most of all; later reforms of procedures reduced discretion. For a city's procurement, open tenders reduce monopoly, published criteria reduce discretion, and audits and courts raise accountability.
+
+**The military in political economy, exercise 1.** Using the Maddison Project series of GDP per head in 2011 dollars:
+
+| Country | Under military rule | Average growth a year | Same number of years after | Average growth a year |
+| --- | --- | --- | --- | --- |
+| Brazil | 1964 to 1985 | 3.7 percent | 1985 to 2006 | 1.9 percent |
+| South Korea | 1961 to 1987 | 7.6 percent | 1987 to 2013 | 4.5 percent |
+| Chile | 1973 to 1990 | 1.5 percent | 1990 to 2007 | 3.6 percent |
+| Argentina | 1976 to 1983 | minus 1.1 percent | 1983 to 1990 | minus 2.0 percent |
+
+The method: growth is the ratio of the last value to the first, raised to one over the number of years, minus one. Brazil's GDP per head went from 3,637 in 1964 to 7,862 in 1985, a ratio of 2.16 over 21 years. The comparison does not show that regime type caused the difference: the periods differ in world conditions, the debt crisis of the 1980s fell on the democracies that followed, and Chile's years of military rule include the deep recessions of 1975 and 1982.
+
+**The politics of economic policy, exercise 2.** In Nordhaus's cycle a government facing an election at the end of year four tightens early in the term, so unemployment rises and inflation falls in years one and two, then expands in years three and four, so unemployment falls to its lowest just before the election while inflation rises and peaks after it. The drawing has unemployment falling towards the election and inflation lagging it.
+
+**Methods and investigation, outline.** A good data note states the hypothesis in advance, for example that primary spending grows faster in the twelve months before a general election than in other years; names the series, its code, its units and whether it is deflated; names the elections; and computes the same statistic for a second democracy, for example from the IMF World Economic Outlook, so that the Brazilian result can be compared with Brender and Drazen's distinction between new and established democracies. A result is credible only if it survives a change of window, a change of deflator and the exclusion of crisis years.
+
+**Return:** [States, power, and political institutions](../States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ).
+} r_4M6SDWPM2BQX1WQEKVP75KVJ24

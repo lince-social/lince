@@ -19,9 +19,12 @@ Import "sources/Open-Yale-HIST-202.lingua"
 Import "sources/Great-Acceleration.lingua"
 Import "sources/IPCC-AR6.lingua"
 Import "sources/Historiography-of-the-twentieth-century.lingua"
+Import "sources/Beveridge-Report-1942.lingua"
+Import "sources/Southern-Cone-and-Guatemala-documents.lingua"
+Import "sources/Delgado-2010-Goulart-e-o-golpe.lingua"
 
 Contemporary history sources — documents, data and readings (@conh-sources: 0, is #chapter, #part-of @contemporary-history) { r_Q27J613X2J3GCWFKB2K61PNJBS
-The trail reads the century from 1914 through treaties and state papers, revolutionary texts, the documents of genocide and dictatorship, open data, an open textbook and a recorded lecture course, with Brazilian archives and statistics throughout. The lessons write their own explanations and assign exact articles, sections, chapters and lectures. All books, PDFs and datasets stay outside this repository.
+The trail reads the century from 1914 through treaties and state papers, revolutionary texts, the documents of genocide and dictatorship, open data, an open textbook and a recorded lecture course, with archives, truth-commission reports and statistics from many countries — among them Britain, Germany, the United States, Israel and Palestine, Guatemala, Chile, Argentina and Brazil. The lessons write their own explanations and assign exact articles, sections, chapters and lectures. All books, PDFs and datasets stay outside this repository.
 
 The following source Records belong to this subject:
 
@@ -45,10 +48,13 @@ The following source Records belong to this subject:
 - [The Great Acceleration — McNeill and Engelke, and the Steffen indicators](sources/Great-Acceleration.lingua#r_G7AGJCNDHN3D44H37D6QYPHHE3)
 - [IPCC Sixth Assessment Report — Synthesis Report, 2023](sources/IPCC-AR6.lingua#r_K390CXYBKKX282SXQGYA2R7RPD)
 - [Historiography of the twentieth century — the rival readings named in this trail](sources/Historiography-of-the-twentieth-century.lingua#r_WNT0XWYRMR9YM5QAT54N681B90)
+- [Social Insurance and Allied Services — the Beveridge Report, 1942](sources/Beveridge-Report-1942.lingua#r_ZBYG9MDRD6YTPDAY8RP9EZH88X)
+- [Guatemala 1954, Chile 1973 and Argentina 1976 — National Security Archive briefing books and the CONADEP report Nunca Más](sources/Southern-Cone-and-Guatemala-documents.lingua#r_S8MQWWHEFJFX4BVNX9EJ9JN69R)
+- [O Governo João Goulart e o golpe de 1964 — Lucilia de Almeida Neves Delgado, Tempo 2010](sources/Delgado-2010-Goulart-e-o-golpe.lingua#r_C38N4YHT9EVD7YD38PDKDBJ9NE)
 
 Brazilian archives shared with [History of Brazil](../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) are recorded there: the [Hemeroteca Digital Brasileira](../history-of-brazil/sources/Hemeroteca-Digital-Brasileira.lingua#r_ZEMTR5VK9PECK9W3AYTMJ8PBX1) for newspapers and [CPDOC FGV](../history-of-brazil/sources/CPDOC-FGV.lingua#r_K2NRM5TX9PP513ZAH0X9ZDND3K) for papers and oral history. GDP series come from the [Maddison Project Database](../early-modern-and-modern-world-history/sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B), recorded in the early modern trail.
 
-Access differs. Open licences: Our World in Data (CC BY for its own work), UCDP (CC BY 4.0), OpenStax (CC BY-NC-SA 4.0), Open Yale Courses (CC BY-NC-SA 3.0), and the public-domain Lenin translation. Public documents: the Avalon texts, the Long Telegram, the NSArchive documents, the CNV report and IBGE's statistics. Free to read without a stated licence: the Wannsee protocol translation, the USHMM encyclopedia, Williamson's paper, the Correlates of War data and Brasil: Nunca Mais Digital. Copyrighted books: Hobsbawm and every work in the historiography Record. All sites were checked on 12 December 2026; the Wilson Center Digital Archive did not connect, the IPCC and SAGE returned 403, Harvard University Press returned an interstitial, and the CNV's own site failed certificate verification.
+Access differs. Open licences: Our World in Data (CC BY for its own work), UCDP (CC BY 4.0), OpenStax (CC BY-NC-SA 4.0), Open Yale Courses (CC BY-NC-SA 3.0), and the public-domain Lenin translation. Public documents: the Avalon texts, the Long Telegram, the NSArchive documents, the Beveridge Report, the CONADEP and CNV reports and IBGE's statistics. Free in SciELO: Delgado's article. Free to read without a stated licence: the Wannsee protocol translation, the USHMM encyclopedia, Williamson's paper, the Correlates of War data and Brasil: Nunca Mais Digital. Copyrighted books: Hobsbawm and every work in the historiography Record. All sites were checked on 12 December 2026; the Wilson Center Digital Archive did not connect, the IPCC and SAGE returned 403, Harvard University Press returned an interstitial, and the CNV's own site failed certificate verification; on a second check, Steffen and colleagues' article was read through its Crossref abstract and the CNV's volume III through a mirror of its introduction.
 
 **Return:** [Contemporary history](Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98).
 } r_Q27J613X2J3GCWFKB2K61PNJBS

@@ -1,0 +1,13 @@
+Import "../Contemporary-philosophy.lingua"
+
+Poverty and Inequality Platform and World Development Indicators — World Bank (@contphil-world-bank-pip: 0, is #reference, #part-of @contphil-sources) { r_J9TQ51EYGJJYTTB1EPEF583BYM
+World Bank. **Poverty and Inequality Platform** (PIP), with an open API at `api.worldbank.org/pip/v1/pip`, and the **World Development Indicators** API at `api.worldbank.org/v2`, for example indicator SI.DST.FRST.20, "Income share held by lowest 20%". English. [PIP](https://pip.worldbank.org/).
+
+**Licence:** World Bank data are generally released under CC BY 4.0; the terms page was not opened, because the World Bank's web pages answered "403" behind a bot check.
+
+**Inspected on 12 December 2026:** API answers, not web pages. PIP returns for each country and survey year the survey used, whether it measures income or consumption, the mean in 2021 international dollars a day, the Gini index and the share of each tenth of the population. From the latest national rows for seven countries, the mean daily income or consumption of the poorest fifth, the mean times the sum of the first two decile shares times five, comes to about 39.7 dollars in Norway (2023, income), 24.3 in the United States (2024, income), 5.7 in Mexico (2024, income), 5.2 in Brazil (2024, income), 3.7 in India (2023, consumption), 3.6 in Indonesia (2025, consumption) and 2.3 in South Africa (2022, consumption). The indicators API returned Brazil's share of income held by the poorest 20 per cent, 3.9 per cent in 2024.
+
+**How to use it:** the Rawlsian side of the [investigation](../research/Investigate-Rawls-and-capabilities-in-Brazilian-municipalities.lingua#r_J20TMM8C6W485EF708PP9JC0NY): a measure of the position of the worst-off for each country. Never compare an income survey with a consumption survey without saying so; the field welfare_type tells you which each country uses.
+
+**Return:** [Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship](../Sources.lingua#r_RCARJQY1CS49KDRRTRWEJYY58D).
+} r_J9TQ51EYGJJYTTB1EPEF583BYM

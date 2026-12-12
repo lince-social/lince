@@ -1,0 +1,38 @@
+Import "../Foundations-of-looking.lingua"
+
+Cut and print a woodcut, safely, and compare the European black-line block with the Japanese colour block (@fol-woodcut: 0, is #chapter, #part-of @foundations-of-looking, #source "../sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H", #source "../../asian-art/sources/Japanese-colour-printing-Strange.lingua#r_K8X9ZA47F3AAA4XQVNSPCBDC5E", #source "../sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD", #source "../sources/Web-Gallery-of-Art.lingua#r_E4N8SF3HNQ6K5PPMKBDZPMRYSB", #foundations-of-looking "../research/Investigate-one-work-through-the-four-lenses.lingua#r_XGA7HEFQJ6F4XFD2YSVAYBW690") { r_P77TABEP1Z9VDQ7QKVQP49F9S2
+**Read:** in [Vasari on Technique](../sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H), painting chapter XXI (XXXV), "Of Wood Engraving … how Sheets which appear to be drawn by hand and exhibit Lights and Half-tones and Shades are produced with three Blocks of Wood", § 107, p. 281; in Edward F. Strange's [Tools and Materials illustrating the Japanese Method of Colour-printing](../../asian-art/sources/Japanese-colour-printing-Strange.lingua#r_K8X9ZA47F3AAA4XQVNSPCBDC5E), the sections "Cutting the Block" and "Printing"; the practical section of [Printmaking](../../materials-and-techniques/foundations/Printmaking.lingua#r_QPSMVGJX6K5TTBP0MFXVJ35FJK) in the materials trail; and, as works to study, Dürer's *Four Horsemen* (1498), a chiaroscuro woodcut by Ugo da Carpi, a colour print by Suzuki Harunobu or Katsushika Hokusai, a broadside by José Guadalupe Posada and a cordel cover by J. Borges, each in a museum's open record ([Museum open-access collections](../sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD)) or in the [Web Gallery of Art](../sources/Web-Gallery-of-Art.lingua#r_E4N8SF3HNQ6K5PPMKBDZPMRYSB).
+
+**The source first.** A woodcut is a relief print: everything that should stay white is cut away, and the raised surface that remains takes the ink. Two traditions show what the same principle could become.
+
+*The European black-line block.* In Dürer's woodcuts a single block of pear or similar fruitwood carries every line, and shading is made by hatching. Vasari describes how Ugo da Carpi went further, cutting "on the wood of the pear tree or the box" and dividing the image among three blocks: one for "all that is contour and line", one for the half-tones, and one for "the lights and the ground, leaving the white of the paper to give the light". To transfer the lines, a wet proof from the first block was pressed on the second plank; the painter marked the lights in "white lead mixed with gum", and the cutter cut them out. The sheet went under the press "three times, i.e. once for each impression".
+
+*The Japanese colour block.* Strange, describing the tools collected by the Victoria and Albert Museum, insists on a division of labour: "The engraving was invariably done by a second person and not by the designer", and "The Printing of the old colour-prints was done by a third person, neither the engraver nor the designer." The wood was wild cherry, seasoned in the shade, the hard heart for the key-block and the softer wood for colour blocks. The key-block "gives, in relief, the lines only"; proofs from it are painted with one colour each, pasted on new blocks and cut, so that "a key-block is required and also a separate block for each colour". Register was kept by two cuts in the block, the *kento*; the paper, damped for hours, was rubbed with the *baren* "with a circular or zig-zag movement".
+
+**Its conditions.** Describe in four short paragraphs, for one European and one Japanese print, the four lenses:
+
+1. **Ideas of the time.** Dürer's Apocalypse answered a fear of the end of the world around 1500; Edo prints showed the pleasures of the city and its actors, courtesans and landscapes; Posada's broadsides mocked the powerful of Porfirian Mexico; the cordel told news, saints' lives and moral tales in the markets of the Brazilian Northeast; in Shanghai in the 1930s the writer Lu Xun promoted the woodcut as a modern, cheap art for social struggle.
+2. **The patron.** Here the patron is mostly a market: Dürer published his own prints; Edo publishers commissioned designers, carvers and printers and sold the sheets cheaply; broadside printers and cordel poets sold to passers-by.
+3. **The maker's position.** In Japan and often in Europe the designer did not cut the block; in the cordel and in the twentieth-century Chinese and Mexican workshops, artists cut their own blocks as a matter of principle.
+4. **Techniques and materials.** Wood species and grain, knives and gouges, water-based or oil-based inks, paper, presses or the hand-held baren: each decided how fine a line or how many colours a print could have.
+
+**Practice — a two-block print, safely.** This extends the single-block exercise in the materials trail.
+
+1. Use two blocks of soft linoleum or soft wood of the same size, about 10 by 15 centimetres, and water-based block-printing ink. Work at a table with a bench hook, so the block cannot slip; cut always away from the hand that holds the block, keep both hands behind the blade, and use sharp tools, which slip less than blunt ones.
+2. Draw a simple design reversed, with clear outlines. Cut the key-block, leaving only the lines in relief.
+3. Take a proof, and while it is wet press it face down on the second block, as Vasari describes, to transfer the outlines; Strange's carvers pasted a painted proof on the block instead. Mark one area of colour and cut away everything else.
+4. Cut two register marks on both blocks, an L at one corner and a straight line along one edge, in the manner of the *kento*.
+5. Print the colour block first and the key-block on top, rubbing with a wooden spoon or a baren; then try the reverse order. Print an edition of five, number them, and wash blocks, roller and hands with soap and water.
+
+**Interpretation, and its rival.** The mainstream reading makes the European woodcut a reproductive craft that Dürer raised to art, and the Japanese colour print a commercial product that European artists of the 1860s–1880s raised to the status of art by admiring it. The rival reading answers that both readings judge prints by the European idea of the single original by a single genius, and that the Japanese division of labour, like the workshop practice of Dürer's carvers, was itself the art. Record in your notebook what your own two-block print taught you about who should be called its author when cutting, inking and registering each take a separate skill.
+
+**Work.**
+
+1. Keep a making notebook: materials with their suppliers, times, each proof with its faults, and what you changed.
+2. Compare one Ugo da Carpi chiaroscuro woodcut with one Harunobu print: number of blocks, function of each block, use of the paper's white.
+3. Write 300 words on the division of labour in Strange's account and in the [ukiyo-e lesson](../../asian-art/foundations/Ukiyo-e-and-the-Edo-print-trade.lingua#r_G5995V5G5ZQGBWTPEQCZSFVS8A), and set it against Dürer's control of his own blocks in [Dürer and the print](../../renaissance-art/foundations/Durer-and-the-print.lingua#r_E4M8EZ65TPWWX8SKSGFH3HXVMK).
+
+**Continue:** [Investigate one work through the four lenses](../research/Investigate-one-work-through-the-four-lenses.lingua#r_XGA7HEFQJ6F4XFD2YSVAYBW690).
+
+**Return:** [Foundations of looking](../Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y).
+} r_P77TABEP1Z9VDQ7QKVQP49F9S2

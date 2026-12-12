@@ -1,0 +1,51 @@
+Import "../Sanskrit.lingua"
+
+Read epic narrative — the first śloka in the Rāmāyaṇa and the dice game in the Mahābhārata (@sktread-epic-narrative: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/GRETIL-Ramayana.lingua#r_95HNYCCECQW2AZJEWM2G7K6E95", #source "../sources/GRETIL-Sabhaparvan.lingua#r_XWVP9VXRCPYZ72NAHQ9HWA9WC6", #source "../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z", #source "../sources/Lanman-Sanskrit-Reader.lingua#r_J5WC5G6A8APPYERMQBZ266ECDP", #source "../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K", #source "../../../literature/indian-literature/sources/Ramayan-Griffith.lingua#r_99X63YS14QYW0V773GFNWNE4DH", #source "../../../literature/indian-literature/sources/Mahabharata-Ganguli.lingua#r_WR67MNW1976QZ93H4E27VQJ8JS", #sanskrit-for-sources "../research/Defend-a-translation-of-Gita-2-47.lingua#r_04544ZN3RSBPG47A5CKXZD6TBV") { r_DJ8S12SFES0S5B0XJXW670XVS8
+This fourth graded reading leaves philosophy for the two epics. Their Sanskrit is the easiest long Sanskrit there is, built from formulas, absolutives, participles and the narrative perfect. Both passages are also about speech. In one, a sage's grief becomes the first śloka. In the other, a queen's question silences an assembly of kings.
+
+**Read:**
+
+1. Rāmāyaṇa 1.2.3–1.2.18, Vālmīki at the Tamasā, the killing of the krauñca bird and the birth of the śloka. Read it in [the GRETIL Rāmāyaṇa](../sources/GRETIL-Ramayana.lingua#r_95HNYCCECQW2AZJEWM2G7K6E95), sixteen ślokas. In this file each verse number follows its verse.
+2. Mahābhārata 2.60.1–2.60.12, the usher fetches Draupadī and she sends back her question. Then read 2.60.40–41, Bhīṣma's answer. Both are in [the GRETIL Sabhāparvan](../sources/GRETIL-Sabhaparvan.lingua#r_XWVP9VXRCPYZ72NAHQ9HWA9WC6), which marks each half-line with its book, chapter, verse and pāda: 02,060.004a.
+3. Use the grammar of [the previous lesson](../foundations/Perfect-aorist-and-future.lingua#r_3GGHC8RRFM41Z4096EBKZBF4XB) and [Whitney](../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z) §§ 824–826 and 878–880. Check words in [Monier-Williams](../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K): krauñca, niṣāda, pratiṣṭhā, śloka, prātikāmin, paṇ.
+4. After your own version, compare two translations. [Griffith's verse Rāmāyan](../../../literature/indian-literature/sources/Ramayan-Griffith.lingua#r_99X63YS14QYW0V773GFNWNE4DH) gives the scene in Book I, Canto II. [Ganguli's Mahābhārata](../../../literature/indian-literature/sources/Mahabharata-Ganguli.lingua#r_WR67MNW1976QZ93H4E27VQJ8JS) translates a vulgate text with different numbering. Find the usher scene in his Sabha Parva sections LIX–LXXII.
+5. For more practice in the same style, read [Lanman's Reader](../sources/Lanman-Sanskrit-Reader.lingua#r_J5WC5G6A8APPYERMQBZ266ECDP), selection I, the story of Nala from the Mahābhārata, pages 1–16, with his notes.
+
+**The source first.**
+
+*Rāmāyaṇa 1.2.* The narrative is a chain of absolutives closed by perfects. In 1.2.4 the sage reaches the bank and speaks: sa tu tīraṃ samāsādya ... śiṣyam āha ... dṛṣṭvā tīrtham akardamam, "having reached the bank ..., having seen a ford free of mud, he said to his pupil". In 1.2.6 he gives orders with passive imperatives and announces his intention with a future: nyasyatāṃ kalaśas tāta dīyatāṃ valkalaṃ mama / idam evāvagāhiṣye, "let the pot be set down, my son, let my bark garment be given me; I shall bathe right here". Then 1.2.8–11 tell the story in perfects: vicacāra, dadarśa, jaghāna, rurāva. In 1.2.10 the hunter kills the male bird with the sage watching. The poet says this with a genitive absolute, tasya paśyataḥ, "while he watched". Then the curse, 1.2.14:
+
+मा निषाद प्रतिष्ठां त्वमगमः शाश्वतीः समाः ।
+यत्क्रौञ्चमिथुनादेकमवधीः काममोहितम् ॥
+
+mā niṣāda pratiṣṭhāṃ tvam agamaḥ śāśvatīḥ samāḥ
+yat krauñcamithunād ekam avadhīḥ kāmamohitam
+
+"Hunter, may you find no rest for endless years, because from the pair of krauñcas you killed the one deluded by love." The verbs are aorists: agamaḥ, from √gam, and avadhīḥ, the iṣ-aorist of √vadh, which serves as the aorist of √han. In a prohibition the augment is normally dropped, Whitney § 579, but agamaḥ keeps it. śāśvatīḥ samāḥ is an accusative of extent of time. In 1.2.15 the sage reflects, kim idaṃ vyāhṛtaṃ mayā, "what is this that I have uttered?". In 1.2.17 he names what he has made: pādabaddho 'kṣarasamas tantrīlayasamanvitaḥ / śokārtasya pravṛtto me śloko bhavatu nānyathā, "bound in feet, even in syllables, fit for the rhythm of the lute: what came from me, stricken by grief, shall be a śloka and nothing else". The pun of śoka, "grief", and śloka is the point of the story.
+
+*Mahābhārata 2.60.* The chapter mixes metres. Verses 1–6 and 12 are triṣṭubhs of eleven syllables, with a caesura that the GRETIL text marks with a semicolon. Verses 7–11 are ślokas. In 2.60.3 the usher goes, prāyāt, and reaches the queen, samāsadat, with the absolutive praviśya between them. In 2.60.4 he gives the news in one line: duryodhano draupadi tvām ajaiṣīt, "Duryodhana has won you, Draupadī". ajaiṣīt is the s-aorist of √ji, with vṛddhi and the ī of the later language, Whitney §§ 879–880. In 2.60.6 he explains: tadādevīt pāṇḍavo 'jātaśatruḥ, "then the Pāṇḍava Ajātaśatru played". Here adevīt is the iṣ-aorist of √div, "to play at dice". Draupadī's question in 2.60.7:
+
+kiṃ nu pūrvaṃ parājaiṣīr ātmānaṃ māṃ nu bhārata
+
+"Whom did you lose first, Bhārata, yourself or me?" In 2.60.8 the usher repeats it in the assembly with a variation: kasyeśo naḥ parājaiṣīḥ, "as whose master did you lose us?". In 2.60.9 Yudhiṣṭhira is silent: na taṃ sūtaṃ pratyuvāca vacanaṃ sādhv asādhu vā, "he answered the charioteer no word, good or bad". After verse 7 the file prints a line numbered 02,060.007f*0528_01. Such starred lines are found in some manuscripts. The critical edition judged them later additions and printed them only in its apparatus.
+
+**Its conditions.** Both epics grew in oral performance by bards over many centuries, roughly from the middle of the first millennium BCE into the first centuries CE. They were written down in many scripts and regional versions that differ by thousands of verses. The texts you are reading are critical editions. The Mahābhārata edition was made at the Bhandarkar Oriental Research Institute in Pune from 1919 to 1966. The Rāmāyaṇa edition was made at the Oriental Institute of Baroda in the 1960s and 1970s. Each compared hundreds of manuscripts and printed the shortest text they share, with the rest in an apparatus. The epics are not only Indian. The Rāmāyaṇa was retold in Old Javanese as a kakawin, in Khmer as the Reamker, in Thai as the Ramakien and in Lao and Malay versions. Both epics are still performed in Javanese and Balinese shadow theatre, wayang. The Mahābhārata dice game is staged in kathakali in Kerala, and in the twentieth century Peter Brook produced it for the theatre in Paris. Ganguli's English, published in Calcutta from 1883 to 1896, and Griffith's verse, published in London and Benares from 1870 to 1874, were made in the colonial period from vulgate texts. Neither saw the critical editions.
+
+**Interpretation.** For the curse, the plain reading takes it as a curse on a hunter and a story about the origin of poetry. Later commentators found a second meaning in the same words, and that is the strongest rival. Divide mā-niṣāda as "abode of Mā, that is, of Lakṣmī", and the verse addresses Rāma, Viṣṇu's incarnation. Read agamaḥ, with its augment, as a statement and not a prohibition: "you have attained lasting fame, because you killed one of the pair", the demon Rāvaṇa. Then the first śloka foretells the whole epic. Is the second reading grammatical? Weigh the augment, the word order and the sense of kāmamohitam.
+
+For Draupadī's question, the usual reading treats it as a legal puzzle. If Yudhiṣṭhira lost himself first, he was a slave and owned nothing, so he could not stake her. Bhīṣma's answer, 2.60.40, gives both sides: asvo hy aśaktaḥ paṇituṃ parasvaṃ, "one who owns nothing cannot stake another's property", and yet striyaś ca bhartur vaśatāṃ samīkṣya, "considering that wives are under their husband's control". He declines to decide, na dharmasaukṣmyāt ... vivaktuṃ śaknomi, "because dharma is subtle I cannot settle it". The strongest rival reading says that the question exposes the assembly, not the law. In the second wording, kasyeśo naḥ, Draupadī asks what kind of lord Yudhiṣṭhira was. Does the change from māṃ to naḥ, "us", support it?
+
+**Work.**
+
+1. Write text, word division, analysis and translation for Rāmāyaṇa 1.2.3–1.2.18. Mark every absolutive, participle and genitive absolute.
+2. Scan 1.2.14 and 1.2.17 as ślokas, and 2.60.4 and 2.60.6 as triṣṭubhs. Show where each metre requires a long or short syllable that confirms a reading.
+3. Translate 1.2.14 twice, once as a curse and once in the commentators' sense. List every word whose analysis changes.
+4. Translate 2.60.1–12 and 2.60.40–41. Compare your version with Ganguli's and note where his vulgate text differs from the critical text.
+5. In 500 words, using the Sanskrit, decide whether Bhīṣma answers Draupadī's question or declines it.
+
+**Shared foundations:** the epics are read as literature in [The Mahabharata — the dicing, Draupadi's question and a war over dharma](../../../literature/indian-literature/foundations/Mahabharata.lingua#r_YVRVC52KD172T0YKG3E0HMDH3E) and [Valmiki's Ramayana — the first poem and the measure of a king](../../../literature/indian-literature/foundations/Ramayana.lingua#r_H1FD50XGW58W6133GDRS5N2J7H), within [Indian literature](../../../literature/indian-literature/Indian-literature.lingua#r_GCRS0TX250YV6FHET58ED6PE0X).
+
+**Continue:** [Defend a translation of Bhagavad Gītā 2.47 against two published ones](../research/Defend-a-translation-of-Gita-2-47.lingua#r_04544ZN3RSBPG47A5CKXZD6TBV).
+
+**Return:** [Recognise the perfect, the aorist and the future in narrative and speech](../foundations/Perfect-aorist-and-future.lingua#r_3GGHC8RRFM41Z4096EBKZBF4XB) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_DJ8S12SFES0S5B0XJXW670XVS8

@@ -15,9 +15,16 @@ Import "sources/Clement-2015-Domestication-of-Amazonia.lingua"
 Import "sources/Catalhoyuk-Research-Project.lingua"
 Import "sources/p3k14c-radiocarbon-database.lingua"
 Import "sources/Brazilian-prehistory-books.lingua"
+Import "sources/Neves-2012-Lapa-do-Santo-rock-art.lingua"
+Import "sources/Strauss-2016-Lapa-do-Santo-ritual.lingua"
+Import "sources/Sandom-2014-Megafauna-extinctions.lingua"
+Import "sources/Hubbe-Brazilian-megafauna-dates.lingua"
+Import "sources/Di-Giusto-2023-Sambaqui-builders.lingua"
+Import "sources/Shell-middens-Jomon-and-Ertebolle.lingua"
+Import "sources/Schmidt-2023-Amazonian-dark-earth.lingua"
 
-Human origins and prehistory sources — the Smithsonian, Childe, Scott, Graeber and Wengrow, the Lagoa Santa papers and Brazilian archaeology (@hop-sources: 0, is #chapter, #part-of @human-origins-and-prehistory) { r_HS6ZYGJFAVF28ACVEAD2BSK8AD
-The trail combines an open museum reference, three books that argue about the Neolithic leap, a book on the cooking hypothesis, open primary research papers on fire, Lagoa Santa, ancient genomes and Amazonian domestication, official presentations of the painted caves and of Çatalhöyük, an open global radiocarbon database, and Brazilian scholarship in Portuguese and in Brazilian journals. The lessons give original explanations and assign sections or chapters. Books, PDFs and datasets stay outside the repository.
+Human origins and prehistory sources — the Smithsonian, Childe, Scott, Graeber and Wengrow, the Lagoa Santa papers and archaeology from several continents (@hop-sources: 0, is #chapter, #part-of @human-origins-and-prehistory) { r_HS6ZYGJFAVF28ACVEAD2BSK8AD
+The trail combines an open museum reference, three books that argue about the Neolithic leap, a book on the cooking hypothesis, open primary research papers on fire, Lagoa Santa, ancient genomes and Amazonian domestication, official presentations of the painted caves and of Çatalhöyük, an open global radiocarbon database, a global test of the megafauna extinctions, official pages on the shell middens of Japan and Denmark, and Brazilian scholarship in Portuguese and in Brazilian journals. The lessons give original explanations and assign sections or chapters. Books, PDFs and datasets stay outside the repository.
 
 The following source Records belong to this trail:
 
@@ -37,10 +44,17 @@ The following source Records belong to this trail:
 - [Çatalhöyük Research Project — archive reports](sources/Catalhoyuk-Research-Project.lingua#r_JDHT4XXTV6D05ZVSMA34501TTF)
 - [p3k14c, a synthetic global database of archaeological radiocarbon dates — Bird and others, Scientific Data 2022](sources/p3k14c-radiocarbon-database.lingua#r_6P45FP6NPEHEY6HYHP6T75EQV7)
 - [Brazilian books on prehistory — Prous, Neves and Piló, Eduardo Góes Neves](sources/Brazilian-prehistory-books.lingua#r_XTAV05KZVNM9T87GCWW98KF1MG)
+- [Rock art at the Pleistocene–Holocene boundary in eastern South America — Neves and others, PLoS ONE 2012](sources/Neves-2012-Lapa-do-Santo-rock-art.lingua#r_DESAS0N0T3SVCPZJNTNNCAJSD8)
+- [Early Holocene ritual complexity in South America: Lapa do Santo — Strauss and others, Antiquity 2016](sources/Strauss-2016-Lapa-do-Santo-ritual.lingua#r_9X244JXXAV6JKSH2D9REA6TTEC)
+- [Global late Quaternary megafauna extinctions linked to humans, not climate change — Sandom and others, Proceedings of the Royal Society B 2014](sources/Sandom-2014-Megafauna-extinctions.lingua#r_7HGPXF78ZK9RYDXEENPBG0YQMD)
+- [Megafauna survival in south-eastern Brazil — Hubbe, Hubbe, Neves and colleagues, 2007 and 2013](sources/Hubbe-Brazilian-megafauna-dates.lingua#r_06J357B8X1BFZXFGA5CEQZJQCS)
+- [Lifestyle on the south coast of Brazil: shell-mound builders through bone and dental analysis — Di Giusto, Boletim do Museu Paraense Emílio Goeldi 2023](sources/Di-Giusto-2023-Sambaqui-builders.lingua#r_YVR7EHWRK5B4CE806K84FATCPP)
+- [Shell middens of Japan and Denmark — the Jōmon Prehistoric Sites in Northern Japan and the National Museum of Denmark on Ertebølle](sources/Shell-middens-Jomon-and-Ertebolle.lingua#r_54NREV6MP29B27N7CQWF6YY0HB)
+- [Intentional creation of carbon-rich dark earth soils in the Amazon — Schmidt and others, Science Advances 2023](sources/Schmidt-2023-Amazonian-dark-earth.lingua#r_5251MPW7893Z35G54V0X0F1NRE)
 
 Shared with other trails: OpenStax World History Volume 1 lives in [Ancient and medieval history sources](../ancient-and-medieval-histories/Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M); the radiocarbon calibration curves in [Historical inquiry sources](../historical-inquiry-and-historiography/Sources.lingua#r_GK2X0GNEVYKVYFXZ25RMZ84AVB).
 
-Access differs. Open access under Creative Commons Attribution: Posth and others, Da-Gloria and others, the p3k14c descriptor and data. Free to read in PubMed Central: Neves and Hubbe, Berna and others, Clement and others. Open under a non-commercial Creative Commons licence: Bueno and Dias in SciELO. Free public websites: the Smithsonian, the French Ministry of Culture, the Çatalhöyük project. A 1936 scan of Childe is on the Internet Archive with no rights statement; the books by Scott, Graeber and Wengrow, Wrangham and the Brazilian authors are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
+Access differs. Open access under Creative Commons Attribution: Posth and others, Da-Gloria and others, the p3k14c descriptor and data, Neves and others 2012, Sandom and others 2014. Open under a non-commercial licence: Schmidt and others 2023. Free in SciELO: Di Giusto 2023. Abstracts only, texts by subscription: Strauss and others 2016, Hubbe and colleagues. Official heritage pages: the Jōmon World Heritage site and the National Museum of Denmark. Free to read in PubMed Central: Neves and Hubbe, Berna and others, Clement and others. Open under a non-commercial Creative Commons licence: Bueno and Dias in SciELO. Free public websites: the Smithsonian, the French Ministry of Culture, the Çatalhöyük project. A 1936 scan of Childe is on the Internet Archive with no rights statement; the books by Scott, Graeber and Wengrow, Wrangham and the Brazilian authors are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
 
 **Return:** [Human origins and prehistory](Human-origins-and-prehistory.lingua#r_XJC9F407A4CK56M2AKD53JDP8R).
 } r_HS6ZYGJFAVF28ACVEAD2BSK8AD

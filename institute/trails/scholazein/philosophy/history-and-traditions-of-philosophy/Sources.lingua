@@ -18,6 +18,9 @@ Import "sources/SEP-Philoponus.lingua"
 Import "sources/SEP-Ancient-Doxography.lingua"
 Import "sources/Pinto-Eternidade-do-Mundo-UFU.lingua"
 Import "sources/Russell-History-of-Western-Philosophy.lingua"
+Import "sources/SEP-Dharmakirti-Tillemans.lingua"
+Import "sources/SEP-School-of-Names-Fraser.lingua"
+Import "sources/Russell-Problems-of-Philosophy.lingua"
 
 History and traditions of philosophy sources — primary texts, historiography and Brazilian studies (@histphil-sources: 0, is #chapter, #part-of @history-and-traditions-of-philosophy) { r_QAXBF140YRKYBA29YDBH556S78
 The spine's own lessons read a small set of primary texts about the history of philosophy, the methods for reading it, and one inherited question followed through five eras. The era trails hold the full source lists for each period; this index holds only what the spine itself uses. All books and articles stay external.
@@ -56,8 +59,11 @@ The spine's own lessons read a small set of primary texts about the history of p
 
 - [al-Ghazali — Stanford Encyclopedia of Philosophy](sources/SEP-al-Ghazali-Griffel.lingua#r_H7R9GXK9PHAGPGXQZY4680225M)
 - [John Philoponus — Stanford Encyclopedia of Philosophy](sources/SEP-Philoponus.lingua#r_FRX34K0Q492P2PR59VZ4GY4N4B)
+- [Dharmakīrti — Tom Tillemans, Stanford Encyclopedia of Philosophy](sources/SEP-Dharmakirti-Tillemans.lingua#r_TCF1VBWNDJ3MYN2ZVB0Z5SF954)
+- [School of Names — Chris Fraser, Stanford Encyclopedia of Philosophy](sources/SEP-School-of-Names-Fraser.lingua#r_6PQ4S4NJHAGC8FBY40EVM82DQ5)
+- [The Problems of Philosophy — Bertrand Russell, 1912, Project Gutenberg 5827](sources/Russell-Problems-of-Philosophy.lingua#r_79TNS1BTC2N8WXFYQ5TPN944QF)
 
-**Access.** Open and public domain in the United States: Project Gutenberg's Hegel and Kant, and the Internet Classics Archive's Ross and Hardie–Gaye translations. Free to read with rights reserved: the Stanford Encyclopedia entries, the Fordham Sourcebook's Aquinas (educational use), Adamson's podcast, and Pinto's dissertation. Creative Commons: Aleluia and Gelamo (CC BY 4.0) and Arantes (CC BY-NC-ND 4.0). In copyright and read through libraries: Skinner, Rorty, Mercer, Collingwood's Autobiography, Jaspers, Russell and Chauí; for these only catalogue records or tables of contents were inspected, as each Record states. All entries were checked on 12 December 2026. The Brazilian Domínio Público library answered 403 Forbidden to automated requests on that date and was not used.
+**Access.** Open and public domain in the United States: Project Gutenberg's Hegel, Kant and Russell's Problems of Philosophy, and the Internet Classics Archive's Ross and Hardie–Gaye translations. Free to read with rights reserved: the Stanford Encyclopedia entries, the Fordham Sourcebook's Aquinas (educational use), Adamson's podcast, and Pinto's dissertation. Creative Commons: Aleluia and Gelamo and their translation of Goldschmidt (CC BY 4.0) and Arantes (CC BY-NC-ND 4.0). In copyright and read through libraries: Skinner, Rorty, Mercer, Collingwood's Autobiography, Jaspers, Russell and Chauí; for these only catalogue records or tables of contents were inspected, as each Record states. All entries were checked on 12 December 2026. The Brazilian Domínio Público library answered 403 Forbidden to automated requests on that date and was not used.
 
 **Return:** [History and traditions of philosophy](History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK).
 } r_QAXBF140YRKYBA29YDBH556S78

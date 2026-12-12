@@ -18,9 +18,15 @@ Import "sources/SEP-Gadamer.lingua"
 Import "sources/Constituicao-1988-Planalto.lingua"
 Import "sources/Constituicao-1824-Planalto.lingua"
 Import "sources/Codigo-Penal-Planalto.lingua"
+Import "sources/School-of-Names-texts-and-guides.lingua"
+Import "sources/United-States-Fourth-Amendment-cases.lingua"
+Import "sources/Germany-Basic-Law-article-13-and-BVerfGE-32-54.lingua"
+Import "sources/ECHR-article-8-and-Niemietz-v-Germany.lingua"
+Import "sources/Constitution-of-Japan-article-35-and-GPS-judgment.lingua"
+Import "sources/STF-Tema-280-as-applied-by-TJDFT.lingua"
 
-Language, meaning, and interpretation — sources: open texts, encyclopedia guides, a Brazilian translation laboratory and Brazilian law (@langmi-sources: 0, is #chapter, #part-of @language-meaning-and-interpretation) { r_G79BEQ1N4BTBJ3F2XE0XHATW7E
-The trail reads its primary texts in open editions wherever one exists, uses the Stanford Encyclopedia of Philosophy as the guide to works still in copyright, and takes its Brazilian sources from a federal university journal and from the official text of Brazilian law. The lessons write their own explanations and assign exact sections; all books and files stay outside the repository.
+Language, meaning, and interpretation — sources: open texts, encyclopedia guides, a Brazilian translation laboratory and constitutional law from five systems (@langmi-sources: 0, is #chapter, #part-of @language-meaning-and-interpretation) { r_G79BEQ1N4BTBJ3F2XE0XHATW7E
+The trail reads its primary texts in open editions wherever one exists, uses the Stanford Encyclopedia of Philosophy as the guide to works still in copyright, takes its Brazilian sources from a federal university journal and from the official text of Brazilian law, and reads the constitutional texts and leading decisions of the United States, Germany, the European Court of Human Rights, Japan and Brazil in official or scholarly open editions. The lessons write their own explanations and assign exact sections; all books and files stay outside the repository.
 
 **Names and nature — ancient and late-antique texts.**
 
@@ -29,6 +35,21 @@ The trail reads its primary texts in open editions wherever one exists, uses the
 - [Aristotle — On Interpretation, translated by E. M. Edghill](sources/On-Interpretation-Edghill.lingua#r_V1MNXGVDSY9P3DEM6TNFQF2X9A)
 - [Augustine — Confessions, translated by E. B. Pusey](sources/Confessions-Pusey.lingua#r_952H1KVTEXQ050CN658ZAWMGZV)
 - [Confucius — The Analects, translated by James Legge](sources/Analects-Legge.lingua#r_EGNNNGFG5RHED065FX04JFBR8G)
+
+**Word and meaning in India and China.** The Sanskrit and Xunzi texts are recorded by the era trails and linked here.
+
+- [The Mīmāṃsā Sūtras of Jaimini — Mohan Lal Sandal, 1923](../karmic-philosophy/indian-schools/sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3)
+- [The Nyāya Sūtras of Gotama — Satisa Chandra Vidyabhusana, 1913](../karmic-philosophy/indian-schools/sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV)
+- [Stanford entries on classical Indian philosophy, including Deshpande on language and testimony](../karmic-philosophy/indian-schools/sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7)
+- [The Works of Hsüntze — Homer H. Dubs, 1928, and Wang Xianqian's Xunzi jijie](../chinese-and-japanese-philosophy/sources/Xunzi-Dubs-and-Wang-Xianqian.lingua#r_VQ8X4B5MS93TFTCESX7BFB7APE)
+- [School of Names — the Gongsun Longzi and Xunzi's Zhengming on Chinese Wikisource, with Chris Fraser's Stanford entries](sources/School-of-Names-texts-and-guides.lingua#r_9FZ467FRABZ7P5KY3DFNA96GW2)
+
+**Universals and signification — medieval texts.** Recorded by the medieval trail and linked here.
+
+- [Porphyry — Isagoge, translated by Octavius Freire Owen](../medieval-philosophy/sources/Isagoge-Owen.lingua#r_XZY1B1Z7W4NH4TP6ZKVPFTFK35)
+- [Selections from Medieval Philosophers — Richard McKeon, 1928: Boethius, Abelard and Ockham](../medieval-philosophy/sources/Selections-from-Medieval-Philosophers-McKeon.lingua#r_C7GKA72BY8473R0BAQT2K2VMFX)
+- [Thoughts, Words and Things — Paul Vincent Spade](../medieval-philosophy/sources/Thoughts-Words-and-Things-Spade.lingua#r_XJD8T764PY3227QM89TZHV6ZXH)
+- [Os Pensadores volume VII — Anselmo and Abelardo in Portuguese](../medieval-philosophy/sources/Os-Pensadores-VII-Anselmo-Abelardo.lingua#r_PMM13C8ZCPG5953MZBD9FS0HVX) and [volume VIII — Aquino, Scot and Ockham](../medieval-philosophy/sources/Os-Pensadores-VIII-Aquino-Scot-Ockham.lingua#r_76M3A6N5N8JCM7MS78W3E4R580)
 
 **Signs and systems — Locke and Saussure.**
 
@@ -53,17 +74,22 @@ The trail reads its primary texts in open editions wherever one exists, uses the
 - [Theodore George — Hermeneutics, Stanford Encyclopedia of Philosophy](sources/SEP-Hermeneutics.lingua#r_TR48FNGF66T4SEK26W178B44MG)
 - [Jeff Malpas and Niall Keane — Hans-Georg Gadamer, Stanford Encyclopedia of Philosophy](sources/SEP-Gadamer.lingua#r_WNV87JJBTCBSW2B1KY2VD92MCG)
 
-**Brazilian legal texts for the investigation.**
+**Constitutional texts and decisions for the investigation.**
 
 - [Constituição da República Federativa do Brasil de 1988 — compiled text at the Planalto](sources/Constituicao-1988-Planalto.lingua#r_7VFJNP0VQSB4V8DKATFM1SAW35)
 - [Constituição Política do Império do Brazil de 1824 — text at the Planalto](sources/Constituicao-1824-Planalto.lingua#r_66NB2WB97CN56H2P7GVQS40BGB)
 - [Código Penal, Decreto-Lei 2.848 de 1940 — compiled text at the Planalto](sources/Codigo-Penal-Planalto.lingua#r_1CR6WDHBGEQEMV2EQDHY88P7BD)
+- [Brazil — the Supremo Tribunal Federal's Tema 280 on warrantless entry, as compiled by the TJDFT](sources/STF-Tema-280-as-applied-by-TJDFT.lingua#r_BPMCPH9ADN1VEEGHDAHDVM7TZE)
+- [United States — the Fourth Amendment's houses in See, Kyllo and Jardines](sources/United-States-Fourth-Amendment-cases.lingua#r_0NJRCCZE69J3N48KCX118BTEP6)
+- [Germany — Basic Law article 13 and BVerfGE 32, 54](sources/Germany-Basic-Law-article-13-and-BVerfGE-32-54.lingua#r_5K0H62KE02N8FK7QERQXDQXVG4)
+- [European Convention on Human Rights — article 8 and Niemietz v. Germany](sources/ECHR-article-8-and-Niemietz-v-Germany.lingua#r_DW73T011NG84V15EXADQNDKDZE)
+- [Japan — Constitution article 35 and the Supreme Court's GPS judgment of 2017](sources/Constitution-of-Japan-article-35-and-GPS-judgment.lingua#r_GBFRWXCGAC057124Y2S51R6FYZ)
 
-**Access.** Project Gutenberg marks the Cratylus, Confessions, Analects, Locke and Tractatus ebooks public domain in the USA. Perseus licenses its Greek and English texts under Creative Commons Attribution-ShareAlike 3.0 United States. French Wikisource hosts Saussure as public domain, and English Wikisource tags Russell's paper public domain in the United States. The Internet Classics Archive states a site copyright and no open licence. Stanford Encyclopedia entries are free to read under the authors' copyright. Scientia Traductionis is licensed CC BY-NC-ND 4.0. Brazilian legislative texts are excluded from copyright by Lei 9.610/1998, article 8, item IV. All entries were checked on 12 December 2026.
+**Access.** Project Gutenberg marks the Cratylus, Confessions, Analects, Locke and Tractatus ebooks public domain in the USA. Perseus licenses its Greek and English texts under Creative Commons Attribution-ShareAlike 3.0 United States. French Wikisource hosts Saussure as public domain, and English Wikisource tags Russell's paper public domain in the United States. The Internet Classics Archive states a site copyright and no open licence. Stanford Encyclopedia entries are free to read under the authors' copyright. Scientia Traductionis is licensed CC BY-NC-ND 4.0. Brazilian legislative texts and judicial decisions are excluded from copyright by Lei 9.610/1998, article 8, item IV; United States federal texts are public domain; German statutes and decisions are official works under section 5 of the German Copyright Act; Japanese statutes and judgments are excluded by article 13 of the Japanese Copyright Act; the Council of Europe publishes the Convention and the Court's judgments for public use; Chinese Wikisource marks the Gongsun Longzi and the Xunzi public domain. All entries were checked on 12 December 2026.
 
 **Named and not inspected.** These readings are assigned by chapter or section but were not opened for this trail, because they are in copyright or no open copy was found: Frege's "Über Sinn und Bedeutung", 1892, and its translations by Max Black and, in Portuguese, Paulo Alcoforado; Wittgenstein's Philosophical Investigations, in Anscombe's translation and the Brazilian translations; Austin's How to Do Things with Words and its Brazilian translation Quando Dizer é Fazer; Grice's "Logic and Conversation"; Gadamer's Wahrheit und Methode and the Vozes translation Verdade e Método; Ricoeur's Interpretation Theory; Strawson's "On Referring"; Kripke's Naming and Necessity and Wittgenstein on Rules and Private Language; Benveniste's "Nature du signe linguistique"; Hart's The Concept of Law; Sedley's Plato's Cratylus and Barney's Names and Nature in Plato's Cratylus; the Brazilian translations of Saussure by Cultrix and of the Tractatus by Luiz Henrique Lopes dos Santos for Edusp.
 
-**Unreachable on 12 December 2026.** The Chinese Text Project answered with a bot check. The process pages of the Supremo Tribunal Federal refused automated requests. A command-line download of the Planalto's constitution page timed out, and a web reader stopped before article 226; article 5 was read.
+**Unreachable on 12 December 2026.** The Chinese Text Project answered with a bot check. The process and thesis pages of the Supremo Tribunal Federal refused automated requests, again on a second attempt with both a command-line client and the WebFetch tool; the STJ jurisprudence service refused a command-line request. Justia refused the Jardines opinion, which was read at the Legal Information Institute instead, and the Prime Minister's Office page for the Japanese Constitution returned "not found". A command-line download of the Planalto's constitution page timed out, and a web reader stopped before article 226; article 5 was read.
 
 **Return:** [Language, meaning, and interpretation](Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
 } r_G79BEQ1N4BTBJ3F2XE0XHATW7E

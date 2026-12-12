@@ -1,0 +1,14 @@
+Import "../People-tools-and-environment.lingua"
+
+National energy statistics — the United Kingdom's DUKES and historical coal data, and the United States' Monthly Energy Review (@ptenv-src-national-energy-stats: 0, is #reference, #part-of @ptenv-sources) { r_KQWRVY046KEF20ZP5ETEMZGS05
+- Department for Energy Security and Net Zero, **Digest of UK Energy Statistics, DUKES** — [GOV.UK collection](https://www.gov.uk/government/collections/digest-of-uk-energy-statistics-dukes); and **Historical coal data: coal production, availability and consumption, 1853 to 2025** — [GOV.UK data set](https://www.gov.uk/government/statistical-data-sets/historical-coal-data-coal-production-availability-and-consumption). English.
+- United States Energy Information Administration, **Monthly Energy Review** — [EIA page](https://www.eia.gov/totalenergy/data/monthly/), with annual series from 1949. English.
+
+**Access and licence:** UK government statistics are published under the Open Government Licence as stated on GOV.UK; EIA data are United States government works in the public domain.
+
+**Inspected on 12 December 2026:** the GOV.UK pages of the DUKES collection and of the historical coal data set, whose title gives its span, 1853 to 2025; the EIA's Monthly Energy Review page, including its note that from September 2023 it calculates the consumption of non-combustible renewable energy for electricity by the "captured energy" approach — a change of accounting convention to record when comparing series. The spreadsheets themselves were not downloaded.
+
+**How to use it:** national accounts for the final investigation, to check the Our World in Data shares for the United Kingdom or the United States against each country's own statistics, as the EPE's balance does for Brazil. Other countries publish equivalents — India's Ministry of Statistics, Japan's Agency for Natural Resources and Energy, China's National Bureau of Statistics — which were not opened.
+
+**Return:** [People, tools and environment — sources](../Sources.lingua#r_X249YT0MG40EH6N10YMMESTAGK).
+} r_KQWRVY046KEF20ZP5ETEMZGS05

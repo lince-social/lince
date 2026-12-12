@@ -1,0 +1,55 @@
+Import "../French.lingua"
+
+Read negation and the early modern spelling of Montaigne and the 1637 Descartes (@frread-old-spelling: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Montaigne-Essais-Bordeaux-Wikisource.lingua#r_1Y9QFB0PEQF2ZAG17FVDSW2D6D", #source "../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6", #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #source "../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y", #french-for-sources "Subjunctive-conditional-and-connectors.lingua#r_73N7BRDZ340NG5FS7EXCW02GJE") { r_CNX61C5HBBYY2DKDFJZ6N9VYAQ
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), the negation section complete, ne … pas, jamais, rien, personne, plus, aucun, ni … ni and que. Then Montaigne's "Des Cannibales", Essais I.31, in the [Wikisource text of the Bordeaux state](../sources/Montaigne-Essais-Bordeaux-Wikisource.lingua#r_1Y9QFB0PEQF2ZAG17FVDSW2D6D), from the opening to the end of the paragraph beginning "Or, je trouve"; and the four rules of Part Two of the Discours in the [Adam and Tannery text](../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6), AT VI 18–19.
+
+**The source first.** Two texts printed fifty years apart, both before French spelling was fixed.
+
+*Montaigne*, I.31:
+
+> Or, je trouve, pour revenir à mon propos, qu'il n'y a rien de barbare et de sauvage en cette nation, à ce qu'on m'en a rapporté, sinon que chacun appelle barbarie ce qui n'est pas de son usage ; comme de vray il semble que nous n'avons autre mire de la verité et de la raison que l'exemple et idée des opinions et usances du païs où nous sommes.
+
+- **il n'y a rien de barbare** — ne … rien, "nothing"; il y a, "there is"; de before an adjective after rien.
+- **à ce qu'on m'en a rapporté** — "from what I have been told of it": on, m', en, and the passé composé a rapporté.
+- **sinon que** — "except that": the exception carries the whole thought.
+- **ce qui n'est pas de son usage** — ce qui, "what", as a subject; ne … pas; usage, "custom, practice".
+- **nous n'avons autre mire … que** — ne … que, "only", with autre: "we have no other mark than". Old French could drop the article before autre.
+- **comme de vray** — "as indeed": vray is vrai.
+
+*Descartes*, the first rule of method, as printed in 1637:
+
+> Le premier eſtoit de ne receuoir iamais aucune choſe pour vraye, que ie ne la connuſſe euidemment eſtre telle.
+
+Here ne stands without pas or point in the subordinate clause: "never to accept anything as true that I did not know evidently to be so". After a negative main clause, a relative or que clause can be negated by ne alone; read such a ne as a real negation. Distinguish it from the ne that French puts after verbs of fearing and after avant que, à moins que, which negates nothing and is left untranslated: "avant qu'il ne parte", "before he leaves".
+
+*The early modern spelling, letter by letter.* Learn these and the texts of 1550–1700 open.
+
+- **ſ** is the long s, not f: eſtoit, choſe.
+- **u and v, i and j** were one letter each, written by position: receuoir is recevoir, vne is une, iamais is jamais, ie is je.
+- **A silent s before a consonant** was later replaced by an accent: eſtre is être, meſme même, eſgale égale, teſmoigne témoigne, plutoſt plutôt.
+- **-oi- for the sound now written -ai-**: eſtoit, connoiſtre, avoit, François for Français.
+- **y for final i**: vray, luy, quoy, voylà.
+- **Etymological letters** added by learned printers: sçay for sais, because they wrongly derived savoir from Latin scire; parfaicte, fruicts, produicts.
+- **Accents** are mostly absent or placed differently: verité, a for à.
+- **Old forms**: print for prit, treuve for trouve, face for fasse, ie doy for je dois.
+
+**Its conditions.** Montaigne, a Gascon nobleman and magistrate who became mayor of Bordeaux, published the first two books of the Essais at Bordeaux in 1580 and a revised edition with a third book at Paris in 1588. He then kept writing in the margins of a copy of the 1588 edition, the "exemplaire de Bordeaux"; after his death in 1592 Marie de Gournay published the posthumous edition of 1595 from his additions. Editors mark the three layers A, B and C. The Wikisource text you read gives the Bordeaux state without the letters. Montaigne's informant, he says, had lived ten or twelve years "en l'endroit où Vilegaignon print terre", the bay of Guanabara, where Villegagnon's French colony stood from 1555 to 1560; the Tupinambá he describes are the people of the coast of what is now Rio de Janeiro. Spelling was the printers' business: each shop had its habits, and the Académie française, founded in 1635, fixed many of them only in the editions of its dictionary of 1740 and 1835, the latter of which adopted -ai- for -oi-.
+
+**Interpretation.** The usual reading takes "chacun appelle barbarie ce qui n'est pas de son usage" as the founding sentence of cultural relativism: there is no standard of the barbarous beyond each people's custom, and Europeans judge the Tupinambá by their own habits.
+
+The strongest rival reading points to a later sentence of the same chapter: "Nous les pouvons donq bien appeller barbares, eu esgard aux regles de la raison, mais non pas eu esgard à nous, qui les surpassons en toute sorte de barbarie." There is a measure, reason, by which the cannibals are barbarous; what is denied is that Europeans, who torture the living, may judge them. On this reading Montaigne is not a relativist but a moralist who uses reason against European self-satisfaction. Notice the negation that carries the turn: "mais non pas". Decide which reading the grammar of the two sentences supports, and whether they can be reconciled.
+
+**Work.**
+
+1. Transcribe the first rule of Descartes into modern spelling, applying each rule above, and name the rule you used for each change.
+2. List every negation in Montaigne's paragraph, its form and what it negates.
+3. Rewrite the Montaigne sentence in modern spelling. Then check usage, police and mire in the [CNRTL portal](../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y), using the Dictionnaire du Moyen Français and the 1762 Académie. Which modern sense would mislead you?
+4. Read "Je pense qu'il y a plus de barbarie à manger un homme vivant qu'à le manger mort" and translate it. What does the comparison take for granted?
+5. In Portuguese: Montaigne writes sauvage of the people and of wild fruit. Which Portuguese word keeps both senses, and which does not?
+
+**Shared foundations:** the chapter is read as philosophy in [Follow Montaigne's scepticism from the Apology to the cannibals of Brazil](../../../philosophy/early-modern-philosophy/foundations/Montaigne-and-the-cannibals.lingua#r_26N38NWA5ZD67N7780EVG6XHXC), with Frank Lestringant's [O Brasil de Montaigne](../../../philosophy/early-modern-philosophy/sources/Lestringant-O-Brasil-de-Montaigne.lingua#r_PV6WMYZSS9XXRHNVPXRPYM3S1C) and [Jean de Léry's Histoire d'un voyage](../../../philosophy/early-modern-philosophy/sources/Lery-Histoire-d-un-voyage.lingua#r_2H9PT9C5RNHP1V5PDJ3BQF0R1M), and as literature in [Rabelais's laughter and Montaigne's essays](../../../literature/renaissance-and-early-modern-literature/foundations/Rabelais-and-Montaigne.lingua#r_GFQ3DSPFCPCPFWM58XTGVV1RPH).
+
+**Continue:** [Recognise the subjunctive and the conditional, and follow the connectors of an argument in Descartes, Rousseau and Flaubert](Subjunctive-conditional-and-connectors.lingua#r_73N7BRDZ340NG5FS7EXCW02GJE).
+
+**Return:** [Track pronouns, relative clauses and questions through the first chapters of the Social Contract](Pronouns-relatives-and-questions.lingua#r_CCB6YG969CW66E77FPAV756SEH) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_CNX61C5HBBYY2DKDFJZ6N9VYAQ

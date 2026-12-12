@@ -1,0 +1,13 @@
+Import "../Markets-organisations-and-economic-coordination.lingua"
+
+Tankerkönig — open access to the German Market Transparency Unit for Fuels (@pemkt-tankerkoenig-mtsk: 0, is #reference, #part-of @pemkt-sources) { r_DJYCA0N60QAD6MYZ6CZY7CNY6E
+Tankerkönig. **Spritpreise für alle**, a free interface and historical archive of the prices reported by German fuel stations to the Markttransparenzstelle für Kraftstoffe, the market transparency unit of the Bundeskartellamt. German. [Tankerkönig open data](https://creativecommons.tankerkoenig.de/).
+
+**Licence:** Creative Commons, as the site states; the conditions of the transparency unit also apply.
+
+**Inspected on 12 December 2026:** the Tankerkönig page: every one of more than 14,000 stations in Germany must report its prices for Super E5, Super E10 and diesel to the transparency unit; access to the unit's data is otherwise limited to licensed information services; Tankerkönig offers its interface with a key and limits on radius and frequency. The historical archive on Azure DevOps answered with status 203 and was not opened.
+
+**How to use it:** the German case for the investigation; the data used by Assad and co-authors come from the same transparency unit.
+
+**Return:** [Markets and coordination sources — Smith, Hayek, Polanyi, Coase and markets in several countries](../Sources.lingua#r_F0R41497EGB17AX042D8VE8FQ1).
+} r_DJYCA0N60QAD6MYZ6CZY7CNY6E

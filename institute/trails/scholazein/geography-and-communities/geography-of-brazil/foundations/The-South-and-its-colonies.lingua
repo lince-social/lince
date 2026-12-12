@@ -1,0 +1,40 @@
+Import "../Geography-of-Brazil.lingua"
+
+Read the South through its colonial settlement and small farms (@geobr-south: 0, is #chapter, #part-of @geography-of-brazil, #source "../../agrarian-geography/sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43", #source "../../agrarian-geography/sources/Lei-de-Terras-1850.lingua#r_TJD1VFGYRD69FB99PFS1FX6NDZ", #source "../sources/Homestead-Act-1862-National-Archives.lingua#r_7H3TQHMFZ43TCZ6ZDY4ZAQVEVF", #source "../sources/IBGE-Localidades-and-SIDRA-APIs.lingua#r_TRV3FD0SDTEDRD5E2GMGTNBW1R", #geography-of-brazil "Coast-and-sea-territory.lingua#r_KXCCM0JFKFZ29H6X3YQ04RS6EX") { r_ED85R079QZ0T6RFR000G221EZ9
+**Read:** the IBGE spreadsheets of [Gini coefficients of land and mean establishment area for the agricultural censuses of 1985, 1995–96, 2006 and 2017](../../agrarian-geography/sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43), by state and municipality, on IBGE's file server; table 4709 of the 2022 census through the [IBGE APIs](../sources/IBGE-Localidades-and-SIDRA-APIs.lingua#r_TRV3FD0SDTEDRD5E2GMGTNBW1R); the [Lei de Terras of 1850](../../agrarian-geography/sources/Lei-de-Terras-1850.lingua#r_TJD1VFGYRD69FB99PFS1FX6NDZ), articles 1, 3 and 5, on purchase as the only way to acquire public land, the definition of that land and the legitimation of earlier possessions; and the [Homestead Act of 1862](../sources/Homestead-Act-1862-National-Archives.lingua#r_7H3TQHMFZ43TCZ6ZDY4ZAQVEVF), sections 1 and 2.
+
+**The source first.** The South — Paraná, Santa Catarina and Rio Grande do Sul — had 29,937,706 inhabitants in 2022, 14.7 per cent of Brazil's people on under 7 per cent of its area. Its agrarian structure differs from the rest of the country. The IBGE's Gini coefficients of land, computed from the establishment records:
+
+| | 1985 | 1995–96 | 2006 | 2017 | Mean area, 2017 |
+| --- | --- | --- | --- | --- | --- |
+| Brazil | 0.859 | 0.86 | 0.865 | 0.867 | 69.2 ha |
+| Santa Catarina | 0.686 | 0.67 | 0.689 | 0.705 | 35.2 ha |
+| Paraná | 0.752 | 0.74 | 0.777 | 0.793 | 48.3 ha |
+| Rio Grande do Sul | 0.765 | 0.76 | 0.778 | 0.792 | 59.4 ha |
+| São Paulo | 0.772 | 0.76 | 0.808 | 0.834 | 87.5 ha |
+| Bahia | 0.841 | 0.84 | 0.846 | 0.852 | 36.7 ha |
+| Mato Grosso | 0.911 | 0.87 | 0.867 | 0.876 | 462.8 ha |
+
+The 1995–96 values are published with two decimals. Santa Catarina has the lowest coefficient of these states in every census, and all three southern states sit well below the national figure, though all three have risen since 1985. Bahia has a small mean area and a high coefficient: many tiny establishments beside a few very large ones. Mean area alone says little about inequality.
+
+**Its conditions.** The South was settled in layers, and the layers were different agrarian systems. The first was the cattle estate of the southern grasslands, the pampa of Rio Grande do Sul's Campanha, granted in large sesmarias and tied to the River Plate by trade and war. The second was the colony: from 1824, when German settlers founded São Leopoldo near Porto Alegre, and from 1875, when Italian settlers began to clear the Serra Gaúcha, the imperial and provincial governments and private companies divided forested uplands into small lots, sold to immigrant families who farmed them with their own labour. The Lei de Terras of 1850 made such sales the rule — public land could be acquired only by purchase, except for grants within ten leagues of the borders — while the plantation provinces kept slave labour until 1888. The lots were taken from forests where the Kaingang and the Xokleng lived; their expulsion, often violent, was the condition of the colonies.
+
+The United States settled its own interior in the same decades with a different law. The Homestead Act of 1862 granted 160 acres, about 65 hectares, of surveyed public land to a head of family or adult citizen for a filing fee and five years of residence and cultivation. The National Archives' introduction notes that few labourers could afford the tools, seed and stock needed, and that most claimants came from nearby states. Both laws produced landscapes of family farms; one sold land, the other gave it, and both were laid over land taken from Indigenous nations.
+
+In the twentieth century the colonies' children moved on: to western Santa Catarina and western Paraná from the 1940s, and from the 1970s to Mato Grosso, Rondônia and the Cerrado, where southern farmers carried soy and mechanisation to the frontier the [agrarian trail follows](../../agrarian-geography/foundations/Agribusiness-and-the-soy-frontier.lingua#r_V05978T4G6CFVAGSCX60KEK9NM). The descendants of a region of small farms became the owners of some of the country's largest. Meanwhile the small farms of the uplands were drawn into contracts with poultry and pork processors, and the colonies' towns grew into a dense network of medium-sized industrial cities.
+
+**Interpretation.** The main reading holds that the origin of property explains the structure: where land was divided into small lots and worked by families, a more equal distribution, denser rural settlement, local markets and dispersed industry followed, as in the American Midwest; where land was granted in large estates, concentration persisted, as in the Campanha and most of Brazil. The rising coefficients since 1985 show the colonial pattern being eroded by the same forces that concentrate land elsewhere.
+
+The strongest rival rejects the comparison of origins as an explanation that flatters the immigrants. It notes that the same region produced both patterns; that the colonies were possible because the forested uplands were of little interest to the ranchers and the state wanted settlers on a disputed frontier; that colonists' children reproduced the concentration of the frontier when they went north; and that culture-based accounts of southern prosperity hide the dispossession of Indigenous peoples and the public credit that later made southern farmers rich. Test the two with the municipal file: if origins govern, the Gini of former colony municipalities should remain far below that of the Campanha and of the frontier municipalities settled by southern migrants.
+
+**Work.**
+
+1. Download the 2017 municipal Gini file from the IBGE file server. Compare the coefficients and mean areas of five municipalities of the Serra Gaúcha with five of the Campanha. Write a paragraph on whether the difference is as large as the colony–estate contrast predicts.
+2. Find, in the 2017 file, the municipalities of Mato Grosso or western Bahia settled by southern migrants, such as Sorriso or Luís Eduardo Magalhães, and compare their coefficients with those of the southern municipalities their settlers came from.
+3. Read sections 1 and 2 of the Homestead Act and articles 1, 3 and 5 of the Lei de Terras. Write a page comparing who could get land under each, at what price, and on what conditions.
+4. Map the South's population by municipality from the 2022 census and mark the old colony zones and the Campanha. Where is the network of medium-sized cities densest?
+
+**Continue:** [Measure Brazil's coast and sea territory against the law of the sea](Coast-and-sea-territory.lingua#r_KXCCM0JFKFZ29H6X3YQ04RS6EX). The comparison of land systems continues in [Agrarian geography](../../agrarian-geography/foundations/Land-systems-compared.lingua#r_E1RXPQMBRPG1DGJR5MJHZCFYKC).
+
+**Return:** [Geography of Brazil](../Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH).
+} r_ED85R079QZ0T6RFR000G221EZ9

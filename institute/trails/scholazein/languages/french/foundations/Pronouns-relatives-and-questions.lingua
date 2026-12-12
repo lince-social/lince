@@ -1,0 +1,47 @@
+Import "../French.lingua"
+
+Track pronouns, relative clauses and questions through the first chapters of the Social Contract (@frread-pronouns: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3", #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #french-for-sources "Negation-and-early-modern-spelling.lingua#r_CNX61C5HBBYY2DKDFJZ6N9VYAQ") { r_CCB6YG969CW66E77FPAV756SEH
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), the pronouns section complete: subject and disjunctive pronouns, direct and indirect object pronouns, y and en, the relatives qui, que, ce qui, ce que, dont, où and lequel, the order of object pronouns, chacun and quelqu'un, celui and its forms; then the interrogative constructions, inversion and the pronouns qui, qu'est-ce qui, qu'est-ce que and lequel. Then the [1762 Du contrat social](../sources/Rousseau-Contrat-social-1762.lingua#r_5H9P44QFHH4NP46HZJ9HVSW1J3), the preface to Book I and chapters 1, 6 and 7.
+
+**The source first.** Rousseau writes short sentences that hide long arguments in their pronouns. Book I, chapter 1, in the spelling of 1762:
+
+> L'homme est né libre, & par-tout il est dans les fers. Tel se croit le maître des autres, qui ne laisse pas d'être plus esclave qu'eux. Comment ce changement s'est-il fait ? Je l'ignore. Qu'est-ce qui peut le rendre légitime ? Je crois pouvoir résoudre cette question.
+
+- **est né** — passé composé of naître, which takes être; "was born", or "is born", since the participle also works as an adjective. The ambiguity matters for the argument: a fact about origins or a claim about nature?
+- **il** — personal pronoun, standing for l'homme.
+- **Tel … qui** — "such a one … who": tel announces a person whom the relative qui then defines, with the verb croit between them. Read it as "one who thinks himself master of others is nonetheless more a slave than they".
+- **se croit** — a reflexive verb: "believes himself".
+- **ne laisse pas d'être** — ne pas laisser de, "not to fail to, still to be".
+- **eux** — disjunctive pronoun after a comparison, "than they".
+- **Comment ce changement s'est-il fait ?** — a question with a noun subject: the noun comes first and a pronoun, il, is inverted after the auxiliary. Se faire, "to come about".
+- **Je l'ignore** — l' is le, a neuter pronoun standing for the whole question: "I do not know it, I do not know".
+- **Qu'est-ce qui** — interrogative pronoun for a thing as subject: "what can make it legitimate?" Le again stands for ce changement.
+
+The paragraph that follows has the hardest pronouns of the chapter:
+
+> car, recouvrant sa liberté par le même droit qui la lui a ravie, ou il est fondé à la reprendre, ou l'on ne l'étoit point à la lui ôter.
+
+La is sa liberté, lui is the people, il is the people too: "for, recovering its liberty by the same right that took it from it, either it is justified in taking it back, or one was not justified in taking it from it". In "l'on ne l'étoit point", l'on is on with a euphonic l', and l' stands for the adjective fondé: French uses le to repeat an adjective, as English uses "so". Two object pronouns together go in the order le, la, les before lui, leur: la lui.
+
+Chapter 6 states the problem with a relative after a preposition: "une forme d'association … par laquelle chacun s'unissant à tous n'obéisse pourtant qu'à lui-même & reste aussi libre qu'auparavant". Par laquelle, "by which", refers back to forme; lui-même is "himself"; n'obéisse and reste are subjunctive, because the clause describes a form one is looking for, not one that exists. Chapter 7 ends the argument with "qu'on le forcera d'être libre": on, "one, they", and le, the citizen who refuses to obey the general will.
+
+**Its conditions.** Rousseau signs the book "citoyen de Genève", and the preface says why that matters: "Né citoyen d'un État libre, & membre du souverain", he has the right to vote and so the duty to study politics. He was in fact living near Paris, under the protection of noble patrons, and had his book printed by Marc-Michel Rey in Amsterdam, beyond French censorship. In 1762 the Genevan government condemned it together with Émile; the book that called on citizens to make their own law was read at first by few, and became famous during the Revolution. Its first printing spells "contract", writes & for et, and keeps the -oi- endings, étois and perdrois; the vocabulary of droit, souverain, volonté générale and pacte comes from the natural-law jurists, Grotius and Pufendorf, whom Rousseau answers.
+
+**Interpretation.** The usual reading takes "on le forcera d'être libre" as a paradox resolved by the next words, which the 1762 text gives as "car telle est la condition qui donnant chaque Citoyen à la Patrie le garantit de toute dépendance personnelle". Liberty here is independence from any particular master; law, made by all and binding all, is what secures it; the citizen forced to obey the law is forced out of personal dependence.
+
+The strongest rival reading, made famous in the twentieth century by J. L. Talmon's The Origins of Totalitarian Democracy and by Isaiah Berlin's lecture "Two Concepts of Liberty", both named here from the bibliography without inspection, takes the sentence literally: a state that claims to know a person's true will may coerce him in the name of his own freedom. Grammar cannot settle the dispute, but pronouns can sharpen it. Ask, sentence by sentence, who on is, who le is, and whether the general will that compels is anyone's will in particular.
+
+**Work.**
+
+1. Make a table of every pronoun in chapter 1, with what it stands for. Mark each that stands for a clause or an adjective, not a noun.
+2. Translate the sentence "Tel se croit le maître des autres, qui ne laisse pas d'être plus esclave qu'eux" twice, once keeping Rousseau's order and once in natural English or Portuguese.
+3. Rewrite the three questions of chapter 1 with est-ce que and without inversion. What register does each version belong to?
+4. Compare your translation of chapter 7's last sentence with [Cole's English](../../../philosophy/social-philosophy-and-political-judgment/sources/Social-Contract-Discourses-Rousseau-Cole.lingua#r_GY0ACRY8WE2J77MKXNHK2EE6E0). Where does Cole make a pronoun explicit?
+5. Write 200 words on whose freedom "on le forcera d'être libre" protects, quoting the French.
+
+**Shared foundations:** Rousseau's argument is reconstructed beside Hobbes and Locke in [Authority, consent and the social contract](../../../philosophy/social-philosophy-and-political-judgment/foundations/Authority-consent-and-the-social-contract.lingua#r_SSBXRPG5337W5HM6M4QWNAQCPG); the Rousseau of feeling is read in [Read Julie and the Confessions](../../../literature/eighteenth-century-literature/foundations/Rousseau-Julie-the-Confessions-and-sensibility.lingua#r_F2633CK2WHBCSZWTK1D8M6JZWW).
+
+**Continue:** [Read negation and the early modern spelling of Montaigne and the 1637 Descartes](Negation-and-early-modern-spelling.lingua#r_CNX61C5HBBYY2DKDFJZ6N9VYAQ).
+
+**Return:** [Conjugate the verb and tell the tenses of narration apart in Descartes, Baudelaire and Camus](Verbs-and-the-tenses-of-narration.lingua#r_AR7Y5VPC1KP3JSMHQZM4BF051X) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_CCB6YG969CW66E77FPAV756SEH

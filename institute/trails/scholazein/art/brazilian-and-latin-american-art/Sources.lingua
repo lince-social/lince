@@ -16,9 +16,20 @@ Import "sources/Pinacoteca-de-Sao-Paulo.lingua"
 Import "sources/Hemeroteca-Digital-Brasileira.lingua"
 Import "sources/Enciclopedia-Itau-Cultural.lingua"
 Import "sources/Museo-Torres-Garcia.lingua"
+Import "sources/MALBA-online-collection.lingua"
+Import "sources/Museo-Frida-Kahlo.lingua"
+Import "sources/Debret-Voyage-pittoresque-BBM.lingua"
+Import "sources/Mario-de-Andrade-O-movimento-modernista-1942.lingua"
+Import "sources/Pinacoteca-legendas-autoria-indigena.lingua"
+Import "sources/Museu-Afro-Brasil.lingua"
+Import "sources/Cruz-Diez-Foundation.lingua"
+Import "sources/Museo-Xul-Solar.lingua"
+Import "sources/Museo-de-Antioquia-Sala-Botero.lingua"
+Import "sources/Tate-Latin-American-collection-records.lingua"
+Import "sources/Hemeroteca-Nacional-Digital-de-Mexico.lingua"
 
-Sources for Brazilian and Latin American art — museum records, facsimiles, manifestos and Brazilian scholarship (@brart-sources: 0, is #chapter, #part-of @brazilian-and-latin-american-art) { r_078S3EKWG43AW18XK8798ZFTKW
-The trail reads works through the records of the museums that hold them, through the documents of their time in open facsimiles and editions, and through Brazilian scholarship in open journals. Almost every source is in Portuguese; the international heritage statements and one article are in English, and the Montevideo museum is in Spanish. The lessons write their own explanations and quote short passages; images stay at their sources, and downloads stay outside this repository.
+Sources for Brazilian and Latin American art — museum records, facsimiles, manifestos and Latin American scholarship (@brart-sources: 0, is #chapter, #part-of @brazilian-and-latin-american-art) { r_078S3EKWG43AW18XK8798ZFTKW
+The trail reads works through the records of the museums that hold them, through the documents of their time in open facsimiles and editions, and through Latin American scholarship in open journals. The sources are in Portuguese and Spanish, with heritage statements, a few records and one article in English; the museums and archives are in São Paulo, Rio, Buenos Aires, Montevideo, Mexico City, Medellín and Caracas, with a few abroad. The lessons write their own explanations and quote short passages; images stay at their sources, and downloads stay outside this repository.
 
 **Primary documents and editions.**
 
@@ -27,6 +38,9 @@ The trail reads works through the records of the museums that hold them, through
 - [A propósito da exposição Malfatti — Monteiro Lobato, 1917, transcription at Outras Palavras](sources/Lobato-Paranoia-ou-mistificacao.lingua#r_M5FK6QHT55CNBSW8GX2WJ5DV5T)
 - [Relatório do Plano Piloto de Brasília — Lúcio Costa, IPHAN, fourth edition, 2018](sources/Costa-Relatorio-do-Plano-Piloto.lingua#r_D3ZDB7TATW6DMY539248P3E8EB)
 - [Hemeroteca Digital Brasileira — Biblioteca Nacional](sources/Hemeroteca-Digital-Brasileira.lingua#r_GDPZMYN5AT6MMM4A6SCE9VG2W2)
+- [Hemeroteca Nacional Digital de México — Instituto de Investigaciones Bibliográficas, UNAM](sources/Hemeroteca-Nacional-Digital-de-Mexico.lingua#r_X527PR8W9453BAPG5ZGTHM36KC)
+- [Voyage pittoresque et historique au Brésil — Jean-Baptiste Debret, 1834–1839, Brasiliana Guita e José Mindlin](sources/Debret-Voyage-pittoresque-BBM.lingua#r_NCEJ8K6XFK010T2RSQYAQ8MBJK)
+- [O movimento modernista — Mário de Andrade, lecture of 1942, Brasiliana Guita e José Mindlin](sources/Mario-de-Andrade-O-movimento-modernista-1942.lingua#r_726K81ZRAXB5B42FWJP9P5W4GS)
 
 **Collections and catalogues.**
 
@@ -35,6 +49,14 @@ The trail reads works through the records of the museums that hold them, through
 - [Projeto Portinari — catalogue raisonné and documentation of Candido Portinari](sources/Projeto-Portinari.lingua#r_S434DAWQVRJSKQE5NVARFZT2KX)
 - [Lygia Clark — portal of the Associação Cultural Lygia Clark](sources/Lygia-Clark-portal.lingua#r_AX7WBMP590Q448Z6W2N5QYE0GF)
 - [Museo Torres García, Montevideo](sources/Museo-Torres-Garcia.lingua#r_5RD8PRE7WZGJEXD2K9P2X9W5GX)
+- [Legendas comentadas de obras de autoria indígena no acervo da Pinacoteca de São Paulo — Pinacoteca de São Paulo, 2026](sources/Pinacoteca-legendas-autoria-indigena.lingua#r_DS3P943DA42X0PSVCJF7DQ6SWM)
+- [Museu Afro Brasil Emanoel Araujo, São Paulo — collection records](sources/Museu-Afro-Brasil.lingua#r_7YC8DD432Q0AD8YZXJSED3CF8E)
+- [MALBA — Museo de Arte Latinoamericano de Buenos Aires, online collection: Berni's Manifestación and Tarsila's Abaporu](sources/MALBA-online-collection.lingua#r_ZR1SR220RN1CZMQAP8XR5P32AZ)
+- [Museo Xul Solar — Fundación Pan Klub, Buenos Aires](sources/Museo-Xul-Solar.lingua#r_C6M4RS2Z3YNDDV8A232GN0V8K9)
+- [Museo Frida Kahlo, Casa Azul, Coyoacán — site and biography](sources/Museo-Frida-Kahlo.lingua#r_65NFFMQMR2DWCYQRDQS73CFDJ3)
+- [Sala Fernando Botero — Museo de Antioquia, Medellín](sources/Museo-de-Antioquia-Sala-Botero.lingua#r_354K18A2ST53CEQ6F8Q43S8KE1)
+- [Carlos Cruz-Diez — Cruz-Diez Art Foundation site](sources/Cruz-Diez-Foundation.lingua#r_J4B6PZWZ5JJ2F0TGG6NKGE9BFV)
+- [Tate collection records for Lam, Soto and Gego](sources/Tate-Latin-American-collection-records.lingua#r_BHX5XCCKM6YYM2D8888857MRZZ)
 
 **Heritage statements.**
 
@@ -50,11 +72,11 @@ The trail reads works through the records of the museums that hold them, through
 
 **Reference.**
 
-- [Enciclopédia Itaú Cultural de Arte e Cultura Brasileira](sources/Enciclopedia-Itau-Cultural.lingua#r_1TJ45ZB1P6EFA9PESAK91B3S9W) — named by the Art plan; unreachable on 12 December 2026.
+- [Enciclopédia Itaú Cultural de Arte e Cultura Brasileira](sources/Enciclopedia-Itau-Cultural.lingua#r_1TJ45ZB1P6EFA9PESAK91B3S9W) — named by the Art plan; unreachable on 12 December 2026, again on the round-2 retry.
 
-**Named readings, not inspected.** These books are under copyright and were not opened for this trail; they are named from the scholarship and assigned only as whole works until a later round inspects their contents: Guiomar de Grammont, Aleijadinho e o aeroplano: o paraíso barroco e a construção do herói colonial, Civilização Brasileira, 2008; Aracy Amaral, Tarsila: sua obra e seu tempo; Marta Rossetti Batista, Anita Malfatti no tempo e no espaço; Mário de Andrade, O movimento modernista, lecture of 1942, public domain in Brazil but not located in an open edition on 12 December 2026; Ferreira Gullar, Manifesto Neoconcreto and Teoria do não-objeto, 1959, reprinted in the movement's anthologies; James Holston, The Modernist City: An Anthropological Critique of Brasília, University of Chicago Press, 1989.
+**Named readings, not inspected.** These books are under copyright and were not opened for this trail; they are named from the scholarship and assigned only as whole works until a later round inspects their contents: Guiomar de Grammont, Aleijadinho e o aeroplano: o paraíso barroco e a construção do herói colonial, Civilização Brasileira, 2008; Aracy Amaral, Tarsila: sua obra e seu tempo; Marta Rossetti Batista, Anita Malfatti no tempo e no espaço; Ferreira Gullar, Manifesto Neoconcreto and Teoria do não-objeto, 1959, reprinted in the movement's anthologies; Fernando Ortiz, Contrapunteo cubano del tabaco y el azúcar, Havana, 1940, found only in controlled lending; Marta Traba, Dos décadas vulnerables en las artes plásticas latinoamericanas, 1950–1970, 1973; James Holston, The Modernist City: An Anthropological Critique of Brasília, University of Chicago Press, 1989.
 
-**Access.** Creative Commons: the SciELO articles by Campos and Salzstein are CC BY-NC 4.0; the IPHAN site states CC BY-ND 3.0. Public domain: Oswald de Andrade's, Mário de Andrade's, Paulo Prado's, Alcântara Machado's and Monteiro Lobato's texts in Brazil; works of Tarsila, Portinari, Di Cavalcanti, Lygia Clark, Oiticica, Pape and Niemeyer remain under copyright, so lessons describe them and link to their holders' images. Free to consult with rights reserved: the museum and foundation sites and 19&20. Every entry was checked on 12 December 2026; the Enciclopédia Itaú Cultural, the ICAA documents project of the Museum of Fine Arts, Houston, MALBA's record of Abaporu and the article "O efeito Aleijadinho" in Religião e Sociedade could not be reached that day.
+**Access.** Creative Commons: the SciELO articles by Campos and Salzstein are CC BY-NC 4.0; the IPHAN site states CC BY-ND 3.0. Public domain: Oswald de Andrade's, Mário de Andrade's, Paulo Prado's, Alcântara Machado's and Monteiro Lobato's texts in Brazil; works of Tarsila, Portinari, Di Cavalcanti, Lygia Clark, Oiticica, Pape and Niemeyer remain under copyright, so lessons describe them and link to their holders' images. Free to consult with rights reserved: the museum and foundation sites and 19&20. Every entry was checked on 12 December 2026; the Enciclopédia Itaú Cultural, the ICAA documents project of the Museum of Fine Arts, Houston, and the article "O efeito Aleijadinho" in Religião e Sociedade could not be reached that day; MALBA's record of Abaporu, unreachable in the first check, answered in round 2. Also not reached on the round-2 checks: the Banco de la República's art collection in Bogotá, UNESCO's page for the Ciudad Universitaria de Caracas, the Gego foundation and the Museo Nacional de Bellas Artes in Havana. The museum sites of the MALBA, the Museo Frida Kahlo, the Museo Xul Solar, the Museo de Antioquia, the Cruz-Diez foundation and the Museu Afro Brasil are free to consult with rights reserved; the Hemeroteca Nacional Digital de México allows non-profit reuse with citation; Debret's volumes are public domain at the Brasiliana.
 
 **Return:** [Brazilian and Latin American art](Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ).
 } r_078S3EKWG43AW18XK8798ZFTKW

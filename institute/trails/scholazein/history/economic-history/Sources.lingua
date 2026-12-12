@@ -14,9 +14,11 @@ Import "sources/Results-of-the-First-Five-Year-Plan-Stalin.lingua"
 Import "sources/Great-Transformation-Polanyi.lingua"
 Import "sources/Passages-from-Antiquity-to-Feudalism-Anderson.lingua"
 Import "sources/Stone-Age-Economics-Sahlins.lingua"
+Import "sources/Travels-of-Marco-Polo-Yule-Cordier.lingua"
+Import "sources/Historia-Economica-do-Brasil-Prado.lingua"
 
 Economic history sources — databases, classic texts and Brazilian evidence (@econh-sources: 0, is #chapter, #part-of @economic-history) { r_S9W3XJSM4SEX940R1XYQ8QESQD
-The trail reads two long-run databases, the classic arguments about how societies organised work and wealth, primary documents written by rulers, planters and planners, and Brazilian evidence from the colonial sugar mill to the twentieth-century national accounts. The lessons write their own explanations and assign exact sections; every book and dataset stays outside the repository.
+The trail reads two long-run databases, the classic arguments about how societies organised work and wealth, primary documents written by rulers, merchants, planters and planners from Babylon and Hangzhou to Bahia and Moscow, and Brazilian evidence from the colonial sugar mill to the twentieth-century national accounts. The lessons write their own explanations and assign exact sections; every book and dataset stays outside the repository.
 
 **Data.**
 
@@ -30,6 +32,7 @@ The trail reads two long-run databases, the classic arguments about how societie
 - [The Avalon Project — the Code of Hammurabi, the Statute of Laborers and the Bretton Woods Agreements](sources/Avalon-Hammurabi-and-Bretton-Woods.lingua#r_WRQJ0YAZ8HY6HY569SSRCYT6N6)
 - [Cultura e opulência do Brasil por suas drogas e minas — André João Antonil](sources/Cultura-e-Opulencia-do-Brasil-Antonil.lingua#r_9CHJFB15CPZ737HVZBQG1V2VD4)
 - [The Results of the First Five-Year Plan — J. V. Stalin](sources/Results-of-the-First-Five-Year-Plan-Stalin.lingua#r_ADZNCC9BPR73591024M8JE8DQY)
+- [The Travels of Marco Polo, volume 2 — translated by Henry Yule, revised by Henri Cordier](sources/Travels-of-Marco-Polo-Yule-Cordier.lingua#r_1JR8TEB2JB9GFP66DNZZS70C6X)
 
 **Classic arguments.**
 
@@ -40,12 +43,17 @@ The trail reads two long-run databases, the classic arguments about how societie
 - [Passages from Antiquity to Feudalism — Perry Anderson](sources/Passages-from-Antiquity-to-Feudalism-Anderson.lingua#r_TQV1RR3Q9ZQVFM9NPRGRNRYSMV)
 - [Stone Age Economics — Marshall Sahlins](sources/Stone-Age-Economics-Sahlins.lingua#r_R1GPZ0DX72543FDQTDQVYXTT52)
 - [Formação Econômica do Brasil — Celso Furtado](sources/Formacao-Economica-do-Brasil-Furtado.lingua#r_PNMSPXNR82Y8MNZCDFFTNRNCP7)
+- [História Econômica do Brasil — Caio Prado Júnior](sources/Historia-Economica-do-Brasil-Prado.lingua#r_EW00TKFBQG52CJ8JCW5VZ1AXYZ)
+
+**An open article in Portuguese, recorded in the History of Brazil trail.**
+
+- [Pedro Cezar Dutra Fonseca on the intentionality of industrial policy in the 1930s](../history-of-brazil/sources/Fonseca-Intencionalidade-1930.lingua#r_EP95FYTKM1KXCASMHRS6QGJ637), on SciELO, for the Brazilian case of the investigation and for Furtado's chapters 30–33.
 
 **Modern companion.**
 
 - [The Economy 2.0 — Microeconomics, units 1 and 2 — The CORE Econ team](sources/CORE-The-Economy-Microeconomics.lingua#r_GHT14A9H3PRFXBC920MT58SH1Z)
 
-**Access, checked 12 December 2026.** Open and read: the Maddison workbook, CC BY 4.0; the Seshat variable lists and terms, with public data under CC BY-SA 4.0 after free registration; Smith on Project Gutenberg; Marx and Engels and Stalin at the Marxists Internet Archive; the Avalon Project documents; CORE under CC BY-NC-ND 4.0; Antonil's 1711 first edition on the Internet Archive; and the IBGE volume, read through its bookmarks. In copyright and not opened: Polanyi, Anderson and Sahlins, whose Internet Archive scans are controlled lending and were checked only for edition metadata, and Furtado, for which no authorised open copy was found. Behind a browser check and not read: SlaveVoyages and the IBGE catalogue page. Ipeadata was reached but is a JavaScript application. Rival works named in the lessons — Brenner, Dobb and Sweezy, Finley, Pomeranz, Allen, Mokyr, Acemoglu and Robinson, Eric Williams, Fragoso and Florentino, Kornai — are named from the bibliography or, for Allen and Pomeranz, as cited in CORE, and were not inspected; Broadberry and his co-authors appear in the Maddison sources sheet.
+**Access, checked 12 December 2026.** Open and read: the Maddison workbook, CC BY 4.0; the Seshat variable lists and terms, with public data under CC BY-SA 4.0 after free registration; Smith and Marco Polo on Project Gutenberg; Marx and Engels and Stalin at the Marxists Internet Archive; the Avalon Project documents; CORE under CC BY-NC-ND 4.0; Antonil's 1711 first edition on the Internet Archive; and the IBGE volume, read through its bookmarks. In copyright and not opened: Polanyi, Anderson and Sahlins, whose Internet Archive scans are controlled lending and were checked only for edition metadata, Furtado, for which no authorised open copy was found, though the 2007 edition's publisher page was read; and Caio Prado's História Econômica do Brasil, known from Open Library records. Behind a browser check and not read: the IBGE catalogue page. SlaveVoyages, retried on 12 December 2026, serves only a JavaScript shell to WebFetch and curl, so its estimates could not be read. Ipeadata was reached but is a JavaScript application. Rival works named in the lessons — Brenner, Dobb and Sweezy, Finley, Pomeranz, Allen, Mokyr, Acemoglu and Robinson, Eric Williams, Fragoso and Florentino, Kornai — are named from the bibliography or, for Allen and Pomeranz, as cited in CORE, and were not inspected; Broadberry and his co-authors appear in the Maddison sources sheet.
 
 **Return:** [Economic history — how societies organised work and wealth](Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
 } r_S9W3XJSM4SEX940R1XYQ8QESQD

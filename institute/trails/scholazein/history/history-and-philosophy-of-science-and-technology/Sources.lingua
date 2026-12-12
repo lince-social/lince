@@ -18,9 +18,24 @@ Import "sources/Lenha-na-coccao-Gioda.lingua"
 Import "sources/Resenha-Kuhn-Bartelmebs.lingua"
 Import "sources/Arquivo-Lepecki-Pereira.lingua"
 Import "sources/Smithsonian-Human-Origins.lingua"
+Import "sources/Medieval-Technology-and-Social-Change-White.lingua"
+Import "sources/British-Industrial-Revolution-Global-Perspective-Allen.lingua"
+Import "sources/Fossil-Capital-Malm.lingua"
+Import "sources/Fressoz-Sans-transition.lingua"
+Import "sources/Smil-Como-o-mundo-funciona.lingua"
+Import "sources/Hessen-Social-and-Economic-Roots-of-Newtons-Principia.lingua"
+Import "sources/Shockley-Nobel-Lecture-1956.lingua"
+Import "sources/CHM-Silicon-Engine-Timeline.lingua"
+Import "sources/Lei-7232-Politica-Nacional-de-Informatica.lingua"
+Import "sources/Hippocrates-Genuine-Works-Adams.lingua"
+Import "sources/Harvey-Motion-of-the-Heart-Willis.lingua"
+Import "sources/Jenner-Variolae-Vaccinae.lingua"
+Import "sources/Snow-Mode-of-Communication-of-Cholera.lingua"
+Import "sources/Chagas-Nova-tripanozomiaze-1909.lingua"
+Import "sources/Fenner-Smallpox-and-its-Eradication-WHO.lingua"
 
 History and philosophy of science and technology sources — energy, materials and scientific change (@hpst-sources: 0, is #chapter, #part-of @history-and-philosophy-of-science-and-technology) { r_0WNEX91D7C4155YQWRNM6451W2
-The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo, Bacon and Jevons — beside two interpretive books, Smil's Energy and Civilization and Mumford's Technics and Civilization; the philosophy of science through Kuhn's Structure and three Stanford Encyclopedia entries; Needham's Science and Civilisation in China as the reference for China; and public data from Our World in Data and Brazil's Balanço Energético Nacional. The lessons give original explanations and assign exact books, chapters, sections and pages. All books, scans and datasets stay outside this repository.
+The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo, Bacon and Jevons — beside two interpretive books, Smil's Energy and Civilization and Mumford's Technics and Civilization; the philosophy of science through Kuhn's Structure and three Stanford Encyclopedia entries; Needham's Science and Civilisation in China as the reference for China; the classic texts of medicine from Hippocrates to Snow and Chagas, with the WHO's history of smallpox eradication; the primary documents of the transistor age; and public data from Our World in Data, with Brazil's Balanço Energético Nacional as one national balance that counts firewood. The lessons give original explanations and assign exact books, chapters, sections and pages. All books, scans and datasets stay outside this repository.
 
 *Energy and materials.*
 
@@ -31,6 +46,11 @@ The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo,
 - [The Coal Question — W. Stanley Jevons, third edition by A. W. Flux](sources/Coal-Question-Jevons.lingua#r_9KB6BCY8D4YV43VAXPS0E7TZNX)
 - [Energy Production and Consumption — Hannah Ritchie, Pablo Rosado and Max Roser, Our World in Data](sources/OWID-Energy-Production-and-Consumption.lingua#r_S4JTXCPBTBRA8Y2XDSFS3XV00G)
 - [The Smithsonian Institution's Human Origins Program — Stone Tools and Hearths & Shelters](sources/Smithsonian-Human-Origins.lingua#r_29XMJJ68VBDA7E0ATFW57WGXNH)
+- [Medieval Technology and Social Change — Lynn White Jr.](sources/Medieval-Technology-and-Social-Change-White.lingua#r_PFEXDQYCCPX0755GDQJXMPQNQ0)
+- [The British Industrial Revolution in Global Perspective — Robert C. Allen](sources/British-Industrial-Revolution-Global-Perspective-Allen.lingua#r_225CJZJQWM9Z6KC4D79NNKTBY9)
+- [Fossil Capital — Andreas Malm](sources/Fossil-Capital-Malm.lingua#r_SR1HPAARG6X4Q4EKEQ9PE5JB38)
+- [Sans transition: une nouvelle histoire de l'énergie — Jean-Baptiste Fressoz](sources/Fressoz-Sans-transition.lingua#r_BCKFAGX9N97FTX5N9FP5WNGBWN)
+- [Como o mundo funciona — Vaclav Smil, translated by Antenor Savoldi Jr.](sources/Smil-Como-o-mundo-funciona.lingua#r_RJF3944XATGWPB7JV437GXB3BN)
 
 *The scientific revolution and the philosophy of science.*
 
@@ -42,15 +62,31 @@ The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo,
 - [Scientific Revolutions — Thomas Nickles, Stanford Encyclopedia of Philosophy](sources/SEP-Scientific-Revolutions-Nickles.lingua#r_ZRK4KMZZ5R9JSPW8H7Z0Q5DE7N)
 - [Philosophy of Technology — Stanford Encyclopedia of Philosophy](sources/SEP-Philosophy-of-Technology.lingua#r_TSCQM0W1JGWPDZN4ZAVTG4KRR0)
 - [Science and Civilisation in China — Joseph Needham and collaborators](sources/Science-and-Civilisation-in-China-Needham.lingua#r_ZVG6XHDFPNH594AHVW5TQDQEAQ)
+- [The Social and Economic Roots of Newton's Principia — Boris Hessen, 1931](sources/Hessen-Social-and-Economic-Roots-of-Newtons-Principia.lingua#r_9XVCYBJEESNDRJZPT1Z9SBBFHG)
 
-*Brazilian and Portuguese-language sources and data.*
+*Computing and silicon.*
+
+- [Transistor technology evokes new physics — William Shockley, Nobel lecture, 1956](sources/Shockley-Nobel-Lecture-1956.lingua#r_SHNB13QPK4Z1P63NW267TM1AK8)
+- [The Silicon Engine — a timeline of semiconductors in computers, Computer History Museum](sources/CHM-Silicon-Engine-Timeline.lingua#r_D7VBS4QBETY21N5ATQHKSJ2W10)
+- [Lei nº 7.232, de 29 de outubro de 1984 — Política Nacional de Informática](sources/Lei-7232-Politica-Nacional-de-Informatica.lingua#r_JVJYEZCF4WWDCVA9JY6BSM8YZX)
+
+*Medicine and the life sciences.*
+
+- [The Genuine Works of Hippocrates — translated by Francis Adams](sources/Hippocrates-Genuine-Works-Adams.lingua#r_KMFFXG16XP1EJTAVDDSNX84QVT)
+- [On the Motion of the Heart and Blood in Animals — William Harvey, translated by Robert Willis](sources/Harvey-Motion-of-the-Heart-Willis.lingua#r_41YF9A7Z7E9YPA6MN44Q7YB19N)
+- [An Inquiry into the Causes and Effects of the Variolae Vaccinae — Edward Jenner, 1798](sources/Jenner-Variolae-Vaccinae.lingua#r_DBJ9TWHGBW1A8SJR85T1XKKBMJ)
+- [On the Mode of Communication of Cholera — John Snow, second edition, 1855](sources/Snow-Mode-of-Communication-of-Cholera.lingua#r_YB6HK5R3FRMWTZZWRQVXM0CTCB)
+- [Nova tripanozomiaze humana — Carlos Chagas, 1909](sources/Chagas-Nova-tripanozomiaze-1909.lingua#r_JKJWCFMKY8PGH2VFPXRKEQGP5F)
+- [Smallpox and its Eradication — Frank Fenner and others, WHO, 1988](sources/Fenner-Smallpox-and-its-Eradication-WHO.lingua#r_GYGHG90KZDM0RV1QK039FMV86J)
+
+*Portuguese-language sources and national energy data.*
 
 - [Balanço Energético Nacional — Empresa de Pesquisa Energética](sources/Balanco-Energetico-Nacional-EPE.lingua#r_K2HP56GYTW50QVJJAND4JB5N5Y)
 - [Características e procedência da lenha usada na cocção no Brasil — Adriana Gioda](sources/Lenha-na-coccao-Gioda.lingua#r_13XTGQXXD4216NGTXRE111KP60)
 - [Resenhando as estruturas das revoluções científicas de Thomas Kuhn — Roberta Chiesa Bartelmebs](sources/Resenha-Kuhn-Bartelmebs.lingua#r_97XN6GSFVH6C9YPK03FDPJ414C)
 - [Fontes para uma história da energia nuclear no Brasil — Bernardo Soares Pereira](sources/Arquivo-Lepecki-Pereira.lingua#r_PR4714R09B1MRCEYNRH6YAMEQM)
 
-Access differs. Vitruvius, Agricola, Galileo, Bacon and Jevons are public domain in the United States and read through Project Gutenberg or the Internet Archive. Our World in Data and the EPE publish under CC BY; the three SciELO articles are open access under Creative Commons licences. The Stanford Encyclopedia entries and the Smithsonian pages are free to read with rights reserved. Smil, Mumford, Kuhn and Needham are in copyright: their Records say exactly what was inspected (catalogue records, contents pages, a scanned text layer for Mumford) and the lessons assign chapters or volumes accordingly. All entries were checked on 12 December 2026. Readings named in the lessons but not given Records — Lynn White's Medieval Technology and Social Change, Boris Hessen's 1931 paper on Newton (catalogued on the Internet Archive in the New York: Fertig reprint of 1971), Robert Allen, Joel Mokyr, Kenneth Pomeranz, Andreas Malm's Fossil Capital, E. A. Wrigley, Jean-Baptiste Fressoz and Benjamin Sovacool — were named from the scholarly literature without inspection and should be checked before they carry an argument.
+Access differs. Vitruvius, Agricola, Galileo, Bacon and Jevons are public domain in the United States and read through Project Gutenberg or the Internet Archive. Our World in Data and the EPE publish under CC BY; the three SciELO articles are open access under Creative Commons licences. The Stanford Encyclopedia entries and the Smithsonian pages are free to read with rights reserved. Smil, Mumford, Kuhn and Needham are in copyright: their Records say exactly what was inspected (catalogue records, contents pages, a scanned text layer for Mumford) and the lessons assign chapters or volumes accordingly. Hessen's 1931 paper is open on the Internet Archive; Hippocrates, Harvey, Jenner and Snow are public domain on Project Gutenberg; Chagas's paper is CC BY-NC on SciELO; the WHO history, the Nobel lecture and the Computer History Museum timeline are free to read with rights reserved; Brazil's Law 7,232 is an official act. White, Allen, Malm, Fressoz and Smil's Como o mundo funciona are in copyright, and their Records say what was seen: catalogue records, a publisher's contents page, a free first chapter or sample. All entries were checked on 12 December 2026. Readings named in the lessons without Records — Joel Mokyr, Kenneth Pomeranz, E. A. Wrigley, Benjamin Sovacool, Peter Evans's Embedded Autonomy, Mariana Mazzucato, Thomas McKeown and Ibn Sina's Canon — are named from the scholarly literature and should be checked before they carry an argument.
 
 **Return:** [History and philosophy of science and technology](History-and-philosophy-of-science-and-technology.lingua#r_0TXHW7BDPTZZNGWMERY21QJPAJ).
 } r_0WNEX91D7C4155YQWRNM6451W2

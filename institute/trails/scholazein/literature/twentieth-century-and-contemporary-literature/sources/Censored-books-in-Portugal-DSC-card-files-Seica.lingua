@@ -1,0 +1,13 @@
+Import "../Twentieth-century-and-contemporary-literature.lingua"
+
+Censored books in Portugal 1934–1974 — the censorship commission's card files, letters A and B, transcribed by Álvaro Seiça (@lit20-src-portugal-censorship: 0, is #reference, #part-of @lit20-sources) { r_34MR9WN77ZFBJTZT7SZTKHSXVW
+Álvaro Seiça, **Censored Books during the Portuguese Estado Novo: Transcription Dataset of the Censorship Commission's Card Files (1934-74)**, Zenodo, 22 October 2021, [record 5593237](https://zenodo.org/records/5593237); one CSV file of 1,015 cards for authors A and B, transcribed from the card files kept at the Arquivo Nacional da Torre do Tombo, PT/TT/SNI-DSC/7, Fichas de Autores de Obras Proibidas e Autorizadas. Portuguese, with bilingual column heads.
+
+**Licence:** Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the Zenodo record and the CSV file: columns for card number, decision, date, author, title, origin, destination, observations, report number and notices; among the cards, Jorge Amado's Vida de Luiz Carlos Prestes banned in 1947, Os subterrâneos da liberdade banned in 1956, São Jorge dos Ilhéus banned in 1951 and authorised in 1969, and Gabriela, cravo e canela authorised in 1960; Simone de Beauvoir's books banned from 1954, among them Les Mandarins and O segundo sexo in 1960; Baudelaire's Les Fleurs du mal authorised in 1954; Manuel Bandeira's Poesias completas authorised in 1950. The cards for C to Z were announced as work in progress.
+
+**How to use it:** the Portuguese evidence for [Investigate what readers could read under censorship](../research/Investigate-what-readers-could-read-under-censorship.lingua#r_V8RNZFRZPGWJZ1H8635KN5G8CK). Download the CSV and keep its date; the transcription was made from photocopies, so note doubtful readings, marked in the file with a question mark.
+
+**Return:** [Twentieth-century and contemporary literature sources — editions, Brazilian translations, Nobel records, essays and corpus data](../Sources.lingua#r_361WJBNS7XATPPG7T6N4DSB2K1).
+} r_34MR9WN77ZFBJTZT7SZTKHSXVW

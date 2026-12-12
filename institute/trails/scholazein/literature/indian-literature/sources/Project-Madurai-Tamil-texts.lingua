@@ -1,0 +1,19 @@
+Import "../Indian-literature.lingua"
+
+Project Madurai — Tamil texts of the Kuruntokai, the Puranānūru, the Tirukkuṟaḷ with Pope's translation, Kampan's Irāmāvatāram and Annadurai's Kambarasam (@indlit-src-project-madurai: 0, is #reference, #part-of @indlit-sources) { r_RVM3M0MJHTW95EQ629Z2NCDDT7
+**Project Madurai**, an open, voluntary initiative that publishes electronic editions of Tamil literary works, coordinated by K. Kalyanasundaram in Lausanne. Tamil in Unicode, with some English translations. [Site](https://www.projectmadurai.org/) · [List of works](https://www.projectmadurai.org/pmworks.html). Files used:
+
+- **குறுந்தொகை, Kuṟuntokai**, one of the Eight Anthologies of Sangam poetry, many authors: [work 110](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0110.html).
+- **புறநானூறு, Puṟanāṉūṟu**, the Four Hundred of the Outside, Sangam poems of war, kings and public life: [work 57](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0057.html).
+- **திருக்குறள், Tirukkuṟaḷ**, by Tiruvaḷḷuvar: [work 1](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0001.html), and its English translation by G. U. Pope, W. H. Drew, John Lazarus and F. W. Ellis, first published by W. H. Allen and Co., 1886, reprinted by the South India Saiva Siddhantha Works Publishing Society, Tinnevelly, 1962 and 1982: [work 153](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0153.html).
+- **இராமாயணம், Kampan's Irāmāvatāram**, book 1, Pālakāṇṭam, paṭalams 1–10, prepared from a romanised version supplied by Thomas Malten of the University of Cologne: [work 414, part 1](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0414_01.html). The list gives the other books as further files.
+- **கம்பரசம், Kambarasam**, essays by C. N. Annadurai, first edition Tiruchi, Dravida Pannai, September 1947, from a scan supplied by the Tamil Virtual Academy: [work 960](https://www.projectmadurai.org/pm_etexts/utf8/pmuni0960.html).
+
+**Licence:** each file's header says it may be freely distributed provided the header page is kept intact; the files are copyright Project Madurai as electronic editions. Annadurai died in 1969; check the status of his text in your country before reusing it beyond reading.
+
+**Inspected on 12 December 2026:** the home page and the list of works, which was searched for these titles; in the Kuṟuntokai, the invocation and poems 1–7, and poem 40, யாயும் ஞாயும் யாரா கியரோ, with its attribution to the poet known only from the poem as Cempulappeyaṉīrār, "red earth and pouring rain"; in the Puṟanāṉūṟu, poem 192 by Kaṇiyaṉ Pūṅkuṉṟaṉ, யாதும் ஊரே யாவரும் கேளிர், to its last line, with its tiṇai and tuṟai labels; the first chapter of the Kuṟaḷ in Tamil; Pope's title page and the opening couplets with their prose glosses; the header and opening of Kampan's book 1; and Annadurai's publisher's preface, which states that the Kamba Rāmāyaṇam became a cause of Aryan superiority and Tamil inferiority.
+
+**How to use it:** the reading texts for the Tamil lesson. Readers without Tamil use Pope for the Kuṟaḷ and the translations named in the lesson for the Sangam poems and Kampan.
+
+**Return:** [Indian literature sources — Sanskrit texts, open translations and Portuguese-language scholarship](../Sources.lingua#r_0P5QJ8DXDREH6M88698D2RV2MF).
+} r_RVM3M0MJHTW95EQ629Z2NCDDT7

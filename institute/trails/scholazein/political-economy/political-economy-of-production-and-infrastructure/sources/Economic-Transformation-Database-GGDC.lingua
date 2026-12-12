@@ -1,0 +1,13 @@
+Import "../Political-Economy-of-production-and-infrastructure.lingua"
+
+Economic Transformation Database — GGDC and UNU-WIDER (@peprod-ggdc-etd: 0, is #reference, #part-of @peprod-sources) { r_YJ151KWMN4V7TKFMBHDTS9NK2R
+Groningen Growth and Development Centre and UNU-WIDER. **Economic Transformation Database**, release of 2021, updated September 2023, file ETD_230918; to be cited as Kruse, Mensah, Sen and de Vries, A manufacturing renaissance? Industrialization trends in the developing world, IMF Economic Review, 2022, doi 10.1057/s41308-022-00183-7. English. [ETD page](https://www.rug.nl/ggdc/structuralchange/etd/); data on Dataverse, doi 10.34894/LCH4CA.
+
+**Licence:** Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the ETD page, with its coverage of 51 economies in Africa, Asia and Latin America, twelve sectors, value added at current and constant 2015 prices and persons employed, annually from 1990 to 2018; the Excel file, downloaded and read. Manufacturing's share of value added at constant 2015 prices, 1990, 2000, 2010 and 2018: Brazil 13.1, 15.5, 14.3, 12.2 percent; Mexico 19.6, 20.9, 18.3, 18.1; Argentina 31.7, 27.3, 29.5, 27.1; Chile 18.4, 16.7, 13.7, 11.9; South Africa 16.1, 15.4, 14.1, 13.3; India 12.0, 13.8, 16.2, 16.9; Korea 19.7, 25.0, 29.1, 29.2. Its share of employment: Brazil 14.2, 11.7, 11.8, 10.5; Mexico 20.2, 19.8, 15.4, 16.6; Korea 26.4, 19.7, 17.0, 16.8; South Africa 13.5, 12.6, 11.5, 9.3. At current prices Brazil's share falls from 19.2 percent in 1995 to 14.4 in 1996, a step that does not appear at constant prices.
+
+**How to use it:** a consistent sectoral series across the 1995 break for Brazil and comparable series for the other countries in the investigation.
+
+**Return:** [Production and infrastructure sources — Babbage, List, Solow and industrial debates](../Sources.lingua#r_MW28KRAPF6SMQJHABJ5H4A7MRP).
+} r_YJ151KWMN4V7TKFMBHDTS9NK2R

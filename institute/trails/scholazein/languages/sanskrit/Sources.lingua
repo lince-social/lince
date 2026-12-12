@@ -5,6 +5,8 @@ Import "sources/GRETIL-Ramanuja-Gita-commentary.lingua"
 Import "sources/GRETIL-Katha-Upanishad.lingua"
 Import "sources/GRETIL-Chandogya-Upanishad.lingua"
 Import "sources/GRETIL-Yoga-Sutra.lingua"
+Import "sources/GRETIL-Ramayana.lingua"
+Import "sources/GRETIL-Sabhaparvan.lingua"
 Import "sources/Whitney-Sanskrit-Grammar.lingua"
 Import "sources/Macdonell-Sanskrit-Grammar.lingua"
 Import "sources/Perry-Sanskrit-Primer.lingua"
@@ -17,9 +19,12 @@ Import "sources/Muller-Upanishads.lingua"
 Import "sources/Stella-Bhagavad-Gita.lingua"
 Import "sources/Ferreira-Gita-translations.lingua"
 Import "sources/Olivelle-Early-Upanisads.lingua"
+Import "sources/Brereton-Tat-tvam-asi-in-context.lingua"
+Import "sources/Vasconcellos-Abreu-Manual-sanscrito.lingua"
+Import "sources/Vargas-O-curso-de-sanscrito-USP.lingua"
 
 Sanskrit sources — open texts, grammars, dictionaries and translations (@sktread-sources: 0, is #chapter, #part-of @sanskrit-for-sources) { r_K8A9NQNGSV1BH1YXS067NN0NYT
-The trail reads its Sanskrit in GRETIL's electronic texts, learns its grammar from three public-domain grammars and one modern textbook, checks words in Monier-Williams, and compares English and Portuguese translations, all with the passages inspected on 12 December 2026. Books and scans stay external; the lessons quote single verses and short passages for study.
+The trail reads its Sanskrit in GRETIL's electronic texts, learns its grammar from three public-domain grammars in English, one in Portuguese and one modern textbook, checks words in Monier-Williams, and compares English and Portuguese translations, all with the passages inspected on 12 December 2026. Books and scans stay external; the lessons quote single verses and short passages for study.
 
 **Sanskrit texts and commentaries (GRETIL).**
 
@@ -29,6 +34,8 @@ The trail reads its Sanskrit in GRETIL's electronic texts, learns its grammar fr
 - [Kaṭhopaniṣad, text after Olivelle 1998 — GRETIL](sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4)
 - [Chāndogyopaniṣad with the commentary ascribed to Śaṃkara — GRETIL](sources/GRETIL-Chandogya-Upanishad.lingua#r_S1ZZYGTBQYHT8TVH1BV130F1RE)
 - [Patañjali, Yogasūtra — GRETIL](sources/GRETIL-Yoga-Sutra.lingua#r_YHPXG6AE420V4TYZFM6RNQDJZG)
+- [Vālmīki, Rāmāyaṇa — GRETIL text of the critical edition](sources/GRETIL-Ramayana.lingua#r_95HNYCCECQW2AZJEWM2G7K6E95)
+- [Mahābhārata, book 2, Sabhāparvan — GRETIL text of the Pune critical edition](sources/GRETIL-Sabhaparvan.lingua#r_XWVP9VXRCPYZ72NAHQ9HWA9WC6)
 
 **Grammars, reader and dictionary.**
 
@@ -37,6 +44,7 @@ The trail reads its Sanskrit in GRETIL's electronic texts, learns its grammar fr
 - [A Sanskrit Primer — Edward Delavan Perry, 1885](sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ)
 - [A Sanskrit Reader with Vocabulary and Notes — Charles Rockwell Lanman](sources/Lanman-Sanskrit-Reader.lingua#r_J5WC5G6A8APPYERMQBZ266ECDP)
 - [The Cambridge Introduction to Sanskrit — A. M. Ruppel](sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4)
+- [Manual para o estudo do sãoskrito classico — G. de Vasconcellos Abreu, Lisboa, 1881–1883](sources/Vasconcellos-Abreu-Manual-sanscrito.lingua#r_AB18GVPX1KP8EEWB2T8W5A5ECK)
 - [A Sanskrit-English Dictionary — Monier Monier-Williams, 1899, Cologne digital edition](sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K)
 
 **Translations and studies.**
@@ -47,10 +55,14 @@ The trail reads its Sanskrit in GRETIL's electronic texts, learns its grammar fr
 - [A Bhagavad-Gîtâ — Jorge Bertolaso Stella, Revista de História, USP](sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J)
 - [Deus como personagem: traduções da Bhagavad Gītā — Rodrigo Gomes Ferreira, 2006](sources/Ferreira-Gita-translations.lingua#r_2D2D3678BYMFQJB7P9PA3711MA)
 - [The Early Upaniṣads: Annotated Text and Translation — Patrick Olivelle, 1998](sources/Olivelle-Early-Upanisads.lingua#r_FDFX734RMBKRJ6M16FM4Y5PYT8)
+- [Tat Tvam Asi in Context — Joel P. Brereton, ZDMG 1986](sources/Brereton-Tat-tvam-asi-in-context.lingua#r_43SRGJDMEEDB2YQWHY5CWXJVS1)
+- [O curso de sânscrito — Maria Valíria Aderson de Mello Vargas, Estudos Avançados, 1994](sources/Vargas-O-curso-de-sanscrito-USP.lingua#r_94C9PQ50T1ARCVGJC1TZJ2MW8V)
 
-**Access in brief.** The GRETIL files are CC BY-NC-SA 4.0, except the Gītā text, which defers to the terms of its source. Whitney, Macdonell, Perry, Lanman, Telang, Arnold, Müller and the 1899 Monier-Williams are in the public domain. Stella's translation is in an open-access USP journal under CC BY 4.0, and Ferreira's article in a UFSC journal under CC BY-NC-ND 4.0. Ruppel and Olivelle are in copyright: Ruppel's table of contents was inspected, Olivelle was not. Unreachable on 12 December 2026: sacred-texts.com, blocked by a bot check, and the USP server holding part I of Stella's translation, whose host name did not resolve.
+For English translations of the epic passages the trail uses Griffith's Rāmāyan and Ganguli's Mahābhārata, kept by [Indian literature](../../literature/indian-literature/Indian-literature.lingua#r_GCRS0TX250YV6FHET58ED6PE0X).
 
-**Portuguese-language resources.** Stella's translation from the Sanskrit and Ferreira's study are the Brazilian sources of this round. Ferreira's reference list also names Rogério Duarte's Canção do Divino Mestre (Companhia das Letras, 1998), a Brazilian translation in print that a learner may use beside Stella. No open Portuguese-language Sanskrit course was located in this round.
+**Access in brief.** The GRETIL files are CC BY-NC-SA 4.0, except the Gītā and the Sabhāparvan, whose electronic text BORI holds and which GRETIL offers for reference with the terms of the source. Whitney, Macdonell, Perry, Lanman, Telang, Arnold, Müller, Vasconcellos Abreu and the 1899 Monier-Williams are in the public domain. Stella's translation is in an open-access USP journal under CC BY 4.0, Ferreira's article in a UFSC journal under CC BY-NC-ND 4.0, and Vargas's article free to read on SciELO. Ruppel, Olivelle and Brereton are in copyright: Ruppel's table of contents was inspected, Olivelle only in catalogue records, and Brereton's article in an unauthorised online copy that the trail does not link. sacred-texts.com, which blocked the first tool on 12 December 2026, answered a second method and serves Arnold's translation; the trail keeps the Gutenberg text.
+
+**Portuguese-language resources.** Vasconcellos Abreu's Manual, Lisbon 1881–1883, is an open Sanskrit grammar in Portuguese, with a reader of exercises published in 1889. Stella's translation of the Gītā from the Sanskrit, published in installments in São Paulo from 1967, and Ferreira's study of Portuguese translations of the Gītā give a reader of Portuguese a translation to test. Vargas's article tells the history of the USP Sanskrit course. Ferreira's reference list also names Rogério Duarte's Canção do Divino Mestre, Companhia das Letras, 1998, a Brazilian translation in print. No modern open Sanskrit course in Portuguese was found.
 
 **Return:** [Sanskrit for reading the sources](Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
 } r_K8A9NQNGSV1BH1YXS067NN0NYT

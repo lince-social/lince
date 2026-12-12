@@ -1,0 +1,13 @@
+Import "../Social-cultural-and-intellectual-history.lingua"
+
+Digitised newspaper archives — Chronicling America, Gallica, Trove and Delpher (@scih-src-newspaper-archives: 0, is #reference, #part-of @scih-sources) { r_Y3Q7PP9KN2H8MMAK5NMQMCBARQ
+Four national digitised newspaper collections with full-text search, each the counterpart of the Hemeroteca Digital Brasileira: **Chronicling America**, Library of Congress, United States, now at [loc.gov/chroniclingamerica](https://www.loc.gov/chroniclingamerica/); **Gallica**, Bibliothèque nationale de France, its [press and periodicals section](https://gallica.bnf.fr/html/presse-et-revues/les-presse-et-revues); **Trove**, National Library of Australia, [trove.nla.gov.au](https://trove.nla.gov.au/); and **Delpher**, Koninklijke Bibliotheek, the Netherlands, [delpher.nl](https://www.delpher.nl/). English, French, English and Dutch respectively.
+
+**Licence:** each library's own terms; most pages before 1900 are out of copyright.
+
+**Inspected on 12 December 2026:** none could be opened from here. The old Chronicling America address answers with a permanent redirect to loc.gov, which, like Gallica, returned 403 to both WebFetch and curl; Trove answered with a bot-protection page; Delpher did not answer. The collections' sizes, date ranges and search interfaces were therefore not checked, and should be read on their help pages in a browser before the investigation is begun.
+
+**How to use it:** choose one archive for the comparison country in the vagrancy investigation; keep the same search log as for the Hemeroteca.
+
+**Return:** [Social, cultural, and intellectual history sources — symbols, mentalities, ideas and their readers](../Sources.lingua#r_N2QESRS97VW3XCE45909T40VRY).
+} r_Y3Q7PP9KN2H8MMAK5NMQMCBARQ

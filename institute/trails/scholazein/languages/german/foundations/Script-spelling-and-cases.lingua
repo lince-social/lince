@@ -1,0 +1,45 @@
+Import "../German.lingua"
+
+Read German aloud, learn the old spelling and find the four cases in Kant's first sentence (@deread-first-sentence: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8", #source "../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1", #source "../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68", #german-for-sources "Verb-position-and-the-bracket.lingua#r_GYX9AYSJV3CZCBGRQ05FVVH9H0") { r_XQGJPXZDXF938GTB2H5MQH45J2
+**Read:** [Grimm Grammar](../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1), the sections on nouns, gender and plural, the four cases and their uses, the definite and indefinite articles and the der-words, the personal pronouns, the genitive, and the prepositions that take the dative, the accusative and the genitive. Then the first paragraph of Kant's "Beantwortung der Frage: Was ist Aufklärung?" in [the Wikisource text of 1784](../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8), and the same paragraph in Cassirer's modernised text.
+
+**The source first.** Kant's essay of 1784 opens with a definition that every reader of the Enlightenment knows:
+
+> Aufklärung ist der Ausgang des Menschen aus seiner selbst verschuldeten Unmündigkeit. Unmündigkeit ist das Unvermögen, sich seines Verstandes ohne Leitung eines anderen zu bedienen.
+
+Read it aloud before you parse it. German spelling is close to its sound: nearly every letter is pronounced, including a final e, as in Ursache, and the k of Knecht or Knospe. Learn the few rules that differ from English and Portuguese: ei is said as in English "eye", ie as the vowel of "see", eu and äu as "oy"; w is v, v is f, z is ts; ch after a, o and u is a rasp at the back of the mouth, after other vowels a softer hiss; the umlauts ä, ö and ü are separate vowels; and ß is a double s. Stress falls on the first syllable of most native words: Ausgang, Unmündigkeit, Leitung.
+
+Now parse. German shows a noun's role in the sentence by its article and endings, in four cases: nominative for the subject, accusative for the direct object, dative for the indirect object and after certain prepositions, and genitive for possession. Every noun has a gender, and the article changes with gender, number and case. Capital letters mark every noun.
+
+- **Aufklärung** — nominative, the subject, used without an article as the name of a concept.
+- **ist der Ausgang** — ist, "is"; der Ausgang, nominative, the predicate: "the going-out, the exit".
+- **des Menschen** — genitive singular of der Mensch, "of man, of the human being": des and the ending -en.
+- **aus seiner selbst verschuldeten Unmündigkeit** — aus always takes the dative; seiner is the dative feminine of sein, "his", agreeing with Unmündigkeit; selbst verschuldeten, an adjective with its dative ending -en, "self-incurred, caused by oneself".
+- **das Unvermögen** — neuter nominative, "the inability".
+- **sich seines Verstandes … zu bedienen** — the verb sich bedienen, "to make use of", takes its object in the genitive: seines Verstandes, "of his understanding". Zu with the infinitive comes last.
+- **ohne Leitung eines anderen** — ohne takes the accusative, Leitung, "guidance", here without an article; eines anderen, genitive, "of another".
+
+The paragraph ends with the motto: "Sapere aude! Habe Muth dich deines eigenen Verstandes zu bedienen! ist also der Wahlspruch der Aufklärung." Habe is the imperative of haben; Muth is Mut in modern spelling; the genitive deines eigenen Verstandes depends again on sich bedienen.
+
+*The spelling of 1784.* Kant's essay was first printed in black-letter type, Fraktur, as most German books were until the twentieth century; learn its shapes from any scan, especially the long s, which looks like an f without the bar, and the capitals A, G, I and J, K and N, which are hard to tell apart at first. The Wikisource transcription keeps the old spelling. You will meet: **th** for t, Muth, thun, beurtheilt; **-iren** and **-irt** for -ieren and -iert, räsonnirt and exercirt; **kk** for ck, Stükken and heraus zu wikkeln; **ß** after long and short vowels, muß for modern muss; and endings in -niß for -nis. The rules changed in 1901 and again in the reform of 1996; Cassirer's edition of 1913 already prints Mut, tun and beurteilt.
+
+**Its conditions.** The essay answers a question that the Berlin pastor Johann Friedrich Zöllner had asked in a footnote of the same review in December 1783: "Was ist Aufklärung?" The Berlinische Monatsschrift, edited by Friedrich Gedike and Johann Erich Biester, was a journal of the Berlin enlightenment under the Prussian monarchy of Frederick II, written by and for officials, clergy and scholars. Kant, professor at Königsberg, wrote for this public of educated readers, men who held offices and could read and write. The image of the opening is legal: unmündig was the word for a minor or a person under a guardian, and Kant's question is who keeps adults in that state. The DWDS still gives the legal sense first.
+
+**Interpretation.** The usual reading takes the definition as a call to each individual: enlightenment is personal courage, the decision to think for oneself, and its obstacles are laziness and cowardice, as the next paragraph says.
+
+The strongest rival reading puts the weight on the guardians and on the public. The essay goes on to say that it is hard for an individual to work his way out of immaturity, and that a public can enlighten itself more easily, if only it is left free. Enlightenment is then a social and political process, which depends on the freedom of the press and on rulers who permit argument. Grammar helps decide: "selbst verschuldet" makes the person the cause, but the next sentences add a condition, "wenn die Ursache derselben nicht am Mangel des Verstandes, sondern der Entschließung und des Muthes liegt". Read the whole first page and decide how much the individual and how much the institutions carry.
+
+**Work.**
+
+1. Copy the first paragraph and mark every noun with its gender, number and case, and every article and possessive with the ending that shows it.
+2. Read the paragraph aloud three times; mark the long and short vowels and the stressed syllables.
+3. Rewrite the paragraph in modern spelling from memory, then check it against Cassirer's text in [the Gutenberg file](../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8).
+4. Look up Unmündigkeit and Leitung in the [DWDS](../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68). Which sense does Kant use, and which did he help create?
+5. Translate the paragraph into English and into Portuguese. Where must each language add an article or change the order?
+
+**Shared foundations:** the essay is read as philosophy in [What is Enlightenment?](../../../philosophy/enlightenment-and-kant/foundations/What-is-Enlightenment.lingua#r_GYDA5210SYSZMK8GWN5JYFX8MT); the [Latin trail](../../latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q) teaches the other inflected language of the sources, whose cases and Sapere aude Kant took for his motto.
+
+**Continue:** [Find the verb: verb second, verb last and the sentence bracket in Kant and Marx](Verb-position-and-the-bracket.lingua#r_GYX9AYSJV3CZCBGRQ05FVVH9H0).
+
+**Return:** [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_XQGJPXZDXF938GTB2H5MQH45J2

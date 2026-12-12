@@ -18,9 +18,17 @@ Import "sources/Filosofia-da-libertacao-Dussel-Loyola.lingua"
 Import "sources/1492-encubrimiento-del-otro-Dussel.lingua"
 Import "sources/Trans-Form-Acao-SciELO.lingua"
 Import "sources/Kriterion-SciELO.lingua"
+Import "sources/Oracion-civica-Barreda.lingua"
+Import "sources/A-bandeira-nacional-Teixeira-Mendes.lingua"
+Import "sources/Varios-escritos-Tobias-Barreto.lingua"
+Import "sources/La-libertad-creadora-Korn.lingua"
+Import "sources/Siete-ensayos-Mariategui.lingua"
+Import "sources/Exterioridade-Dussel-Problemata.lingua"
+Import "sources/Chaui-interprete-de-Espinosa-Oliva.lingua"
+Import "sources/Philosophy-journals-Mexico-Peru-Argentina.lingua"
 
 Philosophy in Brazil and Latin America sources — primary texts, open editions, SciELO and guides (@latphil-sources: 0, is #chapter, #part-of @brazilian-and-latin-american-philosophy) { r_JH8G9FGHN1KSQ646E3Z5ABS74M
-The trail reads its thinkers wherever possible in open or official texts: the Senate edition of Farias Brito, Salazar Bondy and Dussel on the Dussel site, Arantes in the open Sentimento da Dialética edition, Freire's manuscript in the Acervo Paulo Freire, Caminha's letter on Wikisource, and SciELO articles and journal archives in Portuguese. Where a book is in copyright and no authorised open edition exists, as for Mário Ferreira dos Santos's Filosofia concreta, Flusser's Língua e realidade, Freire's printed Pedagogia do oprimido and Chauí's books, the Record says so, names the edition from the bibliography, and the lesson reads it through an open secondary source that quotes it. All files stay outside this repository.
+The trail reads its thinkers wherever possible in open or official texts — Barreda, Teixeira Mendes, Tobias Barreto and Korn in Internet Archive scans, Mariátegui at the Marxists Internet Archive — with the Senate edition of Farias Brito, Salazar Bondy and Dussel on the Dussel site, Arantes in the open Sentimento da Dialética edition, Freire's manuscript in the Acervo Paulo Freire, Caminha's letter on Wikisource, and SciELO articles and journal archives in Portuguese and Spanish. Where a book is in copyright and no authorised open edition exists, as for Mário Ferreira dos Santos's Filosofia concreta, Flusser's Língua e realidade, Freire's printed Pedagogia do oprimido and Chauí's books, the Record says so, names the edition from the bibliography, and the lesson reads it through an open secondary source that quotes it. All files stay outside this repository.
 
 The following source Records belong to this trail:
 
@@ -43,6 +51,14 @@ The following source Records belong to this trail:
 - [1492: el encubrimiento del otro — Enrique Dussel, Obras Selectas XIX](sources/1492-encubrimiento-del-otro-Dussel.lingua#r_2N33S3YCTJ5E3VMA7Y38GMHQAC)
 - [Trans/Form/Ação — revista de filosofia da UNESP, on SciELO](sources/Trans-Form-Acao-SciELO.lingua#r_CXZS8FHDGSG4TWKBAT4ENTKF6T)
 - [Kriterion — revista de filosofia da UFMG, on SciELO](sources/Kriterion-SciELO.lingua#r_KE60WPSNW3Q4K1J4ZYRV1AW9H1)
+- [Oración cívica — Gabino Barreda, Guanajuato, 1867](sources/Oracion-civica-Barreda.lingua#r_FB3XA9B07NZTGRNHM2TMDP8GSS)
+- [A bandeira nacional — Raimundo Teixeira Mendes, Igreja Positivista do Brasil, publication no. 110](sources/A-bandeira-nacional-Teixeira-Mendes.lingua#r_NJXECBDFZYNQ6N79EMF2KGBD83)
+- [Vários escritos — Tobias Barreto, edited by Sílvio Romero, Laemmert, 1900](sources/Varios-escritos-Tobias-Barreto.lingua#r_Y346RWQFD8VT8SYRZ4JAN1RZEV)
+- [La libertad creadora — Alejandro Korn, Losada, Buenos Aires, 1944](sources/La-libertad-creadora-Korn.lingua#r_GXV33RT9ZVT77FX290NKBVREXE)
+- [7 ensayos de interpretación de la realidad peruana — José Carlos Mariátegui, 1928](sources/Siete-ensayos-Mariategui.lingua#r_DY9DA1V1THRSBME4A5NN069HMY)
+- [A exterioridade como categoria fundamental da filosofia da libertação de Enrique Dussel — Lima and da Silva, Problemata, 2025](sources/Exterioridade-Dussel-Problemata.lingua#r_9CF1HP4HJPK25PR3804JFAMNEK)
+- [Por dentro d'A nervura do real: Marilena Chaui intérprete de Espinosa — Luís César Guimarães Oliva, Discurso, 2025](sources/Chaui-interprete-de-Espinosa-Oliva.lingua#r_Z1MQ09QK1JPS4EKEDCV0WB8EJT)
+- [Diánoia, Areté and the Revista Latinoamericana de Filosofía — philosophy journals of Mexico, Peru and Argentina on SciELO](sources/Philosophy-journals-Mexico-Peru-Argentina.lingua#r_B5DJTN9R65270Z8DK6JXZ7F4KP)
 
 Access differs: Farias Brito's and Caminha's texts are public domain; the Freire manuscript is CC BY-SA 4.0; Arantes's e-book is CC BY-NC-ND 4.0; the SciELO articles are open access under Creative Commons licences; the Dussel and Salazar Bondy texts and the encyclopedia entries are free to read with rights reserved. All entries were checked on 12 December 2026. Unreachable that day: the Senate's digital library (browser security check), the Coimbra repository copy of Língua e realidade (timed out), the readable content of the Vilém Flusser Archive (script-loaded), Domínio Público (refused automated requests), and the UFPB repository (internal error) for a dissertation on Mário Ferreira dos Santos. The former flusserbrasil.com domain now serves unrelated content.
 

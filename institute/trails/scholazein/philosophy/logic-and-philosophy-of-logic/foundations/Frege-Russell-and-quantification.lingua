@@ -32,7 +32,7 @@ Russell's answer in chapter XIII is the theory of types: a class must be of a hi
 
 1. Using Boole's laws, derive x(1 − x) = 0 from x² = x, and say in words what each step means for classes.
 2. Formalise "every student read some book" in its two readings, with the quantifiers in each order, and give a situation in which one is true and the other false.
-3. Give Russell's analysis of "the President of Brazil in 2026 is from Pernambuco" and of "the Emperor of Brazil in 2026 is not bald", showing both scopes of the negation in the second.
+3. Give Russell's analysis of "the president of Mexico in 2026 is a woman", or the same sentence for a republic of your choice, and of "the Emperor of Brazil in 2026 is not bald", showing both scopes of the negation in the second.
 4. Explain in 300 words why Frege's context principle supports his claim that numbers are objects, using the Grundlagen Introduction and section 62.
 
 **Continue:** [Gödel and the limits of formalisation](../methods/Goedel-and-the-limits-of-formalisation.lingua#r_FMGANAVVFKBGD7H1YZTEB810AN).

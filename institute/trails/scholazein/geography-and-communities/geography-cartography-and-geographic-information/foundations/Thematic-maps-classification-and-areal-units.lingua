@@ -19,7 +19,7 @@ The rival reading is that even an honest choropleth depends on its units, the mo
 
 1. Download table 4714 for your own state from the SIDRA API, as the methods lessons will show, or copy it by hand for twenty municipalities. Compute the median density and the five quantile breaks yourself.
 2. Sketch, on paper or in a spreadsheet chart, how many municipalities fall in each class under equal interval and under quantiles. Describe in two sentences what each map would tell a reader.
-3. Find a choropleth in the Brazilian press that maps raw counts. Rewrite its legend and title as they should be, and name the denominator you would use.
+3. Find a choropleth that maps raw counts in the press of your country or of another, for example an election map of the United States by county or a European map of migrants by region. Rewrite its legend and title as they should be, and name the denominator you would use.
 4. State one question about your state for which municipalities are the wrong areal unit, and name a better one.
 
 **Continue:** [Build a first QGIS project from open base data](../methods/A-first-QGIS-project-with-open-base-data.lingua#r_B17WT462RMJPV9W448Q2D7KP11).

@@ -1,0 +1,18 @@
+Import "../Economic-geography.lingua"
+
+Open employment statistics by region — Eurostat, the US Census Bureau, INEGI and China's National Bureau of Statistics (@econgeo-src-open-employment-statistics: 0, is #reference, #part-of @econgeo-sources) { r_AVTQ8N6MTFNHMZ4485P3677EM8
+Four official statistical programmes that publish employment or establishments by industry and region, each with its own classification:
+
+- Eurostat. **Structural business statistics**, including regional tables by NUTS region and NACE Rev. 2 division; division 29 is the manufacture of motor vehicles, trailers and semi-trailers. English and other EU languages. [Overview page](https://ec.europa.eu/eurostat/web/structural-business-statistics).
+- United States Census Bureau. **County Business Patterns**, annual establishments, employment and payroll by county and NAICS industry; NAICS 3361 is motor vehicle manufacturing. English. [Programme page](https://www.census.gov/programs-surveys/cbp.html).
+- Instituto Nacional de Estadística y Geografía. **Censos Económicos 2019**, establishments and employed persons by municipality and SCIAN industry. Spanish. [Programme page](https://www.inegi.org.mx/programas/ce/2019/).
+- National Bureau of Statistics of China. **China Statistical Yearbook**, annual, with provincial tables of industrial output and employment. Chinese and English. [Yearbook index](https://www.stats.gov.cn/sj/ndsj/).
+
+**Licence:** official statistics, free to use with citation of the producing office; Eurostat's data are reusable under its copyright notice.
+
+**Inspected on 12 December 2026:** the four programme pages: Eurostat's overview, which defines the business economy as NACE sections B to N, P to R and divisions S95 and S96; the County Business Patterns page; the INEGI page for the 2019 economic census; and the yearbook index, which lists editions from 1999 to 2025. No data tables were downloaded.
+
+**How to use it:** the employment data for location quotients outside Brazil in the methods lesson and the vehicle investigation. Record the classification code, the year and the regional unit, because each office counts differently.
+
+**Return:** [Economic geography sources — location classics, the urban hierarchy, global production and Brazilian data](../Sources.lingua#r_9GGXD4GBJ9X8BH55Z51EGGPSFA).
+} r_AVTQ8N6MTFNHMZ4485P3677EM8

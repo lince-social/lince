@@ -16,6 +16,9 @@ Import "sources/Cecilia-Meireles-e-a-India-Reis.lingua"
 Import "sources/Midnights-multitudes-Martins.lingua"
 Import "sources/Os-filhos-da-meia-noite-Companhia.lingua"
 Import "sources/Reconhecimento-de-Chakuntala-Vasconcellos-Abreu.lingua"
+Import "sources/Project-Madurai-Tamil-texts.lingua"
+Import "sources/Hindustani-Lyrics-Inayat-Khan.lingua"
+Import "sources/Modern-Indian-writers-in-print.lingua"
 
 Indian literature sources — Sanskrit texts, open translations and Portuguese-language scholarship (@indlit-sources: 0, is #chapter, #part-of @indian-literature) { r_0P5QJ8DXDREH6M88698D2RV2MF
 The trail reads its works first in open originals and open translations, then through two open scholarly books on the Rāmāyaṇa, and then through Brazilian and Portuguese scholarship and translations. The lessons assign exact books, chapters, sections, verses and pages. All books and scans stay outside this repository.
@@ -24,6 +27,7 @@ The trail reads its works first in open originals and open translations, then th
 
 - [GRETIL Sanskrit texts — Mahabharata, Ramayana, Shakuntala, Panchatantra and Dhvanyaloka](sources/GRETIL-Sanskrit-texts.lingua#r_GXA0MB8QCGPGZRF7Z11F688NB3)
 - [Godan — Premchand, Hindi Wikisource](sources/Godaan-Premchand-Wikisource.lingua#r_H0XT7498EG0Z1XP08HE6D14B0V)
+- [Project Madurai — Tamil texts of the Kuruntokai, the Puranānūru, the Tirukkuṟaḷ with Pope's translation, Kampan's Irāmāvatāram and Annadurai's Kambarasam](sources/Project-Madurai-Tamil-texts.lingua#r_RVM3M0MJHTW95EQ629Z2NCDDT7)
 
 **Open translations.**
 
@@ -34,6 +38,7 @@ The trail reads its works first in open originals and open translations, then th
 - [Songs of Kabir — translated by Rabindranath Tagore, introduction by Evelyn Underhill](sources/Songs-of-Kabir-Tagore.lingua#r_DDZZPQG0GPNRB96YNGFG701JTH)
 - [A Monograph on Mirabai, the Saint of Mewad — S. S. Mehta](sources/Monograph-on-Mirabai-Mehta.lingua#r_30QVQ6HQH7GXVK95T8MND8QACT)
 - [Rabindranath Tagore on Project Gutenberg — Gitanjali, The Home and the World and the stories](sources/Tagore-Gutenberg.lingua#r_9V6CRVZ2ESMKC71013DTY8FQYD)
+- [Hindustani Lyrics — rendered from the Urdu by Inayat Khan and Jessie Duncan Westbrook, 1919](sources/Hindustani-Lyrics-Inayat-Khan.lingua#r_E3R596Z31E7SS9HMBMC6NV7Q9W)
 
 **Scholarship on tellings and performance.**
 
@@ -48,6 +53,10 @@ The trail reads its works first in open originals and open translations, then th
 - [Cecília Meireles e a Índia no modernismo brasileiro — Ana Amélia Neubern Batista dos Reis](sources/Cecilia-Meireles-e-a-India-Reis.lingua#r_KQW3QJMVYHJDM3Q1RK21J6C4AK)
 - [Midnight's multitudes: the life and times of Saleem Sinai — Anderson Bastos Martins](sources/Midnights-multitudes-Martins.lingua#r_0YNR07W11HG599TCMNZK43WKNW)
 - [Os filhos da meia-noite — Salman Rushdie, tradução de Donaldson M. Garschagen](sources/Os-filhos-da-meia-noite-Companhia.lingua#r_VBW0K6R90H7067R18NA8SDS2TB)
+
+**Modern writers in print.**
+
+- [Modern Indian writers in print — Narayan, Faiz, Chughtai, Mahasweta Devi and Arundhati Roy in English and Portuguese](sources/Modern-Indian-writers-in-print.lingua#r_4YQW010G1QZX4VVXC3C1E4PHMB)
 
 **Named readings not inspected.** These books and essays are assigned or cited in the lessons from the bibliography and were not opened for this trail: R. K. Narayan, The Guide, 1958; Gordon C. Roadarmel's English Godān, The Gift of a Cow, 1968; Linda Hess and Shukdev Singh, The Bijak of Kabir; John Stratton Hawley and Mark Juergensmeyer, Songs of the Saints of India; Gayatri Chakravorty Spivak's translation of Mahasweta Devi's "Draupadi", 1981; Arvind Rajagopal, Politics after Television, 2001; Edward Said, Orientalism; Pascale Casanova, The World Republic of Letters; Fredric Jameson's and Aijaz Ahmad's essays in Social Text, 1986 and 1987; Gérard Genette on narrative levels; Michel Foucault, "What Is an Author?".
 

@@ -10,6 +10,10 @@ Import "sources/Four-classic-novels.lingua"
 Import "sources/Lu-Xun-stories.lingua"
 Import "sources/Modern-novels-in-print.lingua"
 Import "sources/Chinese-Text-Project.lingua"
+Import "sources/Chinese-plays-on-Gutenberg.lingua"
+Import "sources/Liaozhai-and-Giles-Strange-Stories.lingua"
+Import "sources/Ming-vernacular-fiction-texts.lingua"
+Import "sources/Twentieth-century-writers-in-print.lingua"
 
 Chinese literature sources — open Chinese texts, early English translations, Lu Xun's histories and Brazilian scholarship (@chinlit-sources: 0, is #chapter, #part-of @chinese-literature) { r_EQNX8Y3Q4RWG90MHTGH9ZGQWJD
 The trail reads Chinese works in open editions: Chinese texts on Project Gutenberg and Chinese Wikisource, English translations from 1879 to 1925 now in the public domain, and Lu Xun's own literary histories, which are both primary sources of the May Fourth and guides to the older literature. Portuguese-language scholarship and translation come from the 2013 China issue of the USP journal Cadernos de Literatura em Tradução, published under CC BY 4.0. Modern novels still in copyright are named with the editions that could be confirmed, for chapter-level reading from a library or a bought copy. The lessons write their own explanations; texts stay external.
@@ -24,9 +28,13 @@ The trail reads Chinese works in open editions: Chinese texts on Project Gutenbe
 - [The four classic novels — Chinese texts and early English versions by Brewitt-Taylor and Joly](sources/Four-classic-novels.lingua#r_39DFHBNTMJ1JX8QD01JP2FGVYQ)
 - [Lu Xun's stories — Call to Arms in Chinese and the Marxists Internet Archive's English texts](sources/Lu-Xun-stories.lingua#r_29V6KCSNA27D6N4BEX7RQHW9Y2)
 - [Modern novels in print — Ba Jin, Eileen Chang and Mo Yan in English and Portuguese](sources/Modern-novels-in-print.lingua#r_PN2RJYZBK8E4SWJGENW5HHV8BT)
-- [Chinese Text Project — unreachable on 12 December 2026](sources/Chinese-Text-Project.lingua#r_2PVM82XNY97VRS5BD2BDE2ECYC)
+- [Chinese plays on Project Gutenberg — The Western Chamber, The Injustice to Dou E and The Peony Pavilion in Chinese](sources/Chinese-plays-on-Gutenberg.lingua#r_WBD2NT7FF85C126HTC1QFP4K6H)
+- [Pu Songling's Liaozhai zhiyi — the Chinese text and Giles's Strange Stories from a Chinese Studio of 1880](sources/Liaozhai-and-Giles-Strange-Stories.lingua#r_P03XH4PZN3VFTXHJ3N9BYJ2DES)
+- [Ming vernacular fiction — Jin Ping Mei, Feng Menglong's Three Words and the Jingu qiguan in Chinese](sources/Ming-vernacular-fiction-texts.lingua#r_R7GRH7VS3HKYG6V0SRC9ETNAQF)
+- [Twentieth-century Chinese writers in print and online — Mao's Yan'an Talks, novels and poems in English and Portuguese](sources/Twentieth-century-writers-in-print.lingua#r_VWAPJHV7V5WDP6CJHVYH6FEGZK)
+- [Chinese Text Project — still unreachable on the second attempt of 12 December 2026](sources/Chinese-Text-Project.lingua#r_2PVM82XNY97VRS5BD2BDE2ECYC)
 
-**Access.** Project Gutenberg texts are public domain in the United States, and the Chinese texts of Lu Xun, who died in 1936, are public domain in Brazil and most countries; readers elsewhere should check their own law, as Gutenberg's header says. Chinese Wikisource marks its texts public domain, with site text under CC BY-SA 4.0. The Marxists Internet Archive states that its Lu Xun texts may be freely copied with credit. The Cadernos articles are under CC BY 4.0, as each article page states. The modern novels are copyrighted and are not linked to any copy. All entries were checked on 12 December 2026.
+**Access.** Project Gutenberg texts are public domain in the United States, and the Chinese texts of Lu Xun, who died in 1936, are public domain in Brazil and most countries; readers elsewhere should check their own law, as Gutenberg's header says. Chinese Wikisource marks its texts public domain, with site text under CC BY-SA 4.0. The Marxists Internet Archive states that its Lu Xun texts and its transcription of Mao's Yan'an Talks may be freely copied with credit. The Cadernos articles are under CC BY 4.0, as each article page states. The modern novels are copyrighted and are not linked to any copy. All entries were checked on 12 December 2026.
 
 **Return:** [Chinese literature](Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ).
 } r_EQNX8Y3Q4RWG90MHTGH9ZGQWJD

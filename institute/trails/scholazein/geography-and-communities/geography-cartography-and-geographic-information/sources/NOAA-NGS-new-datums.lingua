@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+New Datums: Replacing NAVD 88 and NAD 83 — NOAA National Geodetic Survey (@carto-ngs-new-datums: 0, is #reference, #part-of @carto-sources) { r_T8ARQTNAAQT5KWD2H79FYY3D6B
+National Oceanic and Atmospheric Administration, National Geodetic Survey. **New Datums: Replacing NAVD 88 and NAD 83.** English. [New Datums page](https://geodesy.noaa.gov/datums/newdatums/index.shtml).
+
+**Licence:** a work of the United States government, in the public domain in the United States.
+
+**Inspected on 12 December 2026:** the page: NAD 83 and NAVD 88 remain the official datums of the National Spatial Reference System but have shortcomings; NAD 83 is misaligned with the Earth's centre by about 2.2 m, and NAVD 88 is biased by about half a metre and tilted by about a metre from coast to coast; every coordinate and height in the United States will change by up to about four metres in the modernised system; the three NAD 83 frames will be replaced by four terrestrial reference frames defined relative to ITRF2020, and NAVD 88 by a geopotential datum based on a geoid model.
+
+**How to use it:** the datum lesson's North American comparison with Brazil's move to SIRGAS2000.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_T8ARQTNAAQT5KWD2H79FYY3D6B

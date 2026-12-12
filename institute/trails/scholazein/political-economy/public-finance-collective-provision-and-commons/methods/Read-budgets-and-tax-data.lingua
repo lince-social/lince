@@ -1,6 +1,6 @@
 Import "../Public-finance-collective-provision-and-commons.lingua"
 
-Read public budgets, tax statistics and incidence studies (@pepub-methods-budgets-tax-data: 0, is #chapter, #part-of @public-finance-collective-provision-and-commons, #source "../sources/Carga-Tributaria-no-Brasil-Receita-Federal.lingua#r_YKBABZPAE4YS44DA183NXZ562J", #source "../sources/Tributacao-Indireta-Silveira.lingua#r_TQ0YH6FZQG429ZEJ41BA3FTYV0", #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #public-finance-collective-provision-and-commons "../research/Investigate-who-pays-taxes-in-Brazil.lingua#r_84EVM2WZAXGPC2WZ2BRJWHCK1T") { r_X7HTT5NXB61D9GE5N45PT70PHR
+Read public budgets, tax statistics and incidence studies (@pepub-methods-budgets-tax-data: 0, is #chapter, #part-of @public-finance-collective-provision-and-commons, #source "../sources/Carga-Tributaria-no-Brasil-Receita-Federal.lingua#r_YKBABZPAE4YS44DA183NXZ562J", #source "../sources/Tributacao-Indireta-Silveira.lingua#r_TQ0YH6FZQG429ZEJ41BA3FTYV0", #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #public-finance-collective-provision-and-commons "../research/Investigate-who-pays-taxes.lingua#r_84EVM2WZAXGPC2WZ2BRJWHCK1T") { r_X7HTT5NXB61D9GE5N45PT70PHR
 **Read:** [Carga Tributária no Brasil 2024](../sources/Carga-Tributaria-no-Brasil-Receita-Federal.lingua#r_YKBABZPAE4YS44DA183NXZ562J), the methodological notes; [Silveira and co-authors, 2022](../sources/Tributacao-Indireta-Silveira.lingua#r_TQ0YH6FZQG429ZEJ41BA3FTYV0), the section on method; [Ipeadata](../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7) fiscal series; [IBGE and SIDRA](../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV) for the household budget survey, POF 2017–2018. Federal budgets and spending are published in the Tesouro Transparente portal and in the Portal da Transparência.
 
 **The source first.** Three kinds of public data answer three questions. *Tax statistics* answer how much is collected, by which tax and from which base; the Receita Federal's annual report is the standard source and states its definitions, for example that the gross tax burden is the ratio of tax collection to GDP at market prices, and that the 2024 edition changed method by excluding FGTS and Sistema S, which lowers the measured weight of payroll taxes by about two percent of GDP compared with the old series. *Budgets and spending* answer where the money goes, by function, programme and level of government; comparisons over time need deflation and care with changes of classification. *Incidence studies* answer who bears taxes and receives spending, by combining household surveys with tax rates; Silveira and co-authors build effective rates of indirect taxation from the input–output matrix and apply them to each household's consumption in the POF.
@@ -15,12 +15,12 @@ Read public budgets, tax statistics and incidence studies (@pepub-methods-budget
 
 1. Reproduce the worked example with numbers of your own choosing and show how the conclusion depends on the dividend share.
 2. Find in the Receita report the share of revenue collected by the Union, states and municipalities in 2024.
-3. Find one federal spending programme in the Tesouro Transparente portal and record its spending in two years, deflated by the IPCA.
+3. Find one federal spending programme in the Tesouro Transparente portal, or in another country's budget portal such as USAspending or the British Treasury's public spending statistics, and record its spending in two years, deflated by the consumer price index.
 4. Write a data note for the investigation.
 
 **Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for survey weights and deciles.
 
-**Continue:** [Investigate whether the Brazilian tax system is regressive and what reform would change](../research/Investigate-who-pays-taxes-in-Brazil.lingua#r_84EVM2WZAXGPC2WZ2BRJWHCK1T).
+**Continue:** [Investigate whether a tax system is regressive and what reform would change — Brazil and a second country](../research/Investigate-who-pays-taxes.lingua#r_84EVM2WZAXGPC2WZ2BRJWHCK1T).
 
 **Return:** [Public finance, collective provision, and commons](../Public-finance-collective-provision-and-commons.lingua#r_2EE3Y6NDNF2VNYQEW6AZCJNZ09).
 } r_X7HTT5NXB61D9GE5N45PT70PHR

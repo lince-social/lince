@@ -1,0 +1,13 @@
+Import "../Social-philosophy-and-political-judgment.lingua"
+
+World Bank — ASPIRE, the Atlas of Social Protection Indicators of Resilience and Equity (@socpj-src-aspire: 0, is #reference, #part-of @socpj-sources) { r_S85KBBMW83X0JB0H26KXSGCBJ4
+World Bank, Social Protection and Labor Global Practice. *ASPIRE: The Atlas of Social Protection Indicators of Resilience and Equity*. [Data topic page](https://www.worldbank.org/en/data/datatopics/aspire). English.
+
+**Licence:** World Bank data are generally released under Creative Commons Attribution 4.0; check the terms of use linked from the page for each download.
+
+**Inspected on 12 December 2026:** the topic page, which describes ASPIRE as the Bank's compilation of indicators on the scope and performance of social protection programmes, giving "indicators for 140 countries on social assistance, social insurance and labor market programs based on program-level administrative data and national household survey data", warns users of its caveats on cross-country comparability, and offers dashboards by region and country, including Brazil, Mexico, India and Argentina. No indicator table was downloaded.
+
+**How to use it:** the common source of coverage, adequacy and incidence figures for every country in the [guaranteed-minimum investigation](../research/Investigate-a-social-right-in-Brazil.lingua#r_WCB1NAE8SE1AD3PP982TXXQ9BC). Record the survey year behind each country's figures; they differ, and the comparison is only as recent as the oldest survey.
+
+**Return:** [Social philosophy sources](../Sources.lingua#r_BGMM6H677K8E34KJXD7F2NNVNT).
+} r_S85KBBMW83X0JB0H26KXSGCBJ4

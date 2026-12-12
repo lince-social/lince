@@ -18,8 +18,13 @@ Import "sources/Summa-English-Dominican-translation.lingua"
 Import "sources/Spinoza-Opera-Posthuma-1677.lingua"
 Import "sources/Elwes-Spinoza-Ethics.lingua"
 Import "sources/Bennett-Spinoza-Ethics.lingua"
+Import "sources/Bailey-Lucretius-Oxford-text-1900.lingua"
+Import "sources/Lachmann-Lucretius-commentary.lingua"
+Import "sources/Boethius-Consolatio-Latin-texts.lingua"
+Import "sources/Cappelli-Lexicon-abbreviaturarum.lingua"
+Import "sources/Frohwein-Glossario-impressores-incunabulos.lingua"
 
-Latin sources — grammars, texts, translations and Brazilian courses (@latread-sources: 0, is #chapter, #part-of @latin-for-sources) { r_DN5AVWYTBM2R8TXZ1C021KDY1P
+Latin sources — grammars, texts, editions and translations (@latread-sources: 0, is #chapter, #part-of @latin-for-sources) { r_DN5AVWYTBM2R8TXZ1C021KDY1P
 The trail reads Latin from open grammars and courses, a frequency vocabulary, reading texts and scholarly editions of the authors other Scholazein trails assign, and published translations to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external.
 
 **Grammars, courses and dictionaries.**
@@ -42,10 +47,13 @@ The trail reads Latin from open grammars and courses, a frequency vocabulary, re
 - [T. Lucreti Cari De rerum natura libri sex — H. A. J. Munro, fourth edition](sources/Munro-Lucretius-edition-and-translation.lingua#r_B5PNV7K0Y3BB0B1B2NSRKGRRYG)
 - [Of the Nature of Things — William Ellery Leonard's blank-verse translation](sources/Leonard-Lucretius-translation.lingua#r_4QQ1TCA1KVC6ZZVFZHJBXK8C61)
 - [Tradução do Hino a Vênus, no proêmio do De rerum natura — Aguiar and Albertim, Rónai 2019](sources/Ronai-Hino-a-Venus.lingua#r_GBPTVQT4TK79ANS4NKFC24SF5T)
+- [Lucreti De rerum natura libri sex — Cyril Bailey, Oxford Classical Text, 1900](sources/Bailey-Lucretius-Oxford-text-1900.lingua#r_TA3WYD4TCWT5GZQ07FJSFM9YSX)
+- [In T. Lucretii Cari De rerum natura libros commentarius — Karl Lachmann, fourth printing 1882](sources/Lachmann-Lucretius-commentary.lingua#r_NDDFZD1XT9D0G8P77HJM2Z9023)
 
-**Augustine, Aquinas and Spinoza: editions and translations.**
+**Augustine, Boethius, Aquinas and Spinoza: editions and translations.**
 
 - [Augustine, Confessions — text and commentary by James J. O'Donnell, electronic edition](sources/ODonnell-Confessions.lingua#r_KJR3TJFQQB808VDMCWWQW8BCFG)
+- [Boethius, Consolatio Philosophiae — the Loeb Latin of Stewart and Rand, 1918, and Migne's Patrologia Latina 63, 1847](sources/Boethius-Consolatio-Latin-texts.lingua#r_ZGXDHN1J3S44GRQRX6TMFQS7BZ)
 - [The Confessions of St. Augustine — E. B. Pusey's translation](sources/Pusey-Confessions-translation.lingua#r_88J3R9NZ73ZDBA8AWQWKAH9WF2)
 - [Summa Theologiae, Leonine text — Corpus Thomisticum, ed. Enrique Alarcón](sources/Corpus-Thomisticum-Summa.lingua#r_04PC71Q3N6CHV3V9RN9KMEYEAX)
 - [The Summa Theologiae — Fathers of the English Dominican Province, 1920, New Advent online edition](sources/Summa-English-Dominican-translation.lingua#r_CEDRMZ07Q7BP2ZR4W87WPP8S5X)
@@ -53,9 +61,16 @@ The trail reads Latin from open grammars and courses, a frequency vocabulary, re
 - [Ethics — Spinoza, translated by R. H. M. Elwes](sources/Elwes-Spinoza-Ethics.lingua#r_YYM8C42Q9ZKSVZP1ZK8A0TSZTG)
 - [Ethics Demonstrated in Geometrical Order — Jonathan Bennett's version, Early Modern Texts](sources/Bennett-Spinoza-Ethics.lingua#r_CJSM5FZWSWNTXKPAPNC3RGXNQ9)
 
-**Access.** Open licences: Allen and Greenough at DCC, the DCC core vocabulary and the DCC Seneca commentary are CC BY-SA; the Perseus Lucretius is CC BY-SA 3.0 US; the Rónai article is CC BY 4.0. Public domain: D'Ooge, Bennett, Lewis and Short, Munro, Leonard, Pusey, Elwes and the 1677 Spinoza. Free to read with all rights reserved: the UFSC course books, O'Donnell's Confessions, the Corpus Thomisticum, the New Advent Summa and Bennett's Spinoza. The Latin Library states no licence and names no editions.
+**Manuscripts and early printed books.**
 
-**Brazilian and Portuguese-language sources.** The UFSC course books Língua Latina I and II teach the same grammar in Portuguese; the DCC core vocabulary has Portuguese glosses; the Rónai article gives a recent Brazilian translation of the opening of Lucretius with its Latin. Named from the bibliography without inspection: Napoleão Mendes de Almeida's Gramática Latina, published by Saraiva and long the standard Latin grammar in Brazilian schools, and the bilingual Latin–Portuguese Ética of Spinoza prepared by the Grupo de Estudos Espinosanos and published by Edusp. A UFPB repository PDF of a Portuguese translation of Lucretius book 1 and the Biblioteca Nacional's course "Latim nas obras raras: uma introdução" were found but could not be opened on 12 December 2026: the first returned a server error, the second did not connect.
+- [Lexicon abbreviaturarum. Dizionario di abbreviature latine ed italiane — Adriano Cappelli, third edition, 1929](sources/Cappelli-Lexicon-abbreviaturarum.lingua#r_PWXP1JRSWXSDG2HVC9K9SQNH5N)
+- [Glossário latim-português de impressores de incunábulos, parte I — Fábio Frohwein de Salles Moniz, FlorAção 2021](sources/Frohwein-Glossario-impressores-incunabulos.lingua#r_BZ6WYNAKT0X85HAYFHZ7RW4YHE)
+
+For the Cicero and the City of God readings the trail uses Records kept by the philosophy trails: Calheiros de Lima's Portuguese De natura deorum and Yonge's English Cicero in [Roman philosophy](../../philosophy/ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV), and Dods's City of God and James's Consolation in [Late antiquity and medieval philosophy](../../philosophy/medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+
+**Access.** Open licences: Allen and Greenough at DCC, the DCC core vocabulary and the DCC Seneca commentary are CC BY-SA; the Perseus Lucretius is CC BY-SA 3.0 US; the Rónai article is CC BY 4.0. Public domain: D'Ooge, Bennett, Lewis and Short, Munro, Bailey's 1900 text, Lachmann, Leonard, Pusey, Elwes, the 1677 Spinoza and the Loeb and Migne texts of Boethius, whose Wikisource transcription is CC BY-SA. Cappelli's scan states no rights. Free to read with all rights reserved: the UFSC course books, Frohwein's glossary, O'Donnell's Confessions, the Corpus Thomisticum, the New Advent Summa and Bennett's Spinoza. The Latin Library states no licence and names no editions.
+
+**Sources in Portuguese and other modern languages.** The UFSC course books Língua Latina I and II teach the same grammar in Portuguese; the DCC core vocabulary has glosses in Portuguese and other languages; the Rónai article gives a recent Brazilian translation of the opening of Lucretius with its Latin; Frohwein's glossary teaches printers' Latin in Portuguese; Cappelli's introduction is in Italian. Named from catalogues and booksellers' listings without inspection of the books: Napoleão Mendes de Almeida's Gramática Latina, Saraiva, ISBN 9788502003071, whose edition number the listings give inconsistently, and its 2024 reprint by Editora CDB in Rio de Janeiro; and two bilingual Latin–Portuguese editions of Spinoza's Ethica, Tomaz Tadeu's for Autêntica, Belo Horizonte, 2007, 424 pages, ISBN 9788575262498, and Diogo Pires Aurélio's, based on Gebhardt's text, 640 pages, ISBN 9786555251739. The Edusp catalogue, searched for Espinosa on 12 December 2026, listed two studies of Spinoza and no edition of the Ethica. A UFPB repository PDF of a Portuguese translation of Lucretius book 1 and the Biblioteca Nacional's course "Latim nas obras raras: uma introdução" by Fábio Frohwein, 2018 and 2019, could not be opened on 12 December 2026: the first returned a server error, the second's host did not resolve.
 
 **Return:** [Latin for reading the sources](Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
 } r_DN5AVWYTBM2R8TXZ1C021KDY1P

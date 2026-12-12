@@ -1,0 +1,14 @@
+Import "../Research-ethics-and-professional-practice.lingua"
+
+European Union — the General Data Protection Regulation and the Clinical Trials Regulation (@resethic-src-eu: 0, is #reference, #part-of @resethic-sources) { r_5E2X7J8ZH2RW38Y047AYR7BJB3
+- **Regulation (EU) 2016/679**, the General Data Protection Regulation, GDPR, of 27 April 2016, applicable from 25 May 2018 — official text at [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng). All official languages of the Union, Portuguese among them.
+- **Regulation (EU) No 536/2014** on clinical trials on medicinal products for human use, the Clinical Trials Regulation — official text at [EUR-Lex](https://eur-lex.europa.eu/eli/reg/2014/536/oj/eng); explained by the European Medicines Agency on its [Clinical Trials Regulation page](https://www.ema.europa.eu/en/human-regulatory-overview/research-development/clinical-trials-human-medicines/clinical-trials-regulation).
+
+**Licence:** EU legislation may be reused under the Commission's reuse policy, with acknowledgement; only the Official Journal text is authentic.
+
+**Inspected on 12 December 2026:** EUR-Lex answered every request, by direct download and by a second fetch tool, with an empty page, and legislation.gov.uk's copy of the adopted text did the same. The text of article 89 of the GDPR — safeguards for archiving, scientific or historical research and statistics, data minimisation, pseudonymisation where it suffices, and the derogations from data subjects' rights in articles 15, 16, 18 and 21 that Union or member-state law may provide for research — was therefore read in the unofficial consolidated copy at [gdpr-info.eu](https://gdpr-info.eu/art-89-gdpr/), published by a private firm; check it against EUR-Lex before quoting. Article 9(2)(j), the research basis for processing special categories of data, is cited from the same source's article list and was not read in full. For the Clinical Trials Regulation, the EMA page was read: the regulation entered into application on 31 January 2022, repealed Directive 2001/20/EC and national implementing laws, and replaced separate applications to each country's regulator and ethics committees with one application through the Clinical Trials Information System, mandatory for new trials from 31 January 2023 and for continuing trials from 31 January 2025. The regulation's own articles were not read.
+
+**How to use it:** the lessons on [review systems in the European Union, India, China and Japan](../foundations/Review-systems-European-Union-India-China-Japan.lingua#r_AGCY09K2CJ7EKZ9Q7HEHBEFH7S) and on [personal data](../methods/Personal-data-LGPD-and-research-data.lingua#r_FT0EYGRGJDE6MSV0G90WWR18T9).
+
+**Return:** [Research ethics sources](../Sources.lingua#r_CQ9FQZF3NNJZYZ57P1P68Y1TPA).
+} r_5E2X7J8ZH2RW38Y047AYR7BJB3

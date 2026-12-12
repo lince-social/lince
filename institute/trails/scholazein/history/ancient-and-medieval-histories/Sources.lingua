@@ -21,9 +21,16 @@ Import "sources/Needham-Science-and-civilisation.lingua"
 Import "sources/Decameron-Payne.lingua"
 Import "sources/Statute-of-Labourers.lingua"
 Import "sources/Bank-of-England-Millennium-dataset.lingua"
+Import "sources/Periplus-Schoff.lingua"
+Import "sources/Ibn-Battuta-Gibb.lingua"
+Import "sources/Cieza-de-Leon-Chronicle-of-Peru.lingua"
+Import "sources/Guaman-Poma-Nueva-coronica.lingua"
+Import "sources/Marsh-2023-Tiwanaku-collapse.lingua"
+Import "sources/Hyland-2025-Khipu-commoners.lingua"
+Import "sources/IISH-Historical-prices-and-wages.lingua"
 
 Ancient and medieval history sources (@amh-sources: 0, is #chapter, #part-of @ancient-and-medieval-histories) { r_0BKGP51VE6GY4M4EQ4JQTJ3G4M
-The trail combines an open textbook and three open university lecture courses; primary texts in open translations — Herodotus, Thucydides, the laws of Hammurabi, the edicts of Asoka, Boccaccio, the Statute of Labourers and Gibbon; the major interpretive books by Cline, Bloch, Pirenne, White, Anderson and Needham, assigned by chapter; Brazilian scholarship from the Universidade de São Paulo; and an open long-run dataset for the independent investigation. Books, PDFs and datasets stay outside the repository.
+The trail combines an open textbook and three open university lecture courses; primary texts in open translations — Herodotus, Thucydides, the laws of Hammurabi, the edicts of Asoka, Boccaccio, the Statute of Labourers and Gibbon; the Periplus, Ibn Battuta, Cieza de León and Guaman Poma for Africa, the Indian Ocean and the Andes; recent radiocarbon and isotope studies of Tiwanaku and the khipu; the major interpretive books by Cline, Bloch, Pirenne, White, Anderson and Needham, assigned by chapter; Brazilian scholarship from the Universidade de São Paulo; and open long-run datasets for the independent investigation, from England and from Istanbul. Books, PDFs and datasets stay outside the repository.
 
 The following source Records belong to this trail:
 
@@ -49,10 +56,17 @@ The following source Records belong to this trail:
 - [The Decameron — Boccaccio, translated by John Payne](sources/Decameron-Payne.lingua#r_XSWNC4BSJX6QXFSWY6R9MGHCG0)
 - [The Statute of Labourers, 1351 — Avalon Project](sources/Statute-of-Labourers.lingua#r_GK47539BCSD69PK6W99B8G34YH)
 - [A millennium of macroeconomic data for the UK — Bank of England](sources/Bank-of-England-Millennium-dataset.lingua#r_BQ3P7G9BCJPSX608MGX0Y16KBF)
+- [The Periplus of the Erythraean Sea — translated by W. H. Schoff, 1912](sources/Periplus-Schoff.lingua#r_F53FXFMYYHJA235C36EZ0RN7JR)
+- [Ibn Battuta, Travels in Asia and Africa 1325–1354 — translated by H. A. R. Gibb, 1929](sources/Ibn-Battuta-Gibb.lingua#r_EAK0AG0HN0AAG469MJKTG8EKW1)
+- [Pedro de Cieza de León, Chronicle of Peru — translated by Clements R. Markham](sources/Cieza-de-Leon-Chronicle-of-Peru.lingua#r_RK105ZYKCXT5MVE78S9KXHNDEA)
+- [Felipe Guaman Poma de Ayala, El primer nueva corónica y buen gobierno — Royal Danish Library](sources/Guaman-Poma-Nueva-coronica.lingua#r_Q9R0Z8R7DF817D0GJHNG7BJQV9)
+- [The center cannot hold: a Bayesian chronology for the collapse of Tiwanaku — Marsh and others, PLoS ONE 2023](sources/Marsh-2023-Tiwanaku-collapse.lingua#r_R72D2KC18N0TKDBAKZ1GPY93AR)
+- [Stable isotope evidence for the participation of commoners in Inka khipu production — Hyland and others, Science Advances 2025](sources/Hyland-2025-Khipu-commoners.lingua#r_1A52QK00YCF0KDJAAXHGCZ0KC0)
+- [Historical Prices and Wages — International Institute of Social History, with Pamuk's Istanbul series](sources/IISH-Historical-prices-and-wages.lingua#r_AAMH1GV4JY5P183YTZ0NMHXCEW)
 
 Shared with other trails: Childe, Scott, and Graeber and Wengrow live in [Human origins and prehistory sources](../human-origins-and-prehistory/Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD); source criticism and the schools of history in [Historical inquiry sources](../historical-inquiry-and-historiography/Sources.lingua#r_GK2X0GNEVYKVYFXZ25RMZ84AVB).
 
-Access differs. Public domain in the United States and free on Project Gutenberg: Herodotus, Thucydides, Gibbon and the Decameron in their old translations. Free on the Avalon Project: Hammurabi and the Statute of Labourers. Under Creative Commons licences: OpenStax, which forbids commercial use and states that it may not be used to train language models, and the Open Yale Courses, both non-commercial share-alike; Franco Júnior's essay under Attribution. Free to read under the publisher's terms: Asoka's edicts from the Buddhist Publication Society, the Asia for Educators module, the USP thesis repository and the Bank of England dataset. The books of Cline, Bloch, Pirenne, White, Anderson and Needham are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
+Access differs. Public domain in the United States and free on Project Gutenberg: Herodotus, Thucydides, Gibbon and the Decameron in their old translations. Free on the Avalon Project: Hammurabi and the Statute of Labourers. Free on the Fordham Internet History Sourcebooks for educational use: Schoff's Periplus and Gibb's Ibn Battuta. Public domain on Project Gutenberg: Cieza de León in Markham's translation. Free to study on the Royal Danish Library's site: Guaman Poma. Under Creative Commons Attribution: Marsh and others; under Attribution-NonCommercial: Hyland and others; under Attribution-ShareAlike: the IISH prices and wages deposit. Under Creative Commons licences: OpenStax, which forbids commercial use and states that it may not be used to train language models, and the Open Yale Courses, both non-commercial share-alike; Franco Júnior's essay under Attribution. Free to read under the publisher's terms: Asoka's edicts from the Buddhist Publication Society, the Asia for Educators module, the USP thesis repository and the Bank of England dataset. The books of Cline, Bloch, Pirenne, White, Anderson and Needham are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
 
 **Return:** [Ancient and medieval histories](Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX).
 } r_0BKGP51VE6GY4M4EQ4JQTJ3G4M

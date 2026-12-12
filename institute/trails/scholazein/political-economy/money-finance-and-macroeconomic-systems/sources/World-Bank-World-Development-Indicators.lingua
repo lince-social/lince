@@ -1,0 +1,13 @@
+Import "../Money-finance-and-macroeconomic-systems.lingua"
+
+World Development Indicators — World Bank (@pemoney-world-bank-wdi: 0, is #reference, #part-of @pemoney-sources) { r_M4ZG8AQDRE7Q9TJH1EGBQV30FM
+World Bank. **World Development Indicators**, the World Bank's database of development statistics, with an open interface, api.worldbank.org. English. [WDI](https://datatopics.worldbank.org/world-development-indicators/); the consumer-price inflation series is FP.CPI.TOTL.ZG.
+
+**Licence:** Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the open interface, queried for FP.CPI.TOTL.ZG for Brazil, Argentina, Israel, Bolivia, Mexico and Peru from 1980 to 1996; it returned annual values for all except Argentina, whose values were empty, and a later query for Argentina's GDP deflator returned nothing. The figures quoted in the inflation lesson come from that query; Our World in Data republishes the same series.
+
+**How to use it:** the comparable annual inflation series for the inflation lesson and the investigation; annual averages differ from December-to-December rates.
+
+**Return:** [Money and finance sources — Keynes, Shiller, Bagehot, Minsky and inflation theory](../Sources.lingua#r_YHPZSFWNY8YDBSC0J69BQYWWDX).
+} r_M4ZG8AQDRE7Q9TJH1EGBQV30FM

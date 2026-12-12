@@ -1,6 +1,6 @@
 Import "../Early-modern-and-modern-world-history.lingua"
 
-Count and estimate the Atlantic slave trade — source criticism of a database (@emmh-slave-trade-data: 0, is #chapter, #part-of @early-modern-and-modern-world-history, #source "../sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ", #source "../sources/Marquese-Dinamica-da-escravidao.lingua#r_BNH473F1J2KB9KYZW5N10M286T", #source "../sources/OpenStax-World-History-Volume-2.lingua#r_BSCN15DCCZMAQK45KPFDY0XH3J", #early-modern-and-modern-world-history "../research/Investigate-the-timing-of-the-Great-Divergence.lingua#r_X83AQV3WFM51BPS9KE6PN3CPJ5") { r_C8C3Q552RA6YHTY4FHZ6AC45C2
+Count and estimate the Atlantic slave trade — source criticism of a database (@emmh-slave-trade-data: 0, is #chapter, #part-of @early-modern-and-modern-world-history, #source "../sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ", #source "../sources/Marquese-Dinamica-da-escravidao.lingua#r_BNH473F1J2KB9KYZW5N10M286T", #source "../sources/OpenStax-World-History-Volume-2.lingua#r_BSCN15DCCZMAQK45KPFDY0XH3J", #early-modern-and-modern-world-history "Read-a-treaty-and-a-pamphlet.lingua#r_AE7REA2YG528VFKR882B59XN88") { r_C8C3Q552RA6YHTY4FHZ6AC45C2
 **Read:** the [SlaveVoyages](../sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ) site in a browser: the voyage database search, the Estimates page and the project's own methodology notes; [Marquese, A dinâmica da escravidão no Brasil](../sources/Marquese-Dinamica-da-escravidao.lingua#r_BNH473F1J2KB9KYZW5N10M286T), the section on the trade to Brazil from 1808 to 1850 and its notes; [OpenStax World History, Volume 2](../sources/OpenStax-World-History-Volume-2.lingua#r_BSCN15DCCZMAQK45KPFDY0XH3J), sections 1.2 Primary Sources and 5.4 The Atlantic Slave Trade. The general method of source criticism is taught in [Historical inquiry and historiography](../../historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3); this lesson applies it to a dataset.
 
 **The source first.** A historical database looks like a fact. It is a source made of other sources, each with its own author, purpose and gaps. The Trans-Atlantic Slave Trade Database began as a collection of shipping records gathered by many historians over decades, merged in the 1990s and extended since. Each row is a voyage. Behind each row are documents: port and customs registers, the papers of trading companies, insurance records, newspapers' shipping lists, consular correspondence, and after 1807 the records of naval patrols and of the mixed commission courts that tried captured slavers. For some voyages the documents give the number of people embarked and landed; for many they give only the ship's name, its port and a date.
@@ -22,14 +22,14 @@ Marquese gives an independent check from Brazilian historiography: more than 1.4
 
 **Work.**
 
-1. Find ten voyages to Rio de Janeiro between 1831 and 1850 in the voyage database. For each, record what is documented and what is imputed. Write down the source the database cites.
-2. From the Estimates, export arrivals in Brazil by quarter-century from 1801 to 1850. Compare the total for 1808–1850 with Marquese's figure and explain the difference.
+1. Choose one port of arrival — Rio de Janeiro or Salvador in Brazil, Havana in Cuba, Kingston in Jamaica, Charleston in the United States, or Cap-Français in Saint-Domingue — and find ten voyages to it in the voyage database, from any period. For each, record what is documented and what is imputed. Write down the source the database cites.
+2. From the Estimates, export arrivals by quarter-century from 1651 to 1850 for at least three regions of disembarkation, for example Brazil, the British Caribbean, Spanish America and mainland North America. When did each region's trade peak, and why at different times? For Brazil, compare the total for 1808–1850 with Marquese's figure and explain the difference.
 3. Using the published totals for embarkations and landings, compute the share who died at sea. List three groups of deaths the figure does not include.
 4. Write a one-page source criticism of the database: authorship, purpose, survival, imputation, and one question it cannot answer.
 
 Brazil's end of the trade is investigated in [Investigate the end of the slave trade to Brazil, 1831–1850](../../history-of-brazil/research/Investigate-the-end-of-the-slave-trade-to-Brazil.lingua#r_95Q5W4XEBCCWWYGJED9F9AAVGC). Survey and data methods in general are taught in [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
 
-**Continue:** [Investigate the timing of the Great Divergence](../research/Investigate-the-timing-of-the-Great-Divergence.lingua#r_X83AQV3WFM51BPS9KE6PN3CPJ5).
+**Continue:** [Read a treaty and a pamphlet as sources: Tordesillas, Sieyès, Nanking and Bolívar](Read-a-treaty-and-a-pamphlet.lingua#r_AE7REA2YG528VFKR882B59XN88).
 
 **Return:** [Early modern and modern world history](../Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH).
 } r_C8C3Q552RA6YHTY4FHZ6AC45C2

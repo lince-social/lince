@@ -1,0 +1,13 @@
+Import "../Music-and-performing-arts.lingua"
+
+SlaveVoyages — the Trans-Atlantic and Intra-American slave trade databases (@mpa-src-slavevoyages: 0, is #reference, #part-of @mpa-sources) { r_CCNSMJHYVP16WN2X43ZTKPYRBF
+David Eltis, David Richardson and many collaborators, **SlaveVoyages**, Rice University and partner institutions: [slavevoyages.org](https://www.slavevoyages.org/); the estimates table in the earlier interface at [legacy.slavevoyages.org/assessment/estimates](https://legacy.slavevoyages.org/assessment/estimates). English, with Portuguese and Spanish versions.
+
+**Licence:** free to use for research and teaching with citation; downloads under the project's terms.
+
+**Inspected on 12 December 2026:** the current site, which loads as a script application and showed only its title to automated reading; the legacy estimates page, whose default table gives Africans embarked by flag of the carrier and by twenty-five-year period from 1501 to 1875, with a total of 12,521,337, of which Portugal and Brazil 5,848,266, Great Britain 3,259,441, France 1,381,404, Spain and Uruguay 1,061,524, the Netherlands 554,336, the United States 305,326 and Denmark and the Baltic 111,040. The disembarkation tables were not read.
+
+**How to use it:** open data on more than thirty thousand voyages. Set rows and columns to embarkation and disembarkation regions to see where people were taken from and to; cite the version and date of the table.
+
+**Return:** [Music and performing arts sources — IMSLP, Mário de Andrade, the Discografia Brasileira, Aristotle and Sophocles](../Sources.lingua#r_T5QME026N8ZS53MKYKQ35V49RN).
+} r_CCNSMJHYVP16WN2X43ZTKPYRBF

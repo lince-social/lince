@@ -10,9 +10,15 @@ Import "sources/SEP-Popper-Kuhn-and-Social-Epistemology.lingua"
 Import "sources/Gettier-intuition-studies.lingua"
 Import "sources/Compendio-em-Linha-epistemologia.lingua"
 Import "sources/Brazilian-epistemology.lingua"
+Import "sources/Reid-Essay-on-Memory-Bennett.lingua"
+Import "sources/Hume-Treatise-memory-Gutenberg.lingua"
+Import "sources/Augustine-Confessions-X-Pusey.lingua"
+Import "sources/SEP-Memory-Michaelian.lingua"
+Import "sources/Williges-Duvidas-ceticas-DoisPontos.lingua"
+Import "sources/Sacrini-Filosofia-indiana-Discurso.lingua"
 
 Epistemology sources — open primary texts, encyclopedias, experimental studies and Portuguese-language work (@phepi-sources: 0, is #chapter, #part-of @epistemology-and-the-life-of-knowledge) { r_2FBAB5CP12AZXNEE8BHCJ63PZQ
-The trail reads its primary texts in open editions: Plato in Jowett's translation, Sextus in Patrick's, Descartes in Veitch's and Bennett's, Hume in Selby-Bigge's, Kant in Carus's and Meiklejohn's, Reid in Bennett's. The twentieth-century readings — Gettier, Popper, Kuhn, Lakatos, Fricker — are copyrighted and are assigned by chapter, with open encyclopedia entries as guides. The investigation rests on published experimental studies, read in full through a library. The Portuguese-language companion is the Lisbon Compêndio em Linha, with entries by Portuguese and Brazilian philosophers, and a Brazilian article from Principia. All books and files stay external.
+The trail reads its primary texts in open editions: Plato in Jowett's translation, Sextus in Patrick's, Descartes in Veitch's and Bennett's, Hume in Selby-Bigge's and in the Gutenberg Treatise, Kant in Carus's and Meiklejohn's, Reid in Bennett's, Augustine in Pusey's, and the Nyāya Sūtra in Vidyabhusana's. The twentieth-century readings — Gettier, Popper, Kuhn, Lakatos, Fricker — are copyrighted and are assigned by chapter, with open encyclopedia entries as guides. The investigation rests on published experimental studies, read in full through a library. The Portuguese-language companion is the Lisbon Compêndio em Linha, with entries by Portuguese and Brazilian philosophers, and a Brazilian article from Principia. All books and files stay external.
 
 | Source | Used in |
 | --- | --- |
@@ -27,6 +33,13 @@ The trail reads its primary texts in open editions: Plato in Jowett's translatio
 | [The experimental studies of Gettier intuitions](sources/Gettier-intuition-studies.lingua#r_H63MJPAC3CHYJBXBQ7VC9TKPJ0) | The investigation |
 | [Compêndio em Linha — epistemology entries](sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX) | Portuguese companion to every lesson |
 | [Epistemology in Brazil — Principia and edited scholarship](sources/Brazilian-epistemology.lingua#r_QENWD03KNKNYJRKFPMMHASP95C) | Gettier cases; the investigation |
+| [Reid, Essays on the Intellectual Powers, Essay 3, Memory — Bennett](sources/Reid-Essay-on-Memory-Bennett.lingua#r_P4J7PR9YG9547AGAGHHH54RQ8N) | Perception and memory |
+| [Hume, Treatise, Book I, on memory and the senses — Gutenberg](sources/Hume-Treatise-memory-Gutenberg.lingua#r_QAYKC86XNM3XM5G7BZDREA4VD7) | Perception and memory |
+| [Augustine, Confessions X — Pusey](sources/Augustine-Confessions-X-Pusey.lingua#r_J5290NQGCJ04A9JBJ1QQHJXSAZ) | Perception and memory |
+| [Memory — Stanford Encyclopedia](sources/SEP-Memory-Michaelian.lingua#r_E65RRE3V7E289SZETV5ES13MNV) | Perception and memory |
+| [Williges, A função das dúvidas céticas nas Meditações — DoisPontos](sources/Williges-Duvidas-ceticas-DoisPontos.lingua#r_MWEEBV9MZ4EN26X8BY9ANZ4YMX) | Doubt and certainty |
+| [Sacrini, Sobre o estudo da filosofia indiana — Discurso](sources/Sacrini-Filosofia-indiana-Discurso.lingua#r_KV3R68809ZQMRQV1T6VD9K487E) | Pramāṇa and the certification of knowledge |
+| [The Nyāya Sūtras, Vidyabhusana — recorded by the Indian schools trail](../karmic-philosophy/indian-schools/sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV) and [the Stanford entries on classical Indian philosophy](../karmic-philosophy/indian-schools/sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7) | Pramāṇa and the certification of knowledge |
 
 **Return:** [Epistemology and the life of knowledge](Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D).
 } r_2FBAB5CP12AZXNEE8BHCJ63PZQ

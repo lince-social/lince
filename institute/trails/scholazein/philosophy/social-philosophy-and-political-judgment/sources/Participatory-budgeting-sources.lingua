@@ -1,0 +1,15 @@
+Import "../Social-philosophy-and-political-judgment.lingua"
+
+Participatory budgeting — sources for Porto Alegre, Paris and New York (@socpj-src-participatory-budgeting: 0, is #reference, #part-of @socpj-sources) { r_QN0ZNRA2QRZ3098TYR3Z6P7DJ9
+Three sources, one for each city.
+
+- Lúcio Rennó, Universidade de Brasília, and Aílton Souza, Universidade Estadual do Oeste do Paraná, "[A metamorfose do orçamento participativo: mudança de governo e seus efeitos em Porto Alegre](https://www.scielo.br/j/rsocp/a/Ns7GtLsHpYLjFRPKwnYscqK/)", *Revista de Sociologia e Política* 20, number 41, February 2012, DOI 10.1590/S0104-44782012000100014. Portuguese, with English and French abstracts. Licence CC BY-NC 4.0.
+- Ville de Paris, "[Budget participatif — Les projets lauréats](https://opendata.paris.fr/explore/dataset/bp_projets_gagnants/information/)", dataset bp_projets_gagnants on Paris Data. French. Licence: Open Database License, ODbL.
+- New York City Council, "[Participatory Budgeting](https://council.nyc.gov/pb/)". English.
+
+**Inspected on 12 December 2026:** the SciELO page of Rennó and Souza: title, authors, dates received and accepted, licence and the Portuguese abstract, which studies the programme from 1989 to 2008, compares the Workers' Party government of 2001–2004 with the PMDB government of 2005–2008, and concludes that the programme "peca por baixa institucionalização", depending on the party in power, even in its most successful case; the article body was not read. The Paris dataset's metadata through the city's API: the description, that since 2014 Parisians propose ideas and residents "à partir de 7 ans et sans condition de nationalité" vote on investment projects; its fields, including the edition, theme, global budget, district, the flag projet_q_pop for working-class neighbourhoods and the stage of progress; 1,447 records, last modified 11 December 2026; and counts by edition, from 9 projects in 2014 and 188 in 2015 to 104 in 2025, with no 2020 edition. The New York page: participatory budgeting began in Porto Alegre in 1989; in 2011 four council members, Brad Lander, Melissa Mark-Viverito, Eric Ulrich and Jumaane D. Williams, launched it with part of their capital discretionary funds; the 2026–2027 cycle asks residents how they would spend one million dollars. The Porto Alegre city page on the programme returned "not found"; Adalmir Marquetti's studies of the programme's redistributive effects, hosted by PUCRS, did not download and are named from a search listing only.
+
+**How to use it:** the cases of the [participatory-budgeting investigation](../research/Investigate-participatory-budgeting.lingua#r_NKPVH9E93VPHE19JEA18NK0CG1). Download the Paris dataset in full, and read Rennó and Souza's tables before using their conclusion.
+
+**Return:** [Social philosophy sources](../Sources.lingua#r_BGMM6H677K8E34KJXD7F2NNVNT).
+} r_QN0ZNRA2QRZ3098TYR3Z6P7DJ9

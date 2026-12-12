@@ -1,0 +1,13 @@
+Import "../World-regional-geography.lingua"
+
+Present and future Köppen-Geiger climate classification maps at 1-km resolution — Hylke E. Beck and others, 2018 (@worldreg-src-koppen-geiger-2018: 0, is #reference, #part-of @worldreg-sources) { r_TRQQMV48CR5MTYRF9MEFHY5JDM
+Hylke E. Beck, Niklaus E. Zimmermann, Tim R. McVicar, Noemi Vergopolan, Alexis Berg and Eric F. Wood. **Present and future Köppen-Geiger climate classification maps at 1-km resolution.** Scientific Data 5 (2018): 180214. DOI [10.1038/sdata.2018.214](https://doi.org/10.1038/sdata.2018.214). English. [Article](https://www.nature.com/articles/sdata2018214).
+
+**Licence:** Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the article page: authors, journal, dates, licence and abstract — global maps of the Köppen-Geiger classification at 1 km for the present, 1980–2016, from four topographically corrected climate maps, and for 2071–2100 from 32 climate-model projections under the RCP8.5 scenario. The page also links a later 1-km update for 1901–2099 based on CMIP6 projections, published in 2023, which was not opened.
+
+**How to use it:** the climate layer for each region's physical setting, and for asking which regions' climates are projected to shift most.
+
+**Return:** [World regional geography sources — open textbooks, Reclus and world data](../Sources.lingua#r_PP5TEEY1GW0P9S7TB6RXV1CXES).
+} r_TRQQMV48CR5MTYRF9MEFHY5JDM

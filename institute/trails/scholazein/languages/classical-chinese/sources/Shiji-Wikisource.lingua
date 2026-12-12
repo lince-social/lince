@@ -1,0 +1,13 @@
+Import "../Classical-Chinese.lingua"
+
+史記 Shiji — Wikisource punctuated edition (@lzhread-src-shiji: 0, is #reference, #part-of @lzhread-sources) { r_BBY7VTK31ME8CXCDGBQ1NFHAK1
+Sima Qian, 司馬遷. The Records of the Grand Historian, 史記, in 130 chapters, classical Chinese, in the punctuated edition made by Chinese Wikisource's volunteers, 維基文庫點校本. [Index](https://zh.wikisource.org/wiki/%E5%8F%B2%E8%A8%98_%28%E7%B6%AD%E5%9F%BA%E6%96%87%E5%BA%AB%E9%BB%9E%E6%A0%A1%E6%9C%AC%29) · [卷081, Lian Po and Lin Xiangru](https://zh.wikisource.org/wiki/%E5%8F%B2%E8%A8%98_%28%E7%B6%AD%E5%9F%BA%E6%96%87%E5%BA%AB%E9%BB%9E%E6%A0%A1%E6%9C%AC%29/%E5%8D%B7081) · [卷084, Qu Yuan and Master Jia](https://zh.wikisource.org/wiki/%E5%8F%B2%E8%A8%98_%28%E7%B6%AD%E5%9F%BA%E6%96%87%E5%BA%AB%E9%BB%9E%E6%A0%A1%E6%9C%AC%29/%E5%8D%B7084).
+
+**Licence:** the text is ancient and in the public domain; Wikisource's punctuation and editorial matter are under Creative Commons Attribution-ShareAlike 4.0.
+
+**Inspected on 12 December 2026:** the wiki source of chapters 081 and 084 through the raw-text address. Chapter 081: the header and the opening episodes, including the jade disc, read against the Rebus text; the page wraps some characters in markup that stops the site's automatic conversion between traditional and simplified forms, which must be removed when quoting. Chapter 084: the Qu Yuan biography to its end, including the gloss on the Li sao and the comment 太史公曰. Where the Rebus text of 81.2 reads 願以十五城, this edition reads 原以十五城.
+
+**How to use it:** the second text for [the narrative reading](../readings/Reading-Zuozhuan-and-Shiji.lingua#r_A0N89MMATYAPP59MY2C45AKKW9); compare it with the Rebus text and record which edition you quote. The standard printed edition is the Zhonghua shuju punctuated text, named here without inspection.
+
+**Return:** [Classical Chinese sources — texts, commentaries, grammars and dictionaries](../Sources.lingua#r_3FQN7DK1M916CRBHX6JQZNMEZS) · [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_BBY7VTK31ME8CXCDGBQ1NFHAK1

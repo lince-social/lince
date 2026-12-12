@@ -26,9 +26,20 @@ Import "sources/Abreu-Filho-Badiou-Mana-1996.lingua"
 Import "sources/Regatieri-Han-Trans-Form-Acao-2019.lingua"
 Import "sources/Corbanezi-Han-Tempo-Social-2018.lingua"
 Import "sources/Core-books-named-without-inspection.lingua"
+Import "sources/Heidegger-A-questao-da-tecnica-Werle.lingua"
+Import "sources/SEP-Philosophy-of-Technology.lingua"
+Import "sources/Technology-books-Winner-Jonas-Hui.lingua"
+Import "sources/SEP-Environmental-Ethics.lingua"
+Import "sources/Environmental-texts-Leopold-Naess-Guha-Krenak.lingua"
+Import "sources/UNDP-Human-Development-Report-data.lingua"
+Import "sources/World-Bank-Poverty-and-Inequality-Platform.lingua"
+Import "sources/OPHI-Global-Multidimensional-Poverty-Index.lingua"
+Import "sources/Global-Data-Lab-Subnational-HDI.lingua"
+Import "sources/Our-World-in-Data-HDI-and-Gini.lingua"
+Import "sources/Habermas-Communicative-Ethics-MIA.lingua"
 
 Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship (@contphil-sources: 0, is #chapter, #part-of @contemporary-philosophy) { r_RCARJQY1CS49KDRRTRWEJYY58D
-The trail reads contemporary philosophy through four kinds of source: peer-reviewed encyclopedia entries that reconstruct each argument with section references to the primary works; the primary texts that their authors have made freely readable online; Brazilian official data on human development; and Portuguese-language scholarship from SciELO that shows how these debates were received in Brazil. The major books are under copyright; the lessons assign their chapters and name the Brazilian editions, but explain the arguments in their own words. Every source below was opened on 12 December 2026 unless its Record says otherwise. All downloads stay outside this repository.
+The trail reads contemporary philosophy through four kinds of source: peer-reviewed encyclopedia entries that reconstruct each argument with section references to the primary works; the primary texts that their authors have made freely readable online; open data on human development and inequality across countries, with Brazil's detailed municipal and state data; and Portuguese-language scholarship from SciELO that shows how these debates were received in Brazil. The major books are under copyright; the lessons assign their chapters and name the Brazilian editions, but explain the arguments in their own words. Every source below was opened on 12 December 2026 unless its Record says otherwise. All downloads stay outside this repository.
 
 **Encyclopedia guides — Stanford and Internet Encyclopedias of Philosophy**
 
@@ -44,12 +55,24 @@ The trail reads contemporary philosophy through four kinds of source: peer-revie
 - [Jürgen Habermas — James Gordon Finlayson and Dafydd Huw Rees, Stanford Encyclopedia of Philosophy](sources/SEP-Habermas-Finlayson-Rees.lingua#r_K7VYCCN3XS6MCME9YNYFP5V282)
 - [Feminist Perspectives on Sex and Gender — Mari Mikkola, Stanford Encyclopedia of Philosophy](sources/SEP-Sex-and-Gender-Mikkola.lingua#r_K394ERHTFA1KK9G8KBEY8V4R8C)
 - [Slavoj Žižek — Matthew Sharpe, Internet Encyclopedia of Philosophy](sources/IEP-Zizek-Sharpe.lingua#r_7HN111J7FWCFQMWFA7EVY8KF48)
+- [Philosophy of Technology — Maarten Franssen, Ibo van de Poel, Michael Klenk and Filippo Santoni de Sio, Stanford Encyclopedia of Philosophy](sources/SEP-Philosophy-of-Technology.lingua#r_5SF0D2WKK378ZTWXQWBSKW098H)
+- [Environmental Ethics — Andrew Brennan and Norva Y. S. Lo, Stanford Encyclopedia of Philosophy](sources/SEP-Environmental-Ethics.lingua#r_5QQVZ85WQGESW8TVF08VCVFM9J)
 
 **Open primary texts**
 
 - [Famine, Affluence, and Morality — Peter Singer](sources/Famine-Affluence-and-Morality-Singer.lingua#r_SXPCR6P4KCP7A9CHJBA4FNH6JT)
 - [Facing Up to the Problem of Consciousness — David J. Chalmers](sources/Facing-Up-to-the-Problem-of-Consciousness-Chalmers.lingua#r_2W618XCG8F6REJ0JHW5NC4SV3E)
 - [Quining Qualia — Daniel C. Dennett](sources/Quining-Qualia-Dennett.lingua#r_ASJQ4RFF3DQSGWW6RD6MKKTNT8)
+- [A questão da técnica — Martin Heidegger, translated by Marco Aurélio Werle, Scientiae Studia](sources/Heidegger-A-questao-da-tecnica-Werle.lingua#r_4E5GSP8NQJXKZFJ6YRQ2A73JWP)
+- [Communicative Ethics, from The Inclusion of the Other — Jürgen Habermas, Marxists Internet Archive](sources/Habermas-Communicative-Ethics-MIA.lingua#r_XGXD3QRAQ85M7WKQGAZBHX3Q5S)
+
+**Data across countries**
+
+- [Human Development Report data — HDI, IHDI, GDI and GII by country, United Nations Development Programme](sources/UNDP-Human-Development-Report-data.lingua#r_6PWCCZR38R2310KW2C1F46DD7B)
+- [Poverty and Inequality Platform and World Development Indicators — World Bank](sources/World-Bank-Poverty-and-Inequality-Platform.lingua#r_J9TQ51EYGJJYTTB1EPEF583BYM)
+- [Global Multidimensional Poverty Index — Oxford Poverty and Human Development Initiative and UNDP](sources/OPHI-Global-Multidimensional-Poverty-Index.lingua#r_2K4Q7WRY281TQXG7BT814TVTVW)
+- [Subnational Human Development Index — Global Data Lab, Radboud University](sources/Global-Data-Lab-Subnational-HDI.lingua#r_WVMDFM67S27XNNAV5Y5093WQEZ)
+- [Our World in Data — Human Development Index, Inequality-adjusted HDI and Gini index series](sources/Our-World-in-Data-HDI-and-Gini.lingua#r_1M2WHPSB06PZ6S2MQ470J231K3)
 
 **Brazilian data**
 
@@ -68,11 +91,13 @@ The trail reads contemporary philosophy through four kinds of source: peer-revie
 - [HAN, Byung-Chul. Sociedade do cansaço — review by Ricardo Pagliuso Regatieri](sources/Regatieri-Han-Trans-Form-Acao-2019.lingua#r_3NKJX9EA8NNJ51A19JAV3WNCZY)
 - [Sociedade do cansaço — review by Elton Corbanezi](sources/Corbanezi-Han-Tempo-Social-2018.lingua#r_A8D4192F7DQK5JDZ7ZXSFRNDA1)
 
-**Books assigned by chapter, not inspected**
+**Books and articles assigned by chapter, not inspected**
 
+- [Winner, Do Artifacts Have Politics?; Joerges, Do Politics Have Artefacts?; Jonas, The Imperative of Responsibility; Hui, The Question Concerning Technology in China](sources/Technology-books-Winner-Jonas-Hui.lingua#r_MAHJ160ABBSHMDPVSC5JB7G78G)
+- [Leopold, A Sand County Almanac; Naess, The Shallow and the Deep; Guha, A Third World Critique; Krenak, Ideias para adiar o fim do mundo](sources/Environmental-texts-Leopold-Naess-Guha-Krenak.lingua#r_5QG9BNDKD2N16BCF67ADTF1WMV)
 - [Core books of contemporary philosophy — editions named from cited bibliographies, not inspected](sources/Core-books-named-without-inspection.lingua#r_B8NT248SY9Q2SR1QMBNZEDVNCH)
 
-**Access in brief.** The Stanford and Internet Encyclopedia entries are free to read with no open licence. Chalmers's paper is on his own site; Dennett's is read in a course-hosted printout of his former Tufts page, because the CogPrints copy answered with a bot check. Singer's essay is read in the full text published by Giving What We Can. The SciELO articles carry Creative Commons licences, recorded in each Record (BY, BY-NC, BY-NC-ND or BY-NC 3.0). The IDHM report is free to download from UNDP. The Atlas Brasil platform could not be reached because its certificate had expired, and IBGE's SIDRA refused direct requests, so only the title of table 7435 was confirmed.
+**Access in brief.** The Stanford and Internet Encyclopedia entries are free to read with no open licence. Chalmers's paper is on his own site; Dennett's is read in a course-hosted printout of his former Tufts page, because the CogPrints copy answered with a bot check. Singer's essay is read in the full text published by Giving What We Can. The SciELO articles carry Creative Commons licences, recorded in each Record (BY, BY-NC, BY-NC-ND or BY-NC 3.0). The IDHM report is free to download from UNDP. The Atlas Brasil platform could not be reached because its certificate had expired, and IBGE's SIDRA web pages refused direct requests; in round two the SIDRA data service answered and the table's survey, years and levels were confirmed. Heidegger's lecture is read in Werle's translation, CC BY 4.0 on SciELO; Gayoso's review of Krenak is CC BY-NC-ND 4.0. The UNDP, OPHI and Global Data Lab pages and the World Bank's APIs are free to use; the World Bank's web pages answered "403" behind a bot check. Our World in Data publishes under CC BY 4.0.
 
 **Return:** [Contemporary philosophy](Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH).
 } r_RCARJQY1CS49KDRRTRWEJYY58D

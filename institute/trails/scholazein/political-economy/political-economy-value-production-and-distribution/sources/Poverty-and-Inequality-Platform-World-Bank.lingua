@@ -1,0 +1,13 @@
+Import "../Political-Economy-value-production-and-distribution.lingua"
+
+Poverty and Inequality Platform — World Bank (@pevalue-world-bank-pip: 0, is #reference, #part-of @pevalue-sources) { r_74CYCET6143VDFQQPKAV69JYFV
+World Bank. **Poverty and Inequality Platform**, the World Bank's database of poverty and inequality estimates from harmonised household surveys, continuously updated. English. [Platform](https://pip.worldbank.org/home); its Gini series are republished by Our World in Data as the chart economic-inequality-gini-index.
+
+**Licence:** World Bank open data, Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the platform's home page, which answered; the Gini series through Our World in Data's CSV download, from which the values in the measurement lesson and the investigation were read for Brazil, Mexico, the United States, Germany, France, Indonesia, China, Turkey, Sweden, the United Kingdom, South Africa and India, with the note that some countries' surveys measure consumption rather than income.
+
+**How to use it:** the first source for comparing survey-based inequality between countries; always record whether a survey measures income or consumption, and check survey changes that break comparability.
+
+**Return:** [Value and distribution sources — Ricardo, Marx, Piketty and comparative studies](../Sources.lingua#r_6EYBFV7BE8QQ1A7S8E5C5PR2ZG).
+} r_74CYCET6143VDFQQPKAV69JYFV

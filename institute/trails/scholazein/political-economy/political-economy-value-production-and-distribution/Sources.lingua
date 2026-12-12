@@ -8,9 +8,17 @@ Import "sources/Desigualdade-Vista-do-Topo-Souza.lingua"
 Import "sources/Salario-Minimo-e-Distribuicao-Saboia-Hallak.lingua"
 Import "sources/Causas-da-Queda-da-Desigualdade-Barros.lingua"
 Import "sources/Minimum-Wages-and-Employment-Card-Krueger.lingua"
+Import "sources/Reallocation-Effects-Minimum-Wage-Dustmann.lingua"
+Import "sources/Grandes-Numeros-IRPF-Receita-Federal.lingua"
+Import "sources/Inheritance-Taxation-OECD.lingua"
+Import "sources/Racial-Wealth-SCF-Federal-Reserve.lingua"
+Import "sources/Goldin-Nobel-Lecture.lingua"
+Import "sources/Desigualdades-por-Cor-ou-Raca-IBGE.lingua"
+Import "sources/Poverty-and-Inequality-Platform-World-Bank.lingua"
+Import "sources/Declining-Inequality-Latin-America-Lustig.lingua"
 
-Value and distribution sources — Ricardo, Marx, Piketty and Brazilian studies (@pevalue-sources: 0, is #chapter, #part-of @political-economy-value-production-and-distribution) { r_6EYBFV7BE8QQ1A7S8E5C5PR2ZG
-Primary texts are read in open editions, Project Gutenberg and the Marxists Internet Archive; Piketty is read in the parts the author posts freely; Brazilian research comes from SciELO, open journals and the UnB repository. Each Record says what was inspected on 12 December 2026.
+Value and distribution sources — Ricardo, Marx, Piketty and comparative studies (@pevalue-sources: 0, is #chapter, #part-of @political-economy-value-production-and-distribution) { r_6EYBFV7BE8QQ1A7S8E5C5PR2ZG
+Primary texts are read in open editions, Project Gutenberg and the Marxists Internet Archive; Piketty is read in the parts the author posts freely; Brazilian research comes from SciELO, open journals, Ipea and the UnB repository; comparative evidence from the World Bank, the OECD, the Federal Reserve, national statistics offices and working-paper series. Each Record says what was inspected on 12 December 2026.
 
 - [On the Principles of Political Economy, and Taxation — David Ricardo, 1817](sources/Principles-Ricardo.lingua#r_JKWPMGY5V4B8TVA8FYQ2Q4F495)
 - [Capital, Volume I — Karl Marx, on the Marxists Internet Archive](sources/Capital-Volume-I-Marx.lingua#r_7ZNJR5DA04F1GCXXBZK7285SZP)
@@ -21,8 +29,16 @@ Primary texts are read in open editions, Project Gutenberg and the Marxists Inte
 - [Salário mínimo e distribuição de renda no Brasil a partir dos anos 2000 — Saboia and Hallak Neto](sources/Salario-Minimo-e-Distribuicao-Saboia-Hallak.lingua#r_S6VSC2BV9K2FC21BMWNFV7GGB0)
 - [Uma análise das principais causas da queda recente na desigualdade de renda brasileira — Barros and co-authors, 2006](sources/Causas-da-Queda-da-Desigualdade-Barros.lingua#r_K2PZYXFXJD0D18WJHKAF9X2J4M)
 - [Minimum Wages and Employment — David Card and Alan B. Krueger](sources/Minimum-Wages-and-Employment-Card-Krueger.lingua#r_DGMV14XY6TNEXS2BQDYK61PVGX)
+- [Reallocation Effects of the Minimum Wage — Dustmann and co-authors, 2022](sources/Reallocation-Effects-Minimum-Wage-Dustmann.lingua#r_56R0JF8B5C96401NE9XRYFB2RD)
+- [Grandes Números do IRPF — Receita Federal do Brasil](sources/Grandes-Numeros-IRPF-Receita-Federal.lingua#r_WYD8BE1R13DRQBKSD067ENA43B)
+- [Inheritance Taxation in OECD Countries — OECD, 2021](sources/Inheritance-Taxation-OECD.lingua#r_Y80G9ZVHRD6A6FZX2DSRQHVC80)
+- [Greater Wealth, Greater Uncertainty — Aladangady, Chang and Krimmel, Federal Reserve, 2023](sources/Racial-Wealth-SCF-Federal-Reserve.lingua#r_3RWC9551M24CKXJY7EJQ1HYRHC)
+- [An Evolving Economic Force — Claudia Goldin, Nobel lecture, 2023](sources/Goldin-Nobel-Lecture.lingua#r_A85XHAMTJAH08FRDXY7S3AXFS9)
+- [Desigualdades Sociais por Cor ou Raça no Brasil — IBGE, 2019](sources/Desigualdades-por-Cor-ou-Raca-IBGE.lingua#r_95QX806B8HRJ1FVDJ9DJKCBHBV)
+- [Poverty and Inequality Platform — World Bank](sources/Poverty-and-Inequality-Platform-World-Bank.lingua#r_74CYCET6143VDFQQPKAV69JYFV)
+- [Declining Inequality in Latin America in the 2000s — Lustig, López-Calva and Ortiz-Juarez](sources/Declining-Inequality-Latin-America-Lustig.lingua#r_DG6WYP17Q8WMBMAJCCJNHSMKMZ)
 
-Access differs: Ricardo is public domain; Marx is public domain in the original, with the MIA English transcription free and the Portuguese translation's rights reserved by Avante!; Piketty and Sraffa are in copyright; the Brazilian articles are open access; the UnB thesis is free under the author's authorisation; Card and Krueger's working paper is free at the NBER.
+Access differs: Ricardo is public domain; Marx is public domain in the original, with the MIA English transcription free and the Portuguese translation's rights reserved by Avante!; Piketty and Sraffa are in copyright; the Brazilian articles are open access; the UnB thesis is free under the author's authorisation; Card and Krueger's working paper is free at the NBER; the Receita Federal, IBGE, Federal Reserve and World Bank publications are official and free; the Lustig paper and Goldin's lecture are free to read; Dustmann and the OECD study are reached through their publishers.
 
 Borrowed from other Political-Economy trails and the area:
 

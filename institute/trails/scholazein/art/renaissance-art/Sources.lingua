@@ -7,21 +7,30 @@ Import "sources/Holroyd-Michelangelo-Condivi-Holanda.lingua"
 Import "sources/Burckhardt-Civilisation-Renaissance-Middlemore.lingua"
 Import "sources/Scrovegni-Chapel-Padua.lingua"
 Import "sources/MASP-Renaissance-paintings.lingua"
+Import "sources/Artists-contracts-Oneonta.lingua"
+Import "sources/Cartwright-Isabella-d-Este.lingua"
+Import "sources/Holanda-Essencial-Ganho-INCM.lingua"
 
 Renaissance art sources — treatises, notebooks, letters, contracts and Brazilian collections (@renart-sources: 0, is #chapter, #part-of @renaissance-art) { r_ZV0W6WEXE9APZKM4K773XH2H0E
-The trail reads Renaissance art in the words of its makers and first theorists — Alberti, Leonardo, Dürer, Michelangelo through his letters, Condivi and the Portuguese painter Francisco de Holanda — together with Vasari and Cennini from the shared Records, and Baxandall's social history as the core modern reading.
+The trail reads Renaissance art in the words of its makers and first theorists — Alberti, Leonardo, Dürer, Michelangelo through his letters, Condivi and the Portuguese painter Francisco de Holanda, two translated contracts and Isabella d'Este's letters — together with Vasari and Cennini from the shared Records, and Baxandall's social history as the core modern reading.
 
 **The core modern reading**
 
 - [Painting and Experience in Fifteenth-Century Italy — Michael Baxandall](sources/Baxandall-Painting-and-Experience.lingua#r_5ZCHNGFHXRG5QYM2CQMVB7TG6G)
 - [The Civilisation of the Renaissance in Italy — Jacob Burckhardt, translated by S. G. C. Middlemore](sources/Burckhardt-Civilisation-Renaissance-Middlemore.lingua#r_0BXZY9QCXFGN88EZ7TZ0G1WT08)
 
-**Treatises, notebooks and letters**
+**Treatises, notebooks, letters and contracts**
 
 - [On Painting — Leon Battista Alberti, translated by John R. Spencer](sources/Alberti-On-Painting-Spencer.lingua#r_507X06DFYK2CWCCY5AXPXX32DZ)
 - [The Notebooks of Leonardo da Vinci — compiled and translated by Jean Paul Richter](sources/Leonardo-Notebooks-Richter.lingua#r_WYMFCKZ5VBB30HRT4PD53B3TBG)
 - [Records of Journeys to Venice and the Low Countries — Albrecht Dürer, translated by Rudolf Tombo](sources/Durer-Records-of-Journeys-Tombo.lingua#r_4TY9EGMRYHTTZWAJSTTNWXAK6T)
 - [Michael Angelo Buonarroti, with Condivi's Life and Francisco de Holanda's Dialogues — Charles Holroyd](sources/Holroyd-Michelangelo-Condivi-Holanda.lingua#r_YZZS04FW3PDJJ1HE7S8WSAD2R2)
+- [Samples of artists' contracts — Ghirlandaio and the Innocenti, 1485, and Matteo di Giovanni and the bakers of Siena, 1478](sources/Artists-contracts-Oneonta.lingua#r_4CPRJWRAPF7XAKSZ35XG3ZEJ8E)
+- [Isabella d'Este, Marchioness of Mantua — Julia Cartwright, 1903](sources/Cartwright-Isabella-d-Este.lingua#r_GDF7KDMXVG444WZN5AS52H6HFG)
+
+**In Portuguese**
+
+- [O essencial sobre Francisco de Holanda — Maria de Lourdes Sirgado Ganho, INCM, 2006](sources/Holanda-Essencial-Ganho-INCM.lingua#r_PNA6B7ZME3W3WHBFTDQHJW289E)
 
 **Sites and collections**
 
@@ -30,7 +39,7 @@ The trail reads Renaissance art in the words of its makers and first theorists �
 
 **Shared with the Art branch** (Records kept in [Foundations of looking](../foundations-of-looking/Sources.lingua#r_Y5463BMV55BWGKQ4A7P6TSY37R)): [Vasari's Lives](../foundations-of-looking/sources/Vasari-Lives-de-Vere.lingua#r_SJS41X84102FSRR1MRS1B33QAR), [Vasari on Technique](../foundations-of-looking/sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H), [Cennini](../foundations-of-looking/sources/Cennini-Book-of-the-Art-Herringham.lingua#r_S8X0H8DGJ2C5J5WJ6SHECS3XDT), [Smarthistory](../foundations-of-looking/sources/Smarthistory.lingua#r_4B5K364WXEV3B4FYV59Z9D6HE8), the [Web Gallery of Art](../foundations-of-looking/sources/Web-Gallery-of-Art.lingua#r_E4N8SF3HNQ6K5PPMKBDZPMRYSB), [ColourLex](../foundations-of-looking/sources/ColourLex.lingua#r_07R9MJH5DR36MGZGYNDFQBQAFN), the [National Gallery Technical Bulletin](../foundations-of-looking/sources/National-Gallery-Technical-Bulletin.lingua#r_P0SKNNTRARF0HA41WANTH8KC8M), [Panofsky](../foundations-of-looking/sources/Panofsky-Meaning-in-the-Visual-Arts.lingua#r_29R3MSXT5MCF6NR705GJRXFVWZ) and the [Museum open-access collections](../foundations-of-looking/sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD).
 
-Access: Leonardo, Dürer, Holroyd and Burckhardt in public-domain editions on Project Gutenberg; Alberti in Spencer's translation for personal and educational use; Baxandall in copyright, lending copy only; the Scrovegni and MASP pages free to consult. Portuguese and Brazilian material: the MASP records, in Portuguese; Francisco de Holanda's dialogues, a Portuguese Renaissance text, in Holroyd's English; the Portuguese translation of Baxandall, named and not inspected. All entries were checked on 12 December 2026.
+Access: Leonardo, Dürer, Holroyd and Burckhardt in public-domain editions on Project Gutenberg; Alberti in Spencer's translation for personal and educational use; Baxandall in copyright, lending copy only; the Scrovegni and MASP pages free to consult. Cartwright's *Isabella d'Este* is in the public domain on the Internet Archive; the contracts page is a free teaching page; Ganho's study is published free by the Portuguese state press. Portuguese and Brazilian material: the MASP records, in Portuguese; Francisco de Holanda's dialogues, a Portuguese Renaissance text, in Holroyd's English; Ganho's *O essencial sobre Francisco de Holanda*; the Portuguese translation of Baxandall, confirmed in course bibliographies. All entries were checked on 12 December 2026.
 
 **Return:** [Renaissance art](Renaissance-art.lingua#r_0XCVAF9QCNGCNT7M2617H6FKXZ).
 } r_ZV0W6WEXE9APZKM4K773XH2H0E

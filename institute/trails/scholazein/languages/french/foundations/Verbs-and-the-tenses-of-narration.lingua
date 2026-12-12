@@ -1,0 +1,49 @@
+Import "../French.lingua"
+
+Conjugate the verb and tell the tenses of narration apart in Descartes, Baudelaire and Camus (@frread-tenses: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #source "../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3", #source "../sources/Baudelaire-Fleurs-du-mal-Gutenberg.lingua#r_EX6D62NDENZEFJ7RJB9XP3GWCE", #french-for-sources "Pronouns-relatives-and-questions.lingua#r_CCB6YG969CW66E77FPAV756SEH") { r_AR7Y5VPC1KP3JSMHQZM4BF051X
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), the verbs section, regular -er, -ir and -re verbs and the common irregular verbs être, avoir, aller, faire, venir, voir, savoir, pouvoir, vouloir and devoir; then, under tense, aspect, mood and voice, the present, the passé composé with avoir and with être, the imparfait and its uses, narration with passé composé and imparfait, the plus-que-parfait, the passé simple and the passé antérieur, and the simple future. Then Part Four of the Discours, its first paragraph, in [Cousin's text](../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3), AT VI 31–33, and Baudelaire's sonnet "A une passante" in the [Gutenberg Fleurs du mal](../sources/Baudelaire-Fleurs-du-mal-Gutenberg.lingua#r_EX6D62NDENZEFJ7RJB9XP3GWCE).
+
+**The source first.** French has two ways of telling what happened once, and one way of describing what was going on. A reader of the philosophers and novelists must tell them apart at sight.
+
+*Descartes, Part Four*, in Cousin's spelling:
+
+> Mais aussitôt après je pris garde que, pendant que je voulois ainsi penser que tout étoit faux, il falloit nécessairement que moi qui le pensois fusse quelque chose.
+
+- **je pris garde** — passé simple of prendre, "I noticed". One completed event, the turning point.
+- **je voulois, étoit, il falloit, je pensois** — imparfait of vouloir, être, falloir and penser, in the old spelling -ois, -oit for modern -ais, -ait. Background states that last through the event.
+- **fusse** — imperfect subjunctive of être, after il falloit que. You will learn it in the fifth lesson; for now recognise the double s.
+
+The paragraph continues with more passés simples, "je jugeai que je pouvois la recevoir", and before them a chain of them: je rejetai, je me résolus de feindre. Descartes tells his metaphysics as a story of decisions.
+
+*Baudelaire, "A une passante"*, lines 1, 3 and 6:
+
+> La rue assourdissante autour de moi hurlait.
+> Une femme passa, d'une main fastueuse …
+> Moi, je buvais, crispé comme un extravagant …
+
+The street "was screaming", hurlait, imparfait: the noise goes on. A woman "passed", passa, passé simple of passer: she crossed once and was gone. "I was drinking", je buvais, imparfait of boire. Then the tercets move into the present and the future, "Ne te verrai-je plus que dans l'éternité?", future of voir with the subject pronoun inverted after the verb, and end on "O toi que j'eusse aimée", a past conditional in its literary form, which the fifth lesson explains.
+
+*The forms to know by sight.* The passé simple of -er verbs ends -ai, -as, -a, -âmes, -âtes, -èrent; of most other verbs -is, -it, -irent or -us, -ut, -urent; être gives fut, fus, furent, avoir eut, eus, eurent, faire fit, voir vit. The imparfait always ends -ais, -ait, -aient on the stem of the nous form of the present. The passé composé is the present of avoir or être with a past participle; the plus-que-parfait is the imparfait of the same auxiliary with the participle: "elle avait cru".
+
+**Its conditions.** The passé simple disappeared from ordinary spoken French in the course of the early modern centuries; today it lives only in writing, where for three centuries it has been the tense of narrative. Portuguese kept its simple past alive in speech, "ela passou", so Brazilian readers must remember that French speech uses the passé composé, "elle est passée", where Portuguese uses the pretérito perfeito, and that the French passé simple is a mark of written narrative. The imparfait, in contrast, works almost exactly as the Portuguese pretérito imperfeito.
+
+Writers chose against this convention to make a point. Albert Camus wrote L'Étranger, 1942, almost wholly in the passé composé, from its first words, "Aujourd'hui, maman est morte", so that each event stands alone, told by a narrator who links nothing to anything. Sartre's essay of 1943, "Explication de L'Étranger", made the tense central to its reading; it is named here from the bibliography without inspection. The novel is studied in [Read The Stranger, The Plague and Nausea](../../../literature/twentieth-century-and-contemporary-literature/foundations/Camus-Sartre-and-the-absurd.lingua#r_F4K0E3J7EWJJR3HMYX2QBN3KED), with its [Brazilian translation](../../../literature/twentieth-century-and-contemporary-literature/sources/Camus-The-Stranger-and-the-Nobel-records.lingua#r_9VSS8SD0MHFVKK0PAS3SF7FC7T).
+
+**Interpretation.** The usual reading of Descartes's tenses follows his own words in Part One, where he offers the book "comme une histoire, ou, si vous l'aimez mieux, … comme une fable", a story from which readers may take examples to imitate or avoid. The passés simples of Part Four are then the steps of a life: the reader is invited to repeat them, not to accept a proof on authority.
+
+The strongest rival reading says the narrative is a dress over an argument that does not depend on time. The cogito is true whenever it is thought, and the Meditations of 1641 put it in the present tense, as an exercise the reader performs now. On this reading the past tenses of 1637 hide the logic. Compare the two works and decide which tense best fits the claim: does "je pris garde que …" report a discovery or perform one?
+
+**Work.**
+
+1. Copy the first paragraph of Part Four and mark every finite verb as passé simple, imparfait, present, future, conditional or subjunctive. Count each.
+2. Write the infinitive of each passé simple you found, using the forms above and Tex's lists.
+3. For each tense in "A une passante", say in one sentence what it does: background, event, present feeling or impossible past.
+4. Rewrite "Une femme passa" with the passé composé and with the imparfait. What does each change make the line say?
+5. In Portuguese: translate the first three lines of the sonnet and say which Portuguese tense you chose for passa and why.
+
+**Shared foundations:** the poem is read for its city and its reader in [Read Baudelaire and Rimbaud as the poetry of the modern city and the new poet](../../../literature/nineteenth-century-literature/foundations/Baudelaire-Rimbaud-and-the-poetry-of-modernity.lingua#r_CVKP5547Y6GNY8BZVKH9ZF2Y66); tense and narration as literary tools are treated in [Literary reading, forms, and interpretation](../../../literature/literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T).
+
+**Continue:** [Track pronouns, relative clauses and questions through the first chapters of the Social Contract](Pronouns-relatives-and-questions.lingua#r_CCB6YG969CW66E77FPAV756SEH).
+
+**Return:** [Read French aloud and find the article, the noun and the verb in Descartes's first sentence](Sounds-articles-and-the-first-sentence.lingua#r_2M91XEFN6C564FA5RQ89MW4Q0Q) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_AR7Y5VPC1KP3JSMHQZM4BF051X

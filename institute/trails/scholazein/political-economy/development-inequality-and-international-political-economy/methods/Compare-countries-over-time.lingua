@@ -15,7 +15,7 @@ Compare countries over time — purchasing power, long series and indices (@pede
 
 1. Reproduce the growth rates in the worked example using the formula for compound annual growth.
 2. Compare Brazil's and Korea's GDP per head in 2019 from the Maddison Project and from the Penn World Table. Why do they differ?
-3. Compute the Human Development Index ranking of Brazil in the latest year and its ranking by GDP per head.
+3. Compute the Human Development Index ranking and the ranking by GDP per head in the latest year for Brazil, Korea and one country of your choice.
 4. Write a data note for the investigation.
 
 **Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for growth rates and logarithmic scales.

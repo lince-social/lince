@@ -1,0 +1,13 @@
+Import "../Contemporary-philosophy.lingua"
+
+Our World in Data — Human Development Index, Inequality-adjusted HDI and Gini index series (@contphil-owid-hdi-gini: 0, is #reference, #part-of @contphil-sources) { r_1M2WHPSB06PZ6S2MQ470J231K3
+Our World in Data. Grapher series **Human Development Index** ([human-development-index](https://ourworldindata.org/grapher/human-development-index)), **Inequality-adjusted Human Development Index** ([inequality-adjusted-human-development-index](https://ourworldindata.org/grapher/inequality-adjusted-human-development-index)) and **Gini coefficient** ([economic-inequality-gini-index](https://ourworldindata.org/grapher/economic-inequality-gini-index)), each downloadable as CSV, drawn from UNDP and the World Bank's Poverty and Inequality Platform. English.
+
+**Licence:** Our World in Data publishes its charts and data under CC BY 4.0; the underlying sources keep their own terms.
+
+**Inspected on 12 December 2026:** the three CSV files. HDI in 2025: Norway 0.973, the United States 0.94, China 0.813, Mexico 0.802, Brazil 0.798, Indonesia 0.756, South Africa 0.727, India 0.7, Nigeria 0.568. Inequality-adjusted HDI in 2025: Norway 0.93, the United States 0.824, Mexico 0.66, Indonesia 0.643, Brazil 0.642, India 0.49, South Africa 0.481. Latest Gini values: South Africa 0.541 (2022), Brazil 0.503 (2024), Mexico 0.426 (2024), the United States 0.418 (2024), China 0.360 (2022), Indonesia 0.344 (2025), Norway 0.265 (2023), India 0.230 (2023, consumption).
+
+**How to use it:** the quickest start for the cross-country pass of the [investigation](../research/Investigate-Rawls-and-capabilities-in-Brazilian-municipalities.lingua#r_J20TMM8C6W485EF708PP9JC0NY). The gap between HDI and IHDI is itself a measure of how much inequality costs in human development.
+
+**Return:** [Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship](../Sources.lingua#r_RCARJQY1CS49KDRRTRWEJYY58D).
+} r_1M2WHPSB06PZ6S2MQ470J231K3

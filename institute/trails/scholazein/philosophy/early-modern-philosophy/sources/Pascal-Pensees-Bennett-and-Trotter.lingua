@@ -1,0 +1,14 @@
+Import "../Early-modern-philosophy.lingua"
+
+Pensées — Blaise Pascal, in Jonathan Bennett's version and W. F. Trotter's translation (@emphil-src-pascal: 0, is #reference, #part-of @emphil-sources) { r_8DN7JB72B6SA2G2KKBAG22P2WW
+- Blaise Pascal, **Pensées** (Port-Royal, 1670), in Jonathan Bennett's modernised English version, Early Modern Texts, first launched 2020, following Léon Brunschvicg's division and numbering of 1897. [Whole text (PDF)](https://www.earlymoderntexts.com/assets/pdfs/pascal1660.pdf) · [Pascal page](https://www.earlymoderntexts.com/authors/pascal).
+- **Pascal's Pensées**, translated by W. F. Trotter, with an introduction by T. S. Eliot. New York: E. P. Dutton, paperback edition 1958. English, Brunschvicg numbering. [Project Gutenberg ebook 18269](https://www.gutenberg.org/ebooks/18269), released 27 April 2006.
+
+**Licence:** Bennett's version is copyright Jonathan Bennett, free to read; the Gutenberg text is in the public domain in the United States.
+
+**Inspected on 12 December 2026:** Bennett's file, extracted as text: the editorial note (Brunschvicg's order followed rather than Sellier's; Roger Ariew's Hackett translation consulted), the contents of the fourteen sections with item ranges and pages, the glossary entry on "machine", item 72 on man's disproportion, item 206 ("The eternal silence of these infinite spaces frightens me"), item 233 in full (the wager, "Let us look into this, starting with 'God is, or he is not'", "you must bet; it isn't optional", the objector "so made that I can't believe", the holy water and Bennett's note on *abêtira*), items 277–282 on the heart and first principles, and item 347, the thinking reed. Gutenberg: header and title page only.
+
+**How to use it:** the text for the [Pascal lesson](../foundations/Pascal-the-wager-and-the-heart.lingua#r_PRVXFAPZV0YGPVNDZRN7D7QTRS). Because Bennett and Trotter both use Brunschvicg's numbers, cite items by number; editions that follow Lafuma or Sellier number differently, and the Stanford entry cites the wager as fragment 397 of another edition.
+
+**Return:** [Early modern philosophy sources](../Sources.lingua#r_T8RK4G53BHZ5PBB26SQRFMABCP).
+} r_8DN7JB72B6SA2G2KKBAG22P2WW

@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+r.watershed — GRASS GIS manual page, GRASS 8.5 documentation (@carto-grass-r-watershed: 0, is #reference, #part-of @carto-sources) { r_YYSXP2JHHXF5778WXYRGCEHWMH
+GRASS Development Team. **r.watershed** and **r.water.outlet**, manual pages of the GRASS GIS reference manual, stable documentation, GRASS 8.5. English. [r.watershed](https://grass.osgeo.org/grass-stable/manuals/r.watershed.html) · [r.water.outlet](https://grass.osgeo.org/grass-stable/manuals/r.water.outlet.html). The modules run inside QGIS through the GRASS provider of the processing toolbox.
+
+**Licence:** GRASS GIS is free software under the GNU General Public License; its manual pages are part of the distribution.
+
+**Inspected on 12 December 2026:** the r.watershed page: the description, that the module produces flow accumulation, drainage direction, streams and basins and the LS and S factors of the Revised Universal Soil Loss Equation; the notes on the -m flag for disk memory, the -s flag forcing single flow direction (D8) instead of the default multiple flow direction, the -4 flag, the -a flag, the convergence factor, the need to fill gaps of no data beforehand while sinks need no filling because of a least-cost algorithm, and the optional depression, flow and retention maps; the synopsis with the threshold parameter. The r.water.outlet page: its synopsis, which delineates the basin upstream of one coordinate.
+
+**How to use it:** the tool reference for the terrain and drainage lesson; read the notes before choosing flags.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_YYSXP2JHHXF5778WXYRGCEHWMH

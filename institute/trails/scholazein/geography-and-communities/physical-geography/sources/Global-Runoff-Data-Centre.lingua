@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Global Runoff Data Centre, GRDC — and national river-flow archives (@physgeo-grdc: 0, is #reference, #part-of @physgeo-sources) { r_6KB1GA4187ARY42H309VXTZ7TW
+Global Runoff Data Centre, hosted by the Bundesanstalt für Gewässerkunde, Koblenz, under the auspices of the World Meteorological Organization. English. [GRDC portal](https://grdc.bafg.de/). For the United Kingdom, the UK Centre for Ecology and Hydrology's [National River Flow Archive](https://nrfa.ceh.ac.uk/).
+
+**Licence:** GRDC publishes a data policy and a country-by-country licence overview, since it redistributes data from national services under their own conditions; the NRFA gives its terms on its site. Check both before publishing derived data.
+
+**Inspected on 12 December 2026:** the GRDC home page, with its links to the data policy, the new country licence overview, its Arctic data holdings of 2,625 gauging stations and its Climate Sensitive Stations dataset of more than 1,200 stations; the NRFA home page, which describes data from more than 1,600 gauging stations across the United Kingdom from the Environment Agency, Natural Resources Wales, SEPA and Northern Ireland's Department for Infrastructure. No series was downloaded.
+
+**How to use it:** the starting point for discharge series outside the United States and Brazil, for the watershed investigation and the channel-measurement lesson.
+
+**Return:** [Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_6KB1GA4187ARY42H309VXTZ7TW

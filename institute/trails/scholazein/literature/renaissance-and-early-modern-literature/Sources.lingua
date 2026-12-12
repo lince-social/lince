@@ -29,6 +29,17 @@ Import "sources/Milton-Paradise-Lost-Gutenberg.lingua"
 Import "sources/Milton-Areopagitica-Gutenberg.lingua"
 Import "sources/Blake-Marriage-of-Heaven-and-Hell.lingua"
 Import "sources/Criticism-named-from-the-bibliography.lingua"
+Import "sources/Garcilaso-Obras-Navarro-Tomas.lingua"
+Import "sources/Garcilaso-Wiffen.lingua"
+Import "sources/Teresa-Life-Lewis.lingua"
+Import "sources/John-of-the-Cross-Noche-oscura-Wikisource.lingua"
+Import "sources/Ariosto-Orlando-Furioso-Rose.lingua"
+Import "sources/Tasso-Jerusalem-Delivered-Fairfax.lingua"
+Import "sources/Marlowe-Doctor-Faustus-Dyce.lingua"
+Import "sources/Jonson-Volpone.lingua"
+Import "sources/Corneille-Le-Cid.lingua"
+Import "sources/Sor-Juana-Obras-selectas-Mera.lingua"
+Import "sources/Cobelo-Traducao-tardia-do-Quixote-Tradterm.lingua"
 
 Renaissance and early modern literature sources — open editions, facsimiles, a course and Portuguese-language texts (@renlit-sources: 0, is #chapter, #part-of @renaissance-and-early-modern-literature) { r_DSJQAFZGX19GTD7MAFBMAK6QN0
 The trail reads the works in open editions: Project Gutenberg texts and translations, Wikisource in Portuguese, Spanish, French and Italian, the Folger Shakespeare line-numbered texts, the Internet Shakespeare Editions transcriptions of the early Hamlet printings, the Bodleian facsimile of the First Folio, and Internet Archive scans of early translations and of a Brazilian periodical. Open Yale Courses gives a full lecture course on Don Quixote. Copyrighted criticism is named by chapter and marked as not inspected. All books and scans stay external to this repository.
@@ -65,6 +76,17 @@ The following source Records belong to this trail:
 - [Areopagitica — John Milton, Project Gutenberg](sources/Milton-Areopagitica-Gutenberg.lingua#r_BKM4STPXNGN2V3MGDRG9G12ZA2)
 - [The Marriage of Heaven and Hell — William Blake, Project Gutenberg](sources/Blake-Marriage-of-Heaven-and-Hell.lingua#r_PZ09QZEQ0S1TJ8RNBFWZMHRWRH)
 - [Criticism and book history assigned by chapter — named from the bibliography, not inspected](sources/Criticism-named-from-the-bibliography.lingua#r_P30D8RN1Y7AXY9YMR9KEZMGRSN)
+- [Garcilaso de la Vega, Obras — edited by Tomás Navarro Tomás, 1911, Project Gutenberg ebook 68131](sources/Garcilaso-Obras-Navarro-Tomas.lingua#r_E4YD6XVEMYSRP426BHT5Y1VSX3)
+- [The Works of Garcilasso de la Vega — translated into English verse by J. H. Wiffen, Project Gutenberg ebook 49410](sources/Garcilaso-Wiffen.lingua#r_R59R1STC0T54E0TXN1M4W4EB6B)
+- [The Life of St. Teresa of Jesus — translated by David Lewis, Project Gutenberg ebook 8120](sources/Teresa-Life-Lewis.lingua#r_X3GPT55H38EK0R0ZX6DXXGBBP0)
+- [Noche oscura — John of the Cross, Spanish Wikisource](sources/John-of-the-Cross-Noche-oscura-Wikisource.lingua#r_CR4RTVK41DAJ4TET601GA3QXT4)
+- [Orlando Furioso — Ludovico Ariosto, translated by William Stewart Rose, Project Gutenberg ebooks 615 and 3747](sources/Ariosto-Orlando-Furioso-Rose.lingua#r_5X19BDNKS7268JB97YYGKYMNMN)
+- [Jerusalem Delivered — Torquato Tasso, translated by Edward Fairfax, Project Gutenberg ebook 392](sources/Tasso-Jerusalem-Delivered-Fairfax.lingua#r_DN3F1KXFZACS6MKSE77J608N40)
+- [Doctor Faustus — Christopher Marlowe, the 1604 quarto edited by Alexander Dyce, Project Gutenberg ebook 779](sources/Marlowe-Doctor-Faustus-Dyce.lingua#r_C4ND0TXP51EM0MMZ5DK7Y05956)
+- [Volpone, or The Fox — Ben Jonson, Project Gutenberg ebook 4039](sources/Jonson-Volpone.lingua#r_KEDNHCDQJZ66KR08XPSQDG967V)
+- [Le Cid — Pierre Corneille, in the Marty-Laveaux edition and in Roscoe Mongan's English, Project Gutenberg ebooks 36011 and 14954](sources/Corneille-Le-Cid.lingua#r_DKXPC4CJEJEAYVKW92N68GEJPV)
+- [Obras selectas de Sor Juana Inés de la Cruz — edited by Juan León Mera, Quito, 1873, Project Gutenberg ebook 74087](sources/Sor-Juana-Obras-selectas-Mera.lingua#r_NHP4CG50K2BW29MEPWM726RTQY)
+- [A tradução tardia do Quixote em Portugal — Silvia Cobelo, TradTerm, 2010](sources/Cobelo-Traducao-tardia-do-Quixote-Tradterm.lingua#r_45C56XAWNZESMYWZ65N2EYKWHB)
 
 Access differs. Project Gutenberg texts are public domain in the United States under the Project Gutenberg licence. Wikisource texts are public domain with editorial additions under Creative Commons Attribution-ShareAlike. Folger Shakespeare files are free for non-commercial use; the Internet Shakespeare Editions texts are free for educational, non-profit use; the Bodleian First Folio is Creative Commons Attribution 3.0; Open Yale Courses is Creative Commons Attribution-NonCommercial-ShareAlike 3.0. Every entry was checked on 12 December 2026. Domínio Público answered automated requests with HTTP 403, and SciELO's search answered with a bot-check page, on that date; neither was used.
 

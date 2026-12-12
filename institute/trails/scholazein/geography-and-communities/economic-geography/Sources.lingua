@@ -9,9 +9,17 @@ Import "sources/Dicken-Global-Shift-2015.lingua"
 Import "sources/Arbix-Guerra-Fiscal-Dados-2000.lingua"
 Import "sources/Camargo-Lemos-Industria-Automobilistica-2008.lingua"
 Import "sources/RAIS-Microdados.lingua"
+Import "sources/IPEA-Economia-Regional-e-Urbana-2011.lingua"
+Import "sources/UNCTAD-Digital-Economy-Report-2019.lingua"
+Import "sources/Sassen-Global-City-2001.lingua"
+Import "sources/Pavlinek-Europes-Auto-Industry-2025.lingua"
+Import "sources/Klier-Rubenstein-Mexico-Auto-NAFTA-2017.lingua"
+Import "sources/Li-Li-Li-Chinese-Automobile-Location-2023.lingua"
+Import "sources/OICA-Production-Statistics.lingua"
+Import "sources/Open-Employment-Statistics-by-Region.lingua"
 
 Economic geography sources — location classics, the urban hierarchy, global production and Brazilian data (@econgeo-sources: 0, is #chapter, #part-of @economic-geography) { r_9GGXD4GBJ9X8BH55Z51EGGPSFA
-The reading joins three location classics in open editions — Thünen, Weber and Marshall — with Christaller and Krugman named for library reading, Peter Dicken's Global Shift for the present world economy, and Brazilian sources: IBGE's classification of the urban network, a SciELO article on the fiscal war for car plants, a CEDEPLAR paper on the relocation of the vehicle industry, and the RAIS employment microdata. The lessons write their own explanations and assign exact sections and pages.
+The reading joins three location classics in open editions — Thünen, Weber and Marshall — with Christaller and Krugman named for library reading, Peter Dicken's Global Shift for the present world economy, and the open-access literature on vehicle assembly in Europe, Mexico and China with OICA's production tables and the regional employment statistics of four statistical offices, UNCTAD's report on the digital economy and Sassen's Global City, and Brazilian sources: the Ipea textbook of regional economics, IBGE's classification of the urban network, a SciELO article on the fiscal war for car plants, a CEDEPLAR paper on the relocation of the vehicle industry, and the RAIS employment microdata. The lessons write their own explanations and assign exact sections and pages.
 
 The following source Records belong to this trail:
 
@@ -25,8 +33,16 @@ The following source Records belong to this trail:
 - [Guerra fiscal e competição intermunicipal por novos investimentos no setor automotivo brasileiro — Glauco Arbix](sources/Arbix-Guerra-Fiscal-Dados-2000.lingua#r_CFNMBXF7MQ5ZNF0WJN6B77CET8)
 - [O crescimento da indústria automobilística brasileira e suas implicações para Minas Gerais — Camargo and Lemos](sources/Camargo-Lemos-Industria-Automobilistica-2008.lingua#r_D20YQ4S31XR49C9B4DK67EN86V)
 - [RAIS microdata — Ministry of Labour and Employment](sources/RAIS-Microdados.lingua#r_TCVWE8DKKEZKGNEQ1Q4G8KMMFY)
+- [Economia regional e urbana: teorias e métodos com ênfase no Brasil — Ipea, 2011](sources/IPEA-Economia-Regional-e-Urbana-2011.lingua#r_VYZ6XE2BNPFR6E8BMDKB2ENJ5H)
+- [Digital Economy Report 2019 — UNCTAD](sources/UNCTAD-Digital-Economy-Report-2019.lingua#r_XNWAXJMZJ68HY4XAFNERJP6X22)
+- [The Global City: New York, London, Tokyo — Saskia Sassen](sources/Sassen-Global-City-2001.lingua#r_F5EZQ52WV83FFE4H5XK67QSAXZ)
+- [Restructuring and Internationalization of the European Automotive Industry — Petr Pavlínek](sources/Pavlinek-Europes-Auto-Industry-2025.lingua#r_RNSSWV9DZY68DFWMMMKAGR57F8)
+- [Mexico's Growing Role in the Auto Industry Under NAFTA — Klier and Rubenstein](sources/Klier-Rubenstein-Mexico-Auto-NAFTA-2017.lingua#r_4M0A8HK6QPCEPWAJBG9Y5GNT0Q)
+- [Location of Chinese automobile manufacturing enterprises and influencing factors — Li, Li and Li](sources/Li-Li-Li-Chinese-Automobile-Location-2023.lingua#r_YPR2M5MNSQQY2B3JRTANNJZS7Y)
+- [World motor vehicle production statistics — OICA](sources/OICA-Production-Statistics.lingua#r_JQWDHBE47WAE0Q5DC60YFX5VMF)
+- [Open employment statistics by region — Eurostat, the US Census Bureau, INEGI and China's National Bureau of Statistics](sources/Open-Employment-Statistics-by-Region.lingua#r_AVTQ8N6MTFNHMZ4485P3677EM8)
 
-Access differs: Thünen, Weber and Marshall are public domain on the Internet Archive; REGIC and RAIS are official Brazilian data; Arbix's article is open on SciELO under a Creative Commons licence; the CEDEPLAR paper is free to read; Dicken, Christaller and Krugman are in copyright. All entries were checked on 12 December 2026. Unreachable that day: the Deutsches Textarchiv (browser check), IBGE's main site and SIDRA (Cloudflare check), Econlib after one request (Cloudflare), the Anfavea yearbook page (406), the University of Chicago Press article page (403) and Jean-Paul Rodrigue's open textbook The Geography of Transport Systems (no answer).
+Access differs: Thünen, Weber and Marshall are public domain on the Internet Archive; REGIC and RAIS are official Brazilian data; Arbix's article is open on SciELO under a Creative Commons licence; the CEDEPLAR paper is free to read; Dicken, Christaller and Krugman are in copyright. Of the round-2 additions, Pavlínek's chapter is open access under CC BY-NC 4.0, the Ipea textbook may be reproduced non-commercially with citation, UNCTAD's report, the Chicago Fed article, OICA's tables and the four statistical programmes are free to read, Li, Li and Li's article has an open abstract, and Sassen's book is in copyright. All entries were checked on 12 December 2026. Unreachable that day: the Deutsches Textarchiv (browser check), IBGE's main site and SIDRA (Cloudflare check), Econlib after one request (Cloudflare), the Anfavea yearbook page (406), the University of Chicago Press article page (403) and Jean-Paul Rodrigue's open textbook The Geography of Transport Systems (no answer).
 
 **Return:** [Economic geography](Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG).
 } r_9GGXD4GBJ9X8BH55Z51EGGPSFA

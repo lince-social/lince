@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Estimates of undercount and overcount in the 2020 Census — United States Census Bureau, 2022 (@popmig-src-us-census-coverage: 0, is #reference, #part-of @popmig-sources) { r_M71XNDBK7TZ63XQ4984H71QJ8A
+United States Census Bureau. "Census Bureau Releases Estimates of Undercount and Overcount in the 2020 Census." Press release, 10 March 2022. English. [Press release](https://www.census.gov/newsroom/press-releases/2022/2020-census-estimates-of-undercount-and-overcount.html).
+
+**Licence:** a work of the United States government, in the public domain in the United States.
+
+**Inspected on 12 December 2026:** the release: the Post-Enumeration Survey and Demographic Analysis; national net coverage error of −0.24 percent, 782,000 people, with a standard error of 0.25 percent; undercounts of 3.30 percent for the Black population, 4.99 percent for Hispanics, 5.64 percent for American Indians and Alaska Natives on reservations, 0.84 percent for children 0–17 and 2.79 percent for children 0–4; overcounts of 1.64 percent for the non-Hispanic white population and 2.62 percent for the Asian population; homeowners overcounted and renters undercounted.
+
+**How to use it:** the comparison for [Read a census: what it counts and what it misses](../foundations/Census-and-what-it-counts.lingua#r_9XGNQ2RAB1CYQDD46WTQ5KR4DN).
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_M71XNDBK7TZ63XQ4984H71QJ8A

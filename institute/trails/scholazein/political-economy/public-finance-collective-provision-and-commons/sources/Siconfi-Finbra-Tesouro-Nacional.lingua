@@ -1,0 +1,13 @@
+Import "../Public-finance-collective-provision-and-commons.lingua"
+
+Siconfi and Finbra — Tesouro Nacional (@pepub-siconfi-finbra: 0, is #reference, #part-of @pepub-sources) { r_0B294WNXX2XCDF8TZ8AN4VVTBS
+Secretaria do Tesouro Nacional. **Siconfi**, the system of accounting and fiscal information of the Brazilian public sector, and **Finbra**, its tables of the annual accounts of every state and municipality; with an open data interface. Portuguese. [Finbra in Siconfi](https://siconfi.tesouro.gov.br/siconfi/pages/public/consulta_finbra/finbra_list.jsf); [Siconfi data interface](https://apidatalake.tesouro.gov.br/docs/siconfi/).
+
+**Licence:** official public data.
+
+**Inspected on 12 December 2026:** the Finbra consultation page and the documentation page of the data interface answered. No municipality's accounts were downloaded.
+
+**How to use it:** the revenue and spending of any Brazilian municipality for the municipal-finance lesson; separate own taxes, current transfers and capital transfers.
+
+**Return:** [Public finance and commons sources — Smith, Samuelson, Ostrom and fiscal studies](../Sources.lingua#r_J89MEM91WW05GJWJ221R0K5ZS7).
+} r_0B294WNXX2XCDF8TZ8AN4VVTBS

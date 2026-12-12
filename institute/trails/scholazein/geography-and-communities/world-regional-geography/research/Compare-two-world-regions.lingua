@@ -1,0 +1,34 @@
+Import "../World-regional-geography.lingua"
+
+Compare two world regions in an independent investigation (@worldreg-investigate-two-regions: 0, is #chapter, #part-of @world-regional-geography, #source "../sources/Finlayson-World-Regional-Geography.lingua#r_NWZ9G49NXWARM728B6AWYQK8FA", #source "../sources/UN-World-Population-Prospects-2024.lingua#r_YAEQ0T2RMSA6R0CXEV5K4ZXWCS", #source "../sources/World-Bank-World-Development-Indicators.lingua#r_7HGTHBRATHNNH8ZG1MRS47K3K8", #source "../sources/Maddison-Project-Database-2023.lingua#r_0G158MBE3XWG0N27X1CSHM3SG5", #source "../sources/V-Dem-Dataset.lingua#r_ZK31XJ73NHQH55Q6ZR91NNVH5B", #source "../sources/Beck-Koppen-Geiger-Maps-2018.lingua#r_TRQQMV48CR5MTYRF9MEFHY5JDM") { r_G2HCGVX65XSVPD9DQX3N3TEWAV
+**The question.** Choose two world regions and one question that their comparison can answer, and answer it with open data and the scholarship of both regions. Good questions ask why two regions that once looked alike now differ, or why two that differ in one respect look alike in another. Examples:
+
+- Why did East Asia industrialise faster than Latin America after 1960, when their incomes per head were similar?
+- Why has fertility fallen faster in South Asia than in Sub-Saharan Africa, and what does that mean for each region in 2054?
+- Do oil-exporting states in North Africa and Southwest Asia and in Sub-Saharan Africa share a "rentier" politics, or do the regions differ more than the commodity?
+- Why are Europe and East Asia both ageing, and why do they answer ageing so differently — with immigration in one and with automation and family policy in the other?
+- How do the island states of Oceania and the Caribbean adapt to sea-level rise and hurricanes, and what explains the differences?
+
+**Read:** the two region lessons concerned and their readings; chapter 1 of [Finlayson](../sources/Finlayson-World-Regional-Geography.lingua#r_NWZ9G49NXWARM728B6AWYQK8FA) again for the limits of regions; the methods lesson; and at least two scholarly works on your question, one written from within each region where possible.
+
+**Evidence to assemble and preserve.**
+
+- A table of every country in both regions with the indicators your question needs, each recorded with its source, indicator code, version, unit and download date: population, fertility and age from [World Population Prospects](../sources/UN-World-Population-Prospects-2024.lingua#r_YAEQ0T2RMSA6R0CXEV5K4ZXWCS); income, sectors and trade from the [World Development Indicators](../sources/World-Bank-World-Development-Indicators.lingua#r_7HGTHBRATHNNH8ZG1MRS47K3K8); long-run income from the [Maddison Project](../sources/Maddison-Project-Database-2023.lingua#r_0G158MBE3XWG0N27X1CSHM3SG5); political indices from [V-Dem](../sources/V-Dem-Dataset.lingua#r_ZK31XJ73NHQH55Q6ZR91NNVH5B); and climate classes from the [Köppen-Geiger maps](../sources/Beck-Koppen-Geiger-Maps-2018.lingua#r_TRQQMV48CR5MTYRF9MEFHY5JDM) where physical setting matters.
+- Your scripts or spreadsheets, so that every figure in the report can be recomputed from the downloaded files.
+- A note on missing data: which countries lack which indicators, and how you handled them.
+- The scholarly works and official documents you cite, with page references.
+
+**Explanations to test.** State before you begin at least three explanations of the difference you study and what evidence would support each:
+
+1. *Physical setting:* climate, resources, disease or access to the sea.
+2. *History:* colonisation, the slave trades, wars, the Cold War, the timing of independence or industrialisation.
+3. *Institutions and policy:* the kind of state, the rule of law, land and education policy, industrial or family policy.
+
+**An alternative to test explicitly.** Test whether the regional difference is real or an artefact of averaging. Recompute your main comparison with population-weighted and unweighted figures, without the largest country of each region, and for two matched pairs of countries — one from each region, similar at the start of your period. If the regional difference disappears in the matched pairs, the explanation lies in particular countries, not in the regions.
+
+**Report.** Write 3,000 to 5,000 words with maps of both regions, charts of the main indicators over time, a table of the explanations and the evidence for and against each, the test of the averaging artefact, and a conclusion that states its uncertainty. After one reader's criticism — ideally from someone who knows one of the regions from the inside — revise and record what changed.
+
+**Mastery check.** The investigation reaches the independent level when every figure can be recomputed from preserved files, both regions are described with the same indicators and years, the spread within each region is shown and not only its average, the explanations were stated before the analysis and tested fairly, and the conclusion names the strongest evidence against itself.
+
+**Return:** [World regional geography](../World-regional-geography.lingua#r_VGE8HAW4DMF5CKRMEPKPVQFZM3).
+} r_G2HCGVX65XSVPD9DQX3N3TEWAV

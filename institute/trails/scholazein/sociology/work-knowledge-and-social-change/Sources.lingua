@@ -2,6 +2,8 @@ Import "Work-knowledge-and-social-change.lingua"
 Import "sources/Classic-texts-of-work.lingua"
 Import "sources/Work-and-knowledge-books.lingua"
 Import "sources/Platform-work-research.lingua"
+Import "sources/Care-professions-and-unions-readings.lingua"
+Import "sources/Official-statistics-of-work.lingua"
 
 Work and knowledge sources — the classics of work, the labour-process debate and platform research (@socwork-sources: 0, is #chapter, #part-of @work-knowledge-and-social-change) { r_Q7209XRMMB11G32MQ14VBAMN3D
 This trail reads the founding texts of the sociology of work in open editions — Smith, Marx, Taylor and Ford, checked against their full texts — and names the twentieth-century debate on the labour process, science and social movements with chapter assignments. Brazilian research on *uberização* and IBGE's platform-work supplement are the evidence for the investigation. Shared records are kept where they were first written: Durkheim's [Division of Labour](../sociological-theory-and-social-explanation/sources/Durkheim-Alcan-editions.lingua#r_3XKABQ50V2P6HTKQX59DT9QWKQ), OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H) and the [late twentieth-century theory](../sociological-theory-and-social-explanation/sources/Late-twentieth-century-theory.lingua#r_H11KRA6DBRGE0A1K7T6SG5Q0HG) in the theory trail; the [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q) and the [methods books](../methods-of-social-investigation/sources/Methods-books.lingua#r_MHFKXM8FHPB0HFAVQN8QBG00FB) in the methods trail.
@@ -9,6 +11,8 @@ This trail reads the founding texts of the sociology of work in open editions �
 - [Classic texts of work — Smith, Marx, Taylor and Ford in open editions](sources/Classic-texts-of-work.lingua#r_H4ETER0RHJ1THQZCB8M965B181)
 - [Work and knowledge — books, articles and open guides named for assignments](sources/Work-and-knowledge-books.lingua#r_4H3E1R7MFH3FC1MC9YM1T6005M)
 - [Platform work research — uberização in Brazilian sociology and IBGE's platform supplement](sources/Platform-work-research.lingua#r_VWX5B9ETW80RR1K88NFF4S9WDN)
+- [Care, professions and unions — Hochschild, Parreñas, Saffioti, Freidson, Abbott, Larson, Coelho, the Webbs, Seidman, Koo and Touraine](sources/Care-professions-and-unions-readings.lingua#r_HFM4WM7E9YN5SZ1FP6A12505BN)
+- [Official statistics of work — IBGE, Eurostat, the BLS, the ILO and the OECD](sources/Official-statistics-of-work.lingua#r_5QNM68AD3H1PHS1X8GJC6DFDM7)
 
 Access, checked on 12 December 2026: Project Gutenberg, the Marxists Internet Archive, the Contracampo and SciELO article pages, the Oxford Martin School PDF, the AEA and Stanford pages, the University of Chicago and University of California Press pages and IBGE's FTP server answered; www.ibge.gov.br and SIDRA refused automated requests (HTTP 403). The books named for assignments are in copyright and were not opened.
 

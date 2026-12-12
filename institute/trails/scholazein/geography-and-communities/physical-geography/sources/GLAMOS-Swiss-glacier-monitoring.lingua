@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+GLAMOS — Glacier Monitoring in Switzerland, length change and inventories, release 2025 (@physgeo-glamos: 0, is #reference, #part-of @physgeo-sources) { r_VAMEZ8TC40TP0B7MB2GJK4PJEP
+Glacier Monitoring in Switzerland, GLAMOS, operated by the ETH Zurich and the Universities of Fribourg and Zurich with the Swiss Commission for Cryosphere Observation. **Swiss Glacier Length Change, release 2025**, doi:10.18750/lengthchange.2025.r2025, with the glacier inventories SGI1850 to SGI2016, mass-balance and volume-change files. English, German, French and Italian. [GLAMOS home page](https://www.glamos.ch/en/) · [Downloads](https://www.glamos.ch/en/downloads).
+
+**Licence:** the data files state that GLAMOS data "are freely available" and may be used with indication of the source for scientific and non-commercial use; each file gives its own citation. The trail links the files and quotes figures computed from them.
+
+**Inspected on 12 December 2026:** the home page, which gave 1,289 glaciers in Switzerland, 166 with measurements and a glacier area of 860 km² in 2023; the downloads page with its list of inventories, length-change, mass-balance and volume-change files and their citations, including Linsbauer and others 2021 for the 2016 inventory; and the file lengthchange.csv, downloaded and read. From it: the Grosser Aletschgletscher has 133 recorded intervals from 1870 to 2024 whose length changes sum to about −3,387 m, with −17.1 m in 2021–2022, −36.5 m in 2022–2023 and −64.0 m in 2023–2024; the Rhonegletscher has 143 intervals from 1879 to 2024 summing to about −1,845 m. The sums were computed in Python from the file; some intervals overlap or leave gaps, so they are approximate.
+
+**How to use it:** the trail's open, measured record of mountain glaciers, read in the mountains lesson against Ritter's account of alpine landforms.
+
+**Return:** [Physical geography sources — classic geographers, open textbooks, and official data from Brazil and the world](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_VAMEZ8TC40TP0B7MB2GJK4PJEP

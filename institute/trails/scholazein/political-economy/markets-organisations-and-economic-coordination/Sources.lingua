@@ -10,9 +10,22 @@ Import "sources/CADE-Brazilian-Competition-Authority.lingua"
 Import "sources/ANP-Fuel-Price-Survey.lingua"
 Import "sources/Assimetrias-Precos-Combustiveis-Canedo-Pinheiro.lingua"
 Import "sources/Mercado-da-Soja-Wesz-Junior.lingua"
+Import "sources/Cooperative-Identity-ICA.lingua"
+Import "sources/Introducao-a-Economia-Solidaria-Singer.lingua"
+Import "sources/Mondragon-Corporation.lingua"
+Import "sources/Anuario-do-Cooperativismo-OCB.lingua"
+Import "sources/Platform-Competition-Two-Sided-Markets-Rochet-Tirole.lingua"
+Import "sources/Amazons-Antitrust-Paradox-Khan.lingua"
+Import "sources/Digital-Markets-Act-EU.lingua"
+Import "sources/Uber-v-Aslam-UK-Supreme-Court.lingua"
+Import "sources/Gasoline-Asymmetry-Borenstein-Cameron-Gilbert.lingua"
+Import "sources/Learning-to-Coordinate-Byrne-de-Roos.lingua"
+Import "sources/Algorithmic-Pricing-German-Gasoline-Assad.lingua"
+Import "sources/Prix-des-Carburants-France.lingua"
+Import "sources/Tankerkoenig-MTS-K-Germany.lingua"
 
-Markets and coordination sources — Smith, Hayek, Polanyi, Coase and Brazilian markets (@pemkt-sources: 0, is #chapter, #part-of @markets-organisations-and-economic-coordination) { r_F0R41497EGB17AX042D8VE8FQ1
-Primary texts are read where they are open: Smith on Project Gutenberg, Hayek's essay on Econlib, the Nobel lectures on nobelprize.org. Polanyi, Lange and Coase's 1937 article are in copyright and are read in libraries or lending copies. Brazilian evidence comes from SciELO, the ANP and CADE. Each Record says what was inspected on 12 December 2026.
+Markets and coordination sources — Smith, Hayek, Polanyi, Coase and markets in several countries (@pemkt-sources: 0, is #chapter, #part-of @markets-organisations-and-economic-coordination) { r_F0R41497EGB17AX042D8VE8FQ1
+Primary texts are read where they are open: Smith on Project Gutenberg, Hayek's essay on Econlib, the Nobel lectures on nobelprize.org. Polanyi, Lange and Coase's 1937 article are in copyright and are read in libraries or lending copies. Evidence on markets comes from SciELO, the ANP and CADE in Brazil, from the open fuel-price data of France and Germany, from court and competition decisions, and from the economics journals. Each Record says what was inspected on 12 December 2026.
 
 - [The Use of Knowledge in Society — F. A. Hayek, 1945](sources/Use-of-Knowledge-in-Society-Hayek.lingua#r_PVA9V6YXD8AF6H1PWBJ1BRQVMF)
 - [The Pretence of Knowledge — F. A. Hayek, Nobel lecture 1974](sources/Pretence-of-Knowledge-Hayek-Nobel.lingua#r_D9DCCG4AE8X6KQEHP84W9T29MQ)
@@ -25,8 +38,21 @@ Primary texts are read where they are open: Smith on Project Gutenberg, Hayek's 
 - [ANP — weekly fuel price survey and historical series](sources/ANP-Fuel-Price-Survey.lingua#r_TTHP9J6JW5KJRQEQZP9E6S0VA3)
 - [Assimetrias na transmissão dos preços dos combustíveis — Mauricio Canêdo-Pinheiro, 2012](sources/Assimetrias-Precos-Combustiveis-Canedo-Pinheiro.lingua#r_PBENZYF39MKWZ2SAQQKEDMGE1S)
 - [O mercado da soja no sudeste de Mato Grosso — Valdemar João Wesz Junior, 2019](sources/Mercado-da-Soja-Wesz-Junior.lingua#r_2MJSQ5HVWK7T88M3H2ERPYJDT9)
+- [Statement on the Cooperative Identity — International Cooperative Alliance, 1995](sources/Cooperative-Identity-ICA.lingua#r_0KR14WZ3JKDZCM26ZDNYCQ93M8)
+- [Introdução à economia solidária — Paul Singer, 2002](sources/Introducao-a-Economia-Solidaria-Singer.lingua#r_DZQ8CEWPBP2G15VYAKB7AY4C9Y)
+- [Mondragon Corporation — about us](sources/Mondragon-Corporation.lingua#r_2QN1TQPXZ8X4K1ZSTEBKGT0H40)
+- [Anuário do Cooperativismo Brasileiro — OCB](sources/Anuario-do-Cooperativismo-OCB.lingua#r_DB59A2HP9DGCC26MAZ580ADC6F)
+- [Platform Competition in Two-Sided Markets — Rochet and Tirole, 2003](sources/Platform-Competition-Two-Sided-Markets-Rochet-Tirole.lingua#r_EH6FS1TXNARNMG977A02EPWJTP)
+- [Amazon's Antitrust Paradox — Lina M. Khan, 2017](sources/Amazons-Antitrust-Paradox-Khan.lingua#r_B6Y4ZE37R4MH5PYACRXDXP3AAB)
+- [Digital Markets Act — Regulation EU 2022/1925](sources/Digital-Markets-Act-EU.lingua#r_Z67HQ7QMJ02M4EDPAQFY7MNBY3)
+- [Uber BV v Aslam — UK Supreme Court, 2021](sources/Uber-v-Aslam-UK-Supreme-Court.lingua#r_FG2YBDKXVM43A7AZHSFH6CRXE8)
+- [Do Gasoline Prices Respond Asymmetrically to Crude Oil Price Changes? — Borenstein, Cameron and Gilbert, 1997](sources/Gasoline-Asymmetry-Borenstein-Cameron-Gilbert.lingua#r_BCSSY1PY2GH3EK08AF1P6HTAR8)
+- [Learning to Coordinate — Byrne and de Roos, 2019](sources/Learning-to-Coordinate-Byrne-de-Roos.lingua#r_VWCT42V134RVFMPN28QP282FFJ)
+- [Algorithmic Pricing and Competition — Assad, Clark, Ershov and Xu, 2024](sources/Algorithmic-Pricing-German-Gasoline-Assad.lingua#r_NKD6X6VYHF1AM622YZ283RTG87)
+- [Prix des carburants en France — open data](sources/Prix-des-Carburants-France.lingua#r_G3YB6CQYMTG2CHBEXT3TQBKN35)
+- [Tankerkönig — the German Market Transparency Unit for Fuels](sources/Tankerkoenig-MTS-K-Germany.lingua#r_DJYCA0N60QAD6MYZ6CZY7CNY6E)
 
-Access differs: Smith is public domain; Hayek's essay is free to read on Econlib; the Nobel lectures are free; Polanyi, Lange, Coase 1937 and Simon are in copyright, Simon free on the journal's site; the Brazilian articles are open access; ANP and CADE publish official data.
+Access differs: Smith is public domain; Hayek's essay is free to read on Econlib; the Nobel lectures are free; Polanyi, Lange, Coase 1937 and Simon are in copyright, Simon free on the journal's site; the Brazilian articles are open access; ANP and CADE publish official data. Singer's book is a free PDF from its publisher; the ICA statement, Mondragon's and the OCB's pages, the UK Supreme Court's case page, Khan's note and the French and German fuel data are free; the Digital Markets Act is free on EUR-Lex; the journal articles of Rochet and Tirole, Borenstein and co-authors, Byrne and de Roos and Assad and co-authors are in copyright.
 
 Borrowed from other Political-Economy trails and the area:
 

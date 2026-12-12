@@ -23,9 +23,16 @@ Import "sources/Joly-Estoicismo-e-escravidao-em-Seneca.lingua"
 Import "sources/Alonso-Tempo-e-eu-na-carta-1.lingua"
 Import "sources/Conde-Filosofia-e-vida-em-Marco-Aurelio.lingua"
 Import "sources/Barros-De-rerum-natura-livro-III.lingua"
+Import "sources/Seneca-Natural-Questions-Clarke.lingua"
+Import "sources/Musonius-Rufus-Lutz.lingua"
+Import "sources/Apuleius-Philosophical-Works-Taylor.lingua"
+Import "sources/Apuleius-Apologia-Florida-Butler.lingua"
+Import "sources/Goncalves-Prefacio-Naturales-Quaestiones-I.lingua"
+Import "sources/Aggio-Feminismo-de-Musonio.lingua"
+Import "sources/Setaioli-Demonologia-Iglesias.lingua"
 
 Roman philosophy sources — open texts of Lucretius, Cicero, Seneca and Marcus Aurelius, witnesses, guides and Brazilian scholarship (@romphil-sources: 0, is #chapter, #part-of @roman-philosophy) { r_6HJV2QMVVSTX4QBZZ9HPSK6ZRZ
-The trail reads every primary author in a complete open translation, with the Latin available for checking: Lucretius from Project Gutenberg and Perseus, Cicero from Project Gutenberg and a scanned Bohn volume on the Internet Archive, Seneca and Marcus Aurelius from Standard Ebooks and Project Gutenberg, and the historians Plutarch and Tacitus from LacusCurtius and Perseus. The Stanford and Internet Encyclopedias and Peter Adamson's podcast give the scholarly overview. Seven Brazilian articles and theses, all openly readable, give a Portuguese reading for every author. The lessons write their own explanations and cite exact books, chapters, sections, letters and lines; no book is copied into the repository.
+The trail reads every primary author in a complete open translation, with the Latin available for checking: Lucretius from Project Gutenberg and Perseus, Cicero from Project Gutenberg and a scanned Bohn volume on the Internet Archive, Seneca and Marcus Aurelius from Standard Ebooks and Project Gutenberg, the historians Plutarch and Tacitus from LacusCurtius and Perseus, and Seneca's *Natural Questions*, Musonius Rufus and Apuleius from Internet Archive scans and Project Gutenberg. The Stanford and Internet Encyclopedias and Peter Adamson's podcast give the scholarly overview. Ten Brazilian articles and theses, all openly readable, give a Portuguese reading for every author, including Musonius and Apuleius. The lessons write their own explanations and cite exact books, chapters, sections, letters and lines; no book is copied into the repository.
 
 **Primary texts in English and Latin.**
 
@@ -43,6 +50,10 @@ The trail reads every primary author in a complete open translation, with the La
 - [Meditations — Marcus Aurelius, translated by George Long, Standard Ebooks](sources/Marcus-Aurelius-Meditations-Long.lingua#r_FWADEVE0EXSDPRS8TRJHF2HSV2)
 - [Life of Cato the Elder — Plutarch, translated by Bernadotte Perrin, on LacusCurtius](sources/Plutarch-Cato-the-Elder-Perrin.lingua#r_1GCY0K4E59KZQCZ1G1J0MHRRH3)
 - [The Annals — Tacitus, translated by Alfred John Church and William Jackson Brodribb, on Perseus](sources/Tacitus-Annals-Church-Brodribb.lingua#r_7NBJ4733QG2T2E48H8ZHQA891X)
+- [Physical Science in the Time of Nero — Seneca's Natural Questions, translated by John Clarke](sources/Seneca-Natural-Questions-Clarke.lingua#r_8GW261AD1S8JGZ7YTZ2C94CQ0Q)
+- [Musonius Rufus, the Roman Socrates — Cora E. Lutz, Greek text and English translation](sources/Musonius-Rufus-Lutz.lingua#r_R75J6ZPJCRC5CHQQRDTQBXCY3S)
+- [The Metamorphosis, or Golden Ass, and Philosophical Works, of Apuleius — translated by Thomas Taylor](sources/Apuleius-Philosophical-Works-Taylor.lingua#r_2PGF7NP7DP50RH1Z96YZYQEG5B)
+- [The Apologia and Florida of Apuleius of Madaura — translated by H. E. Butler](sources/Apuleius-Apologia-Florida-Butler.lingua#r_1C9NK5W241CDWWB27HKD53BENT)
 
 **Reference works and companion narrative.**
 
@@ -58,11 +69,14 @@ The trail reads every primary author in a complete open translation, with the La
 - [Estoicismo e escravidão no pensamento de Sêneca — Fábio Duarte Joly](sources/Joly-Estoicismo-e-escravidao-em-Seneca.lingua#r_N625E5C7N7W599MVP5GVVSWR9Z)
 - [Reapropriação do tempo e do eu na carta 1 de Sêneca — André Alonso](sources/Alonso-Tempo-e-eu-na-carta-1.lingua#r_WEQZZPTTEVKE4QNBTWN1FZHD6X)
 - [Considerações sobre filosofia e vida em Marco Aurélio — Mariana Monteiro Condé](sources/Conde-Filosofia-e-vida-em-Marco-Aurelio.lingua#r_M5X16S8EJ48H5F2HM8ZDBP0T9K)
+- [A contemplação da natureza e o sumo bem segundo Sêneca — Willamy Fernandes Gonçalves](sources/Goncalves-Prefacio-Naturales-Quaestiones-I.lingua#r_KCSK8S7N6507R6WR0DSATQKQW8)
+- [O feminismo de Musônio Rufo — Juliana Aggio, with Aldo Dinucci's translations of Lectures III and IV](sources/Aggio-Feminismo-de-Musonio.lingua#r_XAFJ46TZ0VBW0BPM2XPJ9ZKGTY)
+- [Responsabilidade moral e demonologia, em Platão e na tradição neoplatônica — Aldo Setaioli, translated by Maura Iglésias](sources/Setaioli-Demonologia-Iglesias.lingua#r_P16QJJ5CTMTMXJJSZR1NRNKQ7J)
 - [De rerum natura, livro III — um exercício de tradução do texto filosófico — Thales Perente de Barros](sources/Barros-De-rerum-natura-livro-III.lingua#r_45HR3JC9Y9EGX45D8E992GKP7N)
 
 **Further sources in the built Greek trail.** For the Greek texts behind the Roman authors, use [Diogenes Laertius, Lives and Opinions](../sources/Lives-and-Opinions-Yonge.lingua#r_2MZ8K8NBGJSS2844MJ7DDGR849), Books VII and X, and [Long and Sedley, The Hellenistic Philosophers](../sources/Hellenistic-Philosophers-Long-Sedley.lingua#r_0DRQW2CEH35TV91C49W4JH7Y0M), the standard sourcebook, which prints many Cicero, Lucretius and Seneca passages with commentary.
 
-**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence; the Standard Ebooks editions are CC0; Perseus is CC BY-SA 3.0 US; the encyclopedias, the podcast and the Brazilian journals are free to read with rights reserved or no licence stated in the files. The Brazilian Domínio Público library, which holds Portuguese classics, refused automated requests with HTTP 403 on 12 December 2026, so no edition from it is recorded. Modern copyrighted translations named in lessons, such as Agostinho da Silva's Portuguese Lucretius, are named from the bibliographies of inspected sources and were not inspected. All entries were checked on 12 December 2026.
+**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence; the Standard Ebooks editions are CC0; Perseus is CC BY-SA 3.0 US; the encyclopedias, the podcast and the Brazilian journals are free to read with rights reserved or no licence stated in the files. The Brazilian Domínio Público library, which holds Portuguese classics, refused automated requests with HTTP 403 on 12 December 2026, so no edition from it is recorded; a second attempt on the same day, once by WebFetch and once by curl, was again refused with HTTP 403. Modern copyrighted translations named in lessons, such as Agostinho da Silva's Portuguese Lucretius, are named from the bibliographies of inspected sources and were not inspected. All entries were checked on 12 December 2026.
 
 **Return:** [Roman philosophy](Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV).
 } r_6HJV2QMVVSTX4QBZZ9HPSK6ZRZ

@@ -1,0 +1,14 @@
+Import "../Medieval-philosophy.lingua"
+
+Open Latin texts of Anselm's Proslogion and Aquinas's Summa Theologiae (@medphil-src-latin-texts: 0, is #reference, #part-of @medphil-sources) { r_PZWDM4HJZ0G52W5PZQG6XPMW2C
+- Anselm, **Proslogion**, Latin, at [The Latin Library](https://www.thelatinlibrary.com/anselmproslogion.html): the *Prooemium* and chapters I–XXVI. The site does not name its edition; the critical edition is F. S. Schmitt's *Opera omnia*, not consulted.
+- Thomas Aquinas, **Summa Theologiae**, Latin, in the [Corpus Thomisticum](https://www.corpusthomisticum.org/sth1002.html), Part I question 2: the Leonine text (Rome, 1888), prepared by Roberto Busa and revised by Enrique Alarcón; the site gives "© 2019 Fundación Tomás de Aquino" with all rights reserved, so link and quote briefly, do not copy.
+
+**Licence:** the Latin works are public domain; the web editions carry the rights stated above.
+
+**Inspected on 12 December 2026:** the *Proslogion* page, prologue and chapter II, with "credimus te esse aliquid quo nihil maius cogitari possit" and "id quo maius cogitari nequit, non potest esse in solo intellectu"; the Corpus Thomisticum page for I q. 2, its edition note and articles 1–3 including "Respondeo dicendum quod Deum esse quinque viis probari potest".
+
+**How to use it:** read the decisive sentences in Latin in the [Anselm and Abelard lesson](../foundations/Anselm-and-Abelard.lingua#r_4CPEFWB4DR06QKFX3QCSAR9Y3W) and the [Aquinas lesson](../foundations/Aquinas-faith-reason-and-being.lingua#r_CHW8T4SXJ5WMRSQQBA5SW404BR); compare one sentence each with Deane, the English Dominicans and Os Pensadores.
+
+**Return:** [Medieval philosophy sources](../Sources.lingua#r_P77BDR1Y3WQ2TKPR7RS6SRXNMP).
+} r_PZWDM4HJZ0G52W5PZQG6XPMW2C

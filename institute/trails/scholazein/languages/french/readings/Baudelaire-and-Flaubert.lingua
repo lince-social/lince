@@ -1,0 +1,42 @@
+Import "../French.lingua"
+
+Read a sonnet of Baudelaire and two chapters of Madame Bovary in French (@frread-reading-verse-and-novel: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Baudelaire-Fleurs-du-mal-Gutenberg.lingua#r_EX6D62NDENZEFJ7RJB9XP3GWCE", #source "../sources/Baudelaire-Fleurs-du-mal-Van-Bever.lingua#r_3Y578Y8CM4ZNJKWSJ8RA8ZR9BQ", #source "../sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N", #source "../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y", #french-for-sources "Braudel-Sartre-Beauvoir-Foucault.lingua#r_1WTQVSQTWSCFC8WQV6R5333KHY") { r_7ZVZYZ9319YAR6MJ8DF999M8K9
+The second graded reading moves from argument to literature, where the grammar carries the meaning in rhythm, tense and voice. Both texts were published in 1857 and both were prosecuted that year.
+
+**Read:**
+
+1. Baudelaire, "A une passante", complete, in [the Gutenberg Fleurs du mal](../sources/Baudelaire-Fleurs-du-mal-Gutenberg.lingua#r_EX6D62NDENZEFJ7RJB9XP3GWCE), with Van Bever's note and variant in [his edition of 1917](../sources/Baudelaire-Fleurs-du-mal-Van-Bever.lingua#r_3Y578Y8CM4ZNJKWSJ8RA8ZR9BQ). Then "Au lecteur", the opening poem of the book, complete.
+2. Flaubert, Madame Bovary, Part One, chapters 5 and 6 complete, and Part Two, chapter 9, from "Et, dès qu'elle fut débarrassée de Charles" to the end of the chapter, in [the Gutenberg text](../sources/Flaubert-Madame-Bovary-Gutenberg.lingua#r_H3950ZHWP4VME7M2TBDM7JVY9N).
+
+**The source first.**
+
+*Reading French verse.* The French line counts syllables, not stresses. "A une passante" is a sonnet in alexandrines, lines of twelve syllables with a pause, the césure, after the sixth. Count:
+
+> La / ru / as / sour / dis / san // t'au / tour / de / moi / hur / lait.
+
+Two rules give the count. The mute e counts as a syllable before a consonant, "U / ne / fem / me / pas / sa", and is elided before a vowel or at the end of the line: the e of rue disappears before assourdissante, and the e of assourdissante runs into autour, so that -te au is one syllable. And neighbouring vowels may count as one syllable or two by convention, as in the diérèse that gives "pas-si-on" three syllables. In the quatrains the rhymes are embraced: masculine hurlait and ourlet enclose feminine majestueuse and fastueuse, a feminine rhyme being one that ends in mute e. The sonnet's turn comes at the "Fugitive beauté" of line 9, and its last line is a chiasmus of two pluperfect subjunctives with conditional sense: "O toi que j'eusse aimée, ô toi qui le savais!" — "whom I would have loved", in the literary form that classical French kept for the past conditional. Aimée agrees with the feminine toi.
+
+*Free indirect discourse.* Flaubert's narrator speaks in the third person and the imparfait, but often in the words and judgments of a character, without quotation marks or a verb of saying. The end of I.5, read in the subjunctive lesson, ends "songeait-elle", which shows the method; most often there is no such sign. In I.6, the chapter of Emma's reading at the convent, sentences such as those that list the keepsakes and the romances she loved are hers and the narrator's at once. In II.9 the method shifts again: direct speech, «J'ai un amant ! un amant !», then a narration that adopts her joy, "Elle allait donc posséder enfin ces joies de l'amour, cette fièvre du bonheur dont elle avait désespéré." Donc and enfin are her words; the long noun phrases that follow are the novels she read.
+
+**Its conditions.** In 1857 the Second Empire's prosecutor Ernest Pinard tried both books for offence to public morals. Flaubert was acquitted in February; in August Baudelaire was fined and six poems were suppressed, the "pièces condamnées" that the Gutenberg text appends. Baudelaire replaced them in the second edition of 1861, adding the section "Tableaux parisiens", where "A une passante" first appeared in book form, after its printing in L'Artiste in 1860. Haussmann was then rebuilding Paris, and the poems of the city record the crowd, the boulevard and the old quarters torn down. The prosecution of Madame Bovary turned on free indirect discourse: Pinard read Emma's sentences as the author's approval, and the defence read them as her illusions.
+
+**Interpretation.**
+
+- *Baudelaire.* The usual reading, made influential by Walter Benjamin's essays on Baudelaire, takes the sonnet as the poem of the modern crowd: love not at first sight but at last sight, as Benjamin put it, possible only in a city of strangers, so that the crowd both brings the woman and takes her away. The strongest rival reading puts the poem in a much older tradition, the Petrarchan sudden vision of the beloved and the poetry of the lost chance, and reads the street as setting, not subject. Test both against the tenses and the variant: what does the city do in lines 1 and 6, and what does "soudainement renaître" add that "souvenir et renaître" lacked?
+- *Flaubert.* The usual reading takes the novel as a critique of romantic illusion: Emma's reading has given her words, félicité, passion, ivresse, that no life can fill, and the narrator's irony measures the gap. The strongest rival reading asks whom the irony spares. If the narrator's voice can be Emma's, it can also be Homais's and the town's, and the target becomes the language of an entire society, cliché itself, of which Emma is the victim and not the cause. Flaubert's own Dictionnaire des idées reçues, published after his death, supports the rival. Decide with II.9: which words are Emma's, which the narrator's, and which nobody's?
+
+**Work.**
+
+1. Scan all fourteen lines of "A une passante", marking each mute e that counts and each césure.
+2. Translate the sonnet into English or Portuguese prose; then compare Júlio Castañon Guimarães's Brazilian version, named in [the nineteenth-century trail's Baudelaire source](../../../literature/nineteenth-century-literature/sources/Baudelaire-and-Rimbaud-Gutenberg.lingua#r_QJZXSRD2S5YSH440A05JJS2CXM), if you can borrow it.
+3. In I.6, mark every sentence that is Emma's thought in the narrator's voice; justify each mark with a word or a tense.
+4. Translate the paragraph of II.9 from "Elle se répétait" to "dont elle avait désespéré".
+5. Look up ivresse, félicité and passion in the TLFi through the [CNRTL portal](../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y). Which of its quotations come from Flaubert?
+6. Write 300 words on one of the two disputes, quoting the French.
+
+**Shared foundations:** [Read Baudelaire and Rimbaud as the poetry of the modern city and the new poet](../../../literature/nineteenth-century-literature/foundations/Baudelaire-Rimbaud-and-the-poetry-of-modernity.lingua#r_CVKP5547Y6GNY8BZVKH9ZF2Y66); [Read Balzac, Stendhal and Flaubert as the novel that claims to be a mirror of society](../../../literature/nineteenth-century-literature/foundations/Balzac-Stendhal-Flaubert-and-French-realism.lingua#r_7KSX7YSM8GSPAG25EFDQCS64TR); Benjamin's reading of the city in [Benjamin on reproduction and history](../../../philosophy/critical-theory-and-western-marxism/foundations/Benjamin-reproduction-and-history.lingua#r_VYNG66NS0Z8ZC5F4QQ4PZBEKF2); and the painters of the same Paris in [Manet, Olympia and the Salon](../../../art/impressionism-and-post-impressionism/foundations/Manet-Olympia-and-the-Salon.lingua#r_QM4SS4RCZD6KQBZG8M1G1PGTMK).
+
+**Continue:** [Read Braudel's long sentences and short passages of Sartre, Beauvoir and Foucault](Braudel-Sartre-Beauvoir-Foucault.lingua#r_1WTQVSQTWSCFC8WQV6R5333KHY).
+
+**Return:** [Read Descartes's Part Four, Rousseau's Book One and the last chapter of Candide whole](Descartes-Rousseau-Voltaire.lingua#r_41EFKMDBM31CCX3E87T54VYW0C) · [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_7ZVZYZ9319YAR6MJ8DF999M8K9

@@ -1,0 +1,13 @@
+Import "../Social-structure-institutions-and-inequality.lingua"
+
+Cross-national income microdata — LIS, IPUMS International and IPUMS CPS (@socstruct-crossnational-microdata: 0, is #reference, #part-of @socstruct-sources) { r_VRXCC1DFEJWQK3VKRZZ47RCS4C
+LIS Cross-National Data Center in Luxembourg, **Luxembourg Income Study Database** and **Luxembourg Wealth Study Database**, harmonised household income and wealth microdata from high- and middle-income countries, English documentation, [site](https://www.lisdatacenter.org/), analysed through LISSY, a remote-execution system: users submit code and receive output, without downloading the microdata. Minnesota Population Center, University of Minnesota, **IPUMS International**, harmonised census and survey microdata, [site](https://international.ipums.org/international/). **IPUMS CPS**, harmonised files of the United States Current Population Survey from 1962, including the earnings questions of the monthly outgoing rotation groups and the Annual Social and Economic Supplement, [site](https://cps.ipums.org/cps/).
+
+**Licence:** IPUMS data are free of charge after registration, under its conditions of use, which forbid redistribution and require citation; LIS access requires registration and acceptance of its conditions, which state who may use LISSY and on what terms — read them on the registration page before planning work.
+
+**Inspected on 12 December 2026:** the LIS home page, which describes the LIS and LWS databases, a beta consumption database, and LISSY as "a remote-execution data access system for the LIS and LWS microdata", with links to account requests; the eligibility page was not opened. The IPUMS International home page: 104 countries, 656 censuses and surveys, over a billion person records, "data and services available free of charge" after registration. The IPUMS CPS home page answered with its title. DataFirst at the University of Cape Town, which distributes South Africa's labour-force surveys, answered with an error page (HTTP 200 carrying a 503 message), and the OECD's gender wage gap indicator and the ILO's site answered with bot challenges.
+
+**How to use it:** for the investigation of income gaps by colour or race, ethnicity and sex across countries; IPUMS International for census-based comparisons, LIS for harmonised income definitions, IPUMS CPS for the United States.
+
+**Return:** [Social structure sources](../Sources.lingua#r_TZ1Z8G55EAF563B36R331STV6M).
+} r_VRXCC1DFEJWQK3VKRZZ47RCS4C

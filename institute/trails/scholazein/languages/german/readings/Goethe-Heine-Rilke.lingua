@@ -1,0 +1,44 @@
+Import "../German.lingua"
+
+Read Werther, the opening of Faust, Heine's Loreley and Rilke in German (@deread-reading-verse: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Goethe-Werther-and-Faust.lingua#r_N1C494YBQB4WG0E86CEY82XTFQ", #source "../sources/Heine-Lore-Ley.lingua#r_0TRQDPDGMEM4GE0K0GNDEGFB45", #source "../sources/Rilke-Torso-and-Duineser-Elegien.lingua#r_JBZDCFHPMWPZ3F18N0QX1AVCAQ", #source "../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68", #german-for-sources "Hegel-Nietzsche-Weber-Benjamin.lingua#r_C5W6MHTH0RMA7P6B2DC01EE2KS") { r_M26KV7KP0KY27ZD7Q3850H4P4Y
+The second graded reading moves from argument to literature: a letter of a novel, the opening of a verse drama and two lyric poems, from 1774 to 1923. In literature the grammar carries the meaning in rhythm, word order and mood.
+
+**Read:**
+
+1. Goethe, Die Leiden des jungen Werther, the letters of 4 May and 10 May, complete, in [the Gutenberg text](../sources/Goethe-Werther-and-Faust.lingua#r_N1C494YBQB4WG0E86CEY82XTFQ).
+2. Goethe, Faust I, the opening monologue of the scene "Nacht", to Faust's turn to magic, in the same Record.
+3. Heine, "Ich weiß nicht, was soll es bedeuten", the Loreley, complete, in [the Wikisource text of 1827](../sources/Heine-Lore-Ley.lingua#r_0TRQDPDGMEM4GE0K0GNDEGFB45).
+4. Rilke, "Archaïscher Torso Apollos", complete, and the first Duino Elegy, complete, in [the Rilke Record](../sources/Rilke-Torso-and-Duineser-Elegien.lingua#r_JBZDCFHPMWPZ3F18N0QX1AVCAQ).
+
+**The source first.**
+
+*Reading German verse.* German verse counts stressed and unstressed syllables. Faust's monologue is in Knittelvers, an old popular four-stress line with free numbers of unstressed syllables, rhymed in couplets: "Habe nun, ach! Philosophie, / Juristerei und Medizin, / Und leider auch Theologie / Durchaus studiert, mit heißem Bemühn." Read it aloud with four beats a line and let the unstressed syllables crowd. Heine's poem uses three-stress lines with alternating rhymes and alternating feminine and masculine endings: "Ich weiß nicht, was soll es bedeuten, / Daß ich so traurig bin". The first line breaks the rule of the second lesson: "was soll es bedeuten" is an indirect question with verb-second order, the order of speech, not of written prose. Rilke's Torso is a sonnet in five-stress lines with enjambment, sentences running across line and stanza breaks: "nur zurückgeschraubt, // sich hält und glänzt".
+
+*Werther, 10 May.* The letter is one long period of wenn-clauses, "Wenn das liebe Tal um mich dampft … wenn ich … fühle die Gegenwart des Allmächtigen", that delays its main clause, "dann sehne ich mich oft und denke", and then breaks into wishes in Konjunktiv II and an inverted word order. The grammar enacts what Werther says: he cannot draw, he cannot write, he is overwhelmed, "ich erliege unter der Gewalt der Herrlichkeit dieser Erscheinungen".
+
+*Heine.* The poem tells a legend in the present and the past, with a narrator who does not know why the old tale will not leave his mind, and ends on a perfect tense and a name: "Und das hat mit ihrem Singen / Die Lore-Ley gethan." The legend was recent: Clemens Brentano had invented the enchantress of the Rhine rock in a ballad of 1801.
+
+*Rilke, first Elegy.* After the opening counterfactuals you read in the sixth lesson, the elegy speaks of lovers, of the young dead and of the "Ordnungen" of angels. Its sentences are long and the line breaks fall within them. Mark the main verb of each sentence before you translate.
+
+**Its conditions.** Goethe wrote Werther in a few weeks of 1774, after an unhappy love at Wetzlar and the suicide of an acquaintance, Karl Wilhelm Jerusalem; it made him famous across Europe. He worked on Faust for sixty years: a first version in the 1770s, a Fragment in 1790, Part One in 1808, Part Two published after his death in 1832. Heine, born a Jew in Düsseldorf and baptised in 1825, published Buch der Lieder in 1827; its songs, set to music by Schubert, Schumann, Silcher and others, became the most sung lyric poems in German, and in 1831 Heine moved to Paris, where he lived until his death. After 1933 his books were among those banned in Germany, while Silcher's setting of the Loreley went on being sung. Rilke, born in Prague under Austria-Hungary, wrote in German while living in Paris, Italy, Spain and Switzerland, and translated from French, Italian and Russian.
+
+**Interpretation.**
+
+- *Heine.* The usual reading takes the Loreley as a Romantic folk ballad, mysterious and sad. The strongest rival reading hears Heine's irony: a narrator who confesses his sadness in the first line and calls the legend a Mährchen, a story he cannot get rid of, tells a Romantic story while showing that it is a convention, and ends on a shrug, "Und das hat … die Lore-Ley gethan". The Heine lesson of the literature trail reads him as German Romanticism's ironic heir. Decide with the tenses and the frame.
+- *Rilke.* The usual reading takes the angels of the Elegies as figures of a transcendence too great for human beings, "Ein jeder Engel ist schrecklich". The rival reading, supported by Rilke's own letters, takes them as figures of a perfect inwardness, and the Elegies as a task: to transform the visible into the invisible within us. Read the whole first Elegy and decide which the poem itself supports.
+
+**Work.**
+
+1. Scan the first eight lines of Faust and the first stanza of the Loreley, marking stresses.
+2. Translate Werther's letter of 10 May; then rewrite its first sentence in plain prose order.
+3. Translate the Loreley; then find the Brazilian versions in André Vallias's [Heine, hein?](../../../literature/nineteenth-century-literature/sources/Heine-hein-Vallias-and-O-infamiliar-Autentica.lingua#r_05XXHWVJNDD37FW72E4Z6VSWCZ), if you can borrow it, and say what each keeps of the form.
+4. Translate the Torso sonnet in prose and mark every enjambment.
+5. Look up Mährchen, Bemühn and Ordnung in the Grimm dictionary through [Wörterbuchnetz](../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68).
+6. Write 300 words on one of the two disputes, quoting the German.
+
+**Shared foundations:** [the Sturm und Drang lesson](../../../literature/eighteenth-century-literature/foundations/Goethe-Werther-Schiller-and-Sturm-und-Drang.lingua#r_0HPBW38KVC1B8BFC8WH1FCB02S); [Read Novalis, Hoffmann and Heine as German Romanticism and its ironic heir](../../../literature/nineteenth-century-literature/foundations/German-Romanticism-Hoffmann-and-Heine.lingua#r_B9VGFTV1FJQ1ATG9C8VYKG2XNJ); [the modernism trail's Eliot and Rilke](../../../literature/modernism/foundations/Eliot-The-Waste-Land-and-Rilke.lingua#r_HPF0KYGK4VVEQFKHKH419MRKBQ); [World literature](../../../literature/literary-history-and-comparative-literature/foundations/World-literature.lingua#r_J7PWW50MGKP0FN1GYS7N1PS8HR), where Goethe's own idea of Weltliteratur is read.
+
+**Continue:** [Read Hegel's Vorrede, Nietzsche's madman, Weber's last pages and Benjamin's angel](Hegel-Nietzsche-Weber-Benjamin.lingua#r_C5W6MHTH0RMA7P6B2DC01EE2KS).
+
+**Return:** [Read Kant's essay, the Theses on Feuerbach and the opening of the Brumaire whole](Kant-and-Marx.lingua#r_AW91C6WBX4DP6B69CN462E7RSF) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_M26KV7KP0KY27ZD7Q3850H4P4Y

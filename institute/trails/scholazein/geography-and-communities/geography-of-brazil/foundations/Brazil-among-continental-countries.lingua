@@ -1,0 +1,42 @@
+Import "../Geography-of-Brazil.lingua"
+
+Compare Brazil with the other continental countries (@geobr-continental-countries: 0, is #chapter, #part-of @geography-of-brazil, #source "../sources/World-Bank-WDI-continental-countries.lingua#r_WTZWQJKDNA1EJA3DEDWJA89TBB", #source "../sources/IBGE-Localidades-and-SIDRA-APIs.lingua#r_TRV3FD0SDTEDRD5E2GMGTNBW1R", #source "../sources/Tratado-de-Madrid-1750-Wikisource.lingua#r_9H8F8M4QAWTQS9MDGFE4TF0844", #geography-of-brazil "Regional-divisions.lingua#r_5WQNANYGGVQQ2JDSDMZ1QEB8EK") { r_BV4KF8GWMKS4AE0RC7TDSE69A2
+**Read:** [World Development Indicators for seven continental countries — World Bank](../sources/World-Bank-WDI-continental-countries.lingua#r_WTZWQJKDNA1EJA3DEDWJA89TBB), the series for surface area, population, density, forest, arable land and urban share, with each series' notes on its source; IBGE's table 4709 of the 2022 census, population by macro-region, through the [IBGE APIs](../sources/IBGE-Localidades-and-SIDRA-APIs.lingua#r_TRV3FD0SDTEDRD5E2GMGTNBW1R). Keep the [Treaty of Madrid](../sources/Tratado-de-Madrid-1750-Wikisource.lingua#r_9H8F8M4QAWTQS9MDGFE4TF0844) from the previous lesson at hand.
+
+**The source first.** Seven countries each cover more than three million square kilometres and together hold a large part of the world's land and people. The World Bank's latest values:
+
+| | Surface area, km², 2024 | Population, 2025 | People per km², 2024 | Forest, % of land, 2024 | Arable land, % of land, 2024 | Urban, %, 2025 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Russia | 17,125,190 | 143,513,328 | 8.8 | 50.8 | 7.4 | 75.3 |
+| Canada | 15,634,410 | 41,651,653 | 4.7 | 42.0 | 4.3 | 82.9 |
+| United States | 9,831,510 | 341,784,857 | 37.2 | 33.8 | 16.6 | 80.2 |
+| China | 9,562,910 | 1,406,585,000 | 150.1 | 24.0 | 11.6 | 66.3 |
+| Brazil | 8,510,420 | 212,812,405 | 25.4 | 58.5 | 6.7 | 88.2 |
+| Australia | 7,741,220 | 27,614,411 | 3.5 | 17.4 | 4.1 | 87.7 |
+| India | 3,287,263 | 1,463,865,525 | 488.0 | 24.4 | 51.7 | 35.7 |
+
+Brazil's area in this table is the World Bank's rounding of IBGE's official 8,510,417.771 km². The population is a 2025 estimate, above the 203,080,756 people counted in the 2022 census. Within Brazil, that census put 84,840,113 people, 41.8 per cent, in the Southeast and 17,354,884, 8.5 per cent, in the North, which covers more than 45 per cent of the territory.
+
+Read the columns against one another. Brazil has the largest forest share of the seven and one of the smallest arable shares; India has a seventh of the area of Russia and ten times its population, and half its land is arable. Brazil and Australia, two very different countries, report the same urban share; India reports barely a third.
+
+**Its conditions.** These countries reached continental size along different paths, and the paths still show in the maps. Russia expanded east across Siberia to the Pacific from the sixteenth and seventeenth centuries. The United States bought, conquered and annexed its way across North America in the nineteenth. Canada and Australia were federated out of British settler colonies in 1867 and 1901. Brazil's Portuguese colonists, cattle drivers and bandeirantes pushed far west of the Tordesilhas line, the Treaty of Madrid of 1750 accepted most of that occupation, and the empire held the territory together after independence in 1822 while Spanish America divided. China and India, by contrast, are old agrarian civilisations whose present borders enclose dense peasant populations formed over millennia. In the settler countries the land was taken from Indigenous peoples — in Brazil, the United States, Canada and Australia alike — and their land rights are now a constitutional question in all four.
+
+Size brings the same problems everywhere: distance, the integration of an interior, and the choice of where to put the state. Brazil moved its capital inland to Brasília in 1960; Australia built Canberra; Russia tied Siberia to Moscow by railway. Each of these countries also has a large thinly settled zone — the Amazon, the Canadian North, the Australian outback, Siberia — where the state is present through military bases, mines, roads and Indigenous territories rather than through dense settlement.
+
+**Interpretation.** The main reading treats size as a set of resources and burdens that every continental country manages in similar ways: a frontier that moves inland, a core region that concentrates people and wealth, and federal institutions that redistribute between them. On this reading, Brazil's Southeast is to Brazil what the coastal and Great Lakes cores were to the United States, or the southern belt along the American border is to Canada.
+
+The strongest rival holds that the comparison by size hides more than it shows. What shapes a country is the share of land people can use and the social relations on it: India and China carry their populations on irrigated agrarian land; Canada, Australia and Russia are large because they include cold or dry land almost no one farms; and Brazil's interior is not empty but is a frontier where Indigenous peoples, peasants and agribusiness contest land, as the agrarian trail shows. Test the two readings with the table: if size governs, the countries should line up by area; if usable land and history govern, they should line up by arable share and by the period in which their interiors were taken.
+
+A second caution concerns the urban column. The World Bank takes it from the United Nations, which takes each country's own definition. Brazil counts as urban everyone living inside the urban perimeter that each municipality draws by law, which is generous; India uses population size, density and the share of men outside agriculture, which is strict. The same reality can produce 88 per cent in one country and 36 per cent in another.
+
+**Work.**
+
+1. Download the six World Bank series for the seven countries from 1960 to the latest year. Plot population density and urban share over time. In which decade did each country become majority urban by its own definition?
+2. From IBGE's table 4709, compute the share of Brazil's population in each macro-region in 2022. Find a comparable statistic in another country's census office — the share of Canadians in Ontario and Quebec, of Australians in New South Wales and Victoria, or of Americans in the four census regions — and compare the degree of concentration.
+3. Read the [lesson on world cities and how to bound them](../../urban-and-regional-geography/foundations/World-cities-and-how-to-bound-them.lingua#r_FE7D8BSRC3GG6KN1ERYQYSVTMR) and the grid-based definition of an urban centre that Eurostat and the OECD use, which it describes. Write a paragraph on why Brazil's 88 per cent and India's 36 per cent cannot be compared directly.
+4. Choose one of the six other countries and write a one-page account of how its interior was occupied — the main routes, the state's instruments and the people displaced — to set beside the next lessons on Brazil's regions and frontiers.
+
+**Continue:** [Compare the ways Brazil has been divided into regions](Regional-divisions.lingua#r_5WQNANYGGVQQ2JDSDMZ1QEB8EK). For the general method of comparing world regions, see [World regional geography](../../world-regional-geography/World-regional-geography.lingua#r_VGE8HAW4DMF5CKRMEPKPVQFZM3).
+
+**Return:** [Geography of Brazil](../Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH).
+} r_BV4KF8GWMKS4AE0RC7TDSE69A2

@@ -20,6 +20,13 @@ Import "sources/Fico-Versoes-e-controversias-1964.lingua"
 Import "sources/Bethell-Abolicao-do-comercio.lingua"
 Import "sources/Ipeadata.lingua"
 Import "sources/PRODES-TerraBrasilis.lingua"
+Import "sources/IBGE-Estatisticas-do-Seculo-XX.lingua"
+Import "sources/Staden-Lofgren-1900.lingua"
+Import "sources/Euclides-A-margem-da-historia.lingua"
+Import "sources/Diretorio-dos-Indios-Santos-Arenz-Melo-Viana.lingua"
+Import "sources/Negro-Brito-Bahia-Primeira-Republica.lingua"
+Import "sources/Fonseca-Intencionalidade-1930.lingua"
+Import "sources/Limongi-Democracia-no-Brasil.lingua"
 
 History of Brazil sources — archives, open primary texts, Brazilian scholarship and data (@hbr-sources: 0, is #chapter, #part-of @history-of-brazil) { r_WZ6HWQV6373376SEQA1BP8F50S
 The trail reads Brazilian history from Brazilian sources: the national library's newspapers, the federal archive, the CPDOC collections and atlas, the official texts of laws and constitutions, the National Truth Commission and the Brasil: Nunca Mais files; open primary texts in Portuguese Wikisource and Project Gutenberg; the three syntheses named by the plan, by Caio Prado Jr., Boris Fausto, and Lilia Schwarcz with Heloisa Starling, with Celso Furtado for the economy; open articles from Revista USP and SciELO; and data from Slave Voyages, Ipeadata and INPE. Lessons give original explanations and assign exact chapters, sections, pages, articles or passages. All books, PDFs and datasets stay outside this repository.
@@ -42,6 +49,8 @@ The following source Records belong to this subject:
 - [Cultura e opulência do Brasil por suas drogas e minas — André João Antonil, Project Gutenberg](sources/Antonil-Cultura-e-opulencia.lingua#r_DCBM0AQ7TN6TT7MGQGWDJ21V6G)
 - [O Abolicionismo — Joaquim Nabuco, 1883, in Portuguese Wikisource](sources/Nabuco-O-Abolicionismo.lingua#r_XPCMR8R5GHCEQ2TNDCEA3Q9E8B)
 - [Os Sertões — Euclides da Cunha, in Portuguese Wikisource](sources/Euclides-Os-Sertoes.lingua#r_N9MQGC8VAWBP0RF3WJ84NSW2AW)
+- [Hans Staden, suas viagens e captiveiro entre os selvagens do Brazil — translated by Alberto Löfgren, 1900](sources/Staden-Lofgren-1900.lingua#r_YCFGKM60GAJK5F798R0HW9SP42)
+- [À margem da história — Euclides da Cunha, in Portuguese Wikisource](sources/Euclides-A-margem-da-historia.lingua#r_Z5CDVZGFFBX6MNBT3Y7QFQ837E)
 
 *Syntheses and interpretations.*
 
@@ -56,15 +65,20 @@ The following source Records belong to this subject:
 - [Quilombos e revoltas escravas no Brasil — João José Reis](sources/Reis-Quilombos-e-revoltas.lingua#r_B6MDS39223PNVPMKQF9C1Y70E9)
 - [Versões e controvérsias sobre 1964 e a ditadura militar — Carlos Fico](sources/Fico-Versoes-e-controversias-1964.lingua#r_2ARYHF7A721B5BYEVWH6CH2R50)
 - [A abolição do comércio brasileiro de escravos — Leslie Bethell](sources/Bethell-Abolicao-do-comercio.lingua#r_FAQ8QSHC67SJZ6N9KMN2RFX7YY)
+- [O Diretório dos Índios na América Portuguesa — Santos, Arenz, Melo and Viana, editors](sources/Diretorio-dos-Indios-Santos-Arenz-Melo-Viana.lingua#r_S5287N52S54HC846BQFV2W0V7X)
+- [Mãe paralítica no teatro das oligarquias? — Antonio Luigi Negro and Jonas Brito](sources/Negro-Brito-Bahia-Primeira-Republica.lingua#r_SPEYMJE67X830KKVGWQ4XXY3CZ)
+- [Sobre a intencionalidade da política industrializante do Brasil na década de 1930 — Pedro Cezar Dutra Fonseca](sources/Fonseca-Intencionalidade-1930.lingua#r_EP95FYTKM1KXCASMHRS6QGJ637)
+- [A democracia no Brasil: presidencialismo, coalizão partidária e processo decisório — Fernando Limongi](sources/Limongi-Democracia-no-Brasil.lingua#r_W20P133VBZKXAA5RXXTP32CQ39)
 
 *Data.*
 
 - [Ipeadata — economic, social and regional series of the Instituto de Pesquisa Econômica Aplicada](sources/Ipeadata.lingua#r_PC4VXAAHTQ6GYWFDADC5MDJP2J)
 - [PRODES deforestation rates — INPE TerraBrasilis](sources/PRODES-TerraBrasilis.lingua#r_38B8ZCAFSG6XJZP4H6D8E9K0VV)
+- [Estatísticas do Século XX — IBGE, 2006](sources/IBGE-Estatisticas-do-Seculo-XX.lingua#r_4A0JPMMX7N12V26DP7BS2YH0P0)
 
-*Shared with other trails.* The Atlantic slave-trade database is recorded once, in [Slave Voyages](../early-modern-and-modern-world-history/sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ) in the early modern trail, and is used here for the slavery lesson and the investigation. The early modern trail's [Maddison Project Database](../early-modern-and-modern-world-history/sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B) and the contemporary trail's [Our World in Data](../contemporary-history/sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N) give Brazil's long-run income and population beside other countries.
+*Shared with other trails.* The Atlantic slave-trade database is recorded once, in [Slave Voyages](../early-modern-and-modern-world-history/sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ) in the early modern trail, and is used here for the slavery lesson and the investigation. The early modern trail's [Maddison Project Database](../early-modern-and-modern-world-history/sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B) and the contemporary trail's [Our World in Data](../contemporary-history/sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N) give Brazil's long-run income and population beside other countries, and the Vargas lesson uses Maddison to compare Brazil with Argentina, Mexico and South Korea. Comparative primary texts are linked directly from the lessons: Turner's frontier essay and the Treaty of Madrid in Wikisource, and Argentina's Nunca Más in Portuguese translation at the Marxists Internet Archive.
 
-*Access.* Open: the Wikisource and Gutenberg texts (public domain), the Planalto legislation (official acts, outside copyright), the Truth Commission report, the CPDOC dictionaries and atlas, the Arquivo Nacional databases, Revista USP and SciELO articles, Ipeadata and PRODES. In copyright, to buy or borrow: Fausto, Caio Prado, Schwarcz and Starling, Furtado. Fausto's table of contents was inspected; Caio Prado, Schwarcz and Starling and Furtado are assigned by chapter name or subject only, without page numbers, because no edition was inspected. All entries were checked on 12 December 2026. Three sites answered automated requests with bot or security checks and were not retried: the Hemeroteca portal page (its search interface did open), the Domínio Público library, and the Senate digital library record of Bethell's book. IBGE's Estatísticas do Século XX, its library and SIDRA also answered with a bot check, so no IBGE source Record was made in this round.
+*Access.* Open: the Wikisource and Gutenberg texts (public domain), the Planalto legislation (official acts, outside copyright), the Truth Commission report, the CPDOC dictionaries and atlas, the Arquivo Nacional databases, Revista USP and SciELO articles, Ipeadata and PRODES. In copyright, to buy or borrow: Fausto, Caio Prado, Schwarcz and Starling, Furtado. The tables of contents of Fausto (with pages), Schwarcz and Starling (2nd edition, with pages) and Caio Prado (2011 edition, chapter titles) were inspected; Furtado's 1930s chapters are numbered from Fonseca's article, and his other parts are assigned by subject. All entries were checked on 12 December 2026. Three sites answered automated requests with bot or security checks and were not retried: the Hemeroteca portal page (its search interface did open), the Domínio Público library, and the Senate digital library record of Bethell's book. In round 2 the Hemeroteca portal page, Domínio Público, IBGE's Século XX site and the Senate library still answered with bot or security checks, but the complete Estatísticas do Século XX volume was read as a PDF from the IBGE library, and Ipeadata's series were read through its open data service.
 
 **Return:** [History of Brazil](History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q).
 } r_WZ6HWQV6373376SEQA1BP8F50S

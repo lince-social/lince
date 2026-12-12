@@ -16,7 +16,7 @@ The rival reading, from the OpenStreetMap community and from participatory mappi
 **Work.**
 
 1. Install the current QGIS long-term release. Work through lessons 2.1 to 2.4 with the training data, then repeat 2.2 and 2.4 with Natural Earth's Admin 0 countries and Populated Places, styled for a map of South America.
-2. Choose a neighbourhood or small town in Brazil you know. Following appendix 20.1, extract buildings, roads, waterways and places with QuickOSM, save them to one GeoPackage, and note the date and time of extraction in a text file beside it.
+2. Choose a neighbourhood or small town you know, in Brazil or anywhere else. Following appendix 20.1, extract buildings, roads, waterways and places with QuickOSM, save them to one GeoPackage, and note the date and time of extraction in a text file beside it.
 3. Walk or recall the place and list five features you know exist that are missing or wrong in the extract. Do not edit OpenStreetMap until you have read its contributor guidelines; this exercise is observation only.
 4. Following lesson 4.1, make a print layout of your place with title, legend, scale bar, north arrow, the line of attribution required by the ODbL, Natural Earth credited as public domain, the coordinate reference system named, and the date. Export it to PDF.
 5. Write a short log of every source, version and download date in the project, the habit the independent investigation will require.

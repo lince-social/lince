@@ -1,0 +1,13 @@
+Import "../Enlightenment-and-Kant.lingua"
+
+Open data for the Enlightenment trail — Our World in Data charts of literacy, GDP per capita, freedom of expression and women in parliament (@enlphil-src-open-data: 0, is #reference, #part-of @enlphil-sources) { r_KVH1YP8E7EX7G943YY3VRYB29C
+Four charts at **Our World in Data**, each with downloadable data and a page naming its sources: [Literacy rate](https://ourworldindata.org/grapher/cross-country-literacy-rates), the share of adults who can read and write a simple statement about their everyday life, with long historical series for some countries; [GDP per capita, Maddison Project Database](https://ourworldindata.org/grapher/gdp-per-capita-maddison-project-database), adjusted for inflation and differences in living costs; [Freedom of Expression Index](https://ourworldindata.org/grapher/freedom-of-expression-index), data by V-Dem, expert estimates of free speech and freedom of the press from 0 to 1; [Share of women in parliament](https://ourworldindata.org/grapher/share-of-women-in-parliament), seats in the lower or single chamber held by women. English. For the history of the slave trade, the Slave Voyages database at slavevoyages.org.
+
+**Licence:** Our World in Data publishes its charts and data under CC BY 4.0; the licence of each underlying dataset is stated on its source page.
+
+**Inspected on 12 December 2026:** the title and subtitle of each of the four charts; the Slave Voyages home page answered, its tables were not opened.
+
+**How to use it:** to compare countries in the exercises of the lessons on Mendelssohn and Condorcet, Voltaire and Rousseau and in the investigation. Every figure must carry its year and its source series; historical estimates for the eighteenth century exist for few countries and are uncertain — say so where you use them.
+
+**Return:** [Enlightenment and Kant sources — open editions, Portuguese translations and Brazilian scholarship](../Sources.lingua#r_JAWVZYA82K4F64X3XK79SMZ1RW).
+} r_KVH1YP8E7EX7G943YY3VRYB29C

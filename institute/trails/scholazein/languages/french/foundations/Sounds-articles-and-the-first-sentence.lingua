@@ -1,0 +1,45 @@
+Import "../French.lingua"
+
+Read French aloud and find the article, the noun and the verb in Descartes's first sentence (@frread-first-sentence: 0, is #chapter, #part-of @french-for-sources, #source "../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3", #source "../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6", #source "../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52", #source "../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y", #french-for-sources "Verbs-and-the-tenses-of-narration.lingua#r_AR7Y5VPC1KP3JSMHQZM4BF051X") { r_2M91XEFN6C564FA5RQ89MW4Q0Q
+**Read:** [Tex's French Grammar](../sources/Texs-French-Grammar.lingua#r_T1YRK7GSRMWK4YNGCB4TS9SR52), the sections on nouns, number and gender; determiners, definite, indefinite and partitive articles and the contractions of à and de with the article; adjectives, formation and placement; the verbs être and avoir; and the comparison and superlative of adjectives and adverbs. Then the first paragraph of Part One of the Discours de la méthode in [Cousin's 1824 text](../sources/Descartes-Discours-Cousin-Gutenberg.lingua#r_S3MHF22T55YVMGPZCSYQZRTVD3), AT VI 1–2. Brazilian learners who want a Portuguese-language course in reading French can join the reading-practice courses described in [Leitura em francês para a universidade](../sources/Leitura-em-frances-USP-UEM.lingua#r_SFBJ4J9MMRG2XRXTNBXPG3CYNH); this trail's grammar follows the same order.
+
+**The source first.** The Discourse on Method opens with a sentence that has become a proverb. Here it is in modern spelling, made from the 1637 text that [Adam and Tannery](../sources/Descartes-Discours-Adam-Tannery.lingua#r_0S3E5D6FHSJ3CH08ZBAM2E6PC6) print:
+
+> Le bon sens est la chose du monde la mieux partagée : car chacun pense en être si bien pourvu, que ceux même qui sont les plus difficiles à contenter en toute autre chose n'ont point coutume d'en désirer plus qu'ils en ont.
+
+Read it aloud before you parse it. French spelling keeps letters it no longer pronounces: the final s of sens is heard, but the final x of ceux and the s of ils before a consonant are not; the -ent of verb endings is silent; the e of chose and of autre falls silent in ordinary speech. The nasal vowels of bon, sens, monde and contenter are single sounds. Liaison joins a silent final consonant to a following vowel: ils en is said with a z sound. Portuguese learners already know nasal vowels and many of these words: sentido, coisa, mundo, partilhado, pensar, contente, costume, desejar.
+
+Now parse, saying each word's form and its work in the sentence.
+
+- **Le bon sens** — definite article, masculine singular; bon, an adjective placed before its noun, as a short common adjective usually is; sens, masculine noun. "Good sense", the subject.
+- **est** — present of être, third person singular.
+- **la chose** — feminine article and noun, the predicate.
+- **du monde** — du is the contraction of de and le. After a superlative it means "in the world".
+- **la mieux partagée** — the superlative of the adverb bien, mieux, with the article, before partagée, past participle of partager, feminine singular because it agrees with chose. "The best shared out".
+- **car** — "for": it introduces a reason, never a cause in the logical sense of parce que.
+- **chacun pense en être si bien pourvu** — chacun, "each one", the subject; pense, present of penser; être, an infinitive depending on pense, "thinks himself to be"; en, a pronoun standing for de bon sens, "of it"; si bien pourvu, "so well provided".
+- **que ceux même qui sont les plus difficiles à contenter** — que answers si: "so … that". Ceux, "those", a demonstrative pronoun, with qui sont, "who are"; même after a pronoun means "very, even"; les plus difficiles, superlative of the adjective; à contenter, "to satisfy".
+- **n'ont point coutume d'en désirer plus qu'ils en ont** — ne … point, a stronger, older ne … pas; avoir coutume de, "to be accustomed to"; en twice more, "more of it than they have of it".
+
+The grammar of the noun phrase does most of the work. French marks gender and number on the article and on adjectives and participles, rarely on the noun itself; an ending such as -ée tells you which noun a participle belongs to. Check every agreement you find: partagée with chose, pourvu with chacun.
+
+**Its conditions.** Descartes published the Discours anonymously at Leiden in 1637, in French, as the preface to three scientific essays, the Dioptrique, the Météores and the Géométrie. Educated philosophy was still written in Latin; Descartes had learnt his at the Jesuit college of La Flèche. Near the end of Part Six, AT VI 77, he explains his choice: "si j'écris en français, qui est la langue de mon pays, plutôt qu'en latin, qui est celle de mes précepteurs, c'est à cause que j'espère que ceux qui ne se servent que de leur raison naturelle toute pure jugeront mieux de mes opinions que ceux qui ne croient qu'aux livres anciens". He wrote for gentlemen, physicians, engineers and women readers who had no Latin, through a printer in the Dutch Republic, where he had settled. The spelling of 1637 was not yet standard; the Académie française, founded in 1635, would publish its first dictionary only in 1694. You will meet that spelling in the fourth lesson. Here you read a modernised form, which every French reader now uses.
+
+**Interpretation.** The usual reading takes the sentence as Descartes's thesis: reason, the power of judging well, is equal in all human beings, and differences of opinion come from method, not from talent. The next sentence of the text says so. That reading makes the Discours a democratic book, and its French a democratic choice.
+
+The strongest rival reading hears irony. The proof offered is that nobody complains of lacking good sense — which shows only that everybody is satisfied with their own, a joke Descartes took from Montaigne. In "De la présomption", Essais II.17, Montaigne reports a common saying: "le plus juste partage que nature nous aye fait de ses graces, c'est celuy du sens : car il n'est aucun qui ne se contente de ce qu'elle luy en a distribué" — the text as transcribed on Wikisource from the Bordeaux state. On this reading the sentence mocks the reader's vanity before it states a thesis. Grammar helps decide: "car" gives a reason, but the reason is a report of what people think, pense en être, not of what is so. Read the next sentence of AT VI 2 and decide whether Descartes takes the joke back.
+
+**Work.**
+
+1. Copy the sentence and mark every article and adjective with its gender and number; draw an arrow from each participle to the noun it agrees with.
+2. Read the sentence aloud three times; mark the silent letters and the liaisons.
+3. Translate it into English and into Portuguese. Where does Portuguese keep the French order and where must English change it?
+4. Look up sens and partager in the [CNRTL portal](../sources/CNRTL-Portail-lexical.lingua#r_C1BE77ATJBKGV17FQCE87AN95Y), in the TLFi and in the Académie of 1762. Is "bon sens" one meaning or two?
+5. Find the three occurrences of en in the sentence and say what each replaces.
+
+**Shared foundations:** Descartes's argument is studied in [Reconstruct Descartes's way from doubt to the thinking self in the Meditations](../../../philosophy/early-modern-philosophy/foundations/Descartes-and-the-Meditations.lingua#r_SJXB43S931FPS64VG354PP99C0); the [Latin trail](../../latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q) reads the language Descartes chose not to use here, and from which most French words descend.
+
+**Continue:** [Conjugate the verb and tell the tenses of narration apart in Descartes, Baudelaire and Camus](Verbs-and-the-tenses-of-narration.lingua#r_AR7Y5VPC1KP3JSMHQZM4BF051X).
+
+**Return:** [French for reading the sources](../French.lingua#r_F90PGPBAGCAV773T7PEXWS90EZ).
+} r_2M91XEFN6C564FA5RQ89MW4Q0Q

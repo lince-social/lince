@@ -1,7 +1,10 @@
 Import "foundations/Beowulf-and-the-heroic-hall.lingua"
 Import "foundations/Song-of-Roland-and-the-chanson-de-geste.lingua"
+Import "foundations/Njals-saga-and-the-Nibelungenlied.lingua"
 Import "foundations/Arthur-from-chronicle-to-romance.lingua"
+Import "foundations/Lais-fabliaux-and-the-Romance-of-the-Rose.lingua"
 Import "foundations/Troubadours-and-Galician-Portuguese-cantigas.lingua"
+Import "foundations/Cantigas-de-Santa-Maria-and-Marian-miracles.lingua"
 Import "foundations/Dante-Divine-Comedy.lingua"
 Import "foundations/Boccaccio-Decameron.lingua"
 Import "foundations/Chaucer-Canterbury-Tales.lingua"
@@ -11,7 +14,7 @@ Import "research/Investigate-the-travels-of-Griselda.lingua"
 Import "Sources.lingua"
 
 Medieval literature (@medieval-literature: 0, is #chapter, #medieval-literature "foundations/Beowulf-and-the-heroic-hall.lingua#r_6G44H078MXM77PR3T2C9HHM5MF") { r_GFJWCB9BBAW85VGBVT36ZME827
-Medieval literature runs from the heroic poetry of the early medieval halls to the frame-tale collections of the fourteenth century. Over those centuries Europe's vernaculars became languages of literature beside Latin. This trail reads the works that made the largest impact and are still read: Beowulf, the Song of Roland, the Arthurian romances from Geoffrey of Monmouth and Chrétien de Troyes to Malory, the troubadours and the Galician-Portuguese cantigas, Dante's Divine Comedy, Boccaccio's Decameron and Chaucer's Canterbury Tales. Beside these classics it reads the popular books that reached the most readers, the Golden Legend and Reynard the Fox.
+Medieval literature runs from the heroic poetry of the early medieval halls to the frame-tale collections of the fourteenth century. Over those centuries Europe's vernaculars became languages of literature beside Latin. This trail reads the works that made the largest impact and are still read: Beowulf, the Song of Roland, Njál's saga and the Nibelungenlied, the Arthurian romances from Geoffrey of Monmouth and Chrétien de Troyes to Malory, Marie de France's lais, the fabliaux and the Romance of the Rose, the troubadours and the Galician-Portuguese cantigas, Alfonso X's Cantigas de Santa Maria, Dante's Divine Comedy, Boccaccio's Decameron and Chaucer's Canterbury Tales. Beside these classics it reads the popular books that reached the most readers, the Golden Legend and Reynard the Fox.
 
 **Outlook.** Each work is read in four ways:
 - as a text, through close reading of its form, voice and language;
@@ -25,8 +28,8 @@ The trail's thread is the vernacular. Hall poetry, sung epic, courtly romance an
 
 | Reading area | Records |
 | --- | --- |
-| Heroic poetry and epic | [Beowulf — the hall, the monsters and the price of fame](foundations/Beowulf-and-the-heroic-hall.lingua#r_6G44H078MXM77PR3T2C9HHM5MF) · [The Song of Roland and the chanson de geste](foundations/Song-of-Roland-and-the-chanson-de-geste.lingua#r_QZRHMTWCDWECC9A3X94S5DG4YE) |
-| Romance and lyric | [Arthur from chronicle to romance — Geoffrey, Chrétien and Malory](foundations/Arthur-from-chronicle-to-romance.lingua#r_A4728AV5D1XK2TBA4E0QFSRESJ) · [The troubadours and the Galician-Portuguese cantigas](foundations/Troubadours-and-Galician-Portuguese-cantigas.lingua#r_0SCTQN1TMHHJP82NGWB2NR89EJ) |
+| Heroic poetry and epic | [Beowulf — the hall, the monsters and the price of fame](foundations/Beowulf-and-the-heroic-hall.lingua#r_6G44H078MXM77PR3T2C9HHM5MF) · [The Song of Roland and the chanson de geste](foundations/Song-of-Roland-and-the-chanson-de-geste.lingua#r_QZRHMTWCDWECC9A3X94S5DG4YE) · [Njál's saga and the Nibelungenlied — feud in Icelandic prose and revenge in German verse](foundations/Njals-saga-and-the-Nibelungenlied.lingua#r_1C42X7J036GSJA99X9CP33YA8M) |
+| Romance and lyric | [Arthur from chronicle to romance — Geoffrey, Chrétien and Malory](foundations/Arthur-from-chronicle-to-romance.lingua#r_A4728AV5D1XK2TBA4E0QFSRESJ) · [Lais, fabliaux and the Romance of the Rose — love and laughter in Old French](foundations/Lais-fabliaux-and-the-Romance-of-the-Rose.lingua#r_WK4FCRA6JTBCFYXBXKM579XX41) · [The troubadours and the Galician-Portuguese cantigas](foundations/Troubadours-and-Galician-Portuguese-cantigas.lingua#r_0SCTQN1TMHHJP82NGWB2NR89EJ) · [The Cantigas de Santa Maria and the Marian miracles — Alfonso X's songbook](foundations/Cantigas-de-Santa-Maria-and-Marian-miracles.lingua#r_W10GH2FHS3AC2GEMGZT3J5AX9E) |
 | The great vernacular books | [Dante's Divine Comedy](foundations/Dante-Divine-Comedy.lingua#r_G4EKEJP4HJRER5GQCZ9SQXY0ZK) · [Boccaccio's Decameron](foundations/Boccaccio-Decameron.lingua#r_AEHB8R3A7VBXS11YFZZ27G1XJC) · [Chaucer's Canterbury Tales](foundations/Chaucer-Canterbury-Tales.lingua#r_5R2QX4RD26HZNV9CVCARFWWXM7) |
 | Popular reading | [Popular reading — saints and foxes in the Golden Legend and Reynard](foundations/Popular-reading-saints-and-foxes.lingua#r_M2PK8YYE66NWSN3158Q5AB313D) |
 | Methods | [Manuscripts, scribes and editions — how a medieval text reaches you](methods/Manuscripts-scribes-and-editions.lingua#r_R0GH8TRHCEETXNN9CDJ3FZS6AF) |
@@ -76,15 +79,9 @@ Not reached or not inspected:
 - The Open Yale lecture transcripts, Volume 4 of the Golden Legend, and Reynard after chapter 6 (not transcribed on Wikisource) were not read.
 - All copyrighted criticism is named without inspection, as the [sources index](Sources.lingua#r_GBTNMN1FAPBRPZF5P9ZH6SGJCG) lists.
 
-**Work left.**
-- Add a lesson on the Icelandic sagas, with Dasent's *Burnt Njal* (Project Gutenberg ebook 17919, located but not read), and one on the Nibelungenlied.
-- Add a lesson on the fabliaux and the *Roman de la Rose*.
-- Add a lesson on the Cantigas de Santa Maria and Marian miracle literature.
-- Inspect a Brazilian edition or study for at least the cantigas and Dante lessons once Domínio Público or SciELO can be reached.
-- Check Machado's "Purgatorio" heading against a scan of the 1901 *Poesias Completas*.
-- Replace the unidentified source of the Latin Griselda with a cited critical edition.
-- Read the Mazzotta lecture transcripts and cite lecture minutes for the hardest cantos.
-- Run the route with a learner and record what they demonstrated.
+**Evidence check — round 2, 2026-12-12.** Three lessons were added and their texts read on this date: Dasent's Burnt Njal, Gutenberg 17919, chapters 74, 76 and 128; Lettsom's Nibelungenlied, Gutenberg 38468, the First and Thirty-ninth Adventures; Isabel Butler's Tales from the Old French, Gutenberg 36658, with "The Divided Blanket" and its bibliography; Marteau's Roman de la Rose, Gutenberg 16816, the opening; the Oxford Cantigas de Santa Maria database, under CC BY 4.0, its home page and cantigas 1, 10 and 103. Done from the round-1 list: Machado's "Purgatorio" heading was found in the OCR of the Garnier Poesias Completas at the Internet Archive, so the error is in the print; J. Burke Severs's 1942 critical text of Petrarch's Latin Griselda, read in its contents and OCR at the Internet Archive, is now the cited edition; the Mazzotta lecture pages for lectures 4, 8 and 9 were opened and their chapter timings cited in the Dante lesson; two Brazilian articles were read from the journals' own sites, Fernanda Moro Cechinel on Dante in Brazil, 2021, and Yara Frateschi Vieira on the Galician-Portuguese lyric, 2009. The Griselda investigation now offers the Seven Sages or Barlaam and Josaphat as alternative journeys. Retried once with WebFetch and once with curl: Domínio Público, HTTP 403; SciELO search, bot check.
+
+**Work left.** Inspect Segismundo Spina's A Lírica Trovadoresca, Paulo Vizioli's Os Contos de Cantuária and the Dante translations of Cristiano Martins and Italo Eugenio Mauro from library copies. Read the Golden Legend's fourth volume and Reynard after chapter 6 when transcriptions are available. Run the route with a learner and record what they demonstrated.
 
 **Parent:** [Literature](../Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3).
 } r_GFJWCB9BBAW85VGBVT36ZME827

@@ -9,6 +9,8 @@ Files: https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/div
 
 **Inspected on 12 December 2026:** the folder listing, the readme with the definitions of immediate and intermediate regions, and the names of the composition tables (xls, xlsx, ods) and shapefiles. The publication volume on IBGE's library site was unreachable behind a bot check on that date.
 
+**Round 2, 12 December 2026:** the publication volume, *Divisão regional do Brasil em regiões geográficas imediatas e regiões geográficas intermediárias: 2017*, IBGE, Coordenação de Geografia, Rio de Janeiro, 2017, 82 pages, ISBN 978-85-240-4418-2, updated 8 October 2018, downloaded from the IBGE library as liv100600.pdf. Read: the catalogue page; the contextualisation of the earlier divisions — the physiographic zones of the 1940s and their revisions, the homogeneous microregions of 1968 and the geographic meso- and microregions of 1989, published in 1990; the definitions, matching the readme, of immediate regions by the urban network and the immediate needs of the population, and of intermediate regions preferably around metropolises or regional capitals of REGIC 2007; and the appendix listing the regional division articles of the Revista Brasileira de Geografia. [Volume PDF](https://biblioteca.ibge.gov.br/visualizacao/livros/liv100600.pdf).
+
 **How to use it:** the official current regional division below the state level. Join its composition table to other IBGE data by the seven-digit municipal code.
 
 **Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).

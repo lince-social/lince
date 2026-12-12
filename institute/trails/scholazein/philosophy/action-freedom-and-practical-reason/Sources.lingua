@@ -21,6 +21,10 @@ Import "sources/Schurger-2012-PNAS.lingua"
 Import "sources/Gavenas-2025-Imaging-Neuroscience.lingua"
 Import "sources/Andrade-Cardoso-Libet-Kriterion.lingua"
 Import "sources/Named-readings-action.lingua"
+Import "sources/SuttaCentral-AN-6-63-Sujato.lingua"
+Import "sources/Augustine-De-libero-arbitrio-Augustinus-it.lingua"
+Import "sources/Schopenhauer-Grundprobleme-1841.lingua"
+Import "sources/Nietzsche-Beyond-Good-and-Evil-Gutenberg.lingua"
 
 Sources for Action, freedom, and practical reason (@phact-sources: 0, is #chapter, #part-of @action-freedom-and-practical-reason) { r_PMTH24P91FR2T5H2PK418MJVFP
 Primary texts are read in open editions: Aristotle, Epictetus, Augustine, Hobbes, Spinoza, Hume and Kant at Project Gutenberg; Cicero in C. D. Yonge's 1853 translation in the Internet Archive with the Latin at The Latin Library; Aquinas at New Advent; Spinoza's letters in Jonathan Bennett's version; Sartre, Beauvoir and Marx at the Marxists Internet Archive, Marx also in a Brazilian Portuguese edition. The investigation uses three empirical papers through PubMed, PubMed Central and Europe PMC, and two Portuguese-language articles. Twentieth-century analytic papers and Freire, still in copyright, are named with chapter-level assignments and marked as not inspected. All texts stay external to the repository.
@@ -48,6 +52,11 @@ The following source Records belong to this trail:
 - [An accumulator model for spontaneous neural activity prior to self-initiated movement — Schurger, Sitt and Dehaene, PNAS, 2012](sources/Schurger-2012-PNAS.lingua#r_PQENQFTRE54J0Y4Z7W9VRXP1R8)
 - [Probing for intentions: The early readiness potential does not reflect awareness of motor preparation — Gavenas, Schurger and Maoz, Imaging Neuroscience, 2025](sources/Gavenas-2025-Imaging-Neuroscience.lingua#r_88VF20GFV35S4NVNPN08VBGPJH)
 - [Revisitando o experimento de Libet: contribuições atuais da neurociência para o problema do livre-arbítrio — Andrade and Cardoso, Kriterion, 2023](sources/Andrade-Cardoso-Libet-Kriterion.lingua#r_D31H2KMFAA7BJCN763MBF8D90C)
+- [Penetrative, Aṅguttara Nikāya 6.63 — translated by Bhikkhu Sujato, SuttaCentral](sources/SuttaCentral-AN-6-63-Sujato.lingua#r_JNFAXCWW8H7DBN5AQ9GZQ1PGEN)
+- [Augustine, De libero arbitrio libri tres — Latin text at Augustinus.it](sources/Augustine-De-libero-arbitrio-Augustinus-it.lingua#r_3E7JMAR9G3K1QZWMZ92H50XV6K)
+- [Arthur Schopenhauer, Die beiden Grundprobleme der Ethik, 1841 — Internet Archive scan](sources/Schopenhauer-Grundprobleme-1841.lingua#r_KZK90NVW1NT8FDYPCETKGQ7TJ0)
+- [Friedrich Nietzsche, Beyond Good and Evil, translated by Helen Zimmern — Project Gutenberg ebook 4363](sources/Nietzsche-Beyond-Good-and-Evil-Gutenberg.lingua#r_7YRQW3MHB7BQW6AC8M9N03HJJW)
+- [The Bhagavadgītā, translated by K. T. Telang — recorded by the Indian schools trail](../karmic-philosophy/indian-schools/sources/Telang-Bhagavadgita-SBE.lingua#r_MC3GESV734FCPT8BRHSA3ACDWV)
 - [Named readings for action and freedom — not inspected](sources/Named-readings-action.lingua#r_JFMNYCTV16TAMHX0ZEFHSY4EBE)
 
 **Return:** [Action, freedom, and practical reason](Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F).

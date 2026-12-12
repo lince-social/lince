@@ -1,0 +1,13 @@
+Import "../Latin.lingua"
+
+Lucreti De rerum natura libri sex — Cyril Bailey, Oxford Classical Text, 1900 (@latread-src-bailey-1900: 0, is #reference, #part-of @latread-sources) { r_TA3WYD4TCWT5GZQ07FJSFM9YSX
+Titus Lucretius Carus. **Lucreti De rerum natura libri sex**, recognovit brevique adnotatione critica instruxit Cyrillus Bailey. Scriptorum Classicorum Bibliotheca Oxoniensis. Oxford: Clarendon Press; London and New York: Henry Frowde, 1900. Latin text with a short critical apparatus in Latin. Scan from the University of Toronto on the Internet Archive: [lucretidererumna00lucr](https://archive.org/details/lucretidererumna00lucr).
+
+**Licence:** public domain; Bailey's first Oxford text is more than a century old. Bailey's later three-volume edition with commentary, Oxford 1947, is a different and copyrighted work, not inspected here.
+
+**Inspected on 12 December 2026:** the OCR text of the scan: the title page, and book 1 lines 62–79 with the apparatus printed beneath them. Bailey prints "tollere" in line 66 and "quanam" in line 77; his apparatus records "effringere" in line 70 from the Italian manuscripts against "confringere" in O and Q, the two Leiden manuscripts known as Oblongus and Quadratus, "cupiret" in line 71 from the corrector of O against "cuperet", and "quanam" in line 77 from the corrector of O against "quantum" in O and Q. The OCR of the apparatus is noisy; read the page image before you quote it.
+
+**How to use it:** the third witness in [the translation investigation](../research/Translation-investigation.lingua#r_38FNCSE2A3RBF2KGHGP69FXQG2), beside Munro and Perseus. Its apparatus names the manuscripts for each reading, which Munro's notes often discuss at length; record both.
+
+**Return:** [Latin sources — grammars, texts, editions and translations](../Sources.lingua#r_DN5AVWYTBM2R8TXZ1C021KDY1P) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_TA3WYD4TCWT5GZQ07FJSFM9YSX

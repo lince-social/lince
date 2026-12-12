@@ -1,8 +1,10 @@
 Import "People-tools-and-environment.lingua"
 Import "sources/Antonil-Cultura-e-Opulencia-do-Brasil.lingua"
+Import "sources/CHIPS-Act-2022.lingua"
 Import "sources/Childe-Man-Makes-Himself.lingua"
 Import "sources/Clement-2015-Domestication-of-Amazonia.lingua"
 Import "sources/Code-of-Hammurabi-King-Avalon.lingua"
+Import "sources/Decreto-expropiacion-petrolera-1938.lingua"
 Import "sources/EPE-BEN-Series-Historicas.lingua"
 Import "sources/Lei-2004-1953-Petrobras.lingua"
 Import "sources/Maddison-Project-Database-2023.lingua"
@@ -10,8 +12,10 @@ Import "sources/Marx-Capital-Machinery-and-Modern-Industry.lingua"
 Import "sources/Marx-Poverty-of-Philosophy.lingua"
 Import "sources/McConnell-2018-Lead-pollution-Greenland-ice.lingua"
 Import "sources/Mumford-Technics-and-Civilization.lingua"
+Import "sources/National-energy-statistics-UK-and-US.lingua"
 Import "sources/OWID-Energy-Production-and-Consumption.lingua"
 Import "sources/Padua-2010-Bases-teoricas-historia-ambiental.lingua"
+Import "sources/Portal-1977-Mineracao-na-Hispania-romana.lingua"
 Import "sources/Smil-Energy-and-Civilization.lingua"
 Import "sources/Smithsonian-Human-Origins-Stone-Tools.lingua"
 Import "sources/Steffen-2015-Great-Acceleration.lingua"
@@ -21,11 +25,13 @@ These are the sources the route's own lessons cite. Each Record gives the editio
 
 **Primary texts and objects**
 
-- [The Code of Hammurabi, translated by L. W. King — Avalon Project](sources/Code-of-Hammurabi-King-Avalon.lingua#r_Q2Y38DD7PQ2QZ8DZ0QYQHTR7CG): laws 53–56 on dams and ditches; public domain.
+- [The Code of Hammurabi, translated by L. W. King — Avalon Project](sources/Code-of-Hammurabi-King-Avalon.lingua#r_Q2Y38DD7PQ2QZ8DZ0QYQHTR7CG): laws 53–56 on dams and ditches; public domain; the record also describes a Portuguese version on DHnet.
 - [Cultura e Opulência do Brasil por suas Drogas e Minas — André João Antonil, 1711](sources/Antonil-Cultura-e-Opulencia-do-Brasil.lingua#r_0Q7YDDQG4ZRC4QBHW2GMSKKE6K): the sugar mill, its furnaces and its firewood; public domain, Portuguese.
 - [The Poverty of Philosophy, chapter 2 — Karl Marx, 1847, in English and Portuguese](sources/Marx-Poverty-of-Philosophy.lingua#r_MF5BYFZ69P934855BYSNJR9C2S): the hand-mill and the steam-mill.
-- [Capital, volume one, chapter 15, Machinery and Modern Industry — Karl Marx](sources/Marx-Capital-Machinery-and-Modern-Industry.lingua#r_6YDPBB0P8RQN2H3MFYE3ET235H): the working machine, water power and Watt's engine.
+- [Capital, volume one, chapter 15, Machinery and Modern Industry — Karl Marx](sources/Marx-Capital-Machinery-and-Modern-Industry.lingua#r_6YDPBB0P8RQN2H3MFYE3ET235H): the working machine, water power and Watt's engine; with the Portuguese Avante! translation, chapter 13.
 - [Lei nº 2.004, de 3 de outubro de 1953 — the petroleum law that created Petrobras](sources/Lei-2004-1953-Petrobras.lingua#r_9RRVS45YFSW1RR73D5F990HC1Y): official text, Portuguese.
+- [Decreto de expropiación petrolera — Lázaro Cárdenas, Mexico, 18 March 1938](sources/Decreto-expropiacion-petrolera-1938.lingua#r_6Z03Y3JYSSCTYYK88W2FP78JFB): the oil expropriation, Spanish.
+- [CHIPS Act of 2022 — United States, Public Law 117-167, Division A](sources/CHIPS-Act-2022.lingua#r_6BPYATGYH33XESS7X8EVMWJY80): the CHIPS for America Fund; public domain.
 
 **Interpretations**
 
@@ -33,6 +39,7 @@ These are the sources the route's own lessons cite. Each Record gives the editio
 - [Technics and Civilization — Lewis Mumford, 1934](sources/Mumford-Technics-and-Civilization.lingua#r_TE106FGJG4G5PCSHTJD5H308XY): eotechnic, paleotechnic and neotechnic phases; copyrighted, scan freely viewable.
 - [Man Makes Himself — V. Gordon Childe, 1936](sources/Childe-Man-Makes-Himself.lingua#r_0471A1X8DASZZ58KZDNMNACHS2): the Neolithic and urban revolutions; copyrighted until the end of 2027, scan freely viewable.
 - [As bases teóricas da história ambiental — José Augusto Pádua, 2010](sources/Padua-2010-Bases-teoricas-historia-ambiental.lingua#r_79XWNVKWARAP6117QYHG1ZKYHF): the theory of environmental history, in Portuguese; CC BY-NC.
+- [Os altos rendimentos da mineração na Hispânia romana — Maria da Glória Alves Portal, 1977](sources/Portal-1977-Mineracao-na-Hispania-romana.lingua#r_7EV6SXN1D3YMMY127649SVXMZP): Livy's bullion lists and Roman mining, in Portuguese; free to read.
 
 **Scientific evidence and data**
 
@@ -40,9 +47,10 @@ These are the sources the route's own lessons cite. Each Record gives the editio
 - [The domestication of Amazonia before European conquest — Clement and others, 2015](sources/Clement-2015-Domestication-of-Amazonia.lingua#r_RHN762CAMXX96WWXEPERDR261S): landscape domestication and terra preta.
 - [Lead pollution recorded in Greenland ice — McConnell and others, 2018](sources/McConnell-2018-Lead-pollution-Greenland-ice.lingua#r_2S0D99X70QKDH559JY7QZYZ7NA): Roman mining in the ice.
 - [The trajectory of the Anthropocene: The Great Acceleration — Steffen and others, 2015](sources/Steffen-2015-Great-Acceleration.lingua#r_3NP6QASBB7J0VNR8KNYYBZ6G7N): the dashboards of the Great Acceleration.
-- [Energy Production and Consumption — Our World in Data](sources/OWID-Energy-Production-and-Consumption.lingua#r_P1HMJ0RGF377HQ5SM298ABF9YD): world energy by source; CC BY.
+- [Energy Production and Consumption — Our World in Data](sources/OWID-Energy-Production-and-Consumption.lingua#r_P1HMJ0RGF377HQ5SM298ABF9YD): world energy by source and by country from 1965; CC BY.
 - [Maddison Project Database, version 2023 — Bolt and van Zanden](sources/Maddison-Project-Database-2023.lingua#r_7JTX2ZJYEYA5H4648HSYVH5255): long-run GDP per head; CC BY 4.0.
 - [Balanço Energético Nacional, séries históricas completas 1970–2025 — EPE](sources/EPE-BEN-Series-Historicas.lingua#r_E4TWFPY09R0H78B69FPTAJXX4J): Brazil's energy accounts; CC BY 4.0, Portuguese.
+- [National energy statistics — the United Kingdom's DUKES and historical coal data, and the United States' Monthly Energy Review](sources/National-energy-statistics-UK-and-US.lingua#r_KQWRVY046KEF20ZP5ETEMZGS05): national balances to check the world series; Open Government Licence and public domain.
 
 **Named without a Record.** The lessons name further books as rival readings at chapter or argument level, from their bibliographic identity only, without inspection on this date: Robert C. Allen, The British Industrial Revolution in Global Perspective (2009); Kenneth Pomeranz, The Great Divergence (2000); Andreas Malm, Fossil Capital (2016); E. A. Wrigley's work on the organic economy; Lynn White Jr., Medieval Technology and Social Change (1962), and P. H. Sawyer and R. H. Hilton's reply (1963); Marc Bloch's essay on the water-mill (1935); the Brenner debate; Moses Finley, The Ancient Economy; Karl Wittfogel, Oriental Despotism (1957), and Robert McC. Adams; James C. Scott, Against the Grain; David Graeber and David Wengrow, The Dawn of Everything; Caio Prado Jr., Formação do Brasil Contemporâneo (1942); João Fragoso and Manolo Florentino; Eric Williams, Capitalism and Slavery (1944); Seymour Drescher, Econocide (1977); Warren Dean, A Ferro e Fogo; Andreas Malm and Alf Hornborg's critique of the Anthropocene (2014); and Jason W. Moore on the Capitalocene. The era and strand trails that teach these debates record their editions.
 

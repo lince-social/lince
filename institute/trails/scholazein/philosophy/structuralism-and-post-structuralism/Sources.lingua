@@ -15,9 +15,15 @@ Import "sources/Panopticon-Bentham.lingua"
 Import "sources/Punicao-disciplina-Koerner.lingua"
 Import "sources/Relatorios-Ministerio-da-Justica.lingua"
 Import "sources/Library-Apollodorus-Frazer.lingua"
+Import "sources/Ecrits-Lacan.lingua"
+Import "sources/Kristeva-works-and-Aran.lingua"
+Import "sources/Encyclopedia-entries-Lacan-and-Kristeva.lingua"
+Import "sources/American-Notes-Dickens.lingua"
+Import "sources/Penitentiary-System-Beaumont-Tocqueville.lingua"
+Import "sources/World-Prison-Brief.lingua"
 
 Structuralism and post-structuralism sources — Saussure to Deleuze, with Brazilian evidence (@strux-sources: 0, is #chapter, #part-of @structuralism-and-post-structuralism) { r_C80YTSYKVYN2HTTTYNSX2ZFG29
-The trail reads one open founding text in French, Saussure's Cours on Wikisource; two open English texts, Althusser's essay at the Marxists Internet Archive and Barthes's "The Death of the Author" in its first printing; Bentham's Panopticon in the public-domain 1843 Works; and three Brazilian open-access articles on SciELO. The other primary works are in copyright and are assigned by part, chapter and section with their Brazilian editions named. The Stanford Encyclopedia entries are the guides.
+The trail reads one open founding text in French, Saussure's Cours on Wikisource; two open English texts, Althusser's essay at the Marxists Internet Archive and Barthes's "The Death of the Author" in its first printing; Bentham's Panopticon in the public-domain 1843 Works; three Brazilian open-access articles on SciELO, and, for the comparison of prisons, Dickens and Beaumont and Tocqueville in public-domain texts and the World Prison Brief. The other primary works are in copyright and are assigned by part, chapter and section with their Brazilian editions named. The Stanford Encyclopedia entries are the guides.
 
 **Primary texts**
 
@@ -27,14 +33,17 @@ The trail reads one open founding text in French, Saussure's Cours on Wikisource
 - [Mythologies — Roland Barthes](sources/Mythologies-Barthes.lingua#r_KNEPJW90MEDN3XPZF82974WCD7)
 - [The Death of the Author — Roland Barthes, translated by Richard Howard, Aspen 5+6](sources/Death-of-the-author-Barthes.lingua#r_0Q0P7JHC8Y9431X4DGCEVDQRY8)
 - [Ideology and Ideological State Apparatuses — Louis Althusser, translated by Ben Brewster, Marxists Internet Archive](sources/Ideology-and-ideological-state-apparatuses-Althusser.lingua#r_BACZ8JB3VVET16XRE91GEHNYJV)
+- [Écrits — Jacques Lacan](sources/Ecrits-Lacan.lingua#r_26B1D42H6VYE2QCCG0BX1QD1A3)
 - [Surveiller et punir and A verdade e as formas jurídicas — Michel Foucault](sources/Discipline-and-punish-Foucault.lingua#r_WGWFNWVE0M2DH5SQQSDR2EF0YD)
 - [Structure, Sign and Play in the Discourse of the Human Sciences, and Of Grammatology — Jacques Derrida](sources/Structure-sign-and-play-Derrida.lingua#r_RS49P8RN4GKHM9JV2ZN5W5HJTP)
+- [Julia Kristeva, Revolution in Poetic Language, Women's Time and Introdução à semanálise, with Pampa Olga Arán on Kristeva and Bakhtin](sources/Kristeva-works-and-Aran.lingua#r_JGCTWSRHX7KQHC707Q2RBK7D13)
 - [Post-scriptum sur les sociétés de contrôle — Gilles Deleuze](sources/Postscript-on-societies-of-control-Deleuze.lingua#r_01DHR0SD3M5E5EG6B87KNJXXBZ)
 - [The Library, book 3 — Apollodorus, translated by James George Frazer, Perseus Digital Library](sources/Library-Apollodorus-Frazer.lingua#r_SAYP5M9M0V2FKZ4HNPKPM12283)
 
 **Guides and Brazilian scholarship**
 
 - [Stanford Encyclopedia of Philosophy entries on Althusser, Foucault, Derrida and Deleuze](sources/Stanford-Encyclopedia-entries.lingua#r_SHF9FVY05PWTNYDJHV7GPMMZFA)
+- [Encyclopedia entries on Lacan and on feminist psychoanalysis — Stanford and Internet Encyclopedia of Philosophy](sources/Encyclopedia-entries-Lacan-and-Kristeva.lingua#r_BJRS29VESGNXGJVPCJYRX67GPV)
 - [De Jean de Léry a Claude Lévi-Strauss: por uma arqueologia de Tristes trópicos — Frank Lestringant](sources/Lery-to-Levi-Strauss-Lestringant.lingua#r_RMC8ZK72M36J8J18AYR3AWJYTV)
 - [Sociedade de controle — Rogério da Costa, São Paulo em Perspectiva](sources/Sociedade-de-controle-Costa.lingua#r_83ND8W59J9DTVCBJHE1TRP4WPT)
 
@@ -43,8 +52,11 @@ The trail reads one open founding text in French, Saussure's Cours on Wikisource
 - [Panopticon; or, The Inspection-House — Jeremy Bentham, in The Works of Jeremy Bentham, volume 4](sources/Panopticon-Bentham.lingua#r_3T6ZHZRZEP87QC4781TAM9Y2SS)
 - [Punição, disciplina e pensamento penal no Brasil do século XIX — Andrei Koerner, Lua Nova](sources/Punicao-disciplina-Koerner.lingua#r_395PFSJ3RE2PYJQVNGMY21FDWS)
 - [Relatórios do Ministério da Justiça do Império, 1838–1888](sources/Relatorios-Ministerio-da-Justica.lingua#r_2GJYCT56MPAV0ACZ428X448RWN)
+- [American Notes for General Circulation, chapter VII on the Eastern Penitentiary — Charles Dickens](sources/American-Notes-Dickens.lingua#r_VTXK374MJHH7VA3ZY1H12G4A3E)
+- [On the Penitentiary System in the United States and its Application in France — Gustave de Beaumont and Alexis de Tocqueville](sources/Penitentiary-System-Beaumont-Tocqueville.lingua#r_9ATRHX6H00C8V40RSE3JH0Q851)
+- [World Prison Brief — prison population rates by country, Institute for Crime and Justice Policy Research](sources/World-Prison-Brief.lingua#r_3R2E79AN3TAKFQE6AKJP2XP8WY)
 
-**Access.** Open: Saussure on Wikisource, Apollodorus on Perseus, Bentham on the Internet Archive, the three SciELO articles, Althusser and Barthes as free-to-read archive copies without open licences, and the Stanford entries. In copyright and not opened in this build: Lévi-Strauss, *Mythologies*, Foucault's books, Derrida, Deleuze's postscript and the Brazilian translations; their details were confirmed from bibliographies, catalogues and metadata, as each Record states. Not reachable: the Center for Research Libraries' record pages for the ministerial reports, which answered "403 Forbidden" on 12 December 2026. All entries were checked on 12 December 2026.
+**Access.** Open: Saussure on Wikisource, Apollodorus on Perseus, Bentham and Beaumont and Tocqueville on the Internet Archive, Dickens on Project Gutenberg, the three SciELO articles, Arán's article in Estudos Semióticos under CC BY-NC-SA 4.0, the World Prison Brief, Althusser and Barthes as free-to-read archive copies without open licences, and the Stanford entries. In copyright and not opened in this build: Lévi-Strauss, *Mythologies*, Foucault's books, Derrida, Deleuze's postscript, Lacan, Kristeva and the Brazilian translations; their details were confirmed from bibliographies, catalogues and metadata, as each Record states. Not reachable: the Center for Research Libraries' record pages for the ministerial reports, which answered "403 Forbidden" on 12 December 2026 and again when retried in round two. All entries were checked on 12 December 2026.
 
 **Return:** [Structuralism and post-structuralism](Structuralism-and-post-structuralism.lingua#r_E9FZ5J46AS9JR5142C51A54Z3E).
 } r_C80YTSYKVYN2HTTTYNSX2ZFG29

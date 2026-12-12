@@ -22,6 +22,18 @@ Import "sources/Golden-Ass-Adlington.lingua"
 Import "sources/Greek-Romances-Rowland-Smith.lingua"
 Import "sources/Homer-Multitext.lingua"
 Import "sources/Oxyrhynchus-Papyri.lingua"
+Import "sources/Herodotus-Macaulay.lingua"
+Import "sources/Thucydides-Crawley.lingua"
+Import "sources/Tucidides-Kury.lingua"
+Import "sources/Livy-Spillan.lingua"
+Import "sources/Tacitus-Annals-Church-Brodribb.lingua"
+Import "sources/Sima-Qian-Letter-to-Ren-An-Wikisource.lingua"
+Import "sources/Catullus-Burton-Smithers.lingua"
+Import "sources/Catulo-Oliva-Neto.lingua"
+Import "sources/Horace-Odes-Latin-and-Conington.lingua"
+Import "sources/Juvenal-Evans.lingua"
+Import "sources/Chanoca-Odorico-Mendes-Codex.lingua"
+Import "sources/Barbosa-Tragedia-grega-no-Brasil-Phoinix.lingua"
 
 Ancient literature sources — open editions, Brazilian translations and the tools of the text (@ancientlit-sources: 0, is #chapter, #part-of @ancient-literature) { r_XGQBFNTRP1HJT5KC0C27K5CX2Z
 The trail reads every ancient work in an open edition with standard book and line numbers — chiefly the Perseus Digital Library and Project Gutenberg — beside the Brazilian translations of Odorico Mendes and the Tradução Brasileira of the Bible on Portuguese Wikisource. Modern Portuguese translations and modern criticism in copyright are named with their status. The tools of the text — the Homer Multitext and the Oxyrhynchus Papyri — let the learner see the manuscripts and papyri behind the editions. All books stay external to the repository.
@@ -51,6 +63,18 @@ The following source Records belong to this subject:
 - [The Greek Romances of Heliodorus, Longus and Achilles Tatius — Rowland Smith](sources/Greek-Romances-Rowland-Smith.lingua#r_S3EGHQFKZJP6PQF995A4ZPH67P)
 - [The Homer Multitext project — the Venetus A and its scholia](sources/Homer-Multitext.lingua#r_Y49XRQJ2W0HFGWC8804Y8597Q7)
 - [The Oxyrhynchus Papyri — Egypt Exploration Society and the University of Oxford](sources/Oxyrhynchus-Papyri.lingua#r_SV0P0T35D74YF1QH8R7Q0DFX0R)
+- [The History of Herodotus — translated by G. C. Macaulay, Project Gutenberg ebooks 2707 and 2456](sources/Herodotus-Macaulay.lingua#r_CDYM1H4JH2ZP5RGYR3Y4G8GXX1)
+- [The History of the Peloponnesian War — Thucydides, translated by Richard Crawley, Project Gutenberg ebook 7142](sources/Thucydides-Crawley.lingua#r_ARQHE0Z73FA19W4V6Y8PN838AM)
+- [História da Guerra do Peloponeso — Tucídides, translated by Mário da Gama Kury](sources/Tucidides-Kury.lingua#r_16AMP0WNQ2BVJNQ41CRKEKPPBM)
+- [The History of Rome, books 1 to 8 — Livy, translated by D. Spillan, Project Gutenberg ebook 19725](sources/Livy-Spillan.lingua#r_H4PJ717SR3WGA4S7RF7KRFQMSK)
+- [The Annals — Tacitus, translated by Alfred John Church and William Jackson Brodribb, in Perseus](sources/Tacitus-Annals-Church-Brodribb.lingua#r_4KZVPM8Z1XYQ7VQEVV4Z9WWBSK)
+- [Letter to Ren An — Sima Qian, Chinese text on Wikisource](sources/Sima-Qian-Letter-to-Ren-An-Wikisource.lingua#r_7VDBMWGRT88C9NT01TM92YGB61)
+- [The Carmina of Catullus — translated by Richard Burton and Leonard Smithers, Project Gutenberg ebook 20732](sources/Catullus-Burton-Smithers.lingua#r_WA6Y09HRQXBXDN44WWAZJRPJD6)
+- [O livro de Catulo — translated by João Angelo Oliva Neto, Edusp, 1996](sources/Catulo-Oliva-Neto.lingua#r_3F2CTZTADVFKPNC2CC31M307N4)
+- [Horace, Odes — Latin text edited by Paul Shorey, and John Conington's English verse, Project Gutenberg ebooks 9646 and 5432](sources/Horace-Odes-Latin-and-Conington.lingua#r_XBSCZPQQRRT3BTC1XPBJVMX373)
+- [The Satires of Juvenal — translated by Lewis Evans, Project Gutenberg ebook 50657](sources/Juvenal-Evans.lingua#r_DPNZEHWJFDS7DGPCSEHWY039XH)
+- [Odorico Mendes por ele mesmo: traduzindo a Ilíada — Tatiana Chanoca, Codex, 2023](sources/Chanoca-Odorico-Mendes-Codex.lingua#r_V9ZGMDVCRQGFH1BK6MFMM7990V)
+- [A tragédia grega no Brasil — Tereza Virgínia Ribeiro Barbosa, Phoînix, 2014](sources/Barbosa-Tragedia-grega-no-Brasil-Phoinix.lingua#r_JN5PP2V4DX5PF2NRCK5VQMA6DA)
 
 Access differs: Perseus is CC BY-SA 3.0 US; the Project Gutenberg ebooks are public domain in the United States under the Project Gutenberg licence; the Wikisource texts are public domain; the modern translations, Auerbach, Weil in translation and Lord are in copyright and are named with what was and was not inspected. All entries were checked on 12 December 2026. Unreachable that day: the Center for Hellenic Studies (HTTP 503), Domínio Público (HTTP 403), the Classiques des sciences sociales site (no response), Princeton University Press (bot check) and the SciELO search (bot check).
 

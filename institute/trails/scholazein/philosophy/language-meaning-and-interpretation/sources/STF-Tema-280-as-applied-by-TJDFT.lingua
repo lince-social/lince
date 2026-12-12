@@ -1,0 +1,13 @@
+Import "../Language-meaning-and-interpretation.lingua"
+
+Brazil — the Supremo Tribunal Federal's Tema 280 on warrantless entry, RE 603.616, as compiled by the TJDFT (@langmi-src-stf-tema-280: 0, is #reference, #part-of @langmi-sources) { r_BPMCPH9ADN1VEEGHDAHDVM7TZE
+Tribunal de Justiça do Distrito Federal e dos Territórios, "[Inviolabilidade de domicílio e a validade da busca e apreensão como meio de prova](https://www.tjdft.jus.br/consultas/jurisprudencia/jurisprudencia-em-temas/direito-constitucional/a-inviolabilidade-de-domicilio-e-a-validade-da-busca-e-apreensao-como-meio-de-prova)", in the court's series Jurisprudência em temas. Portuguese. It quotes the Supremo Tribunal Federal's repercussão geral Tema 280, RE 603.616/RO, rapporteur Gilmar Mendes.
+
+**Licence:** official court publication; Brazilian judicial decisions are not protected by copyright under article 8 of Lei 9.610/1998.
+
+**Inspected on 12 December 2026:** the TJDFT page, which quotes article 5, XI, of the Constitution and the thesis of Tema 280, "A entrada forçada em domicílio sem mandado judicial só é lícita, mesmo em período noturno, quando amparada em fundadas razões, devidamente justificadas a posteriori", citing RE 603.616/RO with a DJe date of 8 October 2010, and applies it to annul evidence from an entry based only on anonymous reports. Several secondary sources date the plenary judgment to 5 November 2015, so the 2010 date may be that of the decision recognising general repercussion; confirm on the STF portal. The STF's thesis and process pages refused automated requests from both a command-line client and the WebFetch tool on this date; the full judgment was not read.
+
+**How to use it:** the Brazilian case of [the investigation](../research/Investigate-what-casa-means.lingua#r_CR8PAX5QWJ49599F75C3PQV7CN), beside the [Constitution](Constituicao-1988-Planalto.lingua#r_7VFJNP0VQSB4V8DKATFM1SAW35) and the [Penal Code](Codigo-Penal-Planalto.lingua#r_1CR6WDHBGEQEMV2EQDHY88P7BD). Tema 280 concerns when the guarantee may be overridden, not which spaces it covers; for the scope of "casa", search the STF and STJ in a browser.
+
+**Return:** [Language, meaning, and interpretation — sources](../Sources.lingua#r_G79BEQ1N4BTBJ3F2XE0XHATW7E) · [Language, meaning, and interpretation](../Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+} r_BPMCPH9ADN1VEEGHDAHDVM7TZE

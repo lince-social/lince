@@ -1,0 +1,13 @@
+Import "../Markets-organisations-and-economic-coordination.lingua"
+
+Prix des carburants en France — open data of the French government (@pemkt-prix-carburants-france: 0, is #reference, #part-of @pemkt-sources) { r_G3YB6CQYMTG2CHBEXT3TQBKN35
+Ministère de l'Économie, des Finances et de la Souveraineté industrielle et numérique. **Prix des carburants en France**, open data of the official fuel-price site, with instantaneous, daily and annual files of every station's prices. French. [Annual archive for 2024](https://donnees.roulez-eco.fr/opendata/annee/2024); datasets republished on [data.gouv.fr](https://www.data.gouv.fr/).
+
+**Licence:** Licence Ouverte, the French government's open licence, as stated on data.gouv.fr for the republished datasets.
+
+**Inspected on 12 December 2026:** the annual archive for 2024, which answered with a ZIP file named PrixCarburants_annuel_2024.zip of about 27 megabytes; the data.gouv.fr catalogue, which lists fuel-price datasets republished by public bodies under the Licence Ouverte. The ZIP was not opened.
+
+**How to use it:** the French case for the methods lesson and the investigation: every station is covered, so dispersion and pass-through can be measured without sampling error.
+
+**Return:** [Markets and coordination sources — Smith, Hayek, Polanyi, Coase and markets in several countries](../Sources.lingua#r_F0R41497EGB17AX042D8VE8FQ1).
+} r_G3YB6CQYMTG2CHBEXT3TQBKN35

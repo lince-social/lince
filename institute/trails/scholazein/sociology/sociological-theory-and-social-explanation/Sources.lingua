@@ -16,9 +16,12 @@ Import "sources/Feminist-sociology-readings.lingua"
 Import "sources/Du-Bois-Philadelphia-Negro-and-Souls.lingua"
 Import "sources/Late-twentieth-century-theory.lingua"
 Import "sources/INEP-Saeb-microdata.lingua"
+Import "sources/Rational-choice-and-analytical-sociology-readings.lingua"
+Import "sources/Postcolonial-and-decolonial-readings.lingua"
+Import "sources/PISA-2022-database.lingua"
 
-Sociological theory sources — classics in open editions, guides and Brazilian data (@soctheo-sources: 0, is #chapter, #part-of @sociological-theory-and-social-explanation) { r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D
-The trail reads each school in its own texts. The nineteenth-century classics are read in open editions: Comte and Durkheim in their French Alcan and Bachelier printings, Tocqueville and Du Bois at Project Gutenberg, Marx and Weber at the Marxists Internet Archive. The twentieth-century schools are in copyright: their books are named with chapter assignments and read in libraries, and the Stanford and Internet Encyclopedias of Philosophy serve as open guides. OpenStax's textbook and Yale's open course are the shared introduction for every Sociology trail. Brazilian editions are named in each record where they exist, and INEP's Saeb microdata are the evidence for the independent investigation.
+Sociological theory sources — classics in open editions, guides and assessment data (@soctheo-sources: 0, is #chapter, #part-of @sociological-theory-and-social-explanation) { r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D
+The trail reads each school in its own texts. The nineteenth-century classics are read in open editions: Comte and Durkheim in their French Alcan and Bachelier printings, Tocqueville and Du Bois at Project Gutenberg, Marx and Weber at the Marxists Internet Archive. The twentieth-century schools are in copyright: their books are named with chapter assignments and read in libraries, and the Stanford and Internet Encyclopedias of Philosophy serve as open guides. OpenStax's textbook and Yale's open course are the shared introduction for every Sociology trail. Brazilian and other translations are named in each record where they exist. The OECD's PISA database is the evidence for the independent investigation, which compares countries, with national assessments such as INEP's Saeb for a closer look at one of them.
 
 **Shared introduction**
 
@@ -44,13 +47,16 @@ The trail reads each school in its own texts. The nineteenth-century classics ar
 - [Discipline and Punish — Michel Foucault](sources/Foucault-Discipline-and-Punish.lingua#r_WR78X76ANP4DWNAT6RXPMAHTED)
 - [Feminist sociology — Beauvoir, Smith, Collins, Saffioti and Gonzalez](sources/Feminist-sociology-readings.lingua#r_8GHVBT17G4DD4AKRREYWTB3487)
 - [Late twentieth-century theory — Elias, Bourdieu, Giddens, Luhmann, Wallerstein, Callon and Latour](sources/Late-twentieth-century-theory.lingua#r_H11KRA6DBRGE0A1K7T6SG5Q0HG)
+- [Rational choice and analytical sociology — Coleman, Boudon, Gambetta, Breen and Goldthorpe, Elster, Hedström and Ostrom](sources/Rational-choice-and-analytical-sociology-readings.lingua#r_HKH4KK1M90MSM0Q1BEG0EYN7C2)
+- [Postcolonial and decolonial sociology — Alatas, Quijano, Connell, Bhambra and Chibber](sources/Postcolonial-and-decolonial-readings.lingua#r_1EX1E4A39VQFCKZWYK8R2R2S3D)
 
 **Data**
 
+- [PISA 2022 database — OECD](sources/PISA-2022-database.lingua#r_3TEEXZFDEWPTVCZE35VN2XZV6R)
 - [Saeb microdata — INEP](sources/INEP-Saeb-microdata.lingua#r_TMJ7M9KV52JB411HYNNDPD706C)
 - Household microdata and the international value surveys are recorded once, in [Methods of social investigation](../methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1): [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q), [World Values Survey](../methods-of-social-investigation/sources/World-Values-Survey.lingua#r_W3H53WGHWDYAY9B1Y9YA7RNV1S), [General Social Survey](../methods-of-social-investigation/sources/General-Social-Survey.lingua#r_JQWN8CZHWY89VCHWKW99NGHM3N) and [European Social Survey](../methods-of-social-investigation/sources/European-Social-Survey.lingua#r_RG3KWCGFQC50JH7ZW0EW9D805M).
 
-Access, checked on 12 December 2026: OpenStax's third edition is CC BY-NC-SA 4.0; Open Yale Courses is CC BY-NC-SA 3.0; Gutenberg, the Internet Archive's pre-1929 scans and the Coleman Report are public domain; the Marxists Internet Archive states its own terms per page; the encyclopedias are free to read; INEP's microdata are open government data. Les Classiques des sciences sociales of the Université du Québec à Chicoutimi, the Mead Project at Brock University, JSTOR and SciELO's search did not answer automated requests that day.
+Access, checked on 12 December 2026: OpenStax's third edition is CC BY-NC-SA 4.0; Open Yale Courses is CC BY-NC-SA 3.0; Gutenberg, the Internet Archive's pre-1929 scans and the Coleman Report are public domain; the Marxists Internet Archive states its own terms per page; the encyclopedias are free to read; INEP's microdata are open government data. Les Classiques des sciences sociales of the Université du Québec à Chicoutimi, the Mead Project at Brock University, JSTOR and SciELO's search did not answer automated requests that day. On the round-2 check of the same date, Les Classiques des sciences sociales gave no answer, and the Mead Project and SciELO's search answered HTTP 403, to one WebFetch and one curl attempt each; the OECD's PISA pages also answered HTTP 403.
 
 **Return:** [Sociological theory and social explanation](Sociological-theory-and-social-explanation.lingua#r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3).
 } r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D

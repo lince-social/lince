@@ -1,0 +1,52 @@
+Import "German.lingua"
+Import "sources/Kant-Aufklaerung-1784-Wikisource.lingua"
+Import "sources/Kant-translations-Beck-Morao-Araujo.lingua"
+Import "sources/Marx-Thesen-ueber-Feuerbach.lingua"
+Import "sources/Marx-Achtzehnte-Brumaire.lingua"
+Import "sources/Hegel-Phaenomenologie-Vorrede.lingua"
+Import "sources/Nietzsche-Froehliche-Wissenschaft.lingua"
+Import "sources/Weber-Protestantische-Ethik-Zeno.lingua"
+Import "sources/Goethe-Werther-and-Faust.lingua"
+Import "sources/Heine-Lore-Ley.lingua"
+Import "sources/Rilke-Torso-and-Duineser-Elegien.lingua"
+Import "sources/Benjamin-Begriff-der-Geschichte.lingua"
+Import "sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua"
+Import "sources/Kroeh-German-Science-Reader.lingua"
+Import "sources/DWDS-and-Woerterbuchnetz.lingua"
+Import "sources/Fischer-Alemao-instrumental-para-filosofia.lingua"
+
+German sources — texts, editions, translations, grammars and courses in Portuguese (@deread-sources: 0, is #chapter, #part-of @german-for-sources) { r_AGKQ3104VQZ7FZQW1DCYMDVYX2
+The trail reads German from one open grammar, a reading method of 1907, two dictionary portals, open texts and editions of the authors other Scholazein trails assign, and published translations to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external; the trail keeps only addresses, quotations and the learner's own work.
+
+**Grammar, method and dictionaries.**
+
+- [Grimm Grammar and Deutsch im Blick](sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1) — University of Texas at Austin, Creative Commons Attribution 4.0; the reference grammar of the foundation lessons.
+- [Kroeh's German Science Reader, 1907](sources/Kroeh-German-Science-Reader.lingua#r_WS6DCGBQ9SK9NPPXF29MDEFD09) — a reading-knowledge method for the extended attribute and the long period.
+- [DWDS and Wörterbuchnetz](sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68) — the modern dictionary with corpus and etymology, and the historical dictionaries, among them the Grimms' Deutsches Wörterbuch.
+
+**Philosophy and social thought.**
+
+- [Kant, Was ist Aufklärung?, 1784, on Wikisource, with Cassirer's edition of 1913](sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8).
+- [Marx, Thesen über Feuerbach, manuscript and Engels's edition](sources/Marx-Thesen-ueber-Feuerbach.lingua#r_5CQ3EYAH3GWP46A479HBP7X65T).
+- [Marx, Der achtzehnte Brumaire, Projekt Gutenberg-DE](sources/Marx-Achtzehnte-Brumaire.lingua#r_7Y9JP7VW1SF8MSNY45YW0801X9).
+- [Hegel, Phänomenologie des Geistes, the Vorrede, Projekt Gutenberg-DE](sources/Hegel-Phaenomenologie-Vorrede.lingua#r_CCEJJBT1ATDXEB0DZ0XKNQEQFT).
+- [Nietzsche, Die fröhliche Wissenschaft, Projekt Gutenberg-DE](sources/Nietzsche-Froehliche-Wissenschaft.lingua#r_Y1RJCZQPZFF5SASQW33WWMDDSA).
+- [Weber, Die protestantische Ethik, Zeno.org](sources/Weber-Protestantische-Ethik-Zeno.lingua#r_P14EWXXPVX27TRP353RVX0D793).
+- [Benjamin, Über den Begriff der Geschichte, textlog.de](sources/Benjamin-Begriff-der-Geschichte.lingua#r_V41WZSSYZYTGVSBPY1Z0JBS8YQ).
+
+**Literature.**
+
+- [Goethe, Werther and Faust I, Project Gutenberg](sources/Goethe-Werther-and-Faust.lingua#r_N1C494YBQB4WG0E86CEY82XTFQ).
+- [Heine, the Loreley, Buch der Lieder, 1827, on Wikisource](sources/Heine-Lore-Ley.lingua#r_0TRQDPDGMEM4GE0K0GNDEGFB45).
+- [Rilke, Archaïscher Torso Apollos and the Duino Elegies](sources/Rilke-Torso-and-Duineser-Elegien.lingua#r_JBZDCFHPMWPZ3F18N0QX1AVCAQ).
+
+**Translations to test against.** [Beck's English and the Portuguese of Artur Morão and Saulo de Freitas Araujo](sources/Kant-translations-Beck-Morao-Araujo.lingua#r_X0ERDZ8MJ910C8E1ZC2EV6DXYW) for the investigation. English translations of Hegel, Marx, Nietzsche, Weber, Benjamin, Husserl and Heidegger, and the translations of Goethe, Heine and Rilke, are recorded in the trails that read those authors and linked from the lessons.
+
+**Courses in Portuguese.** [Fischer's Alemão instrumental para filosofia](sources/Fischer-Alemao-instrumental-para-filosofia.lingua#r_CEXFNGZAXCDSDHWZ8F0ZZ6NXTN) records, in a journal of the Universidade Estadual de Campinas, a Brazilian university course in reading German for philosophy students. Morão's translation was made in Portugal, Araujo's in Brazil.
+
+**Texts read in library copies.** Husserl's Ideen, 1913, and Heidegger's Sein und Zeit, 1927, are recorded with their translations in the phenomenology trail; Adorno and Horkheimer's Dialektik der Aufklärung, 1947, is in copyright and is named only for its terms.
+
+**Could not be reached on 12 December 2026.** The Deutsches Textarchiv, which holds facsimiles and transcriptions of the first editions of Kant's essay, Hegel's Phänomenologie, Goethe's Werther and Marx's Kapital, answered every automated request with a JavaScript check, which this review did not bypass. The Akademie-Ausgabe of Kant on korpora.org timed out. The digital Berlinische Monatsschrift of the Universitätsbibliothek Bielefeld presented a bot check. The German pages of Das Kapital on the Marxists Internet Archive returned "not found", and mlwerke.de showed only a notice that the site was being rebuilt. Fischer's article is a scan without a text layer.
+
+**Return:** [German for reading the sources](German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_AGKQ3104VQZ7FZQW1DCYMDVYX2

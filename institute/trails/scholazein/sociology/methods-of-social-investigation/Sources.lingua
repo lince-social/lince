@@ -1,15 +1,18 @@
 Import "Methods-of-social-investigation.lingua"
 Import "sources/IBGE-microdata.lingua"
 Import "sources/World-Values-Survey.lingua"
+Import "sources/Focus-group-and-online-research-readings.lingua"
+Import "sources/Mixed-methods-and-qualitative-analysis-readings.lingua"
 Import "sources/General-Social-Survey.lingua"
 Import "sources/European-Social-Survey.lingua"
 Import "sources/Malinowski-Argonauts-of-the-Western-Pacific.lingua"
 Import "sources/Brazilian-ethnography-readings.lingua"
 Import "sources/Methods-books.lingua"
 Import "sources/Brazilian-archives-and-collections.lingua"
+Import "sources/Digitised-newspaper-libraries.lingua"
 
 Methods of social investigation sources — public microdata, fieldwork classics and archives (@socmeth-sources: 0, is #chapter, #part-of @methods-of-social-investigation) { r_0BSDPEXM7TA2G0X4C85MR0NCXF
-The methods trail rests on public data and on the classics of fieldwork. The four data sources recorded here serve every Sociology trail and are linked from them rather than repeated. Fieldwork is read in Malinowski's open text and in copyrighted methods books named with chapter assignments; Brazilian anthropology supplies the methodological essays for studying one's own society, and Brazilian public archives supply the documents. The shared introduction, OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapter 2, is recorded in the theory trail.
+The methods trail rests on public data and on the classics of fieldwork. The four data sources recorded here serve every Sociology trail and are linked from them rather than repeated. Fieldwork is read in Malinowski's open text and in copyrighted methods books named with chapter assignments; Brazilian anthropology supplies methodological essays on studying one's own society; focus groups, online research and mixed methods have their own records; and national newspaper libraries of Brazil, the United States, France, Australia and the Netherlands supply documents for comparison. The shared introduction, OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapter 2, is recorded in the theory trail.
 
 **Data**
 
@@ -23,9 +26,12 @@ The methods trail rests on public data and on the classics of fieldwork. The fou
 - [Argonauts of the Western Pacific — Bronisław Malinowski](sources/Malinowski-Argonauts-of-the-Western-Pacific.lingua#r_RN9KPE50EK91234ANK3C6FG4S5)
 - [Brazilian ethnography — DaMatta, Gilberto Velho and Alba Zaluar](sources/Brazilian-ethnography-readings.lingua#r_CTTB86C7JTM3CV13Z6CSZAMXF0)
 - [Methods books — design, interviews, ethnography and documents](sources/Methods-books.lingua#r_MHFKXM8FHPB0HFAVQN8QBG00FB)
+- [Focus groups and online research — Kitzinger, Merton, Gatti, Why We Post and the AoIR guidelines](sources/Focus-group-and-online-research-readings.lingua#r_X76T5PXNK7EVG9SGTR9KP7293M)
+- [Mixed methods and qualitative analysis — Marienthal, Small, Lieberman, Saldaña, Braun and Clarke, QualCoder and Taguette](sources/Mixed-methods-and-qualitative-analysis-readings.lingua#r_2GHFQA0ZEBA8B9VE5DK00JP0A4)
 - [Brazilian archives and collections — Hemeroteca Digital and the Arquivo Nacional](sources/Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW)
+- [Digitised newspaper libraries — Chronicling America, Gallica and RetroNews, Trove and Delpher](sources/Digitised-newspaper-libraries.lingua#r_QCXT0CP51XEDFYE36EBAHPCW13)
 
-Access, checked on 12 December 2026: IBGE's FTP server and data API, the WVS, GSS and ESS sites, ICPSR, Gutenberg, the Biblioteca Nacional's digital newspaper library and the Arquivo Nacional answered; www.ibge.gov.br and SIDRA refused automated requests (HTTP 403); CPDOC did not answer. The survey download conditions were not read and must be accepted by each user.
+Access, checked on 12 December 2026: IBGE's FTP server and data API, the WVS, GSS and ESS sites, ICPSR, Gutenberg, the Biblioteca Nacional's digital newspaper library and the Arquivo Nacional answered; www.ibge.gov.br and SIDRA refused automated requests (HTTP 403); CPDOC did not answer. The survey download conditions were not read and must be accepted by each user. On the round-2 check of the same date, CPDOC's address answered HTTP 404 to curl, and the IBGE portal HTTP 403 to WebFetch and curl.
 
 **Return:** [Methods of social investigation](Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
 } r_0BSDPEXM7TA2G0X4C85MR0NCXF

@@ -18,6 +18,14 @@ Import "sources/Petrarch-Robinson-Rolfe.lingua"
 Import "sources/Petrarch-De-insigni-obedientia-Latin-Wikisource.lingua"
 Import "sources/Golden-Legend-Caxton-Fordham.lingua"
 Import "sources/Reynard-Caxton-Wikisource.lingua"
+Import "sources/Njals-Saga-Dasent.lingua"
+Import "sources/Nibelungenlied-Lettsom.lingua"
+Import "sources/Tales-from-the-Old-French-Butler.lingua"
+Import "sources/Roman-de-la-Rose-Marteau.lingua"
+Import "sources/Cantigas-de-Santa-Maria-Oxford-database.lingua"
+Import "sources/Cechinel-Divina-Comedia-Brasil.lingua"
+Import "sources/Frateschi-Vieira-Olhos-e-coracao.lingua"
+Import "sources/Severs-Literary-Relationships-Clerkes-Tale.lingua"
 
 Medieval literature sources — open texts, a course and Portuguese-language editions (@medlit-sources: 0, is #chapter, #part-of @medieval-literature) { r_GBTNMN1FAPBRPZF5P9ZH6SGJCG
 The trail is read in open editions: Project Gutenberg translations and originals, Wikisource transcriptions in Italian, Latin, Portuguese and English, the Internet Medieval Sourcebook, the Galician-Portuguese cantigas database of the Universidade Nova de Lisboa, and an Open Yale course on Dante. The lessons assign exact fitts, laisses, verse ranges, cantos, days and stories, and Skeat's group-and-line numbers. Each Record below gives the edition, language, access, licence and what was actually opened. All books stay external to this repository.
@@ -56,7 +64,18 @@ The trail is read in open editions: Project Gutenberg translations and originals
 - [The Golden Legend of Jacobus de Voragine — Caxton’s English, Temple Classics 1900, Internet Medieval Sourcebook](sources/Golden-Legend-Caxton-Fordham.lingua#r_6FT510131R4TFP8SC9P38BY8N2)
 - [The History of Reynard the Fox — William Caxton’s translation of 1481, Wikisource](sources/Reynard-Caxton-Wikisource.lingua#r_54SWS1F5E0REWC7QGVMJ3JDBT3)
 
-**Portuguese-language sources.** The cantigas database, José Pedro Xavier Pinheiro's Brazilian translation of the Commedia and Machado de Assis's translation of Inferno XXV are the Portuguese-language editions read in this trail. Domínio Público answered with HTTP 403 and the SciELO search with a bot check on 12 December 2026, so no Brazilian article or Domínio Público edition could be inspected. Segismundo Spina's *A Lírica Trovadoresca*, the Brazilian translations of Dante by Cristiano Martins and Italo Eugenio Mauro, and Paulo Vizioli's *Os Contos de Cantuária* are named in the lessons from the bibliography without inspection.
+**Sagas, lais, fabliaux and the Marian songbook; Brazilian scholarship and a critical text.**
+
+- [The Story of Burnt Njal — translated by George Webbe Dasent, Project Gutenberg ebook 17919](sources/Njals-Saga-Dasent.lingua#r_P9R9J9T2VN1A7BA6AP9W9RB8PV)
+- [The Nibelungenlied — translated by William Nanson Lettsom, Project Gutenberg ebook 38468](sources/Nibelungenlied-Lettsom.lingua#r_B2WM4BEVBJJSK24K6XT1Y6S1AZ)
+- [Tales from the Old French — translated by Isabel Butler, 1910, Project Gutenberg ebook 36658](sources/Tales-from-the-Old-French-Butler.lingua#r_B8HTBXQARRTH4JG76T8B8NSXQT)
+- [Le Roman de la Rose — Guillaume de Lorris and Jean de Meun, edited by Pierre Marteau, 1878, Project Gutenberg ebook 16816](sources/Roman-de-la-Rose-Marteau.lingua#r_304M8X19W07VRNHCM2D4MVQZY8)
+- [The Oxford Cantigas de Santa Maria database — Stephen Parkinson and Deirdre Jackson](sources/Cantigas-de-Santa-Maria-Oxford-database.lingua#r_VBRJKH71R1897XADW8PV8P540R)
+- [A Divina Comédia de Dante Alighieri: um percurso pelo Brasil do século XX — Fernanda Moro Cechinel, Revista de Italianística, 2021](sources/Cechinel-Divina-Comedia-Brasil.lingua#r_YGQESR9JSD4KBENQC5EX8EST13)
+- [Olhos e coração na lírica galego-portuguesa — Yara Frateschi Vieira, Revista do CESP, 2009](sources/Frateschi-Vieira-Olhos-e-coracao.lingua#r_9ET5H6XAG9TCZYYCAT6PGSC4BJ)
+- [The Literary Relationships of Chaucer's Clerkes Tale — J. Burke Severs, 1942](sources/Severs-Literary-Relationships-Clerkes-Tale.lingua#r_ZH84K0D8V06N5811ZQD5K3EPEF)
+
+**Portuguese-language sources.** The cantigas database, José Pedro Xavier Pinheiro's Brazilian translation of the Commedia and Machado de Assis's translation of Inferno XXV are the Portuguese-language editions read in this trail. Domínio Público answered with HTTP 403 and the SciELO search with a bot check on 12 December 2026; two Brazilian articles were then read from the journals' own sites, Cechinel on Dante in Brazil and Frateschi Vieira on the Galician-Portuguese lyric. Segismundo Spina's *A Lírica Trovadoresca*, the Brazilian translations of Dante by Cristiano Martins and Italo Eugenio Mauro, and Paulo Vizioli's *Os Contos de Cantuária* are named in the lessons from the bibliography without inspection.
 
 **Copyrighted criticism named without inspection.** Tolkien's "Beowulf: The Monsters and the Critics" (1936); Bédier's *Les Légendes épiques*; Menéndez Pidal's *La Chanson de Roland y el neotradicionalismo* (1959); Lord's *The Singer of Tales* (1960); Auerbach's *Mimesis*, chapters 5, 6 and 8, and his essay "Figura"; Croce's *La poesia di Dante* (1921); Branca's *Boccaccio medievale* (1956); Mazzotta's *The World at Play in Boccaccio's Decameron*; Jill Mann's *Chaucer and Medieval Estates Satire* (1973); Severs's *The Literary Relationships of Chaucer's Clerkes Tale* (1942); Cerquiglini's *Éloge de la variante* (1989); Vinaver's *The Works of Sir Thomas Malory* (1947). Use them from a library; the lessons state which argument each one supplies.
 

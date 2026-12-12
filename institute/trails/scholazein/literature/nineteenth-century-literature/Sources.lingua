@@ -13,6 +13,14 @@ Import "sources/Dostoevsky-Crime-and-Punishment-and-Karamazov.lingua"
 Import "sources/Baudelaire-and-Rimbaud-Gutenberg.lingua"
 Import "sources/Ibsen-and-Chekhov-Gutenberg.lingua"
 Import "sources/Critical-readings-for-the-nineteenth-century.lingua"
+Import "sources/Novalis-Hoffmann-Heine-Gutenberg.lingua"
+Import "sources/Heine-hein-Vallias-and-O-infamiliar-Autentica.lingua"
+Import "sources/Leopardi-Canti-and-Manzoni-Promessi-sposi-Gutenberg.lingua"
+Import "sources/Leopardi-and-Manzoni-Brazilian-editions.lingua"
+Import "sources/Galdos-and-Eca-de-Queiros-Gutenberg-and-Brazilian-editions.lingua"
+Import "sources/Victorian-poets-Gutenberg-and-Bandeira.lingua"
+Import "sources/Uncle-Toms-Cabin-in-the-National-Era-UVA.lingua"
+Import "sources/Critical-readings-added-in-round-2.lingua"
 
 Nineteenth-century literature sources — open editions, Brazilian translations, serial archives and criticism (@lit19-sources: 0, is #chapter, #part-of @nineteenth-century-literature) { r_BMJWVYFKWP67TEGYVTS29A5YBK
 Every primary work is read in an open edition on Project Gutenberg, in English and, where possible, in the original French; each major work also has a Brazilian translation, checked on its publisher's page. Machado de Assis's 1866 translation of Hugo is on Project Gutenberg from the Brasiliana Guita e José Mindlin scans. Serial instalments are read on Dickens Journals Online. The critical books are named as readings without inspection. Gutenberg texts are public domain in the United States and free under the Project Gutenberg licence; Dickens Journals Online shows a CC BY badge; the Brazilian translations and the critical books are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
@@ -31,6 +39,14 @@ Every primary work is read in an open edition on Project Gutenberg, in English a
 - [Les Fleurs du mal and Rimbaud's poems — Project Gutenberg; As flores do mal, translated by Júlio Castañon Guimarães, Penguin-Companhia 2019](sources/Baudelaire-and-Rimbaud-Gutenberg.lingua#r_QJZXSRD2S5YSH440A05JJS2CXM)
 - [A Doll's House, Hedda Gabler and Chekhov's plays — Project Gutenberg; A dama do cachorrinho, translated by Boris Schnaiderman, Editora 34](sources/Ibsen-and-Chekhov-Gutenberg.lingua#r_G0G5Z3ZW5Z165YF61HD1S82WWA)
 - [Critical readings — Auerbach, Lukács, Bakhtin, Gilbert and Gubar, Benjamin and Szondi, named without inspection](sources/Critical-readings-for-the-nineteenth-century.lingua#r_137E5JGGPGZH9X5TZ7VSC5PRW1)
+- [Novalis, E. T. A. Hoffmann and Heinrich Heine — German texts and English translations, Project Gutenberg](sources/Novalis-Hoffmann-Heine-Gutenberg.lingua#r_RYWVCR90AJW0XWXXMFJRE72Q7N)
+- [Heine, hein? translated by André Vallias, Perspectiva 2011; and O infamiliar with O homem da areia, Autêntica 2019](sources/Heine-hein-Vallias-and-O-infamiliar-Autentica.lingua#r_05XXHWVJNDD37FW72E4Z6VSWCZ)
+- [I Canti — Leopardi; I promessi sposi and The Betrothed — Manzoni, Project Gutenberg](sources/Leopardi-Canti-and-Manzoni-Promessi-sposi-Gutenberg.lingua#r_8BB7Y9E09K0DV2E643468MV8VS)
+- [Os noivos, translated by Francisco Degani, Nova Alexandria 2012; and Leopardi's Poesia e prosa, Nova Aguilar 1996](sources/Leopardi-and-Manzoni-Brazilian-editions.lingua#r_XFR3YWZ4723ZM2BV548D1QBW8N)
+- [Fortunata y Jacinta — Galdós; O crime do padre Amaro and Os Maias — Eça de Queirós, Project Gutenberg, with Brazilian editions](sources/Galdos-and-Eca-de-Queiros-Gutenberg-and-Brazilian-editions.lingua#r_1B3H2K2NN9RNBQ1REYP0RPKVDS)
+- [Tennyson, the Brownings, Christina Rossetti and Hopkins — Project Gutenberg; with Manuel Bandeira's Barrett Browning](sources/Victorian-poets-Gutenberg-and-Bandeira.lingua#r_PHNWRY44K89JFN0W4V73PS5ZQR)
+- [Uncle Tom's Cabin in the National Era — University of Virginia archive](sources/Uncle-Toms-Cabin-in-the-National-Era-UVA.lingua#r_6Q9YY8673495BFZ0MDM59TBWHH)
+- [Critical readings — Freud, Gramsci, Timpanaro, Moretti, Langbaum and Armstrong](sources/Critical-readings-added-in-round-2.lingua#r_NFYFJC4SHN2FQN3JQDTWHB5TK2)
 
 **Return:** [Nineteenth-century literature](Nineteenth-century-literature.lingua#r_C0VNNZFJGFQ6AD92XPXY82PYP5).
 } r_BMJWVYFKWP67TEGYVTS29A5YBK

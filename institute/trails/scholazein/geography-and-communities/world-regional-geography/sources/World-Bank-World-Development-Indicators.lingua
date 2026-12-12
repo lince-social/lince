@@ -1,0 +1,13 @@
+Import "../World-regional-geography.lingua"
+
+World Development Indicators — World Bank (@worldreg-src-wdi: 0, is #reference, #part-of @worldreg-sources) { r_7HGTHBRATHNNH8ZG1MRS47K3K8
+World Bank. **World Development Indicators.** Washington, DC: World Bank, updated continuously. English. [Data catalogue entry](https://datacatalog.worldbank.org/search/dataset/0037712/World-Development-Indicators), [DataBank](https://databank.worldbank.org/source/world-development-indicators).
+
+**Licence:** Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the data catalogue entry: over 1,500 indicators for more than 200 countries and territories, annual, with national coverage from 1960 to 2025; the licence; and the files of the current and historical classifications of countries by income, last updated in October and November 2026. No series was downloaded.
+
+**How to use it:** the standard source for comparing regions by income, economic structure, trade, urbanisation, health and education; always record the indicator code and the download date.
+
+**Return:** [World regional geography sources — open textbooks, Reclus and world data](../Sources.lingua#r_PP5TEEY1GW0P9S7TB6RXV1CXES).
+} r_7HGTHBRATHNNH8ZG1MRS47K3K8

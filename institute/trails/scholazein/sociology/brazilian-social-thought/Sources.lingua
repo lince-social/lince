@@ -6,15 +6,19 @@ Import "sources/Freyre-and-racial-democracy-SciELO-articles.lingua"
 Import "sources/Cordial-man-and-Darcy-Ribeiro-SciELO-articles.lingua"
 Import "sources/Precursors-Nabuco-and-Bomfim.lingua"
 Import "sources/IBGE-Census-colour-or-race.lingua"
+Import "sources/Furtado-Guerreiro-Ramos-Gonzalez-and-Vianna.lingua"
+Import "sources/Comparative-readings-for-the-interpreters.lingua"
 
 Brazilian social thought sources — the interpretations, their critics and Brazilian data (@brsoc-sources: 0, is #chapter, #part-of @brazilian-social-thought) { r_8319D3R8DM5AZ02469VP1D3HMN
-The trail reads the interpretations of Brazil in their own books, which are all in copyright and are assigned by chapter from the standard Brazilian editions. The open layer is Brazilian: SciELO articles for the debates around each book, SciELO Books and the Biblioteca Brasiliana Guita e José Mindlin for the nineteenth-century precursors, IBGE's census tables and the Biblioteca Nacional's Hemeroteca Digital for the investigation.
+The trail reads the interpretations of Brazil in their own books, which are all in copyright and are assigned by chapter from the standard Brazilian editions. A comparative layer — Tannenbaum's *Slave and Citizen* open at the Internet Archive, the Combahee River Collective's statement, Prebisch's CEPAL report, and the books of Degler, Gerschenkron, Wallerstein, Evans, Alatas, Collins, Moore and others named by chapter — sets each interpreter beside counterparts elsewhere. The open layer is Brazilian: SciELO articles for the debates around each book, SciELO Books and the Biblioteca Brasiliana Guita e José Mindlin for the nineteenth-century precursors, IBGE's census tables and the Biblioteca Nacional's Hemeroteca Digital for the investigation.
 
 **The interpretations**
 
 - [Interpretations of Brazil — Freyre, Sérgio Buarque, Caio Prado and Darcy Ribeiro](sources/Interpretations-of-Brazil-classic-essays.lingua#r_P6JJKH4B0RKKR0RP96HHN57H8Y)
 - [Florestan Fernandes — the race-relations study and the bourgeois revolution](sources/Florestan-Fernandes-books-and-studies.lingua#r_G1VKTWV600FYZWMKDCPC83VQKQ)
 - [Dependency and the critique of dualism — Furtado, Cardoso and Faletto, Marini and Oliveira](sources/Dependency-and-the-critique-of-dualism.lingua#r_3CW0GY5DRZ5SRDRPDQTCBFYBTV)
+- [Furtado, Guerreiro Ramos, Lélia Gonzalez and Oliveira Vianna — editions, open texts and studies](sources/Furtado-Guerreiro-Ramos-Gonzalez-and-Vianna.lingua#r_CQM7QRG1KNKHRSK7KZP4MT84B9)
+- [Comparative readings for the interpreters — Tannenbaum, Degler, Prebisch, Gerschenkron, Wallerstein, Evans, Alatas, Collins and the corporatism debate](sources/Comparative-readings-for-the-interpreters.lingua#r_3R2V9AYN7KB6F82N0PQDP614X1)
 
 **Open debates and precursors**
 

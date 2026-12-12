@@ -20,9 +20,13 @@ Import "sources/Marx-Posfacio-O-Capital-Barata-Moura.lingua"
 Import "sources/Pryor-Guidelines-Writing-Philosophy.lingua"
 Import "sources/Montaigne-Essays-Cotton.lingua"
 Import "sources/Further-scholarship.lingua"
+Import "sources/Aristotle-Topics-and-Sophistical-Refutations.lingua"
+Import "sources/Locke-Essay-IV-17-Gutenberg.lingua"
+Import "sources/Haddad-Refutacoes-Sofisticas.lingua"
+Import "sources/SEP-Mohist-Canons-Fraser.lingua"
 
 Philosophical inquiry sources — dialogues, a scholastic article, Hegel, Marx and guides (@phinq-sources: 0, is #chapter, #part-of @philosophical-inquiry-argument-and-dialectic) { r_E0MXKSK4QYTZ9VY6WJJFSKFQND
-The trail reads open primary texts: Jowett's Plato from Project Gutenberg, with Burnet's Greek and Fowler's English at Perseus for checking references; Abelard's prologue in the Internet Medieval Sourcebook; Aquinas in the 1920 Dominican translation; Hegel and Marx at the Marxists Internet Archive in English and Portuguese; and Montaigne in Cotton's translation. Guides are the Stanford and Internet Encyclopedias and Jim Pryor's writing guidelines. Brazilian scholarship comes from two open journals, Educação e Filosofia of the Universidade Federal de Uberlândia and Educação of the Universidade Federal de Santa Maria. Every Record states the edition, language, licence and the passages actually inspected on 12 December 2026; copyrighted scholarship that was not inspected is gathered in the last Record with its status. All texts stay external to the repository.
+The trail reads open primary texts: Jowett's Plato from Project Gutenberg, with Burnet's Greek and Fowler's English at Perseus for checking references; Abelard's prologue in the Internet Medieval Sourcebook; Aquinas in the 1920 Dominican translation; Hegel and Marx at the Marxists Internet Archive in English and Portuguese; and Montaigne in Cotton's translation; Aristotle's Topics and Sophistical Refutations at the Internet Classics Archive, Locke on Project Gutenberg, and, for the Nyāya Sūtra, the edition recorded by the Indian schools trail. Guides are the Stanford and Internet Encyclopedias and Jim Pryor's writing guidelines. Brazilian scholarship comes from two open journals, Educação e Filosofia of the Universidade Federal de Uberlândia and Educação of the Universidade Federal de Santa Maria. Every Record states the edition, language, licence and the passages actually inspected on 12 December 2026; copyrighted scholarship that was not inspected is gathered in the last Record with its status. All texts stay external to the repository.
 
 - [Plato, Apology, translated by Benjamin Jowett — Project Gutenberg ebook 1656](sources/Plato-Apology-Jowett.lingua#r_BVPJ14M78M8TZAJPB9V7CZJ2A6)
 - [Plato, Crito, translated by Benjamin Jowett — Project Gutenberg ebook 1657](sources/Plato-Crito-Jowett.lingua#r_V7GX71J2YK7BQ6JRCPARPZ57ZD)
@@ -38,6 +42,10 @@ The trail reads open primary texts: Jowett's Plato from Project Gutenberg, with 
 - [Tatyana Murer Cavalcante and Terezinha Oliveira, Ética na Universidade Medieval — Educação, UFSM](sources/Cavalcante-Oliveira-Universidade-Medieval.lingua#r_AQCE5XF6FH7PMTXB1RN71BFCCP)
 - [G. W. F. Hegel, Preface to the Phenomenology of Spirit — Hegel-by-HyperText, Marxists Internet Archive](sources/Hegel-Phenomenology-Preface-marxists.lingua#r_N5NWMMQC4Q1CBX0HG0Q77W134D)
 - [G. W. F. Hegel, Prefácio à Fenomenologia do Espírito — Arquivo Marxista na Internet, em português](sources/Hegel-Prefacio-Fenomenologia-MIA.lingua#r_246XRPAF9ZN93VMCFK9HC0KBT9)
+- [Aristotle, Topics and On Sophistical Refutations — W. A. Pickard-Cambridge's translation at the Internet Classics Archive](sources/Aristotle-Topics-and-Sophistical-Refutations.lingua#r_QK60ZYZMP38MD2E03HCAVSNCCK)
+- [John Locke, An Essay concerning Human Understanding, Book IV, chapter 17 — Project Gutenberg ebook 10616](sources/Locke-Essay-IV-17-Gutenberg.lingua#r_GR2PMJT822NR09TE1FGKNCSKVC)
+- [Acerca das Refutações Sofísticas, de Aristóteles, capítulos 1 e 16 — Alice Bitencourt Haddad, Cadernos de Literatura em Tradução, 2025](sources/Haddad-Refutacoes-Sofisticas.lingua#r_QT1CH64D3YZBCY5Q8Y8T09781F)
+- [Mohist Canons — Chris Fraser, Stanford Encyclopedia of Philosophy](sources/SEP-Mohist-Canons-Fraser.lingua#r_RJXAKAZTGXXKZDKQSS12EVT756)
 - [G. W. F. Hegel, The Logic of the Encyclopaedia, the Shorter Logic, translated by William Wallace — Marxists Internet Archive](sources/Hegel-Shorter-Logic-Wallace.lingua#r_55AMEW673VZPG0GD4Q6CYTWBTP)
 - [Julie E. Maybee, Hegel’s Dialectics — Stanford Encyclopedia of Philosophy](sources/SEP-Hegel-Dialectics-Maybee.lingua#r_AE5AK6ZQP0WTPP0TJ9WSPJQBDB)
 - [Karl Marx, Afterword to the second German edition of Capital, volume 1 — Marxists Internet Archive](sources/Marx-Capital-Afterword-1873.lingua#r_E4YRH1F72F1FHS8ZG0NJA8KMWV)

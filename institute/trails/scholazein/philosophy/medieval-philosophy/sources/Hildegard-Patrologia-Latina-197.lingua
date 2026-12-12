@@ -1,0 +1,13 @@
+Import "../Medieval-philosophy.lingua"
+
+Hildegard of Bingen in Patrologia Latina volume 197 — letters, Scivias and Book of Divine Works in Latin (@medphil-src-hildegard-pl: 0, is #reference, #part-of @medphil-sources) { r_MJN26KP91BR0EFTSV888QRYX06
+**Patrologiae cursus completus, Series Latina**, ed. J.-P. Migne, volume 197: *Sanctae Hildegardis abbatissae opera omnia*, Paris: Migne, 1855. Latin. Internet Archive: [patrologiaecur197mign](https://archive.org/details/patrologiaecur197mign), digitised from a University of Toronto (PIMS) copy.
+
+**Licence:** a nineteenth-century edition in the public domain. The scan's OCR is rough; read the page images where the text layer is garbled.
+
+**Inspected on 12 December 2026:** the item metadata and full text: the *Elenchus* of the volume listing the letters (column 145), *Scivias seu Visiones* (column 383), *Liber divinorum operum simplicis hominis* (column 739), the *Solutiones triginta octo quaestionum* (column 1037), the explanation of the Rule of Saint Benedict and the lives of Saints Rupert and Disibod; and the prefatory acts, which quote the opening of the *Scivias* prologue: "Ecce quadragesimo tertio temporalis cursus mei anno … vidi maximum splendorem, in quo facta est vox de caelo, ad me dicens: O homo fragilis, et cinis cineris, et putredo putredinis, dic et scribe quae vides et audis", and discuss the date 1141 and the relation with Bernard of Clairvaux.
+
+**How to use it:** the Latin text for the [Hildegard, Heloise and Christine lesson](../foundations/Hildegard-Heloise-and-Christine-de-Pizan.lingua#r_NCD8GW4R9QJZ2VFT1AKY17PKVX). No open English translation of the *Scivias* was found on this date; the standard one, by Columba Hart and Jane Bishop (Paulist Press, 1990), is in copyright and was not opened. Migne's text has been replaced for scholars by the critical edition in the Corpus Christianorum, which was not consulted.
+
+**Return:** [Medieval philosophy sources](../Sources.lingua#r_P77BDR1Y3WQ2TKPR7RS6SRXNMP).
+} r_MJN26KP91BR0EFTSV888QRYX06

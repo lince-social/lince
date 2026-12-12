@@ -1,0 +1,42 @@
+Import "../German.lingua"
+
+Read Kant's essay, the Theses on Feuerbach and the opening of the Brumaire whole (@deread-reading-kant-marx: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8", #source "../sources/Marx-Thesen-ueber-Feuerbach.lingua#r_5CQ3EYAH3GWP46A479HBP7X65T", #source "../sources/Marx-Achtzehnte-Brumaire.lingua#r_7Y9JP7VW1SF8MSNY45YW0801X9", #source "../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68", #german-for-sources "Goethe-Heine-Rilke.lingua#r_M26KV7KP0KY27ZD7Q3850H4P4Y") { r_AW91C6WBX4DP6B69CN462E7RSF
+The first graded reading puts the seven lessons to work on three whole units of argumentative prose, from 1784, 1845 and 1852. Read each unit first without a dictionary, marking what you understand; then parse; then translate.
+
+**Read:**
+
+1. Kant, "Beantwortung der Frage: Was ist Aufklärung?", complete, pages 481–494, in [the 1784 text on Wikisource](../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8).
+2. Marx, the eleven Theses on Feuerbach, complete, in the manuscript text and in Engels's edition, in [the Theses Record](../sources/Marx-Thesen-ueber-Feuerbach.lingua#r_5CQ3EYAH3GWP46A479HBP7X65T).
+3. Marx, Der achtzehnte Brumaire des Louis Bonaparte, section I, the first four paragraphs, on [Projekt Gutenberg-DE](../sources/Marx-Achtzehnte-Brumaire.lingua#r_7Y9JP7VW1SF8MSNY45YW0801X9).
+
+**The source first.**
+
+*Kant.* The essay has a clear plan. The definition and the motto; the causes of immaturity, laziness and cowardice, and the guardians who profit by it, with the images of the Gängelwagen and the Fußschellen; the thesis that a public can enlighten itself if it is left free; the voices that say "räsonnirt nicht!", the officer, the finance official, the clergyman, and the one ruler who says "räsonnirt, so viel ihr wollt, und worüber ihr wollt; aber gehorcht!"; the distinction of the public and the private use of reason, with the officer, the taxpayer and the clergyman as examples; the argument that no generation may bind the next to a fixed creed; the question "Leben wir jetzt in einem aufgeklärten Zeitalter?" and its answer, "Nein, aber wohl in einem Zeitalter der Aufklärung"; praise of Frederick; and the paradox that a greater degree of civil freedom seems to harm the freedom of the spirit, while a lesser one gives it room. Follow the connectors, aber, also, daher, denn, nun, which carry the argument from page to page.
+
+*Marx.* The theses are short and dense. The first criticises all previous materialism, Feuerbach's included, for grasping reality "nur unter der Form des Objekts oder der Anschauung", not as human activity, practice; the second makes practice the test of truth; the sixth says that the human essence is no abstraction inherent in the single individual: "In seiner Wirklichkeit ist es das Ensemble der gesellschaftlichen Verhältnisse"; the eleventh you have read. Watch the nominalisations, Anschauung, Tätigkeit, Praxis, and the French and Latin words in Marx's German. The phrases above are quoted from Engels's print on Wikisource; check each against the manuscript text.
+
+*Marx, the Brumaire.* The first four paragraphs move from the joke about Hegel, through "Die Menschen machen ihre eigene Geschichte", to the revolutionaries of 1789 and 1848 who borrowed the costumes of Rome and of 1789 in turn. The sentences are long, ironic and full of names: learn to read past a proper noun you do not know and come back to it.
+
+**Its conditions.** Kant wrote under Frederick II, whose toleration of argument he praises and whose army he names as the guarantee of public peace; two years later Frederick died, and under his successor a censorship edict of 1788 and the royal reproof of 1794 limited what Kant himself could publish on religion. Marx wrote the theses in exile in Brussels and the Brumaire in exile in London; neither text was published in Germany during the years it addresses. Three different publics: a Prussian review read by officials and clergy, a private notebook, and a weekly for German emigrants in New York.
+
+**Interpretation.** Read each text for its strongest disputed point.
+
+- *Kant.* Is the distinction of public and private reason liberal or authoritarian? The usual reading praises it: the scholar may criticise anything before the reading public. The rival reading points out that the officer, the taxpayer and the clergyman must obey in their offices, and that Kant's ruler says "aber gehorcht"; freedom of the pen is bought with obedience in action. Decide with the modals of the passage, muß, darf, and with the examples.
+- *Marx, Thesis 6.* Does "das Ensemble der gesellschaftlichen Verhältnisse" deny that there is a human nature, or define it? The grammar is a definition, "ist es das Ensemble", but qualified by "In seiner Wirklichkeit", "in its reality"; the rival reading, drawn from Marx's early manuscripts, holds that he kept a concept of human species-being. Read the whole thesis and decide.
+- *Marx, the Brumaire.* Is "das eine Mal als Tragödie, das andere Mal als Farce" a law of history or a joke? Marx attributes the idea to Hegel "irgendwo", somewhere, without a reference, and then says that Hegel forgot the half that matters. Decide whether the irony of the source changes the force of the claim.
+
+**Work.**
+
+1. Translate Kant's pages 481–482 complete; parse every verb.
+2. Make an outline of Kant's essay in German, one sentence per paragraph, using the essay's own key words.
+3. Translate theses 1, 6 and 11 in both versions; list every difference between the manuscript and Engels's text.
+4. Translate the first two paragraphs of the Brumaire.
+5. Look up Anschauung, Praxis and Verhältnis in the [DWDS](../sources/DWDS-and-Woerterbuchnetz.lingua#r_DE85SQ6JGPNSM2HTRGE1J5VZ68).
+6. Write 300 words on one of the three disputes above, quoting the German.
+
+**Shared foundations:** [What is Enlightenment?](../../../philosophy/enlightenment-and-kant/foundations/What-is-Enlightenment.lingua#r_GYDA5210SYSZMK8GWN5JYFX8MT) and [Enlightenment and Kant](../../../philosophy/enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4); [Feuerbach, Marx and Engels](../../../philosophy/nineteenth-century-philosophy/foundations/Feuerbach-Marx-and-Engels.lingua#r_AJ4PS4TYD8CDSAFTX7ZX3119G1); [Read the edition before the thinker](../../../philosophy/nineteenth-century-philosophy/methods/Read-the-edition-before-the-thinker.lingua#r_XM4Y11DP3T280DKYNT4VFD1BC6).
+
+**Continue:** [Read Werther, the opening of Faust, Heine's Loreley and Rilke in German](Goethe-Heine-Rilke.lingua#r_M26KV7KP0KY27ZD7Q3850H4P4Y).
+
+**Return:** [Take words apart: compounds, prefixes, suffixes and nominalisation](../foundations/Word-formation-and-philosophical-vocabulary.lingua#r_P75Y9GXPC256YW4YR7CQRK8CS3) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_AW91C6WBX4DP6B69CN462E7RSF

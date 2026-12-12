@@ -5,9 +5,9 @@ SlaveVoyages — the Trans-Atlantic and Intra-American slave trade databases (@p
 
 **Licence:** not seen; the site's terms page could not be read.
 
-**Inspected on 12 December 2026:** the site answered, but its pages are a JavaScript application and returned only the title "SlaveVoyages" to a text request; no voyage, estimate or terms page could be read. Nothing in the trail quotes a number from it.
+**Inspected on 12 December 2026:** the site answered, but its pages are a JavaScript application and returned only the title "SlaveVoyages" to a text request; no voyage, estimate or terms page could be read. Nothing in the trail quotes a number from it. Round 2: the estimates page again returned only the title to a web fetch, and a guessed API path answered 404.
 
 **How to use it:** open it in a browser for [The peopling of Brazil](../foundations/Peopling-of-Brazil.lingua#r_RSVMDYA2NWJD1GD31GGYKND9DQ): use the estimates page to compare embarkations from West Central Africa and the Bight of Benin with disembarkations in Bahia, Pernambuco and the Southeast, by quarter-century, and record the version and date of the estimates you use.
 
-**Return:** [Population and migration sources — census data, classic texts, Brazilian demography and archives](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
 } r_PNC1WC4TJ566VP7YQTDE7CC4ZN

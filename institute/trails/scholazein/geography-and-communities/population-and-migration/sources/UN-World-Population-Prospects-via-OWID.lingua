@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+United Nations World Population Prospects, as served by Our World in Data (@popmig-src-un-wpp-owid: 0, is #reference, #part-of @popmig-sources) { r_GSSEB29EK4ND91S86T1NFBPXVA
+United Nations, Department of Economic and Social Affairs, Population Division. **World Population Prospects**, estimates from 1950, served by Our World in Data as grapher datasets: children-per-woman-un, crude-birth-rate, crude-death-rate, life-expectancy, population. English. Download pattern: `https://ourworldindata.org/grapher/<dataset>.csv?v=1&csvType=full&useColumnShortNames=true`, for example [fertility rate](https://ourworldindata.org/grapher/children-per-woman-un.csv?v=1&csvType=full&useColumnShortNames=true).
+
+**Licence:** Our World in Data publishes its charts and processed data under Creative Commons Attribution 4.0; cite the UN Population Division as the original producer and the revision.
+
+**Inspected on 12 December 2026:** the five CSV files, downloaded and read with Python for thirteen countries; the fertility column is named fertility_rate__sex_all__age_all__variant_estimates, estimates only, 1950 to 2023. The UN's own World Population Prospects site renders only through JavaScript and was not read directly; the revision behind Our World in Data's files was not confirmed on the UN site.
+
+**How to use it:** the comparative evidence of [Compare demographic transitions across the world](../foundations/Demographic-transitions-across-the-world.lingua#r_TEF0SKX5TT30N76RR3WB37JYXT); always record the download date, since the files change with each revision.
+
+**Return:** [Population and migration sources — census data, classic texts, and the demography and migration statistics of Brazil and the world](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_GSSEB29EK4ND91S86T1NFBPXVA

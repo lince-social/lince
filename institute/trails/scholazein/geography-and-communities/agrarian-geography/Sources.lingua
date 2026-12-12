@@ -17,8 +17,14 @@ Import "sources/Embrapa-Delimitacao-do-Matopiba.lingua"
 Import "sources/INCRA-Assentamentos.lingua"
 Import "sources/Lenin-Development-of-Capitalism-in-Russia.lingua"
 Import "sources/Chayanov-Theory-of-Peasant-Economy.lingua"
+Import "sources/Lowder-Skoet-Raney-farms-worldwide-2016.lingua"
+Import "sources/USDA-Census-of-Agriculture-2022.lingua"
+Import "sources/Eurostat-farms-and-CAP.lingua"
+Import "sources/Lin-household-responsibility-system-1987.lingua"
+Import "sources/FAO-crop-yields-via-OWID.lingua"
+Import "sources/IBGE-Censo-2022-indigenas-e-quilombolas.lingua"
 
-Agrarian geography sources — law, census data, classics and Brazilian scholarship (@agrgeo-sources: 0, is #chapter, #part-of @agrarian-geography) { r_ZE409MVNPPZRE75QRQHHTQ00H2
+Agrarian geography sources — law, census data, classics, Brazilian scholarship and the world's land systems (@agrgeo-sources: 0, is #chapter, #part-of @agrarian-geography) { r_ZE409MVNPPZRE75QRQHHTQ00H2
 The trail reads the land question from its primary documents: the laws that made land into property and defined its social function, the agricultural census and municipal crop survey published by IBGE, and the classics of agrarian theory, beside Brazilian scholarship from SciELO and university journals and the records of the Comissão Pastoral da Terra, Embrapa and INCRA. Every source Record states its edition, language, licence and what was actually opened on 12 December 2026; books in copyright are named with chapter assignments and marked as not inspected. All files stay external to this repository.
 
 The following source Records belong to this subject:
@@ -41,6 +47,15 @@ The following source Records belong to this subject:
 - [Assentamentos — Instituto Nacional de Colonização e Reforma Agrária](sources/INCRA-Assentamentos.lingua#r_6AXTBFP4M6WZK51EG6QVJJQ4JZ)
 - [The Development of Capitalism in Russia — V. I. Lenin](sources/Lenin-Development-of-Capitalism-in-Russia.lingua#r_K4A6M9MBJM1JW1M4ZGXDXJNJM3)
 - [The Theory of Peasant Economy — A. V. Chayanov](sources/Chayanov-Theory-of-Peasant-Economy.lingua#r_1NF3C98B30EH79CSYNE0T9PR95)
+
+Territories and the world's land systems:
+
+- [The Number, Size, and Distribution of Farms Worldwide — Lowder, Skoet and Raney, 2016](sources/Lowder-Skoet-Raney-farms-worldwide-2016.lingua#r_9BGF2NNNSG26SC4J8ZMFZ0K64S)
+- [2022 Census of Agriculture — United States Department of Agriculture](sources/USDA-Census-of-Agriculture-2022.lingua#r_T2QZYAADQF5GGKR690B3TK69Z7)
+- [Farms and farmland in the European Union, and the CAP — Eurostat and the European Commission](sources/Eurostat-farms-and-CAP.lingua#r_DCCXYJ9019RDRKB5XC8C44FBK3)
+- [The Household Responsibility System Reform in China — Justin Yifu Lin, 1987, with Han and others, 2021](sources/Lin-household-responsibility-system-1987.lingua#r_VTZZFMM6P90N1WM6TC1NJPQXD6)
+- [Crop yields from FAOSTAT, through Our World in Data](sources/FAO-crop-yields-via-OWID.lingua#r_S79BNKSX4DKYCS7B1DT4X3SSE1)
+- [Censo Demográfico 2022: Indigenous and quilombola population by territory — IBGE](sources/IBGE-Censo-2022-indigenas-e-quilombolas.lingua#r_8TANWRREMHAFTM2JCVD2QQVQ7R)
 
 **Return:** [Agrarian geography](Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46).
 } r_ZE409MVNPPZRE75QRQHHTQ00H2

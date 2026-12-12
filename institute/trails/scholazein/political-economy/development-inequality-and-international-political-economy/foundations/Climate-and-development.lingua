@@ -1,0 +1,40 @@
+Import "../Development-inequality-and-international-Political-Economy.lingua"
+
+Weigh climate change against development — emissions, responsibility and green industrial policy in the United States, China, India, Brazil, Indonesia and Africa (@pedev-climate-and-development: 0, is #chapter, #part-of @development-inequality-and-international-political-economy, #source "../sources/Climate-Convention-and-Paris-Agreement-UNFCCC.lingua#r_WXPPEKSFFM89BHB8XT3E8WT7VM", #source "../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G", #source "../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2", #development-inequality-and-international-political-economy "../methods/Compare-countries-over-time.lingua#r_ES8RH8H51E1QPFCV0FB2W4GQ12") { r_WES72AT06HMNPAQEFT662A8YXK
+**Read:** the [United Nations Framework Convention on Climate Change of 1992 and the Paris Agreement of 2015](../sources/Climate-Convention-and-Paris-Agreement-UNFCCC.lingua#r_WXPPEKSFFM89BHB8XT3E8WT7VM), the Convention's articles 2 and 3 and the Agreement's articles 2 and 9; carbon dioxide emissions per person and cumulative emissions on [Our World in Data](../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G), from the Global Carbon Project; [CORE Econ](../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2), The Economy 1.0 unit 20, "Economics of the environment", or The Economy 2.0 Macroeconomics section 8.11 on the disappearance of Arctic sea ice. In libraries: Nicholas Stern, The Economics of Climate Change, the Stern Review of 2006; William Nordhaus, The Climate Casino, 2013.
+
+**The source first.** Growth has been powered by fossil fuels, and carbon dioxide stays in the atmosphere for centuries, so warming depends on cumulative emissions. The Convention of 1992 set the objective of stabilising greenhouse gas concentrations at a level that would prevent dangerous interference with the climate system, and its article 3 asked the parties to act "on the basis of equity and in accordance with their common but differentiated responsibilities and respective capabilities", with the developed countries taking the lead. The Kyoto Protocol of 1997 set binding targets only for developed countries. The Paris Agreement of 2015 replaced that division with nationally determined contributions from every party; its article 2 aims at holding warming "well below 2°C above pre-industrial levels" while pursuing efforts to limit it to 1.5°C, and its article 9 says developed countries shall provide finance to developing ones.
+
+**The numbers.** Our World in Data's series of fossil and industrial carbon dioxide, read on 12 December 2026, gives emissions per person in 1990 and 2024, in tonnes:
+
+| Country | 1990 | 2024 |
+| --- | --- | --- |
+| United States | 20.2 | 14.2 |
+| Germany | 13.2 | 6.8 |
+| China | 2.2 | 8.7 |
+| South Africa | 7.7 | 7.3 |
+| Indonesia | 0.9 | 2.8 |
+| Brazil | 1.5 | 2.3 |
+| India | 0.7 | 2.2 |
+| Nigeria | 0.4 | 0.6 |
+| World | 4.3 | 4.7 |
+
+Cumulative emissions since the eighteenth century tell a different story: by 2024 the United States had emitted about 434 billion tonnes, China about 286, Germany 96, the United Kingdom 80, India 66 and Brazil 18, out of about 1,848 for the world. These figures leave out land-use change, which is the largest source for Brazil and Indonesia, through deforestation, and would raise their totals considerably.
+
+**Its conditions.** The developing countries' position was formed in the Group of 77 and China, which argued from the Stockholm conference of 1972 onwards that poverty is the greatest pollution and that the rich had used up the atmosphere's capacity. China's rise to the largest annual emitter in the 2000s, and the growth of India and Indonesia, undermined the Kyoto division. Brazil's emissions fell when deforestation in the Amazon was cut sharply between 2004 and 2012 and rose again when enforcement weakened. Green industrial policy changed the economics: China built most of the world's capacity to make solar panels and batteries, and the United States passed the Inflation Reduction Act of 2022 with tax credits for clean energy made at home. Climate finance promised by rich countries, one hundred billion dollars a year from 2020, was a constant dispute, and the fund for loss and damage agreed in 2022 added another.
+
+**Interpretation.** The mainstream economic reading, from Nordhaus, treats emissions as an externality to be corrected by a carbon price rising over time, set where the cost of cutting one more tonne equals the damage it does; it accepts some warming as the price of growth. The Stern Review, using a low discount rate, found that the benefits of strong early action outweigh its costs, and the disagreement between them is largely about how to weigh future generations. Structuralist and developmentalist economists argue that carbon prices fall on poor countries and poor households while the rich countries owe a climate debt, and that green industrial policy, finance and technology transfer, as the Convention promised, are the path; the degrowth school argues that rich countries must reduce material consumption itself. Each reading predicts different results from the same policy, which the evidence of China's solar industry, Europe's carbon market and Brazil's deforestation control can test.
+
+**Work:**
+
+1. A country of 200 million people emits 2.3 tonnes of carbon dioxide per person. If its population grows by 0.5 percent a year and emissions per person by 2 percent, what are its total emissions after 20 years? What growth of emissions per person would keep total emissions constant?
+2. From Our World in Data, compare two countries of your choice on emissions per person, cumulative emissions and emissions including land use. Which measure would each country prefer to be judged by, and why?
+3. Read article 3 of the Convention and article 2 of the Paris Agreement and explain in your own words how the division of responsibilities changed between 1992 and 2015.
+4. Write 600 words on whether green industrial policy, in China, the United States, India or Brazil, is a development strategy or protectionism, using the trade and industrial-policy lessons.
+
+**Shared foundations:** [Political ecology](../../../geography-and-communities/political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV) for land, forests and conflict; [the commons lesson](../../public-finance-collective-provision-and-commons/foundations/Commons-from-Hardin-to-Ostrom.lingua#r_XX77M8SGZWB6497T0708XEW19K) for the atmosphere as a commons; Ergon's [Electricity infrastructure and energy storage](../../../../ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H) for the technology of the energy transition. Solutions are in the [worked solutions](../methods/Worked-solutions.lingua#r_ZAXTDER2H83WP25HR9G8MH8P94).
+
+**Continue:** [Compare countries over time — purchasing power, long series and indices](../methods/Compare-countries-over-time.lingua#r_ES8RH8H51E1QPFCV0FB2W4GQ12).
+
+**Return:** [Development, inequality, and international Political-Economy](../Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S).
+} r_WES72AT06HMNPAQEFT662A8YXK

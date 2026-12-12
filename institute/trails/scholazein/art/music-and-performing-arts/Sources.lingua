@@ -10,9 +10,19 @@ Import "sources/Listening-to-Music-Wright-Open-Yale.lingua"
 Import "sources/Short-Organum-Brecht.lingua"
 Import "sources/Teatro-do-Oprimido-Boal.lingua"
 Import "sources/Hemeroteca-Digital-Brasileira.lingua"
+Import "sources/Natyashastra-Ghosh.lingua"
+Import "sources/Dance-of-Siva-Coomaraswamy.lingua"
+Import "sources/Yueji-Record-of-Music-Liji.lingua"
+Import "sources/Certain-Noble-Plays-of-Japan-Fenollosa-Pound.lingua"
+Import "sources/UNESCO-Intangible-Cultural-Heritage-music-dance-theatre.lingua"
+Import "sources/SlaveVoyages-database.lingua"
+Import "sources/Histoire-d-un-voyage-Lery-1578.lingua"
+Import "sources/Centenario-de-Pelo-telefone-Jornal-da-USP.lingua"
+Import "sources/IFPI-Global-Music-Report.lingua"
+Import "sources/Lettres-sur-la-danse-Noverre.lingua"
 
 Music and performing arts sources — IMSLP, Mário de Andrade, the Discografia Brasileira, Aristotle and Sophocles (@mpa-sources: 0, is #chapter, #part-of @music-and-performing-arts) { r_T5QME026N8ZS53MKYKQ35V49RN
-The open sources are the scores of IMSLP, Mário de Andrade's Ensaio sobre música brasileira in the USP scan, the 78 rpm catalogue of the Discografia Brasileira, Aristotle's Poetics and Sophocles in Project Gutenberg editions, and the Hemeroteca Digital Brasileira for reviews. Tinhorão, Augusto de Campos, Brecht and Boal are copyrighted and are named with chapter-level assignments.
+The open sources are the scores of IMSLP; the Natyashastra in a Digital Library of India scan, Coomaraswamy's Dance of Siva and the Chinese Record of Music for the theories of India and China; Fenollosa and Pound's Noh plays; UNESCO's element pages for living traditions of music, dance and theatre on every continent; the SlaveVoyages estimates; Léry's account of Tupinambá music; Noverre's letters on dance; Mário de Andrade's Ensaio sobre música brasileira in the USP scan, the 78 rpm catalogue of the Discografia Brasileira and a historian's account of Pelo telefone; Aristotle's Poetics and Sophocles in Project Gutenberg editions; and the Hemeroteca Digital Brasileira for reviews. The IFPI report gives the record industry's figures. Tinhorão, Augusto de Campos, Brecht and Boal are copyrighted and are named with chapter-level assignments.
 
 - [IMSLP Petrucci Music Library — the scores assigned in this trail](sources/IMSLP-Petrucci-Music-Library.lingua#r_ZZ7FPCD7VG6G4RWD3GJC888MR2)
 - [Ensaio sobre música brasileira — Mário de Andrade, 1928](sources/Ensaio-sobre-a-musica-brasileira-Andrade.lingua#r_N37S56H2BSG794PFR9E4BGVDGG)
@@ -25,8 +35,18 @@ The open sources are the scores of IMSLP, Mário de Andrade's Ensaio sobre músi
 - [A Short Organum for the Theatre — Bertolt Brecht](sources/Short-Organum-Brecht.lingua#r_67C56JNP4JN0W7F7GD4WZZJ03Q)
 - [Teatro do Oprimido e outras poéticas políticas — Augusto Boal](sources/Teatro-do-Oprimido-Boal.lingua#r_1X0KTZ26TMXA8SYWBH38NKEVH0)
 - [Hemeroteca Digital Brasileira — Biblioteca Nacional](sources/Hemeroteca-Digital-Brasileira.lingua#r_MHKQQZQE0KN4HNB0JZBVTAAKVH)
+- [The Natyashastra — translated by Manomohan Ghosh](sources/Natyashastra-Ghosh.lingua#r_7W2JWG3JNVMQ4B8YRW75J2K8WN)
+- [The Dance of Siva — Ananda K. Coomaraswamy, 1918](sources/Dance-of-Siva-Coomaraswamy.lingua#r_VKRJ67XK1Y44T8DHXSH62N8VP3)
+- [Yueji — the Record of Music, in the Liji](sources/Yueji-Record-of-Music-Liji.lingua#r_03995YXTS12TN47ZVRS0PZMH3B)
+- [Certain Noble Plays of Japan — from the manuscripts of Ernest Fenollosa, chosen by Ezra Pound, 1916](sources/Certain-Noble-Plays-of-Japan-Fenollosa-Pound.lingua#r_SQYG4ADW24E9643B8EEAPQE3XF)
+- [UNESCO Intangible Cultural Heritage — elements of music, dance and theatre](sources/UNESCO-Intangible-Cultural-Heritage-music-dance-theatre.lingua#r_JFYQ2DBHT1C96441509AK8WGY7)
+- [SlaveVoyages — the Trans-Atlantic and Intra-American slave trade databases](sources/SlaveVoyages-database.lingua#r_CCNSMJHYVP16WN2X43ZTKPYRBF)
+- [Histoire d'un voyage fait en la terre du Brésil — Jean de Léry, 1578](sources/Histoire-d-un-voyage-Lery-1578.lingua#r_3Y54HH4VQD1HXDDHJAH64TZP7F)
+- [O centenário de Pelo telefone — José Geraldo Vinci de Moraes, Jornal da USP, 2016](sources/Centenario-de-Pelo-telefone-Jornal-da-USP.lingua#r_F1RZKVD5XC5FPJAYSR8YAB9B9N)
+- [IFPI Global Music Report — State of the Industry](sources/IFPI-Global-Music-Report.lingua#r_AHP784Z91XFP7SR1AYVPXYXRW2)
+- [Lettres sur la danse et sur les ballets — Jean-Georges Noverre, second edition, 1783](sources/Lettres-sur-la-danse-Noverre.lingua#r_8VHABACG8HHCSQ3R431MM3EHC8)
 
-Access was checked on 12 December 2026. Craig Wright's Open Yale course page refused automated requests. Tinhorão, Campos, Brecht and Boal were not inspected. Some IMSLP files, such as the Rite of Spring, are not public domain in Brazil.
+Access was checked on 12 December 2026 and again in round 2 the same day. Craig Wright's Open Yale course page refused automated requests both times; the Discografia Brasileira put a browser challenge in front of its record pages; UNESCO's list browser refused repeated automated requests, so element pages were reached by their numbers. Campos, Brecht and Boal were not inspected; Tinhorão's book was checked through its publisher's catalogue only. Some IMSLP files, such as the Rite of Spring, are not public domain in Brazil.
 
 **Return:** [Music and the performing arts](Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG).
 } r_T5QME026N8ZS53MKYKQ35V49RN

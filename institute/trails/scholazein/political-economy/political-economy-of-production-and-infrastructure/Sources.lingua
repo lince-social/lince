@@ -9,9 +9,14 @@ Import "sources/BNDES.lingua"
 Import "sources/Desindustrializacao-Oreiro-Feijo.lingua"
 Import "sources/Premature-Deindustrialization-Rodrik.lingua"
 Import "sources/Growth-Trade-Deindustrialization-Rowthorn-Ramaswamy.lingua"
+Import "sources/Principles-of-Scientific-Management-Taylor.lingua"
+Import "sources/Labor-and-Monopoly-Capital-Braverman.lingua"
+Import "sources/Brazilian-Auto-Industry-Humphrey.lingua"
+Import "sources/ILOSTAT.lingua"
+Import "sources/Economic-Transformation-Database-GGDC.lingua"
 
-Production and infrastructure sources — Babbage, List, Solow and Brazilian industrial debates (@peprod-sources: 0, is #chapter, #part-of @political-economy-of-production-and-infrastructure) { r_MW28KRAPF6SMQJHABJ5H4A7MRP
-Classical texts are read in open editions on Project Gutenberg and the Internet Archive; the Brazilian planning controversy in Ipea's open edition; the deindustrialisation debate in SciELO and in journal records; data in IBGE, the Penn World Table and Our World in Data. Each Record says what was inspected on 12 December 2026.
+Production and infrastructure sources — Babbage, List, Solow and industrial debates (@peprod-sources: 0, is #chapter, #part-of @political-economy-of-production-and-infrastructure) { r_MW28KRAPF6SMQJHABJ5H4A7MRP
+Classical texts are read in open editions on Project Gutenberg and the Internet Archive; the Brazilian planning controversy in Ipea's open edition; the deindustrialisation debate in SciELO and in journal records; data in IBGE, the Penn World Table, the Groningen Economic Transformation Database, ILOSTAT and Our World in Data. Each Record says what was inspected on 12 December 2026.
 
 - [On the Economy of Machinery and Manufactures — Charles Babbage](sources/Economy-of-Machinery-Babbage.lingua#r_N9EZ2VTRMRE97NS9NNJV98VESG)
 - [National System of Political Economy — Friedrich List, 1856 English translation](sources/National-System-List.lingua#r_NFXWPWXBAVC862XX8AGDEAJ958)
@@ -23,8 +28,13 @@ Classical texts are read in open editions on Project Gutenberg and the Internet 
 - [Desindustrialização: conceituação, causas, efeitos e o caso brasileiro — Oreiro and Feijó, 2010](sources/Desindustrializacao-Oreiro-Feijo.lingua#r_FNQRJ43EY90JMH9RK1SG2NRFYP)
 - [Premature deindustrialization — Dani Rodrik, 2016](sources/Premature-Deindustrialization-Rodrik.lingua#r_GZJBHX51N7MT1EC09K7PG1BX2B)
 - [Growth, Trade, and Deindustrialization — Rowthorn and Ramaswamy, 1999](sources/Growth-Trade-Deindustrialization-Rowthorn-Ramaswamy.lingua#r_X81PK6VR3T78KP96MR2VQ7BH4J)
+- [The Principles of Scientific Management — Frederick Winslow Taylor, 1911](sources/Principles-of-Scientific-Management-Taylor.lingua#r_8VQ9SF6NK5AT7RXBD7MC26HX9K)
+- [Labor and Monopoly Capital — Harry Braverman, 1974](sources/Labor-and-Monopoly-Capital-Braverman.lingua#r_AFWA3SWA7Q6R2W5ATZGKJDBNF4)
+- [Capitalist Control and Workers' Struggle in the Brazilian Auto Industry — John Humphrey, 1982](sources/Brazilian-Auto-Industry-Humphrey.lingua#r_23SJEK1N8SE9E9X4Y48GJCEHSP)
+- [ILOSTAT — International Labour Organization statistics](sources/ILOSTAT.lingua#r_QF89E29WTNXW5QJNBEMGRFBNEB)
+- [Economic Transformation Database — GGDC and UNU-WIDER](sources/Economic-Transformation-Database-GGDC.lingua#r_YJ151KWMN4V7TKFMBHDTS9NK2R)
 
-Access differs: Babbage and List are public domain; the Ipea book and the SciELO article are open; Solow, Rodrik and Rowthorn–Ramaswamy are in copyright, the last with a free IMF working paper; the Penn World Table is free with citation; BNDES and IBGE publish official data.
+Access differs: Babbage and List are public domain; the Ipea book and the SciELO article are open; Solow, Rodrik and Rowthorn–Ramaswamy are in copyright, the last with a free IMF working paper; the Penn World Table is free with citation; BNDES and IBGE publish official data; Taylor is public domain; Braverman and Humphrey are in copyright; the Economic Transformation Database is CC BY 4.0; ILOSTAT data may be reused with attribution.
 
 Borrowed from other Political-Economy trails and the area:
 

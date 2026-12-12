@@ -13,6 +13,7 @@ Import "sources/Panofsky-Meaning-in-the-Visual-Arts.lingua"
 Import "sources/Getty-Publications-Virtual-Library.lingua"
 Import "sources/Wolfflin-Principles-of-Art-History-Hottinger.lingua"
 Import "sources/Surveys-Gombrich-and-Berger.lingua"
+Import "sources/Pesquisa-FAPESP-Independencia-ou-Morte.lingua"
 
 Foundations of looking sources — open textbook, museum records, period treatises and method books (@fol-sources: 0, is #chapter, #part-of @foundations-of-looking) { r_Y5463BMV55BWGKQ4A7P6TSY37R
 These Records serve this trail and are shared by the period trails of the Art branch, which link them instead of repeating them. They combine an open textbook and museum essays, image databases, museum object records, two Renaissance workshop treatises, a pigment encyclopedia, a technical journal, and the method books of formal analysis and iconography, with a Brazilian encyclopedia and Brazilian collections.
@@ -36,6 +37,7 @@ These Records serve this trail and are shared by the period trails of the Art br
 
 - [ColourLex — pigments, paintings and the scientific methods that analyse them](sources/ColourLex.lingua#r_07R9MJH5DR36MGZGYNDFQBQAFN)
 - [National Gallery Technical Bulletin — London](sources/National-Gallery-Technical-Bulletin.lingua#r_P0SKNNTRARF0HA41WANTH8KC8M)
+- [As raízes do quadro Independência ou morte! — Danilo Albergaria, Pesquisa FAPESP, August 2022](sources/Pesquisa-FAPESP-Independencia-ou-Morte.lingua#r_6JTXA56SBKRMVZ3G1H68VGQJCD)
 
 **Method books**
 

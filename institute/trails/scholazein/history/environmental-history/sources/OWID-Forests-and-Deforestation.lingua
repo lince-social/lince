@@ -1,0 +1,13 @@
+Import "../Environmental-history.lingua"
+
+Forests and Deforestation — Our World in Data, with FAO forest area and Global Forest Watch tree cover loss (@envh-src-owid-forests: 0, is #reference, #part-of @envh-sources) { r_W70Y11VHAJQBJB07MZN7D60820
+Hannah Ritchie and Max Roser. **Forests and Deforestation**, Our World in Data. English. [Topic page](https://ourworldindata.org/forests-and-deforestation). Datasets used: "Forest area" (hectares, 1990–2025, from the Food and Agriculture Organization of the United Nations, 2025, updated by Our World in Data on 5 December 2025), [chart and CSV](https://ourworldindata.org/grapher/forest-area-km); "Tree cover loss" (hectares, 2001–2024, all causes, from Global Forest Watch, 2025, updated 26 August 2025), [chart and CSV](https://ourworldindata.org/grapher/tree-cover-loss); and the annual change in forest area.
+
+**Licence:** Our World in Data charts and data under CC BY 4.0; the underlying FAO and Global Forest Watch data keep their own terms, cited on each chart.
+
+**Inspected on 12 December 2026:** the three CSV files and the metadata of the first two, downloaded and read in Python. Forest area: Brazil about 618.4 million hectares in 1990 and 486.1 in 2025; Indonesia 116.3 and 96.0; the Democratic Republic of the Congo 160.5 and 139.2; Paraguay 25.7 and 14.3; China 157.1 and 227.2; India 63.9 and 72.7; Vietnam 9.4 and 14.8; France 14.4 and 17.8; Japan 25.0 and 24.9; the world 4,343.5 and 4,140.2. Tree cover loss summed for 2001–2024: Brazil about 73.1 million hectares, Indonesia 31.9, the Democratic Republic of the Congo 21.0, Bolivia 9.8, Russia 88.5, Canada 62.5, the United States 49.3. The definitions differ: forest area is a land-use measure reported by countries; tree cover loss is a satellite measure of canopy removed for any reason, including fire and plantation harvest.
+
+**How to use it:** the comparative data of the two investigations: forest transitions with the FAO series, tropical frontiers with tree cover loss. Never compare the two measures as if they were one.
+
+**Return:** [Environmental history sources — data, primary texts and scholarship](../Sources.lingua#r_NF9VQSXKXX924GTD6GJFPZP91V).
+} r_W70Y11VHAJQBJB07MZN7D60820

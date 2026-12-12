@@ -30,6 +30,24 @@ Import "sources/Bronte-Jane-Eyre.lingua"
 Import "sources/Balzac-Sarrasine-Bell.lingua"
 Import "sources/Machado-Dom-Casmurro.lingua"
 Import "sources/Shakespeare-Hamlet.lingua"
+Import "sources/Voloshinov-Marxism-and-Philosophy-of-Language.lingua"
+Import "sources/Bakhtin-Dostoevsky-and-Dialogic-Imagination.lingua"
+Import "sources/Marques-Polifonia-epilogo-Crime-e-castigo.lingua"
+Import "sources/Greenblatt-Shakespearean-Negotiations.lingua"
+Import "sources/Said-Orientalism-and-Culture-and-Imperialism.lingua"
+Import "sources/Santiago-Uma-literatura-nos-tropicos.lingua"
+Import "sources/Jakobson-Linguistics-and-Poetics.lingua"
+Import "sources/Campos-concrete-poetry-and-translation.lingua"
+Import "sources/Fenollosa-Chinese-Written-Character-Instigations.lingua"
+Import "sources/Dostoevsky-Crime-and-Punishment-Garnett.lingua"
+Import "sources/Dickens-Little-Dorrit.lingua"
+Import "sources/Harriot-Briefe-and-True-Report.lingua"
+Import "sources/Shakespeare-Henry-V-First-Folio.lingua"
+Import "sources/Shakespeare-Tempest.lingua"
+Import "sources/Austen-Mansfield-Park.lingua"
+Import "sources/Poe-The-Raven.lingua"
+Import "sources/Mallarme-Un-coup-de-des-Wikisource.lingua"
+Import "sources/Twain-Huckleberry-Finn.lingua"
 
 Literary theory and criticism — sources (@littheory-sources: 0, is #chapter, #part-of @literary-theory-and-criticism) { r_QCZ3YMNPY2RA8P0SPGV95MMZR6
 The trail's reading joins an open course, the theorists themselves, Brazilian criticism and the literary works each theory is tested on. Copyrighted theory books are assigned by chapter and are to be bought or borrowed; their records say plainly that they were identified from catalogues and not opened. The literary works are read in open editions on Project Gutenberg, Wikisource and Project Gutenberg Australia. All books, PDFs and recordings stay outside this repository.
@@ -53,6 +71,15 @@ The trail's reading joins an open course, the theorists themselves, Brazilian cr
 - [A Room of One's Own — Virginia Woolf](sources/Woolf-A-Room-of-Ones-Own.lingua#r_Q9K296Q4FAPE9YS6J7N773WG5F)
 - [The Death of the Author — Roland Barthes, Aspen 5 and 6](sources/Barthes-Death-of-the-Author-Aspen.lingua#r_JMHRW54165G10121AKT1D3ADHF)
 - [Helen Caldwell, Cecil Hemley and their deliberations over Dom Casmurro — Hélio de Seixas Guimarães](sources/Guimaraes-Caldwell-and-Hemley-on-Dom-Casmurro.lingua#r_R3JKZQSSMX2RYNP468N8NG0BHB)
+- [Marxism and the Philosophy of Language — Valentin Voloshinov, chapter 1 at the Marxists Internet Archive](sources/Voloshinov-Marxism-and-Philosophy-of-Language.lingua#r_29GQ26CHBBJ53J0GBDAMZ4FC51)
+- [Problems of Dostoevsky's Poetics and The Dialogic Imagination — Mikhail Bakhtin](sources/Bakhtin-Dostoevsky-and-Dialogic-Imagination.lingua#r_VNKQYJRGYWTTH4DX5EZYXN9XYQ)
+- [Polifonia e realismo no sentido superior: o epílogo de Crime e castigo — Priscila Nascimento Marques, Bakhtiniana, 2011](sources/Marques-Polifonia-epilogo-Crime-e-castigo.lingua#r_V5CBA5PXS3RJYT4FRHRDT93GFS)
+- [Shakespearean Negotiations — Stephen Greenblatt, University of California Press](sources/Greenblatt-Shakespearean-Negotiations.lingua#r_ZDQRPR337SC4METKXATBY1T6A4)
+- [Orientalism and Culture and Imperialism — Edward W. Said](sources/Said-Orientalism-and-Culture-and-Imperialism.lingua#r_10RVJ6FHDGXWWAAPJVZCBG280T)
+- [Uma literatura nos trópicos — Silviano Santiago](sources/Santiago-Uma-literatura-nos-tropicos.lingua#r_PN9CY35K1RB54X7B6V0NFPZHKJ)
+- [Closing Statement: Linguistics and Poetics — Roman Jakobson, and Linguística e comunicação](sources/Jakobson-Linguistics-and-Poetics.lingua#r_RHF7T18CJ8G1X5FB70CB41PHFD)
+- [Teoria da poesia concreta and Metalinguagem — Augusto and Haroldo de Campos and Décio Pignatari](sources/Campos-concrete-poetry-and-translation.lingua#r_YY5KM47MT6C97DJ5PCFGBB0BN5)
+- [The Chinese Written Character as a Medium for Poetry — Ernest Fenollosa, in Ezra Pound's Instigations, Project Gutenberg ebook 40852](sources/Fenollosa-Chinese-Written-Character-Instigations.lingua#r_AZ5YYNF9DF1RADJ26AQPG4R5BD)
 
 **Literary works read with the theories:**
 
@@ -70,10 +97,19 @@ The trail's reading joins an open course, the theorists themselves, Brazilian cr
 - [Sarrasine — Honoré de Balzac, translated by Clara Bell](sources/Balzac-Sarrasine-Bell.lingua#r_YC4VS78QWRXBF7VGB65QTGTXWR)
 - [Dom Casmurro — Machado de Assis](sources/Machado-Dom-Casmurro.lingua#r_46XJK2HBWN85J13B0WX7E63GNZ)
 - [Hamlet — William Shakespeare](sources/Shakespeare-Hamlet.lingua#r_CSWE0JNJMS87Z4BEQBFN26ZG1F)
+- [Crime and Punishment — Fyodor Dostoevsky, translated by Constance Garnett, Project Gutenberg ebook 2554](sources/Dostoevsky-Crime-and-Punishment-Garnett.lingua#r_T03ATSYK6J0F9EGHK8BP52VS2P)
+- [Little Dorrit — Charles Dickens, Project Gutenberg ebook 963](sources/Dickens-Little-Dorrit.lingua#r_5BP92TWG6VH9Z9NCDX48CRA6KP)
+- [A Briefe and True Report of the New Found Land of Virginia — Thomas Harriot, Project Gutenberg ebook 4247](sources/Harriot-Briefe-and-True-Report.lingua#r_2SM1RW9SKXMTKXF305MGFYFKBV)
+- [King Henry V — William Shakespeare, First Folio text, Project Gutenberg ebook 2253](sources/Shakespeare-Henry-V-First-Folio.lingua#r_47H9BKB8EGHGWE618N2R79XTSC)
+- [The Tempest — William Shakespeare, Project Gutenberg ebook 1540](sources/Shakespeare-Tempest.lingua#r_WNFZ3ZYNGN1GC41BQQYZ8HFYN3)
+- [Mansfield Park — Jane Austen, Project Gutenberg ebook 141](sources/Austen-Mansfield-Park.lingua#r_TFA1C99CSW25V5AVMT1SCPGVZH)
+- [The Raven — Edgar Allan Poe, Project Gutenberg ebook 1065](sources/Poe-The-Raven.lingua#r_KRXK9FHW1TX9E3KM1Y5CETJARD)
+- [Un coup de dés jamais n'abolira le hasard — Stéphane Mallarmé, on French Wikisource](sources/Mallarme-Un-coup-de-des-Wikisource.lingua#r_1BHQHTNYB7TERY93G2K7CWHP7P)
+- [Adventures of Huckleberry Finn — Mark Twain, Project Gutenberg ebook 76](sources/Twain-Huckleberry-Finn.lingua#r_Y0YN0Q38AA8CD9W9QGVCMRRS8Q)
 
 **Shared with another trail:** Aristotle's Poetics in Butcher's translation is recorded once, in [Poetics](../../philosophy/ancient-greek-philosophy/sources/Poetics.lingua#r_188F7W37RPBA4RSDC6C373SN67) of the Ancient Greek philosophy trail, and is not duplicated here.
 
-**Access.** Fry's lectures are CC BY-NC-SA 3.0 with third-party exclusions; Candido's article in the Revista do Instituto de Estudos Brasileiros and Guimarães's article on SciELO are CC BY 4.0; Cevasco's article and the Mota interview are CC BY-NC 4.0; the literary works, Freud's Brill translation and Saussure's French text are in the public domain where they are hosted, and Woolf's essay is public domain in Australia, Brazil and, since 2025, the United States. The Lukács chapters at the Marxists Internet Archive and Barthes's essay at UbuWeb are reproductions without an open licence: link, do not copy. Eagleton, Auerbach, Watt, Shklovsky, Jauss, Iser, Candido's Literatura e sociedade and Schwarz's books are in copyright. Every record was checked on 12 December 2026.
+**Access.** Fry's lectures are CC BY-NC-SA 3.0 with third-party exclusions; Candido's article in the Revista do Instituto de Estudos Brasileiros and Guimarães's article on SciELO are CC BY 4.0; Cevasco's article and the Mota interview are CC BY-NC 4.0; the literary works, Freud's Brill translation and Saussure's French text are in the public domain where they are hosted, and Woolf's essay is public domain in Australia, Brazil and, since 2025, the United States. The Lukács chapters at the Marxists Internet Archive and Barthes's essay at UbuWeb are reproductions without an open licence: link, do not copy. Eagleton, Auerbach, Watt, Shklovsky, Jauss, Iser, Candido's Literatura e sociedade, Schwarz's books, Bakhtin, Voloshinov, Jakobson, Greenblatt, Said, Silviano Santiago and the Campos brothers are in copyright; Marques's article in Bakhtiniana is CC BY 4.0. Every record was checked on 12 December 2026.
 
 **Return:** [Literary theory and criticism](Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1).
 } r_QCZ3YMNPY2RA8P0SPGV95MMZR6

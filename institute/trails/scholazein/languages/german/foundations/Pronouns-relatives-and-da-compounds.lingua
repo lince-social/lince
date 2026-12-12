@@ -1,0 +1,55 @@
+Import "../German.lingua"
+
+Track pronouns, relatives and da-compounds in Kant, Marx and Benjamin (@deread-pronouns: 0, is #chapter, #part-of @german-for-sources, #source "../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1", #source "../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8", #source "../sources/Marx-Thesen-ueber-Feuerbach.lingua#r_5CQ3EYAH3GWP46A479HBP7X65T", #source "../sources/Benjamin-Begriff-der-Geschichte.lingua#r_V41WZSSYZYTGVSBPY1Z0JBS8YQ", #german-for-sources "Passive-modals-and-infinitives.lingua#r_CJDF4CY8KFEB5ANA0Y25ES7ZQC") { r_XSMZ0DTTF7HFACXFV4K3Y7ENMC
+**Read:** [Grimm Grammar](../sources/Grimm-Grammar-and-Deutsch-im-Blick.lingua#r_S68CTVW6DW2SQQ4GJKZPB5XPH1), the sections on personal pronouns in all cases, reflexive pronouns and reflexive verbs, possessives, relative pronouns and relative clauses, the indefinite relatives wer and was, demonstrative pronouns, and da- and wo-compounds. Then Kant's essay from "Faulheit und Feigheit" to the end of the paragraph on the "Fußschellen", in [the 1784 text](../sources/Kant-Aufklaerung-1784-Wikisource.lingua#r_9KAXSEJN3ZPQVWAPND0S7KN2K8); the eleven [Theses on Feuerbach](../sources/Marx-Thesen-ueber-Feuerbach.lingua#r_5CQ3EYAH3GWP46A479HBP7X65T) in both versions; and Benjamin's ninth thesis on the concept of history on [textlog.de](../sources/Benjamin-Begriff-der-Geschichte.lingua#r_V41WZSSYZYTGVSBPY1Z0JBS8YQ).
+
+**The source first.** German pronouns carry gender and case, so that they can point back to a noun several clauses away. German relative pronouns look like the definite article, der, die, das, and send their verb to the end. And German replaces "it" after a preposition with a compound: not "an es" but daran.
+
+*Kant*:
+
+> Habe ich ein Buch, das für mich Verstand hat, einen Seelsorger, der für mich Gewissen hat, einen Arzt der für mich die Diät beurtheilt …
+
+Das, der, der are relative pronouns, each in the gender of its noun, Buch neuter, Seelsorger and Arzt masculine, each in the nominative because it is the subject of its clause, each clause ending on its verb.
+
+> Wenn die Ursache derselben nicht am Mangel des Verstandes, sondern der Entschließung und des Muthes liegt …
+
+Derselben, a heavy demonstrative of official prose, "of the same", genitive feminine: it points back to Unmündigkeit. Kant's prose uses derselbe and dieselbe constantly where modern German would write ihr or deren; find the noun of the same gender and number in the previous sentence.
+
+> Satzungen und Formeln … sind die Fußschellen einer immerwährenden Unmündigkeit. Wer sie auch abwürfe, würde dennoch auch über den schmalesten Graben einen nur unsicheren Sprung thun …
+
+Wer, "whoever", an indefinite relative without antecedent; sie, the accusative plural, the Satzungen und Formeln; abwürfe, a subjunctive of abwerfen, "to throw off", which the sixth lesson explains.
+
+*Marx*, the eleventh thesis in Engels's print:
+
+> Die Philosophen haben die Welt nur verschieden interpretirt; es kommt aber darauf an, sie zu verändern.
+
+Es kommt darauf an, a fixed expression, "what matters is": the es is a dummy subject; darauf, the da-compound of auf with "it", points forward to the infinitive clause sie zu verändern; sie is die Welt. In the manuscript Marx wrote "es kömmt drauf an", the spoken short form of darauf, without aber.
+
+*Benjamin*, thesis IX:
+
+> Ein Engel ist darauf dargestellt, der aussieht, als wäre er im Begriff, sich von etwas zu entfernen, worauf er starrt.
+
+Darauf, "on it", the da-compound pointing back to das Bild; der, the relative, masculine like Engel, though separated from it by the verb; worauf, the wo-compound used as a relative after etwas, "something at which he stares"; sich … zu entfernen, a reflexive infinitive. Later: "Er möchte wohl verweilen, die Toten wecken und das Zerschlagene zusammenfügen" — die Toten and das Zerschlagene are adjectives made nouns, "the dead" and "what has been smashed". "Das, was wir den Fortschritt nennen, ist dieser Sturm": das, a demonstrative, picked up by the relative was, "that which".
+
+*The reflexive.* Sich is the reflexive pronoun of the third person: sich bedienen, sich entfernen, sich ereignen. Many verbs that are reflexive in German are not in English: sich erinnern, "to remember". Portuguese readers know the type: servir-se de, afastar-se.
+
+**Its conditions.** Marx wrote the eleven theses in a notebook in Brussels in the spring of 1845, as notes for himself while he and Engels were drafting the manuscripts later called The German Ideology. Engels found them after Marx's death and printed them in 1888 as an appendix to his own book on Feuerbach, presenting them in its preface as the first document of the new outlook he shared with Marx, and correcting the style as he went; the manuscript text appeared only in 1932, from the Marx-Engels Institute in Moscow. Benjamin wrote his theses in 1940, in exile in Paris, after the pact between Hitler and Stalin; he died that September at Portbou on the Spanish border, fleeing occupied France, and the text reached his friends in New York, where the Institute for Social Research printed it in 1942.
+
+**Interpretation.** The usual reading of the eleventh thesis takes it as a rejection of philosophy in favour of political action: interpreting is useless; changing is what counts.
+
+The strongest rival reading looks at the grammar. Nur, "only", qualifies interpretirt: the philosophers have only interpreted, not "the philosophers have interpreted, which is wrong". Es kommt darauf an says what matters, not what alone is allowed. On this reading the thesis asks for a philosophy that knows itself as a part of practice, as the earlier theses on Feuerbach's contemplative materialism argue; it does not abolish interpretation. Engels's aber, added in 1888, sharpens the contrast that Marx's comma left open. Compare the versions and decide whether the edit changed the claim.
+
+**Work.**
+
+1. In the Kant passage, list every pronoun and relative with its case, gender and antecedent.
+2. List every da- and wo-compound in Benjamin's thesis IX and say what each points to, backwards or forwards.
+3. Translate the eleventh thesis in both versions. What does aber add?
+4. Translate thesis IX complete. Then compare Harry Zohn's English in [the critical theory trail's Benjamin Record](../../../philosophy/critical-theory-and-western-marxism/sources/Benjamin-essays.lingua#r_79DESV5AWNYJEEAJFBVMBG5XZ4), if it gives the text, or a library copy.
+5. In Portuguese: render "es kommt darauf an" three ways and say which fits the thesis.
+
+**Shared foundations:** [Feuerbach, Marx and Engels](../../../philosophy/nineteenth-century-philosophy/foundations/Feuerbach-Marx-and-Engels.lingua#r_AJ4PS4TYD8CDSAFTX7ZX3119G1) reads the theses; [Benjamin on reproduction and history](../../../philosophy/critical-theory-and-western-marxism/foundations/Benjamin-reproduction-and-history.lingua#r_VYNG66NS0Z8ZC5F4QQ4PZBEKF2) reads the concept of history; [Read the edition before the thinker](../../../philosophy/nineteenth-century-philosophy/methods/Read-the-edition-before-the-thinker.lingua#r_XM4Y11DP3T280DKYNT4VFD1BC6) teaches why Engels's edition and Marx's manuscript must be told apart.
+
+**Continue:** [Read the passive, the modal verbs and the infinitive with zu in Kant, Nietzsche and Weber](Passive-modals-and-infinitives.lingua#r_CJDF4CY8KFEB5ANA0Y25ES7ZQC).
+
+**Return:** [Read the noun phrase: adjective endings, the genitive chain and the extended attribute](The-noun-phrase-and-extended-attributes.lingua#r_M743VDDACG40KYSP21JJTKZFY9) · [German for reading the sources](../German.lingua#r_99DBTNWKX151HYWQGYE7DH63BS).
+} r_XSMZ0DTTF7HFACXFV4K3Y7ENMC

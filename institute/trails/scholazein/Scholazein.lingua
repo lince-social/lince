@@ -8,22 +8,307 @@ Import "geography-and-communities/Geography-and-communities.lingua"
 Import "art/Art.lingua"
 
 Scholazein — pursuits of a well-spent life (@scholazein: 0, is #chapter, #scholazein "philosophy/Philosophy.lingua#r_00000000000000000000001001", #contains "philosophy/Philosophy.lingua#r_00000000000000000000001001", #contains "history/History.lingua#r_3MKG6XS2X0W9YR8T4438CTGZ1T", #contains "sociology/Sociology.lingua#r_2ENBJ86RED2J0TCGJFZARTTNQT", #contains "ethics-and-responsibility/Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8", #contains "political-economy/Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W", #contains "literature/Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3", #contains "geography-and-communities/Geography-and-communities.lingua#r_51B6N9Q9KVNQJTZRYTSJVGZ54P", #contains "art/Art.lingua#r_00352F5876C72082BB67C5EC04") { r_E8E2D1B2D2994E0AD5F5D002D6
-Begin with [Philosophy](philosophy/Philosophy.lingua), including Ancient Greek philosophy, Buddhism, and Yoga. History, sociology, political-economy, literature, and art are neighbouring areas to develop. Their subject entrances are connected below; existing Records remain reusable across these areas.
+Scholazein is the free time of a well-spent life given to understanding: what people have thought, how they lived and organised themselves, how they shaped the world and were shaped by it, and what they made to express it. Begin with [Philosophy](philosophy/Philosophy.lingua#r_00000000000000000000001001); Ancient Greek philosophy, Buddhism and Yoga are already built. This entrance holds the plan for every other trail in the branch: what each trail covers, how it should feel to study, which resources it points to, and what mastery looks like.
 
 [Trail authoring](../Lince.lingua#r_7A4AY51TXG87NVHR9J1XNZTJQ9).
 
-**Scope:** Philosophy, its traditions, history, sociology, political-economy, literature, and art belong here. Studying work, power, and distribution connects to Ergon without reducing social inquiry to production. Use [Philosophy](philosophy/Philosophy.lingua) as an existing entrance; retain the art directory alongside it.
+**Scope:** Philosophy and its traditions, history, sociology, geography, art, literature, political economy, and ethics and responsibility. Studying work, power, tools and distribution connects to [Ergon](../ergon/Ergon.lingua#r_FE78A5A2D2A3261F711703DCC1) without reducing social inquiry to production.
 
 **Branches:**
 
 - [Philosophy](philosophy/Philosophy.lingua#r_00000000000000000000001001)
 - [History](history/History.lingua#r_3MKG6XS2X0W9YR8T4438CTGZ1T)
 - [Sociology](sociology/Sociology.lingua#r_2ENBJ86RED2J0TCGJFZARTTNQT)
-- [Ethics and responsibility](ethics-and-responsibility/Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8)
-- [Political-Economy](political-economy/Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W)
-- [Literature](literature/Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3)
 - [Geography and communities](geography-and-communities/Geography-and-communities.lingua#r_51B6N9Q9KVNQJTZRYTSJVGZ54P)
 - [Art](art/Art.lingua#r_00352F5876C72082BB67C5EC04)
+- [Literature](literature/Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3)
+- [Political-Economy](political-economy/Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W)
+- [Ethics and responsibility](ethics-and-responsibility/Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8)
+
+**Outlook.** Six commitments shape every trail in this branch.
+
+1. **People, tools and environment change one another.** History is read structurally: techniques, the ways work and power are organised, and the environment set the conditions in which people act, and what people do in turn changes their tools and their surroundings. Change accumulates slowly in small increments until it turns into a qualitative leap — agriculture, metallurgy, writing and the state, the printing press, industry, electricity, computing — after which a new slow accumulation begins.
+2. **Every work belongs to its time.** A philosophy answers the questions its age inherited; a painting carries the ideas of its period, the wishes of whoever paid for it and the position its maker took in society; a book shows how its readers lived and thought. Each trail reads a work inside those conditions before judging it.
+3. **Impact decides the selection.** The trails follow the mainstream understanding of each field and concentrate on the thinkers, events, works and movements that actually changed the world. Popular culture is studied beside the classics, because it shows how ordinary people lived and imagined.
+4. **The sweep is complete.** Philosophy runs from the Presocratics to Sartre and on to the present. History runs from human origins and archaeology to current events. Sociology covers every school.
+5. **The areas are one fabric.** A period can be followed across history, philosophy, art and literature at once, and the tools that history studies are the same ones [Ergon](../ergon/Ergon.lingua#r_FE78A5A2D2A3261F711703DCC1) teaches the learner to make.
+6. **Brazil is home.** Every trail names Brazilian and Portuguese-language sources where they exist, and Brazilian history, society, geography, art and literature each have their own trail inside the larger ones.
+
+Where scholars disagree, a lesson presents the leading rival explanations, and the learner tests them against the evidence before concluding.
+
+**How every trail is formed.** Each trail has the same shape as an Ergon subject: an entrance with scope and sources, foundation lessons, undergraduate methods, an independent investigation, source Records with edition, language, passages and access, and an evidence check recorded in the entrance. A typical lesson runs in four steps.
+
+1. **The source first.** Begin with a primary text, an artwork, an object, a site or a dataset, using an open edition or a Brazilian edition where possible.
+2. **Its conditions.** What did its maker inherit; who supported or paid for it; which tools, materials, institutions and environment made it possible?
+3. **Interpretation.** Reconstruct the argument, the reading or the explanation, then set the strongest rival reading against it.
+4. **A real task.** An argument reconstruction, a source criticism, a visual analysis, a close reading, a reception study, a map or a small analysis of public data.
+
+**Mastery.** A trail is mastered at three levels. Foundation: the learner can explain the main questions, periods and figures, and read an accessible primary text with guidance. Undergraduate: the learner reads primary sources unaided, uses the field's methods and secondary literature, and writes a sustained argument. Independent: the learner completes an original investigation from primary sources or data, tests an alternative explanation, revises the conclusion and preserves the evidence. Optional language trails open the originals: the existing Ancient Greek, then Latin, Classical Chinese and Sanskrit, with French and German for modern philosophy and criticism.
+
+**Resources shared by the whole branch.** These collections serve several areas; each trail cites the exact work, edition and passage it uses.
+
+- Open texts: [Project Gutenberg](https://www.gutenberg.org/), [Standard Ebooks](https://standardebooks.org/), [Wikisource in Portuguese](https://pt.wikisource.org/), the Brazilian [Domínio Público](http://www.dominiopublico.gov.br/) library, the [Internet Archive](https://archive.org/), the [Brasiliana Guita e José Mindlin](https://digital.bbm.usp.br/) digital collection at USP, the [Marxists Internet Archive](https://www.marxists.org/), [Early Modern Texts](https://www.earlymoderntexts.com/), the [Perseus Digital Library](https://www.perseus.tufts.edu/hopper/) and the [Chinese Text Project](https://ctext.org/).
+- Reference works: the [Stanford Encyclopedia of Philosophy](https://plato.stanford.edu/), the [Internet Encyclopedia of Philosophy](https://iep.utm.edu/) and [SciELO](https://www.scielo.br/) for Brazilian and Latin American scholarship.
+- Open courses: [Open Yale Courses](https://oyc.yale.edu/courses) and [MIT OpenCourseWare](https://ocw.mit.edu/).
+- Data: [Our World in Data](https://ourworldindata.org/), [IBGE](https://www.ibge.gov.br/) and [SIDRA](https://sidra.ibge.gov.br/), and [Ipeadata](http://www.ipeadata.gov.br/).
+
+---
+
+**Philosophy — from the Presocratics to Sartre and beyond.**
+
+*Outlook.* Philosophy is a long conversation in which each generation inherits questions, sharpens or overturns the answers, and is pushed by its world — its science, politics, religion and work — toward new problems. The branch has two complementary forms: a chronological spine of era trails, and problem trails that follow one question through the whole spine.
+
+*The chronological spine.* [History and traditions of philosophy](philosophy/history-and-traditions-of-philosophy/History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK) becomes the spine's entrance, leading through these era trails in order:
+
+1. **Ancient Greek philosophy** — built: [Ancient Greek philosophy](philosophy/ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3) runs from the Presocratics through Socrates, Plato and Aristotle to the Cynics, Epicureans, Stoics, Sceptics and Plotinus. Extend it with Roman philosophy: Lucretius, Cicero, Seneca and Marcus Aurelius.
+2. **Late antiquity and medieval philosophy** — new trail `medieval-philosophy`. Augustine and Boethius; the philosophers of the Islamic world, al-Kindi, al-Farabi, Avicenna, al-Ghazali and Averroes; Maimonides; Anselm, Abelard, Aquinas, Duns Scotus and Ockham; the universities and the recovery of Aristotle. Why: this is where faith and reason, essence and existence, and universals were argued out, and where Greek philosophy travelled through Arabic back into Latin.
+3. **Renaissance and early modern philosophy** — new trail `early-modern-philosophy`. Machiavelli, Erasmus, Montaigne, Bacon; Descartes, Hobbes, Spinoza, Leibniz; Locke, Berkeley, Hume. Why: the new science, the printing press and the religious wars forced new accounts of knowledge, mind and political authority. Resource: Jonathan Bennett's modernised editions at [Early Modern Texts](https://www.earlymoderntexts.com/); [The Prince](https://www.gutenberg.org/ebooks/1232) on Project Gutenberg.
+4. **Enlightenment and Kant** — new trail `enlightenment-and-kant`. Voltaire, Diderot and the Encyclopédie, Montesquieu, Rousseau, Smith, Kant's three Critiques and his political essays. Why: the claim that reason can judge every authority, and Kant's settlement of rationalism and empiricism, shape all later philosophy.
+5. **The nineteenth century** — new trail `nineteenth-century-philosophy`. Fichte, Schelling and Hegel; Feuerbach, Marx and Engels; Schopenhauer, Kierkegaard and Nietzsche; Comte and positivism; Bentham and Mill; Peirce, James and Dewey. Why: dialectic, history, alienation, the individual against the system, and the death of god — the questions industrial society and revolution put to philosophy.
+6. **Phenomenology and existentialism** — new trail `phenomenology-and-existentialism`. Husserl, Heidegger, Jaspers, Sartre, Beauvoir, Camus, Merleau-Ponty. Why: after the world wars, freedom, anxiety, embodiment and responsibility become the centre; Sartre's Being and Nothingness and Existentialism is a Humanism, and Beauvoir's The Second Sex are the core readings.
+7. **Analytic philosophy** — new trail `analytic-philosophy`. Frege, Russell, Moore, Wittgenstein's two philosophies, the Vienna Circle, Popper, Quine, Kuhn, Austin and ordinary language philosophy. Why: logic, language and science become the tools and topics of philosophy.
+8. **Critical theory and Western Marxism** — new trail `critical-theory-and-western-marxism`. Lukács, Gramsci, Horkheimer and Adorno's Dialectic of Enlightenment, Benjamin, Marcuse, Habermas. Why: why the revolutions Marx expected did not come, and how culture, ideology and mass media hold a society together.
+9. **Structuralism and post-structuralism** — new trail `structuralism-and-post-structuralism`. Saussure, Lévi-Strauss, Althusser, Barthes, Foucault, Derrida, Deleuze. Why: structures of language, kinship and power that speak through individuals.
+10. **Contemporary philosophy** — new trail `contemporary-philosophy`. Rawls, Nozick, MacIntyre, Taylor, Parfit, Singer, Nussbaum; Dennett and Chalmers on consciousness; Habermas's later work, Žižek, Badiou, Butler and Byung-Chul Han. Why: justice, identity, mind and technology as the present inherits them.
+11. **Asian philosophies.** [Karmic philosophy](philosophy/karmic-philosophy/Karmic-philosophy.lingua#r_7FERM3385WX5JGT9X04PNCE85Y) is built for [Buddhism](philosophy/karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE) and [Yoga](philosophy/karmic-philosophy/yoga/Yoga.lingua#r_017AAD0FQ294F8HBVVTQAZ55GH); extend it with the Upanishads, the Bhagavad Gita and the six classical schools: Nyaya, Vaisheshika, Samkhya, Yoga, Mimamsa and Vedanta. New trail `chinese-and-japanese-philosophy`: Confucius and Mencius, Laozi and Zhuangzi, Mozi, Xunzi and the Legalists, Chan Buddhism, Zhu Xi and Wang Yangming, then Japanese Zen, Dōgen and the Kyoto School of Nishida and Tanabe. Resources: the [Chinese Text Project](https://ctext.org/) for originals and translations; [SuttaCentral](https://suttacentral.net/) for early Buddhist texts; [GRETIL](https://gretil.sub.uni-goettingen.de/) for Sanskrit originals.
+12. **Philosophy in Brazil and Latin America** — new trail `brazilian-and-latin-american-philosophy`. Farias Brito, Mário Ferreira dos Santos, Vilém Flusser, Paulo Freire's Pedagogia do Oprimido, Marilena Chauí's Convite à Filosofia, Enrique Dussel and the philosophy of liberation.
+
+*Problem trails.* The existing subject entrances become trails that follow one question through the spine and send the learner to the era trails for the reading:
+
+- [Philosophical inquiry, argument, and dialectic](philosophy/philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM): how to reconstruct, test and answer an argument; Socratic dialogue, the disputed question, Hegelian dialectic. This is the first methods trail for the whole branch.
+- [Logic and philosophy of logic](philosophy/logic-and-philosophy-of-logic/Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR): Aristotle's syllogistic, Stoic logic, Frege, Russell, Gödel and modal logic.
+- [Epistemology and the life of knowledge](philosophy/epistemology-and-the-life-of-knowledge/Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D): Plato's Theaetetus, Descartes, Hume, Kant, Popper, Kuhn, Gettier.
+- [Metaphysics and ontology](philosophy/metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8): being, substance, causation, time and possibility, from Parmenides to Heidegger and Lewis.
+- [Mind, experience, and subjectivity](philosophy/mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K): from Aristotle's soul and Descartes's dualism to phenomenology, functionalism and the hard problem of consciousness.
+- [Ethics, value, and moral reasoning](philosophy/ethics-value-and-moral-reasoning/Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X): virtue ethics, Kantian duty, utilitarianism, existentialist ethics, contractualism and applied ethics.
+- [Social philosophy and political judgment](philosophy/social-philosophy-and-political-judgment/Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA): Plato's Republic and Aristotle's Politics, Hobbes, Locke, Rousseau, Hegel, Marx, Mill, Arendt, Rawls and Nozick. Resource: Steven Smith's [Introduction to Political Philosophy](https://oyc.yale.edu/political-science/plsc-114) at Open Yale Courses.
+- [Aesthetics and philosophy of art](philosophy/aesthetics-and-philosophy-of-art/Aesthetics-and-philosophy-of-art.lingua#r_28Z7XY50BG67Y8WWMVFRVWK0QW): Plato and Aristotle's Poetics, Kant's Critique of Judgment, Hegel's lectures on aesthetics, Nietzsche, Benjamin, Adorno, Dewey's Art as Experience. It shares its readings with the Art branch's thought about art.
+- [Language, meaning, and interpretation](philosophy/language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7): Frege, Wittgenstein, Austin, Saussure, Gadamer's hermeneutics.
+- [Action, freedom, and practical reason](philosophy/action-freedom-and-practical-reason/Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F): free will and determinism from the Stoics and Spinoza to Sartre and Frankfurt.
+- [Religion, existence, and the meaning of life](philosophy/religion-existence-and-the-meaning-of-life/Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J): arguments about god, Pascal, Kierkegaard, Nietzsche, Camus's absurd, and the Buddhist and Daoist answers.
+
+*Resources.* Primary texts in open editions: Project Gutenberg, Early Modern Texts, the Marxists Internet Archive for Hegel, Marx, Engels, Lukács and Gramsci, and Brazilian editions in Domínio Público. Guides: the [Stanford Encyclopedia of Philosophy](https://plato.stanford.edu/) and the [Internet Encyclopedia of Philosophy](https://iep.utm.edu/) for every figure and problem; Peter Adamson's [History of Philosophy without any gaps](https://historyofphilosophy.net/) as the companion narrative through ancient, Islamic, medieval, Renaissance, Indian and Chinese philosophy. Overviews: Frederick Copleston's A History of Philosophy; Bertrand Russell's A History of Western Philosophy, read critically; Marilena Chauí's Convite à Filosofia in Portuguese.
+
+*Mastery.* Reconstruct any classical argument with its premises, conclusion and strongest objection; place a philosopher in the conversation they joined; read a full primary work unaided; and write an independent essay that defends a position against a named rival tradition.
+
+---
+
+**History — from human origins to the present.**
+
+*Outlook.* History studies how people, their tools and their environment change one another. Each era trail opens with what was accumulating — techniques, population, surplus, exchange, knowledge — and closes with the leap that reorganised everything and the new conditions it created. Great individuals and battles appear inside those structures. Each lesson carries a short dialectic card: which tools and techniques were in use, what the environment allowed or forced, how work and power were organised, and which of these changed the others.
+
+*Method first.* [Historical inquiry and historiography](history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3): how we know the past. Archaeology — excavation, stratigraphy, typology, radiocarbon and tree-ring dating, ancient DNA — then written sources and their criticism, and the schools of history: Ranke, Marx, the Annales of Bloch and Braudel, British Marxist history from below, and global history. Readings: Marc Bloch's Apologia da História, E. H. Carr's What is History?, Colin Renfrew and Paul Bahn's Archaeology: Theories, Methods and Practice. Data: the [IntCal](https://intcal.org/) radiocarbon calibration curves.
+
+*The era trails.*
+
+1. **Human origins and the Paleolithic** — new trail `human-origins-and-prehistory`. Hominin evolution; the stone tool industries from Oldowan and Acheulean to Levallois and blades; the control of fire; language; cave art at Chauvet and Lascaux; the migrations that peopled every continent, including the Americas and the Lagoa Santa finds in Brazil; ice ages as the environment that set the pace. The leap: symbolic culture and the hunting-gathering band able to spread everywhere. Resource: the Smithsonian's [Human Origins](https://humanorigins.si.edu/).
+2. **The Neolithic leap** — same trail. Domestication of plants and animals in several independent centres, sedentism, Göbekli Tepe and Çatalhöyük, pottery and weaving, surplus and storage, and the first inequality. Reading: V. Gordon Childe's Man Makes Himself, which named the Neolithic and urban revolutions, set against James C. Scott's Against the Grain and Graeber and Wengrow's The Dawn of Everything. Connects to [Farming](../ergon/gaia/farming/Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
+3. **Copper and Bronze Age civilisations** — in [Ancient and medieval histories](history/ancient-and-medieval-histories/Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX). Metallurgy, the plough, the wheel and the sail; irrigation; cities, temples, writing and the state in Mesopotamia, Egypt, the Indus valley and Shang China; Minoan and Mycenaean Greece; long-distance trade in tin and copper; and the Bronze Age collapse around 1200 BCE. Connects to [Resources and materials](../ergon/hephaestus/materials/Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D) and the [bare hands to processors](../ergon/routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G) route.
+4. **Iron and the classical empires** — same entrance. Cheap iron and its armies; the alphabet and coinage; Persia, the Greek city-states, Rome and its slave economy, the Maurya and Gupta in India, Qin and Han China, the Maya and Teotihuacan. Resource: Donald Kagan's [Introduction to Ancient Greek History](https://oyc.yale.edu/classics/clcv-205) and Diana Kleiner's [Roman Architecture](https://oyc.yale.edu/history-of-art/hsar-252), both at Open Yale Courses.
+5. **Medieval worlds** — same entrance. The fall of the western Roman empire and Byzantium; feudalism and the manor; the caliphates, Baghdad and al-Andalus; Tang and Song China with printing, gunpowder, the compass and paper money; the heavy plough, the watermill and the medieval agricultural revolution; the Mongol empire; the Black Death and its consequences for labour. Readings: Marc Bloch's Feudal Society, Lynn White's Medieval Technology and Social Change, Joseph Needham's Science and Civilisation in China. Resource: Paul Freedman's [The Early Middle Ages](https://oyc.yale.edu/history/hist-210) at Open Yale Courses.
+6. **The early modern world** — in [Early modern and modern world history](history/early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH). The Renaissance and the printing press; navigation and the voyages of exploration; the conquest of the Americas and the Columbian exchange; colonial Brazil, sugar and the Atlantic slave trade; mercantilism; the Reformation; the scientific revolution; absolutism; Ming and Qing China and Tokugawa Japan. Readings: Fernand Braudel's Civilization and Capitalism, Alfred Crosby's The Columbian Exchange. Data: [Slave Voyages](https://www.slavevoyages.org/).
+7. **The age of revolutions** — same entrance. The English, American and French revolutions, Haiti and the independences of Latin America; the Industrial Revolution of coal, iron, steam and the factory; capitalism, the working class and the labour movement. Readings: Eric Hobsbawm's The Age of Revolution and The Age of Capital, E. P. Thompson's The Making of the English Working Class, Kenneth Pomeranz's The Great Divergence as the rival explanation. Resource: John Merriman's [European Civilization, 1648–1945](https://oyc.yale.edu/history/hist-202) at Open Yale Courses.
+8. **Empires and world wars** — same entrance and [Contemporary history](history/contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98). The second industrial revolution of steel, electricity, chemistry and oil; imperialism; the First World War; the Russian Revolution; 1929; fascism and Nazism; the Second World War and the Holocaust; the Meiji transformation of Japan and the Chinese revolution. Readings: Hobsbawm's The Age of Empire and The Age of Extremes. Data: [Correlates of War](https://correlatesofwar.org/).
+9. **The Cold War and the Great Acceleration** — in [Contemporary history](history/contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98). Nuclear weapons and power; decolonisation; the green revolution; plastics, cars and mass consumption; the computer and the space race; the welfare state and the planned economies; Latin American dictatorships. Reading: J. R. McNeill and Peter Engelke's The Great Acceleration.
+10. **The present** — same entrance. Neoliberalism, the fall of the Soviet Union, globalisation and container shipping, the internet and smartphones, China's rise, the 2008 crisis, the pandemic, climate change and current wars. Each yearly revision of this trail adds the events that matter.
+
+*Strands through every era.* Short trails that a learner can follow on their own from the Paleolithic to today:
+
+- **Energy and materials** — in [History and philosophy of science and technology](history/history-and-philosophy-of-science-and-technology/History-and-philosophy-of-science-and-technology.lingua#r_0TXHW7BDPTZZNGWMERY21QJPAJ). Muscle, fire, wind and water, coal, oil, electricity, nuclear and solar; stone, bronze, iron, steel, plastics and silicon. Readings: Vaclav Smil's Energy and Civilization, Lewis Mumford's Technics and Civilization. This strand is the historical companion to Ergon's [bare hands to processors](../ergon/routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G).
+- **Environment and climate** — new trail `environmental-history`. Ice ages, the Holocene, droughts and volcanic winters behind collapses, deforestation, disease ecology and the Anthropocene. Readings: William McNeill's Plagues and Peoples, Alfred Crosby's Ecological Imperialism. Data: [NOAA paleoclimatology](https://www.ncei.noaa.gov/products/paleoclimatology) ice-core and tree-ring records. Connects to [Climate science](../ergon/gaia/earth/climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+- **Economic organisation** — new trail `economic-history`. Hunting and gathering, tribute, slavery, feudal dues, merchant capitalism, industrial capitalism, planned economies and the global market. Readings: Marx and Engels's The German Ideology, Karl Polanyi's The Great Transformation, Perry Anderson's Passages from Antiquity to Feudalism. Data: the [Maddison Project Database](https://www.rug.nl/ggdc/historicaldevelopment/maddison/) and the [Seshat Global History Databank](https://seshat-db.com/).
+- **Political organisation and war** — new trail `political-and-military-history`. Bands, chiefdoms, city-states, empires, feudal monarchies, absolutism, nation-states, parties and international order; how weapons and logistics changed what states could be. Resource: the [Avalon Project](https://avalon.law.yale.edu/) and the [Internet History Sourcebooks](https://sourcebooks.fordham.edu/) for documents.
+- **Ideas and culture** — in [Social, cultural, and intellectual history](history/social-cultural-and-intellectual-history/Social-cultural-and-intellectual-history.lingua#r_6KTBZD5S9MQP7X644VN1AXS90B): religions, sciences, mentalities and everyday life, linking to the Philosophy, Art and Literature trails of each period.
+
+*History of Brazil.* [History of Brazil](history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) runs through the same eras: the first peoples and their archaeology, colonisation and the sugar economy, slavery and resistance in the quilombos, gold and Minas, the court in Rio and independence, the Empire and coffee, abolition and the Republic, Vargas and industrialisation, the military dictatorship and redemocratisation, and the present. Readings: Caio Prado Jr.'s Formação do Brasil Contemporâneo, Boris Fausto's História do Brasil, Lilia Schwarcz and Heloisa Starling's Brasil: uma biografia. Sources: the [Hemeroteca Digital Brasileira](https://bndigital.bn.gov.br/hemeroteca-digital/) of historical newspapers, [CPDOC FGV](https://cpdoc.fgv.br/) and the [Arquivo Nacional](https://www.gov.br/arquivonacional/pt-br).
+
+*Resources across the area.* Textbooks: OpenStax [World History, Volume 1](https://openstax.org/details/books/world-history-volume-1) to 1500 and [Volume 2](https://openstax.org/details/books/world-history-volume-2) from 1400. Overviews: Hobsbawm's four Age volumes, Braudel, Ian Morris's Why the West Rules — For Now, and Jared Diamond's Guns, Germs, and Steel read with its critics. Asia: Columbia's [Asia for Educators](https://afe.easia.columbia.edu/) and MIT's [Visualizing Cultures](https://visualizingcultures.mit.edu/).
+
+*Mastery.* Explain any period through its tools, environment and organisation of work and power; criticise a primary source; date and interpret an archaeological sequence; and complete an independent investigation that uses data — population, prices, dates, climate records — to test a claim about a historical leap against an alternative explanation.
+
+---
+
+**Sociology — every school.**
+
+*Outlook.* Sociology studies how societies hold together, divide and change. Every major school is taught on its own terms — the question it asked, its concepts, its classic study — and then set against its rivals on a shared problem.
+
+*The trails.*
+
+- [Sociological theory and social explanation](sociology/sociological-theory-and-social-explanation/Sociological-theory-and-social-explanation.lingua#r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3), taught school by school:
+  - The classics: Comte, Tocqueville's Democracy in America, Marx, Durkheim's The Division of Labour, Suicide and The Rules of Sociological Method, Weber's The Protestant Ethic and Economy and Society, and Simmel's The Metropolis and Mental Life.
+  - The Chicago School: Park and Burgess's The City, Thomas and Znaniecki.
+  - Functionalism: Parsons and Merton.
+  - Conflict theory: C. Wright Mills's The Sociological Imagination.
+  - Symbolic interactionism: Mead, Blumer, Goffman's The Presentation of Self in Everyday Life.
+  - Phenomenological sociology: Schutz, and Berger and Luckmann's The Social Construction of Reality.
+  - The Frankfurt School and Habermas.
+  - Elias's The Civilizing Process, Bourdieu's Distinction, Giddens's structuration, Luhmann's systems theory, Foucault's Discipline and Punish.
+  - Feminist sociology from Beauvoir to Dorothy Smith and Patricia Hill Collins; Du Bois's The Philadelphia Negro and The Souls of Black Folk.
+  - Wallerstein's world-systems analysis; Latour's actor-network theory.
+- [Social structure, institutions, and inequality](sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE): class, status and power; race and ethnicity; gender; family and kinship; religion; education and its reproduction of inequality.
+- [Work, knowledge, and social change](sociology/work-knowledge-and-social-change/Work-knowledge-and-social-change.lingua#r_2FK3WWYVFYNV84AF1Z8PMWBZHP): the division of labour, Taylorism and Fordism, Braverman's Labor and Monopoly Capital, automation and platform work; the sociology of science and technology; social movements and revolutions.
+- New trail `fields-of-sociology`: urban and rural sociology, the sociology of religion, of education, of culture and media, economic and political sociology, deviance and crime, digital society, and environmental sociology.
+- New trail `brazilian-social-thought`: Gilberto Freyre's Casa-Grande & Senzala, Sérgio Buarque de Holanda's Raízes do Brasil, Caio Prado Jr., Florestan Fernandes's A Integração do Negro na Sociedade de Classes and A Revolução Burguesa no Brasil, Darcy Ribeiro's O Povo Brasileiro, Fernando Henrique Cardoso and Enzo Faletto's Dependência e Desenvolvimento na América Latina, Ruy Mauro Marini's Dialética da Dependência, Francisco de Oliveira's Crítica à Razão Dualista.
+- [Methods of social investigation](sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1): research design, surveys and sampling, interviews, participant observation and ethnography, documentary and historical methods, and statistics reused from [Statistics and inference](../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) and [Scientific inquiry and practice](../ergon/hephaestus/inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
+
+*Resources.* OpenStax [Introduction to Sociology 3e](https://openstax.org/details/books/introduction-sociology-3e); Iván Szelényi's [Foundations of Modern Social Theory](https://oyc.yale.edu/sociology/socy-151) at Open Yale Courses; the classics in Les Classiques des sciences sociales of the Université du Québec à Chicoutimi and the Marxists Internet Archive. Data: [IBGE](https://www.ibge.gov.br/) censuses and household surveys, the [World Values Survey](https://www.worldvaluessurvey.org/), the US [General Social Survey](https://gss.norc.org/), the [European Social Survey](https://www.europeansocialsurvey.org/) and the [ICPSR](https://www.icpsr.umich.edu/) archive.
+
+*Mastery.* Explain one social fact — for example, unequal school results — from three rival schools; design and carry out a small, ethically approved study with interviews or a survey; and analyse public microdata to test an explanation.
+
+---
+
+**Geography — physical and social.**
+
+*Outlook.* Geography studies the Earth as the setting people live in and the space they produce. Physical geography reads landscapes; social geography reads how societies occupy, divide and transform territory, and mixes with sociology and political economy.
+
+*The trails.*
+
+- **Physical geography and landscapes** — new trail `physical-geography`. Relief and geomorphology, climate zones and weather, rivers and watersheds, soils, vegetation and biomes, coasts, and natural hazards, each taught as a landscape the learner can recognise. It points to [Earth](../ergon/gaia/earth/Earth.lingua#r_5H7Y6QD1FW4Z0JJ6C7SH4DDHXH), [Geology](../ergon/gaia/earth/geology/Geology.lingua#r_3CK43VQS79NK0STWNPSCS8YM06), [Climate science](../ergon/gaia/earth/climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35) and [Soil science](../ergon/gaia/earth/soil-science/Soil-science.lingua#r_0584H12JAENF0M2AJR1TX2NFFK) for the underlying science instead of repeating it. Readings: Aziz Ab'Sáber's Os Domínios de Natureza no Brasil; the open geography texts at [LibreTexts Geosciences](https://geo.libretexts.org/).
+- [Geography, cartography, and geographic information](geography-and-communities/geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4): projections, scale, reading and making maps, remote sensing, and GIS by hand. Resources: the [QGIS training manual](https://docs.qgis.org/latest/en/docs/training_manual/), [Natural Earth](https://www.naturalearthdata.com/), [OpenStreetMap](https://www.openstreetmap.org/), [MapBiomas](https://brasil.mapbiomas.org/) land-cover series and INPE's [TerraBrasilis](https://terrabrasilis.dpi.inpe.br/).
+- **Social geography** — new trails grouped under Geography and communities:
+  - `population-and-migration`: demographic transition, migration, the peopling of Brazil and its internal migrations.
+  - `urban-and-regional-geography`: the growth of cities, urban networks, Christaller's central places, the periphery and the favela.
+  - `agrarian-geography`: land and its ownership, von Thünen's rings, agribusiness, family farming and land conflict.
+  - `economic-geography`: location of industry, global production networks, Peter Dicken's Global Shift.
+  - `political-geography-and-geopolitics`: territory, borders and the state; Mackinder; Yves Lacoste's A Geografia — isso serve, em primeiro lugar, para fazer a guerra.
+  - `cultural-geography`: place and landscape as meaning; Yi-Fu Tuan's Space and Place.
+  - `critical-geography`: Henri Lefebvre's The Production of Space, David Harvey's Social Justice and the City and The Limits to Capital, Doreen Massey's For Space, and Milton Santos's A Natureza do Espaço and Por uma Outra Globalização.
+  - `political-ecology`: struggles over land, water and forests; Josué de Castro's Geografia da Fome, which also connects to Ergon's food and nutrition trails.
+- **Geography of Brazil** — new trail `geography-of-brazil`: biomes, regions, territory and its formation, the Amazon, the semi-arid Northeast, the Centre-West frontier and the metropolises. Reading: Jurandyr Ross's Geografia do Brasil. Data: IBGE geosciences and censuses.
+
+*Mastery.* Read a landscape in the field and explain both its physical formation and its human use; produce a thematic map in QGIS from public data; and complete an independent investigation of one territory — a watershed, a neighbourhood, a municipality — joining physical and social evidence.
+
+---
+
+**Art — the works, their thoughts, their patrons, their materials.**
+
+*Outlook.* Art is studied through its mainstream history across the ages, and every work is read through four lenses: the ideas of its time that it expresses; the patron — church, court, merchant, state, market or collector — and what they wanted from it; the artist's own position in society and political views; and the techniques and materials that made it possible and how they evolved. Thought about art — theory and criticism — is studied beside the thought behind the art.
+
+*The trails.* [Art](art/Art.lingua#r_00352F5876C72082BB67C5EC04) becomes the entrance to:
+
+- **Foundations of looking** — new trail `foundations-of-looking`: formal analysis — line, colour, composition, space — then iconography, and how to read a museum label and a technical study.
+- **Period trails**, each with the four lenses:
+  - `prehistoric-and-ancient-art`: cave pigments and lamps; Mesopotamia and Egypt, art for kings, gods and the dead; Greek sculpture and the ideal body; Roman portraiture, concrete and propaganda.
+  - `medieval-art`: Byzantine icons and mosaics; Romanesque and Gothic cathedrals; illuminated manuscripts; the Church and guilds as patrons; Islamic art and architecture.
+  - `renaissance-art`: perspective, oil painting and fresco; the Medici, the popes and the merchant contract; Giotto, Masaccio, Leonardo, Michelangelo, Raphael, Titian, Dürer, van Eyck. Reading: Michael Baxandall's Painting and Experience in Fifteenth-Century Italy.
+  - `baroque-art`: the Counter-Reformation's commissions; Caravaggio, Bernini, Rubens, Velázquez; the open market of the Dutch Republic and Rembrandt and Vermeer.
+  - `neoclassicism-romanticism-and-realism`: David and the Revolution; Goya's war; Delacroix, Turner, Friedrich; Courbet's realism and the Paris Commune. Reading: T. J. Clark's Image of the People.
+  - `impressionism-and-post-impressionism`: paint in tubes, photography and the railway; Manet, Monet, Degas, Cézanne, van Gogh, Gauguin; the Salon and the dealers. Reading: T. J. Clark's The Painting of Modern Life.
+  - `modernism-and-the-avant-gardes`: Cubism; Futurism and fascism; Expressionism and the Nazi Degenerate Art exhibition; Dada; Russian Constructivism and the revolution; Surrealism; the Bauhaus; Mexican muralism of Rivera, Orozco and Siqueiros.
+  - `postwar-and-contemporary-art`: Abstract Expressionism and the cultural Cold War, Pop, Minimalism, conceptual art, performance, and the contemporary market. Reading: Frances Stonor Saunders's Who Paid the Piper?
+  - `asian-art`: Chinese painting and calligraphy and their literati theory; Japanese ukiyo-e and its effect on Impressionism; Indian sculpture and Mughal painting; Persian miniatures. Readings: Okakura Kakuzō's [The Book of Tea](https://www.gutenberg.org/ebooks/769), James Cahill's Chinese Painting.
+  - `brazilian-and-latin-american-art`: colonial Baroque and Aleijadinho; the Imperial Academy; the Semana de Arte Moderna of 1922, Tarsila do Amaral, Anita Malfatti, Portinari, Di Cavalcanti; Neo-Concretism with Lygia Clark, Lygia Pape and Hélio Oiticica; Niemeyer and Brasília. Resource: the [Pinacoteca de São Paulo](https://pinacoteca.org.br/) collection.
+- **Architecture** — new trail `architecture`: from the temple and cathedral to the skyscraper and Brasília, with Vitruvius's Ten Books on Architecture and Kenneth Frampton's Modern Architecture: A Critical History.
+- **Photography and cinema** — new trail `photography-and-cinema`: the camera's effect on painting, documentary and propaganda, and the great cinema movements from Soviet montage and Italian neorealism to the Cinema Novo of Glauber Rocha.
+- **Music and the performing arts** — new trail `music-and-performing-arts`: Western music from chant through Bach, Mozart, Beethoven, Wagner and Stravinsky to jazz and popular song; Brazilian music from modinha and choro to samba, bossa nova and Tropicália; theatre from Greek tragedy to Brecht. Resources: [IMSLP](https://imslp.org/) scores; José Ramos Tinhorão's História Social da Música Popular Brasileira; Mário de Andrade's Ensaio sobre a Música Brasileira.
+- **Materials and techniques** — new trail `materials-and-techniques`, a strand through every period: pigments from ochre to synthetic dyes, fresco, egg tempera, oil, the canvas, bronze casting, printmaking, photography and digital media. Readings: Cennino Cennini's Il Libro dell'Arte, Ralph Mayer's The Artist's Handbook of Materials and Techniques, Philip Ball's Bright Earth. Resources: [ColourLex](https://colourlex.com/) on pigments; the National Gallery's Technical Bulletin. Connects to Ergon's materials and chemistry trails.
+- **Thought about art** — new trail `art-theory-and-criticism`: Vasari's Lives, Winckelmann, Wölfflin's Principles of Art History, Panofsky's iconology, Gombrich's The Story of Art and Art and Illusion, Walter Benjamin's The Work of Art in the Age of Mechanical Reproduction, Clement Greenberg's Avant-Garde and Kitsch, John Berger's Ways of Seeing, Arnold Hauser's The Social History of Art, Linda Nochlin, and in Brazil Mário Pedrosa. It shares readings with [Aesthetics and philosophy of art](philosophy/aesthetics-and-philosophy-of-art/Aesthetics-and-philosophy-of-art.lingua#r_28Z7XY50BG67Y8WWMVFRVWK0QW).
+
+*Resources.* [Smarthistory](https://smarthistory.org/) as the open textbook; the Metropolitan Museum's Heilbrunn Timeline of Art History; [Google Arts & Culture](https://artsandculture.google.com/) and the [Web Gallery of Art](https://www.wga.hu/) for images; free catalogues in the [Getty Publications Virtual Library](https://www.getty.edu/publications/virtuallibrary/); the [Rijksmuseum](https://www.rijksmuseum.nl/en) open collection; and the Enciclopédia Itaú Cultural for Brazilian artists.
+
+*Mastery.* Analyse any work through the four lenses with evidence; identify its technique and materials; read a period document — a contract, a manifesto, a critic's review — against the work; make a small piece with a historical technique, such as egg tempera or a woodcut; and complete an independent study of one artist or commission.
+
+---
+
+**Literature — the classics and the popular.**
+
+*Outlook.* Literature is studied as one of the ways cultures understand themselves. The classics that shaped each culture and the popular works that reached the most readers are equally important. The focus is the literatures of Europe and the Western countries, of the whole Americas, and of Asia — from the Mediterranean and Russia through Persia and India to China, Japan and Korea — and within them the works that made an impact on the world and are still read and remembered.
+
+*Foundations.*
+
+- [Literary reading, forms, and interpretation](literature/literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T): how poetry, drama and narrative work; close reading; voice, plot, image and metre.
+- [Literary theory and criticism](literature/literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1): from Aristotle's Poetics to formalism, New Criticism, structuralism, Marxist criticism, reader-response, psychoanalytic, feminist and post-structuralist criticism. Resources: Paul Fry's [Introduction to Theory of Literature](https://oyc.yale.edu/english/engl-300) at Open Yale Courses; Terry Eagleton's Literary Theory: An Introduction; Erich Auerbach's Mimesis; Georg Lukács's The Theory of the Novel; Ian Watt's The Rise of the Novel.
+- [Literary history and comparative literature](literature/literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0) becomes the entrance to the era trails, with Benedict Anderson's Imagined Communities on print and the nation and Franco Moretti's Distant Reading.
+
+*The era trails, European and Western.*
+
+- `ancient-literature`: the Epic of Gilgamesh, Homer's Iliad and Odyssey, Hesiod, Sappho, the Greek tragedians and Aristophanes, the Hebrew Bible as literature, Virgil's Aeneid, Ovid's Metamorphoses. Resource: the [Perseus Digital Library](https://www.perseus.tufts.edu/hopper/).
+- `medieval-literature`: Beowulf, the Song of Roland, the Arthurian romances, Dante's Divine Comedy, Boccaccio's Decameron, Chaucer's Canterbury Tales. Resource: Giuseppe Mazzotta's [Dante in Translation](https://oyc.yale.edu/italian-language-and-literature/ital-310) at Open Yale Courses.
+- `renaissance-and-early-modern-literature`: Petrarch, Rabelais, Montaigne, Shakespeare, Cervantes's [Don Quixote](https://www.gutenberg.org/ebooks/996), Camões's [Os Lusíadas](https://pt.wikisource.org/wiki/Os_Lus%C3%ADadas), Lope de Vega, Molière, Racine, Milton. Resource: Roberto González Echevarría's [Cervantes' Don Quixote](https://oyc.yale.edu/spanish-and-portuguese/span-300) at Open Yale Courses.
+- `eighteenth-century-literature`: Defoe, Swift, Voltaire's Candide, Rousseau, Goethe and Schiller, Laclos.
+- `nineteenth-century-literature`: Romanticism with Byron, Hugo and Pushkin; the realist novel with Austen, the Brontës, Dickens, Balzac, Stendhal, Flaubert and Zola; the Russian novel with Gogol, Turgenev, Tolstoy, Dostoevsky and Chekhov; Baudelaire and Rimbaud; Ibsen.
+- `modernism`: Proust, Joyce, Woolf, Kafka, Thomas Mann, Musil, T. S. Eliot, Rilke, Fernando Pessoa, Lorca.
+- `twentieth-century-and-contemporary-literature`: Orwell, Huxley, Camus and Sartre's fiction, Beckett, Brecht, Bulgakov, Pasternak, Solzhenitsyn, Calvino, Eco, Kundera, Saramago, Ferrante.
+
+*The Americas.*
+
+- `literature-of-the-united-states`: Poe, Hawthorne, Melville, Whitman, Dickinson, Twain, Henry James, Fitzgerald, Hemingway, Faulkner, Steinbeck, Ellison, Baldwin, Kerouac, Toni Morrison, Cormac McCarthy. Resources: Amy Hungerford's [The American Novel Since 1945](https://oyc.yale.edu/english/engl-291) at Open Yale Courses.
+- `spanish-american-literature`: Sor Juana, Darío and modernismo, Borges, Neruda, Octavio Paz, Juan Rulfo, Cortázar, García Márquez, Vargas Llosa, Isabel Allende, Bolaño.
+- [Brazilian and Portuguese-language literature](literature/brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0):
+  - Colonial and Baroque: Padre Antônio Vieira, Gregório de Matos.
+  - Arcadism and Romanticism: Gonçalves Dias, José de Alencar, Castro Alves.
+  - Machado de Assis, whose complete works are at the [Portal Machado de Assis](http://machado.mec.gov.br/); Aluísio Azevedo, Raul Pompeia, Euclides da Cunha's Os Sertões, Lima Barreto.
+  - Modernism: Mário and Oswald de Andrade, Manuel Bandeira, Drummond, Cecília Meireles.
+  - The regionalist novel: Graciliano Ramos, Rachel de Queiroz, Jorge Amado.
+  - Guimarães Rosa, Clarice Lispector, João Cabral de Melo Neto, Nelson Rodrigues, Rubem Fonseca, Ariano Suassuna.
+  - Portuguese literature joined through Camões, Eça de Queirós, Pessoa and Saramago.
+  - Readings: Antonio Candido's Formação da Literatura Brasileira and Literatura e Sociedade, Alfredo Bosi's História Concisa da Literatura Brasileira, Roberto Schwarz's Ao Vencedor as Batatas. Resource: [Domínio Público](http://www.dominiopublico.gov.br/).
+
+*Asia.*
+
+- `chinese-literature`: the Book of Songs, Qu Yuan, Tang poetry of Li Bai, Du Fu and Wang Wei, Song lyrics, the four classic novels — Romance of the Three Kingdoms, Water Margin, Journey to the West and Dream of the Red Chamber — then Lu Xun, Ba Jin, Eileen Chang and Mo Yan. Resource: the [Chinese Text Project](https://ctext.org/).
+- `japanese-and-korean-literature`: the Man'yōshū, Murasaki Shikibu's The Tale of Genji, Sei Shōnagon, the Heike Monogatari, Bashō and haiku, Chikamatsu; Natsume Sōseki, Akutagawa, Kawabata, Mishima, Ōe and Murakami; Korean sijo, the Tale of Chunhyang, and Han Kang. Resource: [Aozora Bunko](https://www.aozora.gr.jp/) for Japanese originals.
+- `indian-literature`: the Mahabharata and the Ramayana, Kalidasa's Shakuntala, the Panchatantra, Kabir and Mirabai, Tagore, Premchand, R. K. Narayan, Salman Rushdie. Resource: [GRETIL](https://gretil.sub.uni-goettingen.de/).
+- `persian-and-arabic-literature`: the Thousand and One Nights, Ferdowsi's Shahnameh, Omar Khayyam, Rumi, Saadi and Hafez; Arabic poetry from the Mu'allaqat, and the modern novel. Resource: [Ganjoor](https://ganjoor.net/) for Persian poetry.
+
+*Popular literature.* New trail `popular-literature`, one section per genre with its origin, its social history and its landmark works:
+
+- The serial novel and the folhetim: Dumas, Eugène Sue, and José de Alencar's serials.
+- Detective fiction: Poe, Conan Doyle, Agatha Christie, Simenon, Raymond Chandler.
+- Science fiction: Mary Shelley, Jules Verne, H. G. Wells, Asimov, Philip K. Dick, Ursula K. Le Guin, Liu Cixin.
+- Fantasy: Tolkien and C. S. Lewis.
+- Horror: Bram Stoker, Lovecraft, Stephen King.
+- Adventure and romance: Stevenson, Karl May, the mass-market romance.
+- Wuxia: Jin Yong.
+- Comics and manga: from Little Nemo and Tintin to Osamu Tezuka, Maurício de Sousa's Turma da Mônica and the graphic novel. Readings: Scott McCloud's Understanding Comics, Frederik Schodt's Manga! Manga!
+- Children's literature: the Grimms, Andersen, Lewis Carroll, Monteiro Lobato's Sítio do Picapau Amarelo.
+- Brazilian cordel literature and its woodcuts.
+- Bestsellers and their readers. Readings: Umberto Eco's Apocalípticos e Integrados, Raymond Williams's The Long Revolution.
+
+*Resources.* Open editions on [Project Gutenberg](https://www.gutenberg.org/), [Standard Ebooks](https://standardebooks.org/), [Wikisource in Portuguese](https://pt.wikisource.org/) and [Domínio Público](http://www.dominiopublico.gov.br/); Brazilian editions for translated works where open editions exist.
+
+*Mastery.* Close-read a passage and show how its form makes its meaning; place a work in its history and its readership; compare two translations; trace a work's reception and adaptations; and complete an independent essay on a work or genre that tests one critical reading against another.
+
+---
+
+**Political economy — production, distribution and power.**
+
+*Outlook.* Political economy studies how societies produce, divide and govern their wealth. It is the economic side of the History strands and the Sociology trails, and it links to Ergon's [Production engineering](../ergon/hephaestus/production/Production.lingua#r_2Y7YR9YHGPS7CWXQ7R4SAJVBR4) where production is studied as a technical process.
+
+*The trails.*
+
+- [History and methods of Political-Economy](political-economy/history-and-methods-of-political-economy/History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE): the mercantilists and physiocrats; Adam Smith's [The Wealth of Nations](https://www.gutenberg.org/ebooks/3300); Ricardo, Malthus and Mill; Marx's Capital; the marginalists; Keynes's General Theory; Schumpeter; Hayek and the Austrians; Veblen and institutionalism; Robert Heilbroner's The Worldly Philosophers as the companion.
+- [Political-Economy: value, production, and distribution](political-economy/political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R): theories of value and price, wages, profit and rent, and inequality, with Thomas Piketty's Capital in the Twenty-First Century and the [World Inequality Database](https://wid.world/).
+- [Markets, organisations, and economic coordination](political-economy/markets-organisations-and-economic-coordination/Markets-organisations-and-economic-coordination.lingua#r_36S6PP6AZYT11CGX09K042DRGY): markets, firms and planning; Coase and Hayek's The Use of Knowledge in Society.
+- [Money, finance, and macroeconomic systems](political-economy/money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H): money and credit, crises from 1929 to 2008, inflation and Brazilian monetary history to the Real plan. Resource: Robert Shiller's [Financial Markets](https://oyc.yale.edu/economics/econ-252) at Open Yale Courses.
+- [Political-Economy of production and infrastructure](political-economy/political-economy-of-production-and-infrastructure/Political-Economy-of-production-and-infrastructure.lingua#r_787Q5KHYKT8VXDA1BD94VABJS7): industrialisation, technology and productivity, infrastructure and the developmental state.
+- [Public finance, collective provision, and commons](political-economy/public-finance-collective-provision-and-commons/Public-finance-collective-provision-and-commons.lingua#r_2EE3Y6NDNF2VNYQEW6AZCJNZ09): taxes and public goods, the welfare state, and Elinor Ostrom's Governing the Commons.
+- [Development, inequality, and international Political-Economy](political-economy/development-inequality-and-international-political-economy/Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S): Prebisch and ECLAC, Celso Furtado's Formação Econômica do Brasil, dependency theory, and the East Asian developmental states.
+- [States, power, and political institutions](political-economy/states-power-and-political-institutions/States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ): states, parties, elections and interest groups, and how they shape economic policy.
+
+*Resources.* [CORE Econ's The Economy](https://www.core-econ.org/) as the open textbook; [Ipeadata](http://www.ipeadata.gov.br/), [IBGE](https://www.ibge.gov.br/), the [World Inequality Database](https://wid.world/) and [Our World in Data](https://ourworldindata.org/) for data.
+
+*Mastery.* Explain one economic event — the 1929 crash, Brazilian inflation in the 1980s — from three rival schools, and test their predictions against the data.
+
+---
+
+**Ethics and responsibility.** [Ethics and responsibility](ethics-and-responsibility/Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8) applies the theory of [Ethics, value, and moral reasoning](philosophy/ethics-value-and-moral-reasoning/Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X) to practice. [Research ethics and professional practice](ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ) covers consent, privacy and harm in research with people, through the Nuremberg Code, the Belmont Report, the [Declaration of Helsinki](https://www.wma.net/policies-post/wma-declaration-of-helsinki/) and Brazil's National Health Council resolutions 466/2012 and 510/2016 for the human and social sciences. Every Sociology and Geography investigation that involves people passes through it.
+
+---
+
+**Routes across areas.**
+
+- **People, tools and environment** — new route `people-tools-and-environment`: the History strands on energy and materials, environment and economic organisation, read with physical geography and Ergon's [bare hands to processors](../ergon/routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G) route, from the first stone tool to the processor.
+- **An age in full** — new route `an-age-in-full`: one period at a time read across history, philosophy, art, music and literature. Examples: Athens in the fifth century BCE, the Italian Renaissance, Paris from 1848 to 1871, Weimar Germany, Song China, Edo Japan, and São Paulo around 1922.
+
+**Order of development.** Breadth first, as the authoring guidance requires.
+
+1. Foundations across every area: the philosophy methods trail, historical inquiry, sociological theory, physical geography with cartography, foundations of looking, and literary reading.
+2. The chronological spines: philosophy eras, history eras, art periods and literature eras.
+3. The strands and regional trails: the History strands, Brazilian trails in every area, Asian traditions, social geography, popular literature, and the fields of sociology.
+4. The routes across areas and the optional language trails.
+
+**Work left.** Every trail named here as new still has to be created as an entrance Record under its area. The existing subject entrances are outlines whose scope this plan now sets. Each trail is built with the formation and evidence check above. The resources were named and their sites reached on 2026-12-11, though several answer automated requests with a bot check. Editions, passages and reuse terms are inspected and recorded in each trail's source Records when it is built.
 } r_E8E2D1B2D2994E0AD5F5D002D6
 
 Extension @scholazein "lince.vocabulary" {

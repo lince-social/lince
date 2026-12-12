@@ -17,9 +17,16 @@ Import "sources/Censorship-laws-of-Brazil-and-Spain.lingua"
 Import "sources/Censored-books-in-Portugal-DSC-card-files-Seica.lingua"
 Import "sources/Reimao-censorship-of-books-under-the-Brazilian-dictatorship.lingua"
 Import "sources/Critical-readings-added-in-round-2.lingua"
+Import "sources/Babel-Platonov-Kharms-Sholokhov-and-socialist-realism-texts.lingua"
+Import "sources/Grossman-and-Shalamov-editions.lingua"
+Import "sources/Brodsky-and-post-Soviet-prose-editions.lingua"
+Import "sources/Central-Europe-Hasek-Milosz-Szymborska-Kertesz-Kundera.lingua"
+Import "sources/Kazantzakis-Zorba-editions-and-the-Kazantzakis-Museum.lingua"
+Import "sources/Atwood-and-Ishiguro-editions-essay-and-Nobel-lecture.lingua"
+Import "sources/Zamyatin-We-Zilboorg.lingua"
 
 Twentieth-century and contemporary literature sources — editions, Brazilian translations, Nobel records, essays and corpus data (@lit20-sources: 0, is #chapter, #part-of @twentieth-century-and-contemporary-literature) { r_361WJBNS7XATPPG7T6N4DSB2K1
-Almost every work in this trail is still in copyright. Each is therefore given in a Brazilian translation checked on the publisher's page where possible; the few open texts are Orwell's, which are in the public domain in Brazil and Australia, though not in the United States. The evidence for prizes, censorship and reception comes from the Nobel Prize's records, the Orwell Foundation, the Google Books Ngram Viewer, the translation records of the LTAB database, the censorship laws of Brazil and Spain, the open dataset of Portugal's censorship cards and Sandra Reimão's study of Brazilian book censorship. Critical books are named without inspection. All entries were checked on 12 December 2026.
+Almost every work in this trail is still in copyright. Each is therefore given in a Brazilian translation checked on the publisher's page where possible; the few open texts are Orwell's, which are in the public domain in Brazil and Australia, though not in the United States, Zamyatin's We in its English translation of 1924, Babel's first stories and Hašek's Švejk in the original on Wikisource, and Shalamov's stories on the site of his collected works; the Nobel lectures are free to read. The evidence for prizes, censorship and reception comes from the Nobel Prize's records, the Orwell Foundation, the Google Books Ngram Viewer, the translation records of the LTAB database, the censorship laws of Brazil and Spain, the open dataset of Portugal's censorship cards and Sandra Reimão's study of Brazilian book censorship. Critical books are named without inspection. All entries were checked on 12 December 2026.
 
 - [Nineteen Eighty-Four and Animal Farm — George Orwell, Project Gutenberg Australia; 1984, translated by Alexandre Hubner and Heloisa Jahn, Companhia das Letras 2009](sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G)
 - [Why I Write and Politics and the English Language — George Orwell, The Orwell Foundation](sources/Orwell-Why-I-Write-and-Politics-and-the-English-Language.lingua#r_N203Z8P92RA6DYBM38SPEASKAA)
@@ -39,6 +46,13 @@ Almost every work in this trail is still in copyright. Each is therefore given i
 - [Censored books in Portugal 1934–1974 — the censorship commission's cards, letters A and B, open dataset by Álvaro Seiça](sources/Censored-books-in-Portugal-DSC-card-files-Seica.lingua#r_34MR9WN77ZFBJTZT7SZTKHSXVW)
 - [Sandra Reimão — censorship of books under the Brazilian military dictatorship, Estudos Avançados 2014](sources/Reimao-censorship-of-books-under-the-Brazilian-dictatorship.lingua#r_JX2772P38Y4PGG6YTJ6YXGM14E)
 - [Critical readings added in round 2 — Agamben, Felman and Laub, Hirsch, the Mitscherlichs, Adorno, Sebald, Darnton and Coetzee](sources/Critical-readings-added-in-round-2.lingua#r_QQTHS30SPP8MVG324Q42D02C3X)
+- [Babel, Platonov, Kharms and Sholokhov — Red Cavalry on Russian Wikisource, Brazilian and English editions, Kharms in RUS, Zhdanov's speech of 1934 and the Nobel record of 1965](sources/Babel-Platonov-Kharms-Sholokhov-and-socialist-realism-texts.lingua#r_JQVC26NKWAT82Z37ZK9RWV7QN1)
+- [Grossman and Shalamov — Vida e destino, Alfaguara 2014; shalamov.ru; Contos de Kolimá, Editora 34; English translations](sources/Grossman-and-Shalamov-editions.lingua#r_SP6910VWFWYBYYE1RNZJX68N4S)
+- [Brodsky and post-Soviet prose — the Nobel record of 1987, Menos que um, Tolstaya, Ulitskaya, Pelevin and Sorokin, and Arlete Cavaliere on translating Sorokin](sources/Brodsky-and-post-Soviet-prose-editions.lingua#r_T4MKPWTMB5EXYVD2CKCFM2ZFB1)
+- [Central Europe — Švejk on Czech Wikisource and in Portuguese, the Nobel lectures of Miłosz, Szymborska and Kertész, Poemas, Schiller on Kertész, and Kundera's The Tragedy of Central Europe](sources/Central-Europe-Hasek-Milosz-Szymborska-Kertesz-Kundera.lingua#r_7DCPZENKYX4R6DA9JGBBYYV0NP)
+- [Kazantzakis — Vida e proezas de Aléxis Zorbás, Grua; the Nikos Kazantzakis Museum; João Victor Rodrigues Santos in Travessias Interativas](sources/Kazantzakis-Zorba-editions-and-the-Kazantzakis-Museum.lingua#r_SFB3XXW103X9DTJ4T5VYR9G2HJ)
+- [Atwood and Ishiguro — O conto da aia, Rocco 2021; Atwood on writing The Handmaid's Tale; Não me abandone jamais, Companhia das Letras 2016; Ishiguro's Nobel lecture](sources/Atwood-and-Ishiguro-editions-essay-and-Nobel-lecture.lingua#r_B7VEERH5TD2FXF6NDEDS3GFGA4)
+- [We — Yevgeny Zamyatin, translated by Gregory Zilboorg, 1924, Project Gutenberg ebook 61963](sources/Zamyatin-We-Zilboorg.lingua#r_V7A2R0W9EGGNHWN2P6Q6YWQPZG)
 
 **Return:** [Twentieth-century and contemporary literature](Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND).
 } r_361WJBNS7XATPPG7T6N4DSB2K1

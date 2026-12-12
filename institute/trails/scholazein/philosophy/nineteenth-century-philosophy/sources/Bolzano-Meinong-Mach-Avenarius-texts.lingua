@@ -1,0 +1,22 @@
+Import "../Nineteenth-century-philosophy.lingua"
+
+Bolzano, Meinong, Mach and Avenarius — open texts, with Ehrenfels and Twardowski named (@c19-src-austrian-texts: 0, is #reference, #part-of @c19-sources) { r_7HTECX0KS4WJ7S4ACMCVTRYCD6
+Texts from Prague, Vienna, Graz, Zurich and Lviv.
+
+| Text | Edition | Open copy |
+| --- | --- | --- |
+| Bernard Bolzano, **Wissenschaftslehre. Versuch einer ausführlichen und grösstentheils neuen Darstellung der Logik**, volume 1 | Sulzbach: J. E. v. Seidel, 1837; German | [Internet Archive bbolzanoswissen01bolzgoog](https://archive.org/details/bbolzanoswissen01bolzgoog) |
+| Alexius Meinong, ed., **Untersuchungen zur Gegenstandstheorie und Psychologie**, with Meinong's essay "Über Gegenstandstheorie" | Leipzig: Johann Ambrosius Barth, 1904; German | [Internet Archive untersuchungenzu00mein](https://archive.org/details/untersuchungenzu00mein) |
+| Ernst Mach, **The Analysis of Sensations, and the Relation of the Physical to the Psychical** | translated by C. M. Williams, revised and supplemented from the fifth German edition by Sydney Waterlow, Chicago and London: Open Court, 1914; German 1886 | [Internet Archive analysisofsensat00mach](https://archive.org/details/analysisofsensat00mach) |
+| Richard Avenarius, **Kritik der reinen Erfahrung** | Leipzig: Fues, 1888; German | [Internet Archive kritikderreinen00avengoog](https://archive.org/details/kritikderreinen00avengoog) |
+
+Named from the Stanford entries and not inspected: Christian von Ehrenfels, "Über Gestaltqualitäten", *Vierteljahrsschrift für wissenschaftliche Philosophie* 14, 1890; Kazimierz Twardowski, *Zur Lehre vom Inhalt und Gegenstand der Vorstellungen*, Vienna, 1894, in English as *On the Content and Object of Presentations*, translated by Reinhardt Grossmann, The Hague: Nijhoff, 1977, a lending copy on the Internet Archive. Brentano's *Psychologie vom empirischen Standpunkte* is recorded in the mind trail: [Brentano, Psychologie, 1874](../../mind-experience-and-subjectivity/sources/Brentano-Psychologie-1874.lingua#r_5J6KVKTY2FT90R764YB57QYT4N).
+
+**Licence:** Bolzano, Meinong and Avenarius scans are marked NOT_IN_COPYRIGHT; the 1914 Mach translation is in the public domain in the United States.
+
+**Inspected on 12 December 2026:** the metadata of all four items. Bolzano: the Google cover page only, since the machine text of the Fraktur pages is unreadable; the page images were not read. Meinong: the contents of the 1904 volume, in which "Über Gegenstandstheorie" is essay I, page 1, and on page 9 the sentence "es gibt Gegenstände, von denen gilt, daß es dergleichen Gegenstände nicht gibt" — there are objects of which it is true that there are no such objects. Mach: the contents, with chapter I, "Introductory Remarks: Antimetaphysical", and on page 24 "The ego must be given up". Avenarius: catalogue data only.
+
+**How to use it:** the primary texts for [Bolzano, Brentano's school, Mach and Avenarius](../foundations/Bolzano-Brentano-school-Mach-and-Avenarius.lingua#r_8TAEQHB9AWVXCSXR9HT1VZ65TD). Read Mach's chapter I whole and Meinong's essay sections 1–4; for Bolzano, use the selections in the Stanford entry until you can read the Fraktur.
+
+**Return:** [Nineteenth-century philosophy sources — open editions, Brazilian documents and guides](../Sources.lingua#r_26G9KR9W52J484F4J8TJYMQ3V6).
+} r_7HTECX0KS4WJ7S4ACMCVTRYCD6

@@ -19,9 +19,14 @@ Import "sources/INEP-Saeb-microdata.lingua"
 Import "sources/Rational-choice-and-analytical-sociology-readings.lingua"
 Import "sources/Postcolonial-and-decolonial-readings.lingua"
 Import "sources/PISA-2022-database.lingua"
+Import "sources/Tonnies-Gemeinschaft-und-Gesellschaft-1887.lingua"
+Import "sources/Pareto-Mosca-and-Michels-texts.lingua"
+Import "sources/Addams-and-Hull-House-texts.lingua"
+Import "sources/Mannheim-Ideology-and-Utopia.lingua"
+Import "sources/Beck-and-Bauman-readings.lingua"
 
 Sociological theory sources — classics in open editions, guides and assessment data (@soctheo-sources: 0, is #chapter, #part-of @sociological-theory-and-social-explanation) { r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D
-The trail reads each school in its own texts. The nineteenth-century classics are read in open editions: Comte and Durkheim in their French Alcan and Bachelier printings, Tocqueville and Du Bois at Project Gutenberg, Marx and Weber at the Marxists Internet Archive. The twentieth-century schools are in copyright: their books are named with chapter assignments and read in libraries, and the Stanford and Internet Encyclopedias of Philosophy serve as open guides. OpenStax's textbook and Yale's open course are the shared introduction for every Sociology trail. Brazilian and other translations are named in each record where they exist. The OECD's PISA database is the evidence for the independent investigation, which compares countries, with national assessments such as INEP's Saeb for a closer look at one of them.
+The trail reads each school in its own texts. The nineteenth-century classics are read in open editions: Comte and Durkheim in their French Alcan and Bachelier printings, Tocqueville and Du Bois at Project Gutenberg, Marx and Weber at the Marxists Internet Archive. Tönnies's first edition, Michels's English translation, Pareto's Italian *Trattato* and the Hull-House books are open on the Internet Archive and Project Gutenberg. The twentieth-century schools are in copyright: their books are named with chapter assignments and read in libraries, and the Stanford and Internet Encyclopedias of Philosophy serve as open guides. OpenStax's textbook and Yale's open course are the shared introduction for every Sociology trail. Brazilian and other translations are named in each record where they exist. The OECD's PISA database is the evidence for the independent investigation, which compares countries, with national assessments such as INEP's Saeb for a closer look at one of them.
 
 **Shared introduction**
 
@@ -38,6 +43,9 @@ The trail reads each school in its own texts. The nineteenth-century classics ar
 - [Simmel and the Chicago School texts](sources/Simmel-and-the-Chicago-School-texts.lingua#r_6V5DWQVJ1HE0Q7PHKGEZWR4RVW)
 - [Mind, Self, and Society — George Herbert Mead](sources/Mead-Mind-Self-and-Society.lingua#r_46NMJ7KMYX1KE8XYEG07VCTV00)
 - [The Philadelphia Negro and The Souls of Black Folk — W. E. B. Du Bois](sources/Du-Bois-Philadelphia-Negro-and-Souls.lingua#r_GA90TYF2S4HW3F6K78RC1RJ69E)
+- [Gemeinschaft und Gesellschaft — Ferdinand Tönnies, 1887](sources/Tonnies-Gemeinschaft-und-Gesellschaft-1887.lingua#r_B4JTNZP6GS7JKYJW9JW03H1H57)
+- [Pareto, Mosca and Michels — the elite theorists' texts](sources/Pareto-Mosca-and-Michels-texts.lingua#r_D9TVWDHJ8KQS312R4ZR4R3WD28)
+- [Jane Addams and Hull-House — memoir, essays, maps and the Stanford entry](sources/Addams-and-Hull-House-texts.lingua#r_G5M65XKKQ271G5PRWYVWS9C97Z)
 
 **Twentieth-century schools, named for chapter assignments, with open guides**
 
@@ -46,7 +54,9 @@ The trail reads each school in its own texts. The nineteenth-century classics ar
 - [The Frankfurt School and Habermas — texts and guides](sources/Frankfurt-School-and-Habermas.lingua#r_6AX1201QWP06T9RCBQS9VZPKE0)
 - [Discipline and Punish — Michel Foucault](sources/Foucault-Discipline-and-Punish.lingua#r_WR78X76ANP4DWNAT6RXPMAHTED)
 - [Feminist sociology — Beauvoir, Smith, Collins, Saffioti and Gonzalez](sources/Feminist-sociology-readings.lingua#r_8GHVBT17G4DD4AKRREYWTB3487)
+- [Ideology and Utopia — Karl Mannheim](sources/Mannheim-Ideology-and-Utopia.lingua#r_NHWKM4KXEHW1QBRSVYF5R19YJM)
 - [Late twentieth-century theory — Elias, Bourdieu, Giddens, Luhmann, Wallerstein, Callon and Latour](sources/Late-twentieth-century-theory.lingua#r_H11KRA6DBRGE0A1K7T6SG5Q0HG)
+- [Beck and Bauman — risk society, the Holocaust and liquid modernity](sources/Beck-and-Bauman-readings.lingua#r_6Z3Y66JT9KZ4B9W3QFS9EAVKMC)
 - [Rational choice and analytical sociology — Coleman, Boudon, Gambetta, Breen and Goldthorpe, Elster, Hedström and Ostrom](sources/Rational-choice-and-analytical-sociology-readings.lingua#r_HKH4KK1M90MSM0Q1BEG0EYN7C2)
 - [Postcolonial and decolonial sociology — Alatas, Quijano, Connell, Bhambra and Chibber](sources/Postcolonial-and-decolonial-readings.lingua#r_1EX1E4A39VQFCKZWYK8R2R2S3D)
 

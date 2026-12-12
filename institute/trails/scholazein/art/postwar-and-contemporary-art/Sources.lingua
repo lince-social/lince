@@ -17,6 +17,9 @@ Import "sources/La-Biennale-di-Venezia-history.lingua"
 Import "sources/documenta-11-retrospective.lingua"
 Import "sources/Orzes-reformulacao-do-modelo-bienal-MODOS.lingua"
 Import "sources/Carvalho-A-cor-na-obra-de-Donald-Judd-ARS.lingua"
+Import "sources/Guggenheim-Joseph-Beuys-1979-guide.lingua"
+Import "sources/documenta-7-retrospective.lingua"
+Import "sources/MoMA-Richter-18-October-1977-press-release-1995.lingua"
 
 Postwar and contemporary art sources — catalogues, intelligence histories, market reports and scholarship from the Americas (@postwar-sources: 0, is #chapter, #part-of @postwar-and-contemporary-art) { r_H7DC2224CZNVN5CR0S0Z2MQCJC
 The trail reads works through period documents: a museum's touring catalogue and wall text, the CIA's own historians, a museum bulletin, an artist's essay, two annual market reports and a column on a famous auction. Museum collection records and a Brazilian artist's archive give the objects, and two articles from Brazilian university journals give the São Paulo and Meireles cases in Portuguese. The critical essays and books that the lessons argue with are named in one Record; they were not inspected for this build. All files stay external to the repository.
@@ -28,6 +31,8 @@ The trail reads works through period documents: a museum's touring catalogue and
 - [The Abstract Expressionists — Eugene Victor Thaw, Metropolitan Museum of Art Bulletin, Winter 1986/87](sources/Met-Bulletin-Abstract-Expressionists-Thaw.lingua#r_PV5VN72ZZ4AHPQJR02Z3YXHA0G)
 - [Specific Objects — Donald Judd, Judd Foundation text](sources/Judd-Specific-Objects.lingua#r_8H1Z81EJGE6BGEGW9SN58BXJ2Y)
 - [The Art Market 2019 and The Art Basel and UBS Art Market Report 2026 — Clare McAndrew, Arts Economics](sources/Art-Basel-UBS-Art-Market-Reports.lingua#r_G263D54ZHZR4NC7YM9T5T5860C)
+- [Joseph Beuys, Solomon R. Guggenheim Museum, 2 November 1979 – 2 January 1980 — the exhibition guide](sources/Guggenheim-Joseph-Beuys-1979-guide.lingua#r_NH6S9CS6JA9J6M2JBQNY34DRR5)
+- [Landmark series of paintings by Gerhard Richter acquired by the Museum of Modern Art — press release, June 1995](sources/MoMA-Richter-18-October-1977-press-release-1995.lingua#r_S7MXDKCYHRH1BDDZCT3CEHWXJH)
 
 **Collections and archives**
 
@@ -37,6 +42,7 @@ The trail reads works through period documents: a museum's touring catalogue and
 - [Electronic Superhighway, 1995 — Nam June Paik, Smithsonian American Art Museum record](sources/SAAM-Paik-Electronic-Superhighway.lingua#r_9EDQTMA69EYFJB54ZTX6V15X2P)
 - [History of the Venice Biennale, 1895 to the 1960s — La Biennale di Venezia](sources/La-Biennale-di-Venezia-history.lingua#r_X5VQ1SWCRQ5K6ZE2Z5XCXCTRMB)
 - [documenta 11, Kassel, 2002 — documenta archive retrospective page](sources/documenta-11-retrospective.lingua#r_B9NNBFTX0Z2PS6DBR2DDDZHY7A)
+- [documenta 7, Kassel, 1982 — documenta archive retrospective page](sources/documenta-7-retrospective.lingua#r_9J32Y8N9SBT2PTA401QAEE8VEA)
 
 **Scholarship and criticism**
 
@@ -51,6 +57,7 @@ The trail reads works through period documents: a museum's touring catalogue and
 **Access.**
 
 - **Read free, all rights reserved.** The MoMA catalogue and press text, the Met Bulletin, Judd's essay, the Art Market reports and the Tate pages are free to read but all rights reserved; the trail quotes them only briefly.
+- **Round 3.** The Guggenheim guide, the documenta 7 page and MoMA's 1995 release are free to read with rights reserved, and are quoted briefly.
 - **US government.** The CIA articles are works of the United States government. No copyright notice was seen on them.
 - **Open licences.** Lopes's article states a CC BY-NC-SA 4.0 licence, and the page of Pena's article links CC BY-NC 4.0.
 - **Not open.** Saunders's book and the critical texts are in copyright and are assigned by chapter or as whole essays without inspection.
@@ -62,6 +69,7 @@ Checked on 12 December 2026.
 - smarthistory.org, the Enciclopédia Itaú Cultural and the HTML pages of moma.org answered 403.
 - Artforum's archive redirects automated readers to a paid gateway, which was not used.
 - The record pages of the Bienal archive answered 403 to the fetch tool, again on the round-2 retry.
+- gerhard-richter.com answered "This site is unavailable" and diaart.org answered 403 in round 3; Tate's artist pages for Richter and Kiefer answered 404.
 - The Havana Bienal's site did not answer, and the Gwangju Biennale's site gave no history page.
 
 **Return:** [Postwar and contemporary art](Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4).

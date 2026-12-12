@@ -33,9 +33,30 @@ Import "sources/Gusmao-Nisia-Floresta-and-Vaz-de-Carvalho.lingua"
 Import "sources/Barreda-De-la-educacion-moral-1863.lingua"
 Import "sources/Ferry-law-of-28-March-1882.lingua"
 Import "sources/Turnaoglu-Young-Turks-positivism.lingua"
+Import "sources/Saint-Simon-Fourier-Owen-open-texts.lingua"
+Import "sources/Engels-Socialism-Utopian-and-Scientific.lingua"
+Import "sources/Proudhon-What-Is-Property-Tucker.lingua"
+Import "sources/Marx-Poverty-of-Philosophy-and-Bakunin-Conspectus.lingua"
+Import "sources/Bakunin-God-and-the-State.lingua"
+Import "sources/Kropotkin-Mutual-Aid.lingua"
+Import "sources/Plekhanov-Anarchism-Monist-View-and-Portuguese.lingua"
+Import "sources/Chaadaev-Philosophical-Letters-Wikisource.lingua"
+Import "sources/Herzen-My-Past-and-Thoughts-Garnett.lingua"
+Import "sources/Chernyshevsky-What-Is-to-Be-Done-1886.lingua"
+Import "sources/Solovyov-Justification-of-the-Good.lingua"
+Import "sources/Berdyaev-and-Vekhi-on-vehi-net.lingua"
+Import "sources/Lenin-Materialism-and-Empirio-criticism.lingua"
+Import "sources/Bolzano-Meinong-Mach-Avenarius-texts.lingua"
+Import "sources/Neo-Kantian-texts-Internet-Archive.lingua"
+Import "sources/Dilthey-Einleitung-1883.lingua"
+Import "sources/Davos-disputation-named-readings.lingua"
+Import "sources/British-idealists-Green-Bradley-Bosanquet.lingua"
+Import "sources/Bergson-Time-Free-Will-Creative-Evolution-Duree.lingua"
+Import "sources/Croce-and-Gentile-texts.lingua"
+Import "sources/Encyclopedia-entries-round-3.lingua"
 
 Nineteenth-century philosophy sources — open editions, Brazilian documents and guides (@c19-sources: 0, is #chapter, #part-of @nineteenth-century-philosophy) { r_26G9KR9W52J484F4J8TJYMQ3V6
-The primary texts are read in public-domain English translations on Project Gutenberg, the Internet Archive and the Marxists Internet Archive, in Jonathan Bennett's modernised Bentham, and on Wikisource for Peirce; the critical editions MEGA and Nietzsche Source are the authorities for the methods lesson. Portuguese readings come from the Marxists Internet Archive's Portuguese section, from the Boitempo and Companhia das Letras translations and from SciELO. The independent investigation uses primary documents from several countries: the pamphlets of the Positivist Church of Brazil and the founding laws of the Republic on the Planalto portal, Barreda's Mexican essay of 1863, the French Ferry law of 1882, and the scholarship on the Young Turks. Copyrighted books are named with chapter assignments and marked when they were not inspected. No book or scan is kept in this repository.
+The primary texts are read in public-domain English translations on Project Gutenberg, the Internet Archive and the Marxists Internet Archive, in Jonathan Bennett's modernised Bentham, and on Wikisource for Peirce; the critical editions MEGA and Nietzsche Source are the authorities for the methods lesson. Russian texts come from Russian Wikisource and the Vekhi library, Italian from Italian Wikisource, German from Internet Archive scans of first editions. Portuguese readings come from the Marxists Internet Archive's Portuguese section, from the Boitempo and Companhia das Letras translations and from SciELO. The independent investigation uses primary documents from several countries: the pamphlets of the Positivist Church of Brazil and the founding laws of the Republic on the Planalto portal, Barreda's Mexican essay of 1863, the French Ferry law of 1882, and the scholarship on the Young Turks. Copyrighted books are named with chapter assignments and marked when they were not inspected. No book or scan is kept in this repository.
 
 **Primary texts.**
 
@@ -61,6 +82,29 @@ The primary texts are read in public-domain English translations on Project Gute
 - [Pragmatism — William James, 1907](sources/James-Pragmatism.lingua#r_TBS95JF36SVQVS9TZP7BVGHF69)
 - [Reconstruction in Philosophy — John Dewey, 1920](sources/Dewey-Reconstruction-in-Philosophy.lingua#r_TC6YHWAKT91BF613VXGCMTG4P7)
 
+**Primary texts — socialism, anarchism and Russian thought; the end of the century.**
+
+- [Saint-Simon, Fourier and Owen — open texts of the early socialists](sources/Saint-Simon-Fourier-Owen-open-texts.lingua#r_F2RK17JWYXB3GQH8NV57REQ99Y)
+- [Socialism, Utopian and Scientific — Friedrich Engels, translated by Edward Aveling](sources/Engels-Socialism-Utopian-and-Scientific.lingua#r_4DJ4PASHD8X9VH9HVB6EY7E6P1)
+- [What Is Property? — P.-J. Proudhon](sources/Proudhon-What-Is-Property-Tucker.lingua#r_PC6QG24D3WQHSKPKXWCGPD5H1J)
+- [Marx against Proudhon and Bakunin — The Poverty of Philosophy, in English and Portuguese, and the Conspectus of Statism and Anarchy](sources/Marx-Poverty-of-Philosophy-and-Bakunin-Conspectus.lingua#r_VMYYATFHMV56YMVWGQXT6FBVHA)
+- [God and the State — Michael Bakunin](sources/Bakunin-God-and-the-State.lingua#r_JE8XHTM0FRJZ082NPF4CBHN060)
+- [Mutual Aid, A Factor of Evolution — Peter Kropotkin, 1902](sources/Kropotkin-Mutual-Aid.lingua#r_BN7A0DC12FX77SFAK3ZA0PJ08J)
+- [Plekhanov — Anarchism and Socialism, The Development of the Monist View of History, and Portuguese texts](sources/Plekhanov-Anarchism-Monist-View-and-Portuguese.lingua#r_3TVAXEVMDEDTG37DXCXTCM3211)
+- [Philosophical Letters — Pyotr Chaadaev, Russian text on Wikisource](sources/Chaadaev-Philosophical-Letters-Wikisource.lingua#r_3JP5B03C7N8Q4RAXQH6YRXFDRS)
+- [My Past and Thoughts — Alexander Herzen, translated by Constance Garnett](sources/Herzen-My-Past-and-Thoughts-Garnett.lingua#r_YNHRK30DQGRWS79MB6TVZR5MA9)
+- [A Vital Question, or What Is to Be Done? — Nikolai Chernyshevsky, 1886 translation](sources/Chernyshevsky-What-Is-to-Be-Done-1886.lingua#r_JCE4YHC8T6Z291SS9XW86K0YJF)
+- [The Justification of the Good — Vladimir Solovyov, translated by Natalie Duddington](sources/Solovyov-Justification-of-the-Good.lingua#r_MQ1C190P53VHM36NMAC0TKSM25)
+- [Berdyaev and Vekhi — Russian texts in the Vekhi library](sources/Berdyaev-and-Vekhi-on-vehi-net.lingua#r_5MWRKPBMZ5451N48XGY16K5KB9)
+- [Materialism and Empirio-criticism — V. I. Lenin](sources/Lenin-Materialism-and-Empirio-criticism.lingua#r_ETD2K13TW4FVMY47FETXHTPZ6J)
+- [Bolzano, Meinong, Mach and Avenarius — open texts, with Ehrenfels and Twardowski named](sources/Bolzano-Meinong-Mach-Avenarius-texts.lingua#r_7HTECX0KS4WJ7S4ACMCVTRYCD6)
+- [Neo-Kantian texts — Lotze, Cohen, Natorp, Windelband, Rickert and Cassirer](sources/Neo-Kantian-texts-Internet-Archive.lingua#r_PRKJXX43ZK28429R3BBDYCZAAF)
+- [Einleitung in die Geisteswissenschaften — Wilhelm Dilthey, 1883](sources/Dilthey-Einleitung-1883.lingua#r_AGP1QVZQ3K7VFAE7ZX747VPPJW)
+- [The Davos disputation of 1929 — named readings](sources/Davos-disputation-named-readings.lingua#r_FX9S0BFH3V9DQSM221CY39PM83)
+- [British idealists — Green, Bradley and Bosanquet in open editions](sources/British-idealists-Green-Bradley-Bosanquet.lingua#r_VH1APDRMMVBQAWQ0MYJTDCW1JR)
+- [Bergson — Time and Free Will, Creative Evolution and Durée et simultanéité](sources/Bergson-Time-Free-Will-Creative-Evolution-Duree.lingua#r_9M2EV8EAZGBDQ9SYYHR37S6NY6)
+- [Croce and Gentile — Aesthetic, historiography, the pure act and the manifestos of 1925](sources/Croce-and-Gentile-texts.lingua#r_GJ32C7D2HS40RPSPRQCHF3FAQK)
+
 **Critical editions.**
 
 - [MEGA and MEGAdigital — the historical-critical edition of Marx and Engels](sources/MEGA-Marx-Engels-Gesamtausgabe.lingua#r_S0HCKH4V1SW0SMJMG2M4CZPXGZ)
@@ -82,8 +126,9 @@ The primary texts are read in public-domain English translations on Project Gute
 
 - [Stanford Encyclopedia of Philosophy — entries for the nineteenth century](sources/Stanford-Encyclopedia-nineteenth-century-entries.lingua#r_FVDNRYTSZ13CSP8A1DE3PBN5JG)
 - [Internet Encyclopedia of Philosophy — entries for the nineteenth century](sources/Internet-Encyclopedia-nineteenth-century-entries.lingua#r_TX2QXTMR5VWHVPN24ADQMRCNDA)
+- [Stanford and Internet encyclopedias — entries for socialism, Russian thought and the end of the century](sources/Encyclopedia-entries-round-3.lingua#r_CXHFQ7VXBG4XCVW9480W9T2R2Z)
 
-**Access.** Public domain: Kroeger's Fichte, Baillie's and Dyde's Hegel, Evans's Feuerbach, the Gutenberg Marx Manifesto, Haldane and Kemp's Schopenhauer, Hollander's Kierkegaard, the Levy Nietzsche, Martineau's Comte and her *How to Observe*, Mill, Peirce, James, Dewey, Romero, the positivist pamphlets of 1884–1894, Strauss, Stirner, the Seneca Falls Declaration, Ramabai, Barreda and the Ferry law. Open licence: Gusmão's article, CC BY-NC 4.0. Free to read with rights reserved: Bennett's Bentham, the Stanford and Internet encyclopedias, the German History in Documents page, Heath's Schelling as hosted by the Marxists Internet Archive, and the archive's transcriptions of copyrighted translations. Licence stated inconsistently: MEGAdigital. Copyrighted, with catalogue pages inspected but the books not seen: the Boitempo and Companhia das Letras translations and Carvalho's book. Copyrighted and not inspected: Lins's history, Turnaoğlu's article beyond its abstract, Hale's book on Mexico, and the Hong translations of Kierkegaard. Every entry was checked on 12 December 2026; the new entries of the second round on the same day. The planalto.gov.br pages timed out to direct requests and were read through a web reader.
+**Access.** Public domain: Kroeger's Fichte, Baillie's and Dyde's Hegel, Evans's Feuerbach, the Gutenberg Marx Manifesto, Haldane and Kemp's Schopenhauer, Hollander's Kierkegaard, the Levy Nietzsche, Martineau's Comte and her *How to Observe*, Mill, Peirce, James, Dewey, Romero, the positivist pamphlets of 1884–1894, Strauss, Stirner, the Seneca Falls Declaration, Ramabai, Barreda and the Ferry law. Open licence: Gusmão's article, CC BY-NC 4.0. Free to read with rights reserved: Bennett's Bentham, the Stanford and Internet encyclopedias, the German History in Documents page, Heath's Schelling as hosted by the Marxists Internet Archive, and the archive's transcriptions of copyrighted translations. Licence stated inconsistently: MEGAdigital. Copyrighted, with catalogue pages inspected but the books not seen: the Boitempo and Companhia das Letras translations and Carvalho's book. Copyrighted and not inspected: Lins's history, Turnaoğlu's article beyond its abstract, Hale's book on Mexico, and the Hong translations of Kierkegaard. In the third round, public domain: Saint-Simon's *Nouveau Christianisme*, Owen's *New View*, Engels's pamphlet, Proudhon, Bakunin, Kropotkin, Plekhanov's *Anarchism and Socialism*, Chaadaev, Herzen in Garnett's translation, the 1886 Chernyshevsky, Solovyov, Bolzano, Meinong, Mach, Avenarius, the neo-Kantian scans, Dilthey, Bergson's two translations, Green, Bradley, Bosanquet, Croce in Ainslie's translations and Gentile's translated works; free to read with rights reserved: the archive's Marx, Plekhanov, Lenin and Fourier transcriptions and the Vekhi library's pages; copyrighted and not inspected: the Davos readings, Canales's book, Twardowski in English, McNally's Chaadaev and Berdyaev's *The Russian Idea*. Every entry was checked on 12 December 2026; the new entries of the second and third rounds on the same day. The planalto.gov.br pages timed out to direct requests and were read through a web reader.
 
 **Return:** [Nineteenth-century philosophy](Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6).
 } r_26G9KR9W52J484F4J8TJYMQ3V6

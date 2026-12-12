@@ -18,6 +18,7 @@ Import "sources/Principles-of-Economics-Menger.lingua"
 Import "sources/Economic-Calculation-Mises.lingua"
 Import "sources/Historical-Pattern-of-Economic-Growth-Akamatsu.lingua"
 Import "sources/Pensamento-Economico-Brasileiro-Bielschowsky.lingua"
+Import "sources/Economic-Performance-through-Time-North-1993.lingua"
 
 History and methods sources — classics, companions and economic thought (@pehist-sources: 0, is #chapter, #part-of @history-and-methods-of-political-economy) { r_PKXT72NEM52H4P75JX54TZJPJ3
 The trail reads the classics in open editions: Project Gutenberg, the Marxists Internet Archive and the Internet Archive's public-domain scans. Copyrighted companions are named with their editions and read in a library or owned copy. Each Record says what was inspected on 12 December 2026.
@@ -41,8 +42,9 @@ The trail reads the classics in open editions: Project Gutenberg, the Marxists I
 - [Economic Calculation in the Socialist Commonwealth — Ludwig von Mises, 1920](sources/Economic-Calculation-Mises.lingua#r_QC7C71GKG54DBZSS3X4NC10BET)
 - [A Historical Pattern of Economic Growth in Developing Countries — Kaname Akamatsu, 1962](sources/Historical-Pattern-of-Economic-Growth-Akamatsu.lingua#r_AZ8SPKXBMEQGC2DDAQPEVSYHNF)
 - [Pensamento econômico brasileiro — Ricardo Bielschowsky, 1988](sources/Pensamento-Economico-Brasileiro-Bielschowsky.lingua#r_ABRV5QVV2VA4M0RV08X51KH5HY)
+- [Economic Performance through Time — Douglass C. North, Nobel lecture, 1993](sources/Economic-Performance-through-Time-North-1993.lingua#r_PAKKHGNBW6YDTHFNNGP98CCSVC)
 
-Access differs: Smith, Malthus, Mill, Veblen and Gilman are Project Gutenberg public-domain texts; Quesnay's translation is under a Creative Commons non-commercial licence on the MIA; Jevons, Marshall and Mill's Unsettled Questions are public-domain texts on the MIA; Mun is a public-domain scan; Heilbroner, Schumpeter and Friedman are in copyright and available through controlled lending; Bresser-Pereira's article is open access on SciELO; Menger's translation is free to read from the Mises Institute; Mises, Akamatsu and Bielschowsky are in copyright.
+Access differs: Smith, Malthus, Mill, Veblen and Gilman are Project Gutenberg public-domain texts; Quesnay's translation is under a Creative Commons non-commercial licence on the MIA; Jevons, Marshall and Mill's Unsettled Questions are public-domain texts on the MIA; Mun is a public-domain scan; Heilbroner, Schumpeter and Friedman are in copyright and available through controlled lending; Bresser-Pereira's article is open access on SciELO; Menger's translation is free to read from the Mises Institute; Mises, Akamatsu and Bielschowsky are in copyright; North's Nobel lecture is free to read on the Nobel Prize site.
 
 Borrowed from other Political-Economy trails and the area:
 
@@ -57,6 +59,7 @@ Borrowed from other Political-Economy trails and the area:
 - [Oskar Lange — On the Economic Theory of Socialism](../markets-organisations-and-economic-coordination/sources/Economic-Theory-of-Socialism-Lange.lingua#r_S61NETN22473JP67VM4RGMT5HE)
 - [Raúl Prebisch — The Economic Development of Latin America](../development-inequality-and-international-political-economy/sources/Economic-Development-of-Latin-America-Prebisch.lingua#r_TK5K0ZGWT7ZQARN832ZJDX5WWQ)
 - [W. Arthur Lewis — Economic Development with Unlimited Supplies of Labour](../development-inequality-and-international-political-economy/sources/Unlimited-Supplies-of-Labour-Lewis.lingua#r_QCD8G0NV8EXA1Z7FVAX8YTJYFP)
+- [Institutions — Douglass C. North, 1991](../states-power-and-political-institutions/sources/Institutions-North.lingua#r_QKSST6F86CBVWAWKCJRZX982YG)
 - [World Development Indicators](../money-finance-and-macroeconomic-systems/sources/World-Bank-World-Development-Indicators.lingua#r_M4ZG8AQDRE7Q9TJH1EGBQV30FM)
 
 **Return:** [History and methods of Political-Economy](History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE).

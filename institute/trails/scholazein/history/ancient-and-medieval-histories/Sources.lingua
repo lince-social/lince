@@ -28,9 +28,41 @@ Import "sources/Guaman-Poma-Nueva-coronica.lingua"
 Import "sources/Marsh-2023-Tiwanaku-collapse.lingua"
 Import "sources/Hyland-2025-Khipu-commoners.lingua"
 Import "sources/IISH-Historical-prices-and-wages.lingua"
+Import "sources/ETCSL-King-list-and-Lament-for-Sumer-and-Urim.lingua"
+Import "sources/CDLI-Cuneiform-Digital-Library-Initiative.lingua"
+Import "sources/Breasted-Ancient-Records-of-Egypt-III-Hittite-treaty.lingua"
+Import "sources/Hittite-and-Old-Assyrian-studies.lingua"
+Import "sources/Luckenbill-Ancient-Records-of-Assyria.lingua"
+Import "sources/King-Thompson-Behistun-1907.lingua"
+Import "sources/Briant-From-Cyrus-to-Alexander.lingua"
+Import "sources/Arrian-Anabasis-Chinnock.lingua"
+Import "sources/Plutarch-Lives-volume-3-Alexander.lingua"
+Import "sources/Green-Alexander-to-Actium.lingua"
+Import "sources/Kautilya-Arthashastra-Shamasastry.lingua"
+Import "sources/McCrindle-Megasthenes-and-Arrian.lingua"
+Import "sources/Thapar-Asoka-and-Early-India.lingua"
+Import "sources/Faxian-Record-of-Buddhistic-Kingdoms-Legge.lingua"
+Import "sources/Fleet-Inscriptions-of-the-Early-Gupta-Kings.lingua"
+Import "sources/Anglo-Saxon-Chronicle-Ingram.lingua"
+Import "sources/Saga-of-Erik-the-Red-Sephton.lingua"
+Import "sources/Kuitems-2022-Vikings-in-Newfoundland-1021.lingua"
+Import "sources/Price-Children-of-Ash-and-Elm.lingua"
+Import "sources/Secret-History-of-the-Mongols.lingua"
+Import "sources/Rubruck-Journey-Rockhill.lingua"
+Import "sources/Marco-Polo-Yule-volume-1.lingua"
+Import "sources/Weatherford-Genghis-Khan.lingua"
+Import "sources/Yijing-Record-of-the-Buddhist-Religion-Takakusu.lingua"
+Import "sources/Coedes-Royaume-de-Srivijaya-1918.lingua"
+Import "sources/Pelliot-Zhou-Daguan-Coutumes-du-Cambodge-1902.lingua"
+Import "sources/Angkor-lidar-and-climate-papers.lingua"
+Import "sources/Nagarakretagama-UNESCO-Memory-of-the-World.lingua"
+Import "sources/Lieberman-Strange-Parallels.lingua"
+Import "sources/Zimmern-The-Hansa-Towns.lingua"
+Import "sources/Dollinger-The-German-Hansa.lingua"
+Import "sources/Spyrou-2022-Source-of-the-Black-Death.lingua"
 
 Ancient and medieval history sources (@amh-sources: 0, is #chapter, #part-of @ancient-and-medieval-histories) { r_0BKGP51VE6GY4M4EQ4JQTJ3G4M
-The trail combines an open textbook and three open university lecture courses; primary texts in open translations — Herodotus, Thucydides, the laws of Hammurabi, the edicts of Asoka, Boccaccio, the Statute of Labourers and Gibbon; the Periplus, Ibn Battuta, Cieza de León and Guaman Poma for Africa, the Indian Ocean and the Andes; recent radiocarbon and isotope studies of Tiwanaku and the khipu; the major interpretive books by Cline, Bloch, Pirenne, White, Anderson and Needham, assigned by chapter; Brazilian scholarship from the Universidade de São Paulo; and open long-run datasets for the independent investigation, from England and from Istanbul. Books, PDFs and datasets stay outside the repository.
+The trail combines an open textbook and three open university lecture courses; primary texts in open translations — Herodotus, Thucydides, the laws of Hammurabi, the edicts of Asoka, Boccaccio, the Statute of Labourers and Gibbon; the Periplus, Ibn Battuta, Cieza de León and Guaman Poma for Africa, the Indian Ocean and the Andes; Sumerian texts from ETCSL and the CDLI, the Egyptian-Hittite treaty, Assyrian annals and the Behistun inscription in early twentieth-century translations; Arrian and Plutarch on Alexander; the Arthashastra, Megasthenes, Faxian and the Gupta inscriptions; the Anglo-Saxon Chronicle and the Saga of Erik the Red; the Secret History of the Mongols, Rubruck and Marco Polo; Yijing, Cœdès and Pelliot for Srivijaya and Angkor, and the Nāgarakṛtāgama of Majapahit; Zimmern on the Hanse; recent radiocarbon and isotope studies of Tiwanaku and the khipu, the single-year date of the Norse in Newfoundland, lidar and tree-ring studies of Angkor and the ancient DNA of the Black Death; the major interpretive books by Cline, Bloch, Pirenne, White, Anderson, Needham, Bryce and Larsen, Briant, Green, Thapar, Price, Weatherford, Lieberman and Dollinger, assigned by chapter; Brazilian scholarship from the Universidade de São Paulo; and open long-run datasets for the independent investigation, from England and from Istanbul. Books, PDFs and datasets stay outside the repository.
 
 The following source Records belong to this trail:
 
@@ -63,10 +95,42 @@ The following source Records belong to this trail:
 - [The center cannot hold: a Bayesian chronology for the collapse of Tiwanaku — Marsh and others, PLoS ONE 2023](sources/Marsh-2023-Tiwanaku-collapse.lingua#r_R72D2KC18N0TKDBAKZ1GPY93AR)
 - [Stable isotope evidence for the participation of commoners in Inka khipu production — Hyland and others, Science Advances 2025](sources/Hyland-2025-Khipu-commoners.lingua#r_1A52QK00YCF0KDJAAXHGCZ0KC0)
 - [Historical Prices and Wages — International Institute of Social History, with Pamuk's Istanbul series](sources/IISH-Historical-prices-and-wages.lingua#r_AAMH1GV4JY5P183YTZ0NMHXCEW)
+- [The Sumerian king list and the Lament for Sumer and Urim — Electronic Text Corpus of Sumerian Literature, Oxford](sources/ETCSL-King-list-and-Lament-for-Sumer-and-Urim.lingua#r_935EZMF22FGSSRA830Z0P7KV6Z)
+- [Cuneiform Digital Library Initiative](sources/CDLI-Cuneiform-Digital-Library-Initiative.lingua#r_0N814V9PXTRFDQZPYJR719XZQH)
+- [The treaty of Ramses II with the Hittites — James Henry Breasted, Ancient Records of Egypt, volume III](sources/Breasted-Ancient-Records-of-Egypt-III-Hittite-treaty.lingua#r_DQ7N94BBYVRRZHQ9KQWR0FHX3X)
+- [Hittites and the merchants of Kanesh — Trevor Bryce, Mogens Trolle Larsen and the Hethitologie-Portal Mainz](sources/Hittite-and-Old-Assyrian-studies.lingua#r_NQ0K5V3KMH5EH0F9QZBS9ADZHY)
+- [Ancient Records of Assyria and Babylonia — Daniel David Luckenbill, 1926–1927](sources/Luckenbill-Ancient-Records-of-Assyria.lingua#r_Z2K5870TWKG7G3C3YTX67T398C)
+- [The Sculptures and Inscription of Darius the Great on the Rock of Behistûn — L. W. King and R. C. Thompson, 1907](sources/King-Thompson-Behistun-1907.lingua#r_ZQQXHFE8MDA3NK5CSGSGJYDMZJ)
+- [From Cyrus to Alexander: A History of the Persian Empire — Pierre Briant, with Encyclopaedia Iranica](sources/Briant-From-Cyrus-to-Alexander.lingua#r_YY2Z6S63GB581KWJH68T3DQCJE)
+- [The Anabasis of Alexander — Arrian, translated by E. J. Chinnock](sources/Arrian-Anabasis-Chinnock.lingua#r_F792N52CHX7FMFSW32SC7D09QF)
+- [Plutarch's Lives, volume 3: the Life of Alexander — translated by Aubrey Stewart and George Long](sources/Plutarch-Lives-volume-3-Alexander.lingua#r_YFEKJZP43FVHE8N387MSEXVHKY)
+- [Alexander to Actium: The Historical Evolution of the Hellenistic Age — Peter Green](sources/Green-Alexander-to-Actium.lingua#r_YANWQ40T24PG05EN18Q9BMRXVQ)
+- [Kautilya's Arthashastra — translated by R. Shamasastry, 1915](sources/Kautilya-Arthashastra-Shamasastry.lingua#r_GN3G2MZCJAJMENWV52N66PCA8Y)
+- [Ancient India as Described by Megasthenes and Arrian — J. W. McCrindle, 1877](sources/McCrindle-Megasthenes-and-Arrian.lingua#r_GYST6TTKR02ZZSEN76PX6VAKZF)
+- [Romila Thapar — Aśoka and the Decline of the Mauryas, and Early India](sources/Thapar-Asoka-and-Early-India.lingua#r_KFJ656XSWH728T52Q016NWEMAK)
+- [A Record of Buddhistic Kingdoms — Faxian, translated by James Legge, 1886](sources/Faxian-Record-of-Buddhistic-Kingdoms-Legge.lingua#r_WPD22YGDZ694YGZFZ25AENZPBG)
+- [Inscriptions of the Early Gupta Kings and their Successors — J. F. Fleet, Corpus Inscriptionum Indicarum III, 1888](sources/Fleet-Inscriptions-of-the-Early-Gupta-Kings.lingua#r_36BPE54XTJTVNDDRCTV3BTAZD0)
+- [The Anglo-Saxon Chronicle — translated by James Ingram, 1823](sources/Anglo-Saxon-Chronicle-Ingram.lingua#r_F5FTEVY1DBVEWWYHNMN5B4M227)
+- [The Saga of Erik the Red — translated by J. Sephton, 1880, Icelandic Saga Database](sources/Saga-of-Erik-the-Red-Sephton.lingua#r_8QRFJCCZN5JQYEE9B7R28GXK5X)
+- [Evidence for European presence in the Americas in AD 1021 — Kuitems and others, Nature 2022](sources/Kuitems-2022-Vikings-in-Newfoundland-1021.lingua#r_7151FMRS4F23AZKXHJFBXKYNK4)
+- [Children of Ash and Elm: A History of the Vikings — Neil Price](sources/Price-Children-of-Ash-and-Elm.lingua#r_N9SQVECNWQ97RD3PMM7R1H6BP1)
+- [The Secret History of the Mongols — translated by Igor de Rachewiltz, with the Chinese transcription on Wikisource](sources/Secret-History-of-the-Mongols.lingua#r_DSTBKMW5X6BWV57VE97M50KAYZ)
+- [The Journey of William of Rubruck to the Eastern Parts of the World, 1253–55 — translated by W. W. Rockhill](sources/Rubruck-Journey-Rockhill.lingua#r_CMXWFFDGSYFE4E39WQWNFXSJAE)
+- [The Travels of Marco Polo, volume 1 — the Yule and Cordier translation](sources/Marco-Polo-Yule-volume-1.lingua#r_SDY2F7HHSBNK7EJ6AFSRQ29WJ8)
+- [Genghis Khan and the Making of the Modern World — Jack Weatherford](sources/Weatherford-Genghis-Khan.lingua#r_1A077V0BRWTB9DCWSGRQB2N721)
+- [A Record of the Buddhist Religion as Practised in India and the Malay Archipelago — Yijing, translated by J. Takakusu, 1896](sources/Yijing-Record-of-the-Buddhist-Religion-Takakusu.lingua#r_A6AYZ9ZP1RXCHTJEK4VSTXGWJB)
+- [Le royaume de Çrīvijaya — George Cœdès, 1918, with The Indianized States of Southeast Asia](sources/Coedes-Royaume-de-Srivijaya-1918.lingua#r_T0KZB69WZW76CWHSC07D62ZPMA)
+- [Mémoires sur les coutumes du Cambodge — Zhou Daguan, translated by Paul Pelliot, 1902](sources/Pelliot-Zhou-Daguan-Coutumes-du-Cambodge-1902.lingua#r_8RG9T3NQWK88SZ9VN1C7BRVQD3)
+- [Angkor by lidar and tree rings — Evans and others 2013, and Buckley and others 2010, PNAS](sources/Angkor-lidar-and-climate-papers.lingua#r_861BJ9HPC87AHB3T4G3F3QWYX8)
+- [The Nāgarakrĕtāgama, 1365 — UNESCO Memory of the World, with Pigeaud's Java in the 14th Century](sources/Nagarakretagama-UNESCO-Memory-of-the-World.lingua#r_H6TSKQAEPFJ868TF83D9XP187C)
+- [Strange Parallels: Southeast Asia in Global Context, c. 800–1830 — Victor Lieberman](sources/Lieberman-Strange-Parallels.lingua#r_SQZT44QAHNMMRJZQ9KMSYCTRR8)
+- [The Hansa Towns — Helen Zimmern, 1889](sources/Zimmern-The-Hansa-Towns.lingua#r_95DHVBVHPZ8JBX0VKZGK0VQWNX)
+- [The German Hansa — Philippe Dollinger](sources/Dollinger-The-German-Hansa.lingua#r_CBEEZH3VHWCVNJ7EE80FV0M4F2)
+- [The source of the Black Death in fourteenth-century central Eurasia — Spyrou and others, Nature 2022](sources/Spyrou-2022-Source-of-the-Black-Death.lingua#r_74VVR9122369R9PXBA95BQTZEC)
 
 Shared with other trails: Childe, Scott, and Graeber and Wengrow live in [Human origins and prehistory sources](../human-origins-and-prehistory/Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD); source criticism and the schools of history in [Historical inquiry sources](../historical-inquiry-and-historiography/Sources.lingua#r_GK2X0GNEVYKVYFXZ25RMZ84AVB).
 
-Access differs. Public domain in the United States and free on Project Gutenberg: Herodotus, Thucydides, Gibbon and the Decameron in their old translations. Free on the Avalon Project: Hammurabi and the Statute of Labourers. Free on the Fordham Internet History Sourcebooks for educational use: Schoff's Periplus and Gibb's Ibn Battuta. Public domain on Project Gutenberg: Cieza de León in Markham's translation. Free to study on the Royal Danish Library's site: Guaman Poma. Under Creative Commons Attribution: Marsh and others; under Attribution-NonCommercial: Hyland and others; under Attribution-ShareAlike: the IISH prices and wages deposit. Under Creative Commons licences: OpenStax, which forbids commercial use and states that it may not be used to train language models, and the Open Yale Courses, both non-commercial share-alike; Franco Júnior's essay under Attribution. Free to read under the publisher's terms: Asoka's edicts from the Buddhist Publication Society, the Asia for Educators module, the USP thesis repository and the Bank of England dataset. The books of Cline, Bloch, Pirenne, White, Anderson and Needham are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
+Access differs. Public domain in the United States and free on Project Gutenberg: Herodotus, Thucydides, Gibbon and the Decameron in their old translations. Free on the Avalon Project: Hammurabi and the Statute of Labourers. Public domain, in scans at the Internet Archive or texts on Project Gutenberg: Breasted, Luckenbill, King and Thompson's Behistun, Chinnock's Arrian, Plutarch, Shamasastry, McCrindle, Legge's Faxian, Fleet, Ingram's Chronicle, Sephton's saga, Rockhill's Rubruck, Yule's Marco Polo, Takakusu's Yijing and Zimmern. Free to read on Persée: Cœdès 1918 and Pelliot 1902. Free for study: ETCSL and the CDLI; the Chinese text of the Secret History on Wikisource. Open access under Creative Commons: Kuitems and others, Spyrou and others, and the Angkor papers in PMC. Free on the Fordham Internet History Sourcebooks for educational use: Schoff's Periplus and Gibb's Ibn Battuta. Public domain on Project Gutenberg: Cieza de León in Markham's translation. Free to study on the Royal Danish Library's site: Guaman Poma. Under Creative Commons Attribution: Marsh and others; under Attribution-NonCommercial: Hyland and others; under Attribution-ShareAlike: the IISH prices and wages deposit. Under Creative Commons licences: OpenStax, which forbids commercial use and states that it may not be used to train language models, and the Open Yale Courses, both non-commercial share-alike; Franco Júnior's essay under Attribution. Free to read under the publisher's terms: Asoka's edicts from the Buddhist Publication Society, the Asia for Educators module, the USP thesis repository and the Bank of England dataset. The books of Cline, Bloch, Pirenne, White, Anderson, Needham, Bryce, Larsen, Frahm, Briant, Green, Thapar, Price, Weatherford, Lieberman and Dollinger, and de Rachewiltz's translation of the Secret History, are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
 
 **Return:** [Ancient and medieval histories](Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX).
 } r_0BKGP51VE6GY4M4EQ4JQTJ3G4M

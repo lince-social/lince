@@ -35,6 +35,14 @@ Import "sources/Os-Pensadores-VII-Anselmo-Abelardo.lingua"
 Import "sources/Os-Pensadores-VIII-Aquino-Scot-Ockham.lingua"
 Import "sources/Estevao-Argumento-de-Anselmo.lingua"
 Import "sources/Deplagne-Assis-Christine-de-Pizan-UFPB.lingua"
+Import "sources/SEP-later-Islamic-and-Jewish-philosophy.lingua"
+Import "sources/Prolegomenes-Ibn-Khaldoun-de-Slane.lingua"
+Import "sources/Oliveira-Ibn-Khaldun-classicos-sociologia.lingua"
+Import "sources/Tarjuman-al-Ashwaq-Nicholson.lingua"
+Import "sources/Kuzari-Hirschfeld-Sefaria.lingua"
+Import "sources/Saadia-Emunot-Introduction-Kleiman.lingua"
+Import "sources/Wars-of-the-Lord-Hebrew-Sefaria.lingua"
+Import "sources/Mishnah-and-Talmud-Sefaria.lingua"
 
 Medieval philosophy sources — open translations, scholastic anthologies, reference entries and Brazilian studies (@medphil-sources: 0, is #chapter, #part-of @medieval-philosophy) { r_P77BDR1Y3WQ2TKPR7RS6SRXNMP
 The trail reads the primary texts in open English translations, most of them on Project Gutenberg or the Internet Medieval Sourcebook, with Richard McKeon's two-volume anthology for the scholastics, and Latin texts at The Latin Library, the Corpus Thomisticum and the Patrologia Latina. The Stanford and Internet Encyclopedias and Peter Adamson's podcast guide the reading. Brazilian articles, the two medieval volumes of the Os Pensadores collection, a Brazilian translation of Averroes and an open university volume on Christine de Pizan give the Portuguese readings. All books stay external; the lessons write their own explanations and quote only short passages of public-domain texts.
@@ -62,12 +70,19 @@ The trail reads the primary texts in open English translations, most of them on 
 - [Heloise's first letter to Abelard — Latin and John Hughes's English](sources/Heloise-First-Letter-Latin-and-Hughes.lingua#r_BF9D3PT8H3ADYDNX77VGV757ER)
 - [The Boke of the Cyte of Ladyes — Christine de Pizan, translated by Brian Anslay, 1521](sources/Boke-of-the-Cyte-of-Ladyes-1521.lingua#r_QZ9MTHDEAX7GK4HFD5D849043P)
 - [Open Latin texts of Anselm's Proslogion and Aquinas's Summa Theologiae](sources/Latin-texts-Proslogion-and-Summa.lingua#r_PZWDM4HJZ0G52W5PZQG6XPMW2C)
+- [The Tarjumán al-Ashwáq — Ibn ʿArabi's mystical odes, translated by Reynold A. Nicholson](sources/Tarjuman-al-Ashwaq-Nicholson.lingua#r_AH0EDPE5RNXTY73RFBZQK31NBY)
+- [Les Prolégomènes d'Ibn Khaldoun — de Slane's French translation of the Muqaddimah](sources/Prolegomenes-Ibn-Khaldoun-de-Slane.lingua#r_552AJK7STQMCTB3JZD6RYVRDEJ)
+- [The Mishnah and the Babylonian Talmud — Avot, Eduyot, Eruvin and Bava Metzia on Sefaria, with Gorfinkle's Pirke Avot](sources/Mishnah-and-Talmud-Sefaria.lingua#r_JWB1B5W7X4319R1KM9SH9GC3WJ)
+- [The Book of Beliefs and Opinions, Introduction — Saadia Gaon, translated by Zachary Kleiman](sources/Saadia-Emunot-Introduction-Kleiman.lingua#r_VPCBDYBCGBVHHMMKQKRRCPDMRV)
+- [The Kuzari — Judah Halevi, translated by Hartwig Hirschfeld](sources/Kuzari-Hirschfeld-Sefaria.lingua#r_NRM11ZNQBARPVD541PJX5Y47PP)
+- [Milhamot Hashem — Gersonides's Wars of the Lord in Hebrew, Leipzig 1866](sources/Wars-of-the-Lord-Hebrew-Sefaria.lingua#r_KC22GP5X7BTKNDKF41QXH1V6Q9)
 
 **Guides and secondary reading:**
 
 - [Stanford Encyclopedia of Philosophy — entries on late antique and Latin medieval philosophy](sources/SEP-Latin-medieval-philosophy.lingua#r_9YAR3435KFVJRJ2WSYQ4BWH076)
 - [Stanford and Internet Encyclopedia entries on philosophy in the Islamic world and Maimonides](sources/SEP-philosophy-in-the-Islamic-world.lingua#r_12T3QAFZA888ENVD7WWNW0PEA9)
 - [Stanford entries on Pseudo-Dionysius, Eriugena, Byzantine philosophy and medieval philosophy as a whole](sources/SEP-Greek-East-and-wider-medieval-philosophy.lingua#r_V570NF2DYWM7HSK4ZMZZTP83CC)
+- [Stanford entries on Suhrawardi, Ibn ʿArabi, Mulla Sadra, Saadia, Judah Halevi and Gersonides](sources/SEP-later-Islamic-and-Jewish-philosophy.lingua#r_VKTX0D2XWD0AR9E4BMG1F83Q3C)
 - [History of Philosophy without any gaps — Peter Adamson](sources/History-of-Philosophy-without-any-gaps.lingua#r_52N9DQX1N70SAY6D2K2ZKP4RZJ)
 - [Thoughts, Words and Things — Paul Vincent Spade](sources/Thoughts-Words-and-Things-Spade.lingua#r_XJD8T764PY3227QM89TZHV6ZXH)
 - [Further scholarly editions and studies named without inspection](sources/Further-scholarly-editions.lingua#r_0CN81CGNA6PJFH37PQXQAXCWQ2)
@@ -83,8 +98,9 @@ The trail reads the primary texts in open English translations, most of them on 
 - [Os Pensadores volume VIII — Tomás de Aquino, Dante, Duns Scot and Ockham](sources/Os-Pensadores-VIII-Aquino-Scot-Ockham.lingua#r_76M3A6N5N8JCM7MS78W3E4R580)
 - [Sobre o argumento de Anselmo e o que não se pode pensar — José Carlos Estêvão](sources/Estevao-Argumento-de-Anselmo.lingua#r_G9E6MR6Q8ZFMAFV2F9A1099PF5)
 - [Tradução, transculturalidade e ensino: de Christine de Pizan à contemporaneidade — Deplagne and Assis, editors](sources/Deplagne-Assis-Christine-de-Pizan-UFPB.lingua#r_FG3JJF3QQW5RPQ1YM9SZ4WVR39)
+- [Ampliando os clássicos da Sociologia a partir de Ibn Khaldun — Amurabi Oliveira](sources/Oliveira-Ibn-Khaldun-classicos-sociologia.lingua#r_SDYQ3E5HGA7ZPYEGA89155YFTG)
 
-**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence. The Sourcebook pages allow educational copying; Miller's De ente carries his own educational licence. McKeon's anthology is public domain in the United States since 2024 and protected elsewhere. The Stanford and Internet Encyclopedias and Adamson's podcast are free to read with copyright reserved. Iskandar's article is CC BY-NC 4.0, Ayoub's CC BY 4.0, Spade's book CC BY 4.0. Rolt's Dionysius, Dawes's Alexiad, the Watson and Pullan Damascene, Migne's Hildegard, Hughes's letters and Anslay's 1521 City of Ladies are public domain; The Latin Library's texts are public domain and the Corpus Thomisticum reserves its rights. Os Pensadores volumes VII and VIII are in copyright and are to be read in a library. The Brazilian translation of Averroes and the books in the further list are in copyright. The Brazilian public library [Domínio Público](http://www.dominiopublico.gov.br/), which holds Portuguese translations of Augustine and others, answered 403 to automated requests on 12 December 2026, and again to a second attempt with two different clients the same day, and could not be checked. All entries were checked on 12 December 2026.
+**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence. The Sourcebook pages allow educational copying; Miller's De ente carries his own educational licence. McKeon's anthology is public domain in the United States since 2024 and protected elsewhere. The Stanford and Internet Encyclopedias and Adamson's podcast are free to read with copyright reserved. Iskandar's article is CC BY-NC 4.0, Ayoub's CC BY 4.0, Spade's book CC BY 4.0. Rolt's Dionysius, Dawes's Alexiad, the Watson and Pullan Damascene, Migne's Hildegard, Hughes's letters and Anslay's 1521 City of Ladies are public domain; The Latin Library's texts are public domain and the Corpus Thomisticum reserves its rights. Nicholson's Tarjumán of 1911 and de Slane's Prolégomènes of 1863 are public domain. On Sefaria, Hirschfeld's Kuzari and the Leipzig Hebrew of Gersonides are marked public domain, Kleiman's Saadia is CC BY-SA, Kulp's Mishnah CC BY and the William Davidson Talmud CC BY-NC. Oliveira's article is open access. Os Pensadores volumes VII and VIII are in copyright and are to be read in a library. The Brazilian translation of Averroes and the books in the further list are in copyright. The Brazilian public library [Domínio Público](http://www.dominiopublico.gov.br/), which holds Portuguese translations of Augustine and others, answered 403 to automated requests on 12 December 2026, and again to a second attempt with two different clients the same day, and could not be checked. All entries were checked on 12 December 2026.
 
 **Return:** [Late antiquity and medieval philosophy](Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
 } r_P77BDR1Y3WQ2TKPR7RS6SRXNMP

@@ -30,9 +30,33 @@ Import "sources/Thevet-Singularitez-de-la-France-antarctique.lingua"
 Import "sources/Staden-Captivity-Hakluyt-1874.lingua"
 Import "sources/Las-Casas-Brief-Account-1689.lingua"
 Import "sources/SEP-Galileo-Grotius-Pascal-Bayle.lingua"
+Import "sources/SEP-Renaissance-entries.lingua"
+Import "sources/Petrarch-Robinson-Rolfe-1914.lingua"
+Import "sources/Valla-Donation-Coleman-1922.lingua"
+Import "sources/Cusanus-De-docta-ignorantia-Wikisource.lingua"
+Import "sources/Pico-Oratio-Wikisource.lingua"
+Import "sources/Bruno-De-l-infinito-Wikisource.lingua"
+Import "sources/More-Utopia-Burnet-Morley.lingua"
+Import "sources/Campanella-City-of-the-Sun-Halliday.lingua"
+Import "sources/Vitoria-De-Indis-Bate-1917.lingua"
+Import "sources/Las-Casas-Sepulveda-Disputa-1552.lingua"
+Import "sources/SEP-Salamanca-Suarez-Bodin-Pufendorf.lingua"
+Import "sources/Suarez-Disputationes-Renemann-and-Penner.lingua"
+Import "sources/Bodin-Six-Bookes-Knolles-1606.lingua"
+Import "sources/Althusius-Politica-Friedrich-1932.lingua"
+Import "sources/Pufendorf-Whole-Duty-Tooke-1735.lingua"
+Import "sources/Harrington-Oceana-Morley.lingua"
+Import "sources/Filmer-Patriarcha-1680.lingua"
+Import "sources/Gournay-Egalite-1622-Wikisource.lingua"
+Import "sources/Cavendish-Blazing-World-1668.lingua"
+Import "sources/Conway-Principles-Bennett.lingua"
+Import "sources/Astell-Serious-Proposal-and-Reflections.lingua"
+Import "sources/Cudworth-and-More-Cambridge-Platonists.lingua"
+Import "sources/SEP-Early-modern-women-and-Cambridge-Platonists.lingua"
+Import "sources/SciELO-and-Latin-American-scholarship-round-3.lingua"
 
 Early modern philosophy sources — open primary texts, Bennett's versions, Brazilian scholarship and reference works (@emphil-sources: 0, is #chapter, #part-of @early-modern-philosophy) { r_T8RK4G53BHZ5PBB26SQRFMABCP
-The primary texts are read in two forms: Jonathan Bennett's modernised English versions at [Early Modern Texts](https://www.earlymoderntexts.com/), which keep the argument and smooth the prose, and older public-domain translations or originals on Project Gutenberg and the Internet Archive, which keep the words of their time. The methods lesson teaches how to use the two together. Brazilian and Portuguese-language readings come from SciELO, a Unicamp teaching edition and a journal of the Federal University of Santa Catarina; Brazilian printed translations are listed with their status. All books stay external to this repository.
+The primary texts are read in two forms: Jonathan Bennett's modernised English versions at [Early Modern Texts](https://www.earlymoderntexts.com/), which keep the argument and smooth the prose, and older public-domain translations or originals on Project Gutenberg and the Internet Archive, which keep the words of their time. The methods lesson teaches how to use the two together. Brazilian and Portuguese-language readings come from SciELO, a Unicamp teaching edition and a journal of the Federal University of Santa Catarina, and a Spanish print of 1552 from the National Library of Chile; Brazilian printed translations are listed with their status. All books stay external to this repository.
 
 **Primary texts**
 
@@ -59,6 +83,35 @@ The primary texts are read in two forms: Jonathan Bennett's modernised English v
 - [The Captivity of Hans Stade of Hesse — Hakluyt Society, 1874](sources/Staden-Captivity-Hakluyt-1874.lingua#r_DGFJ71QWM8A7WZBJE2NDA75ADA)
 - [A Brief Account of the Destruction of the Indies — Las Casas, English of 1689](sources/Las-Casas-Brief-Account-1689.lingua#r_7XBEDC1P5A6NZ541DN76MDRZBZ)
 
+**Renaissance texts**
+
+- [Petrarch, the First Modern Scholar and Man of Letters — James Harvey Robinson and Henry Winchester Rolfe, 1914](sources/Petrarch-Robinson-Rolfe-1914.lingua#r_HRF3HGFGSC1F4R7GEYF7H45YCH)
+- [The Treatise of Lorenzo Valla on the Donation of Constantine — Christopher B. Coleman, 1922](sources/Valla-Donation-Coleman-1922.lingua#r_60TNRDZB602Z8X1SV5VGTV2Y0R)
+- [De docta ignorantia — Nicholas of Cusa, Latin text on Wikisource](sources/Cusanus-De-docta-ignorantia-Wikisource.lingua#r_MYXEVMWF8N53HNN6SCRSJTD1TE)
+- [Oratio de hominis dignitate — Giovanni Pico della Mirandola, Latin text on Wikisource](sources/Pico-Oratio-Wikisource.lingua#r_DT9TCJT1FEKA2431V4NSAE28E1)
+- [De l'infinito, universo e mondi — Giordano Bruno, Italian text on Wikisource](sources/Bruno-De-l-infinito-Wikisource.lingua#r_GN0DGRRCM1N0TYE5RP4Y6YHZQ0)
+- [Utopia — Thomas More, translated by Gilbert Burnet, edited by Henry Morley](sources/More-Utopia-Burnet-Morley.lingua#r_MQCSDDDJ9R8RAQYDR5MWJDK22Y)
+- [The City of the Sun — Tommaso Campanella, translated by Thomas W. Halliday](sources/Campanella-City-of-the-Sun-Halliday.lingua#r_8J8EDFFB9JEJ995FN8DZ5TX2V6)
+
+**Salamanca, natural law and sovereignty**
+
+- [De Indis et De iure belli relectiones — Francisco de Vitoria, Carnegie Classics of International Law, 1917](sources/Vitoria-De-Indis-Bate-1917.lingua#r_0EQ8MHQE4WGHEYBTS5117EY5C6)
+- [Aquí se contiene una disputa o controversia — Las Casas and Sepúlveda, Seville 1552, at Memoria Chilena](sources/Las-Casas-Sepulveda-Disputa-1552.lingua#r_NE4F8TY8J0M8DJYEF3SBA2AK1T)
+- [Disputationes metaphysicae — Francisco Suárez, Renemann's digital edition, with Sydney Penner's list of translations](sources/Suarez-Disputationes-Renemann-and-Penner.lingua#r_4MSMDAY9232DMSG34F3AMYFKCE)
+- [The Six Bookes of a Commonweale — Jean Bodin, translated by Richard Knolles, 1606](sources/Bodin-Six-Bookes-Knolles-1606.lingua#r_ADQ79KD6SPT7Z01V4YYCZXARNV)
+- [Politica methodice digesta — Johannes Althusius, edited by Carl Joachim Friedrich, 1932](sources/Althusius-Politica-Friedrich-1932.lingua#r_FSXVFTNYP5YKDAKQKDEPXSYX9W)
+- [The Whole Duty of Man According to the Law of Nature — Samuel Pufendorf, translated by Andrew Tooke, 1735](sources/Pufendorf-Whole-Duty-Tooke-1735.lingua#r_SXE4R0G2GPGD005ZR7Z4G5Y7XR)
+- [The Commonwealth of Oceana — James Harrington, with an introduction by Henry Morley](sources/Harrington-Oceana-Morley.lingua#r_7GQ1FAS41R51TV3HJSH426MAQG)
+- [Patriarcha, or the Natural Power of Kings — Sir Robert Filmer, London 1680](sources/Filmer-Patriarcha-1680.lingua#r_2X4E03MH19JGAJ39FGMEJ8HSM1)
+
+**Women philosophers and the Cambridge Platonists**
+
+- [Égalité des hommes et des femmes — Marie de Gournay, 1622, on French Wikisource](sources/Gournay-Egalite-1622-Wikisource.lingua#r_QWNFE3GZ4KXXKJM0S5CEAHSJPR)
+- [The Description of a New World, Called the Blazing-World, and Observations upon Experimental Philosophy — Margaret Cavendish, 1668](sources/Cavendish-Blazing-World-1668.lingua#r_JVVZTC5DSC3R68SNYRX38VFKSG)
+- [The Principles of the Most Ancient and Modern Philosophy — Anne Conway, Jonathan Bennett's version](sources/Conway-Principles-Bennett.lingua#r_4WMW0K17PBTJKBA7YAXMGKQHXR)
+- [A Serious Proposal to the Ladies and Some Reflections upon Marriage — Mary Astell](sources/Astell-Serious-Proposal-and-Reflections.lingua#r_PGV074FNZDG7DG37AWF64Q51HX)
+- [The True Intellectual System of the Universe and An Antidote against Atheism — Ralph Cudworth and Henry More](sources/Cudworth-and-More-Cambridge-Platonists.lingua#r_SE229AMS32TCGQ6DSAN4DZ33JD)
+
 **Brazilian and Portuguese-language readings**
 
 - [Meditatio tertia, Latin–Portuguese, translated by Fausto Castilho, IFCH Unicamp 1993](sources/Meditatio-Tertia-Castilho.lingua#r_A71GERPZGAZRC9DTH4ZRP1M4WJ)
@@ -66,15 +119,19 @@ The primary texts are read in two forms: Jonathan Bennett's modernised English v
 - [Maquiavel e a construção da política — Raquel Kritsch, Lua Nova 2001](sources/Kritsch-Maquiavel.lingua#r_2BNYSYXW3HB5ZBEQ95SQTHEHW9)
 - [Quem tem medo da liberdade de expressão? — Antônio David on Spinoza, Ethic journal 2021](sources/David-Espinosa-liberdade-de-expressao.lingua#r_VDKMTBRFX4X9SJE3RKCCZMVTEP)
 - [Brazilian and Portuguese editions, with the Os Pensadores volumes](sources/Portuguese-editions.lingua#r_3R4ED6M9V44HFD44RRFN7BVS99)
+- [Scholarship in Portuguese and Spanish on Vitoria, Las Casas, Gournay, Cavendish and Astell — SciELO journals](sources/SciELO-and-Latin-American-scholarship-round-3.lingua#r_JFJ1NNQC182S47YEB7GCN01B5Z)
 
 **Guides and scholarship**
 
 - [Stanford Encyclopedia of Philosophy — twelve entries](sources/Stanford-Encyclopedia-entries.lingua#r_THCK0YN17HMHSC114VZRE8R1C6)
 - [Stanford Encyclopedia of Philosophy — Galileo, Grotius, Pascal and Bayle](sources/SEP-Galileo-Grotius-Pascal-Bayle.lingua#r_JPP2YVJDVV4E20TT8A8TCBKTFT)
+- [Stanford Encyclopedia of Philosophy — entries on Renaissance humanism, Platonism and natural philosophy](sources/SEP-Renaissance-entries.lingua#r_GV9VRP3TFTBRS3MGAVC2C6G21M)
+- [Stanford Encyclopedia of Philosophy — School of Salamanca, Suárez, Bodin, Pufendorf and Sovereignty](sources/SEP-Salamanca-Suarez-Bodin-Pufendorf.lingua#r_PM60HCNNNJBE1DM8GGA0V0CMBD)
+- [Stanford Encyclopedia of Philosophy — Elisabeth, Conway, Cavendish, Astell and the Cambridge Platonists](sources/SEP-Early-modern-women-and-Cambridge-Platonists.lingua#r_3PCF429CFERQ8401NYSBDMQHX8)
 - [History of Philosophy without any gaps — Peter Adamson](sources/History-of-Philosophy-without-any-gaps.lingua#r_MKF8R248FEEAHCZBQ9W2DHBNA8)
 - [Scholarship named for the rival readings, not inspected](sources/Scholarship.lingua#r_5QQ3DPPW0NHFRMWMCF12J2R4QS)
 
-**Access.** Project Gutenberg texts are public domain in the USA. Bennett's versions say "Copyright © Jonathan Bennett 2017. All rights reserved" and are free to read online; Bennett died in March 2024 and the site continues without additions. The SciELO and Ethic articles are open access; the Unicamp teaching text is free with no licence stated. All entries were checked on 12 December 2026. The Internet Archive scans of Thevet, Staden and Bayle's 1708 *Commentary*, and Wikisource's Galileo, are public domain texts; the Os Pensadores volumes are in copyright and are for library reading. Unreachable that day: the Domínio Público portal (HTTP 403 to automated requests, again on a second attempt), SciELO's search service (HTTP 403) and the Online Library of Liberty (HTTP 403); individual SciELO article pages opened normally.
+**Access.** Project Gutenberg texts are public domain in the USA. Bennett's versions say "Copyright © Jonathan Bennett 2017. All rights reserved" and are free to read online; Bennett died in March 2024 and the site continues without additions. The SciELO and Ethic articles are open access; the Unicamp teaching text is free with no licence stated. All entries were checked on 12 December 2026. The Internet Archive scans of Thevet, Staden and Bayle's 1708 *Commentary*, and Wikisource's Galileo, are public domain texts; the Os Pensadores volumes are in copyright and are for library reading. Unreachable that day: the Domínio Público portal (HTTP 403 to automated requests, again on a second attempt), SciELO's search service (HTTP 403) and the Online Library of Liberty (HTTP 403); individual SciELO article pages opened normally. Also checked on 12 December 2026: Wikisource transcriptions are under CC BY-SA; the Internet Archive scans of Vitoria, Bodin, Althusius, Pufendorf, Filmer, Cavendish, Cudworth and More are of public domain books; Renemann's Suárez edition is free with no licence stated; the Memoria Chilena portal of the National Library of Chile offers its 1552 scan for free consultation. Unreachable that day: Jasper Hopkins's Cusa translations, whose site showed a hosting placeholder; the Brown University Pico Project (404); Alfred Freddoso's translations at the University of Notre Dame (HTTP 403 to two attempts); the University of São Paulo *Revista de História* server, whose name did not resolve.
 
 **Return:** [Renaissance and early modern philosophy](Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT).
 } r_T8RK4G53BHZ5PBB26SQRFMABCP

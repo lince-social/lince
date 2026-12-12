@@ -34,6 +34,13 @@ Import "sources/Horace-Odes-Latin-and-Conington.lingua"
 Import "sources/Juvenal-Evans.lingua"
 Import "sources/Chanoca-Odorico-Mendes-Codex.lingua"
 Import "sources/Barbosa-Tragedia-grega-no-Brasil-Phoinix.lingua"
+Import "sources/Pindar-Odes-Myers.lingua"
+Import "sources/Pindaro-in-Portuguese-Rocha-Onelley-Pecanha.lingua"
+Import "sources/Kurke-Traffic-in-Praise.lingua"
+Import "sources/Callimachus-Hymns-and-Epigrams-Mair.lingua"
+Import "sources/Theocritus-Lang.lingua"
+Import "sources/Apollonius-Argonautica-Seaton.lingua"
+Import "sources/Hellenistic-poets-in-Portuguese-Nogueira-Rodrigues-Junior.lingua"
 
 Ancient literature sources — open editions, Brazilian translations and the tools of the text (@ancientlit-sources: 0, is #chapter, #part-of @ancient-literature) { r_XGQBFNTRP1HJT5KC0C27K5CX2Z
 The trail reads every ancient work in an open edition with standard book and line numbers — chiefly the Perseus Digital Library and Project Gutenberg — beside the Brazilian translations of Odorico Mendes and the Tradução Brasileira of the Bible on Portuguese Wikisource. Modern Portuguese translations and modern criticism in copyright are named with their status. The tools of the text — the Homer Multitext and the Oxyrhynchus Papyri — let the learner see the manuscripts and papyri behind the editions. All books stay external to the repository.
@@ -60,6 +67,13 @@ The following source Records belong to this subject:
 - [The Metamorphoses of Ovid, literally translated by Henry T. Riley](sources/Metamorphoses-Riley.lingua#r_PKX3FY04CG668DPMZ7VVVJ70KQ)
 - [Three Hundred Aesop's Fables — George Fyler Townsend](sources/Aesop-Townsend.lingua#r_M64EP8HQ5HERYG555323QN5RK7)
 - [The Golden Asse of Apuleius — William Adlington, 1566](sources/Golden-Ass-Adlington.lingua#r_WZE9YXX0ABHHHCCYWS1SPJCS6W)
+- [The Extant Odes of Pindar — translated by Ernest Myers, Project Gutenberg ebook 10717](sources/Pindar-Odes-Myers.lingua#r_5VV326D92Y9AKYG04SJVGH5AEZ)
+- [Pindar in Portuguese — Roosevelt Rocha, Kotter 2018; Glória Onelley and Shirley Peçanha, 7Letras 2016; and Rafael Guimarães Tavares da Silva's review](sources/Pindaro-in-Portuguese-Rocha-Onelley-Pecanha.lingua#r_6SMS5PJNDRGKN4DVHYS8C5PAF0)
+- [The Traffic in Praise: Pindar and the Poetics of Social Economy — Leslie Kurke](sources/Kurke-Traffic-in-Praise.lingua#r_5X0KMV0A9VS5S7Q6AYK0D0C8Y0)
+- [Callimachus, Hymns and Epigrams — translated by A. W. Mair, Loeb 1921, on the Theoi Classical Texts Library](sources/Callimachus-Hymns-and-Epigrams-Mair.lingua#r_6H6PJNY9DCVW9VYZDQ9A45KAW6)
+- [Theocritus, Bion and Moschus — rendered into English prose by Andrew Lang, Project Gutenberg ebook 4775](sources/Theocritus-Lang.lingua#r_67VPN42E4FACY5PN040J5N1ABP)
+- [The Argonautica — Apollonius Rhodius, translated by R. C. Seaton, Project Gutenberg ebook 830](sources/Apollonius-Argonautica-Seaton.lingua#r_B3KYB5CPDRFKEW2KAHTMFNAR8B)
+- [The Hellenistic poets in Portuguese — Érico Nogueira on Theocritus, and Fernando Rodrigues Junior's Argonautica Book 3](sources/Hellenistic-poets-in-Portuguese-Nogueira-Rodrigues-Junior.lingua#r_W0HA72ZX198NQCBR32XPWGAK9Y)
 - [The Greek Romances of Heliodorus, Longus and Achilles Tatius — Rowland Smith](sources/Greek-Romances-Rowland-Smith.lingua#r_S3EGHQFKZJP6PQF995A4ZPH67P)
 - [The Homer Multitext project — the Venetus A and its scholia](sources/Homer-Multitext.lingua#r_Y49XRQJ2W0HFGWC8804Y8597Q7)
 - [The Oxyrhynchus Papyri — Egypt Exploration Society and the University of Oxford](sources/Oxyrhynchus-Papyri.lingua#r_SV0P0T35D74YF1QH8R7Q0DFX0R)

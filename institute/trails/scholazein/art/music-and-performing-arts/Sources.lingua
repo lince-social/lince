@@ -20,9 +20,20 @@ Import "sources/Histoire-d-un-voyage-Lery-1578.lingua"
 Import "sources/Centenario-de-Pelo-telefone-Jornal-da-USP.lingua"
 Import "sources/IFPI-Global-Music-Report.lingua"
 Import "sources/Lettres-sur-la-danse-Noverre.lingua"
+Import "sources/Council-of-Trent-Session-22-Waterworth.lingua"
+Import "sources/Heiligenstadt-Testament-Beethoven.lingua"
+Import "sources/Beautiful-in-Music-Hanslick-Cohen.lingua"
+Import "sources/Neue-Bahnen-Schumann-1853.lingua"
+Import "sources/Pravda-1936-and-the-1948-resolution.lingua"
+Import "sources/Dylan-Nobel-Lecture-2017.lingua"
+Import "sources/Great-78-Project-Internet-Archive.lingua"
+Import "sources/Rest-Is-Noise-Alex-Ross.lingua"
+Import "sources/Oxford-History-of-Western-Music-Taruskin.lingua"
+Import "sources/Classical-Style-Rosen.lingua"
+Import "sources/Uma-nova-historia-da-musica-Carpeaux.lingua"
 
 Music and performing arts sources — IMSLP, Mário de Andrade, the Discografia Brasileira, Aristotle and Sophocles (@mpa-sources: 0, is #chapter, #part-of @music-and-performing-arts) { r_T5QME026N8ZS53MKYKQ35V49RN
-The open sources are the scores of IMSLP; the Natyashastra in a Digital Library of India scan, Coomaraswamy's Dance of Siva and the Chinese Record of Music for the theories of India and China; Fenollosa and Pound's Noh plays; UNESCO's element pages for living traditions of music, dance and theatre on every continent; the SlaveVoyages estimates; Léry's account of Tupinambá music; Noverre's letters on dance; Mário de Andrade's Ensaio sobre música brasileira in the USP scan, the 78 rpm catalogue of the Discografia Brasileira and a historian's account of Pelo telefone; Aristotle's Poetics and Sophocles in Project Gutenberg editions; and the Hemeroteca Digital Brasileira for reviews. The IFPI report gives the record industry's figures. Tinhorão, Augusto de Campos, Brecht and Boal are copyrighted and are named with chapter-level assignments.
+The open sources are the scores of IMSLP; the Natyashastra in a Digital Library of India scan, Coomaraswamy's Dance of Siva and the Chinese Record of Music for the theories of India and China; Fenollosa and Pound's Noh plays; UNESCO's element pages for living traditions of music, dance and theatre on every continent; the SlaveVoyages estimates; Léry's account of Tupinambá music; Noverre's letters on dance; Mário de Andrade's Ensaio sobre música brasileira in the USP scan, the 78 rpm catalogue of the Discografia Brasileira and a historian's account of Pelo telefone; Aristotle's Poetics and Sophocles in Project Gutenberg editions; and the Hemeroteca Digital Brasileira for reviews. The IFPI report gives the record industry's figures. For the chronological lessons on European art music and on jazz and song after 1940 there are, besides the IMSLP scores, the Council of Trent's decree on the Mass in Waterworth's translation, Beethoven's Heiligenstadt Testament and Schumann's Neue Bahnen on German Wikisource, Hanslick's The Beautiful in Music on the Internet Archive, the Pravda editorial of 1936 and the Central Committee resolution of 1948 on Russian Wikisource, Bob Dylan's Nobel lecture, and the 78 rpm discs of the Great 78 Project; the histories of Taruskin, Rosen, Alex Ross, with its Brazilian translation, and Otto Maria Carpeaux are copyrighted and named with chapter or volume assignments. Tinhorão, Augusto de Campos, Brecht and Boal are copyrighted and are named with chapter-level assignments.
 
 - [IMSLP Petrucci Music Library — the scores assigned in this trail](sources/IMSLP-Petrucci-Music-Library.lingua#r_ZZ7FPCD7VG6G4RWD3GJC888MR2)
 - [Ensaio sobre música brasileira — Mário de Andrade, 1928](sources/Ensaio-sobre-a-musica-brasileira-Andrade.lingua#r_N37S56H2BSG794PFR9E4BGVDGG)
@@ -45,8 +56,19 @@ The open sources are the scores of IMSLP; the Natyashastra in a Digital Library 
 - [O centenário de Pelo telefone — José Geraldo Vinci de Moraes, Jornal da USP, 2016](sources/Centenario-de-Pelo-telefone-Jornal-da-USP.lingua#r_F1RZKVD5XC5FPJAYSR8YAB9B9N)
 - [IFPI Global Music Report — State of the Industry](sources/IFPI-Global-Music-Report.lingua#r_AHP784Z91XFP7SR1AYVPXYXRW2)
 - [Lettres sur la danse et sur les ballets — Jean-Georges Noverre, second edition, 1783](sources/Lettres-sur-la-danse-Noverre.lingua#r_8VHABACG8HHCSQ3R431MM3EHC8)
+- [The Council of Trent, Session XXII, 1562 — translated by J. Waterworth](sources/Council-of-Trent-Session-22-Waterworth.lingua#r_598RPA1KYE3Q2SFHHXFWN7XHBP)
+- [The Heiligenstadt Testament — Ludwig van Beethoven, 1802](sources/Heiligenstadt-Testament-Beethoven.lingua#r_F8EFCWXG9SENVXVP344FNP269M)
+- [The Beautiful in Music — Eduard Hanslick, translated by Gustav Cohen, 1891](sources/Beautiful-in-Music-Hanslick-Cohen.lingua#r_ZKGM1PJ5S6NTXFK1QWTQ3CDA5P)
+- [Neue Bahnen — Robert Schumann, 1853](sources/Neue-Bahnen-Schumann-1853.lingua#r_3QHTSGXSX74XTJ9V5MCBEXYNPG)
+- [Muddle instead of music, 1936, and the Central Committee resolution of 1948 — Pravda, on Russian Wikisource](sources/Pravda-1936-and-the-1948-resolution.lingua#r_MTH6RYXY2T4RA7JKY9QNP4XGNT)
+- [Nobel Lecture — Bob Dylan, 2017, with the prize announcement of 2016](sources/Dylan-Nobel-Lecture-2017.lingua#r_89K9J7HKJ98S0V4A6KHY1W389B)
+- [The Great 78 Project — 78 rpm records digitised for the Internet Archive](sources/Great-78-Project-Internet-Archive.lingua#r_G4NB37JBDE4SBZHJTYT3VTVQ4C)
+- [The Rest Is Noise — Alex Ross, 2007, and O resto é ruído, 2009](sources/Rest-Is-Noise-Alex-Ross.lingua#r_9J7NS1ZB8DVPS2WVC5B1C9ZEVT)
+- [The Oxford History of Western Music — Richard Taruskin, 2005](sources/Oxford-History-of-Western-Music-Taruskin.lingua#r_E49Y0QGHA8V285MF91TXVPKTA7)
+- [The Classical Style — Charles Rosen, 1971](sources/Classical-Style-Rosen.lingua#r_FZ3RE9J97MC8E2BZV8MV3CAA6V)
+- [Uma nova história da música — Otto Maria Carpeaux](sources/Uma-nova-historia-da-musica-Carpeaux.lingua#r_W11J50PF1ABNY86KR891200RD5)
 
-Access was checked on 12 December 2026 and again in round 2 the same day. Craig Wright's Open Yale course page refused automated requests both times; the Discografia Brasileira put a browser challenge in front of its record pages; UNESCO's list browser refused repeated automated requests, so element pages were reached by their numbers. Campos, Brecht and Boal were not inspected; Tinhorão's book was checked through its publisher's catalogue only. Some IMSLP files, such as the Rite of Spring, are not public domain in Brazil.
+Access was checked on 12 December 2026 and again in round 2 the same day. Craig Wright's Open Yale course page refused automated requests both times; the Discografia Brasileira put a browser challenge in front of its record pages; UNESCO's list browser refused repeated automated requests, so element pages were reached by their numbers. Campos, Brecht and Boal were not inspected; Tinhorão's book was checked through its publisher's catalogue only. Some IMSLP files, such as the Rite of Spring, are not public domain in Brazil. The round-3 sources were opened on 12 December 2026; Oxford's online edition of Taruskin refused automated requests with HTTP 403, and the Musopen recording library and the Library of Congress National Jukebox did too, so open recordings were taken from the Internet Archive.
 
 **Return:** [Music and the performing arts](Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG).
 } r_T5QME026N8ZS53MKYKQ35V49RN

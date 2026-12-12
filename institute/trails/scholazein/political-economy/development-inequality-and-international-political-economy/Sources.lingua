@@ -9,6 +9,7 @@ Import "sources/UNDP-Human-Development-Reports.lingua"
 Import "sources/Regional-Trade-Agreements-Database-WTO.lingua"
 Import "sources/Treaty-of-Asuncion-Mercosur.lingua"
 Import "sources/Climate-Convention-and-Paris-Agreement-UNFCCC.lingua"
+Import "sources/Kicking-Away-the-Ladder-Chang.lingua"
 
 Development sources — Prebisch, Furtado, Lewis, Williamson and development data (@pedev-sources: 0, is #chapter, #part-of @development-inequality-and-international-political-economy) { r_VKXTWJVJ0TA2KYNZYS00ANHRAB
 Prebisch is read in the United Nations text of 1950; Furtado in a library or bookshop edition; Williamson on the Peterson Institute's site; the World Bank report on its documents site; development data from the Maddison Project, the Penn World Table and the UNDP. Each Record says what was inspected on 12 December 2026.
@@ -19,6 +20,7 @@ Prebisch is read in the United Nations text of 1950; Furtado in a library or boo
 - [Ruy Mauro Marini — works on the Marxists Internet Archive, Portuguese section](sources/Marini-on-the-Marxists-Internet-Archive.lingua#r_2W255VSFQWYNABNYWGECXWP4ND)
 - [What Washington Means by Policy Reform — John Williamson, 1990](sources/What-Washington-Means-by-Policy-Reform-Williamson.lingua#r_2P9ASBB4WPDWXF08HE3X1NMCFD)
 - [The East Asian Miracle: Economic Growth and Public Policy — World Bank, 1993](sources/East-Asian-Miracle-World-Bank.lingua#r_TXKMC9226HB0K343082TAG5NFT)
+- [Kicking Away the Ladder — Ha-Joon Chang, 2002](sources/Kicking-Away-the-Ladder-Chang.lingua#r_24TPQ164CSF3ZR7V3M9CR49MZH)
 - [Human Development Reports and data — United Nations Development Programme](sources/UNDP-Human-Development-Reports.lingua#r_55QR9MC2ENR4XES1DACKV35DH3)
 - [Regional Trade Agreements Database — World Trade Organization](sources/Regional-Trade-Agreements-Database-WTO.lingua#r_ZMPRESWE79J3PE0EF14DD0C9RX)
 - [Treaty of Asunción establishing Mercosur, 1991 — Brazilian Decree 350](sources/Treaty-of-Asuncion-Mercosur.lingua#r_KECEYYTH5JBJB2RFYS81DEFB9J)
@@ -34,6 +36,8 @@ Borrowed from other Political-Economy trails and the area:
 - [Our World in Data](../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G)
 - [World Inequality Database](../sources/World-Inequality-Database.lingua#r_BHX1A37D1GCMRK27PH120XW9WD)
 - [Penn World Table](../political-economy-of-production-and-infrastructure/sources/Penn-World-Table.lingua#r_DSRCEV6P74TVN2SD0FD8WDDC9B)
+- [National System of Political Economy — Friedrich List](../political-economy-of-production-and-infrastructure/sources/National-System-List.lingua#r_NFXWPWXBAVC862XX8AGDEAJ958)
+- [World Development Indicators — World Bank](../money-finance-and-macroeconomic-systems/sources/World-Bank-World-Development-Indicators.lingua#r_M4ZG8AQDRE7Q9TJH1EGBQV30FM)
 
 **Return:** [Development, inequality, and international Political-Economy](Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S).
 } r_VKXTWJVJ0TA2KYNZYS00ANHRAB

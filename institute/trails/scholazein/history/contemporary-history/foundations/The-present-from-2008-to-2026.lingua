@@ -1,6 +1,6 @@
 Import "../Contemporary-history.lingua"
 
-The present — from 2008 to 2026 (@conh-present-2008-2026: 0, is #chapter, #part-of @contemporary-history, #source "../sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N", #source "../sources/UCDP.lingua#r_TYXJZAYDRGB8MAPMKCYAR790NK", #source "../sources/IPCC-AR6.lingua#r_K390CXYBKKX282SXQGYA2R7RPD", #source "../sources/OpenStax-World-History-Volume-2.lingua#r_YJSNQ3W042EAQRE0HBRM0B9Y8Y", #source "../sources/Historiography-of-the-twentieth-century.lingua#r_WNT0XWYRMR9YM5QAT54N681B90", #contemporary-history "../methods/Count-wars-and-read-the-recent-past.lingua#r_VY8EH4GWD3R7Z2YN52DQBCTNBJ") { r_ZE1TJ632NBWNTCYGN17K9NHTBA
+The present — from 2008 to 2026 (@conh-present-2008-2026: 0, is #chapter, #part-of @contemporary-history, #source "../sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N", #source "../sources/UCDP.lingua#r_TYXJZAYDRGB8MAPMKCYAR790NK", #source "../sources/IPCC-AR6.lingua#r_K390CXYBKKX282SXQGYA2R7RPD", #source "../sources/OpenStax-World-History-Volume-2.lingua#r_YJSNQ3W042EAQRE0HBRM0B9Y8Y", #source "../sources/Historiography-of-the-twentieth-century.lingua#r_WNT0XWYRMR9YM5QAT54N681B90", #contemporary-history "The-Arab-Spring.lingua#r_EQZQNQV4SV0853GASTF5PH7E0G") { r_ZE1TJ632NBWNTCYGN17K9NHTBA
 **Read:**
 
 - [Our World in Data](../sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N): the topic pages "Excess mortality during the Coronavirus pandemic", which explains the World Mortality Dataset estimates of Karlinsky and Kobak, and "CO₂ and Greenhouse Gas Emissions", with series from the Global Carbon Budget.
@@ -33,7 +33,7 @@ The present — from 2008 to 2026 (@conh-present-2008-2026: 0, is #chapter, #par
 3. From the IPCC Summary for Policymakers, copy the observed warming figure for 2011–2020 and its uncertainty range, then compare with the 2024 annual figure.
 4. Write 500 words on one candidate leap, stating the evidence that would confirm or refute it by 2030.
 
-**Continue:** [Count wars and read the recent past — conflict data, archives and declassification](../methods/Count-wars-and-read-the-recent-past.lingua#r_VY8EH4GWD3R7Z2YN52DQBCTNBJ).
+**Continue:** [The Arab Spring — the uprisings of 2010–2012 and after](The-Arab-Spring.lingua#r_EQZQNQV4SV0853GASTF5PH7E0G).
 
 **Return:** [Contemporary history](../Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98).
 } r_ZE1TJ632NBWNTCYGN17K9NHTBA

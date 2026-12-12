@@ -1,6 +1,6 @@
 Import "../Analytic-philosophy.lingua"
 
-Carnap after verification — the principle of tolerance and linguistic frameworks (@analyt-carnap-tolerance: 0, is #chapter, #part-of @analytic-philosophy, #source "../sources/Carnap-Empiricism-Semantics-and-Ontology.lingua#r_VYCTSTT55GMRS8N39M0S0DB2WZ", #source "../sources/SEP-analytic-tradition-entries.lingua#r_QWC0W4AZXVQH6WDGXCA2ZEF51A", #analytic-philosophy "Popper-and-Kuhn.lingua#r_3DJV4YGNF5554316K68WFHF58K") { r_AP9EJ0RQZSWNN8ZM1FH014YDCR
+Carnap after verification — the principle of tolerance and linguistic frameworks (@analyt-carnap-tolerance: 0, is #chapter, #part-of @analytic-philosophy, #source "../sources/Carnap-Empiricism-Semantics-and-Ontology.lingua#r_VYCTSTT55GMRS8N39M0S0DB2WZ", #source "../sources/SEP-analytic-tradition-entries.lingua#r_QWC0W4AZXVQH6WDGXCA2ZEF51A", #analytic-philosophy "Collingwood-history-and-absolute-presuppositions.lingua#r_B2BAE310G61C4KZ1GF96V57Y0Z") { r_AP9EJ0RQZSWNN8ZM1FH014YDCR
 **Read:** Rudolf Carnap, [Empiricism, Semantics, and Ontology](../sources/Carnap-Empiricism-Semantics-and-Ontology.lingua#r_VYCTSTT55GMRS8N39M0S0DB2WZ), 1950, whole: five short sections, from "The problem of abstract entities" to the "Conclusion". Then, in the [Stanford Encyclopedia](../sources/SEP-analytic-tradition-entries.lingua#r_QWC0W4AZXVQH6WDGXCA2ZEF51A), "Rudolf Carnap" by Hannes Leitgeb and André Carus, sections 1.2–1.3 on frameworks and tolerance, 4 on the road to syntax, 5.1 on *The Logical Syntax of Language*, and 7 on Quine. *Logische Syntax der Sprache* (Vienna: Springer, 1934; English, *The Logical Syntax of Language*, 1937) is copyrighted; read section 17, on the principle of tolerance, in a library copy if you can.
 
 **The inherited question.** The [Vienna Circle lesson](Vienna-Circle-and-verification.lingua#r_4E8XQHRAP4GRJXG4M2SF4H7ZQM) ended with a principle of verification that seemed to refute itself, and the [previous lesson](Goedel-and-the-end-of-logicism.lingua#r_TKQG868ZV60VH0JP308JVPBDQV) with Gödel's argument that mathematics cannot be mere syntax. Inside the Circle, Neurath and Carnap were already arguing about "protocol sentences": what are the basic statements that test science, and in what language should they be written? Each party seemed to need the one correct language. How can philosophy choose a language for science without claiming a knowledge of reality that it denied to metaphysics?
@@ -32,7 +32,7 @@ Twenty years later, in the United States, "Empiricism, Semantics, and Ontology" 
 3. Write Quine's objection in five numbered steps and Carnap's best reply in five more.
 4. In 400 words, compare tolerance with the "change of masters" that [Stirner](../../nineteenth-century-philosophy/foundations/Strauss-Bauer-and-Stirner-the-Young-Hegelians.lingua#r_RNJ9JSY1RN56A7H7ZRF0YNM677) saw in every new ideal: is Carnap's tolerance a position about reality or a refusal to have one?
 
-**Continue:** [Popper and Kuhn — falsification, paradigms and scientific revolutions](Popper-and-Kuhn.lingua#r_3DJV4YGNF5554316K68WFHF58K).
+**Continue:** [Collingwood — the idea of history, question and answer, and absolute presuppositions](Collingwood-history-and-absolute-presuppositions.lingua#r_B2BAE310G61C4KZ1GF96V57Y0Z).
 
 **Return:** [Analytic philosophy](../Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1).
 } r_AP9EJ0RQZSWNN8ZM1FH014YDCR

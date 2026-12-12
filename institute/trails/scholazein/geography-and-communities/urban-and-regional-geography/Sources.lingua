@@ -19,6 +19,8 @@ Import "sources/Eurostat-cities-and-functional-urban-areas.lingua"
 Import "sources/US-Census-metropolitan-and-micropolitan-areas.lingua"
 Import "sources/UN-Habitat-SDG-11-1-1-slum-population.lingua"
 Import "sources/Eurostat-regional-GDP-and-EU-Cohesion-Policy.lingua"
+Import "sources/Hagerstrand-texts.lingua"
+Import "sources/Time-use-and-technology-diffusion-data.lingua"
 
 Urban and regional geography sources — IBGE data, international urban statistics, classics of urban theory and Brazilian urban studies (@urbgeo-sources: 0, is #chapter, #part-of @urban-and-regional-geography) { r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9
 The trail reads official data first, the IBGE's census series, tract files, favela results, urban network and regional divisions, reached through the IBGE's file servers and APIs because its main website answered automated requests with a bot check on 12 December 2026. Beside the data stand the classics of urban theory, Childe, Christaller and Lösch, the United Nations urbanisation report, and the Brazilian and Brazil-focused works on urbanisation, the periphery, the favela and regional policy: Milton Santos, Kowarick, Valladares, Perlman and the GTDN. Each Record states what was actually opened and what was named without inspection. Books in copyright are assigned by chapter and read in libraries; nothing is copied into this repository. Comparisons beyond Brazil rest on the United Nations' urbanisation and slum statistics, Eurostat's and the United States Census Bureau's definitions of cities and metropolitan areas, and Eurostat's regional accounts.
@@ -37,6 +39,7 @@ The trail reads official data first, the IBGE's census series, tract files, fave
 - [A gênese da favela carioca — Licia do Prado Valladares](sources/Valladares-Genese-da-favela-carioca.lingua#r_Y5KM36CYQ1FNX89MPGGT9BBQVX)
 - [The Myth of Marginality — Janice E. Perlman](sources/Perlman-Myth-of-Marginality.lingua#r_KKSMPKHNY9AKN89GTKYNYNP63M)
 - [The Right to the City — David Harvey, with Henri Lefebvre](sources/Harvey-Right-to-the-City.lingua#r_BKK6SSQ7T6E7B0WXQMR7TRCBAS)
+- [Torsten Hägerstrand — Innovation Diffusion as a Spatial Process, 1967, and What about people in regional science?, 1970](sources/Hagerstrand-texts.lingua#r_KYBW33R0F0ECMFMEPNP5GYEJPA)
 - [Uma política de desenvolvimento econômico para o Nordeste — Grupo de Trabalho para o Desenvolvimento do Nordeste](sources/GTDN-Politica-desenvolvimento-Nordeste.lingua#r_PCJDQKMKD5151WWC00VRDT105B)
 
 International urban and regional statistics:
@@ -46,6 +49,7 @@ International urban and regional statistics:
 - [Metropolitan and micropolitan statistical areas — United States Census Bureau](sources/US-Census-metropolitan-and-micropolitan-areas.lingua#r_T3PF3DJ8PVEKVBMNGXW4ZCB7T9)
 - [Urban population living in slums, SDG indicator 11.1.1 — UN-Habitat](sources/UN-Habitat-SDG-11-1-1-slum-population.lingua#r_F52C7HG3EKW90DY87ZM5P92TTT)
 - [Regional GDP per inhabitant and the EU Cohesion Policy — Eurostat and the European Commission](sources/Eurostat-regional-GDP-and-EU-Cohesion-Policy.lingua#r_KEH2YDCQ0AVVR5QS3VKMMVXWJ7)
+- [Time-use and technology-diffusion data — Eurostat HETUS, Japan's Survey on Time Use and Leisure Activities, and Our World in Data's mobile subscriptions](sources/Time-use-and-technology-diffusion-data.lingua#r_7VW0G052Q6MDF7YW59MMBKYCRP)
 
 **Return:** [Urban and regional geography](Urban-and-regional-geography.lingua#r_KPR1KFF723CDWCG74SGXVWF6K7).
 } r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9

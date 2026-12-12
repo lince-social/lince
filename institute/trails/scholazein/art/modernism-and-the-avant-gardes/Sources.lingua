@@ -26,6 +26,14 @@ Import "sources/Klaxon-1922-Brasiliana.lingua"
 Import "sources/Martin-Fierro-AHIRA.lingua"
 Import "sources/Amauta-Presentacion-Mariategui.lingua"
 Import "sources/Galerie-Fischer-Lucerne-1939-catalogue.lingua"
+Import "sources/eMunch-Munch-writings.lingua"
+Import "sources/Moreas-Symbolist-Manifesto-Kline.lingua"
+Import "sources/Ver-Sacrum-1898-Heft-1.lingua"
+Import "sources/Hevesi-Acht-Jahre-Sezession-1906.lingua"
+Import "sources/De-Stijl-1917-number-1.lingua"
+Import "sources/Mondrian-Neue-Gestaltung-1925.lingua"
+Import "sources/La-Revolution-surrealiste-1924-1929.lingua"
+Import "sources/LACMA-Magritte-Treachery-of-Images.lingua"
 
 Modernism and the avant-gardes sources — manifestos, inventories, period criticism and scholarship from the Americas (@avant-sources: 0, is #chapter, #part-of @modernism-and-the-avant-gardes) { r_9S5EP1HWK4Z5C48E7CZR8FR0TJ
 The trail reads the avant-gardes first in their own documents: manifestos, treatises, speeches, a confiscation inventory, a little magazine and an artist's memoir. Period criticism and party statements show how patrons and enemies read the same works. Modern scholarship in Spanish and Portuguese, and two copyrighted theoretical books, supply the interpretations that the lessons test. All books, PDFs and images stay external to this repository.
@@ -51,6 +59,17 @@ The trail reads the avant-gardes first in their own documents: manifestos, treat
 - [Gemälde und Plastiken moderner Meister aus deutschen Museen — Galerie Fischer, Lucerne, auction catalogue, 30 June 1939](sources/Galerie-Fischer-Lucerne-1939-catalogue.lingua#r_86SMNHARTKK208KC9WJCP646S3)
 - [Destruction in Rockefeller Center — Diego Rivera's account, PBS American Experience](sources/Destruction-in-Rockefeller-Center-PBS.lingua#r_R4Q5334CTZ0PF1X954WSKRNR5S)
 
+**Symbolism, Vienna, De Stijl and Surrealism: texts, magazines and records**
+
+- [Le Symbolisme, Le Figaro, 18 September 1886 — Jean Moréas, translated by A. S. Kline](sources/Moreas-Symbolist-Manifesto-Kline.lingua#r_9JCRRAY1VGBCD7QS7WH7F789X5)
+- [eMunch — Edvard Munch's writings, the Munch Museum's digital edition, with the English translations of Francesca M. Nichols](sources/eMunch-Munch-writings.lingua#r_AKG996E9GZCV17TZTQPP95S821)
+- [Ver Sacrum, first year, number 1, January 1898 — Vereinigung bildender Künstler Österreichs](sources/Ver-Sacrum-1898-Heft-1.lingua#r_QVFWQWNKB1PWV0G4EAJY4T74SJ)
+- [Acht Jahre Sezession, März 1897 – Juni 1905: Kritik, Polemik, Chronik — Ludwig Hevesi, Vienna 1906](sources/Hevesi-Acht-Jahre-Sezession-1906.lingua#r_94JEEJ5A4SBM1PFJHEJV8CKR57)
+- [De Stijl, first year, number 1, Delft, October 1917 — edited by Theo van Doesburg](sources/De-Stijl-1917-number-1.lingua#r_0KKN3Z9XN3SVF47FYGKMQ290TR)
+- [Neue Gestaltung: Neoplastizismus, Nieuwe Beelding — Piet Mondrian, Bauhausbücher 5, 1925](sources/Mondrian-Neue-Gestaltung-1925.lingua#r_2X5AXR6ZT3BWF2KFZVNSEBZYD1)
+- [La Révolution surréaliste, numbers 1, 1924, and 12, 1929 — Mart, Archivio del '900 scans](sources/La-Revolution-surrealiste-1924-1929.lingua#r_RQ6M3BQT4EERHXGB5CPZ6E8C7V)
+- [The Treachery of Images, This is Not a Pipe, 1929 — René Magritte, Los Angeles County Museum of Art record](sources/LACMA-Magritte-Treachery-of-Images.lingua#r_H3N7TBPPQ6KF37WWT1CZB1HZTH)
+
 **Little magazines of the Americas**
 
 - [Klaxon: mensário de arte moderna, São Paulo, 1922–1923 — Brasiliana Guita e José Mindlin](sources/Klaxon-1922-Brasiliana.lingua#r_673EZXWDG3EQGZDVF5G2FYXY5V)
@@ -69,7 +88,7 @@ The trail reads the avant-gardes first in their own documents: manifestos, treat
 - [Avant-Garde and Kitsch, 1939 — Clement Greenberg](sources/Avant-Garde-and-Kitsch-Greenberg.lingua#r_YHXN5YDNCFW11AFPS0SDRMZNV2)
 - [Theory of the Avant-Garde, 1974 — Peter Bürger](sources/Theory-of-the-Avant-Garde-Buerger.lingua#r_S2YZXYW05H62SA29QJ59BJG0NX)
 
-**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence; readers elsewhere check their local law. Italian Wikisource releases its transcriptions under CC BY-SA 3.0 and the GFDL; the Portuguese Wikisource translation is under the GFDL. The Marxists Internet Archive texts are free to read, with the transcriber's and source edition's credits on each page. German History in Documents and Images publishes its translations for reading and teaching under its own terms and asks for the recommended citation. The V&A publishes the inventory PDFs openly for research; the Freie Universität database is a free research tool. Schpun's SciELO article is under CC BY 4.0, and Barros's page links both CC BY and CC BY-NC 4.0; Letras Históricas publishes under CC BY-NC 4.0; OpenLearn is under a Creative Commons non-commercial licence with third-party images excluded. The PBS page is free to read with rights reserved. Greenberg's and Bürger's texts are in copyright and are assigned by chapter or section only. Sites that refused automated requests on 12 December 2026 are named in the entrance's evidence check.
+**Access.** Ver Sacrum, Hevesi, De Stijl and Mondrian's Bauhaus book are public-domain scans on the Internet Archive; *La Révolution surréaliste* is a stream-only scan with texts partly in copyright; eMunch, Kline's translation and LACMA's record are free to read with rights reserved. The Gutenberg texts are public domain in the United States under the Project Gutenberg licence; readers elsewhere check their local law. Italian Wikisource releases its transcriptions under CC BY-SA 3.0 and the GFDL; the Portuguese Wikisource translation is under the GFDL. The Marxists Internet Archive texts are free to read, with the transcriber's and source edition's credits on each page. German History in Documents and Images publishes its translations for reading and teaching under its own terms and asks for the recommended citation. The V&A publishes the inventory PDFs openly for research; the Freie Universität database is a free research tool. Schpun's SciELO article is under CC BY 4.0, and Barros's page links both CC BY and CC BY-NC 4.0; Letras Históricas publishes under CC BY-NC 4.0; OpenLearn is under a Creative Commons non-commercial licence with third-party images excluded. The PBS page is free to read with rights reserved. Greenberg's and Bürger's texts are in copyright and are assigned by chapter or section only. Sites that refused automated requests on 12 December 2026 are named in the entrance's evidence check.
 
 **Return:** [Modernism and the avant-gardes](Modernism-and-the-avant-gardes.lingua#r_78CE6RN5QWY6P4P1G02JR0HCYR).
 } r_9S5EP1HWK4Z5C48E7CZR8FR0TJ

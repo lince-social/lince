@@ -1,0 +1,13 @@
+Import "../Early-modern-philosophy.lingua"
+
+Disputationes metaphysicae — Francisco Suárez, Renemann's digital edition, with Sydney Penner's list of translations (@emphil-src-suarez: 0, is #reference, #part-of @emphil-sources) { r_4MSMDAY9232DMSG34F3AMYFKCE
+Francisco Suárez, **Disputationes metaphysicae**, Salamanca 1597, in Michael Renemann's **digital edition**, text of the first edition collated with the Vivès *Opera omnia* of 1861, volumes 25–26, version 0.9.2 of 3 December 2026, Latin: [homepage.ruhr-uni-bochum.de/michael.renemann/suarez/](https://homepage.ruhr-uni-bochum.de/michael.renemann/suarez/). With Sydney Penner's **list of English translations of Suárez**: [www.sydneypenner.ca/SuarTr.shtml](https://www.sydneypenner.ca/SuarTr.shtml).
+
+**Licence:** Renemann's edition is offered free for reading and download, with no licence stated; Penner's list is a free web page.
+
+**Inspected on 12 December 2026:** Renemann's page: the edition's description, the note that it starts from the digitisation project of 2002–2020 by Castellote, Coujou, Doyle, Duarte and Renemann, and the list of the fifty-four disputations with their Latin titles and page counts; the complete PDF was not downloaded. Penner's list: the translations of the *Metaphysical Disputations*, including Shane Duarte's of Disputation I, 2021, II, 2023, and III–IV, 2023, Catholic University of America Press, and Alfred Freddoso's of XVII–XIX, *On Efficient Causality*, Yale 1994; for *De legibus* Book II, the *Selections from Three Works*, Oxford: Clarendon Press, 1944, and Freddoso's online translation.
+
+**How to use it:** use the list of disputations as a map of scholastic metaphysics in [the Molina and Suárez lesson](../foundations/Molina-and-Suarez.lingua#r_84AKJ6DQC3D78JAMEFA4G0DKNT). Freddoso's online translations at the University of Notre Dame returned HTTP 403 to both attempts on this date; the 1944 *Selections* are in copyright and were not inspected.
+
+**Return:** [Early modern philosophy sources](../Sources.lingua#r_T8RK4G53BHZ5PBB26SQRFMABCP).
+} r_4MSMDAY9232DMSG34F3AMYFKCE

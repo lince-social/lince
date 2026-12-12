@@ -2,6 +2,11 @@ Import "Political-geography-and-geopolitics.lingua"
 Import "sources/Ratzel-Politische-Geographie-1897.lingua"
 Import "sources/Mackinder-Geographical-Pivot-of-History-1904.lingua"
 Import "sources/Mackinder-Democratic-Ideals-and-Reality-1919.lingua"
+Import "sources/Mackinder-Round-World-1943.lingua"
+Import "sources/Mahan-Influence-of-Sea-Power-1890.lingua"
+Import "sources/Haushofer-Bausteine-zur-Geopolitik-1928.lingua"
+Import "sources/Spykman-Americas-Strategy-1942.lingua"
+Import "sources/Spykman-Geography-of-the-Peace-1944.lingua"
 Import "sources/Tratado-de-Madri-1750.lingua"
 Import "sources/Zeballos-Alegato-Misiones-1894.lingua"
 Import "sources/Faixa-de-fronteira-legislacao.lingua"
@@ -23,13 +28,18 @@ Import "sources/Emendas-15-1996-e-57-2008-Municipios.lingua"
 Import "sources/Rucho-v-Common-Cause-2019.lingua"
 
 Political geography sources — Ratzel, Mackinder, Lacoste, treaties, laws and Brazilian geopolitics (@polgeo-sources: 0, is #chapter, #part-of @political-geography-and-geopolitics) { r_RB8VX2DTCY9G71HQHNTN192YSX
-The reading pairs the founding texts of political geography and geopolitics in open editions — Ratzel's Politische Geographie and Mackinder's lecture and book — with primary documents of Brazil's territory: the 1750 Treaty of Madrid in its Lisbon printing, Argentina's brief in the Misiones arbitration, the constitutional and legal texts on the border strip and the sea, and the UN Convention on the Law of the Sea. Round 2 adds the documents of borders in North America, Africa and Europe, of the Misiones, Amapá and Acre settlements, of India's linguistic states, Brazil's municipalities and United States redistricting, and an open atlas of Brazil's twin cities. Lacoste's critique is named for library reading, and Bertha Becker's open article gives a Brazilian geopolitics of the Amazon. The lessons write their own explanations and assign exact sections and pages.
+The reading pairs the founding texts of political geography and geopolitics in open editions — Ratzel's Politische Geographie and Mackinder's lecture and book — with primary documents of Brazil's territory: the 1750 Treaty of Madrid in its Lisbon printing, Argentina's brief in the Misiones arbitration, the constitutional and legal texts on the border strip and the sea, and the UN Convention on the Law of the Sea. Round 2 adds the documents of borders in North America, Africa and Europe, of the Misiones, Amapá and Acre settlements, of India's linguistic states, Brazil's municipalities and United States redistricting, and an open atlas of Brazil's twin cities. The classical geopoliticians are read in their own texts: Mahan at Project Gutenberg, Mackinder's third statement of 1943 in *Foreign Affairs*, the Munich school's programme volume of 1928 and Spykman's two books on the Internet Archive. Lacoste's critique is named for library reading, and Bertha Becker's open article gives a Brazilian geopolitics of the Amazon. The lessons write their own explanations and assign exact sections and pages.
 
 The following source Records belong to this trail:
 
 - [Politische Geographie — Friedrich Ratzel, 1897](sources/Ratzel-Politische-Geographie-1897.lingua#r_NTG1X1KW1W7GGFP5MHV3VCSPJN)
 - [The Geographical Pivot of History — H. J. Mackinder, 1904](sources/Mackinder-Geographical-Pivot-of-History-1904.lingua#r_7KQ3HJCTY0MDH9C4GR8A1C6SXX)
 - [Democratic Ideals and Reality — H. J. Mackinder, 1919](sources/Mackinder-Democratic-Ideals-and-Reality-1919.lingua#r_0X7DFYRMYSK2QZ0RS7X5DGA6F1)
+- [The Round World and the Winning of the Peace — H. J. Mackinder, 1943](sources/Mackinder-Round-World-1943.lingua#r_D3YJW6V8Z156608TCB5KV14MMF)
+- [The Influence of Sea Power upon History, 1660–1783 — A. T. Mahan, 1890](sources/Mahan-Influence-of-Sea-Power-1890.lingua#r_T2P3DKWXVVSCN2XKQ01H551KXJ)
+- [Bausteine zur Geopolitik — Karl Haushofer, Erich Obst, Hermann Lautensach and Otto Maull, 1928](sources/Haushofer-Bausteine-zur-Geopolitik-1928.lingua#r_SDZM2CRWD935EKGVXSBXXZZ6Q5)
+- [America's Strategy in World Politics — Nicholas John Spykman, 1942](sources/Spykman-Americas-Strategy-1942.lingua#r_14SFMR9XFF9H89P80BGFZ2RZCS)
+- [The Geography of the Peace — Nicholas John Spykman, 1944](sources/Spykman-Geography-of-the-Peace-1944.lingua#r_DPASG8DQGADJX5RFXPH4CPRW8W)
 - [Tratado de limites das conquistas, Madrid 1750 — Lisbon printing](sources/Tratado-de-Madri-1750.lingua#r_F4DCNR200VT6BBMVPFPBNRDQJ7)
 - [Alegato de la República Argentina sobre la cuestión de límites con el Brasil en el territorio de Misiones — Estanislao Zeballos, 1894](sources/Zeballos-Alegato-Misiones-1894.lingua#r_BDZ55EQ0YZXSHMBQCP82JXT0F6)
 - [Faixa de fronteira — Constitution of 1988, art. 20 §2, and Lei 6.634 of 1979](sources/Faixa-de-fronteira-legislacao.lingua#r_SXV4AHFJVRWKTW1R48NHKKDZ7C)
@@ -50,7 +60,7 @@ The following source Records belong to this trail:
 - [Emendas Constitucionais 15 of 1996 and 57 of 2008 on the creation of municipalities](sources/Emendas-15-1996-e-57-2008-Municipios.lingua#r_98XXXR251EQH7D6886D2C58Q07)
 - [Rucho v. Common Cause, 2019](sources/Rucho-v-Common-Cause-2019.lingua#r_Q601MVM4AHZ6GB1R7D6PKGW1JZ)
 
-Access differs: Ratzel, Mackinder, the 1750 treaty and Zeballos are public domain on the Internet Archive; the laws are official Brazilian texts outside copyright; UNCLOS is an official UN text; Becker's article is open on SciELO under CC BY-NC; Lacoste's book is in copyright. The round-2 additions are public documents — treaties, awards, resolutions, laws, a court opinion and official data — except the European Commission's communication, reusable with acknowledgement, and the GeoPantanal article, free to read. All entries were checked on 12 December 2026. Unreachable that day: Wikisource pages for the 1750 treaty and for Mackinder's lecture (no page at the titles tried), the Brazilian Navy's Amazônia Azul page (403), the UN page on Brazil's continental shelf submission (403), the FUNAG digital library address tried (404) and the Hérodote site (no answer). Direct requests to Planalto timed out; its texts were read through a reader.
+Access differs: Ratzel, Mackinder's lecture and book, Mahan, the 1750 treaty and Zeballos are public domain; the 1928 *Bausteine* is public domain for Haushofer's chapters where the term is life plus seventy years; Spykman's books and Mackinder's 1943 article are read for passages under their stated terms; the laws are official Brazilian texts outside copyright; UNCLOS is an official UN text; Becker's article is open on SciELO under CC BY-NC; Lacoste's book is in copyright. The round-2 additions are public documents — treaties, awards, resolutions, laws, a court opinion and official data — except the European Commission's communication, reusable with acknowledgement, and the GeoPantanal article, free to read. All entries were checked on 12 December 2026. Unreachable that day: Wikisource pages for the 1750 treaty and for Mackinder's lecture (no page at the titles tried), the Brazilian Navy's Amazônia Azul page (403), the UN page on Brazil's continental shelf submission (403), the FUNAG digital library address tried (404) and the Hérodote site (no answer). Direct requests to Planalto timed out; its texts were read through a reader.
 
 **Return:** [Political geography and geopolitics](Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA).
 } r_RB8VX2DTCY9G71HQHNTN192YSX

@@ -28,9 +28,25 @@ Import "sources/Treaty-of-Tordesillas.lingua"
 Import "sources/Sieyes-What-is-the-Third-Estate.lingua"
 Import "sources/Treaty-of-Nanking.lingua"
 Import "sources/Bolivar-Carta-de-Jamaica.lingua"
+Import "sources/Calvin-Institutes.lingua"
+Import "sources/Treaty-of-Westphalia.lingua"
+Import "sources/Grimmelshausen-Simplicissimus.lingua"
+Import "sources/Peter-the-Great-sourcebook.lingua"
+Import "sources/Busbecq-Turkish-Letters.lingua"
+Import "sources/Babur-nama.lingua"
+Import "sources/Bernier-Great-Moghul.lingua"
+Import "sources/Chardin-Travels-into-Persia.lingua"
+Import "sources/Lin-Zexu-Letter-to-Queen-Victoria.lingua"
+Import "sources/Lindley-Ti-Ping-Tien-Kwoh.lingua"
+Import "sources/Marx-New-York-Tribune-on-China-and-India.lingua"
+Import "sources/Greathed-Meerut-1857.lingua"
+Import "sources/Bismarck-in-German-Classics.lingua"
+Import "sources/Charter-Oath-1868.lingua"
+Import "sources/Meiji-Constitution-1889.lingua"
+Import "sources/Historiography-of-empires-and-reformations.lingua"
 
 Early modern and modern world history sources (@emmh-sources: 0, is #chapter, #part-of @early-modern-and-modern-world-history) { r_K2YD9HZRK6EQJJZ56NN3JKW0JB
-The trail reads primary sources in open editions — Luther, Las Casas, Antonil, Smith, Hobbes, Galileo, Bacon, the Qianlong emperor, the Tokugawa edict of 1635, the French declaration of 1789, the Haitian constitution of 1801 and act of independence, Sieyès, Bolívar, the treaties of Tordesillas and Nanking, Engels, Marx, Hobson and Lenin — beside two open datasets, an open textbook, an open lecture course, Brazilian sources in Portuguese and four copyrighted modern classics named for their arguments. Each Record gives the edition, language, access and licence, and what was actually opened on 12 December 2026.
+The trail reads primary sources in open editions — Luther, Calvin, the Treaty of Westphalia, Grimmelshausen, Las Casas, Antonil, Smith, Hobbes, Galileo, Bacon, the witnesses of Peter the Great's Russia, Busbecq at Suleiman's court, Babur's memoir, Bernier and Chardin, the Qianlong emperor, the Tokugawa edict of 1635, Lin Zexu, Lindley on the Taiping, the French declaration of 1789, the Haitian constitution of 1801 and act of independence, Sieyès, Bolívar, the treaties of Tordesillas and Nanking, Greathed at Meerut, Marx on China and India, Bismarck, the Charter Oath and the Meiji constitution, Engels, Marx, Hobson and Lenin — beside two open datasets, an open textbook, an open lecture course, Brazilian sources in Portuguese, four copyrighted modern classics named for their arguments and a Record of the rival readings for six lessons. Each Record gives the edition, language, access and licence, and what was actually opened on 12 December 2026.
 
 - [World History, Volume 2, from 1400 — OpenStax](sources/OpenStax-World-History-Volume-2.lingua#r_BSCN15DCCZMAQK45KPFDY0XH3J)
 - [SlaveVoyages — the Trans-Atlantic Slave Trade Database and Estimates](sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ)
@@ -61,10 +77,26 @@ The trail reads primary sources in open editions — Luther, Las Casas, Antonil,
 - [What is the Third Estate?, 1789 — Emmanuel-Joseph Sieyès, Fordham Sourcebook and French Wikisource](sources/Sieyes-What-is-the-Third-Estate.lingua#r_VHRQFFPWGTQZT6G7W01HBR12TV)
 - [Treaty of Nanking, 29 August 1842 — English Wikisource](sources/Treaty-of-Nanking.lingua#r_3Q0M03YPMV74NESSBBWPHV8FB2)
 - [Carta de Jamaica, Kingston, 6 September 1815 — Simón Bolívar, Spanish Wikisource](sources/Bolivar-Carta-de-Jamaica.lingua#r_EQ6WSFTSV3NHH6WMZDSX6ME6K0)
+- [Institutes of the Christian Religion — Jean Calvin, translated by John Allen, Project Gutenberg 45001 and 64392](sources/Calvin-Institutes.lingua#r_KZ67EKCP9AG7K42VB35YYHBEMZ)
+- [Treaty of Westphalia between the Emperor and France, Münster, 24 October 1648 — Avalon Project](sources/Treaty-of-Westphalia.lingua#r_V58MZWQEK0REGCHXGY3WPHRYCV)
+- [The Adventurous Simplicissimus — Grimmelshausen, Project Gutenberg 33858](sources/Grimmelshausen-Simplicissimus.lingua#r_5A4AR22RS9D1E8K230A15MWMA1)
+- [Peter the Great and the Rise of Russia, 1682–1725 — Internet Modern History Sourcebook](sources/Peter-the-Great-sourcebook.lingua#r_MX1VZGF9FRGZ5WNA3QNJKT4SWR)
+- [The Turkish Letters — Ogier Ghiselin de Busbecq, Project Gutenberg 53629 and the Sourcebook](sources/Busbecq-Turkish-Letters.lingua#r_1E3NEWN5AF50PZ340ST1FPAKAN)
+- [The Bābur-nāma in English — translated by Annette Susannah Beveridge, Project Gutenberg 44608](sources/Babur-nama.lingua#r_NE162Z5RH87XPBCCSYZ7X0BBDN)
+- [An Account of India and the Great Moghul — François Bernier, Internet Indian History Sourcebook](sources/Bernier-Great-Moghul.lingua#r_9KYF7XJFAV6V7XA116DCR0Z1JQ)
+- [The Travels of Sir John Chardin into Persia, volume I, 1686 — Internet Archive](sources/Chardin-Travels-into-Persia.lingua#r_E0JW9H3WTNCQ6Q47BNH3KRNNXK)
+- [Letter to Queen Victoria, 1839 — Commissioner Lin Zexu, Internet Modern History Sourcebook](sources/Lin-Zexu-Letter-to-Queen-Victoria.lingua#r_9GTJ750METT67A514CRNQFJ34N)
+- [Ti-Ping Tien-Kwoh, The History of the Ti-Ping Revolution — Augustus F. Lindley, Project Gutenberg 39180](sources/Lindley-Ti-Ping-Tien-Kwoh.lingua#r_ER4STSWSVKRS3V42K49305H6C9)
+- [Marx and Engels on China and India in the New-York Daily Tribune, 1853–1858 — Marxists Internet Archive](sources/Marx-New-York-Tribune-on-China-and-India.lingua#r_H1YCQZPZTD66KXAZYR2DHQYV7H)
+- [An Account of the Opening of the Indian Mutiny at Meerut, 1857 — Elisa Greathed, Internet Modern History Sourcebook](sources/Greathed-Meerut-1857.lingua#r_WD2FNMA4A1XG0A3H7XB4V758TT)
+- [Bismarck in The German Classics of the Nineteenth and Twentieth Centuries, volume X — Project Gutenberg 13056](sources/Bismarck-in-German-Classics.lingua#r_ZB37K7BMT9D02JGQMGHE67BFPJ)
+- [The Charter Oath of the Meiji Restoration, 1868 — Asia for Educators, Columbia University](sources/Charter-Oath-1868.lingua#r_DPX5487PDH9ET0WNRYRJZ6QKJC)
+- [The Constitution of the Empire of Japan, 1889 — National Diet Library](sources/Meiji-Constitution-1889.lingua#r_W2HT8DX5VX9PA1H923VSZXMMCK)
+- [Readings on the Reformations, the Eurasian empires and nineteenth-century Asia and Germany — the rival interpretations](sources/Historiography-of-empires-and-reformations.lingua#r_5QE2C167VZ1BGPJ6QA9J1CM5J8)
 
 **Brazilian and Portuguese-language sources:** Antonil and Capistrano de Abreu in the Brasiliana Guita e José Mindlin at USP; Marquese's article in SciELO under CC BY-NC; the Portuguese translations of Marx's Capital and Lenin's Imperialism in the Marxists Internet Archive. The History of Brazil trail holds the Hemeroteca Digital, CPDOC and Arquivo Nacional records for the Brazilian side of every lesson.
 
-**Access.** Public domain or open: the Gutenberg texts, the Avalon and Sourcebook documents, the Wikisource texts of Nanking, Bolívar and Sieyès, Econlib's Hobson, the Marxists Internet Archive translations, the Brasiliana facsimiles. Openly licensed: OpenStax, CC BY-NC-SA; Open Yale Courses, CC BY-NC-SA 3.0; Maddison 2023, CC BY 4.0; Marquese, CC BY-NC 4.0. Read only, rights reserved: the Asia for Educators edict excerpt and the Portuguese translation of Capital. Copyrighted and named for their arguments, with only catalogue metadata or a recorded table of contents inspected: Eisenstein, Crosby, Pomeranz and Hobsbawm. SlaveVoyages renders by script and its tables could not be read by plain fetch; its published totals are marked for the learner to confirm.
+**Access.** Public domain or open: the Gutenberg texts, among them Calvin, Grimmelshausen, Busbecq, Babur, Lindley and the Bismarck volume, the Avalon and Sourcebook documents, the Wikisource texts of Nanking, Bolívar and Sieyès, Econlib's Hobson, the Marxists Internet Archive translations, Chardin's scan in the Internet Archive, the National Diet Library's Meiji constitution, the Brasiliana facsimiles. Openly licensed: OpenStax, CC BY-NC-SA; Open Yale Courses, CC BY-NC-SA 3.0; Maddison 2023, CC BY 4.0; Marquese, CC BY-NC 4.0. Read only, rights reserved: the Asia for Educators excerpts of the 1635 edict and the Charter Oath, and the Portuguese translation of Capital. The works in the readings Record are copyrighted and named from the bibliography without inspection. Copyrighted and named for their arguments, with only catalogue metadata or a recorded table of contents inspected: Eisenstein, Crosby, Pomeranz and Hobsbawm. SlaveVoyages renders by script and its tables could not be read by plain fetch; its published totals are marked for the learner to confirm.
 
 **Return:** [Early modern and modern world history](Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH).
 } r_K2YD9HZRK6EQJJZ56NN3JKW0JB

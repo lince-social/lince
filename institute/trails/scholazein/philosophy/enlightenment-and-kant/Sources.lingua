@@ -34,9 +34,24 @@ Import "sources/Os-Pensadores-Enlightenment-volumes.lingua"
 Import "sources/Jefferson-1783-Catalog-of-Books.lingua"
 Import "sources/Haiti-Acte-de-l-Independance-1804.lingua"
 Import "sources/Open-data-for-the-Enlightenment-trail.lingua"
+Import "sources/SEP-Enlightenment-round-3.lingua"
+Import "sources/Vico-Scienza-nuova-Nicolini-Wikisource.lingua"
+Import "sources/La-Mettrie-Machine-Man-Bennett.lingua"
+Import "sources/Helvetius-De-l-esprit-and-Treatise-on-Man.lingua"
+Import "sources/Holbach-System-of-Nature-Gutenberg.lingua"
+Import "sources/Condillac-Traite-des-sensations-and-Essay-Nugent.lingua"
+Import "sources/Mandeville-Fable-of-the-Bees.lingua"
+Import "sources/Burke-Reflections-and-Sublime.lingua"
+Import "sources/Wollstonecraft-Vindications.lingua"
+Import "sources/Gouges-Declaration-1791-Wikisource.lingua"
+Import "sources/Jacobi-Spinoza-Briefe-1789.lingua"
+Import "sources/Herder-Ursprung-der-Sprache-1772.lingua"
+Import "sources/Reinhold-Briefe-Schmidt-1923.lingua"
+Import "sources/Maimon-Autobiography-Murray.lingua"
+Import "sources/SciELO-Enlightenment-round-3.lingua"
 
 Enlightenment and Kant sources — open editions, Portuguese translations and Brazilian scholarship (@enlphil-sources: 0, is #chapter, #part-of @enlightenment-and-kant) { r_JAWVZYA82K4F64X3XK79SMZ1RW
-The trail reads every thinker first in a complete open text — Project Gutenberg, Wikisource, the Internet Archive — and, where Jonathan Bennett prepared one, in his modernised version at Early Modern Texts. The Encyclopédie is read in French on Wikisource and in the ARTFL edition's plates. Portuguese-language readings are an open Brazilian translation of Kant's essay on enlightenment, the LusoSofia translations at the Marxists Internet Archive, Verney's Verdadeiro método de estudar, and two Brazilian studies of the libraries of the Inconfidência Mineira. The Stanford Encyclopedia of Philosophy and Steven Smith's Open Yale course are the guides. Each Record gives the edition, language, access terms and what was opened on 12 December 2026.
+The trail reads every thinker first in a complete open text — Project Gutenberg, Wikisource, the Internet Archive — and, where Jonathan Bennett prepared one, in his modernised version at Early Modern Texts. The Encyclopédie is read in French on Wikisource and in the ARTFL edition's plates. Portuguese-language readings are an open Brazilian translation of Kant's essay on enlightenment, articles in Brazilian journals on Vico, Mandeville, Herder, Hamann and Olympe de Gouges, the LusoSofia translations at the Marxists Internet Archive, Verney's Verdadeiro método de estudar, and two Brazilian studies of the libraries of the Inconfidência Mineira. The Stanford Encyclopedia of Philosophy and Steven Smith's Open Yale course are the guides. Each Record gives the edition, language, access terms and what was opened on 12 December 2026.
 
 **Kant**
 
@@ -84,6 +99,35 @@ The trail reads every thinker first in a complete open text — Project Gutenber
 - [Sketch for an Historical Picture of the Advances of the Human Mind — Condorcet, Jonathan Bennett's version, Early Modern Texts](sources/Condorcet-Sketch-Bennett.lingua#r_F196D1QBYXM44FRQ21TEJ1H7Z5)
 - [The first essay on the political rights of women — Condorcet, translated by Alice Drysdale Vickery, Project Gutenberg 31550](sources/Condorcet-Political-Rights-of-Women-Vickery.lingua#r_8SFE3KHPCX0PMWAFB4Q4QY6YJW)
 
+**The materialists**
+
+- [Man–Machine — Julien Offray de La Mettrie, Jonathan Bennett's version, with the French on Wikisource](sources/La-Mettrie-Machine-Man-Bennett.lingua#r_NV7EA43ZE0AYZA40D7C5SARZ8A)
+- [De l'esprit — Claude-Adrien Helvétius, Didot edition of 1795 on Wikisource, with A Treatise on Man, 1810](sources/Helvetius-De-l-esprit-and-Treatise-on-Man.lingua#r_CV3VAQM9ZMEXZSDSC1WXNT74T1)
+- [The System of Nature — Paul-Henri Thiry d'Holbach, English of 1820–21, volume 1](sources/Holbach-System-of-Nature-Gutenberg.lingua#r_T5DHMCTC9JTA4GGZNVEH28X9V1)
+- [Traité des sensations on Wikisource and An Essay on the Origin of Human Knowledge — Étienne Bonnot de Condillac](sources/Condillac-Traite-des-sensations-and-Essay-Nugent.lingua#r_JBVZAJQENYT3STNKF14ZRCSX5T)
+
+**Vico and Mandeville**
+
+- [La scienza nuova seconda — Giambattista Vico, Nicolini's edition on Italian Wikisource](sources/Vico-Scienza-nuova-Nicolini-Wikisource.lingua#r_RZZKKCNS39WKX6DAF8TWHS1EPC)
+- [The Fable of the Bees — Bernard Mandeville, London edition of 1806, with Bennett's version](sources/Mandeville-Fable-of-the-Bees.lingua#r_GJNKTVF6RWN9R968VXB9407AQX)
+
+**Burke, Wollstonecraft and Gouges**
+
+- [Reflections on the Revolution in France and A Philosophical Enquiry into the Sublime and Beautiful — Edmund Burke](sources/Burke-Reflections-and-Sublime.lingua#r_RFV553JYT937WGWGFNSGYBK9ER)
+- [A Vindication of the Rights of Men and A Vindication of the Rights of Woman — Mary Wollstonecraft](sources/Wollstonecraft-Vindications.lingua#r_ZD4Z8FT97GPA4MHAF1H1ZGZ9D7)
+- [Déclaration des droits de la femme et de la citoyenne — Olympe de Gouges, 1791, on French Wikisource](sources/Gouges-Declaration-1791-Wikisource.lingua#r_9Y94WJZW4X565VTHVKRZE42Z8K)
+
+**The first critics of Kant**
+
+- [Abhandlung über den Ursprung der Sprache — Johann Gottfried Herder, Berlin 1772](sources/Herder-Ursprung-der-Sprache-1772.lingua#r_PAFDXZQBE4YQJ0X93VW8243HH2)
+- [Über die Lehre des Spinoza in Briefen an den Herrn Moses Mendelssohn — Friedrich Heinrich Jacobi, second edition, 1789](sources/Jacobi-Spinoza-Briefe-1789.lingua#r_14MWFCMC0RVR4D30RX9KP3CY86)
+- [Briefe über die Kantische Philosophie — Karl Leonhard Reinhold, edited by Raymund Schmidt, Reclam 1923](sources/Reinhold-Briefe-Schmidt-1923.lingua#r_80BJ58Q1YQV053BRVVXBQ2JPE2)
+- [An Autobiography — Salomon Maimon, translated by J. Clark Murray, 1888](sources/Maimon-Autobiography-Murray.lingua#r_ZVSTKARFJERQZ3BVQ8ZF425E19)
+
+**Scholarship in Portuguese, round 3**
+
+- [Scholarship in Portuguese on Vico, Mandeville, Herder, Hamann and Olympe de Gouges — SciELO journals](sources/SciELO-Enlightenment-round-3.lingua#r_K1GF83SM2Y8D61K3XNDC2BYEBG)
+
 **Brazilian editions**
 
 - [Os Pensadores, first edition — the volumes on Montesquieu, Voltaire and Diderot, Rousseau, Kant and Adam Smith](sources/Os-Pensadores-Enlightenment-volumes.lingua#r_J78216X52TNXX6J8H0A51ABGXH)
@@ -105,10 +149,11 @@ The trail reads every thinker first in a complete open text — Project Gutenber
 
 - [Stanford Encyclopedia of Philosophy — entries on the Enlightenment, Kant, Rousseau, Smith, Montesquieu, Voltaire and Diderot](sources/Stanford-Encyclopedia-entries.lingua#r_BYPNNF923Z2CQBKRQ65WC4ZVPZ)
 - [Introduction to Political Philosophy, PLSC 114 — Steven B. Smith, Open Yale Courses, the Rousseau lectures](sources/Open-Yale-PLSC-114-Rousseau.lingua#r_NWKSMB4Z7T5YA57DBZWX1XMPG3)
+- [Stanford Encyclopedia of Philosophy — Vico, the materialists, the critics of Kant, Mandeville, Burke and Wollstonecraft](sources/SEP-Enlightenment-round-3.lingua#r_J7CZH4E05DDQRJQZV9438VNW2W)
 
-**Access.** Gutenberg texts are public domain in the United States under the Project Gutenberg licence; Wikisource transcriptions are public domain texts under CC BY-SA; Bennett's versions are "All rights reserved" but free to read; Araujo's translation and Rodrigues's article are CC BY 4.0; Menezes's article is CC BY-NC-SA 4.0; Open Yale Courses are mostly CC BY-NC-SA 3.0; Our World in Data is CC BY 4.0; the Autos de Devassa facsimile may be reproduced with the source cited; Os Pensadores is in copyright; the SEP, ARTFL and the Marxists Internet Archive Portuguese texts are free to read with no reuse licence stated.
+**Access.** Gutenberg texts are public domain in the United States under the Project Gutenberg licence; Wikisource transcriptions are public domain texts under CC BY-SA; Bennett's versions are "All rights reserved" but free to read; Araujo's translation and Rodrigues's article are CC BY 4.0; Menezes's article is CC BY-NC-SA 4.0; Open Yale Courses are mostly CC BY-NC-SA 3.0; Our World in Data is CC BY 4.0; the Autos de Devassa facsimile may be reproduced with the source cited; Os Pensadores is in copyright; the SEP, ARTFL and the Marxists Internet Archive Portuguese texts are free to read with no reuse licence stated. Round 3, checked on 12 December 2026: the Internet Archive scans of Herder, Jacobi, Reinhold, Condillac and Helvétius are of public domain books, two of them marked with the Public Domain Mark or as not in copyright; the SciELO articles carry the Creative Commons licences stated on their pages, and *Pandaemonium Germanicum* is an open-access journal of the University of São Paulo.
 
-**Named but not inspected.** Brazilian book editions: Valerio Rohden's translations of the Critique of Practical Reason and, with António Marques, of the Critique of the Power of Judgment; Brazilian editions other than Os Pensadores of the Critique of Pure Reason, the Social Contract (including the Domínio Público copy), The Spirit of Laws and A Riqueza das Nações. Scholarship: Robert Darnton, The Business of Enlightenment and The Forbidden Best-Sellers of Pre-Revolutionary France; Roger Chartier, The Cultural Origins of the French Revolution; Kenneth Maxwell, Conflicts and Conspiracies: Brazil and Portugal 1750–1808, in Portuguese A devassa da devassa; Eduardo Frieiro, O diabo na livraria do cônego; Barry Stroud, "Transcendental Arguments", 1968; the Cambridge Edition of the Works of Immanuel Kant. They are cited in lessons as readings to find in a library, not as inspected sources.
+**Named but not inspected.** Brazilian book editions: Valerio Rohden's translations of the Critique of Practical Reason and, with António Marques, of the Critique of the Power of Judgment; Brazilian editions other than Os Pensadores of the Critique of Pure Reason, the Social Contract (including the Domínio Público copy), The Spirit of Laws and A Riqueza das Nações. Scholarship: Robert Darnton, The Business of Enlightenment and The Forbidden Best-Sellers of Pre-Revolutionary France; Roger Chartier, The Cultural Origins of the French Revolution; Kenneth Maxwell, Conflicts and Conspiracies: Brazil and Portugal 1750–1808, in Portuguese A devassa da devassa; Eduardo Frieiro, O diabo na livraria do cônego; Barry Stroud, "Transcendental Arguments", 1968; the Cambridge Edition of the Works of Immanuel Kant. Also named in the round 3 lessons and not inspected: Bergin and Fisch's English *New Science*; Kenneth Haynes's translation of Hamann's *Metacritique*, Cambridge 2007; George di Giovanni's Jacobi, 1994; Michael Forster's Herder, 2002; Ameriks and Hebbeler's Reinhold, 2005; the 2010 English *Essay on Transcendental Philosophy* of Maimon; Bruno Costa Simões's Brazilian *Fábula das abelhas*, UNESP 2017; Isaiah Berlin's essays on the Counter-Enlightenment and Jonathan Israel's histories of the radical Enlightenment. They are cited in lessons as readings to find in a library, not as inspected sources.
 
 **Unreachable on 12 December 2026.** Domínio Público (dominiopublico.gov.br) returned HTTP 403; the Michigan Encyclopedia of Diderot and d'Alembert Collaborative Translation Project returned 403 with a browser check; lusosofia.net did not answer; the Online Library of Liberty returned 403. In a second attempt the same day, the Michigan project returned 403 again both to curl and to a fetch tool, and was not tried further; Domínio Público had already been retried once from the early modern trail, with the same 403.
 

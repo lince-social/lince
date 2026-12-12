@@ -33,9 +33,41 @@ Import "sources/Jenner-Variolae-Vaccinae.lingua"
 Import "sources/Snow-Mode-of-Communication-of-Cholera.lingua"
 Import "sources/Chagas-Nova-tripanozomiaze-1909.lingua"
 Import "sources/Fenner-Smallpox-and-its-Eradication-WHO.lingua"
+Import "sources/Euclid-Elements-Joyce.lingua"
+Import "sources/Archimedes-Method-Heiberg-Robinson.lingua"
+Import "sources/MacTutor-Ptolemy.lingua"
+Import "sources/Galen-Natural-Faculties-Brock.lingua"
+Import "sources/Hou-Hanshu-Zhang-Heng-Wikisource.lingua"
+Import "sources/Mengxi-Bitan-Shen-Kuo-Wikisource.lingua"
+Import "sources/Sivin-Why-the-Scientific-Revolution.lingua"
+Import "sources/Aryabhatiya-Clark.lingua"
+Import "sources/Brahmagupta-Bhaskara-Colebrooke.lingua"
+Import "sources/MacTutor-Indian-mathematics.lingua"
+Import "sources/Algebra-al-Khwarizmi-Rosen.lingua"
+Import "sources/MacTutor-Ibn-al-Haytham-and-al-Tusi.lingua"
+Import "sources/Ibn-al-Nafis-Amr-Tbakhi.lingua"
+Import "sources/Astronomia-islamica-Maraghah-Barros-Pereira.lingua"
+Import "sources/Classics-of-Modern-Science-Knickerbocker.lingua"
+Import "sources/Galileo-Letter-to-Christina.lingua"
+Import "sources/Faraday-Experimental-Researches.lingua"
+Import "sources/Maxwell-Dynamical-Theory.lingua"
+Import "sources/Einstein-Relativity-Lawson.lingua"
+Import "sources/Bohr-and-Heisenberg-Nobel-lectures.lingua"
+Import "sources/Darwin-Origin-of-Species-1859.lingua"
+Import "sources/Darwin-Wallace-1858.lingua"
+Import "sources/Mendel-Experiments-Plant-Hybridization.lingua"
+Import "sources/Harvard-Classics-38-Scientific-Papers.lingua"
+Import "sources/Fritz-Muller-Papavero.lingua"
+Import "sources/Wundt-Principles-Physiological-Psychology.lingua"
+Import "sources/Wundt-Esbocos-de-psicologia.lingua"
+Import "sources/Pavlov-Conditioned-Reflexes-Anrep.lingua"
+Import "sources/Jung-Psychology-of-the-Unconscious.lingua"
+Import "sources/Piaget-Genetic-Epistemology.lingua"
+Import "sources/Vygotsky-Thinking-and-Speaking.lingua"
+Import "sources/Chaiklin-Zona-de-desenvolvimento.lingua"
 
 History and philosophy of science and technology sources — energy, materials and scientific change (@hpst-sources: 0, is #chapter, #part-of @history-and-philosophy-of-science-and-technology) { r_0WNEX91D7C4155YQWRNM6451W2
-The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo, Bacon and Jevons — beside two interpretive books, Smil's Energy and Civilization and Mumford's Technics and Civilization; the philosophy of science through Kuhn's Structure and three Stanford Encyclopedia entries; Needham's Science and Civilisation in China as the reference for China; the classic texts of medicine from Hippocrates to Snow and Chagas, with the WHO's history of smallpox eradication; the primary documents of the transistor age; and public data from Our World in Data, with Brazil's Balanço Energético Nacional as one national balance that counts firewood. The lessons give original explanations and assign exact books, chapters, sections and pages. All books, scans and datasets stay outside this repository.
+The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo, Bacon and Jevons — beside two interpretive books, Smil's Energy and Civilization and Mumford's Technics and Civilization; the philosophy of science through Kuhn's Structure and three Stanford Encyclopedia entries; Needham's Science and Civilisation in China as the reference for China; the classic texts of medicine from Hippocrates to Snow and Chagas, with the WHO's history of smallpox eradication; the founding texts of Greek, Chinese, Indian and Islamic science — Euclid, Archimedes, Galen, the Book of the Later Han, Shen Kuo, Āryabhaṭa, Brahmagupta, al-Khwārizmī — with MacTutor's open articles and the reports on Ibn al-Nafīs and Maragha; the chain from Copernicus to Newton and from Faraday to Heisenberg; Darwin, Mendel and Pasteur; and the founders of psychology from Wundt to Vygotsky; the primary documents of the transistor age; and public data from Our World in Data, with Brazil's Balanço Energético Nacional as one national balance that counts firewood. The lessons give original explanations and assign exact books, chapters, sections and pages. All books, scans and datasets stay outside this repository.
 
 *Energy and materials.*
 
@@ -79,6 +111,47 @@ The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo,
 - [Nova tripanozomiaze humana — Carlos Chagas, 1909](sources/Chagas-Nova-tripanozomiaze-1909.lingua#r_JKJWCFMKY8PGH2VFPXRKEQGP5F)
 - [Smallpox and its Eradication — Frank Fenner and others, WHO, 1988](sources/Fenner-Smallpox-and-its-Eradication-WHO.lingua#r_GYGHG90KZDM0RV1QK039FMV86J)
 
+*Greek, Chinese, Indian and Islamic science.*
+
+- [Euclid’s Elements — the online edition by David E. Joyce](sources/Euclid-Elements-Joyce.lingua#r_2P24Z5FKM48A6PW2XDVX6A99E5)
+- [Geometrical Solutions Derived from Mechanics — Archimedes, the Method, translated by Heiberg and Robinson](sources/Archimedes-Method-Heiberg-Robinson.lingua#r_MFHNVXNPA006BQRN6HK1SDABH7)
+- [Claudius Ptolemy — MacTutor History of Mathematics](sources/MacTutor-Ptolemy.lingua#r_X1VNKHY3S4MRRG7RWRMSZS81TB)
+- [On the Natural Faculties — Galen, translated by Arthur John Brock](sources/Galen-Natural-Faculties-Brock.lingua#r_XXVMBGETG6AHRFZTZ5FM8VE3JT)
+- [後漢書 卷五十九 張衡列傳 — the biography of Zhang Heng in the Book of the Later Han, Chinese Wikisource](sources/Hou-Hanshu-Zhang-Heng-Wikisource.lingua#r_VC2BQA6TGKQT7E7CZ93X7PV70P)
+- [夢溪筆談 — Dream Pool Essays by Shen Kuo, Chinese Wikisource](sources/Mengxi-Bitan-Shen-Kuo-Wikisource.lingua#r_88TQMNGJDPEZM6WH965N8HGEVT)
+- [Why the Scientific Revolution Did Not Take Place in China — or Didn’t It? — Nathan Sivin](sources/Sivin-Why-the-Scientific-Revolution.lingua#r_5MMD7RMV10VVBBB61C8WEXS1QC)
+- [The Āryabhaṭīya of Āryabhaṭa — translated by Walter Eugene Clark](sources/Aryabhatiya-Clark.lingua#r_JSNQBAWP3YQYNNZN664357W4PJ)
+- [Algebra, with Arithmetic and Mensuration, from the Sanscrit of Brahmegupta and Bháscara — Henry Thomas Colebrooke](sources/Brahmagupta-Bhaskara-Colebrooke.lingua#r_GTM96EMWJA24VZQHX2FVCD7RYM)
+- [Madhava, the Bakhshali manuscript and the history of zero — MacTutor History of Mathematics](sources/MacTutor-Indian-mathematics.lingua#r_R8ZEQK8VE2WCMSKT772P193596)
+- [The Algebra of Mohammed ben Musa — al-Khwārizmī, translated by Frederic Rosen](sources/Algebra-al-Khwarizmi-Rosen.lingua#r_WRWVS70BQ1187CC4WHSMH6N4VW)
+- [Ibn al-Haytham and Nasir al-Din al-Tusi — MacTutor History of Mathematics](sources/MacTutor-Ibn-al-Haytham-and-al-Tusi.lingua#r_3AMRJXKZNBQ8H9FJC05ES9HY5R)
+- [Ibn al-Nafis: discoverer of the pulmonary circulation — Samir S. Amr and Abdelghani Tbakhi](sources/Ibn-al-Nafis-Amr-Tbakhi.lingua#r_A08KA7D8FBW2MGEFBQFVBYCZ5Y)
+- [Astronomia islâmica entre Ptolomeu e Copérnico: tradição Maraghah — Humberto Antonio de Barros-Pereira](sources/Astronomia-islamica-Maraghah-Barros-Pereira.lingua#r_ZG86BFZAWQ1BKE0AV5KYPZ04GA)
+
+*From Copernicus to quantum mechanics.*
+
+- [Classics of Modern Science, Copernicus to Pasteur — edited by William S. Knickerbocker](sources/Classics-of-Modern-Science-Knickerbocker.lingua#r_TBBXCNHZ4DDYAVMJ3RX3R94N2X)
+- [Letter to the Grand Duchess Christina of Tuscany, 1615 — Galileo Galilei, Internet History Sourcebooks](sources/Galileo-Letter-to-Christina.lingua#r_BQ5Q7XQM8QT06PJXPHGZSSMJCY)
+- [Experimental Researches in Electricity, volume 1 — Michael Faraday](sources/Faraday-Experimental-Researches.lingua#r_WRX6B0WJRK9Z9K2XWF0CFR9S6F)
+- [A Dynamical Theory of the Electromagnetic Field — James Clerk Maxwell, Wikisource](sources/Maxwell-Dynamical-Theory.lingua#r_DBHWE0P44FGF4D13FMDK1ZYRJD)
+- [Relativity: The Special and General Theory — Albert Einstein, translated by Robert W. Lawson](sources/Einstein-Relativity-Lawson.lingua#r_GS187BYDFDQG61EZMF71YBKAK7)
+- [The Structure of the Atom, 1922, and The Development of Quantum Mechanics, 1933 — Niels Bohr and Werner Heisenberg, Nobel lectures](sources/Bohr-and-Heisenberg-Nobel-lectures.lingua#r_SBBWDGWRVKVBWZG87X3YJMH825)
+
+*Evolution, heredity, germs and psychology.*
+
+- [On the Origin of Species by Means of Natural Selection — Charles Darwin, first edition 1859](sources/Darwin-Origin-of-Species-1859.lingua#r_GBQQNPRSXJZMMN2749CEDPXCN4)
+- [On the tendency of species to form varieties — Charles Darwin and Alfred Russel Wallace, 1858, Darwin Online](sources/Darwin-Wallace-1858.lingua#r_MC8SQQSMXFHZJRN1TKF49R73ZS)
+- [Experiments in Plant Hybridization — Gregor Mendel, MendelWeb](sources/Mendel-Experiments-Plant-Hybridization.lingua#r_5NDRC2X6D6043S909KFMH84CAB)
+- [The Harvard Classics volume 38, Scientific Papers: Physiology, Medicine, Surgery, Geology](sources/Harvard-Classics-38-Scientific-Papers.lingua#r_EV14TX88AV3KDQD9BTHZB0PTPV)
+- [Fritz Müller e a comprovação da teoria de Darwin — Nelson Papavero](sources/Fritz-Muller-Papavero.lingua#r_G63N1KH4C8VJ9BZAQ07Y1X64ST)
+- [Principles of Physiological Psychology — Wilhelm Wundt, translated by Edward Bradford Titchener](sources/Wundt-Principles-Physiological-Psychology.lingua#r_ZYQCXM15X28ZH1AVP56M11HZRD)
+- [Esboços de psicologia: introdução — Wilhelm Wundt, translated by Estêvão de Carvalho Freixo](sources/Wundt-Esbocos-de-psicologia.lingua#r_FR2J5F0CEMSVEFQZNVZ6730HXA)
+- [Conditioned Reflexes — Ivan P. Pavlov, translated by G. V. Anrep](sources/Pavlov-Conditioned-Reflexes-Anrep.lingua#r_BZ6RAD71291K16DRG5A99HDQ4D)
+- [Psychology of the Unconscious — C. G. Jung, translated by Beatrice M. Hinkle](sources/Jung-Psychology-of-the-Unconscious.lingua#r_X90R747FVAQFSP6X121QQ0CGC2)
+- [Genetic Epistemology — Jean Piaget, lecture 1, translated by Eleanor Duckworth](sources/Piaget-Genetic-Epistemology.lingua#r_E5CYNQF2AV37R8N423EQD4KY2A)
+- [Thinking and Speaking — Lev Vygotsky, with Piaget’s comments of 1962, Marxists Internet Archive](sources/Vygotsky-Thinking-and-Speaking.lingua#r_MEGF8BJ7AT87PN8B3RKV5AHH16)
+- [A zona de desenvolvimento próximo na análise de Vigotski sobre aprendizagem e ensino — Seth Chaiklin](sources/Chaiklin-Zona-de-desenvolvimento.lingua#r_H7V21RCDNG9NKT41CECX15SVA3)
+
 *Portuguese-language sources and national energy data.*
 
 - [Balanço Energético Nacional — Empresa de Pesquisa Energética](sources/Balanco-Energetico-Nacional-EPE.lingua#r_K2HP56GYTW50QVJJAND4JB5N5Y)
@@ -86,7 +159,7 @@ The trail reads primary texts in open editions — Vitruvius, Agricola, Galileo,
 - [Resenhando as estruturas das revoluções científicas de Thomas Kuhn — Roberta Chiesa Bartelmebs](sources/Resenha-Kuhn-Bartelmebs.lingua#r_97XN6GSFVH6C9YPK03FDPJ414C)
 - [Fontes para uma história da energia nuclear no Brasil — Bernardo Soares Pereira](sources/Arquivo-Lepecki-Pereira.lingua#r_PR4714R09B1MRCEYNRH6YAMEQM)
 
-Access differs. Vitruvius, Agricola, Galileo, Bacon and Jevons are public domain in the United States and read through Project Gutenberg or the Internet Archive. Our World in Data and the EPE publish under CC BY; the three SciELO articles are open access under Creative Commons licences. The Stanford Encyclopedia entries and the Smithsonian pages are free to read with rights reserved. Smil, Mumford, Kuhn and Needham are in copyright: their Records say exactly what was inspected (catalogue records, contents pages, a scanned text layer for Mumford) and the lessons assign chapters or volumes accordingly. Hessen's 1931 paper is open on the Internet Archive; Hippocrates, Harvey, Jenner and Snow are public domain on Project Gutenberg; Chagas's paper is CC BY-NC on SciELO; the WHO history, the Nobel lecture and the Computer History Museum timeline are free to read with rights reserved; Brazil's Law 7,232 is an official act. White, Allen, Malm, Fressoz and Smil's Como o mundo funciona are in copyright, and their Records say what was seen: catalogue records, a publisher's contents page, a free first chapter or sample. All entries were checked on 12 December 2026. Readings named in the lessons without Records — Joel Mokyr, Kenneth Pomeranz, E. A. Wrigley, Benjamin Sovacool, Peter Evans's Embedded Autonomy, Mariana Mazzucato, Thomas McKeown and Ibn Sina's Canon — are named from the scholarly literature and should be checked before they carry an argument.
+Access differs. Vitruvius, Agricola, Galileo, Bacon and Jevons are public domain in the United States and read through Project Gutenberg or the Internet Archive. Our World in Data and the EPE publish under CC BY; the three SciELO articles are open access under Creative Commons licences. The Stanford Encyclopedia entries and the Smithsonian pages are free to read with rights reserved. Smil, Mumford, Kuhn and Needham are in copyright: their Records say exactly what was inspected (catalogue records, contents pages, a scanned text layer for Mumford) and the lessons assign chapters or volumes accordingly. Hessen's 1931 paper is open on the Internet Archive; Hippocrates, Harvey, Jenner and Snow are public domain on Project Gutenberg; Chagas's paper is CC BY-NC on SciELO; the WHO history, the Nobel lecture and the Computer History Museum timeline are free to read with rights reserved; Brazil's Law 7,232 is an official act. White, Allen, Malm, Fressoz and Smil's Como o mundo funciona are in copyright, and their Records say what was seen: catalogue records, a publisher's contents page, a free first chapter or sample. The round-3 primary texts — Archimedes, Galen, Āryabhaṭa in Clark's 1930 version, Brahmagupta in Colebrooke, al-Khwārizmī in Rosen, Knickerbocker's anthology, Faraday, Maxwell, Einstein, Darwin, Mendel, Pasteur in the Harvard Classics, Wundt, Pavlov and Jung — are public domain or freely hosted; the Chinese texts are on Wikisource under CC BY-SA; the MacTutor articles, Joyce's Euclid, Sivin's essay, the Fordham Sourcebook, Darwin Online and the Nobel lectures are free to read with rights reserved; Vygotsky, Piaget and Piaget's comments are hosted by the Marxists Internet Archive while their translations stay in copyright; the Portuguese articles by Barros-Pereira, Chaiklin and Wundt's translator Freixo are CC BY-NC on SciELO, and Papavero's chapter is CC BY-NC-SA on SciELO Books. All entries were checked on 12 December 2026. Readings named in the lessons without Records — Joel Mokyr, Kenneth Pomeranz, E. A. Wrigley, Benjamin Sovacool, Peter Evans's Embedded Autonomy, Mariana Mazzucato, Thomas McKeown, Ibn Sina's Canon, Otto Neugebauer, G. E. R. Lloyd, Benjamin Farrington, Toomer's Almagest, Sabra's Optics of Ibn al-Haytham, George Saliba, Kim Plofker, Mark Elvin, Toby Huff, Robert Westman, Paul Forman, Peter Galison, Gerald Geison, Kurt Danziger and Edwin Boring — are named from the scholarly literature and should be checked before they carry an argument.
 
 **Return:** [History and philosophy of science and technology](History-and-philosophy-of-science-and-technology.lingua#r_0TXHW7BDPTZZNGWMERY21QJPAJ).
 } r_0WNEX91D7C4155YQWRNM6451W2

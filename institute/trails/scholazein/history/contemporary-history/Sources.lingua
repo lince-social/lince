@@ -22,9 +22,34 @@ Import "sources/Historiography-of-the-twentieth-century.lingua"
 Import "sources/Beveridge-Report-1942.lingua"
 Import "sources/Southern-Cone-and-Guatemala-documents.lingua"
 Import "sources/Delgado-2010-Goulart-e-o-golpe.lingua"
+Import "sources/Khrushchev-Secret-Speech.lingua"
+Import "sources/Truman-statement-on-Hiroshima.lingua"
+Import "sources/Manhattan-District-report-1946.lingua"
+Import "sources/Franck-Report.lingua"
+Import "sources/Russell-Einstein-Manifesto.lingua"
+Import "sources/Indian-Independence-Act-1947.lingua"
+Import "sources/Nehru-Tryst-with-Destiny.lingua"
+Import "sources/Jinnah-11-August-1947.lingua"
+Import "sources/CPC-1981-Resolution-on-History.lingua"
+Import "sources/Sixteen-Points-1966.lingua"
+Import "sources/Marshall-Harvard-speech-1947.lingua"
+Import "sources/Schuman-Declaration.lingua"
+Import "sources/UN-Security-Council-Korea-1950.lingua"
+Import "sources/Ho-Chi-Minh-Declaration-of-Independence.lingua"
+Import "sources/Pentagon-Papers.lingua"
+Import "sources/National-Security-Archive-Iran-1953.lingua"
+Import "sources/Khomeini-Islamic-Government.lingua"
+Import "sources/Iran-Constitution-1979.lingua"
+Import "sources/National-Security-Archive-end-of-the-Cold-War.lingua"
+Import "sources/Chronik-der-Mauer-Schabowski.lingua"
+Import "sources/UN-Security-Council-Resolution-1973.lingua"
+Import "sources/Tunisia-Constitution-2014.lingua"
+Import "sources/Syria-drought-debate.lingua"
+Import "sources/Arab-Barometer.lingua"
+Import "sources/FAO-Food-Price-Index.lingua"
 
 Contemporary history sources — documents, data and readings (@conh-sources: 0, is #chapter, #part-of @contemporary-history) { r_Q27J613X2J3GCWFKB2K61PNJBS
-The trail reads the century from 1914 through treaties and state papers, revolutionary texts, the documents of genocide and dictatorship, open data, an open textbook and a recorded lecture course, with archives, truth-commission reports and statistics from many countries — among them Britain, Germany, the United States, Israel and Palestine, Guatemala, Chile, Argentina and Brazil. The lessons write their own explanations and assign exact articles, sections, chapters and lectures. All books, PDFs and datasets stay outside this repository.
+The trail reads the century from 1914 through treaties and state papers, revolutionary texts, the documents of genocide and dictatorship, open data, an open textbook and a recorded lecture course, with archives, truth-commission reports and statistics from many countries — among them Britain, Germany, the Soviet Union, the United States, Japan, India and Pakistan, China, Korea, Vietnam, Iran, Israel and Palestine, Tunisia, Libya, Guatemala, Chile, Argentina and Brazil. The lessons write their own explanations and assign exact articles, sections, chapters and lectures. All books, PDFs and datasets stay outside this repository.
 
 The following source Records belong to this subject:
 
@@ -33,7 +58,7 @@ The following source Records belong to this subject:
 - [OpenStax World History, Volume 2 — from 1400](sources/OpenStax-World-History-Volume-2.lingua#r_YJSNQ3W042EAQRE0HBRM0B9Y8Y)
 - [Era dos Extremos — Eric Hobsbawm, Companhia das Letras](sources/Hobsbawm-Era-dos-Extremos.lingua#r_A380139A2GRY4C887YS2GA18S6)
 - [The Economic Consequences of the Peace — John Maynard Keynes, Project Gutenberg](sources/Keynes-Economic-Consequences-of-the-Peace.lingua#r_93HK33WSXDSRYS0JCMZ9X0X8HJ)
-- [The Avalon Project — Versailles, the Atlantic Charter and Yalta](sources/Avalon-Project.lingua#r_FG88P5AS48JFK02KYNMQ4X3CSG)
+- [The Avalon Project — Versailles, the Atlantic Charter, Yalta, the Middle East, Geneva 1954 and Tonkin](sources/Avalon-Project.lingua#r_FG88P5AS48JFK02KYNMQ4X3CSG)
 - [Marxists Internet Archive — Lenin and Mao](sources/Marxists-Internet-Archive.lingua#r_7GKN3DFSC5JE5FJQN2CXTFNS0K)
 - [Protocol of the Wannsee Conference — House of the Wannsee Conference](sources/Wannsee-Protocol.lingua#r_C7T9Y7C99FVEN7SZ8GZ8NFG2MM)
 - [Holocaust Encyclopedia — United States Holocaust Memorial Museum](sources/USHMM-Holocaust-Encyclopedia.lingua#r_K3BPBPA6N2X5J58D94S9FVF66N)
@@ -51,10 +76,35 @@ The following source Records belong to this subject:
 - [Social Insurance and Allied Services — the Beveridge Report, 1942](sources/Beveridge-Report-1942.lingua#r_ZBYG9MDRD6YTPDAY8RP9EZH88X)
 - [Guatemala 1954, Chile 1973 and Argentina 1976 — National Security Archive briefing books and the CONADEP report Nunca Más](sources/Southern-Cone-and-Guatemala-documents.lingua#r_S8MQWWHEFJFX4BVNX9EJ9JN69R)
 - [O Governo João Goulart e o golpe de 1964 — Lucilia de Almeida Neves Delgado, Tempo 2010](sources/Delgado-2010-Goulart-e-o-golpe.lingua#r_C38N4YHT9EVD7YD38PDKDBJ9NE)
+- [On the Cult of Personality and Its Consequences, 1956 — Nikita Khrushchev, Marxists Internet Archive](sources/Khrushchev-Secret-Speech.lingua#r_YQXRX8DQBDK94YYGDZSQD5Q81B)
+- [Statement by the President Announcing the Use of the A-Bomb at Hiroshima, 6 August 1945 — Truman Library](sources/Truman-statement-on-Hiroshima.lingua#r_MJK3F8SQZ7SNSB60A6ZR5PEMTR)
+- [The Atomic Bombings of Hiroshima and Nagasaki — Manhattan Engineer District, 1946, Project Gutenberg 685](sources/Manhattan-District-report-1946.lingua#r_3WHTV3SEMMW7S8AZBGPD171M7F)
+- [The Franck Report, 11 June 1945 — transcribed by Gene Dannen from the US National Archives](sources/Franck-Report.lingua#r_EYFVV3A8TWH1H20N5WT52VC0T0)
+- [The Russell–Einstein Manifesto, 9 July 1955 — Pugwash Conferences on Science and World Affairs](sources/Russell-Einstein-Manifesto.lingua#r_MRYXQ08HPE0VYTVZK9TW16C9M3)
+- [The Indian Independence Act, 1947 — English Wikisource](sources/Indian-Independence-Act-1947.lingua#r_18N22JQC792A0FFMH5C96Q7JEB)
+- [A Tryst with Destiny, 14 August 1947 — Jawaharlal Nehru, Internet Modern History Sourcebook](sources/Nehru-Tryst-with-Destiny.lingua#r_V03BYCN6NX5DW92546M8ZFPMYF)
+- [Presidential address to the Constituent Assembly of Pakistan, 11 August 1947 — Muhammad Ali Jinnah, Frances Pritchett's classroom text](sources/Jinnah-11-August-1947.lingua#r_AEA3486596EF87WZMYYWRXK0HG)
+- [Resolution on certain questions in the history of our party since the founding of the People's Republic of China, 27 June 1981 — Marxists Internet Archive](sources/CPC-1981-Resolution-on-History.lingua#r_SG4A5S5P2CES954JGP5MK695NV)
+- [Decision concerning the Great Proletarian Cultural Revolution, 8 August 1966 — the Sixteen Points, Peking Review, Marxists Internet Archive](sources/Sixteen-Points-1966.lingua#r_R7D0YYQMGKMQXD76VRD1EV4XGM)
+- [The Marshall Plan speech, Harvard University, 5 June 1947 — George C. Marshall Foundation](sources/Marshall-Harvard-speech-1947.lingua#r_ZWKJJNVJESMG3BMPPHAHY5DYY7)
+- [The Schuman Declaration, 9 May 1950 — European Union](sources/Schuman-Declaration.lingua#r_035JFET7VN8RAJ2XV93BHXYXK9)
+- [United Nations Security Council resolutions 82 and 83, June 1950 — English Wikisource](sources/UN-Security-Council-Korea-1950.lingua#r_3KDPQYCQA4Q8Y9KFBB0B4CEPED)
+- [Declaration of Independence of the Democratic Republic of Viet Nam, 2 September 1945 — Ho Chi Minh, Marxists Internet Archive](sources/Ho-Chi-Minh-Declaration-of-Independence.lingua#r_TQ356R885TVN8J6D8CM0VARMX3)
+- [The Pentagon Papers — Report of the Office of the Secretary of Defense Vietnam Task Force, US National Archives](sources/Pentagon-Papers.lingua#r_MDRGQADFG6SY78FZKG7PZFJ45E)
+- [CIA Confirms Role in 1953 Iran Coup — National Security Archive Electronic Briefing Book 435](sources/National-Security-Archive-Iran-1953.lingua#r_PM953RJ06DQM42QGKQWK024VBH)
+- [Islamic Government: Governance of the Jurist — Ruhollah Khomeini, translated by Hamid Algar, Iran Chamber Society](sources/Khomeini-Islamic-Government.lingua#r_VP7EW4V51SNYQ5XHNTS51ZC5ET)
+- [The Constitution of the Islamic Republic of Iran, 1979, revised 1989 — Constitute Project](sources/Iran-Constitution-1979.lingua#r_HE5S81BG1GMAJN6AN4JPV8YJYM)
+- [The end of the Cold War — National Security Archive Electronic Briefing Books 261 and 293](sources/National-Security-Archive-end-of-the-Cold-War.lingua#r_N1820CYA9NP9GT3Z817CBJFS7W)
+- [Günter Schabowski's press conference, 9 November 1989 — transcript of the camera tape, Chronik der Mauer](sources/Chronik-der-Mauer-Schabowski.lingua#r_X3YECNPAN7X3RAPCFZQDAVAP2Y)
+- [United Nations Security Council resolution 1973, 17 March 2011 — English Wikisource](sources/UN-Security-Council-Resolution-1973.lingua#r_KYRXCT1YWMHNR381M5Q1RZAMNC)
+- [The Constitution of the Tunisian Republic, 2014 — Constitute Project](sources/Tunisia-Constitution-2014.lingua#r_516XPKWF7S3D045BVZRTCS3QF9)
+- [The debate on drought and the Syrian war — Kelley and colleagues 2015, Selby and colleagues 2017](sources/Syria-drought-debate.lingua#r_NHQ6GXDDB3ND38R8CXVSRC9EVE)
+- [Arab Barometer — public opinion surveys in the Arab world, 2006 to 2026](sources/Arab-Barometer.lingua#r_88ZZ8JYVBSKK0V003WFTHCDZFV)
+- [FAO Food Price Index — Food and Agriculture Organization of the United Nations](sources/FAO-Food-Price-Index.lingua#r_QE0FD2Q2XR8BXBCN1ST4GCA0FV)
 
 Brazilian archives shared with [History of Brazil](../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) are recorded there: the [Hemeroteca Digital Brasileira](../history-of-brazil/sources/Hemeroteca-Digital-Brasileira.lingua#r_ZEMTR5VK9PECK9W3AYTMJ8PBX1) for newspapers and [CPDOC FGV](../history-of-brazil/sources/CPDOC-FGV.lingua#r_K2NRM5TX9PP513ZAH0X9ZDND3K) for papers and oral history. GDP series come from the [Maddison Project Database](../early-modern-and-modern-world-history/sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B), recorded in the early modern trail.
 
-Access differs. Open licences: Our World in Data (CC BY for its own work), UCDP (CC BY 4.0), OpenStax (CC BY-NC-SA 4.0), Open Yale Courses (CC BY-NC-SA 3.0), and the public-domain Lenin translation. Public documents: the Avalon texts, the Long Telegram, the NSArchive documents, the Beveridge Report, the CONADEP and CNV reports and IBGE's statistics. Free in SciELO: Delgado's article. Free to read without a stated licence: the Wannsee protocol translation, the USHMM encyclopedia, Williamson's paper, the Correlates of War data and Brasil: Nunca Mais Digital. Copyrighted books: Hobsbawm and every work in the historiography Record. All sites were checked on 12 December 2026; the Wilson Center Digital Archive did not connect, the IPCC and SAGE returned 403, Harvard University Press returned an interstitial, and the CNV's own site failed certificate verification; on a second check, Steffen and colleagues' article was read through its Crossref abstract and the CNV's volume III through a mirror of its introduction.
+Access differs. Open licences: Our World in Data (CC BY for its own work), UCDP (CC BY 4.0), OpenStax (CC BY-NC-SA 4.0), Open Yale Courses (CC BY-NC-SA 3.0), and the public-domain Lenin translation. Public documents: the Avalon texts, the Long Telegram, the NSArchive documents, Truman's statement, the Manhattan District report, the Franck Report, the Pentagon Papers, the United Nations resolutions, the Indian Independence Act, the Beveridge Report, the CONADEP and CNV reports and IBGE's statistics. Free in SciELO: Delgado's article. Free to read with reuse terms set by each site: the Marshall Foundation's speech, the Schuman Declaration, the Constitute Project's Iranian and Tunisian constitutions, Chronik der Mauer, Arab Barometer and the FAO index. Free to read in the Marxists Internet Archive or the Sourcebook: Khrushchev, Ho Chi Minh, the two Chinese party documents, Nehru and, in Frances Pritchett's pages, Jinnah. Free to read without a stated licence: the Wannsee protocol translation, the USHMM encyclopedia, Williamson's paper, the Correlates of War data and Brasil: Nunca Mais Digital. Copyrighted: Hobsbawm, Khomeini's lectures in Algar's translation, the Russell–Einstein Manifesto page, Selby's article and every work in the historiography Record. All sites were checked on 12 December 2026; the Wilson Center Digital Archive did not connect, the IPCC and SAGE returned 403, Harvard University Press returned an interstitial, and the CNV's own site failed certificate verification; on a second check, Steffen and colleagues' article was read through its Crossref abstract and the CNV's volume III through a mirror of its introduction. On a third check the same day, legislation.gov.uk, the National Assembly of Pakistan, the United Nations press site, the NBER, PNAS and ScienceDirect could not be read, and the texts were taken from the mirrors and records named in each Record.
 
 **Return:** [Contemporary history](Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98).
 } r_Q27J613X2J3GCWFKB2K61PNJBS

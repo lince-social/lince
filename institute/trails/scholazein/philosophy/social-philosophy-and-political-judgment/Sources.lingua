@@ -20,6 +20,14 @@ Import "sources/Earned-Income-Tax-Credit-IRS.lingua"
 Import "sources/India-rural-employment-guarantee.lingua"
 Import "sources/World-Bank-ASPIRE.lingua"
 Import "sources/Participatory-budgeting-sources.lingua"
+Import "sources/SEP-round-3-entries.lingua"
+Import "sources/Weimar-Constitution-1919-Wikisource.lingua"
+Import "sources/Schmitt-and-Kelsen-in-Portuguese.lingua"
+Import "sources/Sampaio-Strauss-Trans-Form-Acao-2012.lingua"
+Import "sources/Eccel-Arendt-Voegelin-Lua-Nova-2017.lingua"
+Import "sources/Berlin-Two-Concepts-Virtual-Library-and-Coser.lingua"
+Import "sources/Dombrowski-Burke-Oakeshott-Hayek-Katalysis-2020.lingua"
+Import "sources/Round-3-books-named-without-inspection.lingua"
 
 Social philosophy sources — the canon in open editions, a Yale course, reference entries, and law and evidence from several countries (@socpj-sources: 0, is #chapter, #part-of @social-philosophy-and-political-judgment) { r_BGMM6H677K8E34KJXD7F2NNVNT
 The trail reads the political canon in public-domain editions, follows it with Steven Smith's Yale lectures, maps the twentieth-century debate with the Stanford and Internet Encyclopedias, and ends with the laws and evaluations of minimum-income arrangements in Brazil, Mexico, Finland, the United States and India, World Bank comparative data, and the records of participatory budgeting in Porto Alegre, Paris and New York. Every lesson assigns exact books, chapters, sections or paragraphs. Books and PDFs stay outside the repository.
@@ -46,6 +54,14 @@ The trail reads the political canon in public-domain editions, follows it with S
 
 - [Rawls, Nozick and Arendt — the books, assigned by chapter and not inspected](sources/Rawls-Nozick-Arendt-books.lingua#r_7MKV7JV7BTX02H5DB6EJTKNDTY)
 - [Stanford and Internet Encyclopedia entries on contract, legitimacy, distributive justice, Rawls, Nozick and Arendt](sources/Encyclopedia-entries-SEP-IEP.lingua#r_A4HM9K3VZ22F6TTQS3T72V9ZYJ)
+- [Stanford Encyclopedia entries on Schmitt, the Pure Theory of Law, Strauss, Berlin, positive and negative liberty, Hayek and Oakeshott](sources/SEP-round-3-entries.lingua#r_831X8W4EDC584KVG2B12X2BWBC)
+- [Die Verfassung des Deutschen Reichs vom 11. August 1919 — German Wikisource, for article 48](sources/Weimar-Constitution-1919-Wikisource.lingua#r_T7NBRJHEWBGBFWZGZZN1BK28JC)
+- [Two Concepts of Liberty — the Isaiah Berlin Virtual Library drafts, and Coser's article in the Revista Brasileira de Ciências Sociais](sources/Berlin-Two-Concepts-Virtual-Library-and-Coser.lingua#r_YT7Y61FCDPWFTYZEQGC2RAKBKK)
+- [Schmitt and Kelsen in Portuguese — Macedo Júnior in Lua Nova, Silva in Kriterion, and the Coimbra Teoria pura do direito](sources/Schmitt-and-Kelsen-in-Portuguese.lingua#r_63MRJ1JKGSYKKAWZEVVVAFN1Q4)
+- [Niilismo e política em Leo Strauss — Evaldo Sampaio, Trans/Form/Ação](sources/Sampaio-Strauss-Trans-Form-Acao-2012.lingua#r_4JQ1WNP7GGEZ83CH3W4H7NJJ3C)
+- [Debate sobre o totalitarismo: Arendt and Voegelin — Daiane Eccel, Lua Nova](sources/Eccel-Arendt-Voegelin-Lua-Nova-2017.lingua#r_NV40PXMP9A2PYGPTE986F5XT08)
+- [Conservador nos costumes e liberal na economia: Burke, Oakeshott and Hayek — Osmir Dombrowski, Revista Katálysis](sources/Dombrowski-Burke-Oakeshott-Hayek-Katalysis-2020.lingua#r_AVTFM19YPBNJGADAG9T7N4AEVT)
+- [Books of Schmitt, Kelsen, Strauss, Voegelin, Berlin, Hayek and Oakeshott — named, not inspected](sources/Round-3-books-named-without-inspection.lingua#r_0MKQV1WVD7VZCEMVHPSCAEM0HJ)
 
 **Brazil: law and evidence, in Portuguese**
 
@@ -62,7 +78,7 @@ The trail reads the political canon in public-domain editions, follows it with S
 - [World Bank — ASPIRE, the Atlas of Social Protection Indicators of Resilience and Equity](sources/World-Bank-ASPIRE.lingua#r_S85KBBMW83X0JB0H26KXSGCBJ4)
 - [Participatory budgeting — sources for Porto Alegre, Paris and New York](sources/Participatory-budgeting-sources.lingua#r_QN0ZNRA2QRZ3098TYR3Z6P7DJ9)
 
-**Access.** Project Gutenberg texts are public domain in the United States. Open Yale Courses are mostly CC BY-NC-SA 3.0. The Marxists Internet Archive hosts public-domain originals with translations of varied status: Dyde's Hegel is public domain, Knox's Hegel and the Progress Publishers and Avante translations are hosted for study. Early Modern Texts is a free educational resource of Bennett's own versions. The SEP and IEP are free to read under their authors' and publishers' copyright. Brazilian laws are official acts outside copyright. The Ipea One Pager may be reproduced non-commercially with citation; Rêgo and Pinzani's article is CC BY-NC. Rawls, Nozick and Arendt are in copyright and were not opened. Dieterici's al-Farabi is public domain; IFPRI permits non-commercial reproduction with acknowledgment; US federal texts are public domain; the Paris dataset is under the ODbL and the Rennó and Souza article CC BY-NC 4.0. All sites were reached on 12 December 2026; the Planalto portal answered only through a fetching tool. In the second round Domínio Público, the Finnish government publication sites, India Code and the Press Information Bureau refused automated requests.
+**Access.** Project Gutenberg texts are public domain in the United States. Open Yale Courses are mostly CC BY-NC-SA 3.0. The Marxists Internet Archive hosts public-domain originals with translations of varied status: Dyde's Hegel is public domain, Knox's Hegel and the Progress Publishers and Avante translations are hosted for study. Early Modern Texts is a free educational resource of Bennett's own versions. The SEP and IEP are free to read under their authors' and publishers' copyright. Brazilian laws are official acts outside copyright. The Ipea One Pager may be reproduced non-commercially with citation; Rêgo and Pinzani's article is CC BY-NC. Rawls, Nozick and Arendt are in copyright and were not opened, nor were the books of Schmitt, Kelsen, Strauss, Voegelin, Berlin, Hayek and Oakeshott. The Weimar constitution is a public-domain official text, read on German Wikisource; the articles of Macedo Júnior, Silva, Sampaio and Dombrowski are CC BY-NC 4.0, and those of Eccel and Coser CC BY 4.0. Dieterici's al-Farabi is public domain; IFPRI permits non-commercial reproduction with acknowledgment; US federal texts are public domain; the Paris dataset is under the ODbL and the Rennó and Souza article CC BY-NC 4.0. All sites were reached on 12 December 2026; the Planalto portal answered only through a fetching tool. In the second round Domínio Público, the Finnish government publication sites, India Code and the Press Information Bureau refused automated requests.
 
 **Return:** [Social philosophy and political judgment](Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA).
 } r_BGMM6H677K8E34KJXD7F2NNVNT

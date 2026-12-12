@@ -21,8 +21,18 @@ Import "sources/Encyclopedia-entries-Lacan-and-Kristeva.lingua"
 Import "sources/American-Notes-Dickens.lingua"
 Import "sources/Penitentiary-System-Beaumont-Tocqueville.lingua"
 Import "sources/World-Prison-Brief.lingua"
+Import "sources/Encyclopedia-entries-round-3.lingua"
+Import "sources/Historical-epistemology-editions.lingua"
+Import "sources/Souto-and-Castelli-Gattinara-on-historical-epistemology.lingua"
+Import "sources/Irigaray-and-Cixous-texts.lingua"
+Import "sources/Lyotard-and-Baudrillard-editions.lingua"
+Import "sources/Jacotot-Enseignement-universel.lingua"
+Import "sources/Ranciere-and-Badiou-editions.lingua"
+Import "sources/Agamben-and-Negri-editions.lingua"
+Import "sources/Stiegler-Malabou-editions-and-Pinto-Neto.lingua"
+Import "sources/Meillassoux-and-Latour-editions.lingua"
 
-Structuralism and post-structuralism sources — Saussure to Deleuze, with Brazilian evidence (@strux-sources: 0, is #chapter, #part-of @structuralism-and-post-structuralism) { r_C80YTSYKVYN2HTTTYNSX2ZFG29
+Structuralism and post-structuralism sources — Saussure to Latour, with Brazilian evidence (@strux-sources: 0, is #chapter, #part-of @structuralism-and-post-structuralism) { r_C80YTSYKVYN2HTTTYNSX2ZFG29
 The trail reads one open founding text in French, Saussure's Cours on Wikisource; two open English texts, Althusser's essay at the Marxists Internet Archive and Barthes's "The Death of the Author" in its first printing; Bentham's Panopticon in the public-domain 1843 Works; three Brazilian open-access articles on SciELO, and, for the comparison of prisons, Dickens and Beaumont and Tocqueville in public-domain texts and the World Prison Brief. The other primary works are in copyright and are assigned by part, chapter and section with their Brazilian editions named. The Stanford Encyclopedia entries are the guides.
 
 **Primary texts**
@@ -56,7 +66,20 @@ The trail reads one open founding text in French, Saussure's Cours on Wikisource
 - [On the Penitentiary System in the United States and its Application in France — Gustave de Beaumont and Alexis de Tocqueville](sources/Penitentiary-System-Beaumont-Tocqueville.lingua#r_9ATRHX6H00C8V40RSE3JH0Q851)
 - [World Prison Brief — prison population rates by country, Institute for Crime and Justice Policy Research](sources/World-Prison-Brief.lingua#r_3R2E79AN3TAKFQE6AKJP2XP8WY)
 
-**Access.** Open: Saussure on Wikisource, Apollodorus on Perseus, Bentham and Beaumont and Tocqueville on the Internet Archive, Dickens on Project Gutenberg, the three SciELO articles, Arán's article in Estudos Semióticos under CC BY-NC-SA 4.0, the World Prison Brief, Althusser and Barthes as free-to-read archive copies without open licences, and the Stanford entries. In copyright and not opened in this build: Lévi-Strauss, *Mythologies*, Foucault's books, Derrida, Deleuze's postscript, Lacan, Kristeva and the Brazilian translations; their details were confirmed from bibliographies, catalogues and metadata, as each Record states. Not reachable: the Center for Research Libraries' record pages for the ministerial reports, which answered "403 Forbidden" on 12 December 2026 and again when retried in round two. All entries were checked on 12 December 2026.
+**Historical epistemology and the thinkers after 1968**
+
+- [Encyclopedia entries and a review for the thinkers after 1968 — Lyotard, Baudrillard, postmodernism, Agamben, Irigaray and Badiou's Being and Event](sources/Encyclopedia-entries-round-3.lingua#r_MJ3HX4HRWVR3SBQXXR72QHAZTJ)
+- [Bachelard, Koyré, Cavaillès and Canguilhem — the works, with the Stanford passages on their legacy in Althusser and Foucault](sources/Historical-epistemology-editions.lingua#r_4PDX06H63RSADWWP61VHZ64695)
+- [Two open articles on French historical epistemology — Caio Souto, 2022, and Enrico Castelli Gattinara, 2018](sources/Souto-and-Castelli-Gattinara-on-historical-epistemology.lingua#r_SCS0SC2NMQCET1W8Y6KQW5VG92)
+- [Irigaray, Speculum and This Sex Which Is Not One, and Cixous, The Laugh of the Medusa](sources/Irigaray-and-Cixous-texts.lingua#r_DEME2W4B0GPX8MZDRG2DX65DHA)
+- [Lyotard, The Postmodern Condition, and Baudrillard, Simulacra and Simulation — editions and translations](sources/Lyotard-and-Baudrillard-editions.lingua#r_ZZZNVJ6NEEGV6VTFXGBZM97140)
+- [Joseph Jacotot, Enseignement universel: Langue maternelle — the Paris edition of 1841](sources/Jacotot-Enseignement-universel.lingua#r_T2ECQSPSW6KW5Q3E64ER2A02W1)
+- [Rancière and Badiou — The Ignorant Schoolmaster, Disagreement, Being and Event and Ethics](sources/Ranciere-and-Badiou-editions.lingua#r_095J3X1FF4X587Q3X8H9PADSPW)
+- [Agamben, Homo Sacer and State of Exception, and Hardt and Negri, Empire — editions and translations](sources/Agamben-and-Negri-editions.lingua#r_WXQKYH9ZSH9Z6GMC1Y717FVSQN)
+- [Stiegler and Malabou — the books, with Moysés Pinto Neto's open article on Derrida, Stiegler and Malabou](sources/Stiegler-Malabou-editions-and-Pinto-Neto.lingua#r_6TXQ6WFR5X2SMC4ATT3S3C0DH2)
+- [Meillassoux, After Finitude, and Latour, We Have Never Been Modern and the Critical Inquiry article of 2004](sources/Meillassoux-and-Latour-editions.lingua#r_X6VEE2KJBS77GF9WFEXHYT8V8B)
+
+**Access.** Open: Saussure on Wikisource, Apollodorus on Perseus, Bentham and Beaumont and Tocqueville on the Internet Archive, Dickens on Project Gutenberg, the three SciELO articles, Arán's article in Estudos Semióticos under CC BY-NC-SA 4.0, the World Prison Brief, Althusser and Barthes as free-to-read archive copies without open licences, and the Stanford entries. In copyright and not opened in this build: Lévi-Strauss, *Mythologies*, Foucault's books, Derrida, Deleuze's postscript, Lacan, Kristeva and the Brazilian translations; their details were confirmed from bibliographies, catalogues and metadata, as each Record states. Not reachable: the Center for Research Libraries' record pages for the ministerial reports, which answered "403 Forbidden" on 12 December 2026 and again when retried in round two. For the thinkers after 1968 and the historical epistemologists, open: Jacotot's Enseignement universel of 1841 on the Internet Archive, the articles of Souto, Castelli Gattinara and Pinto Neto under Creative Commons licences, the Stanford entries on Lyotard, Baudrillard and postmodernism, the Internet Encyclopedia entries on Agamben and Irigaray, and Dews's review of Being and Event; in copyright and named from bibliographies, catalogues and Crossref: the books of Bachelard, Koyré, Cavaillès, Canguilhem, Lyotard, Baudrillard, Irigaray, Rancière, Badiou, Agamben, Hardt and Negri, Stiegler, Malabou, Meillassoux and Latour, Cixous's and Latour's journal articles, and their Brazilian translations. Not reachable on 12 December 2026: Project MUSE, a verification page; the Critical Inquiry and Signs pages at the University of Chicago Press, 403; Latour's own website, redirected to an unrelated page. All entries were checked on 12 December 2026.
 
 **Return:** [Structuralism and post-structuralism](Structuralism-and-post-structuralism.lingua#r_E9FZ5J46AS9JR5142C51A54Z3E).
 } r_C80YTSYKVYN2HTTTYNSX2ZFG29

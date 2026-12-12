@@ -21,6 +21,11 @@ Import "sources/Abbasid-poets-Nicholson-Rihani-Baerlein.lingua"
 Import "sources/Nizami-and-Attar-Ganjoor-and-translations.lingua"
 Import "sources/Hedayat-and-Farrokhzad-Wikisource.lingua"
 Import "sources/Modern-Arabic-and-Persian-in-print.lingua"
+Import "sources/Gibran-Prophet-and-Rihani-Gutenberg.lingua"
+Import "sources/Liga-Andaluza-Sao-Paulo-studies.lingua"
+Import "sources/Nobel-Pamuk-and-Agnon.lingua"
+Import "sources/Hikmet-and-Amichai-Poetry-Foundation-and-USP.lingua"
+Import "sources/Turkish-and-Hebrew-in-print.lingua"
 
 Persian and Arabic literature sources — originals, historic translations and Brazilian readings (@perslit-sources: 0, is #chapter, #part-of @persian-and-arabic-literature) { r_DEFSH8A3ZREYBHRPG9ZNZC440H
 The trail reads the originals in open digital libraries — Ganjoor for Persian poetry, Arabic Wikisource for the Mu'allaqat, Kalila wa Dimna and the Nights, Quran.com for the Qur'an — beside public-domain translations that are themselves part of the works' history: Jones's Mu'allaqat, Sale's Koran, Galland's and Burton's Nights, FitzGerald's Khayyam, Redhouse's Rumi, Bell's Hafez, Goethe's Divan, the Warners' Shahnama and the 1909 Persian Literature anthology. Brazilian and Portuguese-language sources are Helmi Nasr's Portuguese Qur'an, Machado de Assis's preface of 1882 to a Brazilian selection of the Nights, Jarouche's direct translation of the Nights with two Pesquisa FAPESP articles about it, and Denise Bottmann's history of José Olympio's Coleção Rubáiyát.
@@ -56,7 +61,15 @@ The trail reads the originals in open digital libraries — Ganjoor for Persian 
 - [Nobel Lecture and prize facts — Naguib Mahfouz, 1988](sources/Mahfouz-Nobel-lecture.lingua#r_T87KTSK8WPF6RP9TG1HMPWH6TR)
 - [Modern Arabic and Persian writers and Rumi in print — Brazilian editions and named translations](sources/Modern-Arabic-and-Persian-in-print.lingua#r_6PSG0GTVV5BEF9E3E805M74J8H)
 
-Access differs. Project Gutenberg texts are public domain in the United States under Gutenberg's licence; the Internet Archive scans are public-domain books or, for the Machado preface, marked with the Public Domain Mark; Arabic and Persian Wikisource are under their site licence, and Persian Wikisource marks The Blind Owl and Another Birth as public domain in their countries of first publication and in the United States; Bottmann's article is CC BY 4.0; Ganjoor, Quran.com and the Nobel Prize pages are free to read with their own terms; Jarouche's volumes are in copyright and must be borrowed or bought. Every entry was opened on 12 December 2026, except Jarouche's printed volumes, which are recorded through the two Pesquisa FAPESP articles and are named, not inspected.
+**The emigration, Turkish and Hebrew:**
+
+- [Gibran's The Prophet and Rihani's The Book of Khalid on Project Gutenberg, with Gibran's Arabic Broken Wings](sources/Gibran-Prophet-and-Rihani-Gutenberg.lingua#r_P5AZYSRRCRC5V8CKMQ79R8H9FQ)
+- [The Andalusian League of Arabic Letters in São Paulo — Pesquisa FAPESP, 2022, and Menezes in Exilium, 2025](sources/Liga-Andaluza-Sao-Paulo-studies.lingua#r_BQK3ZMK7HQTJZKPECZ8ZGHZ55A)
+- [Nobel Prize texts — Pamuk's lecture, 2006, and Agnon's banquet speech, 1966](sources/Nobel-Pamuk-and-Agnon.lingua#r_0MF1VVCJSDH7AJ87EBYSPCSP29)
+- [Nazım Hikmet and Yehuda Amichai — Poetry Foundation biographies, and Hikmet's Poems to Piraye in Portuguese](sources/Hikmet-and-Amichai-Poetry-Foundation-and-USP.lingua#r_2MCDR5DGWFNV6BTGT8ZZFM5WE0)
+- [Turkish and Hebrew writers in print — Brazilian editions and named translations](sources/Turkish-and-Hebrew-in-print.lingua#r_JWG6SQ28D5D7TGF0D6QX02D8R3)
+
+Access differs. Project Gutenberg texts are public domain in the United States under Gutenberg's licence; the Internet Archive scans are public-domain books or, for the Machado preface, marked with the Public Domain Mark; Arabic and Persian Wikisource are under their site licence, and Persian Wikisource marks The Blind Owl and Another Birth as public domain in their countries of first publication and in the United States; Bottmann's article is CC BY 4.0; Menezes's article is CC BY-NC-ND; Ganjoor, Quran.com and the Nobel Prize pages are free to read with their own terms; Jarouche's volumes are in copyright and must be borrowed or bought. Every entry was opened on 12 December 2026, except Jarouche's printed volumes, which are recorded through the two Pesquisa FAPESP articles and are named, not inspected.
 
 **Return:** [Persian and Arabic literature](Persian-and-Arabic-literature.lingua#r_V0J58W5CY97SZQHGPPQPE7N5YQ).
 } r_DEFSH8A3ZREYBHRPG9ZNZC440H

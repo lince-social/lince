@@ -20,6 +20,14 @@ Import "sources/Kumarila-Slokavarttika-Jha.lingua"
 Import "sources/James-Varieties-and-Memories-Gutenberg.lingua"
 Import "sources/Mackie-Rowe-Nishitani-catalogue-records.lingua"
 Import "sources/Tohoku-2011-divine-punishment-reports.lingua"
+Import "sources/Jaina-Sutras-Jacobi.lingua"
+Import "sources/Encyclopedia-entries-on-religions.lingua"
+Import "sources/Avesta-Gathas-Mills-and-Bartholomae.lingua"
+Import "sources/Zoroaster-in-Plato-and-Nietzsche.lingua"
+Import "sources/Macauliffe-Sikh-Religion.lingua"
+Import "sources/Buber-Ich-und-Du-1923.lingua"
+Import "sources/Rosenzweig-Stern-der-Erloesung-1921.lingua"
+Import "sources/Scholem-Major-Trends-named.lingua"
 
 Religion, existence and the meaning of life — sources (@relem-sources: 0, is #chapter, #part-of @religion-existence-and-the-meaning-of-life) { r_NYJRN0TTRN55CAJMS9AJEC803D
 The trail reads the primary texts in open editions wherever they exist and names the one copyrighted core reading, Camus, with sections assigned. Each Record gives the edition, language, access terms and the passages actually opened on 12 December 2026. All books stay external to the repository.
@@ -38,6 +46,16 @@ The trail reads the primary texts in open editions wherever they exist and names
 - [Kumārila Bhaṭṭa — Ślokavārttika, translated by Ganganatha Jha, 1907](sources/Kumarila-Slokavarttika-Jha.lingua#r_EC331B2Z3WAW3EX9C267RJGQ9P)
 - [William James — The Varieties of Religious Experience and Memories and Studies](sources/James-Varieties-and-Memories-Gutenberg.lingua#r_889PWE606FMYN7K3NVPZY48P96)
 - [Mackie, Rowe and Nishitani — modern works named from catalogue records](sources/Mackie-Rowe-Nishitani-catalogue-records.lingua#r_Q6H28MWC3PXVFD7NRBNZ3FYY7J)
+
+**Religions as thought: Jaina, Zoroastrian, Sikh and modern Jewish**
+
+- [Jaina Sutras, Part I — the Ācārāṅga and Kalpa Sūtras, translated by Hermann Jacobi](sources/Jaina-Sutras-Jacobi.lingua#r_1PFNZ61G5J4WHMAKVGMDRD0FXA)
+- [The Avesta — the Yasna and the Gāthās in Mills's translation and Bartholomae's version](sources/Avesta-Gathas-Mills-and-Bartholomae.lingua#r_0NJJRBBV40663RZW9K1875S7MP)
+- [Zoroaster seen from outside — Plato's First Alcibiades and Nietzsche's Ecce Homo](sources/Zoroaster-in-Plato-and-Nietzsche.lingua#r_VRJXZTV8TBRB987KPD45A9S91J)
+- [The Sikh Religion — Max Arthur Macauliffe, volume I, with the Life of Guru Nanak and the Japji](sources/Macauliffe-Sikh-Religion.lingua#r_88ZF4XSK31RSWYVFB79A18KGB8)
+- [Ich und Du — Martin Buber, 1923](sources/Buber-Ich-und-Du-1923.lingua#r_BRAB1VYTHQRN01H5Z9TY46R0DQ)
+- [Der Stern der Erlösung — Franz Rosenzweig, 1921](sources/Rosenzweig-Stern-der-Erloesung-1921.lingua#r_2JZMQFRJVA8AZNH2RP2MGKRQBN)
+- [Major Trends in Jewish Mysticism — Gershom Scholem, named without a link](sources/Scholem-Major-Trends-named.lingua#r_QP5MD3VXXRW41ACTMKZQ44H7EX)
 
 **Shared with the era trails.** These Records belong to other trails and are read here: [Spinoza, Ethics](../early-modern-philosophy/sources/Spinoza-Ethics-and-Treatise.lingua#r_1ZPF3ETM5HY11CBQF5MV4V3JQK) and [Leibniz, Theodicy](../early-modern-philosophy/sources/Leibniz-Monadology-and-Theodicy.lingua#r_MGHMXPMH7T5GSCNHZ6CV4P8BW4) in Renaissance and early modern philosophy; [Augustine, Confessions](../medieval-philosophy/sources/Confessions-Pusey.lingua#r_W4PNK4W0CXMGYWWFRTR8735XSE) in Late antiquity and medieval philosophy; [the Nyāya Sūtras](../karmic-philosophy/indian-schools/sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV) and [the Internet Encyclopedia entries](../karmic-philosophy/indian-schools/sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT) in Indian philosophical schools; [Nishida and Tanabe on Aozora Bunko](../chinese-and-japanese-philosophy/sources/Nishida-and-Tanabe-Aozora.lingua#r_J2ZCGQY836N73R2EAY8E832XD7) in Chinese and Japanese philosophy.
 
@@ -65,12 +83,13 @@ The trail reads the primary texts in open editions wherever they exist and names
 **Guides**
 
 - [Stanford Encyclopedia of Philosophy — entries on god, faith, evil and meaning](sources/Stanford-Encyclopedia-entries.lingua#r_7THEJYWGS5YENKFGRXPWB00PED)
+- [Encyclopedia entries on Jaina philosophy, Sikh philosophy, Mendelssohn, Rosenzweig and Buber](sources/Encyclopedia-entries-on-religions.lingua#r_G9VZ7HZHQWAX11FG1PE0QFTAJX)
 
-**Access.** Fifteen of the primary texts are public domain and linked through Project Gutenberg, Paul Halsall's Internet Medieval Sourcebook at Fordham University, SuttaCentral, whose translations are CC0, the Biblioteca Online de Ciências da Comunicação of the Universidade da Beira Interior and Portuguese Wikisource's 1854 edition for Vieira, and the Internet Archive for Kumārila. Global Voices is CC BY 3.0. Mackie, Rowe and Nishitani are in copyright and named from catalogue records. Camus is copyrighted and was not inspected; the Stanford Encyclopedia is free to read under its own copyright. Several translations are old — Deane 1903, Field 1909, Common 1910, Hollander 1923, Legge 1891, Giles 1889 — and each Record names the modern translation to compare where the old one is abridged or dated.
+**Access.** Fifteen of the primary texts are public domain and linked through Project Gutenberg, Paul Halsall's Internet Medieval Sourcebook at Fordham University, SuttaCentral, whose translations are CC0, the Biblioteca Online de Ciências da Comunicação of the Universidade da Beira Interior and Portuguese Wikisource's 1854 edition for Vieira, and the Internet Archive for Kumārila. Global Voices is CC BY 3.0. Mackie, Rowe and Nishitani are in copyright and named from catalogue records. Jacobi's Jaina Sūtras, Mills's Avesta, Macauliffe's Sikh Religion, Rosenzweig's Stern and the Gutenberg texts of Plato and Nietzsche are public domain; Buber's Ich und Du of 1923 is public domain in the United States and protected in Germany until the end of 2035; Peterson's digital Avesta reserves its rights and is linked, not copied; Scholem's Major Trends is in copyright and is not linked. Camus is copyrighted and was not inspected; the Stanford Encyclopedia is free to read under its own copyright. Several translations are old — Deane 1903, Field 1909, Common 1910, Hollander 1923, Legge 1891, Giles 1889 — and each Record names the modern translation to compare where the old one is abridged or dated.
 
-**Unreachable on 12 December 2026.** The Chinese Text Project returned a security check to automated requests, so the Daoist texts are read in Gutenberg's Legge and Giles; the Brazilian Domínio Público library returned HTTP 403; the Biblioteca Nacional's digital copy of Vieira's sermon did not finish downloading within two minutes; Portuguese Wikisource's search interface refused requests for exceeding its rate limit. On a second attempt the same day, Domínio Público again returned HTTP 403, and Wikisource answered, giving Vieira's sermon in the 1854 edition; the Japan Times and the Library of Congress's Chronicling America refused automated requests with HTTP 403 and a security check.
+**Unreachable on 12 December 2026.** The Chinese Text Project returned a security check to automated requests, so the Daoist texts are read in Gutenberg's Legge and Giles; the Brazilian Domínio Público library returned HTTP 403; the Biblioteca Nacional's digital copy of Vieira's sermon did not finish downloading within two minutes; Portuguese Wikisource's search interface refused requests for exceeding its rate limit. On a second attempt the same day, Domínio Público again returned HTTP 403, and Wikisource answered, giving Vieira's sermon in the 1854 edition; the Japan Times and the Library of Congress's Chronicling America refused automated requests with HTTP 403 and a security check. In the third round, the *Encyclopaedia Iranica* and the *Encyclopaedia Britannica* answered HTTP 403, and sacred-texts.com, the source of several transcriptions, HTTP 403.
 
-**Portuguese-language sources.** Vieira's sermon is read in the original Portuguese. Paulo César de Souza's Portuguese translation of Nietzsche, A Gaia Ciência, is named without inspection in its Record.
+**Portuguese-language sources.** Vieira's sermon is read in the original Portuguese. Newton Aquiles Von Zuben's Portuguese translation of Buber, *Eu e Tu*, is named in the Buber Record. Paulo César de Souza's Portuguese translation of Nietzsche, A Gaia Ciência, is named without inspection in its Record.
 
 **Return:** [Religion, existence, and the meaning of life](Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J).
 } r_NYJRN0TTRN55CAJMS9AJEC803D

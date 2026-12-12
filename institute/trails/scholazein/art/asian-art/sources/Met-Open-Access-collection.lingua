@@ -35,6 +35,27 @@ The Metropolitan Museum of Art, New York. **Collection API and Open Access datas
 - Plate with vase of flowers, China, Ming dynasty, mid-17th century, porcelain with overglaze polychrome enamels, Jingdezhen ware, 2018.656, object 76751.
 - Basin, Mexican, 1660–80, tin-glazed earthenware, gift of Mrs. Robert W. de Forest, 1911, 11.87.3, object 9728, in the American Wing.
 
+**Added in round 3, 12 December 2026,** through the version 1.1 search and the object endpoint; for the works marked *seen*, the open image was also downloaded and looked at:
+
+- Unidentified artist, Landscape in the style of Fan Kuan, early 12th century, hanging scroll, ink and colour on silk, 56.151, object 40002.
+- Mi Fu, Poem Written in a Boat on the Wu River, about 1095, handscroll, ink on paper, 31.1 by 556.9 cm, 1984.174, object 39919.
+- Ni Zan, Enjoying the Wilderness in an Autumn Grove, dated 1339, 1989.363.38, object 45635; Wind among the Trees on the Riverbank, 1363, 59.1 by 31.1 cm, 1989.363.39, object 41154, *seen*; Woods and Valleys of Mount Yu, dated 1372, 1973.120.8, object 45636; and later works in his manner: Qi Zhijia, dated 1651, 63.24, object 36088, and Wan Shanglin, Monk of Longmen in Ni Zan Style, 1800, 1986.267.1, object 40600.
+- Bada Shanren, Zhu Da, Fish and rocks, dated 1699, ink on paper, 135.3 by 61 cm, 1989.363.137, object 41491, *seen*; Letters to Fang Shiguan, about 1688–1705, 1982.458a–e, object 49147; After Wang Xizhi's Orchid Pavilion preface, about 1694–96, 1989.363.136, object 49144.
+- Shitao, Zhu Ruoji, Thirty-six Peaks of Mount Huang Recollected, about 1705, ink on paper, 205.9 by 78.7 cm, 1976.1.1, object 49181, *seen*; Wilderness Colors, album of twelve paintings, about 1700, 1972.122a–l, object 49176.
+- Wang Jian, Mountain Scenery with Streams and Pavilions in the Style of Fan Kuan, 1667, 2015.788, object 701452.
+- Qi Baishi, Rooster and coxcomb, dated 1947, ink and colour on paper, 105.4 by 47 cm, 2008.188.1, object 73779; Chrysanthemum, dated 1956, fan, 1986.267.235, object 41498; Frogs Under Banana Tree, woodblock print, after 1957, 2005.509.4, object 72808. Not public domain; no open images.
+- Bokushō Shūshō, Splashed-Ink Landscape, early 16th century, Muromachi period, 2015.300.55, object 53228; and Pavilion on Mountain Stream, catalogued under Sesshū Tōyō, 17th century, 29.100.529, object 45649.
+- Katsushika Hokusai, South Wind, Clear Sky, JP9, object 36490, and Storm below Mount Fuji, JP11, object 36492, both about 1830–32; Hundred Views of Fuji, illustrated book, 1834–35, JIB158a–c, object 57849; Hokusai manga, volume 1, JIB81.1, object 57679.
+- Utagawa Hiroshige, Sudden Shower at Shōno, JP41, object 36521, and Spring Rain at Tsuchiyama, JP520, object 36971, from the Fifty-three Stations of the Tōkaidō, dated by the Met 1834–35; Hara, from the Reisho Tōkaidō, 1847–52, JP764, object 37208.
+- Standing Buddha Offering Protection, Mathura, Gupta period, late 5th century, red sandstone, 85.5 cm, 1979.6, object 38198, *seen*; Seated Buddha, Uttar Pradesh, Gupta period, first quarter of the 5th century, 1992.191, object 38073; Head of a Buddha, Mathura, late Gupta, 1989.236.1, object 38201.
+- Seated Transcendent Buddha Vairochana, Java, Central Javanese period, late 9th century, bronze, 1987.142.23, object 39020.
+- Crowned Buddha, Burma, Pagan period, 13th–early 14th century, wood with lacquer and gilt, 1986.207, object 38318; Standing Buddha, Pagan period, 12th–13th century, bronze with silver inlay, 1993.235.1, object 39188.
+- Standing Four-Armed Vishnu, Vietnam, Mekong delta, pre-Angkor period, 1992.53, object 38558; Shiva Ardhanarishvara, Cambodia, Angkor period, about 921–45, 2015.500.4.27, object 38297; Linga with architectural base, about 975, 1988.393, object 38298; Bust of Hevajra, late 12th–early 13th century, 36.96.4, object 38304.
+- Mantiq al-Tayr of Farid al-Din 'Attar, Herat, dated 892 AH, 1486–87, calligrapher Sultan 'Ali al-Mashhadi, 63.210: Funeral Procession, folio 35r, 63.210.35, object 451730, *seen*; The Anecdote of the Man Who Fell into the Water, folio 44r, 63.210.44, object 451731; The Beggar who Professed his Love for a Prince, folio 28r, 63.210.28, object 451729; and, added about 1600, Habiballah of Sava, The Concourse of the Birds, folio 11r, 63.210.11, object 451725. The Dancing Dervishes folio, 17.81.4, listed above, was *seen* and its constituent field reads "Painting attributed to Bihzad".
+- Padshahnama folios: Bulaqi, Shah Jahan Watching an Elephant Fight, probably 1639, 1989.135, object 453313, *seen*; The Battle of Shahbarghan, 1986.283, object 453276.
+- Shah Jahan Album: Chitarman, Shah Jahan on a Terrace, Holding a Pendant Set With His Portrait, dated 1627–28, 55.121.10.24, object 451270, *seen*; Nanha, The Emperor Shah Jahan with his Son Dara Shikoh, verso dated by the Met about 1620, 55.121.10.36, object 451283; Payag, Shah Jahan on Horseback, 55.121.10.21, object 451267; Rosette Bearing the Names and Titles of Shah Jahan, 55.121.10.39, object 451286.
+- John Murray, Taj Mahal and Gardens, about 1855, waxed paper negative, 1997.382.57, object 282068.
+
 **Not reached:** the metmuseum.org web pages, including the Heilbrunn Timeline essays, answered with HTTP 429 and a security checkpoint; only the API was used. Retried in round 2, 12 December 2026, once with a fetching tool and once directly: still 429.
 
 **How to use it:** the shared image and data source for every lesson. Note the accession number and the attribution wording exactly; "attributed to" and "painting by" are claims of different strength.

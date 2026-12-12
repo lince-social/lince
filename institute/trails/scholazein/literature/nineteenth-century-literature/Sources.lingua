@@ -21,9 +21,19 @@ Import "sources/Galdos-and-Eca-de-Queiros-Gutenberg-and-Brazilian-editions.lingu
 Import "sources/Victorian-poets-Gutenberg-and-Bandeira.lingua"
 Import "sources/Uncle-Toms-Cabin-in-the-National-Era-UVA.lingua"
 Import "sources/Critical-readings-added-in-round-2.lingua"
+Import "sources/Lyrical-Ballads-Biographia-and-Hazlitt-Gutenberg.lingua"
+Import "sources/Bronze-Horseman-Wikisource-and-Hero-of-Our-Time.lingua"
+Import "sources/Kalevala-Pan-Tadeusz-Quo-Vadis-Gutenberg-and-Wikisource.lingua"
+Import "sources/Hardy-Tess-Jude-and-poems-Gutenberg.lingua"
+Import "sources/Maupassant-and-Chekhov-stories-and-letters.lingua"
+Import "sources/Oblomov-and-Leskov-Gutenberg-and-Brazilian-editions.lingua"
+Import "sources/Dostoevsky-Notes-from-Underground-Demons-Idiot.lingua"
+Import "sources/Buchner-Dantons-Tod-and-Woyzeck-Gutenberg.lingua"
+Import "sources/Ghosts-and-Strindberg-plays-Gutenberg.lingua"
+Import "sources/Critical-readings-added-in-round-3.lingua"
 
 Nineteenth-century literature sources — open editions, Brazilian translations, serial archives and criticism (@lit19-sources: 0, is #chapter, #part-of @nineteenth-century-literature) { r_BMJWVYFKWP67TEGYVTS29A5YBK
-Every primary work is read in an open edition on Project Gutenberg, in English and, where possible, in the original French; each major work also has a Brazilian translation, checked on its publisher's page. Machado de Assis's 1866 translation of Hugo is on Project Gutenberg from the Brasiliana Guita e José Mindlin scans. Serial instalments are read on Dickens Journals Online. The critical books are named as readings without inspection. Gutenberg texts are public domain in the United States and free under the Project Gutenberg licence; Dickens Journals Online shows a CC BY badge; the Brazilian translations and the critical books are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
+Every primary work is read in an open edition on Project Gutenberg, in English and, where possible, in the original French; each major work also has a Brazilian translation, checked on its publisher's page. Machado de Assis's 1866 translation of Hugo is on Project Gutenberg from the Brasiliana Guita e José Mindlin scans. Serial instalments are read on Dickens Journals Online. Russian and Polish originals not on Project Gutenberg are read on Wikisource; Brazilian editions are checked on the publishers' pages of Companhia das Letras and Editora 34 or, where those do not list them, in library catalogue records, as each entry says. The critical books are named as readings without inspection. Gutenberg texts are public domain in the United States and free under the Project Gutenberg licence; Dickens Journals Online shows a CC BY badge; the Brazilian translations and the critical books are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
 
 - [Don Juan and Childe Harold's Pilgrimage — Lord Byron, Project Gutenberg ebooks 21700 and 5131](sources/Byron-Don-Juan-and-Childe-Harold-Gutenberg.lingua#r_MZ7HNG4JSG6W8ZYY30T13NWF4D)
 - [Eugene Onegin — Alexander Pushkin, Henry Spalding's 1881 translation, Project Gutenberg 23997, and Rubens Figueiredo's Evguiêni Oniéguin, Penguin-Companhia 2023](sources/Eugene-Onegin-Pushkin-Spalding-and-Figueiredo.lingua#r_CCC4GBK9QEGHZFYATS519ANY5K)
@@ -47,6 +57,16 @@ Every primary work is read in an open edition on Project Gutenberg, in English a
 - [Tennyson, the Brownings, Christina Rossetti and Hopkins — Project Gutenberg; with Manuel Bandeira's Barrett Browning](sources/Victorian-poets-Gutenberg-and-Bandeira.lingua#r_PHNWRY44K89JFN0W4V73PS5ZQR)
 - [Uncle Tom's Cabin in the National Era — University of Virginia archive](sources/Uncle-Toms-Cabin-in-the-National-Era-UVA.lingua#r_6Q9YY8673495BFZ0MDM59TBWHH)
 - [Critical readings — Freud, Gramsci, Timpanaro, Moretti, Langbaum and Armstrong](sources/Critical-readings-added-in-round-2.lingua#r_NFYFJC4SHN2FQN3JQDTWHB5TK2)
+- [Lyrical Ballads of 1798 and 1800, Coleridge's Biographia Literaria, Hazlitt's Spirit of the Age and Mill's Autobiography — Project Gutenberg](sources/Lyrical-Ballads-Biographia-and-Hazlitt-Gutenberg.lingua#r_QA458G0TG10446YTRD8KZ04C7M)
+- [The Bronze Horseman on Russian Wikisource, A Hero of Our Time in the Murray and Wisdom translation, and Mickiewicz's Monument of Peter the Great on Polish Wikisource](sources/Bronze-Horseman-Wikisource-and-Hero-of-Our-Time.lingua#r_9AH79CF0TZBA05BWX58BHXTF4V)
+- [The Kalevala, Pan Tadeusz, With Fire and Sword and Quo Vadis — Project Gutenberg in English, Finnish and Polish, with Marcelino Mesquita's Petronio](sources/Kalevala-Pan-Tadeusz-Quo-Vadis-Gutenberg-and-Wikisource.lingua#r_TNY5Z3E8QVJR1WFDD1YK15NPRH)
+- [Tess of the d'Urbervilles, Jude the Obscure, Wessex Poems and Poems of the Past and the Present — Thomas Hardy, Project Gutenberg](sources/Hardy-Tess-Jude-and-poems-Gutenberg.lingua#r_ZS75D2E0TGGMNTP3E9STKVX9EP)
+- [Maupassant's Boule de suif and the preface to Pierre et Jean, and Chekhov's stories and letters — Project Gutenberg; 125 contos de Guy de Maupassant, Companhia das Letras, and A dama do cachorrinho, Editora 34](sources/Maupassant-and-Chekhov-stories-and-letters.lingua#r_F1VK1QC3D14X1G9HXYZW0VW84A)
+- [Oblomov and The Steel Flea — Goncharov and Leskov, Project Gutenberg; Oblómov, translated by Rubens Figueiredo, and Leskov in the Editora 34 Coleção Leste](sources/Oblomov-and-Leskov-Gutenberg-and-Brazilian-editions.lingua#r_XN89MXT2KWKKCY36WY1B9FW5PW)
+- [Notes from the Underground, The Idiot and The Possessed — Dostoevsky, Project Gutenberg; Memórias do subsolo, O idiota and Os demônios, Editora 34](sources/Dostoevsky-Notes-from-Underground-Demons-Idiot.lingua#r_J3HQH3JJZYWCNGYWKYFVV49Z7N)
+- [Dantons Tod and Woyzeck — Georg Büchner, German texts on Project Gutenberg, with the Brazilian catalogue records of Woyzeck](sources/Buchner-Dantons-Tod-and-Woyzeck-Gutenberg.lingua#r_Z353HDYHATRNSV0E2PVJ6WR091)
+- [Ghosts — Ibsen, William Archer's translation; The Father, Countess Julie and A Dream Play — Strindberg, Project Gutenberg](sources/Ghosts-and-Strindberg-plays-Gutenberg.lingua#r_FQS70D462PXZDDSNNEXB215VJE)
+- [Critical readings — Abrams, McGann, Lotman, Anderson, Thiesse, Klotz, Williams, O'Connor, Dobrolyubov, Benjamin, Eikhenbaum and Moi](sources/Critical-readings-added-in-round-3.lingua#r_FFNTHVQXBPDG1X81R0NJDZT6VF)
 
 **Return:** [Nineteenth-century literature](Nineteenth-century-literature.lingua#r_C0VNNZFJGFQ6AD92XPXY82PYP5).
 } r_BMJWVYFKWP67TEGYVTS29A5YBK

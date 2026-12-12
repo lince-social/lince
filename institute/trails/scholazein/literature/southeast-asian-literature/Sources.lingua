@@ -1,0 +1,42 @@
+Import "Southeast-Asian-literature.lingua"
+Import "sources/UNESCO-wayang-and-khon.lingua"
+Import "sources/Hikayat-Sri-Rama-Shellabear.lingua"
+Import "sources/Ramakien-Rama-I-Vajirayana.lingua"
+Import "sources/Malay-Annals-Leyden.lingua"
+Import "sources/Malayan-Literature-Starkweather.lingua"
+Import "sources/Malay-texts-Wikisource-and-Winstedt.lingua"
+Import "sources/Truyen-Kieu-Wikisource-and-des-Michels.lingua"
+Import "sources/Kieu-debate-1924-Wikisource.lingua"
+Import "sources/Phra-Aphai-Mani-Vajirayana.lingua"
+Import "sources/Rizal-novels-Gutenberg.lingua"
+Import "sources/Republic-Act-1425-Rizal-Law.lingua"
+Import "sources/Max-Havelaar-Multatuli.lingua"
+Import "sources/Magsaysay-citations-Pramoedya-and-Joaquin.lingua"
+Import "sources/Modern-novels-and-secondary-readings.lingua"
+
+Southeast Asian literature sources — open texts, colonial translations and national documents (@sealit-sources: 0, is #chapter, #part-of @southeast-asian-literature) { r_J4KVK3S68CKMQ79R8H9FQSVZK8
+The sources of this trail are open originals first: the Vajirayana Digital Library for the Thai Ramakien and Phra Aphai Mani; Vietnamese, Thai and Malay Wikisource for Truyện Kiều, the quarrel of 1924, the Sulalatus Salatin and the Hikayat Sri Rama. Beside them stand the colonial-era translations and studies on Project Gutenberg and the Internet Archive — Leyden, Starkweather, Shellabear, Winstedt, Abel des Michels, Derbyshire, Gannett — which are themselves evidence of how these works reached readers abroad and at home. Laws, citations and UNESCO descriptions document what states and institutions made of the works. A Brazilian article and a Portuguese edition carry the Portuguese-language reception. Books in copyright are gathered in one Record and marked as not inspected.
+
+The following source Records belong to this trail, in the order of the lessons:
+
+- [UNESCO Intangible Cultural Heritage — Wayang puppet theatre and Khon masked dance drama](sources/UNESCO-wayang-and-khon.lingua#r_43JTFADNAHRQ9NKW32H1130CMY)
+- [Hikayat Sri Rama — W. G. Shellabear, 1917, and the Malay Wikisource text of 1843](sources/Hikayat-Sri-Rama-Shellabear.lingua#r_3F6K0CNBKAMFCHG79AT78H872J)
+- [Ramakien — King Rama I's dance-drama text, Fine Arts Department edition of 1997, on the Vajirayana Digital Library](sources/Ramakien-Rama-I-Vajirayana.lingua#r_6K9PMMMTEQW3BKNTESXZV94B8Q)
+- [Malay Annals — translated by John Leyden, with an introduction by Raffles, 1821](sources/Malay-Annals-Leyden.lingua#r_9BWTWQG694D1KQJTDHD4N7CHM3)
+- [Malayan Literature — translated by Chauncey C. Starkweather, Project Gutenberg ebook 7095](sources/Malayan-Literature-Starkweather.lingua#r_A6WQ0C2D31WBZR67GQM40YEFTB)
+- [Malay texts — the Sulalatus Salatin from Leiden Or. 1703, and Winstedt's Hikayat Hang Tuah, 1921](sources/Malay-texts-Wikisource-and-Winstedt.lingua#r_D67EW7RXBPYKKABQV7VSZ05P3Z)
+- [Truyện Kiều on Vietnamese Wikisource, and Abel des Michels's edition of 1884–1885](sources/Truyen-Kieu-Wikisource-and-des-Michels.lingua#r_Q3RN6Z9N6SM6Z0C0RG238YHVFD)
+- [The quarrel over Kiều, 1924–1930 — Phạm Quỳnh, Ngô Đức Kế and Huỳnh Thúc Kháng](sources/Kieu-debate-1924-Wikisource.lingua#r_864N64B5ZWR9CYDMSY9V7X6ZZ5)
+- [Phra Aphai Mani — Sunthorn Phu, with Prince Damrong's biography and essay](sources/Phra-Aphai-Mani-Vajirayana.lingua#r_ENPBK2BWX6DYPK89CX3TG288NW)
+- [Rizal's novels on Project Gutenberg, with the American versions of 1900–1912 and the Portuguese edition of 2023](sources/Rizal-novels-Gutenberg.lingua#r_0697PZVSN9FPSZFZHJ2Q47PYBT)
+- [Republic Act No. 1425, 1956 — the Rizal Law](sources/Republic-Act-1425-Rizal-Law.lingua#r_R254YQXM90N43RADWR9GKBC6K8)
+- [Max Havelaar — Multatuli, in Nahuys's English of 1868 and in Dutch](sources/Max-Havelaar-Multatuli.lingua#r_H6Q0RC7FWX5PR4ACCPWA053FQ4)
+- [Ramon Magsaysay Award citations — Pramoedya Ananta Toer and Nick Joaquin](sources/Magsaysay-citations-Pramoedya-and-Joaquin.lingua#r_KGKJ6Y1HYBV8EQJSG3NFGDNPBD)
+- [Modern novels and secondary readings — named, mostly not inspected](sources/Modern-novels-and-secondary-readings.lingua#r_8VB1MN8SMV0VTEVCXEFAVEWR06)
+
+**Access.** The Gutenberg texts are public domain in the United States. The Internet Archive scans are public domain or marked CC BY-NC for the scan. The Wikisource texts are under the sites' terms, mostly public domain. The Vajirayana Digital Library publishes free to read under its own notice. The law and the award citations are free to read and quote. Every Record was checked on 12 December 2026, and each says what was opened and read.
+
+**Unreachable or not used.** The Official Gazette of the Philippines answered with HTTP 403. Wikimedia's rate limit interrupted reading of some Thai and Malay Wikisource pages; those Records say which pages were read. No open, licensed text of the Old Javanese Kakawin Rāmāyaṇa or of the Khmer Reamker was found.
+
+**Return:** [Southeast Asian literature](Southeast-Asian-literature.lingua#r_MBSA4SER93X78XFBWR4ZCQXR6H).
+} r_J4KVK3S68CKMQ79R8H9FQSVZK8

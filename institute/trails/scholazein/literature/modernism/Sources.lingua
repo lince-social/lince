@@ -13,9 +13,18 @@ Import "sources/Marinetti-Almada-and-the-manifestos.lingua"
 Import "sources/Svevo-Stein-and-Barnes-editions.lingua"
 Import "sources/Broch-Sleepwalkers-and-Death-of-Virgil-editions.lingua"
 Import "sources/Critical-readings-added-in-round-2.lingua"
+Import "sources/Silver-Age-poets-Russian-Wikisource-and-Brazilian-editions.lingua"
+Import "sources/Trotsky-Literature-and-Revolution-MIA.lingua"
+Import "sources/Gorky-Lower-Depths-Mother-and-Schnaiderman.lingua"
+Import "sources/Zamyatin-We-Zilboorg-Wikisource-and-Nos.lingua"
+Import "sources/Capek-RUR-Selver-and-Czech.lingua"
+Import "sources/Hamsun-Hunger-Egerton-Sult-and-Drummond.lingua"
+Import "sources/Pirandello-Three-Plays-Sei-personaggi-and-novelas.lingua"
+Import "sources/Cavafy-Wikisource-Forster-and-Spanudis.lingua"
+Import "sources/Critical-readings-added-in-round-3.lingua"
 
 Literary modernism sources — open editions, Brazilian translations, archives and the Ulysses record (@litmod-sources: 0, is #chapter, #part-of @literary-modernism) { r_DJ3BM757AW1YZ63PEA5KKPWZXQ
-Most modernist works first published before 1930 are in the public domain in the United States and many are on Project Gutenberg in the original languages and in English; Pessoa's work is in the Arquivo Pessoa. Each major work is also given in a Brazilian translation, checked on the publisher's page, and the history of those translations is named from Brazilian translation studies. The evidence for the investigation — The Little Review on the Modernist Journals Project and Judge Woolsey's decision — is open. Critical books are named without inspection. All entries were checked on 12 December 2026.
+Most modernist works first published before 1930 are in the public domain in the United States and many are on Project Gutenberg in the original languages and in English; Pessoa's work is in the Arquivo Pessoa, and Russian and Greek originals are read on Wikisource. Each major work is also given in a Brazilian translation, checked on the publisher's page, and the history of those translations is named from Brazilian translation studies. The evidence for the investigation — The Little Review on the Modernist Journals Project and Judge Woolsey's decision — is open. Critical books are named without inspection. All entries were checked on 12 December 2026.
 
 - [The Common Reader — Virginia Woolf, and The Sacred Wood — T. S. Eliot, Project Gutenberg 64457 and 57795](sources/Woolf-Common-Reader-and-Eliot-Sacred-Wood.lingua#r_44K61BH59CSKPGQMSP1691KC93)
 - [Swann's Way — Marcel Proust, C. K. Scott Moncrieff's translation and the French original, Project Gutenberg 7178 and 2650; Quintana's Brazilian translation](sources/Swanns-Way-Proust-Moncrieff-and-French.lingua#r_C17BBE8N7VHQ4YRWJVHPEA2E49)
@@ -31,6 +40,15 @@ Most modernist works first published before 1930 are in the public domain in the
 - [Confessions of Zeno, Three Lives, Tender Buttons and Nightwood, with Brazilian translations](sources/Svevo-Stein-and-Barnes-editions.lingua#r_NWHR7SMAM0GHS9CG6VSJ4E3WA0)
 - [The Sleepwalkers and The Death of Virgil — Broch; A morte de Virgílio, translated by Herbert Caro](sources/Broch-Sleepwalkers-and-Death-of-Virgil-editions.lingua#r_AS0RMCT3QFJ40ERCX0K4A88NP1)
 - [Critical readings — Bürger, Benjamin, Benstock and Kundera](sources/Critical-readings-added-in-round-2.lingua#r_6M5V9PW6N40K5SFCRW5M9TQ596)
+- [Blok, Bely, Akhmatova, Tsvetaeva, Mandelstam and Mayakovsky — Russian texts on Wikisource; Poesia russa moderna, Mandelstam's O rumor do tempo and Mayakovsky's Sobre isto and Mistério-bufo in Brazilian translations](sources/Silver-Age-poets-Russian-Wikisource-and-Brazilian-editions.lingua#r_XXP8QX3C2J9NBBKN7N1YNN3VDD)
+- [Literature and Revolution — Leon Trotsky, 1924, Rose Strunsky's translation of 1925, Marxists Internet Archive](sources/Trotsky-Literature-and-Revolution-MIA.lingua#r_3B0XSYETAPX83THZECD7WMR9KH)
+- [The Lower Depths and Mother — Maxim Gorky, Project Gutenberg; Meu companheiro de estrada e outros contos, translated by Boris Schnaiderman, Editora 34](sources/Gorky-Lower-Depths-Mother-and-Schnaiderman.lingua#r_JY9PVNHPA0BHTQY79AAREAZN9Q)
+- [We — Yevgeny Zamyatin, Zilboorg's translation of 1924, the Russian text on Wikisource, and Nós, Editora 34; with Orwell's Fifty Essays](sources/Zamyatin-We-Zilboorg-Wikisource-and-Nos.lingua#r_YB1P0VNG4PM9GVFV9K0464HHHQ)
+- [R.U.R. — Karel Čapek, the English stage version of 1923 and the Czech text, Project Gutenberg](sources/Capek-RUR-Selver-and-Czech.lingua#r_Q5YPM5SPK88PY1H447H6SFJJM0)
+- [Hunger — Knut Hamsun, Egerton's translation and the Norwegian Sult, Project Gutenberg; Fome, translated by Carlos Drummond de Andrade, 1963](sources/Hamsun-Hunger-Egerton-Sult-and-Drummond.lingua#r_FK3DD9B5A28CHVJTE90NM343XA)
+- [Six Characters in Search of an Author and Henry IV — Pirandello, Project Gutenberg in English and Italian, with L'umorismo; 40 novelas de Luigi Pirandello, Companhia das Letras](sources/Pirandello-Three-Plays-Sei-personaggi-and-novelas.lingua#r_JAKDJ0TMWP2MMHEHQHEVNAS4PK)
+- [Cavafy's poems on Greek Wikisource, Forster's Pharos and Pharillon, and the Portuguese translations of Théon Spanúdis and Jorge de Sena](sources/Cavafy-Wikisource-Forster-and-Spanudis.lingua#r_7ET7H283WBEQ2ZK5D40S6YKEFD)
+- [Critical readings — Shklovsky, Jakobson, Nadezhda Mandelstam, Suvin, Auster, Szondi, Keeley and Auden](sources/Critical-readings-added-in-round-3.lingua#r_XRXJ2X3C98F914EH9TWGYEHAP4)
 
 **Return:** [Literary modernism](Literary-modernism.lingua#r_83C5HZNXRW79BQQE2F6SZA5745).
 } r_DJ3BM757AW1YZ63PEA5KKPWZXQ

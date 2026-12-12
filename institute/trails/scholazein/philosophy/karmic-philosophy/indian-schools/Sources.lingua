@@ -21,12 +21,23 @@ Import "sources/Jha-Slokavartika.lingua"
 Import "sources/Vidyabhusana-History-of-Indian-Logic.lingua"
 Import "sources/Subba-Rau-Vedanta-Sutras-Madhva.lingua"
 Import "sources/Botelho-Problematica-traducao-upanixades.lingua"
+Import "sources/Jacobi-Jaina-Sutras-SBE.lingua"
+Import "sources/Shamasastry-Arthashastra.lingua"
+Import "sources/Vivekananda-Complete-Works-Wikisource.lingua"
+Import "sources/Aurobindo-Life-Divine.lingua"
+Import "sources/Tagore-Nationalism-and-Sadhana.lingua"
+Import "sources/Gandhi-Hind-Swaraj.lingua"
+Import "sources/Radhakrishnan-Indian-Philosophy.lingua"
+Import "sources/Bhattacharya-Subject-as-Freedom.lingua"
+Import "sources/Ambedkar-Writings-and-Dhamma.lingua"
 
 Indian philosophical schools sources — Sanskrit e-texts, public-domain translations, encyclopedias and Brazilian studies (@indphil-sources: 0, is #chapter, #part-of @indian-philosophical-schools) { r_21ZZP4ZGJ3ZBE95T0NF5VPGAWJ
 The trail reads each school in three layers:
 - the Sanskrit original in GRETIL's open e-texts
 - a public-domain English translation, from the Sacred Books of the East, the Sacred Books of the Hindus, the Harvard Oriental Series or Project Gutenberg, read in Internet Archive scans
 - open encyclopedia articles and a podcast for guidance
+
+The rival schools and the modern thinkers add Jacobi's Jaina Sūtras, Shamasastry's Arthaśāstra, Vivekananda on Wikisource, Tagore and Gandhi on Project Gutenberg and mkgandhi.org, and Aurobindo, Radhakrishnan, K. C. Bhattacharya and Ambedkar in Internet Archive scans.
 
 Portuguese readings come from Brazilian university journals: an annotated translation of the Gita published by the Revista de História of the University of São Paulo, two articles by Dilip Loundo, and Octavio da Cunha Botelho's study of how the Upanishads are translated. The lessons write their own explanations and assign exact sections and pages. All scans and PDFs stay outside the repository.
 
@@ -54,6 +65,15 @@ The following source Records belong to this trail:
 - [A History of Indian Logic — Satis Chandra Vidyabhusana, Calcutta University 1921, Internet Archive](sources/Vidyabhusana-History-of-Indian-Logic.lingua#r_RCF5VB9RGX8W29NQWBGWZZ5HKM)
 - [The Vedanta-Sutras with the commentary by Sri Madhwacharya — S. Subba Rau, Madras 1904, Internet Archive](sources/Subba-Rau-Vedanta-Sutras-Madhva.lingua#r_M5PHY5VJ2B58SK94AF1BMVDCRA)
 - [A problemática da tradução dos upanixades — Octavio da Cunha Botelho, Revista de Estudos Orientais 2006](sources/Botelho-Problematica-traducao-upanixades.lingua#r_Q9PRWB5VQMBC301YQHKZVASYRW)
+- [Jaina Sūtras Part I, the Ācārāṅga and Kalpa Sūtras — Hermann Jacobi, Sacred Books of the East 22](sources/Jacobi-Jaina-Sutras-SBE.lingua#r_P1DMWQRGGSDQPAWWD71NRDN2FN)
+- [Kauṭilya's Arthaśāstra — R. Shamasastry's translation, fourth edition, Mysore, 1951](sources/Shamasastry-Arthashastra.lingua#r_687YKT59EB0MP8F13BTXFWSK9Q)
+- [The Complete Works of Swami Vivekananda — the English Wikisource transcription](sources/Vivekananda-Complete-Works-Wikisource.lingua#r_R9MDCG9ZWP5YVQ1B2CX1QMN93W)
+- [Sri Aurobindo, The Life Divine — The Sri Aurobindo Library, New York, 1949, on the Internet Archive](sources/Aurobindo-Life-Divine.lingua#r_2GCNCHSGDR2NPS73CAF12DR2RE)
+- [Rabindranath Tagore, Nationalism and Sādhanā — Project Gutenberg](sources/Tagore-Nationalism-and-Sadhana.lingua#r_CP3VB256E00G6ERH5FQ9AJZPR8)
+- [M. K. Gandhi, Hind Swaraj or Indian Home Rule — the Navajivan text on mkgandhi.org and the 1922 Madras edition on Project Gutenberg](sources/Gandhi-Hind-Swaraj.lingua#r_3SMGRJAN6F603RZPD9KDMB77K0)
+- [S. Radhakrishnan, Indian Philosophy volume 1 — Allen and Unwin, on the Internet Archive](sources/Radhakrishnan-Indian-Philosophy.lingua#r_CCH3D3GN61K3848M1M1F3DFE5T)
+- [K. C. Bhattacharya, The Subject as Freedom — Indian Institute of Philosophy, Amalner, 1930, on the Internet Archive](sources/Bhattacharya-Subject-as-Freedom.lingua#r_D31MB5QB2ZG0VMGJ7S3ZPZ3B33)
+- [B. R. Ambedkar, Writings and Speeches volume 1 with Annihilation of Caste, and The Buddha and His Dhamma — Internet Archive scans](sources/Ambedkar-Writings-and-Dhamma.lingua#r_X1VBNEW3FYRG6YP4EB9FR517ZX)
 
 Access differs:
 - The SBE, SBH, Harvard Oriental Series and Gutenberg translations, and Jha's, Vidyabhusana's and Subba Rau's, are in the public domain in the United States by date of publication.
@@ -62,6 +82,7 @@ Access differs:
 - Stella's article is CC BY 4.0, as stated by its journal.
 - Loundo's articles are CC BY and CC BY-NC 4.0.
 - The encyclopedias and the podcast are free to read or listen to, with rights reserved.
+- Aurobindo's Life Divine of 1949 and Radhakrishnan's Indian Philosophy carry copyright notices; Ambedkar's, Bhattacharya's, Gandhi's and Vivekananda's texts are public domain in India; the trail quotes briefly from all of them.
 
 All entries were checked on 12 December 2026:
 - sacred-texts.com refused automated requests with HTTP 403.

@@ -27,9 +27,23 @@ Import "sources/Xu-Jing-Gaoli-tujing.lingua"
 Import "sources/Entrecolles-Jingdezhen-La-Harpe.lingua"
 Import "sources/Lourido-Macau-gosto-chines-Europa-Brasil.lingua"
 Import "sources/Gustlin-Periodo-Mogol-LibreTexts.lingua"
+Import "sources/Song-painting-texts-Wikisource.lingua"
+Import "sources/Ni-Zan-and-Shitao-texts-Wikisource.lingua"
+Import "sources/Epochs-Chinese-Japanese-Art-Fenollosa.lingua"
+Import "sources/Sesshu-Tokyo-National-Museum.lingua"
+Import "sources/Hokousai-Goncourt.lingua"
+Import "sources/Vishnudharmottara-Kramrisch.lingua"
+Import "sources/Ajanta-rock-temples-Burgess.lingua"
+Import "sources/History-Indian-Indonesian-Art-Coomaraswamy.lingua"
+Import "sources/Barabudur-Krom.lingua"
+Import "sources/Epigraphia-Birmanica.lingua"
+Import "sources/Zhou-Daguan-Zhenla-fengtu-ji.lingua"
+Import "sources/Baburnama-Beveridge.lingua"
+Import "sources/Tavernier-Travels-in-India.lingua"
+Import "sources/Gustlin-arte-asiatica-LibreTexts.lingua"
 
 Asian art sources — open texts, museum records, Chinese originals and Portuguese-language studies (@asianart-sources: 0, is #chapter, #part-of @asian-art) { r_2Q010J2WS33TS5J4CCTWW8PFXS
-The trail reads primary texts in open editions — Chinese treatises in the original on Wikisource, Okakura and Coomaraswamy as first published, Abu'l Fazl and Qadi Ahmad in their English translations, the dealer Bing's journal and van Gogh's letter — beside museum records retrieved from the open collections of the Metropolitan Museum, the Victoria and Albert Museum and the Van Gogh Museum. Brazilian and Portuguese-language studies cover Japonisme, the Orientalist critique and Japanese-Brazilian art. Every lesson gives original explanations and exact passages; books and images stay external.
+The trail reads primary texts in open editions — Chinese treatises in the original on Wikisource, Okakura and Coomaraswamy as first published, Abu'l Fazl and Qadi Ahmad in their English translations, the dealer Bing's journal and van Gogh's letter — beside museum records retrieved from the open collections of the Metropolitan Museum, the Victoria and Albert Museum and the Van Gogh Museum. Song, Yuan and Qing writers on painting are read in Chinese on Wikisource, with Zhou Daguan's account of Angkor; nineteenth- and early twentieth-century surveys, travellers and memoirs — Burgess, Coomaraswamy, Krom, Fenollosa, Goncourt, Tavernier and Babur — are read in open scans. Brazilian and Portuguese-language studies cover Japonisme, the Orientalist critique and Japanese-Brazilian art. Every lesson gives original explanations and exact passages; books and images stay external.
 
 **Chinese painting and calligraphy**
 
@@ -37,6 +51,9 @@ The trail reads primary texts in open editions — Chinese treatises in the orig
 - [Chinese Painters: A Critical Study — Raphaël Petrucci, translated by Frances Seaver](sources/Chinese-Painters-Petrucci.lingua#r_3Q6NNV9YYM4HX19N0ZDKMAZTJ5)
 - [Chinese Painting — James Cahill, Skira, Treasures of Asia, 1960](sources/Chinese-Painting-Cahill.lingua#r_2D0WWQ9BY2KMJ42YC5RY65QP86)
 - [Song Dynasty China — Asia for Educators, Columbia University](sources/Song-Dynasty-China-Asia-for-Educators.lingua#r_MSK8PEW89QWM90JSD6588AWJEP)
+- [Song texts on painting — Guo Ruoxu, the Xuanhe huapu, Mi Fu, Deng Chun and Su Shi on Chinese Wikisource](sources/Song-painting-texts-Wikisource.lingua#r_949Y1AJJE0WYXBK7S05H21ZZ72)
+- [Yuan and Qing texts on painting — Ni Zan in He Liangjun's Siyouzhai congshuo and Shitao's Huayu lu on Chinese Wikisource](sources/Ni-Zan-and-Shitao-texts-Wikisource.lingua#r_RVSKT65SRQ3M3E684RWGF4WVQY)
+- [Epochs of Chinese and Japanese Art — Ernest F. Fenollosa, 1921, volume 2](sources/Epochs-Chinese-Japanese-Art-Fenollosa.lingua#r_EQRVWEQSVG6FMR4CE8YNHNDSSR)
 
 **Korea and the porcelain trade**
 
@@ -52,16 +69,29 @@ The trail reads primary texts in open editions — Chinese treatises in the orig
 - [Chats on Japanese Prints — Arthur Davison Ficke, 1915](sources/Chats-on-Japanese-Prints-Ficke.lingua#r_RD57CHBSZVTZ4V4EW03FKXCF3V)
 - [Le Japon artistique, documents d'art et d'industrie — réunis par Siegfried Bing, volume 1, 1888](sources/Le-Japon-artistique-Bing.lingua#r_DW88R17GDB5VX7D3YVWTXB00QW)
 - [Van Gogh and Japanese prints — Van Gogh Museum collection records and the letter of 15 July 1888](sources/Van-Gogh-and-Japan-Van-Gogh-Museum.lingua#r_4VFT48Q3DKT8T2628ZWZQMZRJC)
+- [Sesshū in the Tokyo National Museum — the Splashed-Ink Landscape and Autumn and Winter Landscapes](sources/Sesshu-Tokyo-National-Museum.lingua#r_VN5R49MS3M1PMFNZJ00VAWW18T)
 - [Visualizing Cultures — Massachusetts Institute of Technology](sources/Visualizing-Cultures-MIT.lingua#r_8CRBVY4YYFDQC44AT2ZSJCQNC8)
+- [Hokousaï — Edmond de Goncourt](sources/Hokousai-Goncourt.lingua#r_3X4W09G3GSYB55XJ3P12WAQVWE)
 
 **India and Iran**
 
+- [History of Indian and Indonesian Art — Ananda K. Coomaraswamy, 1927](sources/History-Indian-Indonesian-Art-Coomaraswamy.lingua#r_4G054CEDT775FWESN3RDKS9ADJ)
+- [Notes on the Bauddha Rock-Temples of Ajanta — James Burgess, 1879](sources/Ajanta-rock-temples-Burgess.lingua#r_6N5JEAT6QTA62FYWTTQZSX33GT)
+- [The Vishnudharmottara, Part III — translated by Stella Kramrisch, 1928](sources/Vishnudharmottara-Kramrisch.lingua#r_8FFRRF2DPJHWD7Y9EMCT3EBWG3)
+- [The Bābur-nāma in English — translated by Annette Beveridge, Project Gutenberg ebook 44608](sources/Baburnama-Beveridge.lingua#r_21GD00VWDK0JJMGV998CJRFXB8)
+- [Travels in India — Jean-Baptiste Tavernier, translated by V. Ball, 1889](sources/Tavernier-Travels-in-India.lingua#r_CWZTGJ44B2BEJE8SAGGVX6V4KC)
 - [The Dance of Siva: Fourteen Indian Essays — Ananda K. Coomaraswamy, 1918](sources/Dance-of-Siva-Coomaraswamy.lingua#r_JHJ015EFR04XAK4C940WKP8Y5Z)
 - [The Beginnings of Buddhist Art and other essays — Alfred Foucher, 1917](sources/Beginnings-of-Buddhist-Art-Foucher.lingua#r_HAWHX3NFKDKYJEACRZQYBST9D5)
 - [The A'in-i Akbari of Abu'l Fazl, volume 1 — translated by H. Blochmann, Calcutta 1873](sources/Ain-i-Akbari-Blochmann.lingua#r_A3MGJ26SPF09F1DEM6B33R7YB4)
 - [The Akbarnama paintings — Victoria and Albert Museum collection records IS.2-1896](sources/Akbarnama-Victoria-and-Albert-Museum.lingua#r_SX81DMKZY55YJRKKF5C54FFA3H)
 - [Calligraphers and Painters — a treatise by Qadi Ahmad, translated by V. Minorsky, Freer Gallery 1959](sources/Calligraphers-and-Painters-Qadi-Ahmad.lingua#r_AYDYAAA11J7FE9W6FEEEYYNVCG)
 - [Período Mogol, 1526–1857 — Deborah Gustlin and Zoe Gustlin, Uma perspectiva mundial da apreciação da arte, LibreTexts](sources/Gustlin-Periodo-Mogol-LibreTexts.lingua#r_NQ8B750R9HGCKRPRR6XD7H2CB7)
+
+**Southeast Asia**
+
+- [Barabudur: Archaeological Description — N. J. Krom, 1927](sources/Barabudur-Krom.lingua#r_BRD3KAMT29V3RCMKB5B59JFES2)
+- [Epigraphia Birmanica, volume I: the Myazedi inscriptions — Duroiselle and Blagden](sources/Epigraphia-Birmanica.lingua#r_EMWSB9AWDW50KT78PCP9PS0WC5)
+- [真臘風土記, The Customs of Cambodia — Zhou Daguan, Chinese Wikisource](sources/Zhou-Daguan-Zhenla-fengtu-ji.lingua#r_338JBCWG1FGT8TZK232ZQRAT6B)
 
 **Across the trail**
 
@@ -76,8 +106,9 @@ The trail reads primary texts in open editions — Chinese treatises in the orig
 - [Rusgas do mundo flutuante: a construção orientalista da presença japonesa no impressionismo — Fabiano de Araujo](sources/Rusgas-do-mundo-flutuante-Araujo.lingua#r_HP0ZHT4GJZK8BTCM984AVWY0B6)
 - [Artistas nipo-brasileños y brasileños japonizados — Michiko Okano](sources/Artistas-nipo-brasilenos-Okano.lingua#r_RP9G9ETCK5G1Q3RB7JT8R6PPZM), in Spanish, by a scholar at UNIFESP
 - [Instituto Tomie Ohtake, São Paulo — biography of Tomie Ohtake](sources/Instituto-Tomie-Ohtake.lingua#r_CQ1EP8E19CHFCWA2W9AM83TATJ)
+- [Período Gupta, Império Khmer and Dinastia Song — Gustlin and Gustlin, LibreTexts, sections 6.10 to 6.12](sources/Gustlin-arte-asiatica-LibreTexts.lingua#r_B0903Y044KMP2PE20R0BBZ3QBC), in Portuguese
 
-**Access.** Public domain: Okakura, Petrucci, Strange, Bing, Coomaraswamy, Foucher, Abu'l Fazl in Blochmann's translation and the Chinese texts; Ficke in the United States and Brazil. Open licences: the Met's Open Access data under CC0; Visualizing Cultures under CC BY-NC-SA 3.0; the USP articles under CC BY-NC 4.0; Araujo's and Okano's articles under CC BY 4.0. In copyright, read online only: Qadi Ahmad, digitised with the rights holder's permission. In copyright, not inspected: Cahill and Said. The Van Gogh Museum, V&A, ColourLex and Instituto Tomie Ohtake pages are free to read under their sites' terms. All entries were checked on 12 December 2026.
+**Access.** Public domain: Okakura, Petrucci, Strange, Bing, Coomaraswamy, Foucher, Abu'l Fazl in Blochmann's translation, the Chinese texts including Zhou Daguan, Fenollosa, Goncourt, Burgess, Tavernier, Beveridge's Babur, Epigraphia Birmanica, and Coomaraswamy's and Krom's books of 1927, these two in the United States and in life-plus-seventy countries; Kramrisch's Vishnudharmottara of 1928 in the United States only; Ficke in the United States and Brazil. Open licences: the Met's Open Access data under CC0; Gustlin and Gustlin under CC BY 4.0; Visualizing Cultures under CC BY-NC-SA 3.0; the USP articles under CC BY-NC 4.0; Araujo's and Okano's articles under CC BY 4.0. In copyright, read online only: Qadi Ahmad, digitised with the rights holder's permission. In copyright, not inspected: Cahill and Said. The Van Gogh Museum, V&A, ColourLex and Instituto Tomie Ohtake pages are free to read under their sites' terms. The Tokyo National Museum pages are free to read under its terms. All entries were checked on 12 December 2026.
 
 **Return:** [Asian art traditions](Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P).
 } r_2Q010J2WS33TS5J4CCTWW8PFXS

@@ -4,6 +4,9 @@ Import "sources/Sertoes-e-sertanejos-Ab-Saber.lingua"
 Import "sources/Relevo-brasileiro-Ross-1985.lingua"
 Import "sources/Macrocompartimentos-do-relevo-IBGE.lingua"
 Import "sources/The-Physical-Environment-Ritter.lingua"
+Import "sources/Wegener-Entstehung-der-Kontinente-1920.lingua"
+Import "sources/Du-Toit-South-America-and-South-Africa-1927.lingua"
+Import "sources/This-Dynamic-Earth-USGS.lingua"
 Import "sources/Koppen-climate-map-for-Brazil-Alvares.lingua"
 Import "sources/Biomas-e-Sistema-Costeiro-Marinho-IBGE.lingua"
 Import "sources/Divisao-Hidrografica-Nacional-DHN250.lingua"
@@ -51,6 +54,9 @@ The trail reads landscapes through two classic Brazilian geographers, one open E
 - [Rainfall regimes of the Green Sahara — Tierney, Pausata and deMenocal, Science Advances 2017](sources/Rainfall-regimes-of-the-Green-Sahara-Tierney.lingua#r_S7AJVVK5R8D3Z2PM5JTTEQF4MP)
 - [The Hindu Kush Himalaya Assessment — Wester and others, editors, ICIMOD and Springer 2019](sources/Hindu-Kush-Himalaya-Assessment-ICIMOD.lingua#r_TEQJQ0AK5BZM8FTMTDK9JDGQ8W) — chapter text not reached
 - [World Weather Attribution — the western European floods of 2021 and the Pakistan floods of 2022](sources/World-Weather-Attribution-floods.lingua#r_C8HS8DE43XH7T0JJJPW98NNNMW)
+- [Die Entstehung der Kontinente und Ozeane — Alfred Wegener, second edition, 1920](sources/Wegener-Entstehung-der-Kontinente-1920.lingua#r_QRFMP3NJF1VY220SX64D4ABCMT)
+- [A Geological Comparison of South America with South Africa — Alexander L. du Toit, 1927](sources/Du-Toit-South-America-and-South-Africa-1927.lingua#r_0K8MNFCDM0CM17RB1KX7A6P817)
+- [This Dynamic Earth: The Story of Plate Tectonics — W. Jacquelyne Kious and Robert I. Tilling, USGS](sources/This-Dynamic-Earth-USGS.lingua#r_HK7T6GT96GG7B8HR12V2H8B18C)
 
 **Official maps and data of Brazil**
 

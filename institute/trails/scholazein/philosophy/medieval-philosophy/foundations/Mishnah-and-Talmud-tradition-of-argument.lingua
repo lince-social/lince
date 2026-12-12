@@ -1,0 +1,48 @@
+Import "../Medieval-philosophy.lingua"
+
+The Mishnah and the Talmud — a tradition of argument (@medphil-talmud: 0, is #chapter, #part-of @medieval-philosophy, #source "../sources/Mishnah-and-Talmud-Sefaria.lingua#r_JWB1B5W7X4319R1KM9SH9GC3WJ", #source "../sources/Further-scholarly-editions.lingua#r_0CN81CGNA6PJFH37PQXQAXCWQ2", #medieval-philosophy "Saadia-and-Judah-Halevi.lingua#r_DT4DZZ8YZGHXE5KDB3BW2PSFX0") { r_P33TWP87KMAS0DPMF9QQCGTRKR
+**Read:** in the [Mishnah and Talmud on Sefaria](../sources/Mishnah-and-Talmud-Sefaria.lingua#r_JWB1B5W7X4319R1KM9SH9GC3WJ):
+
+- Mishnah, Pirkei Avot 1:1–1:18, the chain of tradition from Moses to the sages and the first sayings, in Joshua Kulp's translation or in Joseph Gorfinkle's of 1913 on Project Gutenberg.
+- Mishnah, Eduyot 1:4–1:6: why the opinions of Shammai and Hillel, and of a single sage against the many, are recorded at all.
+- Babylonian Talmud, Eruvin 13b: "these and those are the words of the living God".
+- Babylonian Talmud, Bava Metzia 59a–59b: the oven of Akhnai, from "On that day Rabbi Eliezer answered all possible answers" to the ostracism of Rabbi Eliezer and its consequences.
+
+Read each passage first in English, then follow it on the facing Hebrew and Aramaic text as far as you can.
+
+**The inherited question.** After the Romans destroyed the Temple in Jerusalem in 70, the priesthood and the sacrifices that had held Judaism together were gone. What would hold it now? The rabbis, scholars of the law gathered first at Yavneh and later in Galilee and Babylonia, answered: the Torah, written and oral, studied and argued over. That answer raised a philosophical problem that runs through every later lesson in this part of the trail. If the law is divine, how can learned people disagree about it, and how is a disagreement settled: by reason, by majority, by tradition, or by a voice from heaven?
+
+**The source first.** *The chain.* Avot opens: "Moses received the Torah at Sinai and transmitted it to Joshua, Joshua to the elders, and the elders to the prophets, and the prophets to the Men of the Great Assembly." The authority of the sages rests on a line of teachers, not on new revelation.
+
+*The record of dissent.* Eduyot asks why the Mishnah bothers to record the losing opinions. Its answers: to teach later generations that a person should not always persist in his opinion, since "the fathers of the world", Shammai and Hillel, gave way; and so that a later court, greater "in wisdom and in number", may rely on a minority view and overturn an earlier decision. Rabbi Judah adds a third reason: so that someone who claims a tradition can be told it was the refuted opinion of one person.
+
+*Two true opinions.* In Eruvin, the schools of Shammai and Hillel disputed for three years until a heavenly voice declared: "Both these and those are the words of the living God. However, the halakha is in accordance with the opinion of Beit Hillel." Why Hillel? Because they were "agreeable and forbearing", taught their opponents' opinions with their own, and even cited Shammai's first.
+
+*Not in heaven.* In Bava Metzia, Rabbi Eliezer argues alone that a certain oven is ritually pure. When argument fails, he calls on a carob tree, a stream and the walls of the study hall, which move to support him; finally a heavenly voice declares that the law follows him. Rabbi Yehoshua stands and quotes Deuteronomy 30:12, "It is not in heaven": the Torah was given at Sinai, and it says to follow the majority. Elijah later reports that God smiled and said, "My children have triumphed over Me." The story does not end there. The sages burn the objects Eliezer had declared pure and ostracise him; Rabbi Akiva brings him the news in mourning clothes; Eliezer weeps and the world's harvests are struck.
+
+The argument of the Akhnai story, reconstructed:
+
+1. The Torah has been given to human beings and placed in their hands.
+2. The Torah itself commands that disputed law be decided by the majority of the qualified court.
+3. A miracle or a heavenly voice is not an argument from the Torah.
+4. So even a true heavenly voice cannot decide the law against the majority.
+
+**Its conditions.** The Mishnah was edited around 200, in Roman Palestine, under Rabbi Judah the Prince, from teachings until then transmitted orally. The two Talmuds are commentaries on it, the Gemara, in Hebrew and Aramaic: the Jerusalem Talmud, closed around 400 in Galilee, and the much larger Babylonian Talmud, shaped over the following centuries in the academies of Sura and Pumbedita, in the Sasanian empire, whose state religion was Zoroastrian. The rabbis had no state and, in Palestine, little power; their authority rested on study, on courts whose rulings people accepted, and on a culture of memorised argument. The form of the text, opinions placed side by side with names attached, preserves that oral culture of the study house.
+
+**Interpretation.** The main reading, common in Jewish thought and in modern philosophy of law, sees the Talmud as a tradition that institutionalised disagreement: truth is plural, interpretation belongs to the human community, and even God accepts defeat by a well-run argument. Eduyot and Eruvin support it. The strongest rival reading looks at how the Akhnai story ends. The minority is not tolerated but shamed and excluded, and the narrator counts the cost in burned harvests; the story is about the dangers of humiliating a colleague as much as about the autonomy of reason. Jeffrey Rubenstein's literary study of Talmudic stories, named in [further editions](../sources/Further-scholarly-editions.lingua#r_0CN81CGNA6PJFH37PQXQAXCWQ2), reads the Babylonian telling in this way. A second rival reading asks whether this is philosophy at all: the rabbis argue about cases of law, not about first principles, and the step to systematic Jewish philosophy came only with [Saadia](Saadia-and-Judah-Halevi.lingua#r_DT4DZZ8YZGHXE5KDB3BW2PSFX0), who borrowed his method from Islamic theology.
+
+**The strongest objection.** "These and those are the words of the living God" seems to violate the law of non-contradiction: one oven cannot be both pure and impure. Either the phrase means only that both opinions are legitimate interpretations, which is no longer a claim about truth, or it means that the law is constituted by the community's decision, which makes the content of revelation depend on a vote. Each option costs something that the tradition also wanted to keep.
+
+**Place in the conversation.** Every Jewish philosopher in this trail was trained in this literature first: Saadia was head of the academy of Sura, Maimonides wrote his code of law, the Mishneh Torah, before the Guide, and Gersonides was a legal authority. In the twentieth century Levinas gave Talmudic readings alongside his philosophy; see [Levinas — the face of the other](../../phenomenology-and-existentialism/foundations/Levinas-the-face-and-responsibility.lingua#r_A90131Z83Z9V8DR5J6CSQFAG29). The scriptures the rabbis interpret are read as literature in [The Hebrew Bible as literature](../../../literature/ancient-literature/foundations/Hebrew-Bible-as-literature.lingua#r_ZZ69Z5CP4P22ZQ5WZ45NRYDZ0G). The disputed question of the Latin universities, in [Read a disputed question](../methods/Reading-a-disputed-question.lingua#r_KBP0RRENCFB2TT95P1AKJZWH0X), is another institution that preserved objections beside answers; compare them.
+
+**Work:**
+
+1. Write the Akhnai argument in four premises. Then write Rabbi Eliezer's best reply: what premise would he reject?
+2. Set Eduyot 1:4–1:6 beside Eruvin 13b. List every reason given for recording or preferring an opinion, and classify each as epistemic, legal or moral.
+3. Read the end of the Akhnai story again. In 400 words, decide whether the story praises the majority or warns against it.
+4. Compare the form of a page of Talmud with the form of a Latin disputed question: where does each place the objections, the authorities and the decision?
+
+**Continue:** [Saadia Gaon and Judah Halevi — reason's warrant and the Kuzari's challenge](Saadia-and-Judah-Halevi.lingua#r_DT4DZZ8YZGHXE5KDB3BW2PSFX0).
+
+**Return:** [Late antiquity and medieval philosophy](../Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+} r_P33TWP87KMAS0DPMF9QQCGTRKR

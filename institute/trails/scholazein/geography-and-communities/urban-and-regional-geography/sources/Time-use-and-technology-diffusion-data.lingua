@@ -1,0 +1,19 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Time-use and technology-diffusion data — Eurostat HETUS, Japan's Survey on Time Use and Leisure Activities, and Our World in Data's mobile subscriptions (@urbgeo-time-use-diffusion-data: 0, is #reference, #part-of @urbgeo-sources) { r_7VW0G052Q6MDF7YW59MMBKYCRP
+Three open data sets for the Hägerstrand lesson.
+
+**Harmonised European Time Use Surveys, HETUS** — Eurostat. [Time use survey overview](https://ec.europa.eu/eurostat/web/time-use-surveys), with the tables of the 2010 and later waves in the Eurostat database.
+
+**Survey on Time Use and Leisure Activities** — Statistics Bureau of Japan. [Survey page](https://www.stat.go.jp/english/data/shakai/index.html), a five-yearly survey of time use by sex, age and activity.
+
+**Mobile cellular subscriptions per 100 people** — Our World in Data, from the International Telecommunication Union's World Telecommunication/ICT Indicators Database. [Grapher page](https://ourworldindata.org/grapher/mobile-cellular-subscriptions-per-100-people), with a downloadable CSV; the area's general record for the site is [Our World in Data](../../../political-economy/sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G).
+
+**Licence:** Eurostat data may be reused with acknowledgement; the Statistics Bureau of Japan permits reuse with attribution under its terms of use; Our World in Data publishes its charts under CC BY 4.0, while the underlying ITU data keep the ITU's terms.
+
+**Inspected on 12 December 2026:** the Eurostat time-use overview page; the Japanese survey page with its list of questionnaires for 2006, 2011, 2016, 2021 and 2026; the Our World in Data CSV, from which the lesson quotes the values for Sweden, the United States, South Korea, Brazil, India, Kenya and Nigeria — Sweden 5.4 per 100 in 1990 and 117.2 in 2010; Brazil 13.3 in 2000 and 101.7 in 2010; India 0.34 in 2000 and 60.5 in 2010; Kenya 0.42 in 2000, 60.0 in 2010 and 126.5 in 2024. Not reachable that day: the United States Bureau of Labor Statistics' American Time Use Survey pages and IPUMS Time Use (both 403), and the Indian Ministry of Statistics' time-use page, which returned an empty page.
+
+**How to use it:** the Hägerstrand lesson's exercises on prisms and on diffusion curves.
+
+**Return:** [Urban and regional geography sources — IBGE data, international urban statistics, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_7VW0G052Q6MDF7YW59MMBKYCRP

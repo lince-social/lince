@@ -16,9 +16,25 @@ Import "sources/Putnam-Transnational-and-text-searchable.lingua"
 Import "sources/Digital-newspaper-libraries.lingua"
 Import "sources/Oral-history-collections.lingua"
 Import "sources/Portelli-and-Thompson-oral-history.lingua"
+Import "sources/Polybius-Histories-Paton.lingua"
+Import "sources/Sima-Qian-Shiji-130-and-Letter-to-Ren-An.lingua"
+Import "sources/Ibn-Khaldun-Muqaddimah.lingua"
+Import "sources/Gibbon-Decline-and-Fall-volumes-3-and-6.lingua"
+Import "sources/Ranke-Latin-and-Teutonic-nations.lingua"
+Import "sources/Michelet-Histoire-de-France-and-Le-Peuple.lingua"
+Import "sources/Spengler-Decline-of-the-West.lingua"
+Import "sources/Toynbee-A-Study-of-History.lingua"
+Import "sources/Rodrigues-1976-Toynbee.lingua"
+Import "sources/Annales-1929-A-nos-lecteurs.lingua"
+Import "sources/Bloch-Les-rois-thaumaturges.lingua"
+Import "sources/Burke-French-historical-revolution.lingua"
+Import "sources/Guha-Subaltern-Studies.lingua"
+Import "sources/Chakrabarty-Provincializing-Europe.lingua"
+Import "sources/Elibio-Junior-2015-Provincializar-a-Europa.lingua"
+Import "sources/Spivak-Pode-o-subalterno-falar.lingua"
 
 Historical inquiry sources — Bloch, Carr, Langlois and Seignobos, IntCal, the schools and readings from several countries (@hih-sources: 0, is #chapter, #part-of @historical-inquiry-and-historiography) { r_GK2X0GNEVYKVYFXZ25RMZ84AVB
-The trail reads three classics of method — a positivist manual, Bloch's unfinished defence of the craft and Carr's lectures — beside an archaeology textbook, the open calibration curves and tree-ring archive that every radiocarbon date now depends on, dating case papers from Morocco, Australia, Spain, Chile, the United States and Turkey, one founding act of source criticism, a critique of digitised archives with the newspaper libraries of six countries, oral-history collections and handbooks, the programmatic texts of the main schools, and a Brazilian article on the birth of the Annales. The lessons give original explanations and assign chapters, sections or pages. Books and downloads stay outside the repository.
+The trail reads three classics of method — a positivist manual, Bloch's unfinished defence of the craft and Carr's lectures — beside an archaeology textbook, the open calibration curves and tree-ring archive that every radiocarbon date now depends on, dating case papers from Morocco, Australia, Spain, Chile, the United States and Turkey, one founding act of source criticism, a critique of digitised archives with the newspaper libraries of six countries, oral-history collections and handbooks, the programmatic texts of the main schools, and a Brazilian article on the birth of the Annales; and, for the history of history writing, Polybius, Sima Qian, Ibn Khaldun, Gibbon, Ranke, Michelet, Spengler and Toynbee in open texts or library editions, the Annales manifesto of 1929 and Bloch's Royal Touch, Burke's history of the school, Guha's Subaltern Studies, Chakrabarty's Provincializing Europe, and Brazilian readings of Toynbee, Chakrabarty and Spivak. The lessons give original explanations and assign chapters, sections or pages. Books and downloads stay outside the repository.
 
 The following source Records belong to this trail:
 
@@ -39,10 +55,26 @@ The following source Records belong to this trail:
 - [Digitised newspaper and document libraries — Chronicling America, Gallica, Delpher, Trove, the NDL Digital Collections and the Hemeroteca Digital Brasileira](sources/Digital-newspaper-libraries.lingua#r_0AJY9BF05K0FRWNJ1JAWJAZJHH)
 - [Oral-history collections — the USC Shoah Foundation, the 1947 Partition Archive, the Federal Writers' Project slave narratives and FGV CPDOC](sources/Oral-history-collections.lingua#r_KVDPP8ZNG9CXMCZ24H7ME7KN06)
 - [Oral history as method — Alessandro Portelli's The Death of Luigi Trastulli and Paul Thompson's The Voice of the Past](sources/Portelli-and-Thompson-oral-history.lingua#r_NR73E3Q8MB22N0BB640MJH81V8)
+- [The Histories — Polybius, translated by W. R. Paton, at LacusCurtius](sources/Polybius-Histories-Paton.lingua#r_CXSZAQY4182NRVFSH1YXJY159S)
+- [Sima Qian — Shiji chapter 130, the Grand Historian's own preface, and the Letter to Ren An, Chinese Wikisource](sources/Sima-Qian-Shiji-130-and-Letter-to-Ren-An.lingua#r_BFH19163WNFDPXDKVNM5F5X42P)
+- [The Muqaddimah — Ibn Khaldun, in de Slane's French, Rosenthal's English and the Brazilian Os Prolegômenos](sources/Ibn-Khaldun-Muqaddimah.lingua#r_RHVJ0YTFZWRPTBMWWRAKFNAJDW)
+- [The History of the Decline and Fall of the Roman Empire, volumes 3 and 6 — Edward Gibbon, Project Gutenberg](sources/Gibbon-Decline-and-Fall-volumes-3-and-6.lingua#r_QPV4DNDPMXSRPA3DD7VC76H65Y)
+- [Histories of the Latin and Teutonic Nations — Leopold von Ranke, the German first edition of 1824 and Ashworth's translation of 1887](sources/Ranke-Latin-and-Teutonic-nations.lingua#r_1NSP2RDR0FQA5YTCB3SDXF6VXA)
+- [Jules Michelet — Histoire de France with the Preface of 1869, and Le Peuple, Project Gutenberg](sources/Michelet-Histoire-de-France-and-Le-Peuple.lingua#r_276F8HJ73B6M1PJ34J10R5HA3X)
+- [The Decline of the West, volume 1 — Oswald Spengler, translated by Charles Francis Atkinson, Project Gutenberg](sources/Spengler-Decline-of-the-West.lingua#r_9C030J8BNB8D0498RJZZW16AM0)
+- [A Study of History — Arnold J. Toynbee, with D. C. Somervell's abridgement](sources/Toynbee-A-Study-of-History.lingua#r_ADV2W7QMWW2S1HJSKK156TNCFR)
+- [Toynbee e a história das civilizações — José Honório Rodrigues, Revista de História, USP, 1976](sources/Rodrigues-1976-Toynbee.lingua#r_J5EPYW2XS9AWRTVS915MH3J7WN)
+- [À nos lecteurs — Lucien Febvre and Marc Bloch, Annales d'histoire économique et sociale, 1929](sources/Annales-1929-A-nos-lecteurs.lingua#r_8SM5HCB9EVX63FZENDVAMN0G5P)
+- [Les rois thaumaturges — Marc Bloch, 1924](sources/Bloch-Les-rois-thaumaturges.lingua#r_R4Z88S77FA5M18D9TT39WGDFAF)
+- [The French Historical Revolution: The Annales School, 1929–89 — Peter Burke](sources/Burke-French-historical-revolution.lingua#r_D5MXSG9VFTCX1P31H5PD4QH313)
+- [Ranajit Guha — Subaltern Studies I, 1982, and Elementary Aspects of Peasant Insurgency in Colonial India, 1983](sources/Guha-Subaltern-Studies.lingua#r_6CBPAC771DKKDP6RPD86VD16F3)
+- [Provincializing Europe: Postcolonial Thought and Historical Difference — Dipesh Chakrabarty](sources/Chakrabarty-Provincializing-Europe.lingua#r_JX6V6MZTZEQMGEFXSY73N92P4Z)
+- [Provincializar a Europa: a proposta epistemológica de Dipesh Chakrabarty — Elíbio Júnior, Lima and Almeida, 2015](sources/Elibio-Junior-2015-Provincializar-a-Europa.lingua#r_6W5RQ1DBFRW2ZN4G71TDPTRVWD)
+- [Pode o subalterno falar? — Gayatri Chakravorty Spivak, Editora UFMG, 2010](sources/Spivak-Pode-o-subalterno-falar.lingua#r_DF8Z9SKCWPW5A361M23A1Z93DY)
 
 Shared with the era trails: the Lagoa Santa papers, the Lapa do Santo rock-art paper, the p3k14c database, the Smithsonian's Human Origins site and the Posth genome study live in [Human origins and prehistory sources](../human-origins-and-prehistory/Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD); OpenStax World History and Thucydides live in [Ancient and medieval history sources](../ancient-and-medieval-histories/Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M). The Hemeroteca Digital Brasileira and FGV CPDOC live in [History of Brazil sources](../history-of-brazil/Sources.lingua#r_WZ6HWQV6373376SEQA1BP8F50S).
 
-Access differs. Open and public domain: Langlois and Seignobos on Project Gutenberg; Valla in Coleman's 1922 translation; the Marx texts at the Marxists Internet Archive. Open access under Creative Commons Attribution: the IntCal20 and SHCal20 papers. Free to read: the Persée edition of Braudel's article, the NOAA archive, the Revista Maracanã article. Open access: the Monte Verde and Lapa do Santo papers. Abstracts free, texts by subscription: the dating papers in Nature and Science, Putnam's article. Copyrighted and assigned by chapter, not inspected: Carr, Renfrew and Bahn, Thompson, Portelli, Paul Thompson; Bloch's book was located through library records and its French text at UQAC did not answer on 12 December 2026, at the first visit or at the second-round retry. Every entry was checked on that date.
+Access differs. Open and public domain: Langlois and Seignobos on Project Gutenberg; Gibbon, Michelet and the English Spengler on Project Gutenberg; Paton's Polybius on LacusCurtius; Ranke's Histories of the Latin and Teutonic Nations and de Slane's French Ibn Khaldun in Internet Archive scans; the Chinese text of Sima Qian on Wikisource; Bloch's Rois thaumaturges in the Internet Archive; free to read on Persée: the 1929 Annales manifesto; free to read in the USP Revista de História: Rodrigues on Toynbee; Valla in Coleman's 1922 translation; the Marx texts at the Marxists Internet Archive. Open access under Creative Commons Attribution: the IntCal20 and SHCal20 papers. Free to read: the Persée edition of Braudel's article, the NOAA archive, the Revista Maracanã article. Open access: the Monte Verde and Lapa do Santo papers. Abstracts free, texts by subscription: the dating papers in Nature and Science, Putnam's article. Copyrighted and assigned by chapter, not inspected: Toynbee, Burke, Guha, Chakrabarty and the Portuguese Spivak; Carr, Renfrew and Bahn, Thompson, Portelli, Paul Thompson; Bloch's book was located through library records and its French text at UQAC did not answer on 12 December 2026, at the first visit or at the second-round retry. Every entry was checked on that date.
 
 **Return:** [Historical inquiry and historiography](Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
 } r_GK2X0GNEVYKVYFXZ25RMZ84AVB

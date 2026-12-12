@@ -2182,51 +2182,89 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     }
 }
 
+/// Both GPU hosts use the same world, camera and population probe.
+fn setup_h2<H: crate::host::Host>(
+    stage: &mut crate::stage::Stage<H>,
+    opts: &Options,
+) -> (super::h2::H2Stage, Value) {
+    let built = super::h2::build(stage, 0, &h2_options(opts));
+    if opts.population > 0
+        && let Some(table) = super::h2::add_population(stage, built.world, opts.population)
+    {
+        stage.spatial.worlds[built.world].observe_population(table);
+    }
+    if let Some(t) = opts.path_at {
+        let output = &stage.output_descs()[0];
+        let aspect = output.width as f32 / output.height.max(1) as f32;
+        stage.set_spatial_camera(
+            built.view,
+            built.path.camera(t as f32, super::h2::FOV_Y, aspect),
+        );
+    } else {
+        stage.fly_from(built.view, Some(built.path.clone()), opts.path_start);
+    }
+    (built, stage.host().describe())
+}
+
 /// `h2`: the H2 workload (`04d` §2, P4): the World workstream's H2 scene in a spatial view on
-/// the reference output E, its 30 slabs as faces, the scripted 60 s fly-through looping, the
+/// one output, its 30 slabs as faces, the scripted 60 s fly-through looping, the
 /// design's cloud of 1.5 million splats in the `over` pass (`LINCE_STAGE_SPLATS=off` leaves it
 /// out, for before-and-after runs). Reports the frames of the measured window, the governor's
 /// tiers and the longest run of late frames (the gate: ≥ 97 % on time, never two late frames in
 /// a row).
 pub fn h2(opts: &Options) -> Result<Value, String> {
-    use crate::proof::device::spawn_headless;
-    let hz = opts
-        .headless_hz
-        .unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
-    let period = (1e9 / hz).round() as u64;
-    let mut out = crate::host::headless::HeadlessOutput::reference_e();
-    out.period_ns = period;
-    let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
-    std::mem::forget(content);
-    let scene_opts = h2_options(opts);
-    let (path_at, path_start) = (opts.path_at, opts.path_start);
-    let population = opts.population;
+    use super::device::spawn_device;
+    use crate::host::{headless::HeadlessHost, nested::NestedHost};
+    let (stage_ends, _content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
+    let device = crate::gpu::DeviceConfig {
+        wsi: matches!(opts.host, HostChoice::Nested(_)),
+        validation: opts.validation,
+    };
+    let cfg = StageConfig {
+        unpaced: opts.unpaced,
+        ..Default::default()
+    };
+    // Multiplying the full scene's splats and triangles can take longer than a minute.
+    // The warm-up and measured flight below start only after the scene is ready.
+    let setup_timeout = Duration::from_secs(if !opts.small_scene && opts.h2_scale > 1 {
+        240
+    } else {
+        60
+    });
+    let setup = opts.clone();
     let t_build = std::time::Instant::now();
-    let (mut stage, _grants, built) = spawn_headless(
-        vec![out],
-        crate::stage::StageConfig {
-            unpaced: opts.unpaced,
-            ..Default::default()
-        },
-        stage_ends,
-        move |s| {
-            let b = crate::proof::h2::build(s, 0, &scene_opts);
-            if population > 0
-                && let Some(table) = crate::proof::h2::add_population(s, b.world, population)
-            {
-                s.spatial.worlds[b.world].observe_population(table);
+    let (mut stage, _grants, (built, host_info)) = match opts.host.clone() {
+        HostChoice::Headless => {
+            let hz = opts
+                .headless_hz
+                .unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
+            let mut out = HeadlessOutput::reference_e();
+            out.period_ns = (1e9 / hz).round() as u64;
+            spawn_device(
+                device,
+                move |gpu| HeadlessHost::new(gpu, &[out]),
+                cfg,
+                stage_ends,
+                setup_timeout,
+                move |stage| setup_h2(stage, &setup),
+            )
+        }
+        HostChoice::Nested(mut nested) => {
+            if opts.dump.is_some() {
+                return Err("H2 image dumps require --host headless".into());
             }
-            match path_at {
-                Some(t) => s.set_spatial_camera(
-                    b.view,
-                    b.path
-                        .camera(t as f32, crate::proof::h2::FOV_Y, 1920.0 / 1080.0),
-                ),
-                None => s.fly_from(b.view, Some(b.path.clone()), path_start),
-            }
-            b
-        },
-    )?;
+            nested.outputs = 1;
+            spawn_device(
+                device,
+                move |gpu| NestedHost::new(gpu, nested),
+                cfg,
+                stage_ends,
+                setup_timeout,
+                move |stage| setup_h2(stage, &setup),
+            )
+        }
+        HostChoice::Null => return Err("H2 requires a headless or nested Vulkan host".into()),
+    }?;
     let build_s = t_build.elapsed().as_secs_f64();
     let stage_drm: Vec<u64> = procfs::drm_clients().iter().map(|c| c.id).collect();
     std::thread::sleep(Duration::from_secs(3));
@@ -2235,15 +2273,21 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     std::thread::sleep(Duration::from_secs_f64(opts.seconds.max(1.0)));
     let t1 = now_ns();
     let (res1, tasks1) = (Resources::now(Some(&stage.status)), procfs::tasks());
-    if let Some(path) = &opts.dump {
-        let bgra = stage.snapshot(0).ok_or("no snapshot")?;
-        let mut ppm = b"P6\n1920 1080\n255\n".to_vec();
+    let snapshot = opts
+        .dump
+        .as_ref()
+        .map(|_| stage.snapshot(0).ok_or("no snapshot"))
+        .transpose()?;
+    let report = stage.stop()?;
+    let output = &report.outputs[0];
+    let period = output.period_ns;
+    if let (Some(path), Some(bgra)) = (&opts.dump, snapshot) {
+        let mut ppm = format!("P6\n{} {}\n255\n", output.width, output.height).into_bytes();
         for px in bgra.as_chunks::<4>().0 {
             ppm.extend_from_slice(&[px[2], px[1], px[0]]);
         }
         std::fs::write(path, ppm).map_err(|e| e.to_string())?;
     }
-    let report = stage.stop()?;
     if let Some(path) = &opts.records {
         let v = json!({ "frames": report.frames, "inputs": report.inputs });
         std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?)
@@ -2260,10 +2304,12 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     }
     Ok(json!({
         "scenario": "h2",
-        "host": "headless",
-        "output": { "width": 1920, "height": 1080, "hz": hz },
+        "host": if device.wsi { "nested" } else { "headless" },
+        "host_info": host_info,
+        "host_counters": report.host,
+        "output": { "width": output.width, "height": output.height, "hz": round(1e9 / period as f64, 4), "period_ns": period },
         "faces": built.faces.len(),
-        "population": population,
+        "population": opts.population,
         "population_rows": report.populations.first(),
         "scene_build_s": round(build_s, 2),
         "measured_s": round((t1 - t0) as f64 / 1e9, 2),

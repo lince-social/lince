@@ -185,6 +185,7 @@ impl Drop for Mapped {
 }
 
 fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobResult {
+    let stored = matches!(&job, Job::StoredMethod { .. });
     match job {
         Job::Digest { input } => match inputs.get(input as usize) {
             Some(input) => digest(input.bytes(), staging),
@@ -204,7 +205,12 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobRe
             None => JobResult::Failed(format!("there is no input {module}")),
         },
         Job::Probe(probe) => JobResult::Probe(self::probe(probe)),
-        Job::Method {
+        Job::StoredMethod {
+            name,
+            input,
+            parameters,
+        }
+        | Job::Method {
             name,
             input,
             parameters,
@@ -216,7 +222,7 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobRe
                 return JobResult::Failed(format!("there is no input {input}"));
             };
             match (method.run)(input.bytes(), &parameters) {
-                Ok(answer) => answered(name, answer, staging),
+                Ok(answer) => answered(name, answer, staging, stored),
                 Err(why) => JobResult::Failed(format!("{name}: {why}")),
             }
         }
@@ -224,11 +230,12 @@ fn run(job: Job, inputs: &[Mapped], staging: &Path, methods: &[Method]) -> JobRe
 }
 
 /// A method's answer: written to staging as [`METHOD_ANSWER`] (adopted by hash once the worker
-/// has ended) and sent in the frame.
-fn answered(name: String, answer: Vec<u8>, staging: &Path) -> JobResult {
-    if answer.len() > MAX_ANSWER {
+/// has ended). A stored method sends only its digest in the frame.
+fn answered(name: String, answer: Vec<u8>, staging: &Path, stored: bool) -> JobResult {
+    let limit = if stored { 64 << 20 } else { MAX_ANSWER };
+    if answer.len() > limit {
         return JobResult::Failed(format!(
-            "{name} answered with {} bytes, more than the {MAX_ANSWER} a frame carries",
+            "{name} answered with {} bytes, more than the {limit} allowed",
             answer.len()
         ));
     }
@@ -242,7 +249,7 @@ fn answered(name: String, answer: Vec<u8>, staging: &Path) -> JobResult {
     };
     JobResult::Method {
         name,
-        answer,
+        answer: if stored { output.hash.to_vec() } else { answer },
         outputs: vec![output],
     }
 }

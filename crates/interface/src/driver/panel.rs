@@ -467,6 +467,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Geist,
     Trails,
     Molecule,
     Materials,
@@ -936,6 +937,9 @@ fn finished(
 
 /// "Stop": the run's stop file is written; the suite ends the case in flight and starts no other.
 fn stop(w: &mut World, lab: &Lab) {
+    if super::geist::stop(w) {
+        return say(w, lab, "Stopping Geist…");
+    }
     if !RUNNING.load(Ordering::Acquire) {
         return say(w, lab, IDLE);
     }
@@ -1171,6 +1175,11 @@ fn builder(lab: Rc<Lab>) -> Builder {
         let line = look::wrap_row(w, shelf);
         let l = lab.clone();
         look::button(w, line, "Stop", move |w| stop(w, &l));
+        let geist = lab.clone();
+        look::button(w, line, "Geist", move |w| {
+            say(w, &geist, "Geist · goals and behaviors");
+            w.set(geist.page, Page::Geist);
+        });
         let (budget, limit) = (lab.budget, lab.limit);
         look::bound_button(
             w,
@@ -2319,6 +2328,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
                 }
                 Page::Vision => {
                     w.untrack(|w| super::frame_inspection::live::show(w, body));
+                    return;
+                }
+                Page::Geist => {
+                    w.untrack(|w| super::geist::show(w, body, l.status));
                     return;
                 }
                 Page::Generate => {

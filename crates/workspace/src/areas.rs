@@ -24,7 +24,7 @@ pub mod page;
 pub mod view;
 
 use lince_content::reactive::{RtExt, Signal};
-use lince_content::vocab::{AreaId, GraphLayout, Immunity, ItemId};
+use lince_content::vocab::{AreaId, GraphLayout, Immunity, ItemId, RecordSet};
 use lince_content::world::{ShellEvent, World};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -647,6 +647,11 @@ pub struct Entry {
     pub spec: Signal<Spec>,
     /// What the Program says of it: how many Records its filter matches, or why none.
     pub status: Signal<Arc<str>>,
+    /// The exact authorized key set used for this Area's existing selector.
+    /// A missing set is distinct from a query with no matches.
+    pub selector: Signal<Option<Arc<RecordSet>>>,
+    /// Preview scope never changes the existing Area effects or grants.
+    pub preview: Signal<PreviewScope>,
     /// Where its Record changes stand: enabled, or the reason they are inactive
     /// ([`changes::follow`]).
     pub standing: Signal<changes::Standing>,
@@ -668,11 +673,45 @@ pub struct NewArea {
     pub size: [f32; 2],
 }
 
+/// Read-only combinations of explicit members, Protein matches and the
+/// settled physics boundary.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PreviewScope {
+    Listed,
+    Inside,
+    #[default]
+    Both,
+    Either,
+}
+
+impl PreviewScope {
+    pub const ALL: [Self; 4] = [Self::Listed, Self::Inside, Self::Both, Self::Either];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Listed => "Listed or matching objects",
+            Self::Inside => "Objects inside the Area",
+            Self::Both => "Listed or matching objects inside",
+            Self::Either => "Listed, matching or inside",
+        }
+    }
+}
+
 /// The Program's side: it places a new Area, declares it and saves it. What the user changes of
 /// an Area afterwards is the entry's signal, which the Program follows.
 pub trait Host {
     /// `false`: nothing can be added now (no saved scene to add to).
     fn create(&self, w: &mut World, area: NewArea) -> bool;
+    /// The Program resolves placement identities and any live data restrictions.
+    fn membership_preview(
+        &self,
+        _w: &mut World,
+        _areas: &Areas,
+        _entry: &Entry,
+        _items: &[ItemId],
+    ) -> Arc<str> {
+        Arc::from("Membership preview is unavailable here.")
+    }
     /// An Assertion of an Area's creation defaults in words, from the entry the draft assertion
     /// editor gave ([`creation::Defaults::assertions`]). The entry itself when the host says
     /// nothing better.
@@ -712,6 +751,10 @@ pub struct Areas {
     /// The Areas each element is inside, as the physics thread reported its settled crossings
     /// (an element it does not move is in none).
     inside: RefCell<rustc_hash::FxHashMap<ItemId, Vec<AreaId>>>,
+    // Reverse lookup for the live preview. Only committed crossings and
+    // removals maintain this index, independent of redraws and selection.
+    occupants: RefCell<rustc_hash::FxHashMap<AreaId, std::collections::BTreeSet<ItemId>>>,
+    membership_revision: Signal<u32>,
     scope: lince_content::reactive::ScopeId,
 }
 
@@ -749,6 +792,8 @@ impl Areas {
                 target_before: Cell::new(None),
                 select_new: Cell::new(false),
                 inside: RefCell::default(),
+                occupants: RefCell::default(),
+                membership_revision: w.signal(0),
                 scope,
             })
         });
@@ -795,6 +840,21 @@ impl Areas {
                     if now.is_empty() {
                         inside.remove(item);
                     }
+                    drop(inside);
+                    let mut occupants = heard.occupants.borrow_mut();
+                    for id in change.left.iter() {
+                        if let Some(members) = occupants.get_mut(id) {
+                            members.remove(item);
+                            if members.is_empty() {
+                                occupants.remove(id);
+                            }
+                        }
+                    }
+                    for &id in change.entered.iter() {
+                        occupants.entry(id).or_default().insert(*item);
+                    }
+                    drop(occupants);
+                    w.update_generation(heard.membership_revision);
                 }
                 _ => {}
             }));
@@ -861,6 +921,8 @@ impl Areas {
             workspace,
             spec: w.signal(spec),
             status: w.signal(Arc::from("")),
+            selector: w.signal(None),
+            preview: w.signal(PreviewScope::default()),
             standing: w.signal(changes::Standing::default()),
             bad_drafts: w.signal(0),
             hole_shows: w.signal(Arc::from("")),
@@ -925,7 +987,40 @@ impl Areas {
         self.entries
             .borrow_mut()
             .retain(|e| !items.contains(&e.item));
-        self.inside.borrow_mut().retain(|i, _| !items.contains(i));
+        let mut inside = self.inside.borrow_mut();
+        let mut occupants = self.occupants.borrow_mut();
+        let mut changed = false;
+        for item in items {
+            if let Some(areas) = inside.remove(item) {
+                changed = true;
+                for id in areas {
+                    if let Some(members) = occupants.get_mut(&id) {
+                        members.remove(item);
+                        if members.is_empty() {
+                            occupants.remove(&id);
+                        }
+                    }
+                }
+            }
+            if let Some(id) = w.area_id(*item, 0)
+                && let Some(members) = occupants.remove(&id)
+            {
+                changed = true;
+                for member in members {
+                    if let Some(ids) = inside.get_mut(&member) {
+                        ids.retain(|&area| area != id);
+                        if ids.is_empty() {
+                            inside.remove(&member);
+                        }
+                    }
+                }
+            }
+        }
+        drop(occupants);
+        drop(inside);
+        if changed {
+            w.update_generation(self.membership_revision);
+        }
         if self.entries.borrow().len() == before {
             return;
         }

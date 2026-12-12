@@ -22,6 +22,7 @@ pub mod decay_inventory;
 pub mod eigen;
 pub mod enm;
 pub mod film_growth;
+pub mod geist;
 pub mod heat_response;
 pub mod led_curve;
 pub mod orbit;
@@ -77,6 +78,8 @@ pub mod tissue_relaxation;
 pub mod elasticity;
 
 pub const METHODS: &[lince_worker::Method] = &[
+    geist::worker::METHOD,
+    geist::control::worker::METHOD,
     lj_minimum::PROFILE.worker,
     lj_motion::PROFILE.worker,
     hydrogen_orbital::PROFILE.worker,

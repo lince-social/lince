@@ -358,3 +358,77 @@ fn state_bytes_restore_the_same_state() {
     drive(&mut b, 0.2, swing, |_| {});
     assert_eq!(a.state_hash(), b.state_hash());
 }
+
+#[test]
+fn external_impulses_and_finite_holds_survive_checkpoints() {
+    let mut a = mechanism();
+    assert!(a.angular_impulse(0, 0.01).is_err());
+    a.switch(Controller::Passive);
+    a.advance_to(TICK_NS);
+    let q = a.state().q.clone();
+    let old_rates = a.state().qd.clone();
+    let mass = a.chain.mass_matrix(&q);
+    let added = a.angular_impulse(0, 0.01).unwrap();
+    assert_eq!(a.state().q, q);
+    for (i, row) in mass.iter().enumerate() {
+        let j: f64 = row
+            .iter()
+            .enumerate()
+            .map(|(k, m)| m * (a.state().qd[k] - old_rates[k]))
+            .sum();
+        let expected = if i == 0 { 0.01 } else { 0.0 };
+        assert!((j - expected).abs() < 1e-10);
+    }
+    assert_eq!(a.work().external_j, added);
+    assert_eq!(a.work().motor_j, 0.0);
+    let port = a.influence_port(1, Influence::Torque).unwrap();
+    a.set_input(port, Value::Real(0.02)).unwrap();
+    let saved = a.state_bytes();
+    let mut b = mechanism();
+    b.set_state_bytes(&saved).unwrap();
+    for current in [&mut a, &mut b] {
+        current.advance_to(3 * TICK_NS);
+        current.external_torque(1, 0.0).unwrap();
+    }
+    assert_eq!(a.state_hash(), b.state_hash());
+    assert_ne!(a.work().external_j, added);
+}
+
+#[test]
+fn snapshots_refuse_a_different_mass_and_non_finite_input_is_atomic() {
+    let mut a = mechanism();
+    let initial = a.state_hash();
+    assert!(a.set_rig_targets(&[5.0, 0.0], &[1.0, f64::NAN]).is_err());
+    assert_eq!(initial, a.state_hash());
+
+    let mut other = mechanism_chain();
+    other.links[0].mass *= 2.0;
+    let mut b = Articulation::new("same shape", other, &mechanism_rig(), &MECHANISM_MAP).unwrap();
+    let before = b.state_bytes();
+    assert_eq!(b.set_state(&a.get_state()), Err(StepError::ForeignSnapshot));
+    assert_eq!(
+        b.set_state_bytes(&a.state_bytes()),
+        Err(StepError::ForeignSnapshot)
+    );
+    assert_eq!(before, b.state_bytes());
+
+    let mut bytes = a.state_bytes();
+    let i = bytes.len() - 16;
+    bytes[i..i + 8].copy_from_slice(&f64::NAN.to_le_bytes());
+    assert_eq!(a.set_state_bytes(&bytes), Err(StepError::ForeignSnapshot));
+    assert_eq!(a.state_hash(), initial);
+}
+
+#[test]
+fn legacy_snapshots_have_no_external_load() {
+    let mut a = mechanism();
+    let mut legacy = a.state_bytes();
+    legacy[..5].copy_from_slice(LEGACY_STATE);
+    legacy.truncate(legacy.len() - (a.chain.len() + 3) * 8);
+    a.switch(Controller::Passive);
+    a.advance_to(TICK_NS);
+    a.external_torque(0, 0.1).unwrap();
+    a.set_state_bytes(&legacy).unwrap();
+    assert_eq!(a.work(), Work::default());
+    assert!(a.live.external_nm.iter().all(|&v| v == 0.0));
+}

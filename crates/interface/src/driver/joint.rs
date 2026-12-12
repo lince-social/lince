@@ -15,6 +15,10 @@
 //!   hinge whose limits do not hold together) and "Add one relation too many" (a pin on the
 //!   carriage): each refused before acceptance with its diagnostic, the store unchanged.
 
+mod behavior;
+use behavior::control::{DRIVE_MOTION, REVIEW_MOTION, SHARE_MOTION, TEACH_MOTION};
+use behavior::*;
+
 use std::path::{Path, PathBuf};
 
 use lince_content::vocab::ItemId;
@@ -38,6 +42,7 @@ pub const JOINTS: &str = "Constrained joint coordinates";
 pub const PARTS: &str = "Constrained joint parts";
 pub const STORE: &str = "Constrained joint store";
 pub const CHECK: &str = "Constrained joint check";
+pub const TRIAL: &str = "Shoulder trial";
 pub const ANGLE: &str = "Shoulder angle (degrees)";
 pub const POSE: &str = "Pose shoulder";
 pub const LIMIT: &str = "Pose shoulder to its upper limit";
@@ -68,10 +73,17 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
 
 static SPEC: Spec = Spec {
     folder: "workspace-joint",
-    about: "A base, an arm on a revolute shoulder and a carriage held on the arm's rail by three mates. Each part's pose is solved from its relations on the shared least-squares core; edits go to the one store.",
+    about: "The shoulder turns the arm and carriage together. Try a private 1 kg, 1 m pendulum on this joint. Release removes control. Keep shoulder pose copies only the angle into the assembly.",
     fields: &[(ANGLE, "45")],
-    actions: &[&[POSE, LIMIT, REOPEN], &[LOOP, INCOMPATIBLE, TOO_MANY]],
-    lines: &[JOINTS, PARTS, STORE],
+    actions: &[
+        &[POSE, LIMIT, REOPEN],
+        &[LOOP, INCOMPATIBLE, TOO_MANY],
+        &[READ, BIND, TORQUE, TRY],
+        &[ENTER, STEP, RELEASE],
+        &[NEGATIVE, POSITIVE, INSPECT, MODEL],
+        &[SAVE, LOAD, KEEP, UNDO, RESET],
+    ],
+    lines: &[JOINTS, PARTS, STORE, TRIAL],
     check: CHECK,
 };
 
@@ -110,6 +122,8 @@ pub(crate) struct Joint {
     empty: Document,
     ids: ArmMechanism,
     requests: u64,
+    trial: Trial,
+    lifetime: bench_castle::Lifetime,
 }
 
 /// The placement whose definition is named `name`.
@@ -147,6 +161,7 @@ impl Joint {
 
     /// Accepts `ops` as one edit.
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
+        self.ensure_open()?;
         self.requests = self.requests.saturating_add(1);
         let request = Text::from(format!("joint-{}-{}", self.seq(), self.requests));
         let store = self.store.as_mut().ok_or("The store is closed.")?;
@@ -156,8 +171,9 @@ impl Joint {
                 actor: None,
                 ops,
             })
-            .map(|_| ())
-            .map_err(|e| e.to_string())
+            .map_err(|e| e.to_string())?;
+        self.trial.discard();
+        Ok(())
     }
 
     fn refused(&self, d: &Diagnostic) -> String {
@@ -203,31 +219,35 @@ impl Joint {
         );
         // The directory's lock goes with the store: closed first, then opened again.
         self.store = None;
-        match ModelStore::open_dir(&self.dir) {
-            Err(e) => format!("The store could not be reopened: {e}"),
-            Ok((store, _)) => {
-                let revision = store.revision();
-                self.store = Some(store);
-                match parts(self.doc()) {
-                    Err(e) => e,
-                    Ok(ids) => {
-                        self.ids = ids;
-                        let same = before.0 == *self.doc() && before.1 == Some(revision);
-                        let shoulder = shoulder(self.doc(), ids.arm)
-                            .map(|r| relation::shown(r.motion, r.value))
-                            .unwrap_or_default();
-                        format!(
-                            "Reopened from the store: Shoulder at {shoulder} · {}",
-                            if same {
-                                "the same revision and poses"
-                            } else {
-                                "the reopened document differs"
-                            }
-                        )
-                    }
-                }
+        let store = match ModelStore::open_dir(&self.dir) {
+            Ok((store, _)) => store,
+            Err(e) => {
+                self.trial.discard();
+                return format!("The store could not be reopened: {e}");
             }
-        }
+        };
+        let ids = match parts(store.document()) {
+            Ok(ids) => ids,
+            Err(e) => {
+                self.trial.discard();
+                return e;
+            }
+        };
+        self.trial.revalidate(&store, ids.arm);
+        let same = before.0 == *store.document() && before.1 == Some(store.revision());
+        let shoulder = shoulder(store.document(), ids.arm)
+            .map(|r| relation::shown(r.motion, r.value))
+            .unwrap_or_default();
+        self.store = Some(store);
+        self.ids = ids;
+        format!(
+            "Reopened from the store: Shoulder at {shoulder} · {}",
+            if same {
+                "the same revision and poses"
+            } else {
+                "the reopened document differs"
+            }
+        )
     }
 
     /// Proposes `relation` on the part in `slot`: refused with its diagnostic, or accepted.
@@ -262,6 +282,37 @@ fn short(v: f64) -> String {
 }
 
 impl Bench for Joint {
+    const SELECTION: &'static str = "Arm";
+    const MODEL_TOOLS: Option<bench_castle::ModelTools> = Some(bench_castle::ModelTools {
+        about: "Bind shoulder torque to try a controller from the Hinge simulator or teach a torque for 20 ms. A socket overrides the model. Review and Run send mapped observations to the specified local service, whose live replies can vary.",
+        fields: &[
+            ("Controller target (degrees)", "20"),
+            ("Hinge periods", "25"),
+            ("Teaching torque (N·m)", "0.25"),
+            ("Shoulder episode", "1"),
+            ("Hinge model socket (optional)", ""),
+        ],
+        actions: &[
+            &[SHARE_MOTION, TEACH_MOTION],
+            &[REVIEW_MOTION, DRIVE_MOTION],
+        ],
+    });
+
+    fn model(&mut self) -> Option<&mut ModelStore> {
+        self.store.as_mut()
+    }
+
+    fn model_changed(&mut self) {
+        self.trial.discard();
+    }
+
+    const ITEM_SCOPED: bool = true;
+    const RELEASE_ACTION: Option<&'static str> = Some(RELEASE);
+
+    fn track(&mut self, lifetime: bench_castle::Lifetime) {
+        self.lifetime = lifetime;
+    }
+
     fn open(dir: &Path) -> Result<Joint, String> {
         let store = match ModelStore::open_dir(dir) {
             Ok((store, _)) => store,
@@ -275,10 +326,16 @@ impl Bench for Joint {
             empty: Document::new(),
             ids,
             requests: 0,
+            trial: Trial::default(),
+            lifetime: bench_castle::Lifetime::default(),
         })
     }
 
     fn act(&mut self, action: &str, fields: &[String]) -> String {
+        if self.lifetime.closed() {
+            self.trial.discard();
+            return "The assembly has closed.".into();
+        }
         let ids = self.ids;
         match action {
             POSE => match fields.first().map(|t| t.trim().parse::<f64>()) {
@@ -323,7 +380,10 @@ impl Bench for Joint {
                     relation::rail_frame(),
                 ),
             ),
-            _ => format!("No action {action}."),
+            SHARE_MOTION | TEACH_MOTION | REVIEW_MOTION | DRIVE_MOTION => {
+                self.motion(action, fields).unwrap_or_else(|e| e)
+            }
+            _ => self.behavior_status(action),
         }
     }
 
@@ -380,14 +440,9 @@ impl Bench for Joint {
             format!("{parts} · {held}"),
             self.store.as_ref().map_or_else(
                 || "The store is closed.".to_owned(),
-                |s| {
-                    format!(
-                        "Revision {} · {} edits in the log",
-                        s.revision(),
-                        s.next_seq()
-                    )
-                },
+                |s| format!("Revision {} · {} edits in the log", s.revision(), s.seen()),
             ),
+            self.trial.line(),
         ]
     }
 }
@@ -400,6 +455,37 @@ mod tests {
         let dir = tempfile::tempdir().expect("a scratch folder");
         let joint = Joint::open(dir.path()).expect("opened");
         (dir, joint)
+    }
+
+    #[test]
+    fn replacing_an_item_before_its_open_job_lands_retires_only_that_job() {
+        use lince_content::harness::{StageDouble, headless_content};
+        let dir = tempfile::tempdir().unwrap();
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [900., 720.]);
+        bench_castle::install(stage.w(), dir.path());
+        let original = Pid::generate();
+        bench_castle::declare::<Joint>(stage.w(), 1, TITLE, original, &SPEC);
+        assert_eq!(stage.w().jobs.in_flight(), 1);
+        stage.w().remove_item(1);
+        assert_eq!(stage.w().jobs.stats.cancelled, 1);
+        let replacement = Pid::generate();
+        bench_castle::declare::<Joint>(stage.w(), 1, TITLE, replacement, &SPEC);
+        stage.pump();
+        assert_eq!(stage.w().jobs.in_flight(), 0);
+        assert_eq!(stage.w().jobs.stats.finished, 1);
+
+        // The discarded store is unlocked. The new placement still owns its store.
+        let path = dir.path().join(SPEC.folder);
+        let old = ModelStore::open_dir(&path.join(original.to_string()))
+            .unwrap()
+            .0;
+        assert_eq!(old.seen(), 0);
+        let current = path.join(replacement.to_string());
+        assert!(ModelStore::open_dir(&current).is_err());
+        stage.w().remove_item(1);
+        assert_eq!(ModelStore::open_dir(&current).unwrap().0.seen(), 0);
     }
 
     /// Completion check 1: posed to its upper limit, the shoulder stays there when the assembly

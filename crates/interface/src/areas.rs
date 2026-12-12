@@ -745,6 +745,110 @@ pub fn def(spec: &Spec, size: [f32; 2], selector: Option<Arc<RecordSet>>) -> Are
 struct Program;
 
 impl ui::Host for Program {
+    fn membership_preview(
+        &self,
+        w: &mut World,
+        areas: &Areas,
+        entry: &ui::Entry,
+        items: &[ItemId],
+    ) -> Arc<str> {
+        use lince_content::explain::Influence;
+        use lince_laboratory::geist::runtime::membership::Selection;
+
+        let reg = registry(w);
+        w.get(reg.generation);
+        let spec = w.get(entry.spec);
+        let mode = match w.get(entry.preview) {
+            ui::PreviewScope::Listed => Selection::Listed,
+            ui::PreviewScope::Inside => Selection::Inside,
+            ui::PreviewScope::Both => Selection::Both,
+            ui::PreviewScope::Either => Selection::Either,
+        };
+        let selector = w.get(entry.selector);
+        let named = w.placed_signal();
+        w.track_signal(named);
+        let physics = w.area_id(entry.item, 0);
+        let mut lines = Vec::new();
+        for &id in items {
+            let Some(item) = w.items.get(&id) else {
+                continue;
+            };
+            if item.presentational {
+                continue;
+            }
+            let title: String = item
+                .title
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(26)
+                .collect();
+            let title = if title.is_empty() { "Object" } else { &title };
+            let Some(pid) = reg.pid_of(id).filter(|p| reg.item_of(*p) == Some(id)) else {
+                lines.push(format!("{title} · placement unavailable"));
+                continue;
+            };
+            let explicit = spec.members.contains(&id);
+            let matched = selector
+                .as_ref()
+                .is_some_and(|set| item.record.is_some_and(|r| set.contains(r)));
+            let listed = explicit || matched;
+            let reports = w.influence(id);
+            let line = reports
+                .as_ref()
+                .and_then(|lines| lines.iter().find(|line| Some(line.area) == physics));
+            let inside = physics.is_some_and(|area| areas.inside(id).contains(&area));
+            let immune = spec.immune.contains(&id)
+                || line.is_some_and(|l| {
+                    matches!(l.influence, Influence::Immune { .. } | Influence::Exempt)
+                });
+            let scope = if immune {
+                "immune"
+            } else if !spec.enabled {
+                "Area off"
+            } else if reports.is_none() || physics.is_none() {
+                "pending"
+            } else if line.is_none() {
+                "body unavailable"
+            } else if !explicit && !spec.filter.trim().is_empty() && selector.is_none() {
+                "filter unavailable"
+            } else if mode.matches(listed, inside, immune) {
+                "included"
+            } else {
+                "outside scope"
+            };
+            let source = if explicit {
+                "listed"
+            } else if matched {
+                "Protein match"
+            } else {
+                "unlisted"
+            };
+            let boundary = if line.is_none() {
+                "unknown"
+            } else if inside {
+                "inside"
+            } else {
+                "outside"
+            };
+            let influence = match line.map(|l| l.influence) {
+                Some(Influence::Active) => "active",
+                Some(Influence::OutOfReach) => "out of reach",
+                Some(Influence::NoMatch) => "no effect match",
+                Some(Influence::Inactive) => "paused",
+                Some(Influence::Immune { .. } | Influence::Exempt) => "blocked",
+                None => "unresolved",
+            };
+            lines.push(format!(
+                "{title} · {:08x} · {scope} · {source}, {boundary} · influence {influence}",
+                pid.0 as u32,
+            ));
+        }
+        if lines.is_empty() {
+            return Arc::from("No visible placement to inspect.");
+        }
+        Arc::from(lines.join("\n"))
+    }
+
     fn create(&self, w: &mut World, area: NewArea) -> bool {
         let mut placement =
             crate::adding::new_placement(Content::Area, area.at, area.size, &area.spec.name);
@@ -956,6 +1060,7 @@ pub fn declare(w: &mut World, item: ItemId, n: &NewItem, ws: u8) {
                 Some(set) => Arc::from(format!("{} Records match.", set.len())),
             };
             w.set(e.status, status);
+            w.set(e.selector, selector.clone());
             if size[0] > 0.0 && size[1] > 0.0 {
                 w.untrack(|w| {
                     let area = def(&spec, size, selector);

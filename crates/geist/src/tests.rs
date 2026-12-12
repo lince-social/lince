@@ -214,3 +214,23 @@ fn rejects_overflow_before_activation_can_hide_it() {
     assert_eq!(model.target(&[2.0, 2.0]), Err(Error::NonFinite));
     assert_eq!(model.predict(&[0.0; 3], &[2.0]), Err(Error::NonFinite));
 }
+
+#[test]
+fn eight_step_rollout_uses_each_applied_action_and_no_future_observations() {
+    let model = WorldModel::<2, 8, 1>::new(Config::default(), 42).unwrap();
+    let root = [0.3, 0.0];
+    let mut actions = [[0.2]; 8];
+    let forecast = model.rollout(&root, &actions).unwrap();
+    assert_eq!(forecast.len(), 8);
+    let mut latent = model.encode(&root).unwrap();
+    for (next, action) in forecast.iter().zip(&actions) {
+        latent = model.predict(&latent, action).unwrap();
+        assert_eq!(*next, latent);
+    }
+    actions[5] = [-0.2];
+    let changed = model.rollout(&root, &actions).unwrap();
+    assert_eq!(forecast[..5], changed[..5]);
+    assert_ne!(forecast[5], changed[5]);
+    actions[7] = [f32::NAN];
+    assert_eq!(model.rollout(&root, &actions), Err(Error::NonFinite));
+}

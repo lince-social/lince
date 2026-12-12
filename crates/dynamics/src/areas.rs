@@ -5,6 +5,8 @@
 //! grid over those boxes so that a body finds the few Areas near it, and a table of which
 //! Area centres lie inside which shields (immunity needs it for every pull).
 
+pub mod membership;
+
 use crate::geom::{Aabb, Frame, ShapeGeom, V2, add, len, scale, sub};
 use lince_wire::{
     AreaId, AreaSpec, Axis, Force, ForceKind, ForceLaw, Immunity, Influence, InfluenceLine, Reach,
@@ -650,20 +652,23 @@ impl Areas {
                     Influence::Exempt
                 } else if !a.is_active() || rules_paused {
                     Influence::Inactive
+                } else if a.spec.immune.binary_search(&who.row).is_ok() {
+                    Influence::Immune { shield: a.id }
                 } else if let Some(shield) = self.shield_of(ai, who, true) {
                     Influence::Immune { shield }
                 } else if !a.in_reach(p, spatial) {
                     Influence::OutOfReach
                 } else {
-                    let any = match &a.spec.selector {
-                        Some(set) => who.record.is_some_and(|r| set.contains(r)),
-                        None => {
-                            a.spec.sort.is_some()
-                                || a.spec.scale != 1.0
-                                || a.spec.graph.is_some()
-                                || a.spec.immunity != Immunity::None
-                        }
-                    };
+                    let any = a.spec.members.binary_search(&who.row).is_ok()
+                        || match &a.spec.selector {
+                            Some(set) => who.record.is_some_and(|r| set.contains(r)),
+                            None => {
+                                a.spec.sort.is_some()
+                                    || a.spec.scale != 1.0
+                                    || a.spec.graph.is_some()
+                                    || a.spec.immunity != Immunity::None
+                            }
+                        };
                     if any {
                         Influence::Active
                     } else {
@@ -983,6 +988,22 @@ mod tests {
             assert_eq!(inside, full_in);
             assert_eq!(reach, full_reach);
         }
+    }
+
+    #[test]
+    fn the_report_matches_explicit_members_and_immunity() {
+        let mut areas = Areas::default();
+        let mut spec = AreaSpec::rect([0.0, 0.0], [100.0, 100.0]);
+        spec.forces.push(attract(ForceLaw::Simple));
+        spec.members = Arc::from(vec![1]);
+        areas.upsert(1, spec.clone());
+        let subject = who(&[1], None);
+        let report = areas.explain(&subject, [0.0; 3], false, false);
+        assert_eq!(report[0].influence, Influence::Active);
+        spec.immune = Arc::from(vec![1]);
+        areas.upsert(1, spec);
+        let report = areas.explain(&subject, [0.0; 3], false, false);
+        assert_eq!(report[0].influence, Influence::Immune { shield: 1 });
     }
 
     #[test]

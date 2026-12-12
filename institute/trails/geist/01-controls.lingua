@@ -1,0 +1,231 @@
+Geist 01 Existing controls and delegated decisions (@geist-01: 0) {
+Make the very same operation available to a person, an authored rule and a model. A tree, a chip and a hinge do not need a new component attached to become eligible. The system that owns a change defines how to perform and validate it.
+
+## Build and test independently
+
+Start with the bracket fixture in `crates/journal/src/model/delegation/tests.rs` and a fake hinge that records impulses. Deliver a resolved binding, an offer and a decision receipt to 02, 03 and 06 in integration A. Use the same offer for manual, scripted and delegated requests. A missing adapter, an unavailable target, a rejected action and an accepted action with zero measured effect must be distinguishable where the caller has permission to know the difference.
+
+## A concrete choice of architecture
+
+Use the existing selection, authorized query, command offer, model document and simulation kernel. Add a small decision interface at the point where a caller chooses among the operations on offer. A binding records what a particular rule or model needs from the selected environment. Resolve that binding against the current offer before acting. Keep the capability in the owner of the feature.
+
+- The word socket is a useful shorthand for what a system lets this caller read and do. No universal Socket trait, Add socket tool, second object identity or duplicate catalog of setters is required.
+- A Gem is a way to talk about a replaceable source of decisions. A Karma program, feedback function, learned policy and planner may all fill that role. Reuse their own resource formats and revision identities.
+- Possession describes the relationship as it runs. A policy may be perfectly deterministic. Its will is the extra source of choices layered onto ordinary behavior, irrespective of randomness, learning or intelligence.
+- Use Geist for the development plan, the Laboratory work and the existing predictive model where it fits. A person can simply select a thing and ask Fiote to accomplish a goal. They need never learn this vocabulary.
+
+## Start from the complete set of Lince features
+
+Treat the whole product as the source of the inventory. A feature owner is the code that knows the meaning of a value or decides whether a change can happen. For each owner enumerate the kinds of subjects it can address, the fields, derived readings and events it can expose, and the commands and parameters it can accept. Include values a person can inspect indirectly and work that only a service can initiate. Inventory the controls that lead to those operations independently. Several controls may reach one operation. One control may cross several owners.
+
+| Start the inventory here, relative to `crates/` | Include | Required connection |
+| --- | --- | --- |
+| `interface/src/store.rs`, `components`, `component-hosts`, `sands`, `workspace` | `KINDS`, `COMPONENTS`, `declare_in`, `declare_base`, restored and generated items, default elements, physical placements, Spaces, Areas, nested compositions, custom libraries and templates | Publish the part schema before mounting and enumerate live subjects and dynamic children by stable key. Make creation and changes to the composition available too. |
+| `content/src/rows.rs`, `controls`, `interface/src/commands.rs`, `workspace/src/model.rs`, `interface/src/workspace.rs` | `Action::Id`, `Action::Fn`, specialized handlers, fields, menus, gestures, navigation, selection, focus, tools, view settings, shortcuts, accessibility and `Op` | Give each meaningful action an owner command. Bind the ordinary handler and Geist to it. Preserve validation, disabled states, input ownership, modality, focus and manual priority. |
+| `nucleus/src/canvas.rs`, `interface/src/canvas_host`, `scene`, `journal`, `editor` | Canvas registry, inspection, mutations, receipts, history, documents, placements, nested occurrences, cameras, layers and model editors | Extend the native requests, guarded operations and undo. Keep presentation, data, individual occurrence and shared definition distinct. |
+| `mobile/src/app.rs`, `mobile-presentation`, `presentation-models` and every other client | Mobile intents, screens, workflows, gestures, maps, knowledge and client-specific features | Connect `queue_intent` and `apply_intent` and the equivalent entry points on each client. Route shared operations to the same owner. Support operations unique to a client. |
+| `nucleus`, `engine/src/actions.rs`, `engine/src/actions/dispatch.rs`, `facade`, `cell`, `store` | All Action variants and nested commands, queries, subscriptions, service methods, administrative workflows, Records, Facts, assertions, Transfers, identity, visibility, contacts, messages, files, resources, location and settings | Generate descriptors from authoritative definitions. Call the normal authorized entry point with a typed request and its expected reads. Include asynchronous result and recovery paths. |
+| `karma`, `protein`, `protein-authority`, `fiote`, `sync`, `transport`, `plugin` and service hosts | Rules, Signals, Frequencies, views, filters, streams, provider tools, collaboration, plugins, integrations and jobs with no presentation | Subscribe at the owner. Expose real trigger, configuration and invocation operations. Route durable automation through [08](08-karma.lingua), with or without a connected Workspace. |
+| `kernel`, `wire/src/stepping.rs`, `simulation`, `world`, domain solvers, instruments, media and device owners | Domain parameters, states, events, ports, solver operations, time controls, observations, actuation and the capabilities in 02–05 and 10–15 | Resolve controls to the owning clock, physical units and validation. Changes to fixed parameters require the owner's rebuild path. Physical effects use the separate live grant. |
+| `laboratory`, `worker`, Geist and all other product registrations | Studies, goals, candidate artifacts, jobs, datasets, experiments, measurements and operation families discovered during implementation | Expose the lifecycle and results through the same contract. Enforce a shared budget across nested invocations and forbid recursive self-authorization. |
+
+These are places to start the audit. Reconcile them against the workspace package graph, feature flags, platform entry points, owner dispatch tables, query sources and runtime extension registries. Follow custom code to its semantic operation even when a framework only sees a closure. A renderer, helper or private storage detail is accounted for by the feature whose behavior it implements. If it has independently controllable behavior, give that behavior its own entry. A button with no deeper command still has presentation semantics that its owner must expose.
+
+## One contract across processes
+
+1. **Describe.** Emit stable owner, subject kind, member key, operation ID and semantic version, input and result schemas, availability, trigger and observation kinds, validation limits, effect lifetime, cost, concurrency, preview, recovery and required grants. Use the same definitions to generate the authorized catalogue, editor widgets, typed calls, provider tool schemas and coverage report. A dynamic extension registers and withdraws a versioned family including its instance resolver. Require an adapter when adding a feature.
+2. **Discover and resolve.** List families by owner or capability, then page authorized instances. Address an instance by Cell and Organ scope as applicable, its durable native identity, any occurrence path and a stable semantic part or field key. Attach a separate incarnation to the live handle. Keep row indices, translated labels, pixel positions, runtime addresses and accessibility IDs out of persistent identities. A live query saves its predicate and scope and resolves members again under [03](03-areas.lingua).
+3. **Read and subscribe.** Subscribe once per distinct authorized dependency, distribute immutable snapshots or changes to interested bindings, then unsubscribe when demand ends. Attach origin, event identity, revision, clock, freshness and validity. Allow a Record change to wake a policy that adjusts a presentation or a solver event to propose a Record update. Keep the read grant for each source separate from the write grant for every destination.
+4. **Bind.** Map named roles to one or many targets. Preserve exact integers, decimals, identifiers, quantities, variants, structured arguments, text, ordered collections and bounded references to files, images, audio, geometry and tensors. Use masks for missing or forbidden choices. Resolve opaque selections back to authorized native references on the host. Provide encoders, decoders and reviewed conversions in [09](09-deployment.lingua). The numerical `Feature` adapter is a fast projection for suitable channels. Routing a Record identity or exact amount through a floating-point channel loses information.
+5. **Propose and apply.** Decode a typed choice under the offered operation version. The owner validates parameters, preconditions, current authority, confirmation requirements, conflicts and cost again. Apply through the same path as a direct command. A proposal to send, publish, transfer or actuate stays pending wherever its native operation requires consent. Private trials use isolated state and recorded outcomes for external effects. Preserve confirmation and recovery semantics for irreversible actions.
+6. **Observe the result.** Return the owner's rejection, acceptance or durable receipt, then attach the resulting observation when available. Carry causes across owner and process boundaries. Support inspection, replacement, pause, revocation and release from every authorized client. Close all subscriptions, timers and jobs owned by a retired activation.
+
+For example, select a text Sand, bind its displayed format, then bind the underlying Record's quantity separately. Changing the formatting affects that presentation. Changing the quantity produces a Fact and refreshes every authorized presentation of the Record. Removing the Sand retires the presentation binding. An independently installed Karma Rule on the Record continues according to its own grant.
+
+## First agreement for all stages
+
+Freeze these logical fields with 16 before implementing either side. Use the owner's native identifiers locally. Resolve a compact trial handle back to a document, `Occurrence { placement, path }`, definition revision and named joint, face or port. Include an incarnation for reused runtime slots. Reject a changed path or ambiguous correspondence. A handle is valid only in its issuing session. Keep the authorized mapping with the trial. Use stable identities in saves, never runtime row indices. Rebuild the map on reopen under fresh authority.
+
+| Value | Supplied by | Contents and check at the receiving end |
+| --- | --- | --- |
+| Experiment | 06 | Immutable base and task digests, role map, locked evaluator and suite, methods, products, allowed operations by version, costs and limits. Editing creates a new revision. |
+| Binding | 01 and 09 | Feature and policy digests, role to target map, read and action schemas, frames, clock, missing-data policy, limits, conflict and release rules. Re-resolve on activation. Include a quantity kind alongside dimensions. Torque and energy have the same SI dimensions and different meanings. |
+| Observation | 02, 03, 11 and 12 | Trial and branch, reset generation, stamp, event ID, membership generation, authorized readings with validity, units, age and source, field reads and dependency digests. Missing is distinct from zero. |
+| Request | Host | Unique ticket below, actor and delegator, observation reference, admissible actions, remaining budget, intended application boundary, expiry and fallback. Keep the authoritative copy locally. |
+| Reply | Policy | Echo ticket and observation reference with Pass, Release of owned influences or Apply of a typed operation and lifetime. No rights, costs or reads supplied by a responder can replace those held by the host. |
+| Receipt | Owner | Request ID and payload digest, decision and reason, actual boundary, natural value, requested and accepted value, effective input, expiry, resulting measurement or pending measurement ID, budget delta and source links. Link durable actions to the journal receipt. |
+| Capture and scenario | 02, 04 and 13 | Ordered external events, decisions, effects and checkpoints for playback. A scenario adds a parent, design root, evidence and ledger roots, pending reservations and adoption status. See 16 for the fixtures. |
+
+Put resolution, scheduling, activation and receipt correlation in a **production host that can run headlessly**. Share small versioned data contracts in a dependency-light module. Link the host at the application and Cell composition points, inject an executor into the engine and register each owner from the code that owns it. Give desktop, mobile, Fiote, Laboratory, Karma, the headless API and the test runner the same commands. Keep UI-local operations on the owning Content or client thread. No `World`, database handle, UI callback or provider secret enters model code.
+
+Use `lince_wire::stepping` types across simulation domains. Agree any new Stage messages in `crates/wire`. Keep method registration and numerical training in bounded Laboratory workers. Only the predictor adapter needs `geist`. Keep the selection model, exact Karma evaluator, engine and kernel independent of model providers. Register model runtimes through [09](09-deployment.lingua). Convert existing study and numerical bindings at the boundary so there is one authorization and lifecycle implementation.
+
+## Trace an operation through today's source
+
+1. crates/scene/src/doc.rs gives placements and nested occurrences stable identity. A path of slots under a placement singles out one screw. Distinguish editing it, editing every instance of its definition and editing a reference in an assembly. Show the affected set before a shared edit.
+2. crates/journal/src/model/query.rs and context.rs expose granted observations, revisions, local frames and continuation handles. A target visible in a picture might have no readable model fields.
+3. crates/journal/src/model/delegation.rs already defines Offer, Available, Operation and Desk. Its present operations include Move, PlaceCopy, Place and Undo. The existing scripted Fiote example exercises a restricted surface. This is a starting point for broader control. Do not infer that every editor command is already delegated.
+4. Model edits go through the same availability checks, field reads, validation, actor attribution, receipts and guarded undo as the native action. Use DocOp for model documents and SceneOp for persisted desktop scene state where applicable. The device behavior selections described in crates/scene/src/doc/behavior.rs are inert data. Installing an active policy is additional work.
+5. Frequent numerical input follows the kernel's typed channels and solver boundaries. A thousand torque samples belong in a run capture. A chosen new hinge belongs in a document edit. Converting one into the other is an explicit adoption step.
+
+Here is a source-facing Rust example using the current placement API. The host supplies a point in the parent frame, already expressed as three Coordinates. `propose_move` only prepares a proposal. A placement with a nested path needs its own occurrence override. Never silently move the parent instead. The test calls the current Desk and checks the resulting receipt.
+
+```rust
+use lince_journal::model::delegation::{Available, Offer, Operation};
+use lince_scene::{doc::Coordinate, ids::SlotId};
+
+fn propose_move(offer: &Offer, target: SlotId, to: [Coordinate; 3]) -> Option<Operation> {
+    let op = Operation::Move { target, to };
+    offer.available.contains(&Available::of(&op)).then_some(op)
+}
+
+#[test]
+fn one_reply_one_edit() {
+    use lince_journal::model::{Desk, ModelStore};
+    let (doc, ids) = lince_scene::doc::bracket_assembly();
+    let dir = std::env::temp_dir().join(format!("bracket-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let mut store = ModelStore::create_dir(&dir.join("store"), doc).unwrap();
+    let mut desk = Desk::default();
+    let d = desk.delegate(&store, "Owner", "Fiote", vec![ids.first], 1).unwrap();
+    let ask = desk.ask(&store, &d.id).unwrap();
+    let mut to = store.document().placements[&ids.first].pose.coordinates();
+    to[0] = Coordinate::binary(to[0].metres + 0.12);
+    let op = propose_move(&ask.offer, ids.first, to).unwrap();
+    let done = desk.answer(&mut store, &ask.request, &op).unwrap();
+    let retry = desk.answer(&mut store, &ask.request, &op).unwrap();
+    assert_eq!(done.receipt, retry.receipt);
+    assert_eq!(store.seen(), done.receipt.seq);
+    assert_eq!(done.receipt.actor, Some(d.actor));
+    drop(store);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+```
+
+## Keep the numerical loop small
+
+For synchronous decisions, O and A are local typed projections of readings and actions. Pass time in the reading. Keep any seeded random stream and observation history in instance memory. Commit observation updates once per fresh observation, even for Pass. Keep the last accepted push in host-owned state that a proposed action cannot advance. A slow provider consumes an immutable request and returns a correlated candidate later.
+
+```rust
+#[derive(Debug, PartialEq)]
+pub(crate) enum Decision<A> {
+    Pass,
+    Apply(A),
+    Release,
+}
+
+pub(crate) trait Policy<O, A> {
+    type Memory;
+    type Error;
+    fn decide(&self, input: &O, memory: &mut Self::Memory) -> Result<Decision<A>, Self::Error>;
+}
+
+pub(crate) struct Reading {
+    pub entered: bool,
+    pub at_ns: u64,
+    pub last_push_ns: Option<u64>,
+}
+#[derive(Debug, PartialEq)]
+pub(crate) struct AngularImpulse(pub f64); // N·m·s about the bound positive axis
+pub(crate) struct Welcome;
+
+impl Policy<Reading, AngularImpulse> for Welcome {
+    type Memory = (); // This rule needs no private history.
+    type Error = &'static str;
+
+    fn decide(&self, r: &Reading, _: &mut ()) -> Result<Decision<AngularImpulse>, Self::Error> {
+        if !r.entered {
+            return Ok(Decision::Pass);
+        }
+        if let Some(t) = r.last_push_ns {
+            let elapsed = r.at_ns.checked_sub(t).ok_or("clock reset")?;
+            if elapsed < 5_000_000_000 {
+                return Ok(Decision::Pass);
+            }
+        }
+        Ok(Decision::Apply(AngularImpulse(0.20)))
+    }
+}
+
+#[test]
+fn welcome_boundary() {
+    let read = |at_ns| Reading { entered: true, at_ns, last_push_ns: Some(1) };
+    assert!(Welcome.decide(&read(0), &mut ()).is_err());
+    assert_eq!(Welcome.decide(&read(5_000_000_000), &mut ()), Ok(Decision::Pass));
+    assert_eq!(
+        Welcome.decide(&read(5_000_000_001), &mut ()),
+        Ok(Decision::Apply(AngularImpulse(0.20)))
+    );
+}
+```
+
+The host writes the application time into the cooldown only on the first successful application. Enforce cooldown and visit limits again at application, independently of the policy. Keep a pending request identity while the decision is outstanding. Count visits separately. An event identifier handles duplicates even if the cooldown later expires. A more involved policy can advance its own recurrent memory on observation while keeping accepted-action counters separate. Save both.
+
+Use typed Rust calls within the process. At a worker boundary use a versioned bounded message containing operation identity, target handle, arguments, units, expected reads, grant generation, trial identity and sequence. Reject unknown versions. No Rust trait object, memory address or untrusted executable crosses this boundary. Keep model dependencies out of the low-level scene and solver crates.
+
+## Resolve exactly one pending decision
+
+One slot per binding and role suffices for the first interactive controller. Superseding an observation retires its slot. Use separate slots for independent outstanding requests. Serialize acceptance on the owner thread. Here `binding` identifies a unique activation of a resolved binding and role. Rotate it on any mapping or policy change. Scope Release to that activation’s owned effects. A group activation has one ticket for the group and a captured member list. This example checks correlation and an exclusive simulated deadline. An unmatched old answer must leave the newer request pending.
+
+```rust
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Ticket {
+    trial: u128,
+    branch: u64,
+    reset: u64,
+    binding: u64,
+    grant: u64,
+    membership: u64,
+    sequence: u64,
+}
+
+fn take_reply<A>(
+    slot: &mut Option<(Ticket, u64)>,
+    reply: Ticket,
+    now_ns: u64,
+    decision: Decision<A>,
+) -> Option<Decision<A>> {
+    let (pending, until_ns) = (*slot)?;
+    if reply != pending {
+        return None;
+    }
+    *slot = None;
+    (now_ns < until_ns).then_some(decision)
+}
+
+#[test]
+fn stale_answer_cannot_cancel_new_work() {
+    let id =
+        Ticket { trial: 1, branch: 2, reset: 3, binding: 4, grant: 5, membership: 6, sequence: 7 };
+    let mut slot = Some((id, 20));
+    let old = Ticket { reset: 2, ..id };
+    let release = || Decision::<()>::Release;
+    assert_eq!(take_reply(&mut slot, old, 10, release()), None);
+    assert_eq!(take_reply(&mut slot, id, 19, release()), Some(release()));
+    assert_eq!(take_reply(&mut slot, id, 19, release()), None);
+    let next = Ticket { sequence: 8, ..id };
+    slot = Some((next, 20));
+    assert_eq!(take_reply(&mut slot, next, 20, release()), None);
+    assert!(slot.is_none());
+}
+```
+
+1. Before dispatch, check observations separately from actions. Intersect the frozen experiment, binding, current grant, current offer and remaining budget. Reserve work, allocate a monotonically increasing sequence with checked arithmetic and register the slot before sending. End the generation on exhaustion. Never reuse a ticket across reset, rollback or fork.
+2. Bound and authenticate the response first. Verify the observation reference and sender before consuming the matching slot. Handle timeout even if no reply arrives. On revoke, release, exit or task change retire affected slots and cancel effects as specified in 02. Keep cancellation available under load.
+3. Resolve current identity, task, grant, membership, field reads, parameter bounds and charge again at the owner boundary. Use the original reads including dependencies beyond the operation's own fields. A stale field fails the proposal. A change outside the read set need not invalidate it. Record a terminal disposition even for refusal and timeout. Return unused reservations.
+4. Distinguish admission, actual application, resulting observation and durable commit. Update action counters once. A duplicate with the same digest can fetch its authorized receipt. A different payload under the same ID is a conflict. After receipt eviction reject retired IDs. Never turn a retry into new work.
+
+For document delegation, `Desk::ask` supersedes outstanding requests for that delegation. `Desk::queue` permits up to `MAX_WAITING` (8) independent briefs. `Desk::answer` checks the current offer and uses the captured `seen`. Its recent history is bounded and keyed by request. Compare payloads in the host before a retry. Preserve the original edit including generated IDs for durable retries through `ModelStore`. Extend the guarded path for extra reads and multi-operation edits in 04. Do not broadcast the native desk's full history to a worker.
+
+## Coverage as a development discipline
+
+Keep a versioned inventory keyed by owner, subject kind, operation or reading, version and supported deployment. Link every native route to the declaration, resolver, readback, handler, guard, recovery and case that exercise it. Generate the list of required entries independently of what the Geist registry returns. Implement missing semantic operations in the owning feature during this goal. A click recording cannot fill a missing command. Preserve ordinary interaction through the same route.
+
+For a genuinely read-only property, provide authorized reading, change events where available, and the owning computation or inputs that can affect it. For an operation reserved to a person, expose the allowed proposal, review and outcome path. Respect privacy even when enumerating capabilities. A hidden target must stay hidden. Distinguish a runtime denial or absent device from missing code in the developer report. Neither a denied caller nor a disabled control shrinks the source inventory. See [16](16-verification.lingua) for the reconciliation procedure.
+
+Account for every meaningful operation Lince can perform. Scope can be the user's whole modeled world. An unconstrained design trial sees all available operations in that delegated world, including creation and restructuring. Explicit restrictions such as only hinge torque shrink that set. In either case distinguish an unsupported capability from a forbidden one, an unknown observation and an unsuccessful attempt.
+
+## Evidence for completion
+
+Offer the same move to a native caller and a delegated caller. Compare the resulting fields and inverse, check the distinct actors and repeat after revocation, deletion, a concurrent edit and a duplicate reply. Change an unrelated field and confirm that field-level acceptance preserves it. Select a hinge without creating a new object and switch its controller between a manual input and the Welcome rule.
+}

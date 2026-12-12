@@ -1,0 +1,16 @@
+Import "../Environmental-history.lingua"
+
+NOAA paleoclimatology ice-core and tree-ring data — EPICA Dome C carbon dioxide and the Alps and Altai summer temperatures (@envh-src-noaa-paleo: 0, is #reference, #part-of @envh-sources) { r_MKFQA7AGJP9MPKC61TFFQWD4GE
+NOAA National Centers for Environmental Information, World Data Service for Paleoclimatology, Boulder. English. Product pages: [Paleoclimatology](https://www.ncei.noaa.gov/products/paleoclimatology), [Ice Core](https://www.ncei.noaa.gov/products/paleoclimatology/ice-core) and [Tree Ring](https://www.ncei.noaa.gov/products/paleoclimatology/tree-ring). Two data files are used:
+
+- **EPICA Dome C Ice Core 800KYr Carbon Dioxide Data**, contributed by Dieter Lüthi and others, WDC Paleo contribution series 2008-055, last update June 2008: [edc-co2-2008.txt](https://www.ncei.noaa.gov/pub/data/paleo/icecore/antarctica/epica_domec/edc-co2-2008.txt). Original reference: D. Lüthi and others, "High-resolution carbon dioxide concentration record 650,000–800,000 years before present", Nature 453 (2008), pages 379–382.
+- **Russian Altai and European Alps 2,000 Year Summer Temperature Reconstructions**, contributed 14 March 2016 by Ulf Büntgen and others: [alps2016temp.txt](https://www.ncei.noaa.gov/pub/data/paleo/treering/reconstructions/europe/alps2016temp.txt), the data of the Nature Geoscience paper on the Late Antique Little Ice Age.
+
+**Licence:** United States government data, freely available; the files ask users to cite the original publication and the online resource with the date accessed.
+
+**Inspected on 12 December 2026:** both files were downloaded and read as text. In the ice-core file: the header (site 75°06′ S, 123°21′ E, 3,233 m; period 800 kyr BP to present; the note on revision for analytical bias), the column descriptions, and part 3, "Composite CO2 record (0-800 kyr BP)", which splices Dome C (0–22 kyr, Monnin and others 2001), Vostok (22–393 kyr) and Dome C (393–800 kyr) on the EDC3 gas-age scale. Computed from the 1,096 composite values: minimum 171.6 ppmv at about 667,569 years BP, maximum 298.6 at about 332,919 years BP; 184.7–195.0 between 18,000 and 22,000 years BP; 249.7–282.2 in the last 11,700 years; mean about 260.4 for 6,000–8,000 and 278.8 for 0–2,000 years BP. In the tree-ring file: the header, investigators, publication, site box (45–50° N, 10–15° E), the "Variables" block of fourteen columns, and the data for 1–2003 CE. Computed from column tempanom-JJA: means of about −0.30 for 1–535, −0.92 for 536–660, −0.19 for 661–900; coldest years 1821 (−3.29), 1820, 1818, 1819, 1816 (−2.58), 1817, 1815, then 1601 (−2.48); 1783 at +0.23. The product pages warned of delays during NCEI's migration to the cloud; the paleo search interface returned no results on that date.
+
+**How to use it:** the evidence base of the first and third foundation lessons and of the method lesson. Recompute every figure from the files rather than copying them, and keep the download date and file header with your results.
+
+**Return:** [Environmental history sources — data, primary texts and scholarship](../Sources.lingua#r_NF9VQSXKXX924GTD6GJFPZP91V).
+} r_MKFQA7AGJP9MPKC61TFFQWD4GE

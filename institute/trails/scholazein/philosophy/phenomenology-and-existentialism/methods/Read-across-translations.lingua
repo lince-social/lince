@@ -1,0 +1,42 @@
+Import "../Phenomenology-and-existentialism.lingua"
+
+Read a philosophical text across its translations (@phenex-translation-method: 0, is #chapter, #part-of @phenomenology-and-existentialism, #source "../sources/Beauvoir-Second-Sex-editions.lingua#r_97P6EX915XD4VZCNPR7WBPFJZW", #source "../sources/Heidegger-Being-and-Time-editions.lingua#r_8WDPQMHGJWWZCF3KNC0A9G7M0K", #source "../sources/Husserl-Ideas-Gibson-and-Ideen.lingua#r_3KB1D5B6K3Z9HE9HJ9G35H0T1S", #source "../sources/Sartre-Being-and-Nothingness-editions.lingua#r_2W402H0VJ1JFEZFA97VCY1S88R", #source "../sources/SEP-entries.lingua#r_8NDVNBP6V59XTFVMBJWJYQ0WTV", #phenomenology-and-existentialism "../research/The-Sartre-Camus-break.lingua#r_847MA7ZFC0WMDTMCPE14BW3JZ7") { r_SRFZF2W2NA3BX6CFAEKP9QWHTW
+**Read:** the [SEP Beauvoir entry](../sources/SEP-entries.lingua#r_8NDVNBP6V59XTFVMBJWJYQ0WTV), section 2, "Beauvoir the Philosopher", on Parshley's translation and its consequences, and the paragraph on the famous sentence in section 7; the abbreviations list of the SEP Heidegger entry and its section headings 2.1.1 "Availableness (Readiness-to-Hand)" and 2.1.2 "Occurrentness (Presence-at-hand)", which show two English vocabularies for the same German; the review of Castilho's Ser e tempo by Roberto Kahlmeyer-Mertens in Filosofia Unisinos, 2013, listed in [the Being and Time Record](../sources/Heidegger-Being-and-Time-editions.lingua#r_8WDPQMHGJWWZCF3KNC0A9G7M0K); and, for practice, section 31 of [Husserl's Ideas](../sources/Husserl-Ideas-Gibson-and-Ideen.lingua#r_3KB1D5B6K3Z9HE9HJ9G35H0T1S) in Gibson's English and the 1922 German, side by side.
+
+**Why this is a method.** Almost every reader of this trail reads Heidegger, Sartre, Beauvoir and Camus in translation, and many philosophical disputes in English and Portuguese are partly disputes about translators' choices. Source criticism in philosophy begins here: before reconstructing an argument, establish which words carry it and how they reached you. This lesson gives a procedure and four cases from the trail.
+
+**The procedure.**
+
+1. **Identify the load-bearing terms.** In any passage you will reconstruct, mark the three to six words without which the argument collapses.
+2. **Build a concordance.** For each term, write the original and its rendering in every translation available to you, with edition and page or section. Use the translators' glossaries and prefaces where they exist.
+3. **Classify the differences.** Is it a difference of register, of philosophical commitment, of omission, or an error? An omission is the most dangerous, since the reader cannot see it.
+4. **Test consequences.** Reconstruct the argument once with each rendering. Does a premise change meaning, become false, or acquire a connotation the author fought against?
+5. **Record your decision.** State which rendering you use and why, and keep the concordance with your notes so that a later reader can check you.
+
+**Four cases.**
+
+*Husserl's brackets.* In section 31 Gibson writes of "disconnexion" and "bracketing". Compare the German. One English word suggests an electrical switch, the other an algebraic operation; Husserl uses both images, and the reader who keeps only one will misread the epoché either as cutting the world away or as a merely formal device.
+
+*Heidegger's vocabulary.* Macquarrie and Robinson coined "readiness-to-hand" and "presence-at-hand"; the SEP's Wrathall uses "availableness" and "occurrentness". Befindlichkeit has been "state-of-mind", "attunement", "disposedness" and "situatedness"; das Man has been "the they", "the one", "the Anyone". Some Portuguese translations have rendered das Man as "o impessoal". Each choice imports a view: "state-of-mind" makes moods inner, which is exactly what Heidegger denied. Check in Castilho's text and in Kahlmeyer-Mertens's review whether Castilho, like the English, French and Spanish translators, keeps Dasein untranslated, and ask what is gained and lost by leaving a key word foreign.
+
+*Sartre's anguish.* Angoisse is "anguish" in both Barnes and Richmond, the SEP notes, while the same Kierkegaardian concept in Heidegger's Angst is "anxiety" in English and "angústia" in Portuguese. A learner who reads Sartre and Heidegger in English may think they speak of two different moods. Mauvaise foi as "bad faith" keeps a legal and moral resonance, good faith in a contract, that matters to Sartre's argument against the Freudian censor.
+
+*Beauvoir's woman.* The SEP reports that Parshley, a zoologist with no background in philosophy, omitted around fifteen percent of The Second Sex, translated its central philosophical concepts inaccurately and depoliticised its feminism; Toril Moi's article "While We Wait", Signs, 2002, made the case for a new translation, which appeared in 2009–10. The famous sentence shows the stakes in one article: "becomes a woman" suggests joining an existing category; "becomes woman" suggests that the category is made in the becoming. The Brazilian reader has Sérgio Milliet's version, whose completeness against the French is a question you can check yourself.
+
+**Its conditions.** Translations are made by people with positions, budgets and deadlines. Parshley's abridgement was made, by most accounts, at the request of the American publisher, Knopf, to keep the book marketable; Macquarrie and Robinson's English was produced for a British and American readership in 1962 that knew little of phenomenology; Castilho worked on his Heidegger for decades, as a teacher, before Unicamp and Vozes could publish it. Copyright also shapes access: as long as a work is protected, the publisher that holds the rights decides when a better translation may appear.
+
+**Interpretation and rival view.** The view taught here holds that philosophical terms are tied to arguments, so translation choices are philosophical choices that must be checked. The rival view, common among teachers who must get students through a syllabus, holds that a good translation is transparent enough and that close concern with renderings is pedantry that delays engagement with the ideas. Test the rival on the four cases: in which did the translation actually change an argument?
+
+**Work.**
+
+1. Build a concordance of five terms for one assigned passage in this trail, using at least two translations or the original and one translation.
+2. Reconstruct the bad-faith argument of Sartre's chapter 2 twice, once with "bad faith" and once with a literal rendering, "evil faith". Does anything change?
+3. Compare Parshley's Introduction at the Marxists Internet Archive with the same paragraphs in the 2010 translation or in Milliet's Portuguese, and list every omission you find in two pages.
+4. Write 400 words deciding between "the they" and "the Anyone" for das Man, with reasons from section 27.
+
+**Shared foundations:** [Language, meaning, and interpretation](../../language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7), where Gadamer's hermeneutics treats translation as the model of all understanding.
+
+**Continue:** [Investigate the Sartre–Camus break of 1952](../research/The-Sartre-Camus-break.lingua#r_847MA7ZFC0WMDTMCPE14BW3JZ7).
+
+**Return:** [Phenomenology and existentialism](../Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4).
+} r_SRFZF2W2NA3BX6CFAEKP9QWHTW

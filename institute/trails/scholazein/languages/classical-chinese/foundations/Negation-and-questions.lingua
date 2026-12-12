@@ -1,0 +1,42 @@
+Import "../Classical-Chinese.lingua"
+
+Negate, forbid and ask in Classical Chinese (@lzhread-negation-questions: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908", #source "../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1", #source "../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR", #source "../sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX", #classical-chinese-for-sources "Topic-comment-and-parallelism.lingua#r_7WZ911X27BPVV1ZW13KWYF0YAD") { r_EEPHHNRQGTEYRMBETT9CAFX82P
+**Read:** [Eno, Introduction to Literary Chinese, Part I](../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908), the glossary entries for 不 and 弗 in Text 1, grammar note 3.2 "The interrogative hé" (Text 3), 4.4 on the pattern bù X hū (Text 4) and 9.3 "Preposed object after a negative" (Text 9, the opening of the Daxue). On [Wikisource](../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1): Analects 1.1, 1.2, 1.10, 1.15, 1.16, 12.1 and 13.3.
+
+**The negatives.** Each negative word has its own territory, and choosing the right English often depends on knowing which one stands in the text.
+
+- 不 bù negates a verb or a stative verb: 人不知而不慍 (1.1), "others do not know him and he does not resent it". It does not stand before a plain noun.
+- 弗 fú negates a transitive verb whose object is understood. Eno explains it as a fusion of 不 and 之, so 弗由 in Mengzi 6A.11 is "does not follow it". In many texts 弗 is simply a variant of 不.
+- 無 wú (written 无 in the Mawangdui Laozi) is the negative of 有, "there is no, to lack": 無名 (Daodejing 1), "having no name".
+- 非 fēi negates a nominal predicate, "it is not (a case of)": 道可道，非常道 (Daodejing 1), "a way that can be spoken of is not the constant way".
+- 勿 wù forbids, "do not": 非禮勿視 (12.1), "what is not ritual, do not look at it". 毋 wú is a near equivalent.
+- 未 wèi is "not yet, never": 未之有也 (1.2), "it has never happened".
+
+**Pronoun objects jump in front of the negated verb.** In 1.2, 未之有也 has its object 之 before the verb 有; in 1.16, 不患人之不己知, the object 己 "oneself" stands before 知. The rule, Eno's note 9.3: when a verb is negated and its object is a pronoun, the pronoun usually comes before the verb. A beginner who reads 不己知 as "not oneself know" loses the sentence; read it as "not know oneself", that is, "do not know me".
+
+**Questions.** Yes-no questions end in 乎 or 與 (yú, often written 歟): 其爲仁之本與 (1.2). Disjunctive questions use 抑, "or": 求之與？抑與之與？ (1.10), "did he seek it, or was it given to him?" (the second 與 is the verb yǔ, "to give", followed by 之 and the question particle 與 yú). Content questions use 何 hé "what, why", 奚 xī "what, why", 安 ān "where, how", and 誰 shuí "who". The interrogative object also comes before the verb: 何如 (1.15) is "like what?", that is "how is it?"; 奚先 is "first what?". Rhetorical questions use 不亦…乎, "is it not…?" (1.1, Eno 4.4), and 乎哉 (12.1).
+
+**The source first.** Analects 13.3 opens with a question and a sharp reply:
+
+子路曰：「衞君待子而爲政，子將奚先？」子曰：「必也正名乎！」子路曰：「有是哉？子之迂也！奚其正？」
+
+Zǐlù yuē: "Wèi jūn dài zǐ ér wéi zhèng, zǐ jiāng xī xiān?" Zǐ yuē: "Bì yě zhèng míng hū!" Zǐlù yuē: "Yǒu shì zāi? Zǐ zhī yū yě! Xī qí zhèng?"
+
+"Zilu said: 'The ruler of Wei is waiting for you to govern. What will you put first?' The Master said: 'It must be the rectification of names!' Zilu said: 'Is that so? How roundabout you are! Why rectify them?'" Here 子 in Zilu's mouth is "you, sir". 奚先 fronts its interrogative object. 必也正名乎 shows 也 marking a pause after 必, "necessarily", and 乎 ending an exclamation, not a question. 子之迂也 uses 之 to nominalise "your being roundabout" and 也 to state it. 奚其正 is "why their rectifying?".
+
+**Its conditions.** The ruler of Wei at this time is usually identified as Lord Chu, who held the throne while his father, an exiled heir, was kept out; the "names" of father and son, ruler and subject, were literally in dispute. The conversation is about language because the politics of Wei turned on what people could be called.
+
+**Interpretation.** Zilu's 有是哉 is read by Legge as an exclamation, "So, indeed!", followed by "You are wide of the mark!". A rival construal takes it as a real question, "Is there such a thing?", meaning "can that be the first thing?". The particle 哉 allows both, exclamation or rhetorical question; the next words, 子之迂也, settle the tone as disbelief either way. Write both translations and say which you prefer. If you read Portuguese and can reach [Sinedino's Os Analectos](../sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX), compare its choice.
+
+**Work:**
+
+1. Classify every negative in 12.1 and 12.2 by the table above.
+2. Translate 未之有也 and 不己知 first word by word, then into natural English and Portuguese.
+3. Translate 1.10 and mark the two different 與.
+4. Rewrite 奚先 and 何如 in normal verb-object order, and say why the classical order differs.
+5. In Daodejing 1, explain why the text uses 非 and not 不 in 非常道.
+
+**Continue:** [Find the topic and use parallelism to construe a sentence](Topic-comment-and-parallelism.lingua#r_7WZ911X27BPVV1ZW13KWYF0YAD).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_EEPHHNRQGTEYRMBETT9CAFX82P

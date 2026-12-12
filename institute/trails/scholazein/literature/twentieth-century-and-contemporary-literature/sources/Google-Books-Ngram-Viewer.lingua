@@ -1,0 +1,13 @@
+Import "../Twentieth-century-and-contemporary-literature.lingua"
+
+Google Books Ngram Viewer — yearly frequencies of words and phrases in scanned books (@lit20-src-ngram: 0, is #reference, #part-of @lit20-sources) { r_3GPXCGFQQWDW6ZEV79ZDG6R4V6
+**Google Books Ngram Viewer**, Google: [viewer](https://books.google.com/ngrams); data for a query can be read as JSON, for example [Orwellian and Big Brother, English corpus, 1940–2019](https://books.google.com/ngrams/json?content=Orwellian,Big+Brother&year_start=1940&year_end=2019&corpus=en&smoothing=0). Corpora in English, Spanish, French, German, Italian and other languages; Portuguese is not offered as a separate corpus.
+
+**Licence:** free to use; Google's terms apply. The data are counts from scanned books and carry the biases of the scanned collection.
+
+**Inspected on 12 December 2026:** the JSON response for the query above, with a yearly time series for each phrase.
+
+**How to use it:** the corpus evidence for [Trace a twentieth-century reception with prizes, editions, translations and corpus data](../methods/Trace-a-reception-with-prizes-editions-and-corpus-data.lingua#r_SGBC5M727KCVYGD7PKPSDX5421) and [Investigate how Nineteen Eighty-Four entered political language — and whose side it was made to serve](../research/Investigate-how-Nineteen-Eighty-Four-entered-political-language.lingua#r_RK7S2RVDS0F8QWJ0RGVNDMEKC7). Always set smoothing to 0 for exact yearly values, and record the corpus, years and date of query.
+
+**Return:** [Twentieth-century and contemporary literature sources — editions, Brazilian translations, Nobel records, essays and corpus data](../Sources.lingua#r_361WJBNS7XATPPG7T6N4DSB2K1).
+} r_3GPXCGFQQWDW6ZEV79ZDG6R4V6

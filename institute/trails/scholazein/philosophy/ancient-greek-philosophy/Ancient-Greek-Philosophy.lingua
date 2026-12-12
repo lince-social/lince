@@ -7,6 +7,7 @@ Import "schools/Schools-of-life.lingua"
 Import "questions/Questions-and-crossings.lingua"
 Import "sources/Sources.lingua"
 Import "research/Research.lingua"
+Import "roman/Roman-philosophy.lingua"
 
 Ancient Greek philosophy: inquiry, knowledge, and living well (@ancient-greek-philosophy: 0, is #chapter, #part-of @scholazein-philosophy, #contains @greek-reading-tools, #contains @greek-socratic-inquiry, #contains @greek-nature-being, #contains @greek-plato-aristotle, #contains @greek-schools-life, #contains @greek-question-crossings, #contains @greek-sources, #contains @greek-scholarly-path, #source @greek-sources, #philosophy @greek-nature-being, #ancient-greek-philosophy @greek-nature-being, #philosophy @greek-plato-aristotle, #ancient-greek-philosophy @greek-plato-aristotle, #philosophy @greek-question-crossings, #ancient-greek-philosophy @greek-question-crossings, #philosophy @greek-reading-tools, #ancient-greek-philosophy @greek-reading-tools, #philosophy @greek-scholarly-path, #ancient-greek-philosophy @greek-scholarly-path, #philosophy @greek-schools-life, #ancient-greek-philosophy @greek-schools-life, #philosophy @greek-socratic-inquiry, #ancient-greek-philosophy @greek-socratic-inquiry) { r_464ZHR7ZYC234A0XX2QEW47VB3
 Learn philosophy through questions and arguments in Greek texts, from the earlier inquiries into nature through Socrates, Plato, Aristotle, the Hellenistic schools, and later Greek Platonism. Begin with Plato's Socratic dialogues and follow the questions into the wider tradition.
@@ -72,6 +73,7 @@ The seminars branch and reconnect: earlier evidence, Plato's being and knowledge
 | Knowledge, logic, nature, justice, life, politics, and art | [Plato and Aristotle](Plato-and-Aristotle.lingua#r_6Z4HA576BYZD1JVJ66TJE0QQJE) | Each reading names its own useful earlier dialogue |
 | Desire, agency, tranquillity, and doubt | [Schools of life](schools/Schools-of-life.lingua#r_58ENCWSNQARKCDXEP8FVWY9507) | An argument reconstruction; selected Socratic comparisons are linked alongside |
 | Scholarly specialisation and research | [Research progression](research/Research.lingua#r_434NMA510XG7R81DAAG64PZX09) | Foundation abilities, followed by the preparation the chosen problem uses |
+| Lucretius, Cicero, Seneca and Marcus Aurelius | [Roman philosophy](roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) | Epicurus, Epictetus and the sceptics from the schools of life |
 | A question across several fields | [Questions and crossings](questions/Questions-and-crossings.lingua#r_1KWY32YG72JSYZZEYW3GH6W0XF) | Choose the relevant readings rather than completing every branch |
 
 Use [Books and editions](sources/Sources.lingua#r_6R0NA5RTH31HV871Y0RMF96WX3) to choose a language and translation, open retained books, or find an external text or a library/owned edition. Sources identify their actual access and reuse terms. The retained EPUBs are together in `books/`; keep the relevant source Records and books together when transferring an offline selection. Additional external editions identify their own access requirements.

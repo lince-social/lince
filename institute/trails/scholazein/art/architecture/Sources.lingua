@@ -1,0 +1,32 @@
+Import "Architecture.lingua"
+Import "sources/Vitruvius-Ten-Books-Morgan.lingua"
+Import "sources/Vitruvius-LacusCurtius-Thayer.lingua"
+Import "sources/Roman-Architecture-Kleiner-Open-Yale.lingua"
+Import "sources/Suger-On-His-Administration-Fordham.lingua"
+Import "sources/Palladio-Four-Books-Ware-1738.lingua"
+Import "sources/Sullivan-Tall-Office-Building-1896.lingua"
+Import "sources/Modern-Architecture-Critical-History-Frampton.lingua"
+Import "sources/Brasilia-Cidade-que-Inventei-Costa-IPHAN.lingua"
+Import "sources/UNESCO-World-Heritage-Brazilian-architecture.lingua"
+Import "sources/The-Modernist-City-Holston.lingua"
+Import "sources/Portal-Vitruvius-Arquitextos.lingua"
+
+Architecture sources — Vitruvius, Palladio, Suger, Sullivan, Lúcio Costa and the critical histories (@archh-sources: 0, is #chapter, #part-of @architecture-history) { r_PY2E8QYTVFWR6F30860J3Y33DJ
+The trail rests on primary texts that are open: Vitruvius in Morgan's translation with the Latin, Abbot Suger's account, Palladio's Four Books in the 1738 English edition, Sullivan's 1896 essay and Lúcio Costa's report for Brasília in IPHAN's edition. Kleiner's Open Yale course gives recorded lectures on Roman building. Frampton's critical history and Holston's study of Brasília are copyrighted and are named with chapter-level assignments. The Brazilian Portal Vitruvius and the UNESCO listings serve the Brazilian lessons.
+
+- [The Ten Books on Architecture — Vitruvius, translated by Morris Hicky Morgan](sources/Vitruvius-Ten-Books-Morgan.lingua#r_V335TP78W8CG5AEYYGYZPH633A)
+- [Vitruvius on Architecture — Latin text and Gwilt translation on LacusCurtius](sources/Vitruvius-LacusCurtius-Thayer.lingua#r_YE5EG6YMJ2V6KHHJM41JDDY8YS)
+- [Roman Architecture — Diana E. E. Kleiner, Open Yale Courses HSAR 252](sources/Roman-Architecture-Kleiner-Open-Yale.lingua#r_MK7A448QSA9NC1Q17EHYY0P9GB)
+- [Abbot Suger, On What Was Done in His Administration — Internet Medieval Sourcebook](sources/Suger-On-His-Administration-Fordham.lingua#r_Q3W2MD41GZZB0Z4QEPYGGYX549)
+- [The Four Books of Architecture — Andrea Palladio, published by Isaac Ware, 1738](sources/Palladio-Four-Books-Ware-1738.lingua#r_8RY9W803XMV4JPHR81B80DWDQ2)
+- [The Tall Office Building Artistically Considered — Louis H. Sullivan, 1896](sources/Sullivan-Tall-Office-Building-1896.lingua#r_8S0G0G4573SMJCDB92875KA106)
+- [Modern Architecture: A Critical History — Kenneth Frampton](sources/Modern-Architecture-Critical-History-Frampton.lingua#r_77RDA4JXY57RD8GJC1HDF7TETS)
+- [Brasília, cidade que inventei — Relatório do Plano Piloto de Brasília, Lúcio Costa, IPHAN edition](sources/Brasilia-Cidade-que-Inventei-Costa-IPHAN.lingua#r_PVZ7NTM7ZGQ9WBEW58SCSACGHB)
+- [UNESCO World Heritage listings — Brasília, the Pampulha Modern Ensemble and the historic town of Ouro Preto](sources/UNESCO-World-Heritage-Brazilian-architecture.lingua#r_R5MCXAA3QW588EDSF3R6W5F7FF)
+- [The Modernist City: An Anthropological Critique of Brasília — James Holston](sources/The-Modernist-City-Holston.lingua#r_FG05XJM1AN8CKHBP2PGHWYE4TE)
+- [Portal Vitruvius — Arquitextos and other Brazilian architecture journals](sources/Portal-Vitruvius-Arquitextos.lingua#r_25NYP6R0GR27PC1QTG7SGPWC8X)
+
+Access was checked on 12 December 2026. Frampton and Holston were not inspected. The Le Corbusier and Alberti translations found on the Internet Archive were not used: Le Corbusier's text is still in copyright, and Alberti is reached through the Renaissance lessons instead.
+
+**Return:** [Architecture](Architecture.lingua#r_DQ0GYF1WQ1FQZ90K1FDNX8EF9T).
+} r_PY2E8QYTVFWR6F30860J3Y33DJ

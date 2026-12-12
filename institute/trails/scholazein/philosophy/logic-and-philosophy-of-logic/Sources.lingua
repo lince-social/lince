@@ -1,0 +1,50 @@
+Import "Logic-and-philosophy-of-logic.lingua"
+Import "sources/Aristotle-Prior-Analytics-Jenkinson.lingua"
+Import "sources/Aristotle-On-Interpretation-Edghill.lingua"
+Import "sources/SEP-Aristotle-Logic-Smith.lingua"
+Import "sources/Almeida-Termos-Singulares-Manuscrito.lingua"
+Import "sources/Diogenes-Laertius-Book-VII-Hicks.lingua"
+Import "sources/SEP-Ancient-Logic-Bobzien.lingua"
+Import "sources/SEP-Dialectical-School-Bobzien-Duncombe.lingua"
+Import "sources/Boole-Laws-of-Thought.lingua"
+Import "sources/Frege-Grundlagen-der-Arithmetik.lingua"
+Import "sources/SEP-Frege-Logic-Cook.lingua"
+Import "sources/Russell-Introduction-to-Mathematical-Philosophy.lingua"
+Import "sources/Russell-On-Denoting-Wikisource.lingua"
+Import "sources/SEP-Goedel-Incompleteness-Raatikainen.lingua"
+Import "sources/SEP-Modal-Logic-Garson.lingua"
+Import "sources/SEP-Liar-Paradox-Beall-Glanzberg-Ripley.lingua"
+Import "sources/SEP-Intuitionistic-Logic-Moschovakis.lingua"
+Import "sources/SEP-Paraconsistent-Logic-Priest-Tanaka-Weber.lingua"
+Import "sources/Gomes-DOttaviano-Newton-da-Costa.lingua"
+Import "sources/Gomes-DOttaviano-Colunas-de-Hercules.lingua"
+Import "sources/Further-scholarship.lingua"
+
+Logic and philosophy of logic sources — Aristotle, Diogenes Laertius, Frege, Russell, Boole, the Stanford Encyclopedia and Brazilian logic (@phlog-sources: 0, is #chapter, #part-of @logic-and-philosophy-of-logic) { r_KVM7XD6ZBJXSAF39AFZRSMF7AR
+The primary texts are open: Aristotle in the Oxford translations at the Internet Classics Archive, Diogenes Laertius in Hicks's translation at Wikisource, Boole, Frege's Grundlagen in German and Russell at Project Gutenberg. The Stanford Encyclopedia supplies the guides, one entry per lesson. The Brazilian sources are an article on Aristotle's terms in Manuscrito, the Unicamp journal of philosophy and logic; an article on Newton da Costa in Educação e Filosofia; and Gomes and D'Ottaviano's history of paraconsistency from Editora da Unicamp. Ergon's sources add the Portuguese open textbook [Conjuntos, Lógica, Computação](../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/sources/Conjuntos-Logica-Computacao-Open-Logic.lingua#r_BSA1DNDJ84H60EPP6YS202HTTX) for the formal technique. Every Record states edition, language, licence and the passages inspected on 12 December 2026; works not inspected are gathered in the last Record. All texts stay external to the repository.
+
+- [Aristotle, Prior Analytics, translated by A. J. Jenkinson — Internet Classics Archive](sources/Aristotle-Prior-Analytics-Jenkinson.lingua#r_H2QY4FPZZG7BRRSH346Z07EQYR)
+- [Aristotle, On Interpretation, translated by E. M. Edghill — Internet Classics Archive](sources/Aristotle-On-Interpretation-Edghill.lingua#r_V3TPQWNRD7QX71GYM2DE1R2SW2)
+- [Robin Smith, Aristotle’s Logic — Stanford Encyclopedia of Philosophy](sources/SEP-Aristotle-Logic-Smith.lingua#r_0ZGSB2ERRCD4MA9CQSK8QM66EB)
+- [Wellington Damasceno de Almeida, Termos singulares, transcategoriais e Summa Genera na lógica de Aristóteles — Manuscrito](sources/Almeida-Termos-Singulares-Manuscrito.lingua#r_V0MKJYKQ32GXT8MEBDARA88QA5)
+- [Diogenes Laertius, Lives of the Eminent Philosophers, Book VII, translated by R. D. Hicks — English Wikisource](sources/Diogenes-Laertius-Book-VII-Hicks.lingua#r_3R29PZAX4TQNFR4B9B4DCW0TSJ)
+- [Susanne Bobzien, Ancient Logic — Stanford Encyclopedia of Philosophy](sources/SEP-Ancient-Logic-Bobzien.lingua#r_69EWWV9KWTSDX5TZ6Q56CHB5CB)
+- [Susanne Bobzien and Matthew Duncombe, Dialectical School — Stanford Encyclopedia of Philosophy](sources/SEP-Dialectical-School-Bobzien-Duncombe.lingua#r_3ARA3S4S5D13ARF7GF10VB0CP4)
+- [George Boole, An Investigation of the Laws of Thought — Project Gutenberg ebook 15114](sources/Boole-Laws-of-Thought.lingua#r_QE298KMVD0RV2F33BNA52J1QRC)
+- [Gottlob Frege, Die Grundlagen der Arithmetik — Project Gutenberg ebook 48312](sources/Frege-Grundlagen-der-Arithmetik.lingua#r_65GXHVSH6WGTWM6S0MDMD8RTZ7)
+- [Roy T. Cook, Frege’s Logic — Stanford Encyclopedia of Philosophy](sources/SEP-Frege-Logic-Cook.lingua#r_E5BN7KGXSFZZC4VAZTCT77CMN0)
+- [Bertrand Russell, Introduction to Mathematical Philosophy — Project Gutenberg ebook 41654](sources/Russell-Introduction-to-Mathematical-Philosophy.lingua#r_A67E56EJ6DJ81F38W1H5MKV73A)
+- [Bertrand Russell, On Denoting — English Wikisource](sources/Russell-On-Denoting-Wikisource.lingua#r_8A5ZE3F7Q52075CPB6DJ55E7AT)
+- [Panu Raatikainen, Gödel’s Incompleteness Theorems — Stanford Encyclopedia of Philosophy](sources/SEP-Goedel-Incompleteness-Raatikainen.lingua#r_J3EYA2QPQ5M4PHKYSYQJ74EFDD)
+- [James Garson, Modal Logic — Stanford Encyclopedia of Philosophy](sources/SEP-Modal-Logic-Garson.lingua#r_JF54YPRK2ZRQXH22KRZF8B43RM)
+- [Jc Beall, Michael Glanzberg and Ellie Ripley, Liar Paradox — Stanford Encyclopedia of Philosophy](sources/SEP-Liar-Paradox-Beall-Glanzberg-Ripley.lingua#r_RPCW9TEJRTAWFBGBYXGXW03Q3H)
+- [Joan Moschovakis, Intuitionistic Logic — Stanford Encyclopedia of Philosophy](sources/SEP-Intuitionistic-Logic-Moschovakis.lingua#r_ZHZSWY2JS7DKRN7NK38H57RTR1)
+- [Graham Priest, Koji Tanaka and Zach Weber, Paraconsistent Logic — Stanford Encyclopedia of Philosophy](sources/SEP-Paraconsistent-Logic-Priest-Tanaka-Weber.lingua#r_XKKCYA0A0JV499A1P61EWDQWY3)
+- [Evandro Luís Gomes and Itala M. Loffredo D’Ottaviano, Newton da Costa: o homem, o lógico e o filósofo — Educação e Filosofia](sources/Gomes-DOttaviano-Newton-da-Costa.lingua#r_8T8PCGJD9R98FM6XJAV0K6D9CF)
+- [Evandro Luís Gomes and Itala M. Loffredo D’Ottaviano, Para além das Colunas de Hércules, uma história da paraconsistência — Editora da Unicamp](sources/Gomes-DOttaviano-Colunas-de-Hercules.lingua#r_152TTPPKQ9VS1G1GPB6KDVAEAK)
+- [Further scholarship named in the logic trail](sources/Further-scholarship.lingua#r_P5J4H7MQPS9WQVPYH6TSR9GGS0)
+
+**Not reached.** The Domínio Público library answered with HTTP 403 on 12 December 2026, and SciELO's search interface also refused automated queries; Brazilian articles were found through the OpenAlex index and opened at their journals. Perseus returned an error page for Diogenes Laertius's Greek text, so the Greek of the Stoic passages was not checked.
+
+**Return:** [Logic and philosophy of logic](Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR).
+} r_KVM7XD6ZBJXSAF39AFZRSMF7AR

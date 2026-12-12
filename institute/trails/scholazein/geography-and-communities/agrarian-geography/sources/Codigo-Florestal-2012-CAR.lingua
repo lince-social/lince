@@ -1,0 +1,13 @@
+Import "../Agrarian-geography.lingua"
+
+Lei nº 12.651, de 25 de maio de 2012 — the Forest Code and the Rural Environmental Registry (@agrgeo-car: 0, is #reference, #part-of @agrgeo-sources) { r_K7KYA7MRF37A302HX1FCWY7NH6
+Brazil. **Lei nº 12.651, de 25 de maio de 2012** (the Forest Code), art. 29, which creates the Cadastro Ambiental Rural (CAR). Portuguese. Official text: [planalto.gov.br — Lei 12.651/2012](https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2012/lei/l12651.htm). The registry system is [SICAR](https://www.car.gov.br/).
+
+**Licence:** official act, free of copyright (Lei 9.610/1998, art. 8, IV). SICAR's public data are government data; check the terms shown with each download.
+
+**Inspected on 12 December 2026:** art. 29 caput and §2 through WebFetch: the CAR is created within SINIMA as a mandatory electronic public registry for all rural properties, and its §2 states that registration is not a title recognising property or possession. The SICAR home page loaded as an application shell; its public consultation and municipal download pages (consultapublica.car.gov.br, car.gov.br/publico/municipios/downloads) did not answer within 40 seconds, so the data downloads were not inspected.
+
+**How to use it:** the methods lesson uses §2 to keep three different records apart: the census establishment, the environmental self-declaration of the CAR, and the land title in the registry office and INCRA's systems. Overlapping CAR polygons on public land are evidence to investigate, not proof of ownership.
+
+**Return:** [Agrarian geography sources — law, census data, classics and Brazilian scholarship](../Sources.lingua#r_ZE409MVNPPZRE75QRQHHTQ00H2).
+} r_K7KYA7MRF37A302HX1FCWY7NH6

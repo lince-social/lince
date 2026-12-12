@@ -1,0 +1,37 @@
+Import "../Epistemology-and-the-life-of-knowledge.lingua"
+
+Doubt and certainty — the sceptic's modes and Descartes's method of doubt (@phepi-doubt-certainty: 0, is #chapter, #part-of @epistemology-and-the-life-of-knowledge, #source "../sources/Sextus-Empiricus-Patrick.lingua#r_JCWJTRPD7CE5N7GYEE3GJ9M1VD", #source "../sources/Descartes-Meditations.lingua#r_H1RB5MWQ3ZAC0EYMBYG1VFTZTE", #source "../sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX", #epistemology-and-the-life-of-knowledge "Experience-and-induction.lingua#r_7WPGR8VP0JAD6JA0Z31N35XKDN") { r_F5E5DHSKH9H37ZYNYWNB90NYAF
+**Read:** Sextus Empiricus, Outlines of Pyrrhonism Book I, chapters I–IV and XV, in [Patrick's translation](../sources/Sextus-Empiricus-Patrick.lingua#r_JCWJTRPD7CE5N7GYEE3GJ9M1VD) — what scepticism is, and the five modes of the later sceptics. Descartes, [Meditations](../sources/Descartes-Meditations.lingua#r_H1RB5MWQ3ZAC0EYMBYG1VFTZTE) I whole and II to the end of the wax example, in Bennett's or Veitch's version. Portuguese companion: Rui Silva, Cepticismo, in the [Compêndio em Linha](../sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX).
+
+**Preparation:** the [sceptics guide](../../ancient-greek-philosophy/schools/Sceptics.lingua#r_6KEA1AHWJRDT3ZN8VJQTK06ZFK) of the Ancient Greek trail. The early modern context is in the [early modern philosophy](../../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT) trail.
+
+**The inherited question.** If knowledge needs more than true belief, can anything meet the standard? Two very different traditions answer by doubting. The Pyrrhonist doubts in order to live calmly; Descartes doubts in order to find a foundation that cannot be shaken.
+
+**The source first — Sextus.** Sextus defines scepticism as an ability to set appearances and judgments against one another so that, because the opposed accounts have equal force, we arrive first at suspension of judgment and then at tranquillity. The sceptic does not deny appearances; he follows them in daily life without asserting how things really are. The five modes give the method its bite. Any claim meets disagreement; to settle it we need a reason; that reason needs another, and so on to infinity; or we stop at a hypothesis assumed without proof; or we reason in a circle; and everything appears relative to the perceiver and to other things. Whoever claims to know must escape all five at once.
+
+**The source first — Descartes.** Meditation I applies a rule: withhold assent from anything not completely certain, just as from what is obviously false. It doubts the senses, because they sometimes deceive; then even near and vivid perceptions, because there are no sure marks distinguishing waking from dreaming; then even arithmetic, because an all-powerful deceiver, or an evil demon, could make me err whenever I add two and three. Meditation II finds one thing the deceiver cannot touch: however I am deceived, I must exist to be deceived, so "I am, I exist" is necessarily true whenever I think it. The wax, melted by the fire, keeps none of its sensible qualities yet remains the same wax, so what I grasp of it is grasped by the mind, not the senses.
+
+**Its conditions.** Sextus wrote in the second or third century CE, a physician of the Empiric school, summarising a tradition that ran from Pyrrho through the Academy's sceptical phase to Aenesidemus. His manuscripts were printed in Latin translation in 1562 and spread through Europe during the religious wars, when the question of who decides between rival rules of faith was a matter of life and death. Montaigne used them. Descartes, educated by the Jesuits at La Flèche, wrote the Meditations in Latin in 1641 for theologians and philosophers, and had them circulated before publication to collect objections, which he printed with replies. He was also a working mathematician and natural philosopher who had withheld his treatise The World after the condemnation of Galileo in 1633. Doubt was his way to give the new mechanical science a foundation independent of the authority of schools and churches.
+
+**Reconstruction of the dream argument.**
+
+1. If I know that I am sitting by the fire, I can rule out that I am dreaming it.
+2. I cannot rule out that I am dreaming it: there are no certain marks distinguishing waking from sleep.
+3. Therefore I do not know that I am sitting by the fire.
+
+The argument is valid. The disputes concern premise 1, the closure principle that knowledge requires ruling out every incompatible possibility, and premise 2.
+
+**Interpretation.** The main reading treats Descartes as a foundationalist: doubt clears the ground, the cogito is the first certainty, and God's existence, proved in Meditation III, guarantees clear and distinct perception and restores the world. The strongest objection is the Cartesian circle, raised by Arnauld in the Fourth Objections: Descartes relies on clear and distinct perception to prove God exists, and on God to vouch for clear and distinct perception. The rival reading of the sceptical tradition is that Descartes does not answer the Pyrrhonist at all. The five modes still apply to the cogito: why should "I think" stop the regress, and is the step to "I exist" not itself an inference that needs a rule? The Pyrrhonist would add that Descartes's goal — certainty — is the very thing that generates anxiety, while the sceptic lives well without it.
+
+**Place in the conversation.** Augustine had already answered the Academic sceptics in Against the Academics, and in The City of God XI.26 he argued "if I am deceived, I exist"; Descartes's critics noticed the likeness. After Descartes, Hume turns doubt on causal inference, Kant asks what makes any experience possible, Moore and Wittgenstein's On Certainty argue that some propositions are not open to doubt at all, and contemporary contextualists say the standards of knowledge shift with the conversation.
+
+**Work:**
+
+1. Apply each of the five modes, in turn, to the claim "the IBGE census shows that Brazil's population grew between 2010 and 2022". Which mode is hardest to answer, and how would a working demographer answer it?
+2. Reconstruct the deceiver argument of Meditation I in numbered premises. Is it stronger or weaker than the dream argument?
+3. Write the sceptic's reply to "I think, therefore I am" in 250 words, then Descartes's answer from the Second Replies.
+
+**Continue:** [Experience and induction — Hume's problem](Experience-and-induction.lingua#r_7WPGR8VP0JAD6JA0Z31N35XKDN).
+
+**Return:** [Epistemology and the life of knowledge](../Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D).
+} r_F5E5DHSKH9H37ZYNYWNB90NYAF

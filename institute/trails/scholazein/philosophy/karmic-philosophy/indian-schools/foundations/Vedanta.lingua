@@ -1,0 +1,46 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Decide how the self relates to Brahman: Śaṅkara, Rāmānuja and Madhva (@indphil-vedanta: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA", #source "../sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Loundo-Upanisads-avidya-Sankara.lingua#r_3FY62FV08QDYG1BK03C6RR2B15", #indian-philosophical-schools "../methods/Commentary-and-debate.lingua#r_DWXJ724QADGMY5GVZS3Q5VNTVZ") { r_NA3XYFYTYPQY356SZXYTKBXCEM
+**Read:**
+- Bādarāyaṇa's Brahma Sūtra 1.1.1–4 in Sanskrit, in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS): *athāto brahmajijñāsā*; *janmādyasya yataḥ*; *śāstrayonitvāt*; *tat tu samanvayāt*.
+- Śaṅkara's preamble on superimposition, *adhyāsa*, pp. 3–9, and his commentary on sūtras 1.1.1–4, which runs until sūtra 5 begins on p. 47, in [The Vedānta-Sūtras with the commentary by Śaṅkarācārya — George Thibaut, Sacred Books of the East 34](../sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA). Read pp. 23 and 31 closely. For the critique of Sāṃkhya, see Book II, chapter 2, from p. 363.
+- Rāmānuja's commentary on sūtra 1.1.1, the "great siddhānta", in [The Vedānta-Sūtras with the commentary of Rāmānuja — George Thibaut, Sacred Books of the East 48](../sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY). Read the sections against the doctrine of Nescience and the section headed "The meaning of tat tvam asi", pp. 129–136.
+- Guides:
+  - Neil Dalal, "Śaṅkara", sections 2–3, in [Stanford Encyclopedia of Philosophy entries on classical Indian philosophy](../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7)
+  - Sangeetha Menon, "Vedanta, Advaita"; Shyam Ranganathan, "Ramanuja"; and Valerie Stoker, "Madhva", in [Internet Encyclopedia of Philosophy articles on the Indian schools](../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT)
+- In Portuguese: [Os Upaniṣads e a noção de ignorância segundo Śaṅkarācārya — Dilip Loundo, REVER 2021](../sources/Loundo-Upanisads-avidya-Sankara.lingua#r_3FY62FV08QDYG1BK03C6RR2B15).
+
+**The inherited question.** The Upanishads say many things about Brahman and the self, and not all of them agree. Some speak of identity, some of a lord who rules the self from within, some of creation, some of dissolution. Bādarāyaṇa's Brahma Sūtra, probably compiled in the early centuries CE, strings them into one system of 555 aphorisms, too terse to read without a teacher. Vedānta is the work of reading the Upanishads, the Gita and the Brahma Sūtra together, against Sāṃkhya, Mīmāṃsā, Nyāya and the Buddhists. Its central question: how is the individual self related to Brahman, and how is the world related to both?
+
+**The source first.** The sūtra opens by echoing Mīmāṃsā: "Then therefore the enquiry into Brahman" (1.1.1, Thibaut). Brahman is that from which the origin, subsistence and dissolution of this world proceed (1.1.2). Scripture is the source of knowing it (1.1.3), and all the Upanishadic texts agree in it (1.1.4). The three great commentators read these four lines differently.
+
+*Śaṅkara*, Advaita, "non-dualism". The SEP entry reports dates from about 700 to 820 CE. He begins before the first sūtra, with an analysis of error. We superimpose the subject on the object and the object on the subject, as when someone says "That am I", "That is mine". This superimposition, rooted in ignorance (*avidyā*), is the whole of ordinary life. Scripture does not command anything here. It removes ignorance: "the fact of everything having its Self in Brahman cannot be grasped without the aid of the scriptural passage 'That art thou'" (p. 23). The knowledge of the identity of Self and Brahman is not a figurative "combination" but literal (p. 31). The world of many things is an appearance of the one Brahman, as a rope is mistaken for a snake. The individual self, rightly known, simply is Brahman.
+
+*Rāmānuja*, Viśiṣṭādvaita, "non-dualism of the qualified". IEP: c. 1017–1137. He attacks the doctrine of Nescience at length and denies that scripture teaches "a Brahman devoid of all difference". The world and the selves are real and form Brahman's body, and Brahman is their inner self, as a soul is to its body. In "Thou art that", "the words 'that' and 'thou' denote a Brahman distinguished by difference". 'That' is the omniscient cause, and 'thou' is Brahman "as having for its body the individual souls". Grammatical co-ordination "is meant to express one thing subsisting in a twofold form" (SBE 48, p. 130).
+
+*Madhva*, Dvaita, "dualism". IEP: 1238–1317. He holds five real differences: God and self, God and matter, self and self, self and matter, matter and matter. On the famous sentence, Stoker's IEP article reports, "by carrying over the 'a' from the preceding word, Madhva rendered the phrase atat tvam asi or 'you are not that'".
+
+**Its conditions.** Vedānta grew in South India in a world of temples, monasteries and royal grants. Śaṅkara's tradition credits him with founding monastic centres, though the SEP entry notes how little is known of his life. Rāmānuja led the Śrīvaiṣṇava community at Śrīraṅgam, whose temple worship and Tamil devotional poetry shaped his theology. His commentary defends a God who can be loved. Madhva founded his order at Uḍupi. The disputes were tied to living institutions — temple, monastery, lineage of teachers — and to the competition for royal patronage with Jaina, Buddhist and Śaiva communities. In the colonial period, Advaita in particular was presented to Europe as "the" Indian philosophy. Thibaut's volumes for Müller's series, 1890 and 1904, gave Śaṅkara and Rāmānuja equal room. Thibaut's introduction to SBE 34, p. cxxvi, concludes that in some important points the sūtras' teaching "is more closely related to the system of Rāmānuja than to that of Śaṅkara". It adds that Śaṅkara may stand nearer to the Upanishads than to the sūtras.
+
+**Reconstruction.** Śaṅkara's argument from error can be laid out in steps:
+1. Subject and object are "opposed to each other as much as darkness and light are" (SBE 34, opening of the preamble).
+2. Yet we act as if the body and mind were the self.
+3. This is possible only through superimposition, which is error.
+4. Error is removed only by knowledge, not by action.
+5. The Upanishads, read with "That art thou", give the knowledge that the self is Brahman.
+6. So liberation is knowledge of identity, and the world of difference belongs to ignorance.
+
+**The strongest objection.** Rāmānuja's. Where does ignorance reside? Not in Brahman, which is pure knowledge. Not in the individual self, which on Śaṅkara's view is itself a product of ignorance. And if ignorance is neither real nor unreal, it is unintelligible. Further, the co-ordination in "Thou art that" names one thing under two aspects. Erasing both aspects to reach bare identity takes the words in an "implied" sense, which no reader would do without a doctrine already in mind.
+
+**Interpretation and place in the conversation.** The main modern reading, shaped by nineteenth- and twentieth-century reformers, treats Advaita as the summit of Indian thought. Menon's IEP article presents its levels of reality. The rival reading, defended in Ranganathan's article, sees Rāmānuja as the better reader of the texts and the sharper philosopher, and treats Advaita as one school among several. Loundo's Portuguese article reconstructs avidyā in Śaṅkara as the Upanishads' answer to how the One can appear as many. Weigh it against Rāmānuja's charge. The Madhyamaka relation between emptiness and conventional truth is the other partner in this debate. Advaita's critics called Śaṅkara a hidden Buddhist for it. Read it in the Buddhism trail's [Madhyamaka: dependence, emptiness, and argument](../../buddhism/further-reading/Middle-way.lingua#r_2RQKANQG7B3DBTKTES8FRS9573). Continue the problem in [Metaphysics and ontology](../../../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+
+**Work.**
+1. Write the four sūtras 1.1.1–4 in transliteration with a word-by-word gloss. Then give each commentator's one-sentence paraphrase.
+2. Reconstruct Rāmānuja's objection about the locus of ignorance from SBE 48, and write Śaṅkara's best reply in 300 words.
+3. Compare Śaṅkara on 1.1.1 with Mīmāṃsā Sūtra 1.1.1. What does replacing "dharma" with "Brahman" change about the role of scripture?
+4. Draw the three positions as a diagram of self, world and Brahman. Mark what each counts as real.
+
+**Continue:** [Read a sūtra through its commentary and reconstruct the debate](../methods/Commentary-and-debate.lingua#r_DWXJ724QADGMY5GVZS3Q5VNTVZ).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_NA3XYFYTYPQY356SZXYTKBXCEM

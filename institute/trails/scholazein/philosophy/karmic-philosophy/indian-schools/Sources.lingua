@@ -1,0 +1,63 @@
+Import "Indian-philosophical-schools.lingua"
+Import "sources/Muller-Upanishads-SBE.lingua"
+Import "sources/Hume-Thirteen-Principal-Upanishads.lingua"
+Import "sources/GRETIL-Sanskrit-texts.lingua"
+Import "sources/Telang-Bhagavadgita-SBE.lingua"
+Import "sources/Arnold-Song-Celestial.lingua"
+Import "sources/Stella-Bhagavad-Gita-Revista-de-Historia.lingua"
+Import "sources/Vidyabhusana-Nyaya-Sutras.lingua"
+Import "sources/Sinha-Vaisesika-Sutras.lingua"
+Import "sources/Colebrooke-Wilson-Sankhya-Karika.lingua"
+Import "sources/Woods-Yoga-System-of-Patanjali.lingua"
+Import "sources/Sandal-Mimamsa-Sutras.lingua"
+Import "sources/Thibaut-Vedanta-Sutras-Shankara.lingua"
+Import "sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua"
+Import "sources/IEP-Indian-schools.lingua"
+Import "sources/SEP-Classical-Indian-philosophy.lingua"
+Import "sources/Adamson-History-of-Philosophy-India.lingua"
+Import "sources/Loundo-Ser-sujeito-atman.lingua"
+Import "sources/Loundo-Upanisads-avidya-Sankara.lingua"
+
+Indian philosophical schools sources — Sanskrit e-texts, public-domain translations, encyclopedias and Brazilian studies (@indphil-sources: 0, is #chapter, #part-of @indian-philosophical-schools) { r_21ZZP4ZGJ3ZBE95T0NF5VPGAWJ
+The trail reads each school in three layers:
+- the Sanskrit original in GRETIL's open e-texts
+- a public-domain English translation, from the Sacred Books of the East, the Sacred Books of the Hindus, the Harvard Oriental Series or Project Gutenberg, read in Internet Archive scans
+- open encyclopedia articles and a podcast for guidance
+
+Portuguese readings come from Brazilian university journals: an annotated translation of the Gita published by the Revista de História of the University of São Paulo, and two articles by Dilip Loundo. The lessons write their own explanations and assign exact sections and pages. All scans and PDFs stay outside the repository.
+
+The following source Records belong to this trail:
+
+- [The Upanishads, Parts I and II — F. Max Müller, Sacred Books of the East 1 and 15](sources/Muller-Upanishads-SBE.lingua#r_3JDKE3TN18Y304P08V6BQHTWEY)
+- [The Thirteen Principal Upanishads — Robert Ernest Hume, 1921](sources/Hume-Thirteen-Principal-Upanishads.lingua#r_GCZH37JJEY3T7FBXT635D55DDW)
+- [GRETIL Sanskrit e-texts — the Upanishads, the Gita and the sūtras of the six schools](sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS)
+- [The Bhagavadgītā with the Sanatsugātīya and the Anugītā — Kāshināth Trimbak Telang, Sacred Books of the East 8](sources/Telang-Bhagavadgita-SBE.lingua#r_MC3GESV734FCPT8BRHSA3ACDWV)
+- [The Song Celestial; or, Bhagavad-Gîtâ — Sir Edwin Arnold, Project Gutenberg 2388](sources/Arnold-Song-Celestial.lingua#r_PJAPAD2GB911T2JHGP7785822R)
+- [A Bhagavad-Gîtâ — Jorge Bertolaso Stella, Revista de História, 1968](sources/Stella-Bhagavad-Gita-Revista-de-Historia.lingua#r_48S4WEKJVM2GGF1D9R711R4AZW)
+- [The Nyāya Sūtras of Gotama — Satisa Chandra Vidyabhusana, Sacred Books of the Hindus 8, 1913](sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV)
+- [The Vaiśeṣika Sūtras of Kaṇāda — Nandalal Sinha, Sacred Books of the Hindus 6, second edition 1923](sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W)
+- [The Sāṅkhya Kārikā — translated by H. T. Colebrooke, with Gauḍapāda’s commentary translated by H. H. Wilson](sources/Colebrooke-Wilson-Sankhya-Karika.lingua#r_W4XTXZ13ZAC371XG39YFW3QDZP)
+- [The Yoga-System of Patañjali — James Haughton Woods, Harvard Oriental Series 17, 1914](sources/Woods-Yoga-System-of-Patanjali.lingua#r_92CHBSDWVYXZTB1HYRRWNNRRGZ)
+- [The Mīmāṃsā Sūtras of Jaimini — Mohan Lal Sandal, Sacred Books of the Hindus 27, 1923](sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3)
+- [The Vedānta-Sūtras with the commentary by Śaṅkarācārya — George Thibaut, Sacred Books of the East 34](sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA)
+- [The Vedānta-Sūtras with the commentary of Rāmānuja — George Thibaut, Sacred Books of the East 48](sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY)
+- [Internet Encyclopedia of Philosophy articles on the Indian schools](sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT)
+- [Stanford Encyclopedia of Philosophy entries on classical Indian philosophy](sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7)
+- [History of Philosophy without any gaps — Indian philosophy series](sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB)
+- [Ser sujeito: considerações sobre a noção de ātman nos Upaniṣads — Dilip Loundo](sources/Loundo-Ser-sujeito-atman.lingua#r_RBTGHADWGSYXQT0JB0YTGA824C)
+- [Os Upaniṣads e a noção de ignorância segundo Śaṅkarācārya — Dilip Loundo, REVER 2021](sources/Loundo-Upanisads-avidya-Sankara.lingua#r_3FY62FV08QDYG1BK03C6RR2B15)
+
+Access differs:
+- The SBE, SBH, Harvard Oriental Series and Gutenberg translations are in the public domain in the United States by date of publication.
+- GRETIL's files are CC BY-NC-SA 4.0.
+- Stella's article is CC BY 4.0, as stated by its journal.
+- Loundo's articles are CC BY and CC BY-NC 4.0.
+- The encyclopedias and the podcast are free to read or listen to, with rights reserved.
+
+All entries were checked on 12 December 2026:
+- sacred-texts.com refused automated requests with HTTP 403.
+- The SciELO search portal answered with a bot check and was not worked around.
+- Each Record says what was read and what was not.
+
+**Return:** [Indian philosophical schools](Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_21ZZP4ZGJ3ZBE95T0NF5VPGAWJ

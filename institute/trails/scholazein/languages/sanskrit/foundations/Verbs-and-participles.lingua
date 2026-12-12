@@ -1,0 +1,48 @@
+Import "../Sanskrit.lingua"
+
+Find the verb, its voice and mood, and read participles and absolutives (@sktread-verbs-and-participles: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4", #source "../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z", #source "../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ", #source "../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #source "../sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4", #source "../sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74", #source "../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ", #sanskrit-for-sources "Compounds.lingua#r_38JBXNPS212PENNBESSHZBK066") { r_06H69SFM28C7BN0V0QA8KA5J7B
+**Read:** [Ruppel](../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4), chapter 3 "Road Map: Verbs" (pp. 29–37), chapter 4 "The Present Tense" (from p. 38), chapter 8 "Absolutives, ta-Participles and Infinitives" (pp. 80–91), chapter 12 on the imperfect and potential (from p. 118), chapter 21 "The Future Tense; Middle and Passive Voice" (from p. 207) and chapter 24 on imperatives (from p. 242). Open alternatives: [Perry](../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ), Lessons I–II (§§ 92 and 97, the present of the a-class), Lesson X (§ 168, the passive), Lesson XXIX (§ 304, the gerund or absolutive) and Lesson XXX (§ 314, the infinitive); [Whitney](../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z), §§ 600–607 on the present system and its classes, §§ 583–584 on participles, § 579 on the prohibitive with mā, § 952 on the past participle in ta or na, and §§ 989–991 on the gerund; [Macdonell](../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H), chapter IV "Conjugation", the present system, passive, participles, gerund and infinitive.
+
+**The system in one view.** Every verb comes from a root — √bhū "be, become", √han "kill", √vid "know", √man "think". Most of the forms a reader meets are built on the **present stem**, which each root makes in one of ten ways, the ten classes of the Indian grammarians; four of them add a thematic vowel a and inflect regularly (bhava-ti "he becomes", manya-te "he thinks"), the others attach endings straight to the root and alternate strong and weak forms (vet-ti "he knows", han-ti "he kills"). Each tense has two sets of endings, **active** (parasmaipada, "word for another") and **middle** (ātmanepada, "word for oneself"); the passive is a present stem in ya with middle endings: han-ya-te "he is killed". From the present stem come the indicative, the imperfect with its augment a- (a-kurvata "they did", Gītā 1.1), the imperative (viddhi "know!", astu "let it be") and the optative (syāt "it would be"). Outside the present system the reader needs to recognise the perfect (dadau "he gave", babhūva "he became"), the aorist, used above all in prohibitions with mā (mā bhūḥ "do not be"), and two futures (bhaviṣyāmaḥ "we shall be", Gītā 2.12; bhavitā "he will be").
+
+Four non-finite forms carry most of Sanskrit's subordination, and verse depends on them:
+
+- **Past participle** in ta or na: hata "killed", jīrṇa "worn out", tyakta "abandoned". It agrees with a noun like an adjective.
+- **Present participles**: active in ant (uśant "eager", Kaṭha 1.1), middle and passive in māna (hanyamāna "being killed").
+- **Absolutive**, the "gerund" of older grammars: tvā on a simple root (bhūtvā "having become", tyaktvā "having abandoned"), ya on a root with a prefix (vihāya "having cast off"). It marks an action completed by the subject of the main verb before that verb.
+- **Infinitive** in tum: hantum "to kill", śocitum "to grieve", often with arhasi "you ought": na śocitum arhasi, "you ought not to grieve" (Gītā 2.26).
+
+**The source first.** [Gītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D) 2.19 and [Kaṭha Upaniṣad](../sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4) 2.19 say almost the same thing with different verbs:
+
+य एनं वेत्ति हन्तारं यश्चैनं मन्यते हतम् ।
+उभौ तौ न विजानीतो नायं हन्ति न हन्यते ॥
+
+ya enaṃ vetti hantāraṃ yaś cainaṃ manyate hatam
+ubhau tau na vijānīto nāyaṃ hanti na hanyate
+
+हन्ता चेन्मन्यते हन्तुं हतश्चेन्मन्यते हतम् ।
+उभौ तौ न विजानीतो नायं हन्ति न हन्यते ॥
+
+hantā cen manyate hantuṃ hataś cen manyate hatam
+ubhau tau na vijānīto nāyaṃ hanti na hanyate
+
+Parse the Gītā line. vetti: √vid, class 2, present, third singular active, "knows". hantāram: accusative of the agent noun hantṛ, "as killer" — the second accusative after a verb of knowing. manyate: √man, class 4, middle, "thinks". hatam: past participle of √han, accusative, "as killed". vijānītaḥ: vi-√jñā, class 9, third person **dual**, "the two understand", because ubhau tau, "both of them", is dual. hanti: √han, class 2, active, "kills"; hanyate: passive, "is killed". ayam, "this one", is the subject of both.
+
+The Kaṭha line replaces the relative clauses with conditionals: cet "if", and the infinitive hantum: hantā cen manyate hantum, "if the killer thinks to kill", that is, thinks that he kills. In the Gītā, in turn, Kṛṣṇa follows the verse with a causative — kaṃ ghātayati hanti kam, "whom does he cause to be killed, whom does he kill?" (2.21) — and with absolutives: vāsāṃsi jīrṇāni yathā vihāya, "as, having cast off worn-out clothes" (2.22).
+
+**Its conditions.** The Gītā's composers knew the Upaniṣadic verse, or a common source of both; the Kaṭha is generally placed earlier, and the Gītā reworks its line for a new speaker, a charioteer-god arguing a warrior out of refusing to fight. The verbs show the change: the Kaṭha speaks in general conditions about anyone who kills, while the Gītā's relative clauses ya ... yaś ca point at two attitudes Arjuna could hold. The commentators read both texts as one teaching, and Śaṅkara commented on both, as the GRETIL files of his Gītā and Kaṭha commentaries show.
+
+**Interpretation.** Who is the subject of nāyaṃ hanti na hanyate? The main construal, followed by the commentators and by [Telang](../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ) for the Gītā ("It kills not, is not killed", page 45 of his 1882 translation), takes ayam once, as the self, subject of both the active and the passive: the self is neither agent nor patient of killing. [Max Müller's](../sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74) rendering of the Kaṭha verse in the second Upanishads volume (page 11) divides the subject: "for this one does not kill, nor is that one killed" — the killer does not really kill, the killed is not really killed. Both are grammatical, because the second clause has no expressed subject. Test them: which fits the first half, where two people each make a mistake, and which fits the Kaṭha 2.18 verse just before, which describes a single unborn self?
+
+**Work.**
+
+1. Parse every verb form in Gītā 2.12: na tv evāhaṃ jātu nāsaṃ na tvaṃ neme janādhipāḥ / na caiva na bhaviṣyāmaḥ sarve vayam ataḥ param. Identify the imperfect āsam and the future bhaviṣyāmaḥ.
+2. Parse the non-finite forms in 2.22 (vihāya, jīrṇāni) and 2.48 (tyaktvā, bhūtvā), and say for each absolutive whose action it is.
+3. In 2.47, show from Whitney § 579 why mā bhūḥ is a prohibition and why the form has no augment. Compare astu in the same verse.
+4. Write two English translations of Kaṭha 2.19, one with a single subject in the last quarter and one with two, and say which you defend.
+5. If you read Greek, list three parallels you noticed — the augment, the middle voice, the aorist in prohibitions — and one place where Sanskrit differs.
+
+**Continue:** [Analyse compounds and decide what kind each one is](Compounds.lingua#r_38JBXNPS212PENNBESSHZBK066).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_06H69SFM28C7BN0V0QA8KA5J7B

@@ -1,0 +1,37 @@
+Import "../Economic-history.lingua"
+
+Code societies for comparison and read economic documents (@econh-code-and-read: 0, is #chapter, #part-of @economic-history, #source "../sources/Seshat-Global-History-Databank.lingua#r_VWMWFAYG27J2ZDKTRA1HDSW5AG", #source "../sources/Slave-Voyages.lingua#r_AH5BEK5T88SAXD2ZJ6XR4XNH3M", #source "../sources/Avalon-Hammurabi-and-Bretton-Woods.lingua#r_WRQJ0YAZ8HY6HY569SSRCYT6N6", #source "../sources/Cultura-e-Opulencia-do-Brasil-Antonil.lingua#r_9CHJFB15CPZ737HVZBQG1V2VD4", #source "../sources/Results-of-the-First-Five-Year-Plan-Stalin.lingua#r_ADZNCC9BPR73591024M8JE8DQY", #economic-history "../research/Test-a-leap-with-Maddison-and-Seshat.lingua#r_SXWXX0M3ZNRGNG2HQ1DDK1BTWT") { r_KW1XZYSYJG316S6FSMJC8CBE7Q
+**Read:** the [Seshat Global History Databank](../sources/Seshat-Global-History-Databank.lingua#r_VWMWFAYG27J2ZDKTRA1HDSW5AG): the social complexity variable list, the economy variable list, the polity list and the user agreement; the codebook linked from the site's menu. [SlaveVoyages](../sources/Slave-Voyages.lingua#r_AH5BEK5T88SAXD2ZJ6XR4XNH3M), its pages on the sources and methods of the voyages database, in a browser. Then reread three prescriptive documents from the foundation lessons: [the Code of Hammurabi and the Statute of Laborers](../sources/Avalon-Hammurabi-and-Bretton-Woods.lingua#r_WRQJ0YAZ8HY6HY569SSRCYT6N6), [Antonil's manual for the mill owner](../sources/Cultura-e-Opulencia-do-Brasil-Antonil.lingua#r_9CHJFB15CPZ737HVZBQG1V2VD4), and [Stalin's report on the five-year plan](../sources/Results-of-the-First-Five-Year-Plan-Stalin.lingua#r_ADZNCC9BPR73591024M8JE8DQY).
+
+The second methods lesson pairs two skills. Comparing economies over five thousand years needs a shared grid, and that is what coding does. Using the documents that fill the grid needs a critical habit: a law, a manual or a plan tells us what someone wanted to happen.
+
+**The source first: a coded databank.** Seshat breaks a polity into variables and codes each one for a time span. Some variables are ranges, such as polity population or territory. Most are coded present, absent, unknown, suspected unknown or inferred, so that "we do not know" is kept apart from "it did not exist". The Money block alone has eight variables: articles used as money, tokens, precious metal by weight, foreign coins, indigenous coins, paper currency, debt and credit structure, and stores of wealth. Polity-owned buildings include markets, food storage sites and irrigation systems. Each coded value is meant to rest on cited scholarship and on review by experts. SlaveVoyages, built by David Eltis, David Richardson and many collaborators, does the same for ships: each record is a voyage with its flag, ports, dates, captain and the numbers of people embarked and landed, assembled from port records, insurance papers, newspapers and archives across the Atlantic, with estimates for voyages not recorded.
+
+**Its conditions.** Coding projects grew from the ambition of cliodynamics and comparative history to test general theories — of state formation, inequality, the effects of war — with many cases rather than one. They depend on volunteer and paid research assistants, expert reviewers, funding and the survival of scholarship, which is densest for Europe, the Mediterranean and China. The Atlantic database depends on the record-keeping of states and merchants who treated people as cargo; its numbers are an indictment drawn from the perpetrators' own books.
+
+**Dialectic card.**
+
+| Element | For coded comparison |
+| --- | --- |
+| Tools and techniques | Codebooks, relational databases, expert review, statistics; for documents, palaeography, translation and source criticism |
+| Environment | Uneven survival of archaeology and archives; regions and periods with dense or thin evidence |
+| Organisation of work and power | Research teams dividing polities among coders; licences that decide who may reuse the data; in the documents themselves, kings, planters and parties writing rules for others |
+| What changed what | The questions of theorists shaped which variables exist; the variables then shape which comparisons later researchers can make; gaps in the record become absences in the data unless coders mark them as unknown |
+
+**Reading a prescriptive document.** For each document ask: who wrote it and for whom; what problem it was answering; what it reveals by forbidding — a law against "excessive wages" proves wages were rising; what it takes for granted — Antonil's chapter on slaves assumes the slave trade will continue; what it leaves out — Stalin's report quotes foreign newspapers about famine only to dismiss them; and what independent evidence could check it.
+
+**Interpretation and rival.** Advocates of coded data argue that only systematic comparison across many societies can test claims such as "markets come before states" or "money begins with debt". Critics — many historians and anthropologists — answer that coding strips context, that "present" for a market in Ur III and in nineteenth-century Brazil hides a world of difference, and that the choice of variables builds in a theory of social evolution. The working answer is to use the codes to find patterns and the documents to explain them, and to test whether a result survives when uncertain codes are dropped.
+
+**Work:**
+
+1. Choose three polities from the Seshat list — for example Ur - Dynasty III, the Western Han Empire and the Empire of Brazil. Before looking at any codes, code the eight Money variables yourself from your reading, marking unknown where you cannot tell. Then register, download the coded values and compare. Explain each disagreement.
+2. In SlaveVoyages, read how a single voyage record is built and which fields are estimated. Write down two ways the database could undercount and one way it could overcount.
+3. Apply the six questions above to law 117 of Hammurabi, the first clause of the Statute of Laborers and the first paragraph of Antonil's Book I chapter IX.
+4. Write 300 words: does coding the Empire of Brazil as having markets and paper currency capture the slave economy that Antonil and Furtado describe? What variable is missing?
+
+**Shared method:** [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1) for coding and comparison; [Historical inquiry and historiography](../../historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3) for source criticism.
+
+**Continue:** [Test a leap with Maddison and Seshat — when did Brazil's growth begin?](../research/Test-a-leap-with-Maddison-and-Seshat.lingua#r_SXWXX0M3ZNRGNG2HQ1DDK1BTWT).
+
+**Return:** [Economic history — how societies organised work and wealth](../Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+} r_KW1XZYSYJG316S6FSMJC8CBE7Q

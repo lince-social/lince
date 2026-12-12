@@ -1,0 +1,16 @@
+Import "../Analytic-philosophy.lingua"
+
+Tractatus Logico-Philosophicus — Ludwig Wittgenstein, Klement side-by-side edition and Project Gutenberg (@analyt-src-tractatus: 0, is #reference, #part-of @analyt-sources) { r_CTX70M1JXV8ZAZC30A63Q06SMY
+Ludwig Wittgenstein, **Logisch-philosophische Abhandlung**, Annalen der Naturphilosophie, 1921; **Tractatus Logico-Philosophicus**, London, Kegan Paul, 1922, German with the English translation by C. K. Ogden, with an introduction by Bertrand Russell. German and English.
+
+- [Side-by-side-by-side edition, Kevin C. Klement](https://people.umass.edu/klement/tlp/), version 0.69 of 2 September 2025: the German, the Ogden translation and the Pears–McGuinness translation in parallel columns, with Russell's introduction and an index; HTML, PDF and EPUB.
+- [Project Gutenberg eBook 5740](https://www.gutenberg.org/ebooks/5740), released 1 June 2004, German and English, Ogden translation, offered as a typeset PDF.
+
+**Licence:** Klement states that the Tractatus is in the public domain and licenses his typesetting under CC BY-SA 3.0 United States; Gutenberg marks its edition public domain in the USA. The Pears–McGuinness translation (1961) appears on Klement's site; this trail cites its wording only through his edition and reproduces none of it.
+
+**Inspected on 12 December 2026:** Klement's landing page (formats, licence, notes on the 1922 and 1933 Ogden texts) and the three-column HTML text, checking propositions 1, 2.1, 4.003, 4.01, 4.0312, 4.112, 5.6, 5.62, 6.53, 6.54 and 7 and the preface sentence "What can be said at all can be said clearly; and whereof one cannot speak thereof one must be silent". The Gutenberg page (translator, release date, copyright status, PDF format) was opened; its PDF was not read.
+
+**How to use it:** the primary text for the [Tractatus lesson](../foundations/Wittgenstein-Tractatus.lingua#r_8MMNWCJ2N5ED4AW4F4NF8W9EQT). Use Klement's hierarchical view to read the top-level propositions first, then one level deeper.
+
+**Return:** [Analytic philosophy sources — open texts, Brazilian translations and reference works](../Sources.lingua#r_GXAJWRQHT85A0T2S0XV7V0NACN).
+} r_CTX70M1JXV8ZAZC30A63Q06SMY

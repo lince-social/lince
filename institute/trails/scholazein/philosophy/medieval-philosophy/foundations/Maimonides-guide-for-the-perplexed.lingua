@@ -1,0 +1,40 @@
+Import "../Medieval-philosophy.lingua"
+
+Maimonides — the Guide for the Perplexed, negative theology and creation (@medphil-maimonides: 0, is #chapter, #part-of @medieval-philosophy, #source "../sources/Guide-for-the-Perplexed-Friedlander.lingua#r_YA18BJ8B5Q25C4SDX3MKG2ZGH2", #source "../sources/SEP-philosophy-in-the-Islamic-world.lingua#r_12T3QAFZA888ENVD7WWNW0PEA9", #source "../sources/History-of-Philosophy-without-any-gaps.lingua#r_52N9DQX1N70SAY6D2K2ZKP4RZJ", #medieval-philosophy "Anselm-and-Abelard.lingua#r_4CPEFWB4DR06QKFX3QCSAR9Y3W") { r_SH5EC633ZD43N0JAS7H6PV107X
+**Read:** [The Guide for the Perplexed, translated by Friedländer](../sources/Guide-for-the-Perplexed-Friedlander.lingua#r_YA18BJ8B5Q25C4SDX3MKG2ZGH2): the introduction to Part I (the perplexed reader and the parables); Part I chapters 50 and 58 (belief, and the negative attributes); Part II chapters 13–15 (the three opinions on creation and the claim that Aristotle did not demonstrate eternity) and chapter 25 (why Maimonides does not accept eternity). Guide: Kenneth Seeskin's Stanford entry "Maimonides", sections 4, 5 and 7, in the [encyclopedia entries](../sources/SEP-philosophy-in-the-Islamic-world.lingua#r_12T3QAFZA888ENVD7WWNW0PEA9); Adamson's episodes 160 and 161 in [the podcast](../sources/History-of-Philosophy-without-any-gaps.lingua#r_52N9DQX1N70SAY6D2K2ZKP4RZJ).
+
+**The inherited question.** The Hebrew Bible speaks of God's hand, God's anger and God's walking in the garden; Aristotle, read in Arabic through al-Farabi and Avicenna, teaches a God who is pure intellect, unchanging and incorporeal, and a world without beginning. Jewish readers trained in both faced a dilemma that Maimonides names in his title: the perplexed, who know philosophy and believe the Law, and fear that one of them must be given up.
+
+**The source first.** The Guide is a letter to a single student, Joseph ben Judah, written in Arabic in Hebrew letters. Maimonides warns that its contradictions are sometimes deliberate and that its chapters are scattered so that only a reader who has thought for himself will assemble them.
+
+*Negative attributes.* "Know that the negative attributes of God are the true attributes" (I.58). The argument:
+
+1. A positive attribute, "God is wise", adds something to the subject or names a part of it.
+2. God is absolutely one and simple; nothing is added to him and he has no parts.
+3. So no positive attribute can be truly predicated of God.
+4. A negation removes something from our concept without adding anything: "God is not ignorant", "God is not powerless".
+5. Each negation brings us closer to God by excluding what he is not, as a ship is gradually identified by denying that it is a mineral, a plant, and so on.
+6. So knowledge of God advances by negation, and silence is the highest praise.
+
+The attributes of action, such as "merciful", describe what God's acts are like in their effects, not what God is.
+
+*Creation.* Maimonides sets out three opinions: the Law's, creation from nothing; Plato's, formation from eternal matter; Aristotle's, an eternal world. He argues that Aristotle never demonstrated eternity, since one cannot infer how a thing came into being from how it behaves now that it exists: a child raised on an island who has never seen birth could "prove" that no human could live inside a womb. Then in II.25 he states plainly: "We do not reject the Eternity of the Universe, because certain passages in Scripture confirm the Creation." Scripture could be interpreted, as he has interpreted its bodily images of God. He rejects eternity because it has not been proved, and because Aristotle's version, in which everything follows by fixed necessity, would make miracles and the Law itself impossible; Plato's version, he adds, could be reconciled with the foundations of the Law.
+
+**Its conditions.** Moses ben Maimon (1138 by most accounts–1204) was born in Córdoba. When the Almohads conquered the city around 1148 and ended tolerated Jewish and Christian practice, his family wandered through al-Andalus and North Africa before settling in Fustat, Old Cairo, in Fatimid and then Ayyubid Egypt. There he became head of the Jewish community and a physician to the court of Saladin's vizier al-Qadi al-Fadil. He wrote his code of Jewish law, the Mishneh Torah, in Hebrew, and the Guide, completed about 1190, in Judaeo-Arabic. Its sources are the Arabic Aristotle and the Arabic philosophers, above all al-Farabi, whom he recommended. Within a decade it was translated into Hebrew by Samuel ibn Tibbon, and the dispute over it, the "Maimonidean controversy", divided Jewish communities in Provence and Spain in the 1230s. A Latin version, Dux neutrorum, was read by Albert the Great and Aquinas.
+
+**Interpretation.** The main reading, set out in Seeskin's entry, sees Maimonides as a rationalist who demythologises religion: the Law teaches true opinions in the form the many can grasp, and prophecy is a perfection of intellect and imagination. His negative theology defends the transcendence of a God beyond all concepts. The strongest rival, associated with Leo Strauss and discussed under "esotericism" in the entry, holds that the Guide conceals its real view: Maimonides may have believed, with Aristotle, in an eternal world and a God who does not know particulars, and wrote the defence of creation for the many. A third reading, by Shlomo Pines in his later work, made Maimonides a critical sceptic about the limits of human knowledge of metaphysics, close to Kant.
+
+**The strongest objection.** If no positive attribute is true of God, the claim that God exists and is one is itself either a positive attribute or meaningless. Maimonides answers that "exists" and "one" are said of God only equivocally, as negations of non-existence and plurality. But then, the objector replies, the negations themselves only have content by contrast with positive notions, and the believer's love of God has no object. Aquinas made this objection in Summa I question 13, arguing instead for analogy.
+
+**His place in the conversation.** Maimonides is the summit of medieval Jewish philosophy and a bridge between the Arabic and Latin traditions. Aquinas cites "Rabbi Moses" on the eternity of the world and the divine names, and Spinoza, nearly five centuries later, began from Maimonides's interpretation of scripture before reversing it. His position on eternity, not demonstrable either way, is one of the four answers the [independent investigation](../research/Investigate-whether-reason-can-prove-the-world-began.lingua#r_246MW54CP6B8JMK0M0SPSWHB5D) compares. The [Religion, existence, and the meaning of life](../../religion-existence-and-the-meaning-of-life/Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J) trail carries negative theology forward.
+
+**Work:**
+
+1. Reconstruct I.58 in numbered steps, then write the objection from analogy and Maimonides's best reply.
+2. Find the island-child analogy in Part II chapter 17 and explain what kind of argument it is: a counterexample, a reductio, or an analogy?
+3. List the two reasons of II.25 and decide which is philosophical and which is religious. Is the religious reason a good reason for belief?
+
+**Continue:** [Anselm's proof and Abelard's universals](Anselm-and-Abelard.lingua#r_4CPEFWB4DR06QKFX3QCSAR9Y3W).
+
+**Return:** [Late antiquity and medieval philosophy](../Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+} r_SH5EC633ZD43N0JAS7H6PV107X

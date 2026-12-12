@@ -1,5 +1,45 @@
-Art (@art: 0, is #chapter, #outline) { r_00352F5876C72082BB67C5EC04
-Art belongs among the pursuits of Scholazein, alongside philosophy, history, sociology, political-economy and literature.
+Import "foundations-of-looking/Foundations-of-looking.lingua"
+Import "prehistoric-and-ancient-art/Prehistoric-and-ancient-art.lingua"
+Import "medieval-art/Medieval-art.lingua"
+Import "renaissance-art/Renaissance-art.lingua"
+Import "baroque-art/Baroque-art.lingua"
+Import "neoclassicism-romanticism-and-realism/Neoclassicism-Romanticism-and-Realism.lingua"
+Import "impressionism-and-post-impressionism/Impressionism-and-Post-Impressionism.lingua"
+Import "modernism-and-the-avant-gardes/Modernism-and-the-avant-gardes.lingua"
+Import "postwar-and-contemporary-art/Postwar-and-contemporary-art.lingua"
+Import "asian-art/Asian-art.lingua"
+Import "brazilian-and-latin-american-art/Brazilian-and-Latin-American-art.lingua"
+Import "architecture/Architecture.lingua"
+Import "photography-and-cinema/Photography-and-cinema.lingua"
+Import "music-and-performing-arts/Music-and-performing-arts.lingua"
+Import "materials-and-techniques/Materials-and-techniques.lingua"
+Import "art-theory-and-criticism/Art-theory-and-criticism.lingua"
+
+Art (@art: 0, is #chapter, #contains "foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y", #contains "prehistoric-and-ancient-art/Prehistoric-and-ancient-art.lingua#r_4SVZBJN4EHRZ3WJEE5XZDDM42E", #contains "medieval-art/Medieval-art.lingua#r_EC7RF9K9ZS24BVEW0MXJS95TVX", #contains "renaissance-art/Renaissance-art.lingua#r_0XCVAF9QCNGCNT7M2617H6FKXZ", #contains "baroque-art/Baroque-art.lingua#r_W9ECDRTKWQKCV7CJSG1509J1G5", #contains "neoclassicism-romanticism-and-realism/Neoclassicism-Romanticism-and-Realism.lingua#r_VY09FFCZ4M4C1606SJG1X1543C", #contains "impressionism-and-post-impressionism/Impressionism-and-Post-Impressionism.lingua#r_YSQ0DR454XEP5G7A5MDJSZJT0K", #contains "modernism-and-the-avant-gardes/Modernism-and-the-avant-gardes.lingua#r_78CE6RN5QWY6P4P1G02JR0HCYR", #contains "postwar-and-contemporary-art/Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4", #contains "asian-art/Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P", #contains "brazilian-and-latin-american-art/Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ", #contains "architecture/Architecture.lingua#r_DQ0GYF1WQ1FQZ90K1FDNX8EF9T", #contains "photography-and-cinema/Photography-and-cinema.lingua#r_7R238X9ZGVSTEBEEB85TXGR9DV", #contains "music-and-performing-arts/Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG", #contains "materials-and-techniques/Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ", #contains "art-theory-and-criticism/Art-theory-and-criticism.lingua#r_C2G9PYGXB94R9ZV8D650JGTA1M") { r_00352F5876C72082BB67C5EC04
+Art follows the mainstream history of art across the ages, reading every work through four lenses: the ideas of its time that it expresses; the patron — church, court, merchant, state, market or collector — and what they wanted from it; the artist's own position in society and political views; and the techniques and materials that made it possible and how they changed. The thought about art — theory and criticism — is studied beside the thought behind the art.
+
+**Where to begin.** Start with [Foundations of looking](foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y): formal analysis, iconography, and how to read a museum record and a technical study. Then follow the period trails in order, from [Prehistoric and ancient art](prehistoric-and-ancient-art/Prehistoric-and-ancient-art.lingua#r_4SVZBJN4EHRZ3WJEE5XZDDM42E) to [Postwar and contemporary art](postwar-and-contemporary-art/Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4), taking [Asian art traditions](asian-art/Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P) and [Brazilian and Latin American art](brazilian-and-latin-american-art/Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ) beside the periods they meet. [Architecture](architecture/Architecture.lingua#r_DQ0GYF1WQ1FQZ90K1FDNX8EF9T), [Photography and cinema](photography-and-cinema/Photography-and-cinema.lingua#r_7R238X9ZGVSTEBEEB85TXGR9DV) and [Music and the performing arts](music-and-performing-arts/Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG) run through the same ages. Two strands cross every period: [Art materials and techniques](materials-and-techniques/Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ), which connects to Ergon's materials and chemistry, and [Thought about art](art-theory-and-criticism/Art-theory-and-criticism.lingua#r_C2G9PYGXB94R9ZV8D650JGTA1M), which shares its readings with [Aesthetics and philosophy of art](../philosophy/aesthetics-and-philosophy-of-art/Aesthetics-and-philosophy-of-art.lingua#r_28Z7XY50BG67Y8WWMVFRVWK0QW).
+
+**Mastery.** Analyse any work through the four lenses with evidence; identify its technique and materials; read a period document — a contract, a manifesto, a review — against the work; make a small piece with a safe historical technique; and complete an independent study of one artist or commission. Each trail's entrance gives its own levels, sources and evidence check.
 
 **Parent:** [Scholazein](../Scholazein.lingua#r_E8E2D1B2D2994E0AD5F5D002D6).
+
+**Branches:**
+
+- [Foundations of looking](foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y)
+- [Prehistoric and ancient art](prehistoric-and-ancient-art/Prehistoric-and-ancient-art.lingua#r_4SVZBJN4EHRZ3WJEE5XZDDM42E)
+- [Medieval art](medieval-art/Medieval-art.lingua#r_EC7RF9K9ZS24BVEW0MXJS95TVX)
+- [Renaissance art](renaissance-art/Renaissance-art.lingua#r_0XCVAF9QCNGCNT7M2617H6FKXZ)
+- [Baroque art](baroque-art/Baroque-art.lingua#r_W9ECDRTKWQKCV7CJSG1509J1G5)
+- [Neoclassicism, Romanticism and Realism](neoclassicism-romanticism-and-realism/Neoclassicism-Romanticism-and-Realism.lingua#r_VY09FFCZ4M4C1606SJG1X1543C)
+- [Impressionism and Post-Impressionism](impressionism-and-post-impressionism/Impressionism-and-Post-Impressionism.lingua#r_YSQ0DR454XEP5G7A5MDJSZJT0K)
+- [Modernism and the avant-gardes](modernism-and-the-avant-gardes/Modernism-and-the-avant-gardes.lingua#r_78CE6RN5QWY6P4P1G02JR0HCYR)
+- [Postwar and contemporary art](postwar-and-contemporary-art/Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4)
+- [Asian art traditions](asian-art/Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P)
+- [Brazilian and Latin American art](brazilian-and-latin-american-art/Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ)
+- [Architecture](architecture/Architecture.lingua#r_DQ0GYF1WQ1FQZ90K1FDNX8EF9T)
+- [Photography and cinema](photography-and-cinema/Photography-and-cinema.lingua#r_7R238X9ZGVSTEBEEB85TXGR9DV)
+- [Music and the performing arts](music-and-performing-arts/Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG)
+- [Art materials and techniques](materials-and-techniques/Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ)
+- [Thought about art — theory and criticism](art-theory-and-criticism/Art-theory-and-criticism.lingua#r_C2G9PYGXB94R9ZV8D650JGTA1M)
 } r_00352F5876C72082BB67C5EC04

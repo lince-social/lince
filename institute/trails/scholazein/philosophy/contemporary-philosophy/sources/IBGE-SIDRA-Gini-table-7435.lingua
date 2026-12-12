@@ -1,0 +1,13 @@
+Import "../Contemporary-philosophy.lingua"
+
+IBGE SIDRA, Table 7435 — Gini index of household income per head (@contphil-sidra-gini: 0, is #reference, #part-of @contphil-sources) { r_EHVME2D67ZVRG3ZHHPHS0VRWK4
+Instituto Brasileiro de Geografia e Estatística (IBGE), Sistema IBGE de Recuperação Automática (SIDRA). **Tabela 7435: Índice de Gini do rendimento domiciliar per capita, a preços médios do ano.** Portuguese. [sidra.ibge.gov.br/tabela/7435](https://sidra.ibge.gov.br/tabela/7435).
+
+**Licence:** IBGE data are public; the terms of use were not inspected.
+
+**Inspected on 12 December 2026:** only the table title, through a web reader. Direct requests to sidra.ibge.gov.br, to the SIDRA description service and to www.ibge.gov.br were refused with HTTP 403, so the survey, the periods and the territorial levels of this table were not confirmed.
+
+**How to use it:** a check on whether the regional pattern of inequality in the 2010 Census persists in later household-survey years. Confirm in SIDRA which survey and years the table covers, and at which levels, before using it in the investigation.
+
+**Return:** [Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship](../Sources.lingua#r_RCARJQY1CS49KDRRTRWEJYY58D).
+} r_EHVME2D67ZVRG3ZHHPHS0VRWK4

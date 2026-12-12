@@ -1,0 +1,41 @@
+Import "../Mind-experience-and-subjectivity.lingua"
+
+Functionalism and thinking machines — Ryle, Turing, Putnam and Searle (@phmind-functionalism-machines: 0, is #chapter, #part-of @mind-experience-and-subjectivity, #source "../sources/SEP-Functionalism.lingua#r_SDBW7NHM84PKBWKH9HNP5EWH4B", #source "../sources/SEP-Chinese-room.lingua#r_548VRCJWJB8GAVZWHZ1872FMGB", #source "../sources/Named-readings-mind.lingua#r_K7RSFM7C1CFTVBBVRPJQYXA3JH", #source "../sources/Teixeira-Chalmers-Psicologia-USP.lingua#r_GEZD5WDTYH3PVRHBEBDFHCPR7P", #mind-experience-and-subjectivity "../methods/The-hard-problem-and-its-rivals.lingua#r_3QX8N1ZVXDN8KZKP84AWPSVR90") { r_0BXJS34S93T65QFW8BSFPJF9DF
+**Read:** from [the named twentieth-century readings](../sources/Named-readings-mind.lingua#r_K7RSFM7C1CFTVBBVRPJQYXA3JH): Gilbert Ryle, The Concept of Mind, 1949, chapter 1, "Descartes' Myth"; Alan Turing, "Computing Machinery and Intelligence", Mind 1950, sections 1–2 and 6; Hilary Putnam, "The Nature of Mental States", first published 1967 as "Psychological Predicates"; John Searle, "Minds, Brains, and Programs", Behavioral and Brain Sciences 1980, the Chinese room and the replies. Read them with [the SEP entry on functionalism by Janet Levin](../sources/SEP-Functionalism.lingua#r_SDBW7NHM84PKBWKH9HNP5EWH4B), sections 1–3, and [the SEP entry on the Chinese room argument by David Cole](../sources/SEP-Chinese-room.lingua#r_548VRCJWJB8GAVZWHZ1872FMGB), sections 3–4. The era context is [Analytic philosophy](../../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1).
+
+**The inherited question.** By 1945 Cartesian dualism had lost most of its defenders, but no successor had won. Logical behaviourists, following the Vienna Circle's demand that meaningful statements be verifiable, tried to translate talk of minds into talk of behaviour and dispositions. Identity theorists in Australia — Place and Smart — said instead that mental states are brain processes, as lightning is electrical discharge. Two new facts reshaped the field: Turing's analysis of computation, which showed that one abstract machine could be realised in relays, valves or paper and pencil, and the arrival of electronic computers in universities and armies.
+
+**The source first.** Ryle calls Descartes's picture "the dogma of the Ghost in the Machine" and diagnoses it as a category mistake, like the visitor who sees the colleges, libraries and laboratories and then asks where the University is. Mental words, for Ryle, name abilities, tendencies and ways of doing things, not hidden inner events.
+
+Turing replaces "Can machines think?" with a game: an interrogator exchanges typed messages with a human and a machine and must tell which is which. He then answers nine objections, among them the theological objection, the argument from consciousness and Lady Lovelace's objection that a machine can only do what we order it to do.
+
+Putnam's functionalism says that a mental state is defined by its causal role — its typical causes, its effects on other mental states, and its effects on behaviour — not by what it is made of. Pain is whatever state is caused by tissue damage, causes distress and the desire to stop it, and causes wincing and avoidance. Because the same role can be played by different physical states in humans, octopuses and possibly machines, mental states are "multiply realisable", and the identity theory is too narrow.
+
+Searle replies with a thought experiment. Locked in a room, he receives Chinese characters, follows an English rule book for manipulating symbols, and passes out characters that native speakers judge to be fluent answers. He understands no Chinese. A computer running a program does only what he does. So running a program is not sufficient for understanding: syntax is not semantics.
+
+**Its conditions.** Turing wrote at Manchester, where one of the first stored-program computers was running; his wartime code-breaking at Bletchley Park stayed secret. Putnam wrote when cognitive psychology, led by Chomsky's attack on behaviourism and by the first artificial intelligence laboratories funded by the US military, was making the computer the dominant model of mind. Searle's paper appeared in a journal that printed a target article with dozens of peer commentaries — an institution that made the argument a public controversy at once.
+
+**Interpretation.** Reconstruct the Chinese room:
+
+1. If running a program were sufficient for understanding, anything that runs the program would understand.
+2. Searle in the room runs the program for Chinese.
+3. Searle in the room does not understand Chinese.
+4. So running a program is not sufficient for understanding.
+
+The main reading of the period accepts functionalism as the working philosophy of cognitive science: the mind is to the brain roughly as software is to hardware, and psychology studies the software. The [Ergon lesson on modelling cognition](../../../../ergon/gaia/life/neuroscience-and-cognitive-science/foundations/Cognition-representation-and-models.lingua#r_0W72PWCE57ZAA4Y0BW4YFND1SD) shows how that working assumption is used in practice, and the [lesson on the Church–Turing thesis](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/computability/Recursive-functions-and-the-Church-Turing-thesis.lingua#r_5YPEPWZR2N4NZX87CVZ92SVDE0) gives the precise notion of computation it relies on.
+
+The strongest objection to Searle is the systems reply: premise 3 concerns the man, but the program is run by the whole system of man, rule book and paper; the system might understand even if its part does not. Searle answers that he could memorise the rules and still not understand. The strongest objection to functionalism comes from the other direction and leads into the [next lesson](../methods/The-hard-problem-and-its-rivals.lingua#r_3QX8N1ZVXDN8KZKP84AWPSVR90): even if a role explains what pain does, it may leave out how pain feels. Inverted spectra and "absent qualia" — Ned Block's China brain, in which the population of China simulates a brain by radio — are the tests.
+
+**Its place in the conversation.** Functionalism is still the default view of many cognitive scientists; the Chinese room is still the standard objection; large language models have revived both. Read Teixeira's Portuguese article on Chalmers, in [Psicologia USP](../sources/Teixeira-Chalmers-Psicologia-USP.lingua#r_GEZD5WDTYH3PVRHBEBDFHCPR7P), for a Brazilian view of how the debate moved from function to consciousness.
+
+**Work.**
+
+1. Write a functional definition of fear in three clauses — inputs, relations to other states, outputs — and give one case that satisfies it but is not fear, and one case of fear that fails it.
+2. Run a small Turing test with friends using text messages, with one participant answering as a chatbot would. Record what questions exposed the impostor and what that shows about Turing's criterion.
+3. Reconstruct the systems reply and Searle's answer as two numbered arguments, and decide which premise you reject.
+4. Explain Ryle's category mistake with a Brazilian example of your own — looking for "the samba school" after seeing the bateria, the alas and the floats.
+
+**Continue:** [The hard problem and its rivals](../methods/The-hard-problem-and-its-rivals.lingua#r_3QX8N1ZVXDN8KZKP84AWPSVR90).
+
+**Return:** [Mind, experience, and subjectivity](../Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K).
+} r_0BXJS34S93T65QFW8BSFPJF9DF

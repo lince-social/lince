@@ -1,0 +1,13 @@
+Import "../Social-structure-institutions-and-inequality.lingua"
+
+IBGE social indicator studies — colour or race, gender, mobility and the Síntese (@socstruct-ibge-studies: 0, is #reference, #part-of @socstruct-sources) { r_0JMWTP9MJBZ8702N4DVCKPJDHP
+Instituto Brasileiro de Geografia e Estatística, IBGE. Published tables of four studies, Portuguese: **Desigualdades sociais por cor ou raça no Brasil**, third edition — [tables on the FTP server](https://ftp.ibge.gov.br/Indicadores_Sociais/Desigualdades_por_Cor_ou_Raca_3a_edicao/); **Estatísticas de gênero: indicadores sociais das mulheres no Brasil**, three editions — [tables](https://ftp.ibge.gov.br/Estatisticas_de_Genero/); **Síntese de Indicadores Sociais**, annual from 2000 — [tables by year](https://ftp.ibge.gov.br/Indicadores_Sociais/Sintese_de_Indicadores_Sociais/); **PNAD 2014 — Mobilidade sócio-ocupacional** — [complete tables](https://ftp.ibge.gov.br/Mobilidade_Socio_Ocupacional_2014/).
+
+**Licence:** official statistics for public use; cite IBGE and the study.
+
+**Inspected on 12 December 2026:** the FTP listings. *Desigualdades por cor ou raça*, third edition: xlsx table archives for introduction, work and income, housing (dated 8 December 2026), education, health and violence, and participation in management (8 December 2026), with an index of tables. *Estatísticas de gênero*: folders for the first, second and third editions; the third has a summary of tables and ods and xls folders. *Síntese de Indicadores Sociais*: yearly folders from 2000. *Mobilidade sócio-ocupacional 2014*: complete tables in ods and xls, posted 16 November 2016. The analytical publications on www.ibge.gov.br refused automated requests that day, so their texts were not read.
+
+**How to use it:** the published figures that each lesson's exercises and the investigation must reproduce or extend.
+
+**Return:** [Social structure sources](../Sources.lingua#r_TZ1Z8G55EAF563B36R331STV6M).
+} r_0JMWTP9MJBZ8702N4DVCKPJDHP

@@ -1,0 +1,62 @@
+Import "Religion-existence-and-the-meaning-of-life.lingua"
+Import "sources/Anselm-Proslogium-Deane.lingua"
+Import "sources/Aquinas-Summa-Prima-Pars.lingua"
+Import "sources/Ghazali-Confessions-Field.lingua"
+Import "sources/Averroes-Harmony-Jamil-al-Rahman.lingua"
+Import "sources/Hume-Dialogues-Natural-Religion.lingua"
+Import "sources/Kant-Critique-Pure-Reason-Meiklejohn.lingua"
+Import "sources/Pascal-Pensees.lingua"
+Import "sources/Kierkegaard-Selections-Hollander.lingua"
+Import "sources/Nietzsche-Joyful-Wisdom-Common.lingua"
+Import "sources/Camus-Myth-of-Sisyphus.lingua"
+Import "sources/MN63-Shorter-Discourse-Malunkya-Sujato.lingua"
+Import "sources/Laozi-Tao-Teh-King-Legge.lingua"
+Import "sources/Zhuangzi-Giles.lingua"
+Import "sources/Vieira-Sermao-Armas-Holanda.lingua"
+Import "sources/Voltaire-Toleration-and-other-essays-McCabe.lingua"
+Import "sources/Voltaire-Candide-Modern-Library.lingua"
+Import "sources/Stanford-Encyclopedia-entries.lingua"
+
+Religion, existence and the meaning of life — sources (@relem-sources: 0, is #chapter, #part-of @religion-existence-and-the-meaning-of-life) { r_NYJRN0TTRN55CAJMS9AJEC803D
+The trail reads the primary texts in open editions wherever they exist and names the one copyrighted core reading, Camus, with sections assigned. Each Record gives the edition, language, access terms and the passages actually opened on 12 December 2026. All books stay external to the repository.
+
+**Proofs and their critics**
+
+- [Anselm — Proslogium, translated by Sidney Norton Deane](sources/Anselm-Proslogium-Deane.lingua#r_TRMDX0Q2RNK53FBZKXW26Q9JYQ)
+- [Thomas Aquinas — Summa Theologica, Part I, Fathers of the English Dominican Province](sources/Aquinas-Summa-Prima-Pars.lingua#r_F568JKWQKD31E9A05G5QQZ7D08)
+- [Al-Ghazali — The Confessions of Al Ghazzali, translated by Claud Field](sources/Ghazali-Confessions-Field.lingua#r_GY3CHHXE5S53Z9SYE31WMYB26F)
+- [Ibn Rushd — On the Harmony of Religions and Philosophy, translated by Mohammed Jamil-al-Rahman](sources/Averroes-Harmony-Jamil-al-Rahman.lingua#r_3DSFRKJ779XYKCPC0N8QVRVQVT)
+- [David Hume — Dialogues Concerning Natural Religion](sources/Hume-Dialogues-Natural-Religion.lingua#r_DBKGJK5M8GH73TVZDW0713V2WH)
+- [Immanuel Kant — The Critique of Pure Reason, translated by J. M. D. Meiklejohn](sources/Kant-Critique-Pure-Reason-Meiklejohn.lingua#r_VA85MC0X3BHV42M28QVV14867A)
+
+**Faith, death of god and the absurd**
+
+- [Blaise Pascal — Pensées, Dutton edition with T. S. Eliot's introduction](sources/Pascal-Pensees.lingua#r_90WCWZ3J46H6VQYD6HTAMS8P4S)
+- [Søren Kierkegaard — Selections from the Writings of Kierkegaard, translated by L. M. Hollander](sources/Kierkegaard-Selections-Hollander.lingua#r_HM3165JRMKX1BK53GBD02JK4JA)
+- [Friedrich Nietzsche — The Joyful Wisdom, translated by Thomas Common](sources/Nietzsche-Joyful-Wisdom-Common.lingua#r_9N9Z0YRBAF4SHKFGDGYXS92KNB)
+- [Albert Camus — The Myth of Sisyphus, a copyrighted reading named without inspection](sources/Camus-Myth-of-Sisyphus.lingua#r_EGXH01S8V2D43R73HPBDH1CYFZ)
+
+**Buddhist and Daoist answers**
+
+- [Majjhima Nikaya 63 — The Shorter Discourse With Māluṅkya, translated by Bhikkhu Sujato](sources/MN63-Shorter-Discourse-Malunkya-Sujato.lingua#r_PRTJ25BA7M6QTRG8NQKWQAEA24)
+- [Laozi — The Tao Teh King, translated by James Legge](sources/Laozi-Tao-Teh-King-Legge.lingua#r_H4F8C00VRN43F7XPEZJKSJZ1PP)
+- [Zhuangzi — Chuang Tzu: Mystic, Moralist, and Social Reformer, translated by Herbert A. Giles](sources/Zhuangzi-Giles.lingua#r_PAY01REVG7XTS537Z3W8Q2KSPR)
+
+**Disaster and providence, Bahia and Lisbon**
+
+- [António Vieira — Sermão pelo Bom Sucesso das Armas de Portugal contra as de Holanda](sources/Vieira-Sermao-Armas-Holanda.lingua#r_WS7RC7DSVJVSC47KEF48QRG8H5)
+- [Voltaire — Toleration and other essays, with the Poem on the Lisbon Disaster, translated by Joseph McCabe](sources/Voltaire-Toleration-and-other-essays-McCabe.lingua#r_E0SZB1V9XWH6CDT2R4GC6HGTQ7)
+- [Voltaire — Candide, Modern Library edition](sources/Voltaire-Candide-Modern-Library.lingua#r_0PV23QR880DHF35S0DND71CJD8)
+
+**Guides**
+
+- [Stanford Encyclopedia of Philosophy — entries on god, faith, evil and meaning](sources/Stanford-Encyclopedia-entries.lingua#r_7THEJYWGS5YENKFGRXPWB00PED)
+
+**Access.** Fifteen of the primary texts are public domain and linked through Project Gutenberg, Paul Halsall's Internet Medieval Sourcebook at Fordham University, SuttaCentral, whose translations are CC0, and the Biblioteca Online de Ciências da Comunicação of the Universidade da Beira Interior for Vieira. Camus is copyrighted and was not inspected; the Stanford Encyclopedia is free to read under its own copyright. Several translations are old — Deane 1903, Field 1909, Common 1910, Hollander 1923, Legge 1891, Giles 1889 — and each Record names the modern translation to compare where the old one is abridged or dated.
+
+**Unreachable on 12 December 2026.** The Chinese Text Project returned a security check to automated requests, so the Daoist texts are read in Gutenberg's Legge and Giles; the Brazilian Domínio Público library returned HTTP 403; the Biblioteca Nacional's digital copy of Vieira's sermon did not finish downloading within two minutes; Portuguese Wikisource's search interface refused requests for exceeding its rate limit.
+
+**Portuguese-language sources.** Vieira's sermon is read in the original Portuguese. Paulo César de Souza's Portuguese translation of Nietzsche, A Gaia Ciência, is named without inspection in its Record.
+
+**Return:** [Religion, existence, and the meaning of life](Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J).
+} r_NYJRN0TTRN55CAJMS9AJEC803D

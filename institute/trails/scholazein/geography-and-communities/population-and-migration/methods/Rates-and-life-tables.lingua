@@ -1,0 +1,26 @@
+Import "../Population-and-migration.lingua"
+
+Compute demographic rates and read a life table (@popmig-rates-life-tables: 0, is #chapter, #part-of @population-and-migration, #source "../sources/IBGE-Projecoes-da-Populacao-2024.lingua#r_WWY9MS73KYBG6KPJQR4ZWDTNJM", #source "../sources/Fernandes-Carvalho-saldos-migratorios-1960-1980.lingua#r_PCRCM2GKB36CB9GFANGHCGTMZ0", #source "../sources/IBGE-Censo-Demografico-SIDRA.lingua#r_4S99H0Z9VB2MXZY1SJT8KB3M9W", #population-and-migration "../methods/Measure-migration-from-census-questions.lingua#r_8AMBHZZXG77KX8VFR2QGQ60D6A") { r_48N27CW0VJAT51ZW6KSNWJD8ZS
+**Read:** [IBGE Projeções da População, revisão 2024](../sources/IBGE-Projecoes-da-Populacao-2024.lingua#r_WWY9MS73KYBG6KPJQR4ZWDTNJM), spreadsheet table 5, the life table for Brazil, 2023, by sex, and table 4 for crude rates; [Fernandes and Carvalho, 2024](../sources/Fernandes-Carvalho-saldos-migratorios-1960-1980.lingua#r_PCRCM2GKB36CB9GFANGHCGTMZ0), the method section on survival ratios and child–woman ratios. Textbook support: [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for rates and probabilities.
+
+**The source first.** Demography rests on one identity, the balancing equation: the population at the end of a period equals the population at the start, plus births, minus deaths, plus immigrants, minus emigrants. Every other measure divides one of these components by the population exposed to it. The crude birth rate is births per thousand people in a year: 12.20 in Brazil in 2022 according to the 2024 projections, against 20.45 in 2000. The crude death rate is deaths per thousand: 7.45 in 2022, 6.41 in 2000. Crude rates mix behaviour with age structure: an older population has a higher crude death rate even if every age group is healthier, which is why the death rate rises while life expectancy also rises.
+
+The life table removes the effect of age structure. Starting from age-specific death rates, written nMx, it computes the probability of dying in each interval, nqx, and follows an imaginary cohort of 100,000 births through those probabilities. The column lx gives the survivors at each exact age, ndx the deaths in each interval, nLx the person-years lived, Tx the person-years remaining, and ex = Tx / lx the life expectancy at age x. IBGE's table for 2023 gives life expectancy at birth of 73.07 years for men and 79.68 for women. Out of 100,000 boys, 75,202 reach 65; out of 100,000 girls, 86,312. At ages 20–24 the probability of dying is 0.0116 for men and 0.00285 for women, about four times higher — the signature of violent deaths among young men.
+
+When a census asks no migration question, migration can still be estimated as a residual. If a state had a certain number of people aged 10–14 in 1960, the life table says how many should survive to be 20–24 in 1970; the difference between expected survivors and those counted is the net migration of that cohort. Fernandes and Carvalho apply this intercensal survival method to every state for 1960–1970 and 1970–1980, with child–woman ratios for children born between the censuses.
+
+**Its conditions.** Life tables need complete death registration and good population counts by age; Brazil's registration was incomplete in the North and Northeast for decades, and IBGE corrects for under-registration, which is why the projection life tables are model-based estimates, not raw counts. The residual method inherits every error in the censuses and in the life tables: an undercount in one census appears as migration.
+
+**Interpretation.** The main reading treats life expectancy as a summary of current mortality conditions, not a prediction for anyone alive: it is what a cohort would live if 2023's rates lasted forever. The strongest rival reading, from social epidemiology, insists that national averages hide inequality: life expectancy differs by race, income and place, and the gap between men and women in Brazil is a social fact about violence and work, not biology alone. Test it with the life tables of two states.
+
+**Work.**
+
+1. From the 2023 male table, recompute e65 as T65 / l65 and check that you get 17.12. Then compute the probability that a man aged 20 survives to 65 from the lx column.
+2. Compute the crude birth and death rates and the rate of natural increase for Brazil in 2000, 2022 and 2050 from table 4, and say in which year natural increase ends.
+3. Take the life tables for 2023 of Alagoas and Santa Catarina from table 5 and compare e0 and 20–24 male mortality.
+4. Using the 1970 and 1980 age groups of your state from table 200 and a survival ratio from the life table, estimate the net migration of the cohort aged 10–14 in 1970. State every assumption.
+
+**Continue:** [Measure migration from census questions and pull the tables yourself](../methods/Measure-migration-from-census-questions.lingua#r_8AMBHZZXG77KX8VFR2QGQ60D6A).
+
+**Return:** [Population and migration](../Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E).
+} r_48N27CW0VJAT51ZW6KSNWJD8ZS

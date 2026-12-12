@@ -1,6 +1,16 @@
 Import "geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua"
+Import "physical-geography/Physical-geography.lingua"
+Import "population-and-migration/Population-and-migration.lingua"
+Import "urban-and-regional-geography/Urban-and-regional-geography.lingua"
+Import "agrarian-geography/Agrarian-geography.lingua"
+Import "geography-of-brazil/Geography-of-Brazil.lingua"
+Import "economic-geography/Economic-geography.lingua"
+Import "political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua"
+Import "cultural-geography/Cultural-geography.lingua"
+Import "critical-geography/Critical-geography.lingua"
+Import "political-ecology/Political-ecology.lingua"
 
-Geography and communities (@geography-and-communities: 0, is #chapter, #outline, #contains "geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4") { r_51B6N9Q9KVNQJTZRYTSJVGZ54P
+Geography and communities (@geography-and-communities: 0, is #chapter, #contains "geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4", #contains "physical-geography/Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR", #contains "population-and-migration/Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E", #contains "urban-and-regional-geography/Urban-and-regional-geography.lingua#r_KPR1KFF723CDWCG74SGXVWF6K7", #contains "agrarian-geography/Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46", #contains "geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH", #contains "economic-geography/Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG", #contains "political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA", #contains "cultural-geography/Cultural-geography.lingua#r_C7VCSJ3FW35KAZTS7FXSJ9GZ40", #contains "critical-geography/Critical-geography.lingua#r_QF8QVB0D88595T3F7A88FNJJAF", #contains "political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV") { r_51B6N9Q9KVNQJTZRYTSJVGZ54P
 Explain how location, movement, settlement, and scale shape a question; read and critique a map of people and infrastructure. Introduce coordinates and spatial data when used, and connect to Earth systems without requiring geodesy or GIS programming before every geographical question.
 
 **Parent:** [Scholazein — pursuits of a well-spent life](../Scholazein.lingua#r_E8E2D1B2D2994E0AD5F5D002D6).
@@ -8,4 +18,14 @@ Explain how location, movement, settlement, and scale shape a question; read and
 **Branches:**
 
 - [Geography, cartography, and geographic information](geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4)
+- [Physical geography and landscapes](physical-geography/Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR)
+- [Population and migration](population-and-migration/Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E)
+- [Urban and regional geography](urban-and-regional-geography/Urban-and-regional-geography.lingua#r_KPR1KFF723CDWCG74SGXVWF6K7)
+- [Agrarian geography](agrarian-geography/Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46)
+- [Geography of Brazil](geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH)
+- [Economic geography](economic-geography/Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG)
+- [Political geography and geopolitics](political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA)
+- [Cultural geography](cultural-geography/Cultural-geography.lingua#r_C7VCSJ3FW35KAZTS7FXSJ9GZ40)
+- [Critical geography and the production of space](critical-geography/Critical-geography.lingua#r_QF8QVB0D88595T3F7A88FNJJAF)
+- [Political ecology](political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV)
 } r_51B6N9Q9KVNQJTZRYTSJVGZ54P

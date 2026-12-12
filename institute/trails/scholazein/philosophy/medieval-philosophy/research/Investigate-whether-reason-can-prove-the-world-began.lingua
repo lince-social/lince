@@ -1,0 +1,31 @@
+Import "../Medieval-philosophy.lingua"
+
+Investigate whether reason can prove the world began — five medieval answers and their causes (@medphil-investigation: 0, is #chapter, #part-of @medieval-philosophy, #source "../sources/Guide-for-the-Perplexed-Friedlander.lingua#r_YA18BJ8B5Q25C4SDX3MKG2ZGH2", #source "../sources/Philosophy-and-Theology-of-Averroes.lingua#r_4G7VK7QE4HQ20SZ1HKEGGGRB6M", #source "../sources/Summa-Theologiae-English-Dominicans.lingua#r_BR8AFP7EKA0Q6A88N0HJJTGKBN", #source "../sources/Consolation-James.lingua#r_FPP0N5JRK7TA5Q6TD6SMHPJV2P", #source "../sources/Confessions-Pusey.lingua#r_W4PNK4W0CXMGYWWFRTR8735XSE", #source "../sources/SEP-philosophy-in-the-Islamic-world.lingua#r_12T3QAFZA888ENVD7WWNW0PEA9", #source "../sources/SEP-Latin-medieval-philosophy.lingua#r_9YAR3435KFVJRJ2WSYQ4BWH076") { r_246MW54CP6B8JMK0M0SPSWHB5D
+**The question.** Aristotle held that the world has always existed. Every major thinker in this trail had to answer him, and they gave at least five different answers:
+
+1. **It can be proved that the world began.** Al-Kindi, On First Philosophy, as reconstructed in Adamson's Stanford entry "al-Kindi", section 3.3; al-Ghazali, Incoherence, first discussion, as summarised in Griffel's entry "al-Ghazali", section 3; both in the [entries on the Islamic world](../sources/SEP-philosophy-in-the-Islamic-world.lingua#r_12T3QAFZA888ENVD7WWNW0PEA9).
+2. **The dispute is largely verbal and is no ground for a charge of unbelief.** Averroes, [Decisive Treatise](../sources/Philosophy-and-Theology-of-Averroes.lingua#r_4G7VK7QE4HQ20SZ1HKEGGGRB6M), the reply to al-Ghazali's three charges and the passage on "originated" and "eternal" creation.
+3. **Neither side has been demonstrated; accept creation for reasons of the Law.** Maimonides, [Guide](../sources/Guide-for-the-Perplexed-Friedlander.lingua#r_YA18BJ8B5Q25C4SDX3MKG2ZGH2), Part II chapters 13–25, especially 17 (the island child) and 25.
+4. **It cannot be demonstrated either way; that it began is held by faith alone.** Aquinas, [Summa Theologiae](../sources/Summa-Theologiae-English-Dominicans.lingua#r_BR8AFP7EKA0Q6A88N0HJJTGKBN), Part I question 46 articles 1–2, with their objections and replies.
+5. **The question itself is confused; time began with the world, and God's eternity is not a long time.** Augustine, [Confessions](../sources/Confessions-Pusey.lingua#r_W4PNK4W0CXMGYWWFRTR8735XSE), XI.10.12–14.17; Boethius, [Consolation](../sources/Consolation-James.lingua#r_FPP0N5JRK7TA5Q6TD6SMHPJV2P), V prose 6, on the difference between an endless world "as Aristotle deemed" and eternity.
+
+Add the institutional answer: the Paris condemnation of 1277 forbade teaching a group of propositions on the eternity of the world, articles 80–89 in Mandonnet's numbering, as Thijssen's entry "Condemnation of 1277", section 3, reports, in the [Latin entries](../sources/SEP-Latin-medieval-philosophy.lingua#r_9YAR3435KFVJRJ2WSYQ4BWH076).
+
+**Your task.** Write an essay of 3,000–4,000 words that answers: *which of these answers is best supported by the arguments, and why did each thinker answer as he did?* The two halves must be kept apart. First judge the arguments on their merits: reconstruct each position's main argument in numbered premises, identify the premise on which it turns (the impossibility of an actual infinite, the inference from present nature to origin, the nature of demonstration, the meaning of "before"), and state the strongest objection to each from the others. Then explain the positions historically.
+
+**The hypothesis to test, and its rival.** Main hypothesis: the positions differ mainly because the thinkers held different theories of demonstration and of the infinite; a thinker's answer follows from his logic. Rival hypothesis: the positions differ mainly because of each thinker's institutional and religious situation: a court philosopher defending philosophy to jurists (Averroes), a communal leader protecting the Law (Maimonides), a theologian in a university under episcopal scrutiny (Aquinas), a theologian combating the philosophers' prestige in a Seljuk college (al-Ghazali). Find at least two pieces of evidence that would favour each hypothesis and one test case that could decide between them. For example: does any thinker hold a theory of demonstration that should have led him to a different answer from the one he gives? If so, the rival hypothesis gains. Does Aquinas's position, which pleased neither the Averroists nor the strict Augustinians of his day, fit the institutional explanation? Revise your conclusion after the test and say what changed.
+
+**Evidence to preserve.** Keep a dossier with:
+
+- for each passage, the edition, translator, part, chapter or article, and the exact sentence you rely on, copied with its source;
+- for passages read only through a secondary source (al-Kindi and al-Ghazali here), a clear mark that you have not read the primary text, and which entry and section you used;
+- a table of the five positions with their key premise, the objection and the reply;
+- a note of every place where a translation choice affects the argument, following the [translation lesson](../methods/Tracing-a-text-through-translation.lingua#r_MB11FNQ887T20RGV0923DX60CD);
+- the first draft and the revised conclusion, with a paragraph saying what the hypothesis test changed.
+
+**Independent standard.** The work meets the independent level when it reconstructs all five positions fairly from the primary passages, judges between them with reasons, tests the rival explanation against specific evidence, revises the conclusion, and preserves the dossier so that another reader can check every quotation. Ask a reader who disagrees with your conclusion to read the essay, and add a final section answering their strongest objection.
+
+**Continue further.** The same question returns with Kant's first antinomy in the [Enlightenment and Kant trail](../../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4), and in modern cosmology, which the [Metaphysics and ontology](../../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8) trail discusses.
+
+**Return:** [Late antiquity and medieval philosophy](../Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+} r_246MW54CP6B8JMK0M0SPSWHB5D

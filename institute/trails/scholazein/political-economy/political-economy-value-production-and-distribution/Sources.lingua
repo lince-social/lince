@@ -1,0 +1,37 @@
+Import "Political-Economy-value-production-and-distribution.lingua"
+Import "sources/Principles-Ricardo.lingua"
+Import "sources/Capital-Volume-I-Marx.lingua"
+Import "sources/Capital-in-the-Twenty-First-Century-Piketty.lingua"
+Import "sources/Production-of-Commodities-Sraffa.lingua"
+Import "sources/Topo-da-Distribuicao-Medeiros-Souza-Castro.lingua"
+Import "sources/Desigualdade-Vista-do-Topo-Souza.lingua"
+Import "sources/Salario-Minimo-e-Distribuicao-Saboia-Hallak.lingua"
+Import "sources/Causas-da-Queda-da-Desigualdade-Barros.lingua"
+Import "sources/Minimum-Wages-and-Employment-Card-Krueger.lingua"
+
+Value and distribution sources — Ricardo, Marx, Piketty and Brazilian studies (@pevalue-sources: 0, is #chapter, #part-of @political-economy-value-production-and-distribution) { r_6EYBFV7BE8QQ1A7S8E5C5PR2ZG
+Primary texts are read in open editions, Project Gutenberg and the Marxists Internet Archive; Piketty is read in the parts the author posts freely; Brazilian research comes from SciELO, open journals and the UnB repository. Each Record says what was inspected on 12 December 2026.
+
+- [On the Principles of Political Economy, and Taxation — David Ricardo, 1817](sources/Principles-Ricardo.lingua#r_JKWPMGY5V4B8TVA8FYQ2Q4F495)
+- [Capital, Volume I — Karl Marx, on the Marxists Internet Archive](sources/Capital-Volume-I-Marx.lingua#r_7ZNJR5DA04F1GCXXBZK7285SZP)
+- [Capital in the Twenty-First Century — Thomas Piketty](sources/Capital-in-the-Twenty-First-Century-Piketty.lingua#r_9PK842RSX15AKE9K9J1NCJSJKE)
+- [Production of Commodities by Means of Commodities — Piero Sraffa](sources/Production-of-Commodities-Sraffa.lingua#r_SE42VH8DKXYCJSA9JZ09V6CRY2)
+- [O topo da distribuição de renda no Brasil — Medeiros, Souza and Castro, 2015](sources/Topo-da-Distribuicao-Medeiros-Souza-Castro.lingua#r_9WJ7EGAKFVAN7DYFSGWY70MS3S)
+- [A desigualdade vista do topo — Pedro H. G. Ferreira de Souza, 2016](sources/Desigualdade-Vista-do-Topo-Souza.lingua#r_T99HDF7TRSASHAY7PDXP3E5S9N)
+- [Salário mínimo e distribuição de renda no Brasil a partir dos anos 2000 — Saboia and Hallak Neto](sources/Salario-Minimo-e-Distribuicao-Saboia-Hallak.lingua#r_S6VSC2BV9K2FC21BMWNFV7GGB0)
+- [Uma análise das principais causas da queda recente na desigualdade de renda brasileira — Barros and co-authors, 2006](sources/Causas-da-Queda-da-Desigualdade-Barros.lingua#r_K2PZYXFXJD0D18WJHKAF9X2J4M)
+- [Minimum Wages and Employment — David Card and Alan B. Krueger](sources/Minimum-Wages-and-Employment-Card-Krueger.lingua#r_DGMV14XY6TNEXS2BQDYK61PVGX)
+
+Access differs: Ricardo is public domain; Marx is public domain in the original, with the MIA English transcription free and the Portuguese translation's rights reserved by Avante!; Piketty and Sraffa are in copyright; the Brazilian articles are open access; the UnB thesis is free under the author's authorisation; Card and Krueger's working paper is free at the NBER.
+
+Borrowed from other Political-Economy trails and the area:
+
+- [smith](../history-and-methods-of-political-economy/sources/Wealth-of-Nations-Smith.lingua#r_Z676EKRQA734N3YVY3Y5ASV2HA)
+- [The Economy — CORE Econ](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [Ipeadata](../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7)
+- [IBGE and SIDRA](../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV)
+- [World Inequality Database](../sources/World-Inequality-Database.lingua#r_BHX1A37D1GCMRK27PH120XW9WD)
+- [Our World in Data](../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G)
+
+**Return:** [Political-Economy: value, production, and distribution](Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R).
+} r_6EYBFV7BE8QQ1A7S8E5C5PR2ZG

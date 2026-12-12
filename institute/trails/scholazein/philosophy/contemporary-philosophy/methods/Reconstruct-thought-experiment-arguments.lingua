@@ -1,0 +1,39 @@
+Import "../Contemporary-philosophy.lingua"
+
+Reconstruct an argument built on a thought experiment and find where it bends (@contphil-thought-experiments: 0, is #chapter, #part-of @contemporary-philosophy, #source "../sources/SEP-Original-Position-Freeman.lingua#r_SNP79MVW23GPQZQ9PZPKK0E8D9", #source "../sources/SEP-Nozick-Political-Philosophy-Mack.lingua#r_H033PHCXD051JC6KEJY910RSN3", #source "../sources/Famine-Affluence-and-Morality-Singer.lingua#r_SXPCR6P4KCP7A9CHJBA4FNH6JT", #source "../sources/Quining-Qualia-Dennett.lingua#r_ASJQ4RFF3DQSGWW6RD6MKKTNT8", #source "../sources/SEP-Zombies-Kirk.lingua#r_YRMYEAAAPB4VYXVTRTM35QTHY8", #source "../sources/SEP-Knowledge-Argument-Nida-Rumelin-O-Conaill.lingua#r_8GAT8D0GPC0MW6H750N1S8VD2Z", #contemporary-philosophy "../research/Investigate-Rawls-and-capabilities-in-Brazilian-municipalities.lingua#r_J20TMM8C6W485EF708PP9JC0NY") { r_BDQB68WXS8TNQJF5Z45CRAYG0F
+**Read:** again, with a pencil: [Original Position — Samuel Freeman](../sources/SEP-Original-Position-Freeman.lingua#r_SNP79MVW23GPQZQ9PZPKK0E8D9), section 3; [Robert Nozick's Political Philosophy — Eric Mack](../sources/SEP-Nozick-Political-Philosophy-Mack.lingua#r_H033PHCXD051JC6KEJY910RSN3), section 4.2; [Famine, Affluence, and Morality — Peter Singer](../sources/Famine-Affluence-and-Morality-Singer.lingua#r_SXPCR6P4KCP7A9CHJBA4FNH6JT), the pond paragraph and the two following; [Quining Qualia — Daniel C. Dennett](../sources/Quining-Qualia-Dennett.lingua#r_ASJQ4RFF3DQSGWW6RD6MKKTNT8), section 1 on why he tells stories instead of giving definitions; [Zombies — Robert Kirk](../sources/SEP-Zombies-Kirk.lingua#r_YRMYEAAAPB4VYXVTRTM35QTHY8), sections 3–5; [Qualia: The Knowledge Argument](../sources/SEP-Knowledge-Argument-Nida-Rumelin-O-Conaill.lingua#r_8GAT8D0GPC0MW6H750N1S8VD2Z), section 4.1 "Doubts about the Thought Experiment".
+
+**Why a methods lesson here.** Almost every argument in this trail turns on an imagined case: the veil of ignorance, Wilt Chamberlain, the drowning child, the brain split into Lefty and Righty, the zombie, Mary in her black-and-white room, the coffee tasters Chase and Sanborn. Contemporary philosophy argues this way because its questions — what is fair, what is a person, what is experience — cannot be settled by observation alone, but our judgments about particular cases are evidence about the principles we accept. Dennett calls such cases *intuition pumps* and warns that a pump can be rigged: a small, unnoticed feature of the story can produce the whole intuition. The method below is for reconstructing such arguments fairly and testing them hard. It extends the general procedure of [Philosophical inquiry, argument, and dialectic](../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+
+**The procedure.**
+
+1. **State the case exactly as the author does.** Quote or paraphrase closely, with the source and passage. Singer's pond is *shallow*, the cost is *muddy clothes*, and no one else is mentioned at first; each detail matters.
+2. **Name the judgment the case elicits.** "You ought to wade in." "P2 is just." "Mary learns something." Write it as one sentence.
+3. **Find the bridge principle.** A case alone proves nothing general. Identify the principle that carries the judgment from the case to the thesis: Singer's principle of preventing bad without comparable sacrifice; Nozick's claim that just steps preserve justice; the conceivability-to-possibility link in the zombie argument; the claim that whatever Mary learns must be a fact.
+4. **Write the full argument** as numbered premises with the case judgment as one premise and the bridge principle as another. Check validity: does the conclusion follow?
+5. **Turn the knobs.** Change one feature at a time and see whether the judgment changes. Make the pond distant, the cost large, the rescuers many; make Wilt's fans unaware of the cumulative result; give Mary a complete physical theory that she can use to imagine red. If the judgment shifts with a feature the bridge principle says is irrelevant, the argument bends at that point.
+6. **Find a rival case** that elicits the opposite judgment under the same principle. Freeman's section 6.2 records Harsanyi's alternative description of the original position, which produces average utilitarianism; animalists offer cases where we are our organisms. Two cases that pull against each other show which principle each side is really relying on.
+7. **Decide which premise to reject**, and say what it costs. A good evaluation ends by stating which premise you deny, why, and what else you must then give up.
+
+**A worked example: the veil of ignorance.**
+
+- Case: you choose principles for your society without knowing your class, talents, sex or conception of the good (Freeman, section 3).
+- Judgment: you would secure basic liberties and protect the worst position.
+- Bridge principles: (a) what would be chosen under fair conditions is fair; (b) maximin is the rational rule under those conditions.
+- Argument: as reconstructed in [Reconstruct Rawls's argument from the original position](../foundations/Rawls-justice-as-fairness.lingua#r_MZY2M61F0S295QC0QNEP0G5BVD).
+- Knobs: let the parties know the probabilities of each position; let the worst position be tolerable under every option. The pull toward maximin weakens as Rawls's three conditions (Freeman 6.2) are removed — the argument bends at (b).
+- Rival case: Harsanyi's equiprobable chooser, who maximises expected utility.
+- Verdict to write: whether the original position does its work through (a), so that (b) is dispensable, or whether the conclusion depends on (b).
+
+**Pitfalls.** Do not treat the strength of an intuition as proof; strong intuitions about cases have been overturned, for instance about the impossibility of the earth moving. Do not change the case into a different one and refute that; criticise the version the author gave. Do not forget that some thought experiments are meant only to clarify a concept, not to prove a thesis; Rawls uses the original position as a device of representation, not as a prediction of choice. And ask, as Nida-Rümelin and O Conaill do in section 4.1, whether the imagined case is coherent at all.
+
+**Work.**
+
+1. Build a table with one row each for the drowning child, Wilt Chamberlain, fission, the zombie and Mary. Columns: case, elicited judgment, bridge principle, one knob that changes the judgment, rival case.
+2. Write a 1,000-word evaluation of one of them following the seven steps.
+3. Invent a thought experiment of your own about a Brazilian question — for example, choosing the rules of the Bolsa Família programme behind a veil of ignorance — and apply steps 3–6 to it.
+
+**Continue:** [Investigate whether Rawlsian and capability judgments rank Brazilian municipalities alike](../research/Investigate-Rawls-and-capabilities-in-Brazilian-municipalities.lingua#r_J20TMM8C6W485EF708PP9JC0NY).
+
+**Return:** [Contemporary philosophy](../Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH).
+} r_BDQB68WXS8TNQJF5Z45CRAYG0F

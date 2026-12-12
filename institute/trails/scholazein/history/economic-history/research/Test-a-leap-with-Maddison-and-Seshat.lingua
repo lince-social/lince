@@ -1,0 +1,34 @@
+Import "../Economic-history.lingua"
+
+Test a leap with Maddison and Seshat — when did Brazil's growth begin? (@econh-investigation: 0, is #chapter, #part-of @economic-history, #source "../sources/Maddison-Project-Database-2023.lingua#r_28C71H4NKT1RJ32Y7KERVV5DZ3", #source "../sources/Seshat-Global-History-Databank.lingua#r_VWMWFAYG27J2ZDKTRA1HDSW5AG", #source "../sources/Estatisticas-do-Seculo-XX-IBGE.lingua#r_0957VTKWXT67HG09N5QYVNNGX7", #source "../sources/Formacao-Economica-do-Brasil-Furtado.lingua#r_PNMSPXNR82Y8MNZCDFFTNRNCP7") { r_SXWXX0M3ZNRGNG2HQ1DDK1BTWT
+This is the trail's independent investigation. It asks a real, open question about a leap, answers it with two public databases and a Brazilian official source, and tests a named alternative explanation.
+
+**The question.** Celso Furtado argued that the collapse of coffee prices after 1929, and the government's defence of coffee incomes, displaced the dynamic centre of the Brazilian economy from exports to the home market, starting the industrial leap. Warren Dean's The Industrialization of São Paulo, 1880–1945, and Wilson Suzigan's Indústria Brasileira: Origem e Desenvolvimento argued instead that industry grew before 1930, financed and demanded by the coffee economy itself, so that 1930 was an acceleration rather than a beginning. A third possibility is that the break, wherever it appears, is partly an artefact of how the long series were spliced. Which account do the data support, and how strongly?
+
+**Data to use.**
+
+1. [Maddison Project Database 2023](../sources/Maddison-Project-Database-2023.lingua#r_28C71H4NKT1RJ32Y7KERVV5DZ3): Brazil's annual GDP per head and population from 1850 to 1960, with the same years for Argentina, Mexico, Chile and the United States as comparisons. In the workbook as read on 12 December 2026, Brazil's values include 874 in 1900, 1242 in 1920, 1465 in 1929, 1350 in 1930, 1610 in 1940 and 2236 in 1950, in 2011 dollars. The Sources sheet rows for Brazil list studies only up to 1899; find out where the twentieth-century series comes from before relying on it.
+2. [Estatísticas do Século XX — IBGE](../sources/Estatisticas-do-Seculo-XX-IBGE.lingua#r_0957VTKWXT67HG09N5QYVNNGX7): "Século XX nas contas nacionais" for an independent GDP series and its sources, and Regis Bonelli's "Nível de atividade e mudança estrutural" for the industrial share of output.
+3. [Seshat](../sources/Seshat-Global-History-Databank.lingua#r_VWMWFAYG27J2ZDKTRA1HDSW5AG): after free registration, the coded values for the Empire of Brazil, br_brazil_emp, 1822–1888, and for at least one comparison polity of the same century, on the Money, Transport Infrastructure, Bureaucracy and Law variables. Use them to describe the institutional base that the Republic inherited in 1889 — paper currency, credit, ports, roads and railways, bureaucracy — and to ask whether institutions already in place before 1889 made an earlier industrial start possible.
+4. [Formação Econômica do Brasil](../sources/Formacao-Economica-do-Brasil-Furtado.lingua#r_PNMSPXNR82Y8MNZCDFFTNRNCP7): the chapters on the coffee crisis and the displacement of the dynamic centre, cited by edition and page from the copy you use.
+
+**Method.**
+
+1. Download the workbook. Record the version, the download date and a SHA-256 checksum of the file.
+2. Compute average annual growth of Brazil's GDP per head for 1870–1900, 1900–1913, 1913–1929, 1929–1939 and 1939–1950 with a short script that reads the file, and keep the script. Do the same for the comparison countries.
+3. Compute the same rates from the IBGE national accounts where they overlap. Note every year where the two sources disagree by more than one percentage point.
+4. Ask what each account predicts. If Furtado is right, growth should accelerate after the early 1930s relative to both Brazil's own past and its peers, and industry's share should jump. If Dean and Suzigan are right, growth and industrial share should already be rising between 1900 and 1929. If the splice explains the pattern, the break should coincide with a change of source.
+5. Use the Seshat codes and Furtado's text to explain whatever pattern you find. Mark every code that is "unknown" or "inferred" and check whether your argument survives without it.
+
+**Alternative explanation to test.** Carlos Díaz-Alejandro distinguished Latin American economies that reacted actively to the Depression from passive ones. Test whether Brazil's recovery after 1932 was faster than that of Argentina, Mexico and Chile in the Maddison data. If all recovered alike, the cause may be the world recovery rather than Brazil's own policy, and Furtado's mechanism would need other evidence, such as industrial output and import substitution in the IBGE chapters.
+
+**Evidence to preserve.** The workbook's version, download date and checksum; the Sources rows used, copied exactly; the script and its output table; the IBGE chapter titles, table numbers and page numbers; the Seshat download date, licence statement, polity codes and every coded value used, with its confidence code; the Furtado, Dean and Suzigan passages with edition and page; and a list of what you could not verify. Keep downloads outside this repository, as the [trail authoring guidance](../../../../Lince.lingua#r_7A4AY51TXG87NVHR9J1XNZTJQ9) requires. If you publish a chart, cite the original papers, as the Maddison release requires for any graph.
+
+**Write-up.** A report of about 3,000 words: the question; both accounts and the splice hypothesis, each with a prediction; the data and their limits; results with the table; the test of the alternative; a conclusion that states how confident you are and what evidence would change it. Present it to a reader who knows Brazilian history, answer the strongest objection, and revise.
+
+**Dialectic card for the write-up.** Fill it for Brazil 1900–1950: tools and techniques, such as electricity, railways and imported machinery; environment, such as the coffee frontier and its soils; organisation of work and power, from immigrant colonos and the end of slavery to the Vargas state and labour law; and which changed which.
+
+**Era trails:** [History of Brazil](../../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for the First Republic and the Vargas era. [Development, inequality, and international Political-Economy](../../../political-economy/development-inequality-and-international-political-economy/Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S) for theories of late development.
+
+**Return:** [Economic history — how societies organised work and wealth](../Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+} r_SXWXX0M3ZNRGNG2HQ1DDK1BTWT

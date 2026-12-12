@@ -1,0 +1,31 @@
+Import "Methods-of-social-investigation.lingua"
+Import "sources/IBGE-microdata.lingua"
+Import "sources/World-Values-Survey.lingua"
+Import "sources/General-Social-Survey.lingua"
+Import "sources/European-Social-Survey.lingua"
+Import "sources/Malinowski-Argonauts-of-the-Western-Pacific.lingua"
+Import "sources/Brazilian-ethnography-readings.lingua"
+Import "sources/Methods-books.lingua"
+Import "sources/Brazilian-archives-and-collections.lingua"
+
+Methods of social investigation sources — public microdata, fieldwork classics and archives (@socmeth-sources: 0, is #chapter, #part-of @methods-of-social-investigation) { r_0BSDPEXM7TA2G0X4C85MR0NCXF
+The methods trail rests on public data and on the classics of fieldwork. The four data sources recorded here serve every Sociology trail and are linked from them rather than repeated. Fieldwork is read in Malinowski's open text and in copyrighted methods books named with chapter assignments; Brazilian anthropology supplies the methodological essays for studying one's own society, and Brazilian public archives supply the documents. The shared introduction, OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapter 2, is recorded in the theory trail.
+
+**Data**
+
+- [IBGE microdata — PNAD Contínua and the 2022 Census](sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q)
+- [World Values Survey](sources/World-Values-Survey.lingua#r_W3H53WGHWDYAY9B1Y9YA7RNV1S)
+- [General Social Survey — NORC at the University of Chicago](sources/General-Social-Survey.lingua#r_JQWN8CZHWY89VCHWKW99NGHM3N)
+- [European Social Survey — ESS ERIC](sources/European-Social-Survey.lingua#r_RG3KWCGFQC50JH7ZW0EW9D805M)
+
+**Fieldwork, interviews and documents**
+
+- [Argonauts of the Western Pacific — Bronisław Malinowski](sources/Malinowski-Argonauts-of-the-Western-Pacific.lingua#r_RN9KPE50EK91234ANK3C6FG4S5)
+- [Brazilian ethnography — DaMatta, Gilberto Velho and Alba Zaluar](sources/Brazilian-ethnography-readings.lingua#r_CTTB86C7JTM3CV13Z6CSZAMXF0)
+- [Methods books — design, interviews, ethnography and documents](sources/Methods-books.lingua#r_MHFKXM8FHPB0HFAVQN8QBG00FB)
+- [Brazilian archives and collections — Hemeroteca Digital and the Arquivo Nacional](sources/Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW)
+
+Access, checked on 12 December 2026: IBGE's FTP server and data API, the WVS, GSS and ESS sites, ICPSR, Gutenberg, the Biblioteca Nacional's digital newspaper library and the Arquivo Nacional answered; www.ibge.gov.br and SIDRA refused automated requests (HTTP 403); CPDOC did not answer. The survey download conditions were not read and must be accepted by each user.
+
+**Return:** [Methods of social investigation](Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
+} r_0BSDPEXM7TA2G0X4C85MR0NCXF

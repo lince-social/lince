@@ -1,0 +1,13 @@
+Import "../Political-and-military-history.lingua"
+
+Correlates of War — war data and national material capabilities (@polmil-src-cow: 0, is #reference, #part-of @polmil-sources) { r_SF3BE0H628PZPQH1Y2TPAEMCEH
+The Correlates of War Project, founded by J. David Singer in 1963. **COW War Data, 1816–2007 (v4.0, Intra-State v5.1)** and **National Material Capabilities, version 7.0, 1816–2022.** English. [War data](https://correlatesofwar.org/data-sets/cow-war/) · [National Material Capabilities](https://correlatesofwar.org/data-sets/national-material-capabilities/) · [Data sets index](https://correlatesofwar.org/data-sets/). Citations requested by the project: Meredith Reid Sarkees and Frank Wayman, Resort to War: 1816–2007, Washington: CQ Press, 2010, for the war data; J. David Singer, Reconstructing the Correlates of War Dataset on Material Capabilities of States, 1816–1985, International Interactions 14 (1988): 115–132, for the capabilities data.
+
+**Licence:** free to download for research and teaching with the citations above; the project states no open licence.
+
+**Inspected on 12 December 2026:** both pages; the file Inter-StateWarData_v4.0.csv, read in full (337 participant rows), including war 49 "Lopez" with Paraguay 1864–1870, 200,000 battle deaths, Brazil 1864–1870, 100,000, and Argentina 1865–1870, 10,000; the NMC version 7.0 archive, its abridged data file and its documentation PDF, which defines military expenditure as thousands of current British pounds for 1816–1913 and thousands of current US dollars from 1914, and military personnel and population in thousands. Every figure quoted in the lessons was computed from these files on that date.
+
+**How to use it:** the data for the methods lesson and the Brazilian investigation. Keep the version numbers with every figure, read the codebooks before computing, and check surprising values — such as Brazil's population series of 1865–1868 — against narrative sources.
+
+**Return:** [Political and military history sources — documents, treatises, data and Brazilian works](../Sources.lingua#r_ZS67SDYDHRETN2J5J1D0SJT4EG).
+} r_SF3BE0H628PZPQH1Y2TPAEMCEH

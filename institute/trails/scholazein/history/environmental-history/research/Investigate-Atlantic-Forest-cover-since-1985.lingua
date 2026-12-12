@@ -1,0 +1,36 @@
+Import "../Environmental-history.lingua"
+
+Investigate Atlantic Forest cover in Brazil since 1985 (@envh-investigate-atlantic-forest: 0, is #chapter, #part-of @environmental-history, #source "../sources/MapBiomas-Land-Cover-Collection-11.lingua#r_TYPVQGRN5MTRV9TFH33PCBPT9C", #source "../sources/With-Broadax-and-Firebrand-Dean.lingua#r_GXVDPSGH862M1R282DQQMNDJNR", #source "../sources/Bases-teoricas-da-historia-ambiental-Padua.lingua#r_AM53AF9ZD7FZ0ZETRWD2YMFMHJ") { r_4T4APVQ077HXYQQSX3ACS68KTG
+**The question.** Did the forest of the Mata Atlântica stop shrinking and begin to recover after 2005, and if so, was the Atlantic Forest Law the cause? This is a real, open question about the most altered biome of Brazil, and it can be answered with public data, the history in [Dean's book](../sources/With-Broadax-and-Firebrand-Dean.lingua#r_GXVDPSGH862M1R282DQQMNDJNR) and the legal record.
+
+**Read and gather.** [MapBiomas land cover, Collection 11](../sources/MapBiomas-Land-Cover-Collection-11.lingua#r_TYPVQGRN5MTRV9TFH33PCBPT9C): the statistics workbook "MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE.xlsx", sheet "COVERAGE_11" for areas by class, biome and state for every year from 1985 to 2025, and sheet "TRANSITION_11" for the areas that passed from one class to another; the sheet "LEGEND_CODE" for class definitions. The law: Lei nº 11.428, de 22 de dezembro de 2006, on the use and protection of the native vegetation of the Atlantic Forest biome, on the Planalto site at [planalto.gov.br](https://www.planalto.gov.br/ccivil_03/_ato2004-2006/2006/lei/l11428.htm) (the site did not answer automated requests on 12 December 2026; read it in a browser and record the version consulted). For the long view, Dean's chapters on the twentieth century and [Pádua](../sources/Bases-teoricas-da-historia-ambiental-Padua.lingua#r_AM53AF9ZD7FZ0ZETRWD2YMFMHJ) on the three levels of environmental history.
+
+**A verified starting point.** Summing the class "1.1. Forest Formation" over every state row of the Mata Atlântica biome in sheet COVERAGE_11, downloaded on 12 December 2026, gives about 29.60 million hectares in 1985, 27.15 million in 2005 and 27.67 million in 2025. Over the same years pasture fell from about 44.60 to 41.97 to 33.66 million hectares, agriculture rose from 9.72 to 15.42 to 20.46, forest plantation from 1.16 to 2.66 to 4.92, and urban area from 1.02 to 1.71 to 2.29. The states differ: forest formation in the São Paulo part of the biome went from about 3.71 to 3.60 to 3.80 million hectares, while in Bahia it went from about 3.94 to 3.22 to 3.15. Recompute these figures yourself before relying on them.
+
+**The claim to test.** "After the Atlantic Forest Law, protection reversed forest loss in the biome."
+
+**The alternative explanations to test.** At least three.
+
+1. **Economic restructuring.** Pasture shrank by about eleven million hectares between 1985 and 2025. Forest may have regrown on abandoned, steep or poor pasture as cattle moved to other biomes and mechanised crops took the flat land — a result of markets, not law.
+2. **Composition, not recovery.** A net gain can hide continuing loss of old-growth forest replaced by young secondary regrowth of lower ecological value. Only the transition sheet, which separates forest lost from forest gained, can show this.
+3. **Measurement.** Each MapBiomas collection reprocesses the whole series; classes and methods change between collections, and forest plantations or regrowth can be confused with natural forest at 30 metres. A trend must survive comparison with an earlier collection and with the published accuracy figures.
+
+**Method.**
+
+1. Rebuild the totals from the workbook with a small script or spreadsheet. Keep the script.
+2. From TRANSITION_11, extract for 1985–2005 and 2005–2025 the hectares that went from forest formation to pasture and agriculture, and from pasture to forest formation. Compute gross loss, gross gain and net change for the biome and for three states.
+3. Test the law: if protection mattered, gross loss of forest should fall after 2006 more sharply in the biome than outside it, for comparable land. Compare with the Cerrado part of a state that contains both biomes, such as Minas Gerais or São Paulo.
+4. Test restructuring: correlate, by state, the fall in pasture with the gain in forest. A strong correlation that began before 2006 favours the economic explanation.
+5. Place the result in Dean's long history: what share of the biome's original forest do these 27 million hectares represent, according to the estimates you can document?
+6. Use the dialectic card in the conclusion: which tools, environmental conditions and forms of work and power changed which?
+
+**Evidence to preserve.** The exact file name, collection number, sheet names and download date; a checksum of the workbook; the class codes and legend version; the script with its output tables; a copy or citation of the law text with the date consulted; and a short note of every decision — which states, which years, which classes were grouped. Keep the data outside this repository, in your own archive, and cite it in the form MapBiomas requests.
+
+**What would change the conclusion.** If gross forest loss did not fall after 2006, the law did not reverse loss even if net cover rose. If forest gain is concentrated where pasture was abandoned before 2006, restructuring is the better explanation. If Collection 11 and an earlier collection disagree on the sign of the trend, the question cannot be settled with this data alone.
+
+**Deliverable.** A report of 2,000–3,000 words with three tables, one map or chart, a section on the strongest alternative explanation and why it did or did not survive, and a revision note after a reader's criticism.
+
+**Connections:** [History of Brazil](../../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q); [Geography of Brazil](../../../geography-and-communities/geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH) and [Agrarian geography](../../../geography-and-communities/agrarian-geography/Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46); in Ergon, [Remote sensing and Earth observation](../../../../ergon/gaia/earth/remote-sensing-and-earth-observation/Remote-sensing-and-Earth-observation.lingua#r_7X3J1RYQ2MCDDY7QQS9KGTH782) for how land cover is classified and [Forestry and land stewardship](../../../../ergon/gaia/farming/forestry-and-land-stewardship/Forestry-and-land-stewardship.lingua#r_2YCQFY7S7YR040JSVP7DNK6WTR) for regrowth and restoration.
+
+**Return:** [Environmental history](../Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89).
+} r_4T4APVQ077HXYQQSX3ACS68KTG

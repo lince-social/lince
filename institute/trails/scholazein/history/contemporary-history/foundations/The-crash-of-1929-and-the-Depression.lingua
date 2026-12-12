@@ -1,0 +1,37 @@
+Import "../Contemporary-history.lingua"
+
+The crash of 1929 and the Great Depression (@conh-1929-depression: 0, is #chapter, #part-of @contemporary-history, #source "../sources/OpenStax-World-History-Volume-2.lingua#r_YJSNQ3W042EAQRE0HBRM0B9Y8Y", #source "../sources/Keynes-Economic-Consequences-of-the-Peace.lingua#r_93HK33WSXDSRYS0JCMZ9X0X8HJ", #source "../sources/IBGE-Estatisticas-do-Seculo-XX.lingua#r_K40MTXQY9FGF47DMGP5TV2F7S7", #source "../sources/Historiography-of-the-twentieth-century.lingua#r_WNT0XWYRMR9YM5QAT54N681B90", #contemporary-history "Fascism-Nazism-and-the-Holocaust.lingua#r_6DKCDZHPP66T6KK0ZHNJRGKA05") { r_RR3X4R4AW8RAHQRN7KP0P4BDR6
+**Read:**
+
+- [OpenStax World History, Volume 2](../sources/OpenStax-World-History-Volume-2.lingua#r_YJSNQ3W042EAQRE0HBRM0B9Y8Y), sections 12.1 "Recovering from World War I" and 12.3 "The Great Depression".
+- Keynes, [The Economic Consequences of the Peace](../sources/Keynes-Economic-Consequences-of-the-Peace.lingua#r_93HK33WSXDSRYS0JCMZ9X0X8HJ), chapter VI "Europe after the Treaty", as the prediction to test against what happened ten years later.
+- Hobsbawm, [The Age of Extremes / Era dos Extremos](../sources/Hobsbawm-Era-dos-Extremos.lingua#r_A380139A2GRY4C887YS2GA18S6), chapter 3 "Into the Economic Abyss".
+- For Brazil: the price, coffee and foreign-trade tables of [Estatísticas do Século XX](../sources/IBGE-Estatisticas-do-Seculo-XX.lingua#r_K40MTXQY9FGF47DMGP5TV2F7S7), IBGE; and Celso Furtado, Formação Econômica do Brasil (1959), the chapters on the defence of coffee, the crisis of 1929 and the "deslocamento do centro dinâmico" of the economy, named from the bibliography and not inspected for this trail.
+- The three rival schools in [Historiography of the twentieth century](../sources/Historiography-of-the-twentieth-century.lingua#r_WNT0XWYRMR9YM5QAT54N681B90): Friedman and Schwartz, Keynes's General Theory, Eichengreen's Golden Fetters, with Kindleberger's The World in Depression.
+
+**The source first.** Start with numbers, which are the primary evidence of a depression. In the United States, unemployment rose from about 3 per cent in 1929 to about a quarter of the labour force in 1933; industrial production fell by nearly half; thousands of banks failed. The value of world trade fell by about two thirds between 1929 and 1933, as prices and volumes collapsed together and countries raised tariffs. In Brazil the price of coffee, which provided most export earnings, fell by more than half; the federal government bought and destroyed tens of millions of sacks during the 1930s to hold up the price. Find these series yourself in the IBGE tables and in [Our World in Data](../sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N), and write down which agency produced each number and how. A national unemployment rate for 1933 is itself a later reconstruction: most countries did not measure unemployment the way they do today.
+
+**Its conditions.** The war left a world of debts: Germany owed reparations, Britain and France owed the United States, and American loans to Germany closed the circle in the 1920s. Countries returned to the gold standard, often at parities that forced deflation, as Britain did in 1925. Mass production of cars, radios and electrical goods, sold on instalment credit, carried the American boom, and the stock market rose on borrowed money. Farmers across the world had expanded output during and after the war and faced falling prices before 1929. When the Federal Reserve tightened and the New York market crashed in October 1929, American lending abroad stopped; debtor countries, from Germany to Brazil, lost their capital inflows and export markets at once. Under the gold standard, central banks that lost gold had to raise interest rates and contract, spreading the deflation.
+
+**Dialectic card.**
+
+- *Tools and techniques:* the assembly line and consumer durables; telegraph and ticker linking markets; central banking under gold; tariffs as a political tool.
+- *Environment:* agricultural overproduction in the Americas and Australia, and in the United States the drought and soil erosion of the Dust Bowl that compounded the collapse on the plains.
+- *Organisation of work and power:* unregulated banks and stock markets; workers with no unemployment insurance in most countries; governments committed to balanced budgets; coffee oligarchies in Brazil whose losses the state absorbed.
+- *Which changed which:* a monetary and financial organisation built for a pre-1914 world broke under new mass production and war debts; the collapse in turn changed the organisation of power almost everywhere — the New Deal, the Nazi seizure of power, and in Brazil the Revolution of 1930.
+
+**Accumulation and leap.** Debts, gold-standard rigidity, agricultural overproduction and speculative credit accumulated through the 1920s. The leap was not only the crash but what followed: the end of the liberal market order. By the mid-1930s governments everywhere managed money, trade and employment. In Brazil the leap took the form Furtado described: with coffee exports blocked, the state's defence of coffee incomes sustained demand that now turned to domestic industry. Follow it in [Vargas, industrialisation and the developmentalist state](../../history-of-brazil/foundations/Vargas-and-the-developmentalist-state.lingua#r_7HCRAG6H7S17PGEC2CP0TRH321).
+
+**Interpretation.** Three schools explain the same years differently. *Monetarist:* Milton Friedman and Anna Schwartz, in A Monetary History of the United States (1963), argue that the Federal Reserve turned a recession into a depression by letting the money stock fall by about a third through bank failures between 1929 and 1933. *Keynesian:* demand collapsed — investment, then consumption — and markets would not restore full employment unaided; governments needed to spend. *Gold standard:* Barry Eichengreen's Golden Fetters (1992) shows that countries recovered roughly in the order in which they left gold, because leaving freed them to expand money and credit; the depression was international because the gold standard transmitted it. Charles Kindleberger added that no power was willing to act as stabiliser: Britain could not and the United States would not. These are not opposite stories; they put the cause in different places. A good test is the cross-country timing of recovery after leaving gold, which the data can answer. Political economy treats the same crisis in [Money, finance, and macroeconomic systems](../../../political-economy/money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H).
+
+**Work:**
+
+1. Build a table of the year each of five countries left gold — for example Britain, Germany through exchange control, the United States, France, Brazil — and the year industrial production recovered its 1929 level. Cite every figure.
+2. Read Keynes's chapter VI and mark two predictions that came true by 1933 and one that did not.
+3. In 500 words, explain the Brazilian coffee purchases of the 1930s through Furtado's argument, then state what a monetarist would say about the same policy.
+4. Draw the debts circle of the 1920s between the United States, Britain, France and Germany.
+
+**Continue:** [Fascism, Nazism and the Holocaust](Fascism-Nazism-and-the-Holocaust.lingua#r_6DKCDZHPP66T6KK0ZHNJRGKA05).
+
+**Return:** [Contemporary history](../Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98).
+} r_RR3X4R4AW8RAHQRN7KP0P4BDR6

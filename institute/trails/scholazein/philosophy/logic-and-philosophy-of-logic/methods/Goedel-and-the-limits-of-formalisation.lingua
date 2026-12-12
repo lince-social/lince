@@ -1,0 +1,36 @@
+Import "../Logic-and-philosophy-of-logic.lingua"
+
+Gödel and the limits of formalisation (@phlog-goedel: 0, is #chapter, #part-of @logic-and-philosophy-of-logic, #source "../sources/SEP-Goedel-Incompleteness-Raatikainen.lingua#r_J3EYA2QPQ5M4PHKYSYQJ74EFDD", #source "../sources/Further-scholarship.lingua#r_P5J4H7MQPS9WQVPYH6TSR9GGS0", #logic-and-philosophy-of-logic "Modal-logic-and-possible-worlds.lingua#r_7ZASAWN6R6XZ9QW25Q5PEJ3DAD") { r_FMGANAVVFKBGD7H1YZTEB810AN
+**Read:** [Panu Raatikainen, "Gödel's Incompleteness Theorems", Stanford Encyclopedia of Philosophy](../sources/SEP-Goedel-Incompleteness-Raatikainen.lingua#r_J3EYA2QPQ5M4PHKYSYQJ74EFDD), section 1 "Introduction", section 5 "The History and Early Reception of the Incompleteness Theorems" and section 6 "Philosophical Implications — Real and Alleged", including 6.3 on Gödelian arguments against mechanism. For the mathematics, take Ergon's [Meet the limits of formal proof: computability, the halting problem and incompleteness](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/foundations/Computability-and-incompleteness.lingua#r_HGKZ2C3C359XR0QCGWB2B5G1P8) first and, for the full proofs, [Two incompleteness theorems and internal reflection](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/advanced/Two-incompleteness-theorems-and-internal-reflection.lingua#r_6QBKX5XEGNG0W1ETQAG0WN3DBH). J. R. Lucas's 1961 paper "Minds, Machines and Gödel", named in the [further scholarship](../sources/Further-scholarship.lingua#r_P5J4H7MQPS9WQVPYH6TSR9GGS0), is the classic statement of the anti-mechanist argument; the Stanford entry quotes its central claim and links an online copy.
+
+**The inherited question.** Frege and Russell hoped to found mathematics on logic; after the paradoxes, David Hilbert proposed a different security. Formalise each branch of mathematics as a system of axioms and rules, then prove, by finite and uncontroversial reasoning, that the system is consistent and that it decides every question it can state. If this programme succeeded, mathematical truth would be captured by mechanical proof. The philosophical question is whether truth and proof can coincide.
+
+**The source first.** Raatikainen states the theorems carefully. The first: any consistent formal system in which a certain amount of elementary arithmetic can be carried out is incomplete; there are statements of its language that it can neither prove nor refute. The second: such a system cannot prove its own consistency. The conditions matter. "Formal system" means one whose axioms and proofs can be checked mechanically, which, after Turing, is the same as saying effectively computable; "a certain amount of arithmetic" can be quite weak; consistency, or a slightly stronger condition in Gödel's original proof, is assumed. The proof builds, by coding formulas as numbers, a sentence that in effect says "I am not provable in this system". If the system is consistent, the sentence is not provable, and so what it says is true.
+
+**Its conditions.** Gödel was a young Privatdozent at the University of Vienna, attending meetings of the Vienna Circle, whose logical empiricists hoped that logic and mathematics were empty of content and fully formalisable. Raatikainen shows, following Gödel's biographer Dawson, that Gödel reached the result while trying to advance Hilbert's programme, not to undermine it, and that von Neumann, Bernays and Tarski had already considered the possibility of incompleteness. The 1931 paper appeared in a German journal as the logical community of Central Europe was about to be scattered: within the decade, Gödel, Tarski, von Neumann, Carnap and many others had left for the United States. Turing's 1936 analysis of computation, which made the theorems apply to every effectively given system, came from a Cambridge seminar on Hilbert's decision problem and fed directly into the design of computers.
+
+**Reconstruction.** The anti-mechanist argument of Lucas, as the entry reports it:
+
+1. If my mind were a machine, its arithmetical output would be the theorems of some consistent formal system S.
+2. For any consistent formal system S that contains enough arithmetic, there is a sentence G of S which S cannot prove but which is true.
+3. I can see that G is true.
+4. So my mind can do something no such machine can do.
+5. So my mind is not a machine.
+
+**The strongest objection.** Premise 3 is the weak point. What Gödel's proof shows is a conditional: if S is consistent, then G is true. To "see" that G is true, I must know that S is consistent, and for a system complex enough to model a human mind there is no reason to think I can know that. Moreover, the second theorem shows that S itself can prove the same conditional; the asymmetry between mind and machine disappears. Raatikainen reports these replies and the long debate that followed Roger Penrose's revival of the argument.
+
+**Interpretation and the rival.** The main reading of the theorems is modest: they show the limits of any single formal system, not the limits of mathematics or of reason, and they leave room for stronger systems that prove what weaker ones cannot. They destroy Hilbert's programme in its original form but not the use of formal methods. Rival readings draw larger conclusions: Gödel himself held a Platonist view on which mathematical truth outruns every formal system because mathematical objects are real; intuitionists read the theorems as confirming that truth is not independent of proof; popular readings, which Raatikainen calls "alleged" implications, claim that the theorems prove relativism, the incompleteness of physics or the falsity of every system of thought. Learn to distinguish the real from the alleged.
+
+**Its place in the conversation.** Tarski's theorem that arithmetical truth cannot be defined in arithmetic is a close relative, studied in [Truth, paradox and rival logics](Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6). The mechanist question continues in [Mind, experience, and subjectivity](../../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K) and in Ergon's [Define computable functions by recursion and weigh the Church–Turing thesis](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/computability/Recursive-functions-and-the-Church-Turing-thesis.lingua#r_5YPEPWZR2N4NZX87CVZ92SVDE0).
+
+**Work.**
+
+1. State both theorems in your own words, naming every condition. For each condition, explain what goes wrong without it.
+2. Mark each premise of the Lucas argument as true, false or unclear, with a reason from section 6.3 of the entry.
+3. Collect three uses of "Gödel's theorem" from newspapers, talks or social media, in Portuguese or English. For each, say whether it is a real or an alleged implication, and why.
+4. Explain why the self-referential sentence G is not a paradox, unlike "this sentence is false", by comparing provability and truth.
+
+**Continue:** [Modal logic: necessity, possibility and possible worlds](Modal-logic-and-possible-worlds.lingua#r_7ZASAWN6R6XZ9QW25Q5PEJ3DAD).
+
+**Return:** [Logic and philosophy of logic](../Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR).
+} r_FMGANAVVFKBGD7H1YZTEB810AN

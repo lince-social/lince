@@ -1,0 +1,47 @@
+Import "../Ethics-value-and-moral-reasoning.lingua"
+
+Reason with cases and principles, and ask what moral claims mean (@ethvm-cases-metaethics: 0, is #chapter, #part-of @ethics-value-and-moral-reasoning, #source "../sources/Moore-Principia-Ethica-Gutenberg.lingua#r_S39C4VNFZ9RFZ36J8MPD2FB40E", #source "../sources/Gendler-PHIL-181-Open-Yale.lingua#r_3KDYKR9S7C0AJMJQ9PVB5GYX90", #source "../sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ", #source "../sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH", #ethics-value-and-moral-reasoning "../research/Investigate-consent-to-organ-donation-in-Brazil.lingua#r_VKJFHGM2C7Z221QPNSZADXQAZP") { r_P153696G9MT3S7HP8Z96RWYG3S
+This is the undergraduate methods lesson of the trail. It teaches two skills that every later piece of work uses. The first is to reason with cases and principles until they fit together, which Rawls named reflective equilibrium. The second is to keep apart three kinds of claim that ordinary moral talk mixes: what people do and believe, what they ought to do, and what an "ought" claim means and whether it can be true.
+
+**Read:**
+
+- Tamar Gendler, Open Yale [PHIL 181](../sources/Gendler-PHIL-181-Open-Yale.lingua#r_3KDYKR9S7C0AJMJQ9PVB5GYX90), lectures 14, "The Trolley Problem", 15, "Empirically-informed Responses", and 16, "Philosophical Puzzles". Videos and transcripts are free.
+- Philippa Foot, "The Problem of Abortion and the Doctrine of the Double Effect", 1967, where the runaway tram first appears; Judith Jarvis Thomson, "The Trolley Problem", *Yale Law Journal*, 1985, which adds the footbridge and the bystander at the switch. Both are copyrighted and named without inspection; see [named modern works](../sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH). Gendler's lecture presents the cases in full.
+- In the [Stanford Encyclopedia](../sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ): Carl Knight, "Reflective Equilibrium"; Alison McIntyre, "Doctrine of Double Effect"; Geoff Sayre-McCord, "Metaethics", sections 1–3.
+- G. E. Moore, *Principia Ethica*, 1903, chapter I, sections 10–14, on the indefinability of "good" and the naturalistic fallacy, in [Project Gutenberg ebook 53430](../sources/Moore-Principia-Ethica-Gutenberg.lingua#r_S39C4VNFZ9RFZ36J8MPD2FB40E).
+- Hume's is–ought paragraph again, from the [duty lesson](../foundations/Duty-reason-and-the-moral-law.lingua#r_1FH3SCA01APR3NC79W1SVP7SZF).
+
+**The inherited question.** Every theory in the foundation lessons claims to fit our considered judgments. Aristotle starts from what is commonly said, Kant from common rational knowledge of morality, Mill from what people desire. But theories conflict, and judgments about cases conflict with theories. How should a reasoner move between them? Behind that practical question sits Hume's: are moral claims the kind of thing that can be true at all?
+
+**The source first.** Foot's driver of a runaway tram can steer onto a track where one person works instead of five. Most people judge that he may. A judge who could save five hostages by framing and executing one innocent person may not. Foot asks what explains the difference. She rejects the doctrine of double effect, which permits a harm that is foreseen but not intended, and proposes instead that negative duties not to harm are stronger than positive duties to aid. Thomson then varies the case. A bystander can throw the switch, and most still judge that he may. A man on a footbridge can push a large stranger onto the track to stop the trolley, and most judge that he may not. Each variation is an experiment that holds some features fixed and changes one.
+
+Moore argues that whatever natural property one identifies with good, such as pleasure or what we desire to desire, it remains an open question whether that property is good. So good is a simple, indefinable, non-natural property. Hume's gap and Moore's open question together started twentieth-century metaethics. A. J. Ayer replied in 1936 that moral claims express feelings. R. M. Hare said they prescribe. J. L. Mackie said in 1977 that they claim an objectivity the world does not supply. Realists answered each of them.
+
+**Its conditions.** Foot wrote in 1967 during the British debate on abortion law, and her paper is an argument about it as much as about trams. Thomson wrote as American law and medicine were facing triage, transplants and life support. Since about 2000 the trolley cases have been put to large online samples and brain scans, which is the work Gendler's lecture 15 reviews. They have also returned in the design of automated vehicles. Moore wrote in Cambridge for the Apostles and the circle that became Bloomsbury. The [analytic philosophy trail](../../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1) gives that setting.
+
+**The method, step by step.**
+
+1. *Separate the claims.* Label each sentence in a debate as descriptive ("most respondents say pull the switch"), normative ("he may pull the switch") or metaethical ("'may' here expresses approval"). Arguments fail most often by sliding between these.
+2. *State the case exactly.* Give the agents, the options, what each option causes, what is intended and what is foreseen.
+3. *Find a candidate principle* that sorts the cases as your considered judgments do, such as double effect, doing versus allowing, or using a person as a means.
+4. *Vary one feature at a time*, as Thomson does, and see whether the principle still gives the judgment you hold.
+5. *Revise.* Either give up the principle or give up the judgment, and say why. Rawls calls the resulting state reflective equilibrium. It is "wide" when background theories, of persons, society and psychology, are also brought into the balance.
+6. *Check the evidence about the judgments themselves.* If an intuition changes with the order in which cases are presented, or with the wording, it has less weight.
+
+**The strongest objection.** Peter Singer and Joshua Greene argue that case intuitions are unreliable products of evolution and emotion. On this view reflective equilibrium only polishes prejudice, and theory should override cases. The reply, from Knight's SEP entry and from Rawls, is that every theory is itself supported by judgments of some kind, so there is no place to stand outside the balance. The question is only which judgments survive scrutiny.
+
+**Interpretation.** The main reading of the trolley literature treats it as the search for the true deontological principle. The rival reading, from Allen Wood and others, says the cases are so artificial that the intuitions they draw out do not show anything about real choices. Real choices involve uncertainty, institutions and relationships. Decide between them by building one realistic case from public health and running steps 2–6 on it.
+
+**Work:**
+
+1. Take three sentences from a newspaper opinion piece on a moral question and label each one descriptive, normative or metaethical.
+2. Write out the switch and footbridge cases exactly, following step 2. Test double effect and the doing–allowing distinction on both. Which principle gets both right, and at what cost?
+3. Write a one-page reflective-equilibrium report on one question, such as whether lying to protect a friend is permitted. Include at least one judgment you gave up and one principle you revised.
+4. Apply Moore's open question to "good means what maximises welfare" and to "good means what God commands". Compare the Greek trail's [Euthyphro](../../ancient-greek-philosophy/socratic/Euthyphro.lingua#r_2B4XJJ3N8YSZ35JXZCV51QTRBD).
+
+**Shared methods.** The general skills of reconstruction and objection are taught in [Philosophical inquiry, argument, and dialectic](../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM). Applying them to professional practice is the work of [Ethics and responsibility](../../../ethics-and-responsibility/Ethics-and-responsibility.lingua#r_13ARZACNYPA4ZZHNVDSYG8C1A8).
+
+**Continue:** [Independent investigation — whose consent decides post mortem organ donation in Brazil](../research/Investigate-consent-to-organ-donation-in-Brazil.lingua#r_VKJFHGM2C7Z221QPNSZADXQAZP).
+
+**Return:** [Ethics, value, and moral reasoning](../Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X).
+} r_P153696G9MT3S7HP8Z96RWYG3S

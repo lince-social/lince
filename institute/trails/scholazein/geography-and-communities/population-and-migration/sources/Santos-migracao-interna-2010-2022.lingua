@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Mudanças no padrão espacial da migração interna no Brasil, Censos de 2010 e 2022 — Reinaldo Onofre Santos, 2026 (@popmig-src-santos: 0, is #reference, #part-of @popmig-sources) { r_P2GX4C3404APY7X8D4RWAKKBKZ
+Reinaldo Onofre Santos. **Mudanças no padrão espacial e padrão espacial das mudanças da migração interna no Brasil: uma análise de decomposição aplicada aos dados dos Censos Demográficos de 2010 e 2022.** Revista Brasileira de Estudos de População, volume 43, 2026, article e0344. DOI 10.20947/S0102-3098a0344. Portuguese. [Article on SciELO](https://www.scielo.br/j/rbepop/a/HZ6sPVwBmSfB6P38ykcbdLB/).
+
+**Licence:** CC BY 4.0, as linked from the article page.
+
+**Inspected on 12 December 2026:** the full HTML text: the introduction, which notes that in 2017–2022 Santa Catarina retained more migrants than São Paulo and ended with a larger net balance; the data section, which uses SIDRA tables 3206 (2010) and 10159 (2022) and population tables 1379 and 9514, and which redistributes the 833,529 internal migrants of 2010 who named no state of origin in proportion to the known origins; the shift-share decomposition adapted by David Plane, illustrated with São Paulo and Bahia; and the results, where São Paulo's and Bahia's net balances for 2017–2022 are −89,578 and −280,467.
+
+**How to use it:** the reference result for the [independent investigation](../research/Investigate-a-state-migration-balance.lingua#r_TBF5ZE5763D9Y4BMZ5B4H67ED3): it shows how a net balance splits into population growth, changing propensity to migrate and changing spatial pattern, and it documents a data adjustment that changes the 2010 numbers.
+
+**Return:** [Population and migration sources — census data, classic texts, Brazilian demography and archives](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_P2GX4C3404APY7X8D4RWAKKBKZ

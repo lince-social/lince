@@ -1,0 +1,47 @@
+Import "../Medieval-literature.lingua"
+
+Investigate the travels of Griselda — Boccaccio, Petrarch and Chaucer (@medlit-griselda: 0, is #chapter, #part-of @medieval-literature, #source "../sources/Decameron-Massera-Wikisource.lingua#r_29048R745YM606SPA2K4M7TZGX", #source "../sources/Decameron-Payne.lingua#r_37TXG2EVPNR5MY3TNC53Z2W7G4", #source "../sources/Petrarch-De-insigni-obedientia-Latin-Wikisource.lingua#r_XB2T5MGEPA2QHDDMNVBFH6X68Z", #source "../sources/Petrarch-Robinson-Rolfe.lingua#r_HCJ3DYC0XZ1HHX52BNJF1YRM5Z", #source "../sources/Canterbury-Tales-Skeat.lingua#r_ASHDCDQB1PTR6GGCNBGQT7GA7J") { r_Y2A13PWNWSZ2Y1PFRKN8VFAZN9
+**The question.** One story, of a poor peasant girl married to a marquess who tests her obedience by taking away her children and finally her place, crossed three languages in thirty years.
+1. **Boccaccio** ended the Decameron with it in Italian, around 1350.
+2. **Petrarch** rewrote it in Latin in 1373 and sent it to Boccaccio in a letter.
+3. **Chaucer** put it into English verse as the Clerk's Tale, probably in the 1380s or 1390s.
+
+Your task is to establish, from the texts, which version Chaucer worked from, and what each change of language and audience did to the story's meaning. This is an independent investigation. You will build and preserve the evidence, reach a conclusion, test it against an alternative explanation, and revise.
+
+**The primary sources.**
+1. Boccaccio, Decameron Day X, story 10, in the Italian of [Massèra's edition on Wikisource](../sources/Decameron-Massera-Wikisource.lingua#r_29048R745YM606SPA2K4M7TZGX) and in [Payne's English](../sources/Decameron-Payne.lingua#r_37TXG2EVPNR5MY3TNC53Z2W7G4). Include Dioneo's introduction, which calls the story a "monstrous folly", and his closing comment, which says that a less patient wife would have found consolation elsewhere.
+2. Petrarch, *De insigni obedientia et fide uxoria*, in the Latin of [Latin Wikisource](../sources/Petrarch-De-insigni-obedientia-Latin-Wikisource.lingua#r_XB2T5MGEPA2QHDDMNVBFH6X68Z). The text opens with a description of Mount Vesulus and the source of the Po, and ends with the paragraph beginning "Hanc historiam stilo nunc alio retexere visum fuit". The Wikisource page does not name its printed source.
+3. Petrarch's covering letter to Boccaccio, numbered *Seniles* XVII.3 in Fracassetti's Italian version, in [Robinson and Rolfe's English translation](../sources/Petrarch-Robinson-Rolfe.lingua#r_HCJ3DYC0XZ1HHX52BNJF1YRM5Z), under the heading "The Story of Griselda". The tale itself is omitted there, but the letter and its closing moral are given.
+4. Chaucer, the Clerk's Prologue and Tale, Group E in [Skeat's edition](../sources/Canterbury-Tales-Skeat.lingua#r_ASHDCDQB1PTR6GGCNBGQT7GA7J):
+   - E 26–56: "a tale which that I / Lerned at Padowe of a worthy clerk", "Fraunceys Petrark, the laureat poete", and the clerk's account of a "proheme" describing Piedmont, Saluzzo, "Mount Vesulus" and the Po;
+   - E 1142–1162: the moral, which names Petrark and "seint Iame";
+   - E 1163–1176: the Clerk's turn "for the wyves love of Bathe";
+   - E 1177–1212: the Envoy, "Grisilde is deed, and eek hir pacience".
+
+**The hypothesis to test.** Chaucer's direct source was Petrarch's Latin, possibly with a French translation of it, and not Boccaccio's Italian. Three kinds of evidence bear on this:
+- Chaucer names Petrarch and never names Boccaccio, in this tale or anywhere else.
+- The geographic opening that the Clerk summarises (E 41–55) is in Petrarch and not in Boccaccio.
+- The moral at E 1142–1155 follows Petrarch's closing paragraph closely. Both say the story is not told so that wives should imitate Griselda's humility, but so that everyone should be constant in adversity toward God. Both cite the Epistle of James on God not tempting anyone, and both speak of the scourges God allows "for our exercise" (Petrarch: *flagellis exerceri*).
+
+**The alternative explanation.** Chaucer knew the Decameron too and used it alongside Petrarch. This explanation predicts details or phrasing in the Clerk's Tale that match Boccaccio's Italian against Petrarch's Latin. Look especially for any trace of Dioneo's ironic frame. Chaucer's own ironic Envoy, which turns to the wives of Bath's kind, may answer Boccaccio's irony even if it does not copy his words. Scholarship cited in your report should be read before you use it. J. Burke Severs's *The Literary Relationships of Chaucer's Clerkes Tale* (1942) is the classic study of Chaucer's use of Petrarch and of the anonymous French *Livre Griseldis*. It is named here without inspection.
+
+**Method.**
+1. Divide the story into about twelve episodes: the people's request that the marquess marry, the choice of Griselda, the marriage vows, the first child taken, the second child taken, the false papal dispensation, Griselda sent home in her shift, her recall to prepare the new wedding, the revelation, the ending, the narrator's moral, and the frame comment.
+2. For each episode, record the passage in each of the three versions: Italian (Massèra, with the matching passage in Payne), Latin (Wikisource paragraph) and Middle English (Skeat, E line numbers).
+3. In a fourth column, mark each version's additions, omissions and changes of emphasis. Note especially Griselda's speeches, the people's judgment of the marquess, the religious language, and the narrator's comments.
+4. Make a separate list of every passage where Chaucer agrees with Boccaccio against Petrarch. This is the evidence for the alternative.
+
+**What evidence must be preserved.** Keep the table as a plain text or spreadsheet file with one row per episode and full citations: edition, section or line, and the URL and the date you accessed it. Wikisource pages change, so record the permanent link (the page's "Permanent link" or revision number) for the Italian and Latin texts. Keep the short quotations you rely on in the original language, with your own translations marked as yours. Note every place where your reading depends on a translation, not the original.
+
+**Conclusion and revision.** Write a report of 2,500–4,000 words.
+1. Answer the source question: what Chaucer used, and how confident you are.
+2. Explain the change of meaning at each step: from Boccaccio's ironic merchant-world comedy of a "monstrous folly", to Petrarch's Latin exemplum of constancy toward God for learned readers across Europe, to Chaucer's English tale with its moral and the comic Envoy that undercuts it.
+3. State what evidence would change your conclusion.
+4. Revise once after a reader, or your own second reading a week later, has challenged your weakest step, and keep both versions.
+
+Use the methods of [Manuscripts, scribes and editions](../methods/Manuscripts-scribes-and-editions.lingua#r_R0GH8TRHCEETXNN9CDJ3FZS6AF) to say which editions you relied on and why. For the Latin, the [Latin for reading the sources](../../../languages/latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q) trail gives the grammar needed. For reception and translation as a field, see [Literary history and comparative literature](../../literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0).
+
+**Extension.** Follow Griselda further: into the Portuguese and Brazilian popular tradition of exemplary patient wives, into Perrault's verse *Griselidis* (1691), or into the feminist rereadings that treat the story as a study of domestic tyranny. Decide whether the same method of parallel table and alternative test can carry the investigation.
+
+**Return:** [Medieval literature](../Medieval-literature.lingua#r_GFJWCB9BBAW85VGBVT36ZME827).
+} r_Y2A13PWNWSZ2Y1PFRKN8VFAZN9

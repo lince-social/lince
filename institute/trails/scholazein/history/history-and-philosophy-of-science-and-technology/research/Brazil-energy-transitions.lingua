@@ -1,0 +1,52 @@
+Import "../History-and-philosophy-of-science-and-technology.lingua"
+
+Investigate Brazil's energy transitions since 1970 — substitution, addition or policy leap (@hpst-brazil-energy-transition: 0, is #chapter, #part-of @history-and-philosophy-of-science-and-technology, #source "../sources/Balanco-Energetico-Nacional-EPE.lingua#r_K2HP56GYTW50QVJJAND4JB5N5Y", #source "../sources/Lenha-na-coccao-Gioda.lingua#r_13XTGQXXD4216NGTXRE111KP60", #source "../sources/OWID-Energy-Production-and-Consumption.lingua#r_S4JTXCPBTBRA8Y2XDSFS3XV00G", #source "../sources/Energy-and-Civilization-Smil.lingua#r_9JVVVRX3PF0NY4HP4RH81D4EMJ", #source "../sources/Arquivo-Lepecki-Pereira.lingua#r_PR4714R09B1MRCEYNRH6YAMEQM") { r_38T19KF14G0D9VQKSFSXF2NBZG
+**Read:** [Balanço Energético Nacional — Empresa de Pesquisa Energética](../sources/Balanco-Energetico-Nacional-EPE.lingua#r_K2HP56GYTW50QVJJAND4JB5N5Y), "BEN — Séries Históricas Completas", the workbook "Capítulo 1 (Análise Energética e Dados Agregados) — 1970 a 2025", tables 1.2.a–b (primary energy production) and 1.3.a–b (domestic energy supply), and the workbook for chapter 3 (consumption by sector); [Características e procedência da lenha usada na cocção no Brasil — Adriana Gioda](../sources/Lenha-na-coccao-Gioda.lingua#r_13XTGQXXD4216NGTXRE111KP60), in Portuguese, for the firewood series and its weaknesses; [Our World in Data — Energy Production and Consumption](../sources/OWID-Energy-Production-and-Consumption.lingua#r_S4JTXCPBTBRA8Y2XDSFS3XV00G) for the world comparison; and the foundation lesson on oil, electricity and silicon for the rival positions of Smil, Sovacool and Fressoz.
+
+**The question.** Brazil is a rare large economy whose energy history since 1970 is fully documented by one public series, and whose path differs from the coal-first model of the earlier lessons: it moved from firewood towards oil, hydropower and sugar cane at once. Three positions predict different patterns in that series.
+
+1. *Slow substitution* (Smil): new sources gain share over decades and displace older ones gradually.
+2. *Policy leap* (Sovacool): a state that decides can move the mix within a decade or two.
+3. *Addition, not transition* (Fressoz): new sources are added on top; old sources shrink as a share but not in absolute amount.
+
+**The source first.** The figures below were read on 12 December 2026 from the BEN chapter 1 workbook, table 1.3, domestic energy supply ("oferta interna de energia"), in thousands of toe and in per cent. They are given to orient the work; you must download the tables yourself and recompute.
+
+| Source | 1970 share | 1979 | 1985 | 2000 | 2025 |
+| --- | --- | --- | --- | --- | --- |
+| Firewood and charcoal | 47.6% | 27.0% | 25.1% | 12.1% | 8.3% |
+| Oil and products | 37.7% | 50.4% | 37.6% | 45.6% | 33.7% |
+| Hydropower | 5.1% | 8.9% | 11.8% | 15.8% | 10.7% |
+| Sugar-cane products | 5.4% | 7.3% | 13.6% | 10.9% | 15.8% |
+| Wind | 0 | 0 | 0 | 0 | 3.0% |
+| Solar | 0 | 0 | 0 | 0 | 2.7% |
+
+Total supply rose from 66,891 to 328,459 thousand toe between 1970 and 2025. Firewood and charcoal fell from 47.6% to 8.3% of supply, but in absolute terms only from 31,852 to 27,147 thousand toe, about 15% less. Cane products rose from 3,593 to 52,003 thousand toe, with the sharpest early rise between 1979 and 1985, the years of Proálcool.
+
+**Its conditions.** The series is itself a historical document. The series opens in 1970, on the eve of the oil shocks that made the state want to know its energy dependence; the EPE that publishes it today was created in 2004, taking over a balance first kept by the Ministry of Mines and Energy. The firewood row is the weakest: Gioda shows that much firewood is collected informally, that per-capita consumption estimates vary several-fold between field studies and national averages, and that a large part comes from native vegetation, with consequences for deforestation. The hydropower row depends on the convention used to convert electricity into primary energy, and the BEN's convention differs from that on Our World in Data's revised pages. Behind every row stand decisions: Petrobras and the offshore fields; the military government's dams and its 1975 nuclear agreement, documented in the Lepecki archive described by [Pereira](../sources/Arquivo-Lepecki-Pereira.lingua#r_PR4714R09B1MRCEYNRH6YAMEQM); Proálcool and, later, flex-fuel cars; and the auctions that brought wind and solar after 2009.
+
+**Dialectic card.**
+
+| Element | Brazil, 1970–2025 |
+| --- | --- |
+| Tools and techniques | Wood stoves and charcoal kilns; refineries and cars; large dams and transmission lines; cane mills and distilleries; wind turbines and photovoltaic panels |
+| Environment | Large river basins; land and climate for cane; native forests and the cerrado as fuel sources; sun and wind in the Northeast |
+| Organisation of work and power | The developmental state and its companies; the military regime; agribusiness; households that still cook with wood; urbanisation |
+| What changed what | Oil shocks and state plans changed the mix; the mix changed land use and forests; urbanisation changed what households burned |
+
+**The task.** Decide which of the three positions best fits Brazil's series, and for which source.
+
+1. Rebuild the table above from the downloaded workbooks for every year from 1970 to 2025. Plot shares and absolute amounts on separate charts.
+2. For each source, measure the time its share took to rise from 5% to 15% of supply, or to fall from 45% to 15%. Compare with Smil's claim that such shifts take decades.
+3. Mark policy dates on the chart — 1953, 1973–74, 1975, 1979, 1984–85, 2003 (the first flex-fuel cars), 2009 (the first wind auction) — and test whether the steepest changes follow them.
+4. Test Fressoz with the firewood row: did Brazil leave firewood, or only outgrow it? Use the chapter 3 sector tables to see who still burns it.
+
+**Alternative explanation to test.** The strongest alternative to all three positions is that the series mostly records urbanisation, not energy policy: as people moved to cities between 1970 and 2000, they switched from firewood to bottled gas and electricity, and the share of firewood fell for that reason alone. Test it by comparing the residential firewood row with the urban share of the population in IBGE's censuses of 1970, 1980, 1991, 2000, 2010 and 2022.
+
+**Evidence to preserve.** Keep, outside this repository, the downloaded workbooks with their file names, URLs and download dates; a note of the BEN's conversion conventions; your recomputed table and charts; the census figures with their IBGE table numbers; and a revision log recording any conclusion you changed after testing the alternative.
+
+**Result to write.** A report of 2,000–3,000 words that states which position fits which source and period, shows the evidence, reports the urbanisation test honestly even if it weakens your conclusion, and ends with what data would be needed to settle what remains open. Present it to a reader who knows energy engineering, through [Thermal and energy engineering](../../../../ergon/hephaestus/engineering/thermal-and-energy-engineering/Thermal-and-energy-engineering.lingua#r_4NAAQXAJG8KPDKW1PH8696DQ6V) or [Electricity infrastructure and energy storage](../../../../ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H), and revise after their criticism.
+
+**Era trails:** [Contemporary history](../../contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98) · [History of Brazil](../../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q). Companion strands: [Environmental history](../../environmental-history/Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89) and [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+
+**Return:** [History and philosophy of science and technology](../History-and-philosophy-of-science-and-technology.lingua#r_0TXHW7BDPTZZNGWMERY21QJPAJ).
+} r_38T19KF14G0D9VQKSFSXF2NBZG

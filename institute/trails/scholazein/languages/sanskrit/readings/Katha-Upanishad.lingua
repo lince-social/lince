@@ -1,0 +1,53 @@
+Import "../Sanskrit.lingua"
+
+Read the Kaṭha Upaniṣad on Naciketas, the unborn self and the chariot (@sktread-katha: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4", #source "../sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74", #source "../sources/Olivelle-Early-Upanisads.lingua#r_FDFX734RMBKRJ6M16FM4Y5PYT8", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #sanskrit-for-sources "Chandogya-Upanishad-six.lingua#r_NYNE7B6TNP71B4PG177XZDT2GD") { r_FPJY0VG0PB1N534GTHNC3ZGK2M
+**Read:** the Sanskrit of the Kaṭha Upaniṣad in [GRETIL's Kaṭhopaniṣad](../sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4), which follows the text of [Olivelle's The Early Upaniṣads](../sources/Olivelle-Early-Upanisads.lingua#r_FDFX734RMBKRJ6M16FM4Y5PYT8): first 1.1–1.4, the story's opening; then 2.18–2.25, on the self that is not born; then 3.3–3.9, the chariot. Translation for checking: [Max Müller's](../sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74) Upanishads part 2, pages 10–12 for 2.18–3.4. Müller numbers by adhyāya and vallī, so Olivelle's 2.18 is Müller's I.2.18 and Olivelle's 3.3 is Müller's I.3.3. The Sanskrit commentary ascribed to Śaṅkara is in GRETIL's file of his Kaṭhopaniṣadbhāṣya; use it for 1.1 and 2.18.
+
+**Why this passage.** The Kaṭha is the Upaniṣad the Gītā quotes most closely. It is short, mostly in ślokas and triṣṭubhs, framed by a story, and its grammar is a step up from the Gītā only in its Vedic touches. Reading it after Gītā chapter 2 lets you see a text reused and changed.
+
+**The source first.**
+
+*The opening, in prose,* 1.1:
+
+उशन् ह वै वाजश्रवसः सर्ववेदसं ददौ ।
+तस्य ह नचिकेता नाम पुत्र आस ॥
+
+uśan ha vai vājaśravasaḥ sarvavedasaṃ dadau
+tasya ha naciketā nāma putra āsa
+
+uśan: present active participle of √vaś, "wanting" — the commentary glosses kāmayamānaḥ, wanting the reward of the sacrifice. ha vai: particles of narrative, "so it is told". vājaśravasaḥ: nominative, the descendant of Vājaśravas; the commentary explains the patronymic. sarvavedasam: "his whole property", given away in a sacrifice the commentary names as the Viśvajit. dadau and āsa: perfects, the narrative past, "gave" and "was". naciketāḥ becomes naciketā before n. Then 1.2: taṃ ha kumāraṃ santaṃ dakṣiṇāsu nīyamānāsu śraddhāviveśa — "as the gifts were being led away, faith entered him, boy as he was": dakṣiṇāsu nīyamānāsu is a locative absolute, the gifts being cows; śraddhā āviveśa, perfect of ā-√viś. 1.3 gives the boy's thought in a verse of four bahuvrīhis describing the cows: pītodakāḥ "whose water has been drunk", jagdhatṛṇāḥ "whose grass has been eaten", dugdhadohāḥ "whose milking has been milked out", nirindriyāḥ "without strength".
+
+*The unborn self,* 2.18–2.19, beside the Gītā:
+
+न जायते म्रियते वा विपश्चिन्नायं कुतश्चिन्न बभूव कश्चित् ।
+अजो नित्यः शाश्वतोऽयं पुराणो न हन्यते हन्यमाने शरीरे ॥
+
+na jāyate mriyate vā vipaścin nāyaṃ kutaścin na babhūva kaścit
+ajo nityaḥ śāśvato 'yaṃ purāṇo na hanyate hanyamāne śarīre
+
+| Kaṭha | Gītā | What changed |
+| --- | --- | --- |
+| 2.18a na jāyate mriyate vā vipaścit | 2.20a na jāyate mriyate vā kadā cit | the subject vipaścit, "the wise one", becomes the adverb "ever" |
+| 2.18b nāyaṃ kutaścin na babhūva kaścit | 2.20b nāyaṃ bhūtvā bhavitā vā na bhūyaḥ | origin becomes duration |
+| 2.18cd identical | 2.20cd identical | — |
+| 2.19a hantā cen manyate hantum | 2.19a ya enaṃ vetti hantāram | a condition becomes a relative clause |
+| 2.19cd identical | 2.19cd identical | — |
+
+*The chariot,* 3.3–3.4: ātmānaṃ rathinaṃ viddhi ... indriyāṇi hayān āhur viṣayāṃs teṣu gocarān — the double accusatives met in the cases lesson. Read on to 3.9, where the controlled and uncontrolled horses decide whether the traveller reaches adhvanaḥ pāram, "the far end of the road".
+
+**Its conditions.** The Kaṭha belongs to the Kaṭha branch of the Black Yajurveda and is one of the verse Upaniṣads, generally placed later than the great prose Upaniṣads, the Bṛhadāraṇyaka and the Chāndogya, and earlier than the Gītā. Its frame story of Naciketas, given away to Death by an angry father and taught by Death himself, adapts a Vedic ritual narrative about the Nāciketa fire. Its text came down in recitation and manuscripts and was printed in the nineteenth century; GRETIL's file was typed by a student team in Vienna from Olivelle's 1998 edition and is licensed CC BY-NC-SA. Müller's 1884 translation for the Sacred Books of the East draws on Śaṅkara's commentary, which his introduction and notes cite; Olivelle's translation, which this trail names but has not inspected, is the standard modern English one.
+
+**Interpretation.** The second quarter of 2.18, nāyaṃ kutaścin na babhūva kaścit, has two clauses and one verb. Śaṅkara's commentary distributes it: this self did not come into being from any other cause, and from this self nothing else came into being — he adds "from this self", asmāt, which the verse does not contain. Müller follows him: "it sprang from nothing, nothing sprang from it". The other grammatical construal keeps ayam as the subject of both negations and kaścit as the predicate of babhūva: "it did not come from anywhere, nor did it become anyone". This reading needs nothing supplied and fits a verse about one self, but it makes kaścit a predicate noun, "someone", and the line a denial that the self is ever a particular person. Test the two against the parallel Gītā line, which replaced this quarter entirely: what was the Gītā poet avoiding or adding?
+
+**Work.**
+
+1. Construe Kaṭha 1.1–1.4 in writing, and identify every perfect form and every bahuvrīhi.
+2. Fill in the table above for 2.19–2.22 of the Kaṭha against any Gītā verses you can find that echo them, searching the GRETIL Gītā file for repeated phrases.
+3. Translate 2.18 twice, following each construal, and write a paragraph choosing one with grammatical reasons.
+4. Construe 3.3–3.9 and draw the chariot: label each part with the Sanskrit noun and its case in the text.
+5. Read the commentary on 2.18 in the GRETIL Śaṅkara file as far as asmāc cātmano na babhūva kaścit. Translate that sentence and say what the commentator added.
+
+**Continue:** [Read Chāndogya Upaniṣad 6 — clay, the seed, the salt and tat tvam asi](Chandogya-Upanishad-six.lingua#r_NYNE7B6TNP71B4PG177XZDT2GD).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_FPJY0VG0PB1N534GTHNC3ZGK2M

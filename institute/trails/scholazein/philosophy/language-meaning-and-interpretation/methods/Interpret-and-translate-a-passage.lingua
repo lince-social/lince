@@ -1,0 +1,54 @@
+Import "../Language-meaning-and-interpretation.lingua"
+
+Interpret a contested passage — the hermeneutic circle and the comparison of translations (@langmi-hermeneutics-translation: 0, is #chapter, #part-of @language-meaning-and-interpretation, #source "../sources/Schleiermacher-Scientia-Traductionis.lingua#r_PC9HJ1QG08ZBMC4ZJK2YH52634", #source "../sources/SEP-Hermeneutics.lingua#r_TR48FNGF66T4SEK26W178B44MG", #source "../sources/SEP-Gadamer.lingua#r_WNV87JJBTCBSW2B1KY2VD92MCG", #source "../sources/Cratylus-Perseus.lingua#r_K04G4YE3D2WXPJRSFT8R7NYD10", #source "../sources/Cratylus-Jowett.lingua#r_292FMDCV2FPG1N8CKW09YHJ7SK", #source "../sources/Tractatus-Ogden.lingua#r_C1CW9VVB7ZP7R5KG46HPM37XV0", #language-meaning-and-interpretation "../research/Investigate-what-casa-means.lingua#r_CR8PAX5QWJ49599F75C3PQV7CN") { r_R1HS0B40A0H7T8WTM8XXZQF72B
+**Read:**
+
+1. Friedrich Schleiermacher, [On the Different Methods of Translating](../sources/Schleiermacher-Scientia-Traductionis.lingua#r_PC9HJ1QG08ZBMC4ZJK2YH52634), 1813, in the Florianópolis synoptic edition, German beside three Brazilian translations. Read the whole essay in one Portuguese version, then the passage on the two methods in all four columns.
+2. Theodore George, [Hermeneutics](../sources/SEP-Hermeneutics.lingua#r_TR48FNGF66T4SEK26W178B44MG), sections 1.3, 2.1, 4.2–4.4 and 5.
+3. Jeff Malpas and Niall Keane, [Hans-Georg Gadamer](../sources/SEP-Gadamer.lingua#r_WNV87JJBTCBSW2B1KY2VD92MCG), sections 3.1–3.4, as the guide to Truth and Method, Part II, on prejudice, effective history, the fusion of horizons and application. The book, in German, English or the Vozes translation Verdade e Método, was named and not inspected.
+4. The test passages: Plato, [Cratylus 384d at Perseus](../sources/Cratylus-Perseus.lingua#r_K04G4YE3D2WXPJRSFT8R7NYD10), Greek and Fowler, with [Jowett's version](../sources/Cratylus-Jowett.lingua#r_292FMDCV2FPG1N8CKW09YHJ7SK) of the same lines; and [Tractatus](../sources/Tractatus-Ogden.lingua#r_C1CW9VVB7ZP7R5KG46HPM37XV0) 4.022 and 7, German and English.
+
+**The inherited question.** Every earlier lesson read a text in translation and from a distance of decades or millennia. How can we know we understood it? Hermeneutics began as the craft of interpreting scripture, law and the classics; Schleiermacher made it a general art of understanding any discourse, and Gadamer turned it into a philosophy of what understanding is. Translation is the hardest test of interpretation, because a translator must decide, word by word, what an author meant and how a new reader will take it.
+
+**The source first.** Schleiermacher begins by noting that translation happens not only between languages but within one: between dialects, classes, generations, and even between a speaker and their own earlier self. For the true translator, who wants to bring a reader into contact with a writer without making the reader leave their mother tongue, there are only two roads. Either the translator leaves the writer in peace as far as possible and moves the reader towards him, or leaves the reader in peace and moves the writer towards the reader. The two methods cannot be mixed without an unreliable result. Schleiermacher favours the first: a translation that lets the foreignness of the original be felt, at the cost of a somewhat unfamiliar style. On page 23 of the synoptic edition, the three Brazilian translators render this sentence in three ways. Margarete von Mühlen Poll: the translator "deixa o autor em paz e leva o leitor até ele". Celso Braida: "deixa o escritor o mais tranquilo possível e faz com que o leitor vá a seu encontro". Mauri Furlan: "deixa o autor o mais possível em paz e leva o leitor ao seu encontro". Only Braida keeps Schriftsteller as "escritor"; only Poll drops möglichst.
+
+Gadamer, a student of Heidegger, argues that understanding is never free of prejudices in the literal sense of pre-judgments. We read from within a tradition shaped by the text's own effects, its effective history. Understanding happens as a fusion of the interpreter's horizon with the horizon of the text, and it always includes application to the interpreter's situation, as a judge applies a law to a case. The hermeneutic circle, in which the parts are understood through the whole and the whole through the parts, is not a vicious circle but the shape of all understanding. Ricoeur later joined this to the explanation of texts by their structure, a passage from explaining to understanding.
+
+**Its conditions.** Schleiermacher read his essay to the Royal Academy of Sciences in Berlin in 1813, in the middle of the wars against Napoleon, while he was translating the complete dialogues of Plato into German and helping to found the University of Berlin; his argument that translation can enlarge a language belonged to a project of building a German literary culture. Gadamer published Wahrheit und Methode in 1960, in a West German university rebuilding its humanities after the war, and his defence of tradition provoked Habermas's reply that tradition can carry domination, a debate the Gadamer entry sets out in section 3.4.
+
+**The argument reconstructed.** Schleiermacher's dilemma:
+
+1. The translator's aim is to bring writer and reader together without the reader leaving their own language.
+2. The writer's thought lives in the concepts of the writer's language, which have no exact equivalents in the reader's.
+3. So either the reader is moved towards the writer, by a translation that bends the target language towards the foreign concepts, or the writer is moved towards the reader, by a translation that writes as the author would have written had they been born to the reader's language.
+4. The second aim is incoherent, because a writer's thought cannot be separated from the language they were formed in.
+5. So the first method is the only honest one.
+
+**The strongest objection.** Premise 4 proves too much. If thought cannot be separated from its language, the foreignising translation also fails, and no translation conveys the author's thought at all. Gadamer's own view suggests a reply: every translation is an interpretation from a horizon, and both methods are forms of application; what matters is whether the translation lets the reader recognise the distance it bridges.
+
+**Interpretation.** The main reading presents hermeneutics as the method of the humanities, a disciplined circle of reading, reconstruction and correction. Its strongest rival is critical: Habermas argued that understanding a tradition from inside cannot detect the distortions of power within it, and that interpretation needs a critique of ideology; Derrida argued that no fusion of horizons closes the play of meaning. The Hermeneutics entry, section 6, sets the three positions side by side.
+
+**A method for comparing translations.** Use it on any passage.
+
+1. Establish the original: name the edition and its reference numbers, here Burnet's text, Cratylus 384d, and the German of Tractatus 7.
+2. Gloss the key words with a dictionary, here the LSJ entries linked from Perseus for συνθήκη, ὁμολογία, νόμος, ἔθος and οἰκέται.
+3. Align the translations sentence by sentence in a table.
+4. Mark each difference and classify it: lexical choice, syntax, omission, addition, or a change of register.
+5. For each difference, ask what interpretation it implies and whether it moves the reader towards the writer or the writer towards the reader.
+6. Decide which differences change the argument, not just the style.
+
+At 384d, Jowett has the names of "slaves" changed, Fowler of "servants"; Jowett ends "all is convention and habit of the users", Fowler "by the habit and custom of those who employ it and who established the usage". At Tractatus 7, Ogden's "Whereof one cannot speak, thereof one must be silent" renders "Wovon man nicht sprechen kann, darüber muss man schweigen" in a deliberately archaic English that the German does not have.
+
+**Place in the conversation.** Source criticism in history uses the same circle of text and context; see [Historical inquiry and historiography](../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3). Literary interpretation and reception theory take Gadamer's effective history into criticism; see [Literary theory and criticism](../../../literature/literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1). Machine translation, in Ergon's [Language and speech technology](../../../../ergon/hephaestus/computer-science/language-and-speech-technology/Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ), meets Schleiermacher's dilemma at scale. For reading Greek, Latin, Classical Chinese or Sanskrit originals, see [Latin](../../../languages/latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q), [Classical Chinese](../../../languages/classical-chinese/Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8), [Sanskrit](../../../languages/sanskrit/Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5) and the Greek trail's [terms and translation](../../ancient-greek-philosophy/foundations/Terms-and-translation.lingua#r_1VGPFMXZ4HHAREA3BAHTSSQQ8D).
+
+**Work:**
+
+1. Build the alignment table for Cratylus 384d with Burnet, Fowler and Jowett. Add your own Portuguese translation. State which of Schleiermacher's two methods each version follows.
+2. Explain why "slaves" and "servants" matter for the argument: does Hermogenes' example concern names imposed by power or names agreed among equals?
+3. Compare the three Portuguese columns of Schleiermacher's two-methods passage and say which one stays closest to the German, using step 4 of the method.
+4. Translate Tractatus 4.022 from the German into Portuguese, then compare with Ogden. Which of your choices was an interpretation?
+
+**Continue:** [Investigate what casa means in Brazil's constitutional guarantee of the home](../research/Investigate-what-casa-means.lingua#r_CR8PAX5QWJ49599F75C3PQV7CN).
+
+**Return:** [Language, meaning, and interpretation](../Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+} r_R1HS0B40A0H7T8WTM8XXZQF72B

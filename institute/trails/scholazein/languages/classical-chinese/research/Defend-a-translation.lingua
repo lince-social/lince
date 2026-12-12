@@ -1,0 +1,35 @@
+Import "../Classical-Chinese.lingua"
+
+Defend a translation of a classical passage (@lzhread-translation-investigation: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET", #source "../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW", #source "../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1", #source "../sources/Lunyu-jizhu-Zhu-Xi-Wikisource.lingua#r_QQYZFKB2HHTKN5Y4NFNJCE1M1G", #source "../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8", #source "../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR", #source "../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY", #source "../sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX", #source "../sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM") { r_KRMC8PXTB5VT3W492DXHF0NM14
+**The task.** Choose one passage of eight to forty characters from the texts this trail has read, translate it, and defend your translation against two published translations and one rival construal of the Chinese. The defence must rest on evidence a reader can check: the Chinese text in a named edition, its variants, the commentary you used, and the grammar. This is the independent work of the trail.
+
+**Recommended dossier: Daodejing chapter 1, lines 1–3.** It has everything the investigation needs and every source is open.
+
+- Text: [Wang Bi's received text with his commentary](../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET), chapter 1.
+- Older witness: [the collated Mawangdui text](../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW), its chapter 45 (the received chapter 1).
+- Published translation 1: [Legge, The Tao Teh King](../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8), chapter 1, sections 1–3.
+- Published translation 2: a modern translation you can actually open, for example [Sproviero's bilingual Portuguese Dao de jing](../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY) in a library, or D. C. Lau's Penguin Classics Lao Tzu: Tao Te Ching. Record the edition and page you used; this trail did not inspect either, so your citation is the evidence.
+- Rival construal to test: the punctuation 故常無，欲以觀其妙；常有，欲以觀其徼 against Wang Bi's 故常無欲，以觀其妙；常有欲，以觀其徼, and, if you wish, 無，名天地之始 against 無名，天地之始.
+
+**Alternative dossiers.** Analects 12.1 with Zhu Xi's glosses 克，勝也 and 歸猶與也 from [the Lunyu jizhu](../sources/Lunyu-jizhu-Zhu-Xi-Wikisource.lingua#r_QQYZFKB2HHTKN5Y4NFNJCE1M1G), Legge's [Analects](../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR) and [Sinedino's Os Analectos](../sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX), testing 歸 as "grant" against "turn to". Or Li Bai's 靜夜思 from [the Wikisource Tang poems](../sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM), translating the early 看月光 / 山月 text and testing whether the familiar version should be preferred.
+
+**Procedure.**
+
+1. Fix the text. Copy the passage character by character from the named edition, with the edition's URL, the page revision or date you used, and every variant the edition notes. Write which text you translate and why.
+2. Parse. Write the word-by-word gloss, mark every particle and its function, and name each grammatical decision you made, citing the lesson or Eno's grammar note it rests on.
+3. Read the commentary. Quote, briefly, the commentary lines that bear on your decisions, in Chinese with your translation. For Wang Bi, these are the bracketed notes after each line.
+4. Translate. Write your translation in English and, if you read it, in Portuguese.
+5. Compare. Set your translation beside the two published ones in a table, clause by clause. For each difference, say whether it comes from a different text, a different construal of the grammar, a different sense of a word, or a choice of style.
+6. Test the rival. State the rival construal as strongly as you can, with the best grammatical case for it. Then say what evidence would decide between it and yours, and whether that evidence exists. For the chapter 1 dossier, the Mawangdui 也 after 恆无欲 is such evidence; assess how strong it is, given that the silk text is a different recension and that particles were added and dropped by copyists.
+7. Revise. If the test weakened your construal, change your translation and record the change. A defended translation that never changed is weaker evidence of inquiry than one that did.
+
+**Evidence to preserve.** Keep, in your own notes or Lince Records, the copied text with its edition and date, the gloss, the commentary extracts, the comparison table, the statement of the rival, the decisive evidence, and both the first and the revised translation. Do not keep copies of the published translations beyond the short passages you compare; cite edition and page.
+
+**Standard.** The work is complete when another reader, given your notes and the editions, can reproduce every decision and see exactly where your translation and the published ones part ways and why. A translation that is elegant but cannot show its grammar fails; a translation that is literal and defended passes.
+
+**Mastery.** Foundation: you can parse and translate the passages of this trail with Eno and a dictionary, and say what each particle does. Undergraduate: you read a new chapter of the Analects or Daodejing, or a Tang quatrain, with commentary and dictionary only, and explain how two published translations differ. Independent: you complete this investigation, testing a rival construal against a textual witness or commentary, and revise.
+
+**Connections.** The Greek trail's [philological dossier](../../../philosophy/ancient-greek-philosophy/languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH) sets the same standard for Greek. Bring the defended translation back to [Chinese and Japanese philosophy](../../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) or [Chinese literature](../../../literature/chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ), where the passage's meaning is argued.
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_KRMC8PXTB5VT3W492DXHF0NM14

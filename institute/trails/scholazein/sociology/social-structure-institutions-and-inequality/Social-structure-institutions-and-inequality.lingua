@@ -1,5 +1,44 @@
-Social structure, institutions, and inequality (@social-structure-institutions-and-inequality: 0, is #chapter, #outline) { r_2BBFB310R6ZW979K8FQKN3M5RE
-This material examines how institutions and social relationships organise opportunities, resources, identities, expectations, and power. It connects class, stratification, gender, race, family, education, religion, organisations, and social networks with processes of continuity and change. Routes investigate a defined institution or inequality through relevant theory, historical evidence, and empirical research. Connect the findings to Political-Economy's accounts of production and distribution and to philosophical arguments about freedom, recognition, and justice.
+Import "Sources.lingua"
+Import "foundations/Class-status-and-power.lingua"
+Import "foundations/Race-and-ethnicity.lingua"
+Import "foundations/Gender.lingua"
+Import "foundations/Family-and-kinship.lingua"
+Import "foundations/Religion.lingua"
+Import "foundations/Education-and-the-reproduction-of-inequality.lingua"
+Import "methods/Measure-class-and-social-mobility.lingua"
+Import "research/Investigate-income-gaps-by-colour-and-sex.lingua"
+
+Social structure, institutions, and inequality (@social-structure-institutions-and-inequality: 0, is #chapter, #social-structure-institutions-and-inequality "foundations/Class-status-and-power.lingua#r_RC60ZH6VHRPFZX19RKH72YWSR3") { r_2BBFB310R6ZW979K8FQKN3M5RE
+This trail examines how institutions and social relationships organise opportunities, resources, identities, expectations and power. It takes the dimensions of inequality one at a time — class, status and power; race and ethnicity; gender — and then the institutions that sustain or change them: the family and kinship, religion, and education with its reproduction of inequality. Each lesson reads a classic or founding text, places it in its time, sets the main explanation against its strongest rival and ends with Brazilian data. Brazil, one of the most unequal societies measured, with a history of slavery and a large informal labour market, is the main case; IBGE's studies and the Brazilian research that analysed them are the evidence. A methods lesson teaches the measurement of class and mobility, and the investigation decomposes income gaps by colour and sex with public microdata.
+
+**Where to begin.** Start with [Class, status and power](foundations/Class-status-and-power.lingua#r_RC60ZH6VHRPFZX19RKH72YWSR3), after chapter 9 of OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H). It helps to have read the Marx, Weber and Durkheim lessons of [Sociological theory and social explanation](../sociological-theory-and-social-explanation/Sociological-theory-and-social-explanation.lingua#r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3), but each lesson introduces what it uses.
+
+| Reading area | Lessons |
+| --- | --- |
+| Dimensions of inequality | [Class, status and power](foundations/Class-status-and-power.lingua#r_RC60ZH6VHRPFZX19RKH72YWSR3) · [Race and ethnicity](foundations/Race-and-ethnicity.lingua#r_4SCVZ70XBE5FSGT85BA1TCRG0W) · [Gender](foundations/Gender.lingua#r_9BHE17EMDA0Y0X5TNTEZTAR38T) |
+| Institutions | [Family and kinship](foundations/Family-and-kinship.lingua#r_62S4H6F8V7ZX1XXP1PH1G52QSR) · [Religion](foundations/Religion.lingua#r_GVAZXZV9ZNH9596N8FW21M2JBW) · [Education and the reproduction of inequality](foundations/Education-and-the-reproduction-of-inequality.lingua#r_2417W03P01AQ38GHKTQBC9Z6Z8) |
+| Method | [Measure class and social mobility](methods/Measure-class-and-social-mobility.lingua#r_A5HBAAFGRP851F7VWNMNFRQ3R0) |
+| Independent investigation | [Investigate income gaps by colour and sex](research/Investigate-income-gaps-by-colour-and-sex.lingua#r_CCQ85JT8E5E9VGM571E4HQJ9CB) |
+
+**Shared foundations reused, not repeated.** The theories — Marx, Weber, Durkheim, Bourdieu, feminist sociology and Du Bois — are in [Sociological theory and social explanation](../sociological-theory-and-social-explanation/Sociological-theory-and-social-explanation.lingua#r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3); the survey methods and the data records in [Methods of social investigation](../methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1); the regression and categorical statistics in Ergon's [Statistics and inference](../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393). Production and distribution, the economic side of class, are in [Political-Economy: value, production, and distribution](../../political-economy/political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R) and [Development, inequality, and international Political-Economy](../../political-economy/development-inequality-and-international-political-economy/Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S); the philosophical arguments about justice and recognition are in [Social philosophy and political judgment](../../philosophy/social-philosophy-and-political-judgment/Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA). Brazil's interpreters of race and class — Freyre, Florestan Fernandes, Lélia Gonzalez — are read in [Brazilian social thought](../brazilian-social-thought/Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036); the fields of education, religion and the economy continue in [Fields of sociology](../fields-of-sociology/Fields-of-sociology.lingua#r_TJBES1Q1DM1SJEYW1TEB90EXZK).
+
+**Mastery.**
+
+- *Foundation:* the learner can define class, status, race, ethnicity, gender and kinship as sociological concepts, explain the main theories of each with a Brazilian example, and read IBGE's published tables on inequality.
+- *Undergraduate:* the learner reads the classic texts and the Brazilian research unaided, measures class with an occupational scheme, builds and interprets a mobility table with odds ratios, and writes an argument about one institution's role in reproducing or reducing inequality.
+- *Independent:* the learner completes the [investigation of income gaps](research/Investigate-income-gaps-by-colour-and-sex.lingua#r_CCQ85JT8E5E9VGM571E4HQJ9CB) or an equivalent: reproduces a published figure, decomposes a gap with weighted microdata, tests unmeasured quality and selection as alternatives, revises the reading and preserves the evidence.
+
+[Social structure sources — IBGE studies, Brazilian research and the classics](Sources.lingua#r_TZ1Z8G55EAF563B36R331STV6M) gives editions, access and inspection notes. Follow the `social-structure-institutions-and-inequality` assertions from this entrance to traverse the route.
+
+**Evidence check — 2026-12-12.** Inspected: the OpenStax table of contents for chapters 9–16; IBGE's FTP listings for *Desigualdades sociais por cor ou raça* (third edition, table archives by theme, two updated on 8 December 2026), *Estatísticas de gênero* (three editions), the *Síntese de Indicadores Sociais* (yearly from 2000), the 2014 mobility supplement (tables posted 16 November 2016) and the census religion folders for 2010 and 2022; the SciELO article pages and abstracts of Nogueira (2007 reprint), Lima (2014), Ribeiro (2006 and 2012), Pierucci (2004) and Bruschini (2007), reached through their DOIs; the full Gutenberg texts of Engels's *Origin of the Family* (chapter list and the passage on maternal law) and Durkheim's *Elementary Forms* (the definition of religion in book I, chapter I). Not reached: www.ibge.gov.br and SIDRA (HTTP 403), so IBGE's analytical texts were not read; SciELO search (refused). Copyrighted books (Weber in Gerth and Mills, Wright, Connell, Hochschild, Lévi-Strauss, Goode, Berger, Raftery and Hout) were not opened; their chapter assignments follow standard editions. The census figures for religion quoted in the religion lesson are the widely published 2000 and 2010 results; learners retrieve the 2022 figures themselves.
+
+**Work left.** Add lessons on age and the life course (OpenStax chapter 13 and IBGE's population ageing data), on disability and on organisations and networks (Granovetter, Burt), which the outline named; run the income-gap investigation once on a recent PNAD Contínua quarter and record the reproduced published figure; read IBGE's analytical texts for the race and gender studies when the site admits automated requests; add a lesson on indigenous and quilombola peoples using the 2022 Census results.
 
 **Parent:** [Sociology](../Sociology.lingua#r_2ENBJ86RED2J0TCGJFZARTTNQT).
 } r_2BBFB310R6ZW979K8FQKN3M5RE
+
+Extension @social-structure-institutions-and-inequality "lince.vocabulary" {
+ definitions {
+  social-structure-institutions-and-inequality "A continuation through the dimensions of inequality and the institutions that sustain it, to the measurement of class and mobility and an independent investigation with public microdata. Other learning selections and source references keep their own predicates."
+ }
+}

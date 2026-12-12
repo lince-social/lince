@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Köppen's climate classification map for Brazil — Alvares, Stape, Sentelhas, Gonçalves and Sparovek, 2013 (@physgeo-alvares-koppen: 0, is #reference, #part-of @physgeo-sources) { r_0TBDGVT1P0V85GW8AACQHXDRJN
+Clayton Alcarde Alvares, José Luiz Stape, Paulo Cesar Sentelhas, José Leonardo de Moraes Gonçalves and Gerd Sparovek. **Köppen's climate classification map for Brazil.** Meteorologische Zeitschrift, v. 22, n. 6, pp. 711–728, 2013. DOI [10.1127/0941-2948/2013/0507](https://doi.org/10.1127/0941-2948/2013/0507). English, by researchers at the Escola Superior de Agricultura Luiz de Queiroz of the Universidade de São Paulo and partners. [Article page at Schweizerbart](https://www.schweizerbart.de/papers/metz/detail/22/82078/Koppen_s_climate_classification_map_for_Brazil).
+
+**Licence:** the publisher's page says the paper may be downloaded free of charge; no Creative Commons licence was stated on that page. Link it; do not redistribute.
+
+**Inspected on 12 December 2026:** the publisher's article page and abstract. Points used: monthly temperature and rainfall from 2 950 weather stations; temperature mapped at 100 m resolution with an SRTM-based elevation model and the final classification at 1 ha over 851 487 700 ha; zone A covering about 81 percent of Brazil, zone B about 5 percent and zone C about 14 percent; some Köppen types recorded in Brazil for the first time. The full text was not read.
+
+**How to use it:** the reference climate map for the climate lesson. Its three zone shares are a first check on any map the learner makes, and its method — classify station normals, then interpolate with elevation — is the same chain taught in Ergon's [Begin with weather, climate, and the statistics of a defined interval](../../../../ergon/gaia/earth/climate-science/foundations/Weather-climate-and-statistics-of-a-defined-interval.lingua#r_2XPQXDK6JHN8GJ8Z7ESPZWNKEF).
+
+**Return:** [Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_0TBDGVT1P0V85GW8AACQHXDRJN

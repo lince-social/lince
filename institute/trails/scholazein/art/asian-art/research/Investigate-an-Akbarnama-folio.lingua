@@ -1,0 +1,32 @@
+Import "../Asian-art.lingua"
+
+Investigate who made an Akbarnama folio and how it reached London (@asianart-investigation: 0, is #chapter, #part-of @asian-art, #source "../sources/Akbarnama-Victoria-and-Albert-Museum.lingua#r_SX81DMKZY55YJRKKF5C54FFA3H", #source "../sources/Ain-i-Akbari-Blochmann.lingua#r_A3MGJ26SPF09F1DEM6B33R7YB4", #source "../sources/Met-Open-Access-collection.lingua#r_SD5D5WN7S5MCHSSFVPD2HB968J", #source "../sources/Van-Gogh-and-Japan-Van-Gogh-Museum.lingua#r_4VFT48Q3DKT8T2628ZWZQMZRJC") { r_J91ASWJCTFYH1SG5C1S18343ZH
+**The question.** The V&A's illustrated Akbarnama, IS.2-1896, carries red-ink notes naming the painters of each page, "tarh" for the composition and "amal" for the execution. Two questions follow, one about making and one about movement. First: do the inscribed pairs show a stable system of collaboration — the same masters designing, the same juniors executing — and does that system match Abu'l Fazl's ranking of painters? Second: how did a manuscript kept in the libraries of Jahangir and Shah Jahan come to be sold in London in 1896 by the widow of the Commissioner of Oudh of 1858–62?
+
+**Data and primary sources.**
+
+- The [V&A collection records](../sources/Akbarnama-Victoria-and-Albert-Museum.lingua#r_SX81DMKZY55YJRKKF5C54FFA3H), retrieved through the public API at api.vam.ac.uk with the query "Akbarnama" and the accession prefix IS.2. For every folio record: system number, accession number, title, makers with their roles, the inscription's transliteration and translation, materials, and the history note.
+- [Abu'l Fazl, A'in-i Akbari, A'in 34](../sources/Ain-i-Akbari-Blochmann.lingua#r_A3MGJ26SPF09F1DEM6B33R7YB4), pages 107–109, for the contemporary list of painters and the account of weekly inspection and salaries.
+- The [Met Open Access records](../sources/Met-Open-Access-collection.lingua#r_SD5D5WN7S5MCHSSFVPD2HB968J) for comparison: the Akbarnama folios 35.64.4 and 11.39.2, and the Hamzanama folios 18.44.2 and 24.48.1, with their attributions.
+- For the second question: the V&A history note, which cites its Registered Papers 85488/95 and a 2023 provenance research project; and historical accounts of Oudh after its annexation by the East India Company in 1856, the rebellion of 1857–58 and the looting of the royal libraries of Lucknow, read in [Early modern and modern world history](../../../history/early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH).
+
+**Procedure.**
+
+1. *Build the table.* Retrieve every folio record of IS.2-1896. Make one row per folio with the fields above. Keep the raw JSON responses with the date of retrieval; the records change as research continues.
+2. *Normalise names.* The same painter appears in several spellings — Dharmdas, Dharam Das, Dharmadasa. Decide a form for each, record every variant, and never merge two names without a reason you write down.
+3. *Count the collaborations.* For each name, count how often it appears as tarh, as amal and alone. Draw the network of pairs. Compare the most frequent designers with Abu'l Fazl's list of masters: Daswanth had died in 1584, before the manuscript was painted, so his absence is expected; is Basawan as prominent as the A'in suggests?
+4. *Test against the style.* Choose three folios designed by the same master and executed by different painters, and three executed by the same painter after different designers. Describe composition, figures and colour, and decide which hand shows more.
+5. *Reconstruct the movement.* Write the provenance chain from Akbar's library to the V&A with the evidence for each link and its strength. Mark the gap between Shah Jahan's library and John Clarke.
+
+**Evidence to preserve.** The table and the raw API responses with retrieval dates; the exact wording of every inscription and attribution, untranslated and translated; images or links to the images used for each stylistic judgment, with their record numbers; a note of every decision in normalising names; the provenance chain with a citation for every link; and a list of what you could not see, such as the backs of folios, seals of later owners or the V&A's registered papers.
+
+**The alternative explanation to test.** The main explanation of the inscriptions is that they record who actually did the work, written at the time for the emperor's inspection, so they measure the division of labour. The alternative is that they were added later — by a librarian compiling a record, or as part of a re-mounting — and reflect reputations, not hands; in that case some designer names would be honorific and the stylistic evidence would not follow them. Look for evidence that decides: Do the notes appear in the same hand and ink throughout? Do they sit on the painting's original paper or on margins added later? Does style agree with names more often than chance? For the second question, the main explanation is a purchase in India by a colonial official; test against the alternative that the manuscript left the Mughal libraries in the eighteenth century, through the sack of Delhi by Nadir Shah in 1739 or the dispersal of the imperial library, and reached Lucknow before 1857. Say what document would distinguish the two.
+
+**Alternative project.** If the Mughal records are not available to you, run the same design on van Gogh's copies after Hiroshige: the [Van Gogh Museum records](../sources/Van-Gogh-and-Japan-Van-Gogh-Museum.lingua#r_4VFT48Q3DKT8T2628ZWZQMZRJC) s0115V1962 and s0114V1962, the print n0084V1962 with its pin holes, the Met's Hiroshige JP2522, and the dated letters of 1887–1888. Question: which features of the copies come from the prints, which from oil paint, and which from van Gogh's idea of Japan? Alternative explanation: that he worked from Bing's reproductions in Le Japon artistique, not from original prints; check the dates, since the journal began in May 1888, after the copies.
+
+**Write and revise.** Write a report of 2,500 to 4,000 words with the table, the network, the stylistic comparison, the provenance chain and a conclusion stating confidence. Give it to a reader who knows Mughal history or museum practice; record their strongest objection and revise.
+
+**Mastery.** This investigation completes the independent level of the trail when the evidence is preserved, the alternative is tested rather than dismissed, and the conclusion is revised after criticism.
+
+**Return:** [Asian art traditions](../Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P).
+} r_J91ASWJCTFYH1SG5C1S18343ZH

@@ -1,0 +1,32 @@
+Import "Political-ecology.lingua"
+Import "sources/Castro-Geografia-da-Fome.lingua"
+Import "sources/Vasconcelos-Castro-Geografia-da-Fome-2008.lingua"
+Import "sources/Blaikie-Brookfield-Land-Degradation-and-Society.lingua"
+Import "sources/Negret-Resex-Chico-Mendes-2010.lingua"
+Import "sources/Acselrad-Disputas-Cognitivas-2014.lingua"
+Import "sources/Fiocruz-Mapa-de-Conflitos.lingua"
+Import "sources/CPT-Conflitos-no-Campo.lingua"
+Import "sources/MapBiomas.lingua"
+Import "sources/INPE-PRODES-TerraBrasilis.lingua"
+Import "sources/Lei-9433-1997-Recursos-Hidricos.lingua"
+
+Political ecology sources — Josué de Castro, Blaikie and Brookfield, Brazilian research and public records of land, water and forest conflicts (@polecol-sources: 0, is #chapter, #part-of @political-ecology) { r_2FVPAWBPCNY7DJKT37Q3H1XF1V
+The reading joins Josué de Castro's Geografia da Fome and Blaikie and Brookfield's Land Degradation and Society, named for library reading, with open Brazilian research on SciELO — Vasconcelos on Castro, Acselrad on environmental conflicts, Negret on the Chico Mendes extractive reserve — and with public records: the Fiocruz map of conflicts, the Pastoral Land Commission's yearly reports, MapBiomas land cover, INPE's PRODES and the water law.
+
+The following source Records belong to this trail:
+
+- [Geografia da Fome — Josué de Castro](sources/Castro-Geografia-da-Fome.lingua#r_5NZZY8KP641CKTKJWX0HKN8E76)
+- [Josué de Castro e a Geografia da Fome no Brasil — Francisco de Assis Guedes de Vasconcelos, 2008](sources/Vasconcelos-Castro-Geografia-da-Fome-2008.lingua#r_X41BVCQ2HT3WXDWRME8ECA22TB)
+- [Land Degradation and Society — Piers Blaikie and Harold Brookfield, 1987](sources/Blaikie-Brookfield-Land-Degradation-and-Society.lingua#r_CYP19ARXM5CW3HFAEP626AQTJ3)
+- [Flexibilização do capital na reserva extrativista Chico Mendes e seu entorno — Juan Felipe Negret, 2010](sources/Negret-Resex-Chico-Mendes-2010.lingua#r_WGR04VEMPCFF5VZC8R9HFS39TH)
+- [Disputas cognitivas e exercício da capacidade crítica — Henri Acselrad, 2014](sources/Acselrad-Disputas-Cognitivas-2014.lingua#r_BC6644VCMZ32EFN5Y76VCXGA6Q)
+- [Mapa de Conflitos Envolvendo Injustiça Ambiental e Saúde no Brasil — Fiocruz](sources/Fiocruz-Mapa-de-Conflitos.lingua#r_X9C7NDYDDBSE7HBZGNNATA2WE9)
+- [Conflitos no Campo Brasil — Comissão Pastoral da Terra](sources/CPT-Conflitos-no-Campo.lingua#r_SYQWBJE2HBHFCE35WHDMDSYVVJ)
+- [MapBiomas — annual land cover and land use of Brazil](sources/MapBiomas.lingua#r_3MPAZFJ3DA42XDQ642S21BCD66)
+- [PRODES on TerraBrasilis — INPE](sources/INPE-PRODES-TerraBrasilis.lingua#r_ECW15EVCQYN7AJSKMPJ57BCVV8)
+- [Lei 9.433 of 1997 — national water resources policy](sources/Lei-9433-1997-Recursos-Hidricos.lingua#r_D5JGD8RGQV2PEX2RTM85FAJGK0)
+
+Access differs: the SciELO articles are open under CC BY-NC; the Fiocruz map, the CPT reports, MapBiomas and PRODES are freely accessible, PRODES under CC BY-SA; Castro's and Blaikie and Brookfield's books are in copyright and only catalogue records were seen. All entries were checked on 12 December 2026. Unreachable that day: the Planalto legislation site, for Lei 9.433, the SNUC law 9.985 of 2000 and the 1990 decree creating the Chico Mendes reserve; the Journal of Political Ecology's site, behind a bot check; and the domain once used by the Rede PENSSAN food-insecurity surveys, which now serves unrelated content.
+
+**Return:** [Political ecology](Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV).
+} r_2FVPAWBPCNY7DJKT37Q3H1XF1V

@@ -1,0 +1,13 @@
+Import "../Language-meaning-and-interpretation.lingua"
+
+Plato — Cratylus, Greek text of Burnet and English of Fowler at Perseus (@langmi-src-cratylus-perseus: 0, is #reference, #part-of @langmi-sources) { r_K04G4YE3D2WXPJRSFT8R7NYD10
+Plato. **Cratylus**. Greek text: Platonis Opera, edited by John Burnet, Oxford University Press, 1903. English: Plato in Twelve Volumes, volume 12, translated by Harold N. Fowler, Harvard University Press and William Heinemann, 1921. Ancient Greek and English, aligned by Stephanus section at the Perseus Digital Library. [Greek, section 384d](https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0171%3Atext%3DCrat.%3Asection%3D384d) · [English, section 384d](https://www.perseus.tufts.edu/hopper/text?doc=Perseus%3Atext%3A1999.01.0172%3Atext%3DCrat.%3Asection%3D384d).
+
+**Licence:** each Perseus page states that the text is licensed under Creative Commons Attribution-ShareAlike 3.0 United States; the XML download carries the further request that modifications be offered back to Perseus.
+
+**Inspected on 12 December 2026:** section 384d in both texts. The Greek gives Hermogenes' thesis that there is no correctness of a name other than συνθήκη and ὁμολογία, that no name belongs to anything by nature, φύσει, but by the νόμος and ἔθος of those who use it, with the example of renaming οἰκέται. Fowler renders the last word "servants"; Jowett, in the Gutenberg text, renders it "slaves". The page also links the LSJ dictionary entries for ὁμολογία and συνθήκη.
+
+**How to use it:** the reference text for citing by Stephanus number, and the Greek against which the translations are compared in [Interpret a contested passage](../methods/Interpret-and-translate-a-passage.lingua#r_R1HS0B40A0H7T8WTM8XXZQF72B). Click a Greek word for its parse and dictionary entry. The [Greek reading tools](../../ancient-greek-philosophy/foundations/Terms-and-translation.lingua#r_1VGPFMXZ4HHAREA3BAHTSSQQ8D) prepare a reader without Greek to use the dictionary responsibly.
+
+**Return:** [Language, meaning, and interpretation — sources](../Sources.lingua#r_G79BEQ1N4BTBJ3F2XE0XHATW7E) · [Language, meaning, and interpretation](../Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+} r_K04G4YE3D2WXPJRSFT8R7NYD10

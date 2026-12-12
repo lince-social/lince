@@ -1,0 +1,57 @@
+Import "Sources.lingua"
+Import "foundations/Script-and-sounds.lingua"
+Import "foundations/Sandhi.lingua"
+Import "foundations/Nouns-and-cases.lingua"
+Import "foundations/Verbs-and-participles.lingua"
+Import "foundations/Compounds.lingua"
+Import "foundations/Sloka-and-verse-syntax.lingua"
+Import "readings/Gita-chapter-two.lingua"
+Import "readings/Katha-Upanishad.lingua"
+Import "readings/Chandogya-Upanishad-six.lingua"
+Import "research/Defend-a-translation-of-Gita-2-47.lingua"
+
+Sanskrit for reading the sources (@sanskrit-for-sources: 0, is #chapter, #part-of "../Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA", #sanskrit-for-sources "foundations/Script-and-sounds.lingua#r_P4QZ1WS2NJWWP5F8XWNFDYBA2G") { r_3140N259PBQXW5TFYN921M5KR5
+This is a reading-knowledge trail. Its single aim is to let the learner open the Sanskrit of the texts that other Scholazein trails assign — the Bhagavad Gītā, the early Upaniṣads and the Yoga Sūtra — check a translation against the words, and say what a commentator did with them. It does not try to make the learner a speaker, a composer of verse or a grammarian of Pāṇini's system. It teaches only as much grammar as the reading needs, in the order the texts demand it, and every grammar point is met first in a real line.
+
+**Outlook.** A Sanskrit verse is never just a sentence. It was composed for recitation, carried for centuries in memory before it was written, copied in many scripts, fixed in printed editions in the nineteenth and twentieth centuries, and read through commentaries that argued with one another over single words. Reading the original therefore means four things at once: hearing it, undoing the sound changes that join its words, construing its grammar, and knowing whose text and whose construal you are reading. The translations a learner meets in English and Portuguese are each one construal among several. The trail's work is to make those choices visible and to let the learner defend one.
+
+**Where to begin.** Start with [Read Devanagari and IAST aloud and weigh every syllable](foundations/Script-and-sounds.lingua#r_P4QZ1WS2NJWWP5F8XWNFDYBA2G). It assumes nothing but patience: no other ancient language, no linguistics. Work through the six foundation lessons in order, about two to three weeks each with a textbook beside them; then read the three graded passages; then carry out the translation investigation. A learner who already reads Ancient Greek, through [Ancient Greek: first reading and scholarly preparation](../../philosophy/ancient-greek-philosophy/languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH), will recognise the cases, the middle voice, the participles and the aorist, and can move faster; the comparison is pointed out where it helps.
+
+| Reading area | Records |
+| --- | --- |
+| Foundations — sounds and joins | [Read Devanagari and IAST aloud and weigh every syllable](foundations/Script-and-sounds.lingua#r_P4QZ1WS2NJWWP5F8XWNFDYBA2G) · [Undo sandhi and find the words inside a joined line](foundations/Sandhi.lingua#r_NE4A6N0JM8WK4YZGYAEJ4DHBF9) |
+| Foundations — forms and their work | [Decline nouns and read what each case does in a verse](foundations/Nouns-and-cases.lingua#r_ZS21QZA2FKC5X3A5YA4Z04JWFQ) · [Find the verb, its voice and mood, and read participles and absolutives](foundations/Verbs-and-participles.lingua#r_06H69SFM28C7BN0V0QA8KA5J7B) · [Analyse compounds and decide what kind each one is](foundations/Compounds.lingua#r_38JBXNPS212PENNBESSHZBK066) |
+| Foundations — verse | [Scan the śloka and the triṣṭubh and construe a verse inside its metre](foundations/Sloka-and-verse-syntax.lingua#r_N07XCVC26PGFT5J6QPMWVAX4N1) |
+| Graded readings | [Read Bhagavad Gītā 2.11–2.25 on the embodied self](readings/Gita-chapter-two.lingua#r_G18DZRGM0ZNQ662C7FG4J82GT1) · [Read the Kaṭha Upaniṣad on Naciketas, the unborn self and the chariot](readings/Katha-Upanishad.lingua#r_FPJY0VG0PB1N534GTHNC3ZGK2M) · [Read Chāndogya Upaniṣad 6 — clay, the seed, the salt and tat tvam asi](readings/Chandogya-Upanishad-six.lingua#r_NYNE7B6TNP71B4PG177XZDT2GD) |
+| Independent investigation | [Defend a translation of Bhagavad Gītā 2.47 against two published ones](research/Defend-a-translation-of-Gita-2-47.lingua#r_04544ZN3RSBPG47A5CKXZD6TBV) |
+
+**The texts this trail opens, and the trails that assign them.**
+
+- The Bhagavad Gītā and the Upaniṣads are the core readings of [Indian philosophical schools — the Upanishads, the Gita and the six darshanas](../../philosophy/karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89). Every graded reading here is a passage that trail discusses in translation.
+- The Yoga Sūtra is read in translation in [Yoga](../../philosophy/karmic-philosophy/yoga/Yoga.lingua#r_017AAD0FQ294F8HBVVTQAZ55GH); its first sūtras serve here as the model of compressed compound style.
+- The Gītā is an episode of the Mahābhārata, and the epic śloka is the metre of the Mahābhārata and the Rāmāyaṇa studied in [Indian literature](../../literature/indian-literature/Indian-literature.lingua#r_GCRS0TX250YV6FHET58ED6PE0X). Lanman's reader opens with the Mahābhārata's story of Nala, the traditional first long reading.
+- Pāli, the language of the discourses read in [Buddhism](../../philosophy/karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE), is a Middle Indo-Aryan relative of Sanskrit. After this trail, Pāli words such as dhamma, kamma and nibbāna can be traced to dharma, karman and nirvāṇa, and a Pāli grammar becomes much quicker to learn.
+- Questions about translation and meaning in general belong to [Language, meaning, and interpretation](../../philosophy/language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7); the investigation here is one concrete case of them.
+
+**Shared foundations reused, not repeated.** The method of the Greek reading practice in [Ancient Greek: the first application and later research](../../philosophy/ancient-greek-philosophy/languages/Read-original-texts.lingua#r_1Q07KPDNG2JTY7HRWQY5H6T5MJ) — identify the passage, read aloud, find the main verb and the participants, compare two translations, state what each translation decided — is the method of every lesson here. The comparative grammar that links Sanskrit, Greek and Latin is mentioned only where it makes a form easier to remember.
+
+**Mastery.**
+
+- *Foundation.* Read a Gītā śloka aloud from Devanagari with correct quantities; resolve its sandhi into words; name the case, number and gender of each noun and the person, number, tense or mood and voice of each verb with a grammar at hand; and say in one sentence how a named translation construes it.
+- *Undergraduate.* Construe an unseen Gītā verse or a short Upaniṣad paragraph with grammar and dictionary only; analyse every compound and justify its type; scan the verse; and compare two published translations and one classical commentary, stating where they differ and why.
+- *Independent.* Choose a disputed verse or sentence, establish the text from a named edition, record the commentators' construals in their own words, test at least one rival construal against grammar, metre and context, write a defended translation with notes, and revise it after criticism. The [translation investigation](research/Defend-a-translation-of-Gita-2-47.lingua#r_04544ZN3RSBPG47A5CKXZD6TBV) is the model.
+
+[Sanskrit sources — open texts, grammars, dictionaries and translations](Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) lists every edition, grammar, dictionary and translation with access terms and what was inspected. Follow the `#sanskrit-for-sources` assertions from this entrance to traverse the route; `#source` and `#part-of` keep their own meanings.
+
+**Evidence check — 2026-12-12.** Inspected on 12 December 2026: GRETIL's index and plain-text files for the Bhagavadgītā on the basis of the BORI critical edition, Śaṅkara's and Rāmānuja's Gītā commentaries, the Kaṭhopaniṣad on the basis of Olivelle 1998, the Chāndogya Upaniṣad with the commentary ascribed to Śaṅkara, and Patañjali's Yogasūtra; every Sanskrit line quoted in the lessons was copied from those files, and the Devanagari was generated from them and checked by eye. The Internet Archive scans and OCR text of Whitney's Sanskrit Grammar in the 1891 print, Macdonell's Sanskrit Grammar for Students in the 1927 third edition, Perry's Sanskrit Primer of 1885, Lanman's Sanskrit Reader of 1888, Telang's Bhagavadgītā of 1882 and Max Müller's Upanishads parts 1 and 2; the section numbers, page numbers and translation wordings cited were read there. Ruppel's table of contents in the publisher's front-matter PDF. Monier-Williams entries for adhikāra, karmaphalahetu, aitadātmya, aṇiman and vācārambhaṇa in the Cologne digital edition. Arnold's Song Celestial at Project Gutenberg. In Portuguese: Jorge Bertolaso Stella's translation in the Revista de História of USP, part II of 1968, including its rendering of 2.47 on journal page 53, and Rodrigo Gomes Ferreira's 2006 article on Portuguese Gītā translations. Not reached: sacred-texts.com blocked automated access with a Cloudflare check; the server hosting part I of Stella's translation did not resolve. Not inspected: the text of Ruppel's chapters, Olivelle's translation volume and Brereton's article on tat tvam asi, which are named from the scholarly literature only.
+
+**Work left.** Add a fourth graded reading from the Mahābhārata or Rāmāyaṇa once the Indian literature trail fixes its passages; add a lesson on the perfect, aorist and future systems for learners who continue into narrative prose; read and cite Olivelle's translation and Brereton's article directly before the Chāndogya lesson relies on them; find an open Portuguese-language Sanskrit course of good standing, which this round did not; and check Stella's other installments, including part I.
+
+**Return:** [Languages of the sources](../Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA).
+} r_3140N259PBQXW5TFYN921M5KR5
+
+Extension @sanskrit-for-sources "lince.vocabulary" {
+ definitions {
+  sanskrit-for-sources "A continuation through the Sanskrit reading route, from script and sandhi through grammar and metre to graded readings of the Gita and the Upanishads and a defended translation. Other learning selections and source references keep their own predicates."
+ }
+}

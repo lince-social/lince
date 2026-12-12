@@ -1,0 +1,65 @@
+Import "Literary-history-and-comparative-literature.lingua"
+Import "sources/Goethe-Eckermann-Conversations-Oxenford.lingua"
+Import "sources/Communist-Manifesto-Marxists-Internet-Archive.lingua"
+Import "sources/Eliot-Sacred-Wood.lingua"
+Import "sources/Hugo-Preface-de-Cromwell.lingua"
+Import "sources/Machado-Instinto-de-nacionalidade.lingua"
+Import "sources/Alencar-Iracema-and-O-Guarany.lingua"
+Import "sources/Chateaubriand-Atala-Wikisource.lingua"
+Import "sources/Galland-Mille-et-une-nuits-Wikisource.lingua"
+Import "sources/Burton-Thousand-Nights-Gutenberg.lingua"
+Import "sources/Anderson-Imagined-Communities.lingua"
+Import "sources/Moretti-Conjectures-and-Distant-Reading.lingua"
+Import "sources/Stanford-Literary-Lab-Pamphlets.lingua"
+Import "sources/Project-Gutenberg-catalogue.lingua"
+Import "sources/Candido-Formacao-da-literatura-brasileira.lingua"
+Import "sources/Schwarz-Ao-vencedor-as-batatas.lingua"
+Import "sources/Sousa-Traducao-e-sistema-literario.lingua"
+Import "sources/Medeiros-Teses-literatura-mundial-Via-Atlantica.lingua"
+Import "sources/Linguateca-OBras-and-Texto-Digital.lingua"
+Import "sources/Revista-de-Antropofagia-Brasiliana.lingua"
+Import "sources/Damrosch-What-Is-World-Literature.lingua"
+Import "sources/Casanova-World-Republic-of-Letters.lingua"
+Import "sources/Alencar-Como-e-porque-sou-romancista.lingua"
+
+Literary history and comparative literature sources — critics, catalogues and open primary texts (@lithist-sources: 0, is #chapter, #part-of @literary-history-and-comparative-literature) { r_GB7QH16QXZC19G8T9EWHHX203K
+The trail reads open primary texts first — Goethe through Eckermann, the Communist Manifesto, Eliot, Hugo, Machado de Assis, Alencar, Chateaubriand, Galland and Burton — then the critics who built the field, then one open catalogue and one Brazilian corpus for counting. Portuguese-language sources are included wherever they exist: Machado and Alencar on Wikisource and Project Gutenberg, the Manifesto in Portuguese, the Revista de Antropofagia at the Brasiliana USP, and open articles from Cadernos de Tradução, Via Atlântica and Texto Digital. Copyrighted books are assigned by chapter and marked as not inspected where that is the case.
+
+**Primary texts.**
+
+- [Conversations of Goethe with Eckermann and Soret, translated by John Oxenford, 1850](sources/Goethe-Eckermann-Conversations-Oxenford.lingua#r_T4YG6031J82VWYTE94QVM56J4R)
+- [Manifesto of the Communist Party — Marxists Internet Archive, English and Portuguese](sources/Communist-Manifesto-Marxists-Internet-Archive.lingua#r_6ASWY8SHTZJMVVF0D66BRZ02SB)
+- [The Sacred Wood — T. S. Eliot, 1920, Project Gutenberg](sources/Eliot-Sacred-Wood.lingua#r_ARWTPDFV3MKJSJE11ZFDV24WG3)
+- [Préface de Cromwell — Victor Hugo, 1827, French Wikisource](sources/Hugo-Preface-de-Cromwell.lingua#r_KWBS38AZKBVKRMZAW4HSN309NC)
+- [Instinto de nacionalidade — Machado de Assis, 1873, Portuguese Wikisource](sources/Machado-Instinto-de-nacionalidade.lingua#r_RK7NT4K276XBYMM0DKRMG27M1K)
+- [Iracema and O Guarany — José de Alencar, Project Gutenberg](sources/Alencar-Iracema-and-O-Guarany.lingua#r_3WBN742FY2FG3M2C80P5HTKAD8)
+- [Como e porque sou romancista — José de Alencar, Portuguese Wikisource](sources/Alencar-Como-e-porque-sou-romancista.lingua#r_T0C3PPEPJ06RJB8D92BBCWFRG7)
+- [Atala — Chateaubriand, 1801, French Wikisource and Project Gutenberg](sources/Chateaubriand-Atala-Wikisource.lingua#r_2PGDXH4PJGD0DH5CKYTEYB3JF6)
+- [Les Mille et Une Nuits, translated by Antoine Galland — Le Normant edition of 1806 on French Wikisource](sources/Galland-Mille-et-une-nuits-Wikisource.lingua#r_WVE9ZFDE5J30YC853K0QVKD5S4)
+- [The Book of the Thousand Nights and a Night, volume 1 — Richard F. Burton, Project Gutenberg](sources/Burton-Thousand-Nights-Gutenberg.lingua#r_GF70RDRXTMF132XTNZ5DNH953F)
+- [Revista de Antropofagia, 1928–1929 — Brasiliana Guita e José Mindlin, USP](sources/Revista-de-Antropofagia-Brasiliana.lingua#r_ATJ366MAWRFTGACCQP3DCDARVB)
+
+**Critics and theory.**
+
+- [Imagined Communities — Benedict Anderson](sources/Anderson-Imagined-Communities.lingua#r_12PSH9JZ920DFTZ7JYZ1P55RK2)
+- [Conjectures on World Literature and Distant Reading — Franco Moretti](sources/Moretti-Conjectures-and-Distant-Reading.lingua#r_0E2ASA5Z1Y6CEQ80ZB4G4A78RH)
+- [What Is World Literature? — David Damrosch](sources/Damrosch-What-Is-World-Literature.lingua#r_TAWVW7TA9W2NHE2VX24CF8K7AC)
+- [The World Republic of Letters — Pascale Casanova](sources/Casanova-World-Republic-of-Letters.lingua#r_FVR297TDDJSMH5JYQSJ6ZEYJ1H)
+- [Formação da literatura brasileira — Antonio Candido](sources/Candido-Formacao-da-literatura-brasileira.lingua#r_WJ1F69VAVNV3JXKDPECDZM7YFC)
+- [As ideias fora do lugar and Ao vencedor as batatas — Roberto Schwarz](sources/Schwarz-Ao-vencedor-as-batatas.lingua#r_08K2BM5S6DW50DZ55KR9BQYDJ3)
+
+**Portuguese-language scholarship.**
+
+- [Tradução e sistema literário — Germana Henriques Pereira de Sousa, Cadernos de Tradução, 2015](sources/Sousa-Traducao-e-sistema-literario.lingua#r_WRA00YQHV43YKPAC7BAC5BDC5P)
+- [11 ½ teses sobre o conceito de literatura-mundial — Paulo de Medeiros, Via Atlântica, 2019](sources/Medeiros-Teses-literatura-mundial-Via-Atlantica.lingua#r_AFXQ7VJH8PE9GFJTE90ZBPJHA0)
+
+**Data and corpora.**
+
+- [Project Gutenberg catalogue data](sources/Project-Gutenberg-catalogue.lingua#r_4AHN51PXX6C98KQAEJEZ2BNVFC)
+- [Stanford Literary Lab pamphlets](sources/Stanford-Literary-Lab-Pamphlets.lingua#r_MRZFQY28MERBJFYR8T2WH85CHV)
+- [The OBras corpus of Linguateca and a distant-reading study in Texto Digital, 2023](sources/Linguateca-OBras-and-Texto-Digital.lingua#r_3VZ5789YF7J4NW3WTB5N6WN185)
+
+**Access.** Public-domain texts: Goethe in Oxenford's translation, the 1888 Manifesto, Hugo, Machado, Alencar, Chateaubriand, Galland, Caussin de Perceval and Burton. Eliot's Sacred Wood is public domain in the United States but protected in Brazil until the end of 2035. The three journal articles are under Creative Commons Attribution 4.0. The Portuguese Manifesto translation, the Literary Lab pamphlets and the Gutenberg catalogue are free to read with the terms stated in their Records. Anderson, Moretti, Damrosch, Casanova, Candido and Schwarz are in copyright. All entries were checked on 12 December 2026; Domínio Público, the Portal Machado de Assis and the Hemeroteca Digital Brasileira answered with HTTP 403, UNESCO's Index Translationum did not answer, and Verso's site answered with HTTP 429.
+
+**Return:** [Literary history and comparative literature](Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0).
+} r_GB7QH16QXZC19G8T9EWHHX203K

@@ -1,0 +1,44 @@
+Import "../Latin.lingua"
+
+Follow reported speech, indirect questions and conditions in Augustine and Aquinas (@latread-indirect-speech: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #source "../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M", #source "../sources/ODonnell-Confessions.lingua#r_KJR3TJFQQB808VDMCWWQW8BCFG", #source "../sources/Pusey-Confessions-translation.lingua#r_88J3R9NZ73ZDBA8AWQWKAH9WF2", #source "../sources/Corpus-Thomisticum-Summa.lingua#r_04PC71Q3N6CHV3V9RN9KMEYEAX", #source "../sources/Summa-English-Dominican-translation.lingua#r_CEDRMZ07Q7BP2ZR4W87WPP8S5X", #latin-for-sources "../readings/Seneca-and-Cicero-prose.lingua#r_Y8F2WP9JBCZKPR036X9ZTSBWQF") { r_FCFB5EKVB5BB5X941W1E0247MH
+**Read:** [D'Ooge](../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF), lesson LXXII on eo and indirect statements and lesson LXXIV on the subjunctive in indirect questions. [Allen and Greenough](../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT), §§577–579 on indirect discourse with the accusative and infinitive, §§573–576 on indirect questions, and §§511–518 on conditional sentences, including §512's account of how the indicative and subjunctive conditions arose and §518 on general conditions. In Portuguese, [UFSC](../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M) volume II unit R, on the infinitives and the accusative with infinitive.
+
+**The source first.** Augustine, Confessions 11.14.17, in [O'Donnell's text](../sources/ODonnell-Confessions.lingua#r_KJR3TJFQQB808VDMCWWQW8BCFG):
+
+> quid est ergo tempus? si nemo ex me quaerat, scio; si quaerenti explicare velim, nescio. fidenter tamen dico scire me quod, si nihil praeteriret, non esset praeteritum tempus, et si nihil adveniret, non esset futurum tempus, et si nihil esset, non esset praesens tempus.
+
+- **si nemo ex me quaerat, scio** — the condition is in the present subjunctive, an imagined case; the conclusion is a plain indicative, a fact about Augustine. Latin allows the mixture, and it carries the paradox: whenever the question is only imagined, he knows.
+- **quaerenti** — present participle, dative: "to someone asking".
+- **dico scire me** — accusative and infinitive after a verb of saying: "I say that I know". The subject of the infinitive, me, is in the accusative; this is the classical way to report a statement.
+- **quod, si nihil praeteriret, non esset praeteritum tempus** — three conditions with the imperfect subjunctive in both halves, the form for a present contrary to fact: "if nothing were passing, there would be no past time". They are the content of what he knows.
+
+The same page holds an indirect question in Confessions 1.1.1: "da mihi ... scire et intellegere utrum sit prius invocare te an laudare te", "grant me to know whether it comes first to call upon you or to praise you". **utrum ... an** introduce the alternatives; **sit** is subjunctive because the question is reported, not asked.
+
+Aquinas, Summa Theologiae I q. 2 a. 3, from [the Corpus Thomisticum](../sources/Corpus-Thomisticum-Summa.lingua#r_04PC71Q3N6CHV3V9RN9KMEYEAX):
+
+> Videtur quod Deus non sit. Quia si unum contrariorum fuerit infinitum, totaliter destruetur aliud. ... Si ergo Deus esset, nullum malum inveniretur. Invenitur autem malum in mundo. Ergo Deus non est.
+> Respondeo dicendum quod Deum esse quinque viis probari potest.
+
+- **Videtur quod Deus non sit** — classical Latin would say "videtur Deus non esse"; medieval Latin often reports with quod and the subjunctive, as Portuguese does with "que".
+- **si ... fuerit infinitum, ... destruetur** — future perfect and future: a future more vivid condition, "if one of two contraries is infinite, the other will be wholly destroyed".
+- **Si ... esset, ... inveniretur** — imperfect subjunctive in both: present contrary to fact, "if God existed, no evil would be found". The next sentence denies the conclusion, and the last draws the conclusion: a modus tollens set out in Latin moods.
+- **quod Deum esse ... probari potest** — inside the quod clause the old accusative and infinitive survives: "Deum esse", "that God is", is the subject of "can be proved".
+
+**Its conditions.** Augustine's book 11 begins an interpretation of the first words of Genesis, "in principio", and the question about time arises from the question what God did before creating. O'Donnell's note on 11.14.17 points to the opening of Plotinus's treatise on eternity and time, Enneads 3.7.1, and reviews a long and unsettled debate about Augustine's sources. Aquinas's article is a disputation in writing: it opens with objections in the voice of an opponent, introduced by videtur, then a "sed contra" from authority, then the master's answer, then replies. A reader who cannot hear which voice is speaking will take Aquinas to deny the existence of God in his first sentence. Reported speech here is not only grammar; it is the architecture of the genre.
+
+**Interpretation.** In Augustine's "dico scire me quod, si ...", the usual construal takes quod as introducing the content of scire: "I say that I know that, if nothing passed, there would be no past time". This is the reading of [Pusey](../sources/Pusey-Confessions-translation.lingua#r_88J3R9NZ73ZDBA8AWQWKAH9WF2): "yet I say boldly that I know, that if nothing passed away, time past were not". It is late Latin's quod of reported statement, nested inside a classical accusative and infinitive. The strongest rival takes quod as causal, "I say that I know, because if nothing passed there would be no past": then the conditions are Augustine's reason for claiming knowledge, not what he knows. The next sentence decides for the first reading: "duo ergo illa tempora, praeteritum et futurum, quomodo sunt", which builds on the three conditions as known premises. Grammar left two roads open; the argument closes one.
+
+In Aquinas, the [English Dominican translation](../sources/Summa-English-Dominican-translation.lingua#r_CEDRMZ07Q7BP2ZR4W87WPP8S5X) renders the answer "The existence of God can be proved in five ways", turning the infinitive clause "Deum esse" into a noun. A rival rendering keeps the clause, "that God is can be proved in five ways". Thomists dispute whether esse in such phrases means simply that something exists or the act of being; the noun "existence" quietly decides the question that the infinitive leaves open.
+
+**Work.**
+
+1. Rewrite Augustine's three contrary-to-fact conditions as past contrary to fact, with the pluperfect subjunctive, and translate.
+2. Put "Videtur quod Deus non sit" and "Respondeo dicendum quod Deum esse ... probari potest" into classical accusative-and-infinitive Latin, then compare the two styles.
+3. Identify every reported statement and reported question in Confessions 1.1.1 and give the verb that governs each.
+4. Classify each condition in I q. 2 a. 3, objections and reply, by type, citing Allen and Greenough.
+5. In Portuguese, translate "Videtur quod Deus non sit" with "Parece que Deus não existe" and with "Parece que Deus não seja"; which mood does Portuguese require, and what does that tell you about the medieval quod?
+
+**Continue:** [Read a whole letter of Seneca and Cicero on human nature](../readings/Seneca-and-Cicero-prose.lingua#r_Y8F2WP9JBCZKPR036X9ZTSBWQF).
+
+**Return:** [Read participles, ablative absolutes, gerunds and gerundives in Cicero and Aquinas](Participles-and-gerunds.lingua#r_VZJA76VPXAS26XX13HWN8QK9J2) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_FCFB5EKVB5BB5X941W1E0247MH

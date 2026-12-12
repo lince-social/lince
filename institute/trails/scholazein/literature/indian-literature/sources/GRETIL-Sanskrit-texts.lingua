@@ -1,0 +1,19 @@
+Import "../Indian-literature.lingua"
+
+GRETIL Sanskrit texts — Mahabharata, Ramayana, Shakuntala, Panchatantra and Dhvanyaloka (@indlit-src-gretil: 0, is #reference, #part-of @indlit-sources) { r_GXA0MB8QCGPGZRF7Z11F688NB3
+Göttingen Register of Electronic Texts in Indian Languages, GRETIL, at the Niedersächsische Staats- und Universitätsbibliothek Göttingen. [Home page](https://gretil.sub.uni-goettingen.de/gretil.html). Sanskrit in Unicode romanisation. The files used in this trail:
+
+- Mahabharata, critical-edition text of the Bhandarkar Oriental Research Institute, Pune, entered by Muneo Tokunaga and revised by John Smith: [Book 1, Adiparvan](https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/2_epic/mbh/mbh_01_u.htm), [Book 2, Sabhaparvan](https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/2_epic/mbh/mbh_02_u.htm), [Book 6, Bhismaparvan](https://gretil.sub.uni-goettingen.de/gretil/1_sanskr/2_epic/mbh/mbh_06_u.htm).
+- Vālmīki, Rāmāyaṇa, entered by Muneo Tokunaga, first revised version by John Smith, version of 2020-04-16: [HTML transformation](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/html/sa_rAmAyaNa.htm).
+- Kālidāsa, Abhijñānaśakuntala, entered by Muneo Tokunaga from M. R. Kale's edition, Bombay 1898, ninth edition 1961, marked "not proofread": [HTML transformation](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/html/sa_kAlidAsa-abhijJAnazakuntala.htm).
+- Viṣṇuśarman, Pañcatantra, entered by Jan Brzezinski from Ramchandra Jha's sixth edition, Varanasi, Chowkhamba Vidyabhavan, 1991: [HTML transformation](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/html/sa_viSNuzarman-paJcatantra.htm).
+- Ānandavardhana, Dhvanyāloka, entered by Rajani Arjun Shankar and Jan Brzezinski from K. Krishnamoorthy's edition, Delhi, Motilal Banarsidass, 1982: [HTML transformation](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/html/sa_Anandavardhana-dhvanyAloka.htm).
+
+**Licence:** the TEI files for the Rāmāyaṇa, Śakuntalā and Pañcatantra state Creative Commons Attribution-NonCommercial-ShareAlike 4.0, with GRETIL's good-faith notice. The Mahabharata files state "Electronic text (C) Bhandarkar Oriental Research Institute, Pune, India, 1999" and "for reference purposes only". This trail links the files and quotes single verses for study.
+
+**Inspected on 12 December 2026:** the GRETIL index page, read for the entries and the file links of all five texts. Mahabharata book 1, headers and the opening verses 1.1.1–1.1.2. Book 2: the opening of the dicing at 2.53.1–2.53.4, the verse at 2.58.26 and Draupadī's question at 2.60.7–8, with the highest chapter number in the file, 72. Book 6: the opening of the Gītā at 6.23.1. Rāmāyaṇa: the header, the opening verses 1.1.1–1.1.15, the krauñca scene 1.2.8–1.2.15 including "mā niṣāda" at 1.2.14, and the verse references for the hermit's son, 2.57. Śakuntalā: the header and the benediction 1.1 with the prologue. Pañcatantra: the header and the kathāmukha, verses 0.1–0.2 and the following prose. Dhvanyāloka: the header and kārikā 1.5. The Śakuntalā episode of the epic was located at chapters 1.62–1.69 by searching the name in book 1.
+
+**How to use it:** the original text for every Sanskrit lesson. Cite by the file's own references, such as 2.60.7 for the Mahabharata or R 1.2.14 for the Rāmāyaṇa, and pair each passage with an open translation. The Pañcatantra file follows a different recension from Ryder's translation.
+
+**Return:** [Indian literature sources — Sanskrit texts, open translations and Portuguese-language scholarship](../Sources.lingua#r_0P5QJ8DXDREH6M88698D2RV2MF).
+} r_GXA0MB8QCGPGZRF7Z11F688NB3

@@ -1,0 +1,54 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Know by perception, inference, comparison and testimony: Nyāya and Vaiśeṣika (@indphil-nyaya-vaisheshika: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV", #source "../sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB", #indian-philosophical-schools "Samkhya-and-Yoga.lingua#r_PQ1HRY26W54A79Q74WTRX07ZTN") { r_N9JYW2P8RJHXG89P8TR0G2W9GP
+**Read:**
+- The Nyāya Sūtra, Book I, chapter 1, sūtras 1–41 on pp. 1–13, then Book I, chapter 2 on debate and fallacies, pp. 14–20. Then Book II, chapter 1, sūtras 17–19 on the regress of the means of knowledge, pp. 27–28. Then Book III, chapter 1 on the self, pp. 63–68. All are in [The Nyāya Sūtras of Gotama — Satisa Chandra Vidyabhusana, Sacred Books of the Hindus 8, 1913](../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV).
+- The Vaiśeṣika Sūtra, Book I, chapter 1, sūtras 1–4, with Śaṅkara Miśra's Upaskāra commentary. The six categories are listed in sūtra 1.1.4. Read it in [The Vaiśeṣika Sūtras of Kaṇāda — Nandalal Sinha, Sacred Books of the Hindus 6, second edition 1923](../sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W).
+- The Sanskrit of both sūtra texts, and Praśastapāda's Padārthadharmasaṃgraha and Annambhaṭṭa's Tarkasaṃgraha, are in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS).
+- Guides:
+  - Matthew Dasti, "Nyaya", in [Internet Encyclopedia of Philosophy articles on the Indian schools](../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT).
+  - "Indian Philosophy (Classical): epistemology", sections 4–6, and "logic", section 3, in [Stanford Encyclopedia of Philosophy entries on classical Indian philosophy](../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7).
+- Listen: episodes 31–37 of [History of Philosophy without any gaps — Indian philosophy series](../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB).
+
+**The inherited question.** By the early centuries CE, Brahmins, Buddhists and Jainas argued in public before kings and in the halls of monasteries. They needed agreed rules: what counts as knowing, what counts as a good argument, when a debater has lost. They also needed an account of what there is, for the Buddhists denied lasting substances and selves. Nyāya, "the method", answered the first question. Its sister school Vaiśeṣika, "the school of particularity", answered the second. Later authors merged them into one system.
+
+**The source first.** The Nyāya Sūtra, attributed to Gautama, also called Akṣapāda, opens with a promise. The highest good comes from true knowledge of sixteen topics, from the means of knowledge and its objects down to the ways a debater is defeated (1.1.1). Release comes when false knowledge is removed, and with it, in a chain, fault, activity, birth and pain (1.1.2). Then comes the core of the school. "Perception, inference, comparison and word (verbal testimony) — these are the means of right knowledge" (1.1.3). Vidyabhusana's note to this sūtra sets out how many means each school admits. The Cārvākas admit one, the Vaiśeṣikas and Buddhists two, the Sāṃkhyas three and the Naiyāyikas four. Later Mīmāṃsakas and Vedāntins admit more. Each is defined:
+- *Perception* arises from contact of a sense with its object, is not dependent on words, does not err and is definite (1.1.4).
+- *Inference* is of three kinds (1.1.5).
+- *Comparison* knows a thing by its similarity to a known thing (1.1.6).
+- *Testimony* is the instruction of a reliable person (1.1.7).
+
+The self is known by its marks: "Desire, aversion, volition, pleasure, pain and intelligence are the marks of the soul" (1.1.10). Sūtras 1.1.32–39 set out the five members of a demonstration (pp. 10–12):
+1. *proposition*: the hill has fire
+2. *reason*: because it has smoke
+3. *example*: wherever there is smoke there is fire, as in a kitchen
+4. *application*: so this hill has smoke that goes with fire
+5. *conclusion*: so the hill has fire
+
+Book I, chapter 2 separates honest discussion (*vāda*) from wrangling for victory (*jalpa*) and from cavil that only attacks (*vitaṇḍā*). It catalogues the fallacious reasons.
+
+The Vaiśeṣika Sūtra of Kaṇāda also opens with dharma and the highest good. In Sinha's text, sūtra 1.1.4 names the categories (*padārthas*) whose knowledge leads there: substance, quality, action, universal, particularity and inherence. The nine substances are earth, water, fire, air, ether, time, space, self and mind. Material substances are built from eternal, partless atoms. A whole is a new thing that inheres in its parts, not just their sum. Later authors added absence as a seventh category. The GRETIL e-text follows another recension that has no sūtra listing six categories; its 1.1.4 lists the nine substances. Comparing the two is a first lesson in how sūtra texts were transmitted.
+
+**Its conditions.** The Nyāya Sūtra is usually dated between the second century BCE and the second century CE. Vātsyāyana's commentary followed around the fifth century, then a long sequence of commentaries and sub-commentaries. These texts served an institution: royal and monastic debate, in which reputations, patronage and sometimes whole monasteries were at stake. Their tools were memory, palm-leaf manuscripts and the Sanskrit grammar of Pāṇini, which gave all the schools a common precise language. Vaiśeṣika's atomism and its analysis of qualities sat close to the craft knowledge of medicine and metallurgy. Its category list is what an ordinary language of things, properties and doings looks like when made into a theory. Vidyabhusana and Sinha translated for the Sacred Books of the Hindus, published by the Pāṇini Office in Allahabad. It was an Indian series, and the texts were presented to show that India had its own logic and science.
+
+**Reconstruction.** Take the regress objection and the Nyāya answer (2.1.17–19, pp. 27–28). The objector says:
+1. Every object is known through a means of knowledge.
+2. So the means of knowledge must themselves be established by further means, and so on without end.
+3. Or, if some means are self-established, objects may as well be self-established too, and perception and the rest are superfluous.
+
+The Nyāya reply: the means of knowledge are established "like the illumination of a lamp". A lamp shows the jar, and the eye shows the lamp. Whether something is illuminator or illuminated depends on its role in a particular act of knowing, not on its nature. No infinite regress arises, because we check one means by another when doubt actually arises.
+
+**The strongest objection.** This is the Buddhist challenge, sharpened by Nāgārjuna: a theory of knowledge that needs grounds for its own grounds cannot stop anywhere except by dogma. The Buddhist logicians Dignāga and Dharmakīrti then built a rival logic with only two means of knowledge, perception and inference. Against the self of 1.1.10 stands the Buddhist analysis of persons into aggregates. Read it in [Saṃyutta III: aggregates and appropriation](../../buddhism/readings/SN-Aggregates.lingua#r_1AR9Q814R7T72MASRF0ZPDY9JY). Ask whether desire and memory need one enduring subject, or only a causal series.
+
+**Interpretation and place in the conversation.** Nyāya is usually read as realist epistemology and logic. Dasti's IEP article presents it as a philosophy of knowledge with a theory of substance and self built on it. The rival reading stresses religion: the opening sūtras promise liberation, and the logic serves a soteriology. Later Nyāya argued for God, Īśvara, as the maker of the world and the speaker of the Veda. Through Gaṅgeśa's Navya-Nyāya in the fourteenth century, its technical language became the common idiom of Sanskrit learning. Compare its five members with Aristotle's syllogism in [Logic and philosophy of logic](../../../logic-and-philosophy-of-logic/Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR). Formal validity is taught in Ergon's [Mathematical foundations, logic, and proof](../../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7).
+
+**Work.**
+1. Write the five-membered demonstration for "sound is non-eternal, because it is produced", with a positive and a negative example. Then reduce it to a two-premise syllogism and say what the example adds that the syllogism leaves out.
+2. Using Vidyabhusana pp. 15–17, classify three bad arguments from a current newspaper by the Nyāya fallacies.
+3. Compare Sinha's 1.1.4 with the GRETIL 1.1.4. State what the difference changes for the history of the categories.
+4. Reconstruct 2.1.17–19 as premises and conclusion. Is the lamp analogy a solution, or a redescription of the problem?
+
+**Continue:** [Separate the witness from nature: Sāṃkhya and the Yoga Sūtras](Samkhya-and-Yoga.lingua#r_PQ1HRY26W54A79Q74WTRX07ZTN).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_N9JYW2P8RJHXG89P8TR0G2W9GP

@@ -1,0 +1,42 @@
+Import "Mind-experience-and-subjectivity.lingua"
+Import "sources/De-Anima-Smith.lingua"
+Import "sources/Meditations-Bennett.lingua"
+Import "sources/Elisabeth-Descartes-Bennett.lingua"
+Import "sources/Silveira-Uniao-corpo-alma.lingua"
+Import "sources/Brentano-Psychologie-1874.lingua"
+Import "sources/SEP-Intentionality.lingua"
+Import "sources/SEP-Functionalism.lingua"
+Import "sources/SEP-Chinese-room.lingua"
+Import "sources/Chalmers-Facing-Up.lingua"
+Import "sources/SEP-Knowledge-argument.lingua"
+Import "sources/Teixeira-Chalmers-Psicologia-USP.lingua"
+Import "sources/Locke-Essay-Gutenberg.lingua"
+Import "sources/Berkeley-New-Theory-of-Vision.lingua"
+Import "sources/Held-2011-Newly-sighted.lingua"
+Import "sources/SEP-Molyneux.lingua"
+Import "sources/Named-readings-mind.lingua"
+
+Sources for Mind, experience, and subjectivity (@phmind-sources: 0, is #chapter, #part-of @mind-experience-and-subjectivity) { r_FJ8GJK6Z0GSFAXTZF2KSTP06T2
+The trail reads primary texts in open editions — Aristotle at the Internet Classics Archive, Descartes and Elisabeth in Jonathan Bennett's versions at Early Modern Texts, Brentano's 1874 original in the Internet Archive, Locke and Berkeley at Project Gutenberg — with Chalmers's own online copy of his 1995 paper, the PubMed record of the Project Prakash study, five entries of the Stanford Encyclopedia of Philosophy, and two Brazilian articles from SciELO. Twentieth-century papers and books still in copyright are named with chapter-level assignments in one Record, marked as not inspected. All books stay external to the repository; the lessons give original explanations and short quotations only.
+
+The following source Records belong to this trail:
+
+- [On the Soul — Aristotle, translated by J. A. Smith, Internet Classics Archive](sources/De-Anima-Smith.lingua#r_RPK19GV5QTEEN1FQSJ7EBSS68J)
+- [Meditations on First Philosophy — René Descartes, in Jonathan Bennett's version, Early Modern Texts](sources/Meditations-Bennett.lingua#r_0J2YH6SQAW06Z2X3ZPZ9GDNY95)
+- [Correspondence between Descartes and Princess Elisabeth, 1643–1649 — Jonathan Bennett's version, Early Modern Texts](sources/Elisabeth-Descartes-Bennett.lingua#r_X7PE64QVGVEWF5QZ9GQFRA1175)
+- [A união substancial corpo-alma no âmbito da nova ciência cartesiana — Ligia Fraga Silveira, Trans/Form/Ação, 1984](sources/Silveira-Uniao-corpo-alma.lingua#r_7AWBNYYTYSF2R67D4TD2D4F9CJ)
+- [Psychologie vom empirischen Standpunkte, volume 1 — Franz Brentano, Leipzig 1874, Internet Archive scan](sources/Brentano-Psychologie-1874.lingua#r_5J6KVKTY2FT90R764YB57QYT4N)
+- [Intentionality — Pierre Jacob, Stanford Encyclopedia of Philosophy](sources/SEP-Intentionality.lingua#r_1F3YT0PG5QWZYAHFEGYJ1JDJZZ)
+- [Functionalism — Janet Levin, Stanford Encyclopedia of Philosophy](sources/SEP-Functionalism.lingua#r_SDBW7NHM84PKBWKH9HNP5EWH4B)
+- [The Chinese Room Argument — David Cole, Stanford Encyclopedia of Philosophy](sources/SEP-Chinese-room.lingua#r_548VRCJWJB8GAVZWHZ1872FMGB)
+- [Facing Up to the Problem of Consciousness — David J. Chalmers, 1995](sources/Chalmers-Facing-Up.lingua#r_C24R90MKVCXQ8225PKXP89CSMA)
+- [Qualia: The Knowledge Argument — Martine Nida-Rümelin and Donnchadh O Conaill, Stanford Encyclopedia of Philosophy](sources/SEP-Knowledge-argument.lingua#r_W41VP3M378BZA3KVR1DAWMDX27)
+- [A teoria da consciência de David Chalmers — João de Fernandes Teixeira, Psicologia USP, 1997](sources/Teixeira-Chalmers-Psicologia-USP.lingua#r_GEZD5WDTYH3PVRHBEBDFHCPR7P)
+- [An Essay Concerning Humane Understanding, volume 1 — John Locke, Project Gutenberg ebook 10615](sources/Locke-Essay-Gutenberg.lingua#r_Z7C6NYQ485ZDKDMVRHAGDPFAZ9)
+- [An Essay Towards a New Theory of Vision — George Berkeley, Project Gutenberg ebook 4722](sources/Berkeley-New-Theory-of-Vision.lingua#r_RVQFYZ3NJ862FMBDT5DZ2R82PV)
+- [The newly sighted fail to match seen with felt — Held, Ostrovsky, de Gelder, Gandhi, Ganesh, Mathur and Sinha, Nature Neuroscience, 2011](sources/Held-2011-Newly-sighted.lingua#r_7TTJDDHPY90SKGXW8EKCQ29MD1)
+- [Molyneux's Problem — Marjolein Degenaar, Stanford Encyclopedia of Philosophy](sources/SEP-Molyneux.lingua#r_8NGGNE4AE2C68NZ9Z9B9081YKN)
+- [Named twentieth-century readings for the philosophy of mind — not inspected](sources/Named-readings-mind.lingua#r_K7RSFM7C1CFTVBBVRPJQYXA3JH)
+
+**Return:** [Mind, experience, and subjectivity](Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K).
+} r_FJ8GJK6Z0GSFAXTZF2KSTP06T2

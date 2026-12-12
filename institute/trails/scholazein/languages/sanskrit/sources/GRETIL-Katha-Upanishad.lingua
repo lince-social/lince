@@ -1,0 +1,13 @@
+Import "../Sanskrit.lingua"
+
+Kaṭhopaniṣad, text after Olivelle 1998 — GRETIL (@sktread-src-gretil-katha: 0, is #reference, #part-of @sktread-sources) { r_Z4F6HX2645GD8S7F7TD66Y4MS4
+Kaṭhopaniṣad. Based on Patrick Olivelle, The Early Upaniṣads: Annotated Text and Translation, New York 1998, pages 374–402. Input and proofreading by the Vienna University Student Team, summer semester 2016; GRETIL version of 9 November 2016; TEI version of 31 July 2020. Sanskrit in IAST; references in the form kau_2.18, by vallī and verse. [Plain-text file](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/plaintext/sa_kathopaniSad.txt) · [HTML file](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/html/sa_kathopaniSad.htm).
+
+**Licence:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0, with GRETIL's good-faith notice.
+
+**Inspected on 12 December 2026:** the header and notes; verses 1.1–1.3, 2.18–2.19, 3.3–3.4 and 3.9, all quoted in this trail. The file drops the distinction between anusvāra and anunāsika, as its note says.
+
+**How to use it:** the text for the Kaṭha reading. Its numbering is Olivelle's continuous vallī numbering; older translations such as Müller's number by adhyāya and vallī, so 2.18 here is I.2.18 there. GRETIL also holds Śaṅkara's Kaṭhopaniṣadbhāṣya as sa_zaMkara-kaThopaniSadbhASya, whose commentary on 1.1 and 2.18 was read for the Kaṭha lesson.
+
+**Return:** [Sanskrit sources — open texts, grammars, dictionaries and translations](../Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_Z4F6HX2645GD8S7F7TD66Y4MS4

@@ -1,0 +1,13 @@
+Import "../Environmental-history.lingua"
+
+MapBiomas land cover and land use, Collection 11 — Projeto MapBiomas (@envh-src-mapbiomas: 0, is #reference, #part-of @envh-sources) { r_TYPVQGRN5MTRV9TFH33PCBPT9C
+Projeto MapBiomas, Coleção 11 da Série Anual de Mapas de Cobertura e Uso da Terra do Brasil, August 2026; annual maps from Landsat imagery at 30-metre resolution, 1985–2025. Portuguese and English. [MapBiomas Brasil](https://brasil.mapbiomas.org/) · [Cobertura e uso da terra](https://brasil.mapbiomas.org/iniciativas-e-produtos/cobertura-e-uso-da-terra/) · [Estatísticas](https://brasil.mapbiomas.org/downloads/estatisticas/) · [Plataforma](https://plataforma.brasil.mapbiomas.org/).
+
+**Licence:** the site states that MapBiomas data are public, open and free with reference to the source, under CC BY 4.0; the workbook asks for the citation "Projeto MapBiomas – Coleção [versão] da Série Anual de Mapas de Cobertura e Uso da Terra do Brasil, acessado em [data] através do link: [LINK]".
+
+**Inspected on 12 December 2026:** the land-cover product page (Collection 11, more than 30 classes, 1985–2025); the statistics page; and the workbook MAPBIOMAS_BRAZIL-COL.11-BIOME_STATE.xlsx, downloaded to a scratch folder outside the repository, with sheets READ_ME, COVERAGE_11, TRANSITION_11, PIVOT_COVERAGE, PIVOTCHART_COVERAGE, PIVOT_TRANSITION, METADATA and LEGEND_CODE. From COVERAGE_11, summed over state rows of the Mata Atlântica biome at class level 2: forest formation about 29.60, 27.15 and 27.67 million hectares in 1985, 2005 and 2025; pasture 44.60, 41.97 and 33.66; agriculture 9.72, 15.42 and 20.46; forest plantation 1.16, 2.66 and 4.92; urban area 1.02, 1.71 and 2.29. The site noted that GeoTIFF map downloads were temporarily suspended in favour of Google Earth Engine assets.
+
+**How to use it:** the data of the independent investigation and of the sixth lesson's Brazilian exercise. Cite the collection and access date; check results against an earlier collection before claiming a trend.
+
+**Return:** [Environmental history sources — data, primary texts and scholarship](../Sources.lingua#r_NF9VQSXKXX924GTD6GJFPZP91V).
+} r_TYPVQGRN5MTRV9TFH33PCBPT9C

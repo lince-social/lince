@@ -1,0 +1,22 @@
+Import "../Markets-organisations-and-economic-coordination.lingua"
+
+Model a competitive market and find where markets fail (@pemkt-competitive-markets-limits: 0, is #chapter, #part-of @markets-organisations-and-economic-coordination, #source "../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2", #markets-organisations-and-economic-coordination "Hayek-knowledge-and-the-calculation-debate.lingua#r_AS6ZNJ0D1X34HXF1KA05C8BT2N") { r_SAJWTSN7V9Q5KQYGH1S0W1YMA6
+**Read:** [CORE Econ](../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2), The Economy 2.0 Microeconomics 8.3 "Competitive equilibrium and price-taking", 8.5 "Gains from trade in competitive equilibrium: Allocation and distribution", 8.6 "Changes in supply and demand", 8.12 "The effect of a tax", 8.13 "Price controls"; 10.2 "The external effects of pollution", 10.6 "Public goods, non-rivalry, and excludability", 10.8 on asymmetric information and 10.11 "The limits of markets". In Portuguese, A Economia unit 12 "Mercados, eficiência e políticas públicas".
+
+**The source first.** A competitive market has many buyers and sellers, none able to set the price. Supply and demand curves summarise their willingness to sell and buy; at the market-clearing price no one who wants to trade at that price is left out, and the gains from trade, consumer and producer surplus, are as large as they can be. A shift in demand or supply moves the price and quantity in predictable directions, which makes the model the most testable piece of economics. CORE then lists where the result fails: external effects, such as pollution, which are not priced; public goods, which are non-rival and hard to exclude; asymmetric information, which leads to adverse selection and moral hazard; and market power. Unit 10 closes with the limits of markets: some things, such as votes, organs or children, should not be bought and sold even if trade would be mutually beneficial, because of fairness, repugnance or the effect of prices on motives.
+
+**Its conditions.** The model was formalised by Alfred Marshall in the 1890s from older ideas, and generalised by Léon Walras's general equilibrium and the Arrow–Debreu theorems. It describes well markets for standardised goods with many traders, such as grain, currency or fish auctions. It describes less well markets with a few large firms, branded goods or long relationships, which are most of a modern economy. CORE's authors, Samuel Bowles and Wendy Carlin among them, designed the course after 2008 to put power, information and institutions in from the start.
+
+**Interpretation.** The welfare reading says competitive markets are efficient unless a specific failure is shown, and that policy should correct failures with taxes, subsidies, regulation or the creation of property rights, as Coase argued. The strongest rival readings come from several schools. Austrian economists, Hayek's line, say the equilibrium model misses what markets do, which is to discover information through rivalry, so that perfect competition is not a useful ideal. Marxian and Polanyian critics say the model takes the distribution of property as given and that markets in labour and land are not like markets in fish. Behavioural economists, read in the money trail, add that people misjudge risk and are moved by framing. A fair test asks which predictions hold: does a tax on fuel raise its price by the amount the model predicts, given elasticities?
+
+**Work:**
+
+1. Draw supply and demand for coffee beans. Show the effect of a frost in Minas Gerais and of a rise in world demand. What happens to price and quantity in each case?
+2. A tax of R$ 1 per litre is placed on petrol. With CORE 8.12, explain who bears it and what determines the split.
+3. Choose one Brazilian example for each market failure in unit 10, with a sentence on how it is handled by law or policy.
+4. Write 300 words on one thing you think should not be for sale in Brazil, using CORE 10.11's arguments and one rival.
+
+**Continue:** [Follow the socialist calculation debate from Mises and Lange to Hayek](Hayek-knowledge-and-the-calculation-debate.lingua#r_AS6ZNJ0D1X34HXF1KA05C8BT2N).
+
+**Return:** [Markets, organisations, and economic coordination](../Markets-organisations-and-economic-coordination.lingua#r_36S6PP6AZYT11CGX09K042DRGY).
+} r_SAJWTSN7V9Q5KQYGH1S0W1YMA6

@@ -1,0 +1,27 @@
+Import "../Political-ecology.lingua"
+
+Investigate a conflict over land, water or forest (@polecol-investigate-conflict: 0, is #chapter, #part-of @political-ecology, #source "../sources/Fiocruz-Mapa-de-Conflitos.lingua#r_X9C7NDYDDBSE7HBZGNNATA2WE9", #source "../sources/CPT-Conflitos-no-Campo.lingua#r_SYQWBJE2HBHFCE35WHDMDSYVVJ", #source "../sources/MapBiomas.lingua#r_3MPAZFJ3DA42XDQ642S21BCD66", #source "../sources/INPE-PRODES-TerraBrasilis.lingua#r_ECW15EVCQYN7AJSKMPJ57BCVV8", #source "../sources/Acselrad-Disputas-Cognitivas-2014.lingua#r_BC6644VCMZ32EFN5Y76VCXGA6Q", #source "../sources/Blaikie-Brookfield-Land-Degradation-and-Society.lingua#r_CYP19ARXM5CW3HFAEP626AQTJ3") { r_MDK52ZPQEF9FWTMTC1FMTX41AD
+**The question.** In one Brazilian conflict over land, water or forest that has lasted at least five years — a dam, a mine, a plantation, a conservation unit, a land claim — what has changed on the ground, who has gained and lost, and what explains the outcome?
+
+**Read:** the chain of explanation in [Blaikie and Brookfield](../sources/Blaikie-Brookfield-Land-Degradation-and-Society.lingua#r_CYP19ARXM5CW3HFAEP626AQTJ3); [Acselrad](../sources/Acselrad-Disputas-Cognitivas-2014.lingua#r_BC6644VCMZ32EFN5Y76VCXGA6Q) on knowledge disputes; and the methods lesson.
+
+**Evidence to assemble and preserve.**
+
+- The case's entries in the [Fiocruz map](../sources/Fiocruz-Mapa-de-Conflitos.lingua#r_X9C7NDYDDBSE7HBZGNNATA2WE9) and the [CPT reports](../sources/CPT-Conflitos-no-Campo.lingua#r_SYQWBJE2HBHFCE35WHDMDSYVVJ), with dates of access.
+- Land-cover change from [MapBiomas](../sources/MapBiomas.lingua#r_3MPAZFJ3DA42XDQ642S21BCD66) and, in the Amazon, deforestation from [PRODES](../sources/INPE-PRODES-TerraBrasilis.lingua#r_ECW15EVCQYN7AJSKMPJ57BCVV8), for the area and a comparison area, with versions and classes.
+- The legal and administrative record: licences and impact studies, the decree or law creating any conservation unit or Indigenous land, court decisions and prosecutors' actions, all cited by number and date.
+- Documents and statements of each party: companies, agencies, movements, communities.
+- If you interview people involved, the design passes first through [Research ethics and professional practice](../../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ); in conflicts with violence, protect the identity of those who speak and do not publish the locations of people at risk.
+
+**Three explanations to test.**
+
+1. *Political ecology.* The outcome follows from unequal power over land, water and knowledge, and the chain of explanation reaches markets and the state. It predicts that environmental costs fall on the groups with the least power and that technical procedures favoured the stronger party.
+2. *Institutions and enforcement.* The outcome follows from the quality of law, licensing and enforcement; where they worked, conflict was resolved. It predicts that differences in enforcement explain differences in outcome between similar cases.
+3. *Economic opportunity.* The outcome follows from prices and the returns of different land uses — cattle, soya, timber, minerals, extraction. It predicts that land use follows prices regardless of the conflict.
+
+**Report.** Write 3,000 to 5,000 words with a map of the area, a land-cover graph, a timeline of the conflict and its legal record, a table of parties and their claims, a section weighing the three explanations against evidence chosen in advance, and a section on the limits of the sources. After one reader's criticism, revise and record what changed.
+
+**Mastery check.** The investigation reaches the independent level when the land-cover analysis can be rerun from your files, every legal act is cited by number and date, each explanation has had a fair test, and the conclusion names the strongest evidence against itself.
+
+**Return:** [Political ecology](../Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV).
+} r_MDK52ZPQEF9FWTMTC1FMTX41AD

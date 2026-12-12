@@ -1,0 +1,36 @@
+Import "Historical-inquiry-and-historiography.lingua"
+Import "sources/Langlois-Seignobos-Introduction-to-the-study-of-history.lingua"
+Import "sources/Bloch-The-historians-craft.lingua"
+Import "sources/Carr-What-is-history.lingua"
+Import "sources/Renfrew-Bahn-Archaeology.lingua"
+Import "sources/IntCal20-SHCal20-and-OxCal.lingua"
+Import "sources/NOAA-Paleoclimatology-tree-rings.lingua"
+Import "sources/Valla-Donation-of-Constantine.lingua"
+Import "sources/Marx-Preface-1859-and-Eighteenth-Brumaire.lingua"
+Import "sources/Braudel-La-longue-duree.lingua"
+Import "sources/Thompson-Making-of-the-English-working-class.lingua"
+Import "sources/Yamashita-Strasbourg-and-the-Annales.lingua"
+
+Historical inquiry sources — Bloch, Carr, Langlois and Seignobos, IntCal, the schools and Brazilian readings (@hih-sources: 0, is #chapter, #part-of @historical-inquiry-and-historiography) { r_GK2X0GNEVYKVYFXZ25RMZ84AVB
+The trail reads three classics of method — a positivist manual, Bloch's unfinished defence of the craft and Carr's lectures — beside an archaeology textbook, the open calibration curves and tree-ring archive that every radiocarbon date now depends on, one founding act of source criticism, the programmatic texts of the main schools, and a Brazilian article on the birth of the Annales. The lessons give original explanations and assign chapters, sections or pages. Books and downloads stay outside the repository.
+
+The following source Records belong to this trail:
+
+- [Introduction to the Study of History — Langlois and Seignobos, translated by G. G. Berry](sources/Langlois-Seignobos-Introduction-to-the-study-of-history.lingua#r_WAZQC6EEHSBAKKK936DSMZ3ZTM)
+- [The Historian's Craft — Marc Bloch, with the Brazilian edition Apologia da História](sources/Bloch-The-historians-craft.lingua#r_SW02F2TG66JB5A7VQRKSXTMXSG)
+- [What is History? — E. H. Carr](sources/Carr-What-is-history.lingua#r_QTCXNPSCS63X6CYNM8G0A01S3E)
+- [Archaeology: Theories, Methods and Practice — Colin Renfrew and Paul Bahn](sources/Renfrew-Bahn-Archaeology.lingua#r_WSYA05C7A49KXKQKHY9JG52FFK)
+- [IntCal20, SHCal20 and OxCal — the radiocarbon calibration curves and software](sources/IntCal20-SHCal20-and-OxCal.lingua#r_1SA3AE2R6XTZA9EFAZERAW3P12)
+- [NOAA Paleoclimatology — the International Tree-Ring Data Bank](sources/NOAA-Paleoclimatology-tree-rings.lingua#r_90Y1NKH9J9GS8R7500KBDPEF7F)
+- [Discourse on the Forgery of the Alleged Donation of Constantine — Lorenzo Valla, translated by C. B. Coleman](sources/Valla-Donation-of-Constantine.lingua#r_7KQQTVN6NFT8F0JA87KDWC81CC)
+- [Marx — Preface of 1859 and The Eighteenth Brumaire of Louis Bonaparte](sources/Marx-Preface-1859-and-Eighteenth-Brumaire.lingua#r_ERVBXWWXNXVX1HG5XK6AFVBWAX)
+- [Histoire et sciences sociales: la longue durée — Fernand Braudel, Annales 1958](sources/Braudel-La-longue-duree.lingua#r_05JARR08P6SM055TGPD3TSQJ6Z)
+- [The Making of the English Working Class — E. P. Thompson](sources/Thompson-Making-of-the-English-working-class.lingua#r_MSATW9EC55ZTZR1SPE7863XPM5)
+- [De Straßburg a Strasbourg: Marc Bloch, Lucien Febvre e o nascimento dos Annales — Jougi Guimarães Yamashita, Revista Maracanã 2021](sources/Yamashita-Strasbourg-and-the-Annales.lingua#r_N45Y9J7GB1EDE9P3KZ24C1AEA0)
+
+Shared with the era trails: the Lagoa Santa papers, the p3k14c database, the Smithsonian's Human Origins site and the Posth genome study live in [Human origins and prehistory sources](../human-origins-and-prehistory/Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD); OpenStax World History and Thucydides live in [Ancient and medieval history sources](../ancient-and-medieval-histories/Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M).
+
+Access differs. Open and public domain: Langlois and Seignobos on Project Gutenberg; Valla in Coleman's 1922 translation; the Marx texts at the Marxists Internet Archive. Open access under Creative Commons Attribution: the IntCal20 and SHCal20 papers. Free to read: the Persée edition of Braudel's article, the NOAA archive, the Revista Maracanã article. Copyrighted and assigned by chapter, not inspected: Carr, Renfrew and Bahn, Thompson; Bloch's book was located through library records and its French text at UQAC did not answer on 12 December 2026. Every entry was checked on that date.
+
+**Return:** [Historical inquiry and historiography](Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
+} r_GK2X0GNEVYKVYFXZ25RMZ84AVB

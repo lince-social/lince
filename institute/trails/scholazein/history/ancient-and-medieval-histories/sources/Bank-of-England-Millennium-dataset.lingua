@@ -1,0 +1,13 @@
+Import "../Ancient-and-medieval-histories.lingua"
+
+A millennium of macroeconomic data for the UK — Bank of England (@amh-src-boe: 0, is #reference, #part-of @amh-sources) { r_BQ3P7G9BCJPSX608MGX0Y16KBF
+Bank of England. **A millennium of macroeconomic data for the UK**, version 3.1, updated to 2016; compiled by Bank staff, with Ryland Thomas as the named contact. [Research datasets page](https://www.bankofengland.co.uk/statistics/research-datasets) and [spreadsheet](https://www.bankofengland.co.uk/-/media/boe/files/statistics/research-datasets/a-millennium-of-macroeconomic-data-for-the-uk.xlsx). English; one Excel workbook of about 27 MB.
+
+**Licence:** published by the Bank of England for reuse with acknowledgement under its terms of use.
+
+**Inspected on 12 December 2026:** the research-datasets page, which explains that the spreadsheet was first called "Three centuries of macroeconomic data" and was built alongside a 2010 Quarterly Bulletin article; the downloaded workbook: the notes on what is new in version 3.1; sheet A2 on the population of England and Great Britain from 1086, after Broadberry and others 2015, giving England about 4.81 million in 1348 and 2.60 million in 1351; sheets A47 on wages and prices and A48 on real consumption and product wages from 1209, with sources including Gregory Clark's farm and building wages and Humphries and Weisdorf's annual earnings.
+
+**How to use it:** the dataset for the wages investigation. Keep the downloaded file outside the repository; record the version, sheet and column of every series used.
+
+**Return:** [Ancient and medieval history sources](../Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M).
+} r_BQ3P7G9BCJPSX608MGX0Y16KBF

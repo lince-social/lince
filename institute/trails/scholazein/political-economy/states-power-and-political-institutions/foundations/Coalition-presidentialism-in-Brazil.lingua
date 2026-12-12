@@ -1,0 +1,22 @@
+Import "../States-power-and-political-institutions.lingua"
+
+Analyse coalition presidentialism and the Brazilian state since 1988 (@pestate-coalition-presidentialism: 0, is #chapter, #part-of @states-power-and-political-institutions, #source "../sources/Bases-Institucionais-Figueiredo-Limongi.lingua#r_FPPTS2Y7P135FKT7VS85VJFSKV", #source "../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM", #source "../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA", #states-power-and-political-institutions "The-politics-of-economic-policy.lingua#r_HJQYB0KM7K5NE2DD5MDZR67VF9") { r_Q6X5M04XY9FNY9W0ZWNKGCDDHD
+**Read:** [Bases institucionais do presidencialismo de coalizão — Argelina Figueiredo and Fernando Limongi](../sources/Bases-Institucionais-Figueiredo-Limongi.lingua#r_FPPTS2Y7P135FKT7VS85VJFSKV), Lua Nova, 1998; Sérgio Abranches, Presidencialismo de coalizão: o dilema institucional brasileiro, Dados, 1988, in a library; data from the [TSE open data portal](../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM) and [V-Dem](../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA).
+
+**The source first.** In 1988, as the new Constitution was written, Abranches named the Brazilian system presidencialismo de coalizão: a president elected directly must govern with a multiparty coalition in a fragmented Congress, a combination he thought fragile and prone to crisis. Many political scientists predicted paralysis: proportional representation with open lists, many parties and weak party discipline, combined with a strong president, seemed a recipe for deadlock. Figueiredo and Limongi contested this. They argue that the 1988 Constitution did not leave untouched the institutional base of the political system: it increased the president's legislative powers, through provisional measures and control of the budget, and gave party leaders in Congress new instruments to control the action of deputies. The picture that emerges is of a strong, well-equipped executive and disciplined parties, which can govern by building coalitions with ministries and budget amendments.
+
+**Its conditions.** Brazil returned to civilian rule in 1985 and elected its president directly in 1989. Two presidents have been impeached since, Fernando Collor in 1992 and Dilma Rousseff in 2016, and coalition management has repeatedly involved scandals over the exchange of support for resources. Recent changes gave Congress more control over budget amendments, shifting the balance described in 1998.
+
+**Interpretation.** The institutionalist reading of Figueiredo and Limongi says Brazil's system works through executive power and party leaders, so the problem is not paralysis but the terms of coalitions. The strongest rival readings are the older pessimism, revived by the impeachments and by the growth of mandatory budget amendments, which says the system is unstable and fosters clientelism; and a political-economy reading, from the previous lessons, which asks whose interests coalitions serve, organised sectors in Olson's sense or the median voter. The test is in roll-call votes and budget execution: how often does the executive win, and at what price? Figueiredo and Limongi's own evidence was that presidents won most votes with disciplined party support; later researchers measured the cost in ministries and amendments. The learner can reproduce a small part of this with the Chamber of Deputies' open data on votes, which records how each deputy voted and how party leaders oriented the vote.
+
+**Work:**
+
+1. Explain in your own words the difference between the 1988 and the 1998 arguments.
+2. From the TSE open data, find the number of parties that won seats in the Chamber of Deputies in 1990 and in the latest election, and compute the effective number of parties with the formula one divided by the sum of squared seat shares.
+3. List the instruments a Brazilian president uses to build a coalition, ministries, provisional measures, the release of budget amendments and appointments in state companies, and say which have changed since 2015.
+4. Write 400 words on whether the impeachment of 2016 refutes Figueiredo and Limongi.
+
+**Continue:** [Explain the politics of economic policy — Kalecki, Nordhaus and central bank independence](The-politics-of-economic-policy.lingua#r_HJQYB0KM7K5NE2DD5MDZR67VF9).
+
+**Return:** [States, power, and political institutions](../States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ).
+} r_Q6X5M04XY9FNY9W0ZWNKGCDDHD

@@ -1,0 +1,41 @@
+Import "../Metaphysics-and-ontology.lingua"
+
+Substance — Aristotle, Spinoza and Locke on what things fundamentally are (@phmet-substance: 0, is #chapter, #part-of @metaphysics-and-ontology, #source "../sources/Aristotle-Internet-Classics-Archive.lingua#r_MME37289HEFPVN5GEB52JBVPWH", #source "../sources/Spinoza-Ethics-Elwes.lingua#r_KQAF4JZ8XTCQ0J5W28PZZMZ970", #source "../sources/Locke-Essay-Gutenberg.lingua#r_31NSXZWMAHY76CH5H3EG9E3J0Q", #source "../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS", #metaphysics-and-ontology "Universals.lingua#r_3Y303ZE4V1MVDF2QNXHNWHJE53") { r_C7RGF6Z748WC4VHPT2Z54TEMDY
+**Read:** Aristotle, [Categories](../sources/Aristotle-Internet-Classics-Archive.lingua#r_MME37289HEFPVN5GEB52JBVPWH) chapter 5, and Metaphysics Book VII (Zeta), chapters 1 and 3; Spinoza, [Ethics](../sources/Spinoza-Ethics-Elwes.lingua#r_KQAF4JZ8XTCQ0J5W28PZZMZ970) Part I, definitions I–VI and propositions I–XIV; Locke, [Essay](../sources/Locke-Essay-Gutenberg.lingua#r_31NSXZWMAHY76CH5H3EG9E3J0Q) II.23.1–6. Portuguese companion: Guido Imaguire, Categorias Ontológicas, in the [Compêndio em Linha](../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS).
+
+**Preparation:** [Being and change](Being-and-change.lingua#r_FSEQWF2P49AZ27YS1TKX5M9THA). The Ancient Greek trail's seminar on [Aristotle on substance](../../ancient-greek-philosophy/research/seminars/Aristotle-substance.lingua#r_3B9A85Q4MC2K5NN4W1X1BQYEE5) goes deeper into Zeta.
+
+**The inherited question.** If change needs something that persists, what is that something? Aristotle's name for the primary kind of being is ousia, translated substance: what a thing fundamentally is, on which everything else about it depends.
+
+**The source first — Aristotle.** The Categories gives a test. Primary substance "is that which is neither predicable of a subject nor present in a subject; for instance, the individual man or horse." Colours, sizes and relations are present in substances; species and genera, "man" and "animal", are said of them and are secondary substances. Everything else exists by depending on primary substances: if they did not exist, nothing else would. Metaphysics VII reopens the question. Being is said in many ways but always with reference to substance (VII.1). Candidates for substance are the essence, the universal, the genus and the substratum (VII.3); the substratum, if stripped of every attribute, turns into bare matter, which cannot be what a thing is, so Aristotle turns to form — the essence that makes this matter a horse.
+
+**The source first — Spinoza.** Spinoza keeps the Aristotelian test and applies it with full rigour. "By substance, I mean that which is in itself, and is conceived through itself" (definition III). A substance depends on nothing; two substances cannot share an attribute; a substance is infinite and necessarily exists; so "besides God no substance can be granted or conceived" (proposition XIV). Individual things — this stone, this person — are modes, ways in which the one substance, God or Nature, exists under the attributes of thought and extension.
+
+**The source first — Locke.** Locke asks where our idea of substance comes from. We find certain simple ideas — colour, weight, hardness — going constantly together and, unable to imagine them subsisting by themselves, we suppose a substratum that supports them. But asked what that support is, we have nothing to say: our idea of substance in general is "only a supposition of he knows not what support" of qualities, like the Indian philosopher whose world rests on an elephant and the elephant on a tortoise.
+
+**Its conditions.** Aristotle wrote these treatises as working texts for teaching in the Lyceum in the fourth century BCE; they reached the Latin West through Boethius and through Arabic commentators, and substance became the backbone of scholastic theology, including the doctrine of transubstantiation. Spinoza, a lens grinder expelled from the Amsterdam Jewish community in 1656, wrote the Ethics in the Dutch Republic, a commercial society tolerant by the standards of the time but not enough for him to publish it; it appeared after his death in 1677. Locke wrote as a physician and political adviser of the Whig opposition, an ally of Boyle's corpuscular chemistry, for which the visible qualities of things are effects of an unknown inner constitution.
+
+**Reconstruction of Spinoza's monism, in outline.**
+
+1. A substance is in itself and conceived through itself.
+2. Two substances cannot have the same attribute, for nothing would distinguish them.
+3. A substance cannot be produced by another, for it would then be conceived through its cause.
+4. Therefore a substance exists by its own nature, and is infinite.
+5. God, the being with infinite attributes, exists necessarily.
+6. Any other substance would share an attribute with God, contrary to 2.
+7. Therefore God is the only substance.
+
+**Interpretation.** The main reading presents three answers: substance as the individual thing (Aristotle), as the one self-dependent whole (Spinoza), and as an unknowable support we posit (Locke). The strongest objection to the whole notion comes from Hume and later from Russell: a bundle of qualities, or of events, is all experience or physics needs, so substance is an idle posit. The rival reply, developed by contemporary neo-Aristotelians, is that a bundle theory cannot explain why some properties belong together necessarily, or how the same thing persists while its properties change; something like form is needed after all. Against Spinoza, the classic objection is to step 2: why can two substances not share one attribute and differ in their modes?
+
+**Place in the conversation.** Descartes allowed two created substances, mind and body; Leibniz infinitely many simple substances, the monads; Berkeley denied material substance; Kant made substance a category of the understanding. Buddhist philosophers had long argued that the self and things are bundles without a substance; Whitehead's process philosophy is a modern ally.
+
+**Work:**
+
+1. Apply the Categories test to five items: Brazil, the Amazon river, the colour of a ripe açaí, the species Euterpe oleracea, and a samba school. Which are primary substances, and where does the test give no clear answer?
+2. Reconstruct Locke's argument of II.23.2 and say what a defender of Aristotle's form would reply.
+3. Find the weakest step in the reconstruction of Spinoza's monism and write a 300-word objection.
+
+**Continue:** [Universals — Porphyry's questions from Boethius to Quine](Universals.lingua#r_3Y303ZE4V1MVDF2QNXHNWHJE53).
+
+**Return:** [Metaphysics and ontology](../Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+} r_C7RGF6Z748WC4VHPT2Z54TEMDY

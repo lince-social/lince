@@ -1,0 +1,33 @@
+Import "Development-inequality-and-international-Political-Economy.lingua"
+Import "sources/Formacao-Economica-do-Brasil-Furtado.lingua"
+Import "sources/Economic-Development-of-Latin-America-Prebisch.lingua"
+Import "sources/Unlimited-Supplies-of-Labour-Lewis.lingua"
+Import "sources/Marini-on-the-Marxists-Internet-Archive.lingua"
+Import "sources/What-Washington-Means-by-Policy-Reform-Williamson.lingua"
+Import "sources/East-Asian-Miracle-World-Bank.lingua"
+Import "sources/UNDP-Human-Development-Reports.lingua"
+
+Development sources — Prebisch, Furtado, Lewis, Williamson and development data (@pedev-sources: 0, is #chapter, #part-of @development-inequality-and-international-political-economy) { r_VKXTWJVJ0TA2KYNZYS00ANHRAB
+Prebisch is read in the United Nations text of 1950; Furtado in a library or bookshop edition; Williamson on the Peterson Institute's site; the World Bank report on its documents site; development data from the Maddison Project, the Penn World Table and the UNDP. Each Record says what was inspected on 12 December 2026.
+
+- [Formação Econômica do Brasil — Celso Furtado, 1959](sources/Formacao-Economica-do-Brasil-Furtado.lingua#r_BEXZ7VJWRYTNRWQFP54XR21JW7)
+- [The Economic Development of Latin America and its Principal Problems — Raúl Prebisch, 1950](sources/Economic-Development-of-Latin-America-Prebisch.lingua#r_TK5K0ZGWT7ZQARN832ZJDX5WWQ)
+- [Economic Development with Unlimited Supplies of Labour — W. Arthur Lewis, 1954](sources/Unlimited-Supplies-of-Labour-Lewis.lingua#r_QCD8G0NV8EXA1Z7FVAX8YTJYFP)
+- [Ruy Mauro Marini — works on the Marxists Internet Archive, Portuguese section](sources/Marini-on-the-Marxists-Internet-Archive.lingua#r_2W255VSFQWYNABNYWGECXWP4ND)
+- [What Washington Means by Policy Reform — John Williamson, 1990](sources/What-Washington-Means-by-Policy-Reform-Williamson.lingua#r_2P9ASBB4WPDWXF08HE3X1NMCFD)
+- [The East Asian Miracle: Economic Growth and Public Policy — World Bank, 1993](sources/East-Asian-Miracle-World-Bank.lingua#r_TXKMC9226HB0K343082TAG5NFT)
+- [Human Development Reports and data — United Nations Development Programme](sources/UNDP-Human-Development-Reports.lingua#r_55QR9MC2ENR4XES1DACKV35DH3)
+
+Access differs: Prebisch's report is a United Nations publication; Furtado, Lewis and Marini's printed works are in copyright; Williamson's paper and the World Bank report are free to read on their publishers' sites; the data are free with citation.
+
+Borrowed from other Political-Economy trails and the area:
+
+- [ricardo](../political-economy-value-production-and-distribution/sources/Principles-Ricardo.lingua#r_JKWPMGY5V4B8TVA8FYQ2Q4F495)
+- [The Economy — CORE Econ](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [Maddison Project Database](../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP)
+- [Our World in Data](../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G)
+- [World Inequality Database](../sources/World-Inequality-Database.lingua#r_BHX1A37D1GCMRK27PH120XW9WD)
+- [Penn World Table](../political-economy-of-production-and-infrastructure/sources/Penn-World-Table.lingua#r_DSRCEV6P74TVN2SD0FD8WDDC9B)
+
+**Return:** [Development, inequality, and international Political-Economy](Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S).
+} r_VKXTWJVJ0TA2KYNZYS00ANHRAB

@@ -1,0 +1,38 @@
+Import "../Popular-literature.lingua"
+
+Investigate O Guarani from serial to classic — who made a folhetim popular (@poplit-investigate-guarani: 0, is #chapter, #part-of @popular-literature, #source "../sources/Alencar-Como-e-porque-sou-romancista.lingua#r_8ACATJR0NSP9WW4QH531JCG9HS", #source "../sources/Alencar-O-Guarany-Garnier-1883.lingua#r_52S2ENRHAGA513193W1345PKTJ", #source "../sources/Meyer-Folhetim-uma-historia.lingua#r_K3ZQB9E27N839B2BY3GQBTA3FW", #source "../sources/Retratos-da-Leitura-no-Brasil.lingua#r_K60YAT6D9DT0T3A485CGCS5HXX") { r_BJ6E95ERDNZEGMCDQJFWF7Z5JF
+**The question.** O Guarani is one of the few Brazilian novels that nearly every Brazilian can name: a school classic, an opera, a radio signature tune, films, comics and television versions. It began as a newspaper serial written in haste in 1857. Did its lasting popularity come from the serial readers who first followed it, or was it made later — by the publisher Garnier, by Carlos Gomes's opera of 1870, by schools and by the nationalist canon of Indianism? This independent investigation asks you to answer from primary sources and to test the explanation you prefer against its rival.
+
+**The primary sources.**
+
+1. [Como e porque sou romancista — José de Alencar](../sources/Alencar-Como-e-porque-sou-romancista.lingua#r_8ACATJR0NSP9WW4QH531JCG9HS), a letter dated May 1873 and printed in 1893. It gives the author's account: O Guarany written day by day for the Diário do Rio de Janeiro between February and April 1857; a thousand-copy offprint sold to the bookseller Brandão, of which three hundred were spoiled and seven hundred sold at 2$000; copies resold two years later at 5$000 or more by second-hand dealers who hung them on a cord under the arches of the Paço; no review or notice in the press except in a Rio Grande do Sul paper that reprinted the serial without permission and then used its type for an offprint; the sale of a second and third edition — apparently of O Guarany, though the sentence does not name the book — to Garnier before 1862; and, in 1873, the claim that the work "anda actualmente ... na sexta edição", is now in its sixth edition. In the same pages Alencar complains of the public's indifference and of the literary circle's disdain.
+2. [O Guarany, fifth edition, B.-L. Garnier, Rio de Janeiro, 1883](../sources/Alencar-O-Guarany-Garnier-1883.lingua#r_52S2ENRHAGA513193W1345PKTJ): the title page ("Quinta edição"), the preface "Ao leitor", which calls the first edition a typographical proof, thanks "o publico ledor, tão minguado ainda", and says the author limited himself to small corrections.
+3. The Diário do Rio de Janeiro for January–April 1857 — Alencar remembered February to April, "si bem me recordo", so search from January — in the Biblioteca Nacional's Hemeroteca Digital Brasileira. Find the first and last instalments, their dates, their position on the page and what else was printed beside them. The Hemeroteca refused automated access from this trail's workstation on 12 December 2026 (HTTP 403); open it in an ordinary browser.
+4. For the opera: the date and place of the premiere of Il Guarany (Milan, La Scala, 1870) and any Brazilian newspaper report of its Rio performance in the Hemeroteca.
+5. For the later public: school reading lists, anthologies and adaptations you can document, and, for the present, the Retratos da Leitura surveys, whose lists of authors read will show whether Alencar still appears ([Retratos da Leitura no Brasil](../sources/Retratos-da-Leitura-no-Brasil.lingua#r_K60YAT6D9DT0T3A485CGCS5HXX)).
+
+**The puzzle to resolve first.** The two Alencar sources disagree. In 1873 the memoir says the book is in its sixth edition; in 1883 Garnier's title page calls itself the fifth. Alencar also calls the public indifferent while reporting that second-hand copies doubled in price within two years — usually a sign of demand. Before any interpretation, build an edition table from 1857 to 1883: date, publisher, place, number of copies if known, price if known, and the source of each entry. Decide how the numbering may have been counted (does the pirated Rio Grande do Sul offprint count? the 1857 offprint?) and say what you cannot decide.
+
+**The two explanations to test.**
+
+- *The serial made it.* The 1857 readers of the Diário, reached through the folhetim and through reading aloud in families, created a demand that the offprint, the second-hand trade and Garnier's editions then supplied. Evidence for: the price rise, the pirated reprint in the far south, the editions before 1862, Alencar's own sense that he "had readers".
+- *Later institutions made it.* The serial passed almost unnoticed, as Alencar says of the press; the book's fame came after 1870 from the opera, which gave it international prestige and a tune, from Garnier's collected editions, and from its place in the Indianist national canon taught in schools. Evidence for: the press silence of 1857, the date of the opera, the date of the Garnier contract in mid-1870, the 1883 preface's thanks to a still small public.
+
+Neither explanation needs to be wholly right. Your task is to weigh them with dated evidence and to say what new source would decide the question.
+
+**What to do.**
+
+1. Transcribe, with page or line references to the Gutenberg texts, every passage of the memoir and the 1883 preface that gives a number, a date, a price or a judgment about readers.
+2. Search the Hemeroteca for the 1857 instalments and record the issue dates and page positions; search the 1857–1860 Rio press for any mention of O Guarany; search 1870 for reports of the opera.
+3. Build the edition table and a timeline from 1857 to 1883 that puts editions, the opera, Alencar's political career (1868–1870) and the Garnier contract side by side.
+4. Read the Meyer chapters on the Brazilian folhetim ([Folhetim: uma história](../sources/Meyer-Folhetim-uma-historia.lingua#r_K3ZQB9E27N839B2BY3GQBTA3FW)) and note where her account of Alencar agrees or disagrees with yours.
+5. Write a report of 2,000–3,000 words: the question, the sources and their biases, the edition table, the timeline, the test of the two explanations, your conclusion and what remains uncertain.
+
+**Evidence to preserve.** Keep a source list with URLs, Hemeroteca issue identifiers, dates of access and the exact words you transcribed; keep screenshots or page references for every newspaper item; keep the edition table as a plain-text or spreadsheet file with a column for the source of each cell; record every search that found nothing, with its terms and date range, because silence is evidence in this question. Note any conversion of mil-réis prices you make and its basis.
+
+**Criticism and revision.** Give your draft to a reader who prefers the other explanation and ask for the weakest link in your chain. Revise, and add a paragraph stating what would change your mind.
+
+**Mastery at the independent level** means that the report reaches a conclusion from primary sources you located, tests a rival explanation honestly, records its uncertainties, and preserves its evidence so that another reader can check every claim.
+
+**Return:** [Popular literature — genres and their readers](../Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T). Back to the method: [Bestsellers and their readers](../methods/Bestsellers-and-their-readers.lingua#r_2VNY5CKJKNB3R2ZVZ9KE5C33YM); back to the form: [The serial novel and the folhetim](../foundations/Serial-novel-and-folhetim.lingua#r_CB1JPK6P9RGAZ9MQ5RN1VSE23N).
+} r_BJ6E95ERDNZEGMCDQJFWF7Z5JF

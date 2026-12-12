@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+IBGE Censo Demográfico tables through SIDRA and the IBGE data API (@popmig-src-ibge-censo: 0, is #reference, #part-of @popmig-sources) { r_4S99H0Z9VB2MXZY1SJT8KB3M9W
+Instituto Brasileiro de Geografia e Estatística. **Censo Demográfico** tables 1286, 200, 4709, 9514, 9605, 9718, 3206, 10159 and 10161, served by the [SIDRA values API](https://apisidra.ibge.gov.br/) and described by the [aggregates metadata API](https://servicodados.ibge.gov.br/api/docs/agregados?versao=3). Portuguese. Census microdata and files: [ftp.ibge.gov.br/Censos](https://ftp.ibge.gov.br/Censos/). The interactive site [sidra.ibge.gov.br](https://sidra.ibge.gov.br/) and the IBGE portal answered with a bot check on 12 December 2026 and were not used.
+
+**Licence:** IBGE publishes its statistics as public information; cite IBGE, the survey and the table number.
+
+**Inspected on 12 December 2026:** the metadata of each table through the API, and the following values. Table 1286 (population in the censuses, 1872–2010): 9,930,478 in 1872; 14,333,915 in 1890; 17,438,434 in 1900; 30,635,605 in 1920; 41,236,315 in 1940; 51,944,397 in 1950; 70,992,343 in 1960; 94,508,583 in 1970; 121,150,573 in 1980; 146,917,459 in 1991; 169,590,693 in 2000; 190,755,799 in 2010. Table 4709: 203,080,756 residents in 2022 and a geometric growth rate of 0.52% a year since 2010. Table 200 (1970 sample): 93,134,846 people, of whom 39,121,822 aged 0–14 and 2,946,721 aged 65 or more. Table 9514 (2022, sex and age): 40,129,261 aged 0–14 and 22,169,101 aged 65 or more. Table 9605 (colour or race): in 2022, 92,083,286 pardos, 88,252,121 brancos, 20,656,458 pretos, 1,227,642 indígenas and 850,130 amarelos; in 2010, 2,084,288 amarelos. Table 9718 (Indigenous population, 2022): 1,694,836 Indigenous people, 1,227,642 identified by the colour or race question and 467,194 by the follow-up question "se considera indígena", 622,844 living in Indigenous lands. Tables 3206 and 10159 (people aged five or more who lived in another state five years before, 2010 and 2022) and 10161 (who lived abroad five years before, 2022): the values are quoted in the lessons that use them.
+
+**How to use it:** the trail's primary data. Every lesson that quotes a number names its table; repeat the query, as [Measure migration from census questions](../methods/Measure-migration-from-census-questions.lingua#r_8AMBHZZXG77KX8VFR2QGQ60D6A) shows, before reusing it.
+
+**Return:** [Population and migration sources — census data, classic texts, Brazilian demography and archives](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_4S99H0Z9VB2MXZY1SJT8KB3M9W

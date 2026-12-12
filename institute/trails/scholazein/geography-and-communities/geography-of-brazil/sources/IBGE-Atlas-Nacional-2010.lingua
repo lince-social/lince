@@ -1,0 +1,15 @@
+Import "../Geography-of-Brazil.lingua"
+
+Atlas Nacional do Brasil Milton Santos 2010 — IBGE (@geobr-ibge-atlas-2010: 0, is #reference, #part-of @geobr-sources) { r_JPBEXK02EM2HXVPV46R1ZG7A8A
+Instituto Brasileiro de Geografia e Estatística. *Atlas Nacional do Brasil Milton Santos*. Rio de Janeiro: IBGE, 2010. Portuguese. Sections: Brasil no mundo; Território e meio ambiente; Sociedade e economia; Redes geográficas.
+
+Sheet PDFs: https://geoftp.ibge.gov.br/atlas/nacional/atlas_nacional_do_brasil_2010/
+
+**Licence:** IBGE public data; cite IBGE as source.
+
+**Inspected on 12 December 2026:** the folder listing and sheet names only, including sheets 34 "Território brasileiro", 37 on the evolution of the municipal mesh, 40 and 41 on urban and rural population, 54 "Zonas fisiográficas 1960", 55 "Meso e microrregião geográfica 1990", 57 "Regiões de planejamento 2010", 73 "Unidades de relevo", 74 on morphostructural and morphoclimatic domains, 77 on climate, 80 on hydrographic division, 87 and 88 on original and present vegetation and 89 "Biomas". The sheets' contents were not opened; the complete volume links to IBGE's library site, which was unreachable behind a bot check.
+
+**How to use it:** open each assigned sheet as a single map with its legend, and record the data source printed on it.
+
+**Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_JPBEXK02EM2HXVPV46R1ZG7A8A

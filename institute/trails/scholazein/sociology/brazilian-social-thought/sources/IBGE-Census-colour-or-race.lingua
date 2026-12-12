@@ -1,0 +1,13 @@
+Import "../Brazilian-social-thought.lingua"
+
+Population by colour or race in the 2010 and 2022 Censuses — IBGE tables 9605 and 9606 (@brsoc-src-ibge-colour: 0, is #reference, #part-of @brsoc-sources) { r_EX845A8WH10H4D230EB2JBX2QQ
+Instituto Brasileiro de Geografia e Estatística, **Censo Demográfico**, aggregate table 9605, "População residente, por cor ou raça, nos Censos Demográficos", 2010 and 2022 — [metadata through IBGE's aggregates API](https://servicodados.ibge.gov.br/api/v3/agregados/9605/metadados). Variables: resident population, and resident population as a percentage of the total. Classification: cor ou raça — branca, preta, amarela, parda, indígena. Territorial levels: Brazil, Great Regions, states and municipalities. Portuguese.
+
+**Licence:** official statistics published for free reuse with citation of the source.
+
+**Inspected on 12 December 2026:** the table's metadata and the national series for 2010 and 2022, retrieved from the API. Brazil, resident population: 2010, 190,755,799, of whom 91,051,646 branca, 82,277,333 parda, 14,517,961 preta, 2,084,288 amarela and 817,963 indígena; 2022, 203,080,756, of whom 92,083,286 parda, 88,252,121 branca, 20,656,458 preta, 1,227,642 indígena and 850,130 amarela. Computed from these counts: branca fell from 47.7 to 43.5 per cent, parda rose from 43.1 to 45.3, preta from 7.6 to 10.2, and preta and parda together from 50.7 to 55.5 per cent. Also inspected: the metadata of table 9606, "População residente, por cor ou raça, segundo o sexo e a idade", 2010 and 2022, with single years of age, and one cohort drawn from it: people aged 20–24 in 2010 numbered 17,245,192, of whom 45.1 per cent branca, 45.3 parda and 8.0 preta; the same birth years, aged 32–36 in 2022, numbered 15,940,408, of whom 41.3 per cent branca, 46.5 parda and 11.3 preta. The IBGE web portal, the Censo 2022 site and the IBGE library answered automated requests with a bot check that day; the API answered.
+
+**How to use it:** the independent investigation. For microdata and household surveys, use [IBGE microdata](../../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q) from Methods of social investigation. Note that the 2010 and 2022 questionnaires and collection methods differ, and that cor ou raça is self-declared.
+
+**Return:** [Brazilian social thought sources](../Sources.lingua#r_8319D3R8DM5AZ02469VP1D3HMN).
+} r_EX845A8WH10H4D230EB2JBX2QQ

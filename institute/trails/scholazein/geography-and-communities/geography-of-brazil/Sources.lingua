@@ -1,0 +1,48 @@
+Import "Geography-of-Brazil.lingua"
+Import "sources/Geografia-do-Brasil-Ross-Edusp.lingua"
+Import "sources/Os-tres-Brasis-Ross-Pesquisa-FAPESP.lingua"
+Import "sources/Bases-da-formacao-territorial-Moraes.lingua"
+Import "sources/Tratado-de-Madrid-1750-Wikisource.lingua"
+Import "sources/IBGE-Regioes-Geograficas-2017.lingua"
+Import "sources/IBGE-Biomas.lingua"
+Import "sources/IBGE-Atlas-Nacional-2010.lingua"
+Import "sources/IBGE-Localidades-and-SIDRA-APIs.lingua"
+Import "sources/IBGE-REGIC-2018.lingua"
+Import "sources/Geopolitica-da-Amazonia-Becker.lingua"
+Import "sources/INPE-PRODES-2024.lingua"
+Import "sources/Sertoes-e-sertanejos-AbSaber.lingua"
+Import "sources/Sudene-Semiarido-2021.lingua"
+Import "sources/ASA-P1MC.lingua"
+Import "sources/Relatorio-Plano-Piloto-Lucio-Costa.lingua"
+Import "sources/O-Brasil-Santos-Silveira.lingua"
+
+Geography of Brazil sources — IBGE, INPE, Sudene, Brazilian geographers and primary documents (@geobr-sources: 0, is #chapter, #part-of @geography-of-brazil) { r_V6R6EKP37KD1HE39NNVQ8B53MB
+Every source used in the trail, with its edition, language, access, licence and what was inspected on 12 December 2026. IBGE's main website, its library and the 2022 census site answered automated requests with a bot check on that date; the trail therefore cites IBGE's file server and data services, which answered normally.
+
+**Brazilian geographers and textbooks.**
+
+- [Geografia do Brasil — Jurandyr L. Sanches Ross, org., Edusp](sources/Geografia-do-Brasil-Ross-Edusp.lingua#r_G8RZBBD7SNRFZSPDD8DAS29Y6F)
+- ["Jurandyr Ross: Os três Brasis" — Pesquisa FAPESP, April 2021](sources/Os-tres-Brasis-Ross-Pesquisa-FAPESP.lingua#r_5NX5R4K2TTK2AAK21KN93KGCYV)
+- [Bases da formação territorial do Brasil — Antonio Carlos Robert de Moraes](sources/Bases-da-formacao-territorial-Moraes.lingua#r_CKN3TWZ6RRKH57PQ0YW85HRJ9V)
+- [Geopolítica da Amazônia — Bertha K. Becker](sources/Geopolitica-da-Amazonia-Becker.lingua#r_T04517T17Y5CMPEDZ30HYMJDYZ)
+- [Sertões e sertanejos: uma geografia humana sofrida — Aziz Nacib Ab'Sáber](sources/Sertoes-e-sertanejos-AbSaber.lingua#r_1Z5XV5PE3RD9PJXD4GQ8RQKXW9)
+- [O Brasil: território e sociedade no início do século XXI — Milton Santos and María Laura Silveira](sources/O-Brasil-Santos-Silveira.lingua#r_WRQ7Z96DY78XPMH6RXSF306DY9)
+
+**Primary documents and official acts.**
+
+- [Tratado de Madrid of 13 January 1750 — Spanish Wikisource transcription](sources/Tratado-de-Madrid-1750-Wikisource.lingua#r_9H8F8M4QAWTQS9MDGFE4TF0844)
+- [Resolução Condel/Sudene n. 150, de 13 de dezembro de 2021 — delimitation of the semi-arid](sources/Sudene-Semiarido-2021.lingua#r_HVWNE2Z45MH1DTX1JATZMPVRP2)
+- [Relatório do Plano Piloto de Brasília — Lucio Costa, Iphan edition](sources/Relatorio-Plano-Piloto-Lucio-Costa.lingua#r_PYA78Z85XDE72GRP1KXPZNJX12)
+- [Programa Um Milhão de Cisternas — ASA Brasil](sources/ASA-P1MC.lingua#r_17WGD5RF48YZY4R82N30Z36CR5)
+
+**Official data, maps and measurement.**
+
+- [Divisão Regional do Brasil em Regiões Geográficas Imediatas e Intermediárias 2017 — IBGE](sources/IBGE-Regioes-Geograficas-2017.lingua#r_ZVMEYTWTVZF6V28NXD878B1FAD)
+- [Biomas — IBGE geosciences files and synthesis](sources/IBGE-Biomas.lingua#r_197AA24NV2MPK29KVJTS70TERS)
+- [Atlas Nacional do Brasil Milton Santos 2010 — IBGE](sources/IBGE-Atlas-Nacional-2010.lingua#r_JPBEXK02EM2HXVPV46R1ZG7A8A)
+- [IBGE localidades and SIDRA data services](sources/IBGE-Localidades-and-SIDRA-APIs.lingua#r_TRV3FD0SDTEDRD5E2GMGTNBW1R)
+- [Regiões de Influência das Cidades 2018 — IBGE](sources/IBGE-REGIC-2018.lingua#r_SB0TB3WA3GPH6GN45BSPZGZ2YF)
+- [A taxa consolidada de desmatamento para a Amazônia Legal para 2024 — INPE PRODES](sources/INPE-PRODES-2024.lingua#r_T5RD77GXJHXYFJSKM2DACT2S3V)
+
+**Return:** [Geography of Brazil](Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH).
+} r_V6R6EKP37KD1HE39NNVQ8B53MB

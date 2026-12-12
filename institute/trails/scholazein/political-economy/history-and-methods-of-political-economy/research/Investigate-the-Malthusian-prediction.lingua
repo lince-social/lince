@@ -1,0 +1,31 @@
+Import "../History-and-methods-of-Political-Economy.lingua"
+
+Investigate whether the Malthusian prediction failed — and when (@pehist-investigate-malthus: 0, is #chapter, #part-of @history-and-methods-of-political-economy, #source "../sources/Essay-on-Population-Malthus.lingua#r_96T0QRYB882VQZWMYCKYQDW9BK", #source "../../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP", #source "../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G", #source "../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2") { r_E0VC1A1EDMGXYAGAGJ2ZPQ2CB3
+**Read:** [Malthus, Essay on the Principle of Population, 1798](../sources/Essay-on-Population-Malthus.lingua#r_96T0QRYB882VQZWMYCKYQDW9BK), chapters 1 and 2, with chapters 18 and 19 for his theological reading of the checks; [CORE Econ](../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2), The Economy 2.0 Microeconomics 1.6–1.7 on production functions and the Malthusian trap and 2.10 "Growth: Escaping the Malthusian trap"; data from the [Maddison Project Database 2023](../../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP) and [Our World in Data](../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G).
+
+**The task.** Malthus predicted that any rise in living standards would be absorbed by population growth, so that output per head would stay close to subsistence. Test that prediction for England and the United Kingdom and for the world, and decide when, if ever, it stopped holding. This is a real investigation with public data, not a summary of the textbook answer.
+
+**The evidence to collect.**
+
+- GDP per head in 2011 international dollars for the United Kingdom from the Maddison series, downloaded from Our World in Data's chart gdp-per-capita-maddison-project-database as a CSV and filtered to the country. Values read on 12 December 2026: 1,159 in 1300, 1,697 in 1500, 1,691 in 1600, 2,412 in 1700, 2,702 in 1750, 3,343 in 1800, 4,332 in 1850, 7,594 in 1900 and 11,061 in 1950.
+- World population from the chart population: about 595 million in 1700, 983 million in 1800, 1.28 billion in 1850, 1.63 billion in 1900 and 2.49 billion in 1950.
+- For England's population before 1800, read the source notes of the chart and of the Maddison country sheet before mixing series: the Our World in Data series for the United Kingdom changes territory and source around 1800, so a jump between 1800 and 1850 is partly an artefact.
+
+**Method.** Plot GDP per head and population on a ratio scale, as CORE Macroeconomics 9.2 recommends. For each half-century compute the growth rates of both. The Malthusian prediction says that a period of faster population growth should be one of falling or stagnant income per head, and that a rise in income per head should be followed by faster population growth that erases it. Write that prediction down before looking at the numbers.
+
+**Alternative explanations to test.**
+
+1. *Malthus was right until about 1800.* The economy was in a trap, and the Industrial Revolution broke it with technology based on coal; compare CORE Microeconomics 2.7 and 2.11 and the work of Robert Allen.
+2. *Malthus was never quite right for England.* Income per head was already rising slowly from 1600 to 1800 while population grew, which suggests that trade, agricultural improvement and institutions had loosened the trap earlier; this is the reading of many economic historians.
+3. *The demographic transition.* After 1870 fertility fell as incomes rose, breaking the link Malthus assumed between income and population. Find fertility data for Brazil on Our World in Data and see when its transition happened.
+
+**What must be preserved.** Keep the downloaded files with the date of download and the exact chart names, a notebook or spreadsheet with every calculation, the stated prediction written before analysis, and the passages of Malthus you are testing with chapter numbers. Record the caveats of the Maddison estimates for early centuries.
+
+**Conclusion and revision.** Write 1,500 words that state which explanation the data support, where the data are too weak to decide, and what evidence would change your mind. Then read the [Economic history](../../../history/economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) trail's treatment of the same question and revise one paragraph in the light of it.
+
+**Mastery check.** The investigation is independent when it states its prediction in advance, uses data the learner downloaded and checked, tests at least one alternative explanation, and preserves the files and calculations so another person can repeat it.
+
+**Continue:** [Political-Economy: value, production, and distribution](../../political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R) continues with the theory of value and distribution.
+
+**Return:** [History and methods of Political-Economy](../History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE).
+} r_E0VC1A1EDMGXYAGAGJ2ZPQ2CB3

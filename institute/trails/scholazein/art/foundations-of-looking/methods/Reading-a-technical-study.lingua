@@ -1,0 +1,32 @@
+Import "../Foundations-of-looking.lingua"
+
+Read a technical study — what each scientific method can show about a work (@fol-technical-study: 0, is #chapter, #part-of @foundations-of-looking, #source "../sources/National-Gallery-Technical-Bulletin.lingua#r_P0SKNNTRARF0HA41WANTH8KC8M", #source "../sources/ColourLex.lingua#r_07R9MJH5DR36MGZGYNDFQBQAFN", #source "../sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H", #source "../sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD", #foundations-of-looking "Making-an-egg-tempera-panel.lingua#r_RJTFEE9JQ4HYQCC0ANJJNVZSA8") { r_BHBKXYTJYZRJD37YVPYV0C1H1C
+**Read:** the "Methods" section of [ColourLex](../sources/ColourLex.lingua#r_07R9MJH5DR36MGZGYNDFQBQAFN) (imaging, spectroscopic and computational methods) and one of its painting analyses; one article from the [National Gallery Technical Bulletin](../sources/National-Gallery-Technical-Bulletin.lingua#r_P0SKNNTRARF0HA41WANTH8KC8M) on a painting you can see in high resolution; and [Vasari on Technique](../sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H), painting chapter VII (XXI), "Of Painting in Oil on Panel or on Canvas", sections 83–85, for a period account of priming and transferring the drawing.
+
+**The source first.** A painting is a layered object. From the back forward: a **support** (wooden panel, canvas, wall, copper); a **ground** (gesso of chalk or gypsum and animal glue in Italy and the Netherlands, later coloured oil grounds); an **underdrawing** in charcoal, black chalk or paint; the **paint layers**, each a pigment dispersed in a binder (egg, oil, glue, gum); **glazes**, thin transparent layers; and **varnish**. Restorations add their own layers: fills, retouching, new varnish. A technical study asks what each layer is, in what order it was laid, and what changed.
+
+**The methods and what each can show.**
+
+- **Close looking and the stereomicroscope:** brushwork, layer order at damages, cracks and their pattern, retouching.
+- **Ultraviolet fluorescence:** old natural varnish glows; later retouching on top of it shows dark. It maps restorations.
+- **Infrared reflectography:** infrared passes through many paint layers and is absorbed by carbon black, so a carbon-based **underdrawing** appears. It shows how the artist planned the work, and changes between drawing and painting.
+- **X-radiography:** X-rays are stopped by heavy elements, above all the lead in lead white, so the image shows the distribution of lead white, the structure of the support (canvas weave, panel joins, nails) and **pentimenti**, changes the painter covered. Canvas-weave counting from X-rays can show that two pictures were cut from the same bolt.
+- **X-ray fluorescence (XRF), and its scanning form, macro-XRF:** maps of chemical elements across the surface — mercury for vermilion, copper for azurite or verdigris, lead, iron for ochres — that identify pigments without sampling and reveal hidden compositions.
+- **Paint cross-sections:** a tiny sample, embedded and polished, viewed under the microscope and the electron microscope, shows the sequence of layers and their composition.
+- **Raman and infrared spectroscopy, and chromatography:** identify pigments and binders molecularly — whether a blue is natural ultramarine or the synthetic version invented in the 1820s, whether a medium is egg or oil.
+- **Dendrochronology:** dates the tree rings of oak panels, giving the earliest possible felling date and so a limit for the painting.
+
+**Its conditions.** These methods came from physics and chemistry into museums during the twentieth century, and their cost ties them to rich institutions: the National Gallery in London, the Rijksmuseum, whose *Operation Night Watch* has examined Rembrandt's painting in public view since 2019, and university laboratories. In Brazil, the Centro de Conservação e Restauração de Bens Culturais Móveis (CECOR) at the Universidade Federal de Minas Gerais has long studied the polychrome sculpture and painting of the colonial churches. The physics of the radiation and the chemistry of the pigments are studied in Ergon: [Optics, photonics and laser science](../../../../ergon/hephaestus/physics/optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS), [Analytical chemistry and chemical quality](../../../../ergon/hephaestus/chemistry/analytical-chemistry-and-chemical-quality/Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1) and [Inorganic chemistry](../../../../ergon/hephaestus/chemistry/inorganic-chemistry/Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D).
+
+**Interpretation, and its rival.** A technical result is evidence, not a verdict. The mainstream position since the late twentieth century is that technical study corrects connoisseurship: dendrochronology, pigment dates and underdrawings have removed and restored attributions. The rival caution comes from conservators themselves: a method sees only what it can see (infrared misses underdrawings in iron-gall ink or red chalk; XRF sees elements, not compounds), samples are tiny and few, and results need a question and a comparison set. The Rembrandt Research Project (1968–2014) changed its own judgements on several paintings as evidence and method changed. Read every technical claim with three questions: which method, what exactly did it show, and what other explanation fits the same data?
+
+**Work.**
+
+1. From one Technical Bulletin article or ColourLex analysis, make a table: question asked, method used, what the image or data shows, conclusion drawn, and uncertainty stated.
+2. Draw a labelled cross-section of a fifteenth-century Italian panel painting and of a seventeenth-century Dutch painting on canvas, layer by layer, using Vasari's chapter on oil painting and Cennini's chapters on gesso.
+3. A painting is attributed to a seventeenth-century artist, and analysis finds Prussian blue in its sky. Using ColourLex's first dates of use, what follows, and what alternative explanations (later retouching, a later copy) must be tested?
+
+**Continue:** [Make an egg tempera panel by Cennini's method](Making-an-egg-tempera-panel.lingua#r_RJTFEE9JQ4HYQCC0ANJJNVZSA8).
+
+**Return:** [Foundations of looking](../Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y).
+} r_BHBKXYTJYZRJD37YVPYV0C1H1C

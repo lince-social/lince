@@ -1,0 +1,54 @@
+Import "Persian-and-Arabic-literature.lingua"
+Import "sources/Ganjoor.lingua"
+Import "sources/Arabic-Wikisource.lingua"
+Import "sources/Moallakat-Jones-1782.lingua"
+Import "sources/Quran-com-Helmi-Nasr.lingua"
+Import "sources/Koran-Sale.lingua"
+Import "sources/Kalilah-and-Dimnah-Keith-Falconer.lingua"
+Import "sources/Shahnama-Warner-volume-2.lingua"
+Import "sources/Persian-Literature-1909.lingua"
+Import "sources/Mesnevi-Redhouse.lingua"
+Import "sources/Divan-of-Hafiz-Bell.lingua"
+Import "sources/West-oestlicher-Divan-Goethe.lingua"
+Import "sources/Rubaiyat-FitzGerald.lingua"
+Import "sources/Colecao-Rubaiyat-Bottmann.lingua"
+Import "sources/Mille-et-une-nuits-Galland.lingua"
+Import "sources/Thousand-Nights-Burton.lingua"
+Import "sources/Livro-das-Mil-e-Uma-Noites-Jarouche.lingua"
+Import "sources/Contos-seletos-Machado-de-Assis.lingua"
+Import "sources/Mahfouz-Nobel-lecture.lingua"
+
+Persian and Arabic literature sources — originals, historic translations and Brazilian readings (@perslit-sources: 0, is #chapter, #part-of @persian-and-arabic-literature) { r_DEFSH8A3ZREYBHRPG9ZNZC440H
+The trail reads the originals in open digital libraries — Ganjoor for Persian poetry, Arabic Wikisource for the Mu'allaqat, Kalila wa Dimna and the Nights, Quran.com for the Qur'an — beside public-domain translations that are themselves part of the works' history: Jones's Mu'allaqat, Sale's Koran, Galland's and Burton's Nights, FitzGerald's Khayyam, Redhouse's Rumi, Bell's Hafez, Goethe's Divan, the Warners' Shahnama and the 1909 Persian Literature anthology. Brazilian and Portuguese-language sources are Helmi Nasr's Portuguese Qur'an, Machado de Assis's preface of 1882 to a Brazilian selection of the Nights, Jarouche's direct translation of the Nights with two Pesquisa FAPESP articles about it, and Denise Bottmann's history of José Olympio's Coleção Rubáiyát.
+
+**Originals:**
+
+- [Ganjoor — the Persian poetry library](sources/Ganjoor.lingua#r_BJYWXJQJ0320KDKRD9YC39R709)
+- [Arabic Wikisource — al-Mu'allaqat, Kalila wa Dimna, Alf layla wa-layla](sources/Arabic-Wikisource.lingua#r_35DZCF0NYW03J3SK92ESWX73D0)
+- [Quran.com — Arabic text with Helmi Nasr's Portuguese translation](sources/Quran-com-Helmi-Nasr.lingua#r_DRBF68MKKBP6GSCYM7BS7RHM6Z)
+
+**Historic translations:**
+
+- [The Moallakát — William Jones, 1782](sources/Moallakat-Jones-1782.lingua#r_XAZAC27ZA7DVN1ZKE19J66TRX2)
+- [The Koran — George Sale, 1734](sources/Koran-Sale.lingua#r_V2W43J4YH35BFEZZWTHGM4ECK9)
+- [Kalīlah and Dimnah — Ion Keith-Falconer, 1885](sources/Kalilah-and-Dimnah-Keith-Falconer.lingua#r_EDJ3VGBM7XCSSTSTA9M09K1AQF)
+- [The Shahnama of Firdausi, volume 2 — Arthur George and Edmond Warner, 1906](sources/Shahnama-Warner-volume-2.lingua#r_21H5XP7E0Z9V8PJRTWT7NMR20Z)
+- [Persian Literature, volumes 1 and 2 — Atkinson, FitzGerald, Bicknell and Ross, 1909](sources/Persian-Literature-1909.lingua#r_9YN5BD6TKEYRPKB5R5M81XGHXD)
+- [The Mesnevī, Book the First — James W. Redhouse, 1881](sources/Mesnevi-Redhouse.lingua#r_6DJNWF81YTN58TGSSCYXPD6CFH)
+- [Poems from the Divan of Hafiz — Gertrude Lowthian Bell, 1897](sources/Divan-of-Hafiz-Bell.lingua#r_GGZ1BN7N11P5AHDQ4DXGK4DCEJ)
+- [West-östlicher Divan — Johann Wolfgang von Goethe](sources/West-oestlicher-Divan-Goethe.lingua#r_GZ1W4J88Q6XM0ZM1SFQ3EDF98X)
+- [Rubáiyát of Omar Khayyám — Edward FitzGerald, first and fifth editions](sources/Rubaiyat-FitzGerald.lingua#r_DPRYAT7ZAS5SBNCAC44HG90RV2)
+- [Les mille et une nuits, tome premier — Antoine Galland, 1704](sources/Mille-et-une-nuits-Galland.lingua#r_574NWY5JNAMHFPH7G76WVR2QRW)
+- [The Book of the Thousand Nights and a Night — Richard F. Burton, volumes 1 and 10](sources/Thousand-Nights-Burton.lingua#r_TZJRPNXWC3D3WN4GPQHXPV2HF1)
+
+**Brazilian sources and modern scholarship:**
+
+- [Livro das mil e uma noites — Mamede Mustafa Jarouche, with Pesquisa FAPESP's reports](sources/Livro-das-Mil-e-Uma-Noites-Jarouche.lingua#r_HQD3MQB5M58VHCVEE7ZX9Q7TH0)
+- [Preface to Carlos Jansen's Contos seletos das mil e uma noites — Machado de Assis, 1882](sources/Contos-seletos-Machado-de-Assis.lingua#r_8HS85G6B4EXEGSG0F8Y8BADF9J)
+- [A Coleção Rubáiyát — Denise Bottmann, Cadernos de Tradução, 2023](sources/Colecao-Rubaiyat-Bottmann.lingua#r_5WWQZ77R5BMA54CYY8PR1V7F6Q)
+- [Nobel Lecture and prize facts — Naguib Mahfouz, 1988](sources/Mahfouz-Nobel-lecture.lingua#r_T87KTSK8WPF6RP9TG1HMPWH6TR)
+
+Access differs. Project Gutenberg texts are public domain in the United States under Gutenberg's licence; the Internet Archive scans are public-domain books or, for the Machado preface, marked with the Public Domain Mark; Arabic Wikisource is under its site licence; Bottmann's article is CC BY 4.0; Ganjoor, Quran.com and the Nobel Prize pages are free to read with their own terms; Jarouche's volumes are in copyright and must be borrowed or bought. Every entry was opened on 12 December 2026, except Jarouche's printed volumes, which are recorded through the two Pesquisa FAPESP articles and are named, not inspected.
+
+**Return:** [Persian and Arabic literature](Persian-and-Arabic-literature.lingua#r_V0J58W5CY97SZQHGPPQPE7N5YQ).
+} r_DEFSH8A3ZREYBHRPG9ZNZC440H

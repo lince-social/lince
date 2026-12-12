@@ -1,0 +1,46 @@
+Import "Human-origins-and-prehistory.lingua"
+Import "sources/Smithsonian-Human-Origins.lingua"
+Import "sources/Childe-Man-makes-himself.lingua"
+Import "sources/Scott-Against-the-grain.lingua"
+Import "sources/Graeber-Wengrow-Dawn-of-everything.lingua"
+Import "sources/Wrangham-Catching-fire.lingua"
+Import "sources/McBrearty-Brooks-2000.lingua"
+Import "sources/Berna-2012-Wonderwerk.lingua"
+Import "sources/Chauvet-and-Lascaux-Ministry-of-Culture.lingua"
+Import "sources/Neves-Hubbe-2005-Lagoa-Santa.lingua"
+Import "sources/Posth-2018-Deep-population-history.lingua"
+Import "sources/Bueno-Dias-2015-Povoamento-inicial.lingua"
+Import "sources/Da-Gloria-2017-Lapa-do-Santo.lingua"
+Import "sources/Clement-2015-Domestication-of-Amazonia.lingua"
+Import "sources/Catalhoyuk-Research-Project.lingua"
+Import "sources/p3k14c-radiocarbon-database.lingua"
+Import "sources/Brazilian-prehistory-books.lingua"
+
+Human origins and prehistory sources — the Smithsonian, Childe, Scott, Graeber and Wengrow, the Lagoa Santa papers and Brazilian archaeology (@hop-sources: 0, is #chapter, #part-of @human-origins-and-prehistory) { r_HS6ZYGJFAVF28ACVEAD2BSK8AD
+The trail combines an open museum reference, three books that argue about the Neolithic leap, a book on the cooking hypothesis, open primary research papers on fire, Lagoa Santa, ancient genomes and Amazonian domestication, official presentations of the painted caves and of Çatalhöyük, an open global radiocarbon database, and Brazilian scholarship in Portuguese and in Brazilian journals. The lessons give original explanations and assign sections or chapters. Books, PDFs and datasets stay outside the repository.
+
+The following source Records belong to this trail:
+
+- [Smithsonian Human Origins](sources/Smithsonian-Human-Origins.lingua#r_N2KC6CH6ZAWVT6MXAYVGFY924B)
+- [Man Makes Himself — V. Gordon Childe, 1936](sources/Childe-Man-makes-himself.lingua#r_KGS38A1ZVES4X7HSA91XS33R4P)
+- [Against the Grain — James C. Scott, 2017](sources/Scott-Against-the-grain.lingua#r_FD1RYERG4T3XJNWFKAE5HTRVX2)
+- [The Dawn of Everything — David Graeber and David Wengrow, 2021, with O despertar de tudo](sources/Graeber-Wengrow-Dawn-of-everything.lingua#r_YAVCM9PJ3EYQXXZXNE784H24KP)
+- [Catching Fire — Richard Wrangham, 2009](sources/Wrangham-Catching-fire.lingua#r_07NY8CG6SBF05WF7XXM6TNMGRP)
+- [The revolution that wasn't — Sally McBrearty and Alison Brooks, 2000](sources/McBrearty-Brooks-2000.lingua#r_QTTNNYJEPY886K7EJM1RNDT1YJ)
+- [Fire in the Acheulean strata of Wonderwerk Cave — Berna and others, PNAS 2012](sources/Berna-2012-Wonderwerk.lingua#r_G82F2NJ9VTX6SM875W5CZ72FKR)
+- [Chauvet-Pont d'Arc and Lascaux — French Ministry of Culture](sources/Chauvet-and-Lascaux-Ministry-of-Culture.lingua#r_5CQM88C7XATDVT0WF3ZTPYGYYJ)
+- [Cranial morphology of early Americans from Lagoa Santa — Neves and Hubbe, PNAS 2005](sources/Neves-Hubbe-2005-Lagoa-Santa.lingua#r_MRY51XVFT3WFH0QMK00BRP1SZ1)
+- [Reconstructing the deep population history of Central and South America — Posth and others, Cell 2018](sources/Posth-2018-Deep-population-history.lingua#r_W8AD2R4CPN87GBHXXH7W00HA0E)
+- [Povoamento inicial da América do Sul — Lucas Bueno and Adriana Dias, Estudos Avançados 2015](sources/Bueno-Dias-2015-Povoamento-inicial.lingua#r_NDBNPJSCW69SJ136T0SV62Z379)
+- [Dental caries at Lapa do Santo — Da-Gloria, Oliveira and Neves, Anais da Academia Brasileira de Ciências 2017](sources/Da-Gloria-2017-Lapa-do-Santo.lingua#r_40SC4CAC2CRDSX6W48QFXZPQ5J)
+- [The domestication of Amazonia before European conquest — Clement and others, Proceedings of the Royal Society B 2015](sources/Clement-2015-Domestication-of-Amazonia.lingua#r_V0HN9M507J4YE4BC1NKPEJTVH8)
+- [Çatalhöyük Research Project — archive reports](sources/Catalhoyuk-Research-Project.lingua#r_JDHT4XXTV6D05ZVSMA34501TTF)
+- [p3k14c, a synthetic global database of archaeological radiocarbon dates — Bird and others, Scientific Data 2022](sources/p3k14c-radiocarbon-database.lingua#r_6P45FP6NPEHEY6HYHP6T75EQV7)
+- [Brazilian books on prehistory — Prous, Neves and Piló, Eduardo Góes Neves](sources/Brazilian-prehistory-books.lingua#r_XTAV05KZVNM9T87GCWW98KF1MG)
+
+Shared with other trails: OpenStax World History Volume 1 lives in [Ancient and medieval history sources](../ancient-and-medieval-histories/Sources.lingua#r_0BKGP51VE6GY4M4EQ4JQTJ3G4M); the radiocarbon calibration curves in [Historical inquiry sources](../historical-inquiry-and-historiography/Sources.lingua#r_GK2X0GNEVYKVYFXZ25RMZ84AVB).
+
+Access differs. Open access under Creative Commons Attribution: Posth and others, Da-Gloria and others, the p3k14c descriptor and data. Free to read in PubMed Central: Neves and Hubbe, Berna and others, Clement and others. Open under a non-commercial Creative Commons licence: Bueno and Dias in SciELO. Free public websites: the Smithsonian, the French Ministry of Culture, the Çatalhöyük project. A 1936 scan of Childe is on the Internet Archive with no rights statement; the books by Scott, Graeber and Wengrow, Wrangham and the Brazilian authors are in copyright and assigned by chapter. Every entry was checked on 12 December 2026.
+
+**Return:** [Human origins and prehistory](Human-origins-and-prehistory.lingua#r_XJC9F407A4CK56M2AKD53JDP8R).
+} r_HS6ZYGJFAVF28ACVEAD2BSK8AD

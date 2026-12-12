@@ -1,0 +1,53 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Investigate how rival schools read tat tvam asi (@indphil-tat-tvam-asi: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/Muller-Upanishads-SBE.lingua#r_3JDKE3TN18Y304P08V6BQHTWEY", #source "../sources/Hume-Thirteen-Principal-Upanishads.lingua#r_GCZH37JJEY3T7FBXT635D55DDW", #source "../sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA", #source "../sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY", #source "../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Loundo-Upanisads-avidya-Sankara.lingua#r_3FY62FV08QDYG1BK03C6RR2B15") { r_AT5M60WHP5VG8AJP1JHBV60V9H
+**The question.** One sentence of Chāndogya Upaniṣad 6 has carried more philosophy than most books: *sa ya eṣo 'ṇimā aitad ātmyam idaṃ sarvam | tat satyam | sa ātmā | tat tvam asi śvetaketo*. It is first spoken at 6.8.7 and repeated through 6.16.3. Advaita takes it as a "great saying" of identity between the self and Brahman. Viśiṣṭādvaita takes it as the co-ordination of one God in two aspects. Madhva's school divides the words differently and reads a denial. Is the disagreement settled by the text, or does each reading follow from a doctrine brought to it? This investigation tests that question on primary sources and preserves the evidence so that someone else can check the conclusion.
+
+**Primary evidence to assemble.**
+1. *The Sanskrit.* Chāndogya 6.8.7 and its eight repetitions, with the commentary ascribed to Śaṅkara, from [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS). The commentary on 6.8.7 is marked *chupbh_6,8.7*. Note its claim that there is no other transmigrating self: *nānyo 'sty asyātmā saṃsārī*. Record the file name, the GRETIL version date in the header and the reference markers.
+2. *Two translations of the Upanishad.* Müller, SBE 1, p. 101, has "It is the Self, and thou, O Śvetaketu, art it", in [The Upanishads, Parts I and II — F. Max Müller, Sacred Books of the East 1 and 15](../sources/Muller-Upanishads-SBE.lingua#r_3JDKE3TN18Y304P08V6BQHTWEY). Hume, near p. 246, has "That art thou, Śvetaketu", in [The Thirteen Principal Upanishads — Robert Ernest Hume, 1921](../sources/Hume-Thirteen-Principal-Upanishads.lingua#r_GCZH37JJEY3T7FBXT635D55DDW). Hume's footnote there quotes a third rendering by Franklin Edgerton, from a 1916 article. Transcribe it.
+3. *Śaṅkara's use of it* in [The Vedānta-Sūtras with the commentary by Śaṅkarācārya — George Thibaut, Sacred Books of the East 34](../sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA):
+   - p. 23: the identity cannot be known without this passage
+   - p. 31: the identity is literal, not a figurative "combination"
+   - pp. 54–56, on sūtra 1.1.7: the sentence addresses the conscious Śvetaketu, so the "Being" of chapter 6 cannot be Sāṃkhya's unconscious nature
+4. *Rāmānuja's reading* in [The Vedānta-Sūtras with the commentary of Rāmānuja — George Thibaut, Sacred Books of the East 48](../sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY), pp. 129–136, the section "The meaning of tat tvam asi":
+   - co-ordination expresses "one thing subsisting in a twofold form"
+   - taking the words in an implied sense is rejected
+   - the sentence restates "in that all this has its Self"
+5. *Madhva's reading*, as reported in Valerie Stoker's IEP article "Madhva" (section 1), in [Internet Encyclopedia of Philosophy articles on the Indian schools](../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT): *sa ātmā atat tvam asi*, "you are not that". The trail has not inspected Madhva's own Chāndogya commentary; record that the claim rests on a secondary source. With it, Ranganathan's IEP section on "Tat tvam asi and co-ordinate predication".
+6. *The modern grammatical debate*, from Neil Dalal's SEP entry "Śaṅkara", where the mahāvākyas are identity statements with co-referential terms in apposition, in [Stanford Encyclopedia of Philosophy entries on classical Indian philosophy](../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7).
+7. *A Portuguese reconstruction*, Loundo's account of ignorance in Śaṅkara, in [Os Upaniṣads e a noção de ignorância segundo Śaṅkarācārya — Dilip Loundo, REVER 2021](../sources/Loundo-Upanisads-avidya-Sankara.lingua#r_3FY62FV08QDYG1BK03C6RR2B15).
+
+**The working explanation to test.** *Doctrine decides.* Each commentator's reading follows from commitments fixed before he reads the sentence:
+- *Śaṅkara*: release by knowledge alone, and the unreality of difference
+- *Rāmānuja*: the body–soul relation and a personal God
+- *Madhva*: the five differences
+
+If so, the readings should agree with each school's handling of other identity passages and should depart from the plainest grammar where the doctrine requires it.
+
+**The alternative explanation.** *Text and context decide, and all three depart from them.* A philological reading takes the refrain as cosmological, not as a statement of identity. *tat* refers back to the subtle essence that pervades all things, as salt pervades water, and the sentence says that Śvetaketu too is made of it. The images of chapter 6 — honey, rivers, the banyan seed, salt — then show pervasion rather than identity. Joel Brereton's article "Tat Tvam Asi in Context" (1986) argued for such a reading, and Patrick Olivelle's translation of the early Upanishads renders the refrain as "that's how you are". Both are named here from the scholarly literature and were not inspected for this trail. Locate and read them before relying on them. Müller's own "thou art it", with *it* for the subtle essence, already leans this way, and Edgerton's 1916 version in Hume's footnote is a third datum.
+
+**Procedure.**
+1. Build a table for the nine occurrences, 6.8.7–6.16.3, with columns for the preceding image, what the image shows, and the exact Sanskrit refrain. Check that the refrain is identical in each case in the GRETIL file.
+2. Gloss *tat*, *tvam* and *asi* grammatically: case, gender and what *tat* can refer to in the preceding sentence. Here *aṇimā*, the subtle essence, is masculine, while *tat* is neuter. Record which reading each grammatical observation favours.
+3. For each commentator, extract the sentence of his text where the reading is argued. Classify the argument as grammatical, contextual or doctrinal.
+4. *Test of the working explanation.* For Śaṅkara and Rāmānuja, find one other identity passage each treats — for example Bṛhadāraṇyaka 1.4.10 — and check whether the treatment matches. Śaṅkara quotes its "I am Brahman" beside "That art thou" in SBE 34, p. 31. Rāmānuja explains Vāmadeva's "I am Manu, I am Sūrya" from the same section on sūtra 1.1.32, in SBE 48, pp. 253–255, by the body–soul relation. A match supports "doctrine decides". An ad hoc difference supports it more strongly still.
+5. *Test of the alternative.* Ask whether the cosmological reading explains everything the commentators explain, especially 6.14, the man led home blindfold, and 6.15, the dying man whose speech merges into mind. Ask also whether the identity readings explain the images of pervasion better than it does.
+6. Write a conclusion of 1500–2500 words. State which explanation the evidence favours and what evidence would overturn it. Then revise the conclusion after one reader has tried to refute it, keeping both versions.
+
+**Evidence to preserve.** Keep:
+- a source log with every edition, page, GRETIL file name and version date and access date
+- the transcriptions of the nine refrains and the three English renderings
+- the commentators' sentences, quoted with page numbers
+- the grammatical table
+- the first and revised conclusions
+- the reader's objections
+
+Mark each claim as inspected in the primary source or taken from a secondary source. Keep the PDFs and scans outside this repository; record their URLs.
+
+**Mastery check.** The investigation is complete when another learner can follow the source log to every quoted passage, when both explanations have been stated in their strongest form and tested against the same evidence, and when the revision shows what changed and why. Bring the method of [Compare traditions without erasing their differences](../../buddhism/research/Comparing-traditions.lingua#r_3KS8KCQ806EAZBGBRQ3H51RPY1) to the final comparison. The conclusion should describe what each school was doing with the sentence; it should not crown one school's reading as true by default.
+
+**Continue:** further questions of self and identity in [Mind, experience, and subjectivity](../../../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K) and [Language, meaning, and interpretation](../../../language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_AT5M60WHP5VG8AJP1JHBV60V9H

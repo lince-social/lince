@@ -1,0 +1,50 @@
+Import "Analytic-philosophy.lingua"
+Import "sources/Frege-On-Sense-and-Reference-Black.lingua"
+Import "sources/Frege-Grundlagen-der-Arithmetik-Gutenberg.lingua"
+Import "sources/Russell-On-Denoting.lingua"
+Import "sources/Russell-Problems-of-Philosophy.lingua"
+Import "sources/Moore-Refutation-of-Idealism.lingua"
+Import "sources/Wittgenstein-Tractatus-Klement-and-Gutenberg.lingua"
+Import "sources/Wittgenstein-Tractatus-Edusp.lingua"
+Import "sources/Carnap-Superacao-da-metafisica-Segatto.lingua"
+Import "sources/Vienna-Circle-manifesto-Aufbau-and-Ayer.lingua"
+Import "sources/Popper-Logic-and-Conjectures.lingua"
+Import "sources/Kuhn-Structure-of-Scientific-Revolutions.lingua"
+Import "sources/Quine-Two-Dogmas-of-Empiricism.lingua"
+Import "sources/Wittgenstein-Philosophical-Investigations.lingua"
+Import "sources/Austin-How-to-Do-Things-with-Words.lingua"
+Import "sources/Marcondes-Teoria-dos-atos-de-fala.lingua"
+Import "sources/SEP-analytic-tradition-entries.lingua"
+Import "sources/IEP-Analytic-Philosophy-Preston.lingua"
+
+Analytic philosophy sources — open texts, Brazilian translations and reference works (@analyt-sources: 0, is #chapter, #part-of @analytic-philosophy) { r_GXAJWRQHT85A0T2S0XV7V0NACN
+The trail reads its founding texts in open editions where they exist and assigns copyrighted books at chapter or section level. The lessons give original explanations and reconstructions; no source text is reproduced beyond short quotations. All books and PDFs stay outside the repository.
+
+The following source Records belong to this trail, in the order of the route:
+
+- [On Sense and Reference — Gottlob Frege, translated by Max Black](sources/Frege-On-Sense-and-Reference-Black.lingua#r_SBVVFGEHFN670Q79F1S1GX2WVT)
+- [Die Grundlagen der Arithmetik — Gottlob Frege, Project Gutenberg](sources/Frege-Grundlagen-der-Arithmetik-Gutenberg.lingua#r_AEP27XYDN21HFZAT5GP53304PJ)
+- [On Denoting — Bertrand Russell, Wikisource](sources/Russell-On-Denoting.lingua#r_RXCZSQHMACFMK5F8MHAC1NR76M)
+- [The Problems of Philosophy — Bertrand Russell, Project Gutenberg](sources/Russell-Problems-of-Philosophy.lingua#r_Q36VTMF4X552QJS63CTKZ72CJX)
+- [The Refutation of Idealism — G. E. Moore, Wikisource](sources/Moore-Refutation-of-Idealism.lingua#r_6TAB99CCDHA6MHXHVDFCYG7WZ0)
+- [Tractatus Logico-Philosophicus — Ludwig Wittgenstein, Klement side-by-side edition and Project Gutenberg](sources/Wittgenstein-Tractatus-Klement-and-Gutenberg.lingua#r_CTX70M1JXV8ZAZC30A63Q06SMY)
+- [Tractatus Logico-Philosophicus — tradução de Luiz Henrique Lopes dos Santos, Edusp](sources/Wittgenstein-Tractatus-Edusp.lingua#r_FSGJJXR6PPKSXAQR4G7SXE01NS)
+- [Superação da metafísica pela análise lógica da linguagem — Rudolf Carnap, tradução de Antonio Ianni Segatto](sources/Carnap-Superacao-da-metafisica-Segatto.lingua#r_CSSRESDA9J96W8X7M2AB3112TG)
+- [The Vienna Circle manifesto, Carnap's Aufbau and Ayer's Language, Truth and Logic — named readings](sources/Vienna-Circle-manifesto-Aufbau-and-Ayer.lingua#r_9786HVRDG1N4FGEAH3P4PW8MXM)
+- [The Logic of Scientific Discovery and Conjectures and Refutations — Karl Popper, Routledge Classics](sources/Popper-Logic-and-Conjectures.lingua#r_WGB7BVKM3THMX45XC8V4KJJ44N)
+- [The Structure of Scientific Revolutions — Thomas S. Kuhn, 50th anniversary edition, and the Brazilian translation](sources/Kuhn-Structure-of-Scientific-Revolutions.lingua#r_HAF6NCB2DKEE9JZYCVEF6KDNJQ)
+- [Two Dogmas of Empiricism — W. V. Quine](sources/Quine-Two-Dogmas-of-Empiricism.lingua#r_9T5F4B3SJW1V9E3PW0XX5ZXJBT)
+- [Philosophical Investigations — Ludwig Wittgenstein, Anscombe, Hacker and Schulte, and the Brazilian Os Pensadores edition](sources/Wittgenstein-Philosophical-Investigations.lingua#r_CA9BM4MHDC3ZK892JD5KH1DM5T)
+- [How to Do Things with Words — J. L. Austin, second edition](sources/Austin-How-to-Do-Things-with-Words.lingua#r_37Y097D61P3PJQ3HDR0AQQP53E)
+- [A Teoria dos Atos de Fala como concepção pragmática de linguagem — Danilo Marcondes de Souza Filho](sources/Marcondes-Teoria-dos-atos-de-fala.lingua#r_G537FYEC7WZZXTY3V1EYZKJSAF)
+- [Stanford Encyclopedia of Philosophy — entries for the analytic tradition](sources/SEP-analytic-tradition-entries.lingua#r_QWC0W4AZXVQH6WDGXCA2ZEF51A)
+- [Analytic Philosophy — Aaron Preston, Internet Encyclopedia of Philosophy](sources/IEP-Analytic-Philosophy-Preston.lingua#r_VG9K9H370K8R9Z1DPS3MTGA209)
+
+**Access, by kind.** Open and public domain: Frege's Grundlagen and Russell's Problems on Project Gutenberg; Frege in Black's translation, Russell's On Denoting and Moore's Refutation on Wikisource, public domain in the United States; the Tractatus in Klement's CC BY-SA typesetting and on Gutenberg. Open access in Portuguese: Carnap's essay in Segatto's translation, CC BY-NC-ND 4.0, and Marcondes's article, free to read. Free to read, all rights reserved: the Stanford and Internet Encyclopedias. Copyrighted, from a library or bookshop: Popper, Kuhn, Quine, the Philosophical Investigations, Austin, the Vienna Circle manifesto, Carnap's Aufbau, Ayer, and the Edusp Tractatus.
+
+**Brazilian and Portuguese-language sources.** The Edusp bilingual Tractatus translated by Luiz Henrique Lopes dos Santos; Segatto's translation of Carnap in the Cadernos de Filosofia Alemã of the Universidade de São Paulo; Danilo Marcondes's article on speech-act theory in Filosofia Unisinos; the Os Pensadores edition of the Investigações filosóficas; Perspectiva's translation of Kuhn; and the Unicamp translation of the 1929 manifesto, cited but not found online.
+
+**Inspection.** Every Record says what was opened on 12 December 2026 and what was not. Unreachable that day: the Unicamp CLE e-book catalogue (a certificate error; not bypassed); the Wiley, Oxford and Harvard University Press pages (bot checks); two online copies of Quine's paper (one timed out, one a scanned image). Named without inspection: Austin's Lectures, the Investigations, Quine's paper, Ayer, the manifesto, the Aufbau, Criticism and the Growth of Knowledge, Strawson's On Referring, Grice and Strawson's In Defense of a Dogma, Kripke's two books, Gellner's Words and Things and Friedman's two books.
+
+**Return:** [Analytic philosophy](Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1).
+} r_GXAJWRQHT85A0T2S0XV7V0NACN

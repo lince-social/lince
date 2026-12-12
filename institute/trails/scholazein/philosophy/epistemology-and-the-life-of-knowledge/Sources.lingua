@@ -1,0 +1,32 @@
+Import "Epistemology-and-the-life-of-knowledge.lingua"
+Import "sources/Plato-Theaetetus-and-Meno-Jowett.lingua"
+Import "sources/Sextus-Empiricus-Patrick.lingua"
+Import "sources/Descartes-Meditations.lingua"
+Import "sources/Hume-Enquiry-Selby-Bigge.lingua"
+Import "sources/Kant-Prolegomena-and-Critique.lingua"
+Import "sources/Reid-Inquiry-Bennett.lingua"
+Import "sources/SEP-Analysis-of-Knowledge.lingua"
+Import "sources/SEP-Popper-Kuhn-and-Social-Epistemology.lingua"
+Import "sources/Gettier-intuition-studies.lingua"
+Import "sources/Compendio-em-Linha-epistemologia.lingua"
+Import "sources/Brazilian-epistemology.lingua"
+
+Epistemology sources — open primary texts, encyclopedias, experimental studies and Portuguese-language work (@phepi-sources: 0, is #chapter, #part-of @epistemology-and-the-life-of-knowledge) { r_2FBAB5CP12AZXNEE8BHCJ63PZQ
+The trail reads its primary texts in open editions: Plato in Jowett's translation, Sextus in Patrick's, Descartes in Veitch's and Bennett's, Hume in Selby-Bigge's, Kant in Carus's and Meiklejohn's, Reid in Bennett's. The twentieth-century readings — Gettier, Popper, Kuhn, Lakatos, Fricker — are copyrighted and are assigned by chapter, with open encyclopedia entries as guides. The investigation rests on published experimental studies, read in full through a library. The Portuguese-language companion is the Lisbon Compêndio em Linha, with entries by Portuguese and Brazilian philosophers, and a Brazilian article from Principia. All books and files stay external.
+
+| Source | Used in |
+| --- | --- |
+| [Plato, Theaetetus and Meno — Jowett](sources/Plato-Theaetetus-and-Meno-Jowett.lingua#r_3WEDMZQMP89D0D1427K98TYMR6) | Knowledge as true belief with an account |
+| [Sextus Empiricus and Greek Scepticism — Patrick](sources/Sextus-Empiricus-Patrick.lingua#r_JCWJTRPD7CE5N7GYEE3GJ9M1VD) | Doubt and certainty |
+| [Descartes, Meditations — Veitch and Bennett](sources/Descartes-Meditations.lingua#r_H1RB5MWQ3ZAC0EYMBYG1VFTZTE) | Doubt and certainty |
+| [Hume, Enquiry — Selby-Bigge](sources/Hume-Enquiry-Selby-Bigge.lingua#r_TK4HQMQVM7QGTHDCWTP81MFXHW) | Experience and induction; testimony |
+| [Kant, Prolegomena and Critique — Carus and Meiklejohn](sources/Kant-Prolegomena-and-Critique.lingua#r_KBZ1KV1387XDVSQ7V0A29X98RY) | The synthetic a priori |
+| [Reid, Inquiry — Bennett](sources/Reid-Inquiry-Bennett.lingua#r_W9FTQRPBVSEE3V3J5CSK1BWWCK) | Testimony |
+| [The Analysis of Knowledge — Stanford Encyclopedia](sources/SEP-Analysis-of-Knowledge.lingua#r_GKV8F1T47TNFXN2PYAV6KHT0DS) | Gettier and after; the investigation |
+| [Popper, Kuhn and social epistemology — Stanford Encyclopedia and the books](sources/SEP-Popper-Kuhn-and-Social-Epistemology.lingua#r_Q04JQKCWASX17PMJSWYQM8PVF6) | Science, testimony and the growth of knowledge |
+| [The experimental studies of Gettier intuitions](sources/Gettier-intuition-studies.lingua#r_H63MJPAC3CHYJBXBQ7VC9TKPJ0) | The investigation |
+| [Compêndio em Linha — epistemology entries](sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX) | Portuguese companion to every lesson |
+| [Epistemology in Brazil — Principia and edited scholarship](sources/Brazilian-epistemology.lingua#r_QENWD03KNKNYJRKFPMMHASP95C) | Gettier cases; the investigation |
+
+**Return:** [Epistemology and the life of knowledge](Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D).
+} r_2FBAB5CP12AZXNEE8BHCJ63PZQ

@@ -1,0 +1,13 @@
+Import "../Chinese-and-Japanese-philosophy.lingua"
+
+Chinese Text Project — ctext.org (@cjphil-src-ctext: 0, is #reference, #part-of @cjphil-sources) { r_75RH2QH48NP1HQRJ4ZC89KV168
+Donald Sturgeon, director. **Chinese Text Project**, an online library of pre-modern Chinese texts with parallel English translations (mostly Legge's for the classics), a dictionary and a word search: [ctext.org](https://ctext.org/). Passage pages named in the lessons: [Analects](https://ctext.org/analects), [Mengzi](https://ctext.org/mengzi), [Mozi](https://ctext.org/mozi), [Xunzi](https://ctext.org/xunzi), [Han Feizi](https://ctext.org/hanfeizi), [Dao De Jing](https://ctext.org/dao-de-jing) and [Zhuangzi](https://ctext.org/zhuangzi). Chinese and English.
+
+**Licence:** free to read in a browser; the site's notice asks automated users not to scrape it and offers a subscription API to institutions.
+
+**Inspected on 12 December 2026:** unreachable for this trail's checks. Every request for the Analects, Mencius, Mozi, Daodejing, Zhuangzi, Xunzi and Han Feizi pages returned a security-check page and the site's notice against scraping; the check was not retried or worked around. The same Legge translations and Chinese texts were read instead on Project Gutenberg and the Internet Archive, and the Zhuangzi on Wikisource.
+
+**How to use it:** open it in a browser as the parallel reader for every Chinese passage, and as a second witness when a digital text looks wrong, as in the methods lesson. Record its passage numbers next to those of the Gutenberg texts.
+
+**Return:** [Chinese and Japanese philosophy sources](../Sources.lingua#r_1Q9KXKX0JWE4M24WSD6WNDGYT5) · [Chinese and Japanese philosophy](../Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM).
+} r_75RH2QH48NP1HQRJ4ZC89KV168

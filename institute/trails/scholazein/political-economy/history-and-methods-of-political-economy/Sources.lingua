@@ -1,0 +1,51 @@
+Import "History-and-methods-of-Political-Economy.lingua"
+Import "sources/Wealth-of-Nations-Smith.lingua"
+Import "sources/Worldly-Philosophers-Heilbroner.lingua"
+Import "sources/Englands-Treasure-Mun.lingua"
+Import "sources/Tableau-Economique-Quesnay.lingua"
+Import "sources/Essay-on-Population-Malthus.lingua"
+Import "sources/Principles-of-Political-Economy-Mill.lingua"
+Import "sources/Theories-of-Surplus-Value-Marx.lingua"
+Import "sources/General-Mathematical-Theory-Jevons.lingua"
+Import "sources/Principles-of-Economics-Marshall.lingua"
+Import "sources/Capitalism-Socialism-and-Democracy-Schumpeter.lingua"
+Import "sources/Theory-of-the-Leisure-Class-Veblen.lingua"
+Import "sources/Women-and-Economics-Gilman.lingua"
+Import "sources/Unsettled-Questions-Mill.lingua"
+Import "sources/Methodology-of-Positive-Economics-Friedman.lingua"
+Import "sources/Dois-Metodos-Bresser-Pereira.lingua"
+
+History and methods sources — classics, companions and Brazilian methodology (@pehist-sources: 0, is #chapter, #part-of @history-and-methods-of-political-economy) { r_PKXT72NEM52H4P75JX54TZJPJ3
+The trail reads the classics in open editions: Project Gutenberg, the Marxists Internet Archive and the Internet Archive's public-domain scans. Copyrighted companions are named with their editions and read in a library or owned copy. Each Record says what was inspected on 12 December 2026.
+
+- [An Inquiry into the Nature and Causes of the Wealth of Nations — Adam Smith](sources/Wealth-of-Nations-Smith.lingua#r_Z676EKRQA734N3YVY3Y5ASV2HA)
+- [The Worldly Philosophers — Robert L. Heilbroner](sources/Worldly-Philosophers-Heilbroner.lingua#r_M6T7WCZ3MZ14W8TQPKR9ZF319T)
+- [England's Treasure by Forraign Trade — Thomas Mun, Ashley's 1895 reprint](sources/Englands-Treasure-Mun.lingua#r_VD2453SBSAX6PNV58H16T16S4W)
+- [Tableau Économique — François Quesnay, translated by Arthur Eli Monroe](sources/Tableau-Economique-Quesnay.lingua#r_Y3BV7JECQSMY8NQNQ8HR581TW0)
+- [An Essay on the Principle of Population, 1798 — Thomas Robert Malthus](sources/Essay-on-Population-Malthus.lingua#r_96T0QRYB882VQZWMYCKYQDW9BK)
+- [Principles of Political Economy — John Stuart Mill, abridged by J. Laurence Laughlin](sources/Principles-of-Political-Economy-Mill.lingua#r_RKDKST813GE865DMSAGHKTX8KD)
+- [Theories of Surplus-Value — Karl Marx](sources/Theories-of-Surplus-Value-Marx.lingua#r_VCH3WX904CPFV772DDCHPM1TGE)
+- [Brief Account of a General Mathematical Theory of Political Economy — W. S. Jevons](sources/General-Mathematical-Theory-Jevons.lingua#r_JBK1AHSG2C63NPVCDNZXQ3EXZR)
+- [Principles of Economics — Alfred Marshall, 1890](sources/Principles-of-Economics-Marshall.lingua#r_A9CBCCZARKA5RSMDXBH5HA6FCX)
+- [Capitalism, Socialism and Democracy — Joseph A. Schumpeter](sources/Capitalism-Socialism-and-Democracy-Schumpeter.lingua#r_ECMFHPPA6WN315T0PVF84HDCZ5)
+- [The Theory of the Leisure Class — Thorstein Veblen](sources/Theory-of-the-Leisure-Class-Veblen.lingua#r_J50DKFRJH1HVDARF8RZCMM82KA)
+- [Women and Economics — Charlotte Perkins Gilman](sources/Women-and-Economics-Gilman.lingua#r_H847W136QD7Z7593WJWB14E2SJ)
+- [Essays on Some Unsettled Questions of Political Economy — John Stuart Mill](sources/Unsettled-Questions-Mill.lingua#r_KT4VE6H1REYSPPJDW4W6AB1087)
+- [The Methodology of Positive Economics — Milton Friedman](sources/Methodology-of-Positive-Economics-Friedman.lingua#r_C17SKZVW80GZ2QFFRT1MZKMFSY)
+- [Os dois métodos e o núcleo duro da teoria econômica — Luiz Carlos Bresser-Pereira](sources/Dois-Metodos-Bresser-Pereira.lingua#r_6XYHC31JW29ZQC4QD9AJ2VNGZW)
+
+Access differs: Smith, Malthus, Mill, Veblen and Gilman are Project Gutenberg public-domain texts; Quesnay's translation is under a Creative Commons non-commercial licence on the MIA; Jevons, Marshall and Mill's Unsettled Questions are public-domain texts on the MIA; Mun is a public-domain scan; Heilbroner, Schumpeter and Friedman are in copyright and available through controlled lending; Bresser-Pereira's article is open access on SciELO.
+
+Borrowed from other Political-Economy trails and the area:
+
+- [The Economy — CORE Econ](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [Ipeadata](../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7)
+- [Maddison Project Database](../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP)
+- [Our World in Data](../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G)
+- [ricardo](../political-economy-value-production-and-distribution/sources/Principles-Ricardo.lingua#r_JKWPMGY5V4B8TVA8FYQ2Q4F495)
+- [marx](../political-economy-value-production-and-distribution/sources/Capital-Volume-I-Marx.lingua#r_7ZNJR5DA04F1GCXXBZK7285SZP)
+- [keynes](../money-finance-and-macroeconomic-systems/sources/General-Theory-Keynes.lingua#r_NQNYFHDSB3KH82JP31KK5H6QGM)
+- [hayek](../markets-organisations-and-economic-coordination/sources/Use-of-Knowledge-in-Society-Hayek.lingua#r_PVA9V6YXD8AF6H1PWBJ1BRQVMF)
+
+**Return:** [History and methods of Political-Economy](History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE).
+} r_PKXT72NEM52H4P75JX54TZJPJ3

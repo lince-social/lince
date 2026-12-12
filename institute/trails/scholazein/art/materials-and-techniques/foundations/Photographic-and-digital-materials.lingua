@@ -1,0 +1,34 @@
+Import "../Materials-and-techniques.lingua"
+
+Photographic and digital materials (@artmat-photographic-and-digital: 0, is #chapter, #part-of @art-materials-and-techniques, #source "../sources/Historical-Painting-Techniques-Getty-1995.lingua#r_ED1GQ19V8NHP7FHVMBW5TYPKN3", #source "../sources/Pericia-em-pinturas-artisticas-QNEsc.lingua#r_K140C5BRWVEW5XE45FE7NX2WJ9", #source "../sources/Artists-Handbook-Mayer.lingua#r_FJZCB2AG8T56BJWMVMBDTA010G", #art-materials-and-techniques "../methods/Technical-art-history.lingua#r_JVTBKVM12CW9ETF3MZ7B4HP666") { r_MJMT6N55PH5V79Y15KCKEBEBFT
+**Read:** the [Photography and cinema](../../photography-and-cinema/Photography-and-cinema.lingua#r_7R238X9ZGVSTEBEEB85TXGR9DV) trail's first lesson for the history of the inventions; this lesson treats the materials themselves and how they age.
+
+**The source first.** Lay side by side, in a museum's online collection, four objects: a salted paper print from the 1840s, brown and soft; an albumen print of the 1870s, glossy and purplish; a gelatin silver print of the 1950s, neutral black and white; and a chromogenic colour print of the 1970s whose cyan has faded, leaving a red cast. Then a fifth object with no physical original: a digital photograph stored as a file.
+
+**The materials.**
+- *Silver images.* Light reduces silver halide crystals to tiny particles of metallic silver, forming the image. In salted paper the silver sits in the paper fibres; in albumen prints, in a layer of egg white; in gelatin silver prints, from the 1880s, in gelatin, which allowed factory-made papers and films. Silver tarnishes in polluted air.
+- *Colour.* Chromogenic processes form coloured dyes during development in three layers sensitive to blue, green and red; organic dyes fade at different rates, which is why colour prints change.
+- *Film bases.* Glass plates, then cellulose nitrate film, flammable and unstable, then cellulose acetate, which decays with a vinegar smell, then polyester.
+- *Digital.* A sensor of millions of photosites converts light to electrical charge; a pattern of coloured filters records colour; software reconstructs the image and compresses it into file formats. The image depends on hardware, software and formats that change every few years. Ergon's [Optical and photonic engineering](../../../../ergon/hephaestus/engineering/optical-and-photonic-engineering/Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99) explains sensors and optics.
+
+**The four lenses.**
+- *Ideas of the time.* Each material carried a promise: the permanence of silver, the realism of colour, the instant of Polaroid, the infinite copy of digital.
+- *The patron and their wishes.* Industrial companies decided what most photographers could do: Kodak's roll film and processing service from 1888 made the amateur photographer; colour film and printing services set the colours of family memory; today software companies decide how phones render skin and sky.
+- *The artist's position and politics.* Artists often chose materials against the industry — hand-made processes, out-of-date film, glitches. Conservation decides which works survive, and its priorities have favoured some collections over others.
+- *Techniques and materials.* Silver, gelatin from animal bones, cellulose, dyes, polyester; electronics and electricity; storage media and their obsolescence.
+
+**Interpretation.** The main reading presents a history of improving fidelity and convenience. **Rival reading.** Conservators emphasise loss: every new material brought a new way to decay, and born-digital works raise the question whether a work survives if its software no longer runs. Preservation by emulation and by migration to new formats are rival strategies with different consequences for what the work is.
+
+**Practical exercise — a camera obscura.** Make a pinhole viewer: a cardboard box with a small hole in one side made with a needle in a piece of aluminium foil, and a screen of tracing paper on the opposite inner side. Point it at a bright scene, covering your head and the box with a dark cloth, and watch the inverted image. Measure the distance from hole to screen and the size of the image; relate them by similar triangles. Then photograph the same scene with a phone and compare what each records. Never look at the sun through the box or any lens.
+
+**Work:**
+1. Identify the process of three historical photographs in a museum catalogue and explain the evidence used.
+2. Take one digital photograph and save it in three formats; compare file sizes and inspect the image at high magnification. What does compression discard?
+3. Write 400 words on how you would preserve a born-digital artwork for fifty years.
+
+**Connections:** [Photography and cinema](../../photography-and-cinema/Photography-and-cinema.lingua#r_7R238X9ZGVSTEBEEB85TXGR9DV) for photography and cinema; [Postwar and contemporary art](../../postwar-and-contemporary-art/Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4) for media art; [Polymer chemistry](../../../../ergon/hephaestus/chemistry/polymer-chemistry/Polymer-chemistry.lingua#r_6EXN2GB8J601Q8VD1M8FEWQT1Y) for cellulose and polyester bases.
+
+**Continue:** [Technical art history — reading the scientific study of a work](../methods/Technical-art-history.lingua#r_JVTBKVM12CW9ETF3MZ7B4HP666).
+
+**Return:** [Art materials and techniques](../Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ).
+} r_MJMT6N55PH5V79Y15KCKEBEBFT

@@ -1,0 +1,40 @@
+Import "Metaphysics-and-ontology.lingua"
+Import "sources/Aristotle-Internet-Classics-Archive.lingua"
+Import "sources/Spinoza-Ethics-Elwes.lingua"
+Import "sources/Locke-Essay-Gutenberg.lingua"
+Import "sources/Porphyry-Isagoge-Owen.lingua"
+Import "sources/SEP-Medieval-Universals-Klima.lingua"
+Import "sources/SEP-al-Ghazali-Griffel.lingua"
+Import "sources/Hume-Enquiry-Selby-Bigge.lingua"
+Import "sources/SEP-Counterfactual-Causation.lingua"
+Import "sources/McTaggart-Unreality-of-Time.lingua"
+Import "sources/Leibniz-Monadology-Bennett.lingua"
+Import "sources/Plutarch-Theseus-Dryden-Clough.lingua"
+Import "sources/SEP-Material-Constitution-and-Temporal-Parts.lingua"
+Import "sources/Museu-Nacional-Vive.lingua"
+Import "sources/Compendio-em-Linha-metafisica.lingua"
+Import "sources/Named-books-metaphysics.lingua"
+
+Metaphysics sources — open primary texts, encyclopedias, a Brazilian case and Portuguese-language work (@phmet-sources: 0, is #chapter, #part-of @metaphysics-and-ontology) { r_VJGY8F2PGPK5RCNKYE18KZ1WW3
+The primary texts are read in open editions: Aristotle in the Oxford translations, Porphyry in Owen's, Spinoza in Elwes's, Locke and Hume in Gutenberg editions, Leibniz in Bennett's version, McTaggart on Wikisource, Plutarch in the Dryden–Clough translation. Al-Ghazali, Quine, Lewis, Armstrong and Heidegger are copyrighted and assigned by chapter, with open Stanford entries as guides. The investigation's case evidence is the official record of the Museu Nacional's reconstruction in Rio de Janeiro. The Portuguese-language companion is the Lisbon Compêndio em Linha, with entries by Portuguese and Brazilian metaphysicians. The Parmenides and Heraclitus fragments are read through the Ancient Greek trail's own sources.
+
+| Source | Used in |
+| --- | --- |
+| [Aristotle — Internet Classics Archive](sources/Aristotle-Internet-Classics-Archive.lingua#r_MME37289HEFPVN5GEB52JBVPWH) | Being and change; substance; causation |
+| [Spinoza, Ethics — Elwes](sources/Spinoza-Ethics-Elwes.lingua#r_KQAF4JZ8XTCQ0J5W28PZZMZ970) | Substance |
+| [Locke, Essay — Gutenberg](sources/Locke-Essay-Gutenberg.lingua#r_31NSXZWMAHY76CH5H3EG9E3J0Q) | Substance; persistence |
+| [Porphyry, Isagoge — Owen](sources/Porphyry-Isagoge-Owen.lingua#r_72JQFJYQFYWTDGD7MA6DTCVC1X) | Universals |
+| [The Medieval Problem of Universals — Klima](sources/SEP-Medieval-Universals-Klima.lingua#r_FNW138F66JVMVNPR7WM540B0B4) | Universals |
+| [al-Ghazali — Griffel](sources/SEP-al-Ghazali-Griffel.lingua#r_32VS3F17W8DV3TF4394RQQFV2J) | Causation |
+| [Hume, Enquiry Section VII](sources/Hume-Enquiry-Selby-Bigge.lingua#r_Q72GS84XABSFSN0746V5483715) | Causation |
+| [Counterfactual Theories of Causation — Menzies and Beebee](sources/SEP-Counterfactual-Causation.lingua#r_XZD47DKWJCPFNDFY08S617FHF5) | Causation |
+| [McTaggart, The Unreality of Time](sources/McTaggart-Unreality-of-Time.lingua#r_CCWPM0YX40CGKC1S7PGT80TNS1) | Time and possibility |
+| [Leibniz, Monadology — Bennett](sources/Leibniz-Monadology-Bennett.lingua#r_QZB0573WGDFYQ1ZCT2K7VW1Z16) | Time and possibility |
+| [Plutarch, Life of Theseus](sources/Plutarch-Theseus-Dryden-Clough.lingua#r_DXRK2T31FWCC2PEK90CFRS2T81) | The investigation |
+| [Material Constitution and Temporal Parts — Wasserman and Hawley](sources/SEP-Material-Constitution-and-Temporal-Parts.lingua#r_JS1852XMJPYWJ80B0KYEK68RB7) | The investigation |
+| [Projeto Museu Nacional Vive](sources/Museu-Nacional-Vive.lingua#r_TVPMC0PY06FFM800XTANGRFHAW) | The investigation |
+| [Compêndio em Linha — metaphysics entries](sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS) | Portuguese companion to every lesson |
+| [Copyrighted readings named by chapter](sources/Named-books-metaphysics.lingua#r_CY31M34FSSE6CG8R7REXWTF6KP) | Universals; causation; time, possibility and being |
+
+**Return:** [Metaphysics and ontology](Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+} r_VJGY8F2PGPK5RCNKYE18KZ1WW3

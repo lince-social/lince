@@ -1,0 +1,48 @@
+Import "../Sanskrit.lingua"
+
+Scan the śloka and the triṣṭubh and construe a verse inside its metre (@sktread-sloka-and-verse-syntax: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H", #source "../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4", #source "../sources/Lanman-Sanskrit-Reader.lingua#r_J5WC5G6A8APPYERMQBZ266ECDP", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #sanskrit-for-sources "../readings/Gita-chapter-two.lingua#r_G18DZRGM0ZNQ662C7FG4J82GT1") { r_N07XCVC26PGFT5J6QPMWVAX4N1
+**Read:** [Macdonell](../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H), Appendix II "Metre in Classical Sanskrit" (pp. 232–235): the rules of quantity, the śloka with its table of permitted forms, and the eleven-syllable metres Indravajrā, Upendravajrā and Upajāti. [Ruppel](../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4), chapter 2A on heavy and light syllables (p. 25) and Appendix II "Sanskrit Metre: A Brief Introduction" (p. 375). For practice, the opening of the Nala episode of the Mahābhārata in [Lanman's Sanskrit Reader](../sources/Lanman-Sanskrit-Reader.lingua#r_J5WC5G6A8APPYERMQBZ266ECDP), Selection I (pp. 1–15), with Lanman's notes; it is the same epic śloka as the Gītā and was chosen by Lanman as the easiest continuous reading.
+
+**Quantity.** A syllable is heavy if its vowel is long by nature (ā ī ū ṝ e ai o au) or is followed by two consonants, anusvāra or visarga — the rule of the first lesson. Count across word boundaries: a final short vowel before a word beginning with two consonants is heavy. Write a short line ⏑ over a light syllable and a long line – over a heavy one; × marks a syllable whose weight does not matter.
+
+**The śloka.** Two half-verses of sixteen syllables, each made of two quarters, pādas, of eight. Only syllables five to seven of each pāda are strictly fixed. In the second and fourth pāda they are always ⏑ – ⏑. In the first and third the commonest form is ⏑ – –, which Macdonell calls the typical form and counts in 1442 of the 1732 half-verses of the Nala; other forms, the vipulās, follow special rules given in his table. A pāda ends at a word boundary, and Macdonell notes that a śloka normally holds a complete sentence.
+
+**The source first.** [Gītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D) 2.47, scanned. The fixed syllables, five to seven, are in capitals:
+
+- kar-maṇ-ye-vā-DHI-KĀ-RAS-te: – – – – ⏑ – – ×
+- mā-pha-le-ṣu-KA-DĀ-CA-na: – ⏑ – ⏑ ⏑ – ⏑ ×
+- mā-kar-ma-pha-LA-HE-TUR-bhūr: – – ⏑ ⏑ ⏑ – – ×
+- mā-te-saṅ-gos-TVA-KAR-MA-ṇi: – – – – ⏑ – ⏑ ×
+
+Notice how the weights fall: ma in karmaṇy is heavy because ṇy follows; tur is heavy because r and bh follow. Gītā 1.1 scans the same way, and so does the first line of the Nala in Lanman: āsīd rājā nalo nāma vīrasenasuto balī, "There was a king named Nala, Vīrasena's son, strong."
+
+Then a different metre. Gītā 2.22 is in the eleven-syllable triṣṭubh line, in the classical form Macdonell calls Upajāti, which mixes Indravajrā (– – ⏑ – – ⏑ ⏑ – ⏑ – ×) and Upendravajrā (⏑ – ⏑ – – ⏑ ⏑ – ⏑ – ×):
+
+वासांसि जीर्णानि यथा विहाय नवानि गृह्णाति नरोऽपराणि ।
+तथा शरीराणि विहाय जीर्णान्यन्यानि संयाति नवानि देही ॥
+
+vāsāṃsi jīrṇāni yathā vihāya — – – ⏑ – – ⏑ ⏑ – ⏑ – × — Indravajrā
+navāni gṛhṇāti naro 'parāṇi — ⏑ – ⏑ – – ⏑ ⏑ – ⏑ – × — Upendravajrā
+tathā śarīrāṇi vihāya jīrṇāny — ⏑ – ⏑ – – ⏑ ⏑ – ⏑ – × — Upendravajrā
+anyāni saṃyāti navāni dehī — – – ⏑ – – ⏑ ⏑ – ⏑ – × — Indravajrā
+
+The verse that comes before it does not scan so cleanly. 2.20a, na jāyate mriyate vā kadā cin, gives ⏑ – ⏑ – ⏑ ⏑ – – ⏑ – ×, departing from Upendravajrā at the fifth and seventh syllables. The Mahābhārata's triṣṭubhs often have such variants, which the classical rules of Macdonell's appendix do not cover.
+
+**Verse syntax.** Metre places words, so word order in verse is freer than in prose and phrases are broken across the line. In 2.13, dehino 'smin yathā dehe, the demonstrative asmin and its noun dehe are separated by yathā, and the genitive dehinaḥ stands first because it carries the stress of the argument. Construe a verse in this order: find the finite verbs; for each, find its subject by case and number; attach the other nominatives, accusatives and so on by agreement; then place the particles — yathā ... tathā, ca, tu, hi, eva — which mark the structure of the thought. Use the pādas as units: a word never runs across a pāda boundary, and a phrase usually does not.
+
+**Its conditions.** The śloka grew out of the Vedic anuṣṭubh and became the verse of the epics, of law books and of teaching texts, because it is easy to compose and to remember; nearly all the Gītā's seven hundred verses are ślokas, with triṣṭubhs at moments of heightened speech — Arjuna's plea in 2.5–2.8 and the vision of chapter 11. Recitation kept the metre alive, and the metre in turn protected the text: a copyist's error that adds or drops a syllable is audible. GRETIL's Gītā follows the critical edition of the Mahābhārata made at the Bhandarkar Oriental Research Institute in Pune, so its readings are those of that edition, not of the popular vulgate that most Indian printings follow; where the two differ, metre is one of the tests a reader can apply.
+
+**Interpretation.** The main view, shared by editors and grammarians, is that metre is evidence: a reading that breaks the metre is suspect, and the pāda structure guides construal. The strongest rival view comes from the epic itself: since the Mahābhārata tolerates irregular lines like 2.20a, a metrical argument alone cannot decide between readings, and construal must rest on grammar and sense. Hold both: use metre to find word boundaries and to test a proposed reading, but do not emend a line only because it departs from Macdonell's table.
+
+**Work.**
+
+1. Scan Gītā 1.1 and 2.13 and mark syllables five to seven of every pāda. Do both follow the typical form?
+2. Scan the first four ślokas of the Nala in Lanman, Selection I, and identify any pāda that is not in the typical form; look up its type in Macdonell's table.
+3. Scan 2.20b, nāyaṃ bhūtvā bhavitā vā na bhūyaḥ, and 2.29a, and compare them with Indravajrā and Upendravajrā.
+4. Construe 2.14 by the method above, writing each word's case or form and its attachment.
+5. Recite 2.22 aloud with its quantities and record it; then recite 2.47 and listen for the difference between the two metres.
+
+**Continue:** [Read Bhagavad Gītā 2.11–2.25 on the embodied self](../readings/Gita-chapter-two.lingua#r_G18DZRGM0ZNQ662C7FG4J82GT1).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_N07XCVC26PGFT5J6QPMWVAX4N1

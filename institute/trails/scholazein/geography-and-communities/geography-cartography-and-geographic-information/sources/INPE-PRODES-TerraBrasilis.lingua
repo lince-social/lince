@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+INPE PRODES and the TerraBrasilis platform (@carto-prodes: 0, is #reference, #part-of @carto-sources) { r_KZQ6CSFRHA3D4YTXSD0TT43635
+Instituto Nacional de Pesquisas Espaciais, Programa de Monitoramento dos Biomas Brasileiros, BiomasBR. **PRODES**, annual monitoring of the suppression of native vegetation, and **TerraBrasilis**, INPE's platform for its monitoring data. Methodology: C. A. Almeida and co-authors, as cited on the BiomasBR PRODES page, **Metodologia utilizada nos sistemas PRODES e DETER**, 2nd updated edition, São José dos Campos: INPE, 2022, 47 p. Portuguese. [PRODES page](https://data.inpe.br/biomasbr/prodes-monitoramento-anual-da-supressao-de-vegetacao-nativa/) · [TerraBrasilis downloads](https://terrabrasilis.dpi.inpe.br/downloads/) · [Licence page](https://terrabrasilis.dpi.inpe.br/citacoes-e-licenca-de-uso/) · [Methodology record](http://urlib.net/ibi/8JMKD3MGP3W34T/47GAF6S).
+
+**Licence:** TerraBrasilis states that the Programa de monitoramento dos biomas brasileiros by INPE is licensed under Creative Commons Attribution-ShareAlike 4.0 International.
+
+**Inspected on 12 December 2026:** the BiomasBR PRODES page in full, with the history from 1988, the extension to the Cerrado in 2018 and to the other biomes in 2022, the definition of suppression of primary vegetation above 1 ha, the 20 to 30 m imagery, incremental mapping, Sentinel-2 from 2024, the raster and vector classes including the layers for deforestation before 2007 and for polygons smaller than 6.25 ha, the procedure to contest a polygon, and the citation guidance; the TerraBrasilis downloads page, with the notice of the PRODES update of 16 October 2026; the licence and citation page; and the about page, with the statement that INPE does not judge the legality of suppression. The methodology's repository record page was reached and shows its title and second updated edition; its author list and PDF body were not read.
+
+**How to use it:** the official annual deforestation series. Record the product, period, download date and update notice with every file.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_KZQ6CSFRHA3D4YTXSD0TT43635

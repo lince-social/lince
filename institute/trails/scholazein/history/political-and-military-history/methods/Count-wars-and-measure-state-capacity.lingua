@@ -1,0 +1,39 @@
+Import "../Political-and-military-history.lingua"
+
+Count wars and measure state capacity — Correlates of War and Seshat (@polmil-count-wars-and-capacity: 0, is #chapter, #part-of @political-and-military-history, #source "../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH", #source "../sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG", #political-and-military-history "../research/Did-war-make-the-Brazilian-state.lingua#r_50MSGS7JW9X94M9P574FSS3TH1") { r_EVTTZD05DQT4ADHKRJYK26XDWZ
+**Read:** [Correlates of War data sets](../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH): the page "COW War Data, 1816 – 2007", with Meredith Reid Sarkees's paper on the war typology and the Inter-State War Data version 4.0; the National Material Capabilities page and the version 7.0 documentation, its list of variables and units; [Turchin and colleagues, 2022, with the Seshat Equinox data](../sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG): the Materials and Methods subsections "Defining the response variables", "Hypothesis 16" and "Hypothesis 17", and "Multiple imputation and nonparametric bootstrap". For statistics, any introductory text; the [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1) trail covers measurement and sampling.
+
+Since the 1960s political scientists and historians have tried to answer old questions — do wars make states, are wars becoming less deadly, what made societies grow — by coding the past into datasets. Two are central for this trail. The Correlates of War project, founded by J. David Singer in 1963, lists wars since 1816 and measures the material capabilities of every state in the international system. Seshat: Global History Databank, founded by Peter Turchin, Harvey Whitehouse and colleagues, codes hundreds of polities from the Neolithic to the nineteenth century on variables of scale, government, religion, economy and military technology. Using them well means knowing how they were made.
+
+**The source first.** Open the Inter-State War Data, version 4.0, a table with one row per state taking part in each war. On 12 December 2026 it had 337 rows. War number 49, which the project names "Lopez", is the Paraguayan War: Paraguay from 1864 to 1870 with 200,000 battle deaths, Brazil from 1864 to 1870 with 100,000, and Argentina from 1865 to 1870 with 10,000. Uruguay does not appear as a participant. The National Material Capabilities data, version 7.0, give for each state and year military expenditure (in thousands of current British pounds up to 1913, thousands of current US dollars from 1914), military personnel (thousands), iron and steel production, primary energy consumption, urban and total population, and the composite index CINC. For Brazil, military personnel rise from 19 thousand in 1864 to 35 in 1865 and 77 in 1866, stay at 73 from 1868 to 1870 and fall to 30 in 1871. Military expenditure goes from 2,413 thousand pounds in 1864 to 6,598 in 1867 and back to 2,530 in 1870. Paraguay's personnel go from 30 thousand in 1864 to 60 in 1866 and 3 in 1870, and its total population from 502 thousand to 232 thousand; its expenditure is coded -9, missing, in every war year.
+
+**Its conditions.** The CoW war list counts a conflict as a war only if it reaches 1,000 battle-related deaths, and it classifies wars by who fought them — states against states, states against non-state groups, wars inside states. These are definitions made by a project based in the United States, with its own funding, its research questions about the international system, and its reliance on secondary histories, many in English, for numbers. Expenditure before 1914 is converted to pounds, so exchange rates and inflation enter every series. Seshat's coding is done by research assistants guided by experts; every value is a judgement about uncertain evidence, recorded as present, absent, inferred or unknown, and Turchin's team fills gaps by multiple imputation.
+
+**Dialectic card.**
+
+| Strand | In this lesson |
+| --- | --- |
+| Tools and techniques | Codebooks, spreadsheets, statistical software and public repositories; the conversion of a historian's narrative into a number |
+| Environment | Evidence survives unevenly: rich for capitals and literate states, thin for rural, nomadic and colonised peoples, so the data inherit the bias of the archive |
+| Organisation of work and power | University projects with grants, coders and expert consultants; the categories chosen by the project define what counts as a war or a state |
+| What changed what | The computer made large comparisons possible; the new datasets changed which historical questions were thought answerable and invited quantitative tests of old grand theories |
+
+**Accumulation and leap.** Statistical study of war began with Lewis Fry Richardson's Statistics of Deadly Quarrels (1960) and Quincy Wright's A Study of War (1942); CoW gathered its first lists in the 1960s and 1970s. Open repositories and imputation methods in the 2010s, and Seshat's coding of the deep past, extended such tests from two centuries to ten millennia.
+
+**Interpretation.** Datasets let you test a claim across many cases instead of choosing illustrations that suit you. A worked check: Brazil's military personnel per thousand inhabitants were about 2.1 in 1864, 9.4 in 1866 and 7.5 in 1870, using the dataset's own population figures — a four-fold mobilisation.
+
+**Rival explanation.** Critics answer that coded data hide the judgements behind them. Look again at Brazil's total population in NMC version 7.0: 9,082 thousand in 1865, 8,221 in 1866, 8,362 in 1867 and 9,505 in 1868. No demographic event explains a fall of almost a million followed by a jump of over a million; this is almost certainly an artefact of how estimates were joined, and it inflates the 1866 ratio. Historians of Seshat have raised similar doubts about coding thin ancient evidence as present or absent. The answer is not to abandon data, but to read the codebook, check every surprising value against a narrative source, and report how conclusions change when a doubtful value is replaced.
+
+**Work:**
+
+1. Download the Inter-State War Data, version 4.0, and list every war in which Brazil appears, with years and battle deaths. Record the file name, version and download date.
+2. From NMC version 7.0, compute Brazil's military personnel per thousand inhabitants for 1850–1889. Recompute 1865–1867 with a smoothed population line between 1864 and 1868 and report the difference.
+3. Compare Brazil's average military expenditure for 1871–1876 with two different pre-war windows, 1852–1857 and 1858–1863, skipping years coded -9. Explain why the choice of baseline changes the answer.
+4. Read Turchin's definitions of hypotheses 16 and 17. Write 300 words on what a coder must decide to mark "iron weapons" present in a polity.
+
+**Era trails:** [Early modern and modern world history](../../early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH) and [Contemporary history](../../contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98), whose wars these data count.
+
+**Continue:** [Investigate whether war made the Brazilian state](../research/Did-war-make-the-Brazilian-state.lingua#r_50MSGS7JW9X94M9P574FSS3TH1).
+
+**Return:** [Political and military history](../Political-and-military-history.lingua#r_XE9B3XFH45D289G29PWG3NPWZ0).
+} r_EVTTZD05DQT4ADHKRJYK26XDWZ

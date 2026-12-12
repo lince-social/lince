@@ -1,0 +1,66 @@
+Import "Medieval-philosophy.lingua"
+Import "sources/Confessions-Pusey.lingua"
+Import "sources/City-of-God-Dods.lingua"
+Import "sources/Consolation-James.lingua"
+Import "sources/Guide-for-the-Perplexed-Friedlander.lingua"
+Import "sources/Philosophy-and-Theology-of-Averroes.lingua"
+Import "sources/Confessions-of-al-Ghazali-Field.lingua"
+Import "sources/Compendium-on-the-Soul-Van-Dyck.lingua"
+Import "sources/Summa-Theologiae-English-Dominicans.lingua"
+Import "sources/On-Being-and-Essence-Miller.lingua"
+Import "sources/Proslogion-Deane.lingua"
+Import "sources/Historia-Calamitatum-Bellows.lingua"
+Import "sources/Isagoge-Owen.lingua"
+Import "sources/Selections-from-Medieval-Philosophers-McKeon.lingua"
+Import "sources/Statutes-University-of-Paris-1215.lingua"
+Import "sources/SEP-Latin-medieval-philosophy.lingua"
+Import "sources/SEP-philosophy-in-the-Islamic-world.lingua"
+Import "sources/History-of-Philosophy-without-any-gaps.lingua"
+Import "sources/Thoughts-Words-and-Things-Spade.lingua"
+Import "sources/Iskandar-De-anima-Avicena.lingua"
+Import "sources/Ayoub-Agostinho-tempo-da-alma.lingua"
+Import "sources/Pinto-Lorenzetti-Tempo-e-eternidade.lingua"
+Import "sources/Novaes-Eternidade-em-Agostinho.lingua"
+Import "sources/Discurso-decisivo-Hanania.lingua"
+Import "sources/Further-scholarly-editions.lingua"
+
+Medieval philosophy sources — open translations, scholastic anthologies, reference entries and Brazilian studies (@medphil-sources: 0, is #chapter, #part-of @medieval-philosophy) { r_P77BDR1Y3WQ2TKPR7RS6SRXNMP
+The trail reads the primary texts in open English translations, most of them on Project Gutenberg or the Internet Medieval Sourcebook, with Richard McKeon's two-volume anthology for the scholastics. The Stanford and Internet Encyclopedias and Peter Adamson's podcast guide the reading. Brazilian articles and a Brazilian translation of Averroes give the Portuguese readings. All books stay external; the lessons write their own explanations and quote only short passages of public-domain texts.
+
+**Primary texts:**
+
+- [Confessions — Augustine, translated by Edward Bouverie Pusey](sources/Confessions-Pusey.lingua#r_W4PNK4W0CXMGYWWFRTR8735XSE)
+- [The City of God — Augustine, edited by Marcus Dods](sources/City-of-God-Dods.lingua#r_5EPMM3MNJDP2ZGFVQEEWCW6GD2)
+- [The Consolation of Philosophy — Boethius, translated by H. R. James](sources/Consolation-James.lingua#r_FPP0N5JRK7TA5Q6TD6SMHPJV2P)
+- [Isagoge — Porphyry, translated by Octavius Freire Owen](sources/Isagoge-Owen.lingua#r_XZY1B1Z7W4NH4TP6ZKVPFTFK35)
+- [A Compendium on the Soul — Avicenna, translated by Edward Abbott van Dyck](sources/Compendium-on-the-Soul-Van-Dyck.lingua#r_ZKCG6YDDFKV1CVY1SJ78B8XWPH)
+- [The Confessions of al-Ghazali — translated by Claud Field](sources/Confessions-of-al-Ghazali-Field.lingua#r_37VB47SKD8MYFX2AKGY86ZVT64)
+- [The Philosophy and Theology of Averroes — translated by Mohammad Jamil-ur-Rehman](sources/Philosophy-and-Theology-of-Averroes.lingua#r_4G7VK7QE4HQ20SZ1HKEGGGRB6M)
+- [The Guide for the Perplexed — Maimonides, translated by Michael Friedländer](sources/Guide-for-the-Perplexed-Friedlander.lingua#r_YA18BJ8B5Q25C4SDX3MKG2ZGH2)
+- [Proslogium and Gaunilo's reply — Anselm, translated by Sidney Norton Deane](sources/Proslogion-Deane.lingua#r_F57019TTMVZTZNXHWSG603FKV2)
+- [Historia Calamitatum — Peter Abelard, translated by Henry Adams Bellows](sources/Historia-Calamitatum-Bellows.lingua#r_ZS6P3RGMQ660CWY46E811F8TB6)
+- [Statutes for the University of Paris, 1215 — Robert de Courçon](sources/Statutes-University-of-Paris-1215.lingua#r_8CD71HDPSAG7Y1M08YH71HRV4Y)
+- [Summa Theologiae — Thomas Aquinas, translated by the Fathers of the English Dominican Province](sources/Summa-Theologiae-English-Dominicans.lingua#r_BR8AFP7EKA0Q6A88N0HJJTGKBN)
+- [On Being and Essence — Thomas Aquinas, translated by Robert T. Miller](sources/On-Being-and-Essence-Miller.lingua#r_T164BNP6Y61KQ6HKCGTW146GDT)
+- [Selections from Medieval Philosophers — edited and translated by Richard McKeon](sources/Selections-from-Medieval-Philosophers-McKeon.lingua#r_C7GKA72BY8473R0BAQT2K2VMFX)
+
+**Guides and secondary reading:**
+
+- [Stanford Encyclopedia of Philosophy — entries on late antique and Latin medieval philosophy](sources/SEP-Latin-medieval-philosophy.lingua#r_9YAR3435KFVJRJ2WSYQ4BWH076)
+- [Stanford and Internet Encyclopedia entries on philosophy in the Islamic world and Maimonides](sources/SEP-philosophy-in-the-Islamic-world.lingua#r_12T3QAFZA888ENVD7WWNW0PEA9)
+- [History of Philosophy without any gaps — Peter Adamson](sources/History-of-Philosophy-without-any-gaps.lingua#r_52N9DQX1N70SAY6D2K2ZKP4RZJ)
+- [Thoughts, Words and Things — Paul Vincent Spade](sources/Thoughts-Words-and-Things-Spade.lingua#r_XJD8T764PY3227QM89TZHV6ZXH)
+- [Further scholarly editions and studies named without inspection](sources/Further-scholarly-editions.lingua#r_0CN81CGNA6PJFH37PQXQAXCWQ2)
+
+**In Portuguese:**
+
+- [O De anima de Aristóteles e o Kitáb al-Nafs de Ibn Sina — Jamil Ibrahim Iskandar](sources/Iskandar-De-anima-Avicena.lingua#r_4RYRD4FY90AF8BPX35QPQWG7ZT)
+- [Agostinho e o tempo da alma — Cristiane Negreiros Abbud Ayoub](sources/Ayoub-Agostinho-tempo-da-alma.lingua#r_34S4BWDQWRNZQFSVDMKAB2J5AB)
+- [Tempo e eternidade — Arthur da Silva Pinto and Darlan Lorenzetti](sources/Pinto-Lorenzetti-Tempo-e-eternidade.lingua#r_GBBPTEV0VPSK349W7PZWY0X4C2)
+- [Eternidade em Agostinho, interioridade sem sujeito — Moacyr Novaes](sources/Novaes-Eternidade-em-Agostinho.lingua#r_2GM8A5PTDRN8JSNBEZWX2MDRDP)
+- [Discurso decisivo — Averróis, translated by Aida Ramezá Hanania](sources/Discurso-decisivo-Hanania.lingua#r_Z0B1X4KSTNZWKRT9KT5196WGWV)
+
+**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence. The Sourcebook pages allow educational copying; Miller's De ente carries his own educational licence. McKeon's anthology is public domain in the United States since 2024 and protected elsewhere. The Stanford and Internet Encyclopedias and Adamson's podcast are free to read with copyright reserved. Iskandar's article is CC BY-NC 4.0, Ayoub's CC BY 4.0, Spade's book CC BY 4.0. The Brazilian translation of Averroes and the books in the further list are in copyright. The Brazilian public library [Domínio Público](http://www.dominiopublico.gov.br/), which holds Portuguese translations of Augustine and others, answered 403 to automated requests on 12 December 2026 and could not be checked. All entries were checked on 12 December 2026.
+
+**Return:** [Late antiquity and medieval philosophy](Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+} r_P77BDR1Y3WQ2TKPR7RS6SRXNMP

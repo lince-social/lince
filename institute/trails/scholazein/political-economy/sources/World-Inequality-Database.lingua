@@ -1,0 +1,13 @@
+Import "../Political-Economy.lingua"
+
+World Inequality Database — World Inequality Lab (@polecon-wid: 0, is #reference, #part-of @polecon-sources) { r_BHX1A37D1GCMRK27PH120XW9WD
+World Inequality Lab. **WID — World Inequality Database**: distributional national accounts of income and wealth, combining national accounts, tax records and surveys, by country and year. English, with country pages. [WID](https://wid.world/) · [Brazil](https://wid.world/country/brazil/) · [Data](https://wid.world/data/) · [Methodology](https://wid.world/methodology/).
+
+**Licence:** the site footer says the work is licensed under Creative Commons Attribution 4.0, but its link points to the Attribution-NonCommercial-ShareAlike 4.0 deed; treat it as the stricter of the two and cite WID.
+
+**Inspected on 12 December 2026:** the Brazil country page, which shows the shares of national income of the top 10 percent, the middle 40 percent and the bottom 50 percent and the top 10 to bottom 50 ratio; the data page, which explains why surveys alone underestimate top incomes; the methodology page and its references. Values read through Our World in Data's chart of the WID series, share of pre-tax national income held by the richest tenth in Brazil: 59.34 percent in 2002, 59.13 in 2015, 56.45 in 2019 and 59.39 in 2022.
+
+**How to use it:** the source for top income and wealth shares, the evidence base of Piketty's argument, and the rival to survey-based Gini coefficients. Compare WID's tax-based top shares with Ipeadata's survey Gini whenever a trail asks whether inequality in Brazil fell.
+
+**Return:** [Political economy shared sources — the open textbook and the data](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+} r_BHX1A37D1GCMRK27PH120XW9WD

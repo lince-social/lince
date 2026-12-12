@@ -1,5 +1,46 @@
-Public finance, collective provision, and commons (@public-finance-collective-provision-and-commons: 0, is #chapter, #outline) { r_2EE3Y6NDNF2VNYQEW6AZCJNZ09
-This material investigates how communities organise taxation, expenditure, public services, shared resources, and collective investment. It connects budgets, provision, ownership, cooperation, incentives, distribution, and political decisions with the institutions that maintain common capabilities over time. Study a defined service or resource through its financing, operation, effects, and competing arrangements. Link water, energy, knowledge, and infrastructure examples to the relevant economic models and social evidence while making evaluative choices visible.
+Import "foundations/Why-states-tax-and-provide-public-goods.lingua"
+Import "foundations/Who-pays-tax-incidence-and-the-Brazilian-tax-system.lingua"
+Import "foundations/Welfare-states-from-Beveridge-to-the-1988-Constitution.lingua"
+Import "foundations/Public-debt-and-fiscal-rules.lingua"
+Import "foundations/Commons-from-Hardin-to-Ostrom.lingua"
+Import "methods/Read-budgets-and-tax-data.lingua"
+Import "research/Investigate-who-pays-taxes-in-Brazil.lingua"
+Import "Sources.lingua"
+
+Public finance, collective provision, and commons (@public-finance-collective-provision-and-commons: 0, is #chapter, #public-finance-collective-provision-and-commons "foundations/Why-states-tax-and-provide-public-goods.lingua#r_QW7B00MM6SS6J91B4M9QZFR14W", #source "Sources.lingua#r_J89MEM91WW05GJWJ221R0K5ZS7") { r_2EE3Y6NDNF2VNYQEW6AZCJNZ09
+What should be provided collectively, how should it be paid for, and who should govern it? This trail studies public goods and taxation from Smith and Samuelson, who pays taxes in Brazil, welfare states from Beveridge to the Constitution of 1988, public debt and fiscal rules, and the commons, from Hardin's tragedy to Elinor Ostrom's design principles and the community fishing agreements of the Amazon floodplain.
+
+**Outlook.** Public finance is the place where political economy turns into choices a society makes every year in its budget. The rival schools are clear: market-failure theory, which gives the state tasks where markets fail; public choice, which warns of government failure; Keynesian and post-Keynesian views of fiscal policy against fiscal conservatism; social-democratic, liberal and Marxian views of the welfare state; and Ostrom's institutional analysis, which looks beyond state and market. The trail teaches each fairly and asks the learner to test them on Brazilian tax, spending and debt data, using [CORE Econ's The Economy](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2).
+
+**Where to begin.** Start with [why states tax and what public goods are](foundations/Why-states-tax-and-provide-public-goods.lingua#r_QW7B00MM6SS6J91B4M9QZFR14W). It needs ordinary reading and arithmetic. The route goes to tax incidence, welfare states, debt and the commons, then teaches the reading of fiscal data and ends with an investigation of who pays taxes. Follow the `#public-finance-collective-provision-and-commons` assertions to traverse it.
+
+| Reading area | Records |
+| --- | --- |
+| Taxes and public goods | [Ask why states tax and what public goods are — from Smith to Samuelson](foundations/Why-states-tax-and-provide-public-goods.lingua#r_QW7B00MM6SS6J91B4M9QZFR14W) · [Analyse who really pays taxes — incidence and the Brazilian tax system](foundations/Who-pays-tax-incidence-and-the-Brazilian-tax-system.lingua#r_CXNT2T67YG88C0F8H3BHGJMNHE) |
+| Welfare and debt | [Compare welfare states — Beveridge, the three worlds and Brazil after 1988](foundations/Welfare-states-from-Beveridge-to-the-1988-Constitution.lingua#r_1X384FKZ9RBS9TQST19TPNA59H) · [Debate public debt and fiscal rules — Keynesian, Ricardian and Brazilian answers](foundations/Public-debt-and-fiscal-rules.lingua#r_6KXE1BZR3YP5XFRKJHWXKEVD0S) |
+| Commons | [Govern the commons — Hardin’s tragedy and Ostrom’s design principles](foundations/Commons-from-Hardin-to-Ostrom.lingua#r_XX77M8SGZWB6497T0708XEW19K) |
+| Methods | [Read public budgets, tax statistics and incidence studies](methods/Read-budgets-and-tax-data.lingua#r_X7HTT5NXB61D9GE5N45PT70PHR) |
+| Independent investigation | [Investigate whether the Brazilian tax system is regressive and what reform would change](research/Investigate-who-pays-taxes-in-Brazil.lingua#r_84EVM2WZAXGPC2WZ2BRJWHCK1T) |
+
+**Shared foundations reused, not repeated.** Smith is owned by [History and methods of Political-Economy](../history-and-methods-of-political-economy/History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE); inequality measurement and Piketty by [Value, production, and distribution](../political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R); the multiplier, money and debt markets by [Money, finance, and macroeconomic systems](../money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H); infrastructure provision by [Production and infrastructure](../political-economy-of-production-and-infrastructure/Political-Economy-of-production-and-infrastructure.lingua#r_787Q5KHYKT8VXDA1BD94VABJS7); parties, elections and interest groups by [States, power, and political institutions](../states-power-and-political-institutions/States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ). From other areas: [Social structure, institutions, and inequality](../../sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE) for who the welfare state reaches; [Political ecology](../../geography-and-communities/political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV) and [Political geography](../../geography-and-communities/political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA) for resources and territory; [History of Brazil](../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for the Constitution of 1988; [Social philosophy and political judgment](../../philosophy/social-philosophy-and-political-judgment/Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA) and [Ethics, value, and moral reasoning](../../philosophy/ethics-value-and-moral-reasoning/Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X) for justice in taxation; Ergon's [Water, sanitation and industrial utilities](../../../ergon/hephaestus/utilities/water-and-sanitation/Water-sanitation-and-industrial-utilities.lingua#r_7B9GRCJFHVBEEQEXKWCR2QMMPN) for the engineering of shared water.
+
+**Mastery.**
+
+- *Foundation.* Explain public goods, common-pool resources, tax incidence and the debt dynamics equation; read Smith's maxims and Ostrom's lecture; compute an effective tax rate.
+- *Undergraduate.* Compare the market-failure, public-choice, Keynesian and institutional views; read the Receita and Ipea studies; use fiscal data correctly; write a sustained argument.
+- *Independent.* Complete [the investigation of who pays taxes in Brazil](research/Investigate-who-pays-taxes-in-Brazil.lingua#r_84EVM2WZAXGPC2WZ2BRJWHCK1T): state rival claims and predictions in advance, rebuild the evidence under explicit assumptions, revise and preserve it.
+
+**Sources.** [Public finance and commons sources](Sources.lingua#r_J89MEM91WW05GJWJ221R0K5ZS7) lists the texts, reports and Brazilian studies with what was inspected; the shared textbook and data are in [Political economy shared sources](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+
+**Evidence check — 2026-12-12.** Inspected on 12 December 2026: Smith's Book V passages and the four maxims in Project Gutenberg 3300; Ostrom's Nobel lecture in full and the Internet Archive record of Governing the Commons; the Receita Federal's 2024 tax burden report and its table by base; the Ipea records and abstracts of Silveira and co-authors 2022, Gobetti and Orair 2016 and Gobetti 2024; the SciELO abstract of Arretche 2004; the Banco Central's series 13762 of gross general government debt; Crossref records for Hardin, Samuelson and McGrath and co-authors; the Internet Archive record of the Beveridge report. Not inspected: the Planalto pages of the Constitution, Lei 9.433, Emenda Constitucional 132 and the fiscal laws, which did not answer on this day; the journal site of Novos Cadernos NAEA, which did not answer; the texts of Hardin, Samuelson, Beveridge and Ostrom's book; Esping-Andersen, named from the literature.
+
+**Work left.** Check the Planalto texts of EC 132, Lei 9.433, LC 101, EC 95 and the 2023 fiscal framework and add their articles; read the Ipea studies in full and add tables with page references; add a lesson on health financing and the SUS; add a lesson on municipal finance; test the investigation.
 
 **Parent:** [Political-Economy](../Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W).
 } r_2EE3Y6NDNF2VNYQEW6AZCJNZ09
+
+Extension @public-finance-collective-provision-and-commons "lince.vocabulary" {
+ definitions {
+  public-finance-collective-provision-and-commons "A continuation through public goods, taxation, welfare states, public debt and the governance of the commons. Other learning selections and source references keep their own predicates."
+ }
+}

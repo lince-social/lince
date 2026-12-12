@@ -1,0 +1,31 @@
+Import "../Political-Economy-value-production-and-distribution.lingua"
+
+Investigate whether and why Brazilian inequality fell after 2001 (@pevalue-investigate-brazil-inequality: 0, is #chapter, #part-of @political-economy-value-production-and-distribution, #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/World-Inequality-Database.lingua#r_BHX1A37D1GCMRK27PH120XW9WD", #source "../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G", #source "../sources/Causas-da-Queda-da-Desigualdade-Barros.lingua#r_K2PZYXFXJD0D18WJHKAF9X2J4M", #source "../sources/Salario-Minimo-e-Distribuicao-Saboia-Hallak.lingua#r_S6VSC2BV9K2FC21BMWNFV7GGB0", #source "../sources/Topo-da-Distribuicao-Medeiros-Souza-Castro.lingua#r_9WJ7EGAKFVAN7DYFSGWY70MS3S", #source "../sources/Desigualdade-Vista-do-Topo-Souza.lingua#r_T99HDF7TRSASHAY7PDXP3E5S9N") { r_JDQD81446WA0ZN81SXWH6Y6XQE
+**Read:** [Uma análise das principais causas da queda recente na desigualdade de renda brasileira — Ricardo Paes de Barros and co-authors](../sources/Causas-da-Queda-da-Desigualdade-Barros.lingua#r_K2PZYXFXJD0D18WJHKAF9X2J4M), Revista Econômica 8(1), 2006; [Saboia and Hallak Neto, 2018](../sources/Salario-Minimo-e-Distribuicao-Saboia-Hallak.lingua#r_S6VSC2BV9K2FC21BMWNFV7GGB0); [Medeiros, Souza and Castro, 2015](../sources/Topo-da-Distribuicao-Medeiros-Souza-Castro.lingua#r_9WJ7EGAKFVAN7DYFSGWY70MS3S); [Souza, 2016](../sources/Desigualdade-Vista-do-Topo-Souza.lingua#r_T99HDF7TRSASHAY7PDXP3E5S9N); data from [Ipeadata](../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7), [WID](../../sources/World-Inequality-Database.lingua#r_BHX1A37D1GCMRK27PH120XW9WD) and [Our World in Data](../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G).
+
+**The question.** Between 2001 and 2015 Brazil's survey-based Gini of household income per head fell by about eight points, one of the largest sustained falls recorded anywhere. Did inequality really fall, and if so, why? This investigation tests rival explanations with public data and preserves the evidence.
+
+**The evidence to collect.**
+
+- PNADS_GINI from Ipeadata, 1995–2025, with the metadata comment on the PNAD and PNAD Contínua splice. Values read on 12 December 2026: 61.5 in 1995, 61.0 in 2001, 56.8 in 2007, 52.4 in 2015, 53.9 in 2017, 54.3 in 2019, 51.7 in 2022 and 51.1 in 2025.
+- GAC12_SALMINRE12, the real minimum wage, monthly since 1940.
+- The top 10 percent and top 1 percent shares of pre-tax national income for Brazil from WID, through Our World in Data's charts income-share-top-10-before-tax-wid and income-share-top-1-before-tax-wid.
+- At least one series for education, for example years of schooling of the adult population, and one for social transfers, Bolsa Família spending or beneficiaries, from Ipeadata or the Ministry's open data; record the code and source of each.
+
+**Rival explanations.**
+
+1. *Labour-market compression.* Rising minimum wage and formalisation raised the bottom of the wage distribution. Prediction: the Gini falls most when the real minimum wage rises fastest, and labour income explains most of the fall. This is the reading of Saboia and Hallak Neto.
+2. *Education.* The expansion of schooling in the 1990s reduced the premium for secondary education. Prediction: wage gaps by education narrow steadily, independently of the minimum wage. Barros and co-authors decompose the fall into labour and non-labour income and weigh education heavily.
+3. *Transfers.* Bolsa Família and the indexation of pensions to the minimum wage raised incomes at the bottom. Prediction: a large share of the fall in the lowest deciles comes from non-labour income.
+4. *Measurement.* The fall is real in the middle but absent at the top, as tax data show. Prediction: the survey Gini falls while WID's top shares stay roughly flat; the conclusion "inequality fell" depends on the measure.
+
+**Method.** Write each prediction before looking at the data. Plot the Gini against the real minimum wage. Compare periods: 1995–2001, 2001–2008, 2008–2015 and 2015–2025, the last including the recession of 2015–2016 and the pandemic. For the education and transfer explanations, read how Barros and co-authors decompose the change, and reproduce one step with published tables if microdata are beyond reach. Use the [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) trail for correlation and its limits: a common trend is not a cause.
+
+**What must be preserved.** The downloaded files with dates and series codes; the written predictions; the calculation spreadsheet; the passages of the four Brazilian studies you rely on, with page or section; and a note of every judgment, such as how you handled the 2012 survey change.
+
+**Conclusion and revision.** Write 2,000 words that state which explanation, or combination, the evidence supports, what remains undecided, and how the answer differs if one asks about the top rather than the middle. Then read the [Social structure, institutions, and inequality](../../../sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE) trail on race and gender, and revise your conclusion to say whether the fall was shared across groups.
+
+**Continue:** [Markets, organisations, and economic coordination](../../markets-organisations-and-economic-coordination/Markets-organisations-and-economic-coordination.lingua#r_36S6PP6AZYT11CGX09K042DRGY) and [Money, finance, and macroeconomic systems](../../money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H) continue the area.
+
+**Return:** [Political-Economy: value, production, and distribution](../Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R).
+} r_JDQD81446WA0ZN81SXWH6Y6XQE

@@ -1,0 +1,24 @@
+Import "../Indian-philosophical-schools.lingua"
+
+GRETIL Sanskrit e-texts — the Upanishads, the Gita and the sūtras of the six schools (@indphil-src-gretil: 0, is #reference, #part-of @indphil-sources) { r_4WC9MKZVYR8PHNG394A7Y930DS
+**GRETIL**, the Göttingen Register of Electronic Texts in Indian Languages, SUB Göttingen. [Index page](https://gretil.sub.uni-goettingen.de/gretil.html). Each text is offered as TEI XML, an "analytic" HTML version and plain text, under `https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/plaintext/` followed by the file name. Sanskrit in IAST transliteration.
+
+**Licence:** the file headers state that the e-texts are distributed under Creative Commons Attribution-NonCommercial-ShareAlike 4.0. They were provided "in good faith that no copyright rights have been infringed". Ruzsa's Sāṃkhya Kārikā file adds his own permission for scholarly copying. Quote short passages with the reference marker.
+
+**Inspected on 12 December 2026**, each file's header and the passages named:
+- `sa_chAndogyopaniSad-comm.txt`: Chāndogya with the commentary ascribed to Śaṅkara, Sansknet input, GRETIL version of 17 March 2017. Read 6.8.7 and the commentary *chupbh_6,8.7*, and the refrain at 6.9.4, 6.10.3, 6.11.3 and 6.12.3.
+- `sa_bRhadAraNyakopaniSadkANva-recension-comm.txt`: Bṛhadāraṇyaka, Kāṇva recension, with commentary. Opened, not read in detail.
+- `sa_kathopaniSad.txt`: based on Olivelle's The Early Upaniṣads, 1998, pp. 374–402, input by the Vienna University student team, 2016. Read 2.1 and 3.3 in Olivelle's vallī.verse numbering.
+- `sa_bhagavadgItA-comm.txt`: the Gita with the commentary ascribed to Śaṅkara, chapters 1–17. `sa_rAmAnuja-bhagavadgItAbhASya.txt`: Rāmānuja's Gita commentary. Both opened.
+- `sa_gautama-nyAyasUtra.txt`: Nyāya Sūtra, Sansknet input converted from a Devanāgarī encoding. Read sūtras 1.1.1–6.
+- `sa_kaNAda-vaizeSikasUtra.txt`: Vaiśeṣika Sūtra, input by Nozawa Masanobu. Read 1.1.1–7. This recension has no sūtra listing six categories, and its 1.1.4 lists the nine substances.
+- `sa_IzvarakRSNa-sAMkhyakArikA.txt`: Sāṃkhya Kārikā, Ferenc Ruzsa, 1998. Read kārikās 1–11, 17, 18, 21, 59 and 72.
+- `sa_pataJjali-yogasUtra.txt`: Yoga Sūtra, Philipp A. Maas, from the Ānandāśrama edition of 1904. Read the whole.
+- `sa_jaimini-mImAMsAsUtra.txt`: Mīmāṃsā Sūtra, based on the edition by B. D. Basu, Allahabad 1923–1925, Sacred Books of the Hindus 27. Read 1.1.1–4.
+- `sa_bAdarAyaNa-brahmasUtra.txt`: the Brahma Sūtra. Read 1.1.1–6. `sa_bAdarAyaNa-brahmasUtra-comm.txt`: with Śaṅkara's commentary, adhyāya 1; opened.
+- Seen in the index, not opened for this round: Kumārila's Ślokavārttika, Śabara's Bhāṣya, Praśastapāda's Padārthadharmasaṃgraha and Annambhaṭṭa's Tarkasaṃgraha. Two of these were downloaded but not read: Praśastapāda and Annambhaṭṭa. The Śabara file returned only a stub of 274 bytes.
+
+**How to use it:** the original behind every English passage in this trail. Use the reference markers, such as *chup_6,8.7*, *ys_1.2*, *jaim_1,1.2* and *bbs_1,1.4*, to find passages, and note the version date when quoting. The headers warn that some files were converted from older encodings and that word boundaries may not be marked.
+
+**Return:** [Indian philosophical schools sources — Sanskrit e-texts, public-domain translations, encyclopedias and Brazilian studies](../Sources.lingua#r_21ZZP4ZGJ3ZBE95T0NF5VPGAWJ) · [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_4WC9MKZVYR8PHNG394A7Y930DS

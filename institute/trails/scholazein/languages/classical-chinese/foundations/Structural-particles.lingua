@@ -1,0 +1,44 @@
+Import "../Classical-Chinese.lingua"
+
+Join, possess and nominalise with 之, 其, 者 and 所 (@lzhread-structural-particles: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908", #source "../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1", #source "../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET", #source "../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR", #classical-chinese-for-sources "Negation-and-questions.lingua#r_EEPHHNRQGTEYRMBETT9CAFX82P") { r_EQQMCXDWBG7BNVR6V7NYCEERX9
+**Read:** [Eno, Introduction to Literary Chinese, Part I](../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908), the glossary entries for 之 and 其 in Text 1 (Eno lists two uses of 之: binding a modifier to a noun, and standing as an object pronoun, and two uses of 其: "its, his, her" and a resumptive "he, she, it"), and grammar note 2.4 "Partitive zhi" in Text 2. On [Wikisource](../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1): Analects 1.2, 1.16, 2.4, 6.21, 12.2 and 13.3. In [the Wang Bi Daodejing](../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET): chapters 1 and 8.
+
+**Four small words, most of the structure.** Where a European language builds phrases with case endings, relative pronouns and the infinitive, Classical Chinese uses these four.
+
+**之 zhī.**
+
+- As an object pronoun after a verb, "it, him, them": 學而時習之 (1.1), "learn and regularly practise it".
+- Between a modifier and a noun, like Portuguese "de" or Mandarin 的: 天地之始 (Daodejing 1), "the beginning of heaven and earth"; 萬物之母, "the mother of the ten thousand things".
+- Between a subject and its verb, turning a whole clause into a noun phrase: 不患人之不己知 (1.16), "do not be troubled by others' not knowing you". Without 之 the clause 人不己知 would be a sentence; with it, it becomes the object of 患.
+- As a full verb, "to go to", which you will meet in narrative.
+
+**其 qí** stands for a noun phrase with 之 already folded in: "his, her, its, their". 其爲人也孝弟 (1.2), "his being a person: he is filial and fraternal"; 以觀其妙 (Daodejing 1), "to observe its subtleties". 其 also opens a sentence as a modal word, "perhaps, surely", as in 其爲仁之本與 at the end of 1.2, "are these perhaps the root of humaneness?".
+
+**者 zhě** follows a verb phrase and makes it a noun, "the one who…, that which…": 知者樂水，仁者樂山 (6.21), "the wise delight in water, the humane delight in mountains", with 知 standing for 智 and 樂 read yào. 好犯上者 (1.2) is "those who like to offend their superiors". After a noun or number it marks a topic: 此兩者 (Daodejing 1), "these two".
+
+**所 suǒ** precedes a verb and makes "that which is verbed", an object-nominaliser. 己所不欲，勿施於人 (12.2): 己所不欲 is "what one oneself does not desire". 從心所欲 (2.4) is "follow what the heart desires". 處眾人之所惡 (Daodejing 8) is "dwell in what the multitude hate", where 之 binds 眾人 to 所惡. Note the difference: 者 points at the agent, 所 at the object. 欲者 is "one who desires", 所欲 is "what is desired".
+
+**The source first.** Analects 13.3 puts all four to work in one sentence:
+
+君子於其所不知，蓋闕如也。
+
+Jūnzǐ yú qí suǒ bù zhī, gài quē rú yě.
+
+君子 "the gentleman", 於 "with regard to", 其所不知 "his what-he-does-not-know", that is "the things he does not know", 蓋 "presumably, as a rule", 闕如 "leaves a gap, holds back", 也 judgment. Legge: "A superior man, in regard to what he does not know, shows a cautious reserve."
+
+**Its conditions.** Analects 13.3 is part of an exchange in which Zilu asks what Confucius would do first if the ruler of Wei gave him office; the answer is 正名, rectifying names, and Zilu calls it impractical. The rebuke about holding back on what one does not know is aimed at Zilu's haste. The context matters for grammar: the sentence is addressed to a disciple, and 君子 sets the standard he failed.
+
+**Interpretation.** Analects 12.2, 己所不欲，勿施於人, is usually construed with 己所不欲 as an object moved to the front, the topic: "what you yourself do not desire, do not impose on others", the negative golden rule. A rival construal takes the first clause as a condition: "if it is something you do not desire, do not impose it on others". The two differ less than they seem, but the topic reading explains the structure better: 施 "impose" needs an object, and 勿 "do not" governs an imperative whose object has been fronted. Test both against Legge's rendering and decide which the word order supports.
+
+**Work:**
+
+1. In Daodejing 1, find every 之 and classify it among the four uses above.
+2. Turn these clauses into noun phrases with 者 or 所 and translate: 好學, 不欲, 犯上.
+3. Parse 處眾人之所惡 word by word and explain the role of 之.
+4. Translate 1.16 literally, keeping 人之不己知 as a noun phrase, then naturally. Why does 己 come before 知 here? The next lesson explains.
+5. Find 其 used as "perhaps" in the 學而 chapter, other than 1.2, or explain why you think there is none.
+
+**Continue:** [Negate, forbid and ask in Classical Chinese](Negation-and-questions.lingua#r_EEPHHNRQGTEYRMBETT9CAFX82P).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_EQQMCXDWBG7BNVR6V7NYCEERX9

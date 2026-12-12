@@ -1,0 +1,44 @@
+Import "../Social-philosophy-and-political-judgment.lingua"
+
+Investigate a social right in Brazil — Bolsa Família and the 1988 Constitution judged by rival theories (@socpj-investigation: 0, is #chapter, #part-of @social-philosophy-and-political-judgment, #source "../sources/Brazilian-constitution-and-cash-transfer-laws.lingua#r_FKCNTGB0K03NADQP54HCYXT96Z", #source "../sources/Bolsa-Familia-fifteen-years-Ipea.lingua#r_2CY8KPNBH5X83Z1SES7YYYYA7Z", #source "../sources/Liberdade-dinheiro-e-autonomia-Rego-Pinzani.lingua#r_VHHV6NE4EZY4TYE8RAKRB8ENYQ", #source "../sources/Philosophy-of-Right-Hegel-MIA.lingua#r_SXEN1CGXKC1THB62N35DCX47G8", #source "../sources/On-Liberty-Mill-Gutenberg.lingua#r_YCZ4W1V18NFT6T3PRT80WP0WVQ", #source "../sources/Encyclopedia-entries-SEP-IEP.lingua#r_A4HM9K3VZ22F6TTQS3T72V9ZYJ") { r_WCB1NAE8SE1AD3PP982TXXQ9BC
+**The task.** Write an independent judgment, of 4,000 to 6,000 words, on one question: is Brazil's present arrangement for guaranteeing a minimum income, a targeted and conditional Bolsa Família under a constitutional right to a basic family income, justified, and against which rival arrangement? You must reconstruct the arrangement's own normative premises from its legal texts, judge it from at least three of the theories in this trail, bring in the empirical evidence, test one alternative explanation and one alternative arrangement, and revise your conclusion in the light of both.
+
+**Primary sources, all in Portuguese.**
+
+- [The Constitution and the cash-transfer laws](../sources/Brazilian-constitution-and-cash-transfer-laws.lingua#r_FKCNTGB0K03NADQP54HCYXT96Z): Constitution article 3, the objectives of a free, just and solidary society and the eradication of poverty; article 6, parágrafo único, added by Emenda Constitucional 114 of 2021, the right of every Brazilian in social vulnerability to a basic family income; Lei 14.601/2023, articles 1, 3, 5, 7 and 10 on purposes, eligibility, benefits and conditions; Lei 10.835/2004, article 1, the universal renda básica de cidadania that was enacted but never implemented in its universal form. Recheck each article on the day you work and record the date.
+- [The Ipea and IPC-IG study](../sources/Bolsa-Familia-fifteen-years-Ipea.lingua#r_2CY8KPNBH5X83Z1SES7YYYYA7Z): targeting, coverage, poverty and Gini effects from the PNAD and PNAD Contínua, 2001–2017. Read the full Texto para Discussão 2499 for its methods before relying on any figure.
+- [Rêgo and Pinzani](../sources/Liberdade-dinheiro-e-autonomia-Rego-Pinzani.lingua#r_VHHV6NE4EZY4TYE8RAKRB8ENYQ): interviews with women beneficiaries, 2006–2011, on autonomy, money and citizenship. Read the full article.
+- For current figures, the IBGE household surveys on [SIDRA](https://sidra.ibge.gov.br/) and the official data of the Ministério do Desenvolvimento e Assistência Social; record the table, the extraction date and every filter you apply.
+
+**Theories to apply.** Choose at least three, and include one that is hostile to the programme:
+
+- Hegel, [paragraphs 241–245](../sources/Philosophy-of-Right-Hegel-MIA.lingua#r_SXEN1CGXKC1THB62N35DCX47G8): does a transfer not earned by work damage self-respect, or does it restore the recognition poverty destroys?
+- Mill, [chapter V, the education passage](../sources/On-Liberty-Mill-Gutenberg.lingua#r_YCZ4W1V18NFT6T3PRT80WP0WVQ): are school and health conditions justified protection of children or paternalism toward adults?
+- Rawls's difference principle: is this the arrangement that most benefits the least advantaged among feasible alternatives?
+- Nozick's entitlement theory: is the taxation that funds it a violation of just holdings, or rectification of past injustice, for example the land and slavery history of Brazil?
+- Marx: does a transfer that leaves the property relation untouched treat the symptom of estrangement, or change the conditions of the poorest workers' bargaining?
+- Arendt: what place do beneficiaries have in deciding the programme?
+
+**Evidence to preserve.** Keep, outside the repository, a dated folder with: the text of each article you cite as saved on the day of access, with URL; the Ipea report and the Rêgo and Pinzani article as downloaded; every data table with its SIDRA or ministry identifier, extraction date and filters; a log of every number you compute, with the formula and the cells used, so that another reader can reproduce it; and your argument map from [the methods lesson](../methods/Make-normative-premises-explicit.lingua#r_VRJH4E150R5ZHSDKHTDHP0MR1B), in each version you revise. In the essay, cite each source by article, paragraph, page or table.
+
+**The alternative explanation to test.** The Ipea study credits Bolsa Família with almost 10 per cent of the fall in the Gini coefficient between 2001 and 2015, and transfers linked to the minimum wage with 18 per cent. A rival account explains most of the fall in poverty by the labour market and the minimum wage, not by targeted transfers. State the two hypotheses as predictions: what should the data show for the poorest decile's income from work and from transfers, in years when the minimum wage rose fast and the programme did not grow, and in years when the reverse held? Check what the Ipea decompositions and the PNAD tables show, and say honestly whether the data you could reach decide between them. If they do not, say which further data would.
+
+**The alternative arrangement to test.** Set the targeted, conditional programme against the universal, unconditional basic income of Lei 10.835/2004. Judge both with the same theories. Make explicit where your judgment depends on a fact, such as the cost of universality or the error rate of targeting, which the Ipea authors discuss, and where it depends on a principle, such as whether conditions are paternalism.
+
+**If you interview people.** Talking with beneficiaries, social workers or officials at a CRAS is research with human beings. Do it only through [Research ethics and professional practice](../../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ), with informed consent, anonymity and the requirements of the National Health Council's resolution 510/2016 for the human and social sciences. Rêgo and Pinzani's design is a model to read, not to copy without approval.
+
+**Shape of the essay.**
+
+1. The arrangement and its normative premises, reconstructed from the legal texts.
+2. The evidence of its effects, with the uncertainty stated.
+3. Three or more theoretical judgments, each with the premise that decides it.
+4. The alternative explanation tested.
+5. The alternative arrangement compared.
+6. Your conclusion, then the strongest objection to it from the theory you most opposed, then the revision that objection forces.
+
+**Assessment.** The investigation is complete when a reader can trace every factual claim to a preserved source, every normative claim to a stated premise, and every disagreement between theories to the premise on which they divide; when the alternative explanation has been tested with data, not only mentioned; and when the conclusion has been revised at least once in writing.
+
+**Connections.** The institutional and economic side of this question is developed in [Public finance, collective provision, and commons](../../../political-economy/public-finance-collective-provision-and-commons/Public-finance-collective-provision-and-commons.lingua#r_2EE3Y6NDNF2VNYQEW6AZCJNZ09) and [Social structure, institutions, and inequality](../../../sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE); the Brazilian intellectual background in [Brazilian social thought](../../../sociology/brazilian-social-thought/Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036) and [Philosophy in Brazil and Latin America](../../brazilian-and-latin-american-philosophy/Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R); the history in [History of Brazil](../../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q).
+
+**Return:** [Social philosophy and political judgment](../Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA).
+} r_WCB1NAE8SE1AD3PP982TXXQ9BC

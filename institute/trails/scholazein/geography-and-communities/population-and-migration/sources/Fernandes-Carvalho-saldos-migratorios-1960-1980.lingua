@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+Estimativas de saldos migratórios das grandes regiões e unidades da federação do Brasil, 1960–1980 — Fernando Fernandes and José Alberto Magno de Carvalho, 2024 (@popmig-src-fernandes-carvalho: 0, is #reference, #part-of @popmig-sources) { r_PCRCM2GKB36CB9GFANGHCGTMZ0
+Fernando Fernandes and José Alberto Magno de Carvalho. **Estimativas de saldos migratórios e taxas líquidas de migração das grandes regiões e unidades da federação do Brasil, por sexo, grupo etário e residência urbana/rural, 1960-1970 e 1970-1980.** Revista Brasileira de Estudos de População, volume 41, 2024, article e0287. DOI 10.20947/S0102-3098a0287. Portuguese. [Article on SciELO](https://www.scielo.br/j/rbepop/a/rZdxgpgHxGTcXzynFrjmf6m/).
+
+**Licence:** CC BY 4.0, as linked from the article page.
+
+**Inspected on 12 December 2026:** the abstract, the introduction and the results section in HTML. The method: intercensal survival ratios, adjusted for local mortality with the life tables of Carvalho (1978) and Carvalho and Pinheiro (1986), for people aged ten and over; child–woman ratios for the cohorts born between censuses. The results text explains why rural and poorer states show negative balances among women of reproductive age and children, and how to read a net migration rate. Tables 1 and 2 and the two charts are images and their numbers were not transcribed.
+
+**How to use it:** the indirect method for periods when the census asked no fixed-date question, in [Rates and life tables](../methods/Rates-and-life-tables.lingua#r_48N27CW0VJAT51ZW6KSNWJD8ZS), and the historical baseline of the great rural exodus for [Internal migrations in Brazil](../foundations/Internal-migrations-in-Brazil.lingua#r_9WE5BPCSFZ1GPAZZQ2218GS7CZ). The authors say they publish their estimates as a public database.
+
+**Return:** [Population and migration sources — census data, classic texts, Brazilian demography and archives](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_PCRCM2GKB36CB9GFANGHCGTMZ0

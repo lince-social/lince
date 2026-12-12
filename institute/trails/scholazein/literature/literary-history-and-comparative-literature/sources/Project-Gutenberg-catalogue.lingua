@@ -1,0 +1,13 @@
+Import "../Literary-history-and-comparative-literature.lingua"
+
+Project Gutenberg catalogue data (@lithist-src-pg-catalog: 0, is #reference, #part-of @lithist-sources) { r_4AHN51PXX6C98KQAEJEZ2BNVFC
+Project Gutenberg Literary Archive Foundation, **catalogue of ebooks**, CSV file with the columns Text number, Type, Issued, Title, Language, Authors, Subjects, LoCC and Bookshelves: [pg_catalog.csv](https://www.gutenberg.org/cache/epub/feeds/pg_catalog.csv), regenerated regularly. Multilingual.
+
+**Licence:** free to download from Project Gutenberg's feeds; the terms of the feed files were not separately inspected. The file changes as new ebooks are released, so every count must carry its date and a checksum.
+
+**Inspected on 12 December 2026:** the file as downloaded on this date, 21.3 MB, 79,769 records of which 78,518 are texts, SHA-256 8c06ec1c46751dc184b640b8a8ed5842c873ae3b621d575f8e76837f12f33eb6. Counts made with Python's csv module: texts by language — English 61,977, French 4,207, German 2,416, Italian 1,108, Spanish 887, Portuguese 652, Chinese 435; the most frequent first authors of the Portuguese records; release years of the Portuguese records, 428 of them from 2007–2010; titles containing "Arabian Nights", "Thousand and One", "Mille et une", "Tausend und eine", "Lusíadas" and "Lusiad"; the Camões records.
+
+**How to use it:** the practice dataset for the distant-reading lesson and the investigation. It measures what has been digitised in the United States public domain, not what was published or read.
+
+**Return:** [Literary history and comparative literature sources — critics, catalogues and open primary texts](../Sources.lingua#r_GB7QH16QXZC19G8T9EWHHX203K).
+} r_4AHN51PXX6C98KQAEJEZ2BNVFC

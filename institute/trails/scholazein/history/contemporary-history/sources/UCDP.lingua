@@ -1,0 +1,15 @@
+Import "../Contemporary-history.lingua"
+
+Uppsala Conflict Data Program — with a note on ACLED (@conh-src-ucdp: 0, is #reference, #part-of @conh-sources) { r_TYXJZAYDRGB8MAPMKCYAR790NK
+Uppsala Conflict Data Program, Department of Peace and Conflict Research, Uppsala University. English. [Downloads](https://ucdp.uu.se/downloads/) · [Definitions](https://www.uu.se/en/department/peace-and-conflict-research/research/ucdp/ucdp-definitions) · [UCDP home and Conflict Encyclopedia](https://ucdp.uu.se/).
+
+**Licence:** the downloads page states that all datasets are free of charge and licensed under CC BY 4.0, with the publications listed for each dataset to be cited.
+
+**Inspected on 12 December 2026:** the downloads page: UCDP/PRIO Armed Conflict Dataset version 26.1 and Dyadic Dataset 26.1 covering 1946–2025; One-sided Violence, Non-State Conflict, Battle-Related Deaths and Actor datasets 26.1 covering 1989–2025; Georeferenced Event Dataset global version 26.1; Candidate Events Dataset 26.0.X. The definitions page: a state-based armed conflict requires at least 25 battle-related deaths in one calendar year; intensity "War" means at least 1,000 in a calendar year; battle-related deaths include military and civilian deaths in fighting; counting follows a rule of moderation and verification. The Conflict Encyclopedia is a JavaScript application whose country pages did not load as text.
+
+**ACLED.** The Armed Conflict Location and Event Data project ([acleddata.com](https://acleddata.com/)) describes itself as a near-real-time source on political violence and protest worldwide. Its data page links to an account sign-in; its terms of use were not read on 12 December 2026.
+
+**How to use it:** the reference for conflicts since 1946 and the update source for the present lesson. Always cite the dataset and version, and compare with COW and ACLED where they overlap.
+
+**Return:** [Contemporary history sources — documents, data and readings](../Sources.lingua#r_Q27J613X2J3GCWFKB2K61PNJBS).
+} r_TYXJZAYDRGB8MAPMKCYAR790NK

@@ -1,0 +1,13 @@
+Import "../Human-origins-and-prehistory.lingua"
+
+p3k14c, a synthetic global database of archaeological radiocarbon dates — Bird and others, Scientific Data 2022 (@hop-src-p3k14c: 0, is #reference, #part-of @hop-sources) { r_6P45FP6NPEHEY6HYHP6T75EQV7
+Darcy Bird and many co-authors. **p3k14c, a synthetic global database of archaeological radiocarbon dates**. Scientific Data 9 (2022), article 27. doi 10.1038/s41597-022-01118-7. English. [Data descriptor](https://www.nature.com/articles/s41597-022-01118-7); the data files are deposited in the repository named in its Data Records section.
+
+**Licence:** the descriptor is open access under Creative Commons Attribution 4.0; the data are released for reuse with citation, under the terms given at the deposit.
+
+**Inspected on 12 December 2026:** the descriptor: 180,070 radiocarbon dates compiled from many regional databases; the problems of findability and accessibility in repositories such as CARD and tDAR; the cleaning procedure, with removed records kept in a separate file with the reason for removal; the Data Records section (final cleaned data as one CSV file, with scrubbed and deleted data also provided); the note that coverage of southeastern Brazil is better known to the authors than northern South America, and its use of Bueno, Dias and Steele's 2013 geo-referenced database of the Late Pleistocene and Early Holocene record of Brazil.
+
+**How to use it:** the data source for both radiocarbon investigations; read the cleaning section before using any summed distribution.
+
+**Return:** [Human origins and prehistory sources — the Smithsonian, Childe, Scott, Graeber and Wengrow, the Lagoa Santa papers and Brazilian archaeology](../Sources.lingua#r_HS6ZYGJFAVF28ACVEAD2BSK8AD).
+} r_6P45FP6NPEHEY6HYHP6T75EQV7

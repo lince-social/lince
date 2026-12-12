@@ -1,0 +1,22 @@
+Import "Social-structure-institutions-and-inequality.lingua"
+Import "sources/IBGE-social-indicator-studies.lingua"
+Import "sources/Brazilian-race-relations-studies.lingua"
+Import "sources/Brazilian-mobility-studies.lingua"
+Import "sources/Brazilian-religion-studies.lingua"
+Import "sources/Engels-Origin-of-the-Family.lingua"
+Import "sources/Structure-and-inequality-books.lingua"
+
+Social structure sources — IBGE studies, Brazilian research and the classics (@socstruct-sources: 0, is #chapter, #part-of @social-structure-institutions-and-inequality) { r_TZ1Z8G55EAF563B36R331STV6M
+This trail studies inequality with Brazilian evidence first: IBGE's published studies of colour or race, gender and mobility, read with the open-access Brazilian research that analysed the same data, and the microdata recorded once in the methods trail. Classic and international works are named with chapter assignments. The shared introduction, OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapters 9–16, and the [Durkheim](../sociological-theory-and-social-explanation/sources/Durkheim-Alcan-editions.lingua#r_3XKABQ50V2P6HTKQX59DT9QWKQ) and [Marx](../sociological-theory-and-social-explanation/sources/Marx-and-Engels-Marxists-Internet-Archive.lingua#r_DVSFPCW14MVZXJCEZ7C897W625) records are in the theory trail; [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q) are in the methods trail.
+
+- [IBGE social indicator studies — colour or race, gender, mobility and the Síntese](sources/IBGE-social-indicator-studies.lingua#r_0JMWTP9MJBZ8702N4DVCKPJDHP)
+- [Brazilian race-relations studies — Nogueira, and Hasenbalg's legacy](sources/Brazilian-race-relations-studies.lingua#r_X20E09WTEN1GB0M2C4WNHAVZ19)
+- [Brazilian mobility studies — Carlos Antonio Costa Ribeiro](sources/Brazilian-mobility-studies.lingua#r_2R0TE3CC9ZZGDRYWY38GREBTNQ)
+- [Brazilian religion studies — Pierucci on the 2000 Census](sources/Brazilian-religion-studies.lingua#r_PG09EEG7NS5C6TNWMW7FA31ACJ)
+- [The Origin of the Family, Private Property and the State — Friedrich Engels](sources/Engels-Origin-of-the-Family.lingua#r_0QE6TPANRXWWAAKPKWRYY94CYT)
+- [Structure and inequality — books and articles named for assignments](sources/Structure-and-inequality-books.lingua#r_HPR59PZPSGGR3CFC76XBA4XE35)
+
+Access, checked on 12 December 2026: IBGE's FTP tables, the SciELO articles through their DOIs and Gutenberg answered; IBGE's main site refused automated requests. The books named for assignments are in copyright and were not opened.
+
+**Return:** [Social structure, institutions, and inequality](Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE).
+} r_TZ1Z8G55EAF563B36R331STV6M

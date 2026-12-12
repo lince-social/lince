@@ -1,0 +1,13 @@
+Import "../Agrarian-geography.lingua"
+
+Lei nº 601, de 18 de setembro de 1850 — the Land Law of the Empire (@agrgeo-lei-terras: 0, is #reference, #part-of @agrgeo-sources) { r_TJD1VFGYRD69FB99PFS1FX6NDZ
+Brazil, Império. **Lei nº 601, de 18 de setembro de 1850**, which "dispõe sobre as terras devolutas do Império". Portuguese. Official consolidated text on the Presidency's legislation portal: [planalto.gov.br — Lei 601/1850](https://www.planalto.gov.br/ccivil_03/leis/l0601-1850.htm). Its regulation is Decreto nº 1.318 of 30 January 1854 (named here, not opened).
+
+**Licence:** an official legislative act; Brazilian copyright law (Lei 9.610/1998, art. 8, IV) excludes the texts of laws and official acts from protection, so it may be quoted and reproduced freely.
+
+**Inspected on 12 December 2026:** the planalto page, read through WebFetch (direct `curl` requests to planalto.gov.br timed out). Read art. 1 (devolutas can be acquired only by purchase, with the exception of grants within ten leagues of the borders), art. 2 (penalties for those who occupy devolutas or others' land and clear or burn it), art. 3 (the four-part definition of terras devolutas), art. 4 (revalidation of cultivated and inhabited sesmarias), art. 5 (legitimation of peaceful possessions by first occupation that are cultivated and inhabited, with its §1 limit of one sesmaria and its §4 protection of common-use fields) and art. 14 (sale of measured lots at auction or privately at a minimum price, paid in cash). The page warns that it does not replace the original publication; its accented characters are damaged in the encoding.
+
+**How to use it:** the primary text of [Trace how land became property](../foundations/Land-ownership-sesmarias-and-the-Land-Law.lingua#r_0WHEP75P4BJXGX05V02YKH6HWS). Read arts. 1, 3, 4, 5 and 14 in that order: purchase as the only door, the residual definition of public land, and the two routes by which earlier occupations became property.
+
+**Return:** [Agrarian geography sources — law, census data, classics and Brazilian scholarship](../Sources.lingua#r_ZE409MVNPPZRE75QRQHHTQ00H2).
+} r_TJD1VFGYRD69FB99PFS1FX6NDZ

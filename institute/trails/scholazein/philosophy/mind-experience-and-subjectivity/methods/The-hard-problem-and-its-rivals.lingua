@@ -1,0 +1,45 @@
+Import "../Mind-experience-and-subjectivity.lingua"
+
+The hard problem and its rivals — Nagel, Jackson, Chalmers and illusionism (@phmind-hard-problem: 0, is #chapter, #part-of @mind-experience-and-subjectivity, #source "../sources/Chalmers-Facing-Up.lingua#r_C24R90MKVCXQ8225PKXP89CSMA", #source "../sources/SEP-Knowledge-argument.lingua#r_W41VP3M378BZA3KVR1DAWMDX27", #source "../sources/Teixeira-Chalmers-Psicologia-USP.lingua#r_GEZD5WDTYH3PVRHBEBDFHCPR7P", #source "../sources/Named-readings-mind.lingua#r_K7RSFM7C1CFTVBBVRPJQYXA3JH", #mind-experience-and-subjectivity "../research/Investigate-Molyneux-question.lingua#r_CKPF79N0BQ8RYJWFY10SMZG8NQ") { r_3QX8N1ZVXDN8KZKP84AWPSVR90
+**Read:** [David Chalmers, "Facing Up to the Problem of Consciousness", Journal of Consciousness Studies 2(3), 1995](../sources/Chalmers-Facing-Up.lingua#r_C24R90MKVCXQ8225PKXP89CSMA), sections 1–5, "Introduction" through "The extra ingredient", with section 6 if time allows. From [the named readings](../sources/Named-readings-mind.lingua#r_K7RSFM7C1CFTVBBVRPJQYXA3JH): Thomas Nagel, "What Is It Like to Be a Bat?", 1974; Frank Jackson, "Epiphenomenal Qualia", 1982, the Mary case; Daniel Dennett, "Quining Qualia", 1988; Keith Frankish, "Illusionism as a Theory of Consciousness", 2016. Map the debate with [the SEP entry on the knowledge argument by Nida-Rümelin and O Conaill](../sources/SEP-Knowledge-argument.lingua#r_W41VP3M378BZA3KVR1DAWMDX27), sections 2 and 4. In Portuguese: [João de Fernandes Teixeira, A teoria da consciência de David Chalmers](../sources/Teixeira-Chalmers-Psicologia-USP.lingua#r_GEZD5WDTYH3PVRHBEBDFHCPR7P).
+
+This is the methods lesson of the trail. Its method is the one contemporary philosophy of mind uses most and trusts least: the thought experiment, tested against empirical findings and against rival explanations of why the thought experiment seems compelling.
+
+**The inherited question.** Functionalism, the [previous lesson](../foundations/Functionalism-and-thinking-machines.lingua#r_0BXJS34S93T65QFW8BSFPJF9DF), explained mental states by what they do. Nagel objected in 1974 that an organism has conscious experience if there is "something it is like" to be that organism, and that no objective, third-person account of a bat's echolocation tells us what it is like for the bat. Jackson made the point into an argument; Chalmers, writing as cognitive neuroscience was finding neural correlates of consciousness, gave it the name that stuck.
+
+**The source first.** Chalmers separates the "easy problems" — explaining discrimination, integration of information, reportability, attention, the difference between waking and sleep — from the hard problem: why all this processing is accompanied by experience at all. The easy problems are easy because they concern functions, and explaining a function means specifying a mechanism that performs it. The hard problem is hard because, once all the functions are explained, the question "why is it accompanied by experience?" stays open. Section 4 tests this against case studies, including Crick and Koch's proposal that synchronised 35–75 hertz oscillations bind visual information, and Baars's global workspace, and finds that each explains a function, not experience. Section 5 argues that an "extra ingredient" is needed, and the later sections propose a nonreductive theory in which experience is a fundamental feature tied to information by psychophysical laws.
+
+Jackson's Mary is a brilliant scientist who knows every physical fact about colour vision but has lived all her life in a black-and-white room. When she leaves and sees a red tomato, does she learn something new? If yes, there are facts beyond the physical facts, and physicalism is false.
+
+**Its conditions.** The 1990s were declared the "Decade of the Brain" in the United States; functional imaging and single-cell recording made the neural correlates of consciousness a fundable research target. The Journal of Consciousness Studies and the Tucson conferences on a science of consciousness created a meeting place for philosophers, neuroscientists and physicists that philosophy departments alone did not provide.
+
+**Interpretation.** Reconstruct the knowledge argument:
+
+1. Before her release Mary knows all the physical facts about colour vision.
+2. On her release Mary learns a new fact: what it is like to see red.
+3. So not all facts are physical facts.
+
+And the conceivability argument associated with Chalmers:
+
+1. It is conceivable that there be a being physically identical to me with no experience — a "zombie".
+2. Whatever is conceivable in this sense is metaphysically possible.
+3. If physicalism is true, a physical duplicate of me must be conscious.
+4. So physicalism is false.
+
+The main reading in this lesson is Chalmers's own: experience cannot be explained reductively, so a science of consciousness must add fundamental psychophysical principles. The strongest rivals divide into three. The ability hypothesis, of Lewis and Nemirow, says Mary gains abilities — to recognise, imagine and remember red — not a new fact; premise 2 of the knowledge argument is false. The new-knowledge, old-fact view says she comes to know an old physical fact under a new, phenomenal concept. Illusionism, from Dennett to Frankish, attacks the starting point: there is no extra property to explain, only a powerful tendency of our introspective systems to represent our states as having ineffable qualities. On this view the real task is the "illusion problem" — to explain why the hard problem seems hard — which is an easy problem in Chalmers's sense. Jackson himself later abandoned the argument for a representationalist physicalism.
+
+**Its place in the conversation.** The hard problem reformulates Elisabeth's question to Descartes, from the [second lesson](../foundations/Descartes-dualism-and-the-union.lingua#r_BG1R2HFY1PZAGSV75E8YQ7XWM4), for the age of neuroscience. Buddhist analyses of consciousness in the [Buddhism trail](../../karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE) and the phenomenologists offer descriptive methods that both camps now cite. Use the [Ergon lesson on asking a mind–brain question at several levels of explanation](../../../../ergon/gaia/life/neuroscience-and-cognitive-science/foundations/A-question-about-mind-brain-and-levels.lingua#r_1H3V3NHGJPH46TRYX2DC3VWKJY) to keep the levels apart.
+
+**Method.** Test a thought experiment in four moves. State exactly what the scenario stipulates. Ask which intuition it is meant to produce and which premise that intuition supports. Vary one detail at a time — Mary learns by a brain implant; the zombie is a functional duplicate but not a physical one — and see whether the intuition survives. Finally, ask what empirical evidence bears on the scenario, as the [independent investigation](../research/Investigate-Molyneux-question.lingua#r_CKPF79N0BQ8RYJWFY10SMZG8NQ) does for an older thought experiment that became a real experiment.
+
+**Work.**
+
+1. Classify ten phenomena as easy or hard problems in Chalmers's sense — blindsight, dreaming, the colour of an afterimage, attention, the felt urgency of pain — and justify the borderline cases.
+2. Apply the four-step method to the zombie argument and report which variation changes your intuition.
+3. Write a two-page dialogue between Chalmers and Frankish in which each must state the other's view fairly before criticising it.
+4. Read Teixeira's article, whose second part discusses the metaphysical plausibility of zombies and the idea of supervenience, and state in Portuguese or English whether he accepts premise 2 of the conceivability argument.
+
+**Continue:** [Investigate Molyneux's question with the Project Prakash evidence](../research/Investigate-Molyneux-question.lingua#r_CKPF79N0BQ8RYJWFY10SMZG8NQ).
+
+**Return:** [Mind, experience, and subjectivity](../Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K) · era trail: [Contemporary philosophy](../../contemporary-philosophy/Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH).
+} r_3QX8N1ZVXDN8KZKP84AWPSVR90

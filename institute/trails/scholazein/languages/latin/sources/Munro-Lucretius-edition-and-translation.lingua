@@ -1,0 +1,17 @@
+Import "../Latin.lingua"
+
+T. Lucreti Cari De rerum natura libri sex — H. A. J. Munro, fourth edition (@latread-src-munro: 0, is #reference, #part-of @latread-sources) { r_B5PNV7K0Y3BB0B1B2NSRKGRRYG
+H. A. J. Munro, editor and translator. **T. Lucreti Cari De rerum natura libri sex, with notes and a translation**. Fourth edition, finally revised; London: George Bell and Sons; Cambridge: Deighton Bell and Co. First edition 1864, second 1866, third 1873, fourth revised edition 1886; the scanned copies are the reprint dated 1900. Latin text with English apparatus and notes. Three volumes; this trail uses two of them and a separate reprint of the translation:
+
+- Volume I, Text, with Munro's critical notes ("Notes I") below the text: [Internet Archive, lucreticariderer01lucruoft](https://archive.org/details/lucreticariderer01lucruoft).
+- Volume II, Explanatory notes ("Notes II"): [Internet Archive, lucreticariderer02lucruoft](https://archive.org/details/lucreticariderer02lucruoft).
+- The translation alone, "Lucretius on the Nature of Things, translated with an analysis of the six books by H. A. J. Munro", London: George Routledge and Sons; New York: E. P. Dutton, undated reprint whose prefatory note says the translation is unchanged from the fourth edition of 1886: [Internet Archive, in.ernet.dli.2015.96329](https://archive.org/details/in.ernet.dli.2015.96329), digitised by the Digital Library of India.
+
+**Licence:** the Internet Archive marks volume II "NOT_IN_COPYRIGHT" and the Digital Library of India record states "In Public Domain". Munro died in 1885; the work is in the public domain.
+
+**Inspected on 12 December 2026:** the OCR text of each scan. Volume I: title pages and edition history; lines 1.55–89 with the critical notes below them. The note on 1.44–49 records that these lines repeat 2.646–651, that early editions omitted them and that Avancius moved them. The note on line 66 records that Lambinus in his third edition and Lachmann read "tendere" for "tollere" on the authority of the grammarian Nonius, and Munro keeps "tollere" because the manuscripts give a faultless reading. Munro prints line 77 as "quanam sit ratione". Volume II: title page, and the explanatory notes on 1.62–79 on pages 36–37, which gloss "ante oculos" as "plain for all to see", discuss whether "super" in line 65 means "besides" or "from above" and choose "standing over mortals being herself above", and defend "fama deum" without an epithet. Translation reprint: the argument of book 1 and the rendering of 1.62–79, which begins "When human life to view lay foully prostrate upon earth crushed down under the weight of religion". The OCR of the scans is imperfect; verify quoted words against the page images.
+
+**How to use it:** the scholarly text of record for this trail's Lucretius work. Volume I gives the manuscripts' readings, with A and B for the two ninth-century Leiden manuscripts, and the conjectures of earlier editors; volume II explains the grammar and allusions line by line; the translation is a literal prose version. Munro's text is old and later editors, such as Cyril Bailey, changed some readings; this trail names Bailey's Oxford edition from the bibliography without inspecting it.
+
+**Return:** [Latin sources — grammars, texts, translations and Brazilian courses](../Sources.lingua#r_DN5AVWYTBM2R8TXZ1C021KDY1P) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_B5PNV7K0Y3BB0B1B2NSRKGRRYG

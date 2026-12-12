@@ -1,0 +1,13 @@
+Import "../Political-Economy.lingua"
+
+IBGE and SIDRA — Brazilian official statistics (@polecon-ibge-sidra: 0, is #reference, #part-of @polecon-sources) { r_5F56H5AF3Z6M1MJT4VJGKSKFVV
+Instituto Brasileiro de Geografia e Estatística, IBGE. Censuses, the national accounts, the continuous household survey PNAD Contínua, the household budget survey POF, the annual industrial survey PIA, price indices such as the IPCA, and input–output tables, served through the **SIDRA** system of aggregate tables. Portuguese. [IBGE](https://www.ibge.gov.br/) · [SIDRA](https://sidra.ibge.gov.br/) · [SIDRA open data service](https://apisidra.ibge.gov.br/).
+
+**Reuse:** IBGE publishes official statistics for public use with attribution; the terms page could not be opened in this check.
+
+**Inspected on 12 December 2026:** the IBGE and SIDRA web pages answered 403 to automated requests, so their menus and terms were not inspected; this is recorded, not worked around. The SIDRA data service answered: table 1737, variable 2265, the IPCA accumulated over twelve months, Brazil, returned 4.76 percent for October 2024. Table and variable numbers for other surveys must be read from SIDRA in a browser before use.
+
+**How to use it:** the primary producer behind most Brazilian series. Use SIDRA tables for national accounts, prices, employment and income, and industry; use Ipeadata when a long, harmonised series is needed and check which IBGE survey it comes from. Microdata from PNAD Contínua and POF are the material for the independent investigations on distribution and taxation.
+
+**Return:** [Political economy shared sources — the open textbook and the data](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+} r_5F56H5AF3Z6M1MJT4VJGKSKFVV

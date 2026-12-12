@@ -1,0 +1,13 @@
+Import "../Literary-history-and-comparative-literature.lingua"
+
+Stanford Literary Lab pamphlets (@lithist-src-litlab: 0, is #reference, #part-of @lithist-sources) { r_MRZFQY28MERBJFYR8T2WH85CHV
+Stanford Literary Lab, **Pamphlets** 1–17, 2011 onwards, free PDFs: [pamphlet list](https://litlab.stanford.edu/pamphlets/). Among them: 1 "Quantitative Formalism: An Experiment"; 2 "Network Theory, Plot Analysis"; 4 "A Quantitative Literary History of 2,958 Nineteenth-Century British Novels: The Semantic Cohort Method"; 8 "Between Canon and Corpus: Six Perspectives on 20th-Century Novels"; 11 "Canon/Archive. Large-scale Dynamics in the Literary Field"; 13 "The Emotions of London"; 17 "Popularity/Prestige". English.
+
+**Licence:** free to download; no licence statement was seen on the list page.
+
+**Inspected on 12 December 2026:** the pamphlet list with titles, summaries and PDF links, and the mapping of numbers to titles from the file names. The PDFs of pamphlets 2 and 11 were downloaded to a scratch folder outside the repository but could not be read as text with the tools available, so their contents were not inspected.
+
+**How to use it:** pamphlet 1 for how a genre can be recognised by counting, pamphlet 11 for the difference between canon and archive, the subject of the periods lesson.
+
+**Return:** [Literary history and comparative literature sources — critics, catalogues and open primary texts](../Sources.lingua#r_GB7QH16QXZC19G8T9EWHHX203K).
+} r_MRZFQY28MERBJFYR8T2WH85CHV

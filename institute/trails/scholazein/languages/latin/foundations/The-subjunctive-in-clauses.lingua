@@ -1,0 +1,43 @@
+Import "../Latin.lingua"
+
+Recognise the subjunctive and its clauses of purpose, result, characteristic and time (@latread-subjunctive-clauses: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #source "../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M", #source "../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0", #source "../sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1", #latin-for-sources "Participles-and-gerunds.lingua#r_VZJA76VPXAS26XX13HWN8QK9J2") { r_5DZAFS6C5G7N16PCQA2K92X1JW
+**Read:** [D'Ooge](../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF), lessons LXI–LXX: the subjunctive mood, the subjunctive of purpose, the imperfect subjunctive and the sequence of tenses, the perfect and pluperfect subjunctive with substantive purpose clauses, possum and verbs of fearing, result, characteristic, and the constructions with cum. [Allen and Greenough](../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT): §§482–485 sequence of tenses; §§529–531 purpose clauses, including relative clauses of purpose; §§534–535 clauses of characteristic; §§536–537 result clauses; §§544–546 cum clauses; §§552–553 dum, donec and quoad. In Portuguese, [UFSC](../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M) volume II unit Q, on the tenses of the subjunctive.
+
+**The source first.** The subjunctive is Latin's mood for what is willed, possible, expected or merely thought, and in subordinate clauses it is often simply required by the construction. Its forms are learned in D'Ooge; here are four uses in the trail's authors.
+
+Seneca, letter 1.2–3 ([Latin Library](../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0)):
+
+> Quem mihi dabis qui aliquod pretium tempori ponat, qui diem aestimet, qui intellegat se cotidie mori? ... Et tanta stultitia mortalium est ut quae minima et vilissima sunt, certe reparabilia, imputari sibi cum impetravere patiantur, nemo se iudicet quicquam debere qui tempus accepit.
+
+- **ponat, aestimet, intellegat** — present subjunctive in three relative clauses with the same antecedent, quem: "someone who would set a price on time, value a day, understand that he dies daily". The sentence is a question expecting the answer "no one".
+- **se cotidie mori** — accusative and infinitive after intellegat; this construction has its own lesson later.
+- **tanta ... ut ... patiantur ... iudicet** — tanta, "so great", announces a result clause; both verbs are present subjunctive.
+- **impetravere** — perfect indicative, third plural, the alternative ending -ere for -erunt.
+- **nemo ... qui tempus accepit** — the relative clause is indicative, because it states a fact about everyone, not a kind.
+
+Lucretius, De rerum natura 1.62–63, in the [Perseus text](../sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1):
+
+> Humana ante oculos foede cum vita iaceret / in terris oppressa gravi sub religione ...
+
+- **cum ... iaceret** — imperfect subjunctive after cum in past narrative: the circumstances in which the main action happened, "when human life lay ...". The word order is a poet's: cum stands fourth, inside its own clause.
+
+Two more you have already met: Augustine's "donec requiescat in te", where donec with the subjunctive looks forward to an awaited event; and Spinoza's "conceptu alterius rei a quo formari debeat", a relative clause of characteristic, "a concept from which it would have to be formed".
+
+**Sequence of tenses.** When the main verb is present or future, a dependent subjunctive is present or perfect, as in dabis ... ponat. When the main verb is past, the subjunctive is imperfect or pluperfect, as in Lucretius's iaceret, which depends on the past narrative of "est ausus" in line 67. The rule lets you see at a glance whether a clause belongs to a present argument or a past story.
+
+**Its conditions.** The names of the moods come to us from Roman grammarians of late antiquity, who called this one coniunctivus or subiunctivus, the mood of joined, subordinate clauses; English and Portuguese school grammar inherited the categories from them. Portuguese has kept a living subjunctive: "até que descanse em ti", "alguém que entenda que morre todos os dias". A Brazilian reader already feels what the Latin mood does, and must learn only where Latin requires it and Portuguese does not, for example after cum in narrative. Seneca's letters used these clauses as instruments of teaching: the impossible question, "whom will you give me who ...?", makes the reader supply the answer himself.
+
+**Interpretation.** The usual reading takes Seneca's three qui clauses as clauses of characteristic after an implied negative: there is no one of the kind who values time, so the rhetorical question shames the reader. The strongest rival construal takes them as relative clauses of purpose, which Allen and Greenough §531 illustrates with "mittitur L. Decidius Saxa qui loci naturam perspiciat", a man sent to examine the ground: "whom will you give me to set a price on time for me?", a request for a teacher. Both use the present subjunctive, and a verb of giving, like a verb of sending, can take such a purpose relative. What decides is the third clause, "qui intellegat se cotidie mori": understanding that one dies daily is a quality of a person, not a task one can be given to do for another. The characteristic reading also fits the next sentence, which describes what nearly everyone fails to do. A translation must still choose between "who would" and "to", and the choice changes the tone from rebuke to request.
+
+**Work.**
+
+1. Classify every subjunctive in Seneca's letter 1 as purpose, result, characteristic, indirect question, conditional or temporal, citing the Allen and Greenough section for each.
+2. Rewrite "Quem mihi dabis qui aliquod pretium tempori ponat" with a past main verb, "Quem mihi dedisti", and change ponat according to the sequence of tenses.
+3. Translate "tanta stultitia mortalium est ut ... patiantur" so that the English shows it is a result, not a purpose. Then construe the clause "quae minima et vilissima sunt, certe reparabilia": what is it the object of?
+4. Scan your memory of Portuguese: give a Portuguese sentence for each of the four uses above, and mark where Portuguese uses the indicative where Latin requires the subjunctive.
+5. Find the cum clause in Lucretius 1.62–79 and state its tense and sequence; then find the main verb on which it depends.
+
+**Continue:** [Read participles, ablative absolutes, gerunds and gerundives in Cicero and Aquinas](Participles-and-gerunds.lingua#r_VZJA76VPXAS26XX13HWN8QK9J2).
+
+**Return:** [Track pronouns, relative clauses and comparison through Seneca and Spinoza](Pronouns-relatives-and-comparison.lingua#r_9W91X2JWH8FFXPSRBCSW2YJ40S) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_5DZAFS6C5G7N16PCQA2K92X1JW

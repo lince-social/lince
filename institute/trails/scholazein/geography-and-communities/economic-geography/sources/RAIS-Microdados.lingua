@@ -1,0 +1,13 @@
+Import "../Economic-geography.lingua"
+
+RAIS microdata — Ministry of Labour and Employment (@econgeo-rais-microdados: 0, is #reference, #part-of @econgeo-sources) { r_TCVWE8DKKEZKGNEQ1Q4G8KMMFY
+Brasil, Ministério do Trabalho e Emprego, Programa de Disseminação das Estatísticas do Trabalho. **Relação Anual de Informações Sociais — microdados.** Annual, from 1985 on the server; Portuguese. [Public FTP directory](ftp://ftp.mtps.gov.br/pdet/microdados/RAIS/).
+
+**Licence:** public government data, de-identified; cite the Ministry as source.
+
+**Inspected on 12 December 2026:** the FTP directory listing, which holds year folders through 2025, a "2024 Parcial" folder and a "Layouts" folder, and the parent directory with the "NOTA_TECNICA_microdados.pdf" and "COMUNICADO_microdados.pdf" files. The data files themselves were not downloaded. The Ministry's web pages on RAIS answered 404 at the addresses tried, and the online query system requires a login.
+
+**How to use it:** the employment data for the methods lesson and the investigation. Read the layout of the chosen year before computing, and keep the files you downloaded with their dates.
+
+**Return:** [Economic geography sources — location classics, the urban hierarchy, global production and Brazilian data](../Sources.lingua#r_9GGXD4GBJ9X8BH55Z51EGGPSFA).
+} r_TCVWE8DKKEZKGNEQ1Q4G8KMMFY

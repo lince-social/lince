@@ -1,0 +1,49 @@
+Import "../Latin.lingua"
+
+Read Latin aloud and find the cases in Seneca's first sentences (@latread-cases-and-sentences: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #source "../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M", #source "../sources/DCC-Latin-Core-Vocabulary.lingua#r_QT9TS43E659KBDWVWB03FXCT8W", #source "../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0", #latin-for-sources "Verbs-tenses-and-voice.lingua#r_8EX7ERNAG2PWZKH1JZCKYF2SEQ") { r_SAACQH1VWGVZTJHXPQN1266E9F
+**Read:** [Latin for Beginners — D'Ooge](../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF), Part I on pronunciation and lessons I–XVII: subject and predicate, inflection, the cases, the first and second declensions, adjectives of the first and second declensions, nouns in -ius and -ium, possessives, the ablative of accompaniment, the nine irregular adjectives and is, ea, id. [Allen and Greenough](../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT), §40 on the first declension and §§45–46 on the second. In Portuguese, [Língua Latina I — UFSC](../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M), units A to H, from the alphabet and pronunciation through case and syntactic function, the first and second declensions, first-class adjectives, possessives and the imperative. Begin the [DCC core vocabulary](../sources/DCC-Latin-Core-Vocabulary.lingua#r_QT9TS43E659KBDWVWB03FXCT8W), fifty words a week, in English or Portuguese.
+
+**The source first.** Seneca's first letter to Lucilius opens with an order. The text below is from [the Latin Library reading copy](../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0), letter 1, sections 1 and 3:
+
+> Ita fac, mi Lucili: vindica te tibi.
+> Omnia, Lucili, aliena sunt, tempus tantum nostrum est.
+
+Read each word aloud first, then parse it, saying its form and its job in the sentence.
+
+- **Ita** — adverb, "so, in this way". It never changes form.
+- **fac** — imperative singular of facio, "do!". Four common verbs lose the final -e of the imperative: dic, duc, fac, fer.
+- **mi** — vocative masculine singular of meus, "my". The vocative is the case of address.
+- **Lucili** — vocative of Lucilius. Second-declension nouns ending in -ius form the vocative in -i; D'Ooge treats them in lesson XII.
+- **vindica** — imperative singular of vindico, first conjugation, "claim, set free, assert a right to".
+- **te** — accusative of tu, the direct object: "yourself".
+- **tibi** — dative of tu, "for yourself, to yourself".
+- **Omnia** — neuter plural nominative of omnis, "all things", the subject.
+- **aliena** — neuter plural nominative of alienus, -a, -um, "belonging to another", agreeing with omnia as a predicate adjective after sunt.
+- **tempus** — neuter singular nominative, third declension, "time"; it will return in the next lesson.
+- **tantum** — adverb, "only".
+- **nostrum** — neuter singular nominative of noster, "ours", agreeing with tempus.
+
+What carries the meaning is the ending. English says who does what by word order; Latin marks it on the word. Nominative for the subject and the predicate, genitive for "of", dative for "to" or "for", accusative for the direct object and many prepositions, ablative for "by, with, from, in", vocative for address. Word order is free to serve emphasis: "tempus tantum nostrum est" puts time first and the verb last, the normal Latin prose rhythm, and sets "omnia ... aliena" against "tempus ... nostrum" as two halves of one balance.
+
+**Its conditions.** Lucius Annaeus Seneca, born in Corduba in Spain around the beginning of the common era, was a senator, a Stoic philosopher and for years the adviser of the emperor Nero. He wrote the 124 letters to his friend Lucilius in his last years, after withdrawing from court, and died by Nero's order in 65 CE. The letters were written to be published: they use the private form of a letter to teach a public of educated readers who already knew Greek philosophy. They survive in medieval manuscripts in which letters 1–88 and 89–124 travelled separately. The standard critical text is L. D. Reynolds's Oxford edition, named here from the bibliography without inspection; the Latin Library copy used above names no edition, so check any word you will defend.
+
+Spelling and sound are also conditions. Classical texts are printed today with i and u where Roman inscriptions had one letter for each vowel and consonant; some editions print v, some u, for the consonant. Two pronunciations are taught: the restored classical one, with c always as in "cat" and v as English w, and the ecclesiastical one, close to Italian, which church Latin uses in Brazil as elsewhere; the UFSC course discusses the choice in its unit on pronunciation. Both are legitimate; choose one and keep it, and mark long vowels as you learn words, because length decides stress and, later, verse.
+
+**Interpretation.** Most readers take "vindica te tibi" as a legal image. Vindicare was the formal claim to property in a Roman court, and also the act by which someone was claimed into freedom from slavery. Seneca asks Lucilius to claim himself back as one claims property that others hold: the dative tibi names the person for whom the claim is made, and the next words, about time "taken away, stolen, slipping away", continue the language of property and theft. Section 3, "omnia aliena sunt, tempus tantum nostrum est", confirms the reading: everything else belongs to others, only time is ours.
+
+The strongest rival reading hears the freedom sense first: "set yourself free, for your own sake", with te as the enslaved person and tibi as a dative of advantage. It fits the Stoic theme of inner freedom that runs through the letters. Grammar alone cannot decide, because both datives are normal; what decides is the context and the metaphor that Seneca develops afterwards. A translator must choose one English verb, and so loses one of the two senses Latin keeps together; a note can restore it.
+
+**Work.**
+
+1. Parse every word of the rest of section 1 as far as "collige et serva", marking case, number and gender for nouns and adjectives and person, number and mood for verbs you can already identify. Leave unknown verb forms for the next lesson, but say what they agree with.
+2. Decline, in all cases and both numbers, vita, "life", and animus, "mind"; check them against D'Ooge's paradigms in lessons VII–X.
+3. Write two English translations of "vindica te tibi", one for each reading above, and a footnote of one sentence that a reader of your preferred translation would need.
+4. Read the two sentences aloud in one chosen pronunciation, three times, until you can say them without looking.
+5. In Portuguese: compare "tempus tantum nostrum est" with "só o tempo é nosso". Which Portuguese words descend from which Latin ones, and which Latin ending has no Portuguese equivalent?
+
+**Shared foundations:** [Ancient Greek — first reading and scholarly preparation](../../../philosophy/ancient-greek-philosophy/languages/Ancient-Greek.lingua#r_1XJQDKNZ29XC8S5CD8GS4YK3EH) teaches the same case system in Greek; Seneca read Greek philosophy in Greek. [Language, meaning, and interpretation](../../../philosophy/language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7) asks what a translation must keep.
+
+**Continue:** [Conjugate verbs in tense and voice, and read the third declension in Seneca and Augustine](Verbs-tenses-and-voice.lingua#r_8EX7ERNAG2PWZKH1JZCKYF2SEQ).
+
+**Return:** [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_SAACQH1VWGVZTJHXPQN1266E9F

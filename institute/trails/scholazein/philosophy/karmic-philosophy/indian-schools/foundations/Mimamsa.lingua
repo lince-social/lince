@@ -1,0 +1,50 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Read the Veda as command: Mīmāṃsā on dharma, injunction and authorless scripture (@indphil-mimamsa: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV", #source "../sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #source "../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB", #indian-philosophical-schools "Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM") { r_94F91X3MG65CEBVW78D0Q4921P
+**Read:**
+- Jaimini's Mīmāṃsā Sūtra, Book I, chapter 1, sūtras 1–5 with the translator's notes and the preface, in [The Mīmāṃsā Sūtras of Jaimini — Mohan Lal Sandal, Sacred Books of the Hindus 27, 1923](../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3). Then read the rest of Book I, chapter 1, on whether words are eternal and whether the Veda has an author.
+- Find the same sūtras in the Sanskrit e-text, which is based on the same Sacred Books of the Hindus edition. Śabara's commentary on the first sūtras and Kumārila's Ślokavārttika are also in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS).
+- For the rival accounts of Vedic authority:
+  - Nyāya Sūtra Book II, chapter 1, from "The Veda examined" to sūtra 69, on the Veda, injunction and the reliability of the speaker, pp. 39–42 of [The Nyāya Sūtras of Gotama — Satisa Chandra Vidyabhusana, Sacred Books of the Hindus 8, 1913](../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV)
+  - Vaiśeṣika Sūtra 1.1.3 with Sinha's notes, in [The Vaiśeṣika Sūtras of Kaṇāda — Nandalal Sinha, Sacred Books of the Hindus 6, second edition 1923](../sources/Sinha-Vaisesika-Sutras.lingua#r_27TG0H5FWVTA6B5X0CEG8Y347W)
+- Guide: Madhav Deshpande, "Language and Philosophy of Language in Classical Indian Philosophy", section 3 on the status of the Vedic scriptures, and the testimony section of the epistemology entry, in [Stanford Encyclopedia of Philosophy entries on classical Indian philosophy](../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7).
+- Listen: episodes 20–22 of [History of Philosophy without any gaps — Indian philosophy series](../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB). Episode 22 is an interview with Elisa Freschi.
+
+**The inherited question.** Buddhists and Jainas denied that the Veda had any authority. Even inside the Brahmin world, the Upanishads had shifted value from ritual to knowledge. Those who kept the sacrifices needed to answer two questions. Why should anyone obey the Veda? How should its thousands of instructions, often obscure or apparently contradictory, be read? Mīmāṃsā, "reflection" or "investigation", answers both. In doing so it created the most rigorous theory of interpretation in Sanskrit learning, later used by lawyers and theologians of every school.
+
+**The source first.** The first sūtras are compact, and each word carries weight:
+- 1.1.1: "Now then the desire to know dharma" — Sandal: "Now is the enquiry of duty".
+- 1.1.2: dharma is "the object distinguished by a command": it is known through Vedic injunction (*codanā*) and through nothing else.
+- 1.1.4: perception cannot be the means of knowing dharma. It arises from contact of the senses with what exists now, and dharma concerns what is to be done and what it will bring, which no sense can reach.
+- 1.1.5: there is an eternal connection between word and meaning, so Vedic instruction "is never erroneous in matters invisible" and is authoritative "by reason of its not depending on others".
+
+The Veda, on this view, has no author — neither human nor divine — so no author's ignorance or deceit can corrupt it. Its sentences are primarily injunctions: "one who desires heaven should sacrifice". Everything else in it — hymns, stories, praise, even the Upanishads' statements about the self — serves those commands, as praise or explanation. Later Mīmāṃsakas, especially Kumārila Bhaṭṭa in the seventh century, added the thesis of intrinsic validity: a cognition is accepted as true unless a defect in its source or a contrary cognition overturns it.
+
+Set this beside the two other schools:
+- *Nyāya* grounds the Veda's reliability in its speaker. Vidyabhusana renders sūtra 2.1.69: "The Veda is reliable like the spell and medical science, because of the reliability of their authors" (p. 42). His note names the authors as the seers, who saw the truths, were kind to living beings and wished to teach. It adds that "the view that the Veda is authoritative because eternal, is untenable" — a direct reply to Mīmāṃsā. Later Nyāya made God the author.
+- *Vaiśeṣika* 1.1.3 ties the Veda's authority to "His word". Sinha's translation and his commentator read it as God's word, and note the alternative reading "an exposition of dharma".
+
+**Its conditions.** The Mīmāṃsā Sūtra is variously dated, often to the last centuries BCE. Śabara's commentary, the oldest surviving, is from the early centuries CE. Kumārila and Prabhākara, the founders of the two later sub-schools, are of the seventh century. The school belonged to families of ritual specialists whose livelihood was the Vedic sacrifice, paid for by kings and landholders. Its rules for reading — how to rank conflicting statements, when a word is primary or subsidiary, how to transfer details from a model rite to its variants — were tools of a learned profession. Dharmaśāstra, the Brahmin law, borrowed them. Sandal's preface records the state of the field in 1923. Ganganath Jha's translation had stopped at chapter III, the rituals had "fallen into desuetude", and the translator took up the work in old age. A colonial-era Indian publishing house, the Pāṇini Office, set out to put every school before English readers.
+
+**Reconstruction.** The argument for the Veda's authority can be laid out like this:
+1. A knowledge source is reliable unless it is shown to be defective.
+2. The defects of testimony come from speakers: ignorance, error, deceit.
+3. The Veda has no speaker: its word–meaning connection is eternal and it was never composed.
+4. So no defect can attach to it.
+5. Dharma is beyond perception and inference, since it concerns unseen future results.
+6. So the Veda is the only and an unfailing source of knowledge of dharma.
+
+**The strongest objection.** Premise 3 is incredible to every opponent. The texts carry the names of seers, mention historical persons and contain commands that do not produce their promised results. Śaṅkara Miśra's Upaskāra on Vaiśeṣika Sūtra 1.1.3, in Sinha's translation, states the classic charges against the Veda before answering them. *Falsity*: a son is not born after the sacrifice for a son. *Contradiction*: rival injunctions on the time of the fire offering. *Repetition*: a verse is to be recited three times. The Nyāya reply is that authority needs a trustworthy author, not the absence of one. Mīmāṃsā answers each charge by interpretation. The names are of reciters, not authors; results come in another life; repetitions have distinct purposes. Ask whether a theory that can absorb every counterexample has stopped being testable.
+
+**Interpretation and place in the conversation.** The older reading saw Mīmāṃsā as ritualism with an atheist streak: no creator God is needed, and early Mīmāṃsā argued against one. The recent rival reading, associated with Freschi's work in the podcast interview, sees in it a philosophy of language and a deontic logic, a theory of what commands are and how they bind. Vedānta called itself the "later Mīmāṃsā". It took over the method and changed the object, from what is to be done to what already is: Brahman. Continue the theme of meaning and interpretation in [Language, meaning, and interpretation](../../../language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+
+**Work.**
+1. Reconstruct sūtras 1.1.4–5 as an argument with premises and conclusion. Which premise does a Buddhist reject, and which does a Naiyāyika reject?
+2. Compare Nyāya Sūtra 2.1.69 with Mīmāṃsā Sūtra 1.1.5 in a two-column table: what grounds the Veda's authority, and what the ground costs each school.
+3. Pick a statute or a set of house rules with an apparent conflict between two clauses. Resolve it by ranking explicit statement above inference from context. Then explain what Mīmāṃsā adds to ordinary legal reading.
+4. In 400 words, assess the intrinsic-validity thesis against the Nyāya view that truth must be confirmed by successful action.
+
+**Continue:** [Decide how the self relates to Brahman: Śaṅkara, Rāmānuja and Madhva](Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_94F91X3MG65CEBVW78D0Q4921P

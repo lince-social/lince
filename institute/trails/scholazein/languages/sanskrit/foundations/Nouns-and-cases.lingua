@@ -1,0 +1,58 @@
+Import "../Sanskrit.lingua"
+
+Decline nouns and read what each case does in a verse (@sktread-nouns-and-cases: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4", #source "../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z", #source "../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ", #source "../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #source "../sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4", #source "../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ", #source "../sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J", #sanskrit-for-sources "Verbs-and-participles.lingua#r_06H69SFM28C7BN0V0QA8KA5J7B") { r_ZS21QZA2FKC5X3A5YA4Z04JWFQ
+**Read:** [Ruppel](../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4), chapter 5 "Road Map: Nominals" (pp. 43–56), chapter 6 "a-Stems" (from p. 57), chapter 29 on n-stems (from p. 285) and, for the locative absolute, chapter 36 (p. 334). Open alternatives: [Perry](../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ), § 104 and § 112 "Force of cases"; [Whitney](../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z), chapter IV, § 266 on the eight cases, § 267 on the nominative, § 269 and the following sections on the accusative, § 278 on the instrumental, and §§ 303–304 on the locative of sphere and of goal, then §§ 326–334 for the a-stem paradigm; [Macdonell](../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H), chapter III "Declension" and, in chapter VII "Syntax", the sections on the use of the cases and on the locative and genitive absolute.
+
+**The system in one view.** A Sanskrit noun has three genders, three numbers — singular, dual for pairs, plural — and eight cases. The ending tells you the case, so word order is free and verse uses that freedom. Learn the a-stems first, because they are the commonest; here is deha, "body", masculine:
+
+| Case | Singular | Dual | Plural | Main work |
+| --- | --- | --- | --- | --- |
+| Nominative | dehaḥ | dehau | dehāḥ | subject; predicate of "to be" |
+| Accusative | deham | dehau | dehān | direct object; goal |
+| Instrumental | dehena | dehābhyām | dehaiḥ | means, agent of a passive, accompaniment |
+| Dative | dehāya | dehābhyām | dehebhyaḥ | purpose, recipient |
+| Ablative | dehāt | dehābhyām | dehebhyaḥ | from, because of, than |
+| Genitive | dehasya | dehayoḥ | dehānām | of; possessor; "to" with "there is" |
+| Locative | dehe | dehayoḥ | deheṣu | in, on, at; the sphere of a state or right |
+| Vocative | deha | dehau | dehāḥ | address |
+
+Neuter a-stems differ only in nominative and accusative: phalam "fruit", plural phalāni; locative plural phaleṣu. Two sound rules alter endings and must be recognised: after r, ṛ or ṣ in the same word, n becomes ṇ (śarīreṇa, śarīrāṇi), and s after a vowel other than a or ā becomes ṣ (phaleṣu). Then learn three consonant stems that the Gītā and Upaniṣads use constantly: karman, neuter, "action" — nominative karma, instrumental karmaṇā, locative karmaṇi, plural karmāṇi; ātman, masculine, "self" — ātmā, ātmānam, ātmanā, ātmani; and the in-stems dehin "embodied one" and śarīrin — nominative dehī, genitive dehinaḥ and śarīriṇaḥ.
+
+**The source first.** [Gītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D) 2.13:
+
+देहिनोऽस्मिन्यथा देहे कौमारं यौवनं जरा ।
+तथा देहान्तरप्राप्तिर्धीरस्तत्र न मुह्यति ॥
+
+dehino 'smin yathā dehe kaumāraṃ yauvanaṃ jarā
+tathā dehāntaraprāptir dhīras tatra na muhyati
+
+Construe it noun by noun. dehinaḥ: genitive singular of dehin, "of the embodied one". asmin dehe: locative singular, "in this body". kaumāram, yauvanam: nominative neuter, "childhood", "youth"; jarā: nominative feminine, "old age". dehāntaraprāptiḥ: nominative feminine compound, "the reaching of another body". dhīraḥ: nominative masculine, the subject of the last clause. tatra: "there, about that". na muhyati: "is not bewildered". Sanskrit needs no verb "to be" here: a genitive with nominatives states what belongs to someone. Literally: "As, of the embodied one in this body, there are childhood, youth and old age, so there is the reaching of another body; the dhīra is not bewildered about that."
+
+Now the [Kaṭha Upaniṣad](../sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4) 3.3, a model of the double accusative:
+
+आत्मानं रथिनं विद्धि शरीरं रथमेव तु ।
+बुद्धिं तु सारथिं विद्धि मनः प्रग्रहमेव च ॥
+
+ātmānaṃ rathinaṃ viddhi śarīraṃ ratham eva tu
+buddhiṃ tu sārathiṃ viddhi manaḥ pragraham eva ca
+
+viddhi, "know", takes two accusatives, the thing and what it is to be known as: "Know the self as the rathin, the body as the chariot, the intellect as the charioteer, and the mind as the reins." manaḥ is neuter, so its accusative looks like its nominative; the parallel tells you which it is.
+
+Finally, the locative absolute in Gītā 2.20, **na hanyate hanyamāne śarīre**: a noun and participle both in the locative, standing outside the main clause, state the circumstance — "it is not killed when the body is killed".
+
+**Its conditions.** The eight cases are the Indian grammarians' own analysis; Pāṇini's tradition numbers them, so a commentator may call the locative simply "the seventh". Translators do not inherit the cases unchanged: English and Portuguese have lost almost all of them, and each translation must turn a case into a preposition, a word order or a different verb. Compare how two published translations, both read in their scans, handle 2.13. [Telang's 1882 English](../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ) keeps the genitive as a dative of belonging, with the verb supplied in brackets: infancy, youth and old age "(come) to the embodied (self)"; and he calls the dhīra "a sensible man". [Stella's 1968 Portuguese](../sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J) makes the embodied one the subject of a verb of movement — the soul passes through infancy, youth and old age and so passes into another body — and calls the dhīra "o sábio".
+
+**Interpretation.** Two choices in these lines are real. First, dhīra. Monier-Williams lists two words with this form: one meaning "intelligent, wise", one meaning "steady, constant, firm". Telang and Stella take the first; a translator who wants the Gītā's later ideal of the steady mind, the sthitaprajña of 2.54–2.72, has grounds for the second, and the verb muhyati "is bewildered" fits either. Second, rathin in Kaṭha 3.3. The in-suffix makes a possessive: "one who has a chariot", hence its owner or the warrior who rides in it. Max Müller renders "sitting in the chariot"; a reading that stresses ownership makes the self the master whom the charioteer serves, which is the point of the following verses about controlled and uncontrolled horses. State which reading you adopt and show the grammatical fact it rests on.
+
+**Work.**
+
+1. Write out the full paradigms of phala (neuter a-stem) and karman, and check them against Ruppel or Macdonell.
+2. Parse every noun in Kaṭha 3.4: indriyāṇi hayān āhur viṣayāṃs teṣu gocarān / ātmendriyamanoyuktaṃ bhoktety āhur manīṣiṇaḥ. Identify the two double accusatives and the agent of āhuḥ.
+3. In Gītā 2.47, karmaṇi, phaleṣu and akarmaṇi are all locatives. Using Whitney § 303, explain what a "locative of sphere" adds to adhikāra that a dative would not.
+4. Translate the locative absolute pravṛtte śastrasaṃpāte in Gītā 1.20, then search chapters 1–3 of the GRETIL text for one more and translate it.
+5. Translate 2.13 twice, once taking dhīra as "wise" and once as "steady", and write three sentences on which fits the argument of 2.11–2.15 better.
+
+**Continue:** [Find the verb, its voice and mood, and read participles and absolutives](Verbs-and-participles.lingua#r_06H69SFM28C7BN0V0QA8KA5J7B).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_ZS21QZA2FKC5X3A5YA4Z04JWFQ

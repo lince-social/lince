@@ -1,0 +1,41 @@
+Import "../Analytic-philosophy.lingua"
+
+Analyse a sentence into its logical form, reconstruct an argument and test it with counterexamples (@analyt-logical-form: 0, is #chapter, #part-of @analytic-philosophy, #source "../sources/Russell-On-Denoting.lingua#r_RXCZSQHMACFMK5F8MHAC1NR76M", #source "../sources/Frege-On-Sense-and-Reference-Black.lingua#r_SBVVFGEHFN670Q79F1S1GX2WVT", #source "../sources/Quine-Two-Dogmas-of-Empiricism.lingua#r_9T5F4B3SJW1V9E3PW0XX5ZXJBT", #source "../sources/SEP-analytic-tradition-entries.lingua#r_QWC0W4AZXVQH6WDGXCA2ZEF51A", #analytic-philosophy "../research/Investigate-the-received-view-of-the-Vienna-Circle.lingua#r_2KEHHVSK2TDQB7VXZ9RYV0G2T2") { r_SHJXF2FJBN0G5HQ5E560HR78TC
+**Read:** [SEP Analysis by Michael Beaney and Thomas Raysmith](../sources/SEP-analytic-tradition-entries.lingua#r_QWC0W4AZXVQH6WDGXCA2ZEF51A), sections 1.1 "Characterizations of Analysis" and 6 "Conceptions of Analysis in Analytic Philosophy"; SEP Descriptions, sections 2 and 4.1; Russell, [On Denoting](../sources/Russell-On-Denoting.lingua#r_RXCZSQHMACFMK5F8MHAC1NR76M), again, as the model; Frege, [On Sense and Reference](../sources/Frege-On-Sense-and-Reference-Black.lingua#r_SBVVFGEHFN670Q79F1S1GX2WVT), the paragraphs on indirect speech; Quine, [Two Dogmas](../sources/Quine-Two-Dogmas-of-Empiricism.lingua#r_9T5F4B3SJW1V9E3PW0XX5ZXJBT), section 3, as a model of testing a definition by counterexample. For the formal tools use Ergon's [Mathematical foundations, logic, and proof](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7) and, for the general method of reconstructing arguments, [Philosophical inquiry, argument, and dialectic](../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+
+**Why this is the method of the tradition.** The SEP entry distinguishes three ideas of analysis that run through the whole history of philosophy: decomposition, breaking a complex into simple parts; regression, working back to the principles from which something follows; and interpretation or transformation, translating a statement into its "correct" logical form before decomposing it. What Frege and Russell added was the third with a new instrument, the predicate logic of quantifiers. Analytic philosophy's working habits all follow from it: state the claim exactly, translate it into a form in which its consequences can be computed, and test it against cases.
+
+**Step 1: find the logical form.** Grammar is a poor guide. "The present King of France is bald" looks like "Socrates is bald", subject and predicate, but Russell's analysis makes it an existential claim with a uniqueness clause:
+
+there is an x such that x is now king of France, and for every y, if y is now king of France then y is x, and x is bald.
+
+The method is general. Identify each quantifier phrase ("every", "some", "no", "the", "most"), each predicate and each name; decide which phrases are genuine names and which are quantifiers in disguise; and mark scope, the part of the sentence each quantifier or negation governs. Scope ambiguity is where philosophical confusions live. "Everyone loves someone" has two readings (each person loves some person or other; there is one person everyone loves). "The king of France is not bald" has two (there is a unique king who is not bald; it is not the case that there is a unique bald king). Frege adds a further warning: inside "believes that" or "knows that", substituting co-referring expressions can change truth value, so those contexts need separate treatment.
+
+**Step 2: reconstruct the argument.** Put the argument in standard form: numbered premises, each a single claim; the conclusion; and a note of which premises are stated in the text, which are implicit and which are your additions. Add only the premises needed to make the argument valid, and say so. Then check validity, either informally (could all the premises be true and the conclusion false?) or by translating into predicate logic.
+
+Worked example. In On Denoting Russell argues against treating "the author of Waverley" as a name. In standard form:
+
+1. If "the author of Waverley" is a name of Scott, then "Scott is the author of Waverley" and "Scott is Scott" express the same proposition.
+2. If two sentences express the same proposition, whatever is true of one proposition is true of the other.
+3. George IV wished to know whether Scott was the author of Waverley.
+4. George IV did not wish to know whether Scott was Scott.
+5. So the two sentences do not express the same proposition (from 2, 3, 4).
+6. So "the author of Waverley" is not a name of Scott (from 1, 5, by modus tollens).
+
+Premise 2 is the weak point: Frege denies that belief reports are about propositions individuated by reference alone. Seeing which premise a rival denies is the purpose of the reconstruction.
+
+**Step 3: test by counterexample.** A proposed analysis "A is B" (a definition, or a claim that A holds exactly when B holds) is tested in two directions: find an A that is not B, and a B that is not A. Quine's section 3 does this to the definition of synonymy as interchangeability: "creature with a heart" and "creature with a kidney" are interchangeable everywhere in an extensional language but not synonymous. The most famous example of the method, Edmund Gettier's three-page paper of 1963 against knowledge as justified true belief, belongs to the [Epistemology](../../epistemology-and-the-life-of-knowledge/Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D) trail. A good counterexample is possible, clear, and hits the analysis rather than a side issue; a good reply either rejects the case's description or revises the analysis and tests the revision.
+
+**The rival view of method.** Not everyone accepts that philosophy should translate ordinary speech into logical form. Strawson argued that ordinary language has its own logic, which formal logic regiments but does not capture; the later Wittgenstein and [Austin](../foundations/Austin-and-ordinary-language.lingua#r_NKR7VHXMNDVCCTQMXD4574NS9K) held that the meaning lies in use, which paraphrase can lose. Hermeneutic and dialectical traditions answer that an argument cannot be lifted out of the text and its history without distortion; the [Phenomenology and existentialism](../../phenomenology-and-existentialism/Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4) and [Critical theory](../../critical-theory-and-western-marxism/Critical-theory-and-Western-Marxism.lingua#r_XXAVGYZZWX33Y48Z5K8QP5HV3S) trails present that case. Use the method, and record what it leaves out.
+
+**Work:**
+
+1. Give the logical form, with scope marked, of: "Every student read a book"; "The tallest building in São Paulo is not in the centre"; "Nobody who has read the Tractatus understands it"; "Pedro believes that the author of Grande Sertão: Veredas was a diplomat". Give two readings where there are two.
+2. Reconstruct in standard form the core argument of Carnap's Superação da metafísica (Introduction and section 4), marking stated, implicit and added premises; then decide which premise Heidegger would deny.
+3. Propose an analysis of "x is a game" or "x is a work of art" and find a counterexample in each direction. Revise once and test again.
+4. Translate two of your logical forms into the notation of Ergon's logic trail and check validity of one inference with a truth table or a model.
+
+**Continue:** [Investigate the received view of the Vienna Circle](../research/Investigate-the-received-view-of-the-Vienna-Circle.lingua#r_2KEHHVSK2TDQB7VXZ9RYV0G2T2).
+
+**Return:** [Analytic philosophy](../Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1).
+} r_SHJXF2FJBN0G5HQ5E560HR78TC

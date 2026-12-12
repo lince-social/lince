@@ -1,0 +1,30 @@
+Import "../Economic-geography.lingua"
+
+Investigate why vehicle assembly left the ABC paulista (@econgeo-investigate-vehicle-relocation: 0, is #chapter, #part-of @economic-geography, #source "../sources/Arbix-Guerra-Fiscal-Dados-2000.lingua#r_CFNMBXF7MQ5ZNF0WJN6B77CET8", #source "../sources/Camargo-Lemos-Industria-Automobilistica-2008.lingua#r_D20YQ4S31XR49C9B4DK67EN86V", #source "../sources/RAIS-Microdados.lingua#r_TCVWE8DKKEZKGNEQ1Q4G8KMMFY", #source "../sources/Dicken-Global-Shift-2015.lingua#r_5MBP8WHK7KZRMQYJEN94V4M8XZ", #source "../sources/Weber-Theory-of-the-Location-of-Industries-1929.lingua#r_1T69H7S4299FGNZ75WDQ3JP9SA") { r_B2Q0EXY3XGRWV6M2AJ1RZZGB7E
+**The question.** From the 1950s to the 1990s Brazil's vehicle industry was concentrated in the ABC paulista — Santo André, São Bernardo do Campo and São Caetano do Sul — and a few other places in São Paulo state. From the mid-1990s new assembly plants opened in Paraná, Rio Grande do Sul, Minas Gerais, Rio de Janeiro, Bahia, Goiás and later Pernambuco. Why? This investigation tests three explanations against evidence you assemble yourself.
+
+**Read:** [Guerra fiscal e competição intermunicipal por novos investimentos no setor automotivo brasileiro — Glauco Arbix](../sources/Arbix-Guerra-Fiscal-Dados-2000.lingua#r_CFNMBXF7MQ5ZNF0WJN6B77CET8), all sections, especially "As razões da descentralização", "Imagens da guerra" and "Contratos desequilibrados"; [O crescimento da indústria automobilística brasileira e suas implicações para Minas Gerais — Camargo and Lemos](../sources/Camargo-Lemos-Industria-Automobilistica-2008.lingua#r_D20YQ4S31XR49C9B4DK67EN86V), sections 2 and 3; [Global Shift — Peter Dicken](../sources/Dicken-Global-Shift-2015.lingua#r_5MBP8WHK7KZRMQYJEN94V4M8XZ), chapter 15; and chapter IV on labour orientation in [Alfred Weber's Theory of the Location of Industries](../sources/Weber-Theory-of-the-Location-of-Industries-1929.lingua#r_1T69H7S4299FGNZ75WDQ3JP9SA).
+
+**Three explanations to test.**
+
+1. *The fiscal war.* State and municipal governments competed with tax exemptions, land, infrastructure and cheap loans, and the plants went where the subsidies were largest. Arbix reports, among other cases, a state loan to GM for its Gravataí plant on concessional terms and Paraná's financing of a large share of the investment in São José dos Pinhais; he argues the contracts favoured the carmakers.
+2. *Labour orientation.* Firms left the ABC, where the metalworkers' union was strong and wages high, for places with lower wages and weaker unions: Weber's isodapane test in which labour savings outweigh extra transport cost.
+3. *Network strategy.* Global carmakers entering or expanding in Brazil under the 1995 automotive regime chose sites as part of their worldwide strategies — modular supplier parks, market access in Mercosur, a new plant built from scratch rather than retrofitted — and incentives only decided between already acceptable sites, as Camargo and Lemos's "dispersão concentrada" suggests.
+
+**Evidence to assemble and preserve.**
+
+- RAIS employment in CNAE division 29 by municipality for at least three years, for example 1995, 2005 and the latest complete year, with location quotients and shares computed as in the methods lesson; keep the raw extracts, the script or spreadsheet and the download dates.
+- Average wages in the same division by municipality from RAIS, to test the labour explanation.
+- A table of new assembly plants with company, municipality, year of opening and the incentive package where a published source documents it: Arbix, state laws in official gazettes, legislative inquiries or newspaper archives. Record every source and the page or date.
+- Distances from each new plant to the São Paulo market and to the main port, from a routing service or the road network in OpenStreetMap.
+
+**Analysis.** For each plant, ask what each explanation predicts. If the fiscal war is decisive, the largest packages should have won plants that would otherwise have gone elsewhere; look for documented cases of firms negotiating between states. If labour orientation is decisive, the new sites should have substantially lower wages in division 29 at opening and the wage gap should be large compared with the extra transport cost. If network strategy is decisive, sites should cluster around a few regional poles with supplier parks, and command and research functions should stay in São Paulo, which RAIS occupations can show. The explanations are not exclusive; the aim is to weigh them and to find the case each explains worst.
+
+**An alternative to test explicitly.** Test whether the relocation is better described as a deconcentration from São Paulo or as a concentration in a few new poles. Compute the Hoover coefficient for each year: if it fell only slightly while a few municipalities rose sharply, Camargo and Lemos's "concentrated dispersion" fits better than a simple story of flight from the ABC.
+
+**Report.** Write 3,000 to 5,000 words with a map of LQs for each year, the plant table, the wage comparison, a section weighing the three explanations and a section on the limits of RAIS. If you interview workers, union officials or managers, the design passes first through [Research ethics and professional practice](../../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ). State what would change your conclusion, then revise it after one reader's criticism.
+
+**Mastery check.** The investigation meets the independent level when another person could rerun your computations from the preserved files, when every claim about an incentive has a cited source, and when the report gives the strongest evidence against your preferred explanation.
+
+**Return:** [Economic geography](../Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG).
+} r_B2Q0EXY3XGRWV6M2AJ1RZZGB7E

@@ -1,0 +1,44 @@
+Import "../Classical-Chinese.lingua"
+
+Read the Daodejing in two editions (@lzhread-daodejing: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET", #source "../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW", #source "../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8", #source "../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY", #classical-chinese-for-sources "Reading-Tang-poems.lingua#r_V9A0Z4TCH6N5HDA02D9GTD8SBS") { r_199N2R4A4CBFNZCDECWH4XG2W8
+**Read:** chapters 1, 2, 8 and 11 with Wang Bi's commentary in [the Wang Bi Daodejing on Wikisource](../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET), where the commentary appears in angle brackets after each line. Then read the same four chapters in [the collated Mawangdui silk text](../sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW), where the received chapter 1 is numbered 45 because the silk manuscripts put the De part first. Compare with [Legge's Tao Teh King](../sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8) only after your own gloss, and in Portuguese with [Mario Bruno Sproviero's bilingual Dao de jing](../sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY) if you can reach it.
+
+**Why this text is harder than the Analects.** The Analects reports conversations with named people. The Daodejing speaks in short rhymed and parallel sentences, without speakers or situations, and plays on the double meanings of its key words. 道 dào is "way, road" and also "to speak, to say"; 名 míng is "name" and also "to name". Chapter 1 uses both senses in one breath.
+
+**The source first.** Chapter 1 in the Wang Bi text:
+
+道可道，非常道；名可名，非常名。
+無名，天地之始；有名，萬物之母。
+故常無欲，以觀其妙；常有欲，以觀其徼。
+此兩者，同出而異名，同謂之玄。玄之又玄，眾妙之門。
+
+Dào kě dào, fēi cháng dào; míng kě míng, fēi cháng míng. Wú míng, tiāndì zhī shǐ; yǒu míng, wànwù zhī mǔ. Gù cháng wú yù, yǐ guān qí miào; cháng yǒu yù, yǐ guān qí jiào. Cǐ liǎng zhě, tóng chū ér yì míng, tóng wèi zhī xuán. Xuán zhī yòu xuán, zhòng miào zhī mén.
+
+Parse the first clause with what you know: 道 (noun, "a way") 可 ("can be") 道 (verb, "spoken of"), 非 (nominal negative, "is not") 常道 ("the constant way"). The rest uses 之 as a binder (天地之始, 萬物之母, 眾妙之門), 其 as "its" (其妙, 其徼), 者 marking a topic (此兩者), and 之 as an object pronoun (謂之玄, "call them dark").
+
+The Mawangdui text of the same chapter reads:
+
+道可道也，非恆道也。名可名也，非恆名也。无名，萬物之始也；有名，萬物之母也。故恆无欲也，以觀其眇；恆有欲也，以觀其所徼。
+
+(The collated text on Wikisource writes 亓 for 其 and separates clauses with spaces; the punctuation here is added for reading.) Four differences matter: 恆 héng for 常 cháng; 萬物 in both lines where Wang Bi has 天地 first; 眇 for 妙; and the particle 也 after many clauses.
+
+**Its conditions.** The received text was fixed in the commentary of Wang Bi (226–249), a young metaphysician of the Wei court whose reading made 無, "non-being", the root of all being; his notes to chapter 11 say the hub can hold thirty spokes because of its emptiness. The silk manuscripts were found in 1973 in tomb 3 at Mawangdui, near Changsha, a tomb sealed in 168 BCE; they are four centuries older than Wang Bi. Older still are the Guodian bamboo slips, excavated in 1993, which contain parts of the text. The change from 恆 to 常 is usually explained by the taboo on the personal name of Emperor Wen of Han, Liu Heng 劉恆: scribes avoided writing a ruler's name, and the synonym stayed in the received text.
+
+**Interpretation.** Two punctuations of the third line compete. Wang Bi reads 故常無欲，以觀其妙: "therefore, constantly without desire, one observes its subtlety", and his note explains that emptiness of desire lets one see where things begin. A rival punctuation, adopted in many modern Chinese editions, reads 故常無，欲以觀其妙: "therefore, in constant non-being, one would observe its subtlety", making 無 and 有 metaphysical terms paired as in the line before. The Mawangdui text has 故恆无欲也，以觀其眇. Its 也 closes the phrase 恆无欲, so the manuscript supports Wang Bi's division and makes the rival difficult. This is the pattern of the trail's final investigation: a grammatical question decided, or weakened, by an older witness. Legge, working from the received text, follows the desire reading in his rhyming couplet: "Always without desire we must be found, / If its deep mystery we would sound".
+
+Chapter 11 gives a smaller test. Wang Bi's text reads 三十輻共一轂，當其無，有車之用, "thirty spokes share one hub; where it is empty, there is the use of the cart". A possible rival division is 當其無有，車之用, "its having nothing is the cart's use". The silk text reads 卅輻同一轂，當亓无，有車之用也. Decide whether its final 也 helps either division.
+
+**Work:**
+
+1. Write text, gloss and translation of chapters 1, 2, 8 and 11 in the Wang Bi text.
+2. Make a table of every difference between the Wang Bi and Mawangdui texts of chapters 1 and 11, with your judgment of whether each changes the meaning.
+3. Translate chapter 1 twice, once with each punctuation of the third line, and write a paragraph on how the Mawangdui 也 bears on the choice.
+4. Compare Legge's chapter 11 with your translation. List the words he supplies in parentheses, and say what construal each reveals.
+5. In Portuguese, translate chapter 8, 上善若水, and compare with Sproviero's if available.
+
+**Connections.** The Daodejing as philosophy is read in [Chinese and Japanese philosophy](../../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM).
+
+**Continue:** [Read three Tang poems](Reading-Tang-poems.lingua#r_V9A0Z4TCH6N5HDA02D9GTD8SBS).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_199N2R4A4CBFNZCDECWH4XG2W8

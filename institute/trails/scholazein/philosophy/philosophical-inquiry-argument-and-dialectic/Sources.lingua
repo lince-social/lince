@@ -1,0 +1,52 @@
+Import "Philosophical-inquiry-argument-and-dialectic.lingua"
+Import "sources/Plato-Apology-Jowett.lingua"
+Import "sources/Plato-Crito-Jowett.lingua"
+Import "sources/Plato-Euthyphro-Jowett.lingua"
+Import "sources/Plato-Meno-Jowett.lingua"
+Import "sources/Plato-Republic-Jowett.lingua"
+Import "sources/Perseus-Plato-Burnet-Fowler.lingua"
+Import "sources/IEP-Argument-McKeon.lingua"
+Import "sources/SEP-Socrates-Nails-Monoson.lingua"
+Import "sources/Matos-Junior-Elenchos-Apologia.lingua"
+Import "sources/Aquinas-Summa-Theologiae-New-Advent.lingua"
+Import "sources/Abelard-Sic-et-Non-Prologue-Lewis.lingua"
+Import "sources/Cavalcante-Oliveira-Universidade-Medieval.lingua"
+Import "sources/Hegel-Phenomenology-Preface-marxists.lingua"
+Import "sources/Hegel-Prefacio-Fenomenologia-MIA.lingua"
+Import "sources/Hegel-Shorter-Logic-Wallace.lingua"
+Import "sources/SEP-Hegel-Dialectics-Maybee.lingua"
+Import "sources/Marx-Capital-Afterword-1873.lingua"
+Import "sources/Marx-Posfacio-O-Capital-Barata-Moura.lingua"
+Import "sources/Pryor-Guidelines-Writing-Philosophy.lingua"
+Import "sources/Montaigne-Essays-Cotton.lingua"
+Import "sources/Further-scholarship.lingua"
+
+Philosophical inquiry sources — dialogues, a scholastic article, Hegel, Marx and guides (@phinq-sources: 0, is #chapter, #part-of @philosophical-inquiry-argument-and-dialectic) { r_E0MXKSK4QYTZ9VY6WJJFSKFQND
+The trail reads open primary texts: Jowett's Plato from Project Gutenberg, with Burnet's Greek and Fowler's English at Perseus for checking references; Abelard's prologue in the Internet Medieval Sourcebook; Aquinas in the 1920 Dominican translation; Hegel and Marx at the Marxists Internet Archive in English and Portuguese; and Montaigne in Cotton's translation. Guides are the Stanford and Internet Encyclopedias and Jim Pryor's writing guidelines. Brazilian scholarship comes from two open journals, Educação e Filosofia of the Universidade Federal de Uberlândia and Educação of the Universidade Federal de Santa Maria. Every Record states the edition, language, licence and the passages actually inspected on 12 December 2026; copyrighted scholarship that was not inspected is gathered in the last Record with its status. All texts stay external to the repository.
+
+- [Plato, Apology, translated by Benjamin Jowett — Project Gutenberg ebook 1656](sources/Plato-Apology-Jowett.lingua#r_BVPJ14M78M8TZAJPB9V7CZJ2A6)
+- [Plato, Crito, translated by Benjamin Jowett — Project Gutenberg ebook 1657](sources/Plato-Crito-Jowett.lingua#r_V7GX71J2YK7BQ6JRCPARPZ57ZD)
+- [Plato, Euthyphro, translated by Benjamin Jowett — Project Gutenberg ebook 1642](sources/Plato-Euthyphro-Jowett.lingua#r_9KN9FCTQQBE31XCRKQSFBSA418)
+- [Plato, Meno, translated by Benjamin Jowett — Project Gutenberg ebook 1643](sources/Plato-Meno-Jowett.lingua#r_M8MQKD49BKT7KKXZKE48SAJWD3)
+- [Plato, Republic, translated by Benjamin Jowett — Project Gutenberg ebook 1497](sources/Plato-Republic-Jowett.lingua#r_D71B3N3BKG7DRJD64JHTZFH8GJ)
+- [Plato, Apology and Crito in Greek and English — Perseus Digital Library, Burnet and Fowler](sources/Perseus-Plato-Burnet-Fowler.lingua#r_NF5CAWXZYABYACVT80E58M3PPQ)
+- [Matthew McKeon, Argument — Internet Encyclopedia of Philosophy](sources/IEP-Argument-McKeon.lingua#r_GRE3E2W0ZDJRBTB9M22X4F6VJ3)
+- [Debra Nails and S. Sara Monoson, Socrates — Stanford Encyclopedia of Philosophy](sources/SEP-Socrates-Nails-Monoson.lingua#r_5YNAF890RM05Y2ZSH70YA9NGY5)
+- [Fábio Amorim de Matos Júnior, A limitação do élenchos e sua implicação na defesa de Sócrates conforme a Apologia de Platão — Educação e Filosofia](sources/Matos-Junior-Elenchos-Apologia.lingua#r_V1RD6Q62ZGC22YDCTPGSYXYHJC)
+- [Thomas Aquinas, Summa Theologiae, First Part, question 2 — English Dominican translation at New Advent](sources/Aquinas-Summa-Theologiae-New-Advent.lingua#r_JBP3D71J79STJQYQRQHVVPN0Y4)
+- [Peter Abelard, Prologue to Sic et Non, translated by W. J. Lewis — Internet Medieval Sourcebook](sources/Abelard-Sic-et-Non-Prologue-Lewis.lingua#r_W3TPZR3VBQ9H613YBKPV5WF6A7)
+- [Tatyana Murer Cavalcante and Terezinha Oliveira, Ética na Universidade Medieval — Educação, UFSM](sources/Cavalcante-Oliveira-Universidade-Medieval.lingua#r_AQCE5XF6FH7PMTXB1RN71BFCCP)
+- [G. W. F. Hegel, Preface to the Phenomenology of Spirit — Hegel-by-HyperText, Marxists Internet Archive](sources/Hegel-Phenomenology-Preface-marxists.lingua#r_N5NWMMQC4Q1CBX0HG0Q77W134D)
+- [G. W. F. Hegel, Prefácio à Fenomenologia do Espírito — Arquivo Marxista na Internet, em português](sources/Hegel-Prefacio-Fenomenologia-MIA.lingua#r_246XRPAF9ZN93VMCFK9HC0KBT9)
+- [G. W. F. Hegel, The Logic of the Encyclopaedia, the Shorter Logic, translated by William Wallace — Marxists Internet Archive](sources/Hegel-Shorter-Logic-Wallace.lingua#r_55AMEW673VZPG0GD4Q6CYTWBTP)
+- [Julie E. Maybee, Hegel’s Dialectics — Stanford Encyclopedia of Philosophy](sources/SEP-Hegel-Dialectics-Maybee.lingua#r_AE5AK6ZQP0WTPP0TJ9WSPJQBDB)
+- [Karl Marx, Afterword to the second German edition of Capital, volume 1 — Marxists Internet Archive](sources/Marx-Capital-Afterword-1873.lingua#r_E4YRH1F72F1FHS8ZG0NJA8KMWV)
+- [Karl Marx, Posfácio à segunda edição alemã de O Capital, tradução de José Barata-Moura — Arquivo Marxista na Internet](sources/Marx-Posfacio-O-Capital-Barata-Moura.lingua#r_1EG6CFKMMCSXPQ2GMTD1DZG66R)
+- [Jim Pryor, Guidelines on Writing a Philosophy Paper](sources/Pryor-Guidelines-Writing-Philosophy.lingua#r_PN8136BC72BJFHXMWW4BN270G7)
+- [Michel de Montaigne, Essays, translated by Charles Cotton, edited by William Carew Hazlitt — Project Gutenberg ebook 3600](sources/Montaigne-Essays-Cotton.lingua#r_Z1YWFJYD6D0C26H0FR61Y08VBK)
+- [Further scholarship named in the philosophical inquiry trail](sources/Further-scholarship.lingua#r_XH29DSZRJK52QSMY0BYDX76XC8)
+
+**Not reached.** The Brazilian Domínio Público library answered with HTTP 403 on 12 December 2026; Portuguese Wikisource refused automated queries the same day. SciELO's search interface also returned HTTP 403, so Brazilian articles were found through the OpenAlex index and opened at their journals.
+
+**Return:** [Philosophical inquiry, argument, and dialectic](Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+} r_E0MXKSK4QYTZ9VY6WJJFSKFQND

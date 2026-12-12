@@ -1,0 +1,38 @@
+Import "Markets-organisations-and-economic-coordination.lingua"
+Import "sources/Use-of-Knowledge-in-Society-Hayek.lingua"
+Import "sources/Pretence-of-Knowledge-Hayek-Nobel.lingua"
+Import "sources/Economic-Theory-of-Socialism-Lange.lingua"
+Import "sources/Great-Transformation-Polanyi.lingua"
+Import "sources/Nature-of-the-Firm-Coase.lingua"
+Import "sources/Transaction-Cost-Economics-Williamson.lingua"
+Import "sources/Organizations-and-Markets-Simon.lingua"
+Import "sources/CADE-Brazilian-Competition-Authority.lingua"
+Import "sources/ANP-Fuel-Price-Survey.lingua"
+Import "sources/Assimetrias-Precos-Combustiveis-Canedo-Pinheiro.lingua"
+Import "sources/Mercado-da-Soja-Wesz-Junior.lingua"
+
+Markets and coordination sources — Smith, Hayek, Polanyi, Coase and Brazilian markets (@pemkt-sources: 0, is #chapter, #part-of @markets-organisations-and-economic-coordination) { r_F0R41497EGB17AX042D8VE8FQ1
+Primary texts are read where they are open: Smith on Project Gutenberg, Hayek's essay on Econlib, the Nobel lectures on nobelprize.org. Polanyi, Lange and Coase's 1937 article are in copyright and are read in libraries or lending copies. Brazilian evidence comes from SciELO, the ANP and CADE. Each Record says what was inspected on 12 December 2026.
+
+- [The Use of Knowledge in Society — F. A. Hayek, 1945](sources/Use-of-Knowledge-in-Society-Hayek.lingua#r_PVA9V6YXD8AF6H1PWBJ1BRQVMF)
+- [The Pretence of Knowledge — F. A. Hayek, Nobel lecture 1974](sources/Pretence-of-Knowledge-Hayek-Nobel.lingua#r_D9DCCG4AE8X6KQEHP84W9T29MQ)
+- [On the Economic Theory of Socialism — Oskar Lange, 1936–1937](sources/Economic-Theory-of-Socialism-Lange.lingua#r_S61NETN22473JP67VM4RGMT5HE)
+- [The Great Transformation — Karl Polanyi, 1944](sources/Great-Transformation-Polanyi.lingua#r_MP3WD88AVXJBT607VWRB4FPY9D)
+- [The Nature of the Firm — R. H. Coase, 1937, and his Nobel lecture of 1991](sources/Nature-of-the-Firm-Coase.lingua#r_NWZW43ANFPTBCJ0VX4D22HP14W)
+- [Transaction Cost Economics: The Natural Progression — Oliver E. Williamson](sources/Transaction-Cost-Economics-Williamson.lingua#r_428MGFCK0052K13YS36HYFJS64)
+- [Organizations and Markets — Herbert A. Simon, 1991](sources/Organizations-and-Markets-Simon.lingua#r_9P6MV5W785CN6C9Q78DK29AH25)
+- [CADE — Conselho Administrativo de Defesa Econômica](sources/CADE-Brazilian-Competition-Authority.lingua#r_CWTJF2TE244YPDFF7ZPP8DX2B0)
+- [ANP — weekly fuel price survey and historical series](sources/ANP-Fuel-Price-Survey.lingua#r_TTHP9J6JW5KJRQEQZP9E6S0VA3)
+- [Assimetrias na transmissão dos preços dos combustíveis — Mauricio Canêdo-Pinheiro, 2012](sources/Assimetrias-Precos-Combustiveis-Canedo-Pinheiro.lingua#r_PBENZYF39MKWZ2SAQQKEDMGE1S)
+- [O mercado da soja no sudeste de Mato Grosso — Valdemar João Wesz Junior, 2019](sources/Mercado-da-Soja-Wesz-Junior.lingua#r_2MJSQ5HVWK7T88M3H2ERPYJDT9)
+
+Access differs: Smith is public domain; Hayek's essay is free to read on Econlib; the Nobel lectures are free; Polanyi, Lange, Coase 1937 and Simon are in copyright, Simon free on the journal's site; the Brazilian articles are open access; ANP and CADE publish official data.
+
+Borrowed from other Political-Economy trails and the area:
+
+- [smith](../history-and-methods-of-political-economy/sources/Wealth-of-Nations-Smith.lingua#r_Z676EKRQA734N3YVY3Y5ASV2HA)
+- [The Economy — CORE Econ](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [IBGE and SIDRA](../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV)
+
+**Return:** [Markets, organisations, and economic coordination](Markets-organisations-and-economic-coordination.lingua#r_36S6PP6AZYT11CGX09K042DRGY).
+} r_F0R41497EGB17AX042D8VE8FQ1

@@ -1,0 +1,69 @@
+Import "Language-meaning-and-interpretation.lingua"
+Import "sources/Cratylus-Perseus.lingua"
+Import "sources/Cratylus-Jowett.lingua"
+Import "sources/On-Interpretation-Edghill.lingua"
+Import "sources/Confessions-Pusey.lingua"
+Import "sources/Analects-Legge.lingua"
+Import "sources/Locke-Essay-Book-III.lingua"
+Import "sources/Saussure-Cours-Wikisource.lingua"
+Import "sources/SEP-Frege.lingua"
+Import "sources/Russell-On-Denoting.lingua"
+Import "sources/Tractatus-Ogden.lingua"
+Import "sources/SEP-Wittgenstein.lingua"
+Import "sources/SEP-Speech-Acts.lingua"
+Import "sources/SEP-Implicature.lingua"
+Import "sources/Schleiermacher-Scientia-Traductionis.lingua"
+Import "sources/SEP-Hermeneutics.lingua"
+Import "sources/SEP-Gadamer.lingua"
+Import "sources/Constituicao-1988-Planalto.lingua"
+Import "sources/Constituicao-1824-Planalto.lingua"
+Import "sources/Codigo-Penal-Planalto.lingua"
+
+Language, meaning, and interpretation — sources: open texts, encyclopedia guides, a Brazilian translation laboratory and Brazilian law (@langmi-sources: 0, is #chapter, #part-of @language-meaning-and-interpretation) { r_G79BEQ1N4BTBJ3F2XE0XHATW7E
+The trail reads its primary texts in open editions wherever one exists, uses the Stanford Encyclopedia of Philosophy as the guide to works still in copyright, and takes its Brazilian sources from a federal university journal and from the official text of Brazilian law. The lessons write their own explanations and assign exact sections; all books and files stay outside the repository.
+
+**Names and nature — ancient and late-antique texts.**
+
+- [Plato — Cratylus, Greek text of Burnet and English of Fowler at Perseus](sources/Cratylus-Perseus.lingua#r_K04G4YE3D2WXPJRSFT8R7NYD10)
+- [Plato — Cratylus, translated by Benjamin Jowett](sources/Cratylus-Jowett.lingua#r_292FMDCV2FPG1N8CKW09YHJ7SK)
+- [Aristotle — On Interpretation, translated by E. M. Edghill](sources/On-Interpretation-Edghill.lingua#r_V1MNXGVDSY9P3DEM6TNFQF2X9A)
+- [Augustine — Confessions, translated by E. B. Pusey](sources/Confessions-Pusey.lingua#r_952H1KVTEXQ050CN658ZAWMGZV)
+- [Confucius — The Analects, translated by James Legge](sources/Analects-Legge.lingua#r_EGNNNGFG5RHED065FX04JFBR8G)
+
+**Signs and systems — Locke and Saussure.**
+
+- [John Locke — An Essay Concerning Humane Understanding, volume 2, Books III and IV](sources/Locke-Essay-Book-III.lingua#r_3CFBC7CQ0E2A6Z5VVRCYEZBX25)
+- [Ferdinand de Saussure — Cours de linguistique générale, Wikisource edition](sources/Saussure-Cours-Wikisource.lingua#r_H7PM0KPA4HZ65C96ACDTMNGSKK)
+
+**Sense, reference and the picture.**
+
+- [Edward N. Zalta — Gottlob Frege, Stanford Encyclopedia of Philosophy](sources/SEP-Frege.lingua#r_0JBRM0YM0HSCJCM5BBJWGJNGR7)
+- [Bertrand Russell — On Denoting, Wikisource text](sources/Russell-On-Denoting.lingua#r_7R00D5ZFCKP26PBFAJ7Y42A3JM)
+- [Ludwig Wittgenstein — Tractatus Logico-Philosophicus, translated by C. K. Ogden](sources/Tractatus-Ogden.lingua#r_C1CW9VVB7ZP7R5KG46HPM37XV0)
+
+**Use, speech acts and implicature.**
+
+- [Anat Biletzki and Anat Matar — Ludwig Wittgenstein, Stanford Encyclopedia of Philosophy](sources/SEP-Wittgenstein.lingua#r_J15J03YVG3WKCG72NY10DXW6N8)
+- [Mitchell Green — Speech Acts, Stanford Encyclopedia of Philosophy](sources/SEP-Speech-Acts.lingua#r_R8XHDV83MPGQ006V8X86HMP952)
+- [Wayne Davis — Implicature, Stanford Encyclopedia of Philosophy](sources/SEP-Implicature.lingua#r_1EMHSA2DG5YH7C29DRRVJBGGDQ)
+
+**Interpretation and translation.**
+
+- [Friedrich Schleiermacher — Über die verschiedenen Methoden des Übersetzens, synoptic edition with three Brazilian translations](sources/Schleiermacher-Scientia-Traductionis.lingua#r_PC9HJ1QG08ZBMC4ZJK2YH52634)
+- [Theodore George — Hermeneutics, Stanford Encyclopedia of Philosophy](sources/SEP-Hermeneutics.lingua#r_TR48FNGF66T4SEK26W178B44MG)
+- [Jeff Malpas and Niall Keane — Hans-Georg Gadamer, Stanford Encyclopedia of Philosophy](sources/SEP-Gadamer.lingua#r_WNV87JJBTCBSW2B1KY2VD92MCG)
+
+**Brazilian legal texts for the investigation.**
+
+- [Constituição da República Federativa do Brasil de 1988 — compiled text at the Planalto](sources/Constituicao-1988-Planalto.lingua#r_7VFJNP0VQSB4V8DKATFM1SAW35)
+- [Constituição Política do Império do Brazil de 1824 — text at the Planalto](sources/Constituicao-1824-Planalto.lingua#r_66NB2WB97CN56H2P7GVQS40BGB)
+- [Código Penal, Decreto-Lei 2.848 de 1940 — compiled text at the Planalto](sources/Codigo-Penal-Planalto.lingua#r_1CR6WDHBGEQEMV2EQDHY88P7BD)
+
+**Access.** Project Gutenberg marks the Cratylus, Confessions, Analects, Locke and Tractatus ebooks public domain in the USA. Perseus licenses its Greek and English texts under Creative Commons Attribution-ShareAlike 3.0 United States. French Wikisource hosts Saussure as public domain, and English Wikisource tags Russell's paper public domain in the United States. The Internet Classics Archive states a site copyright and no open licence. Stanford Encyclopedia entries are free to read under the authors' copyright. Scientia Traductionis is licensed CC BY-NC-ND 4.0. Brazilian legislative texts are excluded from copyright by Lei 9.610/1998, article 8, item IV. All entries were checked on 12 December 2026.
+
+**Named and not inspected.** These readings are assigned by chapter or section but were not opened for this trail, because they are in copyright or no open copy was found: Frege's "Über Sinn und Bedeutung", 1892, and its translations by Max Black and, in Portuguese, Paulo Alcoforado; Wittgenstein's Philosophical Investigations, in Anscombe's translation and the Brazilian translations; Austin's How to Do Things with Words and its Brazilian translation Quando Dizer é Fazer; Grice's "Logic and Conversation"; Gadamer's Wahrheit und Methode and the Vozes translation Verdade e Método; Ricoeur's Interpretation Theory; Strawson's "On Referring"; Kripke's Naming and Necessity and Wittgenstein on Rules and Private Language; Benveniste's "Nature du signe linguistique"; Hart's The Concept of Law; Sedley's Plato's Cratylus and Barney's Names and Nature in Plato's Cratylus; the Brazilian translations of Saussure by Cultrix and of the Tractatus by Luiz Henrique Lopes dos Santos for Edusp.
+
+**Unreachable on 12 December 2026.** The Chinese Text Project answered with a bot check. The process pages of the Supremo Tribunal Federal refused automated requests. A command-line download of the Planalto's constitution page timed out, and a web reader stopped before article 226; article 5 was read.
+
+**Return:** [Language, meaning, and interpretation](Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+} r_G79BEQ1N4BTBJ3F2XE0XHATW7E

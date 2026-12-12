@@ -1,0 +1,13 @@
+Import "../Latin.lingua"
+
+Latin Core Vocabulary — Dickinson College Commentaries, with Portuguese glosses (@latread-src-dcc-core: 0, is #reference, #part-of @latread-sources) { r_QT9TS43E659KBDWVWB03FXCT8W
+Christopher Francese and a team at Dickinson College, with Wilfred Major, Eric Casey and Dickinson students. **Latin Core Vocabulary**, about 1,000 of the most common Latin words. Composed 2012–13; page dated 6 October 2024. English, with translated glosses including Portuguese. [Core vocabulary overview](https://dcc.dickinson.edu/vocab/core-vocabulary) · [English list](https://dcc.dickinson.edu/latin-core-list1) · [Portuguese list](https://dcc.dickinson.edu/pt/latin-core-list1). CSV and XML downloads are offered on the list page.
+
+**Licence:** the overview states Creative Commons Attribution-ShareAlike 3.0 Unported; the site's terms of use, dated 2 September 2014, ask users to credit the authors and to email them about uses.
+
+**Inspected on 12 December 2026:** the overview page, which explains the method: frequency ranks from the LASLA frequency dictionary of 794,662 words, lemmas guided by Paul Diederich's 1939 count of 202,158 words, definitions and principal parts mostly from Lodge's 1922 vocabulary, and a Perseus sample of post-classical authors used as a check; the list's lemmas generate about 70 percent of the word forms of a typical text. Opened the English list page with its language switcher and filters, and confirmed the Portuguese link.
+
+**How to use it:** learn these thousand words alongside the foundation lessons, in rank order or by part of speech, and in Portuguese if that is your stronger language. A reader who knows them can attempt [Seneca's first letter](../readings/Seneca-and-Cicero-prose.lingua#r_Y8F2WP9JBCZKPR036X9ZTSBWQF) with only occasional dictionary work. The frequencies come from classical texts, so technical words of Aquinas and Spinoza, such as essentia, existentia or attributum, must be learned from those authors.
+
+**Return:** [Latin sources — grammars, texts, translations and Brazilian courses](../Sources.lingua#r_DN5AVWYTBM2R8TXZ1C021KDY1P) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_QT9TS43E659KBDWVWB03FXCT8W

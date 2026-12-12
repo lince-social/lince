@@ -1,0 +1,36 @@
+Import "../Environmental-history.lingua"
+
+Volcanic winter and plague in classical and late antiquity (@envh-late-antique-cooling: 0, is #chapter, #part-of @environmental-history, #source "../sources/History-of-the-Peloponnesian-War-Crawley.lingua#r_VJ12KBSY0QJ4VJGT026Y82KNME", #source "../sources/History-of-the-Wars-Procopius-Dewing.lingua#r_0BJCGK40JPA1DZG4WHEPDQPXY3", #source "../sources/Cooling-Late-Antique-Little-Ice-Age-Buentgen.lingua#r_82MDKCQZQEP2EGZZGHXN3X83RP", #environmental-history "Disease-pools-the-Black-Death-and-the-Columbian-exchange.lingua#r_FZZXDXSBV8FG51YWKSX37EW7SE") { r_A32SZCY67T86CSF6Y4DDM52M8Y
+**Read:** [The History of the Peloponnesian War — Thucydides, translated by Richard Crawley](../sources/History-of-the-Peloponnesian-War-Crawley.lingua#r_VJ12KBSY0QJ4VJGT026Y82KNME), Book II, chapters 47–54 in the standard numbering (Crawley's chapter VII, "Second Year of the War — The Plague of Athens"); [History of the Wars — Procopius, translated by H. B. Dewing](../sources/History-of-the-Wars-Procopius-Dewing.lingua#r_0BJCGK40JPA1DZG4WHEPDQPXY3), Book IV, chapter xiv, the portent of 536–537, and Book II, chapters xxii–xxiii, the pestilence of 542; [Cooling and societal change during the Late Antique Little Ice Age — Büntgen and others](../sources/Cooling-Late-Antique-Little-Ice-Age-Buentgen.lingua#r_82MDKCQZQEP2EGZZGHXN3X83RP), Nature Geoscience 9 (2016), pages 231–236, the abstract and the archived data file. For the rival reading, named and not inspected beyond their bibliographic records: Kyle Harper, The Fate of Rome (Princeton University Press, 2017), and John Haldon and five co-authors, "Plagues, climate change, and the end of an empire: A response to Kyle Harper's The Fate of Rome", parts 1 to 3, History Compass 16, no. 12 (2018).
+
+**The source first.** Thucydides, who had the disease himself, says the plague came to Athens in the second summer of the war, soon after the Spartans invaded Attica. He sets down symptoms so that the disease might be recognised again, notes that doctors died most because they visited the sick most, that those who recovered were not attacked fatally a second time, and that "the influx from the country into the city" made things worse: newcomers without houses were lodged "in stifling cabins" in the hot season. Nearly a thousand years later Procopius, secretary to the general Belisarius, wrote that in the tenth year of Justinian's reign "the sun gave forth its light without brightness, like the moon, during this whole year", and that from then on men were free "neither from war nor pestilence". In Book II he follows the pestilence of 542 from Pelusium in Egypt to Constantinople, where it lasted four months and the dead could not be buried fast enough. Büntgen's team read tree rings from the Russian Altai and the European Alps and found an unprecedented, long, synchronised summer cooling after volcanic eruptions in 536, 540 and 547, which they name the Late Antique Little Ice Age, from 536 to about 660.
+
+**Its conditions.** Thucydides was an Athenian general exiled after a defeat, writing a history of a war between two alliances, in a city whose strategy — abandon the countryside, crowd the people behind the Long Walls, live on sea-borne grain — he describes. Procopius wrote for an educated Greek-speaking elite at Justinian's court, inside the rhetorical tradition of Thucydides himself, so his plague is partly modelled on the Athenian one. The tree-ring series depends on living and dead timber preserved in mountain forests, on dendrochronologists who cross-date rings to the exact year, and on ice-core sulphate records that date the eruptions.
+
+**Dialectic card.**
+
+| Element | In this lesson |
+| --- | --- |
+| Tools and techniques | Walled cities, cisterns and harbours; sea-borne grain fleets; Roman roads and shipping that moved soldiers, grain, rats and fleas across the Mediterranean |
+| Environment | In 430 BCE, a hot summer and a crowded city; in the sixth century CE, volcanic aerosols that dimmed the sun, cold summers for over a century, and a bacterium carried from rodent reservoirs |
+| Organisation of work and power | A democratic city fighting a land power; a centralised empire that taxed grain, paid armies and buried the dead with state money |
+| What changed what | Strategy and trade created the crowding and the connections that turned an infection into an epidemic; volcanic cooling weakened harvests; epidemics in turn emptied fields and armies and reshaped the empire |
+
+**Accumulation and leap.** Ancient empires accumulated cities, roads and shipping that joined distant populations into one disease environment. The leap is a pandemic: once an empire is connected enough, a pathogen travels its arteries faster than any administration can respond. Thucydides shows the scale of one city; Procopius the scale of an empire.
+
+**Interpretation.** Harper's synthesis, built on studies such as Büntgen's, reads the Roman world as an environmental system: a favourable climate optimum helped its rise, and the combined blows of pandemic disease and the sixth-century cooling helped end it. The tree rings give the cooling a date and a magnitude; Procopius gives it a witness.
+
+**Rival explanation.** Haldon and colleagues answer that the climate evidence is regionally uneven, that pandemic mortality figures are uncertain, and that Harper underestimates the agency of states and societies that adapted, so that the eastern empire survived for centuries. The lesson to draw is not that climate did nothing, but that the same shock had different outcomes depending on organisation. In Athens the epidemic shaped by strategy is a clear case of power changing environment before environment changes power.
+
+**Work:**
+
+1. Read Thucydides II.47–54 and Procopius II.xxii–xxiii side by side. List three descriptions in Procopius that may imitate Thucydides, and three details that look like independent observation.
+2. In the Alps file of the Büntgen data (see the method lesson), compute the mean summer temperature anomaly for 1–535, 536–660 and 661–900. Expected answer from the archived series: about −0.30, −0.92 and −0.19 degrees C.
+3. Write 400 words: did the Athenian strategy of withdrawing behind the walls change the disease environment? What would a historian need to show it?
+
+**Era trails:** [Ancient and medieval histories](../../ancient-and-medieval-histories/Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX) for classical Greece, Rome and Byzantium. In Ergon: [Public health and epidemiology](../../../../ergon/gaia/medicine/public-health-and-epidemiology/Public-health-and-epidemiology.lingua#r_3BSVZ18VDVSAAXGVRS9W9JZDZV), [Microbiology and virology](../../../../ergon/gaia/life/microbiology-and-virology/Microbiology-and-virology.lingua#r_4WZAZDGHQ51KHDK4RG81E6XEXV) and [Climate science](../../../../ergon/gaia/earth/climate-science/Climate-science.lingua#r_0BYK3NE79KP7V11207TWTDMN35).
+
+**Continue:** [Disease pools, the Black Death and the Columbian exchange](Disease-pools-the-Black-Death-and-the-Columbian-exchange.lingua#r_FZZXDXSBV8FG51YWKSX37EW7SE).
+
+**Return:** [Environmental history](../Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89).
+} r_A32SZCY67T86CSF6Y4DDM52M8Y

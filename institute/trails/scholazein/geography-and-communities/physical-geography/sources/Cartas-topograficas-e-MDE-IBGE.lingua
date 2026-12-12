@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Cartas topográficas and digital elevation models — IBGE geosciences file server (@physgeo-ibge-cartas: 0, is #reference, #part-of @physgeo-sources) { r_STHRHXN9DSXDKX44PQRRTAP2WV
+Instituto Brasileiro de Geografia e Estatística, Diretoria de Geociências. **Folhas topográficas** of the Brazilian systematic mapping, as edited PDF sheets at 1:25 000, 1:50 000, 1:100 000, 1:250 000 and 1:1 000 000 in [folhas_topograficas/editoradas](https://geoftp.ibge.gov.br/cartas_e_mapas/folhas_topograficas/editoradas/), with vector and photolith versions in sibling folders; and **modelos digitais de elevação** in [modelo_digital_de_elevacao_mde](https://geoftp.ibge.gov.br/modelos_digitais_de_superficie/modelo_digital_de_elevacao_mde/), with folders `rj25`, `sc25` and `spmggo50`. Português brasileiro.
+
+**Licence:** the files carry no licence statement. Reuse terms are published on IBGE's main site, which answered with a bot check on 12 December 2026, so they were not read; cite IBGE as the source and link the files rather than redistributing them.
+
+**Inspected on 12 December 2026:** the folder listings. The 1:50 000 folder lists 744 entries, among them [nova_friburgo27164.pdf](https://geoftp.ibge.gov.br/cartas_e_mapas/folhas_topograficas/editoradas/escala_50mil/nova_friburgo27164.pdf), petropolis27452.pdf and teresopolis27163.pdf. The Nova Friburgo sheet was downloaded (35.7 MB, a PDF produced from MicroStation) but its vector drawing could not be rendered here, so its marginal information — contour interval, edition, datum — was not read. The `rj25` elevation folder holds `ascii/`, `tif/`, `informacoes_tecnicas/` and a technical note dated September 2015 that was not opened. The IBGE manual Noções Básicas de Cartografia is listed in the technical manuals folder only as a pointer to biblioteca.ibge.gov.br, which answered with a bot check.
+
+**How to use it:** the base maps for the methods lesson and the watershed investigation. Choose the 1:50 000 sheet that covers your area, record its file name and download date, and read the datum and contour interval from its margin before drawing a profile.
+
+**Return:** [Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_STHRHXN9DSXDKX44PQRRTAP2WV

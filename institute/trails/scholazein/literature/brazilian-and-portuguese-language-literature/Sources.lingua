@@ -1,0 +1,83 @@
+Import "Brazilian-and-Portuguese-language-literature.lingua"
+Import "sources/Vieira-Sermoes.lingua"
+Import "sources/Gregorio-de-Matos-Obras-poeticas-1882.lingua"
+Import "sources/Goncalves-Dias-Cantos-1860.lingua"
+Import "sources/Alencar-Iracema.lingua"
+Import "sources/Castro-Alves-Navio-negreiro.lingua"
+Import "sources/Machado-Memorias-postumas-1881.lingua"
+Import "sources/Machado-Dom-Casmurro.lingua"
+Import "sources/Machadodeassis-net-annotated-edition.lingua"
+Import "sources/Portal-Machado-and-Dominio-Publico.lingua"
+Import "sources/Machado-Critica-1910.lingua"
+Import "sources/Aluisio-Azevedo-O-Cortico.lingua"
+Import "sources/Euclides-Os-Sertoes.lingua"
+Import "sources/Lima-Barreto-Policarpo-Quaresma.lingua"
+Import "sources/Mario-de-Andrade-Macunaima-1928.lingua"
+Import "sources/Graciliano-Vidas-secas-1938.lingua"
+Import "sources/Modern-Brazilian-editions.lingua"
+Import "sources/Camoes-Os-Lusiadas.lingua"
+Import "sources/Eca-O-Primo-Bazilio.lingua"
+Import "sources/Arquivo-Pessoa.lingua"
+Import "sources/Saramago-Nobel-and-Foundation.lingua"
+Import "sources/Candido-Formacao-and-Literatura-e-sociedade.lingua"
+Import "sources/Candido-Dialetica-da-malandragem.lingua"
+Import "sources/Bosi-Historia-concisa.lingua"
+Import "sources/Schwarz-Ao-vencedor-and-Um-mestre.lingua"
+Import "sources/Caldwell-Brazilian-Othello.lingua"
+Import "sources/Brasiliana-Mindlin.lingua"
+Import "sources/Hemeroteca-Digital.lingua"
+Import "sources/Machado-de-Assis-em-Linha.lingua"
+
+Brazilian and Portuguese-language literature sources — open editions, archives and criticism (@brlit-sources: 0, is #chapter, #part-of @brazilian-and-portuguese-language-literature) { r_HT2CSA517YBB0SEA8VV1408KWP
+The trail reads the classics in open editions wherever they exist: Project Gutenberg transcriptions of first or early editions, Portuguese Wikisource, and the digitised first editions and magazines of the Brasiliana Guita e José Mindlin at the Universidade de São Paulo. Works of the twentieth century that are still under copyright are named with their first editions and read in any complete Brazilian edition. The criticism of Antonio Candido, Alfredo Bosi and Roberto Schwarz is named with the books and essays the lessons assign; only Candido's "Dialética da malandragem" is open online. Every source Record states what was opened on 12 December 2026 and what was not.
+
+*Colonial, Romantic and nineteenth-century texts.*
+
+- [Sermões do Padre António Vieira — Wikisource transcriptions and the 1854–1858 Lisbon edition](sources/Vieira-Sermoes.lingua#r_048NBV2Z5RFQ91QSHQVV14N92E)
+- [Obras poéticas de Gregório de Mattos Guerra, tomo I, 1882](sources/Gregorio-de-Matos-Obras-poeticas-1882.lingua#r_CSEFSTQR1DQB7HMCW5RHCGTKFV)
+- [Gonçalves Dias, Cantos — third edition, Leipzig: Brockhaus, 1860](sources/Goncalves-Dias-Cantos-1860.lingua#r_VB6AXJNWP2ZVMAF2E3GZSBCXT3)
+- [José de Alencar, Iracema — Project Gutenberg 1890 edition and the 1865 first edition](sources/Alencar-Iracema.lingua#r_XF8EB7QJE10TTB6XZCD46DWAN3)
+- [Castro Alves, O navio negreiro — Wikisource](sources/Castro-Alves-Navio-negreiro.lingua#r_B3645TKJ8AKD3Y0TQ68HQ4QKCE)
+
+*Machado de Assis.*
+
+- [Machado de Assis, Memorias posthumas de Braz Cubas — 1881 first edition](sources/Machado-Memorias-postumas-1881.lingua#r_QKTCTP6ZZHRXG5J23BYBTNXQS3)
+- [Machado de Assis, Dom Casmurro — H. Garnier edition](sources/Machado-Dom-Casmurro.lingua#r_SMC0T2CR305QJ9S77H1ANXGJT8)
+- [machadodeassis.net — annotated edition of Machado de Assis's fiction, Marta de Senna](sources/Machadodeassis-net-annotated-edition.lingua#r_CHB0R9R6HF8DKDGCK45FXET1SF)
+- [Portal Machado de Assis and the Domínio Público library — Brazilian Ministry of Education](sources/Portal-Machado-and-Dominio-Publico.lingua#r_C7QQXGH5182V8BPHWK12HYM7PF)
+- [Machado de Assis, Crítica — Rio de Janeiro: Garnier, 1910, on Wikisource](sources/Machado-Critica-1910.lingua#r_5AES3CCWHFPPTMWBNC6SMPHRBV)
+
+*The Republic, Modernism and after.*
+
+- [Aluísio Azevedo, O Cortiço — fourth edition, Rio de Janeiro: H. Garnier](sources/Aluisio-Azevedo-O-Cortico.lingua#r_9BH0EEA8GXAQBS7YYKNA9DWCMF)
+- [Euclides da Cunha, Os Sertões — 1902 first edition on Wikisource and the 1905 third edition](sources/Euclides-Os-Sertoes.lingua#r_NMG4RAK126MWCZMB6GXG7VJ03N)
+- [Lima Barreto, Triste fim de Policarpo Quaresma — 1915 first book edition](sources/Lima-Barreto-Policarpo-Quaresma.lingua#r_Y50PCF0GZ487C8BZ2YNG3Z3ASK)
+- [Mário de Andrade, Macunaíma — 1928 first edition on Wikisource](sources/Mario-de-Andrade-Macunaima-1928.lingua#r_VKMR3RB5SGYVQX9YB3XDG1NWFZ)
+- [Graciliano Ramos, Vidas seccas — 1938 first edition on Wikisource](sources/Graciliano-Vidas-secas-1938.lingua#r_T7PVNQ9837306YWE51GJTM3DN4)
+- [Modern Brazilian editions — twentieth-century works under copyright](sources/Modern-Brazilian-editions.lingua#r_FVG5R6DQMA88MM21EEQ9KXMWQF)
+
+*Portugal.*
+
+- [Luís de Camões, Os Lusíadas — Project Gutenberg Portuguese text and English translations](sources/Camoes-Os-Lusiadas.lingua#r_MV052YCG6YV8SJ3H5241922E5E)
+- [Eça de Queirós, O Primo Bazilio — second revised edition, Porto: Chardron](sources/Eca-O-Primo-Bazilio.lingua#r_7G1Q76EGRVWF0GPERQB6T2VSB2)
+- [Arquivo Pessoa — the published work of Fernando Pessoa online](sources/Arquivo-Pessoa.lingua#r_SYE3KXFD4GA04E2WY6AYCP664P)
+- [José Saramago — the Nobel Prize in Literature 1998 and the Fundação José Saramago](sources/Saramago-Nobel-and-Foundation.lingua#r_62KHRBRXMDJ90FK1J4CPZDMXZE)
+
+*Criticism and history.*
+
+- [Antonio Candido, Formação da literatura brasileira and Literatura e sociedade](sources/Candido-Formacao-and-Literatura-e-sociedade.lingua#r_2GDV11A6BNXBV17RHBYHCS195K)
+- [Antonio Candido, Dialética da malandragem — Revista do Instituto de Estudos Brasileiros, 1970](sources/Candido-Dialetica-da-malandragem.lingua#r_2DSVNKCPMC0YES46395V8DBP49)
+- [Alfredo Bosi, História concisa da literatura brasileira](sources/Bosi-Historia-concisa.lingua#r_WZJYJENXX1SKP1SWM07SRZNWSK)
+- [Roberto Schwarz, Ao vencedor as batatas, Um mestre na periferia do capitalismo and Duas meninas](sources/Schwarz-Ao-vencedor-and-Um-mestre.lingua#r_N47BR886MV9D7ZCRZA416SPCSX)
+- [Helen Caldwell, The Brazilian Othello of Machado de Assis](sources/Caldwell-Brazilian-Othello.lingua#r_PZ3TXFVTCV8DVZKVCCZ1CSRAGK)
+
+*Archives and journals.*
+
+- [Biblioteca Brasiliana Guita e José Mindlin — digital collection, Universidade de São Paulo](sources/Brasiliana-Mindlin.lingua#r_4DDGC03MREQTCDYMK0EDRC5HZQ)
+- [Hemeroteca Digital Brasileira — Biblioteca Nacional](sources/Hemeroteca-Digital.lingua#r_2JM5D56NT7X68HZ1RD5QDBE2RQ)
+- [Machado de Assis em Linha — open journal of Machado studies, Universidade de São Paulo, on SciELO](sources/Machado-de-Assis-em-Linha.lingua#r_6GTX2V1JHJCKTPXHWYCR1TK8T9)
+
+Access differs. Project Gutenberg texts and Wikisource transcriptions of pre-1950 works are in the public domain; Graciliano Ramos entered the Brazilian public domain in 2024 and Oswald de Andrade in 2025, but their works may still be protected in the United States. The Brasiliana marks most of the items used here as public domain. Machado de Assis em Linha is CC BY 4.0. machadodeassis.net, the Arquivo Pessoa and the Nobel pages are free to read without a stated reuse licence. The Portal Machado de Assis and Domínio Público, the two government libraries the plan names, refused automated access on 12 December 2026 and are recorded as unread.
+
+**Return:** [Brazilian and Portuguese-language literature](Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0).
+} r_HT2CSA517YBB0SEA8VV1408KWP

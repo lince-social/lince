@@ -1,0 +1,42 @@
+Import "../History-and-philosophy-of-science-and-technology.lingua"
+
+Judge a scientific change — Popper, Kuhn and the Needham question (@hpst-kuhn-popper-needham: 0, is #chapter, #part-of @history-and-philosophy-of-science-and-technology, #source "../sources/SEP-Karl-Popper-Thornton.lingua#r_T3BN51H2AM52PDZ4R5QQHNHB7F", #source "../sources/SEP-Thomas-Kuhn-Bird.lingua#r_PRKV127WK4SBT2EXEMRXG1PZ25", #source "../sources/Structure-of-Scientific-Revolutions-Kuhn.lingua#r_FCSX76B7NGJZN41P8QPXZM1ZZ1", #source "../sources/Resenha-Kuhn-Bartelmebs.lingua#r_97XN6GSFVH6C9YPK03FDPJ414C", #source "../sources/Science-and-Civilisation-in-China-Needham.lingua#r_ZVG6XHDFPNH594AHVW5TQDQEAQ", #history-and-philosophy-of-science-and-technology "Build-an-energy-account-from-historical-sources.lingua#r_SWYZBSAVK0NW1PVVGNB3BH861A") { r_9YER4053QS7DERWSHEX5YQR7RJ
+**Read:** [Karl Popper — Stephen Thornton, Stanford Encyclopedia of Philosophy](../sources/SEP-Karl-Popper-Thornton.lingua#r_T3BN51H2AM52PDZ4R5QQHNHB7F), sections 3 "The Problem of Demarcation" and 4 "Basic Statements, Falsifiability and Convention"; [Thomas Kuhn — Alexander Bird, Stanford Encyclopedia of Philosophy](../sources/SEP-Thomas-Kuhn-Bird.lingua#r_PRKV127WK4SBT2EXEMRXG1PZ25), sections 2 "The Development of Science", 3 "The Concept of a Paradigm" and 6 "History of Science"; [The Structure of Scientific Revolutions — Thomas S. Kuhn](../sources/Structure-of-Scientific-Revolutions-Kuhn.lingua#r_FCSX76B7NGJZN41P8QPXZM1ZZ1), chapters I "Introduction: A Role for History", VI on anomaly and IX "The Nature and Necessity of Scientific Revolutions", in the University of Chicago Press 50th anniversary edition or the Portuguese translation by Perspectiva; [Resenhando as estruturas das revoluções científicas — Roberta Chiesa Bartelmebs](../sources/Resenha-Kuhn-Bartelmebs.lingua#r_97XN6GSFVH6C9YPK03FDPJ414C), a short Portuguese review of the book; for the Needham question, [Science and Civilisation in China](../sources/Science-and-Civilisation-in-China-Needham.lingua#r_ZVG6XHDFPNH594AHVW5TQDQEAQ), volume VII part 2 "General Conclusions and Reflections" (2004).
+
+This is the trail's first methods lesson. The foundation lessons kept asking the same thing: when something changed in science or technique, what kind of change was it, and why did it happen there and then? The philosophy of science gives three sharp tools for that question. The method here is argument reconstruction applied to historical cases.
+
+**The source first.** Read the three positions in their own terms.
+
+*Popper.* Science is distinguished from non-science not by being verified but by being falsifiable: a scientific theory forbids certain observations and so takes the risk of being refuted. Knowledge grows by bold conjectures and severe attempts to refute them. The SEP entry shows how Popper reached this view in Vienna in the 1920s and 1930s by contrasting Einstein's relativity, whose testable implications could have refuted it, with the theories of Marx, Freud and Adler, which seemed to him to be confirmed by every case.
+
+*Kuhn.* Read historically, science does not look like that. Most of the time it is "normal science": puzzle-solving inside a paradigm, a shared set of exemplary achievements that tells a community which problems matter and what counts as a solution. Anomalies accumulate; when they resist solution a crisis opens; a new paradigm wins not by a single refutation but by a reorganisation of the field, and the old and new may be partly incommensurable. Bird's section 6 shows how Kuhn's own historical work, beginning with The Copernican Revolution of 1957, prepared the book and treated Ptolemaic astronomy as genuine science rather than error.
+
+*Needham.* Joseph Needham, a Cambridge biochemist, spent his life documenting Chinese science and technology and asked a question that bears his name: why did China, which led Europe in many techniques for more than a thousand years, not produce the modern mathematised science of the seventeenth century? His own answer pointed to social structure — a bureaucratic state and a merchant class without independent power.
+
+**Its conditions.** Each position bears the marks of its making. Popper wrote against the Vienna Circle's verificationism and, later, against the Marxist and psychoanalytic theories he thought unfalsifiable; his Logic of Scientific Discovery appeared in German in 1934. Kuhn was a physicist who had come to history by teaching in James Conant's General Education in Science programme at Harvard, and his book was published in 1962 in the International Encyclopedia of Unified Science edited by Otto Neurath and Rudolf Carnap, the series of the logical empiricists he was undermining. Needham was a socialist and a Christian who had served in wartime China; Science and Civilisation in China, begun with Wang Ling and continued after his death by an international team at the Needham Research Institute, is one of the largest collaborative works of scholarship of the twentieth century.
+
+**Dialectic card for the method.**
+
+| Element | Applied to a scientific change |
+| --- | --- |
+| Tools and techniques | Which instruments, calculations and experiments produced the decisive evidence? |
+| Environment | Which natural facts or practical problems (navigation, mining, disease, climate) set the questions? |
+| Organisation of work and power | Who paid, who judged, who could publish, who was excluded? |
+| What changed what | Did the evidence force the change of theory, did a change of community or patron make new evidence acceptable, or both in sequence? |
+
+**Interpretation.** Use the three as rival tests on one case. Take the move from the earth-centred cosmos to Newton's system, read in the scientific revolution lesson. A Popperian asks which predictions of the old system were refuted and when; a Kuhnian asks when the anomalies became a crisis and how the community was converted; a Needham-style historian asks why this happened in Europe, in which institutions, with which patrons.
+
+**Rival explanation.** None of the three is uncontested. Imre Lakatos proposed research programmes with a protected hard core as a middle way between Popper and Kuhn; Paul Feyerabend denied that any single method describes the history. On the Needham question, Mark Elvin proposed a "high-level equilibrium trap" in which a large, efficient, labour-rich economy had little incentive to mechanise, while Nathan Sivin objected that asking why something did not happen in China takes Europe as the measure and hides what Chinese science did do. Each rival changes the evidence you would look for.
+
+**Work:**
+
+1. Reconstruct Popper's demarcation criterion as numbered premises and conclusion, and state the strongest objection Thornton reports.
+2. Apply Kuhn's sequence — normal science, anomaly, crisis, revolution — to one change from the foundation lessons: the telescope's evidence for Copernicus, or the shift from water power to steam. Where does the model fit, and where does it fail?
+3. Write 600 words on the Needham question with two named rival answers. State what evidence from the foundation lessons supports or weakens each. Read the Bartelmebs review and note one point where the Portuguese vocabulary of the translation (paradigma, ciência normal, anomalia) helps or hinders your reconstruction.
+
+**Era trails:** [Early modern and modern world history](../../early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH). In Scholazein: [Epistemology and the life of knowledge](../../../philosophy/epistemology-and-the-life-of-knowledge/Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D) and [Analytic philosophy](../../../philosophy/analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1). In Ergon: [Scientific inquiry and practice](../../../../ergon/hephaestus/inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB).
+
+**Continue:** [Build an energy account from historical sources](Build-an-energy-account-from-historical-sources.lingua#r_SWYZBSAVK0NW1PVVGNB3BH861A).
+
+**Return:** [History and philosophy of science and technology](../History-and-philosophy-of-science-and-technology.lingua#r_0TXHW7BDPTZZNGWMERY21QJPAJ).
+} r_9YER4053QS7DERWSHEX5YQR7RJ

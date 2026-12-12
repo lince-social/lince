@@ -1,0 +1,96 @@
+Import "foundations/Beowulf-and-the-heroic-hall.lingua"
+Import "foundations/Song-of-Roland-and-the-chanson-de-geste.lingua"
+Import "foundations/Arthur-from-chronicle-to-romance.lingua"
+Import "foundations/Troubadours-and-Galician-Portuguese-cantigas.lingua"
+Import "foundations/Dante-Divine-Comedy.lingua"
+Import "foundations/Boccaccio-Decameron.lingua"
+Import "foundations/Chaucer-Canterbury-Tales.lingua"
+Import "foundations/Popular-reading-saints-and-foxes.lingua"
+Import "methods/Manuscripts-scribes-and-editions.lingua"
+Import "research/Investigate-the-travels-of-Griselda.lingua"
+Import "Sources.lingua"
+
+Medieval literature (@medieval-literature: 0, is #chapter, #medieval-literature "foundations/Beowulf-and-the-heroic-hall.lingua#r_6G44H078MXM77PR3T2C9HHM5MF") { r_GFJWCB9BBAW85VGBVT36ZME827
+Medieval literature runs from the heroic poetry of the early medieval halls to the frame-tale collections of the fourteenth century. Over those centuries Europe's vernaculars became languages of literature beside Latin. This trail reads the works that made the largest impact and are still read: Beowulf, the Song of Roland, the Arthurian romances from Geoffrey of Monmouth and Chrétien de Troyes to Malory, the troubadours and the Galician-Portuguese cantigas, Dante's Divine Comedy, Boccaccio's Decameron and Chaucer's Canterbury Tales. Beside these classics it reads the popular books that reached the most readers, the Golden Legend and Reynard the Fox.
+
+**Outlook.** Each work is read in four ways:
+- as a text, through close reading of its form, voice and language;
+- inside its time: its patron, its performers and its first readers or listeners, and the parchment, paper, scribes and presses that carried it;
+- for what it did to the world: its translations, adaptations and long reception, including in Portuguese and in Brazil;
+- through one theory lens, with the main interpretation set against its strongest rival.
+
+The trail's thread is the vernacular. Hall poetry, sung epic, courtly romance and lyric, the sacred vernacular poem, and the prose and verse story collections for townspeople are successive answers to the question of who literature is for. They run beside the political and economic history of the period, the rise of courts, towns and merchants and the disaster of the Black Death. Portuguese literature begins in this period, with the cantigas.
+
+**Where to begin.** Start with [Beowulf — the hall, the monsters and the price of fame](foundations/Beowulf-and-the-heroic-hall.lingua#r_6G44H078MXM77PR3T2C9HHM5MF). It assumes only careful reading in English; the lessons introduce every term (kenning, laisse, terza rima, fabliau, stemma) where it is used. Read each work in the open edition the lesson names. Read the passage before the explanation, and do the written exercises. The route then follows the vernacular from the hall to the court, the commune and the city, through a methods lesson on manuscripts and editions, to an independent investigation that traces one story across Italian, Latin and English. If you are new to close reading, take [Literary reading, forms, and interpretation](../literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T) first or alongside.
+
+| Reading area | Records |
+| --- | --- |
+| Heroic poetry and epic | [Beowulf — the hall, the monsters and the price of fame](foundations/Beowulf-and-the-heroic-hall.lingua#r_6G44H078MXM77PR3T2C9HHM5MF) · [The Song of Roland and the chanson de geste](foundations/Song-of-Roland-and-the-chanson-de-geste.lingua#r_QZRHMTWCDWECC9A3X94S5DG4YE) |
+| Romance and lyric | [Arthur from chronicle to romance — Geoffrey, Chrétien and Malory](foundations/Arthur-from-chronicle-to-romance.lingua#r_A4728AV5D1XK2TBA4E0QFSRESJ) · [The troubadours and the Galician-Portuguese cantigas](foundations/Troubadours-and-Galician-Portuguese-cantigas.lingua#r_0SCTQN1TMHHJP82NGWB2NR89EJ) |
+| The great vernacular books | [Dante's Divine Comedy](foundations/Dante-Divine-Comedy.lingua#r_G4EKEJP4HJRER5GQCZ9SQXY0ZK) · [Boccaccio's Decameron](foundations/Boccaccio-Decameron.lingua#r_AEHB8R3A7VBXS11YFZZ27G1XJC) · [Chaucer's Canterbury Tales](foundations/Chaucer-Canterbury-Tales.lingua#r_5R2QX4RD26HZNV9CVCARFWWXM7) |
+| Popular reading | [Popular reading — saints and foxes in the Golden Legend and Reynard](foundations/Popular-reading-saints-and-foxes.lingua#r_M2PK8YYE66NWSN3158Q5AB313D) |
+| Methods | [Manuscripts, scribes and editions — how a medieval text reaches you](methods/Manuscripts-scribes-and-editions.lingua#r_R0GH8TRHCEETXNN9CDJ3FZS6AF) |
+| Independent investigation | [Investigate the travels of Griselda — Boccaccio, Petrarch and Chaucer](research/Investigate-the-travels-of-Griselda.lingua#r_Y2A13PWNWSZ2Y1PFRKN8VFAZN9) |
+
+**Shared foundations reused, not repeated.**
+- **The literature spine.** [Literary history and comparative literature](../literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0) places this era in its sequence, after [Ancient literature](../ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23) and before [Renaissance and early modern literature](../renaissance-and-early-modern-literature/Renaissance-and-early-modern-literature.lingua#r_TW3GETBZ8AKKRJ90CVHDGDK7FZ). [Literary theory and criticism](../literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1) teaches the lenses used here: structural reading, Auerbach's stylistic and figural criticism, sociological and feminist criticism, Bakhtin, reception theory and material philology.
+- **The same period in other areas.** History: [Ancient and medieval histories](../../history/ancient-and-medieval-histories/Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX) for feudalism, towns, crusades and the Black Death, [Environmental history](../../history/environmental-history/Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89) for the plague, and [Social, cultural, and intellectual history](../../history/social-cultural-and-intellectual-history/Social-cultural-and-intellectual-history.lingua#r_6KTBZD5S9MQP7X644VN1AXS90B). Philosophy: [Late antiquity and medieval philosophy](../../philosophy/medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) for Dante's theology and the ethics of love and will. Art: [Medieval art](../../art/medieval-art/Medieval-art.lingua#r_EC7RF9K9ZS24BVEW0MXJS95TVX) for manuscripts, cathedrals and saints' images, and [Music and the performing arts](../../art/music-and-performing-arts/Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG) for sung epic and lyric. The route [An age in full](../../routes/an-age-in-full/An-age-in-full.lingua#r_ZW92E7CDMPK7HPK6GZPWB8CYHB) reads a single period across all of these areas.
+- **Neighbouring literatures.** [Persian and Arabic literature](../persian-and-arabic-literature/Persian-and-Arabic-literature.lingua#r_V0J58W5CY97SZQHGPPQPE7N5YQ) for al-Andalus, the kharjas and the debate over Dante's Islamic sources. [Brazilian and Portuguese-language literature](../brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0) begins where the cantigas begin. [Popular literature](../popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T) follows Charlemagne into cordel and the trickster into modern genres.
+- **Languages and Ergon.** [Latin for reading the sources](../../languages/latin/Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q) opens Petrarch and Geoffrey in the original. On the material side, Ergon's [Timber, paper and packaging systems](../../../ergon/hephaestus/materials/timber-paper-and-packaging-systems/Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT) explains the paper that cheapened books, and [Data storage and archival technology](../../../ergon/hephaestus/computer-science/data-storage-and-archival-technology/Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39) asks today's version of the question of how texts survive.
+
+**Mastery.**
+- **Foundation.** The learner can retell and place each work in its century, language and setting. They can explain the forms (alliterative line, laisse, romance, cantiga de amigo and de amor, terza rima, frame tale, fabliau) and read a guided passage of each work in translation, saying what it shows.
+- **Undergraduate.** The learner reads whole works unaided in translation, and short passages in the original with a facing translation or glossary. They write a sustained close reading that uses passage references, compare two translations, set a main interpretation against its rival with secondary criticism, and describe a work's manuscript and editorial history from an editor's introduction.
+- **Independent.** The learner completes an original investigation from primary texts, such as the Griselda study or an equivalent tracing of one story or song across versions. They preserve a citable table of evidence, test an alternative explanation, revise the conclusion, and state what further evidence would change it.
+
+[Medieval literature sources — open texts, a course and Portuguese-language editions](Sources.lingua#r_GBTNMN1FAPBRPZF5P9ZH6SGJCG) lists the editions, translations, database and course, with access terms and what was inspected. Follow the selection of `medieval-literature` assertions to traverse the route; the `source` and `part-of` assertions keep their own meanings.
+
+**Evidence check — 2026-12-12.** Inspected, as downloaded plain text or as web pages read as text:
+- **Project Gutenberg ebooks:**
+  - 981, Gummere's Beowulf: fitt divisions, prelude, fitts I–II, VIII–IX, XVI–XVII, XIX–XXV, XXIX–XLI;
+  - 391, Moncrieff's Roland: laisses LXXIX, LXXXIII–LXXXVII, CXXXIII–CXXXV, CLXVIII–CLXXVI and CCXCI, and the duplicated numeral CXXIV;
+  - 37848, Giles's Geoffrey: Book I chapter 1, Book IX chapters 1 and 4, Book XI chapters 1–2, Book XII chapter 20;
+  - 831, Comfort's Chrétien: bibliography, introduction, Lancelot verses 1–30 and 247–398, Yvain verses 1–580;
+  - 1251 and 1252, Malory: Pollard's introduction, Caxton's preface, Book XXI chapter 7;
+  - 1000, the Italian Commedia: Inferno I, V and XXV openings;
+  - 1004, Longfellow: Inferno I and V;
+  - 23700, Payne's Decameron: transcriber's note, contents, Proem, I.1, X.10 with Dioneo's frame;
+  - 22120, Skeat's Canterbury Tales: Introduction sections 1–4, General Prologue portraits with line numbers, Miller's Prologue, Wife of Bath's Prologue D 1, Clerk's Prologue E 1–56 with variants, Clerk's moral and Envoy E 1142–1212;
+  - 48776, Robinson and Rolfe's Petrarch: title page and the Griselda letter with its notes.
+- **Wikisource:**
+  - Massèra's Decameron (title page, Proemio, Day I Introduction, X.10);
+  - Petrarch's Latin Griselda (whole text);
+  - Xavier Pinheiro's Inferno V and the Portuguese translations index;
+  - Machado de Assis's "Dante";
+  - Caxton's Reynard (chapter table, prologue, chapter 1).
+- **Other sites:**
+  - the Internet Medieval Sourcebook: the Golden Legend index and volume 3's life of George, and Einhard chapter 9;
+  - the cantigas database: presentation, criteria, manuscripts, Arte de Trovar, the Codax and Dinis pages, "Ondas do mar de Vigo" and "Ai flores";
+  - the Open Yale ITAL 310 course page with its syllabus and session list.
+
+Every Gutenberg ebook number was confirmed against its page title.
+
+Not reached or not inspected:
+- Domínio Público returned HTTP 403, and the SciELO search returned a JavaScript bot check; neither was retried.
+- The British Library's Beowulf pages answered, but their content did not render as text, so the manuscript facts given (Cotton Vitellius A XV, two scribes, the 1731 fire) come from standard scholarship. So do the Digby 23 manuscript of Roland, the Winchester manuscript of Malory, Hamilton 90, and the dates and figures of reception history.
+- The Open Yale lecture transcripts, Volume 4 of the Golden Legend, and Reynard after chapter 6 (not transcribed on Wikisource) were not read.
+- All copyrighted criticism is named without inspection, as the [sources index](Sources.lingua#r_GBTNMN1FAPBRPZF5P9ZH6SGJCG) lists.
+
+**Work left.**
+- Add a lesson on the Icelandic sagas, with Dasent's *Burnt Njal* (Project Gutenberg ebook 17919, located but not read), and one on the Nibelungenlied.
+- Add a lesson on the fabliaux and the *Roman de la Rose*.
+- Add a lesson on the Cantigas de Santa Maria and Marian miracle literature.
+- Inspect a Brazilian edition or study for at least the cantigas and Dante lessons once Domínio Público or SciELO can be reached.
+- Check Machado's "Purgatorio" heading against a scan of the 1901 *Poesias Completas*.
+- Replace the unidentified source of the Latin Griselda with a cited critical edition.
+- Read the Mazzotta lecture transcripts and cite lecture minutes for the hardest cantos.
+- Run the route with a learner and record what they demonstrated.
+
+**Parent:** [Literature](../Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3).
+} r_GFJWCB9BBAW85VGBVT36ZME827
+
+Extension @medieval-literature "lince.vocabulary" {
+ definitions {
+  medieval-literature "A continuation through medieval literature: heroic poetry, epic, romance, lyric, the great vernacular books, popular reading, manuscripts and editions, and an independent investigation of one story's travels. Other learning selections and source references keep their own predicates."
+ }
+}

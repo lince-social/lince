@@ -1,0 +1,44 @@
+Import "Eighteenth-century-literature.lingua"
+Import "sources/Robinson-Crusoe-Defoe-Gutenberg.lingua"
+Import "sources/Robinson-Crusoe-Flaksman-Penguin-Companhia.lingua"
+Import "sources/Pamela-and-Shamela-Gutenberg.lingua"
+Import "sources/Gullivers-Travels-and-A-Modest-Proposal-Swift-Gutenberg.lingua"
+Import "sources/Viagens-de-Gulliver-Britto-Penguin-Companhia.lingua"
+Import "sources/Candide-Voltaire-Gutenberg.lingua"
+Import "sources/Candido-ou-o-otimismo-Laranjeira-Penguin-Companhia.lingua"
+Import "sources/O-Uraguai-and-Marilia-de-Dirceu.lingua"
+Import "sources/Julie-and-Confessions-Rousseau.lingua"
+Import "sources/Readers-Respond-to-Rousseau-Darnton.lingua"
+Import "sources/Werther-Goethe-and-The-Robbers-Schiller.lingua"
+Import "sources/Os-sofrimentos-do-jovem-Werther-Brazilian-translations.lingua"
+Import "sources/Effluvios-pestiferos-leituras-de-Werther-Abreu.lingua"
+Import "sources/Werther-effect-studies.lingua"
+Import "sources/Les-liaisons-dangereuses-Laclos-Gutenberg.lingua"
+Import "sources/As-relacoes-perigosas-Bruchard-and-Drummond.lingua"
+Import "sources/The-Rise-of-the-Novel-Watt.lingua"
+Import "sources/Capital-volume-I-chapter-1-Marx-MIA.lingua"
+
+Eighteenth-century literature sources — open editions, Brazilian translations and studies of reading (@lit18-sources: 0, is #chapter, #part-of @eighteenth-century-literature) { r_94CCVENBXG2RF3D8W22NZAD0MK
+The trail reads every primary work in an open edition — Project Gutenberg and Standard Ebooks for English, French and German texts, Portuguese Wikisource and Project Gutenberg for the Brazilian Arcadians — and names a Brazilian translation for each major novel, checked on its publisher's page. The secondary readings are chosen for the history of reading and reception: Ian Watt on the rise of the novel, Marx on Robinson, Márcia Abreu on the censorship of Werther in the Luso-Brazilian world, Marlova Aseff on Drummond as Laclos's translator, and the sociological studies of the Werther effect. Project Gutenberg texts are in the public domain in the United States and are free to reuse under the Project Gutenberg licence; Standard Ebooks releases its editions into the public domain; Wikisource texts are public domain or free-licensed; the Brazilian translations and modern studies are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
+
+- [The Life and Adventures of Robinson Crusoe — Daniel Defoe, Project Gutenberg ebook 521 and Standard Ebooks](sources/Robinson-Crusoe-Defoe-Gutenberg.lingua#r_VVFJK0WNH24E83PJM47J433BRC)
+- [Robinson Crusoé — Daniel Defoe, translated by Sergio Flaksman, Penguin-Companhia 2012](sources/Robinson-Crusoe-Flaksman-Penguin-Companhia.lingua#r_D4WV80B798RGDMD3FPSZGH76PQ)
+- [Pamela, or Virtue Rewarded — Samuel Richardson; and Shamela — Henry Fielding, Project Gutenberg](sources/Pamela-and-Shamela-Gutenberg.lingua#r_GADQP5WTRAFTAMNNC5T8NPCZVF)
+- [Gulliver's Travels and A Modest Proposal — Jonathan Swift, Project Gutenberg ebooks 829 and 1080](sources/Gullivers-Travels-and-A-Modest-Proposal-Swift-Gutenberg.lingua#r_E77PYA16KDEZMWGNDZQS2GNSDS)
+- [Viagens de Gulliver — Jonathan Swift, translated by Paulo Henriques Britto, Penguin-Companhia 2010](sources/Viagens-de-Gulliver-Britto-Penguin-Companhia.lingua#r_4G5N0Y6SC5M51HJ31Z4G00MN9N)
+- [Candide — Voltaire, the Modern Library English text and the French original, Project Gutenberg and Standard Ebooks](sources/Candide-Voltaire-Gutenberg.lingua#r_94CD306H5TJMD29ZEP63SAF0DY)
+- [Cândido, ou o otimismo — Voltaire, translated by Mário Laranjeira, Penguin-Companhia 2012](sources/Candido-ou-o-otimismo-Laranjeira-Penguin-Companhia.lingua#r_3SEXZHPEFZG4326K5V22G7150G)
+- [O Uraguai — Basílio da Gama, Portuguese Wikisource; and Marília de Dirceu — Tomás Antônio Gonzaga, Project Gutenberg 18082](sources/O-Uraguai-and-Marilia-de-Dirceu.lingua#r_BNZCP1CCAEDT0PE5Q6DVN1Y0PM)
+- [Julie, or the New Heloise and the Confessions — Jean-Jacques Rousseau, Project Gutenberg and the Brazilian translation by Fúlvia Moretto](sources/Julie-and-Confessions-Rousseau.lingua#r_XR2FA9M4ZCRMBCXE4AH8MM2WGQ)
+- [Readers Respond to Rousseau — Robert Darnton, in The Great Cat Massacre, 1984](sources/Readers-Respond-to-Rousseau-Darnton.lingua#r_HVQRV92EHCM45EEBJWM0BN5905)
+- [The Sorrows of Young Werther — Goethe, Boylan translation and German original; and The Robbers — Schiller, Project Gutenberg and Standard Ebooks](sources/Werther-Goethe-and-The-Robbers-Schiller.lingua#r_GGBBWGPR7WDK395SA6QGWDRDVS)
+- [Os sofrimentos do jovem Werther — Goethe, translated by Mauricio Mendonça Cardozo, Penguin-Companhia 2021, and by Marcelo Backes, L&PM](sources/Os-sofrimentos-do-jovem-Werther-Brazilian-translations.lingua#r_K2DD20XXGV9412HSYS5D79046E)
+- [Effluvios pestiferos da perversidade do século — leituras de Werther no mundo luso-brasileiro, Márcia Abreu, Revista de Letras 2006](sources/Effluvios-pestiferos-leituras-de-Werther-Abreu.lingua#r_Z4P53WAMC8SXBH2XG3642RDAF3)
+- [The Werther effect — Phillips 1974, Thorson and Öberg 2003, Mestas 2023](sources/Werther-effect-studies.lingua#r_JH3JAW4BM277PSFK6D00ZVT0W9)
+- [Les liaisons dangereuses — Choderlos de Laclos, French text and the London 1812 English translation, Project Gutenberg and Standard Ebooks](sources/Les-liaisons-dangereuses-Laclos-Gutenberg.lingua#r_Z9GRAVCNXT81QVVJ5VDBEG0ZVF)
+- [As relações perigosas — Laclos, translated by Dorothée de Bruchard, Penguin-Companhia 2012; and Drummond as Laclos's translator, Marlova Aseff, Tradterm 2005](sources/As-relacoes-perigosas-Bruchard-and-Drummond.lingua#r_QTNH6NWVVBPQC1M4ED2KE7VREZ)
+- [The Rise of the Novel — Ian Watt, 1957; Brazilian translation A ascensão do romance by Hildegard Feist](sources/The-Rise-of-the-Novel-Watt.lingua#r_MB2VCQM2RGM4SP4RTC91KT9ZKF)
+- [Capital, volume I, chapter 1, section 4 — Karl Marx, Marxists Internet Archive](sources/Capital-volume-I-chapter-1-Marx-MIA.lingua#r_6EKHQ64DGD8E9JFXW67MS3KMS1)
+
+**Return:** [Eighteenth-century literature](Eighteenth-century-literature.lingua#r_TKVS3R57Y3KTK3E9SKRH6SDQFS).
+} r_94CCVENBXG2RF3D8W22NZAD0MK

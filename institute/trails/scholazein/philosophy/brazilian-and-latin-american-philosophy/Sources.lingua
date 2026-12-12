@@ -1,0 +1,50 @@
+Import "Brazilian-and-Latin-American-philosophy.lingua"
+Import "sources/SEP-Latin-American-philosophy-Gracia-Vargas.lingua"
+Import "sources/Existe-una-filosofia-de-nuestra-America-Salazar-Bondy.lingua"
+Import "sources/Um-departamento-frances-de-ultramar-Arantes.lingua"
+Import "sources/A-verdade-como-regra-das-acoes-Farias-Brito.lingua"
+Import "sources/Filosofia-concreta-Mario-Ferreira-dos-Santos.lingua"
+Import "sources/Ponto-arquimedico-Pereira-FAJE.lingua"
+Import "sources/Flusser-filosofo-da-linguagem-Ferreira.lingua"
+Import "sources/Lingua-e-realidade-Flusser.lingua"
+Import "sources/Manuscritos-da-Pedagogia-do-Oprimido-Freire.lingua"
+Import "sources/IEP-Paulo-Freire-Diaz.lingua"
+Import "sources/Educacao-bancaria-Brighente-Mesquida.lingua"
+Import "sources/Convite-a-filosofia-Chaui.lingua"
+Import "sources/Brasil-mito-fundador-Chaui.lingua"
+Import "sources/Carta-de-Pero-Vaz-de-Caminha-Wikisource.lingua"
+Import "sources/Filosofia-de-la-liberacion-Dussel.lingua"
+Import "sources/Filosofia-da-libertacao-Dussel-Loyola.lingua"
+Import "sources/1492-encubrimiento-del-otro-Dussel.lingua"
+Import "sources/Trans-Form-Acao-SciELO.lingua"
+Import "sources/Kriterion-SciELO.lingua"
+
+Philosophy in Brazil and Latin America sources — primary texts, open editions, SciELO and guides (@latphil-sources: 0, is #chapter, #part-of @brazilian-and-latin-american-philosophy) { r_JH8G9FGHN1KSQ646E3Z5ABS74M
+The trail reads its thinkers wherever possible in open or official texts: the Senate edition of Farias Brito, Salazar Bondy and Dussel on the Dussel site, Arantes in the open Sentimento da Dialética edition, Freire's manuscript in the Acervo Paulo Freire, Caminha's letter on Wikisource, and SciELO articles and journal archives in Portuguese. Where a book is in copyright and no authorised open edition exists, as for Mário Ferreira dos Santos's Filosofia concreta, Flusser's Língua e realidade, Freire's printed Pedagogia do oprimido and Chauí's books, the Record says so, names the edition from the bibliography, and the lesson reads it through an open secondary source that quotes it. All files stay outside this repository.
+
+The following source Records belong to this trail:
+
+- [Latin American Philosophy — Jorge Gracia and Manuel Vargas, Stanford Encyclopedia of Philosophy](sources/SEP-Latin-American-philosophy-Gracia-Vargas.lingua#r_769J6DJ8CY8RWM5VVF6K6MEP5H)
+- [¿Existe una filosofía de nuestra América? — Augusto Salazar Bondy](sources/Existe-una-filosofia-de-nuestra-America-Salazar-Bondy.lingua#r_MJXYYVAWH5DM8F5T4DZDVJDMCZ)
+- [Um departamento francês de ultramar — Paulo Eduardo Arantes, Sentimento da Dialética edition](sources/Um-departamento-frances-de-ultramar-Arantes.lingua#r_AEX5VPPKPWSTBVBR12VY1ETK21)
+- [A verdade como regra das ações — Farias Brito, Edições do Senado Federal vol. 51](sources/A-verdade-como-regra-das-acoes-Farias-Brito.lingua#r_SJJ756MJGJVXEDD89QKBZ24M3H)
+- [Filosofia concreta — Mário Ferreira dos Santos](sources/Filosofia-concreta-Mario-Ferreira-dos-Santos.lingua#r_DB27V7A4T3TMN1XB32RA0EP7MY)
+- [O ponto arquimédico da filosofia concreta segundo a concepção de Mário Ferreira dos Santos — Miriam Dornas Gomes Pereira](sources/Ponto-arquimedico-Pereira-FAJE.lingua#r_8YQTHRNE4E3FTZGT76XF33PQJ8)
+- [Vilém Flusser, um filósofo da linguagem brasileiro — Debora Pazetto Ferreira, Trans/Form/Ação](sources/Flusser-filosofo-da-linguagem-Ferreira.lingua#r_B6MJBMQRS53MFNPABM9E3XKF27)
+- [Língua e realidade — Vilém Flusser](sources/Lingua-e-realidade-Flusser.lingua#r_N5TTRCM9MHQVSZ2115SG02ZDNH)
+- [Manuscritos da Pedagogia do Oprimido — Paulo Freire, Acervo Paulo Freire](sources/Manuscritos-da-Pedagogia-do-Oprimido-Freire.lingua#r_S7V44C8154R6MD76CA72PFF1CG)
+- [Paulo Freire — Kim Díaz, Internet Encyclopedia of Philosophy](sources/IEP-Paulo-Freire-Diaz.lingua#r_MN2V6FMEPZ8MGE8KEK0JP1FFV0)
+- [Paulo Freire: da denúncia da educação bancária ao anúncio de uma pedagogia libertadora — Miriam Furlan Brighente and Peri Mesquida, Pro-Posições](sources/Educacao-bancaria-Brighente-Mesquida.lingua#r_BCND66KY24GHPNG0H964QYZPFG)
+- [Convite à filosofia — Marilena Chauí, Ática](sources/Convite-a-filosofia-Chaui.lingua#r_GWJYVMX2WPWHEQ1ND6CEBZAG3W)
+- [Brasil: mito fundador e sociedade autoritária — Marilena Chauí, with the review Violência Patropi](sources/Brasil-mito-fundador-Chaui.lingua#r_M52WW246HW67QAFDMF61FZKERR)
+- [Carta a El Rei D. Manuel — Pero Vaz de Caminha, Wikisource in updated spelling](sources/Carta-de-Pero-Vaz-de-Caminha-Wikisource.lingua#r_TJ62SB7A80JABBPZK4WF29GJ7B)
+- [Filosofía de la liberación — Enrique Dussel, fifth-edition text on the author's site](sources/Filosofia-de-la-liberacion-Dussel.lingua#r_WJGCJW6A94BSKHH1BE13YY0ZEH)
+- [Filosofia da libertação — Enrique Dussel, translated by Luiz João Gaio, Edições Loyola](sources/Filosofia-da-libertacao-Dussel-Loyola.lingua#r_KA9V74RQS2TCF5V9NMP3FX24XB)
+- [1492: el encubrimiento del otro — Enrique Dussel, Obras Selectas XIX](sources/1492-encubrimiento-del-otro-Dussel.lingua#r_2N33S3YCTJ5E3VMA7Y38GMHQAC)
+- [Trans/Form/Ação — revista de filosofia da UNESP, on SciELO](sources/Trans-Form-Acao-SciELO.lingua#r_CXZS8FHDGSG4TWKBAT4ENTKF6T)
+- [Kriterion — revista de filosofia da UFMG, on SciELO](sources/Kriterion-SciELO.lingua#r_KE60WPSNW3Q4K1J4ZYRV1AW9H1)
+
+Access differs: Farias Brito's and Caminha's texts are public domain; the Freire manuscript is CC BY-SA 4.0; Arantes's e-book is CC BY-NC-ND 4.0; the SciELO articles are open access under Creative Commons licences; the Dussel and Salazar Bondy texts and the encyclopedia entries are free to read with rights reserved. All entries were checked on 12 December 2026. Unreachable that day: the Senate's digital library (browser security check), the Coimbra repository copy of Língua e realidade (timed out), the readable content of the Vilém Flusser Archive (script-loaded), Domínio Público (refused automated requests), and the UFPB repository (internal error) for a dissertation on Mário Ferreira dos Santos. The former flusserbrasil.com domain now serves unrelated content.
+
+**Return:** [Philosophy in Brazil and Latin America](Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R).
+} r_JH8G9FGHN1KSQ646E3Z5ABS74M

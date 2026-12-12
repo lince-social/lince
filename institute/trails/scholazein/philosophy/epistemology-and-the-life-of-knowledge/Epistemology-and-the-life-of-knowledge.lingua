@@ -1,5 +1,65 @@
-Epistemology and the life of knowledge (@epistemology-and-the-life-of-knowledge: 0, is #chapter, #outline) { r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D
+Import "foundations/Knowledge-true-belief-and-an-account.lingua"
+Import "foundations/Doubt-and-certainty.lingua"
+Import "foundations/Experience-and-induction.lingua"
+Import "foundations/Kant-and-the-synthetic-a-priori.lingua"
+Import "methods/Science-testimony-and-the-growth-of-knowledge.lingua"
+Import "research/Investigate-whether-Gettier-intuitions-are-universal.lingua"
+Import "Sources.lingua"
+
+Epistemology and the life of knowledge (@epistemology-and-the-life-of-knowledge: 0, is #chapter, #epistemology-and-the-life-of-knowledge "foundations/Knowledge-true-belief-and-an-account.lingua#r_5G8Y3CWQNK1W7MK3BG92A0PWDJ") { r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D
 Epistemology investigates knowledge, belief, truth, justification, error, and the limits of understanding. This material connects perception, memory, testimony, reasoning, practical knowledge, disagreement, scepticism, and the social conditions of inquiry. Compare accounts through arguments, counterexamples, and the practices by which people establish or challenge a claim. Link scientific evidence, historical sources, education, and the sociology of knowledge while preserving the different questions each asks.
+
+**Outlook.** This is a problem trail. It follows one question — what is knowledge, and how is it possible? — from Plato's Theaetetus to Gettier and the experimental philosophers, and sends the learner into the era trails of the chronological spine for the full readings. Each answer belongs to its time: Plato's question is shaped by the Athenian courts and the sophists, Descartes's doubt by the religious wars and the new mechanical science, Hume's by Newton's success, Kant's by the clash of rationalists and empiricists, Popper's and Kuhn's by the physics revolutions of the twentieth century and its laboratories, and the experimental philosophers' by the replication crisis of psychology. The trail presents the mainstream account of each position first, then its strongest rival, and asks the learner to judge between them with evidence.
+
+**Where to begin.** Start with [Knowledge as true belief with an account](foundations/Knowledge-true-belief-and-an-account.lingua#r_5G8Y3CWQNK1W7MK3BG92A0PWDJ). It assumes only careful reading; the reconstruction of arguments is taught in [Philosophical inquiry, argument, and dialectic](../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM), and the Theaetetus and Meno are guided in the [Ancient Greek philosophy](../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3) trail. Follow the `epistemology-and-the-life-of-knowledge` assertions from lesson to lesson; the route ends in an independent investigation.
+
+| Reading area | Records |
+| --- | --- |
+| What knowledge is | [Knowledge as true belief with an account — from the Meno and Theaetetus to Gettier](foundations/Knowledge-true-belief-and-an-account.lingua#r_5G8Y3CWQNK1W7MK3BG92A0PWDJ) |
+| Scepticism and foundations | [Doubt and certainty — the sceptic's modes and Descartes's method of doubt](foundations/Doubt-and-certainty.lingua#r_F5E5DHSKH9H37ZYNYWNB90NYAF) |
+| Experience and its limits | [Experience and induction — Hume's problem and the sceptical solution](foundations/Experience-and-induction.lingua#r_7WPGR8VP0JAD6JA0Z31N35XKDN) · [Kant and the synthetic a priori](foundations/Kant-and-the-synthetic-a-priori.lingua#r_CQ6SMRX91CDET5844CYY039KJJ) |
+| Methods — science and testimony | [Science, testimony and the growth of knowledge — Popper, Kuhn, Lakatos, and knowing from others](methods/Science-testimony-and-the-growth-of-knowledge.lingua#r_W8ZXQJVJ5JKZA6DNY4F4AHEMV5) |
+| Independent investigation | [Investigate whether Gettier intuitions are universal](research/Investigate-whether-Gettier-intuitions-are-universal.lingua#r_SB0ACMYTR6RPQEXNJSSP9VV0RM) |
+
+**The chronological spine for this question.** Read the full works in the era trails.
+
+| Era trail | What to read there for this question |
+| --- | --- |
+| [Ancient Greek philosophy](../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3) | Meno and Theaetetus; Republic V–VII on knowledge and opinion; Aristotle's Posterior Analytics; the Pyrrhonist and Academic sceptics |
+| [Roman philosophy](../ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) | Cicero's Academica and Lucretius on the senses |
+| [Late antiquity and medieval philosophy](../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) | Augustine's Against the Academics and divine illumination; al-Ghazali's Deliverance from Error; Ockham on intuitive cognition |
+| [Renaissance and early modern philosophy](../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT) | Montaigne's Apology for Raymond Sebond, Bacon's New Organon, Descartes, Locke, Berkeley, Hume |
+| [Enlightenment and Kant](../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) | Reid's common sense; Kant's Critique of Pure Reason |
+| [Nineteenth-century philosophy](../nineteenth-century-philosophy/Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6) | Hegel's Phenomenology of Spirit on certainty; Mill's System of Logic; Peirce's "The Fixation of Belief" and fallibilism |
+| [Phenomenology and existentialism](../phenomenology-and-existentialism/Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4) | Husserl on evidence and the natural attitude |
+| [Analytic philosophy](../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1) | Russell on acquaintance, the Vienna Circle, Popper, Quine's naturalised epistemology, Kuhn, Wittgenstein's On Certainty |
+| [Critical theory and Western Marxism](../critical-theory-and-western-marxism/Critical-theory-and-Western-Marxism.lingua#r_XXAVGYZZWX33Y48Z5K8QP5HV3S) | Habermas's Knowledge and Human Interests |
+| [Structuralism and post-structuralism](../structuralism-and-post-structuralism/Structuralism-and-post-structuralism.lingua#r_E9FZ5J46AS9JR5142C51A54Z3E) | Foucault on knowledge and power |
+| [Contemporary philosophy](../contemporary-philosophy/Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH) | Gettier and after, reliabilism, virtue epistemology, social epistemology, epistemic injustice |
+| [Indian philosophical schools](../karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89) | Nyāya's means of knowledge — perception, inference, comparison and testimony — and Nāgārjuna's critique of them |
+| [Buddhism](../karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE) | Insight, the aggregates and the limits of views |
+| [Chinese and Japanese philosophy](../chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) | Zhuangzi's perspectivism; Wang Yangming on the unity of knowing and acting |
+| [Philosophy in Brazil and Latin America](../brazilian-and-latin-american-philosophy/Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R) | Paulo Freire on knowledge as a social act |
+
+**Shared foundations reused, not repeated.** [History and traditions of philosophy](../history-and-traditions-of-philosophy/History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK) is the spine's entrance. [Metaphysics and ontology](../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8) treats causation and necessity, which Hume's and Kant's epistemology presuppose; [Logic and philosophy of logic](../logic-and-philosophy-of-logic/Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR) treats inference; [Mind, experience, and subjectivity](../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K) treats perception; [Language, meaning, and interpretation](../language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7) treats understanding others. In Ergon, [Scientific inquiry and practice](../../../ergon/hephaestus/inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB) and [Analyse underdetermination](../../../ergon/hephaestus/inquiry/reasoning-and-communication/Analyse-underdetermination.lingua#r_3CWZR883JX8X02V37JZ55G13M7) apply the methods lesson to real investigations; [Statistics and inference](../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) supports the investigation. The sociology of knowledge is in [Work, knowledge, and social change](../../sociology/work-knowledge-and-social-change/Work-knowledge-and-social-change.lingua#r_2FK3WWYVFYNV84AF1Z8PMWBZHP).
+
+**Mastery.**
+
+- *Foundation:* explain the analysis of knowledge and Gettier's challenge, the sceptical arguments of Sextus and Descartes, Hume's problem of induction and Kant's synthetic a priori, and read the assigned passages with this trail's guidance.
+- *Undergraduate:* read the Theaetetus, the Meditations, the Enquiry and the Prolegomena unaided; reconstruct each central argument with its strongest objection; use the Stanford entries and the Compêndio em Linha as secondary literature; and write a sustained essay comparing Popper and Kuhn, or Hume and Reid on testimony.
+- *Independent:* complete the [Gettier investigation](research/Investigate-whether-Gettier-intuitions-are-universal.lingua#r_SB0ACMYTR6RPQEXNJSSP9VV0RM), testing the method-artefact explanation, preserving its evidence, and revising the conclusion after criticism.
+
+[Epistemology sources — open primary texts, encyclopedias, experimental studies and Portuguese-language work](Sources.lingua#r_2FBAB5CP12AZXNEE8BHCJ63PZQ) gives editions, passages, access and reuse terms.
+
+**Evidence check — 2026-12-12.** Inspected: the plain texts of Plato's Meno and Theaetetus in Jowett's translation, Gutenberg 1643 and 1726, for the Daedalus and juror passages; Patrick's translation of Outlines of Pyrrhonism I, Gutenberg 17556, chapters I–IV, XIV and XV; the Wikisource contents and edition note of Veitch's Meditations and the Early Modern Texts file list; Hume's Enquiry, Gutenberg 9662, with Selby-Bigge's paragraph numbers checked for paragraphs 20–23, 32, 36, 60 and 86–87; Kant's Prolegomena, Gutenberg 52821, preface and §§1–5, and Meiklejohn's Critique, Gutenberg 4280, Introduction IV–V; the Stanford entries on the analysis of knowledge, Popper, Kuhn, social epistemology and experimental philosophy; Crossref and OpenAlex records and abstracts of the five experimental studies; the Principia article page; and five Compêndio em Linha entries, two of them read in their opening sections. Not reached: dominiopublico.gov.br, which answered 403; the SciELO search, behind a bot check; the University of Lisbon repository, behind a bot check; the full texts of the experimental studies, which are paywalled. Gettier's article and the books of Popper, Kuhn, Lakatos and Fricker are named by chapter, not inspected. Stephanus and Kant's A/B page numbers are the standard ones and must be confirmed in an edition that prints them.
+
+**Work left.** Add a lesson on perception and memory once the Mind trail's perception lessons exist, and a lesson on Indian pramāṇa theory when the Indian schools trail is built; read the Compêndio entries on scepticism, the a priori and scientific revolutions in full; add an open Portuguese translation of Descartes once Domínio Público can be checked by hand; confirm the experimental studies' tables in full text.
 
 **Parent:** [Philosophy](../Philosophy.lingua#r_00000000000000000000001001).
 } r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D
+
+Extension @epistemology-and-the-life-of-knowledge "lince.vocabulary" {
+ definitions {
+  epistemology-and-the-life-of-knowledge "A continuation through the problem of knowledge: true belief and its account, doubt and certainty, induction, the synthetic a priori, science and testimony, and an independent investigation of epistemic intuitions. Other learning selections and source references keep their own predicates."
+ }
+}

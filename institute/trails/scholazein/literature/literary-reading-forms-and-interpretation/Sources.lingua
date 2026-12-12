@@ -1,0 +1,56 @@
+Import "Literary-reading-forms-and-interpretation.lingua"
+Import "sources/Camoes-Obras-completas-1843.lingua"
+Import "sources/Shakespeare-Sonnets-Gutenberg.lingua"
+Import "sources/Goncalves-Dias-Primeiros-Cantos-1846.lingua"
+Import "sources/Blake-Songs-of-Innocence-and-of-Experience.lingua"
+Import "sources/Machado-Memorias-Posthumas-1881.lingua"
+Import "sources/Austen-Pride-and-Prejudice-1894.lingua"
+Import "sources/Schwarz-Um-Mestre-na-Periferia.lingua"
+Import "sources/Aristotle-Poetics-Butcher.lingua"
+Import "sources/Homer-Odyssey-Butler.lingua"
+Import "sources/Shakespeare-Hamlet-Gutenberg.lingua"
+Import "sources/Gil-Vicente-Auto-da-Barca-do-Inferno.lingua"
+Import "sources/Montaigne-Essays-Cotton-Hazlitt.lingua"
+Import "sources/Montaigne-Essais-Bordeaux-Wikisource.lingua"
+Import "sources/Homer-Iliad-Greek-Perseus.lingua"
+Import "sources/Homer-Iliad-Pope.lingua"
+Import "sources/Homer-Iliad-Butler.lingua"
+Import "sources/Homero-Iliada-Odorico-Mendes.lingua"
+Import "sources/Machado-Dom-Casmurro-Garnier.lingua"
+Import "sources/Guimaraes-Caldwell-Hemley-2019.lingua"
+Import "sources/Millecco-Capitu-na-tela-2017.lingua"
+Import "sources/Fry-Introduction-to-Theory-of-Literature.lingua"
+Import "sources/Candido-Estudo-Analitico-do-Poema.lingua"
+
+Literary reading — sources: open editions in Portuguese, English, Greek and French, a course, and Brazilian criticism (@litread-sources: 0, is #chapter, #part-of @literary-reading-forms-and-interpretation) { r_7XNSMXXD00S65QQSPQQDWBM8GH
+The trail reads every form through works that made an impact and are open to read: Camões and Gonçalves Dias on Portuguese Wikisource, Machado de Assis's two great novels in their first editions on Project Gutenberg, Gil Vicente's auto, Odorico Mendes's Brazilian Ilíada, Shakespeare, Austen, Blake, Aristotle, Homer in Greek and in three translations, and Montaigne in French and English. Paul Fry's open Yale course supplies the critical vocabulary, and two open-access articles in the Brazilian journal Machado de Assis em Linha supply the reception history for the independent investigation. All texts stay external; the lessons quote short public-domain passages and give their own explanations.
+
+The following source Records belong to this trail:
+
+- [Obras completas de Luis de Camões, volume II, 1843 — sonnet LXXXI on Portuguese Wikisource](sources/Camoes-Obras-completas-1843.lingua#r_90Y6SDAVWKKN6MKNMJDVQAHAP1)
+- [Shakespeare's Sonnets — Project Gutenberg ebook 1041](sources/Shakespeare-Sonnets-Gutenberg.lingua#r_BTQPGQS4B0RRR02VF2STMJZCVN)
+- [Primeiros Cantos, 1846 — Gonçalves Dias, Canção do Exílio on Portuguese Wikisource](sources/Goncalves-Dias-Primeiros-Cantos-1846.lingua#r_A7HSHNHPD10AMVKPQ77D8HMARF)
+- [Songs of Innocence and of Experience — William Blake, Project Gutenberg ebook 1934](sources/Blake-Songs-of-Innocence-and-of-Experience.lingua#r_8N9MQ12SR19C2V3RYE173E76X4)
+- [Memorias Posthumas de Braz Cubas, 1881 — Machado de Assis, Project Gutenberg ebook 54829](sources/Machado-Memorias-Posthumas-1881.lingua#r_W24PECAXPEERQ8E6P9882ZNPYK)
+- [Pride and Prejudice — Jane Austen, George Allen edition of 1894, Project Gutenberg ebook 1342](sources/Austen-Pride-and-Prejudice-1894.lingua#r_FDYJJQZB3GDCWFBC2VWX3KCX9T)
+- [Um Mestre na Periferia do Capitalismo — Roberto Schwarz](sources/Schwarz-Um-Mestre-na-Periferia.lingua#r_WGZAQW6PP180MKTAPMQMA7SRVT)
+- [The Poetics of Aristotle — translated by S. H. Butcher, Project Gutenberg ebook 1974](sources/Aristotle-Poetics-Butcher.lingua#r_NNM6BZ6JYWE7XKF10PYH771S57)
+- [The Odyssey — Homer, translated by Samuel Butler, Project Gutenberg ebook 1727](sources/Homer-Odyssey-Butler.lingua#r_W4KP31ER1E2AF4PTV6HYWRNCTN)
+- [Hamlet — William Shakespeare, Project Gutenberg ebook 1524](sources/Shakespeare-Hamlet-Gutenberg.lingua#r_NTSJW9HXYDV4MABSXTG56YK7S5)
+- [Auto da Barca do Inferno — Gil Vicente, on Portuguese Wikisource](sources/Gil-Vicente-Auto-da-Barca-do-Inferno.lingua#r_J8PEV7JYBZZ6FH4TPWA2E597VP)
+- [Essays of Michel de Montaigne — translated by Charles Cotton, edited by William Carew Hazlitt, Project Gutenberg ebook 3600](sources/Montaigne-Essays-Cotton-Hazlitt.lingua#r_DABW7DM1VZ9REAWH0SVGBP0EXC)
+- [Essais, exemplaire de Bordeaux, Livre I — Montaigne on French Wikisource](sources/Montaigne-Essais-Bordeaux-Wikisource.lingua#r_M249E477KB07F6DJNAJK7VVR1Z)
+- [Iliad — Homer, Greek text of the Oxford edition of 1920 at the Perseus Digital Library](sources/Homer-Iliad-Greek-Perseus.lingua#r_EBM2TTEGA0G6FCSDDN2G0WNA3N)
+- [The Iliad — Homer, translated by Alexander Pope, Project Gutenberg ebook 6130](sources/Homer-Iliad-Pope.lingua#r_7HTYA8ABVQD18V0XSH8SEF147X)
+- [The Iliad — Homer, translated by Samuel Butler, Project Gutenberg ebook 2199](sources/Homer-Iliad-Butler.lingua#r_5E1T5KF74GXS7P177T3G4NB9RA)
+- [Ilíada — Homero, translated by Manuel Odorico Mendes, on Portuguese Wikisource](sources/Homero-Iliada-Odorico-Mendes.lingua#r_1KTHAHDX8DKJ0VM4724H7ZQSWR)
+- [Dom Casmurro — Machado de Assis, H. Garnier edition, Project Gutenberg ebook 55752](sources/Machado-Dom-Casmurro-Garnier.lingua#r_F480XCQ6WYF64EV02YBVEZCKAF)
+- [Helen Caldwell, Cecil Hemley e os julgamentos de Dom Casmurro — Hélio de Seixas Guimarães, 2019](sources/Guimaraes-Caldwell-Hemley-2019.lingua#r_3KJ8GHN9A2NA22W5C1N5JJ9S8G)
+- [No princípio era o texto — Dom Casmurro no papel, Capitu na tela, Mariana Millecco, 2017](sources/Millecco-Capitu-na-tela-2017.lingua#r_H613E1F7ATPXJZ74YMS4F8PEDJ)
+- [Introduction to Theory of Literature, ENGL 300 — Paul H. Fry, Open Yale Courses](sources/Fry-Introduction-to-Theory-of-Literature.lingua#r_4NCEE46RZF8YDNGZ7TNEMGRV5Q)
+- [O Estudo Analítico do Poema — Antonio Candido](sources/Candido-Estudo-Analitico-do-Poema.lingua#r_VRY6FQGJJYG2AH3SVYW5WAQ281)
+
+**Access.** The literary texts are in the public domain. Project Gutenberg files carry Project Gutenberg's licence and trademark terms; Wikisource transcriptions are under Creative Commons Attribution-ShareAlike; the Perseus Greek text is under Creative Commons Attribution-ShareAlike 3.0 United States; Open Yale Courses are mostly Creative Commons Attribution-NonCommercial-ShareAlike 3.0; Guimarães's article is Creative Commons Attribution 4.0. Candido's and Schwarz's books are in copyright and were not inspected; they are named with that status. Every open source was opened and the cited passages read on 12 December 2026. The Brazilian Domínio Público library refused automated requests with an error 403 that day, so open Brazilian texts were taken from Wikisource and Project Gutenberg instead.
+
+**Return:** [Literary reading, forms, and interpretation](Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T).
+} r_7XNSMXXD00S65QQSPQQDWBM8GH

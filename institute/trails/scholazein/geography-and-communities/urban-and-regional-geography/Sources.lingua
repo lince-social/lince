@@ -1,0 +1,38 @@
+Import "Urban-and-regional-geography.lingua"
+Import "sources/UN-World-Urbanization-Prospects.lingua"
+Import "sources/Childe-Man-Makes-Himself.lingua"
+Import "sources/Christaller-Central-Places.lingua"
+Import "sources/Losch-Economics-of-Location.lingua"
+Import "sources/IBGE-REGIC-2018.lingua"
+Import "sources/IBGE-SIDRA-urban-and-rural-population.lingua"
+Import "sources/IBGE-Census-2022-Favelas-e-Comunidades-Urbanas.lingua"
+Import "sources/IBGE-Census-2022-tract-data.lingua"
+Import "sources/IBGE-Regional-division-2017.lingua"
+Import "sources/Santos-A-Urbanizacao-Brasileira.lingua"
+Import "sources/Kowarick-Urban-Spoliation.lingua"
+Import "sources/Valladares-Genese-da-favela-carioca.lingua"
+Import "sources/Perlman-Myth-of-Marginality.lingua"
+Import "sources/Harvey-Right-to-the-City.lingua"
+Import "sources/GTDN-Politica-desenvolvimento-Nordeste.lingua"
+
+Urban and regional geography sources — IBGE data, classics of urban theory and Brazilian urban studies (@urbgeo-sources: 0, is #chapter, #part-of @urban-and-regional-geography) { r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9
+The trail reads official data first, the IBGE's census series, tract files, favela results, urban network and regional divisions, reached through the IBGE's file servers and APIs because its main website answered automated requests with a bot check on 12 December 2026. Beside the data stand the classics of urban theory, Childe, Christaller and Lösch, the United Nations urbanisation report, and the Brazilian and Brazil-focused works on urbanisation, the periphery, the favela and regional policy: Milton Santos, Kowarick, Valladares, Perlman and the GTDN. Each Record states what was actually opened and what was named without inspection. Books in copyright are assigned by chapter and read in libraries; nothing is copied into this repository.
+
+- [World Urbanization Prospects: The 2018 Revision and the 2025 revision — United Nations Population Division](sources/UN-World-Urbanization-Prospects.lingua#r_MBZ05TTRJCBSJ8P1C5404QV5D9)
+- [Man Makes Himself — V. Gordon Childe](sources/Childe-Man-Makes-Himself.lingua#r_QY9JSDRM2BRYVSQD88SYCKR0MV)
+- [Central Places in Southern Germany — Walter Christaller](sources/Christaller-Central-Places.lingua#r_ATTDKT8SWMAGRHM3K9ZW93FARS)
+- [The Economics of Location — August Lösch](sources/Losch-Economics-of-Location.lingua#r_8PERB5PF3DGBTZ7J8SS63PKWJE)
+- [Regiões de Influência das Cidades 2018 — IBGE](sources/IBGE-REGIC-2018.lingua#r_Z2QDNQ8TPRS31Y72YCC6VBBZ5X)
+- [Population by urban or rural situation in the censuses, 1950–2010 — IBGE SIDRA table 1288](sources/IBGE-SIDRA-urban-and-rural-population.lingua#r_ZQTWGZJT8DXVVABRVPCAWJ6D5J)
+- [Favelas e Comunidades Urbanas, census 2022 results — IBGE](sources/IBGE-Census-2022-Favelas-e-Comunidades-Urbanas.lingua#r_75BVJZYYYHSRYF6Y2RPRDQ3MZP)
+- [Census 2022 tract grid, tract aggregates and survey of urban surroundings — IBGE](sources/IBGE-Census-2022-tract-data.lingua#r_JYQNDW5R1JFKPJDFGG6XD84P4J)
+- [Divisão regional do Brasil em regiões geográficas imediatas e intermediárias, 2017 — IBGE](sources/IBGE-Regional-division-2017.lingua#r_V9BF69MGA40PQR836RJ1YMW7QT)
+- [A Urbanização Brasileira — Milton Santos](sources/Santos-A-Urbanizacao-Brasileira.lingua#r_MAS1C1WKBA3XFSGV2VTYA7M1MT)
+- [Urban Spoliation — Lúcio Kowarick, translated by Matthew A. Richmond](sources/Kowarick-Urban-Spoliation.lingua#r_MHWPWD8THJRYN3MEMDFVTR7RX1)
+- [A gênese da favela carioca — Licia do Prado Valladares](sources/Valladares-Genese-da-favela-carioca.lingua#r_Y5KM36CYQ1FNX89MPGGT9BBQVX)
+- [The Myth of Marginality — Janice E. Perlman](sources/Perlman-Myth-of-Marginality.lingua#r_KKSMPKHNY9AKN89GTKYNYNP63M)
+- [The Right to the City — David Harvey, with Henri Lefebvre](sources/Harvey-Right-to-the-City.lingua#r_BKK6SSQ7T6E7B0WXQMR7TRCBAS)
+- [Uma política de desenvolvimento econômico para o Nordeste — Grupo de Trabalho para o Desenvolvimento do Nordeste](sources/GTDN-Politica-desenvolvimento-Nordeste.lingua#r_PCJDQKMKD5151WWC00VRDT105B)
+
+**Return:** [Urban and regional geography](Urban-and-regional-geography.lingua#r_KPR1KFF723CDWCG74SGXVWF6K7).
+} r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9

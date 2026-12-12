@@ -1,0 +1,13 @@
+Import "../States-power-and-political-institutions.lingua"
+
+Tribunal Superior Eleitoral — open data portal (@pestate-tse-dados-abertos: 0, is #reference, #part-of @pestate-sources) { r_VBXG0P2751PQG9Q0Q97YS9XKHM
+Tribunal Superior Eleitoral. **Portal de Dados Abertos do TSE**, with results, candidates, parties and electorate for Brazilian elections. Portuguese. [TSE open data](https://dadosabertos.tse.jus.br/).
+
+**Licence:** open government data.
+
+**Inspected on 12 December 2026:** the open data portal answered. The TSE's main site, tse.jus.br, refused automated access with status 403 on this day. Data files were not downloaded.
+
+**How to use it:** election dates and results for the coalition and methods lessons and the investigation.
+
+**Return:** [States and power sources — Hobbes, Marx, Downs, North and Brazilian political science](../Sources.lingua#r_W4ZN5CK8KBK7DSKB3B28D39R2D).
+} r_VBXG0P2751PQG9Q0Q97YS9XKHM

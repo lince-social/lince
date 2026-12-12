@@ -1,0 +1,23 @@
+Import "../Logic-and-philosophy-of-logic.lingua"
+
+Further scholarship named in the logic trail (@phlog-src-further: 0, is #reference, #part-of @phlog-sources) { r_P5J4H7MQPS9WQVPYH6TSR9GGS0
+These works are named in the lessons. None was opened for this trail; each is identified from the bibliography of an inspected source or from a bibliographic record, as stated. Read them in a library or an owned copy, and record the pages you read.
+
+| Work | Identified from | Used in |
+| --- | --- | --- |
+| Jan Łukasiewicz, Aristotle's Syllogistic from the Standpoint of Modern Formal Logic, second edition, Oxford: Clarendon Press, 1957 | Bibliographies of the Stanford entries on Aristotle's logic and ancient logic | [Aristotle's syllogistic](../foundations/Aristotle-syllogistic.lingua#r_2ZBQD9ETQ50Z2Y7QE8E8MQWHJ8), [the investigation of the syllogistic](../research/Investigate-Aristotle-syllogistic-axioms-or-deductions.lingua#r_K43VJH4N6QC5KHRGGJ64EYC92M) |
+| John Corcoran, "Completeness of an Ancient Logic", Journal of Symbolic Logic 37, 1972, 696–705; "A Mathematical Model of Aristotle's Syllogistic", Archiv für Geschichte der Philosophie 55, 1973, 191–219 | Bibliography of Smith's entry | [the investigation of the syllogistic](../research/Investigate-Aristotle-syllogistic-axioms-or-deductions.lingua#r_K43VJH4N6QC5KHRGGJ64EYC92M) |
+| Timothy Smiley, "What Is a Syllogism?", Journal of Philosophical Logic 2, 1973, 136–154 | Bibliography of Smith's entry | [the investigation of the syllogistic](../research/Investigate-Aristotle-syllogistic-axioms-or-deductions.lingua#r_K43VJH4N6QC5KHRGGJ64EYC92M) |
+| J. R. Lucas, "Minds, Machines, and Gödel", Philosophy 36, no. 137, 1961, 112–137 | Bibliography of Raatikainen's entry, which links an online copy | [Gödel and the limits of formalisation](../methods/Goedel-and-the-limits-of-formalisation.lingua#r_FMGANAVVFKBGD7H1YZTEB810AN) |
+| Saul Kripke, "Semantical Considerations on Modal Logic", Acta Philosophica Fennica 16, 1963, 83–94 | Bibliography of Garson's entry | [Modal logic](../methods/Modal-logic-and-possible-worlds.lingua#r_7ZASAWN6R6XZ9QW25Q5PEJ3DAD) |
+| W. V. O. Quine, "Reference and Modality", in From a Logical Point of View, Harvard University Press, 1953, 139–159 | Bibliography of Garson's entry | [Modal logic](../methods/Modal-logic-and-possible-worlds.lingua#r_7ZASAWN6R6XZ9QW25Q5PEJ3DAD) |
+| Newton C. A. da Costa, "On the Theory of Inconsistent Formal Systems", Notre Dame Journal of Formal Logic 15, no. 4, 1974, 497–510, DOI 10.1305/ndjfl/1093891487 | Bibliography of the paraconsistent logic entry | [Truth, paradox and rival logics](../methods/Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6) |
+| Newton C. A. da Costa, Sistemas formais inconsistentes, Curitiba, 1963; reissued by Editora UFPR in 1993 | Gomes and D'Ottaviano's abstract; zbMATH record found through OpenAlex | [Truth, paradox and rival logics](../methods/Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6) |
+| Walter A. Carnielli and Marcelo E. Coniglio, Paraconsistent Logic: Consistency, Contradiction and Negation, Springer, 2016, DOI 10.1007/978-3-319-33205-5 | Bibliography of the paraconsistent logic entry | [Truth, paradox and rival logics](../methods/Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6) |
+| P. F. Strawson, "On Referring", Mind, 1950 | General knowledge; not checked | [Frege, Russell and quantification](../foundations/Frege-Russell-and-quantification.lingua#r_4HYSM5TRJZTSRGH6B2G6V628DW) |
+| W. V. O. Quine, Philosophy of Logic, 1970, chapter on deviant logics | General knowledge; not checked | [Truth, paradox and rival logics](../methods/Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6) |
+
+**How to use it:** treat each as a reading to verify before citing; [the investigation of the syllogistic](../research/Investigate-Aristotle-syllogistic-axioms-or-deductions.lingua#r_K43VJH4N6QC5KHRGGJ64EYC92M) requires that you separate works read from works known only by citation.
+
+**Return:** [Logic sources](../Sources.lingua#r_KVM7XD6ZBJXSAF39AFZRSMF7AR) · [Logic and philosophy of logic](../Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR).
+} r_P5J4H7MQPS9WQVPYH6TSR9GGS0

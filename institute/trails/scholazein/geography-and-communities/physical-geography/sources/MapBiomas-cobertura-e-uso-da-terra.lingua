@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+MapBiomas Brasil — annual land cover and land use, Collection 11 (@physgeo-mapbiomas: 0, is #reference, #part-of @physgeo-sources) { r_NJ7NK5VE9NYGKRH2R9YMEZMSW0
+Projeto MapBiomas, a Brazilian collaborative mapping initiative; its "Conheça o MapBiomas" page on who takes part was not opened. **Coleção 11** of annual land-cover and land-use maps at 30 m, with statistics tables. Português brasileiro, with English pages. [MapBiomas Brasil](https://brasil.mapbiomas.org/) · [statistics downloads](https://brasil.mapbiomas.org/downloads/estatisticas/).
+
+**Licence:** the site declares its data under CC BY 4.0: reuse with credit to the MapBiomas collection used.
+
+**Inspected on 12 December 2026:** the home page and the statistics download page. The site offers land cover and use, fire, water, degradation, soil, coastal zone, atmosphere and a climate-risk product mapping areas susceptible to landslides, floods and flash floods. The statistics page lists Collection 11 tables of area in hectares per land-cover class for biomes and states, and for biomes, states and municipalities, besides older Collections 4 and 5.1. The GeoTIFF download function was marked as temporarily suspended, with access through Google Earth Engine assets instead. The methodology documents were not opened.
+
+**How to use it:** the land-cover history of a watershed for the independent investigation, and the place to test whether a change in runoff, erosion or landslide frequency follows a change in cover. The cartography trail teaches how to handle the rasters; here the municipal tables are enough.
+
+**Return:** [Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_NJ7NK5VE9NYGKRH2R9YMEZMSW0

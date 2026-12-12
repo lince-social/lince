@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+SIDRA and the IBGE aggregate-data API — Censo Demográfico 2022, table 4714 (@carto-sidra: 0, is #reference, #part-of @carto-sources) { r_0TW5V09CCG5QGZ9NKJREGP44KV
+Instituto Brasileiro de Geografia e Estatística. **Censo Demográfico 2022**, aggregate tables served by SIDRA, the Sistema IBGE de Recuperação Automática, and by IBGE's data-service API. Table 4714, População Residente, Área territorial e Densidade demográfica, variables 93, 6318 and 614; table 9514, População residente, por sexo, idade e forma de declaração da idade. Portuguese. [SIDRA values API](https://apisidra.ibge.gov.br/values/t/4714/n6/in%20n3%2015/v/93,6318,614/p/2022) · [Aggregate metadata API, table 4714](https://servicodados.ibge.gov.br/api/v3/agregados/4714/metadados).
+
+**Licence:** public statistics of the federal government, free to use with credit to IBGE.
+
+**Inspected on 12 December 2026:** the metadata of tables 4714 and 9514 through the aggregate API, giving their names, the survey, the period 2022, variables, units and territorial levels; the values of table 4714 for all 144 municipalities of Pará and the areas for all 5,570 municipalities of Brazil, retrieved as JSON; Altamira's row, 126,279 residents, 159,533.306 km² and 0.79 inhabitants per km². The SIDRA web page for table 4714 at sidra.ibge.gov.br/tabela/4714 also loads and shows the same table title.
+
+**How to use it:** the census data for joins and thematic maps. Save the exact query address and the download date with every table.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_0TW5V09CCG5QGZ9NKJREGP44KV

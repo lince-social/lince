@@ -1,0 +1,13 @@
+Import "../Contemporary-philosophy.lingua"
+
+O Índice de Desenvolvimento Humano Municipal Brasileiro — PNUD, Ipea and FJP, 2013 (@contphil-idhm-2013: 0, is #reference, #part-of @contphil-sources) { r_QA6JBN2TD79Y99RJA7TGNHWGX7
+Programa das Nações Unidas para o Desenvolvimento (PNUD), Instituto de Pesquisa Econômica Aplicada (Ipea) and Fundação João Pinheiro (FJP). **O Índice de Desenvolvimento Humano Municipal Brasileiro.** Brasília: PNUD, Ipea, FJP, 2013. 96 pages. Série Atlas do Desenvolvimento Humano no Brasil 2013. ISBN 978-85-7811-171-7. First edition July 2013; second edition December 2013. Portuguese. PDF of the second edition on the UNDP site: [indice_de_desenvolvimento_humano_municipal_brasileiro_-_2013.pdf](https://www.undp.org/sites/g/files/zskgke326/files/2023-07/indice_de_desenvolvimento_humano_municipal_brasileiro_-_2013.pdf) (51 PDF pages, each a two-page spread).
+
+**Licence:** "© PNUD 2013"; free to download from the UNDP site; no open licence stated. This trail cites figures and short phrases.
+
+**Inspected on 12 December 2026:** the credits page and contents; "O conceito" (pp. 24–25), which credits the human development concept to Mahbub ul Haq "com a colaboração e inspiração no pensamento do economista Amartya Sen"; Table 4 "Destaques do IDHM 2010" (pp. 44–45): highest São Caetano do Sul (SP) 0,862, lowest Melgaço (PA) 0,418, with regional highs and lows; and "A metodologia do IDHM 2013" (pp. 90–95): the normalisation (observed − minimum) / (maximum − minimum); longevity by life expectancy at birth, estimated by William Brass's indirect techniques with each municipality given its state's mortality pattern (pp. 92–93); education with adult schooling at weight 1 and youth attendance at weight 2; income per head on a log scale between R$ 8,00 and R$ 4.033,00, with the worked example R$ 827,35 → 0,745; the stated limitation that the income average ignores distribution; and the supporting indicators of inequality and poverty (income by fifths, the 10%/40% ratio, Gini, Theil, lines of R$ 70, R$ 140 and R$ 255). The page numbers are the printed ones, mapped from the spreads. The worked example was recomputed: (ln 827,35 − ln 8) / (ln 4033 − ln 8) = 0,7454.
+
+**How to use it:** the official Brazilian statement of how the capability idea was turned into an index; the main document for the capabilities lesson and the investigation.
+
+**Return:** [Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship](../Sources.lingua#r_RCARJQY1CS49KDRRTRWEJYY58D).
+} r_QA6JBN2TD79Y99RJA7TGNHWGX7

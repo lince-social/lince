@@ -1,0 +1,31 @@
+Import "../Renaissance-art.lingua"
+
+Read perspective — Brunelleschi's experiment, Alberti's window and Masaccio's chapel (@renart-perspective: 0, is #chapter, #part-of @renaissance-art, #source "../sources/Alberti-On-Painting-Spencer.lingua#r_507X06DFYK2CWCCY5AXPXX32DZ", #source "../sources/Leonardo-Notebooks-Richter.lingua#r_WYMFCKZ5VBB30HRT4PD53B3TBG", #source "../../foundations-of-looking/sources/Vasari-Lives-de-Vere.lingua#r_SJS41X84102FSRR1MRS1B33QAR", #source "../../foundations-of-looking/sources/Web-Gallery-of-Art.lingua#r_E4N8SF3HNQ6K5PPMKBDZPMRYSB", #renaissance-art "Baxandall-contracts-and-the-period-eye.lingua#r_HCH69FJ8XS7R7K4JC80WHNBWAT") { r_BXXHXD6BQN7T3K3Y6N72RR2XYS
+**Read:** [Alberti, On Painting](../sources/Alberti-On-Painting-Spencer.lingua#r_507X06DFYK2CWCCY5AXPXX32DZ), the Prologue to Filippo and Book One from the "open window" passage to the end, and in Book Two the passage on the veil; [Leonardo's Notebooks](../sources/Leonardo-Notebooks-Richter.lingua#r_WYMFCKZ5VBB30HRT4PD53B3TBG), section 19 and the sections on aerial perspective; in [Vasari's Lives](../../foundations-of-looking/sources/Vasari-Lives-de-Vere.lingua#r_SJS41X84102FSRR1MRS1B33QAR), volume 2, the Lives of Brunelleschi and Masaccio; and the earlier lesson [Composition, space and perspective](../../foundations-of-looking/foundations/Composition-space-and-perspective.lingua#r_2HY79C6M6AD026J9B76AATC95R), which reads Masaccio's Trinity.
+
+**The source first.** Three works made in Florence within twenty years.
+
+- **Brunelleschi's lost panels** (about 1413–1425): according to his biographer Antonio Manetti, writing some sixty years later, Brunelleschi painted the Baptistery as seen from inside the door of the cathedral, drilled a hole at the vanishing point, and had the viewer look through the back of the panel at a mirror held in front of it; the painted image coincided with the real building.
+- **Masaccio's frescoes in the Brancacci Chapel**, Santa Maria del Carmine (about 1424–1428): in the **Tribute Money**, Christ and the apostles stand in a ring like a group of statues, lit from the direction of the chapel's real window, and the landscape fades into pale blue hills.
+- **Ghiberti's Gates of Paradise**, the east doors of the Baptistery (1425–1452): ten square bronze reliefs, gilded, in which architecture recedes to a vanishing point and figures shrink by distance.
+
+**Its conditions.**
+
+1. **Ideas of the time.** Florentine humanists revived ancient learning and praised their city as a new Rome and Athens. Alberti, a humanist from an exiled merchant family, wrote for painters a theory that began with "the mathematicians", and claimed for painting the dignity of a liberal art. In his prologue he names "Filippo", "our close friend Donato the sculptor", and "Nencio, Luca and Massaccio" as equal to the ancients.
+2. **The patron.** Guilds, which ran the great civic works — the wool guild ran the cathedral works, the cloth-merchants' guild the Baptistery, and held the competition of 1401 for its doors; merchant families, such as the Brancacci, who paid for chapels in churches.
+3. **The maker's position.** Brunelleschi was a goldsmith who became an architect and engineer; Ghiberti, a goldsmith who ran the largest bronze workshop in Florence for half a century and wrote his own *Commentaries*; Masaccio, a young painter who died at about twenty-seven. Alberti, a cleric, scholar and architect, was a gentleman writing to craftsmen.
+4. **Techniques and materials.** Linear perspective is a geometric construction: lines perpendicular to the picture plane meet at a **vanishing point** at the viewer's eye level, and objects shrink in proportion to their distance. Alberti's method divides the base line into units of one braccio, joins them to the centric point, and finds the receding transversals with a side view. His **veil** — a grid of threads between the eye and the object — and later Dürer's drawing machines made the method practical. The mathematics is the theory of central projection taught in Ergon's [Projective transformations and the cross-ratio](../../../../ergon/hephaestus/mathematics/geometry/projective/Projective-transformations-and-the-cross-ratio.lingua#r_4JDWVHJ7BKE34G3BBYG88Z50AY); Leonardo's **aerial perspective** — distant things become paler and bluer — rests on the scattering of light treated in [Optics, photonics and laser science](../../../../ergon/hephaestus/physics/optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS).
+
+**Interpretation, and its rival.** The mainstream story treats linear perspective as a discovery of how vision really works, and as the start of modern Western painting. Erwin Panofsky, in *Perspective as Symbolic Form* (1927), argued instead that perspective is one cultural convention among others, a "symbolic form" expressing a particular idea of space and of the viewing subject. Later critics added that it fixes a single, immobile, one-eyed viewer, and others answered that its geometry is not arbitrary at all, since cameras obey it. Decide what each position explains in the Tribute Money.
+
+**Work.**
+
+1. Following Alberti, construct a chequered floor in perspective with ruler and compass, then place three figures of the same height at different depths.
+2. Find the vanishing point of Masaccio's Trinity in a good photograph by extending the lines of the vault, and measure the eye level against the height of a standing viewer.
+3. Read Leonardo's section 19 and Alberti's prologue: in 300 words, explain why both insist that painting needs theory, and whom they were trying to persuade.
+4. Write the strongest case for Panofsky's view and the strongest case against it, 300 words each.
+
+**Continue:** [Read Baxandall — contracts, patrons and the period eye](Baxandall-contracts-and-the-period-eye.lingua#r_HCH69FJ8XS7R7K4JC80WHNBWAT).
+
+**Return:** [Renaissance art](../Renaissance-art.lingua#r_0XCVAF9QCNGCNT7M2617H6FKXZ).
+} r_BXXHXD6BQN7T3K3Y6N72RR2XYS

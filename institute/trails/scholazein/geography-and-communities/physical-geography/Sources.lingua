@@ -1,0 +1,42 @@
+Import "Physical-geography.lingua"
+Import "sources/Dominios-de-Natureza-no-Brasil-Ab-Saber.lingua"
+Import "sources/Sertoes-e-sertanejos-Ab-Saber.lingua"
+Import "sources/Relevo-brasileiro-Ross-1985.lingua"
+Import "sources/Macrocompartimentos-do-relevo-IBGE.lingua"
+Import "sources/The-Physical-Environment-Ritter.lingua"
+Import "sources/Koppen-climate-map-for-Brazil-Alvares.lingua"
+Import "sources/Biomas-e-Sistema-Costeiro-Marinho-IBGE.lingua"
+Import "sources/Divisao-Hidrografica-Nacional-DHN250.lingua"
+Import "sources/Macrodiagnostico-Zona-Costeira-MMA.lingua"
+Import "sources/Landslide-susceptibility-Corrego-dAntas-Silva.lingua"
+Import "sources/Cartas-topograficas-e-MDE-IBGE.lingua"
+Import "sources/MapBiomas-cobertura-e-uso-da-terra.lingua"
+
+Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data (@physgeo-sources: 0, is #chapter, #part-of @physical-geography) { r_PS7AEGD578FVZEXR7DJQFXESA5
+The trail reads landscapes through two classic Brazilian geographers, one open English textbook, one climate paper, two Brazilian research texts on the coast and on landslides, and the official maps and data of IBGE, ANA and MapBiomas. The underlying physics, chemistry and geology are taught in the linked Ergon trails, whose own source records carry their editions. All books, maps and datasets stay outside this repository; each record says what was actually opened on 12 December 2026.
+
+**Brazilian geographers**
+
+- [Os Domínios de Natureza no Brasil: potencialidades paisagísticas — Aziz Nacib Ab'Sáber](sources/Dominios-de-Natureza-no-Brasil-Ab-Saber.lingua#r_6BWCVRE2PA3VBSP2C2HBMW8VXC) — copyrighted book; chapter plan from an open review
+- [Sertões e sertanejos: uma geografia humana sofrida — Aziz Nacib Ab'Sáber, Estudos Avançados, 1999](sources/Sertoes-e-sertanejos-Ab-Saber.lingua#r_06YA50R9EVX7MTPZHYQ662E5D2) — open, read in full text
+- [Relevo brasileiro: uma nova proposta de classificação — Jurandyr Luciano Sanches Ross, 1985](sources/Relevo-brasileiro-Ross-1985.lingua#r_C3RZCS3M3YBA4EPETXCTPJSKH2) — open scan, read as page images
+
+**Open textbook and research**
+
+- [The Physical Environment: an Introduction to Physical Geography — Michael E. Ritter, LibreTexts edition](sources/The-Physical-Environment-Ritter.lingua#r_36EJW34MAHHE0HSWS7B6AEMB67)
+- [Köppen's climate classification map for Brazil — Alvares, Stape, Sentelhas, Gonçalves and Sparovek, 2013](sources/Koppen-climate-map-for-Brazil-Alvares.lingua#r_0TBDGVT1P0V85GW8AACQHXDRJN)
+- [Macrodiagnóstico da Zona Costeira e Marinha do Brasil, chapter Geomorfologia — Dieter Muehe and João Luiz Nicolodi, MMA 2008](sources/Macrodiagnostico-Zona-Costeira-MMA.lingua#r_GZ4S6N8XN9DXYC09NW3CGZCJ7V)
+- [Hydro-geomorphological conditions for the classification of terrain susceptibility to shallow translational landslides — Silva, Coelho Netto and Lacerda, Soils and Rocks 2023](sources/Landslide-susceptibility-Corrego-dAntas-Silva.lingua#r_74FC6HP4WVEWZFHYCB2AY61F54)
+
+**Official maps and data**
+
+- [Macrocaracterização dos compartimentos de relevo do Brasil — IBGE](sources/Macrocompartimentos-do-relevo-IBGE.lingua#r_DHBG63CTJKWFCCJ6RQEDW5V2H8)
+- [Biomas e Sistema Costeiro-Marinho do Brasil — IBGE](sources/Biomas-e-Sistema-Costeiro-Marinho-IBGE.lingua#r_DVQXCQP703WMFWQDGH4ZXJ9HGN)
+- [Divisão Hidrográfica Nacional, DHN250 — IBGE and ANA, technical documentation 2021](sources/Divisao-Hidrografica-Nacional-DHN250.lingua#r_AQPT8RBKVFRJ85E3SHFT1YTT6H)
+- [Cartas topográficas and digital elevation models — IBGE geosciences file server](sources/Cartas-topograficas-e-MDE-IBGE.lingua#r_STHRHXN9DSXDKX44PQRRTAP2WV)
+- [MapBiomas Brasil — annual land cover and land use, Collection 11](sources/MapBiomas-cobertura-e-uso-da-terra.lingua#r_NJ7NK5VE9NYGKRH2R9YMEZMSW0)
+
+Hydrological series from ANA's HidroWeb and Cemaden's monitoring are already documented in Ergon's [Índices e Estatísticas Hidrometeorológicas](../../../ergon/gaia/earth/hydrology-and-water-science/sources/Indices-e-Estatisticas-Hidrometeorologicas-ANA.lingua#r_6NV02VEMP824N3KC057Z5KG66P) and [Cemaden](../../../ergon/gaia/earth/natural-hazards-and-disaster-science/sources/CEMADEN.lingua#r_6CHBBPRDD2J3JN2N3FVWCMVGTG) records and are reused from there.
+
+**Return:** [Physical geography and landscapes](Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR).
+} r_PS7AEGD578FVZEXR7DJQFXESA5

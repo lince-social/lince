@@ -1,0 +1,35 @@
+Import "../Metaphysics-and-ontology.lingua"
+
+Time, possibility and the question of being — McTaggart, Leibniz, Lewis and Heidegger, with the method of metaphysics (@phmet-time-possibility: 0, is #chapter, #part-of @metaphysics-and-ontology, #source "../sources/McTaggart-Unreality-of-Time.lingua#r_CCWPM0YX40CGKC1S7PGT80TNS1", #source "../sources/Leibniz-Monadology-Bennett.lingua#r_QZB0573WGDFYQ1ZCT2K7VW1Z16", #source "../sources/Named-books-metaphysics.lingua#r_CY31M34FSSE6CG8R7REXWTF6KP", #source "../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS", #metaphysics-and-ontology "../research/Investigate-persistence-and-the-Museu-Nacional.lingua#r_5WZZRG5P3GC5KR7M9CD189VQFV") { r_XK532WZ2JNWSEESFXHBNGG0PW5
+**Read:** McTaggart, ["The Unreality of Time"](../sources/McTaggart-Unreality-of-Time.lingua#r_CCWPM0YX40CGKC1S7PGT80TNS1), 1908, whole; Leibniz, [Monadology](../sources/Leibniz-Monadology-Bennett.lingua#r_QZB0573WGDFYQ1ZCT2K7VW1Z16) sections 31–55; Lewis, On the Plurality of Worlds, chapter 1, and Heidegger, Being and Time, Introduction §§1–4, from the [named readings](../sources/Named-books-metaphysics.lingua#r_CY31M34FSSE6CG8R7REXWTF6KP). Portuguese companions: Paulo Faria, Temporalismo e Eternismo, and Bruno Jacinto, Mundos Possíveis, in the [Compêndio em Linha](../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS).
+
+**Preparation:** the four foundation lessons. This is the trail's methods lesson. It teaches three tools of metaphysical argument — the reductio that finds a contradiction in a concept, the cost–benefit comparison of theories by their ontological commitments and explanatory power, and the phenomenological question about the meaning of being that asks what the other two presuppose.
+
+**The inherited question.** Parmenides denied change; Aristotle analysed it; but what is the time in which change happens, and what of the things that could have happened and did not?
+
+**The source first — McTaggart.** McTaggart distinguishes two ways of ordering positions in time. The A series runs from the far past through the present to the far future: events are past, present or future, and these change. The B series runs from earlier to later: relations that never change. He argues, first, that the B series alone is not time, since without the A series there is no change; and second, that the A series is contradictory, since every event is past, present and future, which are incompatible. The obvious reply — it is present now, past later — uses the A series again to explain the A series, and a vicious regress follows. Hence time is unreal.
+
+**The source first — Leibniz.** Leibniz grounds possibility in God's understanding. There are two great principles of reasoning: contradiction, which governs truths of reason, and sufficient reason, which governs truths of fact. In God's ideas there is an infinity of possible universes, of which only one can exist, and there must be a sufficient reason for the choice; it is the fitness, the degree of perfection, of each world, so God chose the best (sections 53–55).
+
+**Lewis** keeps the possible worlds and drops God: other worlds are as real as ours, concrete and spatiotemporally isolated, and "actual" just means "this one". The theory explains modal talk, counterfactuals, properties and propositions in one stroke; its cost is what Lewis calls the incredulous stare.
+
+**Heidegger** begins Being and Time by saying that the question of the meaning of being has been forgotten, though we always already move in an understanding of being. He proposes to approach it through the being for whom its own being is an issue, Dasein, and through time as the horizon of any understanding of being.
+
+**Its conditions.** McTaggart wrote at Cambridge as a British idealist under Hegel's influence, in the same years Einstein's special relativity of 1905 made simultaneity relative to a frame of reference — a result many have read as favouring the B series. Leibniz, a court counsellor and librarian to the House of Hanover, mathematician and diplomat, wrote the Monadology in 1714 near the end of a life spent trying to reconcile Christian confessions and the new science. Lewis wrote in the analytic philosophy departments of Princeton after modal logic had acquired Kripke's possible-world semantics. Heidegger wrote in the Weimar Republic, after the First World War, as a Freiburg student of Husserl's phenomenology who had trained in Catholic theology and Aristotle.
+
+**Interpretation.** The main reading of McTaggart's legacy separates his two halves: most philosophers accept the argument that time needs either the A or the B series and reject his conclusion. A-theorists, or presentists, hold that only the present exists and tense is real; B-theorists, or eternalists, hold that all times are equally real and the present is like "here". The strongest objection to the B-theory is experience: we do not merely represent events as earlier and later; they seem to pass. The strongest objection to presentism is relativity: there is no frame-independent present. Heidegger offers the rival approach to all of this: the dispute between A and B series assumes that being means being present at hand, as an object in time, and what needs explanation is the temporality of the one who asks.
+
+**Place in the conversation.** Augustine's Confessions XI on the present of things past, present and future; Kant's time as a form of intuition; Bergson's duration; the doctrine of momentariness that later Buddhist schools developed from the teaching of impermanence, in which only momentary events exist and persistence is a construction — compare it with McTaggart's conclusion; the roots are in the [Buddhism](../../karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE) trail. Modal metaphysics after Lewis divides into actualists, who treat worlds as abstract, and modal realists.
+
+**Shared foundations:** [Relativity and gravitation](../../../../ergon/hephaestus/physics/relativity-and-gravitation/Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW) for the relativity of simultaneity; [Quantum mechanics](../../../../ergon/hephaestus/physics/quantum-mechanics/Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2) for the many-worlds interpretation, which is not Lewis's modal realism.
+
+**Work:**
+
+1. Reconstruct McTaggart's argument against the A series in numbered premises and mark the premise you reject.
+2. Write a short dialogue between a presentist and an eternalist about the date on a Brazilian birth certificate.
+3. Compare the costs and benefits of Lewis's modal realism and of an actualist theory, counting the entities each posits and what each explains.
+
+**Continue:** [Investigate persistence and the Museu Nacional](../research/Investigate-persistence-and-the-Museu-Nacional.lingua#r_5WZZRG5P3GC5KR7M9CD189VQFV).
+
+**Return:** [Metaphysics and ontology](../Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+} r_XK532WZ2JNWSEESFXHBNGG0PW5

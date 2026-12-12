@@ -1,0 +1,13 @@
+Import "../History-of-Brazil.lingua"
+
+Ipeadata — economic, social and regional series of the Instituto de Pesquisa Econômica Aplicada (@hbr-src-ipeadata: 0, is #reference, #part-of @hbr-sources) { r_PC4VXAAHTQ6GYWFDADC5MDJP2J
+Instituto de Pesquisa Econômica Aplicada (Ipea), federal research institute. **Ipeadata**, a free database of macroeconomic, regional and social time series for Brazil, many reaching back into the nineteenth and early twentieth centuries. Portuguese, with an English interface. [Ipeadata](http://www.ipeadata.gov.br/).
+
+**Licence:** free use with citation of Ipeadata and of each series' original source.
+
+**Inspected on 12 December 2026:** the home page answered (title "Ipeadata"), but its menus and series load by script and were not read in this check, so no series code or value is cited in the lessons. Learners search the interface for the series they need and record the code, source and download date.
+
+**How to use it:** inflation, GDP composition, industrial production, exports and wages for the Vargas and New Republic lessons; always note the original source of each series, often IBGE, the central bank or historical compilations.
+
+**Return:** [History of Brazil sources — archives, open primary texts, Brazilian scholarship and data](../Sources.lingua#r_WZ6HWQV6373376SEQA1BP8F50S).
+} r_PC4VXAAHTQ6GYWFDADC5MDJP2J

@@ -1,0 +1,15 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Population by urban or rural situation in the censuses, 1950–2010 — IBGE SIDRA table 1288 (@urbgeo-sidra-urban: 0, is #reference, #part-of @urbgeo-sources) { r_ZQTWGZJT8DXVVABRVPCAWJ6D5J
+Instituto Brasileiro de Geografia e Estatística, Censo Demográfico. **Tabela 1288 — População nos Censos Demográficos por situação do domicílio**, 1950–2010, Brazil, Grandes Regiões and states. Portuguese. [SIDRA table](https://sidra.ibge.gov.br/tabela/1288) · [Same data through the SIDRA API](https://apisidra.ibge.gov.br/values/t/1288/n1/all/n2/all/v/1000606/p/all/c1/1/f/n). Related: table 4709 for the 2022 population, table 5938 for gross domestic product.
+
+**Licence:** official IBGE data, free to use with citation.
+
+**Inspected on 12 December 2026:** the table metadata through the IBGE aggregates service, with the variables population and percentage of the total, the classification total, urban and rural, and the years 1950 to 2010; the values for Brazil and the five regions, which the lesson tabulates; the 2022 populations of Brazil, the five regions and six capitals from table 4709; and regional gross domestic product for 2023 from table 5938. The SIDRA web interface itself answered with a bot check; the API answered normally.
+
+**How to use it:** the shared evidence of Brazilian urbanisation and of regional inequality; every learner computation in the trail can be repeated from these API queries.
+
+**Used in:** [Brazilian urbanisation](../foundations/Brazilian-urbanisation.lingua#r_HGAF5VPR160CK0VMF8B8V0C108) · [Investigate a neighbourhood or a city in its network](../research/Investigate-a-neighbourhood-or-a-city-in-its-network.lingua#r_XG2VZC2MZAFSTV4JHK80MDH1HR).
+
+**Return:** [Urban and regional geography sources — IBGE data, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_ZQTWGZJT8DXVVABRVPCAWJ6D5J

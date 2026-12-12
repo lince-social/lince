@@ -1,0 +1,47 @@
+Import "../Classical-Chinese.lingua"
+
+Read three Tang poems (@lzhread-tang-poems: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM", #source "../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908", #source "../sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua#r_BA6DCMKADJF9011BB1KG7J956C", #source "../sources/Students-Dictionary-Kroll.lingua#r_F1WMJY97ZE8EBJ6W3MTVKC4208", #classical-chinese-for-sources "../research/Defend-a-translation.lingua#r_KRMC8PXTB5VT3W492DXHF0NM14") { r_V9A0Z4TCH6N5HDA02D9GTD8SBS
+**Read:** in [the Wikisource Tang poems](../sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM), Li Bai's 靜夜思 "Quiet night thoughts" with the page's list of versions in older collections; Wang Wei's 鹿柴 "Deer enclosure", on the page for Wang Wei's poem (the title page also lists Pei Di's poem of the same name); and Du Fu's 春望 again, now for its meaning. [Eno, Part I](../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908), Text 13 and its notes 13.1–13.3, is the guided model. In Portuguese, read [Ricardo Primo Portugal's article](../sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua#r_BA6DCMKADJF9011BB1KG7J956C) on translating Du Fu and Li Bai.
+
+**The source first.**
+
+Li Bai (701–762), 靜夜思, as printed in the Qing anthology 唐詩三百首 and in most modern books:
+
+牀前明月光，疑是地上霜。
+舉頭望明月，低頭思故鄉。
+
+Chuáng qián míng yuè guāng, yí shì dì shàng shuāng. Jǔ tóu wàng míng yuè, dī tóu sī gù xiāng.
+
+"Before my bed, bright moonlight; I take it for frost upon the ground. I raise my head and gaze at the bright moon; I lower my head and think of home."
+
+Wang Wei (died 761), 鹿柴:
+
+空山不見人，但聞人語響。
+返景入深林，復照青苔上。
+
+Kōng shān bú jiàn rén, dàn wén rén yǔ xiǎng. Fǎn yǐng rù shēn lín, fù zhào qīng tái shàng.
+
+"Empty mountain: no one to be seen, only the sound of people's voices heard. Returning light enters the deep wood and shines again upon the green moss." In the title, 柴 is read zhài, "fence, enclosure"; in the third line 景 is read yǐng, standing for 影, "light, shadow".
+
+**Form.** Both are quatrains of five-character lines, the jueju 絕句. Neither keeps the regulated pattern of the previous lesson. Wang Wei rhymes on 響 and 上, both oblique tones, which regulated verse forbids; Li Bai repeats 明月 and 頭, which regulated verse avoids. The Wikisource page lists 靜夜思 among the yuefu 樂府 songs in the Song collection Yuefu shiji, juan 90, which tells you the tradition classed it as a song-style poem in the old manner, not as regulated verse. Grammar in both is the grammar you know, with subjects suppressed (疑是 "I suspect it is", with no 我), objects and places left to context, and the verb 見 "see" against 聞 "hear" in a parallel that carries Wang Wei's whole poem.
+
+**Its conditions.** Li Bai wandered as a poet without holding regular office, except for a short time at the court of Emperor Xuanzong as a literary attendant; his reputation was made by circulation among patrons and other poets. Wang Wei passed the jinshi examination, held high office, painted, and practised lay Buddhism. 鹿柴 is one of twenty quatrains on sites of his estate at Wangchuan, written as a set with matching poems by his friend Pei Di: a private exchange between educated friends about a landscape they owned and walked. Du Fu's 春望 belongs to the catastrophe of the An Lushan rebellion. The texts passed through manuscripts, printed collected works, the imperial Complete Tang Poems of the Qing, and anthologies for schoolchildren; the version a modern reader knows may be the anthology's, not the poet's.
+
+**The text question.** The version list on the Wikisource page for 靜夜思 shows that the early collections, including Li Bai's collected works and the Yuefu shiji, read 牀前看月光 "before my bed I look at the moonlight" and 舉頭望山月 "I raise my head and gaze at the mountain moon". The familiar 明月光 and 望明月 appear in later anthologies, and the modern text follows the 唐詩三百首 of 1763. The poem you memorise and the poem the Song editors printed differ in two words.
+
+**Interpretation.** For 鹿柴, the main reading takes 空山 as a description of a deserted mountain at evening: sound without sight, then light returning low through the trees. A rival reading, encouraged by Wang Wei's Buddhism, takes 空 as emptiness in the Buddhist sense, and the poem as a demonstration of perception without a perceiving self, the voices and the light arising without an observer named. The grammar's suppressed subject allows both; the first needs nothing outside the poem, the second needs the poet's biography. For 靜夜思, a modern debate asks whether 牀 is a bed, as every traditional reading assumes, or a well-railing or folding seat outdoors; test it by asking where frost and the raised head make most sense, and by checking the uses of 牀 in other Tang poems before you accept either claim.
+
+**Work:**
+
+1. Write text, gloss and translation of all three poems. For 春望, write the full translation now that you have the prosody.
+2. Translate 靜夜思 in both versions, the early 看月光 / 山月 and the modern 明月光 / 明月, and write a paragraph on what changes.
+3. Mark the tone classes of 鹿柴 and show exactly where it departs from regulated rules.
+4. Translate 鹿柴 into Portuguese in two ways, one keeping the five-syllable line, one in free verse. Compare with Portugal's principles of translation as recreation.
+5. If you can reach it, read Eliot Weinberger and Octavio Paz's Nineteen Ways of Looking at Wang Wei, which compares many translations of this poem, and add two of its translations to your comparison.
+
+**Connections.** These poets are read as literature, with their lives and readers, in [Chinese literature](../../../literature/chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ); Wang Wei the painter, and the literati link between poem, painting and calligraphy, belong to [Asian art traditions](../../../art/asian-art/Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P).
+
+**Continue:** [Defend a translation of a classical passage](../research/Defend-a-translation.lingua#r_KRMC8PXTB5VT3W492DXHF0NM14).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_V9A0Z4TCH6N5HDA02D9GTD8SBS

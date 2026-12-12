@@ -1,0 +1,39 @@
+Import "../Agrarian-geography.lingua"
+
+Follow the soy frontier into the Cerrado and Matopiba (@agrgeo-soy-frontier: 0, is #chapter, #part-of @agrarian-geography, #source "../sources/IBGE-Producao-Agricola-Municipal.lingua#r_DZGBAZDX65A0XMXW99HYZWEY0A", #source "../sources/Embrapa-Delimitacao-do-Matopiba.lingua#r_GCF8WC7215G166HN1KNJHXCRMK", #source "../sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43", #agrarian-geography "Family-farming-and-the-peasantry.lingua#r_ZRCX9HCYK8K8FMHFHVM8D925EN") { r_V05978T4G6CFVAGSCX60KEK9NM
+**Read:** [IBGE Produção Agrícola Municipal, table 5457](../sources/IBGE-Producao-Agricola-Municipal.lingua#r_DZGBAZDX65A0XMXW99HYZWEY0A), soy (product 40124), area harvested (variable 216), for Brazil and the states of Maranhão, Tocantins, Piauí, Bahia and Mato Grosso, 1990–2024; [Embrapa, Proposta de Delimitação Territorial do MATOPIBA](../sources/Embrapa-Delimitacao-do-Matopiba.lingua#r_GCF8WC7215G166HN1KNJHXCRMK), the 18-page note (its text could not be extracted here; open the PDF in a reader). In Ergon, read [Read soil pH and acidity and reason about liming chemically](../../../../ergon/gaia/earth/soil-science/processes-and-classes/Soil-pH-acidity-and-liming.lingua#r_7TQK4P4A44R6EZKXHZPKQFF86M).
+
+**The source first.** The numbers come first, because the frontier is visible in them before it is visible on the ground. Soy harvested in Brazil, retrieved from table 5457:
+
+| | 2000 | 2024 |
+| --- | --- | --- |
+| Brazil | 13,656,771 ha | 45,906,902 ha |
+| Mato Grosso | 2,906,448 ha | 12,351,963 ha |
+| Maranhão | 178,716 ha | 1,302,915 ha |
+| Tocantins | 57,919 ha | 1,422,613 ha |
+| Piauí | 40,004 ha | 1,080,496 ha |
+| Bahia | 628,356 ha | 1,969,339 ha |
+
+The four states whose initials form the name *Matopiba* went from about 905,000 ha to about 5.78 million ha, a six-fold growth; Piauí had 1,560 ha in 1990. These are whole-state totals: the soy is concentrated on the high flat *chapadas* of their southern and western Cerrado, which is why Embrapa drew a separate region.
+
+**Its conditions.** Three conditions were necessary, and none was natural. First, soil chemistry: the deep, well-drained Latossolos of the Cerrado plateaus are acid and poor in available nutrients, with exchangeable aluminium toxic to most crops. Liming and phosphate fertilisation, studied in the Ergon soil lesson, made them productive. Second, plants: Embrapa, created in 1973, and its partners bred soybean cultivars adapted to the short days of low latitudes, so a temperate crop could be grown near the equator. Third, the state: subsidised credit in the 1970s, the Polocentro and Japanese-Brazilian Prodecer programmes, roads such as the BR-163, and later railways and the ports of São Luís and the Arco Norte, lowered the freight cost that von Thünen's model puts at the centre. Capital and migrants from the South — the *gaúchos* — brought machines and practices; global demand, above all from China after 2000, set the price.
+
+Agribusiness (*agronegócio*) names more than the farm: it is the chain from seed, fertiliser and machinery suppliers through credit and trading companies to processors and ports. Its political weight is organised in the parliamentary agricultural caucus and in associations of producers.
+
+**Interpretation.** The main reading in agrarian geography: the soy frontier is a new form of the old pattern. Large establishments formed on public or contested land, much of it previously used in common by *geraizeiros*, *quilombolas* and small posseiros of the *baixões*; native vegetation converted at speed; land concentration high; few jobs per hectare; wealth flowing through trading companies to export ports. The frontier's towns, such as Luís Eduardo Magalhães in Bahia or Balsas in Maranhão, grow around services for the farms.
+
+The strongest rival reading is the modernisation account associated with Embrapa and many agricultural economists: the Cerrado's conversion is a scientific achievement that raised yields, made Brazil a food exporter, spared other land by intensifying production, and brought income and municipal revenues to regions that had been among the poorest. It points to rising productivity per hectare, not just extension of area. The two accounts can be tested together: do municipal incomes, jobs and land concentration in the frontier municipalities move with soy area, and what happened to native vegetation and to the communities that used the chapadas before?
+
+**Work.**
+
+1. Retrieve the soy area harvested for your state and one frontier municipality from table 5457 for every fifth year from 1990. Plot the series and date the frontier's arrival as the first year when soy exceeded one tenth of its 2024 area.
+2. Compute the growth factor 2000–2024 for each state in the table above, and say which one grew from the lowest base. Is "the frontier" a single movement or several?
+3. Open Embrapa's note and record its delimitation criteria and the number of municipalities. Replace the state totals of this lesson with the sum for the delimited municipalities and say how the conclusion changes.
+4. Write a one-page comparison of the two readings, naming for each one indicator from IBGE (census or PAM) and one from another source that could refute it.
+
+**Shared foundations:** the crops and their agronomy in [Farming](../../../../ergon/gaia/farming/Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3); land, forests and struggles over them in [Political ecology](../../political-ecology/Political-ecology.lingua#r_TR8D6HTSP41D9S7S8E672077CV); the Cerrado as a landscape in [Physical geography and landscapes](../../physical-geography/Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR); global commodity chains in [Economic geography](../../economic-geography/Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG).
+
+**Continue:** [Define family farming in law and census, and read it with Chayanov and Lenin](Family-farming-and-the-peasantry.lingua#r_ZRCX9HCYK8K8FMHFHVM8D925EN).
+
+**Return:** [Agrarian geography](../Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46).
+} r_V05978T4G6CFVAGSCX60KEK9NM

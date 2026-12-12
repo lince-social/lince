@@ -1,0 +1,13 @@
+Import "../Money-finance-and-macroeconomic-systems.lingua"
+
+Banco Central do Brasil — time series and history pages (@pemoney-bcb-sgs: 0, is #reference, #part-of @pemoney-sources) { r_EYHR3NMDCN7PXJMV5AQRH3J8F7
+Banco Central do Brasil. **Sistema Gerenciador de Séries Temporais, SGS**, with an open data service; history pages on the inflation-targeting regime and on Brazilian currencies. Portuguese. [Banco Central](https://www.bcb.gov.br/) · [Open data service, IPCA series 433, last values](https://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados/ultimos/3?formato=json) · [Inflation targets history](https://www.bcb.gov.br/controleinflacao/historicometas).
+
+**Licence:** official statistics published for public use; cite the Banco Central and the series number.
+
+**Inspected on 12 December 2026:** the open data service answered for series 433, the monthly IPCA; the inflation-targets history page answered. The laws of the Real plan on the Planalto site, Lei 8.880 of 1994 on the Unidade Real de Valor and Lei 9.069 of 1995 on the real, did not answer in this check and are named, not inspected.
+
+**How to use it:** the primary producer of monetary, credit, exchange-rate and public-finance series used through Ipeadata; go to the SGS directly for the Selic rate, credit and debt series, and record series numbers.
+
+**Return:** [Money and finance sources — Keynes, Shiller, Bagehot, Minsky and Brazilian inflation theory](../Sources.lingua#r_YHPZSFWNY8YDBSC0J69BQYWWDX).
+} r_EYHR3NMDCN7PXJMV5AQRH3J8F7

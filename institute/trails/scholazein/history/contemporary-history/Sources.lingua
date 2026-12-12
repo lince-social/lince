@@ -1,0 +1,54 @@
+Import "Contemporary-history.lingua"
+Import "sources/Correlates-of-War.lingua"
+Import "sources/Our-World-in-Data.lingua"
+Import "sources/OpenStax-World-History-Volume-2.lingua"
+Import "sources/Hobsbawm-Era-dos-Extremos.lingua"
+Import "sources/Keynes-Economic-Consequences-of-the-Peace.lingua"
+Import "sources/Avalon-Project.lingua"
+Import "sources/Marxists-Internet-Archive.lingua"
+Import "sources/Wannsee-Protocol.lingua"
+Import "sources/USHMM-Holocaust-Encyclopedia.lingua"
+Import "sources/Kennan-Long-Telegram.lingua"
+Import "sources/National-Security-Archive-Brazil-1964.lingua"
+Import "sources/Brasil-Nunca-Mais-Digital.lingua"
+Import "sources/Comissao-Nacional-da-Verdade.lingua"
+Import "sources/Williamson-Washington-Consensus.lingua"
+Import "sources/UCDP.lingua"
+Import "sources/IBGE-Estatisticas-do-Seculo-XX.lingua"
+Import "sources/Open-Yale-HIST-202.lingua"
+Import "sources/Great-Acceleration.lingua"
+Import "sources/IPCC-AR6.lingua"
+Import "sources/Historiography-of-the-twentieth-century.lingua"
+
+Contemporary history sources — documents, data and readings (@conh-sources: 0, is #chapter, #part-of @contemporary-history) { r_Q27J613X2J3GCWFKB2K61PNJBS
+The trail reads the century from 1914 through treaties and state papers, revolutionary texts, the documents of genocide and dictatorship, open data, an open textbook and a recorded lecture course, with Brazilian archives and statistics throughout. The lessons write their own explanations and assign exact articles, sections, chapters and lectures. All books, PDFs and datasets stay outside this repository.
+
+The following source Records belong to this subject:
+
+- [Correlates of War — war data 1816–2007](sources/Correlates-of-War.lingua#r_VCVBM7H0NWGVMMV4XYXG7PFFYM)
+- [Our World in Data — war, emissions, mortality and population](sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N)
+- [OpenStax World History, Volume 2 — from 1400](sources/OpenStax-World-History-Volume-2.lingua#r_YJSNQ3W042EAQRE0HBRM0B9Y8Y)
+- [Era dos Extremos — Eric Hobsbawm, Companhia das Letras](sources/Hobsbawm-Era-dos-Extremos.lingua#r_A380139A2GRY4C887YS2GA18S6)
+- [The Economic Consequences of the Peace — John Maynard Keynes, Project Gutenberg](sources/Keynes-Economic-Consequences-of-the-Peace.lingua#r_93HK33WSXDSRYS0JCMZ9X0X8HJ)
+- [The Avalon Project — Versailles, the Atlantic Charter and Yalta](sources/Avalon-Project.lingua#r_FG88P5AS48JFK02KYNMQ4X3CSG)
+- [Marxists Internet Archive — Lenin and Mao](sources/Marxists-Internet-Archive.lingua#r_7GKN3DFSC5JE5FJQN2CXTFNS0K)
+- [Protocol of the Wannsee Conference — House of the Wannsee Conference](sources/Wannsee-Protocol.lingua#r_C7T9Y7C99FVEN7SZ8GZ8NFG2MM)
+- [Holocaust Encyclopedia — United States Holocaust Memorial Museum](sources/USHMM-Holocaust-Encyclopedia.lingua#r_K3BPBPA6N2X5J58D94S9FVF66N)
+- [The Long Telegram — George F. Kennan, 22 February 1946](sources/Kennan-Long-Telegram.lingua#r_KPPNVQ9HA8B5JAMXJV56ZYK45F)
+- [Brazil Marks 40th Anniversary of Military Coup — National Security Archive Briefing Book 118](sources/National-Security-Archive-Brazil-1964.lingua#r_CJS9K0PHW9S1Y9HKCPQCWS3E2K)
+- [Brasil: Nunca Mais Digital — Ministério Público Federal](sources/Brasil-Nunca-Mais-Digital.lingua#r_N586T958W5AE7T4SWM53MZ4346)
+- [Comissão Nacional da Verdade — final report, 2014](sources/Comissao-Nacional-da-Verdade.lingua#r_XG260DJYEKKDC12TMMR7GWMSVR)
+- [What Washington Means by Policy Reform — John Williamson, 1990](sources/Williamson-Washington-Consensus.lingua#r_04B61VREMSQAY6T61JRDDK5HCT)
+- [Uppsala Conflict Data Program — with a note on ACLED](sources/UCDP.lingua#r_TYXJZAYDRGB8MAPMKCYAR790NK)
+- [Estatísticas do Século XX — IBGE](sources/IBGE-Estatisticas-do-Seculo-XX.lingua#r_K40MTXQY9FGF47DMGP5TV2F7S7)
+- [European Civilization, 1648–1945 — John Merriman, Open Yale Courses](sources/Open-Yale-HIST-202.lingua#r_EVSMGJ78SAN86HVM2C6ZAK1Q3H)
+- [The Great Acceleration — McNeill and Engelke, and the Steffen indicators](sources/Great-Acceleration.lingua#r_G7AGJCNDHN3D44H37D6QYPHHE3)
+- [IPCC Sixth Assessment Report — Synthesis Report, 2023](sources/IPCC-AR6.lingua#r_K390CXYBKKX282SXQGYA2R7RPD)
+- [Historiography of the twentieth century — the rival readings named in this trail](sources/Historiography-of-the-twentieth-century.lingua#r_WNT0XWYRMR9YM5QAT54N681B90)
+
+Brazilian archives shared with [History of Brazil](../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) are recorded there: the [Hemeroteca Digital Brasileira](../history-of-brazil/sources/Hemeroteca-Digital-Brasileira.lingua#r_ZEMTR5VK9PECK9W3AYTMJ8PBX1) for newspapers and [CPDOC FGV](../history-of-brazil/sources/CPDOC-FGV.lingua#r_K2NRM5TX9PP513ZAH0X9ZDND3K) for papers and oral history. GDP series come from the [Maddison Project Database](../early-modern-and-modern-world-history/sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B), recorded in the early modern trail.
+
+Access differs. Open licences: Our World in Data (CC BY for its own work), UCDP (CC BY 4.0), OpenStax (CC BY-NC-SA 4.0), Open Yale Courses (CC BY-NC-SA 3.0), and the public-domain Lenin translation. Public documents: the Avalon texts, the Long Telegram, the NSArchive documents, the CNV report and IBGE's statistics. Free to read without a stated licence: the Wannsee protocol translation, the USHMM encyclopedia, Williamson's paper, the Correlates of War data and Brasil: Nunca Mais Digital. Copyrighted books: Hobsbawm and every work in the historiography Record. All sites were checked on 12 December 2026; the Wilson Center Digital Archive did not connect, the IPCC and SAGE returned 403, Harvard University Press returned an interstitial, and the CNV's own site failed certificate verification.
+
+**Return:** [Contemporary history](Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98).
+} r_Q27J613X2J3GCWFKB2K61PNJBS

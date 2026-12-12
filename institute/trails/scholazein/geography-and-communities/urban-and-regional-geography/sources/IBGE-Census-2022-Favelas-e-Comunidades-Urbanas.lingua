@@ -1,0 +1,15 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Favelas e Comunidades Urbanas, census 2022 results — IBGE (@urbgeo-ibge-favelas: 0, is #reference, #part-of @urbgeo-sources) { r_75BVJZYYYHSRYF6Y2RPRDQ3MZP
+Instituto Brasileiro de Geografia e Estatística. **Censo Demográfico 2022 — Favelas e Comunidades Urbanas: resultados do universo**, released 2024–2025. Portuguese. [Annex folder with the presentation and the tract list](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Favelas_e_comunidades_urbanas_Resultados_do_universo/Anexos/) · SIDRA tables [9883](https://sidra.ibge.gov.br/tabela/9883), [9884](https://sidra.ibge.gov.br/tabela/9884) and [9888](https://sidra.ibge.gov.br/tabela/9888); for 2010, aglomerados subnormais in [table 3379](https://sidra.ibge.gov.br/tabela/3379).
+
+**Licence:** official IBGE data, free to use with citation.
+
+**Inspected on 12 December 2026:** the presentation FavelasComunidadesUrbanas_Apresentacao_20250417.pdf, read as extracted text: the diversity of favelas in age, formation, form, building materials, density, site and size; the new concept and the change of name; the 12,348 favelas and urban communities in 656 of 5,570 municipalities; 16,390,790 residents, 8.1 per cent of the population; the twenty largest by residents, led by Rocinha with 72,021, Sol Nascente with 70,908 and Paraisópolis with 58,527. Through the SIDRA API: table 9883, 12,348 units; table 9888, residents, area 2,041 square kilometres and density by region and municipality; table 3379 for 2010, 6,329 aglomerados subnormais with 11,425,644 residents. The tract list FavelaseComunidadesUrbanas2022Setores_20250417.xlsx, with fields CD_SETOR, CD_FCU, NM_FCU and municipality and state codes.
+
+**How to use it:** the national picture for the favela lesson, the link between favelas and census tracts for the methods lesson, and the 2010 to 2022 comparison, with the warning that the definition and the mapping changed.
+
+**Used in:** [The favela](../foundations/The-favela.lingua#r_AXW31EYJJFVT0M7518Y5YZK7BD) · [Census tracts and intra urban data](../methods/Census-tracts-and-intra-urban-data.lingua#r_JS8V0487R21ZK20DY37EJV0RJE).
+
+**Return:** [Urban and regional geography sources — IBGE data, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_75BVJZYYYHSRYF6Y2RPRDQ3MZP

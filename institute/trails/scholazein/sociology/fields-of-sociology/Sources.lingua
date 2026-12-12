@@ -1,0 +1,31 @@
+Import "Fields-of-sociology.lingua"
+Import "sources/Open-classics-of-the-fields.lingua"
+Import "sources/Brazilian-field-studies.lingua"
+Import "sources/Fields-books.lingua"
+Import "sources/Brazilian-public-data-for-the-fields.lingua"
+Import "sources/Violence-and-public-security-data.lingua"
+Import "sources/Cetic-TIC-Domicilios.lingua"
+Import "sources/Environmental-conflict-and-land-data.lingua"
+Import "sources/Bit-by-Bit-Salganik.lingua"
+
+Fields of sociology sources — open classics, Brazilian studies and public data (@socfield-sources: 0, is #chapter, #part-of @fields-of-sociology) { r_GA3VHDX7M0N44FCKQ2JZDE9SX2
+Each field is read in one classic, one Brazilian study and one body of Brazilian data. The public-domain classics — Durkheim on education, Weber on politics as a vocation, Michels on parties — are read in their first editions; the open Brazilian articles on SciELO give the Brazilian reading; the 2022 Census, the mortality system, Cetic.br's household survey and the environmental-conflict map give the evidence. The twentieth-century books are in copyright and are named with chapter assignments. Shared records are kept where they were first written: OpenStax's [Introduction to Sociology 3e](../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), the [Durkheim editions](../sociological-theory-and-social-explanation/sources/Durkheim-Alcan-editions.lingua#r_3XKABQ50V2P6HTKQX59DT9QWKQ), the [Simmel and Chicago School texts](../sociological-theory-and-social-explanation/sources/Simmel-and-the-Chicago-School-texts.lingua#r_6V5DWQVJ1HE0Q7PHKGEZWR4RVW), the [Frankfurt School readings](../sociological-theory-and-social-explanation/sources/Frankfurt-School-and-Habermas.lingua#r_6AX1201QWP06T9RCBQS9VZPKE0), [Foucault's Discipline and Punish](../sociological-theory-and-social-explanation/sources/Foucault-Discipline-and-Punish.lingua#r_WR78X76ANP4DWNAT6RXPMAHTED) and [INEP's Saeb microdata](../sociological-theory-and-social-explanation/sources/INEP-Saeb-microdata.lingua#r_TMJ7M9KV52JB411HYNNDPD706C) in the theory trail; the [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q) and the [Brazilian archives](../methods-of-social-investigation/sources/Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW) in the methods trail.
+
+**Texts**
+
+- [Open classics of the fields — Durkheim on education, Weber on politics, Michels on parties](sources/Open-classics-of-the-fields.lingua#r_ZJ59J7NC95STS0GHDPVDE19Y7C)
+- [Brazilian field studies — open articles on the favela, Pentecostalism, criminal subjection, environmental justice and the 2022 Census of religion](sources/Brazilian-field-studies.lingua#r_FX9S523W488810FR60AWX0WB9Y)
+- [Fields of sociology — books and articles named for assignments](sources/Fields-books.lingua#r_VK07G15T16V0ZP6E04MQMVHNDR)
+- [Bit by Bit — Matthew J. Salganik, Social Research in the Digital Age](sources/Bit-by-Bit-Salganik.lingua#r_VEXK56VG42V3YAX5CCHJPJHNX1)
+
+**Data**
+
+- [Brazilian public data for the fields — 2022 Census results by municipality, favelas and religions, and TSE electoral data](sources/Brazilian-public-data-for-the-fields.lingua#r_5W0J4RWNDPY32H48TEY53ZFKHP)
+- [Violence and public security data — Atlas da Violência, the mortality system SIM and the Anuário](sources/Violence-and-public-security-data.lingua#r_KMSNS04HZBQZ2MT24FZER7CW10)
+- [TIC Domicílios — Cetic.br survey of internet access and use in Brazilian households](sources/Cetic-TIC-Domicilios.lingua#r_AKEG6ZFDWQPG0T3WXK5B9F8TFV)
+- [Environmental conflict and land data — Fiocruz's Mapa de Conflitos and MapBiomas](sources/Environmental-conflict-and-land-data.lingua#r_GGFHSC7G0G0FVEX68P0EGBJV0W)
+
+Access, checked on 12 December 2026: Project Gutenberg, German Wikisource, the Internet Archive, SciELO through DOIs, Crossref, IBGE's FTP server, DATASUS TabNet, the Ipea news pages, Cetic.br, the Fiocruz conflict map, MapBiomas, the TSE portal and the Bit by Bit site answered. www.ibge.gov.br and SIDRA refused automated requests (HTTP 403); the Atlas da Violência application could not be read without a browser; the Atlas do Desenvolvimento Humano site answered with an expired certificate and was not used.
+
+**Return:** [Fields of sociology](Fields-of-sociology.lingua#r_TJBES1Q1DM1SJEYW1TEB90EXZK).
+} r_GA3VHDX7M0N44FCKQ2JZDE9SX2

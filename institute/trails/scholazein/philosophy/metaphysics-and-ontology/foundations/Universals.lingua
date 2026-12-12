@@ -1,0 +1,36 @@
+Import "../Metaphysics-and-ontology.lingua"
+
+Universals — Porphyry's questions from Boethius and Ockham to Quine and Armstrong (@phmet-universals: 0, is #chapter, #part-of @metaphysics-and-ontology, #source "../sources/Porphyry-Isagoge-Owen.lingua#r_72JQFJYQFYWTDGD7MA6DTCVC1X", #source "../sources/SEP-Medieval-Universals-Klima.lingua#r_FNW138F66JVMVNPR7WM540B0B4", #source "../sources/Named-books-metaphysics.lingua#r_CY31M34FSSE6CG8R7REXWTF6KP", #source "../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS", #metaphysics-and-ontology "Causation.lingua#r_3TQMNK8CDKS1Q9SHYM21ZG8XWH") { r_3Y303ZE4V1MVDF2QNXHNWHJE53
+**Read:** Porphyry, [Isagoge](../sources/Porphyry-Isagoge-Owen.lingua#r_72JQFJYQFYWTDGD7MA6DTCVC1X) chapter I and chapter II; Gyula Klima, [The Medieval Problem of Universals](../sources/SEP-Medieval-Universals-Klima.lingua#r_FNW138F66JVMVNPR7WM540B0B4), sections 2–6, with the Boethius, Abelard and Ockham texts in Spade's Five Texts if a library has it; Quine, "On What There Is", 1948, whole, and Armstrong, Universals, chapters 1–2, from the [named readings](../sources/Named-books-metaphysics.lingua#r_CY31M34FSSE6CG8R7REXWTF6KP). Portuguese companions: Guido Imaguire, Propriedades, and Daniel Durante, Compromisso Ontológico, in the [Compêndio em Linha](../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS).
+
+**Preparation:** [Substance](Substance.lingua#r_C7RGF6Z748WC4VHPT2Z54TEMDY); Plato's forms in the Ancient Greek seminar [Plato on being and knowledge](../../ancient-greek-philosophy/research/seminars/Plato-being-and-knowledge.lingua#r_34WRXN1SRY8SZVRKRV7X3X9QWA).
+
+**The inherited question.** Two red things share something; two horses are both horses. What is that shared something — a real entity present in many things at once, a concept in the mind, or only a word? Plato answered with forms existing apart; Aristotle placed the universal in the things, as their form. Porphyry, writing an introduction to Aristotle's Categories in the third century CE, deliberately set the question aside.
+
+**The source first.** Porphyry's chapter I names three questions he will not discuss: whether genera and species subsist or exist only in bare thoughts; if they subsist, whether they are bodies or incorporeal; and whether they are separate from sensible things or exist in them. Boethius, translating and commenting on the Isagoge in the early sixth century, gave an Aristotelian answer: the universal exists in sensible things but is understood apart from them by abstraction, as a mathematician considers a line without its body. Peter Abelard, in the twelfth century, attacked the realism of his teacher William of Champeaux — if one and the same nature were wholly in each of its instances, the same thing would be in two places at once and would bear contrary properties — and argued that universality belongs to words, whose meaning is grounded in a real "status" of things, being a man, that is not itself a thing. William of Ockham, in the fourteenth century, held that everything that exists is singular; a universal is a sign — a concept or a word — that signifies many singulars, and needless entities should not be posited.
+
+**Its conditions.** The Isagoge was the first text in the Latin school curriculum of logic, the logica vetus, so every medieval student met Porphyry's questions at the start of their education. The question was not idle: realism about universals bore on the Trinity — three persons sharing one divine nature — on original sin shared by all humans, and on whether the Church is one real body. Abelard taught in the cathedral schools of Paris before the university existed, and was condemned at the Councils of Soissons in 1121 and Sens in 1141. Ockham, a Franciscan, wrote in the university world of Oxford and later wrote polemics against Pope John XXII under the protection of Emperor Louis of Bavaria.
+
+**Reconstruction of Abelard's argument against realism.**
+
+1. Suppose the universal "man" is one thing wholly present in Socrates and in Plato.
+2. Socrates is in Rome and Plato in Athens at the same time.
+3. Then one and the same thing is wholly in Rome and wholly in Athens at once.
+4. Likewise, if the genus "animal" is one thing wholly present in a man and in a donkey, it is at once rational and irrational.
+5. A thing cannot have contrary properties at the same time in the same respect.
+6. Therefore the universal is not one thing wholly present in many.
+
+**Interpretation.** The main reading presents a spectrum: realism, moderate realism with universals in things, conceptualism, nominalism. The modern version, in Quine's paper, turns the question into one of ontological commitment: "to be is to be the value of a variable" — we are committed to the entities our best theories must quantify over. Quine is a nominalist in temper but conceded classes to mathematics. Armstrong revived realism on scientific grounds: universals are the properties and relations that physics discovers, wholly present in each instance, and there are no uninstantiated universals. The strongest objection to realism is regress: if two red things resemble because they share redness, what relates each thing to redness — another universal of instantiation, and so on? The strongest objection to nominalism is resemblance itself: if there are only particulars, what makes it correct to group these and not those?
+
+**Place in the conversation.** Plato's forms in the Republic and Parmenides; Avicenna's quiddity, neither universal nor particular in itself; Locke's abstract ideas and Berkeley's attack on them; Frege's concepts; the debate over tropes, particular properties, in the twentieth century; and Indian debates between the Nyāya realists about jāti, universals, and the Buddhist apoha theory, which explains general words by exclusion.
+
+**Work:**
+
+1. Reconstruct Ockham's razor as a methodological premise and test it on a classification you use — IBGE's colour or race categories, or a botanical genus.
+2. Write Quine's criterion of ontological commitment in your own words and apply it to the sentence "some species of fish in the Amazon have not yet been described". What does it commit you to?
+3. In 400 words, defend Armstrong's realism or a trope theory against the regress objection.
+
+**Continue:** [Causation — Aristotle, al-Ghazali, Hume and Lewis](Causation.lingua#r_3TQMNK8CDKS1Q9SHYM21ZG8XWH).
+
+**Return:** [Metaphysics and ontology](../Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+} r_3Y303ZE4V1MVDF2QNXHNWHJE53

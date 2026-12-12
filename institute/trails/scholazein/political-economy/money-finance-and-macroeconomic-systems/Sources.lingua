@@ -1,0 +1,38 @@
+Import "Money-finance-and-macroeconomic-systems.lingua"
+Import "sources/General-Theory-Keynes.lingua"
+Import "sources/Financial-Markets-Shiller-Open-Yale.lingua"
+Import "sources/Lombard-Street-Bagehot.lingua"
+Import "sources/Financial-Instability-Hypothesis-Minsky.lingua"
+Import "sources/Inflation-and-Unemployment-Friedman-Nobel.lingua"
+Import "sources/Banking-Credit-and-Fluctuations-Bernanke-Nobel.lingua"
+Import "sources/Fatores-Aceleradores-Bresser-Nakano.lingua"
+Import "sources/Inflacao-Inercial-Lopes.lingua"
+Import "sources/Inflationary-Inertia-Arida-Lara-Resende.lingua"
+Import "sources/Banco-Central-Time-Series.lingua"
+
+Money and finance sources — Keynes, Shiller, Bagehot, Minsky and Brazilian inflation theory (@pemoney-sources: 0, is #chapter, #part-of @money-finance-and-macroeconomic-systems) { r_YHPZSFWNY8YDBSC0J69BQYWWDX
+The trail reads Keynes and Bagehot in open texts, Shiller's course at Open Yale Courses, Minsky in the Levy Institute's working paper, and Brazilian inflation theory in the Revista de Economia Política on SciELO. Data come from Ipeadata and the Banco Central. Each Record says what was inspected on 12 December 2026.
+
+- [The General Theory of Employment, Interest and Money — John Maynard Keynes](sources/General-Theory-Keynes.lingua#r_NQNYFHDSB3KH82JP31KK5H6QGM)
+- [Financial Markets, ECON 252 — Robert J. Shiller, Open Yale Courses](sources/Financial-Markets-Shiller-Open-Yale.lingua#r_GFG4WH3SQSYQ8R7CBGSFFZN6W0)
+- [Lombard Street: A Description of the Money Market — Walter Bagehot](sources/Lombard-Street-Bagehot.lingua#r_FM67Z81BPW9ZSTGJ4HR9JGM9VZ)
+- [The Financial Instability Hypothesis — Hyman P. Minsky, Levy Working Paper 74](sources/Financial-Instability-Hypothesis-Minsky.lingua#r_NS9AEZRHYXC04WVW0QFS92G4VJ)
+- [Inflation and Unemployment, Nobel lecture — Milton Friedman, 1976](sources/Inflation-and-Unemployment-Friedman-Nobel.lingua#r_DGC3RZH3SNCHTP16M0MZNYV4MC)
+- [Nobel lecture — Ben S. Bernanke, 2022](sources/Banking-Credit-and-Fluctuations-Bernanke-Nobel.lingua#r_768NV8GMZYBT93VYVEPW9BTHQK)
+- [Fatores aceleradores, mantenedores e sancionadores da inflação — Bresser-Pereira and Nakano, 1984](sources/Fatores-Aceleradores-Bresser-Nakano.lingua#r_MZJQRPKZ28A0ATKTB8FR575WFF)
+- [Inflação inercial, hiperinflação e desinflação: notas e conjecturas — Francisco L. Lopes, 1985](sources/Inflacao-Inercial-Lopes.lingua#r_X86NJ68FTC6JRQY5T5B1AEB7FX)
+- [Inflationary Inertia and Monetary Reform: Brazil — Persio Arida and André Lara-Resende](sources/Inflationary-Inertia-Arida-Lara-Resende.lingua#r_Z6M9HEVM9Q1T5RJQCG18EQ4BK1)
+- [Banco Central do Brasil — time series and history pages](sources/Banco-Central-Time-Series.lingua#r_EYHR3NMDCN7PXJMV5AQRH3J8F7)
+
+Access differs: Bagehot is public domain; the General Theory is free on the MIA and public domain in Brazil; Shiller's course is CC BY-NC-SA 3.0; Minsky's paper and the Nobel lectures are free to read; the Brazilian articles are open access on SciELO; Arida and Lara-Resende is in copyright; Banco Central data are official statistics.
+
+Borrowed from other Political-Economy trails and the area:
+
+- [smith](../history-and-methods-of-political-economy/sources/Wealth-of-Nations-Smith.lingua#r_Z676EKRQA734N3YVY3Y5ASV2HA)
+- [The Economy — CORE Econ](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [Ipeadata](../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7)
+- [IBGE and SIDRA](../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV)
+- [Maddison Project Database](../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP)
+
+**Return:** [Money, finance, and macroeconomic systems](Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H).
+} r_YHPZSFWNY8YDBSC0J69BQYWWDX

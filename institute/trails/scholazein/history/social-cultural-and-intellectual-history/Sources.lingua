@@ -1,0 +1,59 @@
+Import "Social-cultural-and-intellectual-history.lingua"
+Import "sources/Grotte-Chauvet-Ministere-de-la-Culture.lingua"
+Import "sources/Works-and-Days-Hesiod-Evelyn-White.lingua"
+Import "sources/Rule-of-Benedict-Doyle.lingua"
+Import "sources/Temps-de-l-Eglise-Le-Goff.lingua"
+Import "sources/Ninety-five-Theses-Luther.lingua"
+Import "sources/What-is-Enlightenment-Kant.lingua"
+Import "sources/Protestant-Ethic-Weber.lingua"
+Import "sources/Condition-of-the-Working-Class-Engels.lingua"
+Import "sources/Time-Work-Discipline-Thompson.lingua"
+Import "sources/Work-of-Art-Benjamin.lingua"
+Import "sources/Meaning-and-Understanding-Skinner.lingua"
+Import "sources/Cheese-and-the-Worms-Ginzburg.lingua"
+Import "sources/Alma-Encantadora-das-Ruas-Joao-do-Rio.lingua"
+Import "sources/Contextualismo-linguistico-Silva.lingua"
+Import "sources/Micro-historia-macro-historia-Revel.lingua"
+Import "sources/Confissoes-da-Bahia-1591-1592.lingua"
+Import "sources/Hemeroteca-Digital-Brasileira.lingua"
+Import "sources/Historia-digital-Hemeroteca-Brasil-Nascimento.lingua"
+Import "sources/Codigo-Penal-1890.lingua"
+
+Social, cultural, and intellectual history sources — symbols, mentalities, ideas and their readers (@scih-sources: 0, is #chapter, #part-of @social-cultural-and-intellectual-history) { r_N2QESRS97VW3XCE45909T40VRY
+The trail reads primary objects and texts first — the Chauvet cave, Hesiod, the Rule of Benedict, Luther, Kant, Engels, João do Rio, the Bahia confessions of 1591–92 and the Penal Code of 1890 — and sets beside them the historians and theorists who interpreted such evidence: Le Goff, Weber, Thompson, Benjamin, Skinner, Ginzburg and Revel. The investigation works in the Biblioteca Nacional's Hemeroteca Digital Brasileira with a methodological guide to its limits. All books, scans and downloads stay outside this repository.
+
+*Symbols, scripture and medieval time.*
+
+- [La Grotte Chauvet-Pont d'Arc — Ministère de la Culture](sources/Grotte-Chauvet-Ministere-de-la-Culture.lingua#r_QKW39897C4VTSMN12X91WKRVJZ)
+- [Works and Days — Hesiod, translated by Hugh G. Evelyn-White](sources/Works-and-Days-Hesiod-Evelyn-White.lingua#r_3NSF06AVDX7PP05YHN4W9W2BFN)
+- [St. Benedict's Rule for Monasteries — translated by Leonard J. Doyle](sources/Rule-of-Benedict-Doyle.lingua#r_YWBDTY2M87N4HJVZHETE5ZZMJC)
+- [Au Moyen Âge: temps de l'Église et temps du marchand — Jacques Le Goff](sources/Temps-de-l-Eglise-Le-Goff.lingua#r_B9A81Z8E93Z9AMFEGPWEY8Q3ZX)
+
+*Print, Enlightenment and industrial society.*
+
+- [Disputation on the Power and Efficacy of Indulgences — Martin Luther](sources/Ninety-five-Theses-Luther.lingua#r_1FZPHVH6Q45TY8WWDP302KPBKP)
+- [What is Enlightenment? — Immanuel Kant](sources/What-is-Enlightenment-Kant.lingua#r_EAPGJKTWPJ5D7HV4MKTFHAMZG8)
+- [The Protestant Ethic and the Spirit of Capitalism — Max Weber, translated by Talcott Parsons](sources/Protestant-Ethic-Weber.lingua#r_G5S7DPGN32MK7916Z00DMNEF99)
+- [The Condition of the Working-Class in England in 1844 — Friedrich Engels, translated by Florence Kelley Wischnewetzky](sources/Condition-of-the-Working-Class-Engels.lingua#r_WP30QT9XEJC8F2BFT6PBR0989P)
+- [Time, Work-Discipline, and Industrial Capitalism — E. P. Thompson](sources/Time-Work-Discipline-Thompson.lingua#r_7TASBVJR0EGNZZCHFVWGRCTTGE)
+- [The Work of Art in the Age of Mechanical Reproduction — Walter Benjamin, translated by Harry Zohn](sources/Work-of-Art-Benjamin.lingua#r_9XKB2CG7DGN8T27VXC60VE6QP6)
+
+*Method — ideas in context and microhistory.*
+
+- [Meaning and Understanding in the History of Ideas — Quentin Skinner](sources/Meaning-and-Understanding-Skinner.lingua#r_TCY7322A7D4RNFS7J8YFVVGQSX)
+- [The Cheese and the Worms — Carlo Ginzburg](sources/Cheese-and-the-Worms-Ginzburg.lingua#r_77A55CXHG7FJ648M5NYKJKGZ2R)
+
+*Brazilian and Portuguese-language sources and data.*
+
+- [A alma encantadora das ruas — João do Rio](sources/Alma-Encantadora-das-Ruas-Joao-do-Rio.lingua#r_BTX1T7M6E2GWZ4KS493TJNPN1S)
+- [O contextualismo linguístico na história do pensamento político — Ricardo Silva](sources/Contextualismo-linguistico-Silva.lingua#r_8CH6TTP2XC72XKA67H0EV6QYB0)
+- [Micro-história, macro-história — Jacques Revel](sources/Micro-historia-macro-historia-Revel.lingua#r_XHQ9YDVC5TWXS479H71KEMYTJZ)
+- [Primeira visitação do Santo Ofício às partes do Brasil: Confissões da Bahia, 1591–92](sources/Confissoes-da-Bahia-1591-1592.lingua#r_JETR7KEG66MJJ5KAHXK7JXPYYG)
+- [Hemeroteca Digital Brasileira — Fundação Biblioteca Nacional](sources/Hemeroteca-Digital-Brasileira.lingua#r_GZ7V7H4XYVRZXYDN7K3JYVBGWD)
+- [História digital: reflexões a partir da Hemeroteca Digital Brasileira — Eric Brasil and Leonardo Fernandes Nascimento](sources/Historia-digital-Hemeroteca-Brasil-Nascimento.lingua#r_DZZ6NPYA9SX9XG4MJ91QBJJ514)
+- [Código Penal dos Estados Unidos do Brasil — Decreto 847 of 11 October 1890](sources/Codigo-Penal-1890.lingua#r_BPTCA1D5Q5FZWVXA4Y5B77W6FR)
+
+Access differs. Hesiod, Benedict, Luther and Engels are public domain in the United States and read through Project Gutenberg; João do Rio through Wikisource; the Bahia confessions through an Internet Archive scan marked not in copyright; the Penal Code on the Câmara dos Deputados portal. Kant, Weber and Benjamin are read on free educational sites whose translations remain in copyright in some countries. The SciELO articles of Silva, Revel and Brasil and Nascimento are open access under Creative Commons licences; Le Goff is free to read on Persée. Thompson, Skinner and Ginzburg are in copyright: their Records say exactly what was inspected, and the lessons assign them whole. All entries were checked on 12 December 2026. Readings named in the lessons but not given Records — Breuil, Leroi-Gourhan, Clottes and Lewis-Williams on cave art; Klaus Schmidt and E. B. Banning on Göbekli Tepe; Jaspers, Bellah, Goody and Watt, and Brian Street; Bloch's Feudal Society and Dohrn-van Rossum on the clock; Eisenstein, Johns, Darnton and Habermas; Freyre and Sérgio Buarque de Holanda; Koselleck, Pocock, Lovejoy and Austin; and Ronaldo Vainfas — were named from the scholarly literature without inspection and should be checked before they carry an argument.
+
+**Return:** [Social, cultural, and intellectual history](Social-cultural-and-intellectual-history.lingua#r_6KTBZD5S9MQP7X644VN1AXS90B).
+} r_N2QESRS97VW3XCE45909T40VRY

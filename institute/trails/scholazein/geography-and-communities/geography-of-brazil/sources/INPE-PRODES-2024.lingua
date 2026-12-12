@@ -1,0 +1,15 @@
+Import "../Geography-of-Brazil.lingua"
+
+A taxa consolidada de desmatamento para a Amazônia Legal para 2024 — INPE PRODES (@geobr-inpe-prodes-2024: 0, is #reference, #part-of @geobr-sources) { r_T5RD77GXJHXYFJSKM2DACT2S3V
+Instituto Nacional de Pesquisas Espaciais. "A taxa consolidada de desmatamento para os nove estados da Amazônia Legal para 2024 é de 6.518 km2". Technical note, São José dos Campos, 25 July 2025, 7 pages. Portuguese.
+
+PDF: https://data.inpe.br/biomasbr/wp-content/uploads/sites/3/2025/07/Nota_tecnica_PRODES_2024_consolidada.pdf — data and maps: https://terrabrasilis.dpi.inpe.br/
+
+**Licence:** public data of a federal institute; cite INPE as source.
+
+**Inspected on 12 December 2026:** the whole note. Period 1 August 2023 to 31 July 2024; 6,518 km², 28.09 per cent below 9,064 km² in 2023; Pará 2,395, Mato Grosso 1,257, Amazonas 1,223, together 74.79 per cent; Sentinel-2 and Sentinel-1 images, ALOS-2 where needed; polygons above 6.25 hectares counted for the series since 1988; series peaks 29,059 km² in 1995 and 27,772 in 2004, minimum 4,571 in 2012.
+
+**How to use it:** the official annual clear-cut rate. Read the method before the number, and remember what it does not count.
+
+**Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_T5RD77GXJHXYFJSKM2DACT2S3V

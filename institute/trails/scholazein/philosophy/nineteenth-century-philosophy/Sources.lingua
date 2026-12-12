@@ -1,0 +1,67 @@
+Import "Nineteenth-century-philosophy.lingua"
+Import "sources/Fichte-Science-of-Knowledge-Kroeger.lingua"
+Import "sources/Schelling-System-of-Transcendental-Idealism-Heath.lingua"
+Import "sources/Hegel-Phenomenology-and-Philosophy-of-Right-MIA.lingua"
+Import "sources/Feuerbach-Essence-of-Christianity-Evans.lingua"
+Import "sources/Marx-and-Engels-Marxists-Internet-Archive.lingua"
+Import "sources/Marx-and-Engels-Boitempo-editions.lingua"
+Import "sources/MEGA-Marx-Engels-Gesamtausgabe.lingua"
+Import "sources/Schopenhauer-World-as-Will-Haldane-Kemp.lingua"
+Import "sources/Kierkegaard-Selections-Hollander.lingua"
+Import "sources/Nietzsche-Levy-edition-Gutenberg.lingua"
+Import "sources/Nietzsche-Source-eKGWB.lingua"
+Import "sources/Nietzsche-Paulo-Cesar-de-Souza-translations.lingua"
+Import "sources/Comte-Positive-Philosophy-Martineau.lingua"
+Import "sources/Bentham-Principles-Bennett.lingua"
+Import "sources/Mill-Utilitarianism-On-Liberty-Subjection.lingua"
+Import "sources/Peirce-Illustrations-of-the-Logic-of-Science.lingua"
+Import "sources/James-Pragmatism.lingua"
+Import "sources/Dewey-Reconstruction-in-Philosophy.lingua"
+Import "sources/Positivist-Church-of-Brazil-pamphlets.lingua"
+Import "sources/Republic-legislation-Planalto.lingua"
+Import "sources/Carvalho-A-formacao-das-almas.lingua"
+Import "sources/Romero-and-Lins-on-positivism-in-Brazil.lingua"
+Import "sources/Stanford-Encyclopedia-nineteenth-century-entries.lingua"
+
+Nineteenth-century philosophy sources — open editions, Brazilian documents and guides (@c19-sources: 0, is #chapter, #part-of @nineteenth-century-philosophy) { r_26G9KR9W52J484F4J8TJYMQ3V6
+The primary texts are read in public-domain English translations on Project Gutenberg, the Internet Archive and the Marxists Internet Archive, in Jonathan Bennett's modernised Bentham, and on Wikisource for Peirce; the critical editions MEGA and Nietzsche Source are the authorities for the methods lesson. Portuguese readings come from the Marxists Internet Archive's Portuguese section and from the Boitempo and Companhia das Letras translations. The independent investigation uses Brazilian primary documents: the pamphlets of the Positivist Church of Brazil and the founding laws of the Republic on the Planalto portal. Copyrighted books are named with chapter assignments and marked when they were not inspected. No book or scan is kept in this repository.
+
+**Primary texts.**
+
+- [The Science of Knowledge — J. G. Fichte, translated by A. E. Kroeger, 1868](sources/Fichte-Science-of-Knowledge-Kroeger.lingua#r_FEPVNHRCDFXB8EYT7351W0DD2A)
+- [System of Transcendental Idealism — F. W. J. Schelling, translated by Peter Heath, selection on the Marxists Internet Archive](sources/Schelling-System-of-Transcendental-Idealism-Heath.lingua#r_G9F6GS0YTYRP4Q310JARB789EC)
+- [Hegel's Phenomenology of Mind, Baillie translation, and Philosophy of Right, Dyde translation](sources/Hegel-Phenomenology-and-Philosophy-of-Right-MIA.lingua#r_ZGJ8VTT4C24BX4MBCE8VXP24GQ)
+- [The Essence of Christianity — Ludwig Feuerbach, translated by Marian Evans](sources/Feuerbach-Essence-of-Christianity-Evans.lingua#r_WAW15DPH5W24N3PZ7FQMR5X8K8)
+- [Marx and Engels — open English and Portuguese texts](sources/Marx-and-Engels-Marxists-Internet-Archive.lingua#r_ETEWP1RA3JAVSAN0MPWRMR3F4B)
+- [Marx and Engels in Brazilian translation — the Boitempo editions](sources/Marx-and-Engels-Boitempo-editions.lingua#r_9MJKQ4HDC1X2YX5HVBH70AZ58R)
+- [The World as Will and Idea — Arthur Schopenhauer, translated by Haldane and Kemp](sources/Schopenhauer-World-as-Will-Haldane-Kemp.lingua#r_Y76PG75MDG9JVZ6EA5KS8Q9X92)
+- [Selections from the Writings of Kierkegaard — translated by L. M. Hollander, 1923](sources/Kierkegaard-Selections-Hollander.lingua#r_F7FGVV0CQ29CKDN6J34S24Y88X)
+- [Nietzsche in the Levy English edition](sources/Nietzsche-Levy-edition-Gutenberg.lingua#r_6G40QZZPWEAWYCXSSVD9DKF1SH)
+- [Nietzsche in Brazilian translation — Paulo César de Souza](sources/Nietzsche-Paulo-Cesar-de-Souza-translations.lingua#r_H9P990A84QAQ631HCJK19KA790)
+- [The Positive Philosophy of Auguste Comte — Harriet Martineau](sources/Comte-Positive-Philosophy-Martineau.lingua#r_MK5QA5PWM558KQZ3FT3MYZTQKG)
+- [Principles of Morals and Legislation — Jeremy Bentham, version by Jonathan Bennett](sources/Bentham-Principles-Bennett.lingua#r_Y6DAF3SRKNE992AMW4MTJE3RW4)
+- [John Stuart Mill — Utilitarianism, On Liberty and The Subjection of Women](sources/Mill-Utilitarianism-On-Liberty-Subjection.lingua#r_F60Z1BTEFMJJ0YNHJMQGJB92DZ)
+- [The Fixation of Belief and How to Make Our Ideas Clear — Charles S. Peirce](sources/Peirce-Illustrations-of-the-Logic-of-Science.lingua#r_Y25VJZD23S4P1MS4VHDFF9SGAH)
+- [Pragmatism — William James, 1907](sources/James-Pragmatism.lingua#r_TBS95JF36SVQVS9TZP7BVGHF69)
+- [Reconstruction in Philosophy — John Dewey, 1920](sources/Dewey-Reconstruction-in-Philosophy.lingua#r_TC6YHWAKT91BF613VXGCMTG4P7)
+
+**Critical editions.**
+
+- [MEGA and MEGAdigital — the historical-critical edition of Marx and Engels](sources/MEGA-Marx-Engels-Gesamtausgabe.lingua#r_S0HCKH4V1SW0SMJMG2M4CZPXGZ)
+- [Nietzsche Source — eKGWB and DFGA](sources/Nietzsche-Source-eKGWB.lingua#r_82R84HB64687JNY6WW7AGYG0NB)
+
+**Brazilian documents and scholarship for the investigation.**
+
+- [Pamphlets of the Positivist Church of Brazil, nos. 11, 82 and 110](sources/Positivist-Church-of-Brazil-pamphlets.lingua#r_2EMZGQ4PK62GK8NC44WZE93BW0)
+- [Founding laws of the Brazilian Republic, 1889–1891 — Planalto](sources/Republic-legislation-Planalto.lingua#r_5XRB863PKPCG7G6C16THYNM6QE)
+- [A formação das almas — José Murilo de Carvalho, 1990](sources/Carvalho-A-formacao-das-almas.lingua#r_KK8F7WT9K6MHXZDAW4FFV4TESM)
+- [Two Brazilian histories of positivism — Sílvio Romero and Ivan Lins](sources/Romero-and-Lins-on-positivism-in-Brazil.lingua#r_5GKACVA9VAA76RTB0W40TADDD3)
+
+**Guide.**
+
+- [Stanford Encyclopedia of Philosophy — entries for the nineteenth century](sources/Stanford-Encyclopedia-nineteenth-century-entries.lingua#r_FVDNRYTSZ13CSP8A1DE3PBN5JG)
+
+**Access.** Public domain: Kroeger's Fichte, Baillie's and Dyde's Hegel, Evans's Feuerbach, the Gutenberg Marx Manifesto, Haldane and Kemp's Schopenhauer, Hollander's Kierkegaard, the Levy Nietzsche, Martineau's Comte, Mill, Peirce, James, Dewey, Romero and the positivist pamphlets of 1884–1894. Free to read with rights reserved: Bennett's Bentham, the Stanford Encyclopedia, Heath's Schelling as hosted by the Marxists Internet Archive, and the archive's transcriptions of copyrighted translations. Licence stated inconsistently: MEGAdigital. Copyrighted and not inspected: the Boitempo and Companhia das Letras translations, Carvalho's book, Lins's history, and the Hong translations of Kierkegaard. Every entry was checked on 12 December 2026; the planalto.gov.br pages timed out to direct requests and were read through a web reader.
+
+**Return:** [Nineteenth-century philosophy](Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6).
+} r_26G9KR9W52J484F4J8TJYMQ3V6

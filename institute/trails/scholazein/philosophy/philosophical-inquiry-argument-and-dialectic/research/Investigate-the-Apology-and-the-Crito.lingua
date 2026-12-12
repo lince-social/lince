@@ -1,0 +1,40 @@
+Import "../Philosophical-inquiry-argument-and-dialectic.lingua"
+
+Investigate a disputed consistency: does the Crito contradict the Apology? (@phinq-investigation: 0, is #chapter, #part-of @philosophical-inquiry-argument-and-dialectic, #source "../sources/Plato-Apology-Jowett.lingua#r_BVPJ14M78M8TZAJPB9V7CZJ2A6", #source "../sources/Plato-Crito-Jowett.lingua#r_V7GX71J2YK7BQ6JRCPARPZ57ZD", #source "../sources/Perseus-Plato-Burnet-Fowler.lingua#r_NF5CAWXZYABYACVT80E58M3PPQ", #source "../sources/Matos-Junior-Elenchos-Apologia.lingua#r_V1RD6Q62ZGC22YDCTPGSYXYHJC", #source "../sources/Further-scholarship.lingua#r_XH29DSZRJK52QSMY0BYDX76XC8") { r_JC9FQY3H942AY2MZCC0V0ZMP84
+**The task.** In the Apology, Socrates tells the jury that if they acquitted him on condition that he stop philosophising, he would refuse: "I shall obey God rather than you". In the Crito, the Laws tell him that a citizen must "either persuade" the city "or do what it commands", and Socrates accepts their argument and stays to die. Is this a contradiction? If not, what reading of the two dialogues removes it, and at what cost? This is a real and long-running dispute in the scholarship on Socrates. You will investigate it from the primary texts, reconstruct the rival interpretations, test an alternative explanation, revise your conclusion after criticism, and preserve the evidence so another reader can check every step.
+
+**Primary evidence.** Read and cite by Stephanus number:
+
+- Apology 28d–30c: the soldier who keeps his post; the conditional acquittal and "I shall obey God rather than you", 29c–d.
+- Apology 31c–32e: Socrates' refusal, as a member of the presiding committee, to put the Arginusae generals to a collective trial "contrary to law", and his refusal under the Thirty to fetch Leon of Salamis for execution.
+- Apology 37e–38a: why he cannot keep quiet.
+- Crito 46b–50a: the principles agreed before the Laws speak.
+- Crito 50a–54d: the speech of the Laws, especially 51b–c, "persuade or obey", and 52a–53a, the tacit agreement.
+
+Use three versions: [Jowett's Apology](../sources/Plato-Apology-Jowett.lingua#r_BVPJ14M78M8TZAJPB9V7CZJ2A6) and [Crito](../sources/Plato-Crito-Jowett.lingua#r_V7GX71J2YK7BQ6JRCPARPZ57ZD); Burnet's Greek text with Fowler's translation at [the Perseus Digital Library](../sources/Perseus-Plato-Burnet-Fowler.lingua#r_NF5CAWXZYABYACVT80E58M3PPQ), where the Stephanus sections are marked; and Carlos Alberto Nunes's bilingual Portuguese [Apologia de Sócrates / Críton](../../ancient-greek-philosophy/sources/Apology-Crito-Nunes.lingua#r_5653D0KAK9093C4VMSTEZJ3MBW) from EdUFPA, if you can obtain it. Note a detail of the Greek: at Apology 29d Socrates says *peisomai* to the god, from *peithomai*, "be persuaded by, obey", and at Crito 51b the Laws demand *ē peithein ē poiein*, "either persuade or do". The same verb family carries both obedience and persuasion; a translation can hide this.
+
+**The rival interpretations.** Reconstruct each in numbered premises, with the passages it relies on.
+
+1. *Real inconsistency.* The two dialogues express incompatible views: the Apology defends disobedience on grounds of conscience, the Crito an almost unconditional duty to obey. Either Plato changed his mind between them, or Socrates' positions were not systematic.
+2. *Persuade or accept the penalty.* "Persuade or obey" permits disobedience to an unjust command provided one openly tries to persuade the city and submits to its penalty. Refusing to stop philosophising, refusing to fetch Leon, and staying to die are all consistent with this: Socrates disobeys openly and does not evade punishment. This reading, developed at length by Richard Kraut in Socrates and the State, makes Socrates a forerunner of civil disobedience.
+3. *No law was ever at stake.* The conditional acquittal in the Apology is hypothetical and would not be a law of the city; the Thirty were not a lawful government. Socrates never disobeyed a legal command, so there is nothing to reconcile.
+4. *The Laws are not Socrates.* The speech is addressed to Crito, who cannot follow dialectic, and Socrates presents it as a voice that enchants him like flutes in the ears of a mystic. It persuades Crito to accept a decision Socrates has made on other grounds, those of 46b–50a. Roslyn Weiss's Socrates Dissatisfied defends a version of this reading.
+
+**An alternative explanation to test.** Interpretations 2–4 explain the tension by what Socrates believed. Test instead an explanation from audience and genre: the Apology is a public speech to five hundred jurors who must be shown that Socrates is pious and not a subversive; the Crito is a private conversation designed to show that Socrates was a loyal citizen. Each emphasis may serve Plato's defence of his teacher before a different suspicion. What would count as evidence for this explanation? Look for passages where each text answers a charge made against Socrates by his accusers or by later critics such as the pamphlet of Polycrates, described in the scholarship, and for passages that do not fit the explanation. The Brazilian article by [Fábio Amorim de Matos Júnior](../sources/Matos-Junior-Elenchos-Apologia.lingua#r_V1RD6Q62ZGC22YDCTPGSYXYHJC) on the limits of the elenchus in the Athenian court is a model of reading the Apology through its dramatic and legal setting.
+
+**Method.** Use every tool of this trail. Reconstruct; test each interpretation by counterexample, for instance by asking whether interpretation 2 can explain why Socrates refuses even to propose exile at his trial; set out the main question as a disputed question with objections, *sed contra*, answer and replies; and write the result as an essay of 3,000–4,000 words in the form taught in [Write a philosophical essay](../methods/Write-a-philosophical-essay.lingua#r_6DMDA5SPZWSJFD37N871JZFV6E).
+
+**Evidence to preserve.**
+
+1. A passage table: each passage, its Stephanus reference, its wording in Jowett, Fowler and one other version, and the Greek of the key words.
+2. A numbered reconstruction of each of the four interpretations and of the alternative explanation, with the passages each depends on and those it must explain away.
+3. The list of secondary works you actually read, with pages, separated from works you know only by citation.
+4. Your first draft, the written criticism you received from another reader, and your revised draft, kept unchanged so the revision is visible.
+5. A note of what remains unresolved.
+
+**Criticism and revision.** Give your draft to a reader who holds a different interpretation. Ask for the strongest objection, in writing. Revise. Your final essay must state which interpretation, or combination, best fits the evidence, why the alternative explanation from audience and genre does or does not succeed, and what evidence would change your mind.
+
+**Standard.** This is independent work: it meets the trail's independent mastery when the conclusion follows from the preserved passages, the rival readings are presented so their defenders would accept them, the alternative explanation has been genuinely tested, and the revision answers the criticism received.
+
+**Return:** [Philosophical inquiry, argument, and dialectic](../Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+} r_JC9FQY3H942AY2MZCC0V0ZMP84

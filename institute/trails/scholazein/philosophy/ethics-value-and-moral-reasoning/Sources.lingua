@@ -1,0 +1,55 @@
+Import "Ethics-value-and-moral-reasoning.lingua"
+Import "sources/Kant-Groundwork-Abbott-Gutenberg.lingua"
+Import "sources/Kant-Groundwork-Bennett.lingua"
+Import "sources/Kant-Comentarios-NEFIPO-UFSC.lingua"
+Import "sources/Hume-Treatise-Gutenberg.lingua"
+Import "sources/Bentham-Introduction-Bennett.lingua"
+Import "sources/Mill-Utilitarianism-Gutenberg.lingua"
+Import "sources/Confucius-Analects-Legge.lingua"
+Import "sources/Hobbes-Leviathan-Gutenberg.lingua"
+Import "sources/Sartre-and-Beauvoir-Marxists-Internet-Archive.lingua"
+Import "sources/Moore-Principia-Ethica-Gutenberg.lingua"
+Import "sources/Aquinas-Summa-natural-law-New-Advent.lingua"
+Import "sources/Gendler-PHIL-181-Open-Yale.lingua"
+Import "sources/SEP-ethics-entries.lingua"
+Import "sources/Brazil-organ-donation-law-Planalto.lingua"
+Import "sources/ABTO-Registro-Brasileiro-de-Transplantes-2025.lingua"
+Import "sources/Pimentel-Sarsur-Dadalto-Revista-Bioetica-2018.lingua"
+Import "sources/Modern-works-named-not-inspected.lingua"
+
+Ethics sources — open texts, a course, encyclopedia guides, Brazilian law and data (@ethvm-sources: 0, is #chapter, #part-of @ethics-value-and-moral-reasoning) { r_F29TJNMM0ZNEPNYRJC6C3ZNZYA
+The trail reads the classics of moral philosophy in open editions. It uses one open course and the Stanford Encyclopedia as guides, a Brazilian commentary on Kant, and, for the investigation, Brazilian law, national transplant data and an open bioethics article. The lessons give their own explanations and assign exact chapters, sections and passages. All books and data files stay outside the repository.
+
+**Primary texts.**
+
+- [Immanuel Kant — Fundamental Principles of the Metaphysic of Morals, translated by Thomas Kingsmill Abbott](sources/Kant-Groundwork-Abbott-Gutenberg.lingua#r_71ZCP890C3PG2Z5EHSYND52D7J)
+- [Immanuel Kant — Groundwork for the Metaphysic of Morals, Jonathan Bennett's version](sources/Kant-Groundwork-Bennett.lingua#r_2097HS108K2KJDV10E2ZSB88DF)
+- [David Hume — A Treatise of Human Nature, Project Gutenberg](sources/Hume-Treatise-Gutenberg.lingua#r_0CW4XZA1V4BQM8NPRBJJ2JA8ZT)
+- [Jeremy Bentham — An Introduction to the Principles of Morals and Legislation, Jonathan Bennett's version](sources/Bentham-Introduction-Bennett.lingua#r_1WHHWJ41SA4VM78TRBN9TRNQD2)
+- [John Stuart Mill — Utilitarianism, Project Gutenberg](sources/Mill-Utilitarianism-Gutenberg.lingua#r_HBMDFDD1TBFR6TP7M1MQMJDRJ7)
+- [Confucius — The Analects, translated by James Legge, Project Gutenberg](sources/Confucius-Analects-Legge.lingua#r_26TMZ3BTPFFSVQXVD48TD67SGR)
+- [Thomas Aquinas — Summa Theologiae I–II question 94, on the natural law, New Advent](sources/Aquinas-Summa-natural-law-New-Advent.lingua#r_JPS5Q9NYQ26YHKPVKHZM3RNMQT)
+- [Thomas Hobbes — Leviathan, Project Gutenberg](sources/Hobbes-Leviathan-Gutenberg.lingua#r_TRZ7F5ZZ0WT833A403A0Q13S15)
+- [G. E. Moore — Principia Ethica, Project Gutenberg](sources/Moore-Principia-Ethica-Gutenberg.lingua#r_S39C4VNFZ9RFZ36J8MPD2FB40E)
+- [Sartre, Existentialism is a Humanism, and Beauvoir, The Ethics of Ambiguity — Marxists Internet Archive](sources/Sartre-and-Beauvoir-Marxists-Internet-Archive.lingua#r_CTFVWJZ3452AXGS0T4TNEN6MZF)
+
+Aristotle's *Nicomachean Ethics* and Epictetus's *Encheiridion* are read in the editions recorded by the Greek trail: [The Nicomachean Ethics of Aristotle](../ancient-greek-philosophy/sources/Nicomachean-Ethics.lingua#r_62ZRER59RNE2H3T9Y081AA4835) and [A Selection from the Discourses of Epictetus with the Encheiridion](../ancient-greek-philosophy/sources/Epictetus-Long.lingua#r_5VCYFDR3KPWTJ3T35X5MW4T4BD), with the Portuguese [Encheirídion of Dinucci and Julien](../ancient-greek-philosophy/sources/Epictetus-Dinucci-Julien.lingua#r_0T9SP89H4SNVSN6XV25QY7EF9W).
+
+**Guides and course.**
+
+- [Stanford Encyclopedia of Philosophy — entries used by the ethics trail](sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ)
+- [Tamar Gendler — Philosophy and the Science of Human Nature, Open Yale Courses PHIL 181](sources/Gendler-PHIL-181-Open-Yale.lingua#r_3KDYKR9S7C0AJMJQ9PVB5GYX90)
+- [Comentários às obras de Kant — Fundamentação da Metafísica dos Costumes, NEFIPO UFSC 2022](sources/Kant-Comentarios-NEFIPO-UFSC.lingua#r_4KWN6ZHA2DKVK0027DFA7DYWWP)
+
+**Investigation: Brazilian law, data and scholarship.**
+
+- [Brazil — Lei 9.434 of 1997, Lei 10.211 of 2001 and Decreto 9.175 of 2017 on organ donation, Planalto](sources/Brazil-organ-donation-law-Planalto.lingua#r_X88T36RZW78Q0NB7BGV3EWDHCZ)
+- [ABTO — Registro Brasileiro de Transplantes 2025, population edition](sources/ABTO-Registro-Brasileiro-de-Transplantes-2025.lingua#r_DMCDYNEYM26W9QGRVWJMQEF4DA)
+- [Pimentel, Sarsur and Dadalto — Autonomia na doação de órgãos post mortem no Brasil, Revista Bioética 2018](sources/Pimentel-Sarsur-Dadalto-Revista-Bioetica-2018.lingua#r_T7E8H0345YYGFFZM4F30F1DZQ0)
+
+**Named, not inspected.** [Modern ethics readings named from the bibliography, not inspected](sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH): Anscombe, MacIntyre, Singer, Rawls, Scanlon, Gilligan, Foot, Thomson, Ayer, Mackie and Marilena Chauí's *Convite à Filosofia*.
+
+**Access.** Gutenberg texts are public domain in the USA, and all but Moore's are public domain in Brazil too. Bennett's versions and the New Advent web edition are free to read with rights reserved. The NEFIPO volume is CC BY-NC 3.0, the Revista Bioética article CC BY 4.0, and Open Yale Courses CC BY-NC-SA 3.0. Brazilian statutes are free of copyright. The ABTO report is free to read with no licence stated, and the SEP is free to read. The Sartre and Beauvoir translations are in copyright and are only linked. Every entry was checked on 12 December 2026. The Chinese Text Project answered with an access notice; planalto.gov.br timed out for direct requests but was read through the WebFetch tool.
+
+**Return:** [Ethics, value, and moral reasoning](Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X).
+} r_F29TJNMM0ZNEPNYRJC6C3ZNZYA

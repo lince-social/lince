@@ -1,0 +1,28 @@
+Import "../Methods-of-social-investigation.lingua"
+
+Design a social investigation: question, concepts, cases and claims (@socmeth-design: 0, is #chapter, #part-of @methods-of-social-investigation, #source "../../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H", #source "../sources/Methods-books.lingua#r_MHFKXM8FHPB0HFAVQN8QBG00FB", #methods-of-social-investigation "Surveys-questionnaires-and-sampling.lingua#r_CWAYEZFJVTFNFN00EWKTWP14XN") { r_1SAAMKCRHZ2RSQBW56CYANG3JD
+**Read:** [Introduction to Sociology 3e](../../sociological-theory-and-social-explanation/sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H), chapter 2, sections 2.1 "Approaches to Sociological Research" and 2.2 "Research Methods". From the [methods books](../sources/Methods-books.lingua#r_MHFKXM8FHPB0HFAVQN8QBG00FB): Howard S. Becker, *Tricks of the Trade* (1998), chapter 2 "Imagery" and chapter 3 "Sampling" — in Portuguese *Segredos e truques da pesquisa* (Zahar); Charles Ragin and Lisa Amoroso, *Constructing Social Research*, chapters 1–3, on the dialogue between ideas and evidence. Durkheim's *Rules of Sociological Method*, chapter 2, on defining the object by observable characteristics, is in the [theory trail's Durkheim record](../../sociological-theory-and-social-explanation/sources/Durkheim-Alcan-editions.lingua#r_3XKABQ50V2P6HTKQX59DT9QWKQ).
+
+**The source first.** OpenStax describes the scientific method as a cycle: ask a question, review the literature, form a hypothesis, design and conduct the study, draw conclusions and report. It distinguishes *reliability*, getting the same result on repeating a measurement, from *validity*, measuring what one means to measure; it defines an *operational definition* as the specification of how an abstract concept will be observed; and it distinguishes the positivist approach, which seeks general patterns, from the interpretive one, which seeks the meanings people give to their situation. Becker's chapters argue the other side of the same coin: every study begins from an *imagery* of the case — a picture of what kind of thing it is — and the researcher's task is to make that imagery explicit, look for the cases that would contradict it, and avoid letting the convenience of available cases decide what is studied.
+
+**Four decisions.** Every investigation, whatever its method, has to settle:
+
+1. *The question.* Descriptive (how many, how distributed), explanatory (why, by what mechanism) or interpretive (what does it mean to those involved). A good question is bounded in place and time and can be answered wrong.
+2. *The concepts and their indicators.* "Social class", "religiosity", "trust" or "violence" have to be translated into something observable — an occupation code, frequency of attendance, an answer to a question, a homicide record — and every translation loses something. Write down what each indicator includes and leaves out.
+3. *The cases and units.* Individuals, households, schools, municipalities, countries, events or documents. The unit of observation is not always the unit of explanation: Durkheim observed provincial rates and explained them by integration, which risks the ecological fallacy.
+4. *The claim.* Description, association, causation or interpretation. Each needs different evidence; a correlation in survey data does not by itself support a causal claim, and a set of rich interviews does not by itself support a claim about frequencies.
+
+**Its conditions.** Research design is constrained by money, time, access and ethics. Brazilian social research depends on public data producers — IBGE, INEP, DATASUS, IPEA — on university funding from CNPq, CAPES and state foundations such as FAPESP, and on review by research ethics committees under the National Health Council's Resolution 510/2016 for the human and social sciences. Access shapes questions: what IBGE asks determines what can be counted, and what communities allow determines what can be observed.
+
+**Interpretation.** The mainstream view, represented in quantitative methodology by King, Keohane and Verba's *Designing Social Inquiry* (1994), holds that qualitative and quantitative research share one logic of inference and should be judged by the same standards of description and causal inference. The strongest rival view, from interpretive and case-oriented researchers such as Ragin, Becker and the authors of *Rethinking Social Inquiry* (Brady and Collier), holds that case studies have their own logic: they trace processes within a case, attend to configurations of conditions, and build concepts that variables cannot. Most good designs combine both, choosing methods by the question.
+
+**Work.**
+
+1. Write one descriptive, one explanatory and one interpretive question about the same topic — for example, women's participation in paid work in your municipality.
+2. Choose one concept from your questions and write three operational definitions, with what each includes and excludes.
+3. For the explanatory question, write the claim you would like to make and list the evidence that could refute it. Use [Connect each claim to observations, methods and premises](../../../../ergon/hephaestus/inquiry/core/Connect-each-claim-to-observations-methods-and-premises.lingua#r_00085ECCDE383B7726ECB440F6) as a template.
+
+**Continue:** [Surveys, questionnaires and sampling](Surveys-questionnaires-and-sampling.lingua#r_CWAYEZFJVTFNFN00EWKTWP14XN).
+
+**Return:** [Methods of social investigation](../Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
+} r_1SAAMKCRHZ2RSQBW56CYANG3JD

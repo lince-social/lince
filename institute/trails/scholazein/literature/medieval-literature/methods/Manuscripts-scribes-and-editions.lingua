@@ -1,0 +1,51 @@
+Import "../Medieval-literature.lingua"
+
+Manuscripts, scribes and editions — how a medieval text reaches you (@medlit-manuscripts: 0, is #chapter, #part-of @medieval-literature, #source "../sources/Canterbury-Tales-Skeat.lingua#r_ASHDCDQB1PTR6GGCNBGQT7GA7J", #source "../sources/Malory-Morte-dArthur-Pollard.lingua#r_FSQ9PEDWWQV4FR79CT96QTRJYW", #source "../sources/Cantigas-Medievais-Galego-Portuguesas.lingua#r_F6Y12D84862PP5WRQ64H3MVWM3", #source "../sources/Dante-Machado-de-Assis.lingua#r_2Y32B7FK6ZPYMJ0CQFPJN2CVCD", #source "../sources/Decameron-Massera-Wikisource.lingua#r_29048R745YM606SPA2K4M7TZGX", #medieval-literature "../research/Investigate-the-travels-of-Griselda.lingua#r_Y2A13PWNWSZ2Y1PFRKN8VFAZN9") { r_R0GH8TRHCEETXNN9CDJ3FZS6AF
+**Read:** four editors' own accounts of their texts, and one manuscript database.
+
+1. [Skeat's Canterbury Tales](../sources/Canterbury-Tales-Skeat.lingua#r_ASHDCDQB1PTR6GGCNBGQT7GA7J), Introduction:
+   - section 1, "The Present Text", where Skeat says his text rests on the Chaucer Society's Six-text edition;
+   - section 2, the list of manuscripts, with the four "types": Ellesmere, Harleian, Corpus and Caxton;
+   - section 3, the printed editions, Caxton about 1477–8 "from a poor MS" and again about 1483 "from a better MS";
+   - section 4, the plan of the edition: the text is "founded upon that of the Ellesmere MS." and collated with six other manuscripts.
+   Then look at the variant notes under the Clerk's Prologue, E 31–33, with the sigla E (Ellesmere), Hn (Hengwrt), Cm (Cambridge Gg. 4. 27), Hl (Harleian 7334), Cp (Corpus), Pt (Petworth) and Ln (Lansdowne).
+2. [A. W. Pollard's introduction to Malory](../sources/Malory-Morte-dArthur-Pollard.lingua#r_FSQ9PEDWWQV4FR79CT96QTRJYW), volume 1, where he writes that "no manuscript of it has come down to us", that Caxton divided the work into twenty-one books and wrote the chapter headings, and that "Malory's manuscript must have disappeared".
+3. [Cantigas Medievais Galego-Portuguesas](../sources/Cantigas-Medievais-Galego-Portuguesas.lingua#r_F6Y12D84862PP5WRQ64H3MVWM3): the "Apresentação", section 3 on the editorial criteria (direct reading of the manuscripts, conjectural readings flagged in notes, gaps marked with brackets, normalised modern spelling), and the "Manuscritos" page.
+4. The heading of [Machado de Assis's "Dante"](../sources/Dante-Machado-de-Assis.lingua#r_2Y32B7FK6ZPYMJ0CQFPJN2CVCD) on Portuguese Wikisource, which reads "Purgatorio, canto XXV" above a translation of Inferno XXV.
+5. The title page of [Massèra's Decameron](../sources/Decameron-Massera-Wikisource.lingua#r_29048R745YM606SPA2K4M7TZGX) on Italian Wikisource: Bari, Laterza, 1927.
+
+**The source first.** Every medieval work in this trail reached you through a chain: author, scribes, later scribes, a collector, a modern editor, a printer or website, and a translator. Before printing, every copy was made by hand, and every copy differs.
+- **Beowulf** survives in one copy, which was damaged by fire in 1731.
+- **The Song of Roland** survives in several versions. The Oxford copy, Bodleian MS Digby 23, is only the oldest.
+- **The Canterbury Tales** survives in more than eighty manuscripts that disagree on the order of the tales and on thousands of words.
+- **The Galician-Portuguese songs** survive mostly in copies made in sixteenth-century Italy, centuries after they were sung.
+- **The Decameron** survives in many copies and in Boccaccio's own late autograph, the Berlin manuscript Hamilton 90. The 1927 Laterza text on Wikisource was edited before modern editors, led by Vittore Branca, based their texts on that autograph.
+
+The editor's choice is part of what you read. Malory shows this sharply. When Pollard wrote, Caxton's 1485 print was the only witness. In 1934 a manuscript of the work was found in the library of Winchester College; it is now in the British Library. It differs from Caxton's text in divisions and wording, and Eugène Vinaver's edition of 1947, *The Works of Sir Thomas Malory*, was based on it. The book you read changes with the witness the editor trusts.
+
+**Its conditions.** Manuscripts were expensive.
+- **Materials:** parchment from animal skins, then paper from linen rags. Paper mills spread in Italy from the thirteenth century and made books cheaper; on how paper is made and recycled, see [Timber, paper and packaging systems](../../../../ergon/hephaestus/materials/timber-paper-and-packaging-systems/Timber-paper-and-packaging-systems.lingua#r_1EK7CM15ZR70X480KKR4F150KT).
+- **Labour:** scribes, illuminators, binders, and the monasteries, universities, workshops and patrons that paid them.
+- **Print:** after the press, the printer joined this chain as a new kind of editor. Caxton chose the manuscript, divided Malory into books, and printed the Canterbury Tales twice when he learned that his first copy was poor.
+
+The survival of a text is itself a material history. A burned library, a parchment reused in a binding (the Vindel parchment with Martim Codax's music), or a forgotten manuscript in a school library can make or unmake a literature. Preserving digital texts raises the same questions today; see [Data storage and archival technology](../../../../ergon/hephaestus/computer-science/data-storage-and-archival-technology/Data-storage-and-archival-technology.lingua#r_0PNYTKZKVPHJJ2SGK7D1C3PD39). For how historians criticise sources in general, see [Historical inquiry and historiography](../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
+
+**Interpretation.** There are two classic methods of editing.
+- **Stemmatics,** associated with Karl Lachmann in the nineteenth century, groups manuscripts by their shared errors into a family tree, a stemma, and reconstructs the lost original from the tree's top. This is the main tradition, still taught and used.
+- **The best-text method** came from Joseph Bédier, who found that stemmas of Old French texts kept dividing suspiciously into two branches. He proposed choosing the best manuscript and correcting it only where it is clearly wrong.
+
+Skeat's Chaucer takes the Ellesmere manuscript as its base and corrects it from the six others he collated, a best-text method with eclectic repairs. The cantigas database edits each song from its manuscripts and flags every conjecture.
+
+The **theory lens** is the "new" or "material" philology of Bernard Cerquiglini's *Éloge de la variante* (1989), named here without inspection; see [Literary theory and criticism](../../literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1). It says medieval writing *is* variance. Each manuscript is a real historical version read by real people, and the single authorial original is partly a modern fiction. The rival position defends the author: Chaucer and Dante wrote particular words, and an edition that does not try to recover them gives up on the work.
+
+**Work:**
+
+1. In Skeat's notes to the Clerk's Prologue E 31–33, list every variant and the manuscripts that carry it. Say which reading Skeat prints and why you think he chose it.
+2. Make a one-page "witness card" for one work in this trail. Give its surviving manuscripts or prints as far as your sources state them, the base of the edition you read, its date, its editor, and what the editor says about the other witnesses.
+3. Open one cantiga in the database and compare the manuscript image with the edited text line by line. Record every normalisation, such as spelling, word division or punctuation, and every conjecture the reading notes flag.
+4. Write a short editorial note on Machado's heading. Give the evidence that it is wrong, the likely source of the error (author, first printer, later edition or transcriber), and how an editor should present it without silently erasing it.
+
+**Continue:** [Investigate the travels of Griselda](../research/Investigate-the-travels-of-Griselda.lingua#r_Y2A13PWNWSZ2Y1PFRKN8VFAZN9).
+
+**Return:** [Medieval literature](../Medieval-literature.lingua#r_GFJWCB9BBAW85VGBVT36ZME827).
+} r_R0GH8TRHCEETXNN9CDJ3FZS6AF

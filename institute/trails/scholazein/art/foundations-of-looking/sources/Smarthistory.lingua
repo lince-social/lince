@@ -1,0 +1,13 @@
+Import "../Foundations-of-looking.lingua"
+
+Smarthistory — the open art history textbook (@fol-smarthistory: 0, is #reference, #part-of @fol-sources) { r_4B5K364WXEV3B4FYV59Z9D6HE8
+Smarthistory, founded by Beth Harris and Steven Zucker; essays and videos by several hundred specialist contributors. English, with some Spanish material. Free to read online at [smarthistory.org](https://smarthistory.org/). The essay and video "How to do visual (formal) analysis", in which Harris and Zucker work through Giovanni Bellini's Madonna of the Meadow, is at [smarthistory.org/?p=22319](https://smarthistory.org/?p=22319).
+
+**Licence:** not confirmed in this check, because the site refused automated reading. Treat each page under the terms printed at its foot, and credit the named author of each essay.
+
+**Inspected on 12 December 2026:** the home page and the formal-analysis page both answered HTTP 403 to curl and to the WebFetch tool, so no page body was read. A web search on the same day confirmed the address and title of the formal-analysis page and the existence of Smarthistory essays on close looking and on iconography; their wording was not read. Every Smarthistory reading in the Art trails is therefore an assignment by topic, to be opened by the learner in a browser, not a quotation.
+
+**How to use it:** the first open textbook for every period trail. Search the site for the work in front of you, watch the short video once without pausing, then read the essay and note which of the four lenses it uses and which it leaves out. Its pages name the holding museum, which leads to the museum's own record.
+
+**Return:** [Foundations of looking sources — open textbook, museum records, period treatises and method books](../Sources.lingua#r_Y5463BMV55BWGKQ4A7P6TSY37R).
+} r_4B5K364WXEV3B4FYV59Z9D6HE8

@@ -1,0 +1,36 @@
+Import "Nineteenth-century-literature.lingua"
+Import "sources/Byron-Don-Juan-and-Childe-Harold-Gutenberg.lingua"
+Import "sources/Eugene-Onegin-Pushkin-Spalding-and-Figueiredo.lingua"
+Import "sources/Les-Miserables-Hugo-Hapgood-and-Pessoa-de-Barros.lingua"
+Import "sources/Os-Trabalhadores-do-Mar-Hugo-Machado-de-Assis.lingua"
+Import "sources/Pride-and-Prejudice-and-the-Brontes-Gutenberg.lingua"
+Import "sources/Dickens-Great-Expectations-Pickwick-Oliver-Twist.lingua"
+Import "sources/Dickens-Journals-Online.lingua"
+Import "sources/Balzac-Stendhal-Flaubert-Gutenberg.lingua"
+Import "sources/Germinal-Zola-Gutenberg.lingua"
+Import "sources/Gogol-Turgenev-Tolstoy-Gutenberg.lingua"
+Import "sources/Dostoevsky-Crime-and-Punishment-and-Karamazov.lingua"
+Import "sources/Baudelaire-and-Rimbaud-Gutenberg.lingua"
+Import "sources/Ibsen-and-Chekhov-Gutenberg.lingua"
+Import "sources/Critical-readings-for-the-nineteenth-century.lingua"
+
+Nineteenth-century literature sources — open editions, Brazilian translations, serial archives and criticism (@lit19-sources: 0, is #chapter, #part-of @nineteenth-century-literature) { r_BMJWVYFKWP67TEGYVTS29A5YBK
+Every primary work is read in an open edition on Project Gutenberg, in English and, where possible, in the original French; each major work also has a Brazilian translation, checked on its publisher's page. Machado de Assis's 1866 translation of Hugo is on Project Gutenberg from the Brasiliana Guita e José Mindlin scans. Serial instalments are read on Dickens Journals Online. The critical books are named as readings without inspection. Gutenberg texts are public domain in the United States and free under the Project Gutenberg licence; Dickens Journals Online shows a CC BY badge; the Brazilian translations and the critical books are copyrighted and are linked, not reproduced. All entries were checked on 12 December 2026.
+
+- [Don Juan and Childe Harold's Pilgrimage — Lord Byron, Project Gutenberg ebooks 21700 and 5131](sources/Byron-Don-Juan-and-Childe-Harold-Gutenberg.lingua#r_MZ7HNG4JSG6W8ZYY30T13NWF4D)
+- [Eugene Onegin — Alexander Pushkin, Henry Spalding's 1881 translation, Project Gutenberg 23997, and Rubens Figueiredo's Evguiêni Oniéguin, Penguin-Companhia 2023](sources/Eugene-Onegin-Pushkin-Spalding-and-Figueiredo.lingua#r_CCC4GBK9QEGHZFYATS519ANY5K)
+- [Les Misérables — Victor Hugo, Isabel Hapgood's translation and the French Fantine, Project Gutenberg; Os miseráveis, translated by Frederico Ozanam Pessoa de Barros, Penguin-Companhia 2017](sources/Les-Miserables-Hugo-Hapgood-and-Pessoa-de-Barros.lingua#r_T59WC1AQ8RJYPJ7Z95E3CY1B5M)
+- [Os Trabalhadores do Mar — Victor Hugo, translated by Machado de Assis, Rio de Janeiro 1866, Project Gutenberg 57895](sources/Os-Trabalhadores-do-Mar-Hugo-Machado-de-Assis.lingua#r_2C31GG201HJY6FBXWYTRJ24D44)
+- [Pride and Prejudice, Jane Eyre and Wuthering Heights — Project Gutenberg 1342, 1260 and 768; Orgulho e preconceito, translated by Alexandre Barbosa de Souza, Penguin-Companhia 2011](sources/Pride-and-Prejudice-and-the-Brontes-Gutenberg.lingua#r_HMWJM7W40Q255K76E4CHT64ASV)
+- [Great Expectations, The Pickwick Papers and Oliver Twist — Charles Dickens, Project Gutenberg; Grandes esperanças and Oliver Twist, translated by Paulo Henriques Britto, Penguin-Companhia](sources/Dickens-Great-Expectations-Pickwick-Oliver-Twist.lingua#r_P9NM8NTFCDFWM213NP7T98YJ0S)
+- [Dickens Journals Online — Household Words and All the Year Round, University of Buckingham](sources/Dickens-Journals-Online.lingua#r_BASCP4246HNJ2EB7ZYBKYT48X8)
+- [Father Goriot, The Red and the Black and Madame Bovary — Project Gutenberg in English and French; Madame Bovary, translated by Mário Laranjeira, Penguin-Companhia 2011](sources/Balzac-Stendhal-Flaubert-Gutenberg.lingua#r_TD8BMAPGT6ABY8MP0YYT1S72MQ)
+- [Germinal — Émile Zola, Havelock Ellis's translation and the French text, Project Gutenberg 56528 and 5711](sources/Germinal-Zola-Gutenberg.lingua#r_32XFHGSGCWNM70DM4R3M0FREK1)
+- [Dead Souls, The Mantle, Fathers and Children, War and Peace and Anna Karenina — Project Gutenberg; Anna Kariênina, Companhia das Letras 2017](sources/Gogol-Turgenev-Tolstoy-Gutenberg.lingua#r_8E8HDDTK7FB4775CYS8S0P64EZ)
+- [Crime and Punishment and The Brothers Karamazov — Dostoevsky, Constance Garnett's translations, Project Gutenberg; Crime e castigo, translated by Paulo Bezerra, Editora 34](sources/Dostoevsky-Crime-and-Punishment-and-Karamazov.lingua#r_CKNPYXEP5590V4QGC2FY5MTQX3)
+- [Les Fleurs du mal and Rimbaud's poems — Project Gutenberg; As flores do mal, translated by Júlio Castañon Guimarães, Penguin-Companhia 2019](sources/Baudelaire-and-Rimbaud-Gutenberg.lingua#r_QJZXSRD2S5YSH440A05JJS2CXM)
+- [A Doll's House, Hedda Gabler and Chekhov's plays — Project Gutenberg; A dama do cachorrinho, translated by Boris Schnaiderman, Editora 34](sources/Ibsen-and-Chekhov-Gutenberg.lingua#r_G0G5Z3ZW5Z165YF61HD1S82WWA)
+- [Critical readings — Auerbach, Lukács, Bakhtin, Gilbert and Gubar, Benjamin and Szondi, named without inspection](sources/Critical-readings-for-the-nineteenth-century.lingua#r_137E5JGGPGZH9X5TZ7VSC5PRW1)
+
+**Return:** [Nineteenth-century literature](Nineteenth-century-literature.lingua#r_C0VNNZFJGFQ6AD92XPXY82PYP5).
+} r_BMJWVYFKWP67TEGYVTS29A5YBK

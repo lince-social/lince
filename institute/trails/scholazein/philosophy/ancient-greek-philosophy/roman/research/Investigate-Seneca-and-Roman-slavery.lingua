@@ -1,0 +1,38 @@
+Import "../Roman-philosophy.lingua"
+
+Independent investigation — did Seneca's Stoicism challenge Roman slavery or accommodate it? (@romphil-investigation: 0, is #chapter, #part-of @roman-philosophy, #source "../sources/Seneca-Moral-Letters-Gummere.lingua#r_D3PNW164N4VG40P45KRVXS688E", #source "../sources/Seneca-On-Benefits-Stewart.lingua#r_47VEKMRGS9QVNWM0HNFWB3THFT", #source "../sources/Seneca-Minor-Dialogues-Stewart.lingua#r_RJBDABPJ9N0YA1TMK0PGTFGEY6", #source "../sources/Tacitus-Annals-Church-Brodribb.lingua#r_7NBJ4733QG2T2E48H8ZHQA891X", #source "../sources/Joly-Estoicismo-e-escravidao-em-Seneca.lingua#r_N625E5C7N7W599MVP5GVVSWR9Z", #source "../sources/Cicero-De-Officiis-Miller.lingua#r_7TEHEX616M7D5DP61H1NXY83E3") { r_6YY0GP1DT0E5TXJF26H2FS4H29
+**The task.** Write an argued study of 3,000–5,000 words answering one bounded question: *Did Seneca's Stoic doctrine of shared humanity give Roman readers reasons to change how slaves were treated, or did it make slavery easier to accept by moving freedom into the mind?* The investigation is independent: you choose the passages, weigh rival explanations, test one against the evidence, revise, and preserve what you used so another reader can check it.
+
+**Primary corpus.**
+
+- Seneca, Letter XLVII "On Master and Slave", in [Gummere's translation](../sources/Seneca-Moral-Letters-Gummere.lingua#r_D3PNW164N4VG40P45KRVXS688E), read entire.
+- Seneca, *On Benefits* III, chapters XVIII–XXVIII, in [Stewart's translation](../sources/Seneca-On-Benefits-Stewart.lingua#r_47VEKMRGS9QVNWM0HNFWB3THFT): can a slave confer a benefit on his master? Chapter XX: "It is a mistake to imagine that slavery pervades a man's whole being … It is, therefore, only the body which misfortune hands over to a master."
+- Seneca, *On Anger* III and *Of Clemency* I, in [Stewart's Minor Dialogues](../sources/Seneca-Minor-Dialogues-Stewart.lingua#r_RJBDABPJ9N0YA1TMK0PGTFGEY6): find and record the passages on the treatment of slaves yourself, with chapter numbers.
+- Tacitus, *Annals* XIV.42–45, in [Church and Brodribb's translation](../sources/Tacitus-Annals-Church-Brodribb.lingua#r_7NBJ4733QG2T2E48H8ZHQA891X): in 61 CE a slave murdered the city prefect Pedanius Secundus; by ancient custom the whole household of slaves under his roof was to be executed; the senate debated, Gaius Cassius argued for the custom, the people protested, and the execution was carried out. Seneca was still one of Nero's leading advisers that year (XIV.52 places his decline after the death of Burrus in 62).
+- For comparison: Cicero, *De officiis* I.41, in [Miller's edition](../sources/Cicero-De-Officiis-Miller.lingua#r_7TEHEX616M7D5DP61H1NXY83E3), on justice towards slaves treated as hired labourers; and Aristotle's natural slave in *Politics* I, through [the Greek trail's lesson on political community](../../aristotle/Political-community.lingua#r_0NZK4NKSQVX9NMTAWRT2XNBATD).
+- Secondary reading in Portuguese: [Fábio Duarte Joly, "Estoicismo e escravidão no pensamento de Sêneca"](../sources/Joly-Estoicismo-e-escravidao-em-Seneca.lingua#r_N625E5C7N7W599MVP5GVVSWR9Z), Phoînix 13, 2007, pages 98–114.
+
+**Rival explanations to test.**
+
+1. *Humanitarian reform.* The Stoic claim that slave and master share the same reason and the same fortune pushed Roman practice and law toward milder treatment; Letter XLVII is evidence of a moral change that later imperial legislation limiting masters' powers continued.
+2. *Accommodation, Joly's thesis.* The Stoic view did not break with Aristotle: it kept the slave as an instrument and a part of the master's body, located true freedom in the soul, and so left legal slavery untouched; Seneca used the master–slave relation to think about the emperor's power over his subjects.
+3. *Household management.* The letter is advice on running a large household safely ("as many enemies as you have slaves"; "they are not enemies when we acquire them; we make them enemies"), and its ethics serves the master's security.
+
+**The test.** Choose one rival as your working hypothesis and one as the alternative you must try to refute. A decisive test is the Pedanius case: what would each hypothesis predict about a Stoic adviser's conduct in 61 CE, and what does Tacitus record? Record carefully what Tacitus does and does not say about Seneca, and do not fill the silence. A second test is *On Benefits* III.20: does separating body from mind strengthen the slave's claim to respect, or weaken the claim to bodily freedom?
+
+**Evidence to preserve.** Keep, in a file or notebook you can share:
+
+- every passage you cite, with author, work, book, chapter or letter number, translation and URL, and the Latin of the key sentences from an open Latin text;
+- a witness table for the Pedanius case (Tacitus is our only narrative; note his date, his senatorial viewpoint and the speech he composes for Cassius);
+- the dates that matter for your argument: Seneca's years of influence, the Pedanius affair, the composition of the letters;
+- a log of what you read and rejected, and why;
+- your first draft and your revised conclusion, with a paragraph explaining what changed.
+
+**Conditions to keep in view.** Slavery was the foundation of the Roman economy in Italy; senatorial wealth, including Seneca's estates, depended on slave labour. Slaves of the period were born into slavery, bought from traders or taken in war; historians dispute the proportions. Stoicism was a philosophy written by and for free and mostly wealthy men, though one of its greatest teachers, Epictetus, had been a slave. Your argument should name these conditions when it explains why a doctrine took the shape it did.
+
+**A Brazilian comparison, optional.** Brazil was the last country in the Americas to abolish slavery, in 1888. If you extend the investigation, choose one text from the Brazilian abolition debate, for example Joaquim Nabuco's *O Abolicionismo* (1883), locate it in an edition you can cite, and compare how it argues about slaves' humanity with Seneca's argument. Do not assume any Roman influence without evidence in the text.
+
+**Criteria.** A finished investigation states the question and the answer in its first paragraph; reconstructs Seneca's argument fairly; tests the rival explanation on at least two pieces of evidence; separates what the sources say from inference; and ends with what would change the conclusion. It is ready for criticism when someone who disagrees can check every citation.
+
+**Return:** [Roman philosophy](../Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV). Then continue to the next era: [Late antiquity and medieval philosophy](../../../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+} r_6YY0GP1DT0E5TXJF26H2FS4H29

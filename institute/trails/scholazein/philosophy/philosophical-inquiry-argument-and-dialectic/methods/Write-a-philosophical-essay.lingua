@@ -1,0 +1,46 @@
+Import "../Philosophical-inquiry-argument-and-dialectic.lingua"
+
+Write a philosophical essay: thesis, argument, objection and reply (@phinq-essay: 0, is #chapter, #part-of @philosophical-inquiry-argument-and-dialectic, #source "../sources/Pryor-Guidelines-Writing-Philosophy.lingua#r_PN8136BC72BJFHXMWW4BN270G7", #source "../sources/Montaigne-Essays-Cotton.lingua#r_Z1YWFJYD6D0C26H0FR61Y08VBK", #philosophical-inquiry-argument-and-dialectic "../research/Investigate-the-Apology-and-the-Crito.lingua#r_JC9FQY3H942AY2MZCC0V0ZMP84") { r_6DMDA5SPZWSJFD37N871JZFV6E
+**Read:** [Michel de Montaigne, Essays, translated by Charles Cotton, edited by William Carew Hazlitt](../sources/Montaigne-Essays-Cotton.lingua#r_Z1YWFJYD6D0C26H0FR61Y08VBK): "The Author to the Reader", and Book I, chapter 30 in this edition, "Of Cannibals", which modern editions number I.31; read it whole, about twelve pages. Then [Jim Pryor, Guidelines on Writing a Philosophy Paper](../sources/Pryor-Guidelines-Writing-Philosophy.lingua#r_PN8136BC72BJFHXMWW4BN270G7), whole, giving special attention to the sections on making the structure of the paper obvious, writing as if the reader were lazy, stupid and mean, and anticipating objections.
+
+**The inherited question.** How should philosophical thinking be written down? A dialogue shows several voices; a disputed question gives objections first and replies last; a treatise builds a system from definitions. The essay is a younger form. Montaigne invented the name: an *essai* is a trial or assay, a testing of one's own judgment on a subject. The academic philosophy essay of today keeps that testing but adds the discipline of a single thesis, explicit argument and a reply to the strongest objection. This lesson teaches both, because the first shows what the essay is for and the second how to make it convincing.
+
+**The source first.** Montaigne writes to the reader that his book has "a domestic and private end" and that "it is myself I paint". "Of Cannibals" begins with a Greek king who found nothing barbarous in a Roman army's order, and draws the lesson that we should judge "by the eye of reason, and not from common report". Montaigne then describes what he learned from a man who lived ten or twelve years in Brazil, where Villegaignon founded France Antarctique on Guanabara Bay in 1555. He finds "nothing barbarous and savage in this nation", except "that every one gives the title of barbarism to everything that is not in use in his own country". He describes Tupinambá war, captivity and the eating of enemies, and argues that Europeans who torture the living, as in the wars of religion, are more barbarous than those who eat the dead. He ends with three Tupinambá men brought to Rouen in 1562, who were astonished that grown men obeyed a child king, and that some people were "full and crammed with all manner of commodities" while their "halves were begging at their doors".
+
+**Its conditions.** Montaigne was a landed noble of Bordeaux, a magistrate and later mayor, who withdrew to his tower library in 1571 during the French Wars of Religion. The printing press gave him both his reading, the Latin classics in printed editions, and his audience; the first two books appeared in 1580. Brazil reached him through the French attempt at a colony in Rio, the brazilwood trade, the printed reports of travellers such as André Thevet and Jean de Léry that circulated in France, and the man who lived in his house. His view of the Tupinambá is shaped by classical models, Plato's golden age and the Stoic idea of nature, and by his disgust at the violence among Catholics and Protestants. Cotton's English translation appeared in 1685–86; this edition, revised by Hazlitt, is the one in the open domain.
+
+**Reconstruction of the essay's argument.**
+
+1. We call barbarous whatever differs from our own customs.
+2. Our customs are no measure of reason; reason judges by nature and by what is done, not by report.
+3. The Tupinambá live close to nature, share their goods and practise courage without cruelty for gain.
+4. The Europeans of the wars of religion practise torture of the living for religious advantage.
+5. Torturing the living is worse than eating the dead.
+6. So the Europeans are more barbarous, by reason's measure, than those they call barbarians.
+
+**The strongest objection.** Premise 3 rests on hearsay, on classical models and, at Rouen, on an interpreter Montaigne himself calls "so ill" that he could learn nothing "of any moment". The Tupinambá appear as a mirror held up to France rather than as people with their own reasons; the essay may confirm Montaigne's criticism of his society without telling us much about theirs. Anthropologists, including the Brazilian scholar Eduardo Viveiros de Castro in his work on Tupinambá cosmology, read the same sources very differently. A reply: Montaigne's claim is comparative and self-critical; his argument needs only that European practices fail the test he sets, not a full account of Tupinambá life.
+
+**From Montaigne's essay to the philosophy essay.** Pryor describes the modern form. It defends one clear thesis. It explains the view it discusses in plain words, as if the reader had not read it. It argues; it does not merely report or assert. It anticipates the strongest objection and replies to it. Its structure is obvious, with signposts such as "I will begin by", and every "therefore" is earned. A good working template:
+
+1. **Introduction.** State the question and your thesis in one sentence each.
+2. **Exposition.** Present the view or argument you discuss, reconstructed in numbered form if possible.
+3. **Argument.** Give your reasons for the thesis.
+4. **Objection.** State the strongest objection, in a form its defender would accept.
+5. **Reply.** Answer it, conceding what must be conceded.
+6. **Conclusion.** Say what has been shown and what has not.
+
+Montaigne's own essays break most of these rules: they digress, contradict themselves and refuse to conclude. That is part of their value, and part of why the academic form exists. Learn both, and choose deliberately.
+
+**The method's place in the conversation.** The disputed question gave the essay its order of objection and reply; Montaigne gave it the first person and the freedom to test any opinion; Bacon, Locke and Hume made the essay a vehicle of philosophy; the twentieth-century journal article standardised it. The full readings of Montaigne and his sceptical sources are in [Renaissance and early modern philosophy](../../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT); the Tupinambá encounter belongs also to [Early modern and modern world history](../../../history/early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH) and to [Brazilian and Portuguese-language literature](../../../literature/brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0).
+
+**Work.**
+
+1. Mark in "Of Cannibals" the sentence that comes nearest to a thesis, the passage that is mainly evidence, and one place where Montaigne anticipates an objection.
+2. Write a 1,000-word essay in the six-part template on the question: "Is Montaigne right that we call barbarous whatever is not our custom?" Use the reconstruction above in the exposition.
+3. Exchange essays with another learner. Write a one-page criticism naming the weakest premise and the strongest objection the essay did not answer. Revise your own essay in light of the criticism you receive, and keep both versions.
+4. Write 400 words in Montaigne's manner, in the first person, on a custom of your own city that a visitor might find barbarous. Then list what the academic form would require you to add.
+
+**Continue:** [Investigate a disputed consistency: does the Crito contradict the Apology?](../research/Investigate-the-Apology-and-the-Crito.lingua#r_JC9FQY3H942AY2MZCC0V0ZMP84).
+
+**Return:** [Philosophical inquiry, argument, and dialectic](../Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+} r_6DMDA5SPZWSJFD37N871JZFV6E

@@ -1,0 +1,55 @@
+Import "../Sanskrit.lingua"
+
+Analyse compounds and decide what kind each one is (@sktread-compounds: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4", #source "../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z", #source "../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ", #source "../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H", #source "../sources/GRETIL-Yoga-Sutra.lingua#r_YHPXG6AE420V4TYZFM6RNQDJZG", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #source "../sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G", #source "../sources/GRETIL-Ramanuja-Gita-commentary.lingua#r_2XZHWFN338P9R64XAFP7AFPFND", #source "../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K", #sanskrit-for-sources "Sloka-and-verse-syntax.lingua#r_N07XCVC26PGFT5J6QPMWVAX4N1") { r_38JBXNPS212PENNBESSHZBK066
+**Read:** [Ruppel](../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4), chapter 14 "Compound Nouns" (pp. 137–149), especially "Types of Sanskrit Compound Nouns" (p. 138) and "Analysing Compounds" (p. 142). Open alternatives: [Whitney](../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z), chapter XVIII "Compounds", §§ 1246–1251 on compounding in general, §§ 1252–1261 copulatives, §§ 1262–1278 dependent determinatives, §§ 1279–1291 descriptive determinatives and § 1292 onward on possessives; [Perry](../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ), Lessons XXXIII–XXXIV (§ 346 onward and § 366 on secondary adjective compounds); [Macdonell](../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H), chapter VI, "Nominal Compounds" (to p. 178).
+
+**Why compounds matter.** Sanskrit joins noun stems into compounds of any length; only the last member is inflected, so the relations between the members — which English expresses with "of", "and", "whose" — are left for the reader to supply. Philosophical Sanskrit, and above all the sūtra style, packs whole sentences into compounds. Translators disagree most often here, and the commentators' first task was to resolve compounds into an explicit phrase, the vigraha or "analysis".
+
+**The four types you need.**
+
+- **Dvandva, copulative:** members joined by "and". sukhaduḥkhe, "pleasure and pain" (Gītā 2.38), inflected as a dual.
+- **Tatpuruṣa, dependent determinative:** the first member stands in a case relation to the last. cittavṛtti, "fluctuation of the mind", genitive relation.
+- **Karmadhāraya, descriptive determinative:** the first member describes the last. mahābāhu, "great arm".
+- **Bahuvrīhi, possessive:** any of the above used as an adjective for something outside the compound, "one who has ...". its vocative mahābāho, "O great-armed one" (Gītā 2.26), addresses Arjuna, who has great arms.
+
+The test for a bahuvrīhi is agreement: if the compound agrees with another noun in gender, number and case and describes it, it is possessive. Compounds nest; analyse from the last member backwards, bracketing as you go.
+
+**The source first.** [Yoga Sūtra](../sources/GRETIL-Yoga-Sutra.lingua#r_YHPXG6AE420V4TYZFM6RNQDJZG) 1.2, the definition on which the Yoga trail builds:
+
+योगश्चित्तवृत्तिनिरोधः ॥
+
+yogaś cittavṛttinirodhaḥ
+
+"Yoga is the stopping of the fluctuations of the mind." Bracket: [[citta-vṛtti]-nirodha]. citta-vṛtti is a tatpuruṣa, "the fluctuations of the mind"; the whole is a tatpuruṣa again, "the stopping of those". Yoga Sūtra 1.12, abhyāsavairāgyābhyāṃ tannirodhaḥ: abhyāsa-vairāgya is a dvandva, "practice and dispassion", in the instrumental dual, "by means of practice and dispassion"; tan-nirodha, "the stopping of them".
+
+Then four compounds from [Gītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D) chapter 2:
+
+- 2.11 **gatāsūn agatāsūṃś ca**: gata-asu, "whose breath (asu) has gone", a bahuvrīhi in the accusative plural, "the dead"; a-gata-asu, "the living". The wise grieve for neither.
+- 2.13 **dehāntaraprāptiḥ**: [[deha-antara]-prāpti]; deha-antara, "another body" (antara as last member means "other"), then a tatpuruṣa, "the reaching of another body".
+- 2.14 **śītoṣṇasukhaduḥkhadāḥ**: [[śīta-uṣṇa-sukha-duḥkha]-da]; a dvandva of four members, "cold, heat, pleasure, pain", then -da, "giving", from √dā. The contacts of the senses are "givers of cold and heat, pleasure and pain".
+- 2.15 **samaduḥkhasukham**: [sama-[duḥkha-sukha]], a bahuvrīhi agreeing with dhīram, "the steady one for whom pain and pleasure are the same".
+
+**A compound three readers analysed three ways.** Gītā 2.47 contains mā karmaphalahetur bhūḥ.
+
+- The commentary ascribed to [Śaṅkara](../sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G) treats it as a tatpuruṣa on a tatpuruṣa: hetu, "cause", of karma-phala, "the fruit of action". His gloss explains that one who acts from thirst for the fruit becomes the cause of obtaining it — and the fruit, he adds, is a new birth.
+- [Monier-Williams](../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K) lists karmaphalahetu, citing the Gītā, as an adjective, "one who is actuated by the (thought of the) result of his acts" (printed page 1324): a bahuvrīhi, "one whose motive is the fruit of action". Most English translations follow this.
+- [Rāmānuja's](../sources/GRETIL-Ramanuja-Gita-commentary.lingua#r_2XZHWFN338P9R64XAFP7AFPFND) commentary paraphrases mā ca karmaphalayor hetur bhūḥ: karma-phala taken as a dvandva in the dual, "action and fruit", so that the line means "do not be the cause of action and of fruit" — the agent should regard himself as not the doer.
+
+All three are possible Sanskrit. They differ in what they make the verse teach: detachment from reward, purity of motive, or the surrender of agency.
+
+**Its conditions.** Long compounds grew from the Vedic language into the classical, and the sūtra genre made them a technique of memory: a whole doctrine fixed in a few syllables that a student learned by heart and a teacher unpacked aloud. That is why sūtras come with commentaries — the Yoga Sūtra with the Bhāṣya ascribed to Vyāsa — and why each commentary's analysis of a compound belongs to its school. Pāṇini's grammar named the types used here, and the commentators argue in those terms.
+
+**Interpretation.** The main view, in the textbooks, is that context nearly always fixes a compound's type. The strongest rival view, which 2.47 supports, is that in doctrinal texts the type was itself a point of dispute, and a commentator could choose the analysis that fitted his system. Read every compound in a disputed line with two questions: which analyses does grammar allow, and which one did each commentator choose?
+
+**Work.**
+
+1. Bracket and classify every compound in Gītā 2.14–2.15 and 2.45 (traiguṇyaviṣayāḥ, nistraiguṇyaḥ, nirdvaṃdvaḥ, nityasattvasthaḥ, niryogakṣemaḥ, ātmavān). Check your analyses against Monier-Williams.
+2. Write the vigraha, the analytic phrase, for cittavṛttinirodhaḥ and abhyāsavairāgyābhyām in plain English, and then in Sanskrit with case endings.
+3. Translate 2.47c three times, once for each analysis of karmaphalahetu above, and note which grammatical fact each depends on.
+4. Find two bahuvrīhis in Gītā 2.54–2.56 and name the noun each describes.
+5. Explain in a paragraph why Rāmānuja's reading needs karmaphalayoḥ to be dual.
+
+**Continue:** [Scan the śloka and the triṣṭubh and construe a verse inside its metre](Sloka-and-verse-syntax.lingua#r_N07XCVC26PGFT5J6QPMWVAX4N1).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_38JBXNPS212PENNBESSHZBK066

@@ -1,0 +1,13 @@
+Import "../Political-Economy.lingua"
+
+Maddison Project Database 2023 — Bolt and van Zanden (@polecon-maddison: 0, is #reference, #part-of @polecon-sources) { r_3842FZ1B8M4JBV3A264ZAHP5CP
+Jutta Bolt and Jan Luiten van Zanden, Groningen Growth and Development Centre. **Maddison Project Database, version 2023**: GDP per head and population for 169 countries over the very long run, up to 2022. English. [Release page](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023) · [Maddison Project](https://www.rug.nl/ggdc/historicaldevelopment/maddison/). Citation: Bolt and van Zanden, 2024, Maddison style estimates of the evolution of the world economy: a new 2023 update, Journal of Economic Surveys, doi 10.1111/joes.12618; dataset doi 10.34894/INZBF2.
+
+**Licence:** Creative Commons Attribution 4.0. The release page asks that the original country papers be cited when the data are shown in a chart or when fewer than twelve countries are analysed, and the database as a whole otherwise.
+
+**Inspected on 12 December 2026:** the 2023 release page with its coverage, citation and attribution rules. Values read from Our World in Data's chart of this database, GDP per head in 2011 international dollars: Brazil 2,236 in 1950, 8,249 in 1980, 9,834 in 2000 and 14,640 in 2022; South Korea 998 in 1950, 6,064 in 1980, 23,108 in 2000 and 41,321 in 2022.
+
+**How to use it:** the long-run series for the hockey stick of growth, for testing classical predictions about stagnation and for comparing Brazil with other economies. Long-run estimates rest on fragile early evidence; check the country source sheet before drawing a conclusion from years before 1900.
+
+**Return:** [Political economy shared sources — the open textbook and the data](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+} r_3842FZ1B8M4JBV3A264ZAHP5CP

@@ -2,8 +2,22 @@ Import "literary-reading-forms-and-interpretation/Literary-reading-forms-and-int
 Import "literary-theory-and-criticism/Literary-theory-and-criticism.lingua"
 Import "literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua"
 Import "brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua"
+Import "ancient-literature/Ancient-literature.lingua"
+Import "medieval-literature/Medieval-literature.lingua"
+Import "renaissance-and-early-modern-literature/Renaissance-and-early-modern-literature.lingua"
+Import "eighteenth-century-literature/Eighteenth-century-literature.lingua"
+Import "nineteenth-century-literature/Nineteenth-century-literature.lingua"
+Import "modernism/Literary-modernism.lingua"
+Import "twentieth-century-and-contemporary-literature/Twentieth-century-and-contemporary-literature.lingua"
+Import "literature-of-the-united-states/Literature-of-the-United-States.lingua"
+Import "spanish-american-literature/Spanish-American-literature.lingua"
+Import "chinese-literature/Chinese-literature.lingua"
+Import "japanese-and-korean-literature/Japanese-and-Korean-literature.lingua"
+Import "indian-literature/Indian-literature.lingua"
+Import "persian-and-arabic-literature/Persian-and-Arabic-literature.lingua"
+Import "popular-literature/Popular-literature.lingua"
 
-Literature (@literature: 0, is #chapter, #outline, #contains "literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T", #contains "literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1", #contains "literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0", #contains "brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0") { r_68XTEFTFVR5ZPB68D6E1XK0SR3
+Literature (@literature: 0, is #chapter, #contains "literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T", #contains "literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1", #contains "literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0", #contains "brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0", #contains "ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23", #contains "medieval-literature/Medieval-literature.lingua#r_GFJWCB9BBAW85VGBVT36ZME827", #contains "renaissance-and-early-modern-literature/Renaissance-and-early-modern-literature.lingua#r_TW3GETBZ8AKKRJ90CVHDGDK7FZ", #contains "eighteenth-century-literature/Eighteenth-century-literature.lingua#r_TKVS3R57Y3KTK3E9SKRH6SDQFS", #contains "nineteenth-century-literature/Nineteenth-century-literature.lingua#r_C0VNNZFJGFQ6AD92XPXY82PYP5", #contains "modernism/Literary-modernism.lingua#r_83C5HZNXRW79BQQE2F6SZA5745", #contains "twentieth-century-and-contemporary-literature/Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND", #contains "literature-of-the-united-states/Literature-of-the-United-States.lingua#r_S1G554JZHZBXXASBFC9XRXSZFF", #contains "spanish-american-literature/Spanish-American-literature.lingua#r_CGW854Z6GSJYKVE0A01GGCXBYX", #contains "chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ", #contains "japanese-and-korean-literature/Japanese-and-Korean-literature.lingua#r_ZGM5Y68E2MJHT1GTRY2ANG6Z93", #contains "indian-literature/Indian-literature.lingua#r_GCRS0TX250YV6FHET58ED6PE0X", #contains "persian-and-arabic-literature/Persian-and-Arabic-literature.lingua#r_V0J58W5CY97SZQHGPPQPE7N5YQ", #contains "popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T") { r_68XTEFTFVR5ZPB68D6E1XK0SR3
 Read a substantial work or coherent selection, develop an interpretation from passages, and compare other readings. Introduce narrative, poetic or dramatic form, terminology, and historical context alongside the text. Deepen into criticism, comparative reading, and literary history through shared material.
 
 **Parent:** [Scholazein — pursuits of a well-spent life](../Scholazein.lingua#r_E8E2D1B2D2994E0AD5F5D002D6).
@@ -14,6 +28,20 @@ Read a substantial work or coherent selection, develop an interpretation from pa
 - [Literary theory and criticism](literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1)
 - [Literary history and comparative literature](literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0)
 - [Brazilian and Portuguese-language literature](brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0)
+- [Ancient literature](ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23)
+- [Medieval literature](medieval-literature/Medieval-literature.lingua#r_GFJWCB9BBAW85VGBVT36ZME827)
+- [Renaissance and early modern literature](renaissance-and-early-modern-literature/Renaissance-and-early-modern-literature.lingua#r_TW3GETBZ8AKKRJ90CVHDGDK7FZ)
+- [Eighteenth-century literature](eighteenth-century-literature/Eighteenth-century-literature.lingua#r_TKVS3R57Y3KTK3E9SKRH6SDQFS)
+- [Nineteenth-century literature](nineteenth-century-literature/Nineteenth-century-literature.lingua#r_C0VNNZFJGFQ6AD92XPXY82PYP5)
+- [Literary modernism](modernism/Literary-modernism.lingua#r_83C5HZNXRW79BQQE2F6SZA5745)
+- [Twentieth-century and contemporary literature](twentieth-century-and-contemporary-literature/Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND)
+- [Literature of the United States](literature-of-the-united-states/Literature-of-the-United-States.lingua#r_S1G554JZHZBXXASBFC9XRXSZFF)
+- [Spanish American literature](spanish-american-literature/Spanish-American-literature.lingua#r_CGW854Z6GSJYKVE0A01GGCXBYX)
+- [Chinese literature](chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ)
+- [Japanese and Korean literature](japanese-and-korean-literature/Japanese-and-Korean-literature.lingua#r_ZGM5Y68E2MJHT1GTRY2ANG6Z93)
+- [Indian literature](indian-literature/Indian-literature.lingua#r_GCRS0TX250YV6FHET58ED6PE0X)
+- [Persian and Arabic literature](persian-and-arabic-literature/Persian-and-Arabic-literature.lingua#r_V0J58W5CY97SZQHGPPQPE7N5YQ)
+- [Popular literature — genres and their readers](popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T)
 
 **Opening to develop — Read and interpret a literary work.**
 

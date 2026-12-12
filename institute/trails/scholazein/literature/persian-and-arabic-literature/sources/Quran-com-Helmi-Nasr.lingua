@@ -1,0 +1,13 @@
+Import "../Persian-and-Arabic-literature.lingua"
+
+Quran.com — the Arabic text with Helmi Nasr's Portuguese translation (@perslit-src-quran-com: 0, is #reference, #part-of @perslit-sources) { r_DRBF68MKKBP6GSCYM7BS7RHM6Z
+Quran.com, a free online reader of the Qur'an with recitations, translations and commentaries. Arabic text in the Uthmani script; Portuguese translation by Helmi Nasr, resource 103 in the site's API; a second Portuguese translation by Samir El-Hayek, resource 43; English by default in Mustafa Khattab's The Clear Quran; the abridged commentary of Ibn Kathir in English. [Sura 96](https://quran.com/96) · [verse 12:3](https://quran.com/12/3) · [verse 2:23](https://quran.com/2/23).
+
+**Licence:** free to read; translations and commentaries remain under their publishers' rights.
+
+**Inspected on 12 December 2026:** the pages for sura 96 and verses 2:23 and 12:3; through the site's public API, the Arabic of 96:1, ٱقْرَأْ بِٱسْمِ رَبِّكَ ٱلَّذِى خَلَقَ, and Helmi Nasr's Portuguese of 96:1, "Lê, em nome de teu Senhor, que criou", of 12:3, "Nós te narramos, Muhammad, a mais bela das narrativas", of 2:23 and of 17:88; the list of Portuguese translations available.
+
+**How to use it:** listen to the recitation, read the Arabic, and read Helmi Nasr's Portuguese, made by a scholar long associated with Arabic at the Universidade de São Paulo. Use the commentary to see how the tradition reads a verse before applying a literary lens.
+
+**Return:** [Persian and Arabic literature sources](../Sources.lingua#r_DEFSH8A3ZREYBHRPG9ZNZC440H).
+} r_DRBF68MKKBP6GSCYM7BS7RHM6Z

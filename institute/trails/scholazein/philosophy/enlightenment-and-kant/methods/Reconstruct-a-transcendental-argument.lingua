@@ -1,0 +1,33 @@
+Import "../Enlightenment-and-Kant.lingua"
+
+Reconstruct a transcendental argument and test it (@enlphil-transcendental-argument: 0, is #chapter, #part-of @enlightenment-and-kant, #source "../sources/Kant-Bennett-Early-Modern-Texts.lingua#r_MBVCM4KPFX5BG52FE3EZXHR82S", #source "../sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua#r_1PSEZT3JPXSSBNC1MPZ9YTM34H", #source "../sources/Stanford-Encyclopedia-entries.lingua#r_BYPNNF923Z2CQBKRQ65WC4ZVPZ", #enlightenment-and-kant "Read-a-forbidden-book.lingua#r_5Y225RFGG9HAKP55ESYWM5JWV8") { r_BWWA6X4JTCMVAX24NMVBDCDP86
+This is an undergraduate methods lesson. It turns the reading of the Critique into a skill that serves every later trail: taking a dense argument, stating it exactly, and testing it.
+
+**Read:** the Refutation of Idealism, added in the second edition, B274–279, and the Second Analogy, from A189/B232, in [Bennett's version](../sources/Kant-Bennett-Early-Modern-Texts.lingua#r_MBVCM4KPFX5BG52FE3EZXHR82S), PDF "Analytic of Principles, Chapters 1 and 2", and in [Meiklejohn's translation](../sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua#r_1PSEZT3JPXSSBNC1MPZ9YTM34H) for Kant's own wording. Guide: [Stanford Encyclopedia, Immanuel Kant](../sources/Stanford-Encyclopedia-entries.lingua#r_BYPNNF923Z2CQBKRQ65WC4ZVPZ), §§2.2–3. Preparation: [Read a dialogue and reconstruct an argument](../../ancient-greek-philosophy/foundations/Read-an-argument.lingua#r_4GMQCKPBF9BCSKDK0KPN013EBN) and the methods trail [Philosophical inquiry, argument, and dialectic](../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+
+**What a transcendental argument is.** An ordinary argument goes from premises to conclusion. A transcendental argument starts from something the opponent cannot coherently deny — that I have experiences ordered in time, that I am conscious of myself, that I can tell a moving ship from a glance across a house — and argues that this is possible only if something else is true: that there are persisting things outside me, that events are causally ordered. Its form is: *X is the case; X is possible only if Y; therefore Y.* Its force lies in the second premise, which is not empirical but claims necessity. Its target is a sceptic who grants X but doubts Y. In the Refutation of Idealism the sceptic is the "problematic idealist", Descartes, who holds that only my own existence is certain and the external world doubtful; Kant aims to show that my consciousness of my own existence as determined in time already presupposes the perception of something permanent outside me.
+
+**The method in six steps.**
+1. *Locate the opponent and the concession.* Who doubts what, and what do they grant? Write the concession as a sentence the opponent would sign.
+2. *State the conclusion exactly.* Is Kant concluding that outer objects exist, that we must believe they exist, or that the concept of them is indispensable? These are different claims.
+3. *Number every premise,* including the ones the text leaves implicit, and mark each as conceded, argued for elsewhere in the Critique (with its A/B reference), or new.
+4. *Find the modal step* — the "only if" — and ask what kind of necessity it claims: logical, conceptual, psychological, or "transcendental", a condition of the possibility of experience.
+5. *Test with a counter-model.* Try to describe a coherent case where the concession holds and the conclusion fails. If you can, a premise is false; find it.
+6. *Weigh the strongest objection in the literature* and decide what, if anything, survives.
+
+**Worked example, in outline.** Refutation of Idealism. Concession: (1) I am conscious of my own existence as determined in time — my states occur in an order. Premises: (2) all determination of time presupposes something permanent in perception (argued in the First Analogy, A182/B224); (3) this permanent cannot be a representation in me, since my representations are themselves what needs to be ordered against it; (4) so it is perceived only through a thing outside me, not the mere representation of one. Conclusion: (5) the consciousness of my existence is at the same time an immediate consciousness of the existence of other things outside me. Step 5 of the method: could a dreamer have time-ordered experiences without outer objects? Kant's reply is that a dream's order is parasitic on waking perception; the sceptic's reply is that this concedes only that we must *represent* something permanent.
+
+**The strongest objection.** Barry Stroud, in "Transcendental Arguments" (Journal of Philosophy, 1968), argued that such arguments show at most what we must believe or how we must think, not what is the case — unless one adds a verificationist premise linking meaning to what can be known, which makes the argument unnecessary. P. F. Strawson in The Bounds of Sense (1966) had tried to keep the arguments while dropping transcendental idealism; Stroud's challenge asks whether that can work. Kant's own answer is that for objects of possible experience, the conditions of thinking them are the conditions of their being objects for us — which is exactly transcendental idealism. The method thus forces a choice: accept the idealism, or weaken the conclusion.
+
+**Its conditions.** The Refutation was added in 1787 because the first edition had been read, in the Göttingen review of 1782 by Garve and Feder, as a version of Berkeley's idealism. A transcendental argument is a form born of a debate: Kant reshaped his text under a hostile reception, in print, before the learned public his essay on enlightenment describes.
+
+**Work.**
+1. Apply the six steps to the Second Analogy and write a two-page reconstruction with numbered premises and A/B references.
+2. Build a counter-model to premise (3) of the Refutation and say which premise your model denies.
+3. Find a transcendental argument outside Kant — for example, the claim that anyone who argues against the principle of non-contradiction must use it, from Aristotle's Metaphysics book Gamma — and reconstruct it with the same six steps.
+4. Exchange reconstructions with another learner. Each writes the strongest objection to the other's; revise once.
+
+**Continue:** [Read a forbidden book — the Enlightenment in Portugal and Brazil](Read-a-forbidden-book.lingua#r_5Y225RFGG9HAKP55ESYWM5JWV8).
+
+**Return:** [Enlightenment and Kant](../Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4).
+} r_BWWA6X4JTCMVAX24NMVBDCDP86

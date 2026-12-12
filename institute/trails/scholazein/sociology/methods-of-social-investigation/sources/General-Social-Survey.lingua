@@ -1,0 +1,13 @@
+Import "../Methods-of-social-investigation.lingua"
+
+General Social Survey — NORC at the University of Chicago (@socmeth-gss: 0, is #reference, #part-of @socmeth-sources) { r_JQWN8CZHWY89VCHWKW99NGHM3N
+NORC at the University of Chicago. **General Social Survey**, United States, 1972 to the present; principal funding from the National Science Foundation. English. [Website](https://gss.norc.org/) · [Get the data](https://gss.norc.org/us/en/gss/get-the-data.html). Also distributed through the GSS Data Explorer, the Roper Center and the [ICPSR](https://www.icpsr.umich.edu/) archive.
+
+**Licence:** free public download in SPSS, Stata and SAS formats from the data page; cite NORC and the survey as its documentation instructs.
+
+**Inspected on 12 December 2026:** the home page, which announces the 2024 cross-section with a multi-mode design, collected between April and December 2024, and the "Get the data" page with its download formats and links to the Data Explorer, the Roper Center and ICPSR. The codebook was not opened.
+
+**How to use it:** the long American series for comparison — generalised trust (the variable named TRUST), confidence in institutions, religion, attitudes to work, race and gender — with the 2020–2022 change of mode as a lesson in measurement.
+
+**Return:** [Methods of social investigation sources](../Sources.lingua#r_0BSDPEXM7TA2G0X4C85MR0NCXF).
+} r_JQWN8CZHWY89VCHWKW99NGHM3N

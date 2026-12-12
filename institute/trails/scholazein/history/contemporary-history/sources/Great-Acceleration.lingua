@@ -1,0 +1,13 @@
+Import "../Contemporary-history.lingua"
+
+The Great Acceleration — McNeill and Engelke, and the Steffen indicators (@conh-src-great-acceleration: 0, is #reference, #part-of @conh-sources) { r_G7AGJCNDHN3D44H37D6QYPHHE3
+J. R. McNeill and Peter Engelke. **The Great Acceleration: An Environmental History of the Anthropocene since 1945**. Cambridge, Massachusetts: The Belknap Press of Harvard University Press, 2014. English. [Publisher's page](https://www.hup.harvard.edu/books/9780674545038). With it: Will Steffen, Wendy Broadgate, Lisa Deutsch, Owen Gaffney and Cornelia Ludwig, "The trajectory of the Anthropocene: The Great Acceleration", The Anthropocene Review 2, no. 1 (2015), [doi:10.1177/2053019614564785](https://journals.sagepub.com/doi/10.1177/2053019614564785), which updated the dashboard of 24 socio-economic and Earth-system indicators first published by the International Geosphere-Biosphere Programme.
+
+**Licence:** the book is copyrighted. The article's licence was not confirmed.
+
+**Inspected on 12 December 2026:** not inspected. The Harvard University Press page answered with an interstitial (HTTP 202) and no readable content; SAGE returned 403 for the article; the IGBP page failed to connect. Both works are named from the bibliography of environmental history, and their chapter structure should be checked in a library copy.
+
+**How to use it:** the claim tested by the Cold War lesson and the independent investigation. Use the book for the argument that the Cold War drove the acceleration, and the article's indicator charts for the claim of a break around 1950; rebuild the indicators yourself from Our World in Data.
+
+**Return:** [Contemporary history sources — documents, data and readings](../Sources.lingua#r_Q27J613X2J3GCWFKB2K61PNJBS).
+} r_G7AGJCNDHN3D44H37D6QYPHHE3

@@ -1,0 +1,45 @@
+Import "../Medieval-literature.lingua"
+
+Arthur from chronicle to romance — Geoffrey, Chrétien and Malory (@medlit-arthur: 0, is #chapter, #part-of @medieval-literature, #source "../sources/Geoffrey-of-Monmouth-Giles.lingua#r_4XW86EW6930VHF5W34NAZZHCNR", #source "../sources/Chretien-Four-Arthurian-Romances-Comfort.lingua#r_V84YTPA36RQ6FV0GG7A6PPDQK6", #source "../sources/Malory-Morte-dArthur-Pollard.lingua#r_FSQ9PEDWWQV4FR79CT96QTRJYW", #medieval-literature "Troubadours-and-Galician-Portuguese-cantigas.lingua#r_0SCTQN1TMHHJP82NGWB2NR89EJ") { r_A4728AV5D1XK2TBA4E0QFSRESJ
+**Read:** three steps of one legend.
+
+1. **Geoffrey of Monmouth.** Read his History of the Kings of Britain in J. A. Giles's translation, in [Old English Chronicles](../sources/Geoffrey-of-Monmouth-Giles.lingua#r_4XW86EW6930VHF5W34NAZZHCNR), Project Gutenberg ebook 37848:
+   - Book I, chapter 1, the dedication to Robert, Earl of Gloucester, with the "very ancient book in the British tongue";
+   - Book IX, chapter 1, Arthur's accession, and chapter 4, where he arms himself with the sword Caliburn, "made in the isle of Avallon";
+   - Book XI, chapters 1–2, Modred's treason and Arthur carried to Avallon;
+   - Book XII, chapter 20, Geoffrey's conclusion, where he warns other historians off his subject.
+2. **Chrétien de Troyes.** Read *Lancelot, or the Knight of the Cart* in W. W. Comfort's prose translation, [Four Arthurian Romances](../sources/Chretien-Four-Arthurian-Romances-Comfort.lingua#r_V84YTPA36RQ6FV0GG7A6PPDQK6), Project Gutenberg ebook 831. The translation marks the verse numbers of the original. Read verses 1–30, the prologue to "my lady of Champagne", and verses 247–398, the cart. Then read the opening of *Yvain*, verses 1–580: Arthur's Pentecost court and Calogrenant's tale of his failed adventure.
+3. **Malory.** Read [Le Morte d'Arthur, Caxton's text in A. W. Pollard's edition](../sources/Malory-Morte-dArthur-Pollard.lingua#r_FSQ9PEDWWQV4FR79CT96QTRJYW), Project Gutenberg ebooks 1251 and 1252: Caxton's preface in volume 1, and Book XXI, chapter 7 in volume 2, with the epitaph *Hic jacet Arthurus, Rex quondam, Rexque futurus*, "here lies Arthur, king once and king to be".
+
+**The source first.** Geoffrey, writing in Latin around 1136, gives Britain a continuous royal history from Brutus the Trojan to the last British kings. Arthur is its peak: a conqueror who defeats the Saxons, subdues Gaul and marches on Rome, until his nephew Modred's treason at home calls him back to a last battle. Geoffrey presents this as history, translated from a source no one else ever saw.
+
+Chrétien turns the same court into a stage for single knights on quests. In *Lancelot* the queen has been abducted. Lancelot, on foot, meets a dwarf driving a cart of the kind used to parade criminals, and is told he may learn where the queen is if he climbs in. "Reason" makes him hesitate for two steps, and "Love" makes him climb (verses 247–398). The hesitation is his fault, and the queen later punishes him for it.
+
+Malory, writing in English prose around 1469–1470, gathers the French cycles into one tragic history: the Round Table, the Grail, Lancelot and Guinevere's love, and the fall.
+
+**Its conditions.** Each version answers a patron and a moment.
+- **Geoffrey** dedicated his book to Robert of Gloucester. Robert was a son of the Norman king Henry I and a leading figure in the civil war over the English crown that broke out in 1135. A glorious British past, older than the Saxons and equal to Rome, was useful to the Anglo-Norman rulers of a conquered country.
+- **Chrétien** wrote in French octosyllabic couplets at the court of Champagne. He says the countess Marie, daughter of Eleanor of Aquitaine, gave him both the *matiere*, the story, and the *sen*, its meaning. This was a court rich from the fairs of Champagne, where knights had leisure and ladies set the tastes. Romances were read aloud to small listening groups, and soon read privately.
+- **Malory** was a knight with a violent record who wrote in prison during the Wars of the Roses. William Caxton printed his book at Westminster in 1485, divided it into twenty-one books, and wrote its chapter headings.
+
+The [medieval philosophy](../../../philosophy/medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) of love and will, and the cathedrals and manuscripts of [Medieval art](../../../art/medieval-art/Medieval-art.lingua#r_EC7RF9K9ZS24BVEW0MXJS95TVX), belong to the same world.
+
+**Interpretation.** The French scholar Gaston Paris named the love of *Lancelot* *amour courtois*, "courtly love", in 1883. The term describes a love that is adulterous, secret, ennobling and obedient to the lady's will. On the main reading, the romances made this love a new ideal of the self. The knight is defined by inner feeling and by trials he chooses, not only by lineage and war, and Western love literature runs from here to the novel.
+
+The **theory lens** is the sociological reading in Erich Auerbach's *Mimesis*, chapter 6, "The Knight Sets Forth", on Calogrenant's tale at the opening of *Yvain*; see [Literary theory and criticism](../../literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1). Auerbach argues that courtly romance shows a class idealising itself. Its adventures are cut off from economic and political reality, which is exactly what made them a durable self-image for a feudal nobility losing its military function. *Mimesis* is copyrighted and named without inspection here.
+
+The strongest rival is the sceptical school of D. W. Robertson and others. On their view "courtly love" is a modern invention. Medieval readers, trained in Augustinian moral reading, would have found Lancelot's surrender of Reason to Love ridiculous or sinful, and Chrétien may be ironic. Read verses 247–398 again with that question in mind: does the narrator admire Lancelot, mock him, or both?
+
+**What it did to the world.** The matter of Britain spread across Europe. A Portuguese prose version, *A Demanda do Santo Graal*, translated from the French Grail cycle in the thirteenth century, was read at the court of the Portuguese kings. In Inferno V, Dante's Francesca says that reading of Lancelot's kiss led her and Paolo to theirs: "Galeotto was the book and he who wrote it". Romance had become a force strong enough to blame. Cervantes later made a reader of chivalric romances lose his mind; follow that thread to [Renaissance and early modern literature](../../renaissance-and-early-modern-literature/Renaissance-and-early-modern-literature.lingua#r_TW3GETBZ8AKKRJ90CVHDGDK7FZ). After Malory came Tennyson's *Idylls of the King*, Wagner's *Parsifal*, T. H. White, the Hollywood films, and the fantasy genres traced in [Popular literature](../../popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T).
+
+**Work:**
+
+1. Make a table with one row each for Geoffrey, Chrétien and Malory. The columns are language, verse or prose, date, patron or first reader, what Arthur does, and what the story is for.
+2. Write a close reading of the cart scene, verses 247–398. Track every mention of shame, Reason and Love, and decide whether the narrator's voice is sincere or ironic.
+3. Read Geoffrey's dedication and conclusion and write a paragraph of source criticism. What does Geoffrey claim, who could check it, and whom does the claim serve?
+4. Compare Caxton's preface with Chrétien's prologue. Each says why the book should be read. How do the reasons differ, and what do the differences tell you about patronage and the market?
+
+**Continue:** [The troubadours and the Galician-Portuguese cantigas](Troubadours-and-Galician-Portuguese-cantigas.lingua#r_0SCTQN1TMHHJP82NGWB2NR89EJ).
+
+**Return:** [Medieval literature](../Medieval-literature.lingua#r_GFJWCB9BBAW85VGBVT36ZME827).
+} r_A4728AV5D1XK2TBA4E0QFSRESJ

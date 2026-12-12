@@ -1,0 +1,22 @@
+Import "Political-Economy.lingua"
+Import "sources/CORE-Econ-The-Economy.lingua"
+Import "sources/Ipeadata.lingua"
+Import "sources/IBGE-and-SIDRA.lingua"
+Import "sources/World-Inequality-Database.lingua"
+Import "sources/Our-World-in-Data.lingua"
+Import "sources/Maddison-Project-Database.lingua"
+
+Political economy shared sources — the open textbook and the data (@polecon-sources: 0, is #chapter, #part-of @political-economy) { r_39MZKVKGVV9P435HSGFZN8HJ5J
+The whole area shares one open textbook and five data services. Each trail cites exact sections and series from them, and keeps its own primary texts in its own `Sources.lingua`.
+
+- [The Economy 2.0 and The Economy 1.0, with A Economia in Portuguese — CORE Econ](sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [Ipeadata — Brazilian macroeconomic, regional and social series, Ipea](sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7)
+- [IBGE and SIDRA — Brazilian official statistics](sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV)
+- [World Inequality Database — World Inequality Lab](sources/World-Inequality-Database.lingua#r_BHX1A37D1GCMRK27PH120XW9WD)
+- [Our World in Data — charts, articles and data](sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G)
+- [Maddison Project Database 2023 — Bolt and van Zanden](sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP)
+
+Access differs: CORE Econ is CC BY-NC-ND; Our World in Data is CC BY for its own material; the Maddison Project Database is CC BY 4.0; WID states CC BY 4.0 in text but links the BY-NC-SA deed; Ipeadata and IBGE publish official statistics for public use with attribution, and their terms pages were not readable in this check. All entries were checked on 12 December 2026; the IBGE and SIDRA web pages refused automated requests, while the SIDRA and Ipeadata data services answered.
+
+**Return:** [Political-Economy](Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W).
+} r_39MZKVKGVV9P435HSGFZN8HJ5J

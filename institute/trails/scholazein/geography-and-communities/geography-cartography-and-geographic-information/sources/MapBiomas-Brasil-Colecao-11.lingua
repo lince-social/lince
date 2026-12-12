@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+MapBiomas Brasil — Collection 11 of annual land cover and land use (@carto-mapbiomas: 0, is #reference, #part-of @carto-sources) { r_ZY2F40CBCTFMCSYM2S5FFDZG09
+MapBiomas, a multi-institutional network of universities, NGOs and technology companies. **MapBiomas Brasil, Coleção 11**, annual maps of land cover and land use at 30 m from Landsat, with Algorithm Theoretical Basis Documents for the collection and for each biome and cross-cutting theme. Portuguese, with English documents. [Home](https://brasil.mapbiomas.org/) · [Methodology overview](https://brasil.mapbiomas.org/iniciativas-e-produtos/metodologia-mapbiomas/) · [Validation](https://brasil.mapbiomas.org/analise-de-acuracia/) · [ATBD documents](https://brasil.mapbiomas.org/downloads/documentos-e-notas-tecnicas/) · [Legend codes](https://brasil.mapbiomas.org/codigos-de-legenda/) · [General ATBD, Collection 11, version 1](https://brasil.mapbiomas.org/wp-content/uploads/sites/3/2026/08/ATBD-General-Collection-11-versao-1.pdf).
+
+**Licence:** the site footer states that MapBiomas data are public, open and free with attribution, under Creative Commons Attribution 4.0.
+
+**Inspected on 12 December 2026:** the home page announcing Collection 11; Conheça o MapBiomas, with the network, Landsat at 30 m and the series from 1985; the methodology overview with its origin in 2015, mapping by biome and cross-cutting themes, and the seven stages from image collection to transition maps; the validation page with the assessment for 1985 to 2024, about 85,000 points stratified by super-sheets and Embrapa slope classes, three analysts per point, and user's, producer's and overall accuracy; the legend-code page with the Collection 11 QGIS style file; the ATBD list for Collection 11; and the downloads notice that GeoTIFF downloads were temporarily suspended in favour of Google Earth Engine. The general ATBD PDF was downloaded, but its text could not be extracted and it was not read.
+
+**How to use it:** the long land-cover history for any Brazilian place. Always record the collection number, since classes and numbers change between collections.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_ZY2F40CBCTFMCSYM2S5FFDZG09

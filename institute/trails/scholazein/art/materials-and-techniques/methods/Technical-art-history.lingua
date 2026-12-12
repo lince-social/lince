@@ -1,0 +1,32 @@
+Import "../Materials-and-techniques.lingua"
+
+Technical art history — reading the scientific study of a work (@artmat-technical-art-history: 0, is #chapter, #part-of @art-materials-and-techniques, #source "../sources/Pericia-em-pinturas-artisticas-QNEsc.lingua#r_K140C5BRWVEW5XE45FE7NX2WJ9", #source "../sources/National-Gallery-Technical-Bulletin.lingua#r_SHK8EFTHM0JNWAD2Y8G8MR73ZY", #source "../sources/ColourLex-pigments.lingua#r_JS4EK5XXTSHWFGK67DRY8S9AB9", #source "../sources/Historical-Painting-Techniques-Getty-1995.lingua#r_ED1GQ19V8NHP7FHVMBW5TYPKN3", #art-materials-and-techniques "../research/Investigate-the-materials-of-a-work.lingua#r_80QNES1DF6Q8E5R7HEG5Q21A07") { r_JVTBKVM12CW9ETF3MZ7B4HP666
+**Read:** [Os 30 anos da seção Química e Sociedade e a perícia em pinturas artísticas — Benedetti Filho, Leme and Cavagis, Química Nova na Escola](../sources/Pericia-em-pinturas-artisticas-QNEsc.lingua#r_K140C5BRWVEW5XE45FE7NX2WJ9), the second part on the forensic examination of paintings, pages 348–355, with the Campigli and Ivan Serpa examples; one technical article from [National Gallery Technical Bulletin](../sources/National-Gallery-Technical-Bulletin.lingua#r_SHK8EFTHM0JNWAD2Y8G8MR73ZY) or one paper from [Historical Painting Techniques, Materials, and Studio Practice — Getty Conservation Institute, 1995](../sources/Historical-Painting-Techniques-Getty-1995.lingua#r_ED1GQ19V8NHP7FHVMBW5TYPKN3); ColourLex pages on any pigment the study identifies.
+
+This undergraduate methods lesson teaches how to read — not perform — the scientific examination of a work of art, and how to use it as evidence beside documents and style.
+
+**The methods and what they show.**
+- *Raking light and magnification.* Surface texture, brushwork, giornate, damage and retouching.
+- *Ultraviolet fluorescence.* Varnishes and later retouchings fluoresce differently from original paint; the QNEsc article shows UV-induced fluorescence revealing old restorations round the edges of Massimo Campigli's Tre Donne (1940), in the collection of the Museu de Arte Contemporânea of the University of São Paulo.
+- *Infrared reflectography.* Infrared passes through many paint layers and is absorbed by carbon-based underdrawing, so preparatory drawing and changes of mind appear; in the Campigli study it shows discarded feet, a skirt hem and architectural details.
+- *X-radiography.* Dense elements such as lead absorb X-rays, so lead-white passages and hidden compositions appear; the Campigli radiograph reveals an earlier portrait, upside down, beneath the painting — a reused canvas.
+- *Elemental and molecular analysis.* X-ray fluorescence identifies elements (lead, mercury, copper, titanium); Raman and infrared spectroscopy identify compounds; cross-sections under the microscope show the order of layers. Ergon's [Analytical chemistry and chemical quality](../../../../ergon/hephaestus/chemistry/analytical-chemistry-and-chemical-quality/Analytical-chemistry-and-chemical-quality.lingua#r_3V0905NECJBCEAMDCBNNXF7KK1) teaches these instruments.
+- *Dating by materials.* A pigment cannot be older than its invention: titanium white in a work dated to the seventeenth century, or Prussian blue before 1704, is a sign of later retouching or forgery. Tree-ring dating of oak panels gives the earliest possible date of a painting.
+
+**Forgery and authenticity.** Han van Meegeren sold forged "Vermeers" in the 1930s and 1940s, including one to Hermann Göring; arrested in 1945 for selling a national treasure to the enemy, he proved he had painted them. Scientists later showed that he used a synthetic resin to harden his paint. The QNEsc article reports a Brazilian case: works attributed to the Rio painter Ivan Serpa were judged false by combining market evaluation, handwriting analysis of signatures, and X-ray fluorescence and infrared spectroscopy compared with the artist's authenticated works.
+
+**The four lenses as questions for a technical study.** Which ideas guided the study — authenticity, conservation, the artist's method? Who commissioned it — a museum, a court, a dealer, an insurer? What was the position of the scientists and conservators? Which instruments and reference collections made the conclusions possible, and what can they not detect?
+
+**Interpretation.** The main view of technical art history treats science as decisive evidence about how a work was made. **Rival view.** Scientists and historians both warn that analysis answers only the question asked: a pigment's presence does not prove who applied it, and absence of evidence in a sample is not evidence of absence in the work. Conclusions about attribution combine science with documents and connoisseurship, and each can mislead.
+
+**Work:**
+1. Read the Campigli section of the QNEsc article and summarise, in a table, each method, what it revealed and what question it answered.
+2. Choose a pigment with a known date of first manufacture from ColourLex and explain how it could date a painting, and what the limits of that argument are.
+3. Write a one-page critique of a published technical study: is every conclusion supported by the analysis reported?
+
+**Connections:** [Foundations of looking](../../foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y) for reading museum labels and technical studies; [Historical inquiry and historiography](../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3) for source criticism.
+
+**Continue:** [Independent investigation — the materials of one work](../research/Investigate-the-materials-of-a-work.lingua#r_80QNES1DF6Q8E5R7HEG5Q21A07).
+
+**Return:** [Art materials and techniques](../Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ).
+} r_JVTBKVM12CW9ETF3MZ7B4HP666

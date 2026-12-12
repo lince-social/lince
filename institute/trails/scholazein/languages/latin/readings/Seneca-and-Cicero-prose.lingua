@@ -1,0 +1,43 @@
+Import "../Latin.lingua"
+
+Read a whole letter of Seneca and Cicero on human nature (@latread-roman-prose: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0", #source "../sources/DCC-Latin-Core-Vocabulary.lingua#r_QT9TS43E659KBDWVWB03FXCT8W", #source "../sources/DCC-Seneca-Natural-Questions.lingua#r_C2PXSHN5CYVRM0GG8KN4FZ7DWQ", #source "../sources/Logeion-Lewis-and-Short.lingua#r_Z5ZB18NBTX1MXGQDSVWQB4K9TR", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #latin-for-sources "Lucretius-verse.lingua#r_F469GXAZNRSXFMMRB0TE0W0A81") { r_Y8F2WP9JBCZKPR036X9ZTSBWQF
+This is the first graded reading: whole paragraphs of classical prose, with only a dictionary and the grammar. It assumes the six foundation lessons and the first five hundred words of the [DCC core vocabulary](../sources/DCC-Latin-Core-Vocabulary.lingua#r_QT9TS43E659KBDWVWB03FXCT8W).
+
+**Read:**
+
+1. Seneca, Epistulae morales, letter 1, sections 1–5, complete, in [the Latin Library](../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0). About 280 words.
+2. Cicero, De officiis 1.11–14, in the same collection. About 380 words.
+3. With notes, as a bridge to unaided reading: Seneca, Natural Questions 3, preface 1–4, in [Christopher Trinacty's DCC selection](../sources/DCC-Seneca-Natural-Questions.lingua#r_C2PXSHN5CYVRM0GG8KN4FZ7DWQ), which is addressed to the same Lucilius.
+
+Work through each text three times: first aloud, for the shape of the sentences; then clause by clause, finding every finite verb and its subject; then as a continuous reading without stopping. Use [Logeion](../sources/Logeion-Lewis-and-Short.lingua#r_Z5ZB18NBTX1MXGQDSVWQB4K9TR) for words outside the core list, reading the whole entry.
+
+**The source first.** Letter 1 moves in five steps, each with a construction you have learned.
+
+- Section 1: the command and the image of property, "vindica te tibi", and time "taken, stolen, slipping away", in passive and active verbs.
+- Section 2: the impossible question, "Quem mihi dabis qui ... ponat", with clauses of characteristic; then a correction of a common mistake: "In hoc enim fallimur, quod mortem prospicimus: magna pars eius iam praeterit; quidquid aetatis retro est mors tenet." Quod explains hoc, "in this we are deceived, that we look ahead to death"; the paradox follows that most of our death is already behind us.
+- Section 3: "Dum differtur vita transcurrit", dum with the present indicative, "while it is put off, life runs past"; then "omnia ... aliena sunt, tempus tantum nostrum est", and a result clause on human folly.
+- Section 4: the language of accounts. "Interrogabis fortasse quid ego faciam", an indirect question; "ratio mihi constat impensae", "my account of expenditure balances"; "Non possum dicere nihil perdere, sed quid perdam et quare et quemadmodum dicam", three indirect questions in a row.
+- Section 5: a proverb, "sera parsimonia in fundo est", "thrift comes late at the bottom of the jar". Seneca credits it to "our ancestors"; it goes back to Hesiod's Works and Days, line 369, which says that sparing at the bottom of the jar is mean.
+
+Cicero's paragraphs build an argument by contrast. Animals preserve themselves, avoid harm and care for their young (1.11); the beast lives in the present, the human being, "quod rationis est particeps", sees causes and consequences and prepares a whole life (1.11); nature joins human to human in speech and society (1.12); the search for truth is proper to humans (1.13); and only the human animal "sentit quid sit ordo, quid sit quod deceat", perceives order and what is fitting (1.14), from which the honestum, the morally fine, is formed.
+
+**Its conditions.** Seneca wrote to Lucilius, a Roman knight in imperial service, in the years before his own death in 65. He was then one of the richest men in Rome; Tacitus, Annals 13.42, records an attack in the senate on the fortune he had gained as Nero's adviser. The language of property and accounting in letter 1 was the language of a landowning senator speaking to a provincial official, and the letters' public were men of the same class. Cicero wrote De officiis for his son, and through him for the young men of the governing class, in the months after Caesar's death, when he was again leading the senate against Antony; he adapts Panaetius's Greek treatise to Roman ideas of public duty. Both texts were copied in the monasteries of the early Middle Ages and printed early: De officiis was among the first classical books printed, in Mainz in 1465, a fact this trail names from the history of printing without inspecting a copy.
+
+**Interpretation.** The usual reading of letter 1 hears Stoic self-knowledge. Seneca is not a sage but someone making progress; he admits that he too loses time, "non possum dicere nihil perdere", and offers the honest account as the first step of reform. The bookkeeping is a teaching device: it turns an abstract precept into a habit a reader can practise every evening.
+
+The strongest rival reading starts from the conditions. When the richest philosopher in Rome compares time to money and likens himself to those reduced to want "non suo vitio", through no fault of their own, whom "omnes ignoscunt, nemo succurrit", all forgive and none help, the metaphor carries the outlook of a creditor class, and the letter can be read as a moral economy in which inner freedom is the luxury of those already free from want. Tacitus shows that contemporaries made that charge. Test both readings against sections 4–5: does the irony of "quod apud luxuriosum sed diligentem evenit", "as happens with a spendthrift who is careful", show Seneca aware of the charge, or deflecting it?
+
+**Work.**
+
+1. Translate letter 1 in full into English or Portuguese. Mark every place where you chose between two construals and give the grammatical reason for your choice.
+2. Translate De officiis 1.13 and list the gerunds and gerundives with their functions.
+3. Without notes, read Natural Questions 3 preface 1; then read Trinacty's notes and record what you missed.
+4. Write 300 words testing the two interpretations of letter 1 against sections 4–5, quoting the Latin.
+5. Vocabulary check: count the words of letter 1 that are not in the DCC core list, and add them to your own list with their dictionary entries.
+
+**Shared foundations:** read the philosophy of these texts in [Roman philosophy — Lucretius, Cicero, Seneca and Marcus Aurelius](../../../philosophy/ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) and their literary setting in [Ancient literature](../../../literature/ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23).
+
+**Continue:** [Scan and read Lucretius — the hymn to Venus and the praise of Epicurus](Lucretius-verse.lingua#r_F469GXAZNRSXFMMRB0TE0W0A81).
+
+**Return:** [Follow reported speech, indirect questions and conditions in Augustine and Aquinas](../foundations/Indirect-speech-and-conditions.lingua#r_FCFB5EKVB5BB5X941W1E0247MH) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_Y8F2WP9JBCZKPR036X9ZTSBWQF

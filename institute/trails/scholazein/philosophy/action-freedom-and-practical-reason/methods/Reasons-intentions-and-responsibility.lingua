@@ -1,0 +1,43 @@
+Import "../Action-freedom-and-practical-reason.lingua"
+
+Reasons, intentions and responsibility — Anscombe, Davidson, Frankfurt and Strawson (@phact-reasons-responsibility: 0, is #chapter, #part-of @action-freedom-and-practical-reason, #source "../sources/SEP-Action.lingua#r_TNHXTDRCR42G9D34NQT1GSAK79", #source "../sources/SEP-Free-will-Franklin.lingua#r_FEGD8HGYNC4MM5SEE8S66T4NG3", #source "../sources/SEP-Compatibilism.lingua#r_VXKQR84DQ5JBJBNAA87SRGKAB3", #source "../sources/Nicomachean-Ethics-Gutenberg.lingua#r_97XPTP9KJ0321494R13J9R1E6F", #source "../sources/Named-readings-action.lingua#r_JFMNYCTV16TAMHX0ZEFHSY4EBE", #action-freedom-and-practical-reason "../research/Investigate-the-readiness-potential.lingua#r_NV403636ZMHDR3F9SKKJQ3BGWJ") { r_C5NB3D5R5445K3B5QQ9TMNZZRV
+**Read:** from [the named readings](../sources/Named-readings-action.lingua#r_JFMNYCTV16TAMHX0ZEFHSY4EBE): G. E. M. Anscombe, Intention, 1957, sections 5–26, from the question "Why?" to the man pumping water; Donald Davidson, "Actions, Reasons, and Causes", 1963; Harry Frankfurt, "Alternate Possibilities and Moral Responsibility", 1969, and "Freedom of the Will and the Concept of a Person", 1971; P. F. Strawson, "Freedom and Resentment", 1962, sections I–IV. Map them with [the SEP entry on action by Piñeros Glasscock and Tenenbaum](../sources/SEP-Action.lingua#r_TNHXTDRCR42G9D34NQT1GSAK79), sections 1–2, [the SEP entry on free will by Christopher Franklin](../sources/SEP-Free-will-Franklin.lingua#r_FEGD8HGYNC4MM5SEE8S66T4NG3), and [the SEP entry on compatibilism](../sources/SEP-Compatibilism.lingua#r_VXKQR84DQ5JBJBNAA87SRGKAB3), the sections on Frankfurt and on Strawson. For the ancestor of the practical syllogism, [Nicomachean Ethics](../sources/Nicomachean-Ethics-Gutenberg.lingua#r_97XPTP9KJ0321494R13J9R1E6F) VI.2 and VII.3. The era context is [Analytic philosophy](../../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1).
+
+This is the methods lesson of the trail. It teaches three tools: the analysis of an action by its reasons, the test of a principle by a constructed counterexample, and the distinction between explaining an action and justifying it.
+
+**The inherited question.** By the 1950s, under the influence of the later Wittgenstein and Ryle, many philosophers held that reasons are not causes: to give the reason for an action is to redescribe it in a pattern of purposes, not to name a prior event that produced it. Meanwhile the free-will debate had hardened into a dispute about the "principle of alternate possibilities": a person is morally responsible only if they could have done otherwise.
+
+**The source first.** Anscombe asks what makes an action intentional and answers: it is one to which a certain sense of the question "Why?" applies — the sense in which the answer gives a reason. The same movement can be "pumping water", "replenishing the house supply" and "poisoning the inhabitants"; intention attaches to the action under some descriptions and not others. She revives Aristotle's practical syllogism, in which premises about what is wanted and what is possible conclude in an action, not a statement.
+
+Davidson replies that a reason explains an action only if it causes it. A person may have a good reason to do something, and do it, and yet not do it for that reason; what makes this reason "the" reason is that it caused the action. A primary reason is a pair of a pro-attitude and a belief, and rationalisation is a species of causal explanation.
+
+Frankfurt attacks the principle of alternate possibilities with a constructed case. Black wants Jones to perform an action and can intervene in Jones's brain to ensure it, but will intervene only if Jones shows signs of deciding otherwise. Jones decides on his own to perform the action, and Black does nothing. Jones could not have done otherwise, yet he seems fully responsible. In 1971 Frankfurt adds a positive account: persons have second-order desires about which first-order desires move them; a person acts freely when the desire that moves him is one he wants to be effective. The unwilling addict, who wants not to want the drug, is unfree in a way that the willing addict is not.
+
+Strawson changes the subject. Responsibility, he argues, is not a metaphysical conclusion but is constituted by our reactive attitudes — resentment, gratitude, indignation, love — the attitudes we take to others as participants in relationships. We suspend them for the very young or the mentally ill, adopting the "objective attitude", but no general theory of determinism could make us suspend them for everyone, and nothing in rationality requires it.
+
+**Its conditions.** These papers were written in the university philosophy of Oxford and the United States after the Second World War, a profession organised around short journal articles answering each other; Anscombe's Intention began as Oxford lectures. Their examples — a man pumping poisoned water, a neurosurgeon controlling a brain — echo a time of war crimes trials, in which "I was only following orders" made the analysis of intention a public question, and of new neurosurgery and psychopharmacology.
+
+**Interpretation.** Reconstruct the Frankfurt case:
+
+1. If a person could not have done otherwise, they are not morally responsible.
+2. Jones could not have done otherwise.
+3. Jones is morally responsible.
+4. So premise 1 is false.
+
+The main reading holds that Frankfurt cases defeat the principle of alternate possibilities and shift attention from the ability to do otherwise to the actual sequence of causes that produced the act — its source in the agent's own reasons and desires. The strongest objection is the "flicker of freedom" and dilemma defence associated with Widerker and Kane: for Black to know when to intervene, there must be a prior sign; if the sign is deterministic, the case assumes determinism and begs the question; if not, Jones retains at least the flicker of an alternative — showing the sign — on which responsibility can rest. Strawson's rival approach makes the whole contest less urgent: whatever the metaphysics, the practice of holding responsible stands on its own feet.
+
+**Method: explanation and justification.** Davidson's "the reason for which" someone acted is an explanatory question; whether it was a good reason is a justificatory one. A neuroscientific, psychological or economic model can answer the first and be silent on the second. Keep the two in separate columns in every analysis, including the [investigation](../research/Investigate-the-readiness-potential.lingua#r_NV403636ZMHDR3F9SKKJQ3BGWJ) that follows.
+
+**Its place in the conversation.** Anscombe and Davidson founded the contemporary philosophy of action; Frankfurt and Strawson set the terms of the free-will debate since 1970. Frankfurt's hierarchy formalises Augustine's divided will from the [second lesson](../foundations/Will-grace-and-the-divided-self.lingua#r_QPH9Y600V4BERQC98ECG6NQSYJ); Strawson's attitudes connect to the [ethics trail](../../ethics-value-and-moral-reasoning/Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X).
+
+**Work.**
+
+1. Take one action from your week and give four descriptions of it under which it was intentional and one under which it was not. Apply Anscombe's "Why?" test to each.
+2. Construct your own Frankfurt case without a neurosurgeon — with a supervisor, an algorithm or a locked door — and test whether it avoids the flicker-of-freedom objection.
+3. For a court case reported in the Brazilian press in which a defendant pleaded diminished responsibility, list the facts offered as explanation and those offered as justification, in two columns, and say which reactive attitudes the judgment endorsed or suspended.
+4. Write the practical syllogism behind one of your decisions and identify the premise you would revise after reflection.
+
+**Continue:** [Investigate whether the readiness potential shows the will is an illusion](../research/Investigate-the-readiness-potential.lingua#r_NV403636ZMHDR3F9SKKJQ3BGWJ).
+
+**Return:** [Action, freedom, and practical reason](../Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F).
+} r_C5NB3D5R5445K3B5QQ9TMNZZRV

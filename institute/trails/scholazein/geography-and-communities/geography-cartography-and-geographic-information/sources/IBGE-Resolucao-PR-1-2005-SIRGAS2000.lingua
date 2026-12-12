@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Resolução R.PR 1/2005 — IBGE adopts SIRGAS2000 (@carto-sirgas2000: 0, is #reference, #part-of @carto-sources) { r_1PY2WBJ42W2NTCKCTTFFB8HXHH
+Fundação Instituto Brasileiro de Geografia e Estatística. **Resolução do Presidente R.PR 1/2005, de 25 de fevereiro de 2005: altera a caracterização do Sistema Geodésico Brasileiro**, signed by Eduardo Pereira Nunes, with its annex. Portuguese. [PDF on IBGE's file server](https://geoftp.ibge.gov.br/metodos_e_outros_documentos_de_referencia/normas/rpr_01_25fev2005.pdf).
+
+**Licence:** an official act of the Brazilian federal administration, public and freely reproducible as a legal text.
+
+**Inspected on 12 December 2026:** the whole document, eight pages: the resolution; the annex's Apresentação citing Decree-Law 243 of 1967; the Introdução on GNSS and the transition of no more than ten years; Caracterização do SIRGAS2000 with the GRS80 parameters, origin, orientation and epoch 2000.4; table 1 of Earth-centred coordinates and table 2 of geodetic coordinates of the 21 SIRGAS2000 stations in Brazil and SMAR; Caracterização dos Sistemas Córrego Alegre e SAD 69 with their ellipsoids and datum points; the Imbituba vertical datum from tide observations of 1949 to 1957; and the SAD 69 to SIRGAS2000 parameters ΔX = −67.35 m, ΔY = +3.88 m, ΔZ = −38.22 m.
+
+**How to use it:** the primary source for the datum lesson. Its tables give real coordinates for exercises; the Ergon geodesy trail supplies the transformation mathematics.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_1PY2WBJ42W2NTCKCTTFFB8HXHH

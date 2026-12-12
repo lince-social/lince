@@ -1,0 +1,61 @@
+Import "Latin.lingua"
+Import "sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua"
+Import "sources/DOoge-Latin-for-Beginners.lingua"
+Import "sources/Bennett-New-Latin-Grammar.lingua"
+Import "sources/DCC-Latin-Core-Vocabulary.lingua"
+Import "sources/Lingua-Latina-UFSC.lingua"
+Import "sources/Logeion-Lewis-and-Short.lingua"
+Import "sources/The-Latin-Library-texts.lingua"
+Import "sources/DCC-Seneca-Natural-Questions.lingua"
+Import "sources/Perseus-Lucretius.lingua"
+Import "sources/Munro-Lucretius-edition-and-translation.lingua"
+Import "sources/Leonard-Lucretius-translation.lingua"
+Import "sources/Ronai-Hino-a-Venus.lingua"
+Import "sources/ODonnell-Confessions.lingua"
+Import "sources/Pusey-Confessions-translation.lingua"
+Import "sources/Corpus-Thomisticum-Summa.lingua"
+Import "sources/Summa-English-Dominican-translation.lingua"
+Import "sources/Spinoza-Opera-Posthuma-1677.lingua"
+Import "sources/Elwes-Spinoza-Ethics.lingua"
+Import "sources/Bennett-Spinoza-Ethics.lingua"
+
+Latin sources — grammars, texts, translations and Brazilian courses (@latread-sources: 0, is #chapter, #part-of @latin-for-sources) { r_DN5AVWYTBM2R8TXZ1C021KDY1P
+The trail reads Latin from open grammars and courses, a frequency vocabulary, reading texts and scholarly editions of the authors other Scholazein trails assign, and published translations to test against. Each Record below gives the edition, language, access and licence, what was actually opened on 12 December 2026, and how the lessons use it. Books and PDFs stay external.
+
+**Grammars, courses and dictionaries.**
+
+- [Allen and Greenough's New Latin Grammar — Dickinson College Commentaries edition](sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT)
+- [Latin for Beginners — Benjamin L. D'Ooge, 1909 and 1911](sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF)
+- [New Latin Grammar — Charles E. Bennett, revision of 1918](sources/Bennett-New-Latin-Grammar.lingua#r_80DHVQMQEYQ0ZG4FP88EV18A39)
+- [Latin Core Vocabulary — Dickinson College Commentaries, with Portuguese glosses](sources/DCC-Latin-Core-Vocabulary.lingua#r_QT9TS43E659KBDWVWB03FXCT8W)
+- [Língua Latina I e II — Mauri Furlan, Zilma Gesser Nunes and Fernando Coelho, UFSC](sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M)
+- [Logeion — Lewis and Short and other Latin dictionaries, University of Chicago](sources/Logeion-Lewis-and-Short.lingua#r_Z5ZB18NBTX1MXGQDSVWQB4K9TR)
+
+**Reading texts.**
+
+- [The Latin Library — reading texts of Seneca, Cicero, Lucretius, Augustine and Spinoza](sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0)
+- [Seneca, Natural Questions: selections — Christopher Trinacty, Dickinson College Commentaries](sources/DCC-Seneca-Natural-Questions.lingua#r_C2PXSHN5CYVRM0GG8KN4FZ7DWQ)
+- [De rerum natura — Perseus Digital Library and Scaife Viewer text](sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1)
+
+**Lucretius: edition and translations.**
+
+- [T. Lucreti Cari De rerum natura libri sex — H. A. J. Munro, fourth edition](sources/Munro-Lucretius-edition-and-translation.lingua#r_B5PNV7K0Y3BB0B1B2NSRKGRRYG)
+- [Of the Nature of Things — William Ellery Leonard's blank-verse translation](sources/Leonard-Lucretius-translation.lingua#r_4QQ1TCA1KVC6ZZVFZHJBXK8C61)
+- [Tradução do Hino a Vênus, no proêmio do De rerum natura — Aguiar and Albertim, Rónai 2019](sources/Ronai-Hino-a-Venus.lingua#r_GBPTVQT4TK79ANS4NKFC24SF5T)
+
+**Augustine, Aquinas and Spinoza: editions and translations.**
+
+- [Augustine, Confessions — text and commentary by James J. O'Donnell, electronic edition](sources/ODonnell-Confessions.lingua#r_KJR3TJFQQB808VDMCWWQW8BCFG)
+- [The Confessions of St. Augustine — E. B. Pusey's translation](sources/Pusey-Confessions-translation.lingua#r_88J3R9NZ73ZDBA8AWQWKAH9WF2)
+- [Summa Theologiae, Leonine text — Corpus Thomisticum, ed. Enrique Alarcón](sources/Corpus-Thomisticum-Summa.lingua#r_04PC71Q3N6CHV3V9RN9KMEYEAX)
+- [The Summa Theologiae — Fathers of the English Dominican Province, 1920, New Advent online edition](sources/Summa-English-Dominican-translation.lingua#r_CEDRMZ07Q7BP2ZR4W87WPP8S5X)
+- [Opera posthuma — Spinoza, Amsterdam: Jan Rieuwertsz, 1677](sources/Spinoza-Opera-Posthuma-1677.lingua#r_65EV2TYVHVNEQNMBG4PJS8RM8M)
+- [Ethics — Spinoza, translated by R. H. M. Elwes](sources/Elwes-Spinoza-Ethics.lingua#r_YYM8C42Q9ZKSVZP1ZK8A0TSZTG)
+- [Ethics Demonstrated in Geometrical Order — Jonathan Bennett's version, Early Modern Texts](sources/Bennett-Spinoza-Ethics.lingua#r_CJSM5FZWSWNTXKPAPNC3RGXNQ9)
+
+**Access.** Open licences: Allen and Greenough at DCC, the DCC core vocabulary and the DCC Seneca commentary are CC BY-SA; the Perseus Lucretius is CC BY-SA 3.0 US; the Rónai article is CC BY 4.0. Public domain: D'Ooge, Bennett, Lewis and Short, Munro, Leonard, Pusey, Elwes and the 1677 Spinoza. Free to read with all rights reserved: the UFSC course books, O'Donnell's Confessions, the Corpus Thomisticum, the New Advent Summa and Bennett's Spinoza. The Latin Library states no licence and names no editions.
+
+**Brazilian and Portuguese-language sources.** The UFSC course books Língua Latina I and II teach the same grammar in Portuguese; the DCC core vocabulary has Portuguese glosses; the Rónai article gives a recent Brazilian translation of the opening of Lucretius with its Latin. Named from the bibliography without inspection: Napoleão Mendes de Almeida's Gramática Latina, published by Saraiva and long the standard Latin grammar in Brazilian schools, and the bilingual Latin–Portuguese Ética of Spinoza prepared by the Grupo de Estudos Espinosanos and published by Edusp. A UFPB repository PDF of a Portuguese translation of Lucretius book 1 and the Biblioteca Nacional's course "Latim nas obras raras: uma introdução" were found but could not be opened on 12 December 2026: the first returned a server error, the second did not connect.
+
+**Return:** [Latin for reading the sources](Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_DN5AVWYTBM2R8TXZ1C021KDY1P

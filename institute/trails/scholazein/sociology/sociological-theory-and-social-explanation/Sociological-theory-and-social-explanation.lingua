@@ -1,5 +1,56 @@
-Sociological theory and social explanation (@sociological-theory-and-social-explanation: 0, is #chapter, #outline) { r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3
-Sociology investigates social relationships, institutions, collective patterns, and the ways people produce and transform their shared world. This material connects classical and contemporary theories of action, structure, meaning, cooperation, conflict, and social change. Compare the questions and assumptions of different approaches through concrete cases, moving between individual experience and collective arrangements. Link historical context, philosophical arguments, and Political-Economy without assuming one level of explanation automatically replaces the others.
+Import "Sources.lingua"
+Import "foundations/Comte-and-Tocqueville.lingua"
+Import "foundations/Marx.lingua"
+Import "foundations/Durkheim.lingua"
+Import "foundations/Weber.lingua"
+Import "schools/Simmel-and-the-Chicago-School.lingua"
+Import "schools/Functionalism-Parsons-and-Merton.lingua"
+Import "schools/Conflict-theory-and-Mills.lingua"
+Import "schools/Symbolic-interactionism.lingua"
+Import "schools/Phenomenological-sociology.lingua"
+Import "schools/Frankfurt-School-and-Habermas.lingua"
+Import "schools/Elias-and-Bourdieu.lingua"
+Import "schools/Giddens-and-Luhmann.lingua"
+Import "schools/Foucault.lingua"
+Import "schools/Feminist-sociology.lingua"
+Import "schools/Du-Bois.lingua"
+Import "schools/World-systems-and-actor-network-theory.lingua"
+Import "methods/Compare-schools-on-one-problem.lingua"
+Import "research/Investigate-unequal-school-results.lingua"
+
+Sociological theory and social explanation (@sociological-theory-and-social-explanation: 0, is #chapter, #sociological-theory-and-social-explanation "foundations/Comte-and-Tocqueville.lingua#r_FN145NZ5XPDCDS3QG797KW9VEB") { r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3
+Sociology investigates social relationships, institutions, collective patterns, and the ways people produce and transform their shared world. This trail teaches the discipline school by school. Each school is read on its own terms — the question it asked, the concepts it made, its classic study — in the conditions that produced it: the revolutions and industrialisation behind the founders, the American university and its foundations behind the Chicago School and functionalism, exile and fascism behind the Frankfurt School, the movements of the 1960s and 1970s behind feminist sociology. Each lesson then sets the school against its strongest rival, and the trail ends by putting all of them to work on one shared problem, unequal school results, tested with Brazilian data.
+
+**Where to begin.** Read chapter 1 of [OpenStax's Introduction to Sociology 3e](sources/OpenStax-Introduction-to-Sociology-3e.lingua#r_JC4S3WHFJ6PG6KMMH0GAP6C88H) for a map, then start with [Comte and Tocqueville: a science of society and the democratic condition](foundations/Comte-and-Tocqueville.lingua#r_FN145NZ5XPDCDS3QG797KW9VEB). No prior study is required; ordinary reading in English or Portuguese is enough, and the French and German originals are optional. Each lesson names exact chapters of a primary text, explains it in four steps — the source, its conditions, the main interpretation and its strongest rival — and ends with exercises, several of them on Brazilian cases and public data.
+
+| Reading area | Lessons |
+| --- | --- |
+| The classics | [Comte and Tocqueville: a science of society and the democratic condition](foundations/Comte-and-Tocqueville.lingua#r_FN145NZ5XPDCDS3QG797KW9VEB) · [Marx: production, class and historical change](foundations/Marx.lingua#r_3X4G1XMSKYY20509GXXVWXJ896) · [Durkheim: solidarity, suicide and the social fact](foundations/Durkheim.lingua#r_W6DQ89MCBEJA9QBBY19ZSF7VEV) · [Weber: meaningful action, the Protestant ethic and domination](foundations/Weber.lingua#r_0P2ACAZ2KVKG26J202B87M3Z3Q) |
+| The American schools | [Simmel and the Chicago School: the metropolis and the city as laboratory](schools/Simmel-and-the-Chicago-School.lingua#r_PJJ00XTJK4X00ZX0W9NQ123TF2) · [Functionalism: Parsons and Merton](schools/Functionalism-Parsons-and-Merton.lingua#r_6BB0WPQ8BJ4C0589AFFT45FPCY) · [Conflict theory: Mills and the sociological imagination](schools/Conflict-theory-and-Mills.lingua#r_V8WPBZNQYC874V0B48Q5JAKCXA) · [Symbolic interactionism: Mead, Blumer and Goffman](schools/Symbolic-interactionism.lingua#r_XM5FFA0TT8J7F6PV2AXE29GR0H) |
+| Meaning, critique and synthesis | [Phenomenological sociology: Schutz, Berger and Luckmann](schools/Phenomenological-sociology.lingua#r_Q67TA0XR50BAW3Q4DWQSG40079) · [The Frankfurt School and Habermas](schools/Frankfurt-School-and-Habermas.lingua#r_411DPVNMX2RJD3WBWDMD2EWN49) · [Elias and Bourdieu: civilising processes, habitus and distinction](schools/Elias-and-Bourdieu.lingua#r_ZRPZG3Z60EN6WES48DY6V2SY5E) · [Giddens and Luhmann: structuration and social systems](schools/Giddens-and-Luhmann.lingua#r_18MGX0YZ53RWPAAP4W8JFZXPAP) · [Foucault: discipline, surveillance and power](schools/Foucault.lingua#r_GFXJKVRWWQDQNPJFF3942D27HB) |
+| Gender, race and the world scale | [Feminist sociology: from Beauvoir to Smith and Collins](schools/Feminist-sociology.lingua#r_YK5RXYV1HTQHXQKZN8S9452EQ3) · [Du Bois: the color line, double consciousness and the survey](schools/Du-Bois.lingua#r_W0VT1KTE3PEC7JA31190BBNXJT) · [World-systems analysis and actor-network theory](schools/World-systems-and-actor-network-theory.lingua#r_8G7KY3KDYZH4T77P48FQK3GT81) |
+| Method | [Compare the schools on one problem: unequal school results](methods/Compare-schools-on-one-problem.lingua#r_J0T6Z9BEMV90MGCSWM3KRYE99Z) |
+| Independent investigation | [Investigate unequal school results with Saeb microdata](research/Investigate-unequal-school-results.lingua#r_SZY93154154AZ3QHASCH5B4FPD) |
+
+**Shared foundations reused, not repeated.** The philosophy behind several schools is taught in [Critical theory and Western Marxism](../../philosophy/critical-theory-and-western-marxism/Critical-theory-and-Western-Marxism.lingua#r_XXAVGYZZWX33Y48Z5K8QP5HV3S), [Phenomenology and existentialism](../../philosophy/phenomenology-and-existentialism/Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4) and [Structuralism and post-structuralism](../../philosophy/structuralism-and-post-structuralism/Structuralism-and-post-structuralism.lingua#r_E9FZ5J46AS9JR5142C51A54Z3E). Marx's economics belongs to [Political-Economy: value, production, and distribution](../../political-economy/political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R). The statistics of the investigation come from Ergon's [Statistics and inference](../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) and [Scientific inquiry and practice](../../../ergon/hephaestus/inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB); the research methods themselves are taught in [Methods of social investigation](../methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1). Brazil's own interpreters — Freyre, Sérgio Buarque, Caio Prado, Florestan Fernandes, the dependency theorists — have their trail in [Brazilian social thought](../brazilian-social-thought/Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036). Exercises that involve observing or interviewing people pass first through [Research ethics and professional practice](../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ).
+
+**Mastery.**
+
+- *Foundation:* the learner can state the question, the key concepts and the classic study of each school, place it in its time, and read Mills's "The Promise", Du Bois's "Of Our Spiritual Strivings" or Weber's chapter 5 with guidance.
+- *Undergraduate:* the learner reads the primary texts unaided, reconstructs each school's explanation as a mechanism with testable predictions, sets two schools against each other on a concrete Brazilian case and writes a sustained argument with secondary literature.
+- *Independent:* the learner completes the [investigation of unequal school results](research/Investigate-unequal-school-results.lingua#r_SZY93154154AZ3QHASCH5B4FPD) or an equivalent one: explains one social fact from three rival schools, tests their predictions with public microdata, tests an alternative explanation, revises the conclusion and preserves the evidence.
+
+[Sociological theory sources — classics in open editions, guides and Brazilian data](Sources.lingua#r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D) gives editions, languages, access terms and what was inspected. Follow the `sociological-theory-and-social-explanation` assertions from this entrance to traverse the route; `source` and `part-of` assertions keep their own meanings.
+
+**Evidence check — 2026-12-12.** Inspected: the OpenStax catalogue record, licence and complete table of contents of *Introduction to Sociology 3e*, and the text of sections 10.1, 10.3 and 16.2 for the claims cited from them; the Open Yale SOCY 151 course page with its 25 lectures and licence; the full Gutenberg texts of Tocqueville's two volumes (chapter list; volume 2, section 2, chapters II and V), Durkheim's *Le Suicide* (books and chapters) and Comte's *Cours*, volume 4 (lessons 46–51 and the 47th lesson's coinage of *sociologie*); Du Bois's *Souls of Black Folk* (chapter list, the double-consciousness and color-line passages); the Marxists Internet Archive's Weber contents and the iron-cage passage of chapter 5, the 1859 Preface page and the Portuguese *Manifesto*; the Internet Archive item pages of Durkheim's *Division* and *Règles*, Simmel's *Soziologie*, *The City*, *The Polish Peasant*, *The Philadelphia Negro* and *Mind, Self, and Society*; the contents of the Stanford entries on Comte, Marx, Weber, Mead, Schutz, critical theory, Habermas, Foucault, Beauvoir, feminist perspectives on power and Du Bois, and the IEP entries on Durkheim, Mead, Habermas, Foucault and the Frankfurt School; INEP's Saeb microdata page with its list of editions; the ERIC record of the Coleman Report. Not reached: Les Classiques des sciences sociales (no response), the Mead Project (refused), JSTOR (bot challenge), SciELO search (refused), the www.ibge.gov.br and SIDRA pages (refused automated requests; IBGE's FTP server and data API answered), INEP's download host (no response to a range request). Twentieth-century books in copyright were not opened; their chapter assignments follow the standard editions and are so marked in the source records.
+
+**Work left.** Inspect the copyrighted books' chapter numbering in library copies and correct any assignment that differs; add open Portuguese readings from SciELO for each school once its search can be reached; run the Saeb investigation once on the 2023 microdata and record a worked example of the variable dictionary; add a lesson on rational-choice and analytical sociology (Coleman, Boudon, Elster) and one on postcolonial and decolonial sociology (Quijano, Connell's *Southern Theory*), which the comparison lesson already touches.
 
 **Parent:** [Sociology](../Sociology.lingua#r_2ENBJ86RED2J0TCGJFZARTTNQT).
 } r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3
+
+Extension @sociological-theory-and-social-explanation "lince.vocabulary" {
+ definitions {
+  sociological-theory-and-social-explanation "A continuation through the schools of sociological theory, from the classics to the present, to a comparison of explanations and an independent investigation with public data. Other learning selections and source references keep their own predicates."
+ }
+}

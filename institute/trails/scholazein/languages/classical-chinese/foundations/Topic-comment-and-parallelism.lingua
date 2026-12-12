@@ -1,0 +1,40 @@
+Import "../Classical-Chinese.lingua"
+
+Find the topic and use parallelism to construe a sentence (@lzhread-topic-parallelism: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908", #source "../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1", #source "../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET", #source "../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR", #classical-chinese-for-sources "Verse-form-and-tonal-prosody.lingua#r_43RQ4AENFQRJSZWGX2GE14NE08") { r_7WZ911X27BPVV1ZW13KWYF0YAD
+**Read:** [Eno, Introduction to Literary Chinese, Part I](../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908), grammar notes 2.2 "Topics and subjects", 3.5 "'If... then...' expressed through parallel structure", 5.2 "False parallelism", 6.1 "Sentence adjuncts and topics" and 9.1 "Symmetrical prose". On [Wikisource](../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1): Analects 1.2, 1.12 (with the editors' note on its punctuation), 2.15, 4.16 and 13.3. In [the Wang Bi Daodejing](../sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET): chapter 2.
+
+**Topic and comment.** Many Classical Chinese sentences first name what they are about and then say something about it. The topic need not be the grammatical subject. Markers help: 也 or 者 after the topic, or simply a pause. 其爲人也孝弟 (1.2) is "as for his being a person — filial and fraternal". 禮之用，和爲貴 (1.12) is "as for the use of ritual — harmony is most precious". When a sentence seems to have two subjects, look for a topic.
+
+**Parallelism.** Classical prose, and not only poetry, builds clauses in matched pairs: same length, same structure, contrasting or complementary words in the same slots. This is the reader's most powerful tool. When one clause is clear and its partner is not, construe the obscure one on the model of the clear one.
+
+- 學而不思則罔，思而不學則殆 (2.15): "learning without thinking — then confusion; thinking without learning — then danger". Each half is a condition, X 而不 Y, followed by 則 "then" and a result. Legge: "Learning without thought is labour lost; thought without learning is perilous."
+- 君子喻於義，小人喻於利 (4.16): "the gentleman understands by way of rightness; the small man understands by way of profit". The parallel tells you that 義 and 利 are opposites here.
+- 有無相生，難易相成，長短相較，高下相傾 (Daodejing 2, Wang Bi text): four four-character clauses, each a pair of opposites and a verb with 相 "mutually": "being and non-being give birth to each other, hard and easy complete each other…".
+- Chains: in 13.3, 名不正，則言不順；言不順，則事不成, each clause takes up the end of the previous one, "if names are not correct, speech does not follow; if speech does not follow, affairs do not succeed", and the chain runs on to rites and music, punishments and the people.
+
+Eno's note 5.2 warns against false parallelism: two clauses can look alike while their structures differ. Parallelism is evidence, not proof.
+
+**The source first.** Analects 1.12:
+
+有子曰：「禮之用，和爲貴；先王之道，斯爲美；小大由之。有所不行，知和而和，不以禮節之，亦不可行也。」
+
+Yǒuzǐ yuē: "Lǐ zhī yòng, hé wéi guì; xiānwáng zhī dào, sī wéi měi; xiǎo dà yóu zhī. Yǒu suǒ bù xíng, zhī hé ér hé, bù yǐ lǐ jié zhī, yì bù kě xíng yě."
+
+The Wikisource editors print this punctuation and add a note that one view punctuates the passage differently: 先王之道，斯爲美。小大由之，有所不行，… That is, 小大由之 "in small and great matters following it" moves from the end of one sentence to the start of the next.
+
+**Its conditions.** Master You, Youzi 有子, was a disciple of Confucius; the first book of the Analects gives him several sayings, which shows the importance of his group among those who compiled the book. The text had no punctuation when it was compiled. Punctuation in modern editions records an editor's construal, and for famous passages the alternatives are themselves part of the commentary tradition.
+
+**Interpretation.** On the main punctuation, the passage praises harmony as the purpose of ritual, says the former kings followed this in small and great matters, and then adds a limit: there are cases where harmony alone fails, when one pursues harmony without regulating it by ritual. Legge follows this: "in things small and great we follow them. Yet it is not to be observed in all cases." On the rival punctuation, 小大由之 begins the warning: "if in small and great matters one simply follows it [harmony], there will be things that do not work". Here parallelism helps you weigh them. The main version makes two balanced clauses, 禮之用，和爲貴 and 先王之道，斯爲美, followed by a short summary; the rival version makes 小大由之，有所不行 a condition and result like 2.15. Decide which reading the structure of the whole passage favours, and write two sentences defending it.
+
+**Work:**
+
+1. Mark the topic in each of 1.2, 1.12 and 2.17, and say how you recognised it.
+2. Write out the whole chain in 13.3 from 名不正 to 民無所措手足. Number the links and translate each.
+3. In Daodejing 2, list the six pairs of opposites and the verb that joins each.
+4. Find a pair of clauses in book 4 of the Analects in which one word's meaning is fixed only by its parallel partner.
+5. Write one parallel couplet of your own in Classical Chinese, four characters a side, using only words met so far, and have its grammar checked against Eno's notes.
+
+**Continue:** [Count syllables, find the rhymes and check the tones of a regulated poem](Verse-form-and-tonal-prosody.lingua#r_43RQ4AENFQRJSZWGX2GE14NE08).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_7WZ911X27BPVV1ZW13KWYF0YAD

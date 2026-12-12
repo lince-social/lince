@@ -1,0 +1,78 @@
+Import "Contemporary-philosophy.lingua"
+Import "sources/SEP-John-Rawls-Wenar.lingua"
+Import "sources/SEP-Original-Position-Freeman.lingua"
+Import "sources/SEP-Nozick-Political-Philosophy-Mack.lingua"
+Import "sources/SEP-Communitarianism-Bell.lingua"
+Import "sources/SEP-Recognition-Iser.lingua"
+Import "sources/SEP-Personal-Identity-Olson.lingua"
+Import "sources/Famine-Affluence-and-Morality-Singer.lingua"
+Import "sources/SEP-Capability-Approach-Robeyns-Byskov.lingua"
+Import "sources/Facing-Up-to-the-Problem-of-Consciousness-Chalmers.lingua"
+Import "sources/Quining-Qualia-Dennett.lingua"
+Import "sources/SEP-Zombies-Kirk.lingua"
+Import "sources/SEP-Knowledge-Argument-Nida-Rumelin-O-Conaill.lingua"
+Import "sources/SEP-Habermas-Finlayson-Rees.lingua"
+Import "sources/SEP-Sex-and-Gender-Mikkola.lingua"
+Import "sources/IEP-Zizek-Sharpe.lingua"
+Import "sources/IDHM-Brasileiro-Atlas-2013.lingua"
+Import "sources/Atlas-Brasil-platform.lingua"
+Import "sources/IBGE-SIDRA-Gini-table-7435.lingua"
+Import "sources/Kerstenetzky-desigualdade-Dados-2002.lingua"
+Import "sources/Zanitelli-discriminacao-Rawls-Kriterion-2015.lingua"
+Import "sources/Assumpcao-Ferraz-justica-Caderno-CRH-2025.lingua"
+Import "sources/Marcon-Furlan-Taylor-Psicologia-USP-2020.lingua"
+Import "sources/Borba-performatividade-Cadernos-Pagu-2014.lingua"
+Import "sources/Abreu-Filho-Badiou-Mana-1996.lingua"
+Import "sources/Regatieri-Han-Trans-Form-Acao-2019.lingua"
+Import "sources/Corbanezi-Han-Tempo-Social-2018.lingua"
+Import "sources/Core-books-named-without-inspection.lingua"
+
+Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship (@contphil-sources: 0, is #chapter, #part-of @contemporary-philosophy) { r_RCARJQY1CS49KDRRTRWEJYY58D
+The trail reads contemporary philosophy through four kinds of source: peer-reviewed encyclopedia entries that reconstruct each argument with section references to the primary works; the primary texts that their authors have made freely readable online; Brazilian official data on human development; and Portuguese-language scholarship from SciELO that shows how these debates were received in Brazil. The major books are under copyright; the lessons assign their chapters and name the Brazilian editions, but explain the arguments in their own words. Every source below was opened on 12 December 2026 unless its Record says otherwise. All downloads stay outside this repository.
+
+**Encyclopedia guides — Stanford and Internet Encyclopedias of Philosophy**
+
+- [John Rawls — Leif Wenar, Stanford Encyclopedia of Philosophy](sources/SEP-John-Rawls-Wenar.lingua#r_1VGTN05KZE85XEWXGFST5J4961)
+- [Original Position — Samuel Freeman, Stanford Encyclopedia of Philosophy](sources/SEP-Original-Position-Freeman.lingua#r_SNP79MVW23GPQZQ9PZPKK0E8D9)
+- [Robert Nozick's Political Philosophy — Eric Mack, Stanford Encyclopedia of Philosophy](sources/SEP-Nozick-Political-Philosophy-Mack.lingua#r_H033PHCXD051JC6KEJY910RSN3)
+- [Communitarianism — Daniel Bell, Stanford Encyclopedia of Philosophy](sources/SEP-Communitarianism-Bell.lingua#r_N4CH6PD3DMS5CCK97ZTDX5FE7B)
+- [Recognition — Mattias Iser, Stanford Encyclopedia of Philosophy](sources/SEP-Recognition-Iser.lingua#r_ZAKA5F399ADC5FJA4E36S00BYN)
+- [Personal Identity — Eric T. Olson, Stanford Encyclopedia of Philosophy](sources/SEP-Personal-Identity-Olson.lingua#r_3Q1D3YGPJTWYC8ZVKVZ1TMH0XY)
+- [The Capability Approach — Ingrid Robeyns and Morten Fibieger Byskov, Stanford Encyclopedia of Philosophy](sources/SEP-Capability-Approach-Robeyns-Byskov.lingua#r_JDZY5Q5Y3X4RWQZC0KKXV9GH18)
+- [Zombies — Robert Kirk, Stanford Encyclopedia of Philosophy](sources/SEP-Zombies-Kirk.lingua#r_YRMYEAAAPB4VYXVTRTM35QTHY8)
+- [Qualia: The Knowledge Argument — Martine Nida-Rümelin and Donnchadh O Conaill, Stanford Encyclopedia of Philosophy](sources/SEP-Knowledge-Argument-Nida-Rumelin-O-Conaill.lingua#r_8GAT8D0GPC0MW6H750N1S8VD2Z)
+- [Jürgen Habermas — James Gordon Finlayson and Dafydd Huw Rees, Stanford Encyclopedia of Philosophy](sources/SEP-Habermas-Finlayson-Rees.lingua#r_K7VYCCN3XS6MCME9YNYFP5V282)
+- [Feminist Perspectives on Sex and Gender — Mari Mikkola, Stanford Encyclopedia of Philosophy](sources/SEP-Sex-and-Gender-Mikkola.lingua#r_K394ERHTFA1KK9G8KBEY8V4R8C)
+- [Slavoj Žižek — Matthew Sharpe, Internet Encyclopedia of Philosophy](sources/IEP-Zizek-Sharpe.lingua#r_7HN111J7FWCFQMWFA7EVY8KF48)
+
+**Open primary texts**
+
+- [Famine, Affluence, and Morality — Peter Singer](sources/Famine-Affluence-and-Morality-Singer.lingua#r_SXPCR6P4KCP7A9CHJBA4FNH6JT)
+- [Facing Up to the Problem of Consciousness — David J. Chalmers](sources/Facing-Up-to-the-Problem-of-Consciousness-Chalmers.lingua#r_2W618XCG8F6REJ0JHW5NC4SV3E)
+- [Quining Qualia — Daniel C. Dennett](sources/Quining-Qualia-Dennett.lingua#r_ASJQ4RFF3DQSGWW6RD6MKKTNT8)
+
+**Brazilian data**
+
+- [O Índice de Desenvolvimento Humano Municipal Brasileiro — PNUD, Ipea and FJP, 2013](sources/IDHM-Brasileiro-Atlas-2013.lingua#r_QA6JBN2TD79Y99RJA7TGNHWGX7)
+- [Atlas do Desenvolvimento Humano no Brasil — online platform](sources/Atlas-Brasil-platform.lingua#r_RG7NW3X5WBT4FM4YXGGNT5C77N)
+- [IBGE SIDRA, Table 7435 — Gini index of household income per head](sources/IBGE-SIDRA-Gini-table-7435.lingua#r_EHVME2D67ZVRG3ZHHPHS0VRWK4)
+
+**Portuguese-language scholarship on SciELO**
+
+- [Por que se importar com a desigualdade — Celia Lessa Kerstenetzky](sources/Kerstenetzky-desigualdade-Dados-2002.lingua#r_ES58YRY1AK3EBRC2VNCC5SGMZW)
+- [Discriminação privada e o segundo princípio da justiça de Rawls — Leandro Martins Zanitelli](sources/Zanitelli-discriminacao-Rawls-Kriterion-2015.lingua#r_5VK49XDGBTNMBW3NJANJES28RY)
+- [Desenvolvimento humano, desenvolvimento sustentável e justiça social: normatividades em disputa — San Romanelli Assumpção and Ulysses Ferraz](sources/Assumpcao-Ferraz-justica-Caderno-CRH-2025.lingua#r_RHPTNAKKDWWTPATTWKNNYWYVV2)
+- [A questão identitária na pós-modernidade: autenticidade e individualismo em Charles Taylor — Gilberto Hoffmann Marcon and Reinaldo Furlan](sources/Marcon-Furlan-Taylor-Psicologia-USP-2020.lingua#r_QCCESW0B2P8PXVC4BJGE2E4HQ6)
+- [A linguagem importa? Sobre performance, performatividade e peregrinações conceituais — Rodrigo Borba](sources/Borba-performatividade-Cadernos-Pagu-2014.lingua#r_99WXBYD4EVE7E6X6FR08G02HBP)
+- [Ética: um ensaio sobre a consciência do mal — review by Ovídio Abreu Filho](sources/Abreu-Filho-Badiou-Mana-1996.lingua#r_99W2QNAXXT5ASS42ZZZPBE79Y9)
+- [HAN, Byung-Chul. Sociedade do cansaço — review by Ricardo Pagliuso Regatieri](sources/Regatieri-Han-Trans-Form-Acao-2019.lingua#r_3NKJX9EA8NNJ51A19JAV3WNCZY)
+- [Sociedade do cansaço — review by Elton Corbanezi](sources/Corbanezi-Han-Tempo-Social-2018.lingua#r_A8D4192F7DQK5JDZ7ZXSFRNDA1)
+
+**Books assigned by chapter, not inspected**
+
+- [Core books of contemporary philosophy — editions named from cited bibliographies, not inspected](sources/Core-books-named-without-inspection.lingua#r_B8NT248SY9Q2SR1QMBNZEDVNCH)
+
+**Access in brief.** The Stanford and Internet Encyclopedia entries are free to read with no open licence. Chalmers's paper is on his own site; Dennett's is read in a course-hosted printout of his former Tufts page, because the CogPrints copy answered with a bot check. Singer's essay is read in the full text published by Giving What We Can. The SciELO articles carry Creative Commons licences, recorded in each Record (BY, BY-NC, BY-NC-ND or BY-NC 3.0). The IDHM report is free to download from UNDP. The Atlas Brasil platform could not be reached because its certificate had expired, and IBGE's SIDRA refused direct requests, so only the title of table 7435 was confirmed.
+
+**Return:** [Contemporary philosophy](Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH).
+} r_RCARJQY1CS49KDRRTRWEJYY58D

@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+OpenStreetMap and the Geofabrik extracts for Brazil (@carto-osm: 0, is #reference, #part-of @carto-sources) { r_40EPT4HCJACS14EE4NSCVSM6SK
+OpenStreetMap Foundation and contributors. **OpenStreetMap**, a collaborative map database of the world, with daily regional extracts published by Geofabrik GmbH. Multilingual. [OpenStreetMap](https://www.openstreetmap.org/) · [Copyright and licence](https://www.openstreetmap.org/copyright) · [Geofabrik extracts for Brazil](https://download.geofabrik.de/south-america/brazil.html).
+
+**Licence:** the copyright page states that the data are licensed under the Open Data Commons Open Database License by the OpenStreetMap Foundation, and that users must display OpenStreetMap's attribution notice and make clear that the data are available under that licence.
+
+**Inspected on 12 December 2026:** the copyright page, through a fetching tool; the Geofabrik Brazil page, with brazil-latest.osm.pbf of 2.0 GB, the note that whole-country shapefile and GeoPackage files are not offered for Brazil, the regional extracts for Centro-Oeste, Nordeste, Norte, Sudeste and Sul in osm.pbf and GeoPackage, annual archive files, and the notice that public extracts omit contributor names and identifiers for data-protection reasons. QuickOSM extraction is described in QGIS training manual appendix 20.1.
+
+**How to use it:** large-scale base data built by volunteers and communities. Credit it on every map, record the extraction date, and treat its completeness as something to check locally.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_40EPT4HCJACS14EE4NSCVSM6SK

@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+IBGE Projeções da População, revisão 2024, and the 2018 revision in SIDRA (@popmig-src-ibge-projecoes: 0, is #reference, #part-of @popmig-sources) { r_WWY9MS73KYBG6KPJQR4ZWDTNJM
+Instituto Brasileiro de Geografia e Estatística. **Projeções das Populações do Brasil e Unidades da Federação, Revisão 2024**, 2000–2070: spreadsheets of population by single age and five-year group, implicit indicators (table 4) and life tables by sex and five-year age (table 5), with the methodological report Série Relatórios Metodológicos volume 40, third edition. Portuguese. [Files on IBGE's FTP server](https://ftp.ibge.gov.br/Projecao_da_Populacao/Projecao_da_Populacao_2024/). The earlier **2018 revision** is in SIDRA as tables 7358, 7360, 7362, 7363 and 7365.
+
+**Licence:** public information; cite IBGE and the revision.
+
+**Inspected on 12 December 2026:** the FTP directory listing and the spreadsheets `projecoes_2024_tab4_indicadores.xlsx` and `projecoes_2024_tab5_tabuas_mortalidade.xlsx`, read row by row for Brazil. Table 4: estimated population 174,695,935 in 2000, 194,749,329 in 2010 and 210,862,983 in 2022; a peak of 220,425,299 in 2041; 199,228,708 in 2070; total fertility 2.315 in 2000, 1.576 in 2022; life expectancy at birth 76.38 years in 2023. Table 5, 2023: life expectancy at birth 73.07 for men and 79.68 for women; probability of dying between 20 and 25 of 0.0116 for men and 0.00285 for women; survivors to 65 out of 100,000 births, 75,202 men and 86,312 women. SIDRA table 7360 (2018 revision): growth turns negative in 2048. The methodological report is a PDF that was listed but not read.
+
+**How to use it:** for [Age structure and pyramids](../foundations/Age-structure-and-pyramids.lingua#r_BSY23XHXCH51991S66EBJ8X5NG) and [Rates and life tables](../methods/Rates-and-life-tables.lingua#r_48N27CW0VJAT51ZW6KSNWJD8ZS). Compare the two revisions: projections are revised when a census arrives.
+
+**Return:** [Population and migration sources — census data, classic texts, Brazilian demography and archives](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_WWY9MS73KYBG6KPJQR4ZWDTNJM

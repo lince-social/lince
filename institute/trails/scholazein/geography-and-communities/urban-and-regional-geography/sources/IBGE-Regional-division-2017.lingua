@@ -1,0 +1,15 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Divisão regional do Brasil em regiões geográficas imediatas e intermediárias, 2017 — IBGE (@urbgeo-ibge-regions-2017: 0, is #reference, #part-of @urbgeo-sources) { r_V9BF69MGA40PQR836RJ1YMW7QT
+Instituto Brasileiro de Geografia e Estatística. **Divisão regional do Brasil em regiões geográficas imediatas e regiões geográficas intermediárias**, 2017, files of 11 September 2018. Portuguese. [Folder on the IBGE geographic file server](https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/divisao_regional_do_brasil/divisao_regional_do_brasil_em_regioes_geograficas_2017/) · [Earlier divisions](https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/divisao_regional_do_brasil/) · [IBGE localities service](https://servicodados.ibge.gov.br/api/v1/localidades/regioes-imediatas).
+
+**Licence:** official IBGE data, free to use with citation.
+
+**Inspected on 12 December 2026:** the read-me leia_me_20180911.txt, which lists the composition table by municipality, the shapefiles of the regions and the state maps; the listing of earlier divisions: physiographic zones of 1942 and 1960, homogeneous microregions of 1968, homogeneous mesoregions of 1976, and geographic micro- and mesoregions of 1990; and the localities service, which returns 133 intermediate and 510 immediate regions, 137 mesoregions, 558 microregions and 5,571 municipalities. The methodological publication on biblioteca.ibge.gov.br was behind a bot check and was not read.
+
+**How to use it:** the official regional frame and its history, for the regions lesson and for placing any investigation in its immediate and intermediate region.
+
+**Used in:** [Regions and regional inequality](../foundations/Regions-and-regional-inequality.lingua#r_NTPED9DF9SB33RWNQGCHASTKMQ).
+
+**Return:** [Urban and regional geography sources — IBGE data, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_V9BF69MGA40PQR836RJ1YMW7QT

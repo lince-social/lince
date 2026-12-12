@@ -1,0 +1,26 @@
+Import "../Development-inequality-and-international-Political-Economy.lingua"
+
+Compare countries over time — purchasing power, long series and indices (@pedev-methods-compare-countries: 0, is #chapter, #part-of @development-inequality-and-international-political-economy, #source "../../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP", #source "../../political-economy-of-production-and-infrastructure/sources/Penn-World-Table.lingua#r_DSRCEV6P74TVN2SD0FD8WDDC9B", #source "../sources/UNDP-Human-Development-Reports.lingua#r_55QR9MC2ENR4XES1DACKV35DH3", #source "../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G", #development-inequality-and-international-political-economy "../research/Investigate-why-Korea-overtook-Brazil.lingua#r_T4K6EAWS3PM73HGP6GWR2SXSSA") { r_ES8RH8H51E1QPFCV0FB2W4GQ12
+**Read:** [Maddison Project Database](../../sources/Maddison-Project-Database.lingua#r_3842FZ1B8M4JBV3A264ZAHP5CP), its documentation and the note on its base year; [Penn World Table](../../political-economy-of-production-and-infrastructure/sources/Penn-World-Table.lingua#r_DSRCEV6P74TVN2SD0FD8WDDC9B), the user guide on output-side and expenditure-side real GDP; [UNDP Human Development Reports data](../sources/UNDP-Human-Development-Reports.lingua#r_55QR9MC2ENR4XES1DACKV35DH3), the technical notes of the Human Development Index; [Our World in Data](../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G), the source notes of each chart used.
+
+**The source first.** Comparing a Brazilian and a Korean income needs three conversions. First, from current to constant prices within each country, to remove inflation. Second, across currencies, at purchasing power parity rather than market exchange rates, because the same goods cost less in poorer countries; PPPs come from the International Comparison Program's price surveys. Third, across long periods, which requires linking benchmarks; the Maddison Project chains national accounts backward from a benchmark year, and its figures before 1950 are estimates built by historians from partial data. The Penn World Table distinguishes real GDP measured from the expenditure side, suited to living standards, from the output side, suited to productivity. The Human Development Index combines life expectancy, years of schooling and income into an index from 0 to 1, with choices of weights and logarithms that change rankings.
+
+**A worked example.** In the Maddison Project data used on Our World in Data, Brazil's GDP per head was about 2,236 in 1950 and 8,249 in 1980; Korea's about 998 and 6,064; in 2000 Brazil 9,834 and Korea 23,108. The ratio of Korea to Brazil went from 0.45 in 1950 to 0.74 in 1980 and 2.35 in 2000. Average annual growth from 1950 to 1980 was about 4.4 percent in Brazil and 6.2 percent in Korea; from 1980 to 2000 about 0.9 percent in Brazil and 6.9 percent in Korea. The divergence after 1980, not before, is the main fact the investigation must explain.
+
+**Its conditions.** Angus Maddison, a British economist at Groningen, assembled his long series from the 1980s until his death in 2010; the project continues his work. International comparisons became institutional with the United Nations and the World Bank after 1945. Each revision of PPPs can move countries' relative incomes by tens of percent.
+
+**Interpretation.** Users of long series disagree about how far back numbers are meaningful; some economic historians argue that pre-1900 estimates for most of the world are guesses. The safe rule is to compare changes and orders of magnitude, state the source and base year, and check results against a second source. For Brazil, IBGE's national accounts and Ipeadata's long series allow such a check since the 1940s; for Korea, the Bank of Korea publishes its own accounts. Where the sources disagree by more than a few percent, the disagreement is itself a finding to record.
+
+**Work:**
+
+1. Reproduce the growth rates in the worked example using the formula for compound annual growth.
+2. Compare Brazil's and Korea's GDP per head in 2019 from the Maddison Project and from the Penn World Table. Why do they differ?
+3. Compute the Human Development Index ranking of Brazil in the latest year and its ranking by GDP per head.
+4. Write a data note for the investigation.
+
+**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for growth rates and logarithmic scales.
+
+**Continue:** [Investigate why South Korea overtook Brazil after 1980](../research/Investigate-why-Korea-overtook-Brazil.lingua#r_T4K6EAWS3PM73HGP6GWR2SXSSA).
+
+**Return:** [Development, inequality, and international Political-Economy](../Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S).
+} r_ES8RH8H51E1QPFCV0FB2W4GQ12

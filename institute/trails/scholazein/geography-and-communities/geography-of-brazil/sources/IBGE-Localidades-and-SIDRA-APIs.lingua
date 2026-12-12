@@ -1,0 +1,15 @@
+Import "../Geography-of-Brazil.lingua"
+
+IBGE localidades and SIDRA data services (@geobr-ibge-apis: 0, is #reference, #part-of @geobr-sources) { r_TRV3FD0SDTEDRD5E2GMGTNBW1R
+Instituto Brasileiro de Geografia e Estatística. Localidades API, version 1, and SIDRA, the automatic recovery system for IBGE tables, with its API. Portuguese.
+
+Localidades: https://servicodados.ibge.gov.br/api/v1/localidades/ — documentation: https://servicodados.ibge.gov.br/api/docs/localidades — SIDRA API: https://apisidra.ibge.gov.br/ — SIDRA tables: https://sidra.ibge.gov.br/
+
+**Licence:** IBGE public data; cite IBGE as source.
+
+**Inspected on 12 December 2026:** localidades returned 5,571 municipalities, 510 immediate and 133 intermediate regions, 558 microregions and 137 mesoregions; municipality 2304202 is Crato, Ceará, in immediate region 230011 and intermediate region 2304, both Juazeiro do Norte, whose immediate region has 22 municipalities. SIDRA table 4714, 2022 census: Brazil 203,080,756 residents on 8,510,417.771 km², 23.86 per km²; North 17,354,884, Northeast 54,658,515, Southeast 84,840,113, South 29,937,706, Centre-West 16,289,538; Crato 131,050 on 1,138.150 km²; Brasília 2,817,381, Goiânia 1,437,366, Campo Grande 898,100, Cuiabá 650,877, São Paulo 11,451,999, Rio de Janeiro 6,211,223. Table 1286, percentage of population by macro-region, 1872 and 2010: North 3.4 and 8.3, Northeast 46.7 and 27.8, Southeast 40.5 and 42.1, South 7.3 and 14.4, Centre-West 2.2 and 7.4; Federal District population 141,742 in 1960 and 2,570,160 in 2010. Table 1288, urban share: 36.16 per cent in 1950, 45.08 in 1960, 55.98 in 1970, 67.70 in 1980, 75.47 in 1991, 81.23 in 2000, 84.36 in 2010. IBGE's main website answered automated requests with a bot check on that date; these services answered normally.
+
+**How to use it:** the reproducible way to retrieve official data by code. Log table, variable, period and date for every request.
+
+**Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_TRV3FD0SDTEDRD5E2GMGTNBW1R

@@ -1,0 +1,49 @@
+Import "Foundations-of-looking.lingua"
+Import "sources/Smarthistory.lingua"
+Import "sources/Heilbrunn-Timeline-Met.lingua"
+Import "sources/Web-Gallery-of-Art.lingua"
+Import "sources/ColourLex.lingua"
+Import "sources/Vasari-Lives-de-Vere.lingua"
+Import "sources/Vasari-on-Technique-Maclehose.lingua"
+Import "sources/Cennini-Book-of-the-Art-Herringham.lingua"
+Import "sources/National-Gallery-Technical-Bulletin.lingua"
+Import "sources/Museum-open-collections.lingua"
+Import "sources/Enciclopedia-Itau-Cultural.lingua"
+Import "sources/Panofsky-Meaning-in-the-Visual-Arts.lingua"
+Import "sources/Getty-Publications-Virtual-Library.lingua"
+Import "sources/Wolfflin-Principles-of-Art-History-Hottinger.lingua"
+Import "sources/Surveys-Gombrich-and-Berger.lingua"
+
+Foundations of looking sources — open textbook, museum records, period treatises and method books (@fol-sources: 0, is #chapter, #part-of @foundations-of-looking) { r_Y5463BMV55BWGKQ4A7P6TSY37R
+These Records serve this trail and are shared by the period trails of the Art branch, which link them instead of repeating them. They combine an open textbook and museum essays, image databases, museum object records, two Renaissance workshop treatises, a pigment encyclopedia, a technical journal, and the method books of formal analysis and iconography, with a Brazilian encyclopedia and Brazilian collections.
+
+**Open textbook, essays and images**
+
+- [Smarthistory — the open art history textbook](sources/Smarthistory.lingua#r_4B5K364WXEV3B4FYV59Z9D6HE8)
+- [Heilbrunn Timeline of Art History — the Metropolitan Museum of Art](sources/Heilbrunn-Timeline-Met.lingua#r_S7TZH5Y4N1WZ687VAQ8Q99XP1M)
+- [Web Gallery of Art — images and notes on European art from the third to the nineteenth century](sources/Web-Gallery-of-Art.lingua#r_E4N8SF3HNQ6K5PPMKBDZPMRYSB)
+- [Museum open-access collections — object records, images and provenance](sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD)
+- [Getty Publications Virtual Library — free art history and conservation books](sources/Getty-Publications-Virtual-Library.lingua#r_MVGR5T91G518CWZ422THYCK3YV)
+- [Enciclopédia Itaú Cultural de Arte e Cultura Brasileiras](sources/Enciclopedia-Itau-Cultural.lingua#r_5D9JB1DYSNXNC875DR9T93W840)
+
+**Period treatises**
+
+- [Lives of the Most Eminent Painters, Sculptors and Architects — Giorgio Vasari, translated by Gaston du C. de Vere](sources/Vasari-Lives-de-Vere.lingua#r_SJS41X84102FSRR1MRS1B33QAR)
+- [Vasari on Technique — translated by Louisa S. Maclehose, edited by G. Baldwin Brown](sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H)
+- [The Book of the Art of Cennino Cennini — translated by Christiana J. Herringham](sources/Cennini-Book-of-the-Art-Herringham.lingua#r_S8X0H8DGJ2C5J5WJ6SHECS3XDT)
+
+**Materials and technical study**
+
+- [ColourLex — pigments, paintings and the scientific methods that analyse them](sources/ColourLex.lingua#r_07R9MJH5DR36MGZGYNDFQBQAFN)
+- [National Gallery Technical Bulletin — London](sources/National-Gallery-Technical-Bulletin.lingua#r_P0SKNNTRARF0HA41WANTH8KC8M)
+
+**Method books**
+
+- [Principles of Art History — Heinrich Wölfflin, translated by M. D. Hottinger](sources/Wolfflin-Principles-of-Art-History-Hottinger.lingua#r_7NXAGH7BS6MNMXJ2E4G1T0ANVR)
+- [Meaning in the Visual Arts — Erwin Panofsky](sources/Panofsky-Meaning-in-the-Visual-Arts.lingua#r_29R3MSXT5MCF6NR705GJRXFVWZ)
+- [Two introductions to looking — Gombrich's The Story of Art and Berger's Ways of Seeing](sources/Surveys-Gombrich-and-Berger.lingua#r_ARC1JS55GAFWQCXE35HSFMHWME)
+
+Access differs. Vasari in de Vere's and Maclehose's translations, Cennini in Herringham's, and Wölfflin's German original are public domain; the Rijksmuseum and other open-access museums release images of public-domain works; ColourLex, the Web Gallery of Art, the Itaú Cultural encyclopedia, Smarthistory and the Met's essays are free to read under their own terms; Panofsky, Gombrich, Berger and Hottinger's translation of Wölfflin are in copyright and are read from libraries or owned copies. Portuguese editions are named in each Record: Vasari's *Vidas dos artistas*, Wölfflin's *Conceitos fundamentais da história da arte*, Panofsky's *Significado nas artes visuais*, Gombrich's *A história da arte* and Berger's *Modos de ver*. All entries were checked on 12 December 2026; Smarthistory, the Met and the National Gallery's bulletin page refused automated reading that day, and their Records say so.
+
+**Return:** [Foundations of looking](Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y).
+} r_Y5463BMV55BWGKQ4A7P6TSY37R

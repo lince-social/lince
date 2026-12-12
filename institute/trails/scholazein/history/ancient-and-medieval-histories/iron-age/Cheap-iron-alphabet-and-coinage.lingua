@@ -1,0 +1,37 @@
+Import "../Ancient-and-medieval-histories.lingua"
+
+Explain the iron, alphabet and coinage accumulation (@amh-iron-alphabet-coin: 0, is #chapter, #part-of @ancient-and-medieval-histories, #source "../sources/OpenStax-World-History-Volume-1.lingua#r_PF5EA7E5D4S2ZMT11EMS5V92X6", #source "../sources/Herodotus-Macaulay.lingua#r_646507TYF2KAH9Y3143607CWF2", #source "../sources/Yale-Kagan-Ancient-Greek-history.lingua#r_J083ZAKWV65MAQZ9JDD4HZA84Q", #ancient-and-medieval-histories "Persia-and-the-Greek-city-states.lingua#r_7B44AEDC5M1FZM9WY1M7N4QPXP") { r_WCJ2VVSPTR2WGZ4GZFQY6XY3NJ
+**Read:** [World History Volume 1 — OpenStax](../sources/OpenStax-World-History-Volume-1.lingua#r_PF5EA7E5D4S2ZMT11EMS5V92X6), sections 4.1 "From Old Babylon to the Medes" and 6.1 "Early Mediterranean Peoples"; [Herodotus, translated by G. C. Macaulay](../sources/Herodotus-Macaulay.lingua#r_646507TYF2KAH9Y3143607CWF2), Book I, chapter 94, on the Lydians; [Introduction to Ancient Greek History — Donald Kagan, Open Yale Courses](../sources/Yale-Kagan-Ancient-Greek-history.lingua#r_J083ZAKWV65MAQZ9JDD4HZA84Q), the lectures on the Dark Ages and on the rise of the polis. The practice behind this lesson is in Ergon's [Find an ore and reduce it to metal](../../../../ergon/routes/bare-hands-to-processors/lessons/Ore-and-smelting.lingua#r_27326PDV28Q8W09B6K8JM29AYS) and [Work metal into tools and build machines that make accurate parts](../../../../ergon/routes/bare-hands-to-processors/lessons/Metalworking-and-machine-tools.lingua#r_VNABZYVXR91VD28A99V9NNFT9Q).
+
+**What was accumulating.** Era 4 opens in the poorer, smaller world that followed the Bronze Age collapse. Three techniques, each older than the collapse, now spread widely and changed who could do what.
+
+*Iron.* Iron ores are found almost everywhere, unlike tin. Smelting iron in a bloomery furnace yields a spongy bloom that must be hammered repeatedly to drive out slag; carburised and quenched, it becomes steel harder than bronze. Smiths in Anatolia and the Levant had worked iron for centuries; after 1200 BCE, with the tin trade broken, it spread across south-west Asia and the Mediterranean and, by independent or connected routes, into South Asia, sub-Saharan Africa and later China, where cast iron was produced from about the fifth century BCE. Cheap iron sickles, ploughshares, axes and hoes reached ordinary farmers and opened heavier soils and forests to cultivation.
+
+*The alphabet.* Cuneiform and hieroglyphs needed hundreds of signs and years of scribal training. A consonantal alphabet of about two dozen signs, developed in the Levant in the second millennium and carried by Phoenician traders, could be learned in weeks. Greeks adapted it around the eighth century BCE and added vowels; Aramaic became the administrative script of empires. Literacy did not become universal, but it escaped the palace.
+
+*Coinage.* Weighed silver had served as money in Mesopotamia for millennia. Stamped coins of a guaranteed weight appear in Lydia, in western Anatolia, in the seventh century BCE, and spread rapidly among the Greek cities; coins also developed independently in South Asia and China.
+
+**The source first.** Herodotus, writing in the fifth century BCE, records the Lydian claim: they "were the first of men, so far as we know, who struck and used coin of gold or silver; and also they were the first retail-traders". Notice the pairing: coins and small trade go together in his mind. Notice also the hedge, "so far as we know" — a historian marking the limit of his evidence. OpenStax's section 6.1 describes the Phoenician cities and their alphabet; Kagan's lectures follow the Greek world from the destruction of the palaces through a "Dark Age" of small, poor communities to the rise of the polis in the eighth century.
+
+**Its conditions.** Iron needed charcoal in quantity and a smith's skill more than a palace's organisation; a village could have its own forge. The alphabet needed traders and small states that wanted records without a scribal caste. Coinage needed states able to guarantee weight and to demand taxes and pay soldiers and workers in coin, which in turn put coins into everyday circulation.
+
+**Dialectic card.**
+
+- *Tools and techniques:* bloomery iron and steel, iron farm tools, the alphabet, stamped coinage, the trireme and merchant ship.
+- *Environment:* widespread iron ores; forests cut for charcoal and fields cleared with iron axes; Mediterranean coasts favouring small maritime states.
+- *Work and power:* free peasant households with iron tools; independent smiths; traders and citizens who could read; armies of armoured farmers rather than chariot aristocrats.
+- *Which changed which:* the collapse broke the tin trade; iron's local availability spread cheap tools; cheaper tools and smaller states shifted weight from palaces to peasant citizens, merchants and new kinds of empire.
+
+**Interpretation.** The main reading, associated with Childe's later work and with many economic historians, is that cheap iron, the alphabet and coinage *democratised* production, knowledge and exchange relative to the Bronze Age, laying the basis for the citizen states of Greece and the large market-using empires that follow. The strongest rival is *substantivist*: Moses Finley argued that the ancient economy was embedded in status and politics, so that coins served the state's payments to soldiers and its taxes more than markets; David Graeber later described a "military–coinage–slavery complex" in which coin served war and the sale of captives. A third view, the *Axial Age* thesis of Karl Jaspers, stresses the simultaneous rise of new philosophies and religions between about 800 and 200 BCE; ask whether the material changes of this lesson help explain it.
+
+**Work.**
+
+1. Explain in your own words, with the Ergon smelting lesson, why iron could spread where bronze could not.
+2. Copy Herodotus I.94's sentence on coinage and write what kind of evidence he could have had for it.
+3. Write the Phoenician, Greek and Latin forms of five letters and note one change at each step.
+4. Write 500 words weighing the "democratisation" reading against Finley's.
+
+**Continue:** [Compare Persia and the Greek city-states](Persia-and-the-Greek-city-states.lingua#r_7B44AEDC5M1FZM9WY1M7N4QPXP). Money as an institution is followed in [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+
+**Return:** [Ancient and medieval histories](../Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX).
+} r_WCJ2VVSPTR2WGZ4GZFQY6XY3NJ

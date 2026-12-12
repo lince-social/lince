@@ -1,0 +1,68 @@
+Import "Roman-philosophy.lingua"
+Import "sources/Lucretius-On-the-Nature-of-Things-Leonard.lingua"
+Import "sources/Lucretius-De-rerum-natura-Latin-Perseus.lingua"
+Import "sources/Cicero-Academics-Finibus-Tusculans-Yonge.lingua"
+Import "sources/Cicero-Treatises-Nature-of-Gods-Fate-Yonge.lingua"
+Import "sources/Cicero-De-Officiis-Miller.lingua"
+Import "sources/Cicero-Republic-Featherstonhaugh.lingua"
+Import "sources/Cicero-Scipios-Dream-Peabody.lingua"
+Import "sources/Cicero-Letters-to-Atticus-Winstedt.lingua"
+Import "sources/Seneca-Moral-Letters-Gummere.lingua"
+Import "sources/Seneca-Minor-Dialogues-Stewart.lingua"
+Import "sources/Seneca-On-Benefits-Stewart.lingua"
+Import "sources/Marcus-Aurelius-Meditations-Long.lingua"
+Import "sources/Plutarch-Cato-the-Elder-Perrin.lingua"
+Import "sources/Tacitus-Annals-Church-Brodribb.lingua"
+Import "sources/Stanford-Encyclopedia-Roman-entries.lingua"
+Import "sources/Internet-Encyclopedia-Roman-entries.lingua"
+Import "sources/Adamson-History-of-Philosophy-Roman-episodes.lingua"
+Import "sources/Calheiros-de-Lima-Traducao-no-De-finibus.lingua"
+Import "sources/Calheiros-de-Lima-De-natura-deorum-I.lingua"
+Import "sources/Skvirsky-Duvida-nos-Academica.lingua"
+Import "sources/Joly-Estoicismo-e-escravidao-em-Seneca.lingua"
+Import "sources/Alonso-Tempo-e-eu-na-carta-1.lingua"
+Import "sources/Conde-Filosofia-e-vida-em-Marco-Aurelio.lingua"
+Import "sources/Barros-De-rerum-natura-livro-III.lingua"
+
+Roman philosophy sources — open texts of Lucretius, Cicero, Seneca and Marcus Aurelius, witnesses, guides and Brazilian scholarship (@romphil-sources: 0, is #chapter, #part-of @roman-philosophy) { r_6HJV2QMVVSTX4QBZZ9HPSK6ZRZ
+The trail reads every primary author in a complete open translation, with the Latin available for checking: Lucretius from Project Gutenberg and Perseus, Cicero from Project Gutenberg and a scanned Bohn volume on the Internet Archive, Seneca and Marcus Aurelius from Standard Ebooks and Project Gutenberg, and the historians Plutarch and Tacitus from LacusCurtius and Perseus. The Stanford and Internet Encyclopedias and Peter Adamson's podcast give the scholarly overview. Seven Brazilian articles and theses, all openly readable, give a Portuguese reading for every author. The lessons write their own explanations and cite exact books, chapters, sections, letters and lines; no book is copied into the repository.
+
+**Primary texts in English and Latin.**
+
+- [On the Nature of Things — Lucretius, translated by William Ellery Leonard](sources/Lucretius-On-the-Nature-of-Things-Leonard.lingua#r_DJ24SHMBKW4464T0Z1B0NQ6G5M)
+- [De rerum natura, Latin text — Perseus Digital Library and The Latin Library](sources/Lucretius-De-rerum-natura-Latin-Perseus.lingua#r_D4EFANXZ4DBASWMTYTG58WCPZB)
+- [The Academic Questions, De Finibus and Tusculan Disputations — Cicero, translated by C. D. Yonge](sources/Cicero-Academics-Finibus-Tusculans-Yonge.lingua#r_D7W8FVVAZDSC5CZAFY2XVVS1VW)
+- [The Treatises of M. T. Cicero — On the Nature of the Gods, On Divination, On Fate and others, Bohn 1853](sources/Cicero-Treatises-Nature-of-Gods-Fate-Yonge.lingua#r_Z0H03PRMF533RED70YKVT96K91)
+- [De Officiis — Cicero, Latin and English, translated by Walter Miller](sources/Cicero-De-Officiis-Miller.lingua#r_7TEHEX616M7D5DP61H1NXY83E3)
+- [The Republic of Cicero — translated by G. W. Featherstonhaugh, 1829](sources/Cicero-Republic-Featherstonhaugh.lingua#r_QWQYESBJR7K46QY3KKQVHVS8HP)
+- [De Amicitia and Scipio's Dream — Cicero, translated by Andrew P. Peabody](sources/Cicero-Scipios-Dream-Peabody.lingua#r_1P0ZA3PNQ6P44TMC32YGT8R8GX)
+- [Letters to Atticus, volume 3 — Cicero, translated by E. O. Winstedt](sources/Cicero-Letters-to-Atticus-Winstedt.lingua#r_QW47GWD8PHMAHBEXTN2CTBZXQR)
+- [Moral Letters to Lucilius — Seneca, translated by Richard M. Gummere, Standard Ebooks](sources/Seneca-Moral-Letters-Gummere.lingua#r_D3PNW164N4VG40P45KRVXS688E)
+- [Minor Dialogues, together with the Dialogue on Clemency — Seneca, translated by Aubrey Stewart](sources/Seneca-Minor-Dialogues-Stewart.lingua#r_RJBDABPJ9N0YA1TMK0PGTFGEY6)
+- [On Benefits — Seneca, translated by Aubrey Stewart](sources/Seneca-On-Benefits-Stewart.lingua#r_47VEKMRGS9QVNWM0HNFWB3THFT)
+- [Meditations — Marcus Aurelius, translated by George Long, Standard Ebooks](sources/Marcus-Aurelius-Meditations-Long.lingua#r_FWADEVE0EXSDPRS8TRJHF2HSV2)
+- [Life of Cato the Elder — Plutarch, translated by Bernadotte Perrin, on LacusCurtius](sources/Plutarch-Cato-the-Elder-Perrin.lingua#r_1GCY0K4E59KZQCZ1G1J0MHRRH3)
+- [The Annals — Tacitus, translated by Alfred John Church and William Jackson Brodribb, on Perseus](sources/Tacitus-Annals-Church-Brodribb.lingua#r_7NBJ4733QG2T2E48H8ZHQA891X)
+
+**Reference works and companion narrative.**
+
+- [Stanford Encyclopedia of Philosophy — entries on Lucretius, Cicero, Seneca, Marcus Aurelius and ancient doxography](sources/Stanford-Encyclopedia-Roman-entries.lingua#r_4VNEP8H5T6D2RX6E9RENPANKWJ)
+- [Internet Encyclopedia of Philosophy — entries on Marcus Aurelius, Lucretius, Cicero and Seneca](sources/Internet-Encyclopedia-Roman-entries.lingua#r_8APS2S5YQYMWRYNDQ2ZS67YEK9)
+- [History of Philosophy without any gaps — Peter Adamson, episodes on Lucretius, the Roman Stoics and Cicero](sources/Adamson-History-of-Philosophy-Roman-episodes.lingua#r_9CF8PX9VQMTRH4VFJSA75MV1Q8)
+
+**In Portuguese.**
+
+- [Reflexões sobre tradução no De finibus de Cícero e a refutação do pensamento estoico — Sidney Calheiros de Lima](sources/Calheiros-de-Lima-Traducao-no-De-finibus.lingua#r_7YTNHP85M36VTM4BE0739XGF2W)
+- [Tradução de Cícero, De natura deorum I, 6–12 — Sidney Calheiros de Lima](sources/Calheiros-de-Lima-De-natura-deorum-I.lingua#r_YAA10VGR59Z9372F8A3R8DJ1ZQ)
+- [O uso filosófico da dúvida nos Academica de Cícero — Alexandre Skvirsky](sources/Skvirsky-Duvida-nos-Academica.lingua#r_2MKWGQHPFNSDY06M86X53RGFHG)
+- [Estoicismo e escravidão no pensamento de Sêneca — Fábio Duarte Joly](sources/Joly-Estoicismo-e-escravidao-em-Seneca.lingua#r_N625E5C7N7W599MVP5GVVSWR9Z)
+- [Reapropriação do tempo e do eu na carta 1 de Sêneca — André Alonso](sources/Alonso-Tempo-e-eu-na-carta-1.lingua#r_WEQZZPTTEVKE4QNBTWN1FZHD6X)
+- [Considerações sobre filosofia e vida em Marco Aurélio — Mariana Monteiro Condé](sources/Conde-Filosofia-e-vida-em-Marco-Aurelio.lingua#r_M5X16S8EJ48H5F2HM8ZDBP0T9K)
+- [De rerum natura, livro III — um exercício de tradução do texto filosófico — Thales Perente de Barros](sources/Barros-De-rerum-natura-livro-III.lingua#r_45HR3JC9Y9EGX45D8E992GKP7N)
+
+**Further sources in the built Greek trail.** For the Greek texts behind the Roman authors, use [Diogenes Laertius, Lives and Opinions](../sources/Lives-and-Opinions-Yonge.lingua#r_2MZ8K8NBGJSS2844MJ7DDGR849), Books VII and X, and [Long and Sedley, The Hellenistic Philosophers](../sources/Hellenistic-Philosophers-Long-Sedley.lingua#r_0DRQW2CEH35TV91C49W4JH7Y0M), the standard sourcebook, which prints many Cicero, Lucretius and Seneca passages with commentary.
+
+**Access.** The Gutenberg texts are public domain in the United States under the Project Gutenberg licence; the Standard Ebooks editions are CC0; Perseus is CC BY-SA 3.0 US; the encyclopedias, the podcast and the Brazilian journals are free to read with rights reserved or no licence stated in the files. The Brazilian Domínio Público library, which holds Portuguese classics, refused automated requests with HTTP 403 on 12 December 2026, so no edition from it is recorded. Modern copyrighted translations named in lessons, such as Agostinho da Silva's Portuguese Lucretius, are named from the bibliographies of inspected sources and were not inspected. All entries were checked on 12 December 2026.
+
+**Return:** [Roman philosophy](Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV).
+} r_6HJV2QMVVSTX4QBZZ9HPSK6ZRZ

@@ -1,0 +1,62 @@
+Import "Early-modern-and-modern-world-history.lingua"
+Import "sources/OpenStax-World-History-Volume-2.lingua"
+Import "sources/Slave-Voyages.lingua"
+Import "sources/Maddison-Project-Database.lingua"
+Import "sources/Luther-Ninety-five-Theses.lingua"
+Import "sources/Eisenstein-Printing-Press.lingua"
+Import "sources/Bacon-Novum-Organum.lingua"
+Import "sources/Las-Casas-Destruction-of-the-Indies.lingua"
+Import "sources/Crosby-Columbian-Exchange.lingua"
+Import "sources/Antonil-Cultura-e-opulencia.lingua"
+Import "sources/Capistrano-Capitulos-de-historia-colonial.lingua"
+Import "sources/Marquese-Dinamica-da-escravidao.lingua"
+Import "sources/Smith-Wealth-of-Nations.lingua"
+Import "sources/Hobbes-Leviathan.lingua"
+Import "sources/Galileo-Sidereal-Messenger.lingua"
+Import "sources/Qianlong-Letter-to-George-III.lingua"
+Import "sources/Tokugawa-Edict-of-1635.lingua"
+Import "sources/Pomeranz-Great-Divergence.lingua"
+Import "sources/Declaration-of-the-Rights-of-Man.lingua"
+Import "sources/Haitian-Revolution-documents.lingua"
+Import "sources/Hobsbawm-Age-of-Revolution.lingua"
+Import "sources/Engels-Condition-of-the-Working-Class.lingua"
+Import "sources/Marx-Capital-genesis-of-the-industrial-capitalist.lingua"
+Import "sources/Hobson-Imperialism.lingua"
+Import "sources/Lenin-Imperialism.lingua"
+Import "sources/Merriman-European-Civilization-Yale.lingua"
+
+Early modern and modern world history sources (@emmh-sources: 0, is #chapter, #part-of @early-modern-and-modern-world-history) { r_K2YD9HZRK6EQJJZ56NN3JKW0JB
+The trail reads primary sources in open editions — Luther, Las Casas, Antonil, Smith, Hobbes, Galileo, Bacon, the Qianlong emperor, the Tokugawa edict of 1635, the French declaration of 1789, the Haitian constitution of 1801 and act of independence, Engels, Marx, Hobson and Lenin — beside two open datasets, an open textbook, an open lecture course, Brazilian sources in Portuguese and four copyrighted modern classics named for their arguments. Each Record gives the edition, language, access and licence, and what was actually opened on 12 December 2026.
+
+- [World History, Volume 2, from 1400 — OpenStax](sources/OpenStax-World-History-Volume-2.lingua#r_BSCN15DCCZMAQK45KPFDY0XH3J)
+- [SlaveVoyages — the Trans-Atlantic Slave Trade Database and Estimates](sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ)
+- [Maddison Project Database 2023 — Bolt and van Zanden](sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B)
+- [Disputation on the Power and Efficacy of Indulgences — Martin Luther, Project Gutenberg 274](sources/Luther-Ninety-five-Theses.lingua#r_MDADPW96BQNWTVA925RQ3T02G9)
+- [The Printing Press as an Agent of Change — Elizabeth L. Eisenstein](sources/Eisenstein-Printing-Press.lingua#r_DN6B4K761148WBQF55YEC7FNZ1)
+- [Novum Organum — Francis Bacon, edited by Joseph Devey, Project Gutenberg 45988](sources/Bacon-Novum-Organum.lingua#r_VYHSCZW35BM09Z1XQVGTQEZVRN)
+- [A Brief Account of the Destruction of the Indies — Bartolomé de las Casas, 1689 English translation, Project Gutenberg 20321](sources/Las-Casas-Destruction-of-the-Indies.lingua#r_EK5J34M3NC2CMFKV3MRPDTTT79)
+- [The Columbian Exchange — Alfred W. Crosby](sources/Crosby-Columbian-Exchange.lingua#r_CGAH6WN3NK3VCE0JGY3BDTWRMW)
+- [Cultura e opulência do Brasil por suas drogas e minas — André João Antonil, Brasiliana USP](sources/Antonil-Cultura-e-opulencia.lingua#r_8E6RB5MWANAT5Q2AHDMRHJY7J4)
+- [Capítulos de história colonial, 1500–1800 — João Capistrano de Abreu, Brasiliana USP](sources/Capistrano-Capitulos-de-historia-colonial.lingua#r_VZP7G7T4BPVYRZNKJ5Y9RSGX3G)
+- [A dinâmica da escravidão no Brasil — Rafael de Bivar Marquese, Novos Estudos CEBRAP 2006](sources/Marquese-Dinamica-da-escravidao.lingua#r_BNH473F1J2KB9KYZW5N10M286T)
+- [An Inquiry into the Nature and Causes of the Wealth of Nations — Adam Smith, Project Gutenberg 3300](sources/Smith-Wealth-of-Nations.lingua#r_QS7Q06KDJWBFC8PGZ20N90DH12)
+- [Leviathan — Thomas Hobbes, Project Gutenberg 3207](sources/Hobbes-Leviathan.lingua#r_M5A8NFGECYPBR8GHMK3Q49Q5YP)
+- [The Sidereal Messenger — Galileo Galilei, translated by E. S. Carlos, Project Gutenberg 46036](sources/Galileo-Sidereal-Messenger.lingua#r_KHWV2TK48J2NW6TGX3C5RHTNY8)
+- [Letter to George III, 1793 — the Qianlong emperor, Internet Modern History Sourcebook](sources/Qianlong-Letter-to-George-III.lingua#r_SAJYM03PWTK3H43AT67E5AH551)
+- [The Edict of 1635 Ordering the Closing of Japan — Asia for Educators, Columbia University](sources/Tokugawa-Edict-of-1635.lingua#r_BK3Y2DSVCGK2BJH2ZN5EVD6HX7)
+- [The Great Divergence — Kenneth Pomeranz](sources/Pomeranz-Great-Divergence.lingua#r_ZABSFMTXWVN4KBDWHY4FKYS5JW)
+- [Declaration of the Rights of Man and of the Citizen, 1789 — Avalon Project, Yale Law School](sources/Declaration-of-the-Rights-of-Man.lingua#r_JQ175771H8JRHZ9R3QGNR5354E)
+- [Documents of the Haitian Revolution, 1791–1804 — Marxists Internet Archive](sources/Haitian-Revolution-documents.lingua#r_SFCFNW5AZ1W6M8BZVMEWA61JDH)
+- [The Age of Revolution, 1789–1848 — Eric Hobsbawm](sources/Hobsbawm-Age-of-Revolution.lingua#r_DVEG48DJYN4KCMSCVZ5YX5X8ZF)
+- [The Condition of the Working-Class in England in 1844 — Friedrich Engels, Project Gutenberg 17306](sources/Engels-Condition-of-the-Working-Class.lingua#r_R7GZFCPRRCV1K2DHEC7XJKM7GV)
+- [Capital, volume I, chapter 31, Genesis of the Industrial Capitalist — Karl Marx, Marxists Internet Archive, English and Portuguese](sources/Marx-Capital-genesis-of-the-industrial-capitalist.lingua#r_TFZS6TT4ZZ6KPNAQRGB7AYEYAG)
+- [Imperialism: A Study — John A. Hobson, Econlib](sources/Hobson-Imperialism.lingua#r_R73WE0WW5AEGR8XCASRST60V10)
+- [Imperialism, the Highest Stage of Capitalism — V. I. Lenin, Marxists Internet Archive, English and Portuguese](sources/Lenin-Imperialism.lingua#r_ZDRF0H246K7RM0BFDS91R4B0MD)
+- [European Civilization, 1648–1945 — John Merriman, Open Yale Courses HIST 202](sources/Merriman-European-Civilization-Yale.lingua#r_QG0ZRPR5TV1MN38ZC2QETTFPGS)
+
+**Brazilian and Portuguese-language sources:** Antonil and Capistrano de Abreu in the Brasiliana Guita e José Mindlin at USP; Marquese's article in SciELO under CC BY-NC; the Portuguese translations of Marx's Capital and Lenin's Imperialism in the Marxists Internet Archive. The History of Brazil trail holds the Hemeroteca Digital, CPDOC and Arquivo Nacional records for the Brazilian side of every lesson.
+
+**Access.** Public domain or open: the Gutenberg texts, the Avalon and Sourcebook documents, Econlib's Hobson, the Marxists Internet Archive translations, the Brasiliana facsimiles. Openly licensed: OpenStax, CC BY-NC-SA; Open Yale Courses, CC BY-NC-SA 3.0; Maddison 2023, CC BY 4.0; Marquese, CC BY-NC 4.0. Read only, rights reserved: the Asia for Educators edict excerpt and the Portuguese translation of Capital. Copyrighted and named for their arguments, with only catalogue metadata or a recorded table of contents inspected: Eisenstein, Crosby, Pomeranz and Hobsbawm. SlaveVoyages renders by script and its tables could not be read by plain fetch; its published totals are marked for the learner to confirm.
+
+**Return:** [Early modern and modern world history](Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH).
+} r_K2YD9HZRK6EQJJZ56NN3JKW0JB

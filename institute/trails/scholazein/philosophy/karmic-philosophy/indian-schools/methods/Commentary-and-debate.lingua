@@ -1,0 +1,77 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Read a sūtra through its commentary and reconstruct the debate (@indphil-commentary-and-debate: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV", #source "../sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA", #source "../sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY", #source "../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3", #source "../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7", #indian-philosophical-schools "../research/Investigate-two-readings-of-tat-tvam-asi.lingua#r_AT5M60WHP5VG8AJP1JHBV60V9H") { r_DWXJ724QADGMY5GVZS3Q5VNTVZ
+**Read:**
+- Nyāya Sūtra Book I, chapter 2, sūtras 1–3 on discussion, wrangling and cavil, pp. 14–15, and Book II, chapter 1, sūtras 8–20, pp. 24–28, in [The Nyāya Sūtras of Gotama — Satisa Chandra Vidyabhusana, Sacred Books of the Hindus 8, 1913](../sources/Vidyabhusana-Nyaya-Sutras.lingua#r_1CR9GRR6MHPF6SJ4R17A9VJPYV). The second passage is a full debate: the objector's case, the answer and the counter-answer.
+- Brahma Sūtra 1.1.5–7 with Śaṅkara, from p. 47 to p. 56, in [The Vedānta-Sūtras with the commentary by Śaṅkarācārya — George Thibaut, Sacred Books of the East 34](../sources/Thibaut-Vedanta-Sutras-Shankara.lingua#r_34AD71PK36JZA4MPQ0APJBXZQA). There Śaṅkara refutes the Sāṃkhya reading of Chāndogya 6.
+- The opening of Rāmānuja's commentary on 1.1.1, from p. 3, in [The Vedānta-Sūtras with the commentary of Rāmānuja — George Thibaut, Sacred Books of the East 48](../sources/Thibaut-Vedanta-Sutras-Ramanuja.lingua#r_CC3YQKCED6Z5AY5X489MH58SZY). Note how long the opponent's case is allowed to run before the answer begins.
+- Sandal's notes to Mīmāṃsā Sūtra 1.1.3, with their classification of sūtras into six kinds, in [The Mīmāṃsā Sūtras of Jaimini — Mohan Lal Sandal, Sacred Books of the Hindus 27, 1923](../sources/Sandal-Mimamsa-Sutras.lingua#r_9FW0R9CZ6PD2BTWZCNNSJVT7X3).
+- The same passages in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS). Use the reference markers to move between the English and the Sanskrit: *bbs_1,1.4* for the Brahma Sūtra, *chup_6,8.7* for the Chāndogya, *jaim_1,1.2* for the Mīmāṃsā Sūtra.
+- Guide: "Indian Philosophy (Classical): logic", section 3.3 on fallacies and missteps in debates, in [Stanford Encyclopedia of Philosophy entries on classical Indian philosophy](../sources/SEP-Classical-Indian-philosophy.lingua#r_JT5Q1180DX4R9H23TAZ81440X7).
+
+**Why a method lesson.** Classical Indian philosophy reaches us in layers:
+- *sūtra*: a root text of aphorisms, made for memory and nearly unreadable alone
+- *bhāṣya*: a commentary that explains each sūtra and argues for one reading
+- *vārttika*: a critical gloss on the commentary
+- *ṭīkā*: a sub-commentary
+- independent treatises: *prakaraṇa*
+
+An author's own view usually appears as a reading of an older text, and almost every paragraph is a reply to someone. To read well, the learner has to tell who is speaking at each moment and what each layer adds. This is the undergraduate skill that the investigation requires.
+
+**The source first: the form of a debate.** Commentaries are built on a dialectical pattern that Nyāya made explicit. Book I, chapter 2 of the Nyāya Sūtra distinguishes three kinds of exchange:
+- *vāda*: discussion aimed at the truth, using the means of knowledge, the five-membered demonstration and the accepted tenets
+- *jalpa*: wrangling, which aims at victory and may use quibbles and futile rejoinders
+- *vitaṇḍā*: cavil, which only attacks and defends no position of its own
+
+A commentary stages a *vāda* on paper. It states the topic. It raises the doubt. It gives the prior view, *pūrvapakṣa* — the position to be refuted, often presented at length and with force. It answers with the established view, *siddhānta*, and shows how the topic connects with its neighbours. Sandal's note to Mīmāṃsā Sūtra 1.1.3 classifies sūtras themselves into six kinds:
+- definition
+- key to interpretation
+- statement of a general rule
+- restrictive rule
+- heading
+- general application of a rule
+
+Each kind asks to be read differently.
+
+**Its conditions.** The form follows the institutions. Sūtras compressed teaching for oral memorisation in a culture where books were costly palm-leaf or birch-bark manuscripts, copied by hand and lost to insects and damp. Commentaries recorded what a teacher said in class. Debate before patrons rewarded the clear statement of the opponent's view, because the audience knew it. Translators added a further layer. Thibaut and Vidyabhusana put parenthetical expansions in their English. The Sacred Books of the East spell Sanskrit in Müller's own system, so that Chāndogya appears as "Khāndogya" and Rāmānuja as "Rāmānuga". GRETIL e-texts are a modern layer of their own: they are keyed in from a printed edition, sometimes converted from older encodings, with word boundaries unreliable in some files, as their headers warn.
+
+**Method.** For any passage:
+1. *Locate.* Give the root-text reference, the commentary, the edition and page, and the GRETIL marker.
+2. *Separate the voices.* Mark each sentence as root text, commentator's gloss, objector, reply or translator's expansion. Thibaut's parentheses and Vidyabhusana's square brackets are the translators' own words.
+3. *Reconstruct the pūrvapakṣa* as an argument with numbered premises, as strong as you can make it.
+4. *Reconstruct the siddhānta* the same way, and note which premise of the pūrvapakṣa it denies.
+5. *Check the key term* in the Sanskrit. A term such as *ātman*, *pramāṇa*, *avidyā* or *sāmānādhikaraṇya* (co-ordinate predication) may carry a technical sense that the English hides.
+6. *Judge the exchange.* Is the reply vāda or jalpa? Does it answer the strongest form of the objection?
+
+**Key terms.**
+- *darśana*: a "view", a school
+- *āstika / nāstika*: those who accept or reject the Veda's authority
+- *pramāṇa*: means of knowledge
+- *prameya*: object of knowledge
+- *ātman*: self
+- *brahman*: the absolute
+- *dharma*: duty, right order
+- *karman*: action and its consequence
+- *saṃsāra*: the round of rebirth
+- *mokṣa*: release
+- *prakṛti*: nature
+- *puruṣa*: the witness
+- *guṇa*: a strand of nature
+- *padārtha*: category
+- *adhyāsa*: superimposition
+- *avidyā*: ignorance
+- *bhakti*: devotion
+- *śruti / smṛti*: revealed text / remembered tradition
+
+**Interpretation.** The main view treats the pūrvapakṣa as a fair record of real opponents, which makes commentaries our best source for lost works: much early Sāṃkhya and Buddhist argument survives only this way. The rival view holds that a commentator chooses the opponent he can defeat, so a pūrvapakṣa is evidence of what the author feared, not of what the opponent held. Test both on Brahma Sūtra 1.1.5–7. Compare Śaṅkara's Sāṃkhya with the Sāṃkhya Kārikā you read earlier.
+
+**Work.**
+1. Apply steps 1–6 to Nyāya Sūtra 2.1.8–20, pp. 24–28. Produce a table with one row per sūtra: speaker, claim, and the premise attacked.
+2. Apply them to Brahma Sūtra 1.1.5–7 with Śaṅkara. Then check whether Śaṅkara's pūrvapakṣa matches the Sāṃkhya Kārikā, kārikās 3, 9 and 17.
+3. Find *tat tu samanvayāt* in the GRETIL Brahma Sūtra. Give the word division, the meaning of each word, and how Thibaut's English expands it.
+4. Write a one-page vāda between a Naiyāyika and a Buddhist on whether memory requires a self. Give each side its strongest case and name the means of knowledge each appeals to.
+
+**Continue:** [Investigate how rival schools read tat tvam asi](../research/Investigate-two-readings-of-tat-tvam-asi.lingua#r_AT5M60WHP5VG8AJP1JHBV60V9H).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89) · [Philosophical inquiry, argument, and dialectic](../../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+} r_DWXJ724QADGMY5GVZS3Q5VNTVZ

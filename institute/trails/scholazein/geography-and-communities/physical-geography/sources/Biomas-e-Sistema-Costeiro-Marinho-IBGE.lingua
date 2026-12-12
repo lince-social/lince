@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Biomas e Sistema Costeiro-Marinho do Brasil — IBGE (@physgeo-ibge-biomas: 0, is #reference, #part-of @physgeo-sources) { r_DVQXCQP703WMFWQDGH4ZXJ9HGN
+Instituto Brasileiro de Geografia e Estatística. **Biomas e Sistema Costeiro-Marinho do Brasil, 1:250 000** — vector data, maps and tables in the IBGE geosciences file server: [biomas folder](https://geoftp.ibge.gov.br/informacoes_ambientais/estudos_ambientais/biomas/), with `vetores/` (2025 shapefile edition, Biomas_250mil.zip, Biomas_5000mil.zip, coastal-marine system), `mapas/` (2025 map PDF, biomas_5000mil.pdf, the text of Law 11.428 on the Atlantic Forest) and `documentos/` (municipal lists, a synthesis of the biomes, a note on municipalities and biomes). Português brasileiro.
+
+**Licence:** the files carry no licence statement. Reuse terms are published on IBGE's main site, which answered with a bot check on 12 December 2026, so they were not read; cite IBGE as the source and link the files rather than redistributing them.
+
+**Inspected on 12 December 2026:** the folder listings; [Bioma_Predominante_por_Municipio_2024.csv](https://geoftp.ibge.gov.br/informacoes_ambientais/estudos_ambientais/biomas/documentos/Bioma_Predominante_por_Municipio_2024.csv), downloaded and counted — its rows give a predominant biome for 2 741 municipalities in the Mata Atlântica, 1 095 in the Caatinga, 1 062 in the Cerrado, 503 in the Amazônia, 162 in the Pampa and 9 in the Pantanal, with a few rows blank; and the two-page [Sintese_Descricao_Biomas.pdf](https://geoftp.ibge.gov.br/informacoes_ambientais/estudos_ambientais/biomas/documentos/Sintese_Descricao_Biomas.pdf), which defines a biome as a large set of plant and animal life characterised by its dominant vegetation, names the six continental biomes, and gives the Amazônia about 49 percent of the territory, the Mata Atlântica about 13 percent with about 27 percent of its original forest cover left, and the Caatinga about 10 percent with intermittent rivers. That synthesis is undated and its figures predate the 2019 and 2025 editions of the map; check areas against the current vector data. The metadata catalogue page linked from the folder was not opened.
+
+**How to use it:** the official boundaries against which Ab'Sáber's domains and their transition belts are compared, and the municipal table that lets a learner place any municipality in a biome before starting fieldwork.
+
+**Return:** [Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_DVQXCQP703WMFWQDGH4ZXJ9HGN

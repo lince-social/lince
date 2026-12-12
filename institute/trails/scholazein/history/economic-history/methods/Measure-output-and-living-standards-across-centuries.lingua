@@ -1,0 +1,39 @@
+Import "../Economic-history.lingua"
+
+Measure output and living standards across centuries (@econh-measure: 0, is #chapter, #part-of @economic-history, #source "../sources/Maddison-Project-Database-2023.lingua#r_28C71H4NKT1RJ32Y7KERVV5DZ3", #source "../sources/CORE-The-Economy-Microeconomics.lingua#r_GHT14A9H3PRFXBC920MT58SH1Z", #source "../sources/Estatisticas-do-Seculo-XX-IBGE.lingua#r_0957VTKWXT67HG09N5QYVNNGX7", #economic-history "Code-societies-and-read-economic-documents.lingua#r_KW1XZYSYJG316S6FSMJC8CBE7Q") { r_KQT8W8GMZ4N595HQ4DP1T48X01
+**Read:** the [Maddison Project Database 2023](../sources/Maddison-Project-Database-2023.lingua#r_28C71H4NKT1RJ32Y7KERVV5DZ3): the release page with its citation policy, then the workbook's Notes, Sources and Full data sheets. [The Economy 2.0 — CORE](../sources/CORE-The-Economy-Microeconomics.lingua#r_GHT14A9H3PRFXBC920MT58SH1Z), section 1.2, on GDP and purchasing power parity. [Estatísticas do Século XX — IBGE](../sources/Estatisticas-do-Seculo-XX-IBGE.lingua#r_0957VTKWXT67HG09N5QYVNNGX7), the chapters "Século XX nas contas nacionais" and "Rendimentos e preços". The companion paper by Bolt and van Zanden, Journal of Economic Surveys, 2024, for the method of the 2023 update.
+
+This is the trail's first methods lesson. Every foundation lesson used numbers such as "1717 dollars per head in England in 1400". This lesson asks what such a number is, how it was made and how far it can bear weight.
+
+**The source first.** The workbook's Notes sheet defines GDP per capita as "real GDP per capita in 2011$" and population as mid-year population in thousands. The Full data sheet is a long table of country, region, year, GDP per head and population. The Sources sheet lists, country by country and period by period, the study each series comes from: for England, Broadberry and co-authors' reconstruction from 1252; for China, Broadberry, Guan and Li and Xu and others; for Brazil before 1900, Prados de la Escosura and Barro and Ursúa; for the Roman provinces in year 1, Scheidel and Friesen. The release page adds the rule that the original papers must be cited whenever the data are shown in a graph or when fewer than twelve countries are analysed.
+
+**Its conditions.** National accounts were invented in the 1930s and 1940s, by Simon Kuznets, Colin Clark, Richard Stone and others, for governments managing depression and war. Angus Maddison spent his career extending them backward, joining modern national accounts to historical estimates built from very different evidence: population, urbanisation, wages and prices, agricultural and industrial output, tax records. The Maddison Project, after his death in 2010, continues this with a network of economic historians whose own studies supply each series. In Brazil, the IBGE was created in 1936, and the volume on the twentieth century gathers the reconstruction of national accounts and price series by Brazilian economists.
+
+**How a long series is made.** Three steps recur. First, a **benchmark** level: GDP per head in one recent year, converted to a common currency with purchasing power parities so that a dollar buys the same basket everywhere. Second, **growth rates** going backward, from historical national accounts or from proxies — for a pre-industrial economy, often agricultural output estimated from population and diet, plus urban and industrial sectors. Third, **splicing** series from different studies at overlapping years. Each step adds uncertainty, and the uncertainty grows with distance from the benchmark. Before about 1800, most numbers are informed reconstructions with error bands that a single figure hides.
+
+**Dialectic card.**
+
+| Element | For historical measurement |
+| --- | --- |
+| Tools and techniques | National accounting, purchasing power parities, index numbers, sampling of archives; spreadsheets and statistical software |
+| Environment | Survival of records: tax and church registers, price lists, customs books, probate inventories; whole regions with almost no written series |
+| Organisation of work and power | States that counted people and goods to tax and govern them; academic networks dividing the world into country specialists; citation rules that keep credit with each specialist |
+| What changed what | The needs of states shaped what was counted and therefore what historians can measure; the measures, once published, shape what policy-makers and textbooks take as the story of growth |
+
+**Accumulation and leap.** Applied to measurement itself: estimates accumulate slowly through many archival studies; a new synthesis — Maddison's 2001 millennium volume, or the 2023 update's new concepts — can suddenly change the accepted picture, as the move to Broadberry's series for China changed the dating of the divergence.
+
+**Interpretation and rival.** The case for these series is that, imperfect as they are, they are the only way to compare living standards across centuries and continents, and their errors are documented. The case against, made by critics of GDP and by historians such as Kenneth Pomeranz and the authors of global labour history, is that GDP misses non-market work, especially women's work in the household, leisure, health and inequality; that purchasing power parities built on modern baskets distort distant pasts; and that one number per country flattens regions such as the Yangtze delta or São Paulo. Robert Allen's welfare ratios — what a labourer's wage could buy relative to a basic basket — offer a rival measure from the same period evidence.
+
+**Work:**
+
+1. Download the workbook and open the Notes and Sources sheets. Write down the exact citation the release page requires for your own use.
+2. Find the three identical values for Brazil in 1800, 1820 and 1850. Explain what they are likely to be and why a growth rate computed across them would be meaningless.
+3. Compute the ratio of Western Europe to Latin America in the regional table for 1820 and for 2022. Name the original papers you would have to cite if you drew it as a graph.
+4. In the IBGE volume, open "Século XX nas contas nacionais" and record which official series it uses for the years before the IBGE existed.
+
+**Shared method:** [Historical inquiry and historiography](../../historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3) for source criticism in general; [Money, finance, and macroeconomic systems](../../../political-economy/money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H) for national accounts and inflation.
+
+**Continue:** [Code societies for comparison and read economic documents](Code-societies-and-read-economic-documents.lingua#r_KW1XZYSYJG316S6FSMJC8CBE7Q).
+
+**Return:** [Economic history — how societies organised work and wealth](../Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+} r_KQT8W8GMZ4N595HQ4DP1T48X01

@@ -1,0 +1,53 @@
+Import "../Sanskrit.lingua"
+
+Undo sandhi and find the words inside a joined line (@sktread-sandhi: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4", #source "../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z", #source "../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ", #source "../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #source "../sources/GRETIL-Yoga-Sutra.lingua#r_YHPXG6AE420V4TYZFM6RNQDJZG", #source "../sources/GRETIL-Chandogya-Upanishad.lingua#r_S1ZZYGTBQYHT8TVH1BV130F1RE", #sanskrit-for-sources "Nouns-and-cases.lingua#r_ZS21QZA2FKC5X3A5YA4Z04JWFQ") { r_NE4A6N0JM8WK4YZGYAEJ4DHBF9
+**Read:** [Ruppel](../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4), chapter 11 "Introduction to External Sandhi I: Consonant Sandhi" (from p. 109), the visarga sandhi section of chapter 13 (p. 128), chapter 16 "Sandhi III: Vowel Sandhi" (from p. 160), and the sandhi reference tables of Appendix III (from p. 387). Open alternatives: [Whitney](../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z), chapter III "Rules of Euphonic Combination", especially §§ 125–137 on vowels, § 138 on vowels that never combine, §§ 161 and 208 on final t and n, and §§ 170–177 on final s and the endings as and ās; [Macdonell](../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H), chapter II "Euphonic Combination", the external sandhi part; [Perry](../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ), § 148 on final t and § 158 on e and o before a.
+
+**What sandhi is.** When Sanskrit words follow one another, the end of one and the start of the next adjust to each other, as they do in fast speech in any language — but in Sanskrit the adjustment is written. A reader therefore meets not words but a chain, and the first act of reading is to cut the chain back into words. Learn the rules in the direction you will use them: from the joined form back to the separate words.
+
+**The source first.** [Bhagavad Gītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D) 2.47, as GRETIL prints it with word spaces wherever the spelling allows:
+
+कर्मण्येवाधिकारस्ते मा फलेषु कदाचन ।
+मा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि ॥
+
+karmaṇy evādhikāras te mā phaleṣu kadā cana
+mā karmaphalahetur bhūr mā te saṅgo 'stv akarmaṇi
+
+Every join in the verse, undone:
+
+| Written | Separate words | Rule |
+| --- | --- | --- |
+| karmaṇy eva | karmaṇi + eva | i before a different vowel becomes y — Whitney § 129 |
+| evādhikāras | eva + adhikāraḥ | a + a merge into ā — § 126 |
+| adhikāras te | adhikāraḥ + te | final s, written ḥ at a pause, stays s before t — §§ 170–171 |
+| hetur bhūr | hetuḥ + bhūḥ | final s after a vowel other than a or ā becomes r before a voiced sound — § 174 |
+| bhūr mā | bhūḥ + mā | the same rule |
+| saṅgo 'stv | saṅgaḥ + astu | final as becomes o before a, and the a is dropped, marked by the avagraha sign ऽ — § 175 a |
+| 'stv akarmaṇi | astu + akarmaṇi | u before a different vowel becomes v — § 129 |
+
+Read word by word: karmaṇi "in action", eva "only", adhikāraḥ "entitlement", te "your", mā "not", phaleṣu "in the fruits", kadā cana "ever", written as one word in Devanagari; mā "not", karma-phala-hetuḥ a compound with hetu "cause, motive", bhūḥ "may you be", mā "not", te "your", saṅgaḥ "attachment", astu "let it be", akarmaṇi "in non-action". The grammar of each word comes in the next three lessons; the investigation at the end of the trail argues over what the line means.
+
+Three more joins from texts this trail reads:
+
+- Gītā 2.9 ends Arjuna's refusal with **na yotsya iti** — na yotsye iti, "I will not fight", followed by the quotation marker iti. Final e before a vowel other than a becomes a, and the gap is left open (Whitney § 133). The hiatus is the clue that a vowel was lost.
+- Gītā 2.11, **prajñāvādāṃś ca** — prajñāvādān + ca. Final n before c takes an inserted palatal sibilant and becomes anusvāra: n + c gives ṃś c (§ 208).
+- Yoga Sūtra 1.12, in [GRETIL's Yogasūtra](../sources/GRETIL-Yoga-Sutra.lingua#r_YHPXG6AE420V4TYZFM6RNQDJZG): **abhyāsavairāgyābhyāṃ tannirodhaḥ** — the second word is tat + nirodhaḥ, "the stopping of that". Final t before a nasal becomes the nasal of its class, n (§ 161).
+
+**When sandhi is ambiguous.** The rules work in one direction without loss but not always in the other: ā + a, a + ā, a + a and ā + ā all give ā; ā + e and ā + ai both give ai. In [Chāndogya Upaniṣad](../sources/GRETIL-Chandogya-Upanishad.lingua#r_S1ZZYGTBQYHT8TVH1BV130F1RE) 6.8.7 the text reads **sa ya eṣo 'ṇimaitad ātmyam idaṃ sarvam**. The join aṇimaitad can be aṇimā + etad or aṇimā + aitad. Only one division yields real words: Monier-Williams lists aitadātmya, "the state of having the nature of this", and cites this very passage; the commentary ascribed to Śaṅkara reads aitadātmyam. The method is general: when a join can be cut two ways, keep both, look both up, and let grammar and the dictionary decide.
+
+**Its conditions.** Sandhi records how Sanskrit was recited. The Vedic schools that preserved the oldest texts learned each hymn twice: as continuous recitation, with all its joins, and as a word-by-word recitation, the padapāṭha, which undoes them — the very skill this lesson teaches. The grammarians who culminated in Pāṇini, around the fourth century BCE, stated the rules exactly, and classical poets and editors followed them. Scripts differ in how they show the result: Devanagari editions run joined words together whenever a word ends in a consonant, as in कर्मण्येवाधिकारस्ते above, while GRETIL's transliteration separates every word whose spelling allows it. Western editions of the nineteenth century, such as those Perry describes in his Introduction § 6, followed the same compromise.
+
+**Interpretation.** The usual teaching view treats sandhi as surface spelling to be stripped away before the real work of grammar begins. The rival view, which the commentators show in practice, is that sandhi itself can carry meaning, because the same joined string can hide different words: Śaṅkara on Gītā 2.20 reads the line nāyaṃ bhūtvā bhavitā vā na bhūyaḥ twice, once as it stands and once with a negated "not having been" understood, to draw out both "it does not die" and "it is not born" (see the reading of Gītā 2). Keep the rival in view: every time you undo a join, ask whether another division was possible, and whether a commentator used it.
+
+**Work.**
+
+1. Undo every join in Gītā 1.1 and 2.11 using the table method above, naming Whitney's section for each.
+2. Undo the joins in Kaṭha Upaniṣad 2.19, hantā cen manyate hantuṃ hataś cen manyate hatam, and say what cen and hataś were before joining.
+3. Join these words by the rules and check against the Gītā text: yaḥ + enam; yaḥ + ca + enam; na + ayam; tataḥ + ca.
+4. Make a one-page reverse table for yourself: written ending, possible original endings, condition. Include o before an avagraha, r before a voiced sound, a vowel before a hiatus, ṃś before c, and n before a nasal.
+5. Find the place in the Chāndogya file where the same aṇimaitad formula recurs, and check that the commentary keeps the same division.
+
+**Continue:** [Decline nouns and read what each case does in a verse](Nouns-and-cases.lingua#r_ZS21QZA2FKC5X3A5YA4Z04JWFQ).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_NE4A6N0JM8WK4YZGYAEJ4DHBF9

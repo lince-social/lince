@@ -1,0 +1,63 @@
+Import "History-and-traditions-of-philosophy.lingua"
+Import "sources/Aristotle-Metaphysics-Ross.lingua"
+Import "sources/Aristotle-Physics-Hardie-Gaye.lingua"
+Import "sources/Hegel-Lectures-History-of-Philosophy-Haldane.lingua"
+Import "sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua"
+Import "sources/Aquinas-On-the-Eternity-of-the-World-Miller.lingua"
+Import "sources/SEP-Collingwood.lingua"
+Import "sources/Skinner-Meaning-and-Understanding.lingua"
+Import "sources/Rorty-Historiography-Four-Genres.lingua"
+Import "sources/Mercer-Contextualist-Revolution.lingua"
+Import "sources/Goldschmidt-Structural-Method-Aleluia-Gelamo.lingua"
+Import "sources/Arantes-Departamento-Frances-de-Ultramar.lingua"
+Import "sources/Chaui-Convite-a-Filosofia.lingua"
+Import "sources/Jaspers-Origin-and-Goal-of-History.lingua"
+Import "sources/Adamson-History-of-Philosophy-without-any-gaps.lingua"
+Import "sources/SEP-al-Ghazali-Griffel.lingua"
+Import "sources/SEP-Philoponus.lingua"
+Import "sources/SEP-Ancient-Doxography.lingua"
+Import "sources/Pinto-Eternidade-do-Mundo-UFU.lingua"
+Import "sources/Russell-History-of-Western-Philosophy.lingua"
+
+History and traditions of philosophy sources — primary texts, historiography and Brazilian studies (@histphil-sources: 0, is #chapter, #part-of @history-and-traditions-of-philosophy) { r_QAXBF140YRKYBA29YDBH556S78
+The spine's own lessons read a small set of primary texts about the history of philosophy, the methods for reading it, and one inherited question followed through five eras. The era trails hold the full source lists for each period; this index holds only what the spine itself uses. All books and articles stay external.
+
+**Primary texts in open editions**
+
+- [Metaphysics, Book I — Aristotle, translated by W. D. Ross, Internet Classics Archive](sources/Aristotle-Metaphysics-Ross.lingua#r_K9X5VEGKG09XDPWB8KCVVWMWJE)
+- [Physics, Book VIII — Aristotle, translated by R. P. Hardie and R. K. Gaye, Internet Classics Archive](sources/Aristotle-Physics-Hardie-Gaye.lingua#r_5MBSHJHTRYGRPW5BX4RJR07Q5S)
+- [Lectures on the History of Philosophy, volume 1 — G. W. F. Hegel, translated by E. S. Haldane](sources/Hegel-Lectures-History-of-Philosophy-Haldane.lingua#r_5Q6AM1DKNWA242W09MYQT268AE)
+- [On the Eternity of the World — Thomas Aquinas, translated by Robert T. Miller](sources/Aquinas-On-the-Eternity-of-the-World-Miller.lingua#r_J1D4DVADA5T78P3FBA9YR4JJHN)
+- [The Critique of Pure Reason — Immanuel Kant, translated by J. M. D. Meiklejohn](sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua#r_9GZ2YWYKK1PZP4PAHKPQ3ASHV0)
+- [Lives of Eminent Philosophers — Diogenes Laertius, translated by C. D. Yonge](../ancient-greek-philosophy/sources/Lives-and-Opinions-Yonge.lingua#r_2MZ8K8NBGJSS2844MJ7DDGR849), shared with the Greek trail.
+
+**How to read the history of philosophy**
+
+- [R. G. Collingwood — Stanford Encyclopedia of Philosophy](sources/SEP-Collingwood.lingua#r_YWED1R9K28BPE8GR1Q2W6J1K22)
+- [Meaning and Understanding in the History of Ideas — Quentin Skinner](sources/Skinner-Meaning-and-Understanding.lingua#r_N5R3ZX9FFHBRRZWPJ6VYDNDFS0)
+- [The Historiography of Philosophy — Four Genres, Richard Rorty](sources/Rorty-Historiography-Four-Genres.lingua#r_3PXB3X3M8WT22SQ2BTJGAJZY28)
+- [The Contextualist Revolution in Early Modern Philosophy — Christia Mercer](sources/Mercer-Contextualist-Revolution.lingua#r_247AH5SP0JHFB6MMF6KA73SJBN)
+- [Ancient Doxography — Stanford Encyclopedia of Philosophy](sources/SEP-Ancient-Doxography.lingua#r_9F6AYE65QDMRGY0CEEB8HSRVY2)
+
+**Periodisation and overviews**
+
+- [The Origin and Goal of History — Karl Jaspers](sources/Jaspers-Origin-and-Goal-of-History.lingua#r_XC7K590HJAQ0TPG5NEQPTKGY3C)
+- [History of Philosophy without any gaps — Peter Adamson](sources/Adamson-History-of-Philosophy-without-any-gaps.lingua#r_DSZ6QSJ3P8XS8NKSJGVYSQXYBA)
+- [A History of Western Philosophy — Bertrand Russell](sources/Russell-History-of-Western-Philosophy.lingua#r_MAK5S0FDDGF8X2YGZAC0WE6N5B)
+
+**Brazilian and Portuguese-language studies**
+
+- [Um departamento francês de ultramar — Paulo Eduardo Arantes](sources/Arantes-Departamento-Frances-de-Ultramar.lingua#r_RERCBVB3GQS7QVMRYAB68TB8CB)
+- [A recepção do artigo de Victor Goldschmidt sobre o método estrutural no Brasil — Aleluia and Gelamo, Problemata](sources/Goldschmidt-Structural-Method-Aleluia-Gelamo.lingua#r_AMVX12SKATZ77K592QHX71Q2Z7)
+- [Convite à Filosofia — Marilena Chauí](sources/Chaui-Convite-a-Filosofia.lingua#r_82RQHB3M00RHD7CP3H5TFA1PEQ)
+- [A questão sobre a eternidade do mundo segundo o Comentário de Tomás de Aquino ao De Caelo — Maryane Stella Pinto](sources/Pinto-Eternidade-do-Mundo-UFU.lingua#r_Y6E61Z8CCERB6TAKSF14Y8HDPJ)
+
+**Guides to the investigation**
+
+- [al-Ghazali — Stanford Encyclopedia of Philosophy](sources/SEP-al-Ghazali-Griffel.lingua#r_H7R9GXK9PHAGPGXQZY4680225M)
+- [John Philoponus — Stanford Encyclopedia of Philosophy](sources/SEP-Philoponus.lingua#r_FRX34K0Q492P2PR59VZ4GY4N4B)
+
+**Access.** Open and public domain in the United States: Project Gutenberg's Hegel and Kant, and the Internet Classics Archive's Ross and Hardie–Gaye translations. Free to read with rights reserved: the Stanford Encyclopedia entries, the Fordham Sourcebook's Aquinas (educational use), Adamson's podcast, and Pinto's dissertation. Creative Commons: Aleluia and Gelamo (CC BY 4.0) and Arantes (CC BY-NC-ND 4.0). In copyright and read through libraries: Skinner, Rorty, Mercer, Collingwood's Autobiography, Jaspers, Russell and Chauí; for these only catalogue records or tables of contents were inspected, as each Record states. All entries were checked on 12 December 2026. The Brazilian Domínio Público library answered 403 Forbidden to automated requests on that date and was not used.
+
+**Return:** [History and traditions of philosophy](History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK).
+} r_QAXBF140YRKYBA29YDBH556S78

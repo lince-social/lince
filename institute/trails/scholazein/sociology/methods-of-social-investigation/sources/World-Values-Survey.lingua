@@ -1,0 +1,13 @@
+Import "../Methods-of-social-investigation.lingua"
+
+World Values Survey (@socmeth-wvs: 0, is #reference, #part-of @socmeth-sources) { r_W3H53WGHWDYAY9B1Y9YA7RNV1S
+World Values Survey Association, Vienna; president Christian Haerpfer, University of Vienna. **World Values Survey**, seven waves: 1 (1981–1984), 2 (1990–1994), 3 (1995–1998), 4 (1999–2004), 5 (2005–2009), 6 (2010–2014) and 7 (2017–2022), with a time-series file 1981–2022 and a joint WVS–EVS file of 2017. Questionnaires in many languages, including Portuguese for Brazil. [Website](https://www.worldvaluessurvey.org/) · [Wave 7 documentation and download](https://www.worldvaluessurvey.org/WVSDocumentationWV7.jsp).
+
+**Licence:** data and documentation are downloaded through the site's data pages after accepting its conditions of use, which were not read for this record; cite the dataset as the documentation instructs.
+
+**Inspected on 12 December 2026:** the home page and the wave 7 page, with the list of waves and dates above and the association's contacts. The documentation lists load dynamically and were not opened from this machine, so the variable number of the trust item in each wave must be taken from that wave's master questionnaire.
+
+**How to use it:** the generalised-trust item ("most people can be trusted" versus "need to be very careful") and the items on trust in particular groups and confidence in institutions, for Brazil and comparison countries; also religion, family values and the materialist–postmaterialist index for the fields of sociology.
+
+**Return:** [Methods of social investigation sources](../Sources.lingua#r_0BSDPEXM7TA2G0X4C85MR0NCXF).
+} r_W3H53WGHWDYAY9B1Y9YA7RNV1S

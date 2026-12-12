@@ -1,5 +1,49 @@
-Money, finance, and macroeconomic systems (@money-finance-and-macroeconomic-systems: 0, is #chapter, #outline) { r_5XNVJW39BEKCCDC97ABTDMD98H
-This material examines money, banking, credit, finance, employment, output, inflation, growth, and instability as interacting economic and institutional processes. Connect household and organisational activity with monetary systems, public finance, investment, international flows, and the capacity to maintain infrastructure. Routes introduce quantities, accounting relationships, models, and historical evidence at the depth needed for their question. Compare competing explanations and make their assumptions explicit when interpreting an economy or a proposed intervention.
+Import "foundations/What-money-is.lingua"
+Import "foundations/Banks-central-banks-and-the-lender-of-last-resort.lingua"
+Import "foundations/Keynes-effective-demand-and-liquidity-preference.lingua"
+Import "foundations/Monetarism-expectations-and-financial-instability.lingua"
+Import "foundations/Crises-from-1929-to-2008.lingua"
+Import "foundations/Efficient-markets-and-behavioural-finance.lingua"
+Import "foundations/Inflation-and-Brazilian-monetary-history-to-the-Real.lingua"
+Import "methods/Work-with-monetary-and-price-data.lingua"
+Import "research/Investigate-Brazilian-inflation-in-the-1980s.lingua"
+Import "Sources.lingua"
+
+Money, finance, and macroeconomic systems (@money-finance-and-macroeconomic-systems: 0, is #chapter, #money-finance-and-macroeconomic-systems "foundations/What-money-is.lingua#r_WFBA6YZ825F8465D6J7TQ0MWKP", #source "Sources.lingua#r_YHPZSFWNY8YDBSC0J69BQYWWDX") { r_5XNVJW39BEKCCDC97ABTDMD98H
+Money, credit and finance hold a modern economy together and periodically tear it apart. This trail studies what money is, how banks and central banks create and manage it, Keynes's theory of effective demand and its rivals, the great crises from 1929 to 2008, finance with Robert Shiller's [Financial Markets](sources/Financial-Markets-Shiller-Open-Yale.lingua#r_GFG4WH3SQSYQ8R7CBGSFFZN6W0) at Open Yale Courses, and inflation, with Brazilian monetary history from the indexed economy of the 1970s to the Real plan of 1994.
+
+**Outlook.** Macroeconomics is where the schools of political economy disagree most openly and where their predictions can be tested on events. Each lesson presents the leading explanations — classical and monetarist, Keynesian and new Keynesian, post-Keynesian and Minskyan, Austrian, and Latin American structuralist and inertialist — and asks what each predicts. Brazil is home and a laboratory: few countries have lived through so many monetary experiments, and Brazilian economists wrote theories of inertial inflation that the world studied. Quantities, accounting identities and models are introduced where they are used, at the depth of [CORE Econ's The Economy](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2) Macroeconomics units 3 to 8.
+
+**Where to begin.** Start with [what money is](foundations/What-money-is.lingua#r_WFBA6YZ825F8465D6J7TQ0MWKP). It needs ordinary arithmetic; percentages and compounding are taught in the methods lesson, which can also be read first. The route goes from money and banks to Keynes, his rivals, the crises, finance and Brazilian inflation, then teaches the data and ends with the area's mastery task. Follow the `#money-finance-and-macroeconomic-systems` assertions to traverse it.
+
+| Reading area | Records |
+| --- | --- |
+| Money and banks | [Ask what money is — commodity, credit or a creature of the state](foundations/What-money-is.lingua#r_WFBA6YZ825F8465D6J7TQ0MWKP) · [Explain banking panics and the lender of last resort from Bagehot to the Banco Central](foundations/Banks-central-banks-and-the-lender-of-last-resort.lingua#r_CQPHWA4Q7XAWRZSXY0XYA27N7N) |
+| Theories of the macroeconomy | [Reconstruct Keynes on effective demand, the multiplier and liquidity preference](foundations/Keynes-effective-demand-and-liquidity-preference.lingua#r_QVXNVGAJGRJT7MRSS5KAEF0RT1) · [Compare monetarism, rational expectations, new Keynesian theory and Minsky](foundations/Monetarism-expectations-and-financial-instability.lingua#r_NQ9AFPEFCC6J7Q06G234EWPDP6) |
+| Crises and finance | [Explain the crises of 1929 and 2008 with rival schools](foundations/Crises-from-1929-to-2008.lingua#r_D8B5EBMCHAG0EXDPD04Q2ZGMSW) · [Weigh efficient markets against behavioural finance with Shiller](foundations/Efficient-markets-and-behavioural-finance.lingua#r_7GA7TPV91BFB7X7SS4AT0HBDRM) |
+| Inflation in Brazil | [Trace Brazilian inflation and the stabilisation plans from Cruzado to the Real](foundations/Inflation-and-Brazilian-monetary-history-to-the-Real.lingua#r_KTSETWZ34GZ9ERW1KST0W1HDKN) |
+| Methods | [Work with price, money and interest-rate data — indices, deflators and real rates](methods/Work-with-monetary-and-price-data.lingua#r_W9NZ78T74S0XV6JQ5T4S2RV06C) |
+| Independent investigation | [Investigate Brazilian inflation in the 1980s with three rival schools](research/Investigate-Brazilian-inflation-in-the-1980s.lingua#r_CEK7ZH22WQ2HBPW0VV4X6P54PJ) |
+
+**Shared foundations reused, not repeated.** Keynes, Hayek and Schumpeter in their time are in [History and methods of Political-Economy](../history-and-methods-of-political-economy/History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE), and the methodological debate over prediction in its methods lesson. Taxes, public debt and fiscal rules are in [Public finance, collective provision, and commons](../public-finance-collective-provision-and-commons/Public-finance-collective-provision-and-commons.lingua#r_2EE3Y6NDNF2VNYQEW6AZCJNZ09); exchange rates, external debt and development in [Development, inequality, and international Political-Economy](../development-inequality-and-international-political-economy/Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S); elections and economic policy in [States, power, and political institutions](../states-power-and-political-institutions/States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ). From other areas: [Contemporary history](../../history/contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98) for 1929, the golden age and 2008; [Economic history](../../history/economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) for money and credit across eras; [History of Brazil](../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for the dictatorship and redemocratisation; [Statistics and inference](../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for time series; Ergon's [Electricity infrastructure and energy storage](../../../ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Electricity-infrastructure-and-energy-storage.lingua#r_5WDHZ2EBHAKP6Y0H4DABH0MC5H) and its [storage investment review](../../../ergon/hephaestus/utilities/electricity-infrastructure-and-energy-storage/Review-a-storage-investment.lingua#r_6GSMB2NQERG8KAR8ZCR5TX03ZQ) for what discounting and interest rates do to a real investment decision.
+
+**Mastery.**
+
+- *Foundation.* Explain how money is created, what a central bank does, the multiplier and the difference between nominal and real; read Keynes's chapter 12 or Bagehot with guidance; compute an inflation rate from an index.
+- *Undergraduate.* Compare monetarist, Keynesian, Minskyan and Austrian explanations of a crisis; read Brazilian inflation theory in the original; use Ipeadata and Banco Central series correctly, with their breaks; write a sustained argument.
+- *Independent.* Complete [the investigation of Brazilian inflation in the 1980s](research/Investigate-Brazilian-inflation-in-the-1980s.lingua#r_CEK7ZH22WQ2HBPW0VV4X6P54PJ), the area's mastery task: explain one event from three rival schools, test their predictions against data, test a political alternative, revise and preserve the evidence.
+
+**Sources.** [Money and finance sources](Sources.lingua#r_YHPZSFWNY8YDBSC0J69BQYWWDX) lists the texts, course, lectures, Brazilian articles and data services with what was inspected; the shared textbook and data are in [Political economy shared sources](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+
+**Evidence check — 2026-12-12.** Inspected on 12 December 2026: the General Theory on the Marxists Internet Archive (contents and chapter 24 in full); the Open Yale ECON 252 course page, its reading list, licence, all 23 lecture titles and the overviews of lectures 2, 7, 11 and 18; Bagehot's Lombard Street on Project Gutenberg (all chapter titles and the chapter II passage); Minsky's Working Paper 74 in full; the SciELO full texts of Bresser-Pereira and Nakano 1984 and Lopes 1985, opening sections; Ipeadata series PRECOS12_IPCA12, PRECOS12_IPCAG12, BM_M1FN, BM_M0FN, BM_NFSPPN and BM_ERV with their metadata, from which every inflation and money figure in the lessons was computed; the Banco Central open data service for series 433. Not inspected: the texts of Friedman's and Bernanke's Nobel lectures, whose pages answered but were not read line by line; Arida and Lara-Resende, seen only in a Crossref record; Friedman and Schwartz, Kindleberger and the Portuguese General Theory, named from the literature; the Planalto pages of the Real plan laws, which did not answer.
+
+**Work left.** Read the Nobel lectures and the Arida–Lara-Resende paper and add passages; add the operational deficit series of the 1980s from the Banco Central's historical tables; add a lesson on exchange-rate regimes and the 1999 devaluation; add a lesson on public banks and credit, BNDES and Caixa, with the production trail; add worked solutions; test the investigation with learners.
 
 **Parent:** [Political-Economy](../Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W).
 } r_5XNVJW39BEKCCDC97ABTDMD98H
+
+Extension @money-finance-and-macroeconomic-systems "lince.vocabulary" {
+ definitions {
+  money-finance-and-macroeconomic-systems "A continuation through money, banking, credit, finance, crises, inflation and Brazilian monetary history. Other learning selections and source references keep their own predicates."
+ }
+}

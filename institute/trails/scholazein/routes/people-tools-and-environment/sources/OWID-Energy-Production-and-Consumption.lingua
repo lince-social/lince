@@ -1,0 +1,13 @@
+Import "../People-tools-and-environment.lingua"
+
+Energy Production and Consumption — Our World in Data (@ptenv-src-owid-energy: 0, is #reference, #part-of @ptenv-sources) { r_P1HMJ0RGF377HQ5SM298ABF9YD
+Hannah Ritchie, Pablo Rosado and Max Roser. **Energy Production and Consumption.** Our World in Data, first published July 2020 and revised since. English. [Energy Production and Consumption](https://ourworldindata.org/energy-production-consumption).
+
+**Access and licence:** the page states that all visualisations, data and articles produced by Our World in Data are open access under the Creative Commons BY licence unless stated otherwise; third-party data inside keep their own terms.
+
+**Inspected on 12 December 2026:** the page text and its citation block, which points to a dated archived copy of the page on archive.ourworldindata.org; the note that the long-run global series of primary energy by source is based on Vaclav Smil's historical estimates, combined with updated figures from the Energy Institute Statistical Review of World Energy; and the caution that traditional biomass — crop residues, wood and other organic matter — is difficult to quantify. The underlying CSV files were not downloaded.
+
+**How to use it:** the global chart for the coal, oil and investigation lessons, and the place to check Smil's numbers. When you cite a chart, record its date and the archived version, because the site revises its data.
+
+**Return:** [People, tools and environment — sources](../Sources.lingua#r_X249YT0MG40EH6N10YMMESTAGK).
+} r_P1HMJ0RGF377HQ5SM298ABF9YD

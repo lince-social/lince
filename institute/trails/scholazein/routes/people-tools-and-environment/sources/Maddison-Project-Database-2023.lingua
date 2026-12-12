@@ -1,0 +1,13 @@
+Import "../People-tools-and-environment.lingua"
+
+Maddison Project Database, version 2023 — Bolt and van Zanden (@ptenv-src-maddison: 0, is #reference, #part-of @ptenv-sources) { r_7JTX2ZJYEYA5H4648HSYVH5255
+Jutta Bolt and Jan Luiten van Zanden. **Maddison Project Database, version 2023.** Groningen Growth and Development Centre, University of Groningen. Data set on Dataverse, DOI 10.34894/INZBF2. Companion paper: Bolt and van Zanden (2024), "Maddison style estimates of the evolution of the world economy: A new 2023 update", Journal of Economic Surveys, DOI 10.1111/joes.12618. English. [Release page](https://www.rug.nl/ggdc/historicaldevelopment/maddison/releases/maddison-project-database-2023).
+
+**Access and licence:** Creative Commons Attribution 4.0 International, as stated on the release page. The page asks that the original country studies be cited when a subset of fewer than a dozen countries is analysed, and the database as a whole otherwise.
+
+**Inspected on 12 December 2026:** the release page: coverage of 169 countries up to 2022, the Dataverse DOI, the citation rules and the licence. The spreadsheet itself was not downloaded for this route.
+
+**How to use it:** long-run GDP per head for the coal-and-steam lesson — Britain, the Netherlands, China and Brazil before and after 1800 — and for the final investigation. Early estimates rest on few sources; read the source sheet before trusting a number for 1500 or 1700.
+
+**Return:** [People, tools and environment — sources](../Sources.lingua#r_X249YT0MG40EH6N10YMMESTAGK).
+} r_7JTX2ZJYEYA5H4648HSYVH5255

@@ -1,0 +1,66 @@
+Import "Environmental-history.lingua"
+Import "sources/NOAA-Paleoclimatology-Ice-Core-and-Tree-Ring-Data.lingua"
+Import "sources/NOAA-Mauna-Loa-Carbon-Dioxide-Record.lingua"
+Import "sources/MapBiomas-Land-Cover-Collection-11.lingua"
+Import "sources/Smithsonian-Climate-and-Human-Evolution.lingua"
+Import "sources/History-of-the-Peloponnesian-War-Crawley.lingua"
+Import "sources/History-of-the-Wars-Procopius-Dewing.lingua"
+Import "sources/Decameron-Boccaccio-Payne.lingua"
+Import "sources/Essay-on-the-Principle-of-Population-Malthus.lingua"
+Import "sources/Man-and-Nature-Marsh.lingua"
+Import "sources/Environmental-Roots-Late-Bronze-Age-Crisis-Kaniewski.lingua"
+Import "sources/Cooling-Late-Antique-Little-Ice-Age-Buentgen.lingua"
+Import "sources/Collapse-Environment-and-Society-Butzer.lingua"
+Import "sources/Geology-of-Mankind-Crutzen.lingua"
+Import "sources/Trajectory-of-the-Anthropocene-Steffen.lingua"
+Import "sources/Plagues-and-Peoples-McNeill.lingua"
+Import "sources/Ecological-Imperialism-Crosby.lingua"
+Import "sources/Great-Acceleration-McNeill-Engelke.lingua"
+Import "sources/With-Broadax-and-Firebrand-Dean.lingua"
+Import "sources/Bases-teoricas-da-historia-ambiental-Padua.lingua"
+Import "sources/Para-fazer-historia-ambiental-Worster.lingua"
+
+Environmental history sources — data, primary texts and scholarship (@envh-sources: 0, is #chapter, #part-of @environmental-history) { r_NF9VQSXKXX924GTD6GJFPZP91V
+The trail reads three kinds of evidence together: measured data from ice, trees, the atmosphere and satellites; primary texts written by people who lived through epidemics and environmental change, or who first argued about it; and the scholarship that turned these into explanations and rival explanations. The lessons give original explanations and assign exact sections, chapters, pages and data files. All books, PDFs and data stay outside this repository.
+
+**Data.**
+
+- [NOAA paleoclimatology ice-core and tree-ring data — EPICA Dome C carbon dioxide and the Alps and Altai summer temperatures](sources/NOAA-Paleoclimatology-Ice-Core-and-Tree-Ring-Data.lingua#r_MKFQA7AGJP9MPKC61TFFQWD4GE)
+- [NOAA Mauna Loa carbon dioxide record — annual means from 1959](sources/NOAA-Mauna-Loa-Carbon-Dioxide-Record.lingua#r_SB1FT6AF2E1A9BTF4TRYQ9WT75)
+- [MapBiomas land cover and land use, Collection 11 — Projeto MapBiomas](sources/MapBiomas-Land-Cover-Collection-11.lingua#r_TYPVQGRN5MTRV9TFH33PCBPT9C)
+
+**Primary texts and a museum guide.**
+
+- [Climate and Human Evolution — Smithsonian Human Origins Program](sources/Smithsonian-Climate-and-Human-Evolution.lingua#r_KW6NVAQQ8SA2YE4268E5Z3F4VJ)
+- [The History of the Peloponnesian War — Thucydides, translated by Richard Crawley](sources/History-of-the-Peloponnesian-War-Crawley.lingua#r_VJ12KBSY0QJ4VJGT026Y82KNME)
+- [History of the Wars — Procopius, translated by H. B. Dewing](sources/History-of-the-Wars-Procopius-Dewing.lingua#r_0BJCGK40JPA1DZG4WHEPDQPXY3)
+- [The Decameron — Giovanni Boccaccio, translated by John Payne](sources/Decameron-Boccaccio-Payne.lingua#r_852ACMAV0EPRFQJN10H94M4Z9X)
+- [An Essay on the Principle of Population — T. R. Malthus, 1798](sources/Essay-on-the-Principle-of-Population-Malthus.lingua#r_2SNEY2YSGHT22ZV6FPK1HJTPKS)
+- [Man and Nature, or Physical Geography as Modified by Human Action — George Perkins Marsh, 1864](sources/Man-and-Nature-Marsh.lingua#r_5Z1HDDQ4WS4FVT7ZGCKX2CRXRG)
+
+**Research articles.**
+
+- [Environmental Roots of the Late Bronze Age Crisis — David Kaniewski and others](sources/Environmental-Roots-Late-Bronze-Age-Crisis-Kaniewski.lingua#r_JYMMYM0YXR3Z3G7YPWEVP8R9H6)
+- [Cooling and societal change during the Late Antique Little Ice Age — Ulf Büntgen and others](sources/Cooling-Late-Antique-Little-Ice-Age-Buentgen.lingua#r_82MDKCQZQEP2EGZZGHXN3X83RP)
+- [Collapse, environment, and society — Karl W. Butzer](sources/Collapse-Environment-and-Society-Butzer.lingua#r_9R66FJV43525Z9GDX7SYDWM21Q)
+- [Geology of mankind — Paul J. Crutzen](sources/Geology-of-Mankind-Crutzen.lingua#r_BQ27H5C8DVVR2XZM80JPHB7F3V)
+- [The trajectory of the Anthropocene: The Great Acceleration — Will Steffen and others](sources/Trajectory-of-the-Anthropocene-Steffen.lingua#r_771R4AVKSCK07MJ6ASKRW7W5W5)
+
+**Books, in English and Portuguese.**
+
+- [Plagues and Peoples — William H. McNeill](sources/Plagues-and-Peoples-McNeill.lingua#r_N2PV818B683F23H5N8QRTXWXYP)
+- [Ecological Imperialism — Alfred W. Crosby, second edition](sources/Ecological-Imperialism-Crosby.lingua#r_BC0JNRNTTHJS8A3NKEKP18AH48)
+- [The Great Acceleration — J. R. McNeill and Peter Engelke](sources/Great-Acceleration-McNeill-Engelke.lingua#r_19DFNMPHTBSGJRKTK5MSBZZ25X)
+- [With Broadax and Firebrand, A ferro e fogo — Warren Dean](sources/With-Broadax-and-Firebrand-Dean.lingua#r_GXVDPSGH862M1R282DQQMNDJNR)
+
+**Brazilian and Portuguese-language scholarship.**
+
+- [As bases teóricas da história ambiental — José Augusto Pádua](sources/Bases-teoricas-da-historia-ambiental-Padua.lingua#r_AM53AF9ZD7FZ0ZETRWD2YMFMHJ)
+- [Para fazer história ambiental — Donald Worster](sources/Para-fazer-historia-ambiental-Worster.lingua#r_RGCQ97XHPGNB3SJNXYR2HPPAB1)
+
+Dean's book is also read in Portuguese as A ferro e fogo, and MapBiomas publishes in Portuguese first, so four of the twenty Records serve Portuguese readers directly.
+
+Access differs. Open: the NOAA files (United States government data), MapBiomas (CC BY 4.0), the Kaniewski article (CC BY), Pádua's article (CC BY-NC 4.0), and the five Project Gutenberg texts (public domain in the United States). Free to read without an open licence: the Smithsonian pages, Butzer's article in PubMed Central and Worster's essay in the FGV repository. In copyright and borrowed or bought: McNeill, Crosby, McNeill and Engelke, and Dean. Behind subscriptions: Crutzen, Büntgen and Steffen; Büntgen's data are open at NOAA. All entries were checked on 12 December 2026; each Record states what was actually opened.
+
+**Return:** [Environmental history](Environmental-history.lingua#r_R211K04HDEYXEX17JFXN7SGG89).
+} r_NF9VQSXKXX924GTD6GJFPZP91V

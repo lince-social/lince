@@ -1,0 +1,15 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Regiões de Influência das Cidades 2018 — IBGE (@urbgeo-regic: 0, is #reference, #part-of @urbgeo-sources) { r_Z2QDNQ8TPRS31Y72YCC6VBBZ5X
+Instituto Brasileiro de Geografia e Estatística. **Regiões de Influência das Cidades 2018**, definitive results published 2020, with earlier editions for 1966, 1978, 1993 and 2007. Portuguese. [Folder of the 2018 definitive results on the IBGE geographic file server](https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/regioes_de_influencia_das_cidades/Regioes_de_influencia_das_cidades_2018_Resultados_definitivos/) · [Table of links, xlsx](https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/regioes_de_influencia_das_cidades/Regioes_de_influencia_das_cidades_2018_Resultados_definitivos/base_tabular/Tabela_de_ligacoes.xlsx) · [Preliminary health and commerce release](https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/regioes_de_influencia_das_cidades/Regioes_de_influencia_das_cidades_2018_Resultados_preliminares/).
+
+**Licence:** official IBGE data, free to use with citation of the source.
+
+**Inspected on 12 December 2026:** the folder listings for the 1993, 2007 and 2018 editions; the table of links, dated 16 December 2024 on the server, read in full: sheets 1966, 1978, 1993, 2007 and 2018 and the data dictionary, whose variables are the link identifier, the metropolises to which the origin belongs, and the codes and names of origin and destination, with sources dated 1972, 1987, 2000, 2007 and 2020. The 2018 sheet has about 5,100 links between some 4,900 origins and 772 destinations under 15 metropolises, which this trail counted. The read-me of the preliminary health release, dated 7 April 2020, with the questions on where people seek low, medium and high-complexity health care. Not reachable: the publication volume and the IBGE web page, behind a bot check on www.ibge.gov.br and biblioteca.ibge.gov.br; the 169 MB and 716 MB vector bases were not downloaded.
+
+**How to use it:** the empirical urban network of Brazil for testing central place theory and for the investigation of a city's place in the network.
+
+**Used in:** [Central places and urban networks](../foundations/Central-places-and-urban-networks.lingua#r_Q4WWQTFDHZ6R5EVB5K2KHKPFHE) · [Regions and regional inequality](../foundations/Regions-and-regional-inequality.lingua#r_NTPED9DF9SB33RWNQGCHASTKMQ) · [Investigate a neighbourhood or a city in its network](../research/Investigate-a-neighbourhood-or-a-city-in-its-network.lingua#r_XG2VZC2MZAFSTV4JHK80MDH1HR).
+
+**Return:** [Urban and regional geography sources — IBGE data, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_Z2QDNQ8TPRS31Y72YCC6VBBZ5X

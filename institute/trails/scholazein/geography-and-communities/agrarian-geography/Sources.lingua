@@ -1,0 +1,46 @@
+Import "Agrarian-geography.lingua"
+Import "sources/Lei-de-Terras-1850.lingua"
+Import "sources/Estatuto-da-Terra-1964.lingua"
+Import "sources/Constituicao-1988-reforma-agraria.lingua"
+Import "sources/Lei-da-agricultura-familiar-2006.lingua"
+Import "sources/Codigo-Florestal-2012-CAR.lingua"
+Import "sources/IBGE-Censo-Agropecuario-SIDRA.lingua"
+Import "sources/IBGE-Producao-Agricola-Municipal.lingua"
+Import "sources/Thunen-Der-isolirte-Staat.lingua"
+Import "sources/Dorrell-Henderson-Introduction-to-Human-Geography.lingua"
+Import "sources/Caio-Prado-Formacao-do-Brasil-Contemporaneo.lingua"
+Import "sources/Schechner-Caio-Prado-e-a-tese-do-feudalismo.lingua"
+Import "sources/Oliveira-A-longa-marcha-do-campesinato-brasileiro.lingua"
+Import "sources/Wanderley-O-campesinato-brasileiro.lingua"
+Import "sources/CPT-Conflitos-no-Campo-Brasil.lingua"
+Import "sources/Embrapa-Delimitacao-do-Matopiba.lingua"
+Import "sources/INCRA-Assentamentos.lingua"
+Import "sources/Lenin-Development-of-Capitalism-in-Russia.lingua"
+Import "sources/Chayanov-Theory-of-Peasant-Economy.lingua"
+
+Agrarian geography sources — law, census data, classics and Brazilian scholarship (@agrgeo-sources: 0, is #chapter, #part-of @agrarian-geography) { r_ZE409MVNPPZRE75QRQHHTQ00H2
+The trail reads the land question from its primary documents: the laws that made land into property and defined its social function, the agricultural census and municipal crop survey published by IBGE, and the classics of agrarian theory, beside Brazilian scholarship from SciELO and university journals and the records of the Comissão Pastoral da Terra, Embrapa and INCRA. Every source Record states its edition, language, licence and what was actually opened on 12 December 2026; books in copyright are named with chapter assignments and marked as not inspected. All files stay external to this repository.
+
+The following source Records belong to this subject:
+
+- [Lei nº 601, de 18 de setembro de 1850 — the Land Law of the Empire](sources/Lei-de-Terras-1850.lingua#r_TJD1VFGYRD69FB99PFS1FX6NDZ)
+- [Lei nº 4.504, de 30 de novembro de 1964 — the Estatuto da Terra](sources/Estatuto-da-Terra-1964.lingua#r_Q79GC1GVEY4FCMKPR882XWPRSV)
+- [Constituição de 1988, Título VII, Capítulo III — agricultural and land policy and agrarian reform](sources/Constituicao-1988-reforma-agraria.lingua#r_C6XBX6TD9N6PX0SESNQS7MP5NX)
+- [Lei nº 11.326, de 24 de julho de 2006 — the Family Farming Law](sources/Lei-da-agricultura-familiar-2006.lingua#r_EZDMECB456HBJCJR3QY2A4T5VF)
+- [Lei nº 12.651, de 25 de maio de 2012 — the Forest Code and the Rural Environmental Registry](sources/Codigo-Florestal-2012-CAR.lingua#r_K7KYA7MRF37A302HX1FCWY7NH6)
+- [IBGE Censo Agropecuário 2017 and the historical series, through SIDRA](sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43)
+- [IBGE Produção Agrícola Municipal, SIDRA table 5457](sources/IBGE-Producao-Agricola-Municipal.lingua#r_DZGBAZDX65A0XMXW99HYZWEY0A)
+- [Der isolirte Staat in Beziehung auf Landwirthschaft und Nationalökonomie — Johann Heinrich von Thünen](sources/Thunen-Der-isolirte-Staat.lingua#r_EQAHVSVXR32Y7XR5CMMHKJ57WW)
+- [Introduction to Human Geography — David Dorrell and Joseph P. Henderson, chapter 10](sources/Dorrell-Henderson-Introduction-to-Human-Geography.lingua#r_66JQ99NC02EEYKXV6QX9Y0TYMF)
+- [Formação do Brasil Contemporâneo: Colônia — Caio Prado Júnior](sources/Caio-Prado-Formacao-do-Brasil-Contemporaneo.lingua#r_P3PV0EGG68H3ACYM923DHG6XFG)
+- [Notas sobre a posição pradiana frente à tese do feudalismo brasileiro — Caio Rodrigues Schechner](sources/Schechner-Caio-Prado-e-a-tese-do-feudalismo.lingua#r_XH21BNY6Q8JSFHMWN3YN8R1K11)
+- [A longa marcha do campesinato brasileiro: movimentos sociais, conflitos e Reforma Agrária — Ariovaldo Umbelino de Oliveira](sources/Oliveira-A-longa-marcha-do-campesinato-brasileiro.lingua#r_BYZM8XG1ZHXQJ98E5PQD4TCW41)
+- [O campesinato brasileiro: uma história de resistência — Maria de Nazareth Baudel Wanderley](sources/Wanderley-O-campesinato-brasileiro.lingua#r_4TZG871F3VDR8VR5XTA7T5HMX7)
+- [Conflitos no Campo Brasil — Comissão Pastoral da Terra, annual report](sources/CPT-Conflitos-no-Campo-Brasil.lingua#r_NR6MYC2QWTDXM99CQMM2SFYDKJ)
+- [Proposta de Delimitação Territorial do MATOPIBA — Embrapa, Nota Técnica GITE 1](sources/Embrapa-Delimitacao-do-Matopiba.lingua#r_GCF8WC7215G166HN1KNJHXCRMK)
+- [Assentamentos — Instituto Nacional de Colonização e Reforma Agrária](sources/INCRA-Assentamentos.lingua#r_6AXTBFP4M6WZK51EG6QVJJQ4JZ)
+- [The Development of Capitalism in Russia — V. I. Lenin](sources/Lenin-Development-of-Capitalism-in-Russia.lingua#r_K4A6M9MBJM1JW1M4ZGXDXJNJM3)
+- [The Theory of Peasant Economy — A. V. Chayanov](sources/Chayanov-Theory-of-Peasant-Economy.lingua#r_1NF3C98B30EH79CSYNE0T9PR95)
+
+**Return:** [Agrarian geography](Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46).
+} r_ZE409MVNPPZRE75QRQHHTQ00H2

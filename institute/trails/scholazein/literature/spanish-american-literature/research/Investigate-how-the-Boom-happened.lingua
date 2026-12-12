@@ -1,0 +1,29 @@
+Import "../Spanish-American-literature.lingua"
+
+Investigate how the Boom happened — revolution, market or literary invention? (@litspam-research: 0, is #chapter, #part-of @spanish-american-literature, #source "../sources/Garcia-Marquez-and-Cortazar-editions-and-Nobel-lecture.lingua#r_7V17ZC086EZPZ81BS3KX5597XR", #source "../sources/Vargas-Llosa-and-Allende-editions-and-Nobel-lecture.lingua#r_X466DANQBMYWWPRYW1WX8RXCG0", #source "../sources/Neruda-and-Paz-Nobel-records.lingua#r_Z8G4J8XR72RBTG9C2TDS0H1QSM", #source "../sources/Google-Books-Ngram-Viewer-Spanish-corpus.lingua#r_ZKZSYPY3KGX535QFSHGJSKF99E", #source "../sources/Critical-readings-for-Spanish-American-literature.lingua#r_ACXC36XS578DY6PE5E81G46KX4") { r_155VR0HRFC6E9D6V5FABBXFTNW
+**Read:** [One Hundred Years of Solitude, Hopscotch and García Márquez's Nobel lecture](../sources/Garcia-Marquez-and-Cortazar-editions-and-Nobel-lecture.lingua#r_7V17ZC086EZPZ81BS3KX5597XR); [Vargas Llosa's Nobel lecture](../sources/Vargas-Llosa-and-Allende-editions-and-Nobel-lecture.lingua#r_X466DANQBMYWWPRYW1WX8RXCG0); [the Nobel records of 1971 and 1990](../sources/Neruda-and-Paz-Nobel-records.lingua#r_Z8G4J8XR72RBTG9C2TDS0H1QSM); [the Google Books Ngram Viewer's Spanish corpus](../sources/Google-Books-Ngram-Viewer-Spanish-corpus.lingua#r_ZKZSYPY3KGX535QFSHGJSKF99E); and, from [the critical readings](../sources/Critical-readings-for-Spanish-American-literature.lingua#r_ACXC36XS578DY6PE5E81G46KX4), Donoso's personal history of the Boom and Rama's "El boom en perspectiva".
+
+**The question.** Between about 1962 and 1972, a handful of Spanish American novelists became famous worldwide and their novels sold in numbers never before seen for serious fiction in Spanish. Three explanations compete. *Revolution and politics*: the Cuban Revolution of 1959 made Latin America the centre of world attention; Casa de las Américas in Havana and the left-wing intellectual networks promoted the writers, until the Padilla affair of 1971 split them. *The market*: publishers in Buenos Aires and Barcelona (Sudamericana, Seix Barral with its Biblioteca Breve prize), the agent Carmen Balcells, and translations into English and French created and sold a "Boom" as a product. *Literary invention*: the writers had assimilated Faulkner, Joyce, Kafka and Borges and created new forms — Rulfo's fragments, Cortázar's games, García Márquez's narrator — and readers responded to real innovation.
+
+**The evidence to assemble.**
+
+- *Publication record.* For at least ten novels of 1955–1975, the first edition's city, publisher and year, prizes, and the year of first English, French and Brazilian translations, from publishers' and library catalogues.
+- *Corpus.* Ngram series, Spanish corpus, 1950–2019, smoothing 0, for "realismo mágico", "boom latinoamericano", "nueva novela" and two author names; save the JSON and record the settings.
+- *The writers' own accounts.* García Márquez's and Vargas Llosa's Nobel lectures; Donoso's personal history; interviews you can find in open archives. Note what each claims about how the Boom happened.
+- *Brazil.* The dates and publishers of the Brazilian translations of the major novels, and any evidence of their reception in the Brazilian press.
+
+Preserve a dated table, the JSON files, exact quotations and a log of searches that found nothing.
+
+**Its conditions.** The Boom's history was written largely by its participants, who had interests in the story. Sales figures are often publishers' claims. Agents' and publishers' archives are mostly closed; the Ngram corpus mixes Spain and the Americas. Remember also that the word "Boom" was itself a marketing and journalistic term, contested by the writers it named, and that the list of who belonged to it — Fuentes, Donoso, Onetti, Rulfo, women writers such as Elena Garro — has always been disputed; decide and state your own list before counting anything. Spanish censorship under Franco, which read every manuscript published in Barcelona, is part of the market story: note which novels were cut or delayed.
+
+**Theory lens.** Use Casanova's world republic of letters — consecration from Paris and Barcelona — as the main lens, and Rama's account, which stresses the growth of a reading public in Latin American cities, as its rival.
+
+**Work:**
+
+1. Build a timeline from 1955 to 1982 with at least thirty dated events and sources.
+2. Classify each event under the three explanations and plot the Ngram curves against your timeline.
+3. Write 2500 words arguing which explanation best accounts for the Boom, with the strongest case for each rival, and a section on the Boom's arrival in Brazil.
+4. Revise after a reader's objection, keep both versions, and state what evidence would most change your conclusion.
+
+**Return:** [Spanish American literature](../Spanish-American-literature.lingua#r_CGW854Z6GSJYKVE0A01GGCXBYX).
+} r_155VR0HRFC6E9D6V5FABBXFTNW

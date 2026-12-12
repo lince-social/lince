@@ -1,0 +1,13 @@
+Import "../Political-Economy.lingua"
+
+Ipeadata — Brazilian macroeconomic, regional and social series, Ipea (@polecon-ipeadata: 0, is #reference, #part-of @polecon-sources) { r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7
+Instituto de Pesquisa Econômica Aplicada, Ipea. **Ipeadata**, database of Brazilian time series, Portuguese, continuously updated. [Ipeadata](https://www.ipeadata.gov.br/) · [Open data service, series metadata](https://www.ipeadata.gov.br/api/odata4/Metadados) · [Ipea](https://www.ipea.gov.br/portal/).
+
+**Reuse:** each series names its original producer, for example IBGE, the Banco Central or Ipea itself; cite Ipeadata and that producer. No licence text could be read on the new single-page site, whose content is assembled in the browser.
+
+**Inspected on 12 December 2026:** the site answers, but its pages are built by script, so the evidence was taken from its open OData service. The metadata listed 4,151 series: 2,520 macroeconomic, 1,103 social and 528 regional. Series opened with their metadata and values: PRECOS12_IPCAG12, IPCA monthly change in percent, from January 1980 (6.62 percent) to November 2026 (0.36 percent), source IBGE/SNIPC; PRECOS12_IPCA12, the IPCA index with December 1993 = 100; PRECOS12_IPCAGA12, the twelve-month rate; PNADS_GINI, the Gini coefficient of household income per head from all sources, Ipea; ADH_GINI and its breakdowns by colour, sex and rural areas from the census-based Atlas of Human Development; BM12_PIBAC12, GDP accumulated over twelve months from the Banco Central. Many older series are marked INATIVA and stop at their last update.
+
+**How to use it:** the first stop for Brazilian data in every trail. Search the series list by keyword, read the comment field before using a series, note its code, unit, periodicity and producer, and download the values. A Work exercise that quotes a number names the series code and the date it was read, so the number can be checked again.
+
+**Return:** [Political economy shared sources — the open textbook and the data](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+} r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7

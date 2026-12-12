@@ -1,0 +1,58 @@
+Import "Ancient-literature.lingua"
+Import "sources/Perseus-Digital-Library.lingua"
+Import "sources/Gilgamesh-Old-Babylonian-Jastrow-Clay.lingua"
+Import "sources/ETCSL-Gilgamesh-poems.lingua"
+Import "sources/Homer-in-English-Butler-and-Pope.lingua"
+Import "sources/Iliada-Odorico-Mendes.lingua"
+Import "sources/Homer-in-Portuguese-Campos-Lourenco-Vieira.lingua"
+Import "sources/Lord-Singer-of-Tales.lingua"
+Import "sources/Weil-Iliad-poem-of-force.lingua"
+Import "sources/Hesiod-Evelyn-White.lingua"
+Import "sources/Sappho-Wharton.lingua"
+Import "sources/Longinus-On-the-Sublime-Havell.lingua"
+Import "sources/Greek-drama-in-English.lingua"
+Import "sources/King-James-Bible.lingua"
+Import "sources/Traducao-Brasileira-da-Biblia.lingua"
+Import "sources/Auerbach-Mimesis.lingua"
+Import "sources/Aeneid-Dryden.lingua"
+Import "sources/Eneida-Brazileira-Odorico-Mendes.lingua"
+Import "sources/Metamorphoses-Riley.lingua"
+Import "sources/Aesop-Townsend.lingua"
+Import "sources/Golden-Ass-Adlington.lingua"
+Import "sources/Greek-Romances-Rowland-Smith.lingua"
+Import "sources/Homer-Multitext.lingua"
+Import "sources/Oxyrhynchus-Papyri.lingua"
+
+Ancient literature sources — open editions, Brazilian translations and the tools of the text (@ancientlit-sources: 0, is #chapter, #part-of @ancient-literature) { r_XGQBFNTRP1HJT5KC0C27K5CX2Z
+The trail reads every ancient work in an open edition with standard book and line numbers — chiefly the Perseus Digital Library and Project Gutenberg — beside the Brazilian translations of Odorico Mendes and the Tradução Brasileira of the Bible on Portuguese Wikisource. Modern Portuguese translations and modern criticism in copyright are named with their status. The tools of the text — the Homer Multitext and the Oxyrhynchus Papyri — let the learner see the manuscripts and papyri behind the editions. All books stay external to the repository.
+
+The following source Records belong to this subject:
+
+- [Perseus Digital Library — Greek and Latin texts with translations, Tufts University](sources/Perseus-Digital-Library.lingua#r_2Z29TPGYZTVH6158Q2QKXMKKMH)
+- [An Old Babylonian Version of the Gilgamesh Epic — Morris Jastrow and Albert T. Clay](sources/Gilgamesh-Old-Babylonian-Jastrow-Clay.lingua#r_YSBM09H2EG0QXM1XJX3Y5KVCYH)
+- [The Electronic Text Corpus of Sumerian Literature — Gilgamesh and Huwawa, University of Oxford](sources/ETCSL-Gilgamesh-poems.lingua#r_TVG8V95Z2YYW0QVVNW9XSHB5XZ)
+- [Homer in English on Project Gutenberg — Samuel Butler and Alexander Pope](sources/Homer-in-English-Butler-and-Pope.lingua#r_DQSVX0P1Q4E5F0Y3V7R6MTSWDS)
+- [Ilíada, traduzida por Odorico Mendes — Wikisource em português](sources/Iliada-Odorico-Mendes.lingua#r_F7FN3ZVRR9BAEKA6EX1940GMKY)
+- [Homer and the tragedians in modern Portuguese — Trajano Vieira, Haroldo de Campos and Frederico Lourenço](sources/Homer-in-Portuguese-Campos-Lourenco-Vieira.lingua#r_2W619JGKAC8GZ3DAXGS3A1DB4T)
+- [The Singer of Tales — Albert B. Lord](sources/Lord-Singer-of-Tales.lingua#r_DPK406SMAFGYKF6CNRYNSHT4HF)
+- [Simone Weil, L'Iliade ou le poème de la force](sources/Weil-Iliad-poem-of-force.lingua#r_1762KGWQR4A57NQCTZGE4YPS77)
+- [Hesiod, the Homeric Hymns, and Homerica — Hugh G. Evelyn-White](sources/Hesiod-Evelyn-White.lingua#r_MJ5TGDY0X6GPJCTHT8BEJFZ41Y)
+- [Sappho: Memoir, Text, Selected Renderings, and a Literal Translation — Henry Thornton Wharton](sources/Sappho-Wharton.lingua#r_J1HHH4FTHWDFEGHJ946DWK000B)
+- [Longinus, On the Sublime — translated by H. L. Havell](sources/Longinus-On-the-Sublime-Havell.lingua#r_ZTT84CQYQ7922QXZ5Q524G4VAH)
+- [Greek tragedy and comedy in English on Project Gutenberg — Morshead, Storr, Murray and Rogers](sources/Greek-drama-in-English.lingua#r_3NKMZ6WG9N5EY02G8MMM298Z6T)
+- [The King James Version of the Bible — Project Gutenberg](sources/King-James-Bible.lingua#r_0NVW2JSRJSZ10S6Y91NVQ655MP)
+- [Tradução Brasileira da Bíblia, 1917 — Wikisource em português](sources/Traducao-Brasileira-da-Biblia.lingua#r_QE9B1GM1WCMF1RR5582FRJKZZN)
+- [Mimesis — Erich Auerbach](sources/Auerbach-Mimesis.lingua#r_5YTYQHZ1DTP45FMGC829GCS1C8)
+- [Virgil's Aeneid translated by John Dryden — Project Gutenberg](sources/Aeneid-Dryden.lingua#r_WH0FM3DFK9RYVBVMVSX3MY9CKN)
+- [Eneida Brazileira, traduzida por Odorico Mendes — Wikisource em português](sources/Eneida-Brazileira-Odorico-Mendes.lingua#r_6DJH6YFHM37722JYM2017BJ8KZ)
+- [The Metamorphoses of Ovid, literally translated by Henry T. Riley](sources/Metamorphoses-Riley.lingua#r_PKX3FY04CG668DPMZ7VVVJ70KQ)
+- [Three Hundred Aesop's Fables — George Fyler Townsend](sources/Aesop-Townsend.lingua#r_M64EP8HQ5HERYG555323QN5RK7)
+- [The Golden Asse of Apuleius — William Adlington, 1566](sources/Golden-Ass-Adlington.lingua#r_WZE9YXX0ABHHHCCYWS1SPJCS6W)
+- [The Greek Romances of Heliodorus, Longus and Achilles Tatius — Rowland Smith](sources/Greek-Romances-Rowland-Smith.lingua#r_S3EGHQFKZJP6PQF995A4ZPH67P)
+- [The Homer Multitext project — the Venetus A and its scholia](sources/Homer-Multitext.lingua#r_Y49XRQJ2W0HFGWC8804Y8597Q7)
+- [The Oxyrhynchus Papyri — Egypt Exploration Society and the University of Oxford](sources/Oxyrhynchus-Papyri.lingua#r_SV0P0T35D74YF1QH8R7Q0DFX0R)
+
+Access differs: Perseus is CC BY-SA 3.0 US; the Project Gutenberg ebooks are public domain in the United States under the Project Gutenberg licence; the Wikisource texts are public domain; the modern translations, Auerbach, Weil in translation and Lord are in copyright and are named with what was and was not inspected. All entries were checked on 12 December 2026. Unreachable that day: the Center for Hellenic Studies (HTTP 503), Domínio Público (HTTP 403), the Classiques des sciences sociales site (no response), Princeton University Press (bot check) and the SciELO search (bot check).
+
+**Return:** [Ancient literature](Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23).
+} r_XGQBFNTRP1HJT5KC0C27K5CX2Z

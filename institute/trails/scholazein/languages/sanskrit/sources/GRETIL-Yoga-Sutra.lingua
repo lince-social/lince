@@ -1,0 +1,13 @@
+Import "../Sanskrit.lingua"
+
+Patañjali, Yogasūtra — GRETIL (@sktread-src-gretil-yogasutra: 0, is #reference, #part-of @sktread-sources) { r_YHPXG6AE420V4TYZFM6RNQDJZG
+Patañjali, Yogasūtra. Data entry by Philipp A. Maas; based on the edition of Kāśinātha Śāstrī Āgāśe of the Yogasūtra with the Bhāṣya, Vācaspati Miśra's Ṭīkā and Bhoja's Rājamārtaṇḍa, as the GRETIL header names it. Sanskrit in IAST; references ys_1.2. [Plain-text file](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/plaintext/sa_pataJjali-yogasUtra.txt).
+
+**Licence:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0, as stated in the file header.
+
+**Inspected on 12 December 2026:** the header and the sūtras 1.2 and 1.12, quoted in the foundation lessons.
+
+**How to use it:** the model of the compressed sūtra style for the compounds lesson, and the Sanskrit behind the readings of the [Yoga](../../../philosophy/karmic-philosophy/yoga/Yoga.lingua#r_017AAD0FQ294F8HBVVTQAZ55GH) trail.
+
+**Return:** [Sanskrit sources — open texts, grammars, dictionaries and translations](../Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_YHPXG6AE420V4TYZFM6RNQDJZG

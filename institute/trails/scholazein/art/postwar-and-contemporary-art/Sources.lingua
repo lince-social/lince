@@ -1,0 +1,57 @@
+Import "Postwar-and-contemporary-art.lingua"
+Import "sources/Saunders-Who-Paid-the-Piper.lingua"
+Import "sources/CIA-Studies-in-Intelligence-Cultural-Cold-War.lingua"
+Import "sources/MoMA-New-American-Painting-1959.lingua"
+Import "sources/Met-Bulletin-Abstract-Expressionists-Thaw.lingua"
+Import "sources/Tate-collection-and-art-terms.lingua"
+Import "sources/Judd-Specific-Objects.lingua"
+Import "sources/Art-Basel-UBS-Art-Market-Reports.lingua"
+Import "sources/Schneider-Scull-auction-Art-Newspaper.lingua"
+Import "sources/Lopes-Fundamentos-e-a-abstracao-MODOS.lingua"
+Import "sources/Pena-Insercoes-Outra-Travessia.lingua"
+Import "sources/Arquivo-Historico-Wanda-Svevo.lingua"
+Import "sources/Portal-Lygia-Clark.lingua"
+Import "sources/Critical-texts-named-from-the-bibliography.lingua"
+
+Postwar and contemporary art sources — catalogues, intelligence histories, market reports and Brazilian scholarship (@postwar-sources: 0, is #chapter, #part-of @postwar-and-contemporary-art) { r_H7DC2224CZNVN5CR0S0Z2MQCJC
+The trail reads works through period documents: a museum's touring catalogue and wall text, the CIA's own historians, a museum bulletin, an artist's essay, two annual market reports and a column on a famous auction. Museum collection records and a Brazilian artist's archive give the objects, and two articles from Brazilian university journals give the São Paulo and Meireles cases in Portuguese. The critical essays and books that the lessons argue with are named in one Record; they were not inspected for this build. All files stay external to the repository.
+
+**Primary documents and data**
+
+- [The New American Painting, 1959, and the International Program wall text — Museum of Modern Art](sources/MoMA-New-American-Painting-1959.lingua#r_MVAMJWN8NJ0YJ7XVZG677Q5XS0)
+- [Studies in Intelligence on the Congress for Cultural Freedom and on Saunders — Central Intelligence Agency](sources/CIA-Studies-in-Intelligence-Cultural-Cold-War.lingua#r_WZNHHG58S6MVS9VRRE3Z17X8QW)
+- [The Abstract Expressionists — Eugene Victor Thaw, Metropolitan Museum of Art Bulletin, Winter 1986/87](sources/Met-Bulletin-Abstract-Expressionists-Thaw.lingua#r_PV5VN72ZZ4AHPQJR02Z3YXHA0G)
+- [Specific Objects — Donald Judd, Judd Foundation text](sources/Judd-Specific-Objects.lingua#r_8H1Z81EJGE6BGEGW9SN58BXJ2Y)
+- [The Art Market 2019 and The Art Basel and UBS Art Market Report 2026 — Clare McAndrew, Arts Economics](sources/Art-Basel-UBS-Art-Market-Reports.lingua#r_G263D54ZHZR4NC7YM9T5T5860C)
+
+**Collections and archives**
+
+- [Tate collection records and art-term entries](sources/Tate-collection-and-art-terms.lingua#r_TPW6D4SAY68KZHVHZ1JEPJGKZA)
+- [Arquivo Histórico Wanda Svevo — Fundação Bienal de São Paulo](sources/Arquivo-Historico-Wanda-Svevo.lingua#r_RR4PGMAATHG9V5HT5VEW3DPNT1)
+- [Portal Lygia Clark — Associação Cultural Lygia Clark](sources/Portal-Lygia-Clark.lingua#r_AC00V4ATQGVB3431Y6V8C6VGCF)
+
+**Scholarship and criticism**
+
+- [Who Paid the Piper? — Frances Stonor Saunders](sources/Saunders-Who-Paid-the-Piper.lingua#r_BPJC1SJMRXP3FFJ51MGS689VER)
+- [Embates da Revista Fundamentos com a Abstração — Almerinda da Silva Lopes, MODOS, 2021](sources/Lopes-Fundamentos-e-a-abstracao-MODOS.lingua#r_R8CR385ZQJKTFMY770KHQQVW7Q)
+- [Deflagrar o zero: observador e linguagem em Inserções em Circuitos Ideológicos — Victor Hermann Mendes Pena, Outra Travessia, 2017](sources/Pena-Insercoes-Outra-Travessia.lingua#r_GATCFBC3BA5TWYRMH3AGHW8SC6)
+- [The Gray Market: the 1973 Scull auction — Tim Schneider, The Art Newspaper](sources/Schneider-Scull-auction-Art-Newspaper.lingua#r_C851G8134CEMBC71H33NVDRGS6)
+- [Critical texts named from the bibliography — Greenberg, Rosenberg, Fried, LeWitt, Kosuth, Kaprow, Cockcroft, Kozloff, Guilbaut, Crow](sources/Critical-texts-named-from-the-bibliography.lingua#r_SXE19W2PY0VX3PVB9VK2NBZBJF)
+
+**Access.**
+
+- **Read free, all rights reserved.** The MoMA catalogue and press text, the Met Bulletin, Judd's essay, the Art Market reports and the Tate pages are free to read but all rights reserved; the trail quotes them only briefly.
+- **US government.** The CIA articles are works of the United States government. No copyright notice was seen on them.
+- **Open licences.** Lopes's article states a CC BY-NC-SA 4.0 licence, and the page of Pena's article links CC BY-NC 4.0.
+- **Not open.** Saunders's book and the critical texts are in copyright and are assigned by chapter or as whole essays without inspection.
+
+Checked on 12 December 2026.
+
+**Not reached.**
+
+- smarthistory.org, the Enciclopédia Itaú Cultural and the HTML pages of moma.org answered 403.
+- Artforum's archive redirects automated readers to a paid gateway, which was not used.
+- The record pages of the Bienal archive answered 403 to the fetch tool.
+
+**Return:** [Postwar and contemporary art](Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4).
+} r_H7DC2224CZNVN5CR0S0Z2MQCJC

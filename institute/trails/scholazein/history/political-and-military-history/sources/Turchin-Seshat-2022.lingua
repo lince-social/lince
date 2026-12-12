@@ -1,0 +1,13 @@
+Import "../Political-and-military-history.lingua"
+
+Disentangling the evolutionary drivers of social complexity — Turchin and colleagues, 2022, with the Seshat Equinox data (@polmil-src-seshat: 0, is #reference, #part-of @polmil-sources) { r_6NVNHNNX9CR7Y43D2JKPJTZRSG
+Peter Turchin, Harvey Whitehouse, Sergey Gavrilets, Daniel Hoyer, Pieter François, James S. Bennett, Kevin C. Feeney, Peter Peregrine, Gary Feinman, Andrey Korotayev, Nikolay Kradin and others. **Disentangling the evolutionary drivers of social complexity: A comprehensive test of hypotheses.** Science Advances 8, no. 25 (24 June 2022), article eabn3517. doi:10.1126/sciadv.abn3517. English. Open access: [PubMed Central full text, PMC9232109](https://pmc.ncbi.nlm.nih.gov/articles/PMC9232109/); the publisher page at science.org refused automated requests. Data: [Seshat Equinox packaged data, Zenodo record 6642230](https://zenodo.org/records/6642230), published 14 June 2022, file Equinox_Data-v.1.zip. Project site: [Seshat: Global History Databank](https://seshat-db.com/).
+
+**Licence:** the article is distributed under a Creative Commons Attribution-NonCommercial licence according to Europe PMC; the Zenodo data record is CC BY. The Seshat website's own downloads require an account and a user agreement.
+
+**Inspected on 12 December 2026:** the full text as XML through the Europe PMC web-service API, and the PubMed Central article page: the abstract, the section headings of the results, discussion and methods, and the list of seventeen hypotheses — agriculture, public goods, irrigation, urbanisation, trade, money, information systems, population and territory, class and oligarchy, cereal crops, religion, warfare intensity and the "military revolution" of iron weapons and cavalry. The Zenodo record's metadata and the Seshat website's warfare-variable page were also inspected. The data file was not downloaded.
+
+**How to use it:** the quantitative test of rival theories of state formation, for the first two lessons and the data methods lesson. Read it in PubMed Central.
+
+**Return:** [Political and military history sources — documents, treatises, data and Brazilian works](../Sources.lingua#r_ZS67SDYDHRETN2J5J1D0SJT4EG).
+} r_6NVNHNNX9CR7Y43D2JKPJTZRSG

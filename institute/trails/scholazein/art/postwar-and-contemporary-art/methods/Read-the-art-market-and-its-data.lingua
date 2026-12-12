@@ -1,0 +1,46 @@
+Import "../Postwar-and-contemporary-art.lingua"
+
+Read the art market through its sales, its guarantees and its reports (@postwar-art-market-methods: 0, is #chapter, #part-of @postwar-and-contemporary-art, #source "../sources/Schneider-Scull-auction-Art-Newspaper.lingua#r_C851G8134CEMBC71H33NVDRGS6", #source "../sources/Art-Basel-UBS-Art-Market-Reports.lingua#r_G263D54ZHZR4NC7YM9T5T5860C", #source "../sources/Met-Bulletin-Abstract-Expressionists-Thaw.lingua#r_PV5VN72ZZ4AHPQJR02Z3YXHA0G", #postwar-and-contemporary-art "../research/Investigate-who-made-postwar-American-painting-international.lingua#r_GMVK7F7K75VXJAHZPK43Z1MRRN") { r_9G3GKVXF58MQBY59XNMCRZFFWS
+**Read:**
+
+- [The Gray Market: the 1973 Scull auction — Tim Schneider, The Art Newspaper, 5 December 2023](../sources/Schneider-Scull-auction-Art-Newspaper.lingua#r_C851G8134CEMBC71H33NVDRGS6), the whole column.
+- [The Art Market reports of Art Basel and UBS, by Clare McAndrew of Arts Economics](../sources/Art-Basel-UBS-Art-Market-Reports.lingua#r_G263D54ZHZR4NC7YM9T5T5860C). In *The Art Basel and UBS Art Market Report 2026* read the foreword, the key findings, section 1.1 "Overview of Global Sales" and section 3.6 "Postwar and Contemporary Art", with the sector definitions on printed page 177. In *The Art Market 2019* read the key findings and section 4.6 "Post-War and Contemporary Art", which begins on page 178.
+- For an older price, Thaw's account in [the Metropolitan Museum Bulletin](../sources/Met-Bulletin-Abstract-Expressionists-Thaw.lingua#r_PV5VN72ZZ4AHPQJR02Z3YXHA0G) of the purchase of *Autumn Rhythm* in 1957 for $30,000, PDF page 10.
+
+**The source first.** On 18 October 1973 Sotheby Parke-Bernet in New York auctioned fifty works by living American artists from the collection of Robert and Ethel Scull. Schneider gives the result as just over $2.2 million with fees, $2,242,900 including the buyer's premium, in the middle of a presale estimate of $1.85–2.5 million before fees. Jasper Johns's *Double White Map* made $240,000, a record for a living American artist. Other accounts report that Rauschenberg's *Thaw*, bought from him for $900, sold for $85,000, and that Rauschenberg confronted Scull after the sale; check that figure in a second source before you use it. The artists received nothing from the resale.
+
+Fifty-two years later, the 2026 report estimates global sales of art and antiques in 2025 at $59.6 billion, up 4%. It describes a fall from a peak of $68.1 billion in 2022, through $65.2 billion in 2023, to just under $57.5 billion in 2024. Dealers sold an estimated $34.8 billion; art fairs accounted for 35% of dealer sales, up from 31%; and the United States held 44% of global sales by value. In the fine-art auction market, the postwar and contemporary sector sold $4.5 billion in 2025, 45% of value, down from a peak of $8.5 billion in 2021. Postwar art made $3.1 billion of that and contemporary art $1.4 billion.
+
+**Its conditions.**
+
+- **Ideas of the time.** From the 1970s onward art was increasingly discussed as an asset class. The Scull sale showed that work bought cheaply from living artists could multiply in value within a decade. The reports, sponsored by an art fair and a bank, are themselves part of that idea: they describe the market for the collectors and wealth managers who are its clients.
+- **The patron.** In the market the patron is plural. Collectors buy and consign, dealers represent artists in the primary market, auction houses dominate the secondary market, fairs gather dealers, and banks lend against art. Schneider stresses a fact that the legend of 1973 forgets: the Sculls had a guarantee for all fifty lots. The auction house had promised a minimum whatever the bidding, so the risk was shifted to the house in exchange for the consignment. Guarantees are now routine at the top of the market.
+- **The artist's position.** Living artists see their early works resold at multiples of the original price. In 1973 there was no resale right in the United States, and there still is no federal one. Brazil and the European Union have one, the *direito de sequência*, which in Brazil is in the copyright law. The reports' sections on artist representation and gender show who gets represented at all. The 2026 foreword reports that female artists made up 45% of dealer representation in 2025.
+- **Techniques and materials.** Here the "technique" is the data. Prices come from auction databases and dealer surveys, and the 2026 report draws its auction data mainly from the Winston Artory Group database, supplemented for China by Artron.
+
+**How to read a market report.** This is the method of the lesson.
+
+1. **Find the definitions.** The 2026 report defines its sectors by the artist's birth date: postwar and contemporary means born after 1910, postwar means born 1910–1945, contemporary means born after 1945. Footnote 41 admits exceptions: Francis Bacon, born 1909, and Mark Rothko, born 1903, are counted as postwar. A sector is a statistical convention, not an art-historical period.
+2. **Find the source and its coverage.** Auction data cover only lots that can be attributed and dated. Dealer figures are estimates from surveys of a sample of dealers, scaled up to the whole sector.
+3. **Read the units of change.** When the report says the sector's "share of global sales value fell by 6% to 45%", the change is in percentage points: 51% to 45%, a relative fall of about 12%.
+4. **Compare editions.** The 2019 edition gives 2018 postwar and contemporary auction sales as $7.2 billion, half the fine-art auction market. Check whether the 2026 edition's series reports the same value for 2018. If it does not, the series has been revised, through a change of data provider, definitions or coverage. Preserve both figures with their editions.
+5. **Ask who pays for the report.** A report commissioned by a fair and a bank is not neutral about whether the market is healthy. That does not make its numbers false; it means the framing needs checking against other sources, such as auction houses' own published results.
+
+**Interpretation.**
+
+- **The main reading** treats the contemporary market as the decisive patron of art since the 1970s. Price became a public measure of value, and the artists and works that fetch the highest prices shape museum exhibitions, the press and what young artists make.
+- **The strongest rival reading** notes how thin the market is. A small number of very expensive sales move the totals, most artists never reach auction at all, and museums, biennials, universities and public funding still decide which reputations last. Schneider's own argument is a version of this: the Scull sale was an apex more than a template, and its reputation has outgrown what happened.
+
+**Work:**
+
+1. Build a table from the two reports: global sales and postwar and contemporary auction sales for 2018 and for 2021–2025. Give each figure its edition, page and section, and mark any year where the editions disagree.
+2. Convert every percentage change in section 3.6 of the 2026 report into absolute values and percentage points. State one claim in the report that your table does not support.
+3. Using the 1957 price of *Autumn Rhythm* and a consumer price index for the United States, estimate its value in today's dollars. Explain why an index of consumer prices is a poor measure of the price of a unique painting. The estimation and comparison methods are in [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393).
+4. Write 500 words on the Scull sale through the four lenses, using Schneider and one other account you find and cite.
+
+For the economic theory of auctions and markets with very few sellers, see [Markets, organisations, and economic coordination](../../../political-economy/markets-organisations-and-economic-coordination/Markets-organisations-and-economic-coordination.lingua#r_36S6PP6AZYT11CGX09K042DRGY) and [Economic history](../../../history/economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+
+**Continue:** [Investigate who made postwar American painting international](../research/Investigate-who-made-postwar-American-painting-international.lingua#r_GMVK7F7K75VXJAHZPK43Z1MRRN).
+
+**Return:** [Postwar and contemporary art](../Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4).
+} r_9G3GKVXF58MQBY59XNMCRZFFWS

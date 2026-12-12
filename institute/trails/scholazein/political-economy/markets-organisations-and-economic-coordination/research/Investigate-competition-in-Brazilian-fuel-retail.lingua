@@ -1,0 +1,28 @@
+Import "../Markets-organisations-and-economic-coordination.lingua"
+
+Investigate competition and price setting in Brazilian fuel retail (@pemkt-investigate-fuel-retail: 0, is #chapter, #part-of @markets-organisations-and-economic-coordination, #source "../sources/ANP-Fuel-Price-Survey.lingua#r_TTHP9J6JW5KJRQEQZP9E6S0VA3", #source "../sources/Assimetrias-Precos-Combustiveis-Canedo-Pinheiro.lingua#r_PBENZYF39MKWZ2SAQQKEDMGE1S", #source "../sources/CADE-Brazilian-Competition-Authority.lingua#r_CWTJF2TE244YPDFF7ZPP8DX2B0", #source "../sources/Use-of-Knowledge-in-Society-Hayek.lingua#r_PVA9V6YXD8AF6H1PWBJ1BRQVMF", #source "../sources/Nature-of-the-Firm-Coase.lingua#r_NWZW43ANFPTBCJ0VX4D22HP14W") { r_QMRV8B9Y9GTV1VFNN9WQFKX98H
+**Read:** [Canêdo-Pinheiro, 2012](../sources/Assimetrias-Precos-Combustiveis-Canedo-Pinheiro.lingua#r_PBENZYF39MKWZ2SAQQKEDMGE1S); one [CADE](../sources/CADE-Brazilian-Competition-Authority.lingua#r_CWTJF2TE244YPDFF7ZPP8DX2B0) cartel decision in fuel retail; [Hayek, 1945](../sources/Use-of-Knowledge-in-Society-Hayek.lingua#r_PVA9V6YXD8AF6H1PWBJ1BRQVMF) on prices as signals; data from the [ANP survey](../sources/ANP-Fuel-Price-Survey.lingua#r_TTHP9J6JW5KJRQEQZP9E6S0VA3).
+
+**The question.** Do petrol prices in Brazilian cities behave as a competitive market predicts, or do they show the signs of market power and coordination? The investigation compares cities, periods and rival explanations, using public data.
+
+**Rival explanations and predictions.** Write them before opening the data.
+
+1. *Competitive pass-through.* Stations are price-takers; retail prices follow wholesale costs with a short lag, symmetrically. Prediction: rises and falls pass through at similar speed; dispersion within a city is small and explained by location and services.
+2. *Tacit coordination or cartel.* Stations in some cities coordinate. Prediction: low dispersion with high margins over wholesale cost, prices that move together on the same day, and slow pass-through of falls; CADE cases cluster in such cities.
+3. *Search costs.* Consumers do not compare prices, so stations delay cuts. Prediction: asymmetry everywhere, but less where price information is easy, such as in large cities with apps and dense competition.
+4. *Hayek's discovery reading.* Differences in prices reflect local knowledge and conditions, and adjust as information spreads. Prediction: dispersion rises after a shock and then falls.
+
+**The evidence to collect.** ANP weekly prices of petrol by station for at least two years and at least four municipalities of different sizes, including one where CADE has found a cartel; the ANP's distribution prices or Petrobras's announced refinery price changes, with dates; the number of stations surveyed per municipality. Record file names and download dates.
+
+**Method.** For each city compute the weekly mean retail price, its dispersion and the margin over the distribution price. Mark the dates of wholesale changes. Measure how many weeks it takes for half of each rise and each fall to reach retail. Compare cities with many and few stations. Follow the cautions of the methods lesson: the survey is a sample; a correlation between few stations and high margins does not show collusion. Consult [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for regressions with controls.
+
+**What must be preserved.** The written predictions; downloaded files; the calculation notebook; the CADE decision you use, with its case number; and a log of choices such as which stations and weeks were dropped.
+
+**Limits and care.** Station-level prices are public, but a published accusation of collusion against named businesses is a serious matter: report results by city and period, not as charges against particular stations, unless you are quoting a decided CADE case. Say plainly which explanations your data cannot separate; search costs and tacit coordination can produce the same price path, and only additional evidence, such as the timing of identical price changes or consumer surveys, can tell them apart. Note any changes in taxes, such as the ICMS on fuels, which move retail prices independently of margins and must be removed before measuring pass-through.
+
+**Conclusion and revision.** Write 2,000 words that score each explanation against the evidence, say what the data cannot decide, and propose one policy, information, enforcement or regulation, with its expected effect. Then read Coase's lecture on transaction costs and the law, and revise: would the problem look different if the stations were owned by the distributors, as some are?
+
+**Continue:** [Money, finance, and macroeconomic systems](../../money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H) continues the area with money, credit and crises.
+
+**Return:** [Markets, organisations, and economic coordination](../Markets-organisations-and-economic-coordination.lingua#r_36S6PP6AZYT11CGX09K042DRGY).
+} r_QMRV8B9Y9GTV1VFNN9WQFKX98H

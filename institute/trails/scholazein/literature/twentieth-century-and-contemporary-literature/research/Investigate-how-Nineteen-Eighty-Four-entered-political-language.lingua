@@ -1,0 +1,30 @@
+Import "../Twentieth-century-and-contemporary-literature.lingua"
+
+Investigate how Nineteen Eighty-Four entered political language — and whose side it was made to serve (@lit20-research: 0, is #chapter, #part-of @twentieth-century-and-contemporary-literature, #source "../sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G", #source "../sources/Orwell-Why-I-Write-and-Politics-and-the-English-Language.lingua#r_N203Z8P92RA6DYBM38SPEASKAA", #source "../sources/Google-Books-Ngram-Viewer.lingua#r_3GPXCGFQQWDW6ZEV79ZDG6R4V6", #source "../sources/Critical-readings-for-twentieth-century-literature.lingua#r_3EMEF00079Y5EY93NFDGF4T0KZ") { r_RK7S2RVDS0F8QWJ0RGVNDMEKC7
+**Read:** [Nineteen Eighty-Four](../sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G) complete, in English or in the Brazilian translation; ["Why I Write" and "Politics and the English Language"](../sources/Orwell-Why-I-Write-and-Politics-and-the-English-Language.lingua#r_N203Z8P92RA6DYBM38SPEASKAA); [the Google Books Ngram Viewer](../sources/Google-Books-Ngram-Viewer.lingua#r_3GPXCGFQQWDW6ZEV79ZDG6R4V6); and the records of the novel's adaptations and editions you can find in open archives and catalogues. Lenses: [Postman and Casanova](../sources/Critical-readings-for-twentieth-century-literature.lingua#r_3EMEF00079Y5EY93NFDGF4T0KZ), and Jauss as in [Trace a twentieth-century reception with prizes, editions, translations and corpus data](../methods/Trace-a-reception-with-prizes-editions-and-corpus-data.lingua#r_SGBC5M727KCVYGD7PKPSDX5421).
+
+**The question.** Within a few years of 1949, "Big Brother" and "Orwellian" had become political words, and they still are, used by every side. Three explanations compete. *The text*: the novel's invented vocabulary — Newspeak, doublethink, thoughtcrime — was built to be quoted, and its power lies in its language. *The Cold War*: governments, propaganda agencies and the media adopted the book as an anti-communist weapon — through films, schools and translations — and made it famous for a purpose Orwell did not intend. *Later media*: the 1984 film, a famous computer advertisement of that year, the Big Brother reality format from 1999, and political events such as the 2017 sales surge renewed the words for new generations, detaching them from the book.
+
+**The evidence to assemble.**
+
+- *Orwell's intentions.* From "Why I Write", his statement on democratic socialism; from the scholarship, the substance of his 1949 statement on the novel, cited from a published edition of his letters.
+- *Corpus.* Ngram series for "Orwellian", "Big Brother", "doublethink" and "Newspeak", English corpus, 1945–2019, smoothing 0; save the JSON and record the settings.
+- *Dated uses.* At least fifteen dated political uses of the words, from newspapers, parliamentary records or books in open archives, with who used them and against whom.
+- *Adaptations and editions.* The dates of the 1954 BBC television adaptation, the 1956 and 1984 films, the reality format, and Brazilian translations with dates and publishers, from catalogues.
+- *Brazil.* At least three Brazilian uses of "Big Brother" or "orwelliano" in political writing, with dates, and the date the Brazilian version of the reality format began.
+
+Preserve a dated table, the JSON files, exact quotations and a log of searches that found nothing.
+
+**Its conditions.** Corpus data are rough and noisy; "Big Brother" is used for siblings and the television programme. Newspaper archives are uneven. Claims about Cold War promotion need documents, not assumptions. Orwell's own words are part of the evidence but not its end: an author's intention does not fix how a book is used, and the investigation must keep the two apart. Brazilian evidence is harder to reach: the Ngram Viewer has no Portuguese corpus, and some Brazilian digital newspaper archives refuse automated access, so record what you could and could not search.
+
+**Theory lens.** Use Jauss's history of reception as the main lens and, as its rival, a sociology of propaganda: who funded, distributed and taught the book.
+
+**Work:**
+
+1. Build the timeline from 1946 to 2024, with at least thirty dated events and sources.
+2. Plot the Ngram curves and mark your dated events on them.
+3. Write 2500 words arguing which explanation best accounts for the novel's place in political language, with the strongest case for each rival, and a section on Brazil.
+4. Revise after a reader's objection, keep both versions, and state what evidence would most change your conclusion.
+
+**Return:** [Twentieth-century and contemporary literature](../Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND).
+} r_RK7S2RVDS0F8QWJ0RGVNDMEKC7

@@ -1,0 +1,89 @@
+Import "Enlightenment-and-Kant.lingua"
+Import "sources/Kant-What-is-Enlightenment-Beck.lingua"
+Import "sources/Kant-Esclarecimento-Araujo.lingua"
+Import "sources/Kant-Portuguese-MIA.lingua"
+Import "sources/Kant-Bennett-Early-Modern-Texts.lingua"
+Import "sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua"
+Import "sources/Kant-Critique-of-Practical-Reason-Abbott.lingua"
+Import "sources/Kant-Critique-of-Judgement-Bernard.lingua"
+Import "sources/Kant-Perpetual-Peace-Campbell-Smith.lingua"
+Import "sources/Voltaire-Letters-on-England-Morley.lingua"
+Import "sources/Voltaire-Candide-Modern-Library.lingua"
+Import "sources/Voltaire-Toleration-McCabe.lingua"
+Import "sources/Voltaire-Treatise-on-Tolerance-Bennett.lingua"
+Import "sources/Encyclopedie-Wikisource.lingua"
+Import "sources/Encyclopedie-ARTFL.lingua"
+Import "sources/Montesquieu-Spirit-of-Laws-Nugent.lingua"
+Import "sources/Montesquieu-Lettres-persanes-Lefevre.lingua"
+Import "sources/Rousseau-Social-Contract-Discourses-Cole.lingua"
+Import "sources/Rousseau-Social-Contract-Bennett.lingua"
+Import "sources/Smith-Wealth-of-Nations-Gutenberg.lingua"
+Import "sources/Smith-Theory-of-Moral-Sentiments-1777.lingua"
+Import "sources/Smith-Bennett-Early-Modern-Texts.lingua"
+Import "sources/Verney-Verdadeiro-Metodo.lingua"
+Import "sources/Rodrigues-Sequestros-Inconfidencia.lingua"
+Import "sources/Menezes-Crime-d-encyclopedisme.lingua"
+Import "sources/Stanford-Encyclopedia-entries.lingua"
+Import "sources/Open-Yale-PLSC-114-Rousseau.lingua"
+
+Enlightenment and Kant sources — open editions, Portuguese translations and Brazilian scholarship (@enlphil-sources: 0, is #chapter, #part-of @enlightenment-and-kant) { r_JAWVZYA82K4F64X3XK79SMZ1RW
+The trail reads every thinker first in a complete open text — Project Gutenberg, Wikisource, the Internet Archive — and, where Jonathan Bennett prepared one, in his modernised version at Early Modern Texts. The Encyclopédie is read in French on Wikisource and in the ARTFL edition's plates. Portuguese-language readings are an open Brazilian translation of Kant's essay on enlightenment, the LusoSofia translations at the Marxists Internet Archive, Verney's Verdadeiro método de estudar, and two Brazilian studies of the libraries of the Inconfidência Mineira. The Stanford Encyclopedia of Philosophy and Steven Smith's Open Yale course are the guides. Each Record gives the edition, language, access terms and what was opened on 12 December 2026.
+
+**Kant**
+
+- [What is Enlightenment? — Immanuel Kant, Lewis White Beck's translation, with the German original](sources/Kant-What-is-Enlightenment-Beck.lingua#r_94X9BQ4Y8G8TY1FSXW1WBFSKE4)
+- [Resposta à pergunta: O que é Esclarecimento? — Kant, translated by Saulo de Freitas Araujo, Estudos Kantianos](sources/Kant-Esclarecimento-Araujo.lingua#r_BEYVERDY6XA72ANMQEEJM28CTW)
+- [Kant em português no Marxists Internet Archive — Resposta à pergunta e A Paz Perpétua, from LusoSofia](sources/Kant-Portuguese-MIA.lingua#r_AA564G0R898G237A2EFDAM4293)
+- [Kant in Jonathan Bennett's versions — Critique of Pure Reason, Groundwork and Toward Perpetual Peace, Early Modern Texts](sources/Kant-Bennett-Early-Modern-Texts.lingua#r_MBVCM4KPFX5BG52FE3EZXHR82S)
+- [The Critique of Pure Reason — Immanuel Kant, J. M. D. Meiklejohn's translation, Project Gutenberg 4280](sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua#r_1PSEZT3JPXSSBNC1MPZ9YTM34H)
+- [The Critique of Practical Reason — Immanuel Kant, Thomas Kingsmill Abbott's translation, Project Gutenberg 5683](sources/Kant-Critique-of-Practical-Reason-Abbott.lingua#r_1PXM3QSSYB94RK8NVR7PM4HE59)
+- [Kant's Critique of Judgement — J. H. Bernard's translation, second edition 1914, Project Gutenberg 48433](sources/Kant-Critique-of-Judgement-Bernard.lingua#r_PVSVTB2XMBBQWKET87EDSJK46G)
+- [Perpetual Peace: A Philosophical Essay — Kant, translated by M. Campbell Smith, 1903, Project Gutenberg 50922](sources/Kant-Perpetual-Peace-Campbell-Smith.lingua#r_2MBJVPBDPMPA0N1YVBQWK3EMTR)
+
+**Voltaire**
+
+- [Letters on England — Voltaire, Henry Morley's edition, Cassell 1894, Project Gutenberg 2445](sources/Voltaire-Letters-on-England-Morley.lingua#r_8M7DCW4CJ0NWPT9XAATPDCE9M8)
+- [Candide — Voltaire, Modern Library edition with Philip Littell's introduction, Boni and Liveright 1918, Project Gutenberg 19942](sources/Voltaire-Candide-Modern-Library.lingua#r_ZQFQYMTHBWDNEM1ZSM3CBHP0KQ)
+- [Toleration and other essays — Voltaire, translated by Joseph McCabe, Project Gutenberg 64858](sources/Voltaire-Toleration-McCabe.lingua#r_799WT6W92PKZ5V3WS8YQEEP8F4)
+- [Treatise on Tolerance — Voltaire, Jonathan Bennett's version, Early Modern Texts](sources/Voltaire-Treatise-on-Tolerance-Bennett.lingua#r_AVVZN08PFJK8GNK94FQYHJ919S)
+
+**Diderot, d'Alembert and the Encyclopédie**
+
+- [L'Encyclopédie, first edition, on French Wikisource — the Discours préliminaire and the articles ENCYCLOPÉDIE and ART](sources/Encyclopedie-Wikisource.lingua#r_95ASKZJC8RWWN3C9Q1YARY59RC)
+- [The ARTFL Encyclopédie and its plate search — University of Chicago](sources/Encyclopedie-ARTFL.lingua#r_7GFR4XFCY022H2WJA21TQ3WT20)
+
+**Montesquieu**
+
+- [The Spirit of Laws — Montesquieu, Thomas Nugent's translation of 1758, English Wikisource](sources/Montesquieu-Spirit-of-Laws-Nugent.lingua#r_WC3NM35XDTKWXKJWVSQ069NDVV)
+- [Lettres persanes — Montesquieu, André Lefèvre's edition, Lemerre 1873, Project Gutenberg 30268 and 33856](sources/Montesquieu-Lettres-persanes-Lefevre.lingua#r_1988Z5PA5CR4TXZTFAFGBD31Y9)
+
+**Rousseau**
+
+- [The Social Contract and Discourses — Rousseau, translated by G. D. H. Cole, Everyman's Library, Project Gutenberg 46333](sources/Rousseau-Social-Contract-Discourses-Cole.lingua#r_4CY4241TCRW8CVMPY9BBA2V4BW)
+- [The Social Contract — Rousseau, Jonathan Bennett's version, Early Modern Texts](sources/Rousseau-Social-Contract-Bennett.lingua#r_PRGH04TBG2VCA6NFWMZKC9S4BK)
+
+**Smith**
+
+- [An Inquiry into the Nature and Causes of the Wealth of Nations — Adam Smith, Project Gutenberg 3300](sources/Smith-Wealth-of-Nations-Gutenberg.lingua#r_9A9FR4WKMJCASMPKD4NZD0P5BN)
+- [The Theory of Moral Sentiments — Adam Smith, Dublin 1777 printing, Project Gutenberg 67363](sources/Smith-Theory-of-Moral-Sentiments-1777.lingua#r_RCDVDE5K005DSE5DA3CYHZZQV6)
+- [The Theory of Moral Sentiments and The Wealth of Nations — Adam Smith, Jonathan Bennett's versions, Early Modern Texts](sources/Smith-Bennett-Early-Modern-Texts.lingua#r_1KBK391YM4BQB6ST6389RNFM29)
+
+**Portugal and Brazil**
+
+- [Verdadeiro método de estudar — Luís António Verney, 1746, Internet Archive scans from the University of Toronto](sources/Verney-Verdadeiro-Metodo.lingua#r_BW1VSQ2Y12ZKVDFYD53V46YBGG)
+- [Sequestros de bens dos participantes da Inconfidência Mineira como fonte de pesquisa para a história do livro e das bibliotecas — André Figueiredo Rodrigues, História, 2017](sources/Rodrigues-Sequestros-Inconfidencia.lingua#r_C4AAXPYVYM4JB0G7S1XGYG2DT6)
+- [Le crime d'encyclopédisme: ideias ilustradas e insurreição no Brasil do século XVIII — Edmilson Menezes, Discurso, 2024](sources/Menezes-Crime-d-encyclopedisme.lingua#r_81797BV3KVTCBSJR8G3MMPWENZ)
+
+**Guides and courses**
+
+- [Stanford Encyclopedia of Philosophy — entries on the Enlightenment, Kant, Rousseau, Smith, Montesquieu, Voltaire and Diderot](sources/Stanford-Encyclopedia-entries.lingua#r_BYPNNF923Z2CQBKRQ65WC4ZVPZ)
+- [Introduction to Political Philosophy, PLSC 114 — Steven B. Smith, Open Yale Courses, the Rousseau lectures](sources/Open-Yale-PLSC-114-Rousseau.lingua#r_NWKSMB4Z7T5YA57DBZWX1XMPG3)
+
+**Access.** Gutenberg texts are public domain in the United States under the Project Gutenberg licence; Wikisource transcriptions are public domain texts under CC BY-SA; Bennett's versions are "All rights reserved" but free to read; Araujo's translation and Rodrigues's article are CC BY 4.0; Menezes's article is CC BY-NC-SA 4.0; Open Yale Courses are mostly CC BY-NC-SA 3.0; the SEP, ARTFL and the Marxists Internet Archive Portuguese texts are free to read with no reuse licence stated.
+
+**Named but not inspected.** Brazilian book editions: Valerio Rohden's translations of the Critique of Practical Reason and, with António Marques, of the Critique of the Power of Judgment; Brazilian editions of the Critique of Pure Reason, the Social Contract (including the Domínio Público copy), The Spirit of Laws and A Riqueza das Nações. Scholarship: Robert Darnton, The Business of Enlightenment and The Forbidden Best-Sellers of Pre-Revolutionary France; Roger Chartier, The Cultural Origins of the French Revolution; Kenneth Maxwell, Conflicts and Conspiracies: Brazil and Portugal 1750–1808, in Portuguese A devassa da devassa; Eduardo Frieiro, O diabo na livraria do cônego; Barry Stroud, "Transcendental Arguments", 1968; the Cambridge Edition of the Works of Immanuel Kant. They are cited in lessons as readings to find in a library, not as inspected sources.
+
+**Unreachable on 12 December 2026.** Domínio Público (dominiopublico.gov.br) returned HTTP 403; the Michigan Encyclopedia of Diderot and d'Alembert Collaborative Translation Project returned 403 with a browser check; lusosofia.net did not answer; the Online Library of Liberty returned 403. None was retried.
+
+**Return:** [Enlightenment and Kant](Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4).
+} r_JAWVZYA82K4F64X3XK79SMZ1RW

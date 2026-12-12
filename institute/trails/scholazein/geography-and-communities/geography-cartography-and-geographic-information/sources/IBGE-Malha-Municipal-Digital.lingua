@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Malha Municipal Digital — IBGE municipal mesh, editions 2000 to 2025 (@carto-ibge-malha: 0, is #reference, #part-of @carto-sources) { r_0SH5K09353J0HP4VFBE0GC284Q
+Instituto Brasileiro de Geografia e Estatística, Diretoria de Geociências. **Malha Municipal Digital**, editions from 2000 to 2025, by country and by state, with the note **Leia-me** for the 2022 edition. Portuguese. [Directory on IBGE's file server](https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/) · [Leia-me 2022](https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2022/Leia_me.pdf) · [Pará 2024](https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_municipais/municipio_2024/UFs/PA/PA_Municipios_2024.zip).
+
+**Licence:** public data of the federal government, distributed without charge; the Leia-me sets out limitations of use and a disclaimer of responsibility rather than a licence. Credit IBGE and state the edition.
+
+**Inspected on 12 December 2026:** the directory listing of editions 2000 to 2025; the 2024 national files BR_Municipios_2024.zip, BR_Pais, BR_Regioes and BR_UF, dated 29 April 2025, and the 2025 national files dated 26 February 2026; the 2022 Leia-me read in full, two pages, with its eight cautions and the statement that IBGE has no legal power to demarcate limits; and PA_Municipios_2024.zip, opened as data: its coordinate system file, GCS_SIRGAS_2000 on GRS_1980, and its attribute table of 144 records with the fields CD_MUN, NM_MUN, CD_RGI, NM_RGI, CD_RGINT, NM_RGINT, CD_UF, NM_UF, SIGLA_UF, CD_REGIA, NM_REGIA, SIGLA_RG, CD_CONCU, NM_CONCU and AREA_KM2. Every CD_MUN matched a municipality code in Censo 2022 table 4714. Not reached: the Nota Metodológica on IBGE's library site, which answered with a bot check.
+
+**How to use it:** the geometry for every municipal map in the Geography trails. Always record the edition, because limits and areas change between editions.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_0SH5K09353J0HP4VFBE0GC284Q

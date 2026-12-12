@@ -1,0 +1,13 @@
+Import "../Brazilian-and-Portuguese-language-literature.lingua"
+
+Portal Machado de Assis and the Domínio Público library — Brazilian Ministry of Education (@brlit-src-portal-machado: 0, is #reference, #part-of @brlit-sources) { r_C7QQXGH5182V8BPHWK12HYM7PF
+Ministério da Educação do Brasil. **Portal Machado de Assis**, with the complete works of Machado de Assis: [machado.mec.gov.br](http://machado.mec.gov.br/). **Domínio Público**, the ministry's digital library of public-domain works, which holds many of the Brazilian classics of this trail: [dominiopublico.gov.br](http://www.dominiopublico.gov.br/). Portuguese.
+
+**Licence:** the texts offered are in the public domain.
+
+**Inspected on 12 December 2026:** neither site could be read. Both returned HTTP 403 to automated requests, from the command line and from a page fetcher, behind a bot-protection page. They were not retried and the protection was not bypassed. The plan for this trail names both; the lessons therefore cite the Project Gutenberg, Wikisource and Brasiliana copies of the same works, which were inspected.
+
+**How to use it:** open them in an ordinary browser. The Portal Machado de Assis is the government's reference edition of the complete works; Domínio Público is the first place to look for a Brazilian classic in a free file.
+
+**Return:** [Brazilian and Portuguese-language literature sources](../Sources.lingua#r_HT2CSA517YBB0SEA8VV1408KWP).
+} r_C7QQXGH5182V8BPHWK12HYM7PF

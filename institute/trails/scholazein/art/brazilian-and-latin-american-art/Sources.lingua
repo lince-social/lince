@@ -1,0 +1,60 @@
+Import "Brazilian-and-Latin-American-art.lingua"
+Import "sources/UNESCO-Congonhas.lingua"
+Import "sources/Campos-review-Grammont-Aleijadinho.lingua"
+Import "sources/Dezenove-Vinte-Academy-articles.lingua"
+Import "sources/Lobato-Paranoia-ou-mistificacao.lingua"
+Import "sources/MASP-online-collection.lingua"
+Import "sources/Revista-de-Antropofagia-BBM.lingua"
+Import "sources/Pau-Brasil-Oswald-Gutenberg.lingua"
+Import "sources/Projeto-Portinari.lingua"
+Import "sources/Salzstein-legado-do-neoconcretismo.lingua"
+Import "sources/Brown-How-did-Neo-Concretism-end.lingua"
+Import "sources/Lygia-Clark-portal.lingua"
+Import "sources/Costa-Relatorio-do-Plano-Piloto.lingua"
+Import "sources/UNESCO-Brasilia-and-Pampulha.lingua"
+Import "sources/Pinacoteca-de-Sao-Paulo.lingua"
+Import "sources/Hemeroteca-Digital-Brasileira.lingua"
+Import "sources/Enciclopedia-Itau-Cultural.lingua"
+Import "sources/Museo-Torres-Garcia.lingua"
+
+Sources for Brazilian and Latin American art — museum records, facsimiles, manifestos and Brazilian scholarship (@brart-sources: 0, is #chapter, #part-of @brazilian-and-latin-american-art) { r_078S3EKWG43AW18XK8798ZFTKW
+The trail reads works through the records of the museums that hold them, through the documents of their time in open facsimiles and editions, and through Brazilian scholarship in open journals. Almost every source is in Portuguese; the international heritage statements and one article are in English, and the Montevideo museum is in Spanish. The lessons write their own explanations and quote short passages; images stay at their sources, and downloads stay outside this repository.
+
+**Primary documents and editions.**
+
+- [Revista de Antropofagia, year 1, number 1, May 1928 — Brasiliana Guita e José Mindlin scan](sources/Revista-de-Antropofagia-BBM.lingua#r_65ZYYC7YQBRA3ZPCS0FGVSKAZR)
+- [Pau Brasil — Oswald de Andrade, preface by Paulo Prado, illustrated by Tarsila, 1925, Project Gutenberg](sources/Pau-Brasil-Oswald-Gutenberg.lingua#r_8YHYH7V366MQSA4S409H8SPN7Y)
+- [A propósito da exposição Malfatti — Monteiro Lobato, 1917, transcription at Outras Palavras](sources/Lobato-Paranoia-ou-mistificacao.lingua#r_M5FK6QHT55CNBSW8GX2WJ5DV5T)
+- [Relatório do Plano Piloto de Brasília — Lúcio Costa, IPHAN, fourth edition, 2018](sources/Costa-Relatorio-do-Plano-Piloto.lingua#r_D3ZDB7TATW6DMY539248P3E8EB)
+- [Hemeroteca Digital Brasileira — Biblioteca Nacional](sources/Hemeroteca-Digital-Brasileira.lingua#r_GDPZMYN5AT6MMM4A6SCE9VG2W2)
+
+**Collections and catalogues.**
+
+- [MASP — Museu de Arte de São Paulo Assis Chateaubriand, online collection records](sources/MASP-online-collection.lingua#r_WFKT09GF7FRPY5QMN0MFTMCPPW)
+- [Pinacoteca de São Paulo — collection and free catalogues](sources/Pinacoteca-de-Sao-Paulo.lingua#r_74BXEPWZE2DTJJ3VDWCE1JR034)
+- [Projeto Portinari — catalogue raisonné and documentation of Candido Portinari](sources/Projeto-Portinari.lingua#r_S434DAWQVRJSKQE5NVARFZT2KX)
+- [Lygia Clark — portal of the Associação Cultural Lygia Clark](sources/Lygia-Clark-portal.lingua#r_AX7WBMP590Q448Z6W2N5QYE0GF)
+- [Museo Torres García, Montevideo](sources/Museo-Torres-Garcia.lingua#r_5RD8PRE7WZGJEXD2K9P2X9W5GX)
+
+**Heritage statements.**
+
+- [Sanctuary of Bom Jesus do Congonhas — UNESCO World Heritage Centre](sources/UNESCO-Congonhas.lingua#r_1WW9TA33W3Q4TQ4CDNW2ZG4PWG)
+- [Brasilia and the Pampulha Modern Ensemble — UNESCO World Heritage Centre](sources/UNESCO-Brasilia-and-Pampulha.lingua#r_VPB0S7KPDR01SJ4DRHV62WNNFG)
+
+**Brazilian and international scholarship.**
+
+- [Aleijadinho e o aeroplano — Adalgisa Arantes Campos, review of Guiomar de Grammont, Varia Historia 41](sources/Campos-review-Grammont-Aleijadinho.lingua#r_JA6AMA5Q983VAHQV5GSHR48D4Y)
+- [19&20 — articles by Teresinha Sueli Franz and Cybele Vidal Neto Fernandes on the Imperial Academy](sources/Dezenove-Vinte-Academy-articles.lingua#r_JXEQ713ZX84TCXKHX2QN4Q0R9F)
+- [Construção, desconstrução: o legado do neoconcretismo — Sonia Salzstein, Novos Estudos CEBRAP 90](sources/Salzstein-legado-do-neoconcretismo.lingua#r_0CNZADP7FC0D9F77MSB2NFFG7X)
+- [How Did Neo-Concretism End? — Nicholas Brown, ARS 45](sources/Brown-How-did-Neo-Concretism-end.lingua#r_J4608QD6RTKN1E96M30GVFTEJM)
+
+**Reference.**
+
+- [Enciclopédia Itaú Cultural de Arte e Cultura Brasileira](sources/Enciclopedia-Itau-Cultural.lingua#r_1TJ45ZB1P6EFA9PESAK91B3S9W) — named by the Art plan; unreachable on 12 December 2026.
+
+**Named readings, not inspected.** These books are under copyright and were not opened for this trail; they are named from the scholarship and assigned only as whole works until a later round inspects their contents: Guiomar de Grammont, Aleijadinho e o aeroplano: o paraíso barroco e a construção do herói colonial, Civilização Brasileira, 2008; Aracy Amaral, Tarsila: sua obra e seu tempo; Marta Rossetti Batista, Anita Malfatti no tempo e no espaço; Mário de Andrade, O movimento modernista, lecture of 1942, public domain in Brazil but not located in an open edition on 12 December 2026; Ferreira Gullar, Manifesto Neoconcreto and Teoria do não-objeto, 1959, reprinted in the movement's anthologies; James Holston, The Modernist City: An Anthropological Critique of Brasília, University of Chicago Press, 1989.
+
+**Access.** Creative Commons: the SciELO articles by Campos and Salzstein are CC BY-NC 4.0; the IPHAN site states CC BY-ND 3.0. Public domain: Oswald de Andrade's, Mário de Andrade's, Paulo Prado's, Alcântara Machado's and Monteiro Lobato's texts in Brazil; works of Tarsila, Portinari, Di Cavalcanti, Lygia Clark, Oiticica, Pape and Niemeyer remain under copyright, so lessons describe them and link to their holders' images. Free to consult with rights reserved: the museum and foundation sites and 19&20. Every entry was checked on 12 December 2026; the Enciclopédia Itaú Cultural, the ICAA documents project of the Museum of Fine Arts, Houston, MALBA's record of Abaporu and the article "O efeito Aleijadinho" in Religião e Sociedade could not be reached that day.
+
+**Return:** [Brazilian and Latin American art](Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ).
+} r_078S3EKWG43AW18XK8798ZFTKW

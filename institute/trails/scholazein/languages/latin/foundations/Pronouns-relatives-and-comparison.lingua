@@ -1,0 +1,51 @@
+Import "../Latin.lingua"
+
+Track pronouns, relative clauses and comparison through Seneca and Spinoza (@latread-pronouns-and-relatives: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #source "../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M", #source "../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0", #source "../sources/Elwes-Spinoza-Ethics.lingua#r_YYM8C42Q9ZKSVZP1ZK8A0TSZTG", #source "../sources/Bennett-Spinoza-Ethics.lingua#r_CJSM5FZWSWNTXKPAPNC3RGXNQ9", #latin-for-sources "The-subjunctive-in-clauses.lingua#r_5DZAFS6C5G7N16PCQA2K92X1JW") { r_9W91X2JWH8FFXPSRBCSW2YJ40S
+**Read:** [D'Ooge](../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF), lesson XXXVIII on the relative and interrogative pronouns, lessons XLIX–LII on personal, reflexive, intensive, demonstrative and indefinite pronouns, lessons LIII–LIX on comparison, adverbs and numerals, and lesson LX on deponent verbs. [Allen and Greenough](../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT), §295 personal pronouns, §§296–297 demonstratives, §§303–305 the relative pronoun and its agreement, §§123–124 comparison of adjectives, §190 deponent verbs. In Portuguese, [UFSC](../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M) volume I units J–K on personal and demonstrative pronouns, and volume II units N, P, T and U on comparison, indefinites, deponents and the relative and interrogative pronouns.
+
+**The source first.** Seneca, letter 1.1, continuing from the last lesson ([Latin Library](../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0)):
+
+> Turpissima tamen est iactura quae per neglegentiam fit. Et si volueris attendere, magna pars vitae elabitur male agentibus, maxima nihil agentibus, tota vita aliud agentibus.
+
+- **Turpissima** — superlative of turpis, "most shameful", feminine nominative agreeing with iactura, "loss, throwing overboard".
+- **quae** — relative pronoun, feminine singular nominative: feminine and singular because its antecedent is iactura, nominative because it is the subject of fit, "happens". The relative takes gender and number from its antecedent and case from its own clause.
+- **volueris** — future perfect of volo: "if you will have been willing", English "if you care to".
+- **magna ... maxima ... tota** — positive, superlative, then "whole": a climax of three, with pars understood in the second.
+- **elabitur** — present of elabor, a deponent verb: passive in form, active in meaning, "slips away".
+- **agentibus** — present participle, dative plural, "from those who act", with male, nihil and aliud: badly, nothing, something else.
+
+Now the definitions that open Spinoza's Ethica, Part I, in the Latin Library copy, which prints them with almost no commas:
+
+> I. Per causam sui intelligo id cujus essentia involvit existentiam sive id cujus natura non potest concipi nisi existens.
+> III. Per substantiam intelligo id quod in se est et per se concipitur hoc est id cujus conceptus non indiget conceptu alterius rei a quo formari debeat.
+
+- **sui** — genitive of the reflexive pronoun: causa sui, "cause of itself".
+- **intelligo** — first singular present, "I understand"; Spinoza spells it intelligo where classical texts have intellego.
+- **id ... cujus** — the demonstrative id is the antecedent; cujus, genitive singular of the relative, "whose". Spinoza writes j for consonantal i.
+- **potest concipi** — possum with the present passive infinitive: "can be conceived".
+- **existens** — present participle: "except as existing".
+- **quod ... est ... concipitur** — the relative quod is subject of both verbs; se, the reflexive, points back to that subject: "in itself ... through itself".
+- **conceptu alterius rei** — indigeo, "need", takes the ablative: "need the concept of another thing".
+- **a quo** — "from which". Quo is masculine or neuter, so it cannot refer to rei, which is feminine and would need qua. Its antecedent is therefore conceptu, masculine: the concept from which a concept would have to be formed. Gender agreement has just settled the meaning.
+- **debeat** — subjunctive in a relative clause; the next lesson explains why.
+
+**Its conditions.** Baruch, later Benedictus, de Spinoza was born in 1632 into the Portuguese-speaking Sephardic community of Amsterdam, whose families had fled the Iberian inquisitions; Portuguese was his home language. Expelled from the synagogue in 1656, he learned Latin as an adult, in the school of Franciscus van den Enden, because Latin was the language of philosophy, science and correspondence across Europe; Descartes, whom he expounded, also wrote in it. He built the Ethica in the "geometrical order" of Euclid, with definitions, axioms, propositions and demonstrations, finished it around 1675, and left it unpublished; his friends printed it in the [Opera posthuma of 1677](../sources/Spinoza-Opera-Posthuma-1677.lingua#r_65EV2TYVHVNEQNMBG4PJS8RM8M), together with a Dutch translation in a separate volume. Spinoza's Latin is clear but technical: it is the scholastic and Cartesian vocabulary of essentia, existentia, substantia and modus, set in a simple syntax of relatives and participles.
+
+**Interpretation.** The usual reading takes sive in definition 1 as "that is": the two halves of the sentence state the same thing twice, the second as a test for the first. A thing whose essence involves existence is a thing that cannot be conceived as not existing. [Elwes](../sources/Elwes-Spinoza-Ethics.lingua#r_YYM8C42Q9ZKSVZP1ZK8A0TSZTG) and [Bennett](../sources/Bennett-Spinoza-Ethics.lingua#r_CJSM5FZWSWNTXKPAPNC3RGXNQ9) both translate it "or" in that sense, Bennett adding "i.e.". The rival reading takes sive as a real alternative, as vel can be, so that Spinoza offers two different criteria and leaves open whether they coincide; then proving their equivalence becomes work the propositions must do. The question is not idle: the most famous sive or seu of the book, "Deus seu Natura" in the preface to Part IV, depends on the same particle. Latin offers aut for exclusive alternatives, vel for open ones, and sive or seu for alternative names of one thing; Spinoza's use elsewhere in the definitions, "hoc est", is the evidence for the first reading.
+
+A smaller rival construal: in "nisi existens", existens may agree with natura, "a nature that cannot be conceived except as existing", or stand for the thing, id, "a thing that cannot be conceived except as existing". Elwes writes "only conceivable as existent", leaving it open; Bennett writes "its nature can't be conceived except as existing".
+
+**Work.**
+
+1. For every relative pronoun in the two definitions, name its antecedent and its case, and give the grammatical reason.
+2. Compare turpis, turpior, turpissimus with magnus, maior, maximus, and decline maxima pars in the singular.
+3. Parse definitions IV–VI of Part I in the Latin Library copy, then check your construal against Elwes and Bennett. Note every place where they differ, and decide with a reason from the Latin.
+4. Find two deponent verbs in Seneca's letter 1 besides elabitur. Give their principal parts.
+5. In Portuguese: "cujus" survives as "cujo". Translate definition 1 into Portuguese using cujo, and say what the Portuguese makes clearer than English.
+
+**Shared foundations:** Spinoza's definitions are read as philosophy in [Renaissance and early modern philosophy](../../../philosophy/early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT); reconstructing a definition and its use in a proof is taught in [Philosophical inquiry, argument, and dialectic](../../../philosophy/philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM).
+
+**Continue:** [Recognise the subjunctive and its clauses of purpose, result, characteristic and time](The-subjunctive-in-clauses.lingua#r_5DZAFS6C5G7N16PCQA2K92X1JW).
+
+**Return:** [Conjugate verbs in tense and voice, and read the third declension in Seneca and Augustine](Verbs-tenses-and-voice.lingua#r_8EX7ERNAG2PWZKH1JZCKYF2SEQ) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_9W91X2JWH8FFXPSRBCSW2YJ40S

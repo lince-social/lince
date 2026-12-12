@@ -1,0 +1,28 @@
+Import "Spanish-American-literature.lingua"
+Import "sources/Sor-Juana-Respuesta-Redondillas-Primero-sueno-Wikisource.lingua"
+Import "sources/Dario-Azul-Prosas-profanas-Cantos-and-Marti-Nuestra-America.lingua"
+Import "sources/Borges-Ficcoes-Arrigucci.lingua"
+Import "sources/Neruda-and-Paz-Nobel-records.lingua"
+Import "sources/Rulfo-Pedro-Paramo-Nepomuceno.lingua"
+Import "sources/Garcia-Marquez-and-Cortazar-editions-and-Nobel-lecture.lingua"
+Import "sources/Vargas-Llosa-and-Allende-editions-and-Nobel-lecture.lingua"
+Import "sources/Bolano-Os-detetives-selvagens-Brandao.lingua"
+Import "sources/Google-Books-Ngram-Viewer-Spanish-corpus.lingua"
+Import "sources/Critical-readings-for-Spanish-American-literature.lingua"
+
+Spanish American literature sources — open texts, Brazilian translations, Nobel records and corpus data (@litspam-sources: 0, is #chapter, #part-of @spanish-american-literature) { r_JZG9BENEFYZ6S9E13GSJ8XZYT9
+The colonial and nineteenth-century texts are open on Spanish Wikisource and Project Gutenberg. The twentieth-century works are in copyright, so each is given in a Brazilian translation checked on the publisher's page where possible, and the Nobel Prize's records and the Google Books Ngram Viewer provide open evidence for the Boom. Critical books are named without inspection. All entries were checked on 12 December 2026.
+
+- [Respuesta a Sor Filotea de la Cruz, Redondillas and Primero sueño — Sor Juana Inés de la Cruz, Spanish Wikisource](sources/Sor-Juana-Respuesta-Redondillas-Primero-sueno-Wikisource.lingua#r_NPM2FSCSZVBWFVZT7JX341SVXR)
+- [Azul..., Prosas profanas and Cantos de vida y esperanza — Rubén Darío, Project Gutenberg; Nuestra América — José Martí, Spanish Wikisource](sources/Dario-Azul-Prosas-profanas-Cantos-and-Marti-Nuestra-America.lingua#r_5B3XZDCQP9A39FY7863HFGE6YG)
+- [Ficciones — Jorge Luis Borges; Ficções, translated by Davi Arrigucci Jr., Companhia das Letras 2007](sources/Borges-Ficcoes-Arrigucci.lingua#r_SH0R97QS3AVTTJVM9EQZ2H1XE1)
+- [Neruda's Twenty Love Poems and Canto general, and Paz's The Labyrinth of Solitude — the Nobel records of 1971 and 1990](sources/Neruda-and-Paz-Nobel-records.lingua#r_Z8G4J8XR72RBTG9C2TDS0H1QSM)
+- [Pedro Páramo — Juan Rulfo; Pedro Páramo, translated by Eric Nepomuceno, Grupo Editorial Record 2020](sources/Rulfo-Pedro-Paramo-Nepomuceno.lingua#r_DNNENV4VTAB5MBPHQR45Y1BH9Y)
+- [One Hundred Years of Solitude — Cem anos de solidão, translated by Eric Nepomuceno, Record 2009; Hopscotch — Cortázar; García Márquez's Nobel lecture of 1982](sources/Garcia-Marquez-and-Cortazar-editions-and-Nobel-lecture.lingua#r_7V17ZC086EZPZ81BS3KX5597XR)
+- [Vargas Llosa's Nobel lecture of 2010 and The House of the Spirits — A casa dos espíritos, translated by Carlos Martins Pereira, Bertrand Brasil 2017](sources/Vargas-Llosa-and-Allende-editions-and-Nobel-lecture.lingua#r_X466DANQBMYWWPRYW1WX8RXCG0)
+- [The Savage Detectives — Roberto Bolaño; Os detetives selvagens, translated by Eduardo Brandão, Companhia das Letras 2006](sources/Bolano-Os-detetives-selvagens-Brandao.lingua#r_Z1GZ1Z244P47YSEKJJCP8ZYQF1)
+- [Google Books Ngram Viewer — the Spanish corpus](sources/Google-Books-Ngram-Viewer-Spanish-corpus.lingua#r_ZKZSYPY3KGX535QFSHGJSKF99E)
+- [Critical readings — Paz, Rama, Carpentier, Donoso, Foucault, Todorov, Sarlo, McOndo, named without inspection](sources/Critical-readings-for-Spanish-American-literature.lingua#r_ACXC36XS578DY6PE5E81G46KX4)
+
+**Return:** [Spanish American literature](Spanish-American-literature.lingua#r_CGW854Z6GSJYKVE0A01GGCXBYX).
+} r_JZG9BENEFYZ6S9E13GSJ8XZYT9

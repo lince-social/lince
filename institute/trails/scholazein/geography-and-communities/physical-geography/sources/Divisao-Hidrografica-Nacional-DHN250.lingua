@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Divisão Hidrográfica Nacional, DHN250 — IBGE and ANA, technical documentation 2021 (@physgeo-ibge-dhn: 0, is #reference, #part-of @physgeo-sources) { r_AQPT8RBKVFRJ85E3SHFT1YTT6H
+Instituto Brasileiro de Geografia e Estatística, Diretoria de Geociências, with the Agência Nacional de Águas e Saneamento Básico. **Divisão Hidrográfica Nacional — DHN250. Documentação Técnica**, version 2021.09.24, Rio de Janeiro, 2021. Português brasileiro. [PDF](https://geoftp.ibge.gov.br/informacoes_ambientais/estudos_ambientais/bacias_e_divisoes_hidrograficas_do_brasil/2021/Divisao_Hidrografica_Nacional_DHN250/vetores/Documentacao_Tecnica_DHN250.pdf), in the folder that also holds the vector data.
+
+**Licence:** the files carry no licence statement. Reuse terms are published on IBGE's main site, which answered with a bot check on 12 December 2026, so they were not read; cite IBGE as the source and link the files rather than redistributing them.
+
+**Inspected on 12 December 2026:** the PDF, read as extracted text: the contents (1 Introdução; 2 Especificações técnicas, with distribution, coordinate reference system, data structure and inputs; 3 Processos de produção; references) and the introduction. Points used: the national division was set by Resolution 32 of the Conselho Nacional de Recursos Hídricos of 15 October 2003, which divided Brazil into 12 hydrographic regions, a region being a basin or group of contiguous basins with homogeneous or similar natural, social and economic characteristics, meant for water-resource planning; after the 2006 national water plan ANA proposed a second level of hydrographic units, initially 56, and a third level of 456 planning units; the DHN250 at 1:250 000 reorganised and recoded all three levels in partnership between IBGE and ANA and joined them to IBGE's 2019 geographic frame for statistics.
+
+**How to use it:** the official nesting of Brazilian basins, from the twelve regions to planning units, for the rivers lesson and the watershed investigation. It shows that a hydrographic region is a planning unit defined partly by social and economic criteria, not only a natural catchment.
+
+**Return:** [Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_AQPT8RBKVFRJ85E3SHFT1YTT6H

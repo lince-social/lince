@@ -1,0 +1,16 @@
+Import "../Chinese-literature.lingua"
+
+The Book of Songs — the Chinese text on Project Gutenberg and Legge's Shih King (@chinlit-src-shijing: 0, is #reference, #part-of @chinlit-sources) { r_16JPT7ZEYVHNF1SSY4F0MEKFF0
+Two open editions of the 詩經, Shijing, the Classic of Poetry.
+
+1. **詩經**, anonymous, Chinese text in traditional characters. Project Gutenberg ebook 23873, released 16 December 2007; credits: Christine Zeng and Qi-Ming publishing house. [Ebook page](https://www.gutenberg.org/ebooks/23873). The text numbers the 305 poems consecutively, beginning 國風 · 周南 · 1. 關睢.
+2. **The Shih King, or Book of Poetry**, translated by James Legge, from The Sacred Books of the East volume 3 (Clarendon Press, Oxford, 1879), English. Project Gutenberg ebook 9394, released 1 November 2005, last updated 22 March 2021. [Ebook page](https://www.gutenberg.org/ebooks/9394). Its subtitle limits it to "all the pieces and stanzas in it illustrating the religious views and practices of the writers and their times": it is a selection, not the whole Book of Songs. Legge's complete translation is in The Chinese Classics volume IV (1871), not used here.
+
+**Licence:** both are public domain in the United States under the Project Gutenberg licence; readers elsewhere should check local law, as the Gutenberg header says.
+
+**Inspected on 12 December 2026:** both plain-text files downloaded and read in part. In ebook 23873: the section headings 國風, 周南, 衛風, 鄭風, 小雅, 大雅 and the 頌 sections, and the poems by number — 1 關睢, 35 谷風 with the line 涇以渭濁, 58 氓, 76 將仲子, 87 褰裳, 112 伐檀, 113 碩鼠, 154 七月, 167 采薇, 245 生民 — and the last number, 305 殷武. In ebook 9394: the title, Legge's introduction on the four Parts (the Kwo Fang in fifteen Books with 160 pieces; the Hsiâo Yâ in eight Books with seventy-four pieces and six titles), the heading of the Kwo Fang section saying that its religious passages are "comparatively few", and the ode list, including "Ode 1. The Shang Min", poem 245.
+
+**How to use it:** read the Chinese numbering as the reference system for the Book of Songs lesson, with a dictionary; use Legge for the hymns and for his introduction to the structure of the collection; use Giles's History, Book I chapter II, for English versions of the love songs, which Legge's selection omits.
+
+**Return:** [Chinese literature sources](../Sources.lingua#r_EQNX8Y3Q4RWG90MHTGH9ZGQWJD).
+} r_16JPT7ZEYVHNF1SSY4F0MEKFF0

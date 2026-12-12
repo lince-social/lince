@@ -1,0 +1,36 @@
+Import "../Agrarian-geography.lingua"
+
+Derive von Thünen's rings from land rent and distance (@agrgeo-von-thunen: 0, is #chapter, #part-of @agrarian-geography, #source "../sources/Thunen-Der-isolirte-Staat.lingua#r_EQAHVSVXR32Y7XR5CMMHKJ57WW", #source "../sources/Dorrell-Henderson-Introduction-to-Human-Geography.lingua#r_66JQ99NC02EEYKXV6QX9Y0TYMF", #agrarian-geography "Agrarian-structure-and-land-concentration.lingua#r_4TYGB4T4EZ3A5QCC6J5D5JFA7P") { r_10N51ARE8ESF1GJ943SK0DBGR0
+**Read:** [Dorrell and Henderson, Introduction to Human Geography](../sources/Dorrell-Henderson-Introduction-to-Human-Geography.lingua#r_66JQ99NC02EEYKXV6QX9Y0TYMF), section 10.3.1 "Commercial Agriculture and Market Forces" and, for the farming types the rings contain, section 10.2.2. Readers of German: [von Thünen, Der isolirte Staat](../sources/Thunen-Der-isolirte-Staat.lingua#r_EQAHVSVXR32Y7XR5CMMHKJ57WW), Part One, the opening description of the isolated state and the chapter on the first ring, in the page images of the 1842 printing (the OCR is unusable).
+
+**The source first.** Johann Heinrich von Thünen farmed the estate of Tellow in Mecklenburg and kept detailed accounts of its costs and yields for years. In Part One of *Der isolirte Staat* (1826) he asks a thought experiment. Imagine a large city in the middle of a fertile plain of uniform soil, with no river or canal, crossed only by carts; beyond a certain distance the plain becomes wilderness. The city is the only market and the farmers its only suppliers. How will farming arrange itself around the city?
+
+His answer is a set of concentric rings. Nearest the city lies "free" farming of perishable and bulky goods — vegetables, milk — which cannot travel far. Next, to the surprise of modern readers, comes forestry, because in his time the city burned and built with wood, which is heavy and cheap per ton. Then come rings of grain farming under increasingly extensive rotations, and finally livestock raising, whose products walk to market or keep well. Beyond lies wilderness. The textbook simplifies this to four rings; the point is the logic, not the count.
+
+**The model in modern form.** For each product, the rent a hectare yields at distance d from the market is
+
+R = Y(p − c) − Y·f·d
+
+where Y is the yield per hectare, p the market price per ton, c the production cost per ton, and f the freight cost per ton per kilometre. Rent falls in a straight line with distance, steeply for products with high yield per hectare and high freight cost, gently for light or extensive products. At each distance the land goes to whichever use pays the highest rent, because that farmer can outbid the others for it.
+
+Worked example (invented numbers, chosen to be checked by hand). Vegetables: Y = 10 t/ha, p − c = 100 per t, f = 5 per t·km, so R = 1000 − 50d, which falls to zero at 20 km. Grain: Y = 3, p − c = 100, f = 1, so R = 300 − 3d, zero at 100 km. Livestock: Y = 0.5, p − c = 200, f = 0.5, so R = 100 − 0.25d, zero at 400 km. Vegetables and grain pay equal rent where 1000 − 50d = 300 − 3d, that is at d = 700/47 ≈ 14.9 km, where both pay about 255. Grain and livestock are equal where 300 − 3d = 100 − 0.25d, that is at d = 200/2.75 ≈ 72.7 km, where both pay about 82. So the rings are: vegetables from 0 to 14.9 km, grain from 14.9 to 72.7 km, livestock from 72.7 to 400 km, and wilderness beyond. Notice that vegetables give the highest rent per hectare near the city but lose the land as soon as their steep line crosses grain's.
+
+**Its conditions.** Von Thünen wrote as a landowner in a grain-exporting region of north Germany after the Napoleonic wars, when prices fell and estates had to calculate carefully. He inherited the debate on rent from Adam Smith and Ricardo; his innovation was to make distance, not soil fertility, the cause of rent differences. His instrument was the account book of one estate. The model assumes a homogeneous plain, a single market, one transport technology and farmers who maximise rent.
+
+**Interpretation.** The main reading is that von Thünen founded location theory: land use is sorted by the bid-rent of competing uses, and transport cost structures space. The same logic later explained urban land markets, and his rings reappear around every growing city, as horticultural belts — the cinturões verdes of São Paulo and Belo Horizonte — and dairy basins.
+
+The strongest rival reading says the model describes a world that transport revolutions have dissolved. With railways, refrigerated containers, highways and global commodity chains, Brazilian soy is grown 1,500 km from the port and grapes for Europe in the São Francisco valley; the relevant "city" is the world market and the relevant distance is freight cost to Santos or Itaqui, not kilometres. Critics add that land is not allocated by rent competition alone but by title, credit, state policy and force, which earlier and later lessons of this trail show. Defenders reply that the model survives in modified form: replace distance with freight cost along the actual network, and rings become corridors along railways and rivers.
+
+**Work.**
+
+1. Recompute the worked example with freight costs halved. Where do the boundaries move, and why does the outer boundary move more than the inner one?
+2. Add a fourth use, forestry for fuel, with Y = 20 t/ha, p − c = 10 per t and f = 0.8 per t·km. Where, if anywhere, does it enter? If it does not, find the margin p − c at which it would first win a band of land, and explain von Thünen's second ring in his own terms.
+3. Draw the rent lines of the example on graph paper or in a spreadsheet, and mark the boundaries.
+4. Field-style exercise: on a map of the metropolitan region nearest you, locate the horticultural belt, the dairy or poultry basin, and the grain or cattle areas. Use the municipal crop data of the methods lesson to test whether the order fits the rings or follows roads instead.
+
+**Shared foundations:** for the economics of rent, see [Political-Economy: value, production, and distribution](../../../political-economy/political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R); for the location of industry, which extended von Thünen's method, see [Economic geography](../../economic-geography/Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG).
+
+**Continue:** [Measure the concentration of land with the agricultural census](Agrarian-structure-and-land-concentration.lingua#r_4TYGB4T4EZ3A5QCC6J5D5JFA7P).
+
+**Return:** [Agrarian geography](../Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46).
+} r_10N51ARE8ESF1GJ943SK0DBGR0

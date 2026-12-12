@@ -1,0 +1,15 @@
+Import "../Geography-of-Brazil.lingua"
+
+Divisão Regional do Brasil em Regiões Geográficas Imediatas e Intermediárias 2017 — IBGE (@geobr-ibge-regioes-2017: 0, is #reference, #part-of @geobr-sources) { r_ZVMEYTWTVZF6V28NXD878B1FAD
+Instituto Brasileiro de Geografia e Estatística. *Divisão Regional do Brasil em Regiões Geográficas Imediatas e Regiões Geográficas Intermediárias 2017*. Rio de Janeiro: IBGE, 2017. Data files and readme dated 11 September 2018. Portuguese.
+
+Files: https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/divisao_regional_do_brasil/divisao_regional_do_brasil_em_regioes_geograficas_2017/ — earlier divisions sit beside it in the parent folder: physiographic zones of 1942 and 1960, homogeneous microregions of 1968 and mesoregions of 1976, and geographic micro- and mesoregions of 1990.
+
+**Licence:** IBGE public data; cite IBGE as source.
+
+**Inspected on 12 December 2026:** the folder listing, the readme with the definitions of immediate and intermediate regions, and the names of the composition tables (xls, xlsx, ods) and shapefiles. The publication volume on IBGE's library site was unreachable behind a bot check on that date.
+
+**How to use it:** the official current regional division below the state level. Join its composition table to other IBGE data by the seven-digit municipal code.
+
+**Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_ZVMEYTWTVZF6V28NXD878B1FAD

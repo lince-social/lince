@@ -1,0 +1,37 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Investigate one municipality's deforestation trajectory across two records (@carto-investigation: 0, is #chapter, #part-of @geography-cartography-and-geographic-information, #source "../sources/INPE-PRODES-TerraBrasilis.lingua#r_KZQ6CSFRHA3D4YTXSD0TT43635", #source "../sources/MapBiomas-Brasil-Colecao-11.lingua#r_ZY2F40CBCTFMCSYM2S5FFDZG09", #source "../sources/IBGE-Malha-Municipal-Digital.lingua#r_0SH5K09353J0HP4VFBE0GC284Q", #source "../sources/IBGE-SIDRA-API-Censo-2022.lingua#r_0TW5V09CCG5QGZ9NKJREGP44KV", #source "../sources/QGIS-Training-Manual.lingua#r_AZ7528XKG8YQP5K8XM81BHDHYF") { r_1GY6ZG105VF0BKGA3PKNSJ12FA
+**The question.** Choose one municipality of the Legal Amazon whose forest has changed since the 1980s; Altamira, Novo Progresso, São Félix do Xingu and Lábrea are well documented starting points, but a less studied municipality makes a better contribution. Ask: how much primary forest was cleared in it, year by year, since the start of the PRODES yearly series, and how far do INPE's PRODES and MapBiomas Collection 11 agree? Then ask what the trajectory tells about the place: the roads, settlements, cattle, soy, mining or protected areas that people and institutions brought there, and which of them changed which.
+
+**Data to use.**
+
+- PRODES yearly deforestation increments for the Legal Amazon from [TerraBrasilis](../sources/INPE-PRODES-TerraBrasilis.lingua#r_KZQ6CSFRHA3D4YTXSD0TT43635), with the separate layers for deforestation accumulated before 2007 and for polygons smaller than 6.25 ha.
+- [MapBiomas Collection 11](../sources/MapBiomas-Brasil-Colecao-11.lingua#r_ZY2F40CBCTFMCSYM2S5FFDZG09) annual land cover for the municipality, with its legend file and the published accuracy for the biome.
+- The [IBGE municipal mesh](../sources/IBGE-Malha-Municipal-Digital.lingua#r_0SH5K09353J0HP4VFBE0GC284Q), one named edition, for the boundary; and the [census population](../sources/IBGE-SIDRA-API-Censo-2022.lingua#r_0TW5V09CCG5QGZ9NKJREGP44KV) of the municipality in 2022, with earlier censuses from SIDRA if you add the human trajectory.
+- Optional context: federal and state protected areas and Indigenous lands, roads from OpenStreetMap, and the [Agrarian geography](../../agrarian-geography/Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46) trail's agricultural census tables.
+
+**Method.**
+
+1. Clip both records to the same boundary from the same IBGE edition, in the same equal-area projection, and compute yearly areas from each: PRODES increments by year, and MapBiomas transitions from forest classes to any non-forest class between consecutive years.
+2. Plot both series on one chart with the same units, and the cumulative totals on a second.
+3. Choose three years where the records disagree most. For each, inspect the polygons or pixels on the map, and where possible a Sentinel-2 or Landsat image of the period, and classify the disagreement as definitional, minimum mapping area, timing within the year, secondary vegetation, cloud, or apparent error.
+4. Relate the trajectory to events you can document: road paving, settlement projects, enforcement campaigns, commodity prices, or new protected areas, citing each source.
+
+**The alternative explanation to test.** The working hypothesis most learners reach is that the two series differ because one of them is wrong. Test instead the definitional hypothesis: that most of the difference disappears once the same definitions are imposed, by removing MapBiomas transitions in areas that were already cleared once before, removing polygons below 1 ha, and aligning the annual windows as closely as the products allow. If the residual difference stays large, the error hypothesis gains; if it shrinks, the records agree more than their headline numbers suggest. Record both results; neither conclusion is acceptable without the test. A second alternative concerns causes: test whether the timing of clearing follows a local event, such as road paving, or a national one, such as a change in enforcement, by comparing the municipality with a neighbour that did not share the local event.
+
+**Evidence to preserve.** Another person must be able to repeat the work. Keep, in one folder:
+
+- the exact file names, versions, collection numbers, download dates and URLs of every dataset, and the licence of each, Creative Commons Attribution-ShareAlike 4.0 for PRODES and Attribution 4.0 for MapBiomas;
+- the IBGE mesh edition and year, and the coordinate reference system and equal-area projection parameters used for every area;
+- the QGIS project file and any scripts, with the version of QGIS;
+- the table of yearly areas from each source, the classification of disagreements with screenshots, and a checksum of each downloaded file;
+- a log of every decision that changed a number, with the date.
+
+If the investigation includes interviews or visits with residents, farmers or officials, it passes first through [Research ethics and professional practice](../../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ) and the interview methods of [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1). Maps that could expose individuals or communities to harm are published only at an aggregate scale.
+
+**Product.** A report of 3,000 to 5,000 words with four maps, made to the standards of the thematic-mapping and print-layout lessons: location; cumulative clearing by period; the three disagreement sites; and the municipality with its neighbour. State the conclusion, the alternative tested, what changed in your conclusion after the test, and what would still change it.
+
+**Criticism and revision.** Give the report to a reader who knows the region or remote sensing, ask for the weakest point, revise, and keep both versions. Compare your trajectory with the national picture in [Geography of Brazil](../../geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH), and with the landscape reading of the Amazon in [Physical geography and landscapes](../../physical-geography/Physical-geography.lingua#r_CC7BPZHJDC96SWR00N4NJJSVBR).
+
+**Return:** [Geography, cartography, and geographic information](../Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4).
+} r_1GY6ZG105VF0BKGA3PKNSJ12FA

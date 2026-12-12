@@ -1,0 +1,32 @@
+Import "Economic-geography.lingua"
+Import "sources/Thunen-Der-isolierte-Staat-1910.lingua"
+Import "sources/Weber-Theory-of-the-Location-of-Industries-1929.lingua"
+Import "sources/Marshall-Principles-of-Economics-1920.lingua"
+Import "sources/Christaller-Central-Places-in-Southern-Germany.lingua"
+Import "sources/Krugman-Increasing-Returns-and-Economic-Geography-1991.lingua"
+Import "sources/IBGE-REGIC-2018.lingua"
+Import "sources/Dicken-Global-Shift-2015.lingua"
+Import "sources/Arbix-Guerra-Fiscal-Dados-2000.lingua"
+Import "sources/Camargo-Lemos-Industria-Automobilistica-2008.lingua"
+Import "sources/RAIS-Microdados.lingua"
+
+Economic geography sources — location classics, the urban hierarchy, global production and Brazilian data (@econgeo-sources: 0, is #chapter, #part-of @economic-geography) { r_9GGXD4GBJ9X8BH55Z51EGGPSFA
+The reading joins three location classics in open editions — Thünen, Weber and Marshall — with Christaller and Krugman named for library reading, Peter Dicken's Global Shift for the present world economy, and Brazilian sources: IBGE's classification of the urban network, a SciELO article on the fiscal war for car plants, a CEDEPLAR paper on the relocation of the vehicle industry, and the RAIS employment microdata. The lessons write their own explanations and assign exact sections and pages.
+
+The following source Records belong to this trail:
+
+- [Der isolierte Staat — Johann Heinrich von Thünen, Waentig 1910 edition](sources/Thunen-Der-isolierte-Staat-1910.lingua#r_NR0EJTZEGBYH9ETJDMMPQ8966W)
+- [Alfred Weber's Theory of the Location of Industries — translated by Carl Joachim Friedrich, 1929](sources/Weber-Theory-of-the-Location-of-Industries-1929.lingua#r_1T69H7S4299FGNZ75WDQ3JP9SA)
+- [Principles of Economics — Alfred Marshall, eighth edition, 1920](sources/Marshall-Principles-of-Economics-1920.lingua#r_Z2Q609NGT8GR14XKXSMP8A7171)
+- [Central Places in Southern Germany — Walter Christaller, translated by Carlisle W. Baskin](sources/Christaller-Central-Places-in-Southern-Germany.lingua#r_FWSG6BYT3NKMAVRTFYTM4EWJX8)
+- [Increasing Returns and Economic Geography — Paul Krugman, 1991](sources/Krugman-Increasing-Returns-and-Economic-Geography-1991.lingua#r_JC1NW7W1W11D5Z24QTC27P7ATV)
+- [Regiões de Influência das Cidades 2018 — IBGE](sources/IBGE-REGIC-2018.lingua#r_133B2BWZD4HE546VNGHT9EDG9C)
+- [Global Shift — Peter Dicken, seventh edition](sources/Dicken-Global-Shift-2015.lingua#r_5MBP8WHK7KZRMQYJEN94V4M8XZ)
+- [Guerra fiscal e competição intermunicipal por novos investimentos no setor automotivo brasileiro — Glauco Arbix](sources/Arbix-Guerra-Fiscal-Dados-2000.lingua#r_CFNMBXF7MQ5ZNF0WJN6B77CET8)
+- [O crescimento da indústria automobilística brasileira e suas implicações para Minas Gerais — Camargo and Lemos](sources/Camargo-Lemos-Industria-Automobilistica-2008.lingua#r_D20YQ4S31XR49C9B4DK67EN86V)
+- [RAIS microdata — Ministry of Labour and Employment](sources/RAIS-Microdados.lingua#r_TCVWE8DKKEZKGNEQ1Q4G8KMMFY)
+
+Access differs: Thünen, Weber and Marshall are public domain on the Internet Archive; REGIC and RAIS are official Brazilian data; Arbix's article is open on SciELO under a Creative Commons licence; the CEDEPLAR paper is free to read; Dicken, Christaller and Krugman are in copyright. All entries were checked on 12 December 2026. Unreachable that day: the Deutsches Textarchiv (browser check), IBGE's main site and SIDRA (Cloudflare check), Econlib after one request (Cloudflare), the Anfavea yearbook page (406), the University of Chicago Press article page (403) and Jean-Paul Rodrigue's open textbook The Geography of Transport Systems (no answer).
+
+**Return:** [Economic geography](Economic-geography.lingua#r_YCWQPNDDF465X3AHEKC69PAWSG).
+} r_9GGXD4GBJ9X8BH55Z51EGGPSFA

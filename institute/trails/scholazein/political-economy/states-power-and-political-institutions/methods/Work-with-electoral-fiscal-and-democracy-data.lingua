@@ -1,0 +1,26 @@
+Import "../States-power-and-political-institutions.lingua"
+
+Work with electoral, fiscal and democracy data — event studies around elections (@pestate-methods-electoral-data: 0, is #chapter, #part-of @states-power-and-political-institutions, #source "../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM", #source "../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA", #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #states-power-and-political-institutions "../research/Investigate-the-political-business-cycle-in-Brazil.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y") { r_7QMQG4Z4MXCQDJBXSZRZ6MGGKK
+**Read:** [TSE open data portal](../sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM), the descriptions of results and candidates; [V-Dem](../sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA), the codebook entries for the electoral and liberal democracy indices; [Ipeadata](../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7) and the Banco Central for fiscal and macroeconomic series; [IBGE and SIDRA](../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV) for quarterly GDP.
+
+**The source first.** Political economy needs three kinds of data put together. *Electoral data* give the dates and results of elections, the parties of winners and their vote shares; the Tribunal Superior Eleitoral publishes them by municipality and polling section. *Policy and outcome data* give spending, revenue, the primary balance, inflation, unemployment and growth, monthly or quarterly. *Institutional indices* give scores for democracy, rule of law or corruption; V-Dem builds them from the coded judgments of thousands of country experts, with measures of uncertainty. Brazil's general elections, for president, Congress and governors, take place in October every four years, 1994, 1998 and so on to 2022 and 2026; municipal elections in the even years between, 1996 to 2024.
+
+**A method: the event study.** To test a political business cycle, line up each election at time zero and compare the path of a variable in the quarters or years before and after, averaged across elections. If spending rises in the year before elections and falls after, the pattern appears as a peak at zero. A comparison group helps: municipal elections affect municipal spending but not federal, so federal spending in a municipal election year is a control. The main pitfalls are few events, eight general elections since 1994, and shocks that coincide with elections by chance, such as the crisis of 2002 or the pandemic of 2020.
+
+**Its conditions.** Brazil's electoral data are among the most complete in the world because of electronic voting since 1996 and the TSE's open data policy. Fiscal data became comparable across states and municipalities after the Fiscal Responsibility Law of 2000. V-Dem, based at the University of Gothenburg, began publishing in 2014 with series back to 1789 for some countries.
+
+**Interpretation.** Quantitative political economy treats these data as the test of theories; critics warn that indices such as V-Dem's encode judgments about what democracy is, and that event studies with few events can find patterns by chance. The methods here require stating hypotheses in advance and reporting all results. A useful discipline is a short pre-analysis plan: write down the variables, windows, comparison groups and the result that would count against your hypothesis, and date it before you download the data. Any change made later is reported as a change.
+
+**Work:**
+
+1. Download from the TSE portal the results of one presidential election and compute the winner's share by state.
+2. From Ipeadata or the Banco Central, take a monthly fiscal series and compute its average in the twelve months before and after each general election since 1998.
+3. From V-Dem, compare Brazil with two other Latin American countries since 1985, and report the uncertainty intervals as well as the point estimates.
+4. Write a data note for the investigation, with sources, series codes and dates.
+
+**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) and [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
+
+**Continue:** [Investigate whether Brazil has a political business cycle](../research/Investigate-the-political-business-cycle-in-Brazil.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y).
+
+**Return:** [States, power, and political institutions](../States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ).
+} r_7QMQG4Z4MXCQDJBXSZRZ6MGGKK

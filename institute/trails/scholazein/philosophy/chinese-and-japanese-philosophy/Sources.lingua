@@ -1,0 +1,48 @@
+Import "Chinese-and-Japanese-philosophy.lingua"
+Import "sources/Analects-Legge-and-Chinese-text.lingua"
+Import "sources/Mencius-Legge-1875.lingua"
+Import "sources/Xunzi-Dubs-and-Wang-Xianqian.lingua"
+Import "sources/Mozi-Mei-1929.lingua"
+Import "sources/Han-Feizi-Chinese-text.lingua"
+Import "sources/Tao-Teh-King-Legge.lingua"
+Import "sources/Chuang-Tzu-Giles.lingua"
+Import "sources/Platform-Sutra-CBETA-and-BDK.lingua"
+Import "sources/Zhu-Xi-Bruce-1922.lingua"
+Import "sources/Wang-Yangming-Henke-1916.lingua"
+Import "sources/Nishida-and-Tanabe-Aozora.lingua"
+Import "sources/Guodian-Xing-zi-ming-chu.lingua"
+Import "sources/Stanford-Encyclopedia-entries.lingua"
+Import "sources/Chinese-Text-Project.lingua"
+Import "sources/Fingir-e-Educar-Ho-Yeh-Chia.lingua"
+Import "sources/Antropologia-da-experiencia-Nishida.lingua"
+Import "sources/Mencius-Trans-Form-Acao.lingua"
+Import "sources/Sotoshu-South-America-and-Fukanzazengi.lingua"
+
+Chinese and Japanese philosophy sources (@cjphil-sources: 0, is #chapter, #part-of @chinese-and-japanese-philosophy) { r_1Q9KXKX0JWE4M24WSD6WNDGYT5
+The trail reads the classical Chinese texts in public-domain English translations — Legge, Dubs, Mei, Giles, Bruce and Henke — beside open Chinese texts on Project Gutenberg, Wikisource and CBETA, and the Japanese texts on Aozora Bunko. The Stanford Encyclopedia is the secondary guide. Brazilian and Portuguese-language sources give a Brazilian reading of Xunzi, an introduction to Nishida, a recent Mencius article in a Brazilian journal, and the Portuguese Fukanzazengi with the history of Sōtō Zen in São Paulo. Every Record says what was opened on 12 December 2026.
+
+The following source Records belong to this trail:
+
+- [The Analects — James Legge's translation and the Chinese text on Project Gutenberg](sources/Analects-Legge-and-Chinese-text.lingua#r_AQBPKJJBS1ZZ4Y0TXTJ3HA6DK2)
+- [The Life and Works of Mencius — James Legge, 1875, with the Chinese text](sources/Mencius-Legge-1875.lingua#r_CBB8J7JP7H65B3VCM1RPYAWHJB)
+- [The Works of Hsüntze — Homer H. Dubs, 1928, and Wang Xianqian's Xunzi jijie](sources/Xunzi-Dubs-and-Wang-Xianqian.lingua#r_VQ8X4B5MS93TFTCESX7BFB7APE)
+- [The Ethical and Political Works of Motse — Mei Yi-pao, 1929, with the Chinese text](sources/Mozi-Mei-1929.lingua#r_RME9QVVBDPVDJ0F2GHQS1MRR8H)
+- [Han Feizi — the Chinese text on Project Gutenberg](sources/Han-Feizi-Chinese-text.lingua#r_38K32NCVWXWXF7JQW0XEF7TPYT)
+- [The Tao Teh King — James Legge's translation, with the Chinese text](sources/Tao-Teh-King-Legge.lingua#r_JVW1P68Y0XCXJWBNKTKZ3QQKVT)
+- [Chuang Tzŭ — Herbert A. Giles, 1889, with the Chinese chapters on Wikisource](sources/Chuang-Tzu-Giles.lingua#r_CVA11YNW9NWPKZAZV6C0WV4SFN)
+- [The Platform Sutra — the Chinese texts in CBETA and McRae's BDK translation](sources/Platform-Sutra-CBETA-and-BDK.lingua#r_8CHVCXJ5Y40A3FJF5694KKNM99)
+- [The Philosophy of Human Nature by Chu Hsi — J. Percy Bruce, 1922](sources/Zhu-Xi-Bruce-1922.lingua#r_V8ECHFWAMVXC9QJ0ND5R93NKD9)
+- [The Philosophy of Wang Yang-ming — Frederick Goodrich Henke, 1916](sources/Wang-Yangming-Henke-1916.lingua#r_SGCNHJR46VRY66NDCSBKJEDCZW)
+- [Nishida and Tanabe on Aozora Bunko — An Inquiry into the Good, Principles for a New World Order and Memento mori](sources/Nishida-and-Tanabe-Aozora.lingua#r_J2ZCGQY836N73R2EAY8E832XD7)
+- [The Guodian manuscript Xing zi ming chu — the Chinese Wikisource transcription](sources/Guodian-Xing-zi-ming-chu.lingua#r_97QFJCAXVKPXGS4WN0ZW6RAB8C)
+- [Stanford Encyclopedia of Philosophy — entries on Chinese and Japanese philosophy](sources/Stanford-Encyclopedia-entries.lingua#r_KB5MNKVV5BS1CAXCZGGRGKKZ4Z)
+- [Chinese Text Project — ctext.org](sources/Chinese-Text-Project.lingua#r_75RH2QH48NP1HQRJ4ZC89KV168)
+- [Fingir e Educar — Imitar e Aprender, o wei na educação clássica chinesa — Ho Yeh Chia](sources/Fingir-e-Educar-Ho-Yeh-Chia.lingua#r_62A0XT27JMJBFR0HHKYE751PYJ)
+- [Por uma antropologia da experiência em Nishida Kitaro — Igor de Benedetto e Silva](sources/Antropologia-da-experiencia-Nishida.lingua#r_2JFX3RADRBKBPPZVXM4FWQNWDN)
+- [Study on Mencius' theory of human nature and moral concepts — Deng Jiafu, Trans/Form/Ação, 2024](sources/Mencius-Trans-Form-Acao.lingua#r_P5X47QB704RZG2CGY4KQHQD37A)
+- [Sōtō Zen in South America and Dōgen's Fukanzazengi in Portuguese — Sōtōshū](sources/Sotoshu-South-America-and-Fukanzazengi.lingua#r_8J0YTS5CTB8C3ZWEZZJ69ZRW0X)
+
+**Portuguese-language books named, not inspected.** Brazilian editions exist for several readings; their contents were not opened for this trail, and they are listed for the learner to find in a library: Confúcio, Os Analectos, Editora Unesp, 2012, ISBN 978-85-395-0227-7 (publisher, year and ISBN from the Open Library catalogue, which does not name the translator); Confúcio, Os Analectos, translated from D. C. Lau's English edition, L&PM Pocket, Porto Alegre, 2006, ISBN 978-85-254-1563-9 (catalogue record; Costa's bibliography gives the translation as Lau's and the year as 2007); Anne Cheng, História do pensamento chinês, translated by Gentil Evelino Titton, Vozes, Petrópolis, 2008; Marcel Granet, O pensamento chinês, translated by Vera Ribeiro, Contraponto, Rio de Janeiro, 1997. The last two are cited from the bibliography of Matheus Oliva da Costa's postdoctoral project at the University of São Paulo, [Análise da teoria do conhecimento do Mestre Xun](https://filosofia.fflch.usp.br/sites/filosofia.fflch.usp.br/files/matheus_oliva_da_costa_projeto_posdoc_2021.pdf) (September 2020), which was read on 12 December 2026 for its summary and references and is itself a guide to Chinese philosophy as studied in Brazil.
+
+**Access.** Project Gutenberg texts are public domain in the USA. The Internet Archive scans of Legge (1875), Bruce (1922) and Henke (1916) are marked not in copyright; Dubs (1928) and Mei (1929) are public domain in the United States and may be protected elsewhere. CBETA is CC BY-NC-SA 4.0; Wikisource and Aozora Bunko texts are free to reuse under their terms; Trans/Form/Ação is CC BY 4.0. The Stanford Encyclopedia, the BDK and Sōtōshū pages and the Portuguese articles are free to read with rights reserved or no licence stated, so the trail links and paraphrases them. The Chinese Text Project was unreachable for automated checks on 12 December 2026; its Record says what was done instead.
+} r_1Q9KXKX0JWE4M24WSD6WNDGYT5

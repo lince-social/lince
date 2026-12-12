@@ -1,0 +1,15 @@
+Import "../Geography-of-Brazil.lingua"
+
+Biomas — IBGE geosciences files and synthesis (@geobr-ibge-biomas: 0, is #reference, #part-of @geobr-sources) { r_197AA24NV2MPK29KVJTS70TERS
+Instituto Brasileiro de Geografia e Estatística, Diretoria de Geociências. Biomes folder of the environmental studies: "Síntese Descrição Biomas", 3 pages, PDF metadata dated 2012, citing the 2004 first-approximation biomes map; maps of biomes at 1:5,000,000 and of biomes and the coastal-marine system at 1:250,000; the map of the area of the Lei da Mata Atlântica, law 11.428 of 2006; and the table "Bioma Predominante por Município 2024". Portuguese.
+
+Files: https://geoftp.ibge.gov.br/informacoes_ambientais/estudos_ambientais/biomas/
+
+**Licence:** IBGE public data; cite IBGE as source.
+
+**Inspected on 12 December 2026:** the synthesis in full (shares of the territory: Amazônia about 49 per cent, Cerrado 24, Mata Atlântica 13, Caatinga 10, Pantanal 2, Pampa 2, with notes on use and alteration); the 2024 municipal table, counted: 5,572 units, Mata Atlântica 2,741, Caatinga 1,095, Cerrado 1,062, Amazônia 503, Pampa 162, Pantanal 9; the listing of the map folder. The map sheets themselves were not opened.
+
+**How to use it:** the official biome boundaries and their municipal assignment, to join with census data. The physical explanation of each biome is taught in the Physical geography trail.
+
+**Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_197AA24NV2MPK29KVJTS70TERS

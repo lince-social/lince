@@ -1,0 +1,51 @@
+Import "Economic-history.lingua"
+Import "sources/Maddison-Project-Database-2023.lingua"
+Import "sources/Seshat-Global-History-Databank.lingua"
+Import "sources/German-Ideology-Marx-Engels.lingua"
+Import "sources/Capital-Volume-One-Part-Eight-Marx.lingua"
+Import "sources/Wealth-of-Nations-Smith.lingua"
+Import "sources/Avalon-Hammurabi-and-Bretton-Woods.lingua"
+Import "sources/CORE-The-Economy-Microeconomics.lingua"
+Import "sources/Cultura-e-Opulencia-do-Brasil-Antonil.lingua"
+Import "sources/Estatisticas-do-Seculo-XX-IBGE.lingua"
+Import "sources/Formacao-Economica-do-Brasil-Furtado.lingua"
+Import "sources/Slave-Voyages.lingua"
+Import "sources/Results-of-the-First-Five-Year-Plan-Stalin.lingua"
+Import "sources/Great-Transformation-Polanyi.lingua"
+Import "sources/Passages-from-Antiquity-to-Feudalism-Anderson.lingua"
+Import "sources/Stone-Age-Economics-Sahlins.lingua"
+
+Economic history sources — databases, classic texts and Brazilian evidence (@econh-sources: 0, is #chapter, #part-of @economic-history) { r_S9W3XJSM4SEX940R1XYQ8QESQD
+The trail reads two long-run databases, the classic arguments about how societies organised work and wealth, primary documents written by rulers, planters and planners, and Brazilian evidence from the colonial sugar mill to the twentieth-century national accounts. The lessons write their own explanations and assign exact sections; every book and dataset stays outside the repository.
+
+**Data.**
+
+- [Maddison Project Database 2023 — Jutta Bolt and Jan Luiten van Zanden](sources/Maddison-Project-Database-2023.lingua#r_28C71H4NKT1RJ32Y7KERVV5DZ3)
+- [Seshat Global History Databank](sources/Seshat-Global-History-Databank.lingua#r_VWMWFAYG27J2ZDKTRA1HDSW5AG)
+- [SlaveVoyages — the Trans-Atlantic Slave Trade Database and estimates](sources/Slave-Voyages.lingua#r_AH5BEK5T88SAXD2ZJ6XR4XNH3M)
+- [Estatísticas do Século XX — IBGE](sources/Estatisticas-do-Seculo-XX-IBGE.lingua#r_0957VTKWXT67HG09N5QYVNNGX7)
+
+**Primary documents.**
+
+- [The Avalon Project — the Code of Hammurabi, the Statute of Laborers and the Bretton Woods Agreements](sources/Avalon-Hammurabi-and-Bretton-Woods.lingua#r_WRQJ0YAZ8HY6HY569SSRCYT6N6)
+- [Cultura e opulência do Brasil por suas drogas e minas — André João Antonil](sources/Cultura-e-Opulencia-do-Brasil-Antonil.lingua#r_9CHJFB15CPZ737HVZBQG1V2VD4)
+- [The Results of the First Five-Year Plan — J. V. Stalin](sources/Results-of-the-First-Five-Year-Plan-Stalin.lingua#r_ADZNCC9BPR73591024M8JE8DQY)
+
+**Classic arguments.**
+
+- [An Inquiry into the Nature and Causes of the Wealth of Nations — Adam Smith](sources/Wealth-of-Nations-Smith.lingua#r_CD0XGBGVDT8B0DYQERJAZDW8TR)
+- [The German Ideology, Part I — Karl Marx and Friedrich Engels](sources/German-Ideology-Marx-Engels.lingua#r_YGW8NZTXRSX2B7W2Y7QG5MD0AN)
+- [Capital, Volume One, Part VIII — Primitive Accumulation — Karl Marx](sources/Capital-Volume-One-Part-Eight-Marx.lingua#r_ZS55NAZNVW6MJKBPFMA303NJTM)
+- [The Great Transformation — Karl Polanyi](sources/Great-Transformation-Polanyi.lingua#r_2XF92ZCX3VQ264725MAMBRCNGE)
+- [Passages from Antiquity to Feudalism — Perry Anderson](sources/Passages-from-Antiquity-to-Feudalism-Anderson.lingua#r_TQV1RR3Q9ZQVFM9NPRGRNRYSMV)
+- [Stone Age Economics — Marshall Sahlins](sources/Stone-Age-Economics-Sahlins.lingua#r_R1GPZ0DX72543FDQTDQVYXTT52)
+- [Formação Econômica do Brasil — Celso Furtado](sources/Formacao-Economica-do-Brasil-Furtado.lingua#r_PNMSPXNR82Y8MNZCDFFTNRNCP7)
+
+**Modern companion.**
+
+- [The Economy 2.0 — Microeconomics, units 1 and 2 — The CORE Econ team](sources/CORE-The-Economy-Microeconomics.lingua#r_GHT14A9H3PRFXBC920MT58SH1Z)
+
+**Access, checked 12 December 2026.** Open and read: the Maddison workbook, CC BY 4.0; the Seshat variable lists and terms, with public data under CC BY-SA 4.0 after free registration; Smith on Project Gutenberg; Marx and Engels and Stalin at the Marxists Internet Archive; the Avalon Project documents; CORE under CC BY-NC-ND 4.0; Antonil's 1711 first edition on the Internet Archive; and the IBGE volume, read through its bookmarks. In copyright and not opened: Polanyi, Anderson and Sahlins, whose Internet Archive scans are controlled lending and were checked only for edition metadata, and Furtado, for which no authorised open copy was found. Behind a browser check and not read: SlaveVoyages and the IBGE catalogue page. Ipeadata was reached but is a JavaScript application. Rival works named in the lessons — Brenner, Dobb and Sweezy, Finley, Pomeranz, Allen, Mokyr, Acemoglu and Robinson, Eric Williams, Fragoso and Florentino, Kornai — are named from the bibliography or, for Allen and Pomeranz, as cited in CORE, and were not inspected; Broadberry and his co-authors appear in the Maddison sources sheet.
+
+**Return:** [Economic history — how societies organised work and wealth](Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+} r_S9W3XJSM4SEX940R1XYQ8QESQD

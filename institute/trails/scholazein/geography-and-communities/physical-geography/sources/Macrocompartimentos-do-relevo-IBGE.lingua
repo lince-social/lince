@@ -1,0 +1,13 @@
+Import "../Physical-geography.lingua"
+
+Macrocaracterização dos compartimentos de relevo do Brasil — IBGE (@physgeo-ibge-relevo: 0, is #reference, #part-of @physgeo-sources) { r_DHBG63CTJKWFCCJ6RQEDW5V2H8
+Instituto Brasileiro de Geografia e Estatística, Diretoria de Geociências. **Compartimentos de relevo** — map of Brazil at 1:12 000 000, polyconic projection, datum SIRGAS 2000, central meridian 54° W. Distributed as [macrocaracterizacao_compartimentos_relevo.pdf](https://geoftp.ibge.gov.br/informacoes_ambientais/geomorfologia/mapas/brasil/macrocaracterizacao_compartimentos_relevo.pdf) in the IBGE geosciences file server, alongside [relevo_2006.pdf](https://geoftp.ibge.gov.br/informacoes_ambientais/geomorfologia/mapas/brasil/relevo_2006.pdf) and the folders of the 1:250 000 geomorphology series. Português brasileiro.
+
+**Licence:** the map sheet carries no licence statement. Reuse terms are published on IBGE's main site, which answered with a bot check on 12 December 2026, so they were not read; cite IBGE as the source and link the file rather than redistributing it.
+
+**Inspected on 12 December 2026:** the macro-compartments PDF was downloaded to a scratch folder outside the repository and its single embedded raster image viewed. The legend has seven classes — chapadas, depressões, patamares, planaltos, planícies, serras and tabuleiros — plus water bodies; the map shows planícies along the Amazon, the Araguaia (Bananal) and the Pantanal, tabuleiros along the Northeast and Espírito Santo coasts, serras along the Serra do Mar and Mantiqueira and in Bahia and Minas Gerais, and chapadas in Piauí, Bahia and Mato Grosso. relevo_2006.pdf (11.8 MB) was downloaded but is a raster without a text layer and was not studied. The IBGE Manual Técnico de Geomorfologia is distributed only through biblioteca.ibge.gov.br, which answered with a bot check, so it was not inspected.
+
+**How to use it:** the official small-scale picture to set beside [Ross 1985](Relevo-brasileiro-Ross-1985.lingua#r_C3RZCS3M3YBA4EPETXCTPJSKH2). Its seven classes are not the same as Ross's three; the relief lesson asks why.
+
+**Return:** [Physical geography sources — Ab'Sáber, Ross, an open textbook, and Brazilian official data](../Sources.lingua#r_PS7AEGD578FVZEXR7DJQFXESA5).
+} r_DHBG63CTJKWFCCJ6RQEDW5V2H8

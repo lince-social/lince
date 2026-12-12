@@ -1,0 +1,35 @@
+Import "../Impressionism-and-Post-Impressionism.lingua"
+
+Investigate who showed, who sold and how the pictures reached São Paulo (@impr-investigation: 0, is #chapter, #part-of @impressionism-and-post-impressionism, #source "../sources/Signac-Delacroix-to-Neo-Impressionism.lingua#r_NJ84VPTCPJS7H02YA4GMZF42M2", #source "../sources/Moffett-New-Painting-1986.lingua#r_YQN2QPZZVMVFNP0WD4BTAHYQHW", #source "../sources/Mauclair-French-Impressionists.lingua#r_Y904F5REQTXN3Q82A8EHGY3QXC", #source "../sources/MASP-Collection-Impressionism.lingua#r_7Q8MFSRGER8AH45MCVC0MEG8AV", #source "../sources/Fabris-Cezanne-Impressionismo-Brasil.lingua#r_C9YFB3S081NNKWXYY8QKDBHD0E") { r_X116ZPV1AKJR4ADKC8ZA7NCCTP
+**The question.** Impressionism is usually told as a story of liberation: painters left the Salon, sold through dealers and won. A second story, told in São Paulo, says that a great collection of these paintings was given to Brazil by its people. This investigation tests both stories against documents. Choose part A or part B, or do both for a fuller study; each is a real piece of research that a learner can finish with open sources and a library loan.
+
+**Part A — the eight group exhibitions, 1874–1886.**
+
+*Claim to test.* The independent exhibitions, with the dealers, replaced the Salon as the route to a career for the core Impressionists.
+
+*Alternative explanation to test against it.* The group exhibitions were a temporary tactic used by a changing coalition; the core painters moved between them and the Salon, and their success came later through dealers and foreign buyers rather than through the exhibitions themselves.
+
+*Data.* For each of the eight exhibitions — 1874, 1876, 1877, 1879, 1880, 1881, 1882, 1886 — record the place, the dates and the exhibitors. The full lists are in [The New Painting: Impressionism 1874–1886](../sources/Moffett-New-Painting-1986.lingua#r_YQN2QPZZVMVFNP0WD4BTAHYQHW), available through controlled digital lending; the original catalogues may be found in Gallica. A checked anchor is [Signac's chapter IV](../sources/Signac-Delacroix-to-Neo-Impressionism.lingua#r_NJ84VPTCPJS7H02YA4GMZF42M2), which quotes the title-list of 1886 with seventeen names. Then, for Monet, Renoir, Sisley, Pissarro, Degas, Morisot, Cézanne and Cassatt, record in which years each also submitted to the official Salon and with what result, using a catalogue raisonné, a museum chronology or a scholarly biography for each fact.
+
+*Analysis.* Build a table of artist by year, marking group exhibition, Salon accepted, Salon refused, or absent. Count how many artists showed in all eight exhibitions and how many in only one. Plot the number of exhibitors per year. Then add, where a source gives it, one dealer event per artist: first purchase by Durand-Ruel, first one-man show. Ask whether careers turned at the exhibitions or at the dealer events.
+
+**Part B — the road to São Paulo.**
+
+*Claim to test.* MASP's French nineteenth-century paintings were given to São Paulo by its people, as the credit line "Doação O povo de São Paulo" on works such as Renoir's [Rosa e azul](../sources/MASP-Collection-Impressionism.lingua#r_7Q8MFSRGER8AH45MCVC0MEG8AV) states.
+
+*Alternative explanation to test against it.* The works were bought on the depressed post-war European market by Pietro Maria Bardi with money that Assis Chateaubriand raised from businessmen, banks and his own media empire, and the donor names in the credit lines record a campaign of prestige and public celebration rather than a popular subscription.
+
+*Data.* From the MASP online collection, record for every French painting from Manet to Toulouse-Lautrec that the search shows: artist, title, date, inventory number, credit line with the donor's name and year. The search did not answer automated requests on 12 December 2026, so work in a browser and record the date of each visit. For each donor named, find who they were — a person, a firm, a bank, a state government — in Brazilian newspapers of the 1940s and 1950s in the [Hemeroteca Digital Brasileira](https://bndigital.bn.gov.br/hemeroteca-digital/) of the Biblioteca Nacional, searching the Diários Associados papers, Chateaubriand's own chain, for the reception ceremonies that MASP's courses describe. Read [Fabris's article](../sources/Fabris-Cezanne-Impressionismo-Brasil.lingua#r_C9YFB3S081NNKWXYY8QKDBHD0E) for the Brazilian scholarly frame.
+
+*Analysis.* Classify donors as private individuals, firms, public bodies or the "povo" formula. Plot entries by year. Compare what the newspapers of the time said about each gift with what later scholarship says about its purchase. Ask who gained what: prestige for donors, influence for Chateaubriand, a museum for the city.
+
+**Evidence to preserve.** For every fact, keep the source, its edition or URL, the date you consulted it and, for web pages, an archived copy made with a public web archive or a dated note of the exact text. Keep your tables as plain text or spreadsheet files in your own notes, outside this repository, and link them from a Record. Record what you could not reach, and why. Do not copy museum images into the repository; link them.
+
+**What a good result looks like.** A clear table; a short essay of 2,000–3,000 words that states the claim, presents the evidence, gives the alternative its strongest form, and concludes with what the evidence supports and what it cannot decide. Then revise after one reader's criticism and keep both versions.
+
+**The four lenses as a check.** Before you finish, ask of your conclusion: which ideas of the time made dealers and independent shows thinkable, or made a museum of European art in São Paulo desirable in 1947; who paid and what they wanted; where the artists — and, in Part B, Bardi and Chateaubriand — stood socially and politically; and which material facts, such as easel-sized canvases, photographs of stock and transport by sea, made the trade possible.
+
+**Shared foundations:** [History of Brazil](../../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for São Paulo and Brazil after 1945; [Brazilian and Latin American art](../../brazilian-and-latin-american-art/Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ) for MASP's role in Brazilian modernism; Ergon's [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for counting and plotting small historical datasets honestly.
+
+**Return:** [Impressionism and Post-Impressionism](../Impressionism-and-Post-Impressionism.lingua#r_YSQ0DR454XEP5G7A5MDJSZJT0K).
+} r_X116ZPV1AKJR4ADKC8ZA7NCCTP

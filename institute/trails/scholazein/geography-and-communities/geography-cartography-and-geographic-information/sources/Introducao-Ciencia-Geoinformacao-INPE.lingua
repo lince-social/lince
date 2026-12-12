@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Cartografia para Geoprocessamento — Júlio César Lima D'Alge, in Introdução à Ciência da Geoinformação, INPE (@carto-inpe-geoinformacao: 0, is #reference, #part-of @carto-sources) { r_K5G9R77X8060W3EEB3KK2EWRKW
+Júlio César Lima D'Alge. **Cartografia para Geoprocessamento**, chapter 6 of **Introdução à Ciência da Geoinformação**, edited by Gilberto Câmara, Clodoveu Davis and Antônio Miguel Vieira Monteiro, Instituto Nacional de Pesquisas Espaciais, São José dos Campos, online edition in the series Geoinformática: Teoria e Aplicações. Portuguese. The book page gives no date; the chapter treats SAD 69 as the current Brazilian datum, so it predates IBGE's adoption of SIRGAS2000 in 2005. [Book page with chapter PDFs](http://www.dpi.inpe.br/gilberto/livro/introd/) · [Chapter 6 PDF](http://www.dpi.inpe.br/gilberto/livro/introd/cap6-cartografia.pdf).
+
+**Licence:** freely available from INPE's site for reading; no reuse licence is stated on the book page. This trail links it and writes its own explanations.
+
+**Inspected on 12 December 2026:** the book page with its list of ten chapters and appendix; chapter 6 read in full, 32 pages: 6.1 Introdução; 6.2 Natureza dos dados espaciais and 6.2.1 Conceitos de geodésia, with table 1 of the IAU and Hayford ellipsoids; 6.3 Sistemas de coordenadas; 6.4 Projeções cartográficas with the parameters, figure 6 of the 1:1,000,000 sheets for Brazil, the UTM properties on page 6-13 and table 2 of projections and their Brazilian uses; 6.5 Transformações geométricas; 6.6 Conhecimento da incerteza; 6.7 Integração de dados, including INPE's organisation of Amazon deforestation monitoring by 1:250,000 sheets; 6.8 Integração com sensoriamento remoto, 6.8.1 to 6.8.6; and 6.9 Generalização cartográfica, 6.9.1 to 6.9.3 with the Douglas–Peucker figure. One slip was noticed: page 6-12 places Leme, São Paulo, at 2° S, where 22° S is meant; the zone and central meridian given are still correct.
+
+**How to use it:** the Portuguese-language textbook for the foundations. Read it as a careful technical text and as a document of the transition from SAD 69 to SIRGAS2000.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_K5G9R77X8060W3EEB3KK2EWRKW

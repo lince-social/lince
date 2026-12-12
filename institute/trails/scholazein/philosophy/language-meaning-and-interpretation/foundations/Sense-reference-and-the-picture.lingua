@@ -1,0 +1,45 @@
+Import "../Language-meaning-and-interpretation.lingua"
+
+Sense, reference and description — Frege, Russell and the Tractatus (@langmi-sense-reference: 0, is #chapter, #part-of @language-meaning-and-interpretation, #source "../sources/SEP-Frege.lingua#r_0JBRM0YM0HSCJCM5BBJWGJNGR7", #source "../sources/Russell-On-Denoting.lingua#r_7R00D5ZFCKP26PBFAJ7Y42A3JM", #source "../sources/Tractatus-Ogden.lingua#r_C1CW9VVB7ZP7R5KG46HPM37XV0", #language-meaning-and-interpretation "Meaning-use-and-action.lingua#r_TM99Y3PV0MZXYGTQ6X745BFKSM") { r_BDTHG1B4EHEGC5J7YN3QBXXGGT
+**Read:**
+
+1. Gottlob Frege, "Über Sinn und Bedeutung", Zeitschrift für Philosophie und philosophische Kritik 100, 1892, pages 25–50, in English as "On Sense and Reference" in Geach and Black's Translations from the Philosophical Writings of Gottlob Frege, or in Portuguese in Paulo Alcoforado's selection Lógica e Filosofia da Linguagem. Read the whole essay. If no copy is at hand, read Zalta's [Stanford entry on Frege](../sources/SEP-Frege.lingua#r_0JBRM0YM0HSCJCM5BBJWGJNGR7), sections 3.1 and 3.2, which reconstruct its argument closely.
+2. Bertrand Russell, ["On Denoting"](../sources/Russell-On-Denoting.lingua#r_7R00D5ZFCKP26PBFAJ7Y42A3JM), Mind, 1905: the whole paper, about fifteen pages.
+3. Ludwig Wittgenstein, [Tractatus Logico-Philosophicus](../sources/Tractatus-Ogden.lingua#r_C1CW9VVB7ZP7R5KG46HPM37XV0), Ogden's translation with the German: Russell's introduction; propositions 1–1.21; 2.1–2.225; 3.1–3.3; 4–4.0312; 4.1–4.116; 6.5–7.
+
+**The inherited question.** Locke and Saussure explained meaning by ideas or by a system of differences. Neither says how a sentence can be true of the world. At the end of the nineteenth century the question returned through mathematics: to show that arithmetic rests on logic, Frege needed an exact account of what names, predicates and sentences contribute to the truth of what is said. His answer, and Russell's correction of it, made the analysis of language the method of a new philosophy.
+
+**The source first.** Frege opens with a puzzle about identity. "a = a" is known without inquiry, while "a = b" can be a discovery, as when astronomers learned that the morning star and the evening star are the same planet. If a name contributed only its object, the two statements would say the same thing. So a name must also express a sense, the way in which its object is presented. "4" and "8/2" share a reference but differ in sense. A sentence expresses a thought as its sense and has a truth value as its reference. In reports of belief, such as "John believes that Mark Twain wrote Huckleberry Finn", a name refers not to its usual object but to its usual sense, which explains why substituting "Samuel Clemens" may change the truth of the report.
+
+Russell takes up Frege's examples and turns them against him. A denoting phrase is defined by its form: "a man", "every man", "the present King of France". Three puzzles test any theory. George IV wished to know whether Scott was the author of Waverley; Scott was the author, yet George IV did not wish to know whether Scott was Scott. By the excluded middle, either "the present King of France is bald" or its denial is true, yet neither the bald nor the non-bald include him. And how can we deny that something exists without referring to it? Russell's answer is that a definite description is not a name at all. "The present King of France is bald" says that there is exactly one present King of France and that whoever is King of France is bald. The sentence is false, and its denial, read as the claim that it is not the case that there is such a king who is bald, is true. The descriptive phrase disappears on analysis.
+
+The Tractatus generalises the program. The world is the totality of facts, not of things. We make pictures of facts, and a proposition is a logical picture of a possible state of affairs: its names stand for objects, and the way the names are combined shows how the objects would be combined if the proposition were true. The name means the object (3.203). The proposition shows its sense; it says that things stand so (4.022). What cannot be pictured, including the logical form that all pictures share, ethics and the meaning of life, cannot be said but only shown. The book ends by calling its own propositions a ladder to be thrown away and by its seventh proposition: whereof one cannot speak, thereof one must be silent.
+
+**Its conditions.** Frege taught mathematics at Jena for his whole career and was little read in his lifetime; his Begriffsschrift of 1879 had created modern quantificational logic. Russell found a contradiction in Frege's foundations in 1902 and spent the next decade with Whitehead on Principia Mathematica at Cambridge. Wittgenstein, trained as an engineer in Berlin and Manchester, came to Cambridge to study with Russell, drafted the Tractatus in notebooks while serving in the Austro-Hungarian army during the First World War, and finished it in 1918. It appeared in German in Ostwald's Annalen der Naturphilosophie in 1921 and in Ogden's English edition in 1922, as the edition's preface records. University chairs, a few journals such as Mind, and personal correspondence were the whole infrastructure of this revolution.
+
+**The argument reconstructed.** Frege's identity argument:
+
+1. "a = a" and "a = b" can differ in cognitive value: one is trivial and the other informative.
+2. If the meaning of a name were only its referent, then when a and b co-refer, the two sentences would have the same meaning.
+3. Sentences with the same meaning cannot differ in cognitive value.
+4. So the meaning of a name includes something besides its referent: its sense.
+
+Russell's analysis of "The F is G": there is at least one F; there is at most one F; and every F is G. A sentence with a description that applies to nothing is then false, not meaningless, and the excluded middle is saved by distinguishing whether the denial governs the whole sentence or only the predicate.
+
+**The strongest objection.** P. F. Strawson, in "On Referring", Mind, 1950, objected that Russell confused a sentence with its use. Someone who says "the present King of France is bald" does not assert that there is a king; they presuppose it, and if the presupposition fails, the question of truth does not arise. A second line, from Saul Kripke's Naming and Necessity, 1980, argues that proper names are not disguised descriptions at all: a name picks out its bearer through a chain of use that reaches back to a first naming, even when the speaker's descriptions of the bearer are wrong. Both works are named from the literature, not inspected here.
+
+**Interpretation.** The main reading of this period treats it as the birth of analytic philosophy: logic becomes the tool for revealing the true form of what we say beneath its grammatical surface. For the Tractatus, the standard reading takes Wittgenstein to believe that there are deep truths which can be shown but not said. A strong rival, the resolute reading associated with Cora Diamond and James Conant, holds that the book's own propositions are plain nonsense and that its aim is therapeutic: to free the reader from the wish for such truths. The Stanford entry on Wittgenstein, section 2.4, sets out the dispute. Decide which reading better explains 6.54.
+
+**Place in the conversation.** The Vienna Circle read the Tractatus as a charter for verificationism, and Quine, Davidson and formal semantics built on Frege; follow them in [Analytic philosophy](../../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1). Frege's quantifiers and Russell's analysis are taught formally in [Logic and philosophy of logic](../../logic-and-philosophy-of-logic/Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR). The principle that the meaning of a sentence is fixed by the meanings of its parts and their arrangement underlies the semantics of programming languages and the parsing of sentences by machine, taught in Ergon's [Language and speech technology](../../../../ergon/hephaestus/computer-science/language-and-speech-technology/Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ).
+
+**Work:**
+
+1. Give a new pair of co-referring names from Brazilian history or geography and use it to restate Frege's identity puzzle.
+2. Rewrite "The author of Dom Casmurro was born in Rio de Janeiro" and "The present Emperor of Brazil is bald" in Russell's three-part form. Show the two readings of the denial of the second.
+3. Write Strawson's objection as a reply to Russell in one paragraph, then Russell's best rejoinder.
+4. Pick one proposition of the Tractatus from 4.1–4.116, read the German and Ogden's English side by side, and say whether the translation decides any question the German leaves open.
+
+**Continue:** [Meaning as use and saying as doing — Wittgenstein, Austin and Grice](Meaning-use-and-action.lingua#r_TM99Y3PV0MZXYGTQ6X745BFKSM).
+
+**Return:** [Language, meaning, and interpretation](../Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+} r_BDTHG1B4EHEGC5J7YN3QBXXGGT

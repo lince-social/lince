@@ -1,0 +1,13 @@
+Import "../Contemporary-philosophy.lingua"
+
+Atlas do Desenvolvimento Humano no Brasil — online platform (@contphil-atlas-brasil: 0, is #reference, #part-of @contphil-sources) { r_RG7NW3X5WBT4FM4YXGGNT5C77N
+PNUD, Ipea and FJP. **Atlas do Desenvolvimento Humano no Brasil** — online platform for consulting and downloading the IDHM and its supporting indicators by municipality, state and metropolitan region. Portuguese. [atlasbrasil.org.br](https://www.atlasbrasil.org.br/). The 2013 report names it as the home of the data (www.atlasbrasil.org.br).
+
+**Licence:** not inspected.
+
+**Inspected on 12 December 2026:** not reachable. The secure site failed with an expired TLS certificate both by direct request and through a web reader; the plain-http address redirected to the same secure site. The page was not read with certificate checking disabled. Ipea's repository has a leaflet on the Atlas (`Atlas_do_desenvolvimento_humano_folder.pdf`), downloaded but not used as a source.
+
+**How to use it:** the data source for the investigation. When you reach it, record the date, the platform version, the indicator glossary and the download format before analysing anything. If it is still unavailable, the investigation can start from the 27 states using the 2013 report's tables, and from IBGE for later years.
+
+**Return:** [Contemporary philosophy sources — encyclopedias, open papers, Brazilian data and Portuguese scholarship](../Sources.lingua#r_RCARJQY1CS49KDRRTRWEJYY58D).
+} r_RG7NW3X5WBT4FM4YXGGNT5C77N

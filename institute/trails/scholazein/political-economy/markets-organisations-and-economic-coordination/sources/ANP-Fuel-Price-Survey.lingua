@@ -1,0 +1,13 @@
+Import "../Markets-organisations-and-economic-coordination.lingua"
+
+ANP — weekly fuel price survey and historical series (@pemkt-anp-fuel-prices: 0, is #reference, #part-of @pemkt-sources) { r_TTHP9J6JW5KJRQEQZP9E6S0VA3
+Agência Nacional do Petróleo, Gás Natural e Biocombustíveis, **ANP**. **Levantamento de Preços de Combustíveis** and **Série Histórica de Preços de Combustíveis e de GLP**, open data. Portuguese. [Historical series, open data](https://www.gov.br/anp/pt-br/centrais-de-conteudo/dados-abertos/serie-historica-de-precos-de-combustiveis) · [Recent weekly survey](https://www.gov.br/anp/pt-br/assuntos/precos-e-defesa-da-concorrencia/precos/levantamento-de-precos-de-combustiveis-ultimas-semanas-pesquisadas).
+
+**Licence:** open government data.
+
+**Inspected on 12 December 2026:** both pages answered; the historical-series page states that the ANP follows the prices charged by retailers of automotive fuels and of LPG in 13-kilogram cylinders through a weekly price survey carried out by a contracted company. The data files themselves were not downloaded in this check.
+
+**How to use it:** the data for the methods lesson and the investigation; download station-level files and keep their dates.
+
+**Return:** [Markets and coordination sources — Smith, Hayek, Polanyi, Coase and Brazilian markets](../Sources.lingua#r_F0R41497EGB17AX042D8VE8FQ1).
+} r_TTHP9J6JW5KJRQEQZP9E6S0VA3

@@ -1,0 +1,21 @@
+Import "../Foundations-of-looking.lingua"
+
+Museum open-access collections — object records, images and provenance (@fol-open-collections: 0, is #reference, #part-of @fol-sources) { r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD
+The online collection databases of museums that publish full object records and free images of public-domain works. Each record is a primary document about the object: title, maker, date, medium, dimensions, inscriptions, provenance, exhibition history and bibliography.
+
+- **Rijksmuseum, Amsterdam** — [rijksmuseum.nl/en](https://www.rijksmuseum.nl/en); public-domain works marked as such, with downloadable images.
+- **The Metropolitan Museum of Art, New York** — [Open Access](https://www.metmuseum.org/hubs/open-access): images of public-domain works under CC0.
+- **National Gallery, London** — [nationalgallery.org.uk](https://www.nationalgallery.org.uk/).
+- **National Gallery of Art, Washington** — [nga.gov](https://www.nga.gov/), open-access images.
+- **Art Institute of Chicago** — [artic.edu/collection](https://www.artic.edu/collection), CC0 images of public-domain works.
+- **Louvre** — [collections.louvre.fr](https://collections.louvre.fr/en/).
+- **Brazil:** the [MASP collection](https://masp.org.br/acervo), São Paulo; the [Pinacoteca de São Paulo](https://pinacoteca.org.br/); the [Museu Paulista da USP](https://www.museupaulista.usp.br/); the Museu Nacional de Belas Artes, Rio de Janeiro; the [Brasiliana Iconográfica](https://www.brasilianaiconografica.art.br/), which joins the images of Brazil held by the Instituto Moreira Salles, the Biblioteca Nacional, the Pinacoteca and the Itaú collection.
+
+**Licence:** varies by museum and by object. Read the rights line of each record; most of these museums release images of public-domain works freely, and some ask for credit.
+
+**Inspected on 12 December 2026:** the Rijksmuseum record for Johannes Vermeer's *The Milkmaid*, object number SK-A-2344 (oil on canvas, c. 1660, height 45.5 cm × width 41 cm; credit line "Purchased with the support of the Vereniging Rembrandt", purchase 1908; copyright "Public domain"), read in full including its subject keywords and its provenance chain from Pieter Claesz van Ruijven and Maria de Knuijt in Delft, through the Dissius sale of 16 May 1696 and eighteenth-century Amsterdam sales, to the Six family and the purchase of 1908, with references to Montias 1989. The Rijksmuseum, Louvre collections, MASP, Pinacoteca and Brasiliana Iconográfica sites answered normally. The Met answered 429; the NGA and the Art Institute of Chicago answered 403 to automated requests; the Museu Paulista site did not answer; none of these was read.
+
+**How to use it:** always end at the holding museum's record. Copy its object number, rights line and credit line into your notes, and save the date you read it, because records change as research advances.
+
+**Return:** [Foundations of looking sources — open textbook, museum records, period treatises and method books](../Sources.lingua#r_Y5463BMV55BWGKQ4A7P6TSY37R).
+} r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD

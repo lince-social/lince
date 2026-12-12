@@ -1,0 +1,46 @@
+Import "../Ethics-value-and-moral-reasoning.lingua"
+
+Consequences and the greatest happiness — Bentham, Mill and Singer (@ethvm-utility: 0, is #chapter, #part-of @ethics-value-and-moral-reasoning, #source "../sources/Bentham-Introduction-Bennett.lingua#r_1WHHWJ41SA4VM78TRBN9TRNQD2", #source "../sources/Mill-Utilitarianism-Gutenberg.lingua#r_HBMDFDD1TBFR6TP7M1MQMJDRJ7", #source "../sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ", #source "../sources/Gendler-PHIL-181-Open-Yale.lingua#r_3KDYKR9S7C0AJMJQ9PVB5GYX90", #source "../sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH", #ethics-value-and-moral-reasoning "Freedom-agreement-and-care.lingua#r_0XCZ7XG71GBFMPT7H23Z01HK57") { r_ZCBVPF96KNJWNHMQ8AK3GPWN7K
+**Read:**
+
+- Jeremy Bentham, *An Introduction to the Principles of Morals and Legislation*, printed 1780 and published 1789, chapter 1, "The Principle of Utility", and chapter 4, "Measuring Pleasure and Pain", plus the footnote in chapter 17 that ends "Can they suffer?" (page 143 of Bennett's version). Use [Jonathan Bennett's modernised version](../sources/Bentham-Introduction-Bennett.lingua#r_1WHHWJ41SA4VM78TRBN9TRNQD2).
+- John Stuart Mill, *Utilitarianism*, 1863, chapter II, "What Utilitarianism Is", and chapter IV, "Of What Sort of Proof the Principle of Utility Is Susceptible"; then chapter V, on justice, for the objection that follows. Use [Project Gutenberg ebook 11224](../sources/Mill-Utilitarianism-Gutenberg.lingua#r_HBMDFDD1TBFR6TP7M1MQMJDRJ7).
+- Peter Singer, "Famine, Affluence, and Morality", *Philosophy and Public Affairs* 1, 1972. This is a copyrighted article and is named here without inspection; see [named modern works](../sources/Modern-works-named-not-inspected.lingua#r_SNX5X1KMKW0MW3JCDBP78CGYYH).
+- Guide: Walter Sinnott-Armstrong, "Consequentialism", in the [Stanford Encyclopedia](../sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ), sections 1–5. Optionally Gendler's lecture 12, "Utilitarianism and its Critiques", in [PHIL 181](../sources/Gendler-PHIL-181-Open-Yale.lingua#r_3KDYKR9S7C0AJMJQ9PVB5GYX90).
+
+**The inherited question.** Epicurus had already made pleasure and the absence of pain the good; see the Greek trail's [Epicurus: desire, pleasure, and the fear of death](../../ancient-greek-philosophy/schools/Epicurus.lingua#r_6KHZKEFRKY1J18Z7TSRAJABZQP). Hume had shown that much of what we approve, justice above all, we approve because it is useful. The question left for the age of reform was practical. If laws, prisons, poor relief and empire were to be judged, by what single public standard should they be judged? Custom, natural rights and the will of God each seemed to Bentham to be private feeling dressed as principle.
+
+**The source first.** Bentham's first sentence: nature has placed mankind under the governance of two sovereign masters, pain and pleasure. The principle of utility approves or disapproves of any action according to its tendency to increase or reduce the happiness of the party whose interest is in question. Chapter 4 makes this a method: a pleasure or pain is valued by its intensity, duration, certainty and nearness. For acts one adds fecundity and purity, and for a community, extent, the number of people affected. In chapter 17 he asks where the line of moral concern should fall, and answers that the question is not whether a being can reason or talk, but whether it can suffer.
+
+Mill keeps the standard: actions are right in proportion as they tend to promote happiness, and wrong as they tend to produce the reverse. He then answers the charge that this is a doctrine "worthy only of swine". Pleasures differ in quality as well as quantity, and those who know both prefer the higher: "better to be Socrates dissatisfied than a fool satisfied." In chapter IV he offers the only proof he thinks possible. The sole evidence that a thing is desirable is that people actually desire it; each person desires their own happiness; so the general happiness is a good to the aggregate of all persons.
+
+**Its conditions.** Bentham was a London lawyer of independent means who never practised. He wrote codes for governments and designed the Panopticon prison, and he worked in a Britain where the franchise was narrow and the criminal law brutal. Utility was a reformer's weapon against the courts and the gentry. Mill was trained by his father to carry it on. He worked for decades at the East India Company and published in periodicals for a new middle-class public. His mental crisis at twenty, recorded in his *Autobiography*, is the origin of the higher pleasures. Singer wrote in 1971 during the famine and refugee crisis in East Bengal, in a world where television brought distant suffering into the house. The [nineteenth-century trail](../../nineteenth-century-philosophy/Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6) places Bentham and Mill beside Comte and Marx.
+
+**The argument reconstructed.** Mill's proof:
+
+1. The only evidence that something is desirable is that people desire it.
+2. Each person desires their own happiness.
+3. So each person's happiness is a good to that person.
+4. So the general happiness is a good to the aggregate of all persons.
+5. People desire nothing except happiness, its parts or its means; virtue, money and fame are desired as parts of happiness.
+6. So happiness is the sole end of conduct, and promoting it is the test of morality.
+
+Singer's argument: if we can prevent something very bad without sacrificing anything of comparable moral importance, we ought to do it. Suffering and death from lack of food are very bad, and distance and the number of other people who could help make no moral difference. So the affluent ought to give much more than they do, and such giving is duty, not charity.
+
+**The strongest objection.** Moore attacked premise 1 in 1903. "Visible" means able to be seen, but "desirable" means worthy of desire, not able to be desired; and step 4 does not follow from step 3 any more than "each person's good" adds up to a good everyone pursues. The deeper objection is justice. Because utilitarianism adds up welfare across people, it seems to allow sacrificing one innocent person whenever the sum is larger. This is the scapegoat, the surgeon who harvests one patient for five, the trolley cases of the [methods lesson](../methods/Cases-principles-and-the-meaning-of-ought.lingua#r_P153696G9MT3S7HP8Z96RWYG3S). Mill's chapter V tries to absorb justice into utility through rules that protect security. Rawls later says that utilitarianism does not take seriously the distinction between persons.
+
+**Interpretation.** The main reading makes utilitarianism a criterion of right action applied act by act. The rival reading, supported by Mill's chapter II on secondary principles and by Henry Sidgwick, makes it a theory of which rules, institutions and dispositions are best. Most of the time people should follow ordinary moral rules, and the principle judges the rules. Decide which reading fits Mill's text better, and whether the rule reading collapses back into the act reading when a rule clearly fails.
+
+**Place in the conversation.** Bentham's question about suffering leads to Singer's *Animal Liberation* and modern animal ethics. Welfare economics, cost-benefit analysis and the health-economic use of quality-adjusted life years are its public descendants. Their [political economy](../../../political-economy/political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R) is studied in Scholazein, and their medical use in Ergon's [Medicine](../../../../ergon/gaia/medicine/Medicine.lingua#r_6DTDCDP6JQ2AV7S78QPGKM2V65). Against it stand Kant's dignity, from the [previous lesson](Duty-reason-and-the-moral-law.lingua#r_1FH3SCA01APR3NC79W1SVP7SZF), and Rawls's contract, in the [next](Freedom-agreement-and-care.lingua#r_0XCZ7XG71GBFMPT7H23Z01HK57).
+
+**Work:**
+
+1. Apply Bentham's seven dimensions to a real local decision, such as closing a street for a weekly market. Make a table, and note each place where you had to guess a number. What does the guessing show?
+2. Write out Moore's objection to Mill's proof in three sentences. Then write the best reply on Mill's behalf, using his phrase "all the proof which the case admits of".
+3. Reconstruct Singer's argument as premises. Find the premise a reader is most likely to reject, and say what giving would follow from a weaker version of it.
+4. Brazil's public health system, SUS, must decide which treatments to fund. Write 300 words on what a utilitarian, a Kantian and an Aristotelian would each want such a decision to consider. Return to this task after the investigation.
+
+**Continue:** [After God and nature — existentialist freedom, contract and care](Freedom-agreement-and-care.lingua#r_0XCZ7XG71GBFMPT7H23Z01HK57).
+
+**Return:** [Ethics, value, and moral reasoning](../Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X).
+} r_ZCBVPF96KNJWNHMQ8AK3GPWN7K

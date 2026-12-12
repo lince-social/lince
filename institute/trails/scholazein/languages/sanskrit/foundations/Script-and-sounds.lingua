@@ -1,0 +1,45 @@
+Import "../Sanskrit.lingua"
+
+Read Devanagari and IAST aloud and weigh every syllable (@sktread-script-and-sounds: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4", #source "../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z", #source "../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ", #source "../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H", #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #sanskrit-for-sources "Sandhi.lingua#r_NE4A6N0JM8WK4YZGYAEJ4DHBF9") { r_P4QZ1WS2NJWWP5F8XWNFDYBA2G
+**Read:** [The Cambridge Introduction to Sanskrit — A. M. Ruppel](../sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4), chapter 1 "Writing Sanskrit" (pp. 9–17), chapter 2 "The System of Sanskrit Sounds" (pp. 18–24) and chapter 2A "Word Stress: Heavy and Light Syllables" (pp. 25–28), with the Devanagari practice handouts of Appendix I. If the book is not at hand, use the open grammars: [Perry's Sanskrit Primer](../sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ), Introduction §§ 1–6 on the alphabet and the Hindu division of syllables; [Whitney's Sanskrit Grammar](../sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z), chapter I "Alphabet" and chapter II "System of Sounds; Pronunciation" (pp. 1–34 of the 1891 print), read for orientation rather than memorised; [Macdonell's Sanskrit Grammar for Students](../sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H), chapter I "The Alphabet", including its table of Devanagari letters.
+
+**The source first.** The Gītā opens with the blind king Dhṛtarāṣṭra asking his charioteer Saṃjaya what happened on the battlefield. In the text of [GRETIL's Bhagavadgītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D), verse 1.1:
+
+धर्मक्षेत्रे कुरुक्षेत्रे समवेता युयुत्सवः ।
+मामकाः पाण्डवाश्चैव किमकुर्वत संजय ॥
+
+dharmakṣetre kurukṣetre samavetā yuyutsavaḥ
+māmakāḥ pāṇḍavāś caiva kim akurvata saṃjaya
+
+"On the field of dharma, on the field of the Kurus, gathered together, eager to fight — mine and the Pāṇḍavas — what did they do, Saṃjaya?"
+
+Read the two lines letter by letter. Devanagari writes syllables, not single sounds. A consonant sign carries an inherent short a: क is ka. Other vowels are marks attached to it: कि ki, की kī, कु ku, के ke. A vowel written alone, at the start of a word or after another vowel, has its own full sign: अ a, इ i, ए e. Consonants that meet without a vowel between them fuse into a conjunct: र्म rma in धर्म, क्ष kṣa, त्र tra, ण्ड ṇḍa. A consonant that ends a line with no vowel takes the virāma stroke, as in a final त्. The dot above, ं, is anusvāra, a nasal; the two dots after a syllable, ः, are visarga, a breath. The single bar । closes a half-verse and the double bar ॥ closes the verse.
+
+IAST, the romanisation used throughout this trail and by GRETIL, writes every sound with one letter or a fixed pair. Its marks carry sound distinctions that English spelling ignores:
+
+- **Length.** ā, ī, ū are long, held about twice as long as a, i, u. Short a is a neutral vowel close to the u of English "but"; ā is the a of "father". e and o are always long.
+- **Aspiration.** kh, gh, ch, jh, ṭh, ḍh, th, dh, ph, bh are single consonants pronounced with a puff of breath: th is t plus breath, never the sound of English "thin"; ph is p plus breath, never f.
+- **Retroflexion.** ṭ, ṭh, ḍ, ḍh, ṇ and ṣ are made with the tip of the tongue curled back against the roof of the mouth; t, d, n and s are made against the teeth. In पाण्डवाः pāṇḍavāḥ both the ṇ and the ḍ are retroflex.
+- **Vocalic r.** ṛ is a vowel: in धृतराष्ट्र Dhṛtarāṣṭra it forms a syllable of its own. Modern Indian recitation usually says it as ri.
+- **The sibilants.** ś is palatal, close to English sh; ṣ is retroflex, a sh with the tongue curled back; s is dental.
+- **c and j.** c is the ch of "church", always; j as in "judge".
+- **ṃ and ḥ.** Anusvāra ṃ nasalises the vowel before it or takes the place of the nasal of the following consonant: saṃjaya is said almost as sañjaya. Visarga ḥ is a breath that, in careful recitation, echoes the vowel before it: yuyutsavaḥ ends close to yuyutsava-ha.
+
+**Weigh every syllable.** Sanskrit verse is measured by syllable weight, and so is good reading aloud. Divide the line the Indian way, so that each syllable ends in a vowel wherever possible and a consonant group is split, with its first member closing the preceding syllable: dhar-ma-kṣe-tre ku-ru-kṣe-tre. A syllable is **heavy** if its vowel is long (ā ī ū ṝ e ai o au) or if a short vowel is followed by two or more consonants, by anusvāra or by visarga; otherwise it is **light**. So in the first quarter-verse: dhar heavy (a before rm), ma heavy (a before kṣ, which counts as two consonants), kṣe heavy (e is long), tre heavy, ku light, ru heavy (before kṣ), kṣe heavy, tre heavy. Ruppel's chapter 2A teaches the same rule for stress in prose, and the metre lesson of this trail depends on it.
+
+**Its conditions.** The Gītā was composed in oral poetry and transmitted for centuries by recitation before anyone wrote it down; its manuscripts were then copied in many regional scripts — Śāradā in Kashmir, Bengali, Grantha and Telugu in the south — as well as in Devanagari. Devanagari became the usual script for printed Sanskrit with the presses of the nineteenth century, in India and in Europe, and is what modern Indian editions use. Western scholars in the same century needed a way to print Sanskrit in Latin type; several systems competed until the transliteration adopted at the International Congress of Orientalists in Geneva in 1894 became the basis of IAST. Digital texts added another layer: GRETIL's older files were typed in ASCII schemes and converted to Unicode IAST, and some readers still meet Harvard-Kyoto spelling, in which ā is A and ṣ is S — Rodrigo Gomes Ferreira's 2006 Portuguese article on Gītā translations uses it. Knowing the history keeps you alert: a misprinted diacritic in a transliteration is a different word.
+
+**Interpretation.** The main teaching view, shared by Ruppel and by Perry, is that the learner should read Devanagari from the start, because Indian editions, commentaries and dictionaries print it, and because the syllable-based script makes sandhi and metre visible. The strongest rival view, held in many university courses that serve philosophers, is that a reading knowledge can rest on IAST alone, since GRETIL and nearly all Western scholarship use it, and that time spent on the script is time taken from grammar. This trail takes the middle path of Ruppel's book, which introduces Devanagari over several chapters and prints it beside transliteration for several more, and asks you to judge it after the graded readings: did the script help you see where words join, or did transliteration serve as well?
+
+**Work.**
+
+1. Copy Gītā 1.1 by hand in Devanagari three times, then transliterate it from your copy without looking, and compare with the IAST above.
+2. Transliterate into IAST, using Macdonell's letter table: योगश्चित्तवृत्तिनिरोधः and कर्मण्येवाधिकारस्ते. Mark every conjunct and say which consonants it joins.
+3. Divide the second, third and fourth quarter-verses of 1.1 into syllables and mark each heavy or light. Keep the result: the metre lesson asks you to scan this verse.
+4. Record yourself reading 1.1 aloud and listen for three things: long against short vowels, aspirated against plain stops, retroflex against dental.
+5. Find the alphabetical order of Sanskrit in Perry § 1 and use it to look up saṃjaya, kṣetra and pāṇḍava in [Monier-Williams](../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K). Note why kṣ is not filed under its own letter.
+
+**Continue:** [Undo sandhi and find the words inside a joined line](Sandhi.lingua#r_NE4A6N0JM8WK4YZGYAEJ4DHBF9).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_P4QZ1WS2NJWWP5F8XWNFDYBA2G

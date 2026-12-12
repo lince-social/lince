@@ -1,0 +1,13 @@
+Import "../Enlightenment-and-Kant.lingua"
+
+The ARTFL Encyclopédie and its plate search — University of Chicago (@enlphil-src-encyclopedie-artfl: 0, is #reference, #part-of @enlphil-sources) { r_7GFR4XFCY022H2WJA21TQ3WT20
+The ARTFL Project, Department of Romance Languages and Literatures, University of Chicago, **The ARTFL Encyclopédie**, Autumn 2017 release under PhiloLogic4, introduced by its editor Robert Morrissey: [home page](https://encyclopedie.uchicago.edu/), [editor's introduction](https://encyclopedie.uchicago.edu/editors-introduction), [full-text search](https://artflsrv04.uchicago.edu/philologic4.7/encyclopedie0922/) and [plate image search](https://artfl-iiif.uchicago.edu/encyc_plate_search/), covering the plate volumes, tomes 18–28 of the site's numbering. French.
+
+**Licence:** free to consult; no reuse licence is stated on the pages inspected. Link; do not copy images into the repository.
+
+**Inspected on 12 December 2026:** the home page, which describes 17 volumes of text and 11 of plates published between 1751 and 1772, with some 74,000 articles by more than 130 contributors; Robert Morrissey's introduction to the 2017 release; the plate search page, which searches the plate volumes by group name or by keywords in the plate descriptions. The full-text search answered; no article was read through it. The University of Michigan's [Collaborative Translation Project](https://quod.lib.umich.edu/d/did/), linked from the ARTFL home page, returned HTTP 403 with a browser check on 12 December 2026 and could not be read.
+
+**How to use it:** the plates are the Encyclopédie's argument for the dignity of work. Use the plate search to find a trade, such as pin-making, paper-making or a forge, and read the plate description with the plate.
+
+**Return:** [Enlightenment and Kant sources — open editions, Portuguese translations and Brazilian scholarship](../Sources.lingua#r_JAWVZYA82K4F64X3XK79SMZ1RW).
+} r_7GFR4XFCY022H2WJA21TQ3WT20

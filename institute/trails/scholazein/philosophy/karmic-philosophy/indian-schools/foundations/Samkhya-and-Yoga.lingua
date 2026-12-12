@@ -1,0 +1,61 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Separate the witness from nature: Sāṃkhya and the Yoga Sūtras (@indphil-samkhya-yoga: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Colebrooke-Wilson-Sankhya-Karika.lingua#r_W4XTXZ13ZAC371XG39YFW3QDZP", #source "../sources/Woods-Yoga-System-of-Patanjali.lingua#r_92CHBSDWVYXZTB1HYRRWNNRRGZ", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT", #source "../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB", #indian-philosophical-schools "Mimamsa.lingua#r_94F91X3MG65CEBVW78D0Q4921P") { r_PQ1HRY26W54A79Q74WTRX07ZTN
+**Read:**
+- The whole of Īśvarakṛṣṇa's Sāṃkhya Kārikā: seventy-two short verses, best read in one sitting, then again slowly at kārikās 1–21 and 55–68. Use [The Sāṅkhya Kārikā — translated by H. T. Colebrooke, with Gauḍapāda's commentary translated by H. H. Wilson](../sources/Colebrooke-Wilson-Sankhya-Karika.lingua#r_W4XTXZ13ZAC371XG39YFW3QDZP).
+- The Yoga Sūtras: Book I, sūtras 1–16 and 23–29; Book II, sūtras 1–29; Book IV, sūtras 18–34. Read them in [The Yoga-System of Patañjali — James Haughton Woods, Harvard Oriental Series 17, 1914](../sources/Woods-Yoga-System-of-Patanjali.lingua#r_92CHBSDWVYXZTB1HYRRWNNRRGZ), first in the sūtra-only translation at the front of the volume, then in the sections with the Bhāṣya.
+- The Sanskrit is in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS): Ferenc Ruzsa's text of the Kārikā, and Philipp Maas's texts of the Yoga Sūtra, alone and with the Bhāṣya.
+- Guides: Ferenc Ruzsa, "Sankhya", and Edwin Bryant, "Yoga Sutras of Patanjali", in [Internet Encyclopedia of Philosophy articles on the Indian schools](../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT).
+- Listen: episodes 27, 29 and 30 of [History of Philosophy without any gaps — Indian philosophy series](../sources/Adamson-History-of-Philosophy-India.lingua#r_6NFBASKHWWJZQ93Y64S8H05XSB).
+
+**The inherited question.** The Upanishads spoke of a self that is pure knower. The Gita spoke of the three *guṇas* that drive all action. Both left open how consciousness relates to the restless world of matter, body and mind. Sāṃkhya, "enumeration", gives the boldest answer in Indian philosophy, a strict dualism. Yoga gives a discipline for making the answer real in experience.
+
+**The source first.** The Kārikā begins with suffering. "The inquiry is into the means of precluding the three sorts of pain", from oneself, from other beings and from the gods. Ordinary remedies and Vedic rites do not remove it for good (kārikās 1–2). The remedy is discriminating knowledge of the manifest, the unmanifest and the knower. Kārikā 3 gives the whole system in two lines. In Colebrooke's words: "Nature, the root (of all), is no production. Seven principles, the great one, etc., are productions and productive. Sixteen are productions (unproductive). Soul is neither a production nor productive." That makes twenty-five principles (*tattvas*). Primal nature, *prakṛti*, unfolds into:
+- intellect (*buddhi*), the "great one"
+- the sense of I (*ahaṃkāra*)
+- mind
+- ten powers of sense and action
+- five subtle and five gross elements
+
+Over against it stands *puruṣa*, the conscious witness, which does nothing.
+
+The arguments follow:
+- Kārikā 9 argues that the effect already exists in its cause, *satkārya*: nothing comes from nothing, a definite material is taken for a definite product, and only a capable cause produces.
+- Kārikā 17 argues that puruṣa exists: composite things exist for another, there must be a controller and an experiencer, and activity aims at isolation.
+- Kārikā 18 argues that puruṣas are many, because births, deaths and faculties are distributed one by one.
+
+Two images carry the doctrine. Nature and spirit join like a lame man carried by a blind one (21). Colebrooke renders kārikā 59: "As a dancer, having exhibited herself to the spectator, desists from the dance, so does nature desist, having manifested herself to soul." Gauḍapāda's commentary on 21 tells the story of the two travellers, the lame man mounted on the blind man's shoulders. Liberation is *kaivalya*, isolation: the witness no longer mistakes nature's changes for its own.
+
+The Yoga Sūtras adopt this map and add a method. "Yoga is the restriction of the fluctuations of mind-stuff" (1.2, Woods); "then the Seer abides in himself" (1.3). The fluctuations are five:
+- right knowledge
+- error
+- verbal imagination
+- sleep
+- memory
+
+They are stilled by practice and dispassion (1.12). Book II names the afflictions, with ignorance at their root (2.3–5), and the eight limbs: restraints, observances, posture, breath control, withdrawal of the senses, concentration, meditation and absorption (2.29). Unlike classical Sāṃkhya, Yoga names a special puruṣa, Īśvara, untouched by affliction and karma (1.24), and devotion to him is one path (1.23).
+
+**Its conditions.** The Kārikā is usually dated to the fourth or fifth century CE. It summarises an older, lost Sāṃkhya literature, and its last verse claims to give the topics of the "Sixty Doctrines" (72). Sāṃkhya ideas are already present in the Mahābhārata and in medicine, where the guṇas and the elements describe bodily balance. Philipp Maas, who prepared the GRETIL Yoga text, argues that the sūtras and the commentary attributed to Vyāsa form one work, the Pātañjalayogaśāstra, of about the same period. Adamson's episode 30 interviews him. Yoga belonged to communities of ascetics and teachers. Its later spread, the posture practice taught in the [Yoga](../../yoga/Yoga.lingua#r_017AAD0FQ294F8HBVVTQAZ55GH) trail, is a modern development, and that trail reads it through Iyengar. Colebrooke was a judge and Sanskritist of the East India Company in Calcutta. His translation, with Wilson's rendering of Gauḍapāda, was published in 1837 by the Oriental Translation Fund, and this trail reads its Bombay reprint of 1887. Woods translated at Harvard in 1914, adding Vācaspati Miśra's sub-commentary.
+
+**Reconstruction.** The argument for a separate witness, kārikā 17, can be laid out in steps:
+1. Every composite, such as a bed or a body, exists for the use of something other than itself.
+2. The products of nature are all composite.
+3. So they exist for something that is not composite and not a product of nature.
+4. That is puruṣa, pure consciousness.
+
+The argument for satkārya, kārikā 9, supports the whole evolutionary scheme. If effects pre-exist in their material cause, then the world is nature unfolding, not something made from nothing.
+
+**The strongest objection.** Interaction. If puruṣa does nothing and nature is unconscious, how does nature "show itself" and to whom, and how can a passive witness be bound or freed? The lame-and-blind image needs two agents who cooperate; Sāṃkhya has only one. Śaṅkara presses this from the Vedānta side in the Brahma Sūtra commentary, Book II, chapter 2, in Thibaut's SBE 34. Nyāya rejects satkārya outright: a pot is a new whole, not hidden in the clay. A further objection counts selves. If puruṣas are many and all are the same pure consciousness, what makes them many?
+
+**Interpretation and place in the conversation.** The main reading takes Sāṃkhya as a metaphysical dualism, close in structure to Descartes but drawing the line elsewhere. Intellect and ego fall on the side of matter, and only bare awareness is spirit. Ruzsa's and Bryant's IEP articles follow this reading. The rival reading takes Sāṃkhya and Yoga as a psychology of liberation more than a cosmology: the twenty-five principles map experience for meditation, not the universe for physics. Test both on kārikās 55–68. Compare the dualism of mind in [Mind, experience, and subjectivity](../../../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K).
+
+**Work.**
+1. Draw the twenty-five principles as a tree from kārikās 3 and 22–25. Mark which are "productions and productive".
+2. Reconstruct kārikā 9 as five arguments and give a Nyāya counterexample to each.
+3. Set Yoga Sūtra 2.17–2.25 beside kārikās 19–21. Where does Yoga go beyond Sāṃkhya? Where does Īśvara enter, and does the system need him?
+4. Read the Light on Yoga guide in the [Yoga](../../yoga/Yoga.lingua#r_017AAD0FQ294F8HBVVTQAZ55GH) trail. Write 300 words on what the modern posture-centred presentation keeps from Book II of the sūtras and what it leaves aside.
+
+**Continue:** [Read the Veda as command: Mīmāṃsā on dharma, injunction and authorless scripture](Mimamsa.lingua#r_94F91X3MG65CEBVW78D0Q4921P).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_PQ1HRY26W54A79Q74WTRX07ZTN

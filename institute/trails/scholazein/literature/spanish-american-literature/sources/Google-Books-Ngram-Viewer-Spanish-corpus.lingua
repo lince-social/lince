@@ -1,0 +1,13 @@
+Import "../Spanish-American-literature.lingua"
+
+Google Books Ngram Viewer — the Spanish corpus (@litspam-src-ngram: 0, is #reference, #part-of @litspam-sources) { r_ZKZSYPY3KGX535QFSHGJSKF99E
+**Google Books Ngram Viewer**, Google, Spanish corpus: data for a query can be read as JSON, for example ["realismo mágico" and "boom latinoamericano", 1950–2019](https://books.google.com/ngrams/json?content=realismo+m%C3%A1gico,boom+latinoamericano&year_start=1950&year_end=2019&corpus=es&smoothing=0).
+
+**Licence:** free to use; Google's terms apply. The data are counts from scanned books and carry the biases of the scanned collection, which mixes books from Spain and the Americas.
+
+**Inspected on 12 December 2026:** the JSON response for the query above, with a yearly series for each phrase.
+
+**How to use it:** corpus evidence for [Investigate how the Boom happened — revolution, market or literary invention?](../research/Investigate-how-the-Boom-happened.lingua#r_155VR0HRFC6E9D6V5FABBXFTNW). Set smoothing to 0, and record the corpus, years and date of query.
+
+**Return:** [Spanish American literature sources — open texts, Brazilian translations, Nobel records and corpus data](../Sources.lingua#r_JZG9BENEFYZ6S9E13GSJ8XZYT9).
+} r_ZKZSYPY3KGX535QFSHGJSKF99E

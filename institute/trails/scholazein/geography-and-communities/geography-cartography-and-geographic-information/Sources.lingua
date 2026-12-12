@@ -1,0 +1,44 @@
+Import "Geography-cartography-and-geographic-information.lingua"
+Import "sources/QGIS-Training-Manual.lingua"
+Import "sources/Gentle-Introduction-to-GIS.lingua"
+Import "sources/Introducao-Ciencia-Geoinformacao-INPE.lingua"
+Import "sources/Analise-Espacial-Dados-Geograficos-Druck.lingua"
+Import "sources/IBGE-Resolucao-PR-1-2005-SIRGAS2000.lingua"
+Import "sources/IBGE-Malha-Municipal-Digital.lingua"
+Import "sources/IBGE-SIDRA-API-Censo-2022.lingua"
+Import "sources/IBGE-Folhas-Topograficas-Milionesimo.lingua"
+Import "sources/Natural-Earth.lingua"
+Import "sources/OpenStreetMap.lingua"
+Import "sources/MapBiomas-Brasil-Colecao-11.lingua"
+Import "sources/INPE-PRODES-TerraBrasilis.lingua"
+Import "sources/PSU-GEOG486-Cartography-and-Visualization.lingua"
+Import "sources/Harley-Deconstructing-the-Map.lingua"
+
+Geography, cartography, and geographic information sources — QGIS manuals, IBGE geodesy and data, INPE and MapBiomas land cover (@carto-sources: 0, is #chapter, #part-of @geography-cartography-and-geographic-information) { r_C7R3TJBJ2P3E5ZZJ4KM53KSH77
+The sustained reading combines the QGIS documentation, which is free and openly licensed, an open cartography course, a Brazilian textbook chapter on cartography for GIS from INPE, IBGE's legal and technical documents on the geodetic system and the municipal mesh, and four public data infrastructures: IBGE's census API, Natural Earth, OpenStreetMap, and the land-cover records of MapBiomas and INPE. Most sources are Brazilian and in Portuguese. The lessons give original explanations and exercises, assign exact sections, and record what was inspected. All documents and datasets stay external to this repository.
+
+Manuals and textbooks:
+
+- [QGIS Training Manual and QGIS User Guide, QGIS 3.44 documentation](sources/QGIS-Training-Manual.lingua#r_AZ7528XKG8YQP5K8XM81BHDHYF)
+- [A Gentle Introduction to GIS — Tim Sutton, Otto Dassau and Marcelle Sutton](sources/Gentle-Introduction-to-GIS.lingua#r_03AVVJ483CB88E7HEKA4GTVAY2)
+- [Cartografia para Geoprocessamento — Júlio César Lima D'Alge, in Introdução à Ciência da Geoinformação, INPE](sources/Introducao-Ciencia-Geoinformacao-INPE.lingua#r_K5G9R77X8060W3EEB3KK2EWRKW)
+- [Análise Espacial de Dados Geográficos — Druck, Carvalho, Câmara and Monteiro, Embrapa 2004](sources/Analise-Espacial-Dados-Geograficos-Druck.lingua#r_XFEKWDH70XTAMDFJME0M2H8QA0)
+- [GEOG 486 Cartography and Visualization — Penn State](sources/PSU-GEOG486-Cartography-and-Visualization.lingua#r_PWS223BYJFVR3MKW29T59RJZQG)
+- [Deconstructing the Map — J. B. Harley, 1989](sources/Harley-Deconstructing-the-Map.lingua#r_K4TW6YQWZ3K06P7AHNKYNJY9GC)
+
+IBGE documents and data:
+
+- [Resolução R.PR 1/2005 — IBGE adopts SIRGAS2000](sources/IBGE-Resolucao-PR-1-2005-SIRGAS2000.lingua#r_1PY2WBJ42W2NTCKCTTFFB8HXHH)
+- [Malha Municipal Digital — IBGE municipal mesh, editions 2000 to 2025](sources/IBGE-Malha-Municipal-Digital.lingua#r_0SH5K09353J0HP4VFBE0GC284Q)
+- [SIDRA and the IBGE aggregate-data API — Censo Demográfico 2022, table 4714](sources/IBGE-SIDRA-API-Censo-2022.lingua#r_0TW5V09CCG5QGZ9NKJREGP44KV)
+- [IBGE topographic sheets at 1:1,000,000 — the Carta Internacional do Mundo ao Milionésimo](sources/IBGE-Folhas-Topograficas-Milionesimo.lingua#r_GDANSJJQCG5Z2SMWAQHWTDRF11)
+
+Open base data and land-cover records:
+
+- [Natural Earth — public-domain map data at 1:10m, 1:50m and 1:110m](sources/Natural-Earth.lingua#r_PAC3JMN97B9DF5CD2RJP5FXSCC)
+- [OpenStreetMap and the Geofabrik extracts for Brazil](sources/OpenStreetMap.lingua#r_40EPT4HCJACS14EE4NSCVSM6SK)
+- [MapBiomas Brasil — Collection 11 of annual land cover and land use](sources/MapBiomas-Brasil-Colecao-11.lingua#r_ZY2F40CBCTFMCSYM2S5FFDZG09)
+- [INPE PRODES and the TerraBrasilis platform](sources/INPE-PRODES-TerraBrasilis.lingua#r_KZQ6CSFRHA3D4YTXSD0TT43635)
+
+**Return:** [Geography, cartography, and geographic information](Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4).
+} r_C7R3TJBJ2P3E5ZZJ4KM53KSH77

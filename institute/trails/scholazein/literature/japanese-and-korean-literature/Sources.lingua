@@ -1,0 +1,52 @@
+Import "Japanese-and-Korean-literature.lingua"
+Import "sources/Manyoshu-Wikisource.lingua"
+Import "sources/Wilson-Japanese-Literature-Suematsu-Chamberlain.lingua"
+Import "sources/Genji-Waley-Gutenberg.lingua"
+Import "sources/Aozora-Genji-Yosano.lingua"
+Import "sources/Pillow-Book-Waley.lingua"
+Import "sources/Court-diaries-Omori-Doi.lingua"
+Import "sources/Heike-Sadler.lingua"
+Import "sources/Aozora-Oku-no-hosomichi-Sugiura.lingua"
+Import "sources/Chikamatsu-Miyamori.lingua"
+Import "sources/Aozora-Soseki-Kokoro.lingua"
+Import "sources/Kokoro-Estacao-Liberdade.lingua"
+Import "sources/Aozora-Akutagawa-stories.lingua"
+Import "sources/Akutagawa-Tales-Grotesque-Shaw.lingua"
+Import "sources/Nobel-lectures-Kawabata-Oe-Han.lingua"
+Import "sources/Korean-Wikisource-sijo-and-Chunhyang.lingua"
+Import "sources/Korean-Tales-Allen.lingua"
+Import "sources/Franchetti-O-haicai-no-Brasil.lingua"
+Import "sources/Ninomiya-O-haicai-no-Brasil.lingua"
+Import "sources/Secondary-readings.lingua"
+
+Japanese and Korean literature sources — open texts, early translations and Brazilian studies (@jklit-sources: 0, is #chapter, #part-of @japanese-and-korean-literature) { r_JCGQ26GPFNK721BGSKK4M5E8HN
+The sources of this trail are open primary texts first: Aozora Bunko for modern Japanese literature and for Bashō and Yosano Akiko's Genji; Japanese Wikisource for the Man'yōshū and Murasaki Shikibu's diary; Korean Wikisource for sijo and a modern Chunhyang; and early English translations on Project Gutenberg and the Internet Archive, which are themselves evidence of how these works reached readers abroad. Two Brazilian articles, both open, carry the history of the haicai in Brazil, and a Brazilian edition of Kokoro gives a Portuguese reading text. Nobel lectures give the modern writers' own statements. Critical books that were not inspected are gathered in one Record and marked as such.
+
+The following source Records belong to this trail, in the order of the lessons:
+
+- [Man’yōshū on Japanese Wikisource](sources/Manyoshu-Wikisource.lingua#r_FH8Z3EWBN1B26A5HBE5YHN62N7)
+- [Japanese Literature, edited by Epiphanius Wilson, 1900 — Suematsu’s Genji and Chamberlain’s poems](sources/Wilson-Japanese-Literature-Suematsu-Chamberlain.lingua#r_6QNBH25W36GBDEVB91EJEKYJ0P)
+- [The Tale of Genji, part one — translated by Arthur Waley, 1925](sources/Genji-Waley-Gutenberg.lingua#r_RN45C7RQKJ34BZSBXJR1JVSVAD)
+- [The Tale of Genji in Yosano Akiko’s modern Japanese, on Aozora Bunko](sources/Aozora-Genji-Yosano.lingua#r_QNKNH564A009014N3PKH739PHA)
+- [The Pillow-Book of Sei Shōnagon — translated by Arthur Waley, 1928](sources/Pillow-Book-Waley.lingua#r_163KE56Q9NAZ2TD2216XZH6PXT)
+- [Diaries of Court Ladies of Old Japan — Omori and Doi, 1920, with the Japanese text of Murasaki’s diary](sources/Court-diaries-Omori-Doi.lingua#r_QWA7Q75CGQ2M1SAQV29ND725EM)
+- [The Heike Monogatari — translated by A. L. Sadler, 1918 and 1921](sources/Heike-Sadler.lingua#r_SAYERS02279616G523J0KA2FZ1)
+- [Oku no hosomichi — Bashō, edited by Sugiura Shōichirō, on Aozora Bunko](sources/Aozora-Oku-no-hosomichi-Sugiura.lingua#r_MGQ5G5TY3W06P4YM6S80S0DZXN)
+- [Masterpieces of Chikamatsu — translated by Asatarō Miyamori, 1926](sources/Chikamatsu-Miyamori.lingua#r_J4TK5D7CWZMR12JWN6073R830S)
+- [Natsume Sōseki on Aozora Bunko — Kokoro and the lectures on modern Japan](sources/Aozora-Soseki-Kokoro.lingua#r_NHJYX3NYYFVXY2PKP5RP5JZR44)
+- [Kokoro in Brazilian Portuguese — translated by Junko Ota, Estação Liberdade](sources/Kokoro-Estacao-Liberdade.lingua#r_HZ24PNAMHV7XHMF5DDFPFM1G0P)
+- [Akutagawa Ryūnosuke on Aozora Bunko — Rashōmon, In a Grove and The Spider’s Thread](sources/Aozora-Akutagawa-stories.lingua#r_BEHDGVT3WA3XWRY0BSC3BQM0TK)
+- [Tales Grotesque and Curious — Akutagawa translated by Glenn W. Shaw, 1930](sources/Akutagawa-Tales-Grotesque-Shaw.lingua#r_PDZ2YMCTBTAGHHH2XQSHRWXFNY)
+- [Nobel lectures of Kawabata Yasunari, Ōe Kenzaburō and Han Kang](sources/Nobel-lectures-Kawabata-Oe-Han.lingua#r_M7DSKR7FBQCXHBJKYVVYJ97SD2)
+- [Korean Wikisource — Hwang Jini’s sijo and Yi Kwang-su’s Chunhyang](sources/Korean-Wikisource-sijo-and-Chunhyang.lingua#r_KB5SVBP0036FD505YAX8AXTAP8)
+- [Korean Tales — Horace Newton Allen, 1889](sources/Korean-Tales-Allen.lingua#r_GNBPYFXQE6F31VWW9VJKP9BB6P)
+- [O haicai no Brasil — Paulo Franchetti, Alea, 2008](sources/Franchetti-O-haicai-no-Brasil.lingua#r_2MES18MCFPJBD0W85ZVYZ283AC)
+- [O haicai no Brasil — Sônia Regina Longhi Ninomiya, Estudos Japoneses, 2008](sources/Ninomiya-O-haicai-no-Brasil.lingua#r_F6FSXP8A8K738Q9JD5FY8T21RA)
+- [Secondary readings for Japanese and Korean literature — named, not inspected](sources/Secondary-readings.lingua#r_67J3KJMDX4G3EQTSCJT1X034VZ)
+
+**Access.** Aozora Bunko files of works out of copyright may be freely copied and adapted under its file rules. The Wikisource texts are under Creative Commons Attribution-ShareAlike, with the Man'yōshū compilation also under the GNU Free Documentation Licence. The Franchetti article is CC BY-NC 4.0 on SciELO. The Project Gutenberg and Internet Archive translations are public domain in the United States, but Waley's translations may still be protected elsewhere. The Nobel lectures are free to read under the Nobel Foundation's terms. The Brazilian Kokoro and the critical books are in copyright. Every Record was checked on 12 December 2026; each says what was opened and read.
+
+**Unreachable or not used.** No open online text of the Konjaku monogatari was found, so the Rashōmon investigation asks learners to locate one. The Japanese Wikisource pages for the Heike monogatari list only external scans, so the trail reads Sadler's English translation. The Kojima translation of 1952 is lending-only on the Internet Archive and was seen only in its catalogue record.
+
+**Return:** [Japanese and Korean literature](Japanese-and-Korean-literature.lingua#r_ZGM5Y68E2MJHT1GTRY2ANG6Z93).
+} r_JCGQ26GPFNK721BGSKK4M5E8HN

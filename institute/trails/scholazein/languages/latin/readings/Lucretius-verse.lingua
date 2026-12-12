@@ -1,0 +1,42 @@
+Import "../Latin.lingua"
+
+Scan and read Lucretius — the hymn to Venus and the praise of Epicurus (@latread-lucretius-verse: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1", #source "../sources/Munro-Lucretius-edition-and-translation.lingua#r_B5PNV7K0Y3BB0B1B2NSRKGRRYG", #source "../sources/Bennett-New-Latin-Grammar.lingua#r_80DHVQMQEYQ0ZG4FP88EV18A39", #source "../sources/Ronai-Hino-a-Venus.lingua#r_GBPTVQT4TK79ANS4NKFC24SF5T", #source "../sources/Leonard-Lucretius-translation.lingua#r_4QQ1TCA1KVC6ZZVFZHJBXK8C61", #latin-for-sources "Augustine-Aquinas-Spinoza.lingua#r_85AHGH74JGWA0PYQB3X9RSR9KJ") { r_F469GXAZNRSXFMMRB0TE0W0A81
+The second graded reading moves from prose to verse. Poetry adds three difficulties: a metre that decides vowel length and sometimes word choice, a word order freer than prose, and an archaic vocabulary that Lucretius chose on purpose.
+
+**Read:**
+
+1. [Bennett's New Latin Grammar](../sources/Bennett-New-Latin-Grammar.lingua#r_80DHVQMQEYQ0ZG4FP88EV18A39), §§362–368: quantity, verse structure and the dactylic hexameter.
+2. De rerum natura 1.1–49, the hymn to Venus, and 1.62–79, the praise of Epicurus, in [the Perseus text](../sources/Perseus-Lucretius.lingua#r_BXD7VTK31ME8CXCDGBQ1NFHAK1), using its word links on the first pass.
+3. The same lines in [Munro's edition](../sources/Munro-Lucretius-edition-and-translation.lingua#r_B5PNV7K0Y3BB0B1B2NSRKGRRYG), volume I, with the critical notes printed under the text, and volume II, explanatory notes on 1.62–79.
+4. [The Rónai translation](../sources/Ronai-Hino-a-Venus.lingua#r_GBPTVQT4TK79ANS4NKFC24SF5T) of lines 1–49, in Portuguese, and [Leonard's](../sources/Leonard-Lucretius-translation.lingua#r_4QQ1TCA1KVC6ZZVFZHJBXK8C61) English verse.
+
+**The source first.** The poem opens:
+
+> Aeneadum genetrix, hominum divomque voluptas, / alma Venus, caeli subter labentia signa ...
+
+"Mother of the Aeneadae, delight of men and gods, nourishing Venus, beneath the gliding signs of heaven ...". Aeneadum and divom are old genitive plurals in -um for -arum and -orum; Lucretius uses them for metre and for an epic, Ennian colour. Subter, "beneath", is placed after its object, labentia signa, and labentia is a present participle.
+
+Scan the first line by Bennett §368. Mark the long syllables: a diphthong is long, a vowel before two consonants is long by position, and divus has a long i. The line runs Ae-ne-a | dum ge-ne | trix ho-mi | num di | vom-que vo | lup-tas: dactyl, dactyl, dactyl, spondee, dactyl, spondee. The main caesura falls after trix, inside the third foot, separating the mother from the delight. Read it aloud with the stress on the first syllable of each foot until the rhythm is automatic.
+
+Then 1.62–79. One long sentence runs from "Humana ante oculos" to "cupiret" in line 71: a cum clause of circumstance, the main clause "primum Graius homo mortalis tollere contra / est oculos ausus primusque obsistere contra", and a relative clause, "quem neque fama deum nec fulmina nec minitanti / murmure compressit caelum", with its own result-like ut clause, "effringere ut arta / naturae primus portarum claustra cupiret". A new sentence with ergo tells what followed, and a third draws the moral: "quare religio pedibus subiecta vicissim / opteritur, nos exaequat victoria caelo". Graius homo is Epicurus, never named.
+
+**Its conditions.** Almost nothing certain is known of Lucretius's life. A letter of Cicero to his brother Quintus, written in February 54 BCE, mentions Lucretius's poems; the poem is addressed to Memmius, a Roman aristocrat and politician of the 50s. Lucretius set out to put the Greek physics of Epicurus into Latin hexameters, the metre of Ennius's epic, and complained in the same book of the poverty of the Latin language for new things, "propter egestatem linguae et rerum novitatem" (1.139); Leonard renders the complaint "our pauper-speech". The poem survived antiquity barely. The text depends mainly on two ninth-century manuscripts now in Leiden, which Munro's apparatus calls A and B, and on copies descended from a manuscript found by the humanist Poggio Bracciolini in 1417. Karl Lachmann's edition of 1850, which reconstructed the lost archetype from these witnesses, became the model of the genealogical method of textual criticism; it is in the Internet Archive's holdings of early editions, listed under the identifier bub_gb_1lNXAAAAcAAJ, and was not opened for this check.
+
+Munro's apparatus shows that editors' decisions can change a passage's meaning. Lines 1.44–49 repeat 2.646–651, which state that the divine nature lives in peace, far from human affairs, untouched by favour or anger. Placed after a prayer to Venus to calm Mars, they contradict the prayer. Munro's note records that early editions omitted them, that Avancius moved them, and that most editors before Lachmann followed him; the Rónai translation, following Valentí Fiol, prints and translates them in place.
+
+**Interpretation.** The usual reading takes the hymn to Venus as poetic personification fully compatible with Epicureanism: Venus is the generative power of nature, "per te quoniam genus omne animantum / concipitur", and also voluptas, the very word for pleasure that Epicurus made the goal of life. She is the ancestral goddess of the Romans as mother of Aeneas, and so a fitting patron for a Roman poem; the Epicurean reader knows she is nature's force, not a goddess who answers prayers. The strongest rival reading insists on the contradiction: an Epicurean who denies that gods care for us begins with a prayer, and lines 44–49, if they belong here, say so in the poet's own voice. On this reading the tension is deliberate, a demonstration that traditional religious language must be taken up and then corrected, as the praise of Epicurus corrects it within twenty lines. The textual decision about 44–49 and the interpretive decision are therefore one decision.
+
+**Work.**
+
+1. Scan lines 2–5 and 62–67. Line 62 contains two elisions, humana before ante and ante before oculos; find them before you count feet.
+2. Translate 1.62–79 in prose, then compare your version with Munro's prose and Leonard's verse. Note three places where Leonard adds words for metre.
+3. Read Munro's explanatory note on super in line 65 in volume II and decide between "besides" and "from above, standing over".
+4. Compare "caeli subter labentia signa" with the Rónai rendering "sob sinais correntes do céu": what does correntes keep and what does it lose of labentia?
+5. Write 250 words for or against printing 1.44–49 in place, using Munro's note and the Rónai edition's choice as evidence.
+
+**Shared foundations:** the poem is read as philosophy in [Roman philosophy — Lucretius, Cicero, Seneca and Marcus Aurelius](../../../philosophy/ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) and as poetry in [Ancient literature](../../../literature/ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23); metre as a form is treated in [Literary reading, forms, and interpretation](../../../literature/literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T). The atomism Lucretius versifies is the Greek atomists' doctrine, studied in [Ancient Greek philosophy](../../../philosophy/ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3).
+
+**Continue:** [Read the Latin of Augustine, Aquinas and Spinoza](Augustine-Aquinas-Spinoza.lingua#r_85AHGH74JGWA0PYQB3X9RSR9KJ).
+
+**Return:** [Read a whole letter of Seneca and Cicero on human nature](Seneca-and-Cicero-prose.lingua#r_Y8F2WP9JBCZKPR036X9ZTSBWQF) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_F469GXAZNRSXFMMRB0TE0W0A81

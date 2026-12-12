@@ -1,0 +1,46 @@
+Import "Population-and-migration.lingua"
+Import "sources/Malthus-Essay-on-Population-1798.lingua"
+Import "sources/Ravenstein-Laws-of-Migration.lingua"
+Import "sources/Introduction-to-Human-Geography-Dorrell-Henderson.lingua"
+Import "sources/Demographic-transition-Roser-OWID.lingua"
+Import "sources/Carvalho-Brito-declinio-da-fecundidade-2005.lingua"
+Import "sources/Goncalves-et-al-transicao-da-fecundidade-2019.lingua"
+Import "sources/Baptista-Campos-Rigotti-migracao-de-retorno-2017.lingua"
+Import "sources/Santos-migracao-interna-2010-2022.lingua"
+Import "sources/Fernandes-Carvalho-saldos-migratorios-1960-1980.lingua"
+Import "sources/Baeninger-Peres-migracao-haitiana-2017.lingua"
+Import "sources/Goncalves-imigracao-italiana-Franca-2026.lingua"
+Import "sources/IBGE-Censo-Demografico-SIDRA.lingua"
+Import "sources/IBGE-Projecoes-da-Populacao-2024.lingua"
+Import "sources/Museu-da-Imigracao-SP.lingua"
+Import "sources/Classic-population-and-migration-theory.lingua"
+Import "sources/Singer-and-Darcy-Ribeiro.lingua"
+Import "sources/SlaveVoyages.lingua"
+Import "sources/OBMigra.lingua"
+
+Population and migration sources — census data, classic texts, Brazilian demography and archives (@popmig-sources: 0, is #chapter, #part-of @population-and-migration) { r_80NQQD8KVD4Q8ZKSD293MN6042
+The trail reads three kinds of source. Official data come first: IBGE's census tables through the SIDRA and aggregates APIs, and the 2024 revision of the population projections with its life tables. Classic texts give the theories their own words: Malthus's first Essay and Ravenstein's laws of migration in public-domain scans. Brazilian demography supplies the interpretation and its disputes: open articles from the Revista Brasileira de Estudos de População and Mercator, with the Museu da Imigração's archive for the documents of the great immigration. An open textbook and Our World in Data give the shared vocabulary. Copyrighted classics are named with what was and was not inspected; two portals that could not be read are recorded as such. All files stay external.
+
+The following source Records belong to this subject:
+
+- [An Essay on the Principle of Population, first edition of 1798 — T. R. Malthus](sources/Malthus-Essay-on-Population-1798.lingua#r_YC8KW1YBPGPZGFWKHJ0R2HPQWP)
+- [The Laws of Migration, 1885 and 1889 — E. G. Ravenstein](sources/Ravenstein-Laws-of-Migration.lingua#r_VVSPPGP5ZSPY8KRSPDVEPAQSW4)
+- [Introduction to Human Geography — David Dorrell and Joseph P. Henderson, LibreTexts edition](sources/Introduction-to-Human-Geography-Dorrell-Henderson.lingua#r_ATFYVBR7EVBJJ89HZAH9YQT61E)
+- [Demographic transition: why is rapid population growth a temporary phenomenon? — Max Roser, Our World in Data](sources/Demographic-transition-Roser-OWID.lingua#r_FPC5BH6DQ44PCWW5FDTX5AHA6F)
+- [A demografia brasileira e o declínio da fecundidade no Brasil — José Alberto Magno de Carvalho and Fausto Brito, 2005](sources/Carvalho-Brito-declinio-da-fecundidade-2005.lingua#r_ZRPFS1Q37BCC0SF8TXV6CD6QMC)
+- [A transição da fecundidade no Brasil ao longo do século XX, uma perspectiva regional — Gonçalves, Carvalho, Wong and Turra, 2019](sources/Goncalves-et-al-transicao-da-fecundidade-2019.lingua#r_9RWJ7Z2K3BA2X04XY1F1Y9JNVJ)
+- [Migração de retorno no Brasil — Emerson Augusto Baptista, Járvis Campos and José Irineu Rangel Rigotti, 2017](sources/Baptista-Campos-Rigotti-migracao-de-retorno-2017.lingua#r_5BDYH2HAFY7W8PWMH9ZP22ZKJT)
+- [Mudanças no padrão espacial da migração interna no Brasil, Censos de 2010 e 2022 — Reinaldo Onofre Santos, 2026](sources/Santos-migracao-interna-2010-2022.lingua#r_P2GX4C3404APY7X8D4RWAKKBKZ)
+- [Estimativas de saldos migratórios das grandes regiões e unidades da federação do Brasil, 1960–1980 — Fernando Fernandes and José Alberto Magno de Carvalho, 2024](sources/Fernandes-Carvalho-saldos-migratorios-1960-1980.lingua#r_PCRCM2GKB36CB9GFANGHCGTMZ0)
+- [Migração de crise: a migração haitiana para o Brasil — Rosana Baeninger and Roberta Peres, 2017](sources/Baeninger-Peres-migracao-haitiana-2017.lingua#r_17FAK3RXADNE7MKT5439GKCNMB)
+- [A imigração italiana no interior paulista: inferências a partir do município de Franca, 1872–1940 — José Victor Maritan Gonçalves, 2026](sources/Goncalves-imigracao-italiana-Franca-2026.lingua#r_P4BAXEPFHHCGT57AKPJBXWPBKX)
+- [IBGE Censo Demográfico tables through SIDRA and the IBGE data API](sources/IBGE-Censo-Demografico-SIDRA.lingua#r_4S99H0Z9VB2MXZY1SJT8KB3M9W)
+- [IBGE Projeções da População, revisão 2024, and the 2018 revision in SIDRA](sources/IBGE-Projecoes-da-Populacao-2024.lingua#r_WWY9MS73KYBG6KPJQR4ZWDTNJM)
+- [Museu da Imigração do Estado de São Paulo — collections and digital archive](sources/Museu-da-Imigracao-SP.lingua#r_NQBWW925Y22YY73S5BGF5NH7NP)
+- [Classic articles of population and migration theory — Notestein, Boserup, Lee, Todaro, Zelinsky](sources/Classic-population-and-migration-theory.lingua#r_XKCCHCBGWWQJ3ZEBYQYQYC1VEN)
+- [Brazilian classics on migration and the formation of the people — Paul Singer and Darcy Ribeiro](sources/Singer-and-Darcy-Ribeiro.lingua#r_QKM71DGPXWBEPYTEVD3TTW7501)
+- [SlaveVoyages — the Trans-Atlantic and Intra-American slave trade databases](sources/SlaveVoyages.lingua#r_PNC1WC4TJ566VP7YQTDE7CC4ZN)
+- [OBMigra — Observatório das Migrações Internacionais, annual reports](sources/OBMigra.lingua#r_S089EQ3MQRDV347KTNHPR24PS5)
+
+**Return:** [Population and migration](Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E).
+} r_80NQQD8KVD4Q8ZKSD293MN6042

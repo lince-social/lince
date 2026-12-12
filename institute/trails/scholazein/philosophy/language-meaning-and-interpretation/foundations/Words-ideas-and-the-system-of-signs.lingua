@@ -1,0 +1,48 @@
+Import "../Language-meaning-and-interpretation.lingua"
+
+Words as signs of ideas and as values in a system — Locke and Saussure (@langmi-locke-saussure: 0, is #chapter, #part-of @language-meaning-and-interpretation, #source "../sources/Locke-Essay-Book-III.lingua#r_3CFBC7CQ0E2A6Z5VVRCYEZBX25", #source "../sources/Saussure-Cours-Wikisource.lingua#r_H7PM0KPA4HZ65C96ACDTMNGSKK", #language-meaning-and-interpretation "Sense-reference-and-the-picture.lingua#r_BDTHG1B4EHEGC5J7YN3QBXXGGT") { r_2A0PZDCM2XY5FNX5G5R5A5ZDNX
+**Read:**
+
+1. John Locke, [An Essay Concerning Humane Understanding, Book III](../sources/Locke-Essay-Book-III.lingua#r_3CFBC7CQ0E2A6Z5VVRCYEZBX25): chapter I, sections 1–3; chapter II "Of the signification of words", all eight sections; chapter III "Of general terms", sections 1–11; chapter IX "Of the imperfection of words", sections 1–6; chapter X "Of the abuse of words", sections 1–6 and 34.
+2. Ferdinand de Saussure, [Cours de linguistique générale](../sources/Saussure-Cours-Wikisource.lingua#r_H7PM0KPA4HZ65C96ACDTMNGSKK), Payot pagination: Introduction, chapters III–IV, pages 23–39; Part One, chapter I "Nature du signe linguistique", pages 97–103, and chapter III, sections 1 and 4–5, pages 114–117 and 124–129, with the comparison to chess; Part Two, chapter IV "La valeur linguistique", pages 155–169. In Portuguese, the same chapters in the Cultrix translation, Curso de Linguística Geral.
+
+**The inherited question.** Aristotle had said that words are conventional symbols of thoughts and that thoughts are likenesses of things, the same for everyone. Two thousand years later both halves were in doubt. The new science of Galileo, Boyle and Newton suggested that the qualities we perceive are not simply in things, and the religious and political quarrels of the seventeenth century looked to many like quarrels about words. In the nineteenth century, historical linguistics showed that sounds and meanings drift by regular laws over centuries. What, then, does a word stand for, and what holds a language together at a given moment?
+
+**The source first.** Locke begins from society: language is the great instrument and common tie of society. People's thoughts are invisible inside them, so they need sensible signs. Words became those signs not by any natural connexion between sounds and ideas, for then there would be one language for all, but by voluntary imposition. In their primary and immediate signification, words stand for the ideas in the mind of the person who uses them. Speakers tacitly suppose that their words also mark the ideas of others and stand for things, and Locke calls this a secret reference. Because signification is arbitrary and private, words are imperfect: names of complex ideas, such as moral words, are hard to fix, and names of substances such as gold depend on a real constitution nobody knows. Wilful abuse adds affected obscurity, words without clear ideas, and rhetoric, which Locke at III.x.34 calls an art of moving the passions and misleading the judgment.
+
+Saussure begins from the opposite end. The linguist's object is not speech in individuals, la parole, but la langue, the social system shared by a community, which no individual can change by decision. The linguistic sign joins not a thing and a name but a concept, the signifié, and an acoustic image, the signifiant. The bond is arbitrary: nothing in the sequence of sounds s-ö-r links it to the concept sister, as the existence of other languages shows. Because the bond is arbitrary, the system can be studied at one moment, synchronically, like a position in a game of chess, apart from its history. Each sign has a value fixed by its differences from the others: French mouton covers both the living animal and the meat, while English divides them into sheep and mutton, so the two words differ in value even where they share a meaning. In the language, Saussure concludes, there are only differences without positive terms.
+
+**Its conditions.** Locke wrote the Essay over twenty years and published it in 1689, dated 1690, after his years in the household of the Earl of Shaftesbury and his exile in Holland. He was a physician and a friend of Boyle, and a member of the Royal Society, whose program of plain speech for natural knowledge he shared. Saussure was a historical linguist trained in Leipzig in the comparative method; he taught the course on general linguistics three times at Geneva between 1907 and 1911 and published nothing on it. The Cours was assembled after his death by Charles Bally and Albert Sechehaye from students' notebooks, as their preface explains. The book that founded structuralism is thus an edited reconstruction, and part of its later authority came from the editors' choices.
+
+**The argument reconstructed.** Locke:
+
+1. Words are used to make thoughts known to others.
+2. A sign can make known only what the user has in mind to make known.
+3. So words immediately signify the speaker's own ideas.
+4. The link between a sound and an idea is set by each speaker's voluntary imposition.
+5. So no one can guarantee that others attach the same ideas to the same words, and communication is always at risk.
+
+Saussure:
+
+1. The sign unites a concept and an acoustic image, not a name and a thing.
+2. The union is arbitrary, unmotivated by any property of the concept.
+3. So nothing outside the system fixes what a sign means.
+4. Therefore each sign means what it does only by contrast with the other signs of the same system.
+
+**The strongest objection.** Against Locke: if my words signify only my private ideas, then my judgment that you understood me can only compare my idea with your words, and the success of ordinary communication becomes a mystery. Wittgenstein's argument against a private language, in the next lessons, turns this objection into a whole philosophy. Against Saussure: Émile Benveniste argued in 1939, in "Nature du signe linguistique", that for a speaker the bond between signifier and signified is not arbitrary but necessary, since the concept is given only with its sound; what is arbitrary is the relation of the whole sign to reality, which Saussure had claimed to exclude. Benveniste's essay is named from the literature, not inspected.
+
+**Interpretation.** The main reading makes Locke the founder of an ideational theory of meaning and Saussure the founder of a structural one, with the move from mind to system as the decisive step. A rival reading insists on continuity: both thinkers ground meaning in convention, both make arbitrariness the centre, and Saussure's concept is close to a Lockean idea, socialised. A second rival, from the study of Saussure's manuscripts found in 1996 and published as Écrits de linguistique générale in 2002, holds that the Cours simplified a more radical and less systematic thinker. Test the readings on Locke's mixed modes and on Saussure's value chapter.
+
+**Place in the conversation.** Locke's Book III shaped Berkeley's attack on abstract ideas and Condillac's theory of signs; read it with [Renaissance and early modern philosophy](../../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT). Saussure was taken up by Jakobson, Lévi-Strauss, Barthes and, critically, Derrida; follow them in [Structuralism and post-structuralism](../../structuralism-and-post-structuralism/Structuralism-and-post-structuralism.lingua#r_E9FZ5J46AS9JR5142C51A54Z3E) and in [Literary theory and criticism](../../../literature/literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1). Distributional methods in computing, which define a word by the company it keeps, are a distant descendant of the value idea; see Ergon's [Language and speech technology](../../../../ergon/hephaestus/computer-science/language-and-speech-technology/Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ).
+
+**Work:**
+
+1. Take a contested moral word in Brazilian public life, such as "justiça" or "corrupção". Following Locke III.ix, list the simple ideas different speakers combine under it, and say whether disagreement about it is verbal or real.
+2. Map the forms of address in Brazilian Portuguese, tu, você, o senhor and a senhora, for one region you know. Show Saussure's point that each form's value depends on which others exist, and compare with European Portuguese.
+3. Reconstruct Saussure's chess comparison in your own words and name one way in which a language is not like chess.
+4. Write a paragraph arguing that Benveniste's objection does or does not refute the principle of arbitrariness.
+
+**Continue:** [Sense, reference and description — Frege, Russell and the Tractatus](Sense-reference-and-the-picture.lingua#r_BDTHG1B4EHEGC5J7YN3QBXXGGT).
+
+**Return:** [Language, meaning, and interpretation](../Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7).
+} r_2A0PZDCM2XY5FNX5G5R5A5ZDNX

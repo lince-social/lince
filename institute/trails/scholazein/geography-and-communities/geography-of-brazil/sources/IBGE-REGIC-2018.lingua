@@ -1,0 +1,15 @@
+Import "../Geography-of-Brazil.lingua"
+
+Regiões de Influência das Cidades 2018 — IBGE (@geobr-ibge-regic-2018: 0, is #reference, #part-of @geobr-sources) { r_SB0TB3WA3GPH6GN45BSPZGZ2YF
+Instituto Brasileiro de Geografia e Estatística. *Regiões de Influência das Cidades 2018*, definitive results. Rio de Janeiro: IBGE, 2020. Portuguese.
+
+Files: https://geoftp.ibge.gov.br/organizacao_do_territorio/divisao_regional/regioes_de_influencia_das_cidades/Regioes_de_influencia_das_cidades_2018_Resultados_definitivos/
+
+**Licence:** IBGE public data; cite IBGE as source.
+
+**Inspected on 12 December 2026:** the folder listing of tables and maps, and the table REGIC2018_Cidades_v2 with its dictionary sheet, downloaded and counted: 4,899 cities; one Grande Metrópole Nacional, São Paulo; two Metrópoles Nacionais, Rio de Janeiro and Brasília; twelve Metrópoles — Belém, Belo Horizonte, Campinas, Curitiba, Florianópolis, Fortaleza, Goiânia, Manaus, Porto Alegre, Recife, Salvador, Vitória; 97 regional capitals, 352 sub-regional centres, 398 zone centres and 4,037 local centres. Shares of the summed 2018 population estimate and GDP computed from the table: São Paulo arrangement 10.32 and 17.65 per cent, Rio de Janeiro 6.10 and 7.76, Brasília 1.89 and 3.93. The table also carries the 2007, 1993 and 1978 levels. The report volume on IBGE's website was unreachable behind a bot check, and its publication year is taken from IBGE's catalogue as cited elsewhere, not inspected.
+
+**How to use it:** the official hierarchy of Brazilian cities. Use the table, not only the maps, so that every claim about rank can be checked.
+
+**Return:** [Geography of Brazil sources](../Sources.lingua#r_V6R6EKP37KD1HE39NNVQ8B53MB).
+} r_SB0TB3WA3GPH6GN45BSPZGZ2YF

@@ -1,0 +1,26 @@
+Import "../Money-finance-and-macroeconomic-systems.lingua"
+
+Work with price, money and interest-rate data — indices, deflators and real rates (@pemoney-methods-price-data: 0, is #chapter, #part-of @money-finance-and-macroeconomic-systems, #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #source "../sources/Banco-Central-Time-Series.lingua#r_EYHR3NMDCN7PXJMV5AQRH3J8F7", #source "../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2", #money-finance-and-macroeconomic-systems "../research/Investigate-Brazilian-inflation-in-the-1980s.lingua#r_CEK7ZH22WQ2HBPW0VV4X6P54PJ") { r_W9NZ78T74S0XV6JQ5T4S2RV06C
+**Read:** [CORE Econ](../../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2), The Economy 2.0 Macroeconomics 1.4 "Measuring the macroeconomy: Nominal wages, prices, and real wages", 3.2–3.4 on GDP and 4.2 "Measuring the economy: Inflation"; the metadata of [Ipeadata](../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7) series PRECOS12_IPCA12, PRECOS12_IPCAG12, BM_M1FN and BM_ERV; the [Banco Central's time-series service](../sources/Banco-Central-Time-Series.lingua#r_EYHR3NMDCN7PXJMV5AQRH3J8F7); [IBGE and SIDRA](../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV) table 1737 for the IPCA.
+
+**The source first.** A price index compares the cost of a fixed basket at different dates; the IPCA, produced by IBGE, covers families with incomes between 1 and 40 minimum wages in the main urban areas, with weights from the household budget survey, as Ipeadata's comment explains. Monthly rates compound: twelve months at 2 percent give 26.8 percent, not 24. A real value divides a nominal value by the price index; a real interest rate is approximately the nominal rate minus expected inflation, and exactly (1 + i)/(1 + π) − 1. Monetary aggregates measure means of payment: M0 is the monetary base, M1 adds demand deposits; Ipeadata keeps BM_M1FN annually from 1946 in reais, which means that values from before 1994 are converted through every currency reform and look tiny.
+
+**Its conditions.** Brazil's statistics were built by institutions that themselves have histories: the Fundação Getúlio Vargas published the first general price indices in the 1940s; IBGE's IPCA began in 1979 and became the official target of monetary policy in 1999. In high inflation, measurement itself became political: in 1973 the government manipulated the cost-of-living index, an episode that later justified wage claims; in 1986 the Cruzado freeze changed the index used for wages. Every series must be read with its comment and its breaks.
+
+**Interpretation.** The usual reading treats official statistics as measurements with known errors. The rival reading, from historians and sociologists of quantification, reminds us that categories and baskets embody choices about whose prices count; the IPCA's basket of urban families is not the price level of a rural worker. Both readings matter for the investigation: a test of a theory of inflation depends on which index, which months and which conversion you use.
+
+**A worked example.** Suppose monthly inflation is 40 percent for a year. Prices multiply by 1.4 twelve times, a factor of about 56.7, so annual inflation is about 5,570 percent, not 480. Going the other way, Ipeadata's 2,477.1 percent for 1993 means prices multiplied by 25.77; the twelfth root is about 1.311, an average monthly rate of 31.1 percent. To compare a wage of 1985 with one of 2025, divide each by the IPCA index of its month and multiply by the index of a common base month, which is what Ipeadata does when it reports the real minimum wage in reais of the latest month. Currency reforms do not need separate treatment in real series, because the index itself has been chained through them; nominal series in reais before 1994, on the other hand, carry the conversion factors of every reform since the series began, 1,000 in 1967, 1986, 1989 and 1993 and 2,750 in 1994, and must never be compared as levels.
+
+**Work:**
+
+1. Compute 12-month inflation from monthly rates for January to December 1993 with PRECOS12_IPCAG12, and check against the December-to-December index ratio, 2,477.1 percent.
+2. M1 from BM_M1FN grew by about 307 percent in 1986 while the IPCA rose 79.7 percent, and by about 2,586 percent in 1994 against 916.5 percent. Explain why money can grow faster than prices just after a stabilisation, using the demand for money.
+3. Compute the real Selic rate for 2025 from the Banco Central's series and the IPCA, by the exact formula.
+4. Write a data note for the investigation: series codes, units, breaks and conversions.
+
+**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for index numbers and growth rates on a log scale.
+
+**Continue:** [Investigate Brazilian inflation in the 1980s with three rival schools](../research/Investigate-Brazilian-inflation-in-the-1980s.lingua#r_CEK7ZH22WQ2HBPW0VV4X6P54PJ).
+
+**Return:** [Money, finance, and macroeconomic systems](../Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H).
+} r_W9NZ78T74S0XV6JQ5T4S2RV06C

@@ -1,0 +1,70 @@
+Import "History-of-Brazil.lingua"
+Import "sources/Hemeroteca-Digital-Brasileira.lingua"
+Import "sources/CPDOC-FGV.lingua"
+Import "sources/Arquivo-Nacional.lingua"
+Import "sources/Planalto-legislacao-historica.lingua"
+Import "sources/Comissao-Nacional-da-Verdade.lingua"
+Import "sources/Brasil-Nunca-Mais-Digital.lingua"
+Import "sources/Carta-de-Caminha.lingua"
+Import "sources/Staden-Meu-captiveiro.lingua"
+Import "sources/Antonil-Cultura-e-opulencia.lingua"
+Import "sources/Nabuco-O-Abolicionismo.lingua"
+Import "sources/Euclides-Os-Sertoes.lingua"
+Import "sources/Historia-do-Brasil-Fausto.lingua"
+Import "sources/Formacao-do-Brasil-Contemporaneo-Prado.lingua"
+Import "sources/Brasil-uma-biografia-Schwarcz-Starling.lingua"
+Import "sources/Formacao-Economica-do-Brasil-Furtado.lingua"
+Import "sources/Revista-USP-Antes-de-Cabral.lingua"
+Import "sources/Reis-Quilombos-e-revoltas.lingua"
+Import "sources/Fico-Versoes-e-controversias-1964.lingua"
+Import "sources/Bethell-Abolicao-do-comercio.lingua"
+Import "sources/Ipeadata.lingua"
+Import "sources/PRODES-TerraBrasilis.lingua"
+
+History of Brazil sources — archives, open primary texts, Brazilian scholarship and data (@hbr-sources: 0, is #chapter, #part-of @history-of-brazil) { r_WZ6HWQV6373376SEQA1BP8F50S
+The trail reads Brazilian history from Brazilian sources: the national library's newspapers, the federal archive, the CPDOC collections and atlas, the official texts of laws and constitutions, the National Truth Commission and the Brasil: Nunca Mais files; open primary texts in Portuguese Wikisource and Project Gutenberg; the three syntheses named by the plan, by Caio Prado Jr., Boris Fausto, and Lilia Schwarcz with Heloisa Starling, with Celso Furtado for the economy; open articles from Revista USP and SciELO; and data from Slave Voyages, Ipeadata and INPE. Lessons give original explanations and assign exact chapters, sections, pages, articles or passages. All books, PDFs and datasets stay outside this repository.
+
+The following source Records belong to this subject:
+
+*Archives and official records.*
+
+- [Hemeroteca Digital Brasileira — Fundação Biblioteca Nacional](sources/Hemeroteca-Digital-Brasileira.lingua#r_ZEMTR5VK9PECK9W3AYTMJ8PBX1)
+- [FGV CPDOC — dictionaries, personal archives, oral history and the Atlas Histórico do Brasil](sources/CPDOC-FGV.lingua#r_K2NRM5TX9PP513ZAH0X9ZDND3K)
+- [Arquivo Nacional — SIAN, Memórias Reveladas and thematic sites](sources/Arquivo-Nacional.lingua#r_HYMJKP58JJG9HY3SMNDHP5TCHK)
+- [Historical legislation in the Planalto portal — Presidência da República](sources/Planalto-legislacao-historica.lingua#r_H9M71AVAW981JE4DQCE06S7YS1)
+- [Relatório da Comissão Nacional da Verdade, 2014](sources/Comissao-Nacional-da-Verdade.lingua#r_6Y5JWXD185TGRWAWFKGGM569X4)
+- [Brasil: Nunca Mais Digital — military-court records of the dictatorship](sources/Brasil-Nunca-Mais-Digital.lingua#r_99CQG5CWDX0X0QRD8W8KDQPDF3)
+
+*Open primary texts.*
+
+- [Carta a El Rei D. Manuel — Pero Vaz de Caminha, in Portuguese Wikisource](sources/Carta-de-Caminha.lingua#r_H5GHBQ0FCW1R2WH6KTJWRFZM8G)
+- [Meu captiveiro entre os selvagens do Brasil — Hans Staden, translated by Monteiro Lobato](sources/Staden-Meu-captiveiro.lingua#r_2DTKGV8G5T3TG4DMC8CETPQ7Y4)
+- [Cultura e opulência do Brasil por suas drogas e minas — André João Antonil, Project Gutenberg](sources/Antonil-Cultura-e-opulencia.lingua#r_DCBM0AQ7TN6TT7MGQGWDJ21V6G)
+- [O Abolicionismo — Joaquim Nabuco, 1883, in Portuguese Wikisource](sources/Nabuco-O-Abolicionismo.lingua#r_XPCMR8R5GHCEQ2TNDCEA3Q9E8B)
+- [Os Sertões — Euclides da Cunha, in Portuguese Wikisource](sources/Euclides-Os-Sertoes.lingua#r_N9MQGC8VAWBP0RF3WJ84NSW2AW)
+
+*Syntheses and interpretations.*
+
+- [História do Brasil — Boris Fausto, Edusp, 14th edition](sources/Historia-do-Brasil-Fausto.lingua#r_X5NBGB4Q2EBATS0AGJ25T6YB0B)
+- [Formação do Brasil Contemporâneo — Caio Prado Jr.](sources/Formacao-do-Brasil-Contemporaneo-Prado.lingua#r_JWE7AQYW1MYDEKJPPBZW61ZZ51)
+- [Brasil: uma biografia — Lilia M. Schwarcz and Heloisa M. Starling](sources/Brasil-uma-biografia-Schwarcz-Starling.lingua#r_WQJ9NGGDCERG9WH4SJCX4Q50AX)
+- [Formação Econômica do Brasil — Celso Furtado](sources/Formacao-Economica-do-Brasil-Furtado.lingua#r_3T39GPSG2S4333HM0W9B116XYW)
+
+*Open Brazilian scholarship.*
+
+- [Antes de Cabral: arqueologia brasileira — Revista USP 44](sources/Revista-USP-Antes-de-Cabral.lingua#r_7J2AS4BTHEH2J9WTX1EKGWN2F2)
+- [Quilombos e revoltas escravas no Brasil — João José Reis](sources/Reis-Quilombos-e-revoltas.lingua#r_B6MDS39223PNVPMKQF9C1Y70E9)
+- [Versões e controvérsias sobre 1964 e a ditadura militar — Carlos Fico](sources/Fico-Versoes-e-controversias-1964.lingua#r_2ARYHF7A721B5BYEVWH6CH2R50)
+- [A abolição do comércio brasileiro de escravos — Leslie Bethell](sources/Bethell-Abolicao-do-comercio.lingua#r_FAQ8QSHC67SJZ6N9KMN2RFX7YY)
+
+*Data.*
+
+- [Ipeadata — economic, social and regional series of the Instituto de Pesquisa Econômica Aplicada](sources/Ipeadata.lingua#r_PC4VXAAHTQ6GYWFDADC5MDJP2J)
+- [PRODES deforestation rates — INPE TerraBrasilis](sources/PRODES-TerraBrasilis.lingua#r_38B8ZCAFSG6XJZP4H6D8E9K0VV)
+
+*Shared with other trails.* The Atlantic slave-trade database is recorded once, in [Slave Voyages](../early-modern-and-modern-world-history/sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ) in the early modern trail, and is used here for the slavery lesson and the investigation. The early modern trail's [Maddison Project Database](../early-modern-and-modern-world-history/sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B) and the contemporary trail's [Our World in Data](../contemporary-history/sources/Our-World-in-Data.lingua#r_501RKFEN1HJR8XQJKWQBFBQH5N) give Brazil's long-run income and population beside other countries.
+
+*Access.* Open: the Wikisource and Gutenberg texts (public domain), the Planalto legislation (official acts, outside copyright), the Truth Commission report, the CPDOC dictionaries and atlas, the Arquivo Nacional databases, Revista USP and SciELO articles, Ipeadata and PRODES. In copyright, to buy or borrow: Fausto, Caio Prado, Schwarcz and Starling, Furtado. Fausto's table of contents was inspected; Caio Prado, Schwarcz and Starling and Furtado are assigned by chapter name or subject only, without page numbers, because no edition was inspected. All entries were checked on 12 December 2026. Three sites answered automated requests with bot or security checks and were not retried: the Hemeroteca portal page (its search interface did open), the Domínio Público library, and the Senate digital library record of Bethell's book. IBGE's Estatísticas do Século XX, its library and SIDRA also answered with a bot check, so no IBGE source Record was made in this round.
+
+**Return:** [History of Brazil](History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q).
+} r_WZ6HWQV6373376SEQA1BP8F50S

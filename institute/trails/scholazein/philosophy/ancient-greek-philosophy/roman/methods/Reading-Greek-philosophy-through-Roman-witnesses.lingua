@@ -1,0 +1,47 @@
+Import "../Roman-philosophy.lingua"
+
+Reading Greek philosophy through Roman witnesses — transmission, doxography and source criticism (@romphil-roman-witnesses: 0, is #chapter, #part-of @roman-philosophy, #source "../sources/Stanford-Encyclopedia-Roman-entries.lingua#r_4VNEP8H5T6D2RX6E9RENPANKWJ", #source "../sources/Cicero-Academics-Finibus-Tusculans-Yonge.lingua#r_D7W8FVVAZDSC5CZAFY2XVVS1VW", #source "../sources/Cicero-Republic-Featherstonhaugh.lingua#r_QWQYESBJR7K46QY3KKQVHVS8HP", #source "../sources/Cicero-Scipios-Dream-Peabody.lingua#r_1P0ZA3PNQ6P44TMC32YGT8R8GX", #source "../sources/Seneca-Moral-Letters-Gummere.lingua#r_D3PNW164N4VG40P45KRVXS688E", #source "../sources/Adamson-History-of-Philosophy-Roman-episodes.lingua#r_9CF8PX9VQMTRH4VFJSA75MV1Q8", #roman-philosophy "../research/Investigate-Seneca-and-Roman-slavery.lingua#r_6YY0GP1DT0E5TXJF26H2FS4H29") { r_BY0CSDPFY1Z4QXKGP01PX25MVJ
+**Read:**
+
+- Jaap Mansfeld and David Runia, "Doxography of Ancient Philosophy", in [the Stanford Encyclopedia](../sources/Stanford-Encyclopedia-Roman-entries.lingua#r_4VNEP8H5T6D2RX6E9RENPANKWJ), sections 1–3 and 5 "Using doxographies".
+- Trépanier, "Lucretius", same collection, section 8 "Influence and reception": the two Carolingian manuscripts and Poggio's discovery of 1417. Kamtekar, "Marcus Aurelius", section 1.1: the *Meditations* are not cited in antiquity; the first references are Byzantine.
+- Cicero, *Academica* II (*Lucullus*), chapters XXXI–XXXII in [Yonge's translation](../sources/Cicero-Academics-Finibus-Tusculans-Yonge.lingua#r_D7W8FVVAZDSC5CZAFY2XVVS1VW): Carneades' views "on the testimony of Clitomachus", and the book Clitomachus dedicated to a Roman.
+- Featherstonhaugh's [introduction to De republica](../sources/Cicero-Republic-Featherstonhaugh.lingua#r_QWQYESBJR7K46QY3KKQVHVS8HP): Angelo Mai's palimpsest, and the fragments preserved by Lactantius, Augustine and Nonius. Peabody's [preface to Scipio's Dream](../sources/Cicero-Scipios-Dream-Peabody.lingua#r_1P0ZA3PNQ6P44TMC32YGT8R8GX): survival through Macrobius.
+- Seneca, Letter LXV "On the First Cause" and Letter LVIII "On Being", in [Gummere's translation](../sources/Seneca-Moral-Letters-Gummere.lingua#r_D3PNW164N4VG40P45KRVXS688E): Seneca reporting Plato's and Aristotle's causes and Plato's classes of being in order to criticise them.
+- For the Greek side: [Long and Sedley, The Hellenistic Philosophers](../../sources/Hellenistic-Philosophers-Long-Sedley.lingua#r_0DRQW2CEH35TV91C49W4JH7Y0M) and [Diogenes Laertius](../../sources/Lives-and-Opinions-Yonge.lingua#r_2MZ8K8NBGJSS2844MJ7DDGR849), Books VII and X. Listen to Peter Adamson's episodes 70 "New Academy" and 72 "Woolf on Cicero" in [History of Philosophy without any gaps](../sources/Adamson-History-of-Philosophy-Roman-episodes.lingua#r_9CF8PX9VQMTRH4VFJSA75MV1Q8).
+
+**Why this is a method lesson.** Almost all of Hellenistic philosophy is lost. Of the hundreds of books of Chrysippus none survives whole; Carneades wrote nothing; Epicurus survives in three letters and some maxims copied by Diogenes Laertius and in charred papyri from Herculaneum. What we know of the Stoic, Epicurean and Academic debates comes to a large extent through Roman authors, Cicero, Lucretius and Seneca, and through later compilers who used them. Reading Roman philosophy is therefore also learning to reason about witnesses: who reports what, for what purpose, and at how many removes.
+
+**The source first: four chains of transmission.**
+
+1. *Carneades to Cicero.* Carneades argued orally. His pupil Clitomachus wrote down his arguments; Cicero, a century later, reports Clitomachus, and says so (*Lucullus* XXXI–XXXII). Three removes, and a dispute inside the chain: Cicero says he trusts Clitomachus over Philo and Metrodorus on what Carneades meant (chapter XXIV).
+2. *Cicero to us, De republica.* The dialogue was lost for a thousand years. Its last pages, the Dream, survived because Macrobius wrote a commentary on them; other sentences survived as quotations in Lactantius, Augustine and the grammarian Nonius; much of Books I–III came back only when Mai read the lower writing of a Vatican palimpsest, a manuscript whose parchment had been scraped and reused for a commentary on the Psalms. The famous definition of natural law is a quotation in a Christian apologist.
+3. *Lucretius to us.* The poem was read by poets in antiquity, then almost disappeared; two ninth-century manuscripts, called O and Q and now in Leiden, carry the text; Poggio's 1417 find put it back into circulation, with consequences for early modern science and ethics.
+4. *Marcus to us.* A private notebook unmentioned by any ancient writer, first referred to in Byzantium; the Greek title "to himself" comes from the manuscripts, not necessarily from Marcus.
+
+**Its conditions.** Survival depended on tools and institutions: papyrus rolls that rotted outside dry climates, the shift to the parchment codex in late antiquity, monasteries and Carolingian scriptoria that recopied selected texts, the scarcity of parchment that led to palimpsests, the Italian humanists who hunted manuscripts, and nineteenth-century philology, which developed the critical edition and, in Hermann Diels' *Doxographi Graeci* of 1879, the theory that the summaries of opinions in later authors go back to one lost handbook. Each step selected. Christian readers preserved Cicero's theology and natural law, and Seneca, whom some believed had corresponded with Paul, more readily than Epicurean physics.
+
+**Interpretation.** The main method, set out by Mansfeld and Runia, is to read a report in its context first: what argument is the reporter making, what doxographical scheme is he using, what does he gain by presenting the view this way? Only then can one ask what the original thinker held. Their entry also shows the limits of Diels' single-handbook theory, which later scholarship has corrected.
+
+The rival approach, nineteenth-century *Quellenforschung* (source-hunting), treated Roman texts mainly as quarries: find the Greek original behind each Ciceronian passage, then discard Cicero. It produced real discoveries and also confident reconstructions of lost books that rest on very little. The test between them is practical: take one claim about Carneades or Chrysippus and see what each method can responsibly say.
+
+**A procedure for a witness table.** For any reported doctrine, record:
+
+- the doctrine, stated neutrally;
+- each witness, with date, language, school and the work and passage;
+- the witness's purpose in that passage: exposition, refutation, consolation, anthology;
+- the number of removes from the original, with the intermediate sources named where known;
+- verbal quotation or paraphrase;
+- agreements and conflicts among witnesses;
+- your judgement of reliability, with the reason.
+
+**Work.**
+
+1. Build a witness table for the Stoic doctrine that emotions are judgements, using Seneca's *On Anger* II, Cicero's *Tusculan Disputations* (Yonge, Book III or IV) and the relevant chapter of Long and Sedley.
+2. Build a second table for Epicurus' swerve, which, as Trépanier notes, does not appear in Epicurus' surviving works: Lucretius II.216–293, Cicero *De fato* X–XI and *De finibus* I, and any passage in Diogenes Laertius X. What can be said with confidence about Epicurus' own view?
+3. Write half a page on the natural-law fragment: since it survives only in Lactantius, what might a Christian quoter have changed, and how could you check?
+
+**Continue:** [Independent investigation — Seneca and Roman slavery](../research/Investigate-Seneca-and-Roman-slavery.lingua#r_6YY0GP1DT0E5TXJF26H2FS4H29). The same method is applied to earlier Greek evidence in the seminar on [fragments and witnesses](../../research/seminars/Fragments-and-witnesses.lingua#r_2G2SQREBR27M8SP2KD6KGQKHP5). Historical inquiry in general: [Historical inquiry and historiography](../../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
+
+**Return:** [Roman philosophy](../Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV).
+} r_BY0CSDPFY1Z4QXKGP01PX25MVJ

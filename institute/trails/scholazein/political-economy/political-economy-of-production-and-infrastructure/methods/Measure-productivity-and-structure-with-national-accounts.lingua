@@ -1,0 +1,26 @@
+Import "../Political-Economy-of-production-and-infrastructure.lingua"
+
+Measure productivity and industrial structure with national accounts and their breaks (@peprod-methods-national-accounts: 0, is #chapter, #part-of @political-economy-of-production-and-infrastructure, #source "../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV", #source "../sources/Penn-World-Table.lingua#r_DSRCEV6P74TVN2SD0FD8WDDC9B", #source "../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G", #source "../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7", #political-economy-of-production-and-infrastructure "../research/Investigate-Brazilian-deindustrialisation.lingua#r_AREYKY1510VEQNWRQS0M0KM0YV") { r_9R8M1C2GDQ61DCZS800C8V5CPP
+**Read:** [IBGE and SIDRA](../../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV), table 1846 of the quarterly national accounts and the annual system of national accounts; [Penn World Table](../sources/Penn-World-Table.lingua#r_DSRCEV6P74TVN2SD0FD8WDDC9B), the user guide for real GDP, employment, capital and total factor productivity; [Our World in Data](../../sources/Our-World-in-Data.lingua#r_3090NC0THEFA6ZCE2EX2JDVG1G), chart manufacturing-value-added-to-gdp with its source note; [Ipeadata](../../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7), series SCN104_PIBITR104, the chained real index of manufacturing GDP.
+
+**The source first.** Three measures are needed to study production. *Shares* of value added by sector, at current prices, show structure; IBGE's table 1846 gives them quarterly for agriculture, extractive industry, manufacturing, utilities, construction and services. *Real output* indices, at constant prices and chained, show volume; Ipeadata's SCN104_PIBITR104 gives manufacturing GDP as an index with 1995 = 100. *Productivity* divides output by hours or workers; total factor productivity also requires capital stocks, which the Penn World Table, now version 11.0, estimates for most countries.
+
+**A worked warning.** The World Bank series that Our World in Data republishes gives Brazil's manufacturing share of GDP as 23.7 percent in 1994 and 14.5 percent in 1995, 13.1 percent in 2000, 10.5 percent in 2015 and 12.1 percent in 2024; it shows 46.1 percent for 1979 and 22.0 for 1980, and before 1979 it records zeros, which mean missing values. A fall of nine points in one year is not an event in the economy; it coincides with the change of IBGE's national accounts to a new reference series beginning in 1995. Anyone comparing the 1980s with the 2000s must use series made comparable, such as IBGE's retropolations or the research series of economists who spliced them, and must say how. Shares at current prices also fall if manufactured goods become cheaper relative to services, even when manufacturing output grows, which is why real indices must be read alongside them.
+
+**Its conditions.** National accounts were created in the 1930s and 1940s, by Simon Kuznets in the United States and Richard Stone in Britain; Brazil's were begun by the Fundação Getúlio Vargas in the late 1940s and later passed to IBGE. Each revision of methods, following the United Nations System of National Accounts, changes the boundaries of sectors, for example when outsourced cleaning or logistics move from manufacturing to services.
+
+**Interpretation.** Statisticians treat breaks as technical problems with technical solutions. Economists on different sides of the deindustrialisation debate, in the investigation, have chosen different splices and reached different conclusions about how much and when Brazilian manufacturing shrank. The lesson of method is to make every such choice explicit and to test whether the conclusion survives another reasonable choice.
+
+**Work:**
+
+1. Download the OWID series for Brazil, Korea and Mexico. Mark the zeros and the 1995 break and write a note on what can be compared.
+2. From SIDRA table 1846, compute manufacturing's share of value added for the third quarter of each year since 1996.
+3. From Ipeadata SCN104_PIBITR104, compute the growth of real manufacturing output between 2010 and the latest year, and compare with the change in its share.
+4. Write a data note for the investigation: series, units, breaks and choices.
+
+**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) for index numbers and splicing.
+
+**Continue:** [Investigate whether and why Brazil deindustrialised](../research/Investigate-Brazilian-deindustrialisation.lingua#r_AREYKY1510VEQNWRQS0M0KM0YV).
+
+**Return:** [Political-Economy of production and infrastructure](../Political-Economy-of-production-and-infrastructure.lingua#r_787Q5KHYKT8VXDA1BD94VABJS7).
+} r_9R8M1C2GDQ61DCZS800C8V5CPP

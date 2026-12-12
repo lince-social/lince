@@ -1,0 +1,46 @@
+Import "foundations/The-invention-of-photography.lingua"
+Import "foundations/The-camera-and-painting.lingua"
+Import "foundations/Documentary-and-social-photography.lingua"
+Import "foundations/Early-cinema-and-the-film-industry.lingua"
+Import "foundations/Soviet-montage-and-propaganda.lingua"
+Import "foundations/Neorealism-and-the-new-waves.lingua"
+Import "foundations/Cinema-Novo.lingua"
+Import "methods/Shot-analysis-and-photographic-source-criticism.lingua"
+Import "research/Investigate-a-photograph-or-film.lingua"
+Import "Sources.lingua"
+
+Photography and cinema (@photography-and-cinema: 0, is #chapter, #photography-and-cinema "foundations/The-invention-of-photography.lingua#r_46QW547PV8XDZY9G6ST22NADDY") { r_7R238X9ZGVSTEBEEB85TXGR9DV
+Photography and cinema are the arts of the machine age: images made by light, chemistry and later electronics, reproduced in thousands of copies and seen by mass audiences. This trail follows their mainstream history — the camera's effect on painting, the documentary and propaganda uses of the image, and the great film movements from Soviet montage and Italian neorealism to the Cinema Novo of Glauber Rocha — and reads every photograph and film through four lenses: the ideas of its time; the patron — state, newspaper, reform society, studio, party or market — and what they wanted; the position and politics of the photographer or filmmaker; and the techniques and materials, from silver salts and nitrate film to the handheld camera. Thought about the image, from Baudelaire to Benjamin and Bazin, is read beside the images. Brazil is home: Hercule Florence, Pedro II and Marc Ferrez, Canudos, Humberto Mauro and Cinema Novo are central works.
+
+**Where to begin.** Start with [The invention of photography — Niépce, Daguerre, Talbot and Hercule Florence](foundations/The-invention-of-photography.lingua#r_46QW547PV8XDZY9G6ST22NADDY). It needs no prior knowledge. Follow the route through painting, documentary, early cinema, montage and propaganda, neorealism and Cinema Novo, then the methods lesson and the independent investigation.
+
+| Reading area | Records |
+| --- | --- |
+| Photography | [The invention of photography — Niépce, Daguerre, Talbot and Hercule Florence](foundations/The-invention-of-photography.lingua#r_46QW547PV8XDZY9G6ST22NADDY) · [The camera and painting — Baudelaire, Nadar and the Impressionists](foundations/The-camera-and-painting.lingua#r_9V2KNS6GDY4RMZ1BBNWEGR9RCB) · [Documentary and social photography — Riis, Hine, the FSA and Canudos](foundations/Documentary-and-social-photography.lingua#r_0X8D6QMBYSVV0WGFP0SJP9PY18) |
+| Cinema and its movements | [Early cinema and the film industry — from the Lumière brothers to Hollywood and Humberto Mauro](foundations/Early-cinema-and-the-film-industry.lingua#r_23HMDNENHPV6NZPP7PHBD29JAP) · [Soviet montage and the cinema of propaganda](foundations/Soviet-montage-and-propaganda.lingua#r_9CRZQRZ6HTNPKJBR43JRP9DQF8) · [Italian neorealism and the new waves](foundations/Neorealism-and-the-new-waves.lingua#r_24NQ4ND722GPK1Q9SZWKPKZ39V) |
+| Brazil | [Cinema Novo — Glauber Rocha and an aesthetics of hunger](foundations/Cinema-Novo.lingua#r_QWB59CKN8W4RNYDJ7C95JD3NK0) |
+| Methods | [Shot analysis and the source criticism of photographs](methods/Shot-analysis-and-photographic-source-criticism.lingua#r_XS8TC7RBSQ0QPZVNFS442G0C3Y) |
+| Independent investigation | [Independent investigation — one photograph or film in its archive](research/Investigate-a-photograph-or-film.lingua#r_M2K52KMYCQXHKBP2MGT1R3D9VC) |
+
+**Shared foundations reused, not repeated.** [Foundations of looking](../foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y) teaches formal analysis of images; [Impressionism and Post-Impressionism](../impressionism-and-post-impressionism/Impressionism-and-Post-Impressionism.lingua#r_YSQ0DR454XEP5G7A5MDJSZJT0K) treats the painters who answered the camera; [Modernism and the avant-gardes](../modernism-and-the-avant-gardes/Modernism-and-the-avant-gardes.lingua#r_78CE6RN5QWY6P4P1G02JR0HCYR) and [Postwar and contemporary art](../postwar-and-contemporary-art/Postwar-and-contemporary-art.lingua#r_TT6M9714DY3MBYJ6G9DH8PZ2W4) treat the avant-gardes that used photography and film; [Brazilian and Latin American art](../brazilian-and-latin-american-art/Brazilian-and-Latin-American-art.lingua#r_6MYJ46G5TAC0N1Q5HHBYH61MTQ) carries Brazilian art. [Thought about art — theory and criticism](../art-theory-and-criticism/Art-theory-and-criticism.lingua#r_C2G9PYGXB94R9ZV8D650JGTA1M) reads Benjamin and the critics in full; [Art materials and techniques](../materials-and-techniques/Materials-and-techniques.lingua#r_VZ243F13AJ21MD9XHNC62S7CJQ) follows photographic and digital materials. [History of Brazil](../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) and [Contemporary history](../../history/contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98) give the political history; [Music and the performing arts](../music-and-performing-arts/Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG) the soundtracks. In Ergon, [Optics, photonics and laser science](../../../ergon/hephaestus/physics/optics-photonics-and-laser-science/Optics-photonics-and-laser-science.lingua#r_3G9J2ZB6A56CVVRPPVMES1Y1TS) and [Optical and photonic engineering](../../../ergon/hephaestus/engineering/optical-and-photonic-engineering/Optical-and-photonic-engineering.lingua#r_6JMHG14EQCFZYY1C4HTZS0BM99) teach lenses and sensors, and [Inorganic chemistry](../../../ergon/hephaestus/chemistry/inorganic-chemistry/Inorganic-chemistry.lingua#r_6TYNMN0ZKYRHV779CHKGYTVB9D) the chemistry of silver salts.
+
+**Mastery.**
+- *Foundation.* Explain how a daguerreotype, a calotype and a film camera work; name the main photographers and film movements of the trail and their patrons; describe one photograph and one sequence accurately.
+- *Undergraduate.* Make a shot list and analyse the editing of a sequence; criticise a photograph as a source — provenance, commission, staging, caption; read a manifesto or a critic — Baudelaire, Benjamin, Bazin, Rocha — against the works in a sustained essay.
+- *Independent.* Complete the investigation of one photograph or film from its archive, test an alternative explanation, revise the conclusion and preserve the evidence in a source register.
+
+[Photography and cinema sources — Talbot, Baudelaire, Riis, Benjamin, the films and the Brazilian archives](Sources.lingua#r_2V3TC25JTPBM74ZZNGXBKHCEJ8) gives editions, access and inspection notes.
+
+**Evidence check — 2026-12-12.** Inspected: Talbot's Pencil of Nature on Project Gutenberg (introductory remarks, historical sketch, plate list, Plate VI note); Baudelaire's Salon de 1859 on French Wikisource (section headings and section II); Riis's How the Other Half Lives on Project Gutenberg (contents and flash-light passages); Benjamin's essay on the Marxists Internet Archive (all sections); the Internet Archive item pages of the Lumière, Eisenstein and Vertov films (titles, dates, licence marks); the home pages of the Instituto Moreira Salles and the Cinemateca Brasileira. Unreachable: the Library of Congress and Brasiliana Fotográfica (browser checks) and the Tempo Glauber site. Not inspected: Rocha's manifesto, Xavier, Bazin and Kossoy, named from the bibliography. The films were not watched in full for this check; facts given about them are standard in film history and must be confirmed against the copy the learner watches.
+
+**Work left.** Add lessons on photography and film after 1970 — colour, television, video and digital images — and on Asian cinemas, linked to [Asian art traditions](../asian-art/Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P). Read Rocha's manifesto in a printed edition and record its page numbers. Add worked shot lists for the Odessa steps and a scene of Vidas Secas. Inspect IMS catalogue records for a Marc Ferrez photograph and a Canudos photograph to serve as examples.
+
+
+**Parent:** [Art](../Art.lingua#r_00352F5876C72082BB67C5EC04).
+} r_7R238X9ZGVSTEBEEB85TXGR9DV
+
+Extension @photography-and-cinema "lince.vocabulary" {
+ definitions {
+  photography-and-cinema "A continuation through the history of photography and cinema, from the first camera images to documentary, propaganda and the great film movements, read through ideas, patrons, makers and technique. Other learning selections and source references keep their own predicates."
+ }
+}

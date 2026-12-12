@@ -1,0 +1,13 @@
+Import "../Political-Economy.lingua"
+
+Our World in Data — charts, articles and data (@polecon-owid: 0, is #reference, #part-of @polecon-sources) { r_3090NC0THEFA6ZCE2EX2JDVG1G
+Global Change Data Lab. **Our World in Data**: articles, interactive charts and downloadable data on growth, inequality, poverty, energy, health and much else, compiled from named providers. English. [Our World in Data](https://ourworldindata.org/) · [About and licence](https://ourworldindata.org/about) · [Economic inequality](https://ourworldindata.org/economic-inequality).
+
+**Licence:** the about page states that its charts, articles and data are licensed under CC BY; third-party data and some charts keep their providers' licences.
+
+**Inspected on 12 December 2026:** the about and FAQ pages for the licence; the economic inequality article and its explanation of percentile ratios such as P90/P10; and two downloaded chart tables. Each chart's data can be downloaded by adding .csv to its address, for example the chart gdp-per-capita-maddison-project-database and the chart income-share-top-10-before-tax-wid; the file holds every country, so filter it to the country wanted.
+
+**How to use it:** the quickest way to put a Brazilian series beside other countries' and to check a claim before going to the primary producer. Always follow the chart's source note back to the original dataset, such as Maddison, WID or the World Bank, and cite both.
+
+**Return:** [Political economy shared sources — the open textbook and the data](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+} r_3090NC0THEFA6ZCE2EX2JDVG1G

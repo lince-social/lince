@@ -1,0 +1,57 @@
+Import "Indian-literature.lingua"
+Import "sources/GRETIL-Sanskrit-texts.lingua"
+Import "sources/Mahabharata-Ganguli.lingua"
+Import "sources/Ramayan-Griffith.lingua"
+Import "sources/Shakuntala-Ryder.lingua"
+Import "sources/Panchatantra-Ryder.lingua"
+Import "sources/Songs-of-Kabir-Tagore.lingua"
+Import "sources/Monograph-on-Mirabai-Mehta.lingua"
+Import "sources/Tagore-Gutenberg.lingua"
+Import "sources/Godaan-Premchand-Wikisource.lingua"
+Import "sources/Many-Ramayanas-Richman.lingua"
+Import "sources/Life-of-a-Text-Lutgendorf.lingua"
+Import "sources/Morte-de-Yaginadatta-Figueiredo.lingua"
+Import "sources/Praia-dos-mundos-Loundo.lingua"
+Import "sources/Cecilia-Meireles-e-a-India-Reis.lingua"
+Import "sources/Midnights-multitudes-Martins.lingua"
+Import "sources/Os-filhos-da-meia-noite-Companhia.lingua"
+Import "sources/Reconhecimento-de-Chakuntala-Vasconcellos-Abreu.lingua"
+
+Indian literature sources — Sanskrit texts, open translations and Portuguese-language scholarship (@indlit-sources: 0, is #chapter, #part-of @indian-literature) { r_0P5QJ8DXDREH6M88698D2RV2MF
+The trail reads its works first in open originals and open translations, then through two open scholarly books on the Rāmāyaṇa, and then through Brazilian and Portuguese scholarship and translations. The lessons assign exact books, chapters, sections, verses and pages. All books and scans stay outside this repository.
+
+**Originals.**
+
+- [GRETIL Sanskrit texts — Mahabharata, Ramayana, Shakuntala, Panchatantra and Dhvanyaloka](sources/GRETIL-Sanskrit-texts.lingua#r_GXA0MB8QCGPGZRF7Z11F688NB3)
+- [Godan — Premchand, Hindi Wikisource](sources/Godaan-Premchand-Wikisource.lingua#r_H0XT7498EG0Z1XP08HE6D14B0V)
+
+**Open translations.**
+
+- [The Mahabharata of Krishna-Dwaipayana Vyasa — Kisari Mohan Ganguli](sources/Mahabharata-Ganguli.lingua#r_WR67MNW1976QZ93H4E27VQJ8JS)
+- [The Rámáyan of Válmíki, translated into English verse — Ralph T. H. Griffith](sources/Ramayan-Griffith.lingua#r_99X63YS14QYW0V773GFNWNE4DH)
+- [Translations of Shakuntala and Other Works — Kalidasa, translated by Arthur W. Ryder](sources/Shakuntala-Ryder.lingua#r_DGNRZQPD46HAD0TCYT9WPDE1BD)
+- [The Panchatantra — translated from the Sanskrit by Arthur W. Ryder](sources/Panchatantra-Ryder.lingua#r_W00A6K03CZ6VVKF3KW878CCY04)
+- [Songs of Kabir — translated by Rabindranath Tagore, introduction by Evelyn Underhill](sources/Songs-of-Kabir-Tagore.lingua#r_DDZZPQG0GPNRB96YNGFG701JTH)
+- [A Monograph on Mirabai, the Saint of Mewad — S. S. Mehta](sources/Monograph-on-Mirabai-Mehta.lingua#r_30QVQ6HQH7GXVK95T8MND8QACT)
+- [Rabindranath Tagore on Project Gutenberg — Gitanjali, The Home and the World and the stories](sources/Tagore-Gutenberg.lingua#r_9V6CRVZ2ESMKC71013DTY8FQYD)
+
+**Scholarship on tellings and performance.**
+
+- [Many Ramayanas: The Diversity of a Narrative Tradition in South Asia — Paula Richman, editor](sources/Many-Ramayanas-Richman.lingua#r_B6FHEBJ2RF9DVME7XSTZZPEN5Y)
+- [The Life of a Text: Performing the Ramcaritmanas of Tulsidas — Philip Lutgendorf](sources/Life-of-a-Text-Lutgendorf.lingua#r_F8QEXCYW0TB5QX88ZJFT4ZWDPV)
+
+**Portuguese-language translations and Brazilian scholarship.**
+
+- [Morte de Yaginadatta, episódio do Ramayana — versos portugueses de Cândido de Figueiredo](sources/Morte-de-Yaginadatta-Figueiredo.lingua#r_VZTXNDM963JY0Z7EZVCW202R1X)
+- [O reconhecimento de Chakuntalá — specimen of Act I, translated by Guilherme de Vasconcelos Abreu](sources/Reconhecimento-de-Chakuntala-Vasconcellos-Abreu.lingua#r_2X3KJ8PSMGK5G553PC3AF9XS1F)
+- [A praia dos mundos sem fim: os encontros de Rabindranath Tagore com a América Latina — Dilip Loundo](sources/Praia-dos-mundos-Loundo.lingua#r_HY92Z4EEKXH9R02JYWFEX6642A)
+- [Cecília Meireles e a Índia no modernismo brasileiro — Ana Amélia Neubern Batista dos Reis](sources/Cecilia-Meireles-e-a-India-Reis.lingua#r_KQW3QJMVYHJDM3Q1RK21J6C4AK)
+- [Midnight's multitudes: the life and times of Saleem Sinai — Anderson Bastos Martins](sources/Midnights-multitudes-Martins.lingua#r_0YNR07W11HG599TCMNZK43WKNW)
+- [Os filhos da meia-noite — Salman Rushdie, tradução de Donaldson M. Garschagen](sources/Os-filhos-da-meia-noite-Companhia.lingua#r_VBW0K6R90H7067R18NA8SDS2TB)
+
+**Named readings not inspected.** These books and essays are assigned or cited in the lessons from the bibliography and were not opened for this trail: R. K. Narayan, The Guide, 1958; Gordon C. Roadarmel's English Godān, The Gift of a Cow, 1968; Linda Hess and Shukdev Singh, The Bijak of Kabir; John Stratton Hawley and Mark Juergensmeyer, Songs of the Saints of India; Gayatri Chakravorty Spivak's translation of Mahasweta Devi's "Draupadi", 1981; Arvind Rajagopal, Politics after Television, 2001; Edward Said, Orientalism; Pascale Casanova, The World Republic of Letters; Fredric Jameson's and Aijaz Ahmad's essays in Social Text, 1986 and 1987; Gérard Genette on narrative levels; Michel Foucault, "What Is an Author?".
+
+**Access.** GRETIL's TEI texts are CC BY-NC-SA 4.0, and its Mahabharata files are © Bhandarkar Oriental Research Institute and for reference only. The Gutenberg editions are public domain in the United States. Ryder's 1925 Panchatantra and Mehta's monograph are free scans in the Internet Archive. Godān is public domain in India on Wikisource. The two UC Press books are free to read online, with copyright kept by the Regents. Loundo's article is CC BY 4.0, Martins's is CC BY on SciELO, and Reis's thesis is open in the UFMG repository. Os filhos da meia-noite is in copyright, and the 1878 Lisbon Śakuntalā was seen only in its catalogue record. The Brazilian [Domínio Público](http://www.dominiopublico.gov.br/) library, where Portuguese translations of Indian works would be sought, and the Fundação Biblioteca Nacional website refused automated access with HTTP 403 on 12 December 2026 and were not retried. Kavita Kosh, an anthology site for Hindi poetry, returned HTTP 403. All entries were checked on 12 December 2026.
+
+**Return:** [Indian literature](Indian-literature.lingua#r_GCRS0TX250YV6FHET58ED6PE0X).
+} r_0P5QJ8DXDREH6M88698D2RV2MF

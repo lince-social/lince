@@ -1,0 +1,13 @@
+Import "../Environmental-history.lingua"
+
+NOAA Mauna Loa carbon dioxide record — annual means from 1959 (@envh-src-noaa-mlo: 0, is #reference, #part-of @envh-sources) { r_SB1FT6AF2E1A9BTF4TRYQ9WT75
+NOAA Global Monitoring Laboratory, Boulder, with data from March 1958 to April 1974 obtained by Charles David Keeling of the Scripps Institution of Oceanography. English. [Trends in CO2](https://gml.noaa.gov/ccgg/trends/) · [annual means, Mauna Loa](https://gml.noaa.gov/webdata/ccgg/trends/co2/co2_annmean_mlo.txt).
+
+**Licence:** the file states that the data are made freely available to the public and asks users to include relevant citation text; contact Xin Lan.
+
+**Inspected on 12 December 2026:** the trends page and the annual-mean file, whose header gives a file creation date of 19 November 2026. Values read: 315.98 ppm in 1959, 316.91 in 1960, 338.76 in 1980, 369.71 in 2000, 421.08 in 2023, 424.61 in 2024 and 427.35 in 2025, each with an uncertainty of 0.12.
+
+**How to use it:** the plainest single document of the Great Acceleration. Set it beside the EPICA composite in the same chart, keeping the two sources and their methods distinct.
+
+**Return:** [Environmental history sources — data, primary texts and scholarship](../Sources.lingua#r_NF9VQSXKXX924GTD6GJFPZP91V).
+} r_SB1FT6AF2E1A9BTF4TRYQ9WT75

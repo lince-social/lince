@@ -1,0 +1,44 @@
+Import "../Latin.lingua"
+
+Read participles, ablative absolutes, gerunds and gerundives in Cicero and Aquinas (@latread-participles-and-gerunds: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #source "../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M", #source "../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0", #source "../sources/Corpus-Thomisticum-Summa.lingua#r_04PC71Q3N6CHV3V9RN9KMEYEAX", #latin-for-sources "Indirect-speech-and-conditions.lingua#r_FCFB5EKVB5BB5X941W1E0247MH") { r_VZJA76VPXAS26XX13HWN8QK9J2
+**Read:** [D'Ooge](../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF), lesson LXVI on the participles, LXVII on volo, nolo, malo and the ablative absolute, LXXI on the gerund and gerundive, and the review in LXXIX. [Allen and Greenough](../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT), §§488–491 on the tenses of participles, §§419–420 on the ablative absolute, §§500–502 on the gerund and gerundive. In Portuguese, [UFSC](../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M) volume II unit O on the past participle, unit T on gerund, supine and deponents, and unit V on the ablative absolute.
+
+**The source first.** Cicero, De officiis 1.11 and 1.13, from [the Latin Library](../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0):
+
+> Principio generi animantium omni est a natura tributum, ut se, vitam corpusque tueatur, declinet ea, quae nocitura videantur, omniaque, quae sint ad vivendum necessaria anquirat et paret ... Commune item animantium omnium est coniunctionis appetitus procreandi causa et cura quaedam eorum, quae procreata sint. ... facile totius vitae cursum videt ad eamque degendam praeparat res necessarias.
+> ... Huic veri videndi cupiditati adiuncta est appetitio quaedam principatus ...
+
+- **est ... tributum, ut ... tueatur** — perfect passive, "it has been granted", followed by a substantive clause with ut and the subjunctive saying what was granted.
+- **nocitura** — future active participle of noceo, neuter plural: "things likely to do harm".
+- **ad vivendum** — gerund, accusative with ad: "for living". The gerund is a verbal noun; it has no nominative, for which Latin uses the infinitive.
+- **procreandi causa** — gerund in the genitive with causa: "for the sake of begetting".
+- **procreata sint** — perfect passive subjunctive in a relative clause: "of those that have been begotten".
+- **ad eamque degendam** — gerundive, a verbal adjective agreeing with its noun: "and for living it". Eam is feminine, so it refers to vita, implied by vitae, not to cursum, which is masculine.
+- **veri videndi cupiditati** — gerundive again, in the genitive, agreeing with veri: "to this desire of seeing the truth". Where a gerund would take an object, "videndi verum", Cicero prefers the gerundive agreeing with the noun.
+
+Seneca, letter 5.1: "omnibus omissis hoc unum agis", "having set everything aside you do this one thing". **Omnibus omissis** is an ablative absolute: a noun and a participle in the ablative, grammatically detached from the rest of the sentence, stating a circumstance.
+
+Aquinas, Summa Theologiae I q. 2 a. 3, objection 2, from [the Corpus Thomisticum](../sources/Corpus-Thomisticum-Summa.lingua#r_04PC71Q3N6CHV3V9RN9KMEYEAX): "possunt compleri per alia principia, supposito quod Deus non sit". **Supposito quod ...** is an ablative absolute whose noun is a whole clause: "it being supposed that God does not exist". And the reply of every article begins **Respondeo dicendum quod**: dicendum, with est understood, is the gerundive of obligation, "it must be said"; the formula means "I answer that it must be said that ...".
+
+**Its conditions.** Cicero wrote De officiis in the autumn of 44 BCE, after the murder of Caesar, as a treatise addressed to his son Marcus, then studying philosophy in Athens. In 1.10, just before this passage, he corrects "ille", the Stoic Panaetius, whose Greek treatise on duty he follows, for dividing deliberation into three parts instead of five. The passage on the nature of animals and humans is the Stoic doctrine of what nature makes each creature care for first, which Greek called oikeiosis; Cicero's next sentence uses conciliat, "makes congenial", for it. Latin had no definite article and therefore no way to make a noun out of an infinitive as Greek does with "to"; Cicero's gerunds and gerundives are his tools for turning Greek philosophical verbs into Latin, and his choices fixed the vocabulary that Augustine, Aquinas and Spinoza inherited.
+
+Aquinas wrote in the Latin of the thirteenth-century university, where teaching took the form of disputed questions. The gerundive formulas of the article, "ad tertium sic proceditur", "respondeo dicendum", "ad primum ergo dicendum", are fixed procedure, as recognisable to his students as the parts of a legal brief.
+
+**Interpretation.** The usual reading takes Cicero's first word, principio, as an adverb marking the first step of an exposition, "In the first place". The structure supports it: the paragraph continues "Sed inter hominem et beluam", the next begins "Eademque natura", the one after "Inprimisque". The rival reading takes principio as the ablative of principium in its temporal sense, "from the beginning, at the origin", so that Cicero says nature granted self-preservation to animals from their birth, which is exactly the Stoic claim about the first impulse. The grammar allows both; the Stoic doctrine behind the passage makes the rival more than a curiosity. A translator who chooses "First" should know that a Stoic reader may have heard "from the start".
+
+A second choice is in every ablative absolute: Latin leaves the relation unstated. "Omnibus omissis" may be temporal, "after setting everything aside", causal, "because you have set everything aside", or simply attendant, "setting everything aside". English must choose one.
+
+**Work.**
+
+1. List every participle, gerund and gerundive in De officiis 1.11–13 and give its tense, voice and the noun it agrees with, if any.
+2. Rewrite "veri videndi cupiditas" with the gerund and an object, and "ad vitam degendam" with the gerund; say why Cicero preferred the gerundive.
+3. Translate "omnibus omissis hoc unum agis" in three ways, temporal, causal and attendant, and choose one for the context of letter 5.
+4. Read I q. 2 a. 3 objection 2 in full in the Corpus Thomisticum and find every gerundive and every ablative absolute.
+5. In Portuguese: the Latin gerund became the Portuguese gerúndio in form but not in use. Compare "procreandi causa" with "para procriar" and "ad vivendum" with "para viver", and explain the shift.
+
+**Shared foundations:** De officiis is read as Roman philosophy in [Roman philosophy — Lucretius, Cicero, Seneca and Marcus Aurelius](../../../philosophy/ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV); the disputed question is studied in [Late antiquity and medieval philosophy](../../../philosophy/medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+
+**Continue:** [Follow reported speech, indirect questions and conditions in Augustine and Aquinas](Indirect-speech-and-conditions.lingua#r_FCFB5EKVB5BB5X941W1E0247MH).
+
+**Return:** [Recognise the subjunctive and its clauses of purpose, result, characteristic and time](The-subjunctive-in-clauses.lingua#r_5DZAFS6C5G7N16PCQA2K92X1JW) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_VZJA76VPXAS26XX13HWN8QK9J2

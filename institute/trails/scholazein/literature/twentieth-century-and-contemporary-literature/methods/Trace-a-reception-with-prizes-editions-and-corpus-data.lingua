@@ -1,0 +1,27 @@
+Import "../Twentieth-century-and-contemporary-literature.lingua"
+
+Trace a twentieth-century reception with prizes, editions, translations and corpus data (@lit20-reception: 0, is #chapter, #part-of @twentieth-century-and-contemporary-literature, #source "../sources/Google-Books-Ngram-Viewer.lingua#r_3GPXCGFQQWDW6ZEV79ZDG6R4V6", #source "../sources/Bulgakov-Pasternak-Solzhenitsyn-editions-and-Nobel-records.lingua#r_WN4HCJTQ7JFDVX3DDZWB0N0S21", #source "../sources/Kundera-and-Saramago-Brazilian-editions-and-Nobel-lecture.lingua#r_CYX4NH033TX3W1P18AZZ9RMTGR", #source "../sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G", #twentieth-century-and-contemporary-literature "../research/Investigate-how-Nineteen-Eighty-Four-entered-political-language.lingua#r_RK7S2RVDS0F8QWJ0RGVNDMEKC7") { r_SGBC5M727KCVYGD7PKPSDX5421
+**Read:** the [Google Books Ngram Viewer](../sources/Google-Books-Ngram-Viewer.lingua#r_3GPXCGFQQWDW6ZEV79ZDG6R4V6) and one JSON query of your own; the [Nobel Prize pages of 1958 and 1970](../sources/Bulgakov-Pasternak-Solzhenitsyn-editions-and-Nobel-records.lingua#r_WN4HCJTQ7JFDVX3DDZWB0N0S21) and [of 1998](../sources/Kundera-and-Saramago-Brazilian-editions-and-Nobel-lecture.lingua#r_CYX4NH033TX3W1P18AZZ9RMTGR); the publishers' technical records listed in the sources index; and [the two editions of Orwell](../sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G).
+
+**The source first.** A work's reception — how it was received, read, used and transformed — can be traced through evidence of several kinds: dated editions and translations; reviews; prizes and their stated motivations; bans and censorship records; adaptations; and, for language that passes into common use, corpus data such as the Google Books Ngram Viewer, which counts the yearly frequency of words in scanned books.
+
+**Its conditions.** Each kind of evidence is biased. Publishers' pages record current editions and may misstate first editions. Prize motivations are written in a formal language that may hide political reasons. Corpus data depend on which books were scanned; the Ngram Viewer offers no separate Portuguese corpus, and frequencies include quotations, titles and unrelated uses — "Big Brother" includes siblings and a television show. Sales figures are usually publishers' claims.
+
+**What it did to the world.** Reception studies changed literary history from a list of great works into a history of readers and uses; digital corpora have made it possible to measure, roughly, how a book's words spread. Publishers now use the same evidence: anniversaries, prize announcements and new adaptations bring reissues, such as Companhia das Letras's thirtieth-anniversary Blindness of 2026, and the new Brazilian translations of Orwell after 2021 show how the end of copyright itself becomes an event in a book's reception. A reception study should therefore record not only what readers did with a book but what institutions — publishers, schools, prize juries, censors, broadcasters — did to put it in front of them, and when.
+
+**Theory lens — reception aesthetics.** Hans Robert Jauss argued that a work is read against a "horizon of expectations" that it may confirm or break; its history is the history of its readings. Pierre Bourdieu adds that prizes and translations are acts of consecration within a field of competing institutions.
+
+**Interpretation.** One view holds that corpus curves and sales measure a book's influence. The rival view holds that they measure only visibility: a word can spread while the book goes unread, and influence on writers or politics needs other evidence. A good reception study uses numbers and documents together.
+
+**Work:**
+
+1. *Query.* Run an Ngram query for "Orwellian", "Kafkaesque" and "existentialism" in English, 1930–2019, smoothing 0. Save the JSON and record the date and settings.
+2. *Read the curve.* Mark the years of sharp rises. For each, find a dated event — a publication, film, war or political event — that might explain it. Record the source.
+3. *Check the noise.* Search Google Books for one peak year and classify twenty hits: about the book, about the word in general, or unrelated.
+4. *Prizes.* Read three Nobel motivations in this trail. What does each praise — form, ethics, politics?
+5. *Write.* In 600 words, say what your evidence shows about one word's spread and what it cannot show.
+
+**Continue:** [Investigate how Nineteen Eighty-Four entered political language — and whose side it was made to serve](../research/Investigate-how-Nineteen-Eighty-Four-entered-political-language.lingua#r_RK7S2RVDS0F8QWJ0RGVNDMEKC7).
+
+**Return:** [Twentieth-century and contemporary literature](../Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND).
+} r_SGBC5M727KCVYGD7PKPSDX5421

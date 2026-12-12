@@ -1,0 +1,46 @@
+Import "Political-and-military-history.lingua"
+Import "sources/Avalon-Project-documents.lingua"
+Import "sources/Internet-History-Sourcebooks-Levee-en-masse.lingua"
+Import "sources/Thucydides-Crawley.lingua"
+Import "sources/Arthashastra-Shamasastry.lingua"
+Import "sources/Sun-Tzu-Giles.lingua"
+Import "sources/Prince-Marriott.lingua"
+Import "sources/Leviathan-Hobbes.lingua"
+Import "sources/On-War-Clausewitz-Graham.lingua"
+Import "sources/Politik-als-Beruf-Weber.lingua"
+Import "sources/Coercion-Capital-Tilly.lingua"
+Import "sources/Blood-and-Debt-Centeno.lingua"
+Import "sources/Military-Revolution-Parker.lingua"
+Import "sources/Sociedade-contra-o-Estado-Clastres.lingua"
+Import "sources/Turchin-Seshat-2022.lingua"
+Import "sources/Correlates-of-War.lingua"
+Import "sources/Constituicoes-1824-1988-Camara.lingua"
+Import "sources/Atlas-Historico-do-Brasil-FGV.lingua"
+Import "sources/Maldita-Guerra-Doratioto.lingua"
+
+Political and military history sources — documents, treatises, data and Brazilian works (@polmil-sources: 0, is #chapter, #part-of @political-and-military-history) { r_ZS67SDYDHRETN2J5J1D0SJT4EG
+The sources fall into four groups. Primary documents in open editions: law codes, charters, treaties and constitutions, from Hammurabi to the United Nations Charter and the Brazilian constitutions of 1824 and 1988. Treatises on war and the state in public-domain translations: Thucydides, the Arthashastra, Sun Tzu, Machiavelli, Hobbes, Clausewitz and Weber. Data: the Correlates of War project and the Seshat databank with the 2022 test of theories of social complexity. Interpretation: Tilly, Centeno, Parker and Clastres, and in Portuguese Doratioto and the FGV CPDOC atlas. The lessons give original explanations and assign exact passages; all books, scans and data files stay outside this repository.
+
+- [The Avalon Project — documents in law, history and diplomacy, Yale Law School](sources/Avalon-Project-documents.lingua#r_DPWW2HRX1QXYR0D4NRTECMDZNX)
+- [Internet History Sourcebooks — the levée en masse, 23 August 1793, Fordham University](sources/Internet-History-Sourcebooks-Levee-en-masse.lingua#r_V1XVVWNAZ4DY45WRCRBG5W9Z6E)
+- [History of the Peloponnesian War — Thucydides, translated by Richard Crawley](sources/Thucydides-Crawley.lingua#r_QCMEY36HSSNQN2QJ7M27KESR1H)
+- [Kautilya's Arthashastra — translated by R. Shamasastry](sources/Arthashastra-Shamasastry.lingua#r_8W5W5ZP872D8BPK0WB5PXGJWNB)
+- [The Art of War — Sun Tzu, translated by Lionel Giles](sources/Sun-Tzu-Giles.lingua#r_WZG67B21T2TMHBM0Q8SC4MB4H7)
+- [The Prince — Niccolò Machiavelli, translated by W. K. Marriott](sources/Prince-Marriott.lingua#r_V3D87XKHC23ZXPWB780MZFVA1Q)
+- [Leviathan — Thomas Hobbes, 1651](sources/Leviathan-Hobbes.lingua#r_DA6XQBVRNSXH9H6BF7156542RE)
+- [On War — Carl von Clausewitz, translated by J. J. Graham](sources/On-War-Clausewitz-Graham.lingua#r_NHQ1QQ0EJKD78P9MAKSQ0WK9A4)
+- [Politik als Beruf — Max Weber, 1919](sources/Politik-als-Beruf-Weber.lingua#r_910D665CWPNT3DKVXEXJ6PE45K)
+- [Coercion, Capital, and European States, AD 990–1992 — Charles Tilly](sources/Coercion-Capital-Tilly.lingua#r_FDRB6VZPA414A2QSKRBHPZ078R)
+- [Blood and Debt — War and the Nation-State in Latin America, Miguel Angel Centeno](sources/Blood-and-Debt-Centeno.lingua#r_ZAQ0A7JDT8XDBV725DJZMB0AJ2)
+- [The Military Revolution — Military Innovation and the Rise of the West, 1500–1800, Geoffrey Parker](sources/Military-Revolution-Parker.lingua#r_SRTYVWJ8Q78W9X2X3X0E14R74K)
+- [A sociedade contra o Estado — Pierre Clastres](sources/Sociedade-contra-o-Estado-Clastres.lingua#r_D67KPMRAS3N87S81D5ZKVGN535)
+- [Disentangling the evolutionary drivers of social complexity — Turchin and colleagues, 2022, with the Seshat Equinox data](sources/Turchin-Seshat-2022.lingua#r_6NVNHNNX9CR7Y43D2JKPJTZRSG)
+- [Correlates of War — war data and national material capabilities](sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH)
+- [Constituições brasileiras de 1824 e 1988 — Legislação Informatizada, Câmara dos Deputados](sources/Constituicoes-1824-1988-Camara.lingua#r_PRZ6DNZJ29RQ9AWM1J6SN56B2A)
+- [Atlas Histórico do Brasil — FGV CPDOC](sources/Atlas-Historico-do-Brasil-FGV.lingua#r_R7S2RTFTT4B61NTT2MW534JGWE)
+- [Maldita guerra — nova história da Guerra do Paraguai, Francisco Doratioto](sources/Maldita-Guerra-Doratioto.lingua#r_KVC2RZAR3R16WQH8R00G2F3ANW)
+
+Access differs. The Gutenberg texts are public domain in the United States; the Avalon Project and the Internet History Sourcebooks are free to read; the Brazilian constitutions are official texts free of copyright; Weber's German original is public domain on Wikisource; the Turchin article is open access and its Zenodo data are CC BY; the Correlates of War data are free with citation. Tilly, Centeno, Parker, Clastres and Doratioto are in copyright and were identified from catalogue records, not read. All entries were checked on 12 December 2026. Not reachable that day: the Planalto legislation site, the Comissão Nacional da Verdade site, the Center for Research Libraries' Brazilian Government Documents and the Hemeroteca Digital Brasileira entry page.
+
+**Return:** [Political and military history](Political-and-military-history.lingua#r_XE9B3XFH45D289G29PWG3NPWZ0).
+} r_ZS67SDYDHRETN2J5J1D0SJT4EG

@@ -1,0 +1,72 @@
+Import "Renaissance-and-early-modern-literature.lingua"
+Import "sources/Petrarch-Sonnets-Triumphs-Campbell.lingua"
+Import "sources/Petrarca-Canzoniere-Wikisource.lingua"
+Import "sources/Rabelais-Gargantua-Pantagruel-Urquhart-Motteux.lingua"
+Import "sources/Montaigne-Essays-Cotton-Hazlitt.lingua"
+Import "sources/Amadis-of-Gaul-Southey.lingua"
+Import "sources/Gil-Vicente-Auto-da-Barca-do-Inferno-Wikisource.lingua"
+Import "sources/Lazarillo-de-Tormes-Gutenberg.lingua"
+Import "sources/Lope-de-Vega-Fuente-Ovejuna-Castro.lingua"
+Import "sources/Calderon-La-vida-es-sueno-Wikisource.lingua"
+Import "sources/Os-Lusiadas-Wikisource.lingua"
+Import "sources/Lusiads-Burton-Gutenberg.lingua"
+Import "sources/Camoes-Obras-Completas-1843.lingua"
+Import "sources/Folger-Shakespeare.lingua"
+Import "sources/Internet-Shakespeare-Editions-Hamlet.lingua"
+Import "sources/Bodleian-First-Folio.lingua"
+Import "sources/Don-Quixote-Ormsby.lingua"
+Import "sources/Don-Quijote-Gutenberg-Spanish.lingua"
+Import "sources/Dom-Quixote-Castilho-Azevedo-Wikisource.lingua"
+Import "sources/Dom-Quixote-Lisboa-1794.lingua"
+Import "sources/Open-Yale-SPAN-300-Gonzalez-Echevarria.lingua"
+Import "sources/Avellaneda-Quijote-apocrifo.lingua"
+Import "sources/Unamuno-Vida-de-Don-Quijote-y-Sancho.lingua"
+Import "sources/Agostini-Don-Quixote-1895.lingua"
+Import "sources/Byron-Don-Juan-Gutenberg.lingua"
+Import "sources/Moliere-Tartuffe-Page-and-Louandre.lingua"
+Import "sources/Racine-Phedre-Boswell-and-Didot.lingua"
+Import "sources/Milton-Paradise-Lost-Gutenberg.lingua"
+Import "sources/Milton-Areopagitica-Gutenberg.lingua"
+Import "sources/Blake-Marriage-of-Heaven-and-Hell.lingua"
+Import "sources/Criticism-named-from-the-bibliography.lingua"
+
+Renaissance and early modern literature sources — open editions, facsimiles, a course and Portuguese-language texts (@renlit-sources: 0, is #chapter, #part-of @renaissance-and-early-modern-literature) { r_DSJQAFZGX19GTD7MAFBMAK6QN0
+The trail reads the works in open editions: Project Gutenberg texts and translations, Wikisource in Portuguese, Spanish, French and Italian, the Folger Shakespeare line-numbered texts, the Internet Shakespeare Editions transcriptions of the early Hamlet printings, the Bodleian facsimile of the First Folio, and Internet Archive scans of early translations and of a Brazilian periodical. Open Yale Courses gives a full lecture course on Don Quixote. Copyrighted criticism is named by chapter and marked as not inspected. All books and scans stay external to this repository.
+
+The following source Records belong to this trail:
+
+- [The Sonnets, Triumphs, and Other Poems of Petrarch — Thomas Campbell, editor](sources/Petrarch-Sonnets-Triumphs-Campbell.lingua#r_TFP4T055P35NACJP8Q402PKE4K)
+- [Canzoniere, Rerum vulgarium fragmenta — Francesco Petrarca, Italian Wikisource](sources/Petrarca-Canzoniere-Wikisource.lingua#r_37CHSXSHV0BF5HFRZWTV8Q41N6)
+- [Gargantua and Pantagruel — François Rabelais, translated by Thomas Urquhart and Peter Motteux](sources/Rabelais-Gargantua-Pantagruel-Urquhart-Motteux.lingua#r_4MB837XPH0K6H5XH2S90100800)
+- [Essays of Michel de Montaigne — Charles Cotton, translator, William Carew Hazlitt, editor](sources/Montaigne-Essays-Cotton-Hazlitt.lingua#r_EAJQ38W1M98RCE1DGWEK7M3WF8)
+- [Amadis of Gaul — Robert Southey’s 1803 English version](sources/Amadis-of-Gaul-Southey.lingua#r_Q13M83EQ3M174PEYD5JQQ8RPBB)
+- [Auto da Barca do Inferno — Gil Vicente, Portuguese Wikisource](sources/Gil-Vicente-Auto-da-Barca-do-Inferno-Wikisource.lingua#r_WJJQ5VBP5ABE4HHVA5A0VZSRBR)
+- [Lazarillo de Tormes — Spanish text and Clements Markham’s English, Project Gutenberg](sources/Lazarillo-de-Tormes-Gutenberg.lingua#r_X1XN4BJ32V5DQ16EBZQQP26W3F)
+- [Fuente Ovejuna — Lope de Vega, edited by Américo Castro, 1919](sources/Lope-de-Vega-Fuente-Ovejuna-Castro.lingua#r_90M8BS8TX7JSQV9Q38YVKFBBSA)
+- [La vida es sueño — Pedro Calderón de la Barca, Spanish Wikisource](sources/Calderon-La-vida-es-sueno-Wikisource.lingua#r_A87NPS6SCFB0K28089ARKEJ3J5)
+- [Os Lusíadas — Luís de Camões, Portuguese Wikisource with the 1572 privilege and censor’s licence](sources/Os-Lusiadas-Wikisource.lingua#r_J2WKM4QTDWBGN7FEQX7J5KPY08)
+- [Os Lusiadas, The Lusiads — Richard Francis Burton’s 1880 English translation](sources/Lusiads-Burton-Gutenberg.lingua#r_6GD75F3Q5339AE0W7K8PBABZV1)
+- [Obras Completas de Luis de Camões, Tomo II — Paris, 1843](sources/Camoes-Obras-Completas-1843.lingua#r_EJHCD122RCNCTDG92EWAH4NACW)
+- [Folger Shakespeare — the Folger Shakespeare Library’s edited texts](sources/Folger-Shakespeare.lingua#r_V4M22413R74KR9VZ2QRB7WC64N)
+- [Hamlet, Quarto 1 of 1603, Quarto 2 of 1604 and Folio of 1623 — Internet Shakespeare Editions](sources/Internet-Shakespeare-Editions-Hamlet.lingua#r_G41XY45FP3QE2PV7VWN7E04SKR)
+- [The Bodleian First Folio — digital facsimile of Arch. G c.7](sources/Bodleian-First-Folio.lingua#r_1TM9QYG63T0R9KYBV640BZXQN9)
+- [Don Quixote — Miguel de Cervantes, translated by John Ormsby](sources/Don-Quixote-Ormsby.lingua#r_RN3D4EEW4VJH0ZPHPGVJY2S50Q)
+- [Don Quijote — Spanish text, Project Gutenberg](sources/Don-Quijote-Gutenberg-Spanish.lingua#r_5VAHDSEB8Z0F0SY2C5NYME6ZKT)
+- [O engenhoso fidalgo D. Quixote de la Mancha — translated by the Viscondes de Castilho and Azevedo, Portuguese Wikisource](sources/Dom-Quixote-Castilho-Azevedo-Wikisource.lingua#r_P44XE4BC65N87V8JZP5RPNC992)
+- [O engenhoso fidalgo Dom Quixote de la Mancha — Lisbon, Typografia Rollandiana, 1794](sources/Dom-Quixote-Lisboa-1794.lingua#r_KPG93DTKKZ8VW82KWC4PK51T1D)
+- [Cervantes’ Don Quixote, SPAN 300 — Roberto González Echevarría, Open Yale Courses](sources/Open-Yale-SPAN-300-Gonzalez-Echevarria.lingua#r_985T1FDEWFPVF0NHZ3YD3D61V7)
+- [El Quijote apócrifo — Alonso Fernández de Avellaneda, Project Gutenberg](sources/Avellaneda-Quijote-apocrifo.lingua#r_HXWXP5H7EQQ3CYDT0N3HQ5ST1X)
+- [Vida de Don Quijote y Sancho — Miguel de Unamuno, Project Gutenberg](sources/Unamuno-Vida-de-Don-Quijote-y-Sancho.lingua#r_QS5VB1EAD017DHDHM3D2S7V3ZY)
+- [Don Quixote — Angelo Agostini’s illustrated magazine, Rio de Janeiro, 1895](sources/Agostini-Don-Quixote-1895.lingua#r_E90GHVEJ28GT6WMY7MTHSC0DG7)
+- [Don Juan — Lord Byron, Project Gutenberg](sources/Byron-Don-Juan-Gutenberg.lingua#r_QC56EHDF3QYEXN61CE26EPNDTJ)
+- [Tartuffe — Molière, Curtis Hidden Page’s translation and Charles Louandre’s French edition](sources/Moliere-Tartuffe-Page-and-Louandre.lingua#r_GKQCYDFAG2RF2DD79FVQ15ZW5K)
+- [Phèdre — Racine, Robert Bruce Boswell’s translation and the Didot edition of 1854](sources/Racine-Phedre-Boswell-and-Didot.lingua#r_34Y50T0RHVS864JZJSPBFW3040)
+- [Paradise Lost — John Milton, Project Gutenberg twelve-book text](sources/Milton-Paradise-Lost-Gutenberg.lingua#r_1KP0Q83HCXPY73PQTJSSMJ4ZJZ)
+- [Areopagitica — John Milton, Project Gutenberg](sources/Milton-Areopagitica-Gutenberg.lingua#r_BKM4STPXNGN2V3MGDRG9G12ZA2)
+- [The Marriage of Heaven and Hell — William Blake, Project Gutenberg](sources/Blake-Marriage-of-Heaven-and-Hell.lingua#r_PZ09QZEQ0S1TJ8RNBFWZMHRWRH)
+- [Criticism and book history assigned by chapter — named from the bibliography, not inspected](sources/Criticism-named-from-the-bibliography.lingua#r_P30D8RN1Y7AXY9YMR9KEZMGRSN)
+
+Access differs. Project Gutenberg texts are public domain in the United States under the Project Gutenberg licence. Wikisource texts are public domain with editorial additions under Creative Commons Attribution-ShareAlike. Folger Shakespeare files are free for non-commercial use; the Internet Shakespeare Editions texts are free for educational, non-profit use; the Bodleian First Folio is Creative Commons Attribution 3.0; Open Yale Courses is Creative Commons Attribution-NonCommercial-ShareAlike 3.0. Every entry was checked on 12 December 2026. Domínio Público answered automated requests with HTTP 403, and SciELO's search answered with a bot-check page, on that date; neither was used.
+
+**Return:** [Renaissance and early modern literature](Renaissance-and-early-modern-literature.lingua#r_TW3GETBZ8AKKRJ90CVHDGDK7FZ).
+} r_DSJQAFZGX19GTD7MAFBMAK6QN0

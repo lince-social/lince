@@ -1,0 +1,85 @@
+Import "../Karmic-philosophy.lingua"
+Import "Sources.lingua"
+Import "foundations/Upanishads-self-and-brahman.lingua"
+Import "foundations/Bhagavad-Gita-action-without-attachment.lingua"
+Import "foundations/Nyaya-and-Vaisheshika.lingua"
+Import "foundations/Samkhya-and-Yoga.lingua"
+Import "foundations/Mimamsa.lingua"
+Import "foundations/Vedanta.lingua"
+Import "methods/Commentary-and-debate.lingua"
+Import "research/Investigate-two-readings-of-tat-tvam-asi.lingua"
+
+Indian philosophical schools — the Upanishads, the Gita and the six darshanas (@indian-philosophical-schools: 0, is #chapter, #part-of "../Karmic-philosophy.lingua#r_7FERM3385WX5JGT9X04PNCE85Y", #indian-philosophical-schools "foundations/Upanishads-self-and-brahman.lingua#r_8AGNM76Z5ME733M2CS9G0GKFMC") { r_RXTE4DEN5CSAV80KFXJ8NKCZ89
+This trail reads the Upanishads, the Bhagavad Gita and the six classical schools — the darśanas — that took the Veda as their authority: Nyāya and Vaiśeṣika, Sāṃkhya and Yoga, Mīmāṃsā and Vedānta. They are among the longest-running arguments in philosophy. For more than two thousand years, Sanskrit authors asked what the self is, how anything can be known, what an action binds us to, whether the world is real or an appearance, and what liberation from repeated birth would mean. They argued in a shared technical language and against named opponents, Buddhist and Jaina thinkers above all.
+
+**Outlook.** Every work here belongs to its time. The Upanishads grew in the Brahmin schools that kept the Vedic recitations alive. The towns, iron tools, rice farming and new kingdoms of the Ganges plain gave rise to royal courts where debates were staged for prizes, and to renouncers who left the household in search of release. The schools were later written down as terse sūtras for memorising and spread through layers of commentary, palm-leaf manuscripts, monasteries and royal patronage. The English texts this trail reads were made under a colonial publishing project: the Sacred Books of the East, funded by Oxford's Clarendon Press with the support of the India Office. Allahabad's Sacred Books of the Hindus was the Indian answer to it. In every lesson the learner meets the source first, then its conditions, then the strongest rival reading.
+
+**Where to begin.** Start with [Ask with Uddālaka and Yājñavalkya what the self is: the Upanishads](foundations/Upanishads-self-and-brahman.lingua#r_8AGNM76Z5ME733M2CS9G0GKFMC). It needs no Sanskrit and no prior Indian philosophy. It reads Chāndogya Upaniṣad 6, Bṛhadāraṇyaka 2.4 and 4.4 and the opening of the Kaṭha in public-domain translations, with the Sanskrit open beside them. The route then follows the Gita's answer to the question of action and the four pairs of schools in a historically sensible order. It ends with a methods lesson on commentary and debate and an investigation of one sentence, *tat tvam asi*, as rival schools read it.
+
+| Reading area | Records |
+| --- | --- |
+| The revealed texts and their questions | [Ask with Uddālaka and Yājñavalkya what the self is: the Upanishads](foundations/Upanishads-self-and-brahman.lingua#r_8AGNM76Z5ME733M2CS9G0GKFMC) · [Act without clinging to the fruit: the Bhagavad Gita on duty, action and devotion](foundations/Bhagavad-Gita-action-without-attachment.lingua#r_5KWVE333NQ745W4SDA19QQ5HHH) |
+| Knowledge, logic and the furniture of the world | [Know by perception, inference, comparison and testimony: Nyāya and Vaiśeṣika](foundations/Nyaya-and-Vaisheshika.lingua#r_N9JYW2P8RJHXG89P8TR0G2W9GP) |
+| Nature, the witness and discipline | [Separate the witness from nature: Sāṃkhya and the Yoga Sūtras](foundations/Samkhya-and-Yoga.lingua#r_PQ1HRY26W54A79Q74WTRX07ZTN) |
+| Ritual, language and the authority of the Veda | [Read the Veda as command: Mīmāṃsā on dharma, injunction and authorless scripture](foundations/Mimamsa.lingua#r_94F91X3MG65CEBVW78D0Q4921P) |
+| The end of the Veda | [Decide how the self relates to Brahman: Śaṅkara, Rāmānuja and Madhva](foundations/Vedanta.lingua#r_NA3XYFYTYPQY356SZXYTKBXCEM) |
+| Undergraduate method | [Read a sūtra through its commentary and reconstruct the debate](methods/Commentary-and-debate.lingua#r_DWXJ724QADGMY5GVZS3Q5VNTVZ) |
+| Independent investigation | [Investigate how rival schools read tat tvam asi](research/Investigate-two-readings-of-tat-tvam-asi.lingua#r_AT5M60WHP5VG8AJP1JHBV60V9H) |
+
+**Shared foundations reused, not repeated.** The Buddhist rival to every school here is read in [Buddhism: from the path to sustained inquiry](../buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE). Its [Saṃyutta III: aggregates and appropriation](../buddhism/readings/SN-Aggregates.lingua#r_1AR9Q814R7T72MASRF0ZPDY9JY) gives the not-self teaching that Nyāya and Vedānta answer, and its [Compare traditions without erasing their differences](../buddhism/research/Comparing-traditions.lingua#r_3KS8KCQ806EAZBGBRQ3H51RPY1) sets the rules for comparison used in this trail's investigation. The practice side of Yoga is in [Yoga: an entrance through Light on Yoga](../yoga/Yoga.lingua#r_017AAD0FQ294F8HBVVTQAZ55GH). This trail reads the Yoga Sūtras as a darśana and leaves posture and breath to Iyengar's book. Argument reconstruction comes from [Philosophical inquiry, argument, and dialectic](../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM). The problems continue in [Epistemology and the life of knowledge](../../epistemology-and-the-life-of-knowledge/Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D), for the pramāṇas, [Logic and philosophy of logic](../../logic-and-philosophy-of-logic/Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR), for the five-membered argument, [Metaphysics and ontology](../../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8), [Mind, experience, and subjectivity](../../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K), [Language, meaning, and interpretation](../../language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7), for Mīmāṃsā, [Action, freedom, and practical reason](../../action-freedom-and-practical-reason/Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F), for the Gita, and [Religion, existence, and the meaning of life](../../religion-existence-and-the-meaning-of-life/Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J). The formal side of inference is taught in Ergon's [Mathematical foundations, logic, and proof](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/Mathematical-foundations-logic-and-proof.lingua#r_1K7J2A99Z4798HQEQ7Z0CKWAE7). For the same questions in another classical tradition, compare [Chinese and Japanese philosophy](../../chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) and [Ancient Greek philosophy](../../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3).
+
+**Mastery.**
+
+- *Foundation.* The learner explains the main questions of each school — self, knowledge, action, causation and liberation — and the relations between the paired schools, places the texts in rough time and setting, and reads an assigned Upanishadic or Gita passage in translation with the guide.
+- *Undergraduate.* The learner reads a sūtra with its commentary unaided in an English translation, finds the same passage in the Sanskrit e-text by its reference, reconstructs a pūrvapakṣa and its siddhānta, uses the encyclopedia articles and a Portuguese study, and writes a sustained argument such as whether Nyāya answers the Buddhist denial of a self.
+- *Independent.* The learner completes the tat tvam asi investigation or an equivalent one from primary sources. That means keeping the passages, page references and translations; testing the explanation that the readings follow from school doctrine against the rival that they follow from grammar and context; and revising the conclusion in writing.
+
+[Indian philosophical schools sources — Sanskrit e-texts, public-domain translations, encyclopedias and Brazilian studies](Sources.lingua#r_21ZZP4ZGJ3ZBE95T0NF5VPGAWJ) lists the eighteen source Records with editions, pages, access and inspection notes. Follow the `#indian-philosophical-schools` assertions to traverse the route; `#source` and `#part-of` keep their own meanings.
+
+**Evidence check — 2026-12-12.** Inspected on 12 December 2026, as text from the Internet Archive scans or the sites:
+- GRETIL e-texts:
+  - Chāndogya 6.8.7, with the commentary ascribed to Śaṅkara
+  - Kaṭha 2.1 and 3.3 in Olivelle's numbering
+  - Nyāya Sūtra 1.1.1–6
+  - Vaiśeṣika Sūtra 1.1.1–7
+  - Sāṃkhya Kārikā 1–11, 17, 18, 21, 59 and 72
+  - the whole Yoga Sūtra
+  - Mīmāṃsā Sūtra 1.1.1–4
+  - Brahma Sūtra 1.1.1–6
+- Translations:
+  - Müller, SBE 1: Chāndogya 6.1, 6.8.7 on p. 101, and 6.10
+  - Müller, SBE 15: Kaṭha I.2.1 on p. 8, I.3.3–4, and Bṛhadāraṇyaka 2.4.5 and 4.4.5
+  - Hume, 1921: contents, and Chāndogya 6 around p. 246
+  - Telang, SBE 8: Gita 2.42–2.50 on pp. 47–49
+  - Arnold, Gutenberg 2388: the end of chapter II
+  - Stella, 1968: chapter II, verse 47
+  - Vidyabhusana: contents, 1.1.10 and 2.1.17–19 on pp. 27–28
+  - Sinha, 1923: sūtras 1.1.3–4
+  - Colebrooke and Wilson, 1887 reprint: kārikās 1 and 3
+  - Woods: sūtras 1.1–1.4
+  - Sandal: sūtras 1.1.1–5
+  - Thibaut, SBE 34: pp. 23, 31 and 54–56, and the adhyāsa preamble
+  - Thibaut, SBE 48: pp. 129–136
+- Reference works and studies:
+  - the IEP articles' contents and the passages used, including Stoker on Madhva's atat tvam asi
+  - the SEP entries' contents, and Dalal on the mahāvākyas
+  - the abstracts and licences of both Loundo articles
+  - the India series index of the Adamson podcast
+
+Not reached or not inspected:
+- sacred-texts.com answered every request with HTTP 403, so the same SBE volumes were read on the Internet Archive instead.
+- The SciELO search portal answered with a bot check, so the Brazilian studies were found in the journals' own OJS sites.
+- The Adamson Vaiśeṣika episode page answered with HTTP 429 and was not retried.
+- The two Loundo PDFs were not read beyond their abstracts, because no PDF text tool was available.
+- Brereton's and Olivelle's readings of tat tvam asi, and Madhva's own commentaries, are named from the scholarly literature without inspection.
+
+**Work left.** This round builds eight lessons, from the Upanishads to an independent investigation. The next breadth-first step is to read Kumārila's Ślokavārttika on intrinsic validity. GRETIL has it, but this round did not inspect it. Further steps are a lesson on Navya-Nyāya from Gaṅgeśa's Tattvacintāmaṇi, also on GRETIL, and a lesson on Madhva once an open translation of his Brahma Sūtra commentary has been inspected. The optional Sanskrit language trail named in the plan would open the originals. The Loundo articles still need a full reading, and an open Portuguese translation of an Upanishad has to be found.
+
+**Return:** [Karmic philosophy](../Karmic-philosophy.lingua#r_7FERM3385WX5JGT9X04PNCE85Y) · the philosophy spine, [History and traditions of philosophy](../../history-and-traditions-of-philosophy/History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK).
+} r_RXTE4DEN5CSAV80KFXJ8NKCZ89
+
+Extension @indian-philosophical-schools "lince.vocabulary" {
+ definitions {
+  indian-philosophical-schools "A suggested continuation through the Upanishads, the Bhagavad Gita and the six classical darśanas, from foundation reading through commentary and debate to an independent investigation. Sources and comparisons keep their own predicates."
+ }
+}

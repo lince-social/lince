@@ -1,0 +1,13 @@
+Import "../Chinese-literature.lingua"
+
+Three Hundred Tang Poems — the Chinese text on Project Gutenberg (@chinlit-src-tang-300: 0, is #reference, #part-of @chinlit-sources) { r_T2ZEKTNDGRH1QGEDPAGT6D6VZP
+**唐詩三百首**, Three Hundred Tang Poems, compiled in the eighteenth century by 孫洙 Sun Zhu under the pen name 蘅塘退士 Hengtang Tuishi. Chinese, traditional characters, each poem numbered 001–320 with title and author. Project Gutenberg ebook 52323, released 13 June 2016, last updated 23 October 2024; produced by an anonymous volunteer. [Ebook page](https://www.gutenberg.org/ebooks/52323). Gutenberg also holds a shorter file, ebook 20968, "Three Hundred Tang Poems, Volume 1", not used here.
+
+**Licence:** public domain in the United States under the Project Gutenberg licence.
+
+**Inspected on 12 December 2026:** the plain-text file. Located and read these poems by number: 006 月下獨酌 and 043 長干行 and 233 夜思, by Li Bai; 008 望岳, 010 佳人, 086 兵車行, 105 月夜, 106 春望 and 186 登高, by Du Fu; 013 送別 and 224 鹿柴, by Wang Wei. The file attributes 39 poems to Du Fu, 34 to Li Bai and 29 to Wang Wei. The text gives the famous quatrain 靜夜思 under the title 夜思, with the readings 床前明月光 and 舉頭望明月; Song editions of Li Bai's works read two of these words differently, which is the kind of variant Waley warns about. The file does not name its base edition.
+
+**How to use it:** the reference text for the Tang poetry lesson and for the translation-method lesson. Refer to poems by this file's number and title, and check any doubtful character against a printed annotated edition.
+
+**Return:** [Chinese literature sources](../Sources.lingua#r_EQNX8Y3Q4RWG90MHTGH9ZGQWJD).
+} r_T2ZEKTNDGRH1QGEDPAGT6D6VZP

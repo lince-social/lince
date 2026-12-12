@@ -1,0 +1,60 @@
+Import "../Sanskrit.lingua"
+
+Read Chāndogya Upaniṣad 6 — clay, the seed, the salt and tat tvam asi (@sktread-chandogya-six: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/GRETIL-Chandogya-Upanishad.lingua#r_S1ZZYGTBQYHT8TVH1BV130F1RE", #source "../sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74", #source "../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K", #source "../sources/Olivelle-Early-Upanisads.lingua#r_FDFX734RMBKRJ6M16FM4Y5PYT8", #sanskrit-for-sources "../research/Defend-a-translation-of-Gita-2-47.lingua#r_04544ZN3RSBPG47A5CKXZD6TBV") { r_NYNE7B6TNP71B4PG177XZDT2GD
+**Read:** the mūla, the root text, of Chāndogya Upaniṣad 6.1–6.2 and 6.8–6.13 in [GRETIL's Chāndogya with the commentary ascribed to Śaṅkara](../sources/GRETIL-Chandogya-Upanishad.lingua#r_S1ZZYGTBQYHT8TVH1BV130F1RE). In that file each paragraph of the root text ends with a reference such as chup_6,1.4, and the commentary follows, marked chupbh_; read the root text first, then the commentary on 6.1.4, 6.2.1 and 6.8.7. Translation for checking: [Max Müller's](../sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74) Upanishads part 1, the sixth prapāṭhaka, pages 92–108 of the 1879 volume.
+
+**Why this passage.** This is prose, and Vedic prose: short sentences, repeated formulas, dialogue marked by iti and uvāca, and a teacher who proves by experiment. It is the source of tat tvam asi, the most argued-over sentence in Indian philosophy, and of the clay image that Śaṅkara also uses on Gītā 2.16. After the verse of the Gītā and the Kaṭha, it teaches the learner to read argument in prose.
+
+**The source first.**
+
+*The question,* 6.1.1–6.1.4. Uddālaka Āruṇi tells his son Śvetaketu to go and live as a Vedic student; the son returns at twenty-four, proud of having learned all the Vedas. The father asks whether he has learned the teaching by which the unheard becomes heard, the unthought thought, the unknown known. Then:
+
+यथा सोम्यैकेन मृत्पिण्डेन सर्वं मृन्मयं विज्ञातं स्यात् ।
+वाचारम्भणं विकारो नामधेयं मृत्तिकेत्येव सत्यम् ॥
+
+yathā somyaikena mṛtpiṇḍena sarvaṃ mṛnmayaṃ vijñātaṃ syāt
+vācārambhaṇaṃ vikāro nāmadheyaṃ mṛttikety eva satyam
+
+somya: vocative, "dear boy". ekena mṛtpiṇḍena: instrumental, "by one lump of clay"; mṛt-piṇḍa is a tatpuruṣa and mṛd becomes mṛn before m in mṛnmaya, "made of clay". vijñātaṃ syāt: past participle with the optative of √as, "would be known". The second sentence has no verb: three nominatives, vācārambhaṇam, vikāraḥ "the modification", nāmadheyam "a name", then mṛttikā iti eva satyam, "'clay' — only that is true". Monier-Williams records vācārambhaṇa only with a hesitant equivalent, "(said to be) = vāg-ālambana", "a support of speech"; Müller: "the difference being only a name, arising from speech, but the truth being that all is clay".
+
+*The beginning,* 6.2.1–6.2.2:
+
+सदेव सोम्येदमग्र आसीदेकमेवाद्वितीयम् ।
+
+sad eva somyedam agra āsīd ekam evādvitīyam
+
+"In the beginning, dear boy, this was being alone, one only, without a second." The father reports a rival view — asad evedam agra āsīt, "in the beginning this was non-being alone" — and rejects it with an optative of doubt: katham asataḥ saj jāyeta, "how could being be born from non-being?"
+
+*The refrain,* 6.8.7, repeated at the end of each of the following lessons:
+
+स य एषोऽणिमैतदात्म्यमिदं सर्वम् । तत्सत्यम् । स आत्मा । तत्त्वमसि श्वेतकेतो इति ॥
+
+sa ya eṣo 'ṇimaitad ātmyam idaṃ sarvam | tat satyam | sa ātmā | tat tvam asi śvetaketo iti
+
+aṇimā: nominative of aṇiman, "fineness, the subtlest particle". aitadātmyam: a vṛddhi derivative, "having this as its self" (see the sandhi lesson for why the division is aṇimā + aitadātmyam). idaṃ sarvam: "this whole world". tat satyam: "that is the real". sa ātmā: "that is the self". tat tvam asi: tat, neuter, "that"; tvam asi, "you are". iti closes the quotation.
+
+*The experiments,* 6.12–6.13. The son splits a banyan fruit, then a seed, and sees nothing; the father says the great tree stands out of that unseen fineness. The son dissolves salt in water overnight, cannot find it, and tastes it from every part of the water. Each ends with the refrain.
+
+**Its conditions.** The Chāndogya belongs to the Sāmaveda and is with the Bṛhadāraṇyaka among the oldest Upaniṣads, prose texts generally placed in the middle of the first millennium BCE; Uddālaka Āruṇi is a teacher who also appears in the Bṛhadāraṇyaka. The teaching is framed by Vedic education — a student living with a teacher for twelve years — and by Brahmin family pride, which the father punctures. GRETIL's file was entered by the Sansknet project from a custom Devanagari encoding, so word boundaries are not always marked; its root text was checked against Limaye and Vadekar's Eighteen Principal Upaniṣads (Poona, 1958) and against the TITUS electronic text, as its header states. The commentary ascribed to Śaṅkara made this chapter the charter of Advaita Vedānta.
+
+**Interpretation.** tat tvam asi has been construed in at least four ways, and each is a claim about grammar.
+
+- *Identity.* Śaṅkara's school reads tat as the sat of 6.2, the one being, and the sentence as an identity of the individual self with it; Müller's "It is the Self, and thou, O Śvetaketu, art it" (page 101) belongs here.
+- *Co-reference with difference.* Rāmānuja's school accepts that tat and tvam refer to one reality but holds that they name it under two aspects — as cause of the world and as the inner controller of the individual — so the sentence affirms unity without erasing the person.
+- *A hidden negative.* The Dvaita school of Madhva is known for dividing sa ātmā tat tvam asi as sa ātmā atat tvam asi, "that is the self; you are not that", since ā + a also gives ā. Check this against the sandhi lesson: is the division possible in sound, and is it plausible in the passage?
+- *Adverbial tat.* Modern philology has proposed taking tat as "thus, in that way": "and that is how you are" — the son, like the tree in its seed and the salt in the water, has the fineness as his self. This reading is associated with Joel Brereton's 1986 article on the phrase in context and with Olivelle's 1998 translation; the trail names both from the scholarly literature and has not inspected them.
+
+The main reading in histories of Indian philosophy remains the first. The strongest grammatical rival is the last, because under the identity reading the neuter tat needs explaining, when the self has just been called by the masculine sa ātmā. Decide only after reading the whole of 6.8–6.16 in Sanskrit.
+
+**Work.**
+
+1. Construe 6.1.1–6.1.6 and 6.2.1–6.2.3, marking each iti and uvāca and saying who speaks.
+2. Write out the sandhi divisions of the refrain and list every possible alternative division; test each with Monier-Williams.
+3. Construe 6.12 and 6.13 and write a short account of the two experiments in your own words, keeping the Sanskrit verbs of seeing and tasting.
+4. Read the first lines of the commentary on 6.8.7 in the GRETIL file, up to the end of its first sentence, and say how it explains aitadātmyam.
+5. Translate the refrain four times, one for each construal above, and write a page defending one on grammatical and contextual grounds.
+
+**Continue:** [Defend a translation of Bhagavad Gītā 2.47 against two published ones](../research/Defend-a-translation-of-Gita-2-47.lingua#r_04544ZN3RSBPG47A5CKXZD6TBV).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_NYNE7B6TNP71B4PG177XZDT2GD

@@ -1,0 +1,28 @@
+Import "Literary-modernism.lingua"
+Import "sources/Woolf-Common-Reader-and-Eliot-Sacred-Wood.lingua"
+Import "sources/Swanns-Way-Proust-Moncrieff-and-French.lingua"
+Import "sources/Ulysses-and-Dubliners-Joyce.lingua"
+Import "sources/Mrs-Dalloway-Woolf-Gutenberg-and-Marcondes.lingua"
+Import "sources/Kafka-Metamorphosis-and-The-Trial.lingua"
+Import "sources/Mann-Buddenbrooks-Zauberberg-and-Musil.lingua"
+Import "sources/Eliot-Waste-Land-and-Rilke.lingua"
+Import "sources/Pessoa-Arquivo-Pessoa-and-Lorca-Romancero-gitano.lingua"
+Import "sources/The-Little-Review-and-the-Woolsey-decision.lingua"
+Import "sources/Critical-readings-for-modernism.lingua"
+
+Literary modernism sources — open editions, Brazilian translations, archives and the Ulysses record (@litmod-sources: 0, is #chapter, #part-of @literary-modernism) { r_DJ3BM757AW1YZ63PEA5KKPWZXQ
+Most modernist works first published before 1930 are in the public domain in the United States and many are on Project Gutenberg in the original languages and in English; Pessoa's work is in the Arquivo Pessoa. Each major work is also given in a Brazilian translation, checked on the publisher's page, and the history of those translations is named from Brazilian translation studies. The evidence for the investigation — The Little Review on the Modernist Journals Project and Judge Woolsey's decision — is open. Critical books are named without inspection. All entries were checked on 12 December 2026.
+
+- [The Common Reader — Virginia Woolf, and The Sacred Wood — T. S. Eliot, Project Gutenberg 64457 and 57795](sources/Woolf-Common-Reader-and-Eliot-Sacred-Wood.lingua#r_44K61BH59CSKPGQMSP1691KC93)
+- [Swann's Way — Marcel Proust, C. K. Scott Moncrieff's translation and the French original, Project Gutenberg 7178 and 2650; Quintana's Brazilian translation](sources/Swanns-Way-Proust-Moncrieff-and-French.lingua#r_C17BBE8N7VHQ4YRWJVHPEA2E49)
+- [Ulysses and Dubliners — James Joyce, Project Gutenberg 4300 and 2814; Ulysses, translated by Caetano W. Galindo, Penguin-Companhia 2012](sources/Ulysses-and-Dubliners-Joyce.lingua#r_S32T3MEEK8ESKWB3107GC9DV64)
+- [Mrs. Dalloway — Virginia Woolf, Project Gutenberg 71865; Mrs. Dalloway, translated by Claudio Alves Marcondes, Penguin-Companhia 2017](sources/Mrs-Dalloway-Woolf-Gutenberg-and-Marcondes.lingua#r_GFJDZGDB7YXSH9ZEDEZ0ZVFVA1)
+- [The Metamorphosis and The Trial — Franz Kafka, David Wyllie's translations and the German originals, Project Gutenberg; A metamorfose, translated by Modesto Carone, Companhia das Letras](sources/Kafka-Metamorphosis-and-The-Trial.lingua#r_Y23NR4JY0YCQ15NSGTZSQPQVE3)
+- [Buddenbrooks and Der Zauberberg — Thomas Mann, Project Gutenberg 34811 and 65661; A montanha mágica, translated by Herbert Caro, Companhia das Letras 2016; Musil's The Man Without Qualities](sources/Mann-Buddenbrooks-Zauberberg-and-Musil.lingua#r_5SMJ0ZF4S4B546TPFE2TZQFHJ0)
+- [The Waste Land and Prufrock — T. S. Eliot, Project Gutenberg 1321 and 1459; Rilke's Malte Laurids Brigge, Project Gutenberg 2188, and Rónai's Cartas a um jovem poeta](sources/Eliot-Waste-Land-and-Rilke.lingua#r_5J695KNQXTGKAMW08WG35M13TJ)
+- [Fernando Pessoa in the Arquivo Pessoa, and Romancero gitano — Federico García Lorca, Project Gutenberg 72665](sources/Pessoa-Arquivo-Pessoa-and-Lorca-Romancero-gitano.lingua#r_5EZTGWSQV820Y6QCAVSGXXXHEX)
+- [The Little Review on the Modernist Journals Project, and Judge Woolsey's Ulysses decision of 1933, annotated by JSTOR Daily](sources/The-Little-Review-and-the-Woolsey-decision.lingua#r_4Y3FN38D2HNVNC7ZGVG0KG73DN)
+- [Critical readings — Genette, Auerbach, Lukács, Adorno, Deleuze and Guattari, Cohn, Foucault, named without inspection](sources/Critical-readings-for-modernism.lingua#r_5KQZVW9SYBGMR9822J40JDY50M)
+
+**Return:** [Literary modernism](Literary-modernism.lingua#r_83C5HZNXRW79BQQE2F6SZA5745).
+} r_DJ3BM757AW1YZ63PEA5KKPWZXQ

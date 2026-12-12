@@ -1,0 +1,46 @@
+Import "../Logic-and-philosophy-of-logic.lingua"
+
+Investigate Aristotle's syllogistic: a system of axioms or of deductions? (@phlog-investigation: 0, is #chapter, #part-of @logic-and-philosophy-of-logic, #source "../sources/Aristotle-Prior-Analytics-Jenkinson.lingua#r_H2QY4FPZZG7BRRSH346Z07EQYR", #source "../sources/SEP-Aristotle-Logic-Smith.lingua#r_0ZGSB2ERRCD4MA9CQSK8QM66EB", #source "../sources/Almeida-Termos-Singulares-Manuscrito.lingua#r_V0MKJYKQ32GXT8MEBDARA88QA5", #source "../sources/Further-scholarship.lingua#r_P5J4H7MQPS9WQVPYH6TSR9GGS0") { r_K43VJH4N6QC5KHRGGJ64EYC92M
+**The task.** What kind of thing did Aristotle think a syllogism was? Jan Łukasiewicz, in Aristotle's Syllogistic from the Standpoint of Modern Formal Logic, read each syllogism as a single true conditional proposition, "if every B is A and every C is B, then every C is A", and the whole syllogistic as an axiomatic theory in which some such propositions are axioms and the rest are theorems. In the early 1970s John Corcoran and Timothy Smiley argued instead that a syllogism is an argument, premises and a conclusion, and that Aristotle's syllogistic is a system of natural deduction whose perfect syllogisms are rules of inference, not axioms. Robin Smith's Stanford entry adopts the deductive reading. The question is open to test against the text, and it matters: it decides whether Aristotle conceived logic as a body of truths or as a practice of inference. You will investigate it from the Prior Analytics, reconstruct both readings formally, test an alternative explanation, revise your conclusion after criticism, and preserve the evidence.
+
+**Primary evidence.** Read and cite by Bekker page and line, using the references in Smith's entry, and by chapter in [Jenkinson's translation](../sources/Aristotle-Prior-Analytics-Jenkinson.lingua#r_H2QY4FPZZG7BRRSH346Z07EQYR):
+
+- Prior Analytics I.1, 24b18–22: the definition of the syllogism and of the perfect syllogism.
+- I.2: the conversion rules.
+- I.4–6: the moods of the three figures and how Aristotle states them, often with "if" and often as "A belongs to all B, B to all C, so A to all C".
+- I.5–6: proofs of imperfect moods by conversion and by "impossibility", the reductio.
+- I.7: the reduction of all moods to the universal moods of the first figure.
+- I.4–6: the method of rejection by terms, where Aristotle shows by concrete examples that a premise pair yields no conclusion.
+
+**The two readings.** Reconstruct each as a formal system.
+
+1. *Axiomatic, after Łukasiewicz.* Language: the four categorical forms with term variables, plus propositional connectives. Axioms: for example, *Barbara* and *Celarent* as conditionals, with laws of identity. Rules: substitution and modus ponens from propositional logic. Theorems: the other moods as conditionals. Aristotle's proofs are derivations of conditional theses; the propositional logic is used but left implicit.
+2. *Deductive, after Corcoran and Smiley.* Language: the four categorical forms only. Rules: the conversions and the perfect first-figure moods, used as inference rules; reductio as a rule of indirect proof. Deductions: sequences of categorical sentences from premises to conclusion. Corcoran proved such a system sound and complete with respect to a natural semantics; Smith's section 5.5 reports Aristotle's own metatheorems.
+
+Write out, in each system, the proof of *Baroco*, second figure: every A is B; not every C is B; so not every C is A, which Aristotle can only prove by impossibility. Note exactly which steps in each system correspond to which words in Aristotle's text.
+
+**Tests.** Use the text to discriminate:
+
+- Does Aristotle ever treat a mood as a single proposition that is true, or always as something that "results" or "follows"? Collect every verb he uses.
+- How does he use proof by impossibility? On the axiomatic reading it needs propositional laws he never states; on the deductive reading it is a natural rule.
+- What does the method of rejection by terms show? Łukasiewicz built an axiomatic theory of rejected forms; on the deductive reading it is a semantic method of counterexample.
+- Which terms may appear in a syllogism? [Wellington Damasceno de Almeida](../sources/Almeida-Termos-Singulares-Manuscrito.lingua#r_V0MKJYKQ32GXT8MEBDARA88QA5) argues in Manuscrito that singular terms, transcategorials and the highest genera were never excluded, against Łukasiewicz, Ross and Patzig; check his central passages, including Prior Analytics I.27, and decide whether the restriction belongs to the text or to its interpreters.
+
+**An alternative explanation to test.** Both readings assume Aristotle had one settled conception. Test instead a developmental and pedagogical explanation: the Prior Analytics records lectures composed over time, written for students trained in the dialectical debates of the Topics, and its language mixes conditional and inferential forms because Aristotle was not distinguishing them. On this view, the question "axioms or deductions?" imposes a twentieth-century distinction, born from Hilbert's axiomatics and Gentzen's natural deduction, on a text that did not need it. What evidence would support this explanation, and what would count against it? Consider whether Aristotle's metatheorems in I.7 and I.23–26 presuppose a clear notion of deduction.
+
+**Method.** Use the reconstruction skills of the [methods trail](../../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM) and the proof techniques of Ergon's [Derive first-order consequences by natural deduction](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/first-order-logic/Natural-deduction-for-first-order-logic.lingua#r_0QHA6G8JWHBE2Y057T4G76A8XT). Read Łukasiewicz, Corcoran and Smiley, named in the [further scholarship](../sources/Further-scholarship.lingua#r_P5J4H7MQPS9WQVPYH6TSR9GGS0), in a library; record which chapters you read.
+
+**Evidence to preserve.**
+
+1. A passage table: each passage, its Bekker reference, Jenkinson's wording, and, if you can, the Greek of the key verbs from a Greek edition, with the edition named.
+2. The two formal systems written out in full, with the proof of *Baroco* in each, checked by hand step by step.
+3. A table classifying every verb and connective Aristotle uses to state the moods in I.4–6.
+4. The list of secondary works read, with chapters and pages, separate from those known only by citation.
+5. Draft, written criticism from another reader, and revised essay, kept unchanged.
+
+**Criticism and revision.** Write an essay of 3,000–4,000 words. Give it to a reader who prefers the other reading, ask for the strongest objection in writing, and revise. The final version must say which reading, or what mixture, best fits the evidence, whether the alternative explanation dissolves the question, and what passage would change your mind.
+
+**Standard.** This is independent work at the trail's highest level: the formal systems are correct, every claim about the text is tied to a preserved passage, both readings are stated as their defenders would accept, the alternative explanation is genuinely tested, and the revision answers the criticism.
+
+**Return:** [Logic and philosophy of logic](../Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR).
+} r_K43VJH4N6QC5KHRGGJ64EYC92M

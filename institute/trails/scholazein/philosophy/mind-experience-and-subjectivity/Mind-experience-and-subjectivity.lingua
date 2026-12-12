@@ -1,5 +1,55 @@
-Mind, experience, and subjectivity (@mind-experience-and-subjectivity: 0, is #chapter, #outline) { r_47VCQR824JH7PZ2VNNSKCH6B7K
+Import "foundations/Soul-as-the-form-of-a-living-body.lingua"
+Import "foundations/Descartes-dualism-and-the-union.lingua"
+Import "foundations/Intentionality-and-lived-experience.lingua"
+Import "foundations/Functionalism-and-thinking-machines.lingua"
+Import "methods/The-hard-problem-and-its-rivals.lingua"
+Import "research/Investigate-Molyneux-question.lingua"
+Import "Sources.lingua"
+
+Mind, experience, and subjectivity (@mind-experience-and-subjectivity: 0, is #chapter, #mind-experience-and-subjectivity "foundations/Soul-as-the-form-of-a-living-body.lingua#r_AQK1KFZJ81WEA8XYB85MAD8EDC") { r_47VCQR824JH7PZ2VNNSKCH6B7K
 Philosophy of mind examines consciousness, perception, emotion, thought, embodiment, personal identity, and the relation between mind and world. This material compares first-person description, conceptual argument, and scientific explanation, including phenomenological approaches and debates about physicalism, representation, and situated experience. Reuse relevant neuroscience and cognitive science from [ERG-104](../../../ergon/gaia/life/neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ) as evidence and context, with the philosophical assumptions visible. Literary accounts of experience can support comparison without being treated as experimental observations.
+
+**Outlook.** This is a problem trail. It follows one question — what a mind is, and how a felt, first-person point of view belongs to a body in a physical world — from Aristotle's soul to the hard problem of consciousness. Each answer is read as the answer of its time. Aristotle wrote as a biologist who dissected animals; Descartes wrote for a new mechanical physics that had removed purposes from matter and so had to find a new place for thought; Brentano and Husserl wrote while experimental psychology was claiming the mind for the laboratory; the functionalists wrote beside the first digital computers; Chalmers wrote when brain imaging seemed about to explain everything. The tools of each age — the dissecting knife, the clock and the automaton, the reaction-time apparatus, the computer, the scanner — supplied its models of mind, and the models in turn changed what people built and measured. The era trails hold the full readings; this trail adds the lessons on the problem itself and one empirical investigation.
+
+**Where to begin.** Start with [Soul as the form of a living body](foundations/Soul-as-the-form-of-a-living-body.lingua#r_AQK1KFZJ81WEA8XYB85MAD8EDC). It needs no preparation beyond careful reading; the [first methods trail](../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM) teaches the argument reconstruction every lesson asks for. Follow the `#mind-experience-and-subjectivity` assertions from lesson to lesson; the route ends in the independent investigation of Molyneux's question.
+
+| Reading area | Records |
+| --- | --- |
+| The soul as life and form | [Soul as the form of a living body — Aristotle's De Anima against Plato's Phaedo](foundations/Soul-as-the-form-of-a-living-body.lingua#r_AQK1KFZJ81WEA8XYB85MAD8EDC) |
+| Two substances and their union | [Descartes's dualism and the problem of union — Meditations II and VI and the letters with Elisabeth](foundations/Descartes-dualism-and-the-union.lingua#r_BG1R2HFY1PZAGSV75E8YQ7XWM4) |
+| Consciousness described from within | [Intentionality and lived experience — Brentano, Husserl and Merleau-Ponty](foundations/Intentionality-and-lived-experience.lingua#r_KE8EP4TAHCMDGRKPF1CEKFQNPX) |
+| Mind as function and computation | [Functionalism and thinking machines — Ryle, Turing, Putnam and Searle](foundations/Functionalism-and-thinking-machines.lingua#r_0BXJS34S93T65QFW8BSFPJF9DF) |
+| Method: explaining experience | [The hard problem and its rivals — Nagel, Jackson, Chalmers and illusionism](methods/The-hard-problem-and-its-rivals.lingua#r_3QX8N1ZVXDN8KZKP84AWPSVR90) |
+| Independent investigation | [Investigate Molyneux's question with the Project Prakash evidence](research/Investigate-Molyneux-question.lingua#r_CKPF79N0BQ8RYJWFY10SMZG8NQ) |
+
+**The chronological spine for this question.** Read the full works in the era trails; return here to compare the answers.
+
+| Era | Where the question is read | What changes |
+| --- | --- | --- |
+| Greek and Roman | [Ancient Greek philosophy](../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3): [Phaedo](../ancient-greek-philosophy/plato/Phaedo.lingua#r_6JFZZP5W43FY7FFQENQNH96AFQ) and the [seminar on nature, life and mind](../ancient-greek-philosophy/research/seminars/Nature-life-and-mind.lingua#r_2PYDKJQM81F9YKYZFJPEDNY150); Lucretius in [Roman philosophy](../ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) | Soul as the self that survives death; soul as the life and form of a body; soul as fine atoms |
+| Late antiquity and medieval | [Late antiquity and medieval philosophy](../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) | Augustine's inner self; Avicenna's flying man; Aquinas's soul as form that can subsist |
+| Early modern | [Renaissance and early modern philosophy](../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT) | Mechanism; Descartes, Elisabeth, Spinoza, Leibniz's mill, Locke and Hume on the self |
+| Enlightenment and Kant | [Enlightenment and Kant](../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) | La Mettrie's machine man; Kant's unity of apperception |
+| Nineteenth century | [Nineteenth-century philosophy](../nineteenth-century-philosophy/Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6) | Psychology becomes a laboratory science; James's stream of consciousness; Brentano |
+| Phenomenology | [Phenomenology and existentialism](../phenomenology-and-existentialism/Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4) | Husserl, Heidegger, Sartre and Merleau-Ponty describe experience and the lived body |
+| Analytic | [Analytic philosophy](../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1) | Ryle's behaviourism, identity theory, functionalism and the computer model |
+| Contemporary | [Contemporary philosophy](../contemporary-philosophy/Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH) | Dennett and Chalmers; the hard problem; embodied and extended mind |
+| Asian traditions | [Buddhism](../karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE), [Indian philosophical schools](../karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89), [Chinese and Japanese philosophy](../chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) | The five aggregates and no-self; Samkhya's witness consciousness; the Kyoto School on pure experience |
+| Brazil and Latin America | [Philosophy in Brazil and Latin America](../brazilian-and-latin-american-philosophy/Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R) | Farias Brito's philosophy of mind and spirit; Flusser |
+
+**Shared foundations reused, not repeated.** Argument reconstruction and objections from [Philosophical inquiry, argument, and dialectic](../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM). Substance, causation and identity from [Metaphysics and ontology](../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8). Perception and knowledge from [Epistemology and the life of knowledge](../epistemology-and-the-life-of-knowledge/Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D). Agency and the will from [Action, freedom, and practical reason](../action-freedom-and-practical-reason/Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F). Meaning and mental content from [Language, meaning, and interpretation](../language-meaning-and-interpretation/Language-meaning-and-interpretation.lingua#r_4HNGAHCTCDZCFRQ8GTM0DCG4M7). From Ergon: [Ask a question about mind and brain at several levels of explanation](../../../ergon/gaia/life/neuroscience-and-cognitive-science/foundations/A-question-about-mind-brain-and-levels.lingua#r_1H3V3NHGJPH46TRYX2DC3VWKJY), [Model cognition with representations, computation, and probability](../../../ergon/gaia/life/neuroscience-and-cognitive-science/foundations/Cognition-representation-and-models.lingua#r_0W72PWCE57ZAA4Y0BW4YFND1SD), [Connect sensory transduction with perception and psychophysics](../../../ergon/gaia/life/neuroscience-and-cognitive-science/foundations/Sensation-and-perception.lingua#r_1CBGJACP8J6Z10A7YZAMZ8902Z) and [Define computable functions by recursion and weigh the Church–Turing thesis](../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/computability/Recursive-functions-and-the-Church-Turing-thesis.lingua#r_5YPEPWZR2N4NZX87CVZ92SVDE0).
+
+**Mastery.**
+
+- *Foundation:* explain the main answers to the mind–body question — Aristotle's hylomorphism, Cartesian dualism, phenomenology, behaviourism, identity theory, functionalism and the hard problem — and read De Anima II.1–2 or Meditation VI with guidance.
+- *Undergraduate:* reconstruct Elisabeth's objection, the Chinese room, the knowledge argument and the conceivability argument with their strongest replies; read a full primary text unaided; use the SEP and the research literature; write a sustained essay that defends one view against a named rival tradition.
+- *Independent:* carry an empirical philosophical question, such as Molyneux's, from its historical statement through a published experiment to a revised conclusion; preserve the data, the operational definitions and the alternative explanations tested.
+
+[Sources for Mind, experience, and subjectivity](Sources.lingua#r_FJ8GJK6Z0GSFAXTZF2KSTP06T2) lists every edition, article and passage, with access and reuse terms.
+
+**Evidence check — 2026-12-12.** Inspected on this date: De Anima in J. A. Smith's translation at the Internet Classics Archive, Book II chapter 1 and Book III chapter 5; Jonathan Bennett's versions of the Meditations and of the Descartes–Elisabeth correspondence at Early Modern Texts, read as EPUB text: the wax passage of Meditation II, the sailor-in-a-ship passage of Meditation VI, and the letters dated 6.v, 21.v, 10.vi and 28.vi.1643; Brentano's Psychologie vom empirischen Standpunkte, Leipzig 1874, in the Internet Archive scan, Book II chapter 1, pages 115–116; Locke's Essay, Project Gutenberg ebook 10615, Book II chapter IX section 8; Berkeley's New Theory of Vision, ebook 4722, contents and section 132; Chalmers's paper at consc.net, sections 1–3; the PubMed record of Held and colleagues 2011; the SEP entries on Molyneux's problem, functionalism, the Chinese room, the knowledge argument and intentionality, including their bibliographies and authorship; and two SciELO articles, Teixeira 1997 and Silveira 1984. Not inspected: the full text of Held et al., which sits behind the Nature paywall; Ryle, Turing, Putnam, Searle, Nagel, Jackson, Dennett, Husserl and Merleau-Ponty, which are named from the SEP bibliographies and standard citations; Brazilian printed translations. The Domínio Público library answered with a 403 bot check on 12 December 2026 and was not retried.
+
+**Work left.** Add a lesson on personal identity — Locke's memory criterion, Hume's bundle and Parfit — once the metaphysics trail settles who teaches it; add Avicenna's flying man when the medieval trail's readings exist to link; add a Portuguese open reading for Merleau-Ponty if a free Brazilian article on the Schneider case is found; check the Kyoto School and Farias Brito links against those trails when they are built.
 
 **Related plans:** [Neuroscience and cognitive science](../../../ergon/gaia/life/neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
 
@@ -7,3 +57,9 @@ Philosophy of mind examines consciousness, perception, emotion, thought, embodim
 
 **Related:** [Neuroscience and cognitive science](../../../ergon/gaia/life/neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ).
 } r_47VCQR824JH7PZ2VNNSKCH6B7K
+
+Extension @mind-experience-and-subjectivity "lince.vocabulary" {
+ definitions {
+  mind-experience-and-subjectivity "A continuation through the problem of mind and experience, from Aristotle's soul through Cartesian dualism, phenomenology and functionalism to the hard problem and an empirical investigation. Other learning selections and source references keep their own predicates."
+ }
+}

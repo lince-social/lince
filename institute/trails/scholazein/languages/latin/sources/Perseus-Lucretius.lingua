@@ -1,0 +1,13 @@
+Import "../Latin.lingua"
+
+De rerum natura — Perseus Digital Library and Scaife Viewer text (@latread-src-perseus-lucretius: 0, is #reference, #part-of @latread-sources) { r_BXD7VTK31ME8CXCDGBQ1NFHAK1
+Lucretius. **De Rerum Natura**, Latin text in the Perseus Digital Library, Tufts University, with William Ellery Leonard's 1916 English translation available alongside. CTS identifier urn:cts:latinLit:phi0550.phi001.perseus-lat1. [Perseus, book 1](https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.02.0130) · [Perseus, from line 62](https://www.perseus.tufts.edu/hopper/text?doc=Perseus:text:1999.02.0130:book=1:card=62) · [Scaife Viewer, lines 1.62–79](https://scaife.perseus.org/reader/urn:cts:latinLit:phi0550.phi001.perseus-lat1:1.62-1.79/) · [TEI source on GitHub](https://raw.githubusercontent.com/PerseusDL/canonical-latinLit/master/data/phi0550/phi001/phi0550.phi001.perseus-lat1.xml).
+
+**Licence:** the Perseus page states Creative Commons Attribution-ShareAlike 3.0 United States; the XML may be downloaded with the added request that modifications be offered back to Perseus.
+
+**Inspected on 12 December 2026:** book 1, lines 1–9 and 62–79 on the Perseus reader, with its morphology links and Leonard's parallel translation link; the TEI header of the GitHub source file. The header names Perseus as publisher, gives a release date of 24 August 2004, and records the printed source edition's publisher as "Lost information". The base edition of this Latin text is therefore not identified. The text prints line 77 as "qua nam sit ratione", where Munro prints "quanam".
+
+**How to use it:** the best tool for a beginner's first pass through Lucretius, because every word is linked to a parse and a dictionary entry. Because its source edition is unrecorded, it cannot settle textual questions; the [investigation](../research/Translation-investigation.lingua#r_38FNCSE2A3RBF2KGHGP69FXQG2) asks you to compare it with Munro's printed text and apparatus for exactly that reason.
+
+**Return:** [Latin sources — grammars, texts, translations and Brazilian courses](../Sources.lingua#r_DN5AVWYTBM2R8TXZ1C021KDY1P) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_BXD7VTK31ME8CXCDGBQ1NFHAK1

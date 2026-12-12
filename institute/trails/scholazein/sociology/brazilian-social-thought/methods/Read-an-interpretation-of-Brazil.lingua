@@ -1,0 +1,34 @@
+Import "../Brazilian-social-thought.lingua"
+
+Read an interpretation of Brazil as an explanation, and test it (@brsoc-read-an-interpretation: 0, is #chapter, #part-of @brazilian-social-thought, #source "../sources/Precursors-Nabuco-and-Bomfim.lingua#r_7GE3A61BE27NHAW5CVDD49TT7D", #source "../sources/Freyre-and-racial-democracy-SciELO-articles.lingua#r_DTXMN8A10HMG53R3Q0YPHD1SW6", #source "../../methods-of-social-investigation/sources/Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW", #brazilian-social-thought "../research/Investigate-racial-democracy-in-census-and-press.lingua#r_GCMKP008EAAGACXDGCXSK84XBK") { r_Y5QVH0V8CCSDBTMK1SGJQPE4HZ
+This is the undergraduate methods lesson of the trail. The interpretations of Brazil are essays, not research reports: they persuade by style, by memorable figures and by sweeping comparisons. A sociologist reads them with respect for their insight and with a method that turns each into a set of claims that evidence can test. The lesson teaches that method on the books of this trail and on two open precursors.
+
+**Read:**
+
+- Manoel Bomfim, *A América Latina: males de origem*, 1905, the fifth part, "As novas sociedades", and the "Resumo e conclusão"; Joaquim Nabuco, *O Abolicionismo*, 1883, chapters I and XVII. Both open in [SciELO Books](../sources/Precursors-Nabuco-and-Bomfim.lingua#r_7GE3A61BE27NHAW5CVDD49TT7D).
+- Melo's article on Freyre's politics of memory, open in [Freyre and racial democracy](../sources/Freyre-and-racial-democracy-SciELO-articles.lingua#r_DTXMN8A10HMG53R3Q0YPHD1SW6), as an example of reading an essay's form as part of its argument.
+- The methods trail's [Documentary and historical methods](../../methods-of-social-investigation/methods/Documentary-and-historical-methods.lingua#r_4753G20MJP18W1P05Y0B45X5QK) for source criticism and the [Hemeroteca Digital](../../methods-of-social-investigation/sources/Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW).
+
+**The method, step by step.**
+
+1. *Name the question.* Every interpretation answers a question it may not state: why liberal institutions failed (Sérgio Buarque), how a small population held a continent (Freyre), why growth did not end poverty (Oliveira). Write it in one sentence.
+2. *Find the master concept and its type.* The patriarchal household, the cordial man, the meaning of colonisation, the myth of racial democracy, superexploitation. Decide whether it is a description, an ideal type in Weber's sense, a mechanism or a value judgment. Many arguments fail by sliding between these.
+3. *Reconstruct the mechanism.* Write the explanation as a chain: the cause, the links and the outcome. If a link is only suggested by a metaphor — the mill that uses up people, the platypus — say what it would mean literally.
+4. *List the evidence and whose voice it carries.* Travellers' accounts, family papers, newspaper advertisements, fieldwork interviews, census tables. Ask who produced each record, for whom, and who is missing from it.
+5. *Place the author.* Write the author's social position, institution, patron or publisher, political commitments and the tools of research available, as each lesson's "conditions" section does. This is not to dismiss the book but to see which questions it could and could not ask.
+6. *Derive observable implications.* From the mechanism, write at least two facts that should be true if the interpretation is right — in the census, the labour market, the press or the archive — and one that would count against it.
+7. *Set the strongest rival beside it.* State the rival as fairly as you can and write the facts on which the two differ. Where they predict the same thing, the evidence cannot decide between them.
+8. *Test, and say what remains.* Check the implications against data or archives, as the [independent investigation](../research/Investigate-racial-democracy-in-census-and-press.lingua#r_GCMKP008EAAGACXDGCXSK84XBK) does. Then say what the test leaves standing: an essay can fail a test and still have named something real.
+
+**A worked example.** Bomfim in 1905 argues that Latin America's backwardness comes not from race or climate but from "parasitism": the colonial powers and the ruling classes lived off the labour of others, and their habits survived independence. Step 2: "parasitism" is a biological metaphor for a social relation of extraction. Step 3: colonial extraction, then ruling classes that reproduce it, then low investment and education, then backwardness. Step 4: Bomfim uses historical narrative and comparison, almost no statistics. Step 5: a physician and educator from Sergipe writing against the racial science of his day, without a university of social science to work in. Step 6: if he is right, regions and countries with more extractive colonial institutions should show lower schooling a century later, whatever their racial composition. Step 7: the rival of his time was racial determinism, which predicted the opposite; the rival of ours is geography and disease. Step 8: the question returned a century later in the economics of colonial institutions, which tested a close cousin of Bomfim's thesis with data.
+
+**Work.**
+
+1. Apply steps 1–7 to one chapter of Nabuco's *O Abolicionismo*.
+2. Apply all eight steps to Sérgio Buarque's cordial man or Caio Prado's meaning of colonisation, in no more than three pages, ending with a test you could run.
+3. Choose two interpretations from the trail that disagree on one fact — for example Freyre and Florestan on the colour line in the labour market — and write the observation that would decide between them.
+
+**Continue:** [Independent investigation — racial democracy in the census and the press](../research/Investigate-racial-democracy-in-census-and-press.lingua#r_GCMKP008EAAGACXDGCXSK84XBK).
+
+**Return:** [Brazilian social thought](../Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036). The general design of an inquiry: [Design a social investigation](../../methods-of-social-investigation/foundations/Design-a-social-investigation.lingua#r_1SAAMKCRHZ2RSQBW56CYANG3JD); reading literary form as social process: [Candido, Bosi and Schwarz](../../../literature/brazilian-and-portuguese-language-literature/methods/Form-and-social-process.lingua#r_BZCVPK03QQBRF71B1A530C1CED).
+} r_Y5QVH0V8CCSDBTMK1SGJQPE4HZ

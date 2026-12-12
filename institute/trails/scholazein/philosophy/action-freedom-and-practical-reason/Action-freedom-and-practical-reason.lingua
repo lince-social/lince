@@ -1,5 +1,61 @@
-Action, freedom, and practical reason (@action-freedom-and-practical-reason: 0, is #chapter, #outline) { r_36FFA1JH7A8DEDJPJEKCBS1Q4F
+Import "foundations/What-is-up-to-us.lingua"
+Import "foundations/Will-grace-and-the-divided-self.lingua"
+Import "foundations/Necessity-and-compatibilist-freedom.lingua"
+Import "foundations/Condemned-to-be-free-under-given-circumstances.lingua"
+Import "methods/Reasons-intentions-and-responsibility.lingua"
+Import "research/Investigate-the-readiness-potential.lingua"
+Import "Sources.lingua"
+
+Action, freedom, and practical reason (@action-freedom-and-practical-reason: 0, is #chapter, #action-freedom-and-practical-reason "foundations/What-is-up-to-us.lingua#r_1D0GMX4KS9KZCBS843NJBS0A16") { r_36FFA1JH7A8DEDJPJEKCBS1Q4F
 The philosophy of action investigates intentions, reasons, choices, habits, agency, freedom, and responsibility. This material examines how explanations of action relate to deliberation, bodily activity, social constraints, and causal accounts, including disagreements about free will and the conditions of responsible action. Routes can start with a concrete decision and deepen into competing theories. Connect these questions to ethics, social explanation, and Political-Economy while distinguishing an explanatory model of behaviour from a justification of the decision.
+
+**Outlook.** This is a problem trail. It follows one question — in what sense, if any, what we do is up to us, and what that means for praise, blame and political action — from the Stoics and Aristotle to Sartre, Frankfurt and the neuroscience of the readiness potential. Each age asked it with the causes it knew best: the Stoics with fate and providence, Augustine and Luther with divine grace, Spinoza and Hume with the mechanical laws of the new physics, Marx with the forces of production, and twentieth-century science with neurons. The answers in turn shaped institutions — the confession, the criminal court, the factory discipline and the welfare state all presuppose some view of who is responsible for what. Throughout, keep apart two questions that are easily confused: what causes or explains an action, and what reasons justify it. A neural or economic model of behaviour can be true without telling anyone what to do.
+
+**Where to begin.** Start with [What is up to us](foundations/What-is-up-to-us.lingua#r_1D0GMX4KS9KZCBS843NJBS0A16). Argument reconstruction is taught in the [first methods trail](../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM); nothing else is assumed. Follow the `#action-freedom-and-practical-reason` assertions from lesson to lesson to the investigation of the readiness potential.
+
+| Reading area | Records |
+| --- | --- |
+| Voluntary action, fate and what depends on us | [What is up to us — Aristotle, Chrysippus and Epictetus](foundations/What-is-up-to-us.lingua#r_1D0GMX4KS9KZCBS843NJBS0A16) |
+| The will divided and the debate on grace | [Will, grace and the divided self — Augustine, Aquinas, Erasmus and Luther](foundations/Will-grace-and-the-divided-self.lingua#r_QPH9Y600V4BERQC98ECG6NQSYJ) |
+| Determinism and compatibilism | [Necessity and compatibilist freedom — Hobbes, Spinoza, Hume and Kant](foundations/Necessity-and-compatibilist-freedom.lingua#r_SSVGKEZKKKXFD29HKD2PPS67MA) |
+| Existential freedom and social conditions | [Condemned to be free under given circumstances — Sartre, Beauvoir, Marx and Freire](foundations/Condemned-to-be-free-under-given-circumstances.lingua#r_9CHHX89NY41M5PJJX94ZCYEMD8) |
+| Method: explaining and assessing actions | [Reasons, intentions and responsibility — Anscombe, Davidson, Frankfurt and Strawson](methods/Reasons-intentions-and-responsibility.lingua#r_C5NB3D5R5445K3B5QQ9TMNZZRV) |
+| Independent investigation | [Investigate whether the readiness potential shows the will is an illusion](research/Investigate-the-readiness-potential.lingua#r_NV403636ZMHDR3F9SKKJQ3BGWJ) |
+
+**The chronological spine for this question.**
+
+| Era | Where the question is read | What changes |
+| --- | --- | --- |
+| Greek and Roman | [Ancient Greek philosophy](../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3): [Aristotle on practical wisdom and choice](../ancient-greek-philosophy/aristotle/Practical-wisdom-and-friendship.lingua#r_6RZXS4EJH55PRPW61MB33DTCNM), [Epictetus](../ancient-greek-philosophy/schools/Epictetus.lingua#r_35EWPVCFYNWZ0DYG5R5HM05TC2), [Epicurus](../ancient-greek-philosophy/schools/Epicurus.lingua#r_6KHZKEFRKY1J18Z7TSRAJABZQP) and the [seminar on Hellenistic disputes](../ancient-greek-philosophy/research/seminars/Hellenistic-disputes.lingua#r_7020B909F5EN8WYCK7HZ0F1ZBV); Cicero and Seneca in [Roman philosophy](../ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) | The voluntary and choice; fate and assent; the Epicurean swerve |
+| Late antiquity and medieval | [Late antiquity and medieval philosophy](../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) | The will as a faculty; grace and foreknowledge; Boethius; Aquinas and Scotus on intellect and will |
+| Renaissance and early modern | [Renaissance and early modern philosophy](../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT) | Erasmus and Luther; Hobbes, Spinoza, Locke and Hume on liberty and necessity |
+| Enlightenment and Kant | [Enlightenment and Kant](../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) | Freedom as autonomy; the two standpoints |
+| Nineteenth century | [Nineteenth-century philosophy](../nineteenth-century-philosophy/Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6) | Hegel's freedom realised in institutions; Marx's circumstances; Schopenhauer's will; Nietzsche against free will |
+| Phenomenology and existentialism | [Phenomenology and existentialism](../phenomenology-and-existentialism/Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4) | Sartre's radical freedom and bad faith; Beauvoir's situated freedom |
+| Analytic and contemporary | [Analytic philosophy](../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1), [Contemporary philosophy](../contemporary-philosophy/Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH) | Anscombe and Davidson on intention; Frankfurt, Strawson and van Inwagen on responsibility |
+| Critical theory | [Critical theory and Western Marxism](../critical-theory-and-western-marxism/Critical-theory-and-Western-Marxism.lingua#r_XXAVGYZZWX33Y48Z5K8QP5HV3S) | Agency and ideology; why people act against their interests |
+| Asian traditions | [Indian philosophical schools](../karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89), [Buddhism](../karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE), [Chinese and Japanese philosophy](../chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) | Karma and intention; the Gita's action without attachment to its fruits; Daoist non-action |
+| Brazil and Latin America | [Philosophy in Brazil and Latin America](../brazilian-and-latin-american-philosophy/Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R) | Freire's conscientização; Dussel's philosophy of liberation |
+
+**Shared foundations reused, not repeated.** Argument reconstruction from [Philosophical inquiry, argument, and dialectic](../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM). Moral theory from [Ethics, value, and moral reasoning](../ethics-value-and-moral-reasoning/Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X). Causation and determinism from [Metaphysics and ontology](../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8). The mind that acts from [Mind, experience, and subjectivity](../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K). Political agency from [Social philosophy and political judgment](../social-philosophy-and-political-judgment/Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA). God, grace and meaning from [Religion, existence, and the meaning of life](../religion-existence-and-the-meaning-of-life/Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J). From Ergon: [Motor feedback, prediction and delay](../../../ergon/gaia/life/neuroscience-and-cognitive-science/methods/Motor-feedback-prediction-and-delay.lingua#r_6P9JJG2Z7TXRTT3CMP4J5PVSQ7) and the [Neuroscience and cognitive science](../../../ergon/gaia/life/neuroscience-and-cognitive-science/Neuroscience-and-cognitive-science.lingua#r_13CGJGRFBS2ACJ69T0KCP7GZAQ) trail for the investigation.
+
+**Mastery.**
+
+- *Foundation:* explain the main positions — libertarianism, hard determinism, compatibilism, Stoic and Kantian freedom, existential freedom, and the social critique of freedom — and read Hume's section on liberty and necessity or Epictetus's Enchiridion with guidance.
+- *Undergraduate:* reconstruct the consequence argument, a Frankfurt case and Strawson's reactive-attitude argument with their strongest replies; read a full primary work unaided; distinguish explanatory from justifying reasons in a real case; write a sustained essay defending one view against a named rival.
+- *Independent:* evaluate an empirical claim about free will from the published data, operationalise the philosophical terms, test an alternative explanation and revise the conclusion with the evidence preserved.
+
+[Sources for Action, freedom, and practical reason](Sources.lingua#r_PMTH24P91FR2T5H2PK418MJVFP) lists every edition, article and passage, with access and reuse terms.
+
+**Evidence check — 2026-12-12.** Inspected on this date: the Nicomachean Ethics, Project Gutenberg ebook 8438, Book III chapter 1; C. D. Yonge's 1853 translation of Cicero's On Fate in the Internet Archive scan, the cylinder passage in chapter XIX, and the Latin of sections 41–43 at The Latin Library; Higginson's Enchiridion, ebook 45109, chapter 1; Pusey's Confessions, ebook 3296, Book VIII; Aquinas, Summa Theologiae I question 83 article 1 at New Advent; Elwes's Ethics of Spinoza, ebook 3800, the appendix to Part I and Part II proposition 48; Bennett's version of Spinoza's correspondence at Early Modern Texts, letter 58; Leviathan, ebook 3207, chapter XXI; Hume's Enquiry, ebook 9662, section VIII paragraph 73; Abbott's translation of Kant's Groundwork, ebook 5682, the third section; Sartre's Existentialism Is a Humanism, Beauvoir's Ethics of Ambiguity index and Marx's Eighteenth Brumaire in English and Portuguese at the Marxists Internet Archive; the PubMed records of Libet and colleagues 1983, Schurger, Sitt and Dehaene 2012 and Gavenas, Schurger and Maoz 2025; three SEP entries; and two Portuguese articles, Andrade and Cardoso 2023 on SciELO and Nascimento 2006 in the Revista de Filosofia Aurora. Not inspected: Anscombe, Davidson, Frankfurt, Strawson, Freire and Augustine's On Free Choice of the Will, named from standard citations; Luther's Bondage of the Will at CCEL, which answered with a 403 on 12 December 2026; the Latin Augustine at augustinus.it, which did not answer; and the Domínio Público library, which returned a 403 bot check and was not retried.
+
+**Work left.** Add a lesson on the Gita and on karma and intention once the Indian schools trail exists to link; add Schopenhauer's prize essay on the freedom of the will and Nietzsche when the nineteenth-century trail names its editions; find an open English or Portuguese text of Augustine's On Free Choice of the Will; add a Brazilian open edition of Freire if the Instituto Paulo Freire publishes one.
 
 **Parent:** [Philosophy](../Philosophy.lingua#r_00000000000000000000001001).
 } r_36FFA1JH7A8DEDJPJEKCBS1Q4F
+
+Extension @action-freedom-and-practical-reason "lince.vocabulary" {
+ definitions {
+  action-freedom-and-practical-reason "A continuation through the problem of action and freedom, from Aristotle and the Stoics through grace, determinism and existential freedom to reasons, responsibility and an empirical investigation. Other learning selections and source references keep their own predicates."
+ }
+}

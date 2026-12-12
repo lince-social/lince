@@ -1,0 +1,60 @@
+Import "Early-modern-philosophy.lingua"
+Import "sources/Praise-of-Folly-Wilson.lingua"
+Import "sources/Prince-Marriott.lingua"
+Import "sources/Montaigne-Essays-Cotton.lingua"
+Import "sources/Bacon-New-Organon.lingua"
+Import "sources/Descartes-Meditations.lingua"
+Import "sources/Descartes-Elisabeth-correspondence.lingua"
+Import "sources/Meditatio-Tertia-Castilho.lingua"
+Import "sources/Hobbes-Leviathan.lingua"
+Import "sources/Spinoza-Ethics-and-Treatise.lingua"
+Import "sources/Leibniz-Monadology-and-Theodicy.lingua"
+Import "sources/Locke-Essay-and-Second-Treatise.lingua"
+Import "sources/Berkeley-Principles.lingua"
+Import "sources/Hume-Enquiry.lingua"
+Import "sources/Lery-Histoire-d-un-voyage.lingua"
+Import "sources/Lestringant-O-Brasil-de-Montaigne.lingua"
+Import "sources/Kritsch-Maquiavel.lingua"
+Import "sources/David-Espinosa-liberdade-de-expressao.lingua"
+Import "sources/Stanford-Encyclopedia-entries.lingua"
+Import "sources/History-of-Philosophy-without-any-gaps.lingua"
+Import "sources/Portuguese-editions.lingua"
+Import "sources/Scholarship.lingua"
+
+Early modern philosophy sources — open primary texts, Bennett's versions, Brazilian scholarship and reference works (@emphil-sources: 0, is #chapter, #part-of @early-modern-philosophy) { r_T8RK4G53BHZ5PBB26SQRFMABCP
+The primary texts are read in two forms: Jonathan Bennett's modernised English versions at [Early Modern Texts](https://www.earlymoderntexts.com/), which keep the argument and smooth the prose, and older public-domain translations or originals on Project Gutenberg and the Internet Archive, which keep the words of their time. The methods lesson teaches how to use the two together. Brazilian and Portuguese-language readings come from SciELO, a Unicamp teaching edition and a journal of the Federal University of Santa Catarina; Brazilian printed translations are listed with their status. All books stay external to this repository.
+
+**Primary texts**
+
+- [The Praise of Folly — Erasmus, translated by John Wilson 1668](sources/Praise-of-Folly-Wilson.lingua#r_XGWKVC76GG6387KPJG04CKNERS)
+- [The Prince — Machiavelli, translated by W. K. Marriott](sources/Prince-Marriott.lingua#r_DPZMH0ZKXAB8Z0WWVEMT2J19D9)
+- [Essays of Michel de Montaigne — translated by Charles Cotton](sources/Montaigne-Essays-Cotton.lingua#r_KQDYA8SC2Y9FHGZNW1YMZA7V4Q)
+- [The New Organon — Bacon, Bennett's version and the Devey edition](sources/Bacon-New-Organon.lingua#r_ATV0D6HQKRSV48SNQCB8W0FA14)
+- [Meditations on First Philosophy — Descartes, Bennett's version, the Latin and the Discourse](sources/Descartes-Meditations.lingua#r_6H1NN8GMYX0XT669K7TASTJ0BT)
+- [Correspondence between Descartes and Elisabeth of Bohemia — Bennett's version](sources/Descartes-Elisabeth-correspondence.lingua#r_6V29QRF39S4KBRNBB5PXQ277AV)
+- [Leviathan — Hobbes, Bennett's version and Project Gutenberg](sources/Hobbes-Leviathan.lingua#r_MS8VYNAY74B01FMVN1M5XNKB1N)
+- [Ethics and Theological-Political Treatise — Spinoza](sources/Spinoza-Ethics-and-Treatise.lingua#r_1ZPF3ETM5HY11CBQF5MV4V3JQK)
+- [Monadology and Theodicy — Leibniz](sources/Leibniz-Monadology-and-Theodicy.lingua#r_MGHMXPMH7T5GSCNHZ6CV4P8BW4)
+- [Essay Concerning Human Understanding and Second Treatise — Locke](sources/Locke-Essay-and-Second-Treatise.lingua#r_SF2HY9TX561ZW7H7ZDTJAHHTZ5)
+- [Principles of Human Knowledge — Berkeley](sources/Berkeley-Principles.lingua#r_2YS3F66JHQTSYRXF9K5SFW9PY5)
+- [Enquiry Concerning Human Understanding — Hume](sources/Hume-Enquiry.lingua#r_2P0H48E0180W9KPXVPJ9RXBTWY)
+- [Histoire d'un voyage fait en la terre du Brésil — Jean de Léry, 1578 and 1880](sources/Lery-Histoire-d-un-voyage.lingua#r_2H9PT9C5RNHP1V5PDJ3BQF0R1M)
+
+**Brazilian and Portuguese-language readings**
+
+- [Meditatio tertia, Latin–Portuguese, translated by Fausto Castilho, IFCH Unicamp 1993](sources/Meditatio-Tertia-Castilho.lingua#r_A71GERPZGAZRC9DTH4ZRP1M4WJ)
+- [O Brasil de Montaigne — Frank Lestringant, Revista de Antropologia 2006](sources/Lestringant-O-Brasil-de-Montaigne.lingua#r_PV6WMYZSS9XXRHNVPXRPYM3S1C)
+- [Maquiavel e a construção da política — Raquel Kritsch, Lua Nova 2001](sources/Kritsch-Maquiavel.lingua#r_2BNYSYXW3HB5ZBEQ95SQTHEHW9)
+- [Quem tem medo da liberdade de expressão? — Antônio David on Spinoza, Ethic journal 2021](sources/David-Espinosa-liberdade-de-expressao.lingua#r_VDKMTBRFX4X9SJE3RKCCZMVTEP)
+- [Brazilian and Portuguese editions, named and not inspected](sources/Portuguese-editions.lingua#r_3R4ED6M9V44HFD44RRFN7BVS99)
+
+**Guides and scholarship**
+
+- [Stanford Encyclopedia of Philosophy — twelve entries](sources/Stanford-Encyclopedia-entries.lingua#r_THCK0YN17HMHSC114VZRE8R1C6)
+- [History of Philosophy without any gaps — Peter Adamson](sources/History-of-Philosophy-without-any-gaps.lingua#r_MKF8R248FEEAHCZBQ9W2DHBNA8)
+- [Scholarship named for the rival readings, not inspected](sources/Scholarship.lingua#r_5QQ3DPPW0NHFRMWMCF12J2R4QS)
+
+**Access.** Project Gutenberg texts are public domain in the USA. Bennett's versions say "Copyright © Jonathan Bennett 2017. All rights reserved" and are free to read online; Bennett died in March 2024 and the site continues without additions. The SciELO and Ethic articles are open access; the Unicamp teaching text is free with no licence stated. All entries were checked on 12 December 2026. Unreachable that day: the Domínio Público portal (HTTP 403 to automated requests) and SciELO's search service (HTTP 403); individual SciELO article pages opened normally.
+
+**Return:** [Renaissance and early modern philosophy](Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT).
+} r_T8RK4G53BHZ5PBB26SQRFMABCP

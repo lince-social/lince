@@ -1,0 +1,13 @@
+Import "../Literary-history-and-comparative-literature.lingua"
+
+The OBras corpus of Linguateca and a distant-reading study in Texto Digital, 2023 (@lithist-src-obras: 0, is #reference, #part-of @lithist-sources) { r_3VZ5789YF7J4NW3WTB5N6WN185
+Linguateca, **corpus OBras — Obras Brasileiras**, public-domain Brazilian texts annotated with the PALAVRAS parser, made with the University of Oslo, PUC-Rio, the Universidade Estadual do Maranhão and Anya Campos: [project page](https://www.linguateca.pt/OBras/) and [AC/DC query page](https://www.linguateca.pt/acesso/corpus.php?corpus=OBRAS). Study: Antonia Eduarda Trindade da Silva and Emanoel Pires de Assis, **"O real-naturalismo na literatura pelo viés da Leitura Distante: um estudo do corpus OBras"**, Texto Digital 19, número 1, 2023, pages 108–157, Universidade Federal de Santa Catarina: [article page](https://periodicos.ufsc.br/index.php/textodigital/article/view/95297), DOI 10.5007/1807-9288.2023.e95297. Portuguese.
+
+**Licence:** the article is under Creative Commons Attribution 4.0. The corpus is free to query through Linguateca's interface; its own terms were not inspected.
+
+**Inspected on 12 December 2026:** the OBras query page, which describes the corpus and its partners and announces that the AC/DC service is currently out of action; the article page, metadata and abstract, which describe a computational method applied to realist and naturalist novels such as O mulato, testing Domício Proença Filho's idea of symptomatic words, within a distant-reading framework. The article's full text was not read.
+
+**How to use it:** the Brazilian example of distant reading. When AC/DC is back in service, repeat a count from the article.
+
+**Return:** [Literary history and comparative literature sources — critics, catalogues and open primary texts](../Sources.lingua#r_GB7QH16QXZC19G8T9EWHHX203K).
+} r_3VZ5789YF7J4NW3WTB5N6WN185

@@ -1,0 +1,41 @@
+Import "States-power-and-political-institutions.lingua"
+Import "sources/Leviathan-Hobbes.lingua"
+Import "sources/Eighteenth-Brumaire-Marx.lingua"
+Import "sources/Economic-Theory-of-Political-Action-Downs.lingua"
+Import "sources/Institutions-North.lingua"
+Import "sources/Acemoglu-Nobel-Lecture.lingua"
+Import "sources/Bases-Institucionais-Figueiredo-Limongi.lingua"
+Import "sources/Political-Aspects-of-Full-Employment-Kalecki.lingua"
+Import "sources/Political-Business-Cycle-Nordhaus.lingua"
+Import "sources/Ciclo-Politico-Eleitoral-Gama-Neto.lingua"
+Import "sources/TSE-Open-Data.lingua"
+Import "sources/V-Dem.lingua"
+
+States and power sources — Hobbes, Marx, Downs, North and Brazilian political science (@pestate-sources: 0, is #chapter, #part-of @states-power-and-political-institutions) { r_W4ZN5CK8KBK7DSKB3B28D39R2D
+Classical texts are read in open editions on Project Gutenberg and the Marxists Internet Archive; the economic theories of politics in their journal records; Brazilian political science on SciELO; electoral and democracy data from the TSE and V-Dem. Each Record says what was inspected on 12 December 2026.
+
+- [Leviathan — Thomas Hobbes, 1651](sources/Leviathan-Hobbes.lingua#r_DZWBVEVPRQJD8SAQVSZ91R1HFF)
+- [The Eighteenth Brumaire of Louis Bonaparte — Karl Marx, 1852](sources/Eighteenth-Brumaire-Marx.lingua#r_MSJZG6G2KXNVQJ6QYETMWTZN7P)
+- [An Economic Theory of Political Action in a Democracy — Anthony Downs, 1957](sources/Economic-Theory-of-Political-Action-Downs.lingua#r_8C9R4DG9X8HH67950NNY25HDHN)
+- [Institutions — Douglass C. North, 1991](sources/Institutions-North.lingua#r_QKSST6F86CBVWAWKCJRZX982YG)
+- [Daron Acemoglu — Nobel lecture, 2024](sources/Acemoglu-Nobel-Lecture.lingua#r_G00JJ34QSECRYZ8XG4NMFJY627)
+- [Bases institucionais do presidencialismo de coalizão — Figueiredo and Limongi, 1998](sources/Bases-Institucionais-Figueiredo-Limongi.lingua#r_FPPTS2Y7P135FKT7VS85VJFSKV)
+- [Political Aspects of Full Employment — Michał Kalecki, 1943](sources/Political-Aspects-of-Full-Employment-Kalecki.lingua#r_37XR6JS2WW6RCZSAD6RBCRFPAF)
+- [The Political Business Cycle — William D. Nordhaus, 1975](sources/Political-Business-Cycle-Nordhaus.lingua#r_JXJ6GAEY15MW3X2DBET1K3YCS6)
+- [Resultado primário e ciclo político-eleitoral nos estados brasileiros — Ricardo Borges Gama Neto, 2019](sources/Ciclo-Politico-Eleitoral-Gama-Neto.lingua#r_6W52RCPTT05YY12KT1FGMH0JTD)
+- [Tribunal Superior Eleitoral — open data portal](sources/TSE-Open-Data.lingua#r_VBXG0P2751PQG9Q0Q97YS9XKHM)
+- [V-Dem — Varieties of Democracy](sources/V-Dem.lingua#r_99FHGR5X5HRAWW58YZTQV9NAAA)
+
+Access differs: Hobbes and Marx are public domain; Downs, Nordhaus and Kalecki are in copyright, and North's article is free on the journal site; the Nobel lectures are free; the SciELO articles are open access; TSE and V-Dem data are free with citation.
+
+Borrowed from other Political-Economy trails and the area:
+
+- [The Economy — CORE Econ](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2)
+- [keynes](../money-finance-and-macroeconomic-systems/sources/General-Theory-Keynes.lingua#r_NQNYFHDSB3KH82JP31KK5H6QGM)
+- [marx](../political-economy-value-production-and-distribution/sources/Capital-Volume-I-Marx.lingua#r_7ZNJR5DA04F1GCXXBZK7285SZP)
+- [Capitalism, Socialism and Democracy — Schumpeter](../history-and-methods-of-political-economy/sources/Capitalism-Socialism-and-Democracy-Schumpeter.lingua#r_ECMFHPPA6WN315T0PVF84HDCZ5)
+- [Ipeadata](../sources/Ipeadata.lingua#r_VWY6BZVTBGZ3PE9D9AF3GJAAJ7)
+- [IBGE and SIDRA](../sources/IBGE-and-SIDRA.lingua#r_5F56H5AF3Z6M1MJT4VJGKSKFVV)
+
+**Return:** [States, power, and political institutions](States-power-and-political-institutions.lingua#r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ).
+} r_W4ZN5CK8KBK7DSKB3B28D39R2D

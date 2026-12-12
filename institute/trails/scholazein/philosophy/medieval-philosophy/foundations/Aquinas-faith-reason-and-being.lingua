@@ -1,0 +1,41 @@
+Import "../Medieval-philosophy.lingua"
+
+Thomas Aquinas — faith, reason and being (@medphil-aquinas: 0, is #chapter, #part-of @medieval-philosophy, #source "../sources/Summa-Theologiae-English-Dominicans.lingua#r_BR8AFP7EKA0Q6A88N0HJJTGKBN", #source "../sources/On-Being-and-Essence-Miller.lingua#r_T164BNP6Y61KQ6HKCGTW146GDT", #source "../sources/SEP-Latin-medieval-philosophy.lingua#r_9YAR3435KFVJRJ2WSYQ4BWH076", #source "../sources/History-of-Philosophy-without-any-gaps.lingua#r_52N9DQX1N70SAY6D2K2ZKP4RZJ", #medieval-philosophy "Scotus-and-Ockham.lingua#r_D2WASA92XVDYQYXRHZ975DAGSS") { r_CHW8T4SXJ5WMRSQQBA5SW404BR
+**Read:** [Summa Theologiae, English Dominican translation](../sources/Summa-Theologiae-English-Dominicans.lingua#r_BR8AFP7EKA0Q6A88N0HJJTGKBN), Part I question 2, articles 1–3, every objection and reply; then Part I question 46 article 2. [On Being and Essence, translated by Miller](../sources/On-Being-and-Essence-Miller.lingua#r_T164BNP6Y61KQ6HKCGTW146GDT), chapters I–IV. Guide: Pasnau, "Thomas Aquinas", sections 1, 2 and 4, in the [Latin entries](../sources/SEP-Latin-medieval-philosophy.lingua#r_9YAR3435KFVJRJ2WSYQ4BWH076); Adamson's episode 243 in [the podcast](../sources/History-of-Philosophy-without-any-gaps.lingua#r_52N9DQX1N70SAY6D2K2ZKP4RZJ).
+
+**The inherited question.** Aquinas inherited the whole of the previous lessons at once: Augustine's theology, Boethius's logic and eternity, Avicenna's essence and existence, Averroes's Aristotle, Maimonides's caution about eternity, and the Paris quarrel over whether a Christian may teach Aristotle's natural philosophy. His question was whether faith and reason can be ordered into one body of knowledge without either swallowing the other.
+
+**The source first.** *Faith and reason.* Some truths about God exceed reason, such as the Trinity; others reason can reach, such as that God exists. These are not articles of faith but "preambles to the articles; for faith presupposes natural knowledge, even as grace presupposes nature" (I.2.2 reply 1). That God exists is self-evident in itself, since in God essence and existence are the same, but not to us, since we do not know God's essence (I.2.1). So it must be shown "a posteriori", from effects better known to us (I.2.2). This also rules out Anselm's argument, which reasons from a concept of God's essence.
+
+*The five ways* (I.2.3). Each starts from a feature of the observed world and concludes to a first cause:
+
+1. From motion. Things are moved; whatever is moved is moved by another, because nothing is at once in act and in potency in the same respect; an infinite series of movers that are themselves moved explains nothing, "as the staff moves only because it is put in motion by the hand"; so there is a first unmoved mover.
+2. From efficient causation: a first uncaused cause.
+3. From possibility and necessity: things that can not-be would at some time not have been; if everything were so, nothing would now exist; so there is something necessary of itself.
+4. From the gradation of perfection: a maximum that causes the perfection of others.
+5. From the governance of the world: things without knowledge act for an end, "as the arrow is shot to its mark by the archer"; so there is an intelligence that directs them.
+
+Each way ends: "and this everyone understands to be God". The first objection of the article, the existence of evil, is answered with Augustine: God allows evil to bring good out of it.
+
+*Essence and existence.* In On Being and Essence chapter IV the argument is: "I can understand what a man is or what a phoenix is and nevertheless not know whether either has existence in reality". So existence is other than essence in everything except a being whose essence is its existence; there can be only one such being; everything else receives its existence from it.
+
+*The world's beginning.* In I.46.2, against both the Averroists and some of his fellow theologians, Aquinas holds that "by faith alone do we hold, and by no demonstration can it be proved, that the world did not always exist". The five ways, notice, do not assume a beginning in time: the first mover is first in order of dependence, not in time.
+
+**Its conditions.** Thomas, son of a family of lesser nobility in the Kingdom of Sicily, joined the new Dominican order in 1244 against his family's violent opposition; they held him at home for about a year. He studied under Albert the Great in Paris and Cologne and was twice regent master of theology at Paris (1256–1259, 1268–1272), during the conflict between mendicant and secular masters and the controversy with the "Averroist" arts masters, against whom he wrote On the Unity of the Intellect. He also taught in Dominican houses in Italy and at the papal court. The Summa Theologiae (begun about 1265, unfinished at his death in 1274) was written as a textbook for beginners in theology, in the disputed-question form of the university. He used William of Moerbeke's new literal translations of Aristotle and wrote commentaries on most of Aristotle's works. Some of his theses were touched by the Paris condemnation of 1277; he was canonised in 1323.
+
+**Interpretation.** The main reading, shaped by the modern Thomist revival after 1879, presents Aquinas as the great synthesis of Aristotle and Christianity, with the five ways as demonstrative proofs of natural theology. A strong rival reading, put by historians such as Étienne Gilson, stresses how much Aquinas changed Aristotle: his "being" (esse) as an act received by essences comes from Avicenna and the Neoplatonic tradition, not from Aristotle, and the five ways are compressed summaries for theology students that presuppose longer arguments elsewhere, such as Summa contra Gentiles I.13, not freestanding proofs.
+
+**The strongest objection.** To the first and second ways: why can't there be an infinite regress? Aquinas's reply depends on distinguishing an essentially ordered series, where each member acts now only because a prior member acts now (the hand moving the staff moving the stone), from an accidentally ordered series in time (father, grandfather...), which he admits could be infinite. Whether every causal chain in nature is essentially ordered is the critical question. To the five ways as a whole: even if each succeeds, why should the unmoved mover, the first cause, the necessary being, the maximum and the governor be one and the same, and why the God of Christian faith? Aquinas argues for unity and the divine attributes in the questions that follow, not in question 2. Hume and Kant later attacked the cosmological and design arguments; the [Enlightenment and Kant trail](../../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) reads those attacks.
+
+**His place in the conversation.** Aquinas answers Anselm, Avicenna, Maimonides and Averroes by name. After him Scotus and Ockham attack his analogy of being and his account of universals; the Dominican and Jesuit schools of the sixteenth century made him the standard theologian of Catholic Europe, and Leo XIII's encyclical Aeterni Patris of 1879 made him the model of Catholic philosophy, which in Brazil shaped the Catholic universities and seminaries for a century.
+
+**Work:**
+
+1. Write the first way in seven numbered premises. Mark which premise is a principle from Aristotle's physics and say whether it survives modern physics, using the Greek trail's [nature, causes and being](../../ancient-greek-philosophy/aristotle/Nature-causes-and-being.lingua#r_2MGDMPK353BD8MFMFDMA3JPJ9P).
+2. Explain, with your own example, the difference between an essentially ordered and an accidentally ordered causal series.
+3. Compare On Being and Essence chapter IV with the [Avicenna lesson](Avicenna-essence-existence-and-the-flying-man.lingua#r_QSTXM8KR4858XYWK0B602VYHGV): what did Aquinas keep, and what did he change?
+
+**Continue:** [Duns Scotus and William of Ockham](Scotus-and-Ockham.lingua#r_D2WASA92XVDYQYXRHZ975DAGSS).
+
+**Return:** [Late antiquity and medieval philosophy](../Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT).
+} r_CHW8T4SXJ5WMRSQQBA5SW404BR

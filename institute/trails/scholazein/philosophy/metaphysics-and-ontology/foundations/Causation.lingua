@@ -1,0 +1,37 @@
+Import "../Metaphysics-and-ontology.lingua"
+
+Causation — Aristotle's four causes, al-Ghazali's occasionalism, Hume's regularity and Lewis's counterfactuals (@phmet-causation: 0, is #chapter, #part-of @metaphysics-and-ontology, #source "../sources/Aristotle-Internet-Classics-Archive.lingua#r_MME37289HEFPVN5GEB52JBVPWH", #source "../sources/SEP-al-Ghazali-Griffel.lingua#r_32VS3F17W8DV3TF4394RQQFV2J", #source "../sources/Hume-Enquiry-Selby-Bigge.lingua#r_Q72GS84XABSFSN0746V5483715", #source "../sources/SEP-Counterfactual-Causation.lingua#r_XZD47DKWJCPFNDFY08S617FHF5", #source "../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS", #metaphysics-and-ontology "../methods/Time-possibility-and-being.lingua#r_XK532WZ2JNWSEESFXHBNGG0PW5") { r_3TQMNK8CDKS1Q9SHYM21ZG8XWH
+**Read:** Aristotle, [Physics](../sources/Aristotle-Internet-Classics-Archive.lingua#r_MME37289HEFPVN5GEB52JBVPWH) II.3; al-Ghazali, The Incoherence of the Philosophers, the seventeenth discussion, in Marmura's translation in a library, prepared by section 7 of Griffel's [al-Ghazali](../sources/SEP-al-Ghazali-Griffel.lingua#r_32VS3F17W8DV3TF4394RQQFV2J); Hume, [Enquiry](../sources/Hume-Enquiry-Selby-Bigge.lingua#r_Q72GS84XABSFSN0746V5483715) Section VII, paragraphs 48–61; Lewis, "Causation", 1973, with section 1 of [Counterfactual Theories of Causation](../sources/SEP-Counterfactual-Causation.lingua#r_XZD47DKWJCPFNDFY08S617FHF5). Portuguese companion: Eduardo Castro, Causalidade, in the [Compêndio em Linha](../sources/Compendio-em-Linha-metafisica.lingua#r_EMK10B28PHM70ER7C1ZH0JNPZS).
+
+**Preparation:** [Being and change](Being-and-change.lingua#r_FSEQWF2P49AZ27YS1TKX5M9THA) for Aristotle's principles; [Experience and induction](../../epistemology-and-the-life-of-knowledge/foundations/Experience-and-induction.lingua#r_7WPGR8VP0JAD6JA0Z31N35XKDN) in the epistemology trail for Hume's Sections IV–V.
+
+**The inherited question.** To explain something is, for Aristotle, to give its cause. But what is a cause — and is the connection between cause and effect something in the world, something in God's will, or something in our minds?
+
+**The source first — Aristotle.** Physics II.3 lists four ways "cause" is said: that out of which a thing comes to be and which persists, such as the bronze of a statue (material); the form or pattern (formal); the primary source of change, as the father of the child (efficient); and the end, that for the sake of which, as health is of walking (final). A full explanation of a house names its bricks, its plan, its builder and its purpose — sheltering people.
+
+**The source first — al-Ghazali.** In the seventeenth discussion of the Incoherence, al-Ghazali denies that the connection between what we habitually take as cause and as effect is necessary. When cotton touches fire, we observe the burning together with the contact, never that the fire makes the cotton burn; the connection is due to God's prior decision, who creates the two side by side. He does not deny that the order is reliable; he denies that it is necessary, so that God can create a miracle without contradiction. Griffel's section 7 shows that al-Ghazali also allowed a second account in which God acts through created natures, as long as their connection remains contingent on God's will.
+
+**The source first — Hume.** Hume seeks the impression from which the idea of necessary connection comes. In single cases we observe only succession and contiguity; nothing in the fire shows the power to burn. After repeated conjunction the mind is carried by custom from one to the other, and that felt transition is the source of the idea. Paragraph 60 draws two definitions: a cause is "an object, followed by another, and where all the objects similar to the first are followed by objects similar to the second. Or in other words where, if the first object had not been, the second never had existed"; or an object whose appearance always conveys the thought to the other.
+
+**Its conditions.** Aristotle's four causes are built from the crafts — bronze casting, house building, medicine — and from biology, where function seemed obvious. Al-Ghazali, at the Niẓāmiyya madrasa in Baghdad under the Seljuks, wrote against the falāsifa, Avicenna above all, who had adapted Aristotle's necessary causation; Ash'arite theology had long held that God creates every event directly. Averroes replied in The Incoherence of the Incoherence. Hume wrote with Newton's gravitation before him, a law that described regularities without revealing the hidden power behind them.
+
+**Reconstruction of Lewis's counterfactual analysis.** Lewis takes Hume's "in other words" clause literally.
+
+1. Event e causally depends on event c if and only if, had c not occurred, e would not have occurred — both being actual, distinct events.
+2. The counterfactual is true if, in the possible worlds most similar to ours where c does not occur, e does not occur either.
+3. c causes e if and only if there is a chain of causal dependence from c to e.
+
+**Interpretation.** The main reading treats the history as a narrowing: Aristotle's four causes, reduced by the new science to efficient causes, then by Hume to regularity, and analysed by Lewis as counterfactual dependence. The strongest objection to Lewis is preemption: two assassins aim; the first shoots and kills, the second would have shot had the first not. The victim's death does not depend on the first shot, yet it caused the death. Lewis's chains handle early preemption but late preemption remains hard, as the Stanford entry explains. The rival tradition, revived by Anscombe and by contemporary dispositionalists, holds that causation is production by powers, and that Hume and Lewis replaced the thing with its symptoms. Final causes, too, returned in biology as function and in the philosophy of action as reasons.
+
+**Place in the conversation.** Avicenna on necessary causes; Malebranche's occasionalism, close to al-Ghazali's; Kant's causality as a category; Mill's methods; Russell's 1913 claim that physics has no use for the word "cause"; and today's causal models in statistics and epidemiology. The epistemology trail asks how we know causes; here the question is what they are.
+
+**Work:**
+
+1. Give the four causes of a Brazilian artefact — a jangada, a berimbau — and say which of them modern physics would still call a cause.
+2. Construct a preemption case from a real event, such as two possible causes of a power outage, and test it against Lewis's definition.
+3. In 300 words, explain why al-Ghazali's view lets miracles be possible and Avicenna's does not, then find Averroes's reply in The Incoherence of the Incoherence, in Simon van den Bergh's translation of 1954 listed in Griffel's bibliography.
+
+**Continue:** [Time, possibility and the question of being](../methods/Time-possibility-and-being.lingua#r_XK532WZ2JNWSEESFXHBNGG0PW5).
+
+**Return:** [Metaphysics and ontology](../Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+} r_3TQMNK8CDKS1Q9SHYM21ZG8XWH

@@ -1,0 +1,13 @@
+Import "../Asian-art.lingua"
+
+The Akbarnama paintings — Victoria and Albert Museum collection records IS.2-1896 (@asianart-src-vam: 0, is #reference, #part-of @asianart-sources) { r_SX81DMKZY55YJRKKF5C54FFA3H
+Victoria and Albert Museum, London. **Akbarnama**, the paintings of the first illustrated copy, registered under IS.2-1896 with part numbers, for example IS.2:2-1896 and IS.2:24-1896, and an overall record IS.2:1/64-1896. English. [V&A collection record O9412, IS.2:24-1896](https://collections.vam.ac.uk/item/O9412/) · [V&A collection record O9248, IS.2:2-1896](https://collections.vam.ac.uk/item/O9248/) · [V&A collections API](https://api.vam.ac.uk/v2/objects/search?q=Akbarnama).
+
+**Licence:** the catalogue is free to read and to query through the public API; reuse terms for images are given on the V&A site and were not checked further.
+
+**Inspected on 12 December 2026:** the API search, which returned 437 records for "Akbarnama", and the full records of two folios. IS.2:24-1896, Akbar hunting with cheetahs near Agra, opaque watercolour and gold on paper, makers Basawan and Dharmdas, with the inscription in red ink in the lower margin transliterated as "Tarh Basawan / Amal Dharmdas" and translated "Composition by Basawan / Work by Dharmdas". IS.2:2-1896, Akbar assists in capturing a cheetah, inscribed "Tarh Tulsi / Amal Narayan". The shared history note: the text written by Abu'l Fazl between 1590 and 1596, the illustrations thought to date from about 1592–94 by at least forty-nine artists of Akbar's studio, the manuscript kept by Jahangir and Shah Jahan, and its purchase in 1896 from Mrs Frances Clarke, widow of Major-General John Clarke, Commissioner of Oudh in 1858–62, according to a 2023 provenance research note, with Registered Papers 85488/95.
+
+**How to use it:** the core data for the independent investigation; the inscriptions make workshop attribution and provenance testable folio by folio.
+
+**Return:** [Asian art sources — open texts, museum records, Chinese originals and Portuguese-language studies](../Sources.lingua#r_2Q010J2WS33TS5J4CCTWW8PFXS).
+} r_SX81DMKZY55YJRKKF5C54FFA3H

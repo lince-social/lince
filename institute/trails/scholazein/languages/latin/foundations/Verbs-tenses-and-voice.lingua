@@ -1,0 +1,48 @@
+Import "../Latin.lingua"
+
+Conjugate verbs in tense and voice, and read the third declension in Seneca and Augustine (@latread-verbs-and-voice: 0, is #chapter, #part-of @latin-for-sources, #source "../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF", #source "../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT", #source "../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M", #source "../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0", #source "../sources/ODonnell-Confessions.lingua#r_KJR3TJFQQB808VDMCWWQW8BCFG", #source "../sources/Pusey-Confessions-translation.lingua#r_88J3R9NZ73ZDBA8AWQWKAH9WF2", #latin-for-sources "Pronouns-relatives-and-comparison.lingua#r_9W91X2JWH8FFXPSRBCSW2YJ40S") { r_8EX7ERNAG2PWZKH1JZCKYF2SEQ
+**Read:** [D'Ooge](../sources/DOoge-Latin-for-Beginners.lingua#r_SW8E1T76G1T7Y6CHN4Y93BEEPF), lessons XVIII–XXXVII: sum, the four conjugations in the present, imperfect and future, active and passive, the -io verbs and the imperative, the perfect system, principal parts and possum; then lessons XXXIX–XLVIII: the third declension with consonant and i-stems, the fourth and fifth declensions and expressions of place and time. [Allen and Greenough](../sources/Allen-Greenough-New-Latin-Grammar-DCC.lingua#r_HAFMR11Q4G614FT6MR4ZE9YDHT), §§153–156 on the conjugations. In Portuguese, [UFSC](../sources/Lingua-Latina-UFSC.lingua#r_KQDEYJVJ20RE404DXF0AKEC61M) volume I units I–K and volume II units L–N: the third, fourth and fifth declensions, the perfect, the infectum and perfectum tenses and the passive of the infectum.
+
+**The source first.** Two passages. First, Seneca, letter 1.1, from [the Latin Library](../sources/The-Latin-Library-texts.lingua#r_X2YRQNYHB1XWMXGBJT04FVG0T0):
+
+> ... et tempus quod adhuc aut auferebatur aut subripiebatur aut excidebat collige et serva. ... quaedam tempora eripiuntur nobis, quaedam subducuntur, quaedam effluunt.
+
+- **auferebatur** — imperfect passive, third singular, of aufero, auferre, abstuli, ablatum, "carry off". The imperfect marks something that kept happening.
+- **subripiebatur** — imperfect passive of subripio, a third-conjugation -io verb, "steal secretly".
+- **excidebat** — imperfect active of excido, from ex and cado, "fall out, slip away". It is active but intransitive: nobody does it to the time.
+- **collige, serva** — imperatives: "gather and keep".
+- **eripiuntur, subducuntur** — present passive, third plural: "are snatched away, are withdrawn".
+- **effluunt** — present active, third plural, of effluo: "flow away".
+
+The two triplets are built the same way: two passives, in which someone else takes our time, then one active intransitive, in which time leaks by itself. Voice carries the argument. Seneca will say a sentence later that the worst loss is the one that happens "per neglegentiam", through carelessness; the active verbs are where that blame falls.
+
+Second, Augustine, Confessions 1.1.1, as printed in [O'Donnell's text](../sources/ODonnell-Confessions.lingua#r_KJR3TJFQQB808VDMCWWQW8BCFG):
+
+> magnus es, domine, et laudabilis valde ... fecisti nos ad te et inquietum est cor nostrum donec requiescat in te.
+
+- **es** — second singular present of sum: "you are".
+- **domine** — vocative of dominus.
+- **laudabilis** — third-declension adjective, "worthy of praise", nominative masculine singular agreeing with the subject "you".
+- **fecisti** — perfect active, second singular, of facio, facere, feci, factum: "you made". The perfect stem fec- cannot be guessed from the present; this is why every verb is learned by its four principal parts.
+- **cor** — neuter singular nominative, third declension, cor, cordis, "heart"; the genitive shows the stem cord-.
+- **inquietum** — neuter nominative of inquietus, agreeing with cor as a predicate: "restless is our heart".
+- **requiescat** — present subjunctive; for now note that donec, "until", takes the subjunctive when the event is still awaited. The subjunctive comes in lesson four.
+
+Learn the third declension from these and Seneca's words: tempus, temporis, neuter; cor, cordis, neuter; homo, hominis, masculine; mors, mortis, feminine; virtus, virtutis, feminine. The nominative singular often hides the stem; the genitive reveals it.
+
+**Its conditions.** Augustine was born in 354 at Thagaste in Roman North Africa, now Souk Ahras in Algeria, taught rhetoric in Carthage, Rome and Milan, and became bishop of Hippo. He wrote the Confessions around 397–401 as a single long prayer addressed to God in the second person, which is why the book opens with es and domine. His Latin is the trained prose of a professional rhetorician soaked in the Latin Psalms. O'Donnell's commentary on 1.1.1 traces the opening words to the Psalms in the Old Latin versions Augustine used: Psalms 47.2, 95.4 and 144.3 for "magnus dominus et laudabilis valde", and Psalm 146.5 for "sapientiae eius non est numerus". It also notes that the Roman Psalter read nimis where the Verona Psalter has valde. The first sentence of the book is therefore a quotation turned into address, and a reader who does not know the Psalms will not hear it.
+
+**Interpretation.** The usual reading of "fecisti nos ad te" takes ad te as direction or purpose, "you made us towards yourself, for yourself", so that restlessness is the pull of a creature toward its end. [Pusey](../sources/Pusey-Confessions-translation.lingua#r_88J3R9NZ73ZDBA8AWQWKAH9WF2) translates "Thou madest us for Thyself". The rival reading presses the spatial sense of ad with the accusative, "toward you", and hears a movement still under way, which fits the participles of motion that follow, "quaerentes ... invenientes", seeking and finding. "For" makes it a purpose; "toward" makes it a journey. The preposition allows both; the rest of the book, which tells a story of wandering and return, is the evidence each reading cites.
+
+**Work.**
+
+1. Give the four principal parts of facio, aufero, subripio, excido, eripio and requiesco from D'Ooge's vocabulary or Allen and Greenough, and form the first singular of each tense you have learned.
+2. Turn Seneca's three passives into actives with a subject of your choice, for example "fortuna eripit nobis quaedam tempora", and say what the change does to responsibility.
+3. Decline tempus and cor in full, and explain why tempora in "quaedam tempora" is plural and neuter.
+4. Translate "fecisti nos ad te" twice, once with "for" and once with "toward", and find one later sentence of book 1 that each translation helps to explain.
+5. In Portuguese, compare the perfect "fecisti" with "fizeste" and the imperfect "auferebatur" with an imperfect passive in Portuguese. Where does Portuguese use a compound form where Latin uses one word?
+
+**Continue:** [Track pronouns, relative clauses and comparison through Seneca and Spinoza](Pronouns-relatives-and-comparison.lingua#r_9W91X2JWH8FFXPSRBCSW2YJ40S).
+
+**Return:** [Read Latin aloud and find the cases in Seneca's first sentences](Cases-and-the-first-sentence.lingua#r_SAACQH1VWGVZTJHXPQN1266E9F) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_8EX7ERNAG2PWZKH1JZCKYF2SEQ

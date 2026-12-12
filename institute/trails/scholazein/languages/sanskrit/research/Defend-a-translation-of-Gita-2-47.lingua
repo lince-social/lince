@@ -1,0 +1,59 @@
+Import "../Sanskrit.lingua"
+
+Defend a translation of Bhagavad Gītā 2.47 against two published ones (@sktread-translation-investigation: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #source "../sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G", #source "../sources/GRETIL-Ramanuja-Gita-commentary.lingua#r_2XZHWFN338P9R64XAFP7AFPFND", #source "../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ", #source "../sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J", #source "../sources/Arnold-Song-Celestial.lingua#r_EQT7KKM9NRBQYJH1Y3VVCXRKS9", #source "../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K", #source "../sources/Ferreira-Gita-translations.lingua#r_2D2D3678BYMFQJB7P9PA3711MA") { r_04544ZN3RSBPG47A5CKXZD6TBV
+**The task.** Produce your own English or Portuguese translation of Bhagavad Gītā 2.47, with notes, and defend it against two published translations: [Telang's English of 1882](../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ) and [Stella's Portuguese of 1968](../sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J). Use two classical commentaries as evidence of how the verse was construed in Sanskrit, test at least one rival construal against grammar, metre and context, and revise after criticism. This is the trail's independent level; it uses everything in the earlier lessons.
+
+**The text.** [GRETIL's Bhagavadgītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D), line Bhg_02.047, equal to Mahābhārata 6.24.47 in the critical edition:
+
+कर्मण्येवाधिकारस्ते मा फलेषु कदाचन ।
+मा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि ॥
+
+karmaṇy evādhikāras te mā phaleṣu kadā cana
+mā karmaphalahetur bhūr mā te saṅgo 'stv akarmaṇi
+
+Read it in its context, which is part of your evidence: Arjuna's refusal, na yotsya iti (2.9); the duty of a warrior (2.31–2.38); Kṛṣṇa's announcement that he has spoken of sāṃkhya and will now speak of yoga (2.39); the critique of Vedic ritual for its rewards (2.42–2.46); and the verses that follow, which define yoga as evenness and skill in action (2.48–2.51). Read also 3.1–3.8, where Arjuna asks why he should act if understanding is better, and Kṛṣṇa answers that there are two ways, of knowledge and of action, and that action is better than inaction.
+
+**The published translations.**
+
+- Telang, page 48 of the 1882 volume: "Your business is with action alone; not by any means with fruit. Let not the fruit of action be your motive (to action). Let not your attachment be (fixed) on inaction."
+- Stella, Revista de História part II, journal page 53: he renders adhikāra as "direito", "tens direito ... à ação, jamais aos frutos", makes the fruit of action the thing that must not be the motive, and ends with attachment to inaction; his note calls the verse the essential principle of disinterest. Quote his wording from the scan when you write.
+- For contrast only: [Arnold's verse paraphrase](../sources/Arnold-Song-Celestial.lingua#r_EQT7KKM9NRBQYJH1Y3VVCXRKS9), in his chapter II: "Let right deeds be / Thy motive, not the fruit which comes from them."
+
+**The commentaries.**
+
+- [Śaṅkara](../sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G), at bhgs_2.47, begins: karmaṇy evādhikāro na jñāna-niṣṭhāyāṃ te — your entitlement is to action only, **not to steadfastness in knowledge**. For him eva excludes the path of knowledge; then mā phaleṣu means "let there be no thirst for the fruits"; hetu is the cause of obtaining the fruit, which is rebirth; and akarmaṇi is akaraṇa, not doing.
+- [Rāmānuja](../sources/GRETIL-Ramanuja-Gita-commentary.lingua#r_2XZHWFN338P9R64XAFP7AFPFND), at BhGR_2.47, reads karmamātre 'dhikāraḥ — entitlement to the action alone, **not to the fruits** that scripture attaches to rites; he paraphrases the third quarter as mā ca karmaphalayor hetur bhūḥ, "do not be the cause of action and of fruit", meaning that the agent should regard himself as not the doer; and he glosses akarmaṇi as ananuṣṭhāna, non-performance, referring explicitly to Arjuna's "I will not fight".
+
+**The dictionary.** [Monier-Williams](../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K), printed page 20, column 3, gives adhikāra as "authority, government, rule, administration, jurisdiction", "royalty, prerogative", "office", and "claim, right, especially to perform sacrifices with benefit"; printed page 1324, column 1, gives karmaphalahetu, citing this verse, as "one who is actuated by the (thought of the) result of his acts".
+
+**Decision points.** Your notes must take a position on each, with the grammatical fact and the context that decide it.
+
+1. *adhikāra.* "Right", "business", "concern", "jurisdiction", "entitlement"? Monier-Williams's last sense records the ritual use — eligibility to perform a rite and to receive its result — and Rāmānuja's gloss denies exactly that entitlement to the fruits. Does "right" in English or "direito" in Portuguese carry an anachronistic idea of individual rights?
+2. *The scope of eva.* Against the fruits, as the verse's own second quarter suggests, or against the path of knowledge, as Śaṅkara argues using 3.3?
+3. *karmaphalahetu.* Bahuvrīhi, "one whose motive is the fruit of action" (Monier-Williams, and in effect Telang and Stella); tatpuruṣa, "the cause of the fruit of action" (Śaṅkara); or a dvandva-based "cause of action and fruit" (Rāmānuja). Which does the verb bhūḥ, "become, be", fit best?
+4. *akarmaṇi.* Inaction in general, or Arjuna's particular refusal to fight?
+
+**The rival construal to test.** Take Śaṅkara's reading of eva as your rival, whatever you conclude. Test it three ways: grammar — can eva in this position restrict karmaṇi against something not named in the verse?; metre — the verse is a regular śloka, scanned in the metre lesson, so metre cannot decide between the readings and you should say so; context — does 2.39 and 3.3, with its two ways of steadfastness, support Śaṅkara, or do 2.42–2.46, on rites performed for reward, support the plain reading against fruits? Then state an **alternative explanation** for the commentators' disagreement that is not about grammar at all: each commentator was defending his school's view of renunciation and of agency, and chose the construal that the verse permitted and his system needed. Decide how far that explanation accounts for the evidence.
+
+**Evidence to preserve.** Keep these, with dates, in your working file; they are what makes the investigation checkable:
+
+- the Sanskrit text as copied from GRETIL with its line reference, and a note of any difference in the text quoted by each commentary;
+- your parse of every word and your sandhi resolution;
+- the exact wording of Telang (with page) and Stella (with journal volume, number and page), copied from the scans;
+- the commentary sentences in Sanskrit with their GRETIL references, and your translation of each;
+- the dictionary entries with page and column;
+- each draft of your translation, and the criticism that changed it.
+
+**Procedure.**
+
+1. Construe the verse yourself before reading any translation or commentary, and write a literal version.
+2. Read the commentaries in Sanskrit with dictionary and grammar, and translate the sentences cited above.
+3. Read the two translations and mark where each took a position on decision points 1–4.
+4. Write your translation in about two lines, and notes of 600–1000 words defending each decision.
+5. Give the draft to another reader — a fellow learner, or a teacher — and ask for the strongest objection. Revise, and record what changed and why. Ferreira's 2006 article on Portuguese Gītā translations is a useful model of how to compare translators' notes and prefaces.
+6. If you translated into English, add a Portuguese version, or the reverse, and note what the second language forced you to decide.
+
+**Mastery check.** The investigation is complete when another reader can follow every claim back to a preserved passage, the rival construal is stated in its strongest form and answered, and the revision is recorded. A translation that agrees with Telang or Stella is acceptable if it is defended; one that differs is acceptable only if the grammar allows it.
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5) · [Languages of the sources](../../Languages.lingua#r_5S5NPB302CHGRKTBWHM9X86BMA) · for the philosophy of the verse, [Indian philosophical schools](../../../philosophy/karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_04544ZN3RSBPG47A5CKXZD6TBV

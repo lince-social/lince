@@ -1,0 +1,30 @@
+Import "../Human-origins-and-prehistory.lingua"
+
+Investigate the Neolithic demographic transition with radiocarbon data (@hop-investigation: 0, is #chapter, #part-of @human-origins-and-prehistory, #source "../sources/p3k14c-radiocarbon-database.lingua#r_6P45FP6NPEHEY6HYHP6T75EQV7", #source "../sources/Childe-Man-makes-himself.lingua#r_KGS38A1ZVES4X7HSA91XS33R4P", #source "../sources/Graeber-Wengrow-Dawn-of-everything.lingua#r_YAVCM9PJ3EYQXXZXNE784H24KP", #source "../../historical-inquiry-and-historiography/sources/IntCal20-SHCal20-and-OxCal.lingua#r_1SA3AE2R6XTZA9EFAZERAW3P12") { r_HTD1NHR0TXR8KVQE8ZFYD2CPP9
+**Read before starting:** [p3k14c, a synthetic global database of archaeological radiocarbon dates — Bird and others, Scientific Data 2022](../sources/p3k14c-radiocarbon-database.lingua#r_6P45FP6NPEHEY6HYHP6T75EQV7), the whole data descriptor, especially its account of how records were cleaned and why some were removed; [Childe](../sources/Childe-Man-makes-himself.lingua#r_KGS38A1ZVES4X7HSA91XS33R4P), chapter I on population curves as the measure of a revolution; [Graeber and Wengrow](../sources/Graeber-Wengrow-Dawn-of-everything.lingua#r_YAVCM9PJ3EYQXXZXNE784H24KP), chapter 7; the [radiocarbon lesson](../../historical-inquiry-and-historiography/foundations/Radiocarbon-and-calibration.lingua#r_SBKW1E5R2989VATMQHPRWDSKFS) and the [IntCal and SHCal curves](../../historical-inquiry-and-historiography/sources/IntCal20-SHCal20-and-OxCal.lingua#r_1SA3AE2R6XTZA9EFAZERAW3P12).
+
+**The question.** Did the arrival of farming produce the sharp, sustained rise in population that Childe's definition of a revolution requires — an "upward kink in the population curve" — or a rise followed by busts and reversals, as Graeber and Wengrow's account of farming that "stumbled" would lead us to expect? Archaeologists test this with *dates as data*: where people were more numerous, they left more datable material, so the summed probability of many calibrated dates is a rough proxy for population over time.
+
+**The task.**
+
+1. *Choose two regions.* One where farming arrived at a known time — for example central Europe, where the first farming culture appears in the mid-sixth millennium BCE, or the southern Levant — and a control region where people stayed foragers in the same millennia, such as the shell-mound builders of the Brazilian Atlantic coast, whose sambaquis are rich in radiocarbon dates.
+2. *Extract the data.* Download p3k14c and filter by coordinates for both regions. Keep the laboratory code, age, error, material, site and source of every date. Save the raw extract untouched, with the download date and version.
+3. *Clean and document.* Remove duplicates; flag marine shell, which needs the marine curve and a local reservoir correction; flag dates without laboratory codes. Bin dates from the same site within about a century so that one intensively dated site does not dominate. Record every decision.
+4. *Sum and model.* Calibrate with IntCal20 for the northern region and SHCal20 for Brazil, with the marine curve for shell, and build summed probability distributions. Software such as OxCal, or the R package rcarbon described by Enrico Crema and Andrew Bevan in Radiocarbon in 2021, can do this and can compare the observed curve with a simulated null model of steady exponential growth.
+5. *Read the curves.* In the farming region, is there a rise at or after the arrival of farming, how large, and is it sustained or followed by a crash? In the control region, what happens in the same millennia?
+6. *Test the alternatives.* Three alternative explanations must be checked before any demographic reading. *Taphonomic loss:* older material is destroyed over time, so every curve rises towards the present; correct for it with a published taphonomic curve or compare with the control region. *Research intensity:* some periods and site types attract more dating; compare the proportion of dates from excavations focused on the Neolithic. *Calibration artefacts:* steep parts of the curve produce spikes and plateaus produce flat stretches in summed distributions; compare with a simulated set of evenly spread dates.
+7. *Conclude and revise.* Write about 2,000 words: does the evidence show a Childean leap, a Graeber–Wengrow pattern of advances and reversals, both in different places, or nothing that survives the tests? Name the result that would most change your conclusion.
+
+**Evidence to preserve.** The raw extract and its version; the cleaned dataset with a decision log; the code that produced every figure; the figures; and the bibliography for the sites that dominate each curve. Keep them outside this repository.
+
+**Dialectic card.**
+
+- *Tools and techniques:* farming, storage and pottery in the past; radiocarbon, calibration and simulation now.
+- *Environment:* the Holocene climate, with its own fluctuations that may drive booms and busts; coastal resources that sustained the sambaqui builders without farming.
+- *Work and power:* farming households and forager groups; in the present, which regions and periods have been funded to produce dates.
+- *Which changed which:* a new mode of producing food may change population; population in turn changes pressure on land, disease and politics — the curve is where all of these meet.
+
+**Shared foundations:** [Estimate uncertainty by resampling with the bootstrap](../../../../ergon/hephaestus/mathematics/statistics-and-inference/computation/Estimate-uncertainty-by-resampling-with-the-bootstrap.lingua#r_6HQNGPNRCAZQ8HWGEAKSSH09MN) and [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393); the farming practice is in [Farming](../../../../ergon/gaia/farming/Farming.lingua#r_13YG8DNJGT3QRX08G4BAMD92F3).
+
+**Return:** [Human origins and prehistory](../Human-origins-and-prehistory.lingua#r_XJC9F407A4CK56M2AKD53JDP8R).
+} r_HTD1NHR0TXR8KVQE8ZFYD2CPP9

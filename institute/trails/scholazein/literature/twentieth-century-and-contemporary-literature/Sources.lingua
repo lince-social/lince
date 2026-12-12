@@ -1,0 +1,30 @@
+Import "Twentieth-century-and-contemporary-literature.lingua"
+Import "sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua"
+Import "sources/Orwell-Why-I-Write-and-Politics-and-the-English-Language.lingua"
+Import "sources/Brave-New-World-Huxley-Admiravel-mundo-novo.lingua"
+Import "sources/Camus-The-Stranger-and-the-Nobel-records.lingua"
+Import "sources/Beckett-Waiting-for-Godot-and-Brecht.lingua"
+Import "sources/Bulgakov-Pasternak-Solzhenitsyn-editions-and-Nobel-records.lingua"
+Import "sources/Calvino-and-Eco-Brazilian-editions.lingua"
+Import "sources/Kundera-and-Saramago-Brazilian-editions-and-Nobel-lecture.lingua"
+Import "sources/Ferrante-My-Brilliant-Friend-A-amiga-genial.lingua"
+Import "sources/Google-Books-Ngram-Viewer.lingua"
+Import "sources/Critical-readings-for-twentieth-century-literature.lingua"
+
+Twentieth-century and contemporary literature sources — editions, Brazilian translations, Nobel records, essays and corpus data (@lit20-sources: 0, is #chapter, #part-of @twentieth-century-and-contemporary-literature) { r_361WJBNS7XATPPG7T6N4DSB2K1
+Almost every work in this trail is still in copyright. Each is therefore given in a Brazilian translation checked on the publisher's page where possible; the few open texts are Orwell's, which are in the public domain in Brazil and Australia, though not in the United States. The evidence for prizes, censorship and reception comes from the Nobel Prize's records, the Orwell Foundation and the Google Books Ngram Viewer. Critical books are named without inspection. All entries were checked on 12 December 2026.
+
+- [Nineteen Eighty-Four and Animal Farm — George Orwell, Project Gutenberg Australia; 1984, translated by Alexandre Hubner and Heloisa Jahn, Companhia das Letras 2009](sources/Nineteen-Eighty-Four-and-Animal-Farm-Orwell.lingua#r_XW8HMGTSVZQM701WJ35EANJ85G)
+- [Why I Write and Politics and the English Language — George Orwell, The Orwell Foundation](sources/Orwell-Why-I-Write-and-Politics-and-the-English-Language.lingua#r_N203Z8P92RA6DYBM38SPEASKAA)
+- [Brave New World — Aldous Huxley; Admirável mundo novo, translated by Lino Vallandro and Vidal Serrano, Globo and Biblioteca Azul](sources/Brave-New-World-Huxley-Admiravel-mundo-novo.lingua#r_NA16BH0NWGRNDAKYMRRDZXMNMH)
+- [The Stranger — Albert Camus, O estrangeiro, translated by Valerie Rumjanek, Record; Camus's Nobel Prize records of 1957; Sartre's Nausea](sources/Camus-The-Stranger-and-the-Nobel-records.lingua#r_9VSS8SD0MHFVKK0PAS3SF7FC7T)
+- [Waiting for Godot — Samuel Beckett, Esperando Godot, translated by Fábio de Souza Andrade; Beckett's Nobel Prize of 1969; Brecht's plays](sources/Beckett-Waiting-for-Godot-and-Brecht.lingua#r_29BRV16VB5W5ZXZQZ0DAMR0ZBF)
+- [The Master and Margarita, Doctor Zhivago and The Gulag Archipelago — Brazilian translations, the Nobel records of 1958 and 1970, and the CIA's Zhivago documents](sources/Bulgakov-Pasternak-Solzhenitsyn-editions-and-Nobel-records.lingua#r_WN4HCJTQ7JFDVX3DDZWB0N0S21)
+- [If on a Winter's Night a Traveller — Italo Calvino, translated by Nilson Moulin, Companhia das Letras 1999; The Name of the Rose — Umberto Eco, translated by Aurora Fornoni Bernardini and Homero Freitas de Andrade, Record 2022](sources/Calvino-and-Eco-Brazilian-editions.lingua#r_H3072ZP2NP5SBY8MJAD17HP81X)
+- [The Unbearable Lightness of Being — Milan Kundera, Companhia das Letras 2017; Blindness — José Saramago, Companhia das Letras 2026; Saramago's Nobel lecture](sources/Kundera-and-Saramago-Brazilian-editions-and-Nobel-lecture.lingua#r_CYX4NH033TX3W1P18AZZ9RMTGR)
+- [My Brilliant Friend — Elena Ferrante; A amiga genial, translated by Maurício Santana Dias, Biblioteca Azul 2015](sources/Ferrante-My-Brilliant-Friend-A-amiga-genial.lingua#r_07MM1AFBM7633RQ78ME8DPJ0V9)
+- [Google Books Ngram Viewer — yearly frequencies of words and phrases in scanned books](sources/Google-Books-Ngram-Viewer.lingua#r_3GPXCGFQQWDW6ZEV79ZDG6R4V6)
+- [Critical readings — Esslin, Adorno, Benjamin, Bakhtin, Hutcheon, Eco, Sartre, Casanova, Daoud, named without inspection](sources/Critical-readings-for-twentieth-century-literature.lingua#r_3EMEF00079Y5EY93NFDGF4T0KZ)
+
+**Return:** [Twentieth-century and contemporary literature](Twentieth-century-and-contemporary-literature.lingua#r_Q1174XTMJA4B56QJD3HMSSV9ND).
+} r_361WJBNS7XATPPG7T6N4DSB2K1

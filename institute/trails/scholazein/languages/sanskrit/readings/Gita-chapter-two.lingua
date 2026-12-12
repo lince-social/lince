@@ -1,0 +1,56 @@
+Import "../Sanskrit.lingua"
+
+Read Bhagavad Gītā 2.11–2.25 on the embodied self (@sktread-gita-two: 0, is #chapter, #part-of @sanskrit-for-sources, #source "../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D", #source "../sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G", #source "../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ", #source "../sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J", #source "../sources/Arnold-Song-Celestial.lingua#r_EQT7KKM9NRBQYJH1Y3VVCXRKS9", #source "../sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K", #sanskrit-for-sources "Katha-Upanishad.lingua#r_FPJY0VG0PB1N534GTHNC3ZGK2M") { r_G18DZRGM0ZNQ662C7FG4J82GT1
+**Read:** the Sanskrit of Bhagavad Gītā 2.11–2.25 in [GRETIL's Bhagavadgītā](../sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D), lines Bhg_02.011 to Bhg_02.025, in three sittings: 2.11–2.15, grief and the embodied one; 2.16–2.21, being and the unkillable; 2.22–2.25, the garments and what weapons cannot touch. For each verse after construing it yourself, read [Telang's translation](../sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ), pages 44–45 of the 1882 volume, and [Stella's Portuguese](../sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J) in the Revista de História, part II (1968). For 2.16 and 2.20, read the Sanskrit commentary in [GRETIL's Śaṅkara](../sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G) on those verses; even a slow reading of its first sentences shows how a commentator glosses word by word.
+
+**Why this passage.** Arjuna has refused to fight (2.9). Kṛṣṇa's first answer is an argument about what dies and what does not: the embodied self is not born and does not die, so grief for the body's death is misplaced. These fifteen verses are the Gītā's most quoted metaphysics, they reuse lines of the Kaṭha Upaniṣad, and their grammar exercises everything in the foundation lessons — genitives of possession, double accusatives, passives, participles, absolutives, a locative absolute, and ślokas and triṣṭubhs side by side.
+
+**The source first — three verses to construe in full.**
+
+2.11
+अशोच्यानन्वशोचस्त्वं प्रज्ञावादांश्च भाषसे ।
+गतासूनगतासूंश्च नानुशोचन्ति पण्डिताः ॥
+
+aśocyān anvaśocas tvaṃ prajñāvādāṃś ca bhāṣase
+gatāsūn agatāsūṃś ca nānuśocanti paṇḍitāḥ
+
+aśocyān: accusative plural of aśocya, "not to be grieved for", a negated gerundive of √śuc. anvaśocaḥ: imperfect, second singular, of anu-√śuc, "you grieved for". prajñāvādān: "words of wisdom", object of bhāṣase, present middle second singular of √bhāṣ. gatāsūn agatāsūn: the bahuvrīhis "those whose breath has gone" and "those whose breath has not gone". na anuśocanti paṇḍitāḥ: "the learned do not grieve". A rebuke with an edge: Arjuna talks like a wise man but grieves like a fool.
+
+2.16
+नासतो विद्यते भावो नाभावो विद्यते सतः ।
+उभयोरपि दृष्टोऽन्तस्त्वनयोस्तत्त्वदर्शिभिः ॥
+
+nāsato vidyate bhāvo nābhāvo vidyate sataḥ
+ubhayor api dṛṣṭo 'ntas tv anayos tattvadarśibhiḥ
+
+na asataḥ vidyate bhāvaḥ: asataḥ is the genitive of asat, "the non-existent"; vidyate, passive of √vid "find", is the ordinary verb for "there is"; bhāvaḥ, "being, coming-to-be". na abhāvaḥ vidyate sataḥ: "of the existent there is no non-being". ubhayoḥ anayoḥ: genitive dual, "of both these". antaḥ: "end", hence "boundary, conclusion". dṛṣṭaḥ: past participle, "seen". tattvadarśibhiḥ: instrumental plural of the tatpuruṣa tattva-darśin, "seers of the truth", the agent of the participle.
+
+2.20
+न जायते म्रियते वा कदाचिन्नायं भूत्वा भविता वा न भूयः ।
+अजो नित्यः शाश्वतोऽयं पुराणो न हन्यते हन्यमाने शरीरे ॥
+
+na jāyate mriyate vā kadā cin; nāyaṃ bhūtvā bhavitā vā na bhūyaḥ
+ajo nityaḥ śāśvato 'yaṃ purāṇo; na hanyate hanyamāne śarīre
+
+jāyate, mriyate: middle presents, "is born", "dies". kadā cit: "ever". bhūtvā: absolutive, "having been". bhavitā: periphrastic future, "will be". bhūyaḥ: "again". ajaḥ, nityaḥ, śāśvataḥ, purāṇaḥ: "unborn, constant, everlasting, ancient". hanyamāne śarīre: locative absolute, "while the body is being killed".
+
+**Its conditions.** The Gītā is chapters 23–40 of the Bhīṣmaparvan, the sixth book of the Mahābhārata; GRETIL marks each line with its Mahābhārata number, so Gītā 2.20 is MBh 6.24.20. It was composed within a long oral epic tradition and is dated by scholars within a wide range, mostly between the last centuries BCE and the first centuries CE. It became an independent scripture through its commentators, beginning with Śaṅkara, traditionally placed around the eighth century, and Rāmānuja in the eleventh and twelfth, each of whom read it as proof of his own school of Vedānta. Its European career began with Charles Wilkins's English translation of 1785; K. T. Telang, a Bombay lawyer and scholar, translated it for Max Müller's Sacred Books of the East in 1882, and Edwin Arnold's verse paraphrase of 1885 made it popular. In Brazil, Jorge Bertolaso Stella published a translation from the Sanskrit with notes in installments of USP's Revista de História in the late 1960s. Ferreira's 2006 article counts about twenty-one Brazilian Portuguese translations, not all from the Sanskrit.
+
+**Interpretation.** Two places where readers part ways.
+
+*2.16.* Telang renders it "There is no existence for that which is unreal; there is no non-existence for that which is real" (page 44), taking sat and asat as the real and the unreal. Śaṅkara's commentary goes further: the asat is heat, cold and the other pairs together with their causes, which are modifications, vikāra, and as unreal apart from their cause as a pot's shape is apart from the clay — the image of the Chāndogya passage read later in this trail. A reader who stays with the context of 2.14–2.15 can argue for a narrower sense: what is not does not come to be, and what is does not cease, a statement about birth and death of the self rather than a theory of reality. Decide by grammar — bhāva and abhāva are nouns of becoming as much as of being — and by what the argument needs.
+
+*2.20b.* Telang: "nor, having existed, does it exist no more" — one reading of nāyaṃ bhūtvā bhavitā vā na bhūyaḥ. Śaṅkara's gloss reads the line twice: first, the self, having come to be, will not again cease to be, so it does not die; then, taking the particles vā and na with an understood "not having been", it does not come to be after not having been, as a body does, so it is not born. The second reading supplies what the words do not say, but it lets one line deny both birth and death, which is what the verse's first quarter announces. Judge whether that is construal or commentary.
+
+**Work.**
+
+1. Construe 2.12–2.15 and 2.17–2.19 and 2.21–2.25 in writing, word by word, before reading any translation. Mark every sandhi you undid and every compound you analysed.
+2. Compare Telang, Stella and Arnold on 2.22, the garments verse: which keeps the absolutive vihāya as a participle and which turns it into a finite verb? What does Arnold add that is not in the Sanskrit?
+3. Look up dhīra, tattva and dehin in Monier-Williams and record which senses the passage uses.
+4. Write your own translation of 2.16 for each of the two readings above, and a paragraph defending one.
+5. Read the first three sentences of Śaṅkara on 2.20 in the GRETIL file. Identify the gloss of na jāyate and the sentence that introduces abhūtvā, and translate them with a dictionary.
+
+**Continue:** [Read the Kaṭha Upaniṣad on Naciketas, the unborn self and the chariot](Katha-Upanishad.lingua#r_FPJY0VG0PB1N534GTHNC3ZGK2M).
+
+**Return:** [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_G18DZRGM0ZNQ662C7FG4J82GT1

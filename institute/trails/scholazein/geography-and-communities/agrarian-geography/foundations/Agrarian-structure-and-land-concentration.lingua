@@ -1,0 +1,40 @@
+Import "../Agrarian-geography.lingua"
+
+Measure the concentration of land with the agricultural census (@agrgeo-structure: 0, is #chapter, #part-of @agrarian-geography, #source "../sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43", #source "../sources/Estatuto-da-Terra-1964.lingua#r_Q79GC1GVEY4FCMKPR882XWPRSV", #source "../sources/Oliveira-A-longa-marcha-do-campesinato-brasileiro.lingua#r_BYZM8XG1ZHXQJ98E5PQD4TCW41", #agrarian-geography "Plantation-latifundio-and-the-colonial-legacy.lingua#r_A6VWJ9XK1B04JQQKTXGZ7ZZBMV") { r_4TYGB4T4EZ3A5QCC6J5D5JFA7P
+**Read:** [IBGE, Censo Agropecuário, through SIDRA](../sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43): table 6754 for 2017 (Brazil, variables 183 and 184, classification 220 "Grupos de área total", tipologia total) and table 263 for the series 1920–2006; [Estatuto da Terra](../sources/Estatuto-da-Terra-1964.lingua#r_Q79GC1GVEY4FCMKPR882XWPRSV), art. 4, I–V; [Oliveira 2001](../sources/Oliveira-A-longa-marcha-do-campesinato-brasileiro.lingua#r_BYZM8XG1ZHXQJ98E5PQD4TCW41), the census paragraph on establishments of up to 100 ha.
+
+**The source first.** The agricultural census counts *estabelecimentos agropecuários* — units of agricultural production under a single management — and records their area, the producer's relation to the land, what they produce and who works there. It is not a cadastre of properties: one owner may run several establishments, and one establishment may combine owned and rented land. Read with that warning, its size-class tables are the best public picture of the agrarian structure.
+
+The 2017 census counted 5,073,324 establishments occupying 351,289,816 ha. The figures below were retrieved from table 6754 on 12 December 2026 and recomputed:
+
+| Size class | Establishments | Share | Area, ha | Share of area |
+| --- | --- | --- | --- | --- |
+| Under 10 ha | 2,543,681 | 50.1 % | 7,993,969 | 2.3 % |
+| 1,000 ha and over | 51,203 | 1.0 % | 167,227,511 | 47.6 % |
+| of which 10,000 ha and over | 2,450 | 0.05 % | 51,645,332 | 14.7 % |
+
+Half of the establishments hold about one fiftieth of the land; one establishment in a hundred holds nearly half of it. The table also lists 77,037 producers without area — beekeepers, extractivists and others who work land they do not hold.
+
+The series in table 263 shows how old the pattern is. Holdings of 1,000 ha and over held 63.4 % of the census area in 1920, 39.5 % in 1970, 43.7 % in 1985 and 45.0 % in 2006. Table 1030 gives the mean area: 270 ha in 1920, 60 ha in 1970, 64 ha in 2006. The 1920 census covered far less land and fewer small units, so the early fall partly reflects better coverage, not only subdivision.
+
+**A measure of concentration.** The Lorenz curve orders establishments from smallest to largest and plots the cumulative share of establishments against the cumulative share of area. The Gini index is twice the area between that curve and the line of equality. From grouped data one can compute a lower bound by assuming equal sizes inside each class: with the eighteen classes of 2017 (producers without area excluded), the curve gives a Gini of about 0.86. Because inequality inside classes is ignored, the true value is higher. On a scale where 0 is perfect equality and 1 means one holder has everything, this is among the highest land concentrations recorded anywhere.
+
+**Its conditions.** The census is a state instrument. IBGE inherited the census from the imperial and republican statistical services and has run agricultural censuses since 1920, at irregular intervals that follow budgets and politics: the planned 2015–2016 census was delayed to 2017 by budget cuts. Its categories carry legal history: the *propriedade familiar*, *minifúndio* and *latifúndio* of the Estatuto da Terra are defined by the rural module, which varies by region and type of use, so they cannot be read off the hectare classes. Enumerators visit establishments, not land titles; large owners may declare less than they hold, and land in dispute or under grilagem may be undeclared.
+
+**Interpretation.** The main reading: Brazilian land concentration is a structural feature, persistent across a century of censuses, rooted in the colonial grant system and the 1850 law, and reproduced by credit and policy. Its geography matters: concentration is highest in the Centre-West and in the frontier zones, where large establishments were formed on public land.
+
+The strongest rival reading warns against reading inequality of establishments as inequality of welfare or power. Pasture of low productivity, protected areas inside large holdings and the varying quality of land make a hectare in Mato Grosso unlike a hectare in the Serra Gaúcha; size classes compare areas, not economic capacity. A Gini of establishments also ignores the landless, who are outside the census. Oliveira's paragraph adds a third complication: the number of small establishments fell between 1985 and 1995–96 mainly because owners stopped ceding land to tenants and sharecroppers. Concentration measured by establishments can rise because tenancy disappears, even if ownership does not change.
+
+**Work.**
+
+1. From table 6754, compute the shares of establishments and area for the classes 10 to under 100 ha and 100 to under 1,000 ha. Check that your four groups add up to the totals, apart from producers without area.
+2. Draw the Lorenz curve for 2017 from the eighteen classes and compute the grouped Gini yourself; confirm a value near 0.86. Explain in two sentences why it is a lower bound.
+3. From table 263, plot the share of area in holdings of 1,000 ha and over from 1920 to 2006. Name one event between 1970 and 1985 that could explain the rise, and say what evidence would test it.
+4. Repeat exercise 1 for your state, using the same table at the state level (N3).
+
+**Shared foundations:** the statistics of inequality measures in [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393); class, status and property in [Social structure, institutions, and inequality](../../../sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE).
+
+**Continue:** [Read the plantation and the latifúndio as a colonial legacy](Plantation-latifundio-and-the-colonial-legacy.lingua#r_A6VWJ9XK1B04JQQKTXGZ7ZZBMV).
+
+**Return:** [Agrarian geography](../Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46).
+} r_4TYGB4T4EZ3A5QCC6J5D5JFA7P

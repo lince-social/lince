@@ -1,0 +1,29 @@
+Import "../Asian-art.lingua"
+
+The Metropolitan Museum of Art Open Access collection — object records for Asian art (@asianart-src-met: 0, is #reference, #part-of @asianart-sources) { r_SD5D5WN7S5MCHSSFVPD2HB968J
+The Metropolitan Museum of Art, New York. **Collection API and Open Access dataset**, documentation at [metmuseum.github.io](https://metmuseum.github.io/); object pages at metmuseum.org/art/collection/search/ followed by the object ID. English.
+
+**Licence:** the documentation states that the Met has waived all copyright and related rights to the Open Access dataset under Creative Commons Zero, and the API serves public-domain images under the same policy.
+
+**Inspected on 12 December 2026:** object records retrieved through the API, with accession numbers, attributions, dates and media:
+
+- Guo Xi, Old Trees, Level Distance, ca. 1080, handscroll, ink and colour on silk, 1981.276, object 39668.
+- Qian Xuan, Wang Xizhi Watching Geese, ca. 1295, handscroll, ink, colour and gold on paper, 1973.120.6, object 40081.
+- Dong Qichang, Shaded Dwellings among Streams and Mountains, ca. 1622–25, hanging scroll, ink on paper, 1979.75.2, object 48949.
+- Katsushika Hokusai, Under the Wave off Kanagawa, ca. 1830–32, woodblock print, JP1847, object 45434; a second impression JP2569, object 39799.
+- Utagawa Hiroshige, Sudden Shower over Shin-Ōhashi Bridge and Atake, 1857, from One Hundred Famous Views of Edo, JP2522, object 55433.
+- Standing Buddha, Gandhara, ca. 3rd–4th century, schist, 67.154.5, object 38820.
+- Shiva as Lord of Dance, Nataraja, Chola period, ca. late 11th century, copper alloy, 1987.80.1, object 39328.
+- Hamzanama folio, Hamza's Heroes Fight in Support of Qasim and Badi'uzzaman, ca. 1564–69, ink, opaque watercolour and gold on cloth, attributed to Shravana, Dasavanta and Tara, 18.44.2, object 447051; and Misbah the Grocer Brings the Spy Parran to his House, ca. 1570, 24.48.1, object 447752.
+- Akbarnama folio, Sultan Bayazid before Timur, ca. 1600, painting by Dharam Das, 35.64.4, object 449027.
+- Akbarnama folio, Akbar Hunting, late 16th century, no artist named, 11.39.2, object 446161.
+- Portrait of Emperor Jahangir, ca. 1615–20, 13.228.47, object 446581.
+- Divan of Hafiz folio, Dancing Dervishes, Herat, ca. 1480, painting attributed to Bihzad, 17.81.4, object 446892.
+- Shahnama of Shah Tahmasp folios: Zal Expounds the Mysteries of the Magi, folio 87v, ca. 1525, attributed to Qadimi and 'Abd al-'Aziz, 1970.301.14, object 452123; Kai Khusrau Rides Bihzad for the First Time, folio 212r, ca. 1525–30, attributed to Qasim ibn 'Ali, 1970.301.33, object 452142; Nushirvan Promulgates His Reforms, folio 602v, ca. 1530–35, attributed to Muzaffar 'Ali, Tabriz, 1970.301.68, object 452177.
+
+**Not reached:** the metmuseum.org web pages, including the Heilbrunn Timeline essays, answered with HTTP 429 and a security checkpoint; only the API was used.
+
+**How to use it:** the shared image and data source for every lesson. Note the accession number and the attribution wording exactly; "attributed to" and "painting by" are claims of different strength.
+
+**Return:** [Asian art sources — open texts, museum records, Chinese originals and Portuguese-language studies](../Sources.lingua#r_2Q010J2WS33TS5J4CCTWW8PFXS).
+} r_SD5D5WN7S5MCHSSFVPD2HB968J

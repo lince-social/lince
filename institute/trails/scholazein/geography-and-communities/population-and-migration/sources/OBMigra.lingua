@@ -1,0 +1,13 @@
+Import "../Population-and-migration.lingua"
+
+OBMigra — Observatório das Migrações Internacionais, annual reports (@popmig-src-obmigra: 0, is #reference, #part-of @popmig-sources) { r_S089EQ3MQRDV347KTNHPR24PS5
+Observatório das Migrações Internacionais, which publishes annual reports on immigration and refuge in Brazil built from federal administrative registers; its reports are linked from the Ministry of Justice's immigration portal. Portuguese. This description is from the bibliography of the field, since the portal could not be opened. Portal: [portaldeimigracao.mj.gov.br](https://portaldeimigracao.mj.gov.br/).
+
+**Licence:** not seen.
+
+**Inspected on 12 December 2026:** not reachable — the portal timed out to a direct request and reset the connection to a second attempt. No report was opened and no figure in the trail comes from it.
+
+**How to use it:** when it answers, take the most recent annual report and compare its count of Venezuelan residence registrations with the census figure in [International migration today](../foundations/International-migration-today.lingua#r_F6X57NJ7NZDWK1H7H699S8YHBZ): a register counts permits issued, the census counts people present on one night.
+
+**Return:** [Population and migration sources — census data, classic texts, Brazilian demography and archives](../Sources.lingua#r_80NQQD8KVD4Q8ZKSD293MN6042).
+} r_S089EQ3MQRDV347KTNHPR24PS5

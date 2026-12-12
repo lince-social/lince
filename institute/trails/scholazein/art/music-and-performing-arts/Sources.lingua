@@ -1,0 +1,32 @@
+Import "Music-and-performing-arts.lingua"
+Import "sources/IMSLP-Petrucci-Music-Library.lingua"
+Import "sources/Ensaio-sobre-a-musica-brasileira-Andrade.lingua"
+Import "sources/Discografia-Brasileira-IMS.lingua"
+Import "sources/Historia-Social-Musica-Popular-Brasileira-Tinhorao.lingua"
+Import "sources/Balanco-da-Bossa-Augusto-de-Campos.lingua"
+Import "sources/Poetics-Aristotle-Butcher.lingua"
+Import "sources/Plays-of-Sophocles-Storr.lingua"
+Import "sources/Listening-to-Music-Wright-Open-Yale.lingua"
+Import "sources/Short-Organum-Brecht.lingua"
+Import "sources/Teatro-do-Oprimido-Boal.lingua"
+Import "sources/Hemeroteca-Digital-Brasileira.lingua"
+
+Music and performing arts sources — IMSLP, Mário de Andrade, the Discografia Brasileira, Aristotle and Sophocles (@mpa-sources: 0, is #chapter, #part-of @music-and-performing-arts) { r_T5QME026N8ZS53MKYKQ35V49RN
+The open sources are the scores of IMSLP, Mário de Andrade's Ensaio sobre música brasileira in the USP scan, the 78 rpm catalogue of the Discografia Brasileira, Aristotle's Poetics and Sophocles in Project Gutenberg editions, and the Hemeroteca Digital Brasileira for reviews. Tinhorão, Augusto de Campos, Brecht and Boal are copyrighted and are named with chapter-level assignments.
+
+- [IMSLP Petrucci Music Library — the scores assigned in this trail](sources/IMSLP-Petrucci-Music-Library.lingua#r_ZZ7FPCD7VG6G4RWD3GJC888MR2)
+- [Ensaio sobre música brasileira — Mário de Andrade, 1928](sources/Ensaio-sobre-a-musica-brasileira-Andrade.lingua#r_N37S56H2BSG794PFR9E4BGVDGG)
+- [Discografia Brasileira — Instituto Moreira Salles](sources/Discografia-Brasileira-IMS.lingua#r_V9RWAAB79A7QC39MKK5T0MA9JN)
+- [História social da música popular brasileira — José Ramos Tinhorão](sources/Historia-Social-Musica-Popular-Brasileira-Tinhorao.lingua#r_TXTF2DRXM61V90DYAX9FM06M4X)
+- [Balanço da bossa e outras bossas — Augusto de Campos](sources/Balanco-da-Bossa-Augusto-de-Campos.lingua#r_47VBY3HCKVDK6ENZE9WFR6MRTG)
+- [The Poetics of Aristotle — translated by S. H. Butcher](sources/Poetics-Aristotle-Butcher.lingua#r_1DHFRJVFYJ9EHNW86269XYSM4T)
+- [Plays of Sophocles — Oedipus the King, Oedipus at Colonus, Antigone, translated by F. Storr](sources/Plays-of-Sophocles-Storr.lingua#r_4NC3NHYP4KR9NPMJKJSQ5G50WF)
+- [Listening to Music — Craig Wright, Open Yale Courses MUSI 112](sources/Listening-to-Music-Wright-Open-Yale.lingua#r_Q3VXA1AFQVSCANHJH13TTR1M2B)
+- [A Short Organum for the Theatre — Bertolt Brecht](sources/Short-Organum-Brecht.lingua#r_67C56JNP4JN0W7F7GD4WZZJ03Q)
+- [Teatro do Oprimido e outras poéticas políticas — Augusto Boal](sources/Teatro-do-Oprimido-Boal.lingua#r_1X0KTZ26TMXA8SYWBH38NKEVH0)
+- [Hemeroteca Digital Brasileira — Biblioteca Nacional](sources/Hemeroteca-Digital-Brasileira.lingua#r_MHKQQZQE0KN4HNB0JZBVTAAKVH)
+
+Access was checked on 12 December 2026. Craig Wright's Open Yale course page refused automated requests. Tinhorão, Campos, Brecht and Boal were not inspected. Some IMSLP files, such as the Rite of Spring, are not public domain in Brazil.
+
+**Return:** [Music and the performing arts](Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG).
+} r_T5QME026N8ZS53MKYKQ35V49RN

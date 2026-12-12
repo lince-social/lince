@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+QGIS Training Manual and QGIS User Guide, QGIS 3.44 documentation (@carto-qgis-training-manual: 0, is #reference, #part-of @carto-sources) { r_AZ7528XKG8YQP5K8XM81BHDHYF
+QGIS project. **QGIS Training Manual**, based on material by Linfiniti Consulting CC, and the **QGIS Desktop User Guide/Manual**, both in the QGIS 3.44 documentation served as "latest" on 12 December 2026. English, with a Brazilian Portuguese edition at the same paths under pt_BR. [Training manual](https://docs.qgis.org/latest/en/docs/training_manual/index.html) · [Manual de treinamento, pt_BR](https://docs.qgis.org/latest/pt_BR/docs/training_manual/index.html) · [User manual, Vector Layer Properties](https://docs.qgis.org/latest/en/docs/user_manual/working_with_vector/vector_properties.html).
+
+**Licence:** the training manual's foreword, section 1.1.3 License, states that it is licensed under Creative Commons Attribution 4.0 International. This trail links it and writes its own explanations.
+
+**Inspected on 12 December 2026:** the training manual's full table of contents, modules 1 to 18 and appendices 19 and 20; the foreword with sections 1.1.1 Why QGIS, 1.1.2 Background and 1.1.3 License; 1.2 About the exercises; the section headings and goals of lessons 2.2 Adding your first layers, 3.1 Vector Attribute Data, 3.3 Classification with 3.3.3 Ratio Classification, 4.1 Using Print Layout, 6.1 Reprojecting and Transforming Data with 6.1.4 Creating Your Own Projection, 6.4 Spatial Statistics and 7.1 Working with Raster Data; the text of 3.3.1, the start of 6.1.1, and appendix 20, Preparing Exercise Data, with 20.1 on QuickOSM extraction and the note that the default data are for Swellendam, South Africa. The pt_BR index page was opened and shows the module titles in Portuguese. In the user manual, the headings 12.1.3 Symbology Properties and 12.1.10 Joins Properties and the list of graduated classification modes. Lessons not listed were not read in full.
+
+**How to use it:** the hands-on spine of the methods half. Work the lessons with the training data first, then repeat them with Brazilian data as the trail's lessons direct. Learners who prefer Portuguese can use the pt_BR edition with the same section numbers.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_AZ7528XKG8YQP5K8XM81BHDHYF

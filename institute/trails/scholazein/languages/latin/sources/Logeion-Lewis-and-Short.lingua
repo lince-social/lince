@@ -1,0 +1,13 @@
+Import "../Latin.lingua"
+
+Logeion — Lewis and Short and other Latin dictionaries, University of Chicago (@latread-src-logeion: 0, is #reference, #part-of @latread-sources) { r_Z5ZB18NBTX1MXGQDSVWQB4K9TR
+**Logeion**, a dictionary search service of the University of Chicago that gathers Latin and Greek dictionaries. For Latin it serves, among others, Charlton T. Lewis and Charles Short, **A Latin Dictionary** (Oxford, 1879), Georges, Gaffiot 2016, the Dictionary of Medieval Latin from British Sources and Du Cange, with corpus examples. [Logeion](https://logeion.uchicago.edu/).
+
+**Licence:** free to use online; each dictionary keeps its own terms. Lewis and Short, 1879, is in the public domain.
+
+**Inspected on 12 December 2026:** the entry for "religio", retrieved from Logeion's data service: the list of dictionaries offered for the word, and the Lewis and Short article. It reports the ancient dispute over the etymology, Cicero deriving the word from relegere and Lactantius from religare citing Lucretius 1.931, and lists Lucretius's "oppressa gravi sub religione vita" under the transferred, subjective sense "religious scruples ... religious awe", citing it as 1, 64. Munro and Perseus number that line 63. The Perseus Digital Library's own Lewis and Short page answered with an access refusal, HTTP 403, on 12 December 2026.
+
+**How to use it:** the dictionary of this trail. Read the whole article, not the first gloss: Lewis and Short arranges senses and cites passages, and its classification of a passage is itself an interpretation you may contest. For Aquinas, check the medieval dictionaries offered beside it.
+
+**Return:** [Latin sources — grammars, texts, translations and Brazilian courses](../Sources.lingua#r_DN5AVWYTBM2R8TXZ1C021KDY1P) · [Latin for reading the sources](../Latin.lingua#r_32GN7SMYR3HJ8MSP8RKZQDHP5Q).
+} r_Z5ZB18NBTX1MXGQDSVWQB4K9TR

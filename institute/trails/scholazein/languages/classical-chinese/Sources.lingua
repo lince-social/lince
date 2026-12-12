@@ -1,0 +1,62 @@
+Import "Classical-Chinese.lingua"
+Import "sources/Lunyu-Wikisource.lingua"
+Import "sources/Lunyu-jizhu-Zhu-Xi-Wikisource.lingua"
+Import "sources/Daodejing-Wang-Bi-Wikisource.lingua"
+Import "sources/Laozi-Mawangdui-Wikisource.lingua"
+Import "sources/Tang-poems-Wikisource.lingua"
+Import "sources/Shuowen-jiezi-Wikisource.lingua"
+Import "sources/Chinese-Text-Project.lingua"
+Import "sources/Analects-Legge-Gutenberg.lingua"
+Import "sources/Tao-Teh-King-Legge-Gutenberg.lingua"
+Import "sources/Introduction-to-Literary-Chinese-Eno.lingua"
+Import "sources/Introduction-to-Classical-Chinese-Rebus.lingua"
+Import "sources/Classical-Chinese-for-Everyone-Van-Norden.lingua"
+Import "sources/Outline-Classical-Chinese-Grammar-Pulleyblank.lingua"
+Import "sources/CC-CEDICT.lingua"
+Import "sources/Students-Dictionary-Kroll.lingua"
+Import "sources/Os-Analectos-Sinedino.lingua"
+Import "sources/Dao-de-jing-Sproviero.lingua"
+Import "sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua"
+Import "sources/Ziyue-Revista-de-Sinologia-USP.lingua"
+
+Classical Chinese sources — texts, commentaries, grammars and dictionaries (@lzhread-sources: 0, is #chapter, #part-of @classical-chinese-for-sources) { r_3FQN7DK1M916CRBHX6JQZNMEZS
+The trail reads the Analects, the Daodejing and three Tang poems in public-domain Chinese texts from Chinese Wikisource, with the commentaries of Zhu Xi and Wang Bi and the Mawangdui silk text as an older witness. Legge's translations on Project Gutenberg are the published translations everyone can open; Eno's primer is the grammar course; the Portuguese books and articles give Brazilian readers translations, a USP journal and a USP study of translating Tang verse. The lessons give original explanations and assign exact chapters, lines and grammar notes. All books and PDFs stay outside the repository.
+
+**Texts and commentaries.**
+
+- [論語 Lunyu, the Analects — Chinese Wikisource text](sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1)
+- [論語集註 Lunyu jizhu — Zhu Xi, Siku quanshu text on Chinese Wikisource](sources/Lunyu-jizhu-Zhu-Xi-Wikisource.lingua#r_QQYZFKB2HHTKN5Y4NFNJCE1M1G)
+- [道德經 Daodejing, Wang Bi edition with commentary — Chinese Wikisource](sources/Daodejing-Wang-Bi-Wikisource.lingua#r_WQ0WP3HDT47N5M7SGJ9NY5CBET)
+- [老子 帛書校勘版 — the Mawangdui silk Laozi, collated text on Chinese Wikisource](sources/Laozi-Mawangdui-Wikisource.lingua#r_VZP0Q2SYNPKZV9CXQZ4GW7NCDW)
+- [唐詩三百首 and three Tang poems — Chinese Wikisource](sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM)
+- [說文解字 Shuowen jiezi — Xu Shen, Chinese Wikisource](sources/Shuowen-jiezi-Wikisource.lingua#r_T0Z0J892FDFQ91Y1HSTWQ4BJ3T)
+- [Chinese Text Project — ctext.org](sources/Chinese-Text-Project.lingua#r_F42TE6V04KY6M05KVGKBMYR4T6)
+
+**Translations.**
+
+- [The Analects of Confucius — James Legge, Project Gutenberg](sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR)
+- [The Tao Teh King — James Legge, Project Gutenberg](sources/Tao-Teh-King-Legge-Gutenberg.lingua#r_JN131CG4K8TKEBAABXKP9RTEF8)
+
+**Grammars and courses.**
+
+- [Introduction to Literary Chinese, Parts I and II — Robert Eno, Indiana University ScholarWorks](sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908)
+- [Introduction to Classical Chinese — Patrick Hanan, ed. Andrew Schonebaum and Kong Mei, Rebus Community](sources/Introduction-to-Classical-Chinese-Rebus.lingua#r_1PTM0PVRYJ769W3D2PQPYC2J6H)
+- [Classical Chinese for Everyone: A Guide for Absolute Beginners — Bryan W. Van Norden](sources/Classical-Chinese-for-Everyone-Van-Norden.lingua#r_8W1NED3XA5EMAZSZ0KMDAC1QKP)
+- [Outline of Classical Chinese Grammar — Edwin G. Pulleyblank](sources/Outline-Classical-Chinese-Grammar-Pulleyblank.lingua#r_DP1PXAG7M1G87PGXYQ6BCY34VP)
+
+**Dictionaries.**
+
+- [CC-CEDICT, with the MDBG dictionary interface](sources/CC-CEDICT.lingua#r_NEK4C0QCH9T7264FK48S40NXFX)
+- [A Student’s Dictionary of Classical and Medieval Chinese — Paul W. Kroll](sources/Students-Dictionary-Kroll.lingua#r_F1WMJY97ZE8EBJ6W3MTVKC4208)
+
+**In Portuguese.**
+
+- [Os Analectos — Confúcio, tradução e comentários de Giorgio Sinedino](sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX)
+- [Dao de jing — Laozi, organização e tradução de Mario Bruno Sproviero](sources/Dao-de-jing-Sproviero.lingua#r_W9SWKW01ESHA9J335WGXB8V8QY)
+- [Poesia Clássica Chinesa — Dinastia Tang: princípios e roteiro de uma antologia em português — Ricardo Primo Portugal](sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua#r_BA6DCMKADJF9011BB1KG7J956C)
+- [子曰 Zi Yue: Revista de Sinologia da Universidade de São Paulo](sources/Ziyue-Revista-de-Sinologia-USP.lingua#r_HA2HW70CQBTGV7YVVMX3JQ2VAT)
+
+**Access.** Wikisource texts are public domain with CC BY-SA 4.0 transcription and punctuation; Legge on Gutenberg is public domain in the United States; CC-CEDICT is CC BY-SA 4.0; Portugal's article is CC BY 4.0; the Rebus textbook is listed as CC BY-NC-SA but could not be opened; Eno's primer is free to read with no licence stated; the books by Kroll, Van Norden, Pulleyblank, Sinedino and Sproviero are copyrighted and were not inspected. The Chinese Text Project refused automated access with a security check on 12 December 2026 and was not inspected. Further textbooks named but not recorded here, because they were not inspected: Paul Rouzer's A New Practical Primer of Literary Chinese and Michael Fuller's An Introduction to Literary Chinese, both standard university primers.
+
+**Return:** [Classical Chinese for reading the sources](Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_3FQN7DK1M916CRBHX6JQZNMEZS

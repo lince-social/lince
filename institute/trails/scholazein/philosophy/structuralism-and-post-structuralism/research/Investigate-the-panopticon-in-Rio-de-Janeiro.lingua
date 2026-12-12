@@ -1,0 +1,39 @@
+Import "../Structuralism-and-post-structuralism.lingua"
+
+Investigate the panopticon in Rio de Janeiro: did the Casa de Correção da Corte discipline (@strux-casa-de-correcao: 0, is #chapter, #part-of @structuralism-and-post-structuralism, #source "../sources/Panopticon-Bentham.lingua#r_3T6ZHZRZEP87QC4781TAM9Y2SS", #source "../sources/Relatorios-Ministerio-da-Justica.lingua#r_2GJYCT56MPAV0ACZ428X448RWN", #source "../sources/Punicao-disciplina-Koerner.lingua#r_395PFSJ3RE2PYJQVNGMY21FDWS", #source "../sources/Discipline-and-punish-Foucault.lingua#r_WGWFNWVE0M2DH5SQQSDR2EF0YD") { r_2KAWJEDB9TJ2CGB1TJ1Z63ZR92
+**The question.** Foucault argued that the modern prison, modelled on Bentham's Panopticon, produces docile individuals by continuous visibility, normalising judgment and the examination, and that this disciplinary model spread through the whole society. Brazil built its first great penitentiary in exactly this period and called it panoptic. Did the Casa de Correção da Corte in Rio de Janeiro, begun in 1833 and opened in 1850, work as a disciplinary institution in Foucault's sense? If not, what explains how it did work?
+
+**Primary evidence.**
+
+- The plan: [Bentham's Panopticon](../sources/Panopticon-Bentham.lingua#r_3T6ZHZRZEP87QC4781TAM9Y2SS), preface and Letters I–VII, Works volume 4 (1843), on the Internet Archive. Letter V, page 44, states the essential points: the central inspector and "seeing without being seen".
+- The practice: the [Relatórios do Ministério da Justiça](../sources/Relatorios-Ministerio-da-Justica.lingua#r_2GJYCT56MPAV0ACZ428X448RWN), above all the report of 1874 with the "Relatório da Comissão Inspetora da Casa de Correção da Corte", and at least two earlier annual reports with sections on the Casa. They were digitised by the Center for Research Libraries; on 12 December 2026 its record pages refused automated access, so the learner must open them in a browser or through a library, or search the Hemeroteca Digital of the Biblioteca Nacional.
+- The theory: [Foucault](../sources/Discipline-and-punish-Foucault.lingua#r_WGWFNWVE0M2DH5SQQSDR2EF0YD), *Discipline and Punish* part three, and *A verdade e as formas jurídicas*, lectures IV and V.
+
+**Secondary evidence.** [Andrei Koerner, "Punição, disciplina e pensamento penal no Brasil do século XIX"](../sources/Punicao-disciplina-Koerner.lingua#r_395PFSJ3RE2PYJQVNGMY21FDWS), *Lua Nova* 68 (2006), which summarises the 1874 commission's report and gives figures: the project adopted in 1833 from an English prison-improvement society, with four wings of two hundred cells and a central tower; floor slabs that cut the galleries and blocked the guards' view; a second wing begun in 1854 that took the ground meant for the tower; slaves and freed Africans held from 1835 on the ground floor and in the attics; and 245 deaths among 1,099 prisoners received between June 1850 and December 1869. Use his account as a guide and a claim to be checked, not as the evidence itself.
+
+**Two explanations to test.** Koerner's figures and descriptions fit at least two explanations, and the investigation must decide between them on evidence.
+
+1. *Failed implementation.* The Casa was meant to be a disciplinary institution of Foucault's type and failed for contingent reasons: poor construction, lack of money, overcrowding from other prisons, the climate and the humidity of the site. On this view Foucault's model holds as the programme, and the Brazilian case is a poorer copy of it. Evidence for it would be budget complaints, reports blaming builders, and reforms that moved toward the model when money allowed.
+2. *A different logic of power.* The Casa was ordered by the needs of a slave society, in which the priority was to preserve existing social relations; legal status — free, enslaved or freed African — decided where and how a prisoner was held, and order was kept by the visible violence of guards rather than by invisible inspection. This is Koerner's thesis. Evidence for it would be classification of prisoners by legal status, the use of the building to punish slaves at their owners' request, the absence of reform despite repeated reports, and the commission of 1903 still finding "não há Casa de Correção".
+
+A third possibility should be kept open: that both logics operated in different parts of the same building at the same time.
+
+**Dialectic card.** *Tools and techniques:* the radial plan, the cell, the timetable, the register of prisoners, the whip and the irons. *Environment:* a humid, hot coastal site in a city struck by yellow fever epidemics from 1850. *Organisation of work and power:* an imperial monarchy whose unity rested on slavery, a judicial elite trained in liberal penal law, convicts, slaves and freed Africans moved into the building while it was still under construction, guards with wide delegated authority. *Which changed which:* trace whether the architecture changed the practice of punishment, or the social order changed the architecture as it was built. The slow accumulation is the half-century of reports; the leap, if any, is the abolition of slavery in 1888 and the republican penal code of 1890.
+
+**Procedure and evidence to preserve.**
+
+1. Make a table of Bentham's essential features from Letters I–VII, each with its page.
+2. In the ministerial reports, find every passage on the Casa for at least three years, one of them 1874. Save the page images with their archive identifiers, transcribe the passages, and record the date you consulted them.
+3. Build a second table: for each Benthamite feature, what the reports say was built and done, with page references. Mark each claim "plan" or "practice".
+4. Recompute every figure you cite. From Koerner's numbers, 245 of 1,099 is about 22 per cent, and 236 of the 656 prisoners with sentences above two years is about 36 per cent, as he states; check whether the report itself gives these numbers.
+5. List the evidence that supports each explanation and the evidence that would refute it. Decide, and state what evidence would change your conclusion.
+6. Keep a decision log of every choice: which reports, which passages, which uncertain readings of handwriting or print.
+
+**What to write.** An essay of three to five thousand words with the two tables, the decision log and a bibliography. Its conclusion must address Foucault directly: does the Rio case refute his thesis, limit it to certain societies, or confirm it as a programme even where it failed in practice? Then revise the essay after one reader has argued for the explanation you rejected.
+
+**Ethics.** The registers name real prisoners, many of them enslaved people. Cite them with care, do not reproduce photographs of individuals for display, and follow [Research ethics and professional practice](../../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ) for historical records of vulnerable people.
+
+**Connections.** The same evidence serves [Brazilian social thought](../../../sociology/brazilian-social-thought/Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036), on slavery and the State in the Empire, and [Social, cultural, and intellectual history](../../../history/social-cultural-and-intellectual-history/Social-cultural-and-intellectual-history.lingua#r_6KTBZD5S9MQP7X644VN1AXS90B).
+
+**Return:** [Structuralism and post-structuralism](../Structuralism-and-post-structuralism.lingua#r_E9FZ5J46AS9JR5142C51A54Z3E) · [History and traditions of philosophy](../../history-and-traditions-of-philosophy/History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK).
+} r_2KAWJEDB9TJ2CGB1TJ1Z63ZR92

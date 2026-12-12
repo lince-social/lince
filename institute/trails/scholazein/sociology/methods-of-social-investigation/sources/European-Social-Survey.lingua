@@ -1,0 +1,13 @@
+Import "../Methods-of-social-investigation.lingua"
+
+European Social Survey — ESS ERIC (@socmeth-ess: 0, is #reference, #part-of @socmeth-sources) { r_RG3KWCGFQC50JH7ZW0EW9D805M
+European Social Survey European Research Infrastructure Consortium, ESS ERIC. **European Social Survey**, biennial rounds from 2002, Round 11 being the latest with a final release; the self-completion panel CRONOS-3. Questionnaires in the languages of the participating countries, including Portuguese for Portugal. [Website](https://www.europeansocialsurvey.org/) · [ESS Data Portal](https://ess.sikt.no/en/) · [data portal information page](https://www.europeansocialsurvey.org/data-portal).
+
+**Licence:** the ESS describes itself as providing "freely accessible data for academics, policymakers, civil society and the wider public"; download conditions are stated in the data portal and were not read for this record. Cite each round as the portal instructs.
+
+**Inspected on 12 December 2026:** the home page (final release of Round 11, the switch to self-completion, 5,429 academic publications based on ESS data) and the data portal page with its news of October 2026, including a weight correction for Iceland in ESS11 and the first release of CRONOS-3 wave 7 on 13 October 2026. The codebooks were not opened.
+
+**How to use it:** comparison with Portugal and Spain, and a model of documented cross-national sampling and translation. Its trust item uses an eleven-point scale, so compare it with the binary WVS item with care.
+
+**Return:** [Methods of social investigation sources](../Sources.lingua#r_0BSDPEXM7TA2G0X4C85MR0NCXF).
+} r_RG3KWCGFQC50JH7ZW0EW9D805M

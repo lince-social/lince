@@ -1,0 +1,76 @@
+Import "Sources.lingua"
+Import "foundations/Manyoshu-court-province-and-poverty.lingua"
+Import "foundations/Genji-and-the-Pillow-Book.lingua"
+Import "foundations/Heike-monogatari-and-the-reciters.lingua"
+Import "foundations/Basho-and-Chikamatsu-in-the-commoner-city.lingua"
+Import "foundations/Soseki-and-Akutagawa-and-the-modern-self.lingua"
+Import "foundations/Kawabata-Mishima-Oe-and-Murakami.lingua"
+Import "foundations/Sijo-Chunhyang-and-Han-Kang.lingua"
+Import "methods/Compare-translations-from-Genji-to-the-Brazilian-haicai.lingua"
+Import "research/Investigate-Rashomon-from-the-Konjaku-to-world-fame.lingua"
+
+Japanese and Korean literature (@japanese-and-korean-literature: 0, is #chapter, #japanese-and-korean-literature "foundations/Manyoshu-court-province-and-poverty.lingua#r_WX0BSYQ8P1PQ90CYH850FE0E3J") { r_ZGM5Y68E2MJHT1GTRY2ANG6Z93
+This trail reads the literatures of Japan and Korea from the first poetry anthologies to the Nobel Prizes of 1968, 1994 and 2024. Its works are the ones that shaped those cultures and travelled furthest beyond them. They include the Man'yōshū, The Tale of Genji, The Pillow Book, the Tale of the Heike, Bashō's haiku and Chikamatsu's puppet plays. In the modern age come Sōseki, Akutagawa, Kawabata, Mishima, Ōe and Murakami. From Korea come the sijo, the Tale of Chunhyang and the novels of Han Kang. Popular forms stand beside the classics: the reciters' war tale, the commoners' puppet theatre, the newspaper serial and the mass-market novel. Manga and anime are studied in [Popular literature](../popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T).
+
+**Outlook.** Every work is read inside its conditions. Japan and Korea took writing from Chinese characters and built their own scripts, kana and hangul. Court patronage made Heian prose possible, and the Buddhist preachers and blind reciters spread the Heike. The commercial woodblock press and the city markets of the Edo period paid for haiku masters and puppet playwrights. Newspapers paid Sōseki. Translators, publishers and prize juries made these works part of world literature, so translation is treated as part of each work's history, not as a neutral window. Brazil enters this history directly. Portuguese Jesuits wrote some of the first Western descriptions of Japanese verse, Japanese immigration from 1908 brought haiku composed in Japanese to São Paulo, and Brazilian poets from Guilherme de Almeida to Paulo Leminski made the haicai a Brazilian form.
+
+**Where to begin.** Start with [Read the Man'yōshū as poems of the court, the provinces and poverty](foundations/Manyoshu-court-province-and-poverty.lingua#r_WX0BSYQ8P1PQ90CYH850FE0E3J). No Japanese or Korean is needed: each lesson names an English or Portuguese text, and the original is there for those who want to look. The route runs through the classical, medieval and Edo works to the modern Japanese novel and Korean literature. The methods lesson then compares translations and follows the haiku into Brazil. The trail ends with an independent investigation into how "Rashōmon" became world-famous. Each lesson has the same parts: the reading, the work itself, its time and readers, what it did to the world, the main and rival interpretations, one theory lens, and exercises.
+
+| Reading area | Records |
+| --- | --- |
+| Classical court and medieval | [Read the Man'yōshū as poems of the court, the provinces and poverty](foundations/Manyoshu-court-province-and-poverty.lingua#r_WX0BSYQ8P1PQ90CYH850FE0E3J) · [Read The Tale of Genji and The Pillow Book as court women's writing](foundations/Genji-and-the-Pillow-Book.lingua#r_CVTSVH3MW9PKFJVJV6MP0T6T2T) · [Hear the Heike monogatari as a tale performed by blind reciters](foundations/Heike-monogatari-and-the-reciters.lingua#r_B1Q526ZRDDTNB3G135C1XRC8S0) |
+| Edo commoner culture | [Read Bashō and Chikamatsu in the commoner cities of the Edo period](foundations/Basho-and-Chikamatsu-in-the-commoner-city.lingua#r_C5N3AAAC55YNGYNGZ833VJPXDX) |
+| Modern and contemporary Japan | [Read Sōseki and Akutagawa on the modern self](foundations/Soseki-and-Akutagawa-and-the-modern-self.lingua#r_J04HXRFEGK8G4EB1FB41ZMRKJB) · [Read Kawabata, Mishima, Ōe and Murakami after the war](foundations/Kawabata-Mishima-Oe-and-Murakami.lingua#r_J3HEDQ5E5DYZC8336DH425ZR3H) |
+| Korea | [Read Korean sijo, the Tale of Chunhyang and Han Kang](foundations/Sijo-Chunhyang-and-Han-Kang.lingua#r_GHH0W0H3BR4JQCJM0C18N1EA6F) |
+| Methods — translation and reception | [Compare translations from Genji to the Brazilian haicai](methods/Compare-translations-from-Genji-to-the-Brazilian-haicai.lingua#r_RDERWT72JBM6TM0K60TM25PHK2) |
+| Independent investigation | [Investigate Rashōmon from the Konjaku to world fame](research/Investigate-Rashomon-from-the-Konjaku-to-world-fame.lingua#r_CT49GK9EP1EEAJZEGA1DXRC25S) |
+
+**Shared foundations.** This trail belongs to the literature spine, whose entrance is [Literary history and comparative literature](../literary-history-and-comparative-literature/Literary-history-and-comparative-literature.lingua#r_7A1T9C0DR6JW8W18KTVT3DW7Q0). Close reading of metre, image and narrative voice is taught in [Literary reading, forms, and interpretation](../literary-reading-forms-and-interpretation/Literary-reading-forms-and-interpretation.lingua#r_4CTQ8C4X2Q4CYPKQXDKQY4AJ6T). The theory lenses (canon formation, oral composition, the literary field, interiority, world literature, translation, carnival and reception) are developed in [Literary theory and criticism](../literary-theory-and-criticism/Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1).
+
+Neighbouring trails:
+
+- [Chinese literature](../chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ) for the Tang poets the Japanese and Korean courts read, and [Classical Chinese for reading the sources](../../languages/classical-chinese/Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+- [Chinese and Japanese philosophy](../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) and [Buddhism](../../philosophy/karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE) for impermanence, Zen and Neo-Confucian duty.
+- [Asian art traditions](../../art/asian-art/Asian-art.lingua#r_2VM2P448B818MXCNGYEX5D2N4P) for the Genji scrolls and the woodblock print; [Music and the performing arts](../../art/music-and-performing-arts/Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG) for Noh, puppet theatre and pansori; [Photography and cinema](../../art/photography-and-cinema/Photography-and-cinema.lingua#r_7R238X9ZGVSTEBEEB85TXGR9DV) for Kurosawa.
+- [Popular literature](../popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T) for manga.
+- [Brazilian and Portuguese-language literature](../brazilian-and-portuguese-language-literature/Brazilian-and-Portuguese-language-literature.lingua#r_5EXKCKEGD1S9S43160RR8NT1G0) for the Brazilian haicai, and [Population and migration](../../geography-and-communities/population-and-migration/Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E) for Japanese immigration to Brazil.
+- [Economic history](../../history/economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) and [Contemporary history](../../history/contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98) for the conditions of each period.
+- In Ergon, [Language and speech technology](../../../ergon/hephaestus/computer-science/language-and-speech-technology/Language-and-speech-technology.lingua#r_6YNQ5TN631XA39WZZJXHT7Y9DZ) for the text-processing tools used to count editions and translations.
+
+**Mastery.**
+
+- *Foundation:* the learner can place the main works on a timeline from the eighth century to the twenty-first. They can say who wrote, paid for and read each one, read a lesson's passage in translation and explain its form, and say what a haiku, a sijo, a monogatari and a puppet play each are.
+- *Undergraduate:* the learner compares translations with the protocol of the methods lesson and checks at least one detail against the original. They place a work in its readership and in its later reception, use one critical lens with its source, and write a sustained essay that sets a main reading against a rival one.
+- *Independent:* the learner completes the Rashōmon investigation, or one of equal scope, from primary sources and catalogue evidence. They test an alternative explanation, revise the conclusion after checking, and preserve the evidence table so that another reader can repeat the work.
+
+[Japanese and Korean literature sources — open texts, early translations and Brazilian studies](Sources.lingua#r_JCGQ26GPFNK721BGSKK4M5E8HN) gives every source with edition, language, access and what was read. Follow the `japanese-and-korean-literature` assertions from this entrance to traverse the route.
+
+**Evidence check — 2026-12-12.** Opened and read for this trail:
+
+- *Aozora Bunko:* the book cards and texts of Kokoro (full text; section numbers of the three parts and the passages in 下 41 and 55–56), Sōseki's 1911 Wakayama lecture (full), "Rashōmon" (full, including the last line), "In a Grove" (its seven headed statements), Yosano Akiko's "Kiritsubo" (opening), and Sugiura's Oku no hosomichi (the notes on method, the opening note on Li Bai, the sections 笠嶋, 平泉, 立石寺 and 最上川, and the notes that correct the text from Sora's diary). Also Aozora Bunko's rules for its files.
+- *Japanese Wikisource:* Man'yōshū book 5 (poems 802–803, the plum-blossom preface to 815–846, and 892–893), and Shibuya Eiichi's edition of Murasaki Shikibu's diary (the passages on Sei Shōnagon, 日本紀の御局 and 楽府).
+- *Korean Wikisource:* Hwang Jini's sijo in three anthology versions, the Cheonggu yeongeon page, and the heading and opening of Yi Kwang-su's 일설 춘향전.
+- *Early translations:* on Project Gutenberg, Waley's Genji (preface and chapter I), Wilson's 1900 anthology (Suematsu's introduction and chapter I; Chamberlain's "The Beggar's Complaint" and "Recollections of My Children"), the Omori and Doi Diaries, and Hearn's Kwaidan (the Hōïchi story). On the Internet Archive, Sadler's Heike (introduction, "Gion Shoja", "The Death of Atsumori", the Dan-no-ura heading), Miyamori's Chikamatsu (contents and introduction), Waley's Pillow-Book (introduction and list headings), Allen's Korean Tales (preface and "Chun Yang") and Shaw's Tales Grotesque and Curious (introduction and contents).
+- *Nobel lectures:* Kawabata 1968, Ōe 1994 and Han Kang 2024, in full.
+- *Brazilian sources:* Franchetti's article on SciELO (full), Ninomiya's article (article page and opening pages in the issue PDF), and the Estação Liberdade pages for Kokoro and for Kawabata.
+
+The Murasaki diary passage was checked against the original: the 1920 translation's "Li T'ai Po" is the original's Bai Juyi. That error is now used as an exercise.
+
+Not reached or not inspected: an open online text of the Konjaku monogatari (not found; the investigation asks the learner to locate one); the Japanese text of the Heike on Wikisource (only links to external scans); Kojima's 1952 translation (lending only, catalogue record seen); the copyrighted novels of Kawabata, Mishima, Ōe, Murakami and Han Kang (assigned as whole works and not quoted beyond titles and lecture passages); and every book in the secondary readings, which are named from bibliography. The Tokugawa restrictions on love-suicide plays in the 1720s, the date of the first Korean sound film and the later history of the Heike reciting schools are stated from general scholarship and were not checked in a primary source on this date. The [Chinese literature](../chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ) and [Popular literature](../popular-literature/Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T) entrances linked here are being written in parallel.
+
+**Work left.**
+
+- Add lessons on the Kokinshū and the imperial anthologies, on Noh drama as text, on Saikaku's fiction of the floating world, and on the women writers of modern Japan (Higuchi Ichiyō, Hayashi Fumiko, Enchi Fumiko, Yoshimoto Banana).
+- For Korea, add a lesson on the colonial-period novel and Yi Sang, and one on Pak Wan-so and the literature of division.
+- Find open Japanese texts of the Konjaku monogatari and the Heike, and an open Korean text of a pansori Chunhyang with a clear licence.
+- Inspect Shirane's anthology and Peter H. Lee's history, and add chapter numbers to each theory lens.
+- Add Brazilian translations of Genji, Bashō and Han Kang once their editions have been verified.
+
+**Parent:** [Literature](../Literature.lingua#r_68XTEFTFVR5ZPB68D6E1XK0SR3).
+} r_ZGM5Y68E2MJHT1GTRY2ANG6Z93
+
+Extension @japanese-and-korean-literature "lince.vocabulary" {
+ definitions {
+  japanese-and-korean-literature "A useful continuation through the literatures of Japan and Korea, from the Man'yōshū and The Tale of Genji through the Heike, Bashō, Chikamatsu and the modern novel to sijo, Chunhyang and Han Kang, then translation methods and an independent reception study. Other learning selections and source references keep their own predicates."
+ }
+}

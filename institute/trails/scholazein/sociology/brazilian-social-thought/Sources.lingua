@@ -1,0 +1,34 @@
+Import "Brazilian-social-thought.lingua"
+Import "sources/Interpretations-of-Brazil-classic-essays.lingua"
+Import "sources/Florestan-Fernandes-books-and-studies.lingua"
+Import "sources/Dependency-and-the-critique-of-dualism.lingua"
+Import "sources/Freyre-and-racial-democracy-SciELO-articles.lingua"
+Import "sources/Cordial-man-and-Darcy-Ribeiro-SciELO-articles.lingua"
+Import "sources/Precursors-Nabuco-and-Bomfim.lingua"
+Import "sources/IBGE-Census-colour-or-race.lingua"
+
+Brazilian social thought sources — the interpretations, their critics and Brazilian data (@brsoc-sources: 0, is #chapter, #part-of @brazilian-social-thought) { r_8319D3R8DM5AZ02469VP1D3HMN
+The trail reads the interpretations of Brazil in their own books, which are all in copyright and are assigned by chapter from the standard Brazilian editions. The open layer is Brazilian: SciELO articles for the debates around each book, SciELO Books and the Biblioteca Brasiliana Guita e José Mindlin for the nineteenth-century precursors, IBGE's census tables and the Biblioteca Nacional's Hemeroteca Digital for the investigation.
+
+**The interpretations**
+
+- [Interpretations of Brazil — Freyre, Sérgio Buarque, Caio Prado and Darcy Ribeiro](sources/Interpretations-of-Brazil-classic-essays.lingua#r_P6JJKH4B0RKKR0RP96HHN57H8Y)
+- [Florestan Fernandes — the race-relations study and the bourgeois revolution](sources/Florestan-Fernandes-books-and-studies.lingua#r_G1VKTWV600FYZWMKDCPC83VQKQ)
+- [Dependency and the critique of dualism — Furtado, Cardoso and Faletto, Marini and Oliveira](sources/Dependency-and-the-critique-of-dualism.lingua#r_3CW0GY5DRZ5SRDRPDQTCBFYBTV)
+
+**Open debates and precursors**
+
+- [Freyre and racial democracy — open articles and the critique](sources/Freyre-and-racial-democracy-SciELO-articles.lingua#r_DTXMN8A10HMG53R3Q0YPHD1SW6)
+- [The cordial man and Darcy Ribeiro — open articles](sources/Cordial-man-and-Darcy-Ribeiro-SciELO-articles.lingua#r_QBF46RC3PD2K9MC6FEM88C9B0F)
+- [Precursors in open editions — Nabuco's O Abolicionismo and Bomfim's A América Latina](sources/Precursors-Nabuco-and-Bomfim.lingua#r_7GE3A61BE27NHAW5CVDD49TT7D)
+- Recorded in sibling trails: [Brazilian race-relations studies — Nogueira, and Hasenbalg's legacy](../social-structure-institutions-and-inequality/sources/Brazilian-race-relations-studies.lingua#r_X20E09WTEN1GB0M2C4WNHAVZ19)
+
+**Data and archives**
+
+- [Population by colour or race in the 2010 and 2022 Censuses — IBGE tables 9605 and 9606](sources/IBGE-Census-colour-or-race.lingua#r_EX845A8WH10H4D230EB2JBX2QQ)
+- Recorded in Methods of social investigation: [Brazilian archives and collections — Hemeroteca Digital and the Arquivo Nacional](../methods-of-social-investigation/sources/Brazilian-archives-and-collections.lingua#r_KT4NY6EPF8VZSYNDGV1EBD18SW) and [IBGE microdata](../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q).
+
+Access, checked on 12 December 2026: SciELO article pages and SciELO Books answered and state CC BY or CC BY-NC licences; the Brasiliana Mindlin digital library and the Hemeroteca Digital answered; IBGE's aggregates API answered while the IBGE portal, the Censo 2022 site and the IBGE library showed a bot check; Domínio Público showed a bot check; the UNAM Marini archive returned a server error; CLACSO's repository and CORE refused requests. No book in copyright was opened.
+
+**Return:** [Brazilian social thought](Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036).
+} r_8319D3R8DM5AZ02469VP1D3HMN

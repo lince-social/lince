@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+Natural Earth — public-domain map data at 1:10m, 1:50m and 1:110m (@carto-natural-earth: 0, is #reference, #part-of @carto-sources) { r_PAC3JMN97B9DF5CD2RJP5FXSCC
+Natural Earth, a collaboration of volunteer members of NACIS, the North American Cartographic Information Society, and cartographers elsewhere, led by Nathaniel Vaughn Kelso and Tom Patterson. **Natural Earth** vector and raster map data at three scales. English. [Home](https://www.naturalearthdata.com/) · [Terms of use](https://www.naturalearthdata.com/about/terms-of-use/) · [1:10m Cultural Vectors](https://www.naturalearthdata.com/downloads/10m-cultural-vectors/).
+
+**Licence:** the terms of use state that all versions of Natural Earth raster and vector map data on the site are in the public domain.
+
+**Inspected on 12 December 2026,** through a fetching tool because the site refused plain command-line requests: the terms of use; the about page with the collaboration; and the 1:10m Cultural Vectors page, with Admin 0 countries at version 5.1.1, the point-of-view variants, Admin 0 boundary lines and disputed areas, Admin 1 states and provinces, Populated Places at 5.1.2, roads, railroads, ports, airports and urban areas, and the explanation that Natural Earth shows de facto boundaries by default while point-of-view files show de jure claims.
+
+**How to use it:** small-scale base layers for national and world context, and a teaching case of editorial choices about disputed boundaries.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_PAC3JMN97B9DF5CD2RJP5FXSCC

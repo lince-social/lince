@@ -1,0 +1,13 @@
+Import "../Sanskrit.lingua"
+
+Chāndogyopaniṣad with the commentary ascribed to Śaṃkara — GRETIL (@sktread-src-gretil-chandogya: 0, is #reference, #part-of @sktread-sources) { r_S1ZZYGTBQYHT8TVH1BV130F1RE
+Chāndogyopaniṣad with the commentary ascribed to Śaṃkara. Input by members of the Sansknet project; GRETIL version of 17 March 2017, with 7.16.1 disentangled from the commentary by James Fitzgerald; TEI version of 31 July 2020. Converted from a custom Devanagari encoding, so word boundaries are not always marked. The root text was checked against V. P. Limaye and R. D. Vadekar, Eighteen Principal Upaniṣads, volume 1, Poona 1958, and the TITUS electronic text, preferring the printed edition; the header warns that the commentary is not proofread. Sanskrit in IAST; root-text references chup_6,1.4, commentary references chupbh_6,1.4. [Plain-text file](https://gretil.sub.uni-goettingen.de/gretil/corpustei/transformations/plaintext/sa_chAndogyopaniSad-comm.txt).
+
+**Licence:** Creative Commons Attribution-NonCommercial-ShareAlike 4.0, with GRETIL's good-faith notice.
+
+**Inspected on 12 December 2026:** the header; the root text of 6.1.1–6.1.6, 6.2.1–6.2.3, 6.8.7, 6.12.1–6.12.3 and 6.13.1–6.13.3; the opening of the commentary on 6.2.2 and on 6.8.7, which explains aitadātmyam.
+
+**How to use it:** the text for the Chāndogya reading. Read the root text first; then the commentary for the paragraphs the lesson names.
+
+**Return:** [Sanskrit sources — open texts, grammars, dictionaries and translations](../Sources.lingua#r_K8A9NQNGSV1BH1YXS067NN0NYT) · [Sanskrit for reading the sources](../Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_S1ZZYGTBQYHT8TVH1BV130F1RE

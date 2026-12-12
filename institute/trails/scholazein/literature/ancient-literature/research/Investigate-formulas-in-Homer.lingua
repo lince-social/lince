@@ -1,0 +1,33 @@
+Import "../Ancient-literature.lingua"
+
+Investigate the formula in Homer — test the oral theory against a literate control (@ancientlit-formula-investigation: 0, is #chapter, #part-of @ancient-literature, #source "../sources/Perseus-Digital-Library.lingua#r_2Z29TPGYZTVH6158Q2QKXMKKMH", #source "../sources/Lord-Singer-of-Tales.lingua#r_DPK406SMAFGYKF6CNRYNSHT4HF", #source "../sources/Homer-Multitext.lingua#r_Y49XRQJ2W0HFGWC8804Y8597Q7") { r_GE8F23CMSBN7YJFK8GF3F2YVBH
+**The question.** Milman Parry argued that the Iliad was composed by poets trained in an oral tradition, and gave as evidence the system of noun–epithet formulas: for each hero, in each grammatical case, there is usually one formula, and only one, for each metrical slot of the hexameter — Parry's "economy" — and its use is governed by metre more than by the moment. The rival explanations are that a literate poet used epithets deliberately, choosing them for sense and irony; that the Iliad was dictated by an oral poet to a scribe, so that both views are partly right; or that the formulas show only a conservative poetic style that writers could imitate. This investigation tests one consequence of the oral theory with a reproducible count, using Virgil's Aeneid — a poem certainly composed in writing, in the same metre — as a control.
+
+**Read first.** [Albert Lord, The Singer of Tales](../sources/Lord-Singer-of-Tales.lingua#r_DPK406SMAFGYKF6CNRYNSHT4HF), chapters 3 "The Formula" and 7 "Homer"; the [Iliad lesson](../foundations/Iliad.lingua#r_N6C8E3Y7VJGQYWJM2BXV29MX52) and the [methods lesson](../methods/Translation-and-the-edited-text.lingua#r_VBRM2TN5VRFRF4DRSMK3JTQXSV). For the counting, [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) supplies the tools for comparing rates.
+
+**Data.**
+
+- The Greek Iliad of Monro and Allen as encoded by the Perseus Digital Library, in the open file `data/tlg0012/tlg001/tlg0012.tlg001.perseus-grc2.xml` of the PerseusDL canonical-greekLit repository on GitHub, under the Creative Commons BY-SA licence of [Perseus](../sources/Perseus-Digital-Library.lingua#r_2Z29TPGYZTVH6158Q2QKXMKKMH). Each verse is a `l` element numbered within its book.
+- The Latin Aeneid of Greenough as encoded in `data/phi0690/phi003/phi0690.phi003.perseus-lat2.xml` of the PerseusDL canonical-latinLit repository.
+- Optionally, the Venetus A transcription of the [Homer Multitext](../sources/Homer-Multitext.lingua#r_Y49XRQJ2W0HFGWC8804Y8597Q7) to check whether a formula count changes between the modern edition and a medieval manuscript.
+
+**Procedure.**
+
+1. Download the two files into a folder outside any repository and record the download date, the repository commit or date, and a SHA-256 checksum of each file.
+2. Extract the verse lines, removing notes and markup, and normalise the Greek to one Unicode form (NFC), because the same accented letter can be encoded in two ways. Record the total number of lines; it should be close to the traditional 15,693 for the Iliad and about 9,896 for the Aeneid, and any difference must be explained.
+3. Choose two Iliad heroes, for example Achilles and Hector, and list every phrase in which the name in the nominative closes the verse: πόδας ὠκὺς Ἀχιλλεύς, ποδάρκης δῖος Ἀχιλλεύς, δῖος Ἀχιλλεύς, κορυθαίολος Ἕκτωρ, φαίδιμος Ἕκτωρ and any others you find. For each, measure its metrical length — how many feet it fills from the end of the line — and count its occurrences.
+4. Test economy: for each hero and each metrical length, how many different formulas exist? Parry's theory predicts one, rarely two.
+5. Test function: read twenty occurrences of the commonest formula in context and classify each as fitting the moment, contradicting it, or neutral. Parry's theory predicts many neutral or contradictory uses.
+6. Repeat steps 3–5 for the Aeneid with Aeneas and his epithets — *pius Aeneas*, *pater Aeneas* and others — and compare the rate of fixed epithets per mention of the hero and the number of different epithets per metrical position.
+7. Write the result, then test it against the alternative explanations: could a literate poet imitating Homer produce the same economy? Would dictation change the prediction? Does the Venetus A text differ from Monro–Allen at any of your occurrences?
+
+**Evidence to preserve.** The two source files with their checksums and repository references; the script or spreadsheet that extracts and counts, with its exact search strings; a table of every occurrence with book and line; the classification of the twenty contextual readings with a sentence of reasoning each; and a dated note of every decision — for example, whether a line with a variant reading was counted.
+
+**A pilot.** To check that the procedure works, a pilot count was run on 12 December 2026 on the two files downloaded from the PerseusDL repositories that day. It found 15,687 verse elements in the Iliad file and 9,897 in the Aeneid file; πόδας ὠκὺς Ἀχιλλεύς in 28 lines and ποδάρκης δῖος Ἀχιλλεύς in 14, every one at the end of the verse; κορυθαίολος Ἕκτωρ in 37 lines and φαίδιμος Ἕκτωρ in 29; and in the Aeneid *pius Aeneas* in 18 lines and *pater Aeneas* in 17, among 152 lines containing the name Aeneas. These numbers are only a check: the learner must reproduce them, explain the small difference in the Iliad's line count, and go on to the metrical and contextual tests, which the pilot did not do.
+
+**Interpretation and revision.** State a conclusion in one paragraph. Then state the strongest alternative explanation, say which observation would distinguish it from yours, and look for that observation. Revise the conclusion if needed and record the revision. A strong project ends by saying what the count cannot show: that formula economy fits oral composition does not prove that the Iliad we read was not written down by its last poet.
+
+**Mastery check.** The investigation meets the independent level of the [Ancient literature](../Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23) entrance when another person can rerun it from the preserved evidence and obtain the same counts, and when the written conclusion answers the rival explanations with evidence rather than assertion.
+
+**Return:** [Ancient literature](../Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23).
+} r_GE8F23CMSBN7YJFK8GF3F2YVBH

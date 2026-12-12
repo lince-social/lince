@@ -1,0 +1,42 @@
+Import "../Political-and-military-history.lingua"
+
+Investigate whether war made the Brazilian state — the Paraguayan War, 1864 to 1870 (@polmil-investigate-war-and-the-brazilian-state: 0, is #chapter, #part-of @political-and-military-history, #source "../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH", #source "../sources/Constituicoes-1824-1988-Camara.lingua#r_PRZ6DNZJ29RQ9AWM1J6SN56B2A", #source "../sources/Atlas-Historico-do-Brasil-FGV.lingua#r_R7S2RTFTT4B61NTT2MW534JGWE", #source "../sources/Maldita-Guerra-Doratioto.lingua#r_KVC2RZAR3R16WQH8R00G2F3ANW", #source "../sources/Coercion-Capital-Tilly.lingua#r_FDRB6VZPA414A2QSKRBHPZ078R", #source "../sources/Blood-and-Debt-Centeno.lingua#r_ZAQ0A7JDT8XDBV725DJZMB0AJ2") { r_50MSGS7JW9X94M9P574FSS3TH1
+**The question.** Charles Tilly argued that in Europe war made the state: preparing for and fighting wars forced rulers to build tax systems, bureaucracies and standing armies, and to concede rights to the people who paid and fought. Miguel Angel Centeno argued that in Latin America war mostly produced "blood and debt" instead: wars were paid for with loans and customs revenue, elites avoided arming and taxing the population, and states stayed weak. The Paraguayan War — the War of the Triple Alliance, in which Brazil, Argentina and Uruguay fought Paraguay from 1864 to 1870 — was the largest interstate war in South American history and Brazil's longest. Did it make the Brazilian state stronger in a lasting way, as Tilly's theory predicts, or did it leave debt and a politicised army without a stronger tax state, as Centeno's predicts?
+
+**Read and gather:**
+
+- [Correlates of War](../sources/Correlates-of-War.lingua#r_SF3BE0H628PZPQH1Y2TPAEMCEH): Inter-State War Data version 4.0, war 49 "Lopez"; National Material Capabilities version 7.0, Brazil, Argentina and Paraguay, 1840–1900, with the version 7.0 documentation.
+- [The constitution of 1824](../sources/Constituicoes-1824-1988-Camara.lingua#r_PRZ6DNZJ29RQ9AWM1J6SN56B2A), articles 15 items X–XII, 102, and 145–148: the legal frame of who could raise, pay and command forces.
+- [Atlas Histórico do Brasil, FGV CPDOC](../sources/Atlas-Historico-do-Brasil-FGV.lingua#r_R7S2RTFTT4B61NTT2MW534JGWE), the milestone "Guerra do Paraguai" and its maps, including "Quanto a guerra custou", and the milestone "Últimas crises e o fim do Império".
+- [Maldita Guerra — Francisco Doratioto](../sources/Maldita-Guerra-Doratioto.lingua#r_KVC2RZAR3R16WQH8R00G2F3ANW), the standard Brazilian narrative of the war, for mobilisation, finance and consequences.
+- [Coercion, Capital, and European States — Tilly](../sources/Coercion-Capital-Tilly.lingua#r_FDRB6VZPA414A2QSKRBHPZ078R), chapter 3, and [Blood and Debt — Centeno](../sources/Blood-and-Debt-Centeno.lingua#r_ZAQ0A7JDT8XDBV725DJZMB0AJ2), the introduction and the chapters on war and on taxation, to state each theory's predictions in your own words before looking at the evidence.
+- Primary sources on finance and recruitment: the annual reports of the Ministries of Finance and of War to the General Assembly, digitised in the Brazilian Government Documents collection of the Center for Research Libraries (its site answered automated requests with a challenge on 12 December 2026, so check it in a browser), and newspapers of 1864–1870 in the [Hemeroteca Digital Brasileira](https://bndigital.bn.gov.br/hemeroteca-digital/) of the Biblioteca Nacional, for example the satirical weekly A Vida Fluminense, whose 1868 drawings by Angelo Agostini the Atlas reproduces.
+
+**Dialectic card.**
+
+| Strand | In this investigation |
+| --- | --- |
+| Tools and techniques | River steamers and ironclads, telegraph lines and imported rifles bought on credit; the printing press of the Rio newspapers that recruited and criticised |
+| Environment | The Paraná and Paraguay river system as the only practical highway to the front; marsh, heat and epidemic disease, especially cholera, which killed many soldiers on both sides |
+| Organisation of work and power | A slaveholding empire with a small army, a landowner-led National Guard, volunteer battalions created in 1865, and enslaved men freed to serve; finance through loans, paper money and customs |
+| What changed what | Five years of war on distant rivers forced Brazil to enlarge its army and debt; the army that came home had new prestige and grievances; whether the fiscal state grew in step is the question |
+
+**Steps.**
+
+1. *State the hypotheses as measurable predictions.* For Tilly: after 1870 military personnel and expenditure stay above pre-war levels, revenue per head rises, new permanent taxes appear, and the state extends its reach. For Centeno: the war is financed mainly by borrowing and money-printing, spending falls back after 1870, no lasting new taxes appear, and the main legacy is debt.
+2. *Build the series.* From NMC version 7.0 extract Brazil's military expenditure, military personnel and total population, 1840–1900. Mark every -9. Note that expenditure is in thousands of current pounds, so a change in the mil-réis exchange rate alone moves the series. Plot personnel per thousand inhabitants and expenditure per head.
+3. *Measure before and after.* Compare the war years with at least two pre-war windows — for instance 1852–1857 and 1858–1863 — and with 1871–1876 and 1880–1888. The NMC values show Brazilian expenditure between 2,430 and 3,160 thousand pounds in 1852–1857, 2,413 in 1864, 6,598 in 1867 and between 2,419 and 4,729 in 1871–1876. Decide, and justify, which window is the honest baseline.
+4. *Check against narrative and primary sources.* Find in Doratioto, the Atlas and at least one ministry report or newspaper how the war was paid for: loans in London, paper money, new taxes. Find how men were recruited, including the Voluntários da Pátria and the freeing of enslaved men for service.
+5. *Test the alternative explanation.* Centeno is not the only rival. A third reading holds that the war's lasting legacy was not fiscal at all but political: it created a professional army with its own esprit de corps, which, through the "military question" of the 1880s, deposed the monarchy in 1889. Test it by tracing military personnel and the timing of the army's political interventions. A fourth, technical, alternative: any post-war rise in pound-denominated expenditure might come from exchange rates and inflation rather than capacity. Test it by looking for the series in mil-réis in a Brazilian source.
+6. *Conclude and revise.* Write 2,500–4,000 words: the question, both theories, the data and their weaknesses, the narrative evidence, the alternatives tested, and a conclusion that says how confident you are and what evidence would change your mind. Show the draft to a reader who disagrees, and revise.
+
+**Evidence to preserve.** The exact data files with version numbers and download dates — Inter-State War Data version 4.0 and NMC version 7.0 — kept outside this repository; the codebook pages you relied on; the script or spreadsheet that produced every number and chart; the citations, with page or folio, of each ministry report and newspaper issue you used; a log of every value you corrected or replaced, such as the Brazilian population discontinuity of 1865–1868, and the effect of each correction on your conclusion.
+
+**Sensitive scope.** This investigation is about finance, recruitment, logistics, institutions and consequences. It does not reconstruct the conduct of battles or the use of weapons.
+
+**What mastery looks like.** You have stated two theories as predictions, built and criticised a data series, tested the series against primary sources in Portuguese, tested at least one alternative explanation, and written a revised argument that another learner could reproduce from your preserved evidence.
+
+**Era trails:** [History of Brazil](../../history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q) for the Empire and the fall of the monarchy; [Early modern and modern world history](../../early-modern-and-modern-world-history/Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH) for the nineteenth-century world of loans, steam and nation-states; [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) for public debt and the coffee economy that paid for the war.
+
+**Return:** [Political and military history](../Political-and-military-history.lingua#r_XE9B3XFH45D289G29PWG3NPWZ0).
+} r_50MSGS7JW9X94M9P574FSS3TH1

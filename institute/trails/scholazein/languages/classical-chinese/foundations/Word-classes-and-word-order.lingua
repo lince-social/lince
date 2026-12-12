@@ -1,0 +1,43 @@
+Import "../Classical-Chinese.lingua"
+
+Read a sentence by word order and the flexibility of word classes (@lzhread-word-order: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908", #source "../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1", #source "../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR", #source "../sources/Outline-Classical-Chinese-Grammar-Pulleyblank.lingua#r_DP1PXAG7M1G87PGXYQ6BCY34VP", #classical-chinese-for-sources "Final-particles.lingua#r_3SC8FHZXDFYZ26WZJYEGREHD2N") { r_WR135MCKFAMH6GP8Y99FKDMABV
+**Read:** [Eno, Introduction to Literary Chinese, Part I](../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908), Text 1 (Mengzi 6A.11, pages 1–10) with its grammar notes 1.2 "Adjunct + Root phrases", 1.3 "Ellipsed subjects" and 1.4 "Juxtaposed Root-words", and the note 4.2 "Class cleavage" in Text 4. In the Analects on [Wikisource](../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1), read 1.5, 2.4, 12.11 and 13.3. If you have a library, [Pulleyblank's Outline of Classical Chinese Grammar](../sources/Outline-Classical-Chinese-Grammar-Pulleyblank.lingua#r_DP1PXAG7M1G87PGXYQ6BCY34VP) is the standard reference for the points below.
+
+**The source first.** Analects 12.11:
+
+齊景公問政於孔子。孔子對曰：「君君，臣臣，父父，子子。」
+
+Qí Jǐng gōng wèn zhèng yú Kǒngzǐ. Kǒngzǐ duì yuē: "Jūn jūn, chén chén, fù fù, zǐ zǐ."
+
+The first sentence shows the normal order: subject 齊景公 "Duke Jing of Qi", verb 問 "asked about", object 政 "government", then a prepositional phrase 於孔子 "of Confucius". The answer has no verbs in the dictionary sense at all: four pairs of nouns, ruler, minister, father, son. Each pair is subject plus predicate. The second 君 is a noun used as a verb, "to act as a ruler". So: "Let the ruler be a ruler, the minister a minister, the father a father, the son a son." The duke's reply, 信如君不君, "truly, if the ruler is not a ruler…", confirms the reading, because 不 "not" negates verbs: 不君 can only mean "does not act as ruler".
+
+**Three rules of order.**
+
+1. Subject, verb, object, as in English: 學而時習之, "learn and regularly practise it" (1.1), where the subject is left unsaid, which is normal when context supplies it (Eno 1.3).
+2. The modifier comes before what it modifies. Adjectives precede nouns (遠方 "distant places"), adverbs precede verbs (時習 "regularly practise"), and a noun can modify a noun directly (人心 "the human heart", in Mengzi 6A.11). Eno calls the modified word the root and the modifier the adjunct.
+3. Prepositional phrases with 於 yú, "at, to, from, than", usually follow the verb (問政於孔子). Phrases with 以 yǐ, "by means of, with", can come before or after: 使民以時, "employ the people at the proper seasons" (1.5), puts the phrase after the verb.
+
+**Word classes bend.** A Classical Chinese word has a usual class but no marking for it, so its position decides its function. Eno names the phenomenon "class cleavage" (note 4.2). The common types:
+
+- A noun used as a verb: 君君 above.
+- An adjective used causatively, "to make something X": 正名 zhèng míng in 13.3, "to make the names correct", where 正 is "straight, correct".
+- An adjective or noun used putatively, "to regard as X": 賢賢 in 1.7, which on one construal means "to treat the worthy as worthy".
+- A number used as a verb or with 有 yòu, "and": 吾十有五而志于學, "at ten and five I set my mind on learning" (2.4). Here 有 is read yòu, standing for 又, and 十有五 is fifteen.
+
+**Its conditions.** The Analects is a compilation of sayings and short exchanges, gathered by disciples and their followers over generations after Confucius's death in 479 BCE and edited in the Han. Its dialogues are spare because they record speech for people who already knew the speakers and the situation: Duke Jing ruled Qi in Confucius's lifetime, and the original audience would have known about the succession troubles behind his question. The grammar's economy, with subjects dropped and word classes shifting, suits a culture of memorised short texts with oral teaching and commentary to fill them out.
+
+**Interpretation.** The main construal of 12.11, found in Legge ("There is government, when the prince is prince, and the minister is minister; when the father is father, and the son is son"), takes the pairs as conditions or ideals. A rival construal reads them as imperatives addressed to the duke: "Let the ruler act as ruler…", which makes the answer a demand on Jing himself. Grammar alone does not decide between them, since Classical Chinese marks neither mood nor condition here; the duke's reply, which takes up the danger of rulers and ministers failing their roles, suits both. Write down which you prefer and what in the text supports it. Notice how Legge added "There is government, when…", words that are not in the Chinese, to make his construal explicit.
+
+**Work:**
+
+1. Parse 1.5 道千乘之國，敬事而信，節用而愛人，使民以時 into its five verb phrases. Name the verb and object of each. 千乘之國 is "a state of a thousand chariots".
+2. In 2.4, the sentence 七十而從心所欲，不踰矩 has a verb 從 "follow" whose object is 心所欲 "what the heart desires". Mark subject, verb and object, and say what is left unsaid.
+3. Find two more examples of class cleavage in the 學而 chapter. For each, give the word's usual class, its function here and the position that shows it.
+4. Compare Legge's rendering of 2.4 in [the Gutenberg Analects](../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR) ("At fifteen, I had my mind bent on learning") with a word-by-word gloss of your own, and list what Legge supplied.
+
+**Connections.** The Analects is read for its ideas in [Chinese and Japanese philosophy](../../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM), where 12.11 belongs to the rectification of names.
+
+**Continue:** [Hear a sentence's attitude in its final particles](Final-particles.lingua#r_3SC8FHZXDFYZ26WZJYEGREHD2N).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_WR135MCKFAMH6GP8Y99FKDMABV

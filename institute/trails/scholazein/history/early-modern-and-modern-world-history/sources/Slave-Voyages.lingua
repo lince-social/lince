@@ -1,0 +1,13 @@
+Import "../Early-modern-and-modern-world-history.lingua"
+
+SlaveVoyages — the Trans-Atlantic Slave Trade Database and Estimates (@emmh-src-slave-voyages: 0, is #reference, #part-of @emmh-sources) { r_SJP58X4PYGRZJK41ZB9BN2A3SZ
+**SlaveVoyages**, a collaborative digital initiative that began with the Trans-Atlantic Slave Trade Database compiled by David Eltis, David Richardson and colleagues, now hosted as an open website. English. [Site](https://www.slavevoyages.org/) · [Estimates](https://www.slavevoyages.org/assessment/estimates). Companion printed work, named and not inspected: David Eltis and David Richardson, Atlas of the Transatlantic Slave Trade, Yale University Press, 2010.
+
+**Licence:** free to use online; reuse terms are stated on the site's legal pages, which were not read in this check. Cite the database and its version when exporting numbers.
+
+**Inspected on 12 December 2026:** the home page and the Estimates page answered, but both render their content by script, and our plain fetch received only the application shell, so no table was read. The site's configuration exposes an access token for its own interface; it was deliberately not used. The figures quoted in the lessons are the widely reported published totals of the Estimates, about 12.5 million people embarked in Africa and about 10.7 million landed in the Americas between 1501 and 1866, with Brazil the largest single destination at close to 4.9 million arrivals. They are marked in the lessons as figures for the learner to confirm in the live Estimates table, and they agree in order of magnitude with [Marquese 2006](Marquese-Dinamica-da-escravidao.lingua#r_BNH473F1J2KB9KYZW5N10M286T), which reports more than 1.4 million captives landed in Brazil between 1808 and 1850, about 40 per cent of all Africans landed there in three centuries.
+
+**How to use it:** open the Estimates in a browser, choose flag, embarkation region, disembarkation region and quarter-century, and export the table. Keep the date and the version note of the export. Distinguish the voyage-level database, which records documented voyages, from the Estimates, which impute the voyages that left no record. The [methods lesson](../methods/Count-and-estimate-the-slave-trade.lingua#r_C8C3Q552RA6YHTY4FHZ6AC45C2) is built on this distinction. The History of Brazil trail uses the same source for the end of the trade to Brazil.
+
+**Return:** [Early modern and modern world history sources](../Sources.lingua#r_K2YD9HZRK6EQJJZ56NN3JKW0JB).
+} r_SJP58X4PYGRZJK41ZB9BN2A3SZ

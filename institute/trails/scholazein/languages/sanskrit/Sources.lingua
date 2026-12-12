@@ -1,0 +1,56 @@
+Import "Sanskrit.lingua"
+Import "sources/GRETIL-Bhagavadgita.lingua"
+Import "sources/GRETIL-Shankara-Gita-commentary.lingua"
+Import "sources/GRETIL-Ramanuja-Gita-commentary.lingua"
+Import "sources/GRETIL-Katha-Upanishad.lingua"
+Import "sources/GRETIL-Chandogya-Upanishad.lingua"
+Import "sources/GRETIL-Yoga-Sutra.lingua"
+Import "sources/Whitney-Sanskrit-Grammar.lingua"
+Import "sources/Macdonell-Sanskrit-Grammar.lingua"
+Import "sources/Perry-Sanskrit-Primer.lingua"
+Import "sources/Lanman-Sanskrit-Reader.lingua"
+Import "sources/Ruppel-Cambridge-Introduction.lingua"
+Import "sources/Monier-Williams-Cologne.lingua"
+Import "sources/Telang-Bhagavadgita.lingua"
+Import "sources/Arnold-Song-Celestial.lingua"
+Import "sources/Muller-Upanishads.lingua"
+Import "sources/Stella-Bhagavad-Gita.lingua"
+Import "sources/Ferreira-Gita-translations.lingua"
+Import "sources/Olivelle-Early-Upanisads.lingua"
+
+Sanskrit sources — open texts, grammars, dictionaries and translations (@sktread-sources: 0, is #chapter, #part-of @sanskrit-for-sources) { r_K8A9NQNGSV1BH1YXS067NN0NYT
+The trail reads its Sanskrit in GRETIL's electronic texts, learns its grammar from three public-domain grammars and one modern textbook, checks words in Monier-Williams, and compares English and Portuguese translations, all with the passages inspected on 12 December 2026. Books and scans stay external; the lessons quote single verses and short passages for study.
+
+**Sanskrit texts and commentaries (GRETIL).**
+
+- [Bhagavadgītā, text based on the BORI critical edition of the Mahābhārata — GRETIL](sources/GRETIL-Bhagavadgita.lingua#r_CASM773ATCFREW3CKQ39HDKD3D)
+- [Bhagavadgītā with the commentary ascribed to Śaṃkara — GRETIL](sources/GRETIL-Shankara-Gita-commentary.lingua#r_X49GAB122W1K9AY340C0VAQE0G)
+- [Rāmānuja, Bhagavadgītābhāṣya — GRETIL](sources/GRETIL-Ramanuja-Gita-commentary.lingua#r_2XZHWFN338P9R64XAFP7AFPFND)
+- [Kaṭhopaniṣad, text after Olivelle 1998 — GRETIL](sources/GRETIL-Katha-Upanishad.lingua#r_Z4F6HX2645GD8S7F7TD66Y4MS4)
+- [Chāndogyopaniṣad with the commentary ascribed to Śaṃkara — GRETIL](sources/GRETIL-Chandogya-Upanishad.lingua#r_S1ZZYGTBQYHT8TVH1BV130F1RE)
+- [Patañjali, Yogasūtra — GRETIL](sources/GRETIL-Yoga-Sutra.lingua#r_YHPXG6AE420V4TYZFM6RNQDJZG)
+
+**Grammars, reader and dictionary.**
+
+- [A Sanskrit Grammar — William Dwight Whitney, 1891 print](sources/Whitney-Sanskrit-Grammar.lingua#r_QQTR6V496ZTY4FT768YSVD3Z7Z)
+- [A Sanskrit Grammar for Students — Arthur Anthony Macdonell, third edition 1927](sources/Macdonell-Sanskrit-Grammar.lingua#r_AQ9AA0TRQA3G7H26100THZ7Y2H)
+- [A Sanskrit Primer — Edward Delavan Perry, 1885](sources/Perry-Sanskrit-Primer.lingua#r_HJESH0DMPDMP6SW9X0RVE7TMHQ)
+- [A Sanskrit Reader with Vocabulary and Notes — Charles Rockwell Lanman](sources/Lanman-Sanskrit-Reader.lingua#r_J5WC5G6A8APPYERMQBZ266ECDP)
+- [The Cambridge Introduction to Sanskrit — A. M. Ruppel](sources/Ruppel-Cambridge-Introduction.lingua#r_CBBW99CR9QANPRE6ZNMNP5WWG4)
+- [A Sanskrit-English Dictionary — Monier Monier-Williams, 1899, Cologne digital edition](sources/Monier-Williams-Cologne.lingua#r_DQ4PFXV92WGF3H1R23N7XGJQ8K)
+
+**Translations and studies.**
+
+- [The Bhagavadgītā with the Sanatsugātīya and the Anugītā — Kāshināth Trimbak Telang, 1882](sources/Telang-Bhagavadgita.lingua#r_1208205MPNWZB2ZDKZK3A69NDQ)
+- [The Song Celestial; or, Bhagavad-Gîtâ — Edwin Arnold](sources/Arnold-Song-Celestial.lingua#r_EQT7KKM9NRBQYJH1Y3VVCXRKS9)
+- [The Upanishads, parts 1 and 2 — F. Max Müller, 1879 and 1884](sources/Muller-Upanishads.lingua#r_W8835YQ0R7SYVFBG99CHB1RS74)
+- [A Bhagavad-Gîtâ — Jorge Bertolaso Stella, Revista de História, USP](sources/Stella-Bhagavad-Gita.lingua#r_4GPA59AHKK9H30N7KNFNTFCB1J)
+- [Deus como personagem: traduções da Bhagavad Gītā — Rodrigo Gomes Ferreira, 2006](sources/Ferreira-Gita-translations.lingua#r_2D2D3678BYMFQJB7P9PA3711MA)
+- [The Early Upaniṣads: Annotated Text and Translation — Patrick Olivelle, 1998](sources/Olivelle-Early-Upanisads.lingua#r_FDFX734RMBKRJ6M16FM4Y5PYT8)
+
+**Access in brief.** The GRETIL files are CC BY-NC-SA 4.0, except the Gītā text, which defers to the terms of its source. Whitney, Macdonell, Perry, Lanman, Telang, Arnold, Müller and the 1899 Monier-Williams are in the public domain. Stella's translation is in an open-access USP journal under CC BY 4.0, and Ferreira's article in a UFSC journal under CC BY-NC-ND 4.0. Ruppel and Olivelle are in copyright: Ruppel's table of contents was inspected, Olivelle was not. Unreachable on 12 December 2026: sacred-texts.com, blocked by a bot check, and the USP server holding part I of Stella's translation, whose host name did not resolve.
+
+**Portuguese-language resources.** Stella's translation from the Sanskrit and Ferreira's study are the Brazilian sources of this round. Ferreira's reference list also names Rogério Duarte's Canção do Divino Mestre (Companhia das Letras, 1998), a Brazilian translation in print that a learner may use beside Stella. No open Portuguese-language Sanskrit course was located in this round.
+
+**Return:** [Sanskrit for reading the sources](Sanskrit.lingua#r_3140N259PBQXW5TFYN921M5KR5).
+} r_K8A9NQNGSV1BH1YXS067NN0NYT

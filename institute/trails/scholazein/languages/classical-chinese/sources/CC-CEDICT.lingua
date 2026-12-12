@@ -1,0 +1,13 @@
+Import "../Classical-Chinese.lingua"
+
+CC-CEDICT, with the MDBG dictionary interface (@lzhread-src-cc-cedict: 0, is #reference, #part-of @lzhread-sources) { r_NEK4C0QCH9T7264FK48S40NXFX
+CC-CEDICT, a collaborative, downloadable Chinese–English dictionary continuing the CEDICT project begun by Paul Andrew Denisowski in October 1997. Modern Chinese with traditional and simplified forms and pinyin. [CC-CEDICT wiki](https://cc-cedict.org/wiki/) · [MDBG dictionary, which uses it](https://www.mdbg.net/chinese/dictionary?page=cc-cedict).
+
+**Licence:** Creative Commons Attribution-ShareAlike 4.0, as the project's wiki states.
+
+**Inspected on 12 December 2026:** the project wiki's front page (history and licence) and the MDBG page, which loaded.
+
+**How to use it:** the first lookup for readings and for modern senses. It is a dictionary of modern Chinese: confirm classical senses in the textbook glossaries, in a commentary or in Kroll.
+
+**Return:** [Classical Chinese sources — texts, commentaries, grammars and dictionaries](../Sources.lingua#r_3FQN7DK1M916CRBHX6JQZNMEZS) · [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_NEK4C0QCH9T7264FK48S40NXFX

@@ -1,5 +1,47 @@
-States, power, and political institutions (@states-power-and-political-institutions: 0, is #chapter, #outline) { r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ
-This material brings political science into Political-Economy through states, authority, representation, political regimes, institutions, collective action, and struggles over power. Examine how rules are established, contested, and changed, and how those arrangements interact with property, production, distribution, and economic interests. Routes compare historical and contemporary cases using appropriate evidence and concepts. Share normative questions with Philosophy and institutional explanations with Sociology, distinguishing descriptions of political outcomes from arguments about their legitimacy.
+Import "foundations/What-a-state-is.lingua"
+Import "foundations/Classes-and-the-state-Marx-and-his-rivals.lingua"
+Import "foundations/Voters-parties-and-interest-groups.lingua"
+Import "foundations/Institutions-and-development.lingua"
+Import "foundations/Coalition-presidentialism-in-Brazil.lingua"
+Import "foundations/The-politics-of-economic-policy.lingua"
+Import "methods/Work-with-electoral-fiscal-and-democracy-data.lingua"
+Import "research/Investigate-the-political-business-cycle-in-Brazil.lingua"
+Import "Sources.lingua"
+
+States, power, and political institutions (@states-power-and-political-institutions: 0, is #chapter, #states-power-and-political-institutions "foundations/What-a-state-is.lingua#r_J3F14GBRJ97H8PR9KVYEEHS81K", #source "Sources.lingua#r_W4ZN5CK8KBK7DSKB3B28D39R2D") { r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ
+Who holds power over the economy, and how do political institutions shape economic outcomes? This trail studies the state from Hobbes and Weber to the war-making states of Tilly; Marx's class analysis of the state and its pluralist and elite rivals; voters, parties and interest groups in Schumpeter, Downs and Olson; institutions and development in North and in Acemoglu and Robinson; Brazil's coalition presidentialism; and the politics of economic policy, from Kalecki's political business cycle to central bank independence. It ends with an investigation of the political business cycle in Brazil.
+
+**Outlook.** Political economy began as advice to rulers; its modern forms ask how states, classes and institutions constrain and are constrained by markets. The trail presents the main traditions fairly: contractarian and public-choice, Marxian, pluralist and elite theory, new institutional economics, and Brazilian political science, which has its own debates on patrimonialism, coronelismo and coalition presidentialism. Each makes predictions about who gains from policy and when governments act, which learners test with electoral and fiscal data. The open textbook is [CORE Econ's The Economy](../sources/CORE-Econ-The-Economy.lingua#r_TXVC734WNM4HKCR9AYCE5EWTG2), Macroeconomics unit 10.
+
+**Where to begin.** Start with [what a state is](foundations/What-a-state-is.lingua#r_J3F14GBRJ97H8PR9KVYEEHS81K). It needs ordinary reading. The route moves through class and state, voters and parties, institutions, Brazilian presidentialism and the politics of economic policy, then teaches the data and ends with an investigation. Follow the `#states-power-and-political-institutions` assertions to traverse it.
+
+| Reading area | Records |
+| --- | --- |
+| The state | [Ask what a state is — Hobbes, Weber and the making of states by war](foundations/What-a-state-is.lingua#r_J3F14GBRJ97H8PR9KVYEEHS81K) · [Read Marx on classes and the state, and the pluralist and elite rivals](foundations/Classes-and-the-state-Marx-and-his-rivals.lingua#r_X0XSHG74F55S7V1B84MD9XFES2) |
+| Democracy and institutions | [Model voters, parties and interest groups — Schumpeter, Downs and Olson](foundations/Voters-parties-and-interest-groups.lingua#r_NRW12034ZX5AZ0Z5G3Q7GTDHP6) · [Explain how institutions shape development — North, Acemoglu and Robinson, and their critics](foundations/Institutions-and-development.lingua#r_N6D1YHPKHZTJ10Z1QV4F9SAD7B) · [Analyse coalition presidentialism and the Brazilian state since 1988](foundations/Coalition-presidentialism-in-Brazil.lingua#r_Q6X5M04XY9FNY9W0ZWNKGCDDHD) |
+| Policy and power | [Explain the politics of economic policy — Kalecki, Nordhaus and central bank independence](foundations/The-politics-of-economic-policy.lingua#r_HJQYB0KM7K5NE2DD5MDZR67VF9) |
+| Methods | [Work with electoral, fiscal and democracy data — event studies around elections](methods/Work-with-electoral-fiscal-and-democracy-data.lingua#r_7QMQG4Z4MXCQDJBXSZRZ6MGGKK) |
+| Independent investigation | [Investigate whether Brazil has a political business cycle](research/Investigate-the-political-business-cycle-in-Brazil.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y) |
+
+**Shared foundations reused, not repeated.** Schumpeter's book is owned by [History and methods of Political-Economy](../history-and-methods-of-political-economy/History-and-methods-of-Political-Economy.lingua#r_695B2H52DHR8RZDZMZYPVT2KHE); Marx's Capital by [Value, production, and distribution](../political-economy-value-production-and-distribution/Political-Economy-value-production-and-distribution.lingua#r_40G56P5QGFBE8R837HVXQMWK2R); Keynes and central banks by [Money, finance, and macroeconomic systems](../money-finance-and-macroeconomic-systems/Money-finance-and-macroeconomic-systems.lingua#r_5XNVJW39BEKCCDC97ABTDMD98H); taxes and fiscal rules by [Public finance, collective provision, and commons](../public-finance-collective-provision-and-commons/Public-finance-collective-provision-and-commons.lingua#r_2EE3Y6NDNF2VNYQEW6AZCJNZ09); institutions and development in comparison by [Development, inequality, and international Political-Economy](../development-inequality-and-international-political-economy/Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S). From other areas: [Sociological theory and social explanation](../../sociology/sociological-theory-and-social-explanation/Sociological-theory-and-social-explanation.lingua#r_32N1ZSNH2MVEKZ5C7KQFDGRVQ3) for Weber and Marx; [Social structure, institutions, and inequality](../../sociology/social-structure-institutions-and-inequality/Social-structure-institutions-and-inequality.lingua#r_2BBFB310R6ZW979K8FQKN3M5RE); [Brazilian social thought](../../sociology/brazilian-social-thought/Brazilian-social-thought.lingua#r_PPM82TE1DGD6CHED687TS3D036) for Faoro and Leal; [Political geography](../../geography-and-communities/political-geography-and-geopolitics/Political-geography-and-geopolitics.lingua#r_8BZXZXZHCT262JJVMFXXNNFPEA); [Contemporary history](../../history/contemporary-history/Contemporary-history.lingua#r_5KDWAWTT8VR8WYZDR4G8326G98) and [History of Brazil](../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q); [Social philosophy and political judgment](../../philosophy/social-philosophy-and-political-judgment/Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA) for legitimacy and justice; [Methods of social investigation](../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1).
+
+**Mastery.**
+
+- *Foundation.* Explain the state, class, the median voter, collective action, institutions and the political business cycle; read Hobbes's chapter XIII and the opening of the Brumaire; compute an effective number of parties.
+- *Undergraduate.* Compare the contractarian, Marxian, pluralist, public-choice and institutional accounts of a policy decision; read Figueiredo and Limongi; use TSE, V-Dem and fiscal data correctly; write a sustained argument.
+- *Independent.* Complete [the investigation of the political business cycle in Brazil](research/Investigate-the-political-business-cycle-in-Brazil.lingua#r_BVAD68HCGYX13S1C02SGC4G88Y): state rival predictions in advance, test them with documented data, revise and preserve the evidence.
+
+**Sources.** [States and power sources](Sources.lingua#r_W4ZN5CK8KBK7DSKB3B28D39R2D) lists the texts, articles and data with what was inspected; the shared textbook and data are in [Political economy shared sources](../Sources.lingua#r_39MZKVKGVV9P435HSGFZN8HJ5J).
+
+**Evidence check — 2026-12-12.** Inspected on 12 December 2026: Hobbes's Leviathan on Project Gutenberg 3207, chapters XIII and XVII; the Eighteenth Brumaire on the Marxists Internet Archive, index, chapters I and VII; the SciELO abstracts of Figueiredo and Limongi 1998 and Gama Neto 2019; Crossref records for Downs 1957, North 1991, Nordhaus 1975 and Kalecki 1943; the Nobel lecture pages of North and Acemoglu; the TSE open data portal and the V-Dem site; CORE's unit 10 section titles. Not inspected: Kalecki's text, because the reprint site presented a bot challenge and the publisher's copy is behind access terms; the TSE's main site, which refused automated access; Abranches 1988, Weber, Tilly, Faoro, Leal, Dahl, Mills, Olson and Hibbs, named from the literature; Lei Complementar 179 of 2021 on the Planalto site, which did not answer.
+
+**Work left.** Read Abranches 1988 and Kalecki 1943 and add passages; add a lesson on corruption and its measurement; add a lesson on the military in Brazilian political economy with the history trails; test the investigation with a full dataset.
 
 **Parent:** [Political-Economy](../Political-Economy.lingua#r_2WPG1Y767BM24Z0K4BY6Y6T62W).
 } r_3H1ZBJRD94KFV7ZQ0AZVEQ14MZ
+
+Extension @states-power-and-political-institutions "lince.vocabulary" {
+ definitions {
+  states-power-and-political-institutions "A continuation through the state, classes, democracy, institutions, Brazilian presidentialism and the politics of economic policy. Other learning selections and source references keep their own predicates."
+ }
+}

@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+A Gentle Introduction to GIS — Tim Sutton, Otto Dassau and Marcelle Sutton (@carto-gentle-gis: 0, is #reference, #part-of @carto-sources) { r_03AVVJ483CB88E7HEKA4GTVAY2
+Tim Sutton, editor and lead author; Otto Dassau, assistant author; Marcelle Sutton, project manager. **A Gentle Introduction to GIS**, sponsored by the Chief Directorate: Spatial Planning and Information, Department of Land Affairs, Eastern Cape, with the Office of the Premier, Eastern Cape, South Africa; now part of the QGIS documentation. English, with translations in the QGIS documentation. [Online edition](https://docs.qgis.org/latest/en/docs/gentle_gis_introduction/index.html).
+
+**Licence:** the book includes the GNU Free Documentation License as its chapter 13. This trail links it and writes its own explanations.
+
+**Inspected on 12 December 2026:** the full table of contents with every section of chapters 1 to 11; the preamble's word from the editor with the sponsorship; chapter 12 on the authors; and the text of chapter 8, Coordinate Reference Systems, sections 8.1 Overview and 8.2 Map Projection in detail, with the headings of 8.3 to 8.13, including the three accuracy properties in 8.4 and UTM in 8.6. Other chapters were checked by their section lists, not read in full.
+
+**How to use it:** the plain-language background to each QGIS exercise. Its chapter 8 is the first reading on projections; chapters 3, 4 and 9 support vector data, attribute symbology and map production.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_03AVVJ483CB88E7HEKA4GTVAY2

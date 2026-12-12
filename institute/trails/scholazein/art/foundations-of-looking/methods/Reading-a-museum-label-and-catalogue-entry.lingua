@@ -1,0 +1,39 @@
+Import "../Foundations-of-looking.lingua"
+
+Read a museum label and a catalogue entry as documents with authors (@fol-museum-label: 0, is #chapter, #part-of @foundations-of-looking, #source "../sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD", #source "../sources/Heilbrunn-Timeline-Met.lingua#r_S7TZH5Y4N1WZ687VAQ8Q99XP1M", #source "../sources/Getty-Publications-Virtual-Library.lingua#r_MVGR5T91G518CWZ422THYCK3YV", #foundations-of-looking "Reading-a-technical-study.lingua#r_BHBKXYTJYZRJD37YVPYV0C1H1C") { r_Y0XV7Y9YSZBCSXPJF3ANS531RP
+**Read:** the Rijksmuseum's record for Vermeer's *The Milkmaid*, SK-A-2344, in [Museum open-access collections](../sources/Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD), all fields including provenance and documentation; one object record from the MASP collection and one from the Pinacoteca de São Paulo; and one free collection catalogue from the [Getty Publications Virtual Library](../sources/Getty-Publications-Virtual-Library.lingua#r_MVGR5T91G518CWZ422THYCK3YV), its introduction and one full catalogue entry.
+
+**The source first.** Here is the Milkmaid's record as the Rijksmuseum published it when this lesson was written, reduced to its fields:
+
+- **Title:** The Milkmaid. **Maker:** Johannes Vermeer, painter. **Date:** c. 1660.
+- **Object type:** painting. **Object number:** SK-A-2344.
+- **Material and technique:** oil on canvas. **Dimensions:** height 45.5 cm × width 41 cm.
+- **Subjects:** container of ceramics, kitchen maid, bread, milkmaid, foot-stove, milk; genre painting.
+- **Credit line:** Purchased with the support of the Vereniging Rembrandt. **Acquisition:** purchase, 1908. **Copyright:** public domain.
+- **Provenance:** "? Pieter Claesz van Ruijven (1624–1674) and Maria Simonsdr de Knuijt (1623–1681), Delft; ? their daughter, Magdalena van Ruijven…; her widower, Jacob Dissius…; his sale, Amsterdam, 16 May 1696, no. 2, fl. 175…" and then a chain of Amsterdam sales and collectors to the Six family, "from whose heirs, fl. 550,000, with 38 other paintings, with the support of the Vereniging Rembrandt, to the museum, 1908". Each step carries a reference, such as "Montias 1989, pp. 246–262".
+- **Documentation:** a list of books and articles on the painting.
+
+**What each field claims.** The short wall label — maker, title, date, medium, credit line, and a paragraph — is the summary of this record, and every field is a claim made by someone at some date.
+
+- **Attribution and date.** "c." means the date is estimated from style or documents, not signed or recorded. Other words carry weight too: "attributed to", "workshop of", "circle of", "follower of", "after" mark decreasing certainty that the named artist made it.
+- **Medium and support.** "Oil on canvas" is often confirmed by technical study; for older records it may be traditional.
+- **Dimensions.** Height before width, normally without the frame. Size changes how a work was meant to be seen: the Milkmaid is smaller than a laptop screen opened wide.
+- **Credit line and acquisition.** Who paid for the museum to own it and when. Here a private society of art lovers helped the state buy a national treasure from an old family, together with 38 other paintings.
+- **Provenance.** The chain of owners. The question marks are honest: the first owners are proposed, not proven. The historian John Michael Montias argued from Delft archives that Pieter van Ruijven was Vermeer's main patron and owned many of his paintings; the record accepts this with a question mark. Provenance answers the second lens — who wanted the work — and also an ethical question: whether it left a country, a church or a family by sale, gift, conquest or persecution.
+- **The label paragraph.** The paragraph on the wall is interpretation, and it changes. The Rijksmuseum's own record links "stories" that include a reading of the milkmaid as a sexual symbol and another of the picture as "extraordinary ordinary". Labels are short essays with an author, usually a curator, and a public in mind.
+
+**Its conditions.** The record is the product of an institution: curators, registrars, conservators and a database built over a century. Museums differ in what they publish. The Rijksmuseum, the Met and many others now publish full provenance online; others give only the wall label. In São Paulo, MASP shows its paintings on Lina Bo Bardi's glass easels (1968), with the label information placed on the back of each easel, so the visitor meets the picture first and the document second — a curatorial argument about looking.
+
+**Interpretation, and its rival.** The usual view treats the record as a neutral finding aid. The rival view, common in museum studies, treats it as a narrative that decides what counts: which names appear, which owners are silent, which language is used. Test both with one object from a collection that came from conquest or colonial trade, and with one Brazilian object whose label names an enslaved or anonymous maker only as "unknown".
+
+**Work.**
+
+1. Copy the full record of one painting from MASP or the Pinacoteca and one from the Rijksmuseum or the Met. Make a table of fields and mark what each museum publishes and omits.
+2. Write a 60-word wall label for *The Milkmaid* in Portuguese for a Brazilian museum, and a 60-word label for a child of ten.
+3. Read one catalogue entry from a Getty free catalogue and list every type of evidence it cites: documents, technical analysis, comparisons, earlier literature.
+4. Trace the provenance of one work in your chosen collection as far as the record allows, and mark each step as documented, proposed or unknown.
+
+**Continue:** [Read a technical study](Reading-a-technical-study.lingua#r_BHBKXYTJYZRJD37YVPYV0C1H1C).
+
+**Return:** [Foundations of looking](../Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y).
+} r_Y0XV7Y9YSZBCSXPJF3ANS531RP

@@ -1,0 +1,30 @@
+Import "../Architecture.lingua"
+
+Read drawings and building documents, and test a critique (@archh-drawings-and-documents: 0, is #chapter, #part-of @architecture-history, #source "../sources/Brasilia-Cidade-que-Inventei-Costa-IPHAN.lingua#r_PVZ7NTM7ZGQ9WBEW58SCSACGHB", #source "../sources/Modern-Architecture-Critical-History-Frampton.lingua#r_77RDA4JXY57RD8GJC1HDF7TETS", #source "../sources/Portal-Vitruvius-Arquitextos.lingua#r_25NYP6R0GR27PC1QTG7SGPWC8X", #source "../sources/UNESCO-World-Heritage-Brazilian-architecture.lingua#r_R5MCXAA3QW588EDSF3R6W5F7FF", #architecture-history "../research/Investigate-a-building.lingua#r_2B9315CBM212Q3JVJ5JCBJWKRD") { r_FP12PGGDDERENGFV5AMCJFTVAJ
+**Read:** in [Brasília, cidade que inventei — Relatório do Plano Piloto de Brasília, Lúcio Costa, IPHAN edition](../sources/Brasilia-Cidade-que-Inventei-Costa-IPHAN.lingua#r_PVZ7NTM7ZGQ9WBEW58SCSACGHB), the Edital do Concurso do Plano Piloto reprinted at the head of the IPHAN edition, with the competition's items on what each entry had to present; and one recent article on a building's history in the Arquitextos series of [Portal Vitruvius — Arquitextos and other Brazilian architecture journals](../sources/Portal-Vitruvius-Arquitextos.lingua#r_25NYP6R0GR27PC1QTG7SGPWC8X).
+
+This is the undergraduate methods lesson. The aim is to read a building as a historian reads a document: by establishing what the evidence is, who produced it, and what it can and cannot show.
+
+**1. Drawings as evidence.** Architectural drawings are arguments, not photographs. A competition drawing shows the building as the architect wanted the jury to see it; working drawings show what the builder was told to do; as-built drawings and surveys show what was done. Date each drawing, identify its author and purpose, check its scale and orientation, and compare it with the building today. A plan that omits the service rooms or the staff quarters is evidence of what the patron preferred not to see.
+
+**2. Paper trails.** In Brazil a building leaves traces in several archives: the municipal approval of the project (alvará) and the certificate of occupation (habite-se); notarial records of land sale; the contract with the builder; newspaper reports of inauguration; and, for protected buildings, the tombamento dossier of the heritage body — IPHAN at federal level, and state bodies such as São Paulo's CONDEPHAAT, Rio's INEPAC or Minas Gerais's IEPHA. Competition briefs, like the 1957 edital, tell you what the patron asked for. Each document has its own bias; the task is to cross them.
+
+**3. The building itself.** Read construction from the fabric: joints in masonry, changes of material, blocked openings, later floors added on top. Photograph systematically, with scale and date. Never damage the fabric and always ask permission inside private or protected buildings; for people interviewed, follow [Research ethics and professional practice](../../../ethics-and-responsibility/research-ethics-and-professional-practice/Research-ethics-and-professional-practice.lingua#r_0F68XVBQAG2JFA8ME14H9ATCWZ).
+
+**4. Testing a critique.** The previous lessons gave rival readings: structure against idea for Gothic; function, romance or rent for the skyscraper; utopia or segregation for Brasília. A critique becomes testable when it predicts something about the evidence. Jane Jacobs's claim that mixed uses make safe streets predicts more people on foot at more hours where shops and homes mix; Frampton's critical regionalism predicts attention to local climate and materials in the buildings he praises; Holston's critique predicts a growing gap between the planned centre and the periphery. Choose one critique and write down what you would expect to find if it is right, and what if it is wrong.
+
+**The four lenses as a checklist.** For any building document ask: which ideas does it state or assume; which patron or authority required it; what was the position of the person who drew or wrote it; and which materials and techniques does it specify or take for granted.
+
+**Interpretation.** The main method in architectural history combines formal analysis of the building with archival reconstruction of its commission and construction. **Rival approach.** Social and environmental historians start instead from use: who lives and works there now, how they changed it, how it performs in heat and rain. Good studies do both; your investigation will be judged on whether it does.
+
+**Work:**
+1. From the IPHAN edition, list what the 1957 edital required each entry to deliver. How did Costa's minimal entry — a report and sketches — fit or bend those requirements?
+2. Choose one listed building from the UNESCO or IPHAN records and list every kind of document you would need to reconstruct its history. Mark which you can reach online.
+3. Write a one-page protocol for photographing and measuring a building without harming it.
+
+**Connections:** [Historical inquiry and historiography](../../../history/historical-inquiry-and-historiography/Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3) for source criticism; [Geography, cartography and geographic information](../../../geography-and-communities/geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4) for maps and satellite images.
+
+**Continue:** [Independent investigation — one building from its documents](../research/Investigate-a-building.lingua#r_2B9315CBM212Q3JVJ5JCBJWKRD).
+
+**Return:** [Architecture](../Architecture.lingua#r_DQ0GYF1WQ1FQZ90K1FDNX8EF9T).
+} r_FP12PGGDDERENGFV5AMCJFTVAJ

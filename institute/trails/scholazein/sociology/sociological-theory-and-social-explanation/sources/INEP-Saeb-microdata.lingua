@@ -1,0 +1,13 @@
+Import "../Sociological-theory-and-social-explanation.lingua"
+
+Saeb microdata — Brazil's national basic-education assessment, INEP (@soctheo-saeb: 0, is #reference, #part-of @soctheo-sources) { r_TMJ7M9KV52JB411HYNNDPD706C
+Instituto Nacional de Estudos e Pesquisas Educacionais Anísio Teixeira, INEP. **Microdados do Saeb — Sistema de Avaliação da Educação Básica**. Portuguese. [Microdata page](https://www.gov.br/inep/pt-br/acesso-a-informacao/dados-abertos/microdados/saeb) · [Saeb page](https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/saeb).
+
+**Licence:** open government data published by INEP for public use; INEP's microdata are anonymised under the Lei Geral de Proteção de Dados, and identifying information is available only through its protected-data service, Sedap.
+
+**Inspected on 12 December 2026:** the microdata page and its download list: editions 1995, 1997, 1999, 2001, 2003, 2005, 2007 and 2009 (recalculated), 2011, 2013, 2015, 2017, 2019, 2021 (primary and secondary, and early childhood separately) and 2023 (with a separate early-childhood file); the page also names Sedap. A range request to the 2023 file on download.inep.gov.br did not answer from this machine that day; the files were not opened, so variable names must be taken from the dictionary inside each archive.
+
+**How to use it:** the independent investigation of this trail. Read the dictionary and the technical note of the chosen edition first; use the sampling weights; keep the files outside the repository.
+
+**Return:** [Sociological theory sources](../Sources.lingua#r_6V2G8X3Q8Z1C0A7K4H2W9M5B3D).
+} r_TMJ7M9KV52JB411HYNNDPD706C

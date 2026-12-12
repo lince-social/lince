@@ -1,0 +1,40 @@
+Import "../Early-modern-and-modern-world-history.lingua"
+
+Investigate the timing of the Great Divergence (@emmh-great-divergence-investigation: 0, is #chapter, #part-of @early-modern-and-modern-world-history, #source "../sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B", #source "../sources/Pomeranz-Great-Divergence.lingua#r_ZABSFMTXWVN4KBDWHY4FKYS5JW", #source "../sources/Smith-Wealth-of-Nations.lingua#r_QS7Q06KDJWBFC8PGZ20N90DH12", #source "../sources/Qianlong-Letter-to-George-III.lingua#r_SAJYM03PWTK3H43AT67E5AH551", #source "../sources/Hobsbawm-Age-of-Revolution.lingua#r_DVEG48DJYN4KCMSCVZ5YX5X8ZF") { r_X83AQV3WFM51BPS9KE6PN3CPJ5
+**Read:** the [Maddison Project Database 2023](../sources/Maddison-Project-Database.lingua#r_5ERZCV7RCTNPB4XCFP59DXW76B): download mpd2023_web.xlsx from the Dataverse record, and read its Notes and Sources sheets before any numbers; the argument of [Pomeranz, The Great Divergence](../sources/Pomeranz-Great-Divergence.lingua#r_ZABSFMTXWVN4KBDWHY4FKYS5JW); [Smith, Wealth of Nations](../sources/Smith-Wealth-of-Nations.lingua#r_QS7Q06KDJWBFC8PGZ20N90DH12), Book I, chapter VIII, on China as long stationary; [Hobsbawm, The Age of Revolution](../sources/Hobsbawm-Age-of-Revolution.lingua#r_DVEG48DJYN4KCMSCVZ5YX5X8ZF), chapter 1 The World in the 1780s. The country papers listed in the workbook's source sheet are the next layer: Broadberry, Guan and Li, China, Europe and the Great Divergence, Journal of Economic History, 2018; Broadberry and coauthors, British Economic Growth 1270–1870, 2015. For the regional comparison, find Li Bozhong and Jan Luiten van Zanden's 2012 article comparing the Yangzi delta and the Netherlands in the Journal of Economic History, and Robert Allen and coauthors' 2011 study of wages, prices and living standards in China in the Economic History Review; both are named here and were not inspected in this trail's evidence check.
+
+**The question.** When did the incomes of the richest parts of Europe and of China separate, and why? Three answers compete.
+
+1. *Late divergence* — Pomeranz and the California school: the advanced regions were comparable until about 1750–1800; the gap opened with coal and the Americas in the nineteenth century.
+2. *Early divergence* — Broadberry and others, using reconstructed national accounts: north-western Europe pulled ahead centuries earlier, and China's average income fell during the eighteenth century while Britain's rose.
+3. *Older Eurocentric readings*, from Smith's stationary China to many twentieth-century textbooks: the gap was structural and old, a matter of institutions or culture.
+
+**What the data say at first sight.** In the 2023 workbook, sheet GDPpc, in 2011 dollars per person, Britain's income was 1.39 times China's in 1600, 1.56 times in 1700, 2.55 times in 1750, 3.61 times in 1800 and 5.05 times in 1850. China's series falls from 1,543 in 1700 to 926 in 1800; Britain's rises from 2,412 to 3,343. On these numbers the divergence was well under way by 1750, which is the early-divergence answer.
+
+**The alternative explanation to test.** Before concluding, test whether the first-sight result is an artefact of scale and measurement.
+
+- *Scale.* Pomeranz compared the Yangzi delta with England, not China with Britain. A national average for an empire of hundreds of millions, including poor frontier provinces, can fall while its richest region holds its level, simply because population moved to the frontier. If the gap between the delta and England was small in 1750 while the gap between China and Britain was large, both camps could be partly right.
+- *Measurement.* The Maddison numbers convert historical output into 2011 international dollars through long chains of price indexes and benchmarks. Ask how sensitive the ratio is to the choice of benchmark and to the deflators the country papers use; real-wage series built from grain and cloth prices are a second, independent measure.
+- *Composition.* Per capita output and living standards are not the same thing: life expectancy, height, consumption of sugar and cloth, and working hours can move differently.
+
+**The task.**
+
+1. Extract the GDP per capita of the United Kingdom, the Netherlands, China, India and Japan for every year available from 1600 to 1870. Record the cell range, the sheet and the unit.
+2. Compute the ratios of Britain and the Netherlands to China and India, and plot them on a log scale. Mark 1750 and 1800.
+3. Read the source sheet entries for China and Britain and, if you can reach them, the method sections of the two country papers. Write down what kind of evidence underlies the eighteenth-century Chinese estimate.
+4. Find a regional estimate for the Yangzi delta in the literature named above and place it on your chart, with its own unit and benchmark stated. If the units cannot be reconciled, say so and compare growth rates rather than levels.
+5. Bring in one independent measure: a real-wage series for London, Amsterdam, Beijing or Canton from the Allen study, or life expectancy.
+6. Decide between the three answers, or state a combination. Then write down which single piece of new evidence would most change your conclusion.
+
+**Evidence to preserve.** The exact file you used, with its Dataverse DOI, file name, version and release date, the date you downloaded it and its SHA-256 checksum; the trail's own check of 12 December 2026 recorded ecc5916ca12789b983fc4be437f8a354bbf4291323605324ac3e0aea4c57cbb6 for mpd2023_web.xlsx. Keep a copy of the extraction script or spreadsheet with every transformation, the list of sources cited by the workbook for each series you use, and a log of each decision you made and why. Keep raw files outside the repository, as the Institute's rules require, and link them.
+
+**Its conditions.** The dialectic card here applies to the historian's own tools. National-accounts reconstruction is a technique invented in the twentieth century for states that wanted to measure growth; projecting it back to 1600 requires assumptions about prices, wages and population that the sources only partly support. The environment of the evidence also matters: Chinese local gazetteers and price lists survive in different ways from English manorial and probate records. And the organisation of research — which universities and projects build which series — shapes which comparisons become easy to make.
+
+**Revise.** Write the conclusion first, as a hypothesis of no more than 200 words, before step 3. After step 6, rewrite it, and keep both versions. The revision, and the reasons for it, are part of the result.
+
+**Mastery check.** This investigation meets the independent level when it uses the primary dataset directly, tests at least one alternative explanation with evidence, preserves every file and step, and revises its conclusion in writing. Present it to someone who holds the opposite view and record their strongest objection.
+
+Related trails: [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF) for the long series; [Development, inequality, and international Political-Economy](../../../political-economy/development-inequality-and-international-political-economy/Development-inequality-and-international-Political-Economy.lingua#r_34KW7KS9CP6TSBK63H7JJNX64S) for the theories of development that this question feeds.
+
+**Return:** [Early modern and modern world history](../Early-modern-and-modern-world-history.lingua#r_27AZJWR6C6Y5DVRSDA9SSWKEQH).
+} r_X83AQV3WFM51BPS9KE6PN3CPJ5

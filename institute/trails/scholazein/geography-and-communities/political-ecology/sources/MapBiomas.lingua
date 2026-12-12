@@ -1,0 +1,13 @@
+Import "../Political-ecology.lingua"
+
+MapBiomas — annual land cover and land use of Brazil (@polecol-src-mapbiomas: 0, is #reference, #part-of @polecol-sources) { r_3MPAZFJ3DA42XDQ642S21BCD66
+MapBiomas network. **MapBiomas Brasil: annual maps of land cover and land use from 1985.** Portuguese and English. [Front page](https://brasil.mapbiomas.org/) · [Land cover and use](https://brasil.mapbiomas.org/iniciativas-e-produtos/cobertura-e-uso-da-terra/) · [Alerta](https://plataforma.alerta.mapbiomas.org/) · [Água](https://brasil.mapbiomas.org/iniciativas-e-produtos/agua/) · [Fogo](https://brasil.mapbiomas.org/iniciativas-e-produtos/fogo/).
+
+**Licence:** not stated on the front page as read; check the terms on the data pages before reuse and cite the collection version.
+
+**Inspected on 12 December 2026:** the front page, through a reader: the network of universities, NGOs and technology companies, the classification of 30-metre Landsat images on Google Earth Engine from 1985, the products, the announcement of Collection 11 in August 2026, and a notice that GeoTIFF downloads were temporarily suspended in favour of Earth Engine assets.
+
+**How to use it:** land-cover change for the forest lesson, the methods lesson and the investigation.
+
+**Return:** [Political ecology sources — Josué de Castro, Blaikie and Brookfield, Brazilian research and public records of land, water and forest conflicts](../Sources.lingua#r_2FVPAWBPCNY7DJKT37Q3H1XF1V).
+} r_3MPAZFJ3DA42XDQ642S21BCD66

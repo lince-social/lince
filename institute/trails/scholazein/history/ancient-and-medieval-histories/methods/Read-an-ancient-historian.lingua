@@ -1,0 +1,38 @@
+Import "../Ancient-and-medieval-histories.lingua"
+
+Read an ancient historian as a source: Herodotus and Thucydides (@amh-read-historian: 0, is #chapter, #part-of @ancient-and-medieval-histories, #source "../sources/Herodotus-Macaulay.lingua#r_646507TYF2KAH9Y3143607CWF2", #source "../sources/Thucydides-Crawley.lingua#r_19ZYXEN2SZ5A709AADBGCA25EW", #source "../sources/Yale-Kagan-Ancient-Greek-history.lingua#r_J083ZAKWV65MAQZ9JDD4HZA84Q", #ancient-and-medieval-histories "../medieval/The-end-of-the-western-empire-and-Byzantium.lingua#r_BSYYCPRSXXT85NNAC4N4N6VJC2") { r_DPG5V0KCBKBCNQB3B5341GQWJP
+**Read:** [Herodotus, translated by G. C. Macaulay](../sources/Herodotus-Macaulay.lingua#r_646507TYF2KAH9Y3143607CWF2), the opening sentence of Book I; Book II, chapters 1–5 and 99; Book III, chapters 89–97. [Thucydides, translated by Richard Crawley](../sources/Thucydides-Crawley.lingua#r_19ZYXEN2SZ5A709AADBGCA25EW), Book I, chapters 20–23; Book V, chapters 84–116, the Melian dialogue. Before this lesson, complete [Criticise a written source: origin, transmission, credibility](../../historical-inquiry-and-historiography/methods/Criticism-of-written-sources.lingua#r_VG72Y0X3K37FCJ89P3GHBEBDJT).
+
+**Why a methods lesson here.** Most of what we know about the political history of the Persian Wars and of fifth-century Greece comes from two authors. Both are artists and theorists as well as reporters. An undergraduate historian must be able to use them as sources — saying where each statement comes from, how its author could know it, and what he wanted — rather than as authorities.
+
+**The source first.** Herodotus opens with his purpose: "This is the Showing forth of the Inquiry of Herodotus of Halicarnassos, to the end that neither the deeds of men may be forgotten by lapse of time, nor the works great and marvellous, which have been produced some by Hellenes and some by Barbarians, may lose their renown; and especially that the causes may be remembered for which these waged war with one another." The Greek word rendered "Inquiry" is historia. In Book II he labels his evidence: "Hitherto my own observation and judgment and inquiry are the vouchers for that which I have said; but from this point onwards I am about to tell the history of Egypt according to that which I heard". He reasons from landscape as well as report: the Egypt the Greeks sail to is "a gift of the river", built of silt. Thucydides, a generation later, defines his method against such work. Of speeches, "my habit has been to make the speakers say what was in my opinion demanded of them by the various occasions, of course adhering as closely as possible to the general sense of what they really said". Of events, he "did not even trust my own impressions", testing reports "by the most severe and detailed tests possible", and found eyewitnesses disagreeing from "imperfect memory" or "undue partiality". He wrote "not as an essay which is to win the applause of the moment, but as a possession for all time".
+
+**Its conditions.** Herodotus, from a Greek city under Persian rule in Asia Minor, travelled widely, spoke Greek only, and relied on interpreters, priests and local informants; he read his work aloud to audiences. Thucydides was an Athenian general, exiled after failing to save the city of Amphipolis, who spent twenty years among both sides; his history breaks off in 411 BCE. Neither cites documents systematically; both compose speeches. Both wrote in a culture in which history was also literature and moral instruction.
+
+**Method: four tests for any ancient narrative.**
+
+1. *Source of knowledge.* For each statement, is it autopsy (seen), hearsay (heard, from whom), inference or invention? Herodotus often tells you; Thucydides rarely does.
+2. *Interest and genre.* What did the author and his informants gain from this version? The Persians' joke about Darius the shopkeeper is Persian court gossip filtered through a Greek.
+3. *Independent control.* Is there an inscription, a coin, an archaeological layer or a text from the other side? Herodotus's list of satrapies can be compared with Darius's own inscriptions and with the Persepolis administrative tablets.
+4. *Structure and rhetoric.* Is the passage shaped to make a point? The Melian dialogue, in which the Athenians say that "the strong do what they can and the weak suffer what they must", is a composed debate that serves Thucydides's analysis of power, not a transcript.
+
+**Dialectic card.**
+
+- *Tools and techniques:* the alphabet and papyrus books; public reading; travel and interpreters; for us, epigraphy, archaeology and translation.
+- *Environment:* the Nile's silt that Herodotus reasoned from; the Aegean sea power that Thucydides analysed.
+- *Work and power:* the historians were citizens of the leisured class; their informants were priests, officials and soldiers; the enslaved and the poor appear mainly as numbers.
+- *Which changed which:* the material and political world set what the historians could see and wanted to say; their texts, in turn, shaped how later centuries imagined that world.
+
+**Interpretation.** The common reading opposes Herodotus the storyteller to Thucydides the scientist. The rival reading, now widespread, sees Herodotus as a careful collector who openly marks his sources and his doubts, and Thucydides as a powerful but less transparent author whose speeches and selection shape the reader without showing the evidence. A third, structural reading asks whose experience both omit. Decide where you stand after the work below.
+
+**Work.**
+
+1. Take Herodotus III.89–97 and apply the four tests; write one paragraph per test.
+2. Take Thucydides I.22 and say which of his promises you can check, and how.
+3. Read the Melian dialogue and list what in it must be Thucydides's composition.
+4. Write 1,000 words: is Thucydides more reliable than Herodotus? Use one passage from each and one non-literary source.
+
+**Continue:** [Open era 5: the end of the western empire and the survival of Byzantium](../medieval/The-end-of-the-western-empire-and-Byzantium.lingua#r_BSYYCPRSXXT85NNAC4N4N6VJC2). Ancient historians as literature are read in [Ancient literature](../../../literature/ancient-literature/Ancient-literature.lingua#r_B726QYZZHHKCGEWWE955VZMN23).
+
+**Return:** [Ancient and medieval histories](../Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX).
+} r_DPG5V0KCBKBCNQB3B5341GQWJP

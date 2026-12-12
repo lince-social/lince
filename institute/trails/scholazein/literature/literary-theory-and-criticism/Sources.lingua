@@ -1,0 +1,79 @@
+Import "Literary-theory-and-criticism.lingua"
+Import "sources/Fry-Introduction-to-Theory-of-Literature-Open-Yale.lingua"
+Import "sources/Eagleton-Literary-Theory-An-Introduction.lingua"
+Import "sources/Auerbach-Mimesis.lingua"
+Import "sources/Lukacs-Theory-of-the-Novel.lingua"
+Import "sources/Watt-Rise-of-the-Novel.lingua"
+Import "sources/Saussure-Cours-de-linguistique-generale.lingua"
+Import "sources/Shklovsky-Art-as-Device.lingua"
+Import "sources/Candido-Dialetica-da-malandragem.lingua"
+Import "sources/Candido-Literatura-e-sociedade.lingua"
+Import "sources/Schwarz-Ao-vencedor-as-batatas.lingua"
+Import "sources/Cevasco-Schwarz-literatura-mundial.lingua"
+Import "sources/Jauss-Literary-history-as-a-challenge.lingua"
+Import "sources/Iser-The-reading-process.lingua"
+Import "sources/Freud-Interpretation-of-Dreams-Brill.lingua"
+Import "sources/Woolf-A-Room-of-Ones-Own.lingua"
+Import "sources/Barthes-Death-of-the-Author-Aspen.lingua"
+Import "sources/Guimaraes-Caldwell-and-Hemley-on-Dom-Casmurro.lingua"
+Import "sources/Homer-Odyssey-Butler.lingua"
+Import "sources/King-James-Bible-Genesis.lingua"
+Import "sources/Tolstoy-War-and-Peace-Maude.lingua"
+Import "sources/Keats-Poems-1820-Robertson.lingua"
+Import "sources/Grimms-Fairy-Tales.lingua"
+Import "sources/Defoe-Robinson-Crusoe.lingua"
+Import "sources/Almeida-Memorias-de-um-sargento-de-milicias.lingua"
+Import "sources/Machado-Memorias-postumas-de-Bras-Cubas.lingua"
+Import "sources/Flaubert-Madame-Bovary-Marx-Aveling.lingua"
+Import "sources/Sophocles-Oedipus-the-King-Storr.lingua"
+Import "sources/Bronte-Jane-Eyre.lingua"
+Import "sources/Balzac-Sarrasine-Bell.lingua"
+Import "sources/Machado-Dom-Casmurro.lingua"
+Import "sources/Shakespeare-Hamlet.lingua"
+
+Literary theory and criticism — sources (@littheory-sources: 0, is #chapter, #part-of @literary-theory-and-criticism) { r_QCZ3YMNPY2RA8P0SPGV95MMZR6
+The trail's reading joins an open course, the theorists themselves, Brazilian criticism and the literary works each theory is tested on. Copyrighted theory books are assigned by chapter and are to be bought or borrowed; their records say plainly that they were identified from catalogues and not opened. The literary works are read in open editions on Project Gutenberg, Wikisource and Project Gutenberg Australia. All books, PDFs and recordings stay outside this repository.
+
+**Course, theory and criticism:**
+
+- [Introduction to Theory of Literature, ENGL 300 — Paul H. Fry, Open Yale Courses](sources/Fry-Introduction-to-Theory-of-Literature-Open-Yale.lingua#r_2JFH53CKTHTHZSVRYQWXP1FXMD)
+- [Literary Theory: An Introduction — Terry Eagleton](sources/Eagleton-Literary-Theory-An-Introduction.lingua#r_VGAJXWWHVB5Z55WFRJ74J1KGGZ)
+- [Mimesis: The Representation of Reality in Western Literature — Erich Auerbach](sources/Auerbach-Mimesis.lingua#r_PX2GV7P0Y60B6FWCK2PWWZXZNY)
+- [The Theory of the Novel — Georg Lukács, translated by Anna Bostock](sources/Lukacs-Theory-of-the-Novel.lingua#r_N0S2Z50ZC873QPVXY8SFXFHB6K)
+- [The Rise of the Novel: Studies in Defoe, Richardson and Fielding — Ian Watt](sources/Watt-Rise-of-the-Novel.lingua#r_1CANA7FTXAH44B1Z8Y2X11KYSG)
+- [Cours de linguistique générale — Ferdinand de Saussure, Wikisource](sources/Saussure-Cours-de-linguistique-generale.lingua#r_7WF6ADWQBNRAM08YQFT45TYCHA)
+- [Art as Device — Viktor Shklovsky](sources/Shklovsky-Art-as-Device.lingua#r_R3ZE63V2DNY61GA67F594PHETA)
+- [Dialética da malandragem — Antonio Candido](sources/Candido-Dialetica-da-malandragem.lingua#r_SVGBBT8XZ582EHYA0J80HC6KZS)
+- [Literatura e sociedade — Antonio Candido](sources/Candido-Literatura-e-sociedade.lingua#r_71GEKR77PPRHNMGB8K2C4GKW07)
+- [Ao vencedor as batatas, with As ideias fora do lugar — Roberto Schwarz](sources/Schwarz-Ao-vencedor-as-batatas.lingua#r_RPV91A2XPET8PQ23KN7FT3BBHE)
+- [Roberto Schwarz: a literatura mundial fora do lugar — Maria Elisa Cevasco](sources/Cevasco-Schwarz-literatura-mundial.lingua#r_WSZRJP526078XYWVVCYQNTDZ7M)
+- [Literary History as a Challenge to Literary Theory — Hans Robert Jauss](sources/Jauss-Literary-history-as-a-challenge.lingua#r_26YD2J8F2JNVD9S5PJJ6FBTQB0)
+- [The Reading Process: A Phenomenological Approach — Wolfgang Iser](sources/Iser-The-reading-process.lingua#r_Q9X58YPDBGVTP761NQRY61AMSJ)
+- [The Interpretation of Dreams — Sigmund Freud, translated by A. A. Brill](sources/Freud-Interpretation-of-Dreams-Brill.lingua#r_K9NHY6ZGZXATCFJ6BA8JRAZDCK)
+- [A Room of One's Own — Virginia Woolf](sources/Woolf-A-Room-of-Ones-Own.lingua#r_Q9K296Q4FAPE9YS6J7N773WG5F)
+- [The Death of the Author — Roland Barthes, Aspen 5 and 6](sources/Barthes-Death-of-the-Author-Aspen.lingua#r_JMHRW54165G10121AKT1D3ADHF)
+- [Helen Caldwell, Cecil Hemley and their deliberations over Dom Casmurro — Hélio de Seixas Guimarães](sources/Guimaraes-Caldwell-and-Hemley-on-Dom-Casmurro.lingua#r_R3JKZQSSMX2RYNP468N8NG0BHB)
+
+**Literary works read with the theories:**
+
+- [The Odyssey — Homer, translated by Samuel Butler](sources/Homer-Odyssey-Butler.lingua#r_RA00DJDN9AT4GP3A1W09AG79X1)
+- [The King James Version of the Bible — Genesis](sources/King-James-Bible-Genesis.lingua#r_7JZ1B94S0TSTYVDQ0M6ZMX425F)
+- [War and Peace — Leo Tolstoy, translated by Louise and Aylmer Maude](sources/Tolstoy-War-and-Peace-Maude.lingua#r_HKKX310NSV7Q3YANQ2H83AWBB8)
+- [Keats: Poems Published in 1820 — edited by M. Robertson](sources/Keats-Poems-1820-Robertson.lingua#r_ZRBRDWF4TWZ6ZMRKP5EGMEEPST)
+- [Grimms' Fairy Tales — Jacob and Wilhelm Grimm](sources/Grimms-Fairy-Tales.lingua#r_6MFHH2PXHGVPN3Q2EK9RE19P1R)
+- [Robinson Crusoe — Daniel Defoe](sources/Defoe-Robinson-Crusoe.lingua#r_P870HBF2A1S6C2GTGMVFNDFJ1C)
+- [Memórias de um sargento de milícias — Manuel Antônio de Almeida](sources/Almeida-Memorias-de-um-sargento-de-milicias.lingua#r_1DA7GQTXQXWWV1K4TQK2WFS3GB)
+- [Memórias póstumas de Brás Cubas — Machado de Assis](sources/Machado-Memorias-postumas-de-Bras-Cubas.lingua#r_RV0CK60436TT504EB21GC66KEF)
+- [Madame Bovary — Gustave Flaubert, translated by Eleanor Marx-Aveling](sources/Flaubert-Madame-Bovary-Marx-Aveling.lingua#r_CR6HDFBR4W6CW8FVXV3DYH21KS)
+- [Oedipus the King — Sophocles, translated by F. Storr](sources/Sophocles-Oedipus-the-King-Storr.lingua#r_1QFH4FVMDTZP9KQY9B0P1RZFG1)
+- [Jane Eyre — Charlotte Brontë](sources/Bronte-Jane-Eyre.lingua#r_P3GW5208CNCG5KHE8XBY2HDSVR)
+- [Sarrasine — Honoré de Balzac, translated by Clara Bell](sources/Balzac-Sarrasine-Bell.lingua#r_YC4VS78QWRXBF7VGB65QTGTXWR)
+- [Dom Casmurro — Machado de Assis](sources/Machado-Dom-Casmurro.lingua#r_46XJK2HBWN85J13B0WX7E63GNZ)
+- [Hamlet — William Shakespeare](sources/Shakespeare-Hamlet.lingua#r_CSWE0JNJMS87Z4BEQBFN26ZG1F)
+
+**Shared with another trail:** Aristotle's Poetics in Butcher's translation is recorded once, in [Poetics](../../philosophy/ancient-greek-philosophy/sources/Poetics.lingua#r_188F7W37RPBA4RSDC6C373SN67) of the Ancient Greek philosophy trail, and is not duplicated here.
+
+**Access.** Fry's lectures are CC BY-NC-SA 3.0 with third-party exclusions; Candido's article in the Revista do Instituto de Estudos Brasileiros and Guimarães's article on SciELO are CC BY 4.0; Cevasco's article and the Mota interview are CC BY-NC 4.0; the literary works, Freud's Brill translation and Saussure's French text are in the public domain where they are hosted, and Woolf's essay is public domain in Australia, Brazil and, since 2025, the United States. The Lukács chapters at the Marxists Internet Archive and Barthes's essay at UbuWeb are reproductions without an open licence: link, do not copy. Eagleton, Auerbach, Watt, Shklovsky, Jauss, Iser, Candido's Literatura e sociedade and Schwarz's books are in copyright. Every record was checked on 12 December 2026.
+
+**Return:** [Literary theory and criticism](Literary-theory-and-criticism.lingua#r_4S7B496C6HPN4AK709BK28CDV1).
+} r_QCZ3YMNPY2RA8P0SPGV95MMZR6

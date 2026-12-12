@@ -1,0 +1,40 @@
+Import "../Epistemology-and-the-life-of-knowledge.lingua"
+
+Kant and the synthetic a priori — how is knowledge that experience cannot give possible (@phepi-synthetic-a-priori: 0, is #chapter, #part-of @epistemology-and-the-life-of-knowledge, #source "../sources/Kant-Prolegomena-and-Critique.lingua#r_KBZ1KV1387XDVSQ7V0A29X98RY", #source "../sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX", #epistemology-and-the-life-of-knowledge "../methods/Science-testimony-and-the-growth-of-knowledge.lingua#r_W8ZXQJVJ5JKZA6DNY4F4AHEMV5") { r_CQ6SMRX91CDET5844CYY039KJJ
+**Read:** Kant, [Prolegomena to Any Future Metaphysics](../sources/Kant-Prolegomena-and-Critique.lingua#r_KBZ1KV1387XDVSQ7V0A29X98RY), the preface and §§1–5; then the [Critique of Pure Reason](../sources/Kant-Prolegomena-and-Critique.lingua#r_KBZ1KV1387XDVSQ7V0A29X98RY), Introduction sections IV–VI, the second-edition text cited as B10–B24. Portuguese companion: Célia Teixeira, Conhecimento A Priori, in the [Compêndio em Linha](../sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX).
+
+**Preparation:** [Experience and induction](Experience-and-induction.lingua#r_7WPGR8VP0JAD6JA0Z31N35XKDN). Kant's whole philosophy is followed in the [Enlightenment and Kant](../../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) trail; this lesson takes only its answer to the question of knowledge.
+
+**The inherited question.** Rationalists such as Leibniz held that reason alone yields knowledge of the world; empiricists such as Hume answered that reason yields only relations of ideas, and everything about the world comes from experience, which cannot give necessity. Kant accepts Hume's challenge. In the preface to the Prolegomena he writes that "the suggestion of David Hume was the very thing, which many years ago first interrupted my dogmatic slumber". If Hume is right about causation, he is right about all of metaphysics — and, Kant fears, about mathematics and natural science too.
+
+**The source first.** Kant crosses two distinctions. A judgment is analytic when the predicate is already contained in the concept of the subject ("all bodies are extended"), synthetic when it adds something ("all bodies are heavy"). Knowledge is a priori when it is independent of all experience, a posteriori when it rests on experience. Analytic judgments are all a priori and explain without extending knowledge. Synthetic a posteriori judgments extend knowledge but only with the contingency of experience. The question of the Critique is whether there are synthetic a priori judgments, and how they are possible. Kant's examples say they exist. "7 + 5 = 12" is not analytic, because however long you analyse the concept of the sum of seven and five, you will not find twelve in it; you must count on your fingers or on points, in intuition. "The straight line between two points is the shortest" adds a magnitude to a quality. And the principle that every event has a cause — the very principle Hume doubted — is necessary and universal, yet not contained in the concept of an event.
+
+**Its conditions.** Kant taught for decades at the university of Königsberg, a Baltic port of the Prussian state, first as an unsalaried lecturer living from student fees and from 1770 as professor of logic and metaphysics, lecturing on physical geography, anthropology and mathematics as well. The Critique of Pure Reason appeared in 1781 after a "silent decade"; it was read as obscure, a hostile review accused it of Berkeley's idealism, and Kant wrote the Prolegomena in 1783 as a shorter, analytic presentation, then revised the Critique for the second edition of 1787. His world was the world of Newtonian physics, of Frederick the Great's relatively tolerant censorship, and of the Enlightenment's demand that reason judge every authority, including itself.
+
+**Reconstruction.**
+
+1. Mathematics and pure natural science contain judgments that are necessary and universal.
+2. Necessity and universality cannot come from experience, which shows only what is, not what must be.
+3. These judgments are not analytic.
+4. Therefore there is synthetic a priori knowledge.
+5. Such knowledge is possible only if its objects must conform to the forms of our sensibility — space and time — and to the categories of our understanding, rather than our knowledge conforming to things as they are in themselves.
+6. Therefore we know a priori only appearances, not things in themselves.
+
+Step 5 is Kant's "Copernican" turn. It saves necessity at a price: we can be certain about the form of any possible experience, but not about reality beyond experience, which is why speculative metaphysics of God, freedom and the soul fails as knowledge.
+
+**Interpretation.** The main reading, held across most of the history of philosophy, is that Kant's synthesis of rationalism and empiricism set the terms for everything after: knowledge as the joint product of what is given and what the mind contributes. The strongest objection comes from mathematics and physics themselves. Non-Euclidean geometries, and Einstein's use of one in general relativity, showed that the geometry of physical space is an empirical question; Frege and Russell tried to show that arithmetic is analytic, reducible to logic; and the logical empiricists concluded that there is no synthetic a priori at all. Quine went further and attacked the analytic–synthetic distinction itself in "Two Dogmas of Empiricism" in 1951. Kant's defenders answer that pure intuition is not a claim about physical space, and that his question — what must be presupposed for experience to be possible — survives the loss of his examples.
+
+**Place in the conversation.** After Kant, Hegel criticises the thing in itself; neo-Kantians tie the categories to the sciences; Peirce reworks them as habits of inquiry; Husserl's phenomenology asks again how objects are constituted for consciousness; Kuhn's paradigms have been read as historical, revisable "categories".
+
+**Shared foundations:** [Relativity and gravitation](../../../../ergon/hephaestus/physics/relativity-and-gravitation/Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW) for the physics that made geometry empirical; [Read a statement's logical form and check equivalences with a truth table](../../../../ergon/hephaestus/mathematics/mathematical-foundations-logic-and-proof/foundations/Logical-form-and-truth-tables.lingua#r_EJRJE2APT6MGVYYDWDVT9RSFVX) for what "analytic" came to mean in logic.
+
+**Work:**
+
+1. Classify ten sentences as analytic or synthetic and as a priori or a posteriori, including "every effect has a cause", "every event has a cause", "water is H2O", "Brasília is the capital of Brazil" and "a week has seven days". Defend each hard case.
+2. Reconstruct Kant's 7 + 5 = 12 argument and Frege's reply in parallel columns.
+3. In 400 words, answer: does the success of non-Euclidean geometry refute Kant, or only one of his examples?
+
+**Continue:** [Science, testimony and the growth of knowledge](../methods/Science-testimony-and-the-growth-of-knowledge.lingua#r_W8ZXQJVJ5JKZA6DNY4F4AHEMV5).
+
+**Return:** [Epistemology and the life of knowledge](../Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D).
+} r_CQ6SMRX91CDET5844CYY039KJJ

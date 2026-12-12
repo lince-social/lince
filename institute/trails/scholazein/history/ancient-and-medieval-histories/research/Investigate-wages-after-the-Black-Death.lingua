@@ -1,0 +1,32 @@
+Import "../Ancient-and-medieval-histories.lingua"
+
+Investigate wages after the Black Death with the Bank of England dataset (@amh-investigation: 0, is #chapter, #part-of @ancient-and-medieval-histories, #source "../sources/Bank-of-England-Millennium-dataset.lingua#r_BQ3P7G9BCJPSX608MGX0Y16KBF", #source "../sources/Statute-of-Labourers.lingua#r_GK47539BCSD69PK6W99B8G34YH", #source "../sources/Anderson-Passages.lingua#r_6ZXKC3F0FZ49RT7H2TECNKWTMY") { r_K1S7EJFN60285E2VTWW63Z76FH
+**Read before starting:** the notes and the sheets on population, wages and prices, and real consumption and product wages in [A millennium of macroeconomic data for the UK — Bank of England](../sources/Bank-of-England-Millennium-dataset.lingua#r_BQ3P7G9BCJPSX608MGX0Y16KBF), version 3.1; [The Statute of Labourers, 1351](../sources/Statute-of-Labourers.lingua#r_GK47539BCSD69PK6W99B8G34YH); the lesson [Close era 5: the Black Death and the price of labour](../medieval/The-Black-Death-and-labour.lingua#r_6HFV58CGN3Z5MPFQFAR5949KXX).
+
+**The question.** Did the Black Death raise English workers' real wages, how fast, and for how long — and does the timing fit a demographic explanation, in which wages follow the land–labour ratio, or a class-power explanation, in which wages rise only as far and as fast as workers can overcome the lords' resistance, as Robert Brenner argued?
+
+**The data.** The dataset is a single large spreadsheet assembled by Bank of England economists from published reconstructions. The relevant sheets are: the population of England from 1086 onwards, after Broadberry, Campbell, Klein, Overton and van Leeuwen; nominal wages and prices from 1209, drawing on Gregory Clark's series of farm and building wages; and real consumption and product wages from 1209. Each column has a source note: read it before using the column. Some values are interpolated, shown in red in the spreadsheet. Download the file, record the download date and version, and keep it outside this repository.
+
+**The task.**
+
+1. *Describe the shock.* Plot England's population from 1300 to 1500. Measure the fall from 1348 to 1351 and say when, if ever, the pre-plague level returns.
+2. *Describe the response.* Plot nominal daily wages for farm and building workers and the real consumption wage, 1300 to 1500. Compute averages for 1330–1347, 1350–1359, 1360–1379, 1380–1399 and 1400–1449.
+3. *Separate the parts.* A real wage is a nominal wage divided by prices. Did real wages rise because money wages went up, or because grain prices fell? Look at the decade-by-decade change in each.
+4. *Test the statute.* If the Statute of Labourers had worked, nominal wages should stay near their pre-1348 level for some years after 1351. Do they? For whom?
+5. *Test the explanations.* A demographic model predicts that real wages rise soon after the population fall and stay high while population stays low. A class-power model predicts delay, uneven rises across groups and places, and jumps around moments of conflict such as the revolt of 1381. Compare both predictions with your series. Then test an alternative that neither stresses: harvests and prices driven by weather, using the price columns.
+6. *Check the sources.* Read Clark's description of how the wage series was built, and those of Humphries and Weisdorf, whose annual-earnings series is also in the dataset. Daily wage rates do not say how many days people worked; what difference would that make?
+7. *Conclude and revise.* Write about 2,000 words: what the data show, which explanation they support, what they cannot show, and what other evidence — manor court rolls, prosecutions under the statute, regional wage studies — would test your conclusion.
+
+**Evidence to preserve.** The downloaded spreadsheet and its version; the extracted columns with their sheet and column references; the code or spreadsheet formulas used for every average and figure; a log of decisions such as base years and treatment of interpolated values.
+
+**Dialectic card.**
+
+- *Tools and techniques:* in the past, the plough, the manor court and the written statute; today, the reconstructed series and the spreadsheet.
+- *Environment:* plague, climate and harvests.
+- *Work and power:* labourers, servants and tenants against lords and employers who controlled courts and Parliament.
+- *Which changed which:* a biological shock changed the supply of labour; the outcome for workers depended on what they and their masters could enforce.
+
+**Shared foundations:** [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) and [Estimate uncertainty by resampling with the bootstrap](../../../../ergon/hephaestus/mathematics/statistics-and-inference/computation/Estimate-uncertainty-by-resampling-with-the-bootstrap.lingua#r_6HQNGPNRCAZQ8HWGEAKSSH09MN). Long-run wages continue in [Economic history](../../economic-history/Economic-history.lingua#r_4C5AB5ZA8N2AGD4FT5JVVSQPEF).
+
+**Return:** [Ancient and medieval histories](../Ancient-and-medieval-histories.lingua#r_2VMGX2WRN4DJECEMHJMTZTAESX).
+} r_K1S7EJFN60285E2VTWW63Z76FH

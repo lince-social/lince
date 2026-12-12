@@ -1,0 +1,51 @@
+Import "../Agrarian-geography.lingua"
+
+Read the agricultural census and the land registers without confusing them (@agrgeo-census-methods: 0, is #chapter, #part-of @agrarian-geography, #source "../sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43", #source "../sources/IBGE-Producao-Agricola-Municipal.lingua#r_DZGBAZDX65A0XMXW99HYZWEY0A", #source "../sources/Codigo-Florestal-2012-CAR.lingua#r_K7KYA7MRF37A302HX1FCWY7NH6", #source "../sources/INCRA-Assentamentos.lingua#r_6AXTBFP4M6WZK51EG6QVJJQ4JZ", #source "../sources/Oliveira-A-longa-marcha-do-campesinato-brasileiro.lingua#r_BYZM8XG1ZHXQJ98E5PQD4TCW41", #agrarian-geography "../research/Investigate-a-municipality-agrarian-structure.lingua#r_AGY66J8SCTQEKF37JZEJF6H2ZP") { r_P1ES6SD1XSHEENPXEGYV7CT64X
+**Read:** [IBGE Censo Agropecuário through SIDRA](../sources/IBGE-Censo-Agropecuario-SIDRA.lingua#r_1WGY7TSJYME0CWRCXN9T07DY43), the metadata of tables 6754 (2017) and 840 (2006); [IBGE PAM, table 5457](../sources/IBGE-Producao-Agricola-Municipal.lingua#r_DZGBAZDX65A0XMXW99HYZWEY0A); [Lei 12.651/2012, art. 29](../sources/Codigo-Florestal-2012-CAR.lingua#r_K7KYA7MRF37A302HX1FCWY7NH6); [INCRA, Assentamentos](../sources/INCRA-Assentamentos.lingua#r_6AXTBFP4M6WZK51EG6QVJJQ4JZ). Return to the census paragraph of [Oliveira 2001](../sources/Oliveira-A-longa-marcha-do-campesinato-brasileiro.lingua#r_BYZM8XG1ZHXQJ98E5PQD4TCW41) as the claim to test.
+
+**The source first: four records of the same land.** A tract of rural land can appear in four public records that answer different questions:
+
+| Record | Unit | Who makes it | What it says |
+| --- | --- | --- | --- |
+| Agricultural census (IBGE) | establishment: a unit of production under one management | enumerator's interview | how land is used, by whom, with what labour and technology |
+| Municipal crop survey, PAM (IBGE) | municipality | annual estimates by IBGE with local informants | area and output of each crop, every year |
+| Cadastre and certification (INCRA: SNCR, SIGEF) | rural property (imóvel rural) | owner's declaration; georeferenced certification | the property and its holder for the land administration |
+| CAR (SICAR) | rural property as self-declared polygon | the holder or a hired technician | environmental situation; explicitly not a title |
+
+The title itself is in the registry office (cartório de registro de imóveis). None of the others proves ownership. A study that mixes these units without saying so will find contradictions that are artefacts.
+
+**Reading a SIDRA table.** A SIDRA table has variables (for example 183, number of establishments; 184, area in hectares), classifications with categories (220, size classes; 829, tipologia; 221, legal condition of the land), periods and territorial levels (N1 Brazil, N3 state, N6 municipality). The API returns values as text; three symbols matter. "X" means the value is suppressed to protect the confidentiality of fewer than a minimum number of informants; "-" means zero absolute; "..." or "…" means not available. Never read "X" as zero.
+
+Worked example — Balsas, Maranhão (code 2101400), retrieved on 12 December 2026 from tables 840 and 6754:
+
+| | 2006 | 2017 |
+| --- | --- | --- |
+| Establishments | 1,724 | 1,488 |
+| Area, ha | 630,742 | 558,196 |
+| Establishments of 2,500 ha and over | 38 | 51 |
+| Their area | 364,689 ha (57.8 %) | 368,417 ha (66.0 %) |
+| Family farming establishments | — | 963 (64.7 %), on 9.1 % of the area |
+
+In 2017 the census split the top class into 2,500 to under 10,000 ha (42 establishments, 197,451 ha) and 10,000 ha and over (9, 170,966 ha); to compare with 2006 the two were added. Three small classes in 2017 have suppressed area ("X"). Meanwhile PAM records soy harvested in Balsas rising from 108,100 ha in 2006 to 187,144 ha in 2017.
+
+Two puzzles follow, and they are the method. First, the census area of Balsas fell by 72,546 ha while soy expanded. Before concluding anything, list the explanations of measurement: each establishment is assigned to a single municipality by a rule stated in the census methodology, so land worked from a headquarters in a neighbouring municipality may be counted there (check the rule in the methodological notes); the municipal boundary or the census coverage may have changed; large holders may have declared differently; land may have left agriculture for protected areas. Second, the share of area in the top class rose while the number of establishments fell. That is consistent with concentration, but also with a change in how holdings were split among family members or companies for credit and tax reasons.
+
+**Its conditions.** IBGE's census depends on funding, enumerator training and the willingness of producers to answer; the 2017 census had a reduced questionnaire after budget cuts. Its classifications change between censuses, as the size classes show. INCRA's cadastre is declaratory and has long been known to include overlapping and fictitious properties; georeferenced certification, required in stages since Lei 10.267/2001 and now carried out in INCRA's SIGEF, is precise but still incomplete. The CAR covers almost all rural land in polygons but is self-declared. Each record reflects the institution and the interests of those who fill it in.
+
+**Interpretation.** The main methodological rule: compare like with like, document every table, code and retrieval date, and treat differences between sources as evidence of the institutions, not only as error. The strongest objection to census-based agrarian geography comes from field researchers: the census and the cadastres cannot see grilagem, informal tenancy, common-use land and conflict, which are the heart of the land question, so quantitative work must be checked against fieldwork, cartório records and conflict data.
+
+Apply the rule to Oliveira's claim that small establishments fell between 1985 and 1995–96 mainly because owners stopped ceding land to tenants, sharecroppers and occupants. The census can test it with the producer's condition (proprietário, arrendatário, parceiro, ocupante) by size class in both years. A rival explanation is the change in the census reference period and date between 1985 and 1995–96; a second is the economic crisis of the early 1990s. The data distinguish them only if the fall is concentrated in non-owner categories.
+
+**Work.**
+
+1. Reproduce the Balsas table with the SIDRA API or the table pages, writing down every classification code you use. Recompute the shares.
+2. Repeat it for a municipality of your choice and both censuses. Mark every suppressed value and say how it limits your conclusions.
+3. Write a half-page memo listing what the census, PAM, INCRA's cadastre and the CAR would each say about one large establishment in your municipality, and which record you would need to establish who owns it.
+4. Using table 263 and the 1985 and 1995–96 censuses at the state level, test Oliveira's claim as far as the published tables allow, and state the alternative explanation you could not exclude.
+
+**Shared foundations:** documentary method and survey data in [Methods of social investigation](../../../sociology/methods-of-social-investigation/Methods-of-social-investigation.lingua#r_5TVS0KFQ17MB3011FF3CDW3SZ1); maps of these records in [Geography, cartography, and geographic information](../../geography-cartography-and-geographic-information/Geography-cartography-and-geographic-information.lingua#r_0WSFYNG49VM9ZG4ZH8KJA3Y0S4).
+
+**Continue:** [Investigate one municipality's agrarian structure across censuses](../research/Investigate-a-municipality-agrarian-structure.lingua#r_AGY66J8SCTQEKF37JZEJF6H2ZP).
+
+**Return:** [Agrarian geography](../Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46).
+} r_P1ES6SD1XSHEENPXEGYV7CT64X

@@ -1,0 +1,33 @@
+Import "../Classical-Chinese.lingua"
+
+Read the Analects in the original (@lzhread-analects: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1", #source "../sources/Lunyu-jizhu-Zhu-Xi-Wikisource.lingua#r_QQYZFKB2HHTKN5Y4NFNJCE1M1G", #source "../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR", #source "../sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX", #source "../sources/Chinese-Text-Project.lingua#r_F42TE6V04KY6M05KVGKBMYR4T6", #classical-chinese-for-sources "Reading-the-Daodejing.lingua#r_199N2R4A4CBFNZCDECWH4XG2W8") { r_1JBRPXM25SGYNB893R5KVKBDG2
+**Read:** the whole of book 1, 學而, sixteen short chapters, in [the Chinese Wikisource Analects](../sources/Lunyu-Wikisource.lingua#r_SVEP6D9ASVS5FHY05CF7PTXZA1); then 2.4, 2.15, 2.17, 4.8, 12.1, 12.2 and 13.3. With each, read Zhu Xi's note in [the Lunyu jizhu](../sources/Lunyu-jizhu-Zhu-Xi-Wikisource.lingua#r_QQYZFKB2HHTKN5Y4NFNJCE1M1G): juan 1 for book 1 and juan 6 for 12.1. Check yourself against [Legge's translation](../sources/Analects-Legge-Gutenberg.lingua#r_M5CYRMPRVXTJQV1C32TZCFB9XR) only after you have written your own, and, in Portuguese, against [Giorgio Sinedino's Os Analectos](../sources/Os-Analectos-Sinedino.lingua#r_47YB69EJWB7X36C5TTP27V7QHX) if you can reach it. [The Chinese Text Project](../sources/Chinese-Text-Project.lingua#r_F42TE6V04KY6M05KVGKBMYR4T6) is the usual place to read the text in a browser with its dictionary; its pages refused automated inspection for this trail, so check what it shows yourself.
+
+**How to read a graded passage.** Go in three passes. First, read the whole chapter aloud and mark every character you do not know. Second, parse: find the verbs, mark particles, mark the topic, check every negative, and write a word-by-word gloss under the text. Third, write a translation that a reader with no Chinese could follow, and only then open the commentary and the published translations. Keep the three layers in one notebook, because the investigation at the end of the trail asks you to preserve them.
+
+**The source first.** Analects 12.1:
+
+顏淵問仁。子曰：「克己復禮爲仁。一日克己復禮，天下歸仁焉。爲仁由己，而由人乎哉？」
+
+Yán Yuān wèn rén. Zǐ yuē: "Kè jǐ fù lǐ wéi rén. Yí rì kè jǐ fù lǐ, tiānxià guī rén yān. Wéi rén yóu jǐ, ér yóu rén hū zāi?"
+
+Parse: 顏淵 Yan Yuan, the favourite disciple; 問仁 "asked about humaneness". 克己 "overcome oneself", 復禮 "return to ritual", 爲仁 "is humaneness" (爲 wéi, "to be, to count as"). 一日 "for one day" or "once". 天下 "all under heaven", 歸 "return to, turn to", 仁 "humaneness", 焉 "in him, to it". 爲仁由己 "practising humaneness comes from oneself"; 而由人乎哉 "and does it come from others?". The passage continues with Yan Yuan asking for the details, 請問其目, and the four prohibitions 非禮勿視，非禮勿聽，非禮勿言，非禮勿動.
+
+**Its conditions.** The Analects records a teacher and his students in the small states of the late Spring and Autumn period, when the Zhou ritual order that had organised the nobility was failing and men of the lower aristocracy, the shi 士, sought office through learning and character. Confucius's ritual, lǐ 禮, was the inherited code of the Zhou nobility: sacrifice, mourning, court conduct. His followers compiled the sayings over generations; the Han fixed a text; He Yan's Collected Explanations in the third century and Zhu Xi's Collected Commentaries in the twelfth governed how it was read. From 1313 Zhu Xi's commentaries were the examination standard, so for six centuries most readers met this passage with his notes. Zhu Xi read it through his own metaphysics, in which human nature is the principle of heaven and selfish desire obscures it.
+
+**Interpretation.** Zhu Xi glosses: 克，勝也, "克 means to conquer"; 己謂身之私欲也, "己 means the selfish desires of the person"; 復，反也, "復 means to return"; and on the next sentence, 歸猶與也, "歸 is like 與, to grant". On his reading, "if for one day one overcomes the self and returns to ritual, all under heaven will grant him humaneness", that is, will acknowledge him as humane. Legge follows Zhu Xi: "all under heaven will ascribe perfect virtue to him". The rival construal takes 歸 in its ordinary sense, "return to, turn to": "the world will turn to humaneness", making the saying about the influence of one person's practice on others. A second rival concerns 克己: whether 克 means "conquer" the self, with Zhu Xi's sense of suppressing selfish desire, or "discipline, be able to manage" oneself, a milder sense that does not presuppose Zhu Xi's theory of desire. The grammar permits each reading. The choice depends on a theory of the self, and that is the philosophical question the [Chinese and Japanese philosophy](../../../philosophy/chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) trail takes up.
+
+Do the same with 1.1. Zhu Xi glosses 學 as 效, "to imitate", explaining that human nature is good but some awaken to it before others, and the later must imitate the earlier; and 習 as 鳥數飛, "a bird repeatedly flying", that is, practice. Legge renders 時習 "with a constant perseverance and application". Is 時 "constantly" or "at the right times"? Look at how 時 is used in 1.5, 使民以時, and decide.
+
+**Work:**
+
+1. Write the three layers, text, gloss and translation, for every chapter of book 1. Mark each place where you needed the commentary.
+2. For 12.1, write two translations, one following Zhu Xi's 歸猶與也 and one taking 歸 as "turn to". Explain which word in the sentence decides each.
+3. Translate 13.3 in full, including the chain of consequences, and compare with Legge sentence by sentence.
+4. Find two places in book 1 where Legge adds words that are not in the Chinese to make his construal explicit, and say whether the Chinese requires them.
+5. In Portuguese: translate 1.1 and 12.2 into Portuguese, and, if you can, compare Sinedino's.
+
+**Continue:** [Read the Daodejing in two editions](Reading-the-Daodejing.lingua#r_199N2R4A4CBFNZCDECWH4XG2W8).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_1JBRPXM25SGYNB893R5KVKBDG2

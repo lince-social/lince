@@ -1,0 +1,13 @@
+Import "../Fields-of-sociology.lingua"
+
+TIC Domicílios — Cetic.br survey of internet access and use in Brazilian households (@socfield-cetic: 0, is #reference, #part-of @socfield-sources) { r_AKEG6ZFDWQPG0T3WXK5B9F8TFV
+Centro Regional de Estudos para o Desenvolvimento da Sociedade da Informação, Cetic.br, a department of the Núcleo de Informação e Coordenação do Ponto BR, NIC.br. **Pesquisa sobre o uso das tecnologias de informação e comunicação nos domicílios brasileiros — TIC Domicílios**, yearly; Portuguese, with English editions of the reports. [Survey page](https://cetic.br/pt/pesquisa/domicilios/) · [indicators](https://cetic.br/pt/pesquisa/domicilios/indicadores/) · [microdata](https://cetic.br/pt/pesquisa/domicilios/microdados/) · [publications](https://cetic.br/pt/pesquisa/domicilios/publicacoes/).
+
+**Licence:** the survey page carries a Creative Commons Attribution 4.0 licence notice; cite Cetic.br and NIC.br with the edition year.
+
+**Inspected on 12 December 2026:** the survey page — fixed annual modules and rotating modules; themes of access to ICT in the household, computer use, mobile telephone use, internet use, digital skills, electronic government, electronic commerce and cultural activities on the internet; indicators that follow the international standards of the Partnership on Measuring ICT for Development led by the International Telecommunication Union; institutional support from the communications and science ministries, IBGE and Ipea. The microdata page, with metadata and documentation for every edition from 2018 to 2025 and a separate access route for the files. The indicator tables were not downloaded.
+
+**How to use it:** the digital-society lesson and the methods lesson. Compare internet use by class, region, age and urban or rural area; read the sampling note before comparing years. PNAD Contínua's information and communication technology supplement, in the [IBGE microdata record](../../methods-of-social-investigation/sources/IBGE-microdata.lingua#r_ZQK8VWWQEZ3WEM90HMGREQ6R6Q), is the official cross-check.
+
+**Return:** [Fields of sociology sources](../Sources.lingua#r_GA3VHDX7M0N44FCKQ2JZDE9SX2).
+} r_AKEG6ZFDWQPG0T3WXK5B9F8TFV

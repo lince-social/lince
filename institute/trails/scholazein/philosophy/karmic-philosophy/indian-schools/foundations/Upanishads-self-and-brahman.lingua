@@ -1,0 +1,56 @@
+Import "../Indian-philosophical-schools.lingua"
+
+Ask with Uddālaka and Yājñavalkya what the self is: the Upanishads (@indphil-upanishads: 0, is #chapter, #part-of @indian-philosophical-schools, #source "../sources/Muller-Upanishads-SBE.lingua#r_3JDKE3TN18Y304P08V6BQHTWEY", #source "../sources/Hume-Thirteen-Principal-Upanishads.lingua#r_GCZH37JJEY3T7FBXT635D55DDW", #source "../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS", #source "../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT", #source "../sources/Loundo-Ser-sujeito-atman.lingua#r_RBTGHADWGSYXQT0JB0YTGA824C", #indian-philosophical-schools "Bhagavad-Gita-action-without-attachment.lingua#r_5KWVE333NQ745W4SDA19QQ5HHH") { r_8AGNM76Z5ME733M2CS9G0GKFMC
+**Read:**
+- Chāndogya Upaniṣad, the whole of chapter 6 and slowly 6.1–6.2, 6.8, 6.10 and 6.12–6.13, in [The Upanishads, Parts I and II — F. Max Müller, Sacred Books of the East 1 and 15](../sources/Muller-Upanishads-SBE.lingua#r_3JDKE3TN18Y304P08V6BQHTWEY). SBE 1 covers it from p. 92; 6.8.7 is on p. 101.
+- Bṛhadāraṇyaka Upaniṣad 2.4, Yājñavalkya and Maitreyī, around pp. 108–112 of SBE 15, and 4.4.5–7, around p. 176.
+- Kaṭha Upaniṣad, first adhyāya, vallīs 1–3, from the opening pages of SBE 15. Naciketas's choice of "the good" over "the pleasant" is I.2.1–2 on p. 8. The chariot image is I.3.3–4.
+- Compare one passage in [The Thirteen Principal Upanishads — Robert Ernest Hume, 1921](../sources/Hume-Thirteen-Principal-Upanishads.lingua#r_GCZH37JJEY3T7FBXT635D55DDW). Chāndogya begins at p. 177 and 6.8.7 is near p. 246; Bṛhadāraṇyaka begins at p. 73 and Kaṭha at p. 341.
+- Find 6.8.7 and Kaṭha 2.1 and 3.3, in Olivelle's numbering, in [GRETIL Sanskrit e-texts](../sources/GRETIL-Sanskrit-texts.lingua#r_4WC9MKZVYR8PHNG394A7Y930DS).
+- Guide: Brian Black, "Upanisads", sections 2–5, in [Internet Encyclopedia of Philosophy articles on the Indian schools](../sources/IEP-Indian-schools.lingua#r_90D5RA7964Y8Z4WDM4WS9463HT).
+- In Portuguese: [Ser sujeito: considerações sobre a noção de ātman nos Upaniṣads — Dilip Loundo](../sources/Loundo-Ser-sujeito-atman.lingua#r_RBTGHADWGSYXQT0JB0YTGA824C).
+
+**The inherited question.** The older Vedic hymns and the Brāhmaṇa prose that explains them are about ritual. They ask how the correct sacrifice, offered with the correct words, keeps the cosmos and the household in order and wins wealth, sons and heaven. The Upanishads were attached to these ritual schools as their last layer, which is why the tradition calls them *vedānta*, "the end of the Veda". They turn the question inward. What is the power that the ritual words name — *brahman* — and what is the self, *ātman*, that performs the ritual and receives its fruit? The Kaṭha adds the question of death: Naciketas, given three wishes by Death, refuses wealth and long life and asks what becomes of a person after dying.
+
+**The source first.** Chāndogya 6 is a dialogue between a father and his son. Śvetaketu comes home at twenty-four after twelve years of Vedic study, "conceited, considering himself well-read" (Müller 6.1.2). His father Uddālaka Āruṇi asks whether he has learned the teaching by which the unheard becomes heard. By one lump of clay, he says, everything made of clay is known; the pots are only names, and clay is what is real (6.1.4). In the beginning there was only Being, *sat*, one without a second. It wished to become many and brought forth heat, water and food (6.2). Then come nine teachings, each with an image:
+- bees whose honey no longer knows from which tree it came (6.9)
+- rivers that become the sea (6.10)
+- a tree whose life pervades it (6.11)
+- the seed of a banyan, split until nothing is seen, from which the great tree grows (6.12)
+- salt dissolved in water: invisible, yet present in every sip (6.13)
+
+Each ends in the same refrain. Müller renders it: "That which is that subtile essence, in it all that exists has its self. It is the True. It is the Self, and thou, O Śvetaketu, art it" (6.8.7, p. 101). Hume, more famously, has "That art thou". The Sanskrit is *tat tvam asi*.
+
+Bṛhadāraṇyaka 2.4 is another dialogue. Yājñavalkya, about to leave his household, offers to divide his property between his two wives. Maitreyī asks whether wealth would make her immortal. He answers that a husband, a wife, sons and wealth are dear "not for their own sake but for the sake of the Self" (2.4.5). The Self is what must be seen, heard, thought about and meditated on. The chapter closes on the knower that cannot itself be known as an object: "by what should one know the knower?" Bṛhadāraṇyaka 4.4.5 states the moral law that later schools assume: "according as he acts and according as he behaves, so will he be" — the doctrine of *karman* and rebirth.
+
+**Its conditions.** Most scholars place the two great prose Upanishads, Bṛhadāraṇyaka and Chāndogya, before the Buddha, and the verse Kaṭha somewhat later. They were composed and transmitted orally. Families of Brahmin reciters memorised them, each school (*śākhā*) keeping its own Vedic recension; the texts reached writing much later. The world behind them was the Ganges plain:
+- iron tools and rice farming were spreading
+- towns were growing
+- kingdoms such as Videha and Kāśī were forming
+- ascetic movements outside the Brahmin fold were appearing
+
+The texts show their own patrons. In Bṛhadāraṇyaka 3 King Janaka of Videha stages a debate among Brahmins with a thousand cows as the prize, and Yājñavalkya wins it. Knowledge of the self was becoming a prestige good at court, and some teachers in these texts are kings and women, not only Brahmin men. The English versions you read are themselves products of a time. Müller dedicated SBE 1 in 1879 to the Chancellor of Oxford, "lately Secretary of State for India", and to Henry Maine of the Council of India, thanking them for making the series possible.
+
+**Reconstruction.** Uddālaka's teaching can be laid out as an argument:
+1. Whatever is made from a material is, in truth, that material; its varieties are names (the clay analogy).
+2. Everything that exists came from Being alone.
+3. So everything, including the person, is in truth Being.
+4. The finest essence of anything is its self.
+5. So the self of Śvetaketu is the self of everything.
+
+Yājñavalkya adds an argument from value: everything is loved for the sake of the self, so the self is what is most worth knowing. And an argument from structure: the knower cannot become an object of its own knowledge.
+
+**The strongest objection.** The objection that the Upanishads' successors had to answer came from the Buddhists: when experience is examined part by part, no self is found, only changing aggregates and the craving that appropriates them. Read it in the Buddhism trail's [Saṃyutta III: aggregates and appropriation](../../buddhism/readings/SN-Aggregates.lingua#r_1AR9Q814R7T72MASRF0ZPDY9JY). A second objection is internal. Premise 1 proves too much. If names and forms are "only names", the differences between persons — and the responsibility of each for her own karma, affirmed in Bṛhadāraṇyaka 4.4.5 — seem to dissolve.
+
+**Interpretation and place in the conversation.** The main reading, from the Vedānta tradition onward, takes chapter 6 as teaching identity: the individual self is Brahman. A rival philological reading takes it as cosmology: Being is the subtle essence pervading all things, and the refrain says "that is how you are". The final lesson of this trail tests these readings. Black's IEP article opens a third possibility. It dates the oral composition of the major Upanishads to about 700–300 BCE and treats them as texts with several authors. It notes that the self appears differently in different teachers: as an organic life-force in Uddālaka, and as the self seen in all beings in Yājñavalkya (Bṛhadāraṇyaka 4.4.23). It also notes that women such as Gārgī and Maitreyī take part in the debates. Every later school claimed the Upanishads. Sāṃkhya read them as a dualism of witness and nature; Vedānta read them as the doctrine of Brahman. Loundo's article argues that the levels of meaning of *ātman* in the Upanishads are articulated with the classical aims of human life, an organic reading from a Brazilian scholar.
+
+**Work.**
+1. Make a table of the nine images in Chāndogya 6.8–6.16: image, what it shows about Being, and the refrain. Mark which images suggest identity and which suggest pervasion.
+2. Write the Yājñavalkya argument of Bṛhadāraṇyaka 2.4.5 as premises and conclusion. Is "dear for the sake of the Self" a claim about psychology or about metaphysics?
+3. Find Kaṭha 2.1 in the GRETIL e-text (*anyac chreyo 'nyad utaiva preyas*) and compare Müller's English word by word.
+4. In 300 words, answer the Buddhist not-self objection on Uddālaka's behalf. Then say what he would have to give up.
+
+**Continue:** [Act without clinging to the fruit: the Bhagavad Gita on duty, action and devotion](Bhagavad-Gita-action-without-attachment.lingua#r_5KWVE333NQ745W4SDA19QQ5HHH).
+
+**Return:** [Indian philosophical schools](../Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89).
+} r_8AGNM76Z5ME733M2CS9G0GKFMC

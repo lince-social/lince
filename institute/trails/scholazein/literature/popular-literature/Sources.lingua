@@ -1,0 +1,98 @@
+Import "Popular-literature.lingua"
+Import "sources/Alencar-Como-e-porque-sou-romancista.lingua"
+Import "sources/Alencar-O-Guarany-Garnier-1883.lingua"
+Import "sources/Andersen-Fairy-Tales.lingua"
+Import "sources/Carroll-Alice.lingua"
+Import "sources/Christie-Mysterious-Affair-at-Styles.lingua"
+Import "sources/Doyle-A-Study-in-Scarlet.lingua"
+Import "sources/Dumas-Monte-Cristo-and-Three-Musketeers.lingua"
+Import "sources/Eco-Apocalipticos-e-integrados.lingua"
+Import "sources/Grimm-Fairy-Tales-Taylor-Edwardes.lingua"
+Import "sources/Leandro-Gomes-de-Barros-Wikisource.lingua"
+Import "sources/Lobato-A-Menina-do-Narizinho-Arrebitado.lingua"
+Import "sources/Lobato-Brazilian-Short-Stories-1925.lingua"
+Import "sources/Lovecraft-Call-of-Cthulhu.lingua"
+Import "sources/May-Winnetou.lingua"
+Import "sources/McCay-Little-Nemo-Commons.lingua"
+Import "sources/McCloud-Understanding-Comics.lingua"
+Import "sources/Melo-Do-rapa-ao-registro.lingua"
+Import "sources/Meyer-Folhetim-uma-historia.lingua"
+Import "sources/Poe-Works-Volume-1.lingua"
+Import "sources/Project-Gutenberg-Top-100.lingua"
+Import "sources/Radway-Reading-the-Romance.lingua"
+Import "sources/Retratos-da-Leitura-no-Brasil.lingua"
+Import "sources/Schodt-Manga-Manga.lingua"
+Import "sources/Shelley-Frankenstein-1818.lingua"
+Import "sources/Stevenson-Treasure-Island.lingua"
+Import "sources/Stoker-Dracula.lingua"
+Import "sources/Sue-Les-Mysteres-de-Paris.lingua"
+Import "sources/Suvin-Metamorphoses-of-Science-Fiction.lingua"
+Import "sources/Verne-Twenty-Thousand-Leagues.lingua"
+Import "sources/Wells-Time-Machine-and-War-of-the-Worlds.lingua"
+Import "sources/Williams-The-Long-Revolution.lingua"
+
+Popular literature sources — open texts, Brazilian readings and reader data (@poplit-sources: 0, is #chapter, #part-of @popular-literature) { r_BG5Q0T8A2AJEZ8XD7QQFK13BAC
+The trail reads popular works first in open editions — Project Gutenberg texts, Portuguese Wikisource transcriptions of Monteiro Lobato and of Leandro Gomes de Barros's folhetos, and the Wikimedia Commons scans of Little Nemo — and sets beside them Brazilian scholarship, the critical classics of the field, and two sources of data on readers. Each Record gives the edition, language, access terms and what was actually opened on 12 December 2026. Books still in copyright are named with chapter-level assignments and marked as not inspected where they were not.
+
+*The serial novel and the folhetim.*
+
+- [Como e porque sou romancista — José de Alencar](sources/Alencar-Como-e-porque-sou-romancista.lingua#r_8ACATJR0NSP9WW4QH531JCG9HS)
+- [O Guarany, fifth edition, Garnier, 1883 — José de Alencar](sources/Alencar-O-Guarany-Garnier-1883.lingua#r_52S2ENRHAGA513193W1345PKTJ)
+- [The Count of Monte Cristo and The Three Musketeers — Alexandre Dumas](sources/Dumas-Monte-Cristo-and-Three-Musketeers.lingua#r_0NESWXG47W65HFA5YFDMH15527)
+- [Folhetim: uma história — Marlyse Meyer](sources/Meyer-Folhetim-uma-historia.lingua#r_K3ZQB9E27N839B2BY3GQBTA3FW)
+- [Les Mystères de Paris, Tome I — Eugène Sue](sources/Sue-Les-Mysteres-de-Paris.lingua#r_635BN052QPXYR54DWX0233HPTV)
+
+*Detective fiction.*
+
+- [The Mysterious Affair at Styles — Agatha Christie](sources/Christie-Mysterious-Affair-at-Styles.lingua#r_6J9ZWZ5R7309B6A8CMS6FZ6DVY)
+- [A Study in Scarlet — Arthur Conan Doyle](sources/Doyle-A-Study-in-Scarlet.lingua#r_X5WJ92S552AVAP2M4VQDNYXWZY)
+- [The Works of Edgar Allan Poe, Volume 1](sources/Poe-Works-Volume-1.lingua#r_4B7SP3NY9WT6SK8C9K3M1HWTA0)
+
+*Science fiction.*
+
+- [Frankenstein; or, The Modern Prometheus, the 1818 text — Mary Shelley](sources/Shelley-Frankenstein-1818.lingua#r_GRE0WHXT2HBAXYK6QDEX8BC26Y)
+- [Metamorphoses of Science Fiction — Darko Suvin](sources/Suvin-Metamorphoses-of-Science-Fiction.lingua#r_VRVF13ZBM862HZK2DXRH7YZS4R)
+- [Twenty Thousand Leagues under the Sea — Jules Verne](sources/Verne-Twenty-Thousand-Leagues.lingua#r_M08CBKW2QFGS1HS2RFSXC3R8GX)
+- [The Time Machine and The War of the Worlds — H. G. Wells](sources/Wells-Time-Machine-and-War-of-the-Worlds.lingua#r_TBG1A3H4PEREXVQ7P0AGG8081E)
+
+*Fantasy and horror.*
+
+- [The Call of Cthulhu — H. P. Lovecraft](sources/Lovecraft-Call-of-Cthulhu.lingua#r_78B46PM4WGARHW45G2ZPTAN2F0)
+- [Dracula — Bram Stoker](sources/Stoker-Dracula.lingua#r_BXXEJ593XH9E2Y1V2H1BWDSGPP)
+
+*Adventure, romance and wuxia.*
+
+- [Winnetou — Karl May, in an 1898 American adaptation and a German audiobook](sources/May-Winnetou.lingua#r_9084ASS1CWAQKTQ92K4HWNSY1H)
+- [Reading the Romance — Janice A. Radway](sources/Radway-Reading-the-Romance.lingua#r_CZJC5GKAM85GB29351MNAKRSMX)
+- [Treasure Island — Robert Louis Stevenson](sources/Stevenson-Treasure-Island.lingua#r_JFXXKW8BDE6QWDHA72G8SQGY56)
+
+*Comics and manga.*
+
+- [Little Nemo in Slumberland — Winsor McCay, Wikimedia Commons scans](sources/McCay-Little-Nemo-Commons.lingua#r_H1GCSDNMBE1XRY7G8MJVSTMPFP)
+- [Understanding Comics — Scott McCloud](sources/McCloud-Understanding-Comics.lingua#r_Y97DM0TYPQ2RR5ZHNG67GP57WX)
+- [Manga! Manga! The World of Japanese Comics — Frederik L. Schodt](sources/Schodt-Manga-Manga.lingua#r_GR4BJN897KZ8T2XW1MT49GNR1V)
+
+*Children's literature.*
+
+- [Andersen's Fairy Tales — Hans Christian Andersen](sources/Andersen-Fairy-Tales.lingua#r_S7TN363P7NT6026ZPH10KV9S4J)
+- [Alice's Adventures in Wonderland — Lewis Carroll](sources/Carroll-Alice.lingua#r_54V2F2AXNRKVE9D9S41A711F11)
+- [Grimms' Fairy Tales, translated by Edgar Taylor and Marian Edwardes](sources/Grimm-Fairy-Tales-Taylor-Edwardes.lingua#r_J7DZP3QBCNYDHEQSC9M916M3EV)
+- [A Menina do Narizinho Arrebitado — Monteiro Lobato, 1920, on Portuguese Wikisource](sources/Lobato-A-Menina-do-Narizinho-Arrebitado.lingua#r_4632GCHR9Z35YJ41CM29FHX23A)
+- [Brazilian Short Stories — Monteiro Lobato, Little Blue Book 733, 1925](sources/Lobato-Brazilian-Short-Stories-1925.lingua#r_2TJY60T8WW9J5PP4ATR6T6H2WS)
+
+*Cordel.*
+
+- [Leandro Gomes de Barros on Portuguese Wikisource — folhetos de cordel](sources/Leandro-Gomes-de-Barros-Wikisource.lingua#r_J9MEP6WDZ0MGYYR66NZGX8CZ4J)
+- [Do rapa ao registro: a literatura de cordel como patrimônio cultural do Brasil — Rosilene Alves de Melo](sources/Melo-Do-rapa-ao-registro.lingua#r_BYBAEGPR9GJGVKEYHGZ4TAQM80)
+
+*Bestsellers and readers.*
+
+- [Apocalípticos e integrados — Umberto Eco](sources/Eco-Apocalipticos-e-integrados.lingua#r_NG08R4DFAB9CM9RB1P7090W5CH)
+- [Project Gutenberg Top 100 — most downloaded ebooks](sources/Project-Gutenberg-Top-100.lingua#r_CTEAZF0BPCWC9Q28WPSS1V4A86)
+- [Retratos da Leitura no Brasil — Instituto Pró-Livro](sources/Retratos-da-Leitura-no-Brasil.lingua#r_K60YAT6D9DT0T3A485CGCS5HXX)
+- [The Long Revolution — Raymond Williams](sources/Williams-The-Long-Revolution.lingua#r_8CXRXSTR04RS0ZW4G5HA2A094V)
+
+**Access.** The Gutenberg texts are public domain in the United States and carry the Project Gutenberg licence; Christie's novel is still protected in countries with life-plus-seventy terms, Brazil among them. The Lobato and Leandro texts are public domain in Brazil. Melo's article is CC BY 4.0. Meyer, Eco, Williams, Suvin, Radway, McCloud and Schodt are in copyright and must be borrowed or bought. Unreachable on 12 December 2026 and not retried: the Fundação Casa de Rui Barbosa cordel pages (no response), the IPHAN portal (no response), the Biblioteca Nacional's Hemeroteca Digital (HTTP 403 to automated access), the Publishnews bestseller ranking (HTTP 403), and the Domínio Público library (HTTP 403).
+
+**Return:** [Popular literature — genres and their readers](Popular-literature.lingua#r_3GER7DJV8BY8CYC5J16N8SPG7T).
+} r_BG5Q0T8A2AJEZ8XD7QQFK13BAC

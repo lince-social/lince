@@ -1,5 +1,63 @@
-Metaphysics and ontology (@metaphysics-and-ontology: 0, is #chapter, #outline) { r_3SNF8V7B02S3QVBRC2WVSCCZW8
+Import "foundations/Being-and-change.lingua"
+Import "foundations/Substance.lingua"
+Import "foundations/Universals.lingua"
+Import "foundations/Causation.lingua"
+Import "methods/Time-possibility-and-being.lingua"
+Import "research/Investigate-persistence-and-the-Museu-Nacional.lingua"
+Import "Sources.lingua"
+
+Metaphysics and ontology (@metaphysics-and-ontology: 0, is #chapter, #metaphysics-and-ontology "foundations/Being-and-change.lingua#r_FSEQWF2P49AZ27YS1TKX5M9THA") { r_3SNF8V7B02S3QVBRC2WVSCCZW8
 Metaphysics examines what exists and how reality can be understood; ontology investigates the kinds of things an account commits us to. This material explores identity, persistence, properties, relations, parts and wholes, causation, possibility, time, reduction, and emergence. Compare ways of drawing boundaries around objects, processes, persons, and systems, explaining their assumptions and consequences. Connect these questions to physical theories, living systems, social institutions, and the abstractions used in Lince without treating a useful classification as a final division of reality.
+
+**Outlook.** This is a problem trail. It follows the question of being — what there is, and what it is to be — from Parmenides to Heidegger and Lewis, through five of its main forms: being and change, substance, universals, causation, and time and possibility. For the full readings it sends the learner into the era trails of the chronological spine. Every answer is read inside its conditions: the Greek crafts and city schools behind Aristotle's causes, the theology of the Trinity and the medieval curriculum behind the problem of universals, Ash'arite theology behind al-Ghazali's occasionalism, Newton behind Hume, relativity behind the modern debate about time. The mainstream reading comes first, then its strongest rival; the independent investigation tests the theories on a Brazilian institution that burned and is being rebuilt.
+
+**Where to begin.** Start with [Being and change](foundations/Being-and-change.lingua#r_FSEQWF2P49AZ27YS1TKX5M9THA). It assumes careful reading and the argument reconstruction taught in [Philosophical inquiry, argument, and dialectic](../philosophical-inquiry-argument-and-dialectic/Philosophical-inquiry-argument-and-dialectic.lingua#r_78KZ3J6EYBMW8FYF80GHJ2Q2AM); the Presocratic fragments are guided in the [Ancient Greek philosophy](../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3) trail. Follow the `metaphysics-and-ontology` assertions from lesson to lesson; the route ends in an independent investigation.
+
+| Reading area | Records |
+| --- | --- |
+| Being and change | [Being and change — Parmenides, Heraclitus and Aristotle's substratum](foundations/Being-and-change.lingua#r_FSEQWF2P49AZ27YS1TKX5M9THA) |
+| What things are | [Substance — Aristotle, Spinoza and Locke](foundations/Substance.lingua#r_C7RGF6Z748WC4VHPT2Z54TEMDY) · [Universals — Porphyry's questions from Boethius and Ockham to Quine and Armstrong](foundations/Universals.lingua#r_3Y303ZE4V1MVDF2QNXHNWHJE53) |
+| How things depend on one another | [Causation — Aristotle, al-Ghazali, Hume and Lewis](foundations/Causation.lingua#r_3TQMNK8CDKS1Q9SHYM21ZG8XWH) |
+| Methods — time, possibility and being | [Time, possibility and the question of being](methods/Time-possibility-and-being.lingua#r_XK532WZ2JNWSEESFXHBNGG0PW5) |
+| Independent investigation | [Investigate persistence and the Museu Nacional](research/Investigate-persistence-and-the-Museu-Nacional.lingua#r_5WZZRG5P3GC5KR7M9CD189VQFV) |
+
+**The chronological spine for this question.** Read the full works in the era trails.
+
+| Era trail | What to read there for this question |
+| --- | --- |
+| [Ancient Greek philosophy](../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3) | Parmenides, Heraclitus, Zeno, the atomists; Plato's Phaedo, Republic and Sophist; Aristotle's Categories, Physics and Metaphysics; Plotinus on the One |
+| [Roman philosophy](../ancient-greek-philosophy/roman/Roman-philosophy.lingua#r_570M9SEY1CP4VVTZW9AWZ5M5FV) | Lucretius's atomism; Cicero On Fate |
+| [Late antiquity and medieval philosophy](../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) | Boethius; Avicenna on essence and existence; al-Ghazali and Averroes on causation; Aquinas's On Being and Essence; Scotus and Ockham on universals |
+| [Renaissance and early modern philosophy](../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT) | Descartes's two substances, Spinoza's Ethics, Leibniz's Monadology, Locke on substance and identity, Berkeley's immaterialism, Hume on causation |
+| [Enlightenment and Kant](../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) | Kant's categories and the antinomies of pure reason |
+| [Nineteenth-century philosophy](../nineteenth-century-philosophy/Nineteenth-century-philosophy.lingua#r_KRYF0XEKDQJ7992HA0M2SA2WS6) | Hegel's Science of Logic on being, nothing and becoming; Schopenhauer's will; dialectical materialism |
+| [Phenomenology and existentialism](../phenomenology-and-existentialism/Phenomenology-and-existentialism.lingua#r_AJV0PPYCEQJCDMRJ87KQZMZ9K4) | Heidegger's Being and Time; Sartre's Being and Nothingness on being in itself and for itself |
+| [Analytic philosophy](../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1) | Russell's logical atomism, the Vienna Circle's rejection of metaphysics, Quine's ontological commitment |
+| [Contemporary philosophy](../contemporary-philosophy/Contemporary-philosophy.lingua#r_2KVJXPGEA0SR9R1D5M6Z0G62CH) | Kripke and Lewis on possibility, Armstrong on universals, the debates on persistence and composition |
+| [Indian philosophical schools](../karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89) | Vaiśeṣika categories, Advaita Vedānta's one reality, the Nyāya–Buddhist debate on universals |
+| [Buddhism](../karmic-philosophy/buddhism/Buddhism.lingua#r_7P61Z6HHZNZZ8ND3DHXSFSNRRE) | Dependent origination, impermanence and not-self |
+| [Chinese and Japanese philosophy](../chinese-and-japanese-philosophy/Chinese-and-Japanese-philosophy.lingua#r_SE93X0JVT4PF21HKPDFX2VPVTM) | The Dao of the Laozi, Zhu Xi on principle and vital force, Nishida's place of nothingness |
+| [Philosophy in Brazil and Latin America](../brazilian-and-latin-american-philosophy/Brazilian-and-Latin-American-philosophy.lingua#r_0B3VRRZ7T2FDPEQ0AT9KSNJC4R) | Farias Brito and Mário Ferreira dos Santos on being and spirit |
+
+**Shared foundations reused, not repeated.** [History and traditions of philosophy](../history-and-traditions-of-philosophy/History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK) is the spine's entrance. [Epistemology and the life of knowledge](../epistemology-and-the-life-of-knowledge/Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D) asks how causes and necessities are known; [Logic and philosophy of logic](../logic-and-philosophy-of-logic/Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR) supplies quantification and modal logic; [Mind, experience, and subjectivity](../mind-experience-and-subjectivity/Mind-experience-and-subjectivity.lingua#r_47VCQR824JH7PZ2VNNSKCH6B7K) takes up mind and body and personal identity; [Action, freedom, and practical reason](../action-freedom-and-practical-reason/Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F) takes up determinism; [Religion, existence, and the meaning of life](../religion-existence-and-the-meaning-of-life/Religion-existence-and-the-meaning-of-life.lingua#r_6HFHAD3C09XQ0Y1N0HMQ15414J) takes up God as necessary being. In Ergon, [Relativity and gravitation](../../../ergon/hephaestus/physics/relativity-and-gravitation/Relativity-and-gravitation.lingua#r_47N92WJBM5AJRF9NHTBBMT1JSW) and [Quantum mechanics](../../../ergon/hephaestus/physics/quantum-mechanics/Quantum-mechanics.lingua#r_3QKXAVG6MAM4QY6K34TH62J0H2) give the physics of time, simultaneity and possibility; [Scientific inquiry and practice](../../../ergon/hephaestus/inquiry/Inquiry.lingua#r_75MNKZQKNB0XBG021SWWW2HASB) and its knowledge-stewardship records support the investigation.
+
+**Mastery.**
+
+- *Foundation:* explain the main metaphysical questions — being and change, substance, universals, causation, time and possibility — the positions of Parmenides, Aristotle, Spinoza, Locke, Ockham, al-Ghazali, Hume, McTaggart and Lewis, and read the assigned passages with this trail's guidance.
+- *Undergraduate:* read Physics I–II, Ethics I, Enquiry VII and McTaggart's paper unaided; reconstruct each central argument and its strongest objection; weigh theories by their commitments and explanatory power; use the Stanford entries and the Compêndio em Linha; and write a sustained essay, for example on the A and B series or on realism about universals.
+- *Independent:* complete the [Museu Nacional investigation](research/Investigate-persistence-and-the-Museu-Nacional.lingua#r_5WZZRG5P3GC5KR7M9CD189VQFV), testing the conventionalist alternative against documentary evidence, preserving the evidence and revising after criticism.
+
+[Metaphysics sources — open primary texts, encyclopedias, a Brazilian case and Portuguese-language work](Sources.lingua#r_VJGY8F2PGPK5RCNKYE18KZ1WW3) gives editions, passages, access and reuse terms.
+
+**Evidence check — 2026-12-12.** Inspected: Aristotle's Categories 5, Physics I.7–9 and II.3, and the opening of Metaphysics VII in the Internet Classics Archive translations; Spinoza's Ethics I, Gutenberg 3800, definition III and proposition XIV; Locke's Essay II.23.1–2, Gutenberg 10615; Porphyry's Isagoge chapter I in Owen's translation; Hume's Enquiry Section VII, Gutenberg 9662, paragraph 60 checked word for word; McTaggart's paper on Wikisource, its publication note and the A and B series passage; Leibniz's Monadology section 53 in Bennett's PDF; Plutarch's Theseus passage, Gutenberg 674; the Stanford entries on medieval universals, al-Ghazali, counterfactual causation, material constitution and temporal parts; the Museu Nacional Vive timeline, rescue page and FAQ, and the Recompõe page; and nine Compêndio em Linha entry pages, with Persistência and Propriedades read in their opening sections. Not reached: museunacional.ufrj.br, which did not respond; the University of Lisbon repository, behind a bot check; the Causalidade PDF, unreadable as text. Al-Ghazali's Incoherence, Quine, Lewis, Armstrong, Heidegger and Spade's Five Texts are named by chapter or section, not inspected. Diels–Kranz fragment numbers and Stephanus and Bekker numbers are standard and must be confirmed in an edition that prints them.
+
+**Work left.** Add lessons on parts and wholes, and on emergence and reduction with Ergon's physics and biology; add an open Portuguese translation of a primary text when Domínio Público can be checked by hand; read the Causalidade entry once a readable copy is found; extend the persistence investigation with the museum's own annual reports.
 
 **Parent:** [Philosophy](../Philosophy.lingua#r_00000000000000000000001001).
 } r_3SNF8V7B02S3QVBRC2WVSCCZW8
+
+Extension @metaphysics-and-ontology "lince.vocabulary" {
+ definitions {
+  metaphysics-and-ontology "A continuation through the problem of being: being and change, substance, universals, causation, time and possibility, and an independent investigation of persistence. Other learning selections and source references keep their own predicates."
+ }
+}

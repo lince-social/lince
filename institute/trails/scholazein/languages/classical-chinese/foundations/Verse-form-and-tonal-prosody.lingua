@@ -1,0 +1,52 @@
+Import "../Classical-Chinese.lingua"
+
+Count syllables, find the rhymes and check the tones of a regulated poem (@lzhread-verse-prosody: 0, is #chapter, #part-of @classical-chinese-for-sources, #source "../sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM", #source "../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908", #source "../sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua#r_BA6DCMKADJF9011BB1KG7J956C", #source "../sources/Students-Dictionary-Kroll.lingua#r_F1WMJY97ZE8EBJ6W3MTVKC4208", #classical-chinese-for-sources "../readings/Reading-the-Analects.lingua#r_1JBRPXM25SGYNB893R5KVKBDG2") { r_43RQ4AENFQRJSZWGX2GE14NE08
+**Read:** Du Fu's 春望 "Spring view" in [the Wikisource Tang poems](../sources/Tang-poems-Wikisource.lingua#r_06Y0R1GY7DP1Z09GMYR01YAKQM), with its variant note on the second line. [Eno, Introduction to Literary Chinese, Part I](../sources/Introduction-to-Literary-Chinese-Eno.lingua#r_3ZFHTSHZZ6KAKJ90R2GP9MX908), Text 13, four Tang poems (from page 111), with grammar notes 13.1 "Ambiguity in poetic diction", 13.2 "Parallelism" and 13.3 "Suppression of the subject". In Portuguese, [Ricardo Primo Portugal's article on the principles of a Tang anthology](../sources/Poesia-Classica-Chinesa-Tang-Portugal.lingua#r_BA6DCMKADJF9011BB1KG7J956C), on parallelism and sound in Du Fu and Li Bai.
+
+**What regulated verse is.** Regulated verse, lǜshī 律詩, was the most prestigious form of Tang poetry and part of the examinations. Its rules took shape from the late fifth century, when Shen Yue and his circle discussed the four tones of the language, and were fixed in the early Tang. A five-character regulated poem has:
+
+1. eight lines of five syllables each, every character one syllable;
+2. one rhyme throughout, on the even lines and optionally on the first, and that rhyme must be in the level tone;
+3. parallel couplets in lines 3–4 and 5–6, matched word for word in grammar and meaning;
+4. a fixed alternation of tone classes inside each line, between the two lines of a couplet, and between couplets.
+
+**Tones.** Middle Chinese, the language of the Tang as reconstructed from rhyme dictionaries such as the Qieyun of 601, had four tones: level 平 píng, rising 上 shǎng, departing 去 qù, and entering 入 rù. For prosody only two classes matter: level, and oblique 仄 zè, which groups the other three. The entering tone was a short syllable ending in -p, -t or -k. Modern Mandarin has lost those endings and scattered entering-tone words among its four tones, some of them into the first and second tones that look level. This is the thing Mandarin reading hides. A dictionary of classical and medieval Chinese, such as [Kroll's](../sources/Students-Dictionary-Kroll.lingua#r_F1WMJY97ZE8EBJ6W3MTVKC4208), records the Middle Chinese reading so you can check.
+
+**The source first.** 春望, Du Fu, spring 757:
+
+國破山河在，城春草木深。
+感時花濺淚，恨別鳥驚心。
+烽火連三月，家書抵萬金。
+白頭搔更短，渾欲不勝簪。
+
+Guó pò shān hé zài, chéng chūn cǎo mù shēn.
+Gǎn shí huā jiàn lèi, hèn bié niǎo jīng xīn.
+Fēng huǒ lián sān yuè, jiā shū dǐ wàn jīn.
+Bái tóu sāo gèng duǎn, hún yù bù shēng zān.
+
+"The state is broken; hills and rivers remain. / The city in spring: grass and trees grow deep. / Moved by the times, flowers splash tears; / grieving at parting, birds startle the heart. / Beacon fires have burned three months together; / a letter from home is worth ten thousand in gold. / My white head, scratched, grows ever thinner — / soon it will not hold a hatpin." (A plain working translation.)
+
+**Check the tones.** Mark level as ○ and oblique as ●. Entering-tone characters in this poem: 國, 木, 別, 月, 白, 欲, 不. Note 國 guó and 白 bái, second tone in Mandarin, oblique in Tang. 勝 is read shēng, level, in the sense "to bear"; 更 is read gèng, departing. The result:
+
+●●○○● / ○○●●○ / ●○○●● / ●●●○○ / ○●○○● / ○○●●○ / ●○○●● / ○●●○○
+
+Check the rules: in every line the second and fourth syllables have opposite classes; the two lines of each couplet are opposite in their second syllables; the second syllable of each odd line after the first agrees with the line before it (line 3's 時 with line 2's 春, line 5's 火 with line 4's 別, line 7's 頭 with line 6's 書). The first syllable of a line is free, which is why lines 3, 5 and 8 differ there from the strict pattern. The rhymes 深, 心, 金, 簪 are all level and belonged to one Middle Chinese rhyme group ending in -m; in Mandarin, shēn, xīn, jīn still rhyme, but zān no longer does.
+
+**Its conditions.** In 755 the general An Lushan rebelled, and in 756 his forces took the capital Chang'an. Du Fu, from a family of officials, who had himself failed the jinshi examination and held only minor posts, was caught in the occupied city; this poem looks at it in the spring of 757. He wrote for other educated men who shared the form and the literary memory it carries. Regulated verse was a public skill of the official class; Du Fu's achievement was to put private grief and public catastrophe into its strict mould. The text reached us in his collected works and in the Qing anthology 唐詩三百首, compiled in 1763, which printed it for generations of learners.
+
+**Interpretation.** Line 3 has no expressed subject (Eno 13.3). The main construal: the poet, moved by the times, sheds tears at the flowers, and grieving at parting, is startled by the birds. The rival construal makes the flowers and birds the subjects: the flowers themselves splash tears, the birds' hearts are startled. The parallel couplet does not decide, since both lines are built alike under either reading; the ambiguity may be the point (Eno 13.1). A second question: does 連三月 mean "for three months running" or "into the third month"? Both readings have defenders; consider which fits a poem dated in spring. Write each choice into your translation and say what it gains and loses.
+
+**Work:**
+
+1. Copy the poem, mark ○ and ● above every character, and check the result against the line above. Then look up three of the entering-tone characters in a dictionary that gives Middle Chinese readings.
+2. Show the parallelism of lines 3–4 and 5–6 word by word: noun against noun, verb against verb, number against number.
+3. Read the poem aloud in Mandarin and note every place where the sound misleads you about tone or rhyme.
+4. The Wikisource text notes that one version has 荒 for 春 in line 2. Check its tone class and say whether the variant breaks the pattern.
+5. In Portuguese, compare Portugal's discussion of parallelism and sound with your analysis, and say which of his principles a Portuguese translation could actually keep.
+
+**Connections.** Tang poetry and Du Fu are read as literature in [Chinese literature](../../../literature/chinese-literature/Chinese-literature.lingua#r_YC9BTPBDEV02WVKKA1B7NX07VZ). The graded reading of three poems comes in [Read three Tang poems](../readings/Reading-Tang-poems.lingua#r_V9A0Z4TCH6N5HDA02D9GTD8SBS), after the prose readings.
+
+**Continue:** [Read the Analects in the original](../readings/Reading-the-Analects.lingua#r_1JBRPXM25SGYNB893R5KVKBDG2).
+
+**Return:** [Classical Chinese for reading the sources](../Classical-Chinese.lingua#r_3F5Q831VCP85PEXNGJM4ZXM5N8).
+} r_43RQ4AENFQRJSZWGX2GE14NE08

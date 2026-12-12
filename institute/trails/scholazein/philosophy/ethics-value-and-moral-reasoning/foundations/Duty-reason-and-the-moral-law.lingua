@@ -1,0 +1,44 @@
+Import "../Ethics-value-and-moral-reasoning.lingua"
+
+Duty and the moral law — Hume's challenge and Kant's answer (@ethvm-duty: 0, is #chapter, #part-of @ethics-value-and-moral-reasoning, #source "../sources/Hume-Treatise-Gutenberg.lingua#r_0CW4XZA1V4BQM8NPRBJJ2JA8ZT", #source "../sources/Kant-Groundwork-Abbott-Gutenberg.lingua#r_71ZCP890C3PG2Z5EHSYND52D7J", #source "../sources/Kant-Groundwork-Bennett.lingua#r_2097HS108K2KJDV10E2ZSB88DF", #source "../sources/Kant-Comentarios-NEFIPO-UFSC.lingua#r_4KWN6ZHA2DKVK0027DFA7DYWWP", #source "../sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ", #ethics-value-and-moral-reasoning "Consequences-and-the-greatest-happiness.lingua#r_ZCBVPF96KNJWNHMQ8AK3GPWN7K") { r_1FH3SCA01APR3NC79W1SVP7SZF
+**Read:**
+
+- David Hume, *A Treatise of Human Nature*, Book II, Part III, Section III, "Of the influencing motives of the will", where reason "is, and ought only to be the slave of the passions"; then Book III, Part I, Section I, "Moral distinctions not derived from reason", to the end, including the final paragraph on passing from "is" to "ought". Use [Project Gutenberg ebook 4705](../sources/Hume-Treatise-Gutenberg.lingua#r_0CW4XZA1V4BQM8NPRBJJ2JA8ZT).
+- Immanuel Kant, *Groundwork of the Metaphysic of Morals*, 1785, the First Section complete, and the Second Section from the distinction between hypothetical and categorical imperatives through the formula of humanity and the kingdom of ends. Use [Abbott's translation, Gutenberg 5682](../sources/Kant-Groundwork-Abbott-Gutenberg.lingua#r_71ZCP890C3PG2Z5EHSYND52D7J), and keep [Bennett's modernised version](../sources/Kant-Groundwork-Bennett.lingua#r_2097HS108K2KJDV10E2ZSB88DF), chapters 1–2, beside it for difficult sentences.
+- In Portuguese: Sílvia Altmann, "As fórmulas do imperativo categórico", and Milene Consenso Tonetto, "Deveres perfeitos e imperfeitos", in [Comentários às obras de Kant: Fundamentação da Metafísica dos Costumes, UFSC 2022](../sources/Kant-Comentarios-NEFIPO-UFSC.lingua#r_4KWN6ZHA2DKVK0027DFA7DYWWP), pages 213–318.
+- Guide: "Kant's Moral Philosophy" by Robert Johnson and Adam Cureton in the [Stanford Encyclopedia](../sources/SEP-ethics-entries.lingua#r_QG7161WQTAWT301H8NB25SKENJ), sections on good will, duty, and the formulas.
+
+**The inherited question.** By the eighteenth century two older foundations of morality were in difficulty. The new science no longer read purposes in nature, and Aristotle's human function went with them. After the religious wars, appeals to revelation divided people instead of uniting them. Hobbes grounded morals in self-interest and agreement. The British sentimentalists, Shaftesbury, Hutcheson and then Hume, grounded them in feeling. The question became: can reason alone tell us what we must do? Read the [early modern](../../early-modern-philosophy/Early-modern-philosophy.lingua#r_9WXXS9JAR0FP88C015JSADBGBT) and [Enlightenment and Kant](../../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4) trails for the setting.
+
+**The source first.** Hume argues that reason judges matters of fact and relations of ideas, and neither moves us to act on its own: only a passion does. Moral distinctions move us, so they are not conclusions of reason; they come from a sentiment of approval or blame that arises when we consider a character from a general point of view. At the end of the section he notices that writers on morals slide from propositions joined by "is" to propositions joined by "ought". That slide needs a reason, and none is given.
+
+Kant opens by saying that nothing can be called good without qualification except a good will. Talents, power and even happiness can be turned to bad use. An action has moral worth when it is done from duty, not merely in conformity with duty. His example is the honest shopkeeper who does not overcharge a child: his honesty may come only from prudence. A hypothetical imperative says what to do if you want some end. A categorical imperative commands without condition. Its first formula, in Abbott's words: "Act only on that maxim whereby thou canst at the same time will that it should become a universal law." Its second: "So act as to treat humanity, whether in thine own person or in that of any other, in every case as an end withal, never as means only." Kant tests four examples: suicide from despair, the lying promise, neglecting one's talents, and refusing to help others.
+
+**Its conditions.** Hume wrote the *Treatise* young, in France and Scotland, outside the universities, and its failure to sell shaped his later essays. Kant was a salaried professor at Königsberg in a Pietist and Prussian setting. He wrote the *Groundwork* in the decade of the American Revolution and the public debate on what enlightenment is. His language of autonomy, rational beings who give themselves the law, is the language of citizens rather than subjects. The printing press and a reading public made a *Groundwork* for any reasoning person possible.
+
+**The argument reconstructed.**
+
+1. Moral requirements bind every rational agent, whatever their desires.
+2. A requirement that depends on desire is only hypothetical.
+3. So the moral law cannot draw its content from any desired end; it can only be the form of law itself, universality.
+4. So I act rightly only if I can will my maxim as a universal law.
+5. The lying promise fails this test: if everyone made false promises when in difficulty, no one would believe a promise, and the maxim would defeat itself.
+6. Rational nature is the one end that is not relative to desire. So the same law commands treating persons never merely as means.
+
+**The strongest objection.** Hegel and later critics call the universal-law test empty formalism. Almost any maxim can pass or fail depending on how it is described: "lie when it saves a life" may universalise well. Benjamin Constant pressed the case of the murderer at the door, and Kant answered, in a late essay, that one may not lie even then. Most readers find that answer too much to accept. From the other side, Hume's heirs deny premise 1: a reason that binds whatever we desire may be an illusion. The SEP entry sets out both lines.
+
+**Interpretation.** The main reading treats the categorical imperative as a test for maxims, so that ethics becomes the checking of rules. The rival reading, defended by Barbara Herman, Christine Korsgaard and others and set out in the Portuguese essays above, puts the formula of humanity first. On this reading Kant's ethics is about respect for persons and the rational agency they share. The tests then become ways of seeing when I am making an exception of myself. Decide which reading better explains Kant's treatment of the fourth example, beneficence.
+
+**Place in the conversation.** Kant's answer gave the modern vocabulary of dignity, autonomy and human rights. The [social philosophy trail](../../social-philosophy-and-political-judgment/Social-philosophy-and-political-judgment.lingua#r_2FWM2H1GDRH93WW2QV15MNHMEA) shows what it did to political legitimacy. Hume's challenge returns in G. E. Moore and in twentieth-century metaethics, studied in the [methods lesson](../methods/Cases-principles-and-the-meaning-of-ought.lingua#r_P153696G9MT3S7HP8Z96RWYG3S). Rawls's contractualism, in the [fourth lesson](Freedom-agreement-and-care.lingua#r_0XCZ7XG71GBFMPT7H23Z01HK57), is openly Kantian.
+
+**Work:**
+
+1. Copy Hume's is–ought paragraph and rewrite it as a two-premise argument. Then build one moral argument of your own that tries to cross the gap, and identify the hidden premise.
+2. Run Kant's four examples through the universal-law test in a table: maxim, universalised world, contradiction in conception or in will, perfect or imperfect duty. Check your table against Tonetto's chapter.
+3. Write the murderer-at-the-door case as a maxim three different ways, and show how the verdict changes. What does that show about the formula?
+4. Find one clause of the 1988 Brazilian Constitution that rests on human dignity, Article 1, item III, and explain in 200 words whether its idea of dignity is Kant's.
+
+**Continue:** [Consequences and the greatest happiness — Bentham, Mill and Singer](Consequences-and-the-greatest-happiness.lingua#r_ZCBVPF96KNJWNHMQ8AK3GPWN7K).
+
+**Return:** [Ethics, value, and moral reasoning](../Ethics-value-and-moral-reasoning.lingua#r_5M0CC0HK1Q4GDME0G52DEEBR7X).
+} r_1FH3SCA01APR3NC79W1SVP7SZF

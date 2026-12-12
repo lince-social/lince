@@ -1,0 +1,64 @@
+Import "Medieval-literature.lingua"
+Import "sources/Beowulf-Gummere.lingua"
+Import "sources/Song-of-Roland-Scott-Moncrieff.lingua"
+Import "sources/Einhard-Life-of-Charlemagne-Turner.lingua"
+Import "sources/Geoffrey-of-Monmouth-Giles.lingua"
+Import "sources/Chretien-Four-Arthurian-Romances-Comfort.lingua"
+Import "sources/Malory-Morte-dArthur-Pollard.lingua"
+Import "sources/Cantigas-Medievais-Galego-Portuguesas.lingua"
+Import "sources/Divina-Commedia-Italian-Gutenberg.lingua"
+Import "sources/Divine-Comedy-Longfellow.lingua"
+Import "sources/Divina-Comedia-Xavier-Pinheiro.lingua"
+Import "sources/Dante-Machado-de-Assis.lingua"
+Import "sources/Dante-in-Translation-Mazzotta.lingua"
+Import "sources/Decameron-Massera-Wikisource.lingua"
+Import "sources/Decameron-Payne.lingua"
+Import "sources/Canterbury-Tales-Skeat.lingua"
+Import "sources/Petrarch-Robinson-Rolfe.lingua"
+Import "sources/Petrarch-De-insigni-obedientia-Latin-Wikisource.lingua"
+Import "sources/Golden-Legend-Caxton-Fordham.lingua"
+Import "sources/Reynard-Caxton-Wikisource.lingua"
+
+Medieval literature sources — open texts, a course and Portuguese-language editions (@medlit-sources: 0, is #chapter, #part-of @medieval-literature) { r_GBTNMN1FAPBRPZF5P9ZH6SGJCG
+The trail is read in open editions: Project Gutenberg translations and originals, Wikisource transcriptions in Italian, Latin, Portuguese and English, the Internet Medieval Sourcebook, the Galician-Portuguese cantigas database of the Universidade Nova de Lisboa, and an Open Yale course on Dante. The lessons assign exact fitts, laisses, verse ranges, cantos, days and stories, and Skeat's group-and-line numbers. Each Record below gives the edition, language, access, licence and what was actually opened. All books stay external to this repository.
+
+**Epic and chronicle.**
+
+- [Beowulf — translated by Francis Barton Gummere](sources/Beowulf-Gummere.lingua#r_9VFRYSNK0R2GJBB9AE70Z8BS5R)
+- [The Song of Roland — translated by C. K. Scott Moncrieff](sources/Song-of-Roland-Scott-Moncrieff.lingua#r_9BR7RYGP62N82QEKFPDN9PE2HX)
+- [Einhard, Life of Charlemagne — translated by Samuel Epes Turner, Internet Medieval Sourcebook](sources/Einhard-Life-of-Charlemagne-Turner.lingua#r_34R3TNPE8AJE9B0ERQ2M7Z3WP5)
+- [Geoffrey of Monmouth, British History — translated by J. A. Giles in Old English Chronicles](sources/Geoffrey-of-Monmouth-Giles.lingua#r_4XW86EW6930VHF5W34NAZZHCNR)
+
+**Romance and lyric.**
+
+- [Chrétien de Troyes, Four Arthurian Romances — translated by W. W. Comfort](sources/Chretien-Four-Arthurian-Romances-Comfort.lingua#r_V84YTPA36RQ6FV0GG7A6PPDQK6)
+- [Sir Thomas Malory, Le Morte d’Arthur — Caxton’s text, introduced by A. W. Pollard](sources/Malory-Morte-dArthur-Pollard.lingua#r_FSQ9PEDWWQV4FR79CT96QTRJYW)
+- [Cantigas Medievais Galego-Portuguesas — database of the Instituto de Estudos Medievais, FCSH, Universidade Nova de Lisboa](sources/Cantigas-Medievais-Galego-Portuguesas.lingua#r_F6Y12D84862PP5WRQ64H3MVWM3)
+
+**Dante.**
+
+- [Dante Alighieri, La Divina Commedia — Italian text, Project Gutenberg](sources/Divina-Commedia-Italian-Gutenberg.lingua#r_3GG3CSR50AAAZPP17SK3TARZQ1)
+- [Dante Alighieri, Divine Comedy — translated by Henry Wadsworth Longfellow](sources/Divine-Comedy-Longfellow.lingua#r_EN7D9FDFQEKATEEKDBKF29WBA8)
+- [Dante Alighieri, A Divina Comédia — Brazilian translation by José Pedro Xavier Pinheiro, Wikisource](sources/Divina-Comedia-Xavier-Pinheiro.lingua#r_FT76SNFH5F4GN67MJSPM1JX6M7)
+- [Machado de Assis, Dante — translation of Inferno XXV, Wikisource](sources/Dante-Machado-de-Assis.lingua#r_2Y32B7FK6ZPYMJ0CQFPJN2CVCD)
+- [Dante in Translation — Giuseppe Mazzotta, Open Yale Courses ITAL 310](sources/Dante-in-Translation-Mazzotta.lingua#r_GFPVY5QTPV8D06HFVQYV10Z129)
+
+**Boccaccio, Petrarch and Chaucer.**
+
+- [Giovanni Boccaccio, Decameron — Italian text edited by Aldo Francesco Massèra, Wikisource](sources/Decameron-Massera-Wikisource.lingua#r_29048R745YM606SPA2K4M7TZGX)
+- [Giovanni Boccaccio, The Decameron — translated by John Payne](sources/Decameron-Payne.lingua#r_37TXG2EVPNR5MY3TNC53Z2W7G4)
+- [Petrarch, De insigni obedientia et fide uxoria — Latin text, Wikisource](sources/Petrarch-De-insigni-obedientia-Latin-Wikisource.lingua#r_XB2T5MGEPA2QHDDMNVBFH6X68Z)
+- [Petrarch, the First Modern Scholar and Man of Letters — letters translated by James Harvey Robinson and Henry Winchester Rolfe](sources/Petrarch-Robinson-Rolfe.lingua#r_HCJ3DYC0XZ1HHX52BNJF1YRM5Z)
+- [Geoffrey Chaucer, The Canterbury Tales — edited by Walter W. Skeat, Complete Works volume 4](sources/Canterbury-Tales-Skeat.lingua#r_ASHDCDQB1PTR6GGCNBGQT7GA7J)
+
+**Popular reading.**
+
+- [The Golden Legend of Jacobus de Voragine — Caxton’s English, Temple Classics 1900, Internet Medieval Sourcebook](sources/Golden-Legend-Caxton-Fordham.lingua#r_6FT510131R4TFP8SC9P38BY8N2)
+- [The History of Reynard the Fox — William Caxton’s translation of 1481, Wikisource](sources/Reynard-Caxton-Wikisource.lingua#r_54SWS1F5E0REWC7QGVMJ3JDBT3)
+
+**Portuguese-language sources.** The cantigas database, José Pedro Xavier Pinheiro's Brazilian translation of the Commedia and Machado de Assis's translation of Inferno XXV are the Portuguese-language editions read in this trail. Domínio Público answered with HTTP 403 and the SciELO search with a bot check on 12 December 2026, so no Brazilian article or Domínio Público edition could be inspected. Segismundo Spina's *A Lírica Trovadoresca*, the Brazilian translations of Dante by Cristiano Martins and Italo Eugenio Mauro, and Paulo Vizioli's *Os Contos de Cantuária* are named in the lessons from the bibliography without inspection.
+
+**Copyrighted criticism named without inspection.** Tolkien's "Beowulf: The Monsters and the Critics" (1936); Bédier's *Les Légendes épiques*; Menéndez Pidal's *La Chanson de Roland y el neotradicionalismo* (1959); Lord's *The Singer of Tales* (1960); Auerbach's *Mimesis*, chapters 5, 6 and 8, and his essay "Figura"; Croce's *La poesia di Dante* (1921); Branca's *Boccaccio medievale* (1956); Mazzotta's *The World at Play in Boccaccio's Decameron*; Jill Mann's *Chaucer and Medieval Estates Satire* (1973); Severs's *The Literary Relationships of Chaucer's Clerkes Tale* (1942); Cerquiglini's *Éloge de la variante* (1989); Vinaver's *The Works of Sir Thomas Malory* (1947). Use them from a library; the lessons state which argument each one supplies.
+
+**Return:** [Medieval literature](Medieval-literature.lingua#r_GFJWCB9BBAW85VGBVT36ZME827).
+} r_GBTNMN1FAPBRPZF5P9ZH6SGJCG

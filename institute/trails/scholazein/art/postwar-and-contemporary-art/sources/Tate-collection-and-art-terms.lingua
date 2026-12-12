@@ -1,0 +1,34 @@
+Import "../Postwar-and-contemporary-art.lingua"
+
+Tate collection records and art-term entries (@postwar-src-tate: 0, is #reference, #part-of @postwar-sources) { r_TPW6D4SAY68KZHVHZ1JEPJGKZA
+Tate, London. Collection records and the glossary "Art terms", on [tate.org.uk](https://www.tate.org.uk/). English.
+
+**Collection records used.** Each gives title, date and medium.
+
+- Jackson Pollock, [Summertime: Number 9A](https://www.tate.org.uk/art/artworks/pollock-summertime-number-9a-t03977), 1948, T03977: oil paint, enamel paint and commercial paint on canvas.
+- Mark Rothko, [Black on Maroon](https://www.tate.org.uk/art/artworks/rothko-black-on-maroon-t01163), 1959, T01163: oil paint, acrylic paint and glue tempera on canvas. Read it with the display text [Mark Rothko: Seagram murals](https://www.tate.org.uk/visit/tate-modern/display/in-the-studio/mark-rothko-seagram-murals): the 1958 commission for a restaurant in the Seagram Building, the withdrawal in 1960 and the gift of nine canvases to Tate.
+- Andy Warhol, [Marilyn Diptych](https://www.tate.org.uk/art/artworks/warhol-marilyn-diptych-t03093), 1962, T03093: alkyd ink, acrylic paint, oil ground and graphite on two canvases.
+- Roy Lichtenstein, [Whaam!](https://www.tate.org.uk/art/artworks/lichtenstein-whaam-t00897), 1963, T00897: acrylic paint and oil paint on canvas.
+- Carl Andre, [Equivalent VIII](https://www.tate.org.uk/art/artworks/andre-equivalent-viii-t01534), 1966, T01534: firebricks.
+- Marina Abramović, [Rhythm 0](https://www.tate.org.uk/art/artworks/abramovic-rhythm-0-t14875), 1974, T14875: table with 72 objects and slide projector with slides of performance and text.
+- Cildo Meireles, [Insertions into Ideological Circuits: Coca-Cola Project](https://www.tate.org.uk/art/artworks/meireles-insertions-into-ideological-circuits-coca-cola-project-t12328), 1970, T12328: 3 glass bottles, 3 metal caps, liquid and adhesive labels with text.
+
+**Art-term entries used.**
+
+- [Minimalism](https://www.tate.org.uk/art/art-terms/m/minimalism): Stella's *Black Paintings* of 1959, Flavin's homages to Tatlin from 1964, and the Russian sources through Camilla Gray's book of 1962.
+- [Pop art](https://www.tate.org.uk/art/art-terms/p/pop-art): Hamilton's 1957 list, and the difference between American and British Pop.
+- [Performance art](https://www.tate.org.uk/art/art-terms/p/performance-art).
+- [The Happening](https://www.tate.org.uk/art/art-terms/h/happening/happening): Kaprow, Cage and Namuth's photographs of Pollock, and *18 Happenings in 6 Parts* at the Reuben Gallery in 1959.
+
+**Licence:** © Tate; images and texts under Tate's terms of use. Free to read; facts and short phrases are cited.
+
+**Inspected on 12 December 2026:**
+
+- Every page above answered 200.
+- The art-term texts and the Seagram display text were read through the fetch tool.
+- On the artwork pages, the catalogue summaries, dimensions and credit lines are loaded by script and could not be read. Only the title, date, medium and accession number were taken from the page data. Dimensions and acquisition dates are therefore not quoted in the lessons.
+
+**How to use it:** reliable object data and short orientations for each movement. Check dimensions and acquisition histories in a browser before using them in the investigation.
+
+**Return:** [Postwar and contemporary art sources — catalogues, intelligence histories, market reports and Brazilian scholarship](../Sources.lingua#r_H7DC2224CZNVN5CR0S0Z2MQCJC).
+} r_TPW6D4SAY68KZHVHZ1JEPJGKZA

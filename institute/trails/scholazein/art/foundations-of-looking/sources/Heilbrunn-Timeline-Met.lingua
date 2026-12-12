@@ -1,0 +1,13 @@
+Import "../Foundations-of-looking.lingua"
+
+Heilbrunn Timeline of Art History — the Metropolitan Museum of Art (@fol-heilbrunn: 0, is #reference, #part-of @fol-sources) { r_S7TZH5Y4N1WZ687VAQ8Q99XP1M
+The Metropolitan Museum of Art, New York. **Heilbrunn Timeline of Art History**: thematic essays by Met curators and scholars, each tied to works in the Met's collection, with chronologies by region. English. Long served at [metmuseum.org/toah](https://www.metmuseum.org/toah/); the Met now files its essays under [metmuseum.org/essays](https://www.metmuseum.org/essays).
+
+**Licence:** the essays are copyright of the Met and free to read. Images of public-domain works that the Met marks Open Access are released under CC0; see [Museum open-access collections](Museum-open-collections.lingua#r_RTCZ9RP4Y5ZQPM6SHBMNGE4ZJD).
+
+**Inspected on 12 December 2026:** not inspected. Both addresses above, and the essay address tried for Egyptian art, answered HTTP 429 ("too many requests") to curl and to WebFetch, which is the museum's protection against automated reading; the check did not retry. The two addresses were therefore not confirmed this time.
+
+**How to use it:** a curator's overview to read after looking at the work itself and before the specialist literature. Each essay ends with a bibliography that leads to the next reading. For a period trail, read the essay for the period, then follow its links to three objects and write their labels out in full, as in [Read a museum label and a catalogue entry](../methods/Reading-a-museum-label-and-catalogue-entry.lingua#r_Y0XV7Y9YSZBCSXPJF3ANS531RP).
+
+**Return:** [Foundations of looking sources — open textbook, museum records, period treatises and method books](../Sources.lingua#r_Y5463BMV55BWGKQ4A7P6TSY37R).
+} r_S7TZH5Y4N1WZ687VAQ8Q99XP1M

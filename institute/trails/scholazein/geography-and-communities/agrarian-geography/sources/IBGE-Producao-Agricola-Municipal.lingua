@@ -1,0 +1,13 @@
+Import "../Agrarian-geography.lingua"
+
+IBGE Produção Agrícola Municipal, SIDRA table 5457 (@agrgeo-pam: 0, is #reference, #part-of @agrgeo-sources) { r_DZGBAZDX65A0XMXW99HYZWEY0A
+Instituto Brasileiro de Geografia e Estatística (IBGE). **Produção Agrícola Municipal (PAM)** — area planted, area harvested, quantity, yield and value of temporary and permanent crops, annual, 1974–2025 in table [5457](https://sidra.ibge.gov.br/tabela/5457). Portuguese.
+
+**Licence:** free use with citation of IBGE.
+
+**Inspected on 12 December 2026:** the table's metadata (variables 8331 area planted, 216 area harvested, 214 quantity, 112 yield, 215 value; product classification 782 with soja em grão = 40124; years 1974–2025) through the IBGE metadata API, and the soy harvested area through the SIDRA API. Values retrieved: Brazil 13,656,771 ha (2000) and 45,906,902 ha (2024); Maranhão 178,716 and 1,302,915 ha; Tocantins 57,919 and 1,422,613 ha; Piauí 40,004 and 1,080,496 ha; Bahia 628,356 and 1,969,339 ha; Mato Grosso 2,906,448 and 12,351,963 ha; Balsas (MA) 60,040 ha (2000) and 203,577 ha (2024). The table page on sidra.ibge.gov.br was behind a bot check.
+
+**How to use it:** the annual series that the five-yearly or decennial census cannot give. In [Follow the soy frontier](../foundations/Agribusiness-and-the-soy-frontier.lingua#r_V05978T4G6CFVAGSCX60KEK9NM) it dates the frontier's arrival in each state and municipality.
+
+**Return:** [Agrarian geography sources — law, census data, classics and Brazilian scholarship](../Sources.lingua#r_ZE409MVNPPZRE75QRQHHTQ00H2).
+} r_DZGBAZDX65A0XMXW99HYZWEY0A

@@ -1,0 +1,37 @@
+Import "../Epistemology-and-the-life-of-knowledge.lingua"
+
+Experience and induction — Hume's problem and the sceptical solution (@phepi-experience-induction: 0, is #chapter, #part-of @epistemology-and-the-life-of-knowledge, #source "../sources/Hume-Enquiry-Selby-Bigge.lingua#r_TK4HQMQVM7QGTHDCWTP81MFXHW", #source "../sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX", #epistemology-and-the-life-of-knowledge "Kant-and-the-synthetic-a-priori.lingua#r_CQ6SMRX91CDET5844CYY039KJJ") { r_7WPGR8VP0JAD6JA0Z31N35XKDN
+**Read:** Hume, [An Enquiry Concerning Human Understanding](../sources/Hume-Enquiry-Selby-Bigge.lingua#r_TK4HQMQVM7QGTHDCWTP81MFXHW), Section IV, paragraphs 20–33, and Section V part I, paragraphs 34–38, in Selby-Bigge's numbering. Portuguese companion: Eduardo Castro and Diogo Fernandes, Problema da Indução, in the [Compêndio em Linha](../sources/Compendio-em-Linha-epistemologia.lingua#r_S6PDYXMDCK3TA62JADHJVVQPFX), especially its sections on falsificationism and Goodman's new riddle.
+
+**Preparation:** the dream argument of [Doubt and certainty](Doubt-and-certainty.lingua#r_F5E5DHSKH9H37ZYNYWNB90NYAF). For probability, the [Statistics and inference](../../../../ergon/hephaestus/mathematics/statistics-and-inference/Statistics-and-inference.lingua#r_25MTMT0Q4Y4W5NX5X9AJQ8V393) trail of Ergon.
+
+**The inherited question.** Descartes doubted the senses and found certainty in the mind. Locke's empiricism replied that all our ideas come from experience. Hume, accepting Locke's starting point, asks a harder question: granted that we learn from experience, what entitles us to expect the future to be like what we have experienced?
+
+**The source first.** Hume divides the objects of reason into two kinds (paragraph 20). Relations of ideas, like the truths of geometry and arithmetic, are certain because their denial is a contradiction. Matters of fact are not: "That the sun will not rise to-morrow is no less intelligible a proposition" than that it will (paragraph 21). All reasoning about matters of fact beyond present perception and memory rests on cause and effect (paragraph 22), and we learn causes only by experience, never by reasoning a priori: Adam, however rational, could not have inferred from the transparency of water that it would suffocate him (paragraph 23). Then the decisive step (paragraphs 28–33): every inference from experience supposes that the future will resemble the past. That supposition cannot be demonstrated, since its denial is not a contradiction. Nor can it be supported by experience, because any argument from experience would already presuppose it. In Hume's words in paragraph 32, "all inferences from experience suppose, as their foundation, that the future will resemble the past" — and so experience cannot prove it without going in a circle.
+
+Section V gives the "sceptical solution". What carries us from past to future is not reasoning but custom or habit (paragraph 36): after seeing flame and heat constantly joined, the mind is carried by habit from one to the other. Custom is "the great guide of human life". Hume does not tell us to stop expecting the sun to rise; he tells us that our expectation is a natural instinct, not a conclusion of reason.
+
+**Its conditions.** Hume published the Enquiry in 1748 as a shorter, more readable recasting of Book I of his Treatise of Human Nature, which, he said, had "fell dead-born from the press". He was a Scottish man of letters without a university post — his candidacy for the Edinburgh chair of moral philosophy failed in 1745 amid charges of irreligion — who lived by writing, by tutoring and by service as a secretary to a general and later to the British embassy in Paris. Newton's success was the background: Hume wanted a science of human nature on the experimental method, and found that the same method could not justify itself. The chapter on miracles, in the same book, shows that the question was also religious: whoever doubts that reason guarantees the course of nature must also weigh testimony that nature was interrupted.
+
+**Reconstruction.**
+
+1. Any justification of the inference from observed to unobserved cases is either demonstrative or probable.
+2. It is not demonstrative, because the denial of its conclusion is not contradictory.
+3. It is not probable, because probable reasoning presupposes that the future resembles the past.
+4. Therefore the inference has no justification by reason.
+
+**Interpretation.** The main reading treats Hume as the discoverer of the problem of induction, a sceptical result no one has solved. The rivals divide by premise. Inductivists such as Reichenbach accept the dilemma and offer a pragmatic vindication: if any method predicts successfully, induction will. Bayesians reject the framing: they say what changes is not certainty but degrees of belief, updated by the rules of probability — though Hume's question returns for the choice of prior probabilities. Popper, in the fifth lesson, accepts Hume's conclusion entirely and argues that science never needed induction. The strongest rival interpretation of Hume himself, the "New Hume" or naturalist reading of Norman Kemp Smith, holds that Hume never meant to show that our expectations are unreasonable, only that they are grounded in nature rather than in argument; his point is about the source of belief, not its worth. Goodman's "new riddle" of 1955 shows that even the description of what counts as "similar" in the future — green, or "grue" — is not given by logic.
+
+**Place in the conversation.** Sextus had already argued that induction from particulars cannot reach the universal, since the particulars are infinite. Al-Ghazali, in the seventeenth discussion of the Incoherence, denied that the connection between fire and burning is necessary. After Hume, Kant answers that some principles, causality among them, are conditions of experience itself; Mill codifies methods of induction; Peirce calls induction self-correcting; and the twentieth century turns to probability and confirmation. The problem is followed in metaphysics as causation, in [Metaphysics and ontology](../../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8).
+
+**Work:**
+
+1. Number each step of paragraphs 28–32 and say which premise of the reconstruction it supports.
+2. Take a real prediction — the INMET forecast of rain for your city tomorrow, or a projection of Brazil's population. Identify which part of it is a relation of ideas and which a matter of fact, and where the uniformity assumption enters.
+3. Write the Bayesian reply in 300 words, then Hume's reply to the Bayesian.
+4. Define a "grue-like" predicate for a Brazilian example and show that the same evidence confirms two incompatible predictions.
+
+**Continue:** [Kant and the synthetic a priori](Kant-and-the-synthetic-a-priori.lingua#r_CQ6SMRX91CDET5844CYY039KJJ).
+
+**Return:** [Epistemology and the life of knowledge](../Epistemology-and-the-life-of-knowledge.lingua#r_74PA1ZD0W1T4Y2PZEZNXRK7Y4D).
+} r_7WPGR8VP0JAD6JA0Z31N35XKDN

@@ -1,0 +1,36 @@
+Import "../Music-and-performing-arts.lingua"
+
+Listen and read a score — sound, notation and the score as a source (@mpa-listen-and-read: 0, is #chapter, #part-of @music-and-performing-arts, #source "../sources/IMSLP-Petrucci-Music-Library.lingua#r_ZZ7FPCD7VG6G4RWD3GJC888MR2", #source "../sources/Listening-to-Music-Wright-Open-Yale.lingua#r_Q3VXA1AFQVSCANHJH13TTR1M2B", #music-and-performing-arts "Chant-polyphony-and-the-Church.lingua#r_AGDCTRWRGRGEXXPSBXJ4YRCHQR") { r_AVB4M1Y9SJS70FHPFSBW1A5FA6
+**Read:** the IMSLP page of Scott Joplin's Maple Leaf Rag and of Beethoven's Symphony No. 3, listed in [IMSLP Petrucci Music Library — the scores assigned in this trail](../sources/IMSLP-Petrucci-Music-Library.lingua#r_ZZ7FPCD7VG6G4RWD3GJC888MR2); open one early edition of each. If it can be reached, [Listening to Music — Craig Wright, Open Yale Courses MUSI 112](../sources/Listening-to-Music-Wright-Open-Yale.lingua#r_Q3VXA1AFQVSCANHJH13TTR1M2B), the first lectures on listening and on the elements of music.
+
+Music and theatre are performing arts: the work exists fully only when it sounds or is played before an audience, and then it is gone. What survives is a script — a score, a play-text, a recording, a review, a building, a ticket. This lesson teaches the elements a learner needs to talk about what is heard and to read what is written.
+
+**The source first.** Listen to the Maple Leaf Rag (1899) twice without the score. Mark the moment each new section begins and hum its tune. Then open the first edition on IMSLP and find those sections: the left hand keeps a steady alternation of bass note and chord, while the right hand plays syncopated melody against it. You have just done the basic act of music history: matched what you hear to what is written.
+
+**The elements.**
+- *Pitch and melody.* Notes are written on a five-line staff; their height gives pitch, the clef fixes which line is which. A melody is a succession of pitches with a shape.
+- *Rhythm and metre.* Note shapes give relative durations; the time signature groups beats into bars; syncopation places accents against the beat.
+- *Harmony.* Notes sounding together form chords; a key centres the music on one tonic chord, and the movement away from it and back creates tension and release.
+- *Texture.* One line (monophony), one melody with accompaniment (homophony), several independent lines (polyphony).
+- *Timbre and instrumentation.* The colour of each instrument or voice, which a score indicates and a performance realises.
+- *Form.* How sections repeat and contrast: the ragtime's strains, the sonata's exposition, development and recapitulation, the song's verse and chorus.
+
+**The four lenses, for sound.**
+- *Ideas of the time.* What music was believed to do: praise God, honour a prince, express the self, represent a nation, entertain, sell.
+- *The patron and their wishes.* Church, court, town council, paying subscribers, impresarios, publishers, record companies, radio and the state each commissioned different music.
+- *The musician's position and politics.* Servant in livery, freelance composer, virtuoso star, enslaved or free Black musician, union member, exile.
+- *Techniques and materials.* Notation, music printing, instruments and their construction, concert halls and their acoustics, recording, radio and amplification. The physics of sound — frequency, harmonics, resonance — is taught in Ergon's [Waves and acoustics](../../../../ergon/hephaestus/physics/waves-and-acoustics/Waves-and-acoustics.lingua#r_2WAQHN607TSEVR815T405B9BP4) and room acoustics in [Acoustical and vibration engineering](../../../../ergon/hephaestus/engineering/acoustical-and-vibration-engineering/Acoustical-and-vibration-engineering.lingua#r_61FFYAAQ8MXSS0HCT5BND5Q491).
+
+**Interpretation.** The main reading of music history, inherited from the nineteenth century, follows written works by great composers. **Rival reading.** Ethnomusicologists and historians of popular music argue that most music has lived in oral tradition and performance, not in scores, so a history built on scores privileges what elites wrote down. This trail uses both: scores where they exist, recordings, and documents of performance, and it gives Brazilian oral traditions and popular song their full place.
+
+**Work:**
+1. For the Maple Leaf Rag, draw a diagram of its form with letters for each strain, from the IMSLP first edition.
+2. Listen to the first two minutes of Beethoven's Third Symphony and describe what you hear in the six elements, then find the same passage in a score.
+3. Write the four lenses for a piece of music you know well: who paid for it, through which technology you heard it, and what its maker's position was.
+
+**Connections:** [Foundations of looking](../../foundations-of-looking/Foundations-of-looking.lingua#r_46ZRMPDDN627J9FXW3YMGZJW4Y) teaches analysis of images; this lesson does the same for sound.
+
+**Continue:** [Chant, polyphony and the Church](Chant-polyphony-and-the-Church.lingua#r_AGDCTRWRGRGEXXPSBXJ4YRCHQR).
+
+**Return:** [Music and the performing arts](../Music-and-performing-arts.lingua#r_DDPA0FRCYPD3A8ANSWAR0XT1WG).
+} r_AVB4M1Y9SJS70FHPFSBW1A5FA6

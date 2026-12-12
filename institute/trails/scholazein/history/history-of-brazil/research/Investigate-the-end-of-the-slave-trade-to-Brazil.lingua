@@ -1,0 +1,48 @@
+Import "../History-of-Brazil.lingua"
+
+Investigate the end of the slave trade to Brazil, 1831–1850 (@hbr-slave-trade-end-investigation: 0, is #chapter, #part-of @history-of-brazil, #source "../../early-modern-and-modern-world-history/sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ", #source "../sources/Planalto-legislacao-historica.lingua#r_H9M71AVAW981JE4DQCE06S7YS1", #source "../sources/Hemeroteca-Digital-Brasileira.lingua#r_ZEMTR5VK9PECK9W3AYTMJ8PBX1", #source "../sources/Bethell-Abolicao-do-comercio.lingua#r_FAQ8QSHC67SJZ6N9KMN2RFX7YY", #source "../sources/Nabuco-O-Abolicionismo.lingua#r_XPCMR8R5GHCEQ2TNDCEA3Q9E8B", #source "../sources/Arquivo-Nacional.lingua#r_HYMJKP58JJG9HY3SMNDHP5TCHK") { r_95Q5W4XEBCCWWYGJED9F9AAVGC
+**Question.** Why did the transatlantic slave trade to Brazil, which had continued illegally for two decades after the law of 7 November 1831, collapse within a few years after Law 581 of 4 September 1850? Was the decisive cause British naval pressure, or a decision of Brazil's own ruling class, made for its own reasons?
+
+This is the trail's independent investigation. It joins a dataset, legislation, newspapers, parliamentary speeches and diplomatic history, and it asks you to test two explanations against each other and revise your conclusion.
+
+**Read and gather.**
+
+- *Data:* the Voyages database of [Slave Voyages](../../early-modern-and-modern-world-history/sources/Slave-Voyages.lingua#r_SJP58X4PYGRZJK41ZB9BN2A3SZ). Filter voyages with principal place of disembarkation in Brazil and year of arrival 1826–1860. Export the results with the variables for year, region of disembarkation (Bahia, Pernambuco, southeast Brazil), number disembarked (imputed and recorded), vessel fate (including capture by British cruisers) and flag. Also retrieve the Estimates for Brazil by five-year period.
+- *Law:* the law of 7 November 1831 and Law 581 of 1850, complete, from the [Planalto historical legislation](../sources/Planalto-legislacao-historica.lingua#r_H9M71AVAW981JE4DQCE06S7YS1). Note that article 1 of the 1850 law refers back to the importation "prohibida pela Lei de sete de Novembro de mil oitocentos trinta e hum" and that article 4 declares importation piracy.
+- *Press and parliament:* in the [Hemeroteca](../sources/Hemeroteca-Digital-Brasileira.lingua#r_ZEMTR5VK9PECK9W3AYTMJ8PBX1), Rio newspapers of June–September 1850, searching for "tráfico", "cruzeiros inglezes" and "Cormorant", the British warship whose raids on ships in Brazilian ports in mid-1850 caused a political crisis; and, where available, the Chamber of Deputies debates of July 1850, in which the minister of justice Eusébio de Queirós defended the bill.
+- *Diplomacy:* the 1826 Anglo-Brazilian treaty and the British Aberdeen Act of 1845, which authorised the Royal Navy to treat Brazilian slavers as pirates, as presented in [Leslie Bethell, A abolição do comércio brasileiro de escravos](../sources/Bethell-Abolicao-do-comercio.lingua#r_FAQ8QSHC67SJZ6N9KMN2RFX7YY).
+- *Later testimony:* [Nabuco, O Abolicionismo](../sources/Nabuco-O-Abolicionismo.lingua#r_XPCMR8R5GHCEQ2TNDCEA3Q9E8B), chapter I, which credits the end of the trade to "a energia e decisão de Eusébio de Queiroz, e pela vontade tenaz do imperador".
+
+**The two explanations.**
+
+*External pressure.* Bethell's classic study argues that British diplomatic and naval pressure, culminating in the Aberdeen Act and the 1850 incursions into Brazilian waters, left the Brazilian government no choice: continued trade risked war and the blockade of Brazil's coast. On this reading the 1850 law was a capitulation, and Brazilian enforcement followed British force.
+
+*Internal decision.* A newer historiography, in Tâmis Parron's A política da escravidão no Império do Brasil, 1826–1865 (2011), Sidney Chalhoub's A força da escravidão (2012) and Jaime Rodrigues's O infame comércio (2000), places the decision inside Brazilian politics. The Conservative government had protected the illegal trade in the 1830s and 1840s because it served coffee planters and their party; by 1850 the slave population had been replenished by the huge imports of the late 1840s, planters were indebted to traffickers, fear of an "Africanised" population and of revolts like Bahia's 1835 rising was strong, and the yellow-fever epidemic of 1849–1850 in Rio was blamed on slave ships. Ending the trade then also protected the property in illegally enslaved people, who were never freed although the 1831 law said they should be. On this reading Britain gave the occasion, not the cause.
+
+**Dialectic card.**
+
+- *Tools and techniques:* fast clipper-built slavers and, by the 1840s, steamships on both sides; the British cruiser squadron; the coastal landing places that let ships unload away from customs.
+- *Environment:* the South Atlantic winds and currents that tied Rio and Bahia to Angola and the Bight of Benin; the coffee frontier of the Paraíba valley that absorbed the captives; the yellow fever that reached Rio in 1849.
+- *Organisation of work and power:* coffee planters who demanded labour, traffickers who financed them, a Conservative government that relied on both, and the British state with its navy and its treaties.
+- *Which changed which:* the test of this investigation is exactly this question: did force applied from outside change Brazilian politics, or did a shift in the planters' interests and fears change what Brazilian politics would tolerate?
+
+**Accumulation and leap.** Twenty years of illegal imports, British protests and domestic debate accumulated; the leap was the near-total collapse of the trade within about three years of 1850, which in turn redirected labour supply to the internal slave trade and, later, to immigration.
+
+**Evidence to preserve.** Keep the exported data file with its download date and the database version shown on the site; the exact filters you used; a list of every newspaper issue consulted with title, date, page and the search term that found it; transcriptions of every passage you quote, in original spelling; and a research log of dead ends and zero-result searches with the spelling variants you tried. Store files outside this repository and record their location.
+
+**Analysis.**
+
+1. Plot Africans disembarked in Brazil per year, 1826–1860, by region. Identify the peak years before 1850 and the year in which numbers fall below a tenth of that peak.
+2. Plot captures by British cruisers per year. Does the collapse in arrivals follow a rise in captures, or does it follow the 1850 law and Brazilian enforcement in 1851–1852?
+3. Compare regions: if the trade to Bahia and to the southeast collapse at different times, which explanation does that support?
+4. Read the newspapers of mid-1850: how did different papers frame the British incursions and the bill? Do they speak of sovereignty, of disease, of revolt, of debt?
+5. Ask what would have to be true for each explanation to be wrong. For external pressure: a collapse with no rise in naval action. For the internal decision: evidence that the government acted only after threats it could not resist.
+
+**Revise.** State a first conclusion after the data analysis, then revise it after reading the press and the debates. Record what changed your mind and what did not. A good answer will likely combine both, but it must say which mechanism was necessary, which was sufficient, and how the regional and yearly data support that.
+
+**Deliverable.** An essay of 3,000–4,000 words with two charts, a table of sources, and an appendix with your preserved evidence list. Name the database version, the archive and newspaper titles precisely, and distinguish your calculations from published figures.
+
+**Mastery.** This investigation demonstrates the independent level of the trail: original work from primary sources and data, a tested alternative explanation, a revised conclusion and preserved evidence.
+
+**Return:** [History of Brazil](../History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q). Related: [Count and estimate the Atlantic slave trade](../../early-modern-and-modern-world-history/methods/Count-and-estimate-the-slave-trade.lingua#r_C8C3Q552RA6YHTY4FHZ6AC45C2) for the methods of the database.
+} r_95Q5W4XEBCCWWYGJED9F9AAVGC

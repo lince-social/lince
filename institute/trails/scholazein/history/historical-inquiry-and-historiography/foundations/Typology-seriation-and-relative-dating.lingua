@@ -1,0 +1,35 @@
+Import "../Historical-inquiry-and-historiography.lingua"
+
+Order objects in time by typology and seriation (@hih-typology: 0, is #chapter, #part-of @historical-inquiry-and-historiography, #source "../sources/Renfrew-Bahn-Archaeology.lingua#r_WSYA05C7A49KXKQKHY9JG52FFK", #source "../../human-origins-and-prehistory/sources/Childe-Man-makes-himself.lingua#r_KGS38A1ZVES4X7HSA91XS33R4P", #source "../../human-origins-and-prehistory/sources/Smithsonian-Human-Origins.lingua#r_N2KC6CH6ZAWVT6MXAYVGFY924B", #historical-inquiry-and-historiography "Radiocarbon-and-calibration.lingua#r_SBKW1E5R2989VATMQHPRWDSKFS") { r_YCRHNFRWKR2SDR8XQKS8D9K855
+**Read:** [Archaeology: Theories, Methods and Practice — Renfrew and Bahn](../sources/Renfrew-Bahn-Archaeology.lingua#r_WSYA05C7A49KXKQKHY9JG52FFK), chapter 4 "When? Dating methods and chronology", the opening sections on relative dating, typology and seriation (assigned from the bibliography, not inspected); [Man Makes Himself — V. Gordon Childe, 1936](../../human-origins-and-prehistory/sources/Childe-Man-makes-himself.lingua#r_KGS38A1ZVES4X7HSA91XS33R4P), chapter III "Time scales"; [Stone Tools — Smithsonian Human Origins](../../human-origins-and-prehistory/sources/Smithsonian-Human-Origins.lingua#r_N2KC6CH6ZAWVT6MXAYVGFY924B), the page tracing Early and Middle Stone Age toolkits.
+
+**The source first.** Look at the Smithsonian's stone-tools page as a typological argument. It says that Oldowan toolkits of hammerstones, cores and sharp flakes appear by at least 2.6 million years ago; that by about 1.76 million years ago early humans began to make Acheulean handaxes and other large cutting tools; and that by 200,000 years ago Middle Stone Age toolkits included points that could be hafted onto spears, awls and scrapers. Each of these sentences rests on two operations: sorting objects into *types* by shape and manufacture, and placing the types in an *order*. Childe's chapter "Time scales" does the same for later prehistory: before radiocarbon existed, he had to build chronology from typology, stratigraphy and cross-dating to Egypt's king lists.
+
+**How typology dates.** The Danish museum curator Christian Jürgensen Thomsen sorted the Copenhagen collections in the 1810s and 1820s into stone, bronze and iron, and showed with closed finds — objects buried together in a grave or hoard — that these materials were used in that order. The *three-age system* was the first chronology of prehistory, and its logic is still that of the Ergon materials route: each age is named after its working material. Oscar Montelius refined it in Sweden into fine typological series of axes, brooches and swords, dated by associations. Flinders Petrie, faced with hundreds of uninscribed Predynastic graves from Naqada and Diospolis Parva in Egypt, invented *sequence dating* in 1899: he ordered the graves so that each pottery type had one continuous span of use, beginning, peaking and fading. This is *seriation*, and its principle — a style is born, becomes popular and dies — can be checked mathematically by arranging a table of types against contexts so that the counts form "battleship curves". Modern seriation does this with correspondence analysis on a computer.
+
+Typology dates only *relatively*: it says A is earlier than B, not how many years ago either lived. To turn a relative sequence into years, an archaeologist needs an anchor — a context dated by a coin, by a king list, or, since 1950, by radiocarbon — and that is the next lesson.
+
+**Its conditions.** Typology grew from the museum: the collections of nineteenth-century nation-states, which wanted national antiquity on display, and the patient classification of curators. It was also bound to a theory: evolutionist anthropology assumed that every society passed through the same stages, so a typological sequence could be read as a ladder of progress. Childe, a Marxist, kept the materials sequence but made production its content: for him the ages mark changes in what people could make and therefore in how they organised work. The environment of the finds mattered too: closed finds survive in graves, hoards and bogs, so the chronologies were built first where burial customs and wet soils preserved them, in Scandinavia, central Europe and the Nile valley.
+
+**Dialectic card.**
+
+- *Tools and techniques:* the knapped flake, the cast bronze, the forged iron that the types describe; the museum drawer, the drawing and the seriation table that sort them.
+- *Environment:* stone sources, ore deposits and fuel decide what can be made; burial conditions decide what typologists can see.
+- *Work and power:* specialised knappers, smiths and potters standardise forms, and standardisation is what makes types recognisable; elites who commission prestige objects drive fast stylistic change.
+- *Which changed which:* new materials forced new forms; new forms, once standardised in workshops, became the time markers that let historians see the change.
+
+**Interpretation.** The main reading treats types as reliable markers of time, and in many sequences they are. The rival readings concern what a type *means*. The culture-historical school, with Gustaf Kossinna and early Childe, read a recurring set of types as a people, so a new pottery style meant an invasion. The processual archaeologists of the 1960s, led by Lewis Binford, read types as adaptations: a change in tools could mean a change in activity, season or environment, not in population. In the Middle Palaeolithic this became the Bordes–Binford debate: were the different Mousterian toolkits of France separate tribes, as François Bordes held, or different tasks done by the same people, as Binford argued? Ancient DNA has since shown that some pottery changes did travel with migrating people and others did not, so neither rule holds in general; each case must be tested.
+
+**Work.**
+
+1. Make a seriation by hand: invent five contexts and four pottery types with counts, then reorder the contexts until every type shows one continuous span. Explain why the order could run either way.
+2. Take Thomsen's three ages and Ergon's materials route. Write 200 words on what the order of materials implies about the order of skills.
+3. State the Bordes and Binford readings of Mousterian variability in two sentences each, and name one kind of evidence — use-wear, animal bones, season — that would favour each.
+4. Name one Brazilian pottery tradition and find a published radiocarbon date that anchors it.
+
+**Shared foundations:** the materials themselves are taught in Ergon's [bare hands to processors](../../../../ergon/routes/bare-hands-to-processors/Bare-hands-to-processors.lingua#r_QDGVDPDFCYVN5A6BHMGTPQR82G) route and [Resources and materials](../../../../ergon/hephaestus/materials/Materials.lingua#r_14HP6K610XB12E2WGNK9A6VN8D).
+
+**Continue:** [Measure a radiocarbon age and calibrate it with IntCal or SHCal](Radiocarbon-and-calibration.lingua#r_SBKW1E5R2989VATMQHPRWDSKFS).
+
+**Return:** [Historical inquiry and historiography](../Historical-inquiry-and-historiography.lingua#r_13TZBD71NRYBSYDEY8BZ7AKZP3).
+} r_YCRHNFRWKR2SDR8XQKS8D9K855

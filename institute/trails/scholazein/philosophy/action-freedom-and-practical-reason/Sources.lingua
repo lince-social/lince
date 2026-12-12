@@ -1,0 +1,54 @@
+Import "Action-freedom-and-practical-reason.lingua"
+Import "sources/Nicomachean-Ethics-Gutenberg.lingua"
+Import "sources/Cicero-On-Fate-Yonge.lingua"
+Import "sources/Enchiridion-Higginson.lingua"
+Import "sources/Confessions-Pusey.lingua"
+Import "sources/Aquinas-Summa-q83-New-Advent.lingua"
+Import "sources/Nascimento-Erasmo-e-Lutero.lingua"
+Import "sources/Hobbes-Leviathan-Gutenberg.lingua"
+Import "sources/Spinoza-Ethics-Elwes.lingua"
+Import "sources/Spinoza-Correspondence-Bennett.lingua"
+Import "sources/Hume-Enquiry-Gutenberg.lingua"
+Import "sources/Kant-Groundwork-Abbott.lingua"
+Import "sources/SEP-Compatibilism.lingua"
+Import "sources/SEP-Free-will-Franklin.lingua"
+Import "sources/SEP-Action.lingua"
+Import "sources/Sartre-Existentialism-Humanism-Mairet.lingua"
+Import "sources/Beauvoir-Ethics-of-Ambiguity.lingua"
+Import "sources/Marx-Eighteenth-Brumaire.lingua"
+Import "sources/Libet-1983-Brain.lingua"
+Import "sources/Schurger-2012-PNAS.lingua"
+Import "sources/Gavenas-2025-Imaging-Neuroscience.lingua"
+Import "sources/Andrade-Cardoso-Libet-Kriterion.lingua"
+Import "sources/Named-readings-action.lingua"
+
+Sources for Action, freedom, and practical reason (@phact-sources: 0, is #chapter, #part-of @action-freedom-and-practical-reason) { r_PMTH24P91FR2T5H2PK418MJVFP
+Primary texts are read in open editions: Aristotle, Epictetus, Augustine, Hobbes, Spinoza, Hume and Kant at Project Gutenberg; Cicero in C. D. Yonge's 1853 translation in the Internet Archive with the Latin at The Latin Library; Aquinas at New Advent; Spinoza's letters in Jonathan Bennett's version; Sartre, Beauvoir and Marx at the Marxists Internet Archive, Marx also in a Brazilian Portuguese edition. The investigation uses three empirical papers through PubMed, PubMed Central and Europe PMC, and two Portuguese-language articles. Twentieth-century analytic papers and Freire, still in copyright, are named with chapter-level assignments and marked as not inspected. All texts stay external to the repository.
+
+The following source Records belong to this trail:
+
+- [The Nicomachean Ethics of Aristotle — Project Gutenberg ebook 8438](sources/Nicomachean-Ethics-Gutenberg.lingua#r_97XPTP9KJ0321494R13J9R1E6F)
+- [On Fate — Cicero, translated by C. D. Yonge, 1853, with the Latin text of De Fato](sources/Cicero-On-Fate-Yonge.lingua#r_NGB2RDZVJAWKYQ24HR4SAPXKZQ)
+- [The Enchiridion — Epictetus, translated by Thomas Wentworth Higginson, Project Gutenberg ebook 45109](sources/Enchiridion-Higginson.lingua#r_JV7RSX6WMN6C4JYD1AF85V5DYC)
+- [The Confessions of St. Augustine — translated by E. B. Pusey, Project Gutenberg ebook 3296](sources/Confessions-Pusey.lingua#r_W36A5NPC2S4YZWQRP730WETQBC)
+- [Summa Theologiae I, question 83, Free-will — Thomas Aquinas, New Advent](sources/Aquinas-Summa-q83-New-Advent.lingua#r_CK27M86RKF274DCFBDCXYW1ZB5)
+- [Erasmo e Lutero: o livre arbítrio da vontade humana — Sidnei Francisco do Nascimento, Revista de Filosofia Aurora, 2006](sources/Nascimento-Erasmo-e-Lutero.lingua#r_JWJ4SGPP14ZHMFWBP8Z7SH3B2M)
+- [Leviathan — Thomas Hobbes, Project Gutenberg ebook 3207](sources/Hobbes-Leviathan-Gutenberg.lingua#r_CN1X419CN3CXBD8RD6DYT56CTB)
+- [Ethics — Benedict de Spinoza, translated by R. H. M. Elwes, Project Gutenberg ebook 3800](sources/Spinoza-Ethics-Elwes.lingua#r_S1MFTRVYWPVHV4G0HRGAGBBSF9)
+- [Correspondence, 1661–1676 — Benedict de Spinoza, in Jonathan Bennett's version, Early Modern Texts](sources/Spinoza-Correspondence-Bennett.lingua#r_329GDVQ790DAK9V6WJBV6KNM5Z)
+- [An Enquiry Concerning Human Understanding — David Hume, Project Gutenberg ebook 9662](sources/Hume-Enquiry-Gutenberg.lingua#r_CESXPKWKM4DCZGZS6P31RN7T20)
+- [Fundamental Principles of the Metaphysic of Morals — Immanuel Kant, translated by Thomas Kingsmill Abbott, Project Gutenberg ebook 5682](sources/Kant-Groundwork-Abbott.lingua#r_D1F9XP4F2B6NJC5FD3HB137JFG)
+- [Compatibilism — Michael McKenna and D. Justin Coates, Stanford Encyclopedia of Philosophy](sources/SEP-Compatibilism.lingua#r_VXKQR84DQ5JBJBNAA87SRGKAB3)
+- [Free Will — Christopher Franklin, Stanford Encyclopedia of Philosophy](sources/SEP-Free-will-Franklin.lingua#r_FEGD8HGYNC4MM5SEE8S66T4NG3)
+- [Action — Juan S. Piñeros Glasscock and Sergio Tenenbaum, Stanford Encyclopedia of Philosophy](sources/SEP-Action.lingua#r_TNHXTDRCR42G9D34NQT1GSAK79)
+- [Existentialism Is a Humanism — Jean-Paul Sartre, translated by Philip Mairet, Marxists Internet Archive](sources/Sartre-Existentialism-Humanism-Mairet.lingua#r_J84B5CQZ3GPCT6GF7CY81J3RCK)
+- [The Ethics of Ambiguity — Simone de Beauvoir, translated by Bernard Frechtman, Marxists Internet Archive](sources/Beauvoir-Ethics-of-Ambiguity.lingua#r_D7NNC77N658KJ4G6G1VV7H1545)
+- [The Eighteenth Brumaire of Louis Bonaparte — Karl Marx, in English and Portuguese, Marxists Internet Archive](sources/Marx-Eighteenth-Brumaire.lingua#r_35EV3J0B501ZCGFKC0823KQ33F)
+- [Time of conscious intention to act in relation to onset of cerebral activity — Libet, Gleason, Wright and Pearl, Brain, 1983](sources/Libet-1983-Brain.lingua#r_QPVMDMW1MSEQHDTN34ND3T9DTS)
+- [An accumulator model for spontaneous neural activity prior to self-initiated movement — Schurger, Sitt and Dehaene, PNAS, 2012](sources/Schurger-2012-PNAS.lingua#r_PQENQFTRE54J0Y4Z7W9VRXP1R8)
+- [Probing for intentions: The early readiness potential does not reflect awareness of motor preparation — Gavenas, Schurger and Maoz, Imaging Neuroscience, 2025](sources/Gavenas-2025-Imaging-Neuroscience.lingua#r_88VF20GFV35S4NVNPN08VBGPJH)
+- [Revisitando o experimento de Libet: contribuições atuais da neurociência para o problema do livre-arbítrio — Andrade and Cardoso, Kriterion, 2023](sources/Andrade-Cardoso-Libet-Kriterion.lingua#r_D31H2KMFAA7BJCN763MBF8D90C)
+- [Named readings for action and freedom — not inspected](sources/Named-readings-action.lingua#r_JFMNYCTV16TAMHX0ZEFHSY4EBE)
+
+**Return:** [Action, freedom, and practical reason](Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F).
+} r_PMTH24P91FR2T5H2PK418MJVFP

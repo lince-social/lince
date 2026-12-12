@@ -1,0 +1,13 @@
+Import "../Geography-cartography-and-geographic-information.lingua"
+
+IBGE topographic sheets at 1:1,000,000 — the Carta Internacional do Mundo ao Milionésimo (@carto-ibge-cim: 0, is #reference, #part-of @carto-sources) { r_GDANSJJQCG5Z2SMWAQHWTDRF11
+Instituto Brasileiro de Geografia e Estatística. **Folhas topográficas editoradas, escala 1:1.000.000**, Brazil's sheets of the International Map of the World, with the series at 1:250,000, 1:100,000, 1:50,000 and 1:25,000 in sibling folders. Portuguese. [Directory of 1:1,000,000 sheets](https://geoftp.ibge.gov.br/cartas_e_mapas/folhas_topograficas/editoradas/escala_1000mil/) · [Parent directory of all scales](https://geoftp.ibge.gov.br/cartas_e_mapas/folhas_topograficas/editoradas/).
+
+**Licence:** public cartography of the federal government, distributed without charge; credit IBGE and the sheet's edition.
+
+**Inspected on 12 December 2026:** the directory listings of the five scale folders and of the 1:1,000,000 sheets, named by place and index, among them aracaju_sc24edt.pdf, belem_sa22edt.pdf, brasilia_sd23edt.pdf, manaus_sa20edt.pdf and portoalegre_sh22edt.pdf. The sheet PDFs themselves were not opened for this trail; their projection and nomenclature are taken from D'Alge's chapter 6.
+
+**How to use it:** open one sheet for the scale lesson and read its margin: projection, datum, edition date and sources. Compare its content with a modern GIS layer of the same area.
+
+**Return:** [Geography, cartography, and geographic information sources](../Sources.lingua#r_C7R3TJBJ2P3E5ZZJ4KM53KSH77).
+} r_GDANSJJQCG5Z2SMWAQHWTDRF11

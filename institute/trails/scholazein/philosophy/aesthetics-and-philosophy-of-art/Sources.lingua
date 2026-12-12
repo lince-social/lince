@@ -1,0 +1,36 @@
+Import "Aesthetics-and-philosophy-of-art.lingua"
+Import "sources/Critique-of-Judgement-Bernard.lingua"
+Import "sources/Philosophy-of-Fine-Art-Osmaston.lingua"
+Import "sources/Birth-of-Tragedy-Haussmann.lingua"
+Import "sources/Work-of-Art-Benjamin-Zohn.lingua"
+Import "sources/Culture-Industry-Adorno-Horkheimer.lingua"
+Import "sources/Art-as-Experience-Dewey.lingua"
+Import "sources/Stanford-Encyclopedia-aesthetics-entries.lingua"
+Import "sources/Revista-de-Antropofagia-Brasiliana.lingua"
+Import "sources/Pedrosa-Barros-ARS.lingua"
+
+Aesthetics and philosophy of art — sources (@aespa-sources: 0, is #chapter, #part-of @aesthetics-and-philosophy-of-art) { r_HT6ZRD6HQCXTF9NKWTN97CNF1H
+The trail reads the classic texts of aesthetics in open editions, with the Stanford Encyclopedia as guide and two Brazilian sources: a facsimile of the Revista de Antropofagia of 1928 and an open article on the critic Mário Pedrosa. Every book and article stays outside the repository; the lessons give original explanations and exact passages.
+
+**Source Records of this trail:**
+
+- [Immanuel Kant — Critique of Judgement, translated by J. H. Bernard](sources/Critique-of-Judgement-Bernard.lingua#r_M1CDHWGWD6SN8362E9AGB6Z0RF) — Project Gutenberg, public domain.
+- [G. W. F. Hegel — The Philosophy of Fine Art, volume 1, translated by F. P. B. Osmaston](sources/Philosophy-of-Fine-Art-Osmaston.lingua#r_K12634DAYXFHXH7RR8MEWWJED2) — Project Gutenberg, public domain.
+- [Friedrich Nietzsche — The Birth of Tragedy, translated by William A. Haussmann](sources/Birth-of-Tragedy-Haussmann.lingua#r_GRPAQPK29NVDF8CF6BPDJ2Q27P) — Project Gutenberg, public domain.
+- [Walter Benjamin — The Work of Art in the Age of Mechanical Reproduction, translated by Harry Zohn](sources/Work-of-Art-Benjamin-Zohn.lingua#r_QXVRP8B2BYNYHZ63Y33TCJGPG7) — Marxists Internet Archive transcription of a copyrighted translation; shared with the Art branch.
+- [Theodor W. Adorno and Max Horkheimer — The Culture Industry: Enlightenment as Mass Deception](sources/Culture-Industry-Adorno-Horkheimer.lingua#r_4H6CSFCDMRRAEJVVWSNFFZ31J7) — Marxists Internet Archive transcription, copyrighted; Aesthetic Theory named, not inspected.
+- [John Dewey — Art as Experience](sources/Art-as-Experience-Dewey.lingua#r_7C68S41BJCNMMRCA438B0DMM1F) — Internet Archive controlled lending of the 1934 edition.
+- [Stanford Encyclopedia of Philosophy — entries on aesthetics and its classic authors](sources/Stanford-Encyclopedia-aesthetics-entries.lingua#r_GBTDC59RGF2GW7GHSR8EFGPH77) — free to read, authors' copyright.
+- [Revista de Antropofagia, 1928–1929, with Oswald de Andrade's Manifesto Antropófago — Brasiliana facsimile](sources/Revista-de-Antropofagia-Brasiliana.lingua#r_W14Q1QQ3MA54MSPXZ6DRZM6G2E) — Brasiliana Guita e José Mindlin, USP; Portuguese.
+- [José D'Assunção Barros — Mario Pedrosa e a crítica de arte no Brasil, ARS, 2008](sources/Pedrosa-Barros-ARS.lingua#r_ZZGTPTB4NE2T8BYF5YF8AXBT9V) — SciELO, CC BY-NC 4.0; Portuguese.
+
+**Shared with Ancient Greek philosophy.** Plato's Republic and Aristotle's Poetics are read in the editions already recorded by the built Greek trail: [The Republic, translated by Benjamin Jowett](../ancient-greek-philosophy/sources/Republic-Jowett.lingua#r_2K96NK6GTRV5ZT0DD1DWJA9BZF) and [The Poetics of Aristotle, translated by S. H. Butcher](../ancient-greek-philosophy/sources/Poetics.lingua#r_188F7W37RPBA4RSDC6C373SN67), Project Gutenberg ebooks 1497 and 1974. Their Book X and chapters IV, VI, IX, XIII and XIV were reread for this trail on 12 December 2026.
+
+**Shared with the Art branch.** Benjamin's essay, Clement Greenberg's "Avant-Garde and Kitsch", Partisan Review, 1939, John Berger's Ways of Seeing, 1972, and Mário Pedrosa's criticism are read in both this trail and [Thought about art — theory and criticism](../../art/art-theory-and-criticism/Art-theory-and-criticism.lingua#r_C2G9PYGXB94R9ZV8D650JGTA1M); read Greenberg and Berger through that trail, since this one names them without inspection.
+
+**Named from the bibliography, not inspected:** David Hume, "Of the Standard of Taste", 1757 — the Project Gutenberg selection of Hume's Essays, ebook 36120, was opened and does not contain it; Adorno, Aesthetic Theory, translated by Robert Hullot-Kentor, Minnesota, 1997; Kant in Portuguese, translated by Valerio Rohden and António Marques; Benjamin in Portuguese, Magia e técnica, arte e política, translated by Sérgio Paulo Rouanet; Nietzsche, O Nascimento da Tragédia, translated by J. Guinsburg; Dewey, Arte como experiência, translated by Vera Ribeiro; Otília Arantes's edition of Pedrosa, Forma e Percepção Estética, EDUSP, 1995; Arthur Danto's essays on the end of art; Pierre Bourdieu, Distinction, 1979.
+
+**Unreachable on 12 December 2026:** SciELO's search page returned HTTP 403 to automated requests, so the Pedrosa article was found by web search and opened directly; the Hemeroteca Digital Brasileira returned HTTP 403, so the newspaper pages for the independent investigation are left for the learner to search in a browser.
+
+**Return:** [Aesthetics and philosophy of art](Aesthetics-and-philosophy-of-art.lingua#r_28Z7XY50BG67Y8WWMVFRVWK0QW).
+} r_HT6ZRD6HQCXTF9NKWTN97CNF1H

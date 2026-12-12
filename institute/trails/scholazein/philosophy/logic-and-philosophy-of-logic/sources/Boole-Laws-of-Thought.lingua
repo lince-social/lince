@@ -1,0 +1,13 @@
+Import "../Logic-and-philosophy-of-logic.lingua"
+
+George Boole, An Investigation of the Laws of Thought — Project Gutenberg ebook 15114 (@phlog-src-boole: 0, is #reference, #part-of @phlog-sources) { r_QE298KMVD0RV2F33BNA52J1QRC
+George Boole. **An Investigation of the Laws of Thought, on which are founded the mathematical theories of logic and probabilities**, 1854. Project Gutenberg ebook 15114, released 19 July 2017 in PDF and LaTeX. English. [Ebook page](https://www.gutenberg.org/ebooks/15114) · [LaTeX source](https://www.gutenberg.org/files/15114/15114-t/15114-t.tex).
+
+**Licence:** public domain in the USA according to Project Gutenberg.
+
+**Inspected on 12 December 2026:** the chapter list in the LaTeX source, including chapter II, Of Signs in General, and chapter III, Derivation of the Laws of the Symbols of Logic; in chapter III, Proposition IV, the derivation that x(1 − x) = 0 expresses "the principle of contradiction which Aristotle has described as the fundamental axiom of all philosophy".
+
+**How to use it:** the algebraic beginning of modern logic in [Frege, Russell and quantification](../foundations/Frege-Russell-and-quantification.lingua#r_4HYSM5TRJZTSRGH6B2G6V628DW).
+
+**Return:** [Logic sources](../Sources.lingua#r_KVM7XD6ZBJXSAF39AFZRSMF7AR) · [Logic and philosophy of logic](../Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR).
+} r_QE298KMVD0RV2F33BNA52J1QRC

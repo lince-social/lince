@@ -1,0 +1,45 @@
+Import "../History-and-traditions-of-philosophy.lingua"
+
+Is the world eternal? Follow one inherited question across the spine (@histphil-eternity-investigation: 0, is #chapter, #part-of @history-and-traditions-of-philosophy, #source "../sources/Aristotle-Physics-Hardie-Gaye.lingua#r_5MBSHJHTRYGRPW5BX4RJR07Q5S", #source "../sources/SEP-Philoponus.lingua#r_FRX34K0Q492P2PR59VZ4GY4N4B", #source "../sources/SEP-al-Ghazali-Griffel.lingua#r_H7R9GXK9PHAGPGXQZY4680225M", #source "../sources/Aquinas-On-the-Eternity-of-the-World-Miller.lingua#r_J1D4DVADA5T78P3FBA9YR4JJHN", #source "../sources/Pinto-Eternidade-do-Mundo-UFU.lingua#r_Y6E61Z8CCERB6TAKSF14Y8HDPJ", #source "../sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua#r_9GZ2YWYKK1PZP4PAHKPQ3ASHV0") { r_M8B04XRQEHAK2YJGN2NGT5MRYC
+**The task.** Write an independent study of 4,000–6,000 words answering one question: when Aristotle, Philoponus, al-Ghazali, Aquinas and Kant argue about whether the world had a beginning, are they continuing one inherited question, or asking different questions in shared words? The study must reconstruct each argument from its primary text, establish which links between them are documented transmission and which are only resemblance, test the rival explanation below, and end with a revised conclusion.
+
+**Prerequisites.** All four spine lessons, especially [Read a past philosopher](../methods/Read-a-past-philosopher.lingua#r_HT99G80EPE9HM6RA3SAZN8ZFZN), and the era trails for [Ancient Greek philosophy](../../ancient-greek-philosophy/Ancient-Greek-Philosophy.lingua#r_464ZHR7ZYC234A0XX2QEW47VB3), [late antiquity and medieval philosophy](../../medieval-philosophy/Medieval-philosophy.lingua#r_T7QKZE7ZZ7KHGX96PRP8P67KQT) and [Enlightenment and Kant](../../enlightenment-and-kant/Enlightenment-and-Kant.lingua#r_6G0881537QQXBT1Z8Z86Z9PDH4).
+
+**The dossier.** Read in this order and log every passage you use.
+
+1. **Aristotle**, [Physics VIII, Part 1](../sources/Aristotle-Physics-Hardie-Gaye.lingua#r_5MBSHJHTRYGRPW5BX4RJR07Q5S), the question whether motion "always was and always will be", and the argument from time: since the moment is "a kind of middle-point", the end of past time and the beginning of future time, there can be no first moment; note too his remark that Plato alone asserts the creation of time. The Greek trail's [Nature, causes, and being](../../ancient-greek-philosophy/aristotle/Nature-causes-and-being.lingua#r_2MGDMPK353BD8MFMFDMA3JPJ9P) gives the background.
+2. **Philoponus**, through the Stanford Encyclopedia's [John Philoponus](../sources/SEP-Philoponus.lingua#r_FRX34K0Q492P2PR59VZ4GY4N4B), section 3: the treatises against Proclus (529) and against Aristotle (c. 530–534), which attacked the eternity of the world from within the Platonist commentary tradition, and section 5 on their reception by al-Kindi, Bonaventure, Gersonides and Aquinas.
+3. **al-Ghazali**, through the Stanford Encyclopedia's [al-Ghazali](../sources/SEP-al-Ghazali-Griffel.lingua#r_H7R9GXK9PHAGPGXQZY4680225M), sections 3–4: the First Discussion of the Incoherence of the Philosophers, against the pre-eternity defended by al-Fārābī and Avicenna, with its debt to Philoponus; the verdict at the end of the book; and Averroes's reply. Read the First Discussion itself in the edition recorded by the medieval trail.
+4. **Aquinas**, [On the Eternity of the World](../sources/Aquinas-On-the-Eternity-of-the-World-Miller.lingua#r_J1D4DVADA5T78P3FBA9YR4JJHN), complete; in Portuguese, the commentary-based account in [Maryane Stella Pinto's dissertation](../sources/Pinto-Eternidade-do-Mundo-UFU.lingua#r_Y6E61Z8CCERB6TAKSF14Y8HDPJ) on Aquinas's commentary on Aristotle's De Caelo.
+5. **Kant**, [Critique of Pure Reason](../sources/Kant-Critique-of-Pure-Reason-Meiklejohn.lingua#r_9GZ2YWYKK1PZP4PAHKPQ3ASHV0), the first antinomy, thesis, antithesis and both observations (A426–433/B454–461).
+
+**The main hypothesis to test — continuity.** One argument type travels: the impossibility of an infinite series that has already been completed. Philoponus aims it at Aristotle; it reaches al-Kindi and al-Ghazali in Arabic, is weighed by Bonaventure and Aquinas in Latin, and returns as the proof of Kant's thesis. On this view the question is one, and its history is a history of better and worse arguments about it.
+
+**The alternative explanation — transformation.** The words stay; the question changes each time. For Aristotle it is a question of physics, about motion and time. For Philoponus it is a question of exegesis and of the coherence of Platonism with Christian creation. For al-Ghazali it is a question of whether the philosophers' demonstrations meet their own standard and of what may be taught to the public, settled in part by a legal verdict. For Aquinas, who accepts the beginning by faith, it is a question of whether reason can decide it either way. For Kant it is evidence that reason, applied beyond possible experience, produces equally good proofs of contradictory claims. A third possibility must also be tested: **independent rediscovery**, where similar arguments arise without transmission because the problem of an infinite past invites them.
+
+**How to decide.** For every link in your chain, classify the evidence:
+
+| Grade | Evidence |
+| --- | --- |
+| A — documented | the later author names or quotes the earlier one, in a passage you have logged |
+| B — reported | a scholarly source states the dependence and cites evidence you could check |
+| C — inferred | resemblance of argument only |
+
+Continuity is supported only by grade A or B links; resemblance alone fits rediscovery as well. Check, for instance, whether Kant names any of the earlier participants in the antinomy chapter; if he does not, what follows?
+
+**Evidence to preserve.**
+
+1. The passage log begun in the methods lesson: edition, section or page, a quotation of no more than 40 words, your translation notes, and the method each claim belongs to.
+2. A reconstruction of each of the five arguments in numbered premises, in its author's terms first and in yours second.
+3. The transmission table, with every link graded A, B or C and its source.
+4. A record of what you could not read, such as the Arabic of the Incoherence or the Greek of Philoponus, and which translation stood in for it.
+5. A dated revision note: your first conclusion, the evidence that changed it, and the final conclusion.
+
+Keep the log, tables and drafts together, with the date of each reading, so the work can be checked and reopened.
+
+**Assessment.** The study meets the independent level when it reconstructs all five arguments fairly, distinguishes graded links from resemblance, gives the strongest version of the hypothesis it rejects, and shows a real revision. A conclusion that "both are partly true" is acceptable only if it says exactly which links are continuous and which are transformed.
+
+**Extensions.** Repeat the method on another inherited question: universals from Porphyry through Abelard and Ockham to the [analytic trail](../../analytic-philosophy/Analytic-philosophy.lingua#r_B9TFRG2R1BKGDTGAGNS2A7NRY1), or the self from the Upanishads in the [Indian schools](../../karmic-philosophy/indian-schools/Indian-philosophical-schools.lingua#r_RXTE4DEN5CSAV80KFXJ8NKCZ89) through Buddhist no-self to Hume. A problem trail such as [Metaphysics and ontology](../../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8) is the natural home for a finished study.
+
+**Return:** [History and traditions of philosophy](../History-and-traditions-of-philosophy.lingua#r_17Q7Z11WNMH2ZWVXCZT2ASB2RK).
+} r_M8B04XRQEHAK2YJGN2NGT5MRYC

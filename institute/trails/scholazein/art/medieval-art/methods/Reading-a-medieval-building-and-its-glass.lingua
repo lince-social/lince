@@ -1,0 +1,34 @@
+Import "../Medieval-art.lingua"
+
+Read a medieval building and its glass — plan, phases, reused stone and restored windows (@medart-building-methods: 0, is #chapter, #part-of @medieval-art, #source "../sources/UNESCO-medieval-sites.lingua#r_5RTNPK4YZA0BQRH7PF4VTJCFQY", #source "../sources/Theophilus-Various-Arts-Hendrie.lingua#r_A7JHW43K4Q1JF05AQW5P6JCCRE", #source "../../foundations-of-looking/sources/Cennini-Book-of-the-Art-Herringham.lingua#r_S8X0H8DGJ2C5J5WJ6SHECS3XDT", #source "../../foundations-of-looking/sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H", #medieval-art "../research/Investigate-Saint-Denis-Suger-against-Bernard.lingua#r_2579G0FWSQHBBMM8AV7A75PQW2") { r_E5H31VPMJY22M8MXY7PVKNW97H
+**Read:** the UNESCO records of Córdoba, Chartres and Alcobaça in [UNESCO medieval sites](../sources/UNESCO-medieval-sites.lingua#r_5RTNPK4YZA0BQRH7PF4VTJCFQY), for their building histories; the chapters on glass windows in [Theophilus](../sources/Theophilus-Various-Arts-Hendrie.lingua#r_A7JHW43K4Q1JF05AQW5P6JCCRE), Book II, [Cennini](../../foundations-of-looking/sources/Cennini-Book-of-the-Art-Herringham.lingua#r_S8X0H8DGJ2C5J5WJ6SHECS3XDT), chapter 171, "How windows are painted on glass", and [Vasari on Technique](../../foundations-of-looking/sources/Vasari-on-Technique-Maclehose.lingua#r_AV12ZHHP0Q0CWVH80S5XCJ757H), Painting chapter XVIII (XXXII), from § 101; and [Read a technical study](../../foundations-of-looking/methods/Reading-a-technical-study.lingua#r_BHBKXYTJYZRJD37YVPYV0C1H1C) from Foundations of looking.
+
+**The source first.** A medieval church is rarely one work. It is a sequence of campaigns over decades or centuries, damaged by fire, war and weather, restored many times. Look at three cases.
+
+- **The Great Mosque of Córdoba** was enlarged three times by Umayyad rulers, then, after 1236, used as a cathedral; in the sixteenth century a Renaissance choir was built into its centre. Its columns come from older buildings, so capitals and shafts do not always match.
+- **Chartres**: the west front and towers of the twelfth century survived the fire of 1194; the rest was rebuilt. Glass was releaded, restored and, in the last decades, cleaned in campaigns that changed how the interior looks.
+- **Alcobaça**: the Cistercian church of the twelfth and thirteenth centuries keeps the tombs of King Pedro I and Inês de Castro (fourteenth century) and later Manueline and Baroque additions.
+
+**How to read a building.**
+
+1. **Plan and section.** Find or draw the plan; mark the orientation (most churches face east), the entrances, the route to the altar or the relics, and the chapels. In a mosque, mark the qibla wall and the mihrab, which give the direction of prayer.
+2. **Phases.** Look for straight joints in walls, changes of stone, of course height or of tooling, changes of window shape or vault type, and blocked openings. Each is a clue that one campaign stopped and another began. Masons' marks, where visible, group stones by workman or team.
+3. **Reuse.** Classical columns, capitals and inscriptions built into medieval walls (**spolia**) were chosen for cost, for prestige or for meaning: name which, with reasons.
+4. **Dating evidence.** Documents (charters, accounts, consecration records), inscriptions, style, and science: **dendrochronology** of roof timbers and scaffold holes, radiocarbon on mortar or wood.
+5. **The glass.** A window is a set of panels in an iron armature. Each panel may be original, restored, moved from another window or a nineteenth-century replacement. Restorers' records and the scholarly corpus volumes of medieval glass (the international **Corpus Vitrearum** project) map which pieces are old. Old glass is uneven in thickness and colour, often pitted by weathering on the outside; modern glass is flatter. Paint lines made with grisaille and fired; leads that cut across a figure often mark a later repair.
+
+**Its conditions.** Read the four lenses for each phase, not for the building as a whole: a new patron, a new idea or a new technique often explains a seam in the wall. At Córdoba, for example, each enlargement records a ruler's claim; the Christian choir records another.
+
+**Interpretation, and its rival.** The restorers' dilemma, debated since the nineteenth century: should we restore a building to an original state, as Eugène Viollet-le-Duc did in France, completing what had never been finished; or conserve every phase as evidence, as John Ruskin and William Morris argued; or keep the building in use, adapting it, as a living church or mosque must? The 2019 fire at Notre-Dame de Paris reopened the debate. Each answer chooses which past to show.
+
+**Work.**
+
+1. Choose a medieval building you can visit, or Alcobaça from published plans. Draw a plan and mark at least three phases, with the evidence for each.
+2. Find one window or panel known to be heavily restored, and list how you would tell old from new glass in a photograph and on site.
+3. Write 300 words on the Córdoba choir: should it be removed, kept or explained? Give the strongest case for each.
+4. If you can visit a church in Brazil, find which parts are colonial, which are nineteenth-century and which are recent, using the building's own inscriptions and the IPHAN listing record where available.
+
+**Continue:** [Investigate Saint-Denis — Suger's text against Bernard's and the building](../research/Investigate-Saint-Denis-Suger-against-Bernard.lingua#r_2579G0FWSQHBBMM8AV7A75PQW2).
+
+**Return:** [Medieval art](../Medieval-art.lingua#r_EC7RF9K9ZS24BVEW0MXJS95TVX).
+} r_E5H31VPMJY22M8MXY7PVKNW97H

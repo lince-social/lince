@@ -1,0 +1,39 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Read Brazilian urbanisation from census series and Milton Santos (@urbgeo-brazilian-urbanisation: 0, is #chapter, #part-of @urban-and-regional-geography, #source "../sources/Santos-A-Urbanizacao-Brasileira.lingua#r_MAS1C1WKBA3XFSGV2VTYA7M1MT", #source "../sources/IBGE-SIDRA-urban-and-rural-population.lingua#r_ZQTWGZJT8DXVVABRVPCAWJ6D5J", #urban-and-regional-geography "Metropolis-periphery-and-self-built-housing.lingua#r_DZ15FAQJ7HNM8BF4P20G792DTC") { r_HGAF5VPR160CK0VMF8B8V0C108
+**Read:** [A Urbanização Brasileira — Milton Santos](../sources/Santos-A-Urbanizacao-Brasileira.lingua#r_MAS1C1WKBA3XFSGV2VTYA7M1MT), chapters 2 "A urbanização pretérita", 3 "A evolução recente da população urbana, agrícola e rural", 7 "Brasil urbano e Brasil agrícola e não apenas Brasil urbano e Brasil rural", 8 "Urbanização concentrada e metropolização", 9 "Tendência à desmetropolização?" and 12 "A urbanização e a cidade corporativas", pages 19–36 and 73–128 of the Edusp edition; [IBGE census table 1288, population by urban or rural situation, 1950–2010](../sources/IBGE-SIDRA-urban-and-rural-population.lingua#r_ZQTWGZJT8DXVVABRVPCAWJ6D5J), Brazil and the five Grandes Regiões, as counts and as percentages.
+
+**The source first.** Begin with the numbers, because they are the shared evidence every interpretation must answer. Table 1288 gives the share of the population living in areas classed as urban at each census:
+
+| Area | 1950 | 1960 | 1970 | 1980 | 1991 | 2000 | 2010 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Brasil | 36.2 | 45.1 | 56.0 | 67.7 | 75.5 | 81.2 | 84.4 |
+| Norte | 29.6 | 35.5 | 42.6 | 50.2 | 57.8 | 69.8 | 73.5 |
+| Nordeste | 26.4 | 34.2 | 41.8 | 50.7 | 60.6 | 69.0 | 73.1 |
+| Sudeste | 47.6 | 57.4 | 72.8 | 82.8 | 88.0 | 90.5 | 93.0 |
+| Sul | 29.5 | 37.6 | 44.6 | 62.7 | 74.1 | 80.9 | 84.9 |
+| Centro-Oeste | 25.9 | 37.2 | 50.9 | 70.7 | 81.3 | 86.7 | 88.8 |
+
+In absolute numbers the urban population went from 18.8 million in 1950 to 52.9 million in 1970, while the rural population went from 33.2 million to 41.6 million. Brazil became majority urban in the 1960s; the Sudeste had done so in the 1950s, the Centro-Oeste by 1970, the Sul in the 1970s, and the Norte and Nordeste only around 1980.
+
+Santos reads these numbers as a process with phases. Chapter 2 describes a long colonial and imperial urbanisation of ports and administrative towns serving export economies, an archipelago of regions barely connected to one another. Chapter 3 shows the acceleration after 1940. Chapter 7 proposes that the old pair urban and rural no longer fits: what matters is the distinction between an urban Brazil and an agricultural Brazil, because modern agriculture is itself managed from cities and many agricultural workers live in them. Chapters 8 and 9 follow the concentration of people in the metropolises up to the 1970s and then ask whether a deconcentration has begun, as medium-sized cities grow faster. Chapter 12 names the result corporate urbanisation: cities organised by and for large firms and the state's investments in their needs, which leaves the majority with poor services, what he calls the corporate city.
+
+**Its conditions.** Santos, born in Bahia in 1926, trained in Salvador and Strasbourg, was arrested after the 1964 coup and spent thirteen years teaching abroad, in France, North America, Venezuela, Peru and Tanzania, before returning to Brazil in 1977; he later taught at the University of São Paulo. He published the book in 1993 with Hucitec, at the end of a decade of debt crisis and inflation, when the metropolises were no longer growing as before. He worked from census tables like those above and from the planning literature of the military period, and his concept of the technical, scientific and informational milieu came from his theory of space, developed in A Natureza do Espaço, which the [Critical geography](../../critical-geography/Critical-geography.lingua#r_QF8QVB0D88595T3F7A88FNJJAF) trail reads in full. The census itself is an institution with its own history: the IBGE classifies as urban the areas that municipal law defines as urban, so the series records legal status as much as ways of life.
+
+**Interpretation.** The main reading follows Santos: Brazilian urbanisation was very fast and very late, compressed into four decades, driven by the modernisation of agriculture that expelled workers from the countryside, by state-led industrialisation concentrated in the Sudeste, and by the integration of the national territory through roads and telecommunications. It produced metropolises with vast peripheries and then a network of medium cities serving agribusiness and services. The geography of the table, with the Sudeste urban a generation before the Nordeste, is the geography of that industrialisation.
+
+The strongest rival reading attacks the numbers themselves. José Eli da Veiga argued in Cidades Imaginárias, published in 2002, that the administrative definition makes Brazil look far more urban than it is, because thousands of small municipal seats and district villages with a few thousand people, living from farming, are counted as urban. If density and size thresholds were applied instead, a large part of the population would be rural or intermediate. This does not deny migration to the metropolises, but it changes the story for the interior. A second rival, from economists in the modernisation tradition, explains the same movement as a rational response to wage differences between countryside and city, with no need for Santos's corporate concepts; the population trail treats that model in detail.
+
+**Work.**
+
+1. From the table, compute the change in percentage points for each region in each intercensal period. In which decade did each region urbanise fastest? Relate the answer to one event you can document, such as the building of Brasília, the opening of roads into the Amazon or the mechanisation of soy in the Sul.
+2. Using the absolute counts from table 1288, show that the rural population of Brazil grew until 1970 and then fell. Explain why a falling rural share can coexist with a rising rural population.
+3. Choose one municipality you know. Find its urban and rural population in 2010 and, if possible, look at its urban perimeter law. Would Veiga count its seat as urban? Write half a page.
+4. In two paragraphs, set Santos's distinction between agricultural and rural Brazil against the census categories. Which question would each be better at answering?
+
+**Connections.** The migrations that fed these cities are the subject of [Population and migration](../../population-and-migration/Population-and-migration.lingua#r_TR8EKEZH7B73X9X0CMYNYP2B0E); the agriculture that expelled and then re-employed workers is studied in [Agrarian geography](../../agrarian-geography/Agrarian-geography.lingua#r_AXSQGSGT9BNH5E6N1NMBG7QP46); the national account sits in [Geography of Brazil](../../geography-of-brazil/Geography-of-Brazil.lingua#r_4H1W8E1JHV79W3T60TM7EV6GCH) and [History of Brazil](../../../history/history-of-brazil/History-of-Brazil.lingua#r_46RA9VDE0BW8156A5J17T2P67Q).
+
+**Continue:** [Explain the metropolis and its periphery through self-built housing and urban spoliation](Metropolis-periphery-and-self-built-housing.lingua#r_DZ15FAQJ7HNM8BF4P20G792DTC).
+
+**Return:** [Urban and regional geography](../Urban-and-regional-geography.lingua#r_KPR1KFF723CDWCG74SGXVWF6K7).
+} r_HGAF5VPR160CK0VMF8B8V0C108

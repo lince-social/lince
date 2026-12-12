@@ -1,0 +1,15 @@
+Import "../Urban-and-regional-geography.lingua"
+
+Census 2022 tract grid, tract aggregates and survey of urban surroundings — IBGE (@urbgeo-ibge-setores: 0, is #reference, #part-of @urbgeo-sources) { r_JYQNDW5R1JFKPJDFGG6XD84P4J
+Instituto Brasileiro de Geografia e Estatística. **Censo Demográfico 2022 — Agregados por setores censitários**, the **malha de setores censitários 2022**, and **Características urbanísticas do entorno dos domicílios**. Portuguese. [Tract aggregates folder](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/) · [Grid with attributes](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios/malha_com_atributos/) · [Tract grid 2022 folder](https://geoftp.ibge.gov.br/organizacao_do_territorio/malhas_territoriais/malhas_de_setores_censitarios__divisoes_intramunicipais/censo_2022/) · [Surroundings survey aggregates](https://ftp.ibge.gov.br/Censos/Censo_Demografico_2022/Agregados_por_Setores_Censitarios_Caracteristicas_urbanisticas_do_entorno_dos_domicilios/).
+
+**Licence:** official IBGE data, free to use with citation.
+
+**Inspected on 12 December 2026:** the folder listings, with aggregates by tract, neighbourhood, district, subdistrict and municipality in csv and xlsx and thematic files for the basic counts, demography, colour or race, literacy, household characteristics, kinship, deaths and indigenous and quilombola populations; the data dictionary of the aggregates dated 13 November 2026, basic variables V0001 to V0009; the dictionary of the grid with attributes, with CD_SETOR, SITUACAO, CD_SITUACAO and its nine categories, CD_TIPO and its ten categories including favela and urban community, AREA_KM2, and the codes of neighbourhood, favela, immediate and intermediate region and urban concentration; the tract-grid folder with the read-me files on comparability between 2010 and 2022 and on effectively domiciled area, which were listed but not read; and the three dictionaries of the surroundings survey, by block face, dwelling and person, with the items for traffic, paving, storm drains, lighting, bus stops, cycle lanes, sidewalks, obstacles, ramps and trees.
+
+**How to use it:** the intra-urban data for the methods lessons and the neighbourhood investigation, and the surroundings dictionaries as a field protocol.
+
+**Used in:** [Census tracts and intra urban data](../methods/Census-tracts-and-intra-urban-data.lingua#r_JS8V0487R21ZK20DY37EJV0RJE) · [Urban fieldwork and observation](../methods/Urban-fieldwork-and-observation.lingua#r_FWTS3VRC108MR4GE89QZ0V8H5E) · [Investigate a neighbourhood or a city in its network](../research/Investigate-a-neighbourhood-or-a-city-in-its-network.lingua#r_XG2VZC2MZAFSTV4JHK80MDH1HR).
+
+**Return:** [Urban and regional geography sources — IBGE data, classics of urban theory and Brazilian urban studies](../Sources.lingua#r_AA6CQ0H0M6YQK4YD6D4C7ZF9Q9).
+} r_JYQNDW5R1JFKPJDFGG6XD84P4J

@@ -1,0 +1,40 @@
+Import "../Logic-and-philosophy-of-logic.lingua"
+
+Modal logic: necessity, possibility and possible worlds (@phlog-modal: 0, is #chapter, #part-of @logic-and-philosophy-of-logic, #source "../sources/Aristotle-On-Interpretation-Edghill.lingua#r_V3TPQWNRD7QX71GYM2DE1R2SW2", #source "../sources/SEP-Dialectical-School-Bobzien-Duncombe.lingua#r_3ARA3S4S5D13ARF7GF10VB0CP4", #source "../sources/SEP-Modal-Logic-Garson.lingua#r_JF54YPRK2ZRQXH22KRZF8B43RM", #source "../sources/Further-scholarship.lingua#r_P5J4H7MQPS9WQVPYH6TSR9GGS0", #logic-and-philosophy-of-logic "Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6") { r_7ZASAWN6R6XZ9QW25Q5PEJ3DAD
+**Read:** [Aristotle, On Interpretation, translated by E. M. Edghill](../sources/Aristotle-On-Interpretation-Edghill.lingua#r_V3TPQWNRD7QX71GYM2DE1R2SW2), chapter 9, the sea battle, whole. [Susanne Bobzien and Matthew Duncombe, "Dialectical School"](../sources/SEP-Dialectical-School-Bobzien-Duncombe.lingua#r_3ARA3S4S5D13ARF7GF10VB0CP4), section 4 on Philonian and Diodorean modalities and section 5 on the Master Argument, with its one surviving report from Epictetus, Discourses 2.19. [James Garson, "Modal Logic", Stanford Encyclopedia of Philosophy](../sources/SEP-Modal-Logic-Garson.lingua#r_JF54YPRK2ZRQXH22KRZF8B43RM), sections 1 "What is Modal Logic?", 2 "Modal Logics", 6 "Possible Worlds Semantics" and 7 "Modal Axioms and Conditions on Frames".
+
+**The inherited question.** We say not only that things are so, but that they must be so, or might have been otherwise. Are necessity and possibility features of the world, of our knowledge, or of our language? And how should we reason with them? Aristotle met the question when he asked whether a statement about tomorrow's battle is already true or false today. If it is, the future seems fixed. The question passed through Diodorus and the Stoics, through Avicenna and the medieval masters, to Leibniz's possible worlds and to the formal systems of the twentieth century.
+
+**The source first.** In On Interpretation 9, Aristotle notes that for past and present statements one of a contradictory pair must be true. If this held for statements about individual future events, everything would happen of necessity, and deliberation would be pointless. He concludes that "a sea-fight must either take place to-morrow or not, but it is not necessary that it should take place to-morrow, neither is it necessary that it should not take place, yet it is necessary that it either should or should not". Necessity applies to the disjunction, not to either part.
+
+Diodorus Cronus defined the possible as what either is or will be true. His Master Argument, reported by Epictetus, claims that three statements conflict: every past truth is necessary; the impossible does not follow from the possible; something is possible that neither is nor will be true. Accepting the first two, Diodorus rejected the third. If the argument is sound, nothing is possible that never happens.
+
+Garson shows how modern logic treats these ideas. Add to propositional logic an operator □, "it is necessary that", and its dual ◇, "it is possible that", defined as not-necessarily-not. The weakest standard system, K, has a rule that every theorem is necessary and the axiom □(A → B) → (□A → □B). Stronger systems add axioms: T, □A → A, what is necessary is true; 4, □A → □□A; 5, ◇A → □◇A. The system S5 adds 5 to T, and 4 then follows. Possible worlds semantics, developed by Saul Kripke and others around 1960, gives these systems meaning: a model is a set of worlds with an accessibility relation, and □A is true at a world when A is true at every world accessible from it. Each axiom corresponds to a property of accessibility: T to reflexivity, 4 to transitivity, and S5 to an equivalence relation.
+
+**Its conditions.** Aristotle's chapter belongs to a culture that consulted oracles and argued about fate; Diodorus's argument was a show-piece of the dialectical schools; the Stoic Chrysippus needed a theory of possibility compatible with a causally determined world. Modern modal logic began, as Garson recounts, when C. I. Lewis objected to the "paradoxes of material implication" of Philo's conditional, such as that a false statement implies every statement, and developed logics of "strict implication", now defined as □(A → B). Possible worlds semantics came from young logicians in the 1950s and 1960s, Kripke among them while still a student; it later shaped computer science, where accessibility models states of a program and temporal logics verify hardware and software.
+
+**Reconstruction.** A reconstruction of Aristotle's worry:
+
+1. Of every contradictory pair, one member is true now.
+2. "There will be a sea battle tomorrow" and "there will not be a sea battle tomorrow" are a contradictory pair.
+3. If a statement about the future is true now, what it says cannot fail to happen.
+4. So one of the two outcomes cannot fail to happen; the battle is necessary or impossible.
+5. But then deliberation and chance are illusions, which is absurd.
+
+Aristotle rejects premise 1 for future singulars, or, on another reading, premise 3. Garson's systems give a precise diagnosis: the inference from "necessarily, p or not-p" to "necessarily p, or necessarily not-p" is invalid in every standard modal logic.
+
+**The strongest objection.** W. V. O. Quine argued, in "Reference and Modality", named in the further scholarship, that quantified modal logic is confused. Necessity, he held, attaches to sentences under descriptions, not to things: "nine is necessarily greater than seven" is true, "the number of planets is necessarily greater than seven" is not, yet nine was the number of planets. To quantify into a modal context, saying "there is something that is necessarily greater than seven", commits us to essentialism, the view that things have some properties necessarily, which Quine thought indefensible. Kripke's later work defended exactly that commitment.
+
+**Interpretation and the rival.** The main reading treats possible worlds as a tool: a semantics that makes modal reasoning exact without settling what worlds are. The rivals are metaphysical. David Lewis held that possible worlds are as real as ours; others take them as abstract descriptions of how things might be; Quine's tradition doubts the whole idea. That debate belongs to [Metaphysics and ontology](../../metaphysics-and-ontology/Metaphysics-and-ontology.lingua#r_3SNF8V7B02S3QVBRC2WVSCCZW8); the question of fate and freedom raised by the sea battle continues in [Action, freedom, and practical reason](../../action-freedom-and-practical-reason/Action-freedom-and-practical-reason.lingua#r_36FFA1JH7A8DEDJPJEKCBS1Q4F).
+
+**Work.**
+
+1. Build a Kripke model with three worlds in which □p → p fails at some world. What property of accessibility did you have to drop?
+2. Show by a model that ◇p ∧ ◇q does not imply ◇(p ∧ q). Give an everyday example.
+3. Reconstruct the Master Argument with its three premises. Which premise would you reject, and what would Aristotle's sea-battle chapter say about it?
+4. Translate into modal notation and test in S5: "if it is possible that it is necessary that p, then p". Is this a reasonable principle about the world?
+
+**Continue:** [Truth, paradox and rival logics: Tarski, intuitionism and da Costa's paraconsistency](Truth-paradox-and-rival-logics.lingua#r_TSYT6H5JE7MXV756CMQYHJAXK6).
+
+**Return:** [Logic and philosophy of logic](../Logic-and-philosophy-of-logic.lingua#r_1J0J8EJ093GRB91Y0Z9353TJMR).
+} r_7ZASAWN6R6XZ9QW25Q5PEJ3DAD

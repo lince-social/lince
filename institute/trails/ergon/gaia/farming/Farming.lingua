@@ -19,7 +19,7 @@ Each species Record supplies its identity, planting window, propagation, care, h
 
 Temperatures are °C; dimensions are metric. Days are planning ranges, not promises. Species entries state whether time starts at sowing, transplanting, or planting vegetative material. Tree ages start at field planting of nursery stock unless stated otherwise. Climate, cultivar, rootstock, and management change these ranges. Harvest signs decide readiness.
 
-No location is assumed. Use local frost dates, rainfall, soil temperature, day length, and cultivar requirements through `@farming-calendar`. Brazil supplies the food examples; northern-hemisphere source months must be translated into local conditions.
+No location is assumed. Use local frost dates, rainfall, soil temperature, day length, and cultivar requirements through `@farming-calendar`. Source months, from either hemisphere, must be translated into local conditions.
 
 Practice: complete one small bed and one compost batch before expanding. Keep observations in personal Records linked to the lesson; reuse the supplied text without adopting a scoring system.
 

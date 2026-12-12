@@ -1,5 +1,7 @@
 //! The test executable doubles as a single-threaded bracket worker. Only the
 //! test launcher selects a fault. No production job or feature enables one.
+mod support;
+
 use lince_laboratory::bracket::history::{self, BRACKET, Rebuild};
 use lince_worker::{CHILD_COMMAND, Cancel, Launcher, Method, child};
 use std::{
@@ -54,7 +56,7 @@ fn main() -> ExitCode {
     }
     let scratch = tempfile::tempdir().unwrap();
     let normal = Launcher::new(
-        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        support::laboratory_worker(),
         vec![CHILD_COMMAND.into()],
         scratch.path(),
     );

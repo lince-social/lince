@@ -1,5 +1,7 @@
 //! The placement holds a content address. The reference, licence and private
 //! annotation text live in the local journal chunk store, outside the context projection.
+mod segments;
+
 use super::super::spatial_sample::{Scene, cube};
 use super::{Reference, Target, Vec3, View, anatomy, bent, fixture};
 use lince_content::{reactive::RtExt, rows::NodeIdx, world::World};
@@ -82,6 +84,8 @@ static STORE: Mutex<()> = Mutex::new(());
 #[derive(serde::Serialize, serde::Deserialize)]
 struct Saved {
     source: String,
+    #[serde(default)]
+    source_blake3: String,
     attribution: String,
     pack: String,
     notes: String,
@@ -98,7 +102,13 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
     let Some(dir) = w.ext::<Library>() else {
         return;
     };
-    let path = look::field(w, body, "Local lince-anatomy 1 file", "", 4096);
+    let path = look::field(
+        w,
+        body,
+        "Local lince-anatomy 1 or arm segments JSON file",
+        "",
+        4096,
+    );
     let credit = look::field(w, body, "Atlas source and attribution", "", 1024);
     let name = look::field(
         w,
@@ -115,8 +125,12 @@ fn panel(w: &mut World, body: NodeIdx, head: Head) {
     let picture = w.signal(None::<Arc<ScaleView>>);
     let busy = w.signal(false);
     let row = look::wrap_row(w, body);
+    look::button(w, row, "Segments format", move |w| {
+        w.set(status, segments::HELP.into());
+    });
     for action in [
         "Pin local pack",
+        "Convert and pin segments",
         "Side",
         "Top",
         "Add private note",
@@ -181,21 +195,34 @@ fn run(
     let err = |e: std::io::Error| e.to_string();
     let _lock = STORE.lock().map_err(|_| "Reference store unavailable")?;
     let mut chunks = DirChunks::open(dir).map_err(err)?;
-    let mut saved: Saved = if action == "Pin local pack" {
+    let pin = matches!(action, "Pin local pack" | "Convert and pin segments");
+    let mut saved: Saved = if pin {
         if !current.is_empty() {
             return Err("Use another placement for a different reference.".into());
         }
-        if credit.is_empty() {
+        if credit.trim().is_empty() {
             return Err("State the source, revision and attribution.".into());
         }
+        let file = crate::place_form::path(&path);
+        if !std::fs::metadata(&file).map_err(err)?.is_file() {
+            return Err("Choose a regular local file.".into());
+        }
         let mut pack = String::new();
-        std::fs::File::open(crate::place_form::path(&path))
+        std::fs::File::open(file)
             .map_err(err)?
             .take(anatomy::MAX_TEXT as u64 + 1)
             .read_to_string(&mut pack)
             .map_err(err)?;
+        if pack.len() > anatomy::MAX_TEXT {
+            return Err("The source exceeds the 4 MiB reference limit.".into());
+        }
+        let source_blake3 = blake3::hash(pack.as_bytes()).to_hex().to_string();
+        if action == "Convert and pin segments" {
+            pack = segments::convert(&pack, &credit, &source_blake3)?;
+        }
         Saved {
             source: path,
+            source_blake3,
             attribution: credit,
             pack,
             notes: anatomy::annotations_text(&[]),
@@ -250,6 +277,9 @@ fn run(
         reference.header.rights,
         reference.header.detail.short()
     )];
+    if !saved.source_blake3.is_empty() {
+        lines.push(format!("Source BLAKE3 · {}", saved.source_blake3));
+    }
     if action != "Hide detail" {
         reference.show().map_err(|e| e.to_string())?;
         let target = if name.starts_with('[') {
@@ -322,7 +352,7 @@ fn run(
     if reference.header.structures.len() * 336 + reference.annotations().len() * 36 > 131072 {
         return Err("Choose a smaller reference region for the preview.".into());
     }
-    let head = if matches!(action, "Pin local pack" | "Add private note") {
+    let head = if pin || action == "Add private note" {
         let raw = serde_json::to_vec(&saved).map_err(|e| e.to_string())?;
         let hash = blake3::hash(&raw);
         chunks.put(hash.as_bytes(), &raw).map_err(err)?;

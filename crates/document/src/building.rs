@@ -1,5 +1,6 @@
 //! Bounded IFC4 STEP identity/quantity exchange and BCF viewpoint selection.
 //! Geometry is opaque and all original STEP bytes are retained for re-export.
+pub mod bracket;
 use quick_xml::{Reader, events::Event};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -141,6 +142,7 @@ impl Exchange {
                 | "IFCSPACE"
                 | "IFCOPENINGELEMENT"
                 | "IFCSLAB"
+                | "IFCDISCRETEACCESSORY"
                 | "IFCBEAM" => {
                     let guid = string(field(0)?)?;
                     let name = if field(2)? == "$" {

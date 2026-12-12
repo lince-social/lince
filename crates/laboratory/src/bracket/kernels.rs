@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, path::Path, time::Instant};
 
 pub const METHOD: &str = "cad.kernel-comparison/1";
-const DRIVERS: [(&str, &str); 6] = [
+pub const DRIVERS: [(&str, &str); 6] = [
     ("OCCT", "occt"),
     ("truck", "truck"),
     ("monstertruck", "monstertruck"),
@@ -195,6 +195,11 @@ impl Evidence {
             }
             _ => lines.push("Mass properties or error estimate unavailable".into()),
         }
+        lines.push(self.history_description());
+        lines
+    }
+
+    fn references(&self) -> Option<(Match, Match, Face)> {
         let map = |op| {
             self.results
                 .get(&op)
@@ -202,29 +207,54 @@ impl Evidence {
                 .and_then(|m| m.history.as_ref())
                 .map(|h| &h.map)
         };
-        if let (Some(before), Some(cut), Some(bore), Some(top), Some(rim)) = (
-            map(Operation::Resize),
-            map(Operation::SplitTop),
-            self.bore,
-            self.top,
-            self.rim,
-        ) {
-            let bore = trace(bore, std::slice::from_ref(before));
-            let top = trace(top, &[before.clone(), cut.clone()]);
-            let repaired = matches!(top, Match::Split(_)) && top.repair(rim) == Some(rim);
-            lines.push(format!(
-                "Adapter history · bore {bore:?} · top {top:?} · explicit rim repair {repaired}"
-            ));
-        } else {
-            lines.push("Operation history unavailable for bore and top repair".into());
-        }
-        lines
+        let resize = map(Operation::Resize)?;
+        let split = map(Operation::SplitTop)?;
+        Some((
+            trace(self.bore?, std::slice::from_ref(resize)),
+            trace(self.top?, &[resize.clone(), split.clone()]),
+            self.rim?,
+        ))
     }
+
+    pub fn history_description(&self) -> String {
+        match self.references() {
+            Some((bore, top, rim)) => format!(
+                "{} {} · resized bore {bore:?} · split top {top:?} · proposed rim {rim}",
+                self.driver, self.version
+            ),
+            None => format!(
+                "{} · complete resize and split history unavailable",
+                self.driver
+            ),
+        }
+    }
+
+    pub fn choose_rim(&self) -> Result<Repair, String> {
+        let Some((Match::Exact(bore), top @ Match::Split(_), rim)) = self.references() else {
+            return Err("Repair needs a unique resized bore and an ambiguous top.".into());
+        };
+        let rim = top
+            .repair(rim)
+            .ok_or("Rim outside the recorded split candidates.")?;
+        Ok(Repair { bore, rim })
+    }
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub struct Repair {
+    pub bore: Face,
+    pub rim: Face,
+}
+
+#[derive(Serialize)]
+pub struct Comparison {
+    pub lines: Vec<String>,
+    pub records: BTreeMap<String, Evidence>,
 }
 
 /// Run only following an explicit owner action. This never persists a choice.
 /// Unsupported operations and absent drivers stay visible in the report.
-pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, String> {
+pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Comparison, String> {
     if step.len() > 32 * 1024 * 1024
         || !step.starts_with(b"ISO-10303-21;")
         || step == super::exchange::EXAMPLE
@@ -238,11 +268,11 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, Str
         "STEP {} · kernel choice pending owner review",
         blake3::hash(step).to_hex()
     )];
+    let mut records = BTreeMap::new();
     let mut reference = None;
     for (driver, slug) in DRIVERS {
         if cancel.is_cancelled() {
-            lines.push("Comparison cancelled".into());
-            break;
+            return Err("Comparison cancelled".into());
         }
         let path = root.join(format!("lince-cad-{slug}"));
         if !path.is_file() {
@@ -265,6 +295,7 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, Str
                     });
                 }
                 lines.extend(record.lines(reference));
+                records.insert(slug.to_owned(), record);
             }
             Err(e) => lines.push(format!(
                 "{driver} · {e} · no usable result for {OPERATIONS:?}"
@@ -275,7 +306,10 @@ pub fn compare_approved(step: &[u8], cancel: &Cancel) -> Result<Vec<String>, Str
             started.elapsed()
         ));
     }
-    Ok(lines)
+    if cancel.is_cancelled() {
+        return Err("Comparison cancelled".into());
+    }
+    Ok(Comparison { lines, records })
 }
 fn fixed_trial(driver: &str, step: &[u8]) -> Trial {
     Trial {

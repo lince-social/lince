@@ -1,3 +1,5 @@
+mod ifc;
+mod review;
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{vocab::ItemId, world::World};
 use lince_scene::{Pid, Text, Value};
@@ -131,7 +133,7 @@ fn open(w: &mut World, item: ItemId, title: &str, settings: &[(Text, Value)], pi
         item,
         title,
         Rc::new(move |w, _, root| {
-            controls(w, item, root, &caption, &message, initial, &accepted);
+            controls(w, item, root, &caption, &message, initial, &accepted, pid);
         }),
     );
 }
@@ -144,8 +146,19 @@ fn controls(
     message: &str,
     initial: Sketch,
     accepted: &Rc<RefCell<Option<Solid>>>,
+    pid: Pid,
 ) {
-    let body = look::castle_frame(w, root, caption);
+    let frame = look::castle_frame(w, root, caption);
+    let body = w.node(
+        frame,
+        lince_content::rows::NodeKind::Scroll,
+        LayoutStyle::column()
+            .w(Sizing::Fill(1.))
+            .h(Sizing::Fill(1.))
+            .gap(5.)
+            .scroll_y(),
+        Visual::NONE,
+    );
     let status = w.signal(Arc::<str>::from(message));
     let height = w.signal(initial.height);
     let preview = w.signal(initial);
@@ -204,6 +217,7 @@ fn controls(
         );
         step_reader(w, body);
         kernel_controls(w, body);
+        ifc::controls(w, body, pid, accepted);
         let serial = Rc::new(Cell::new(0u64));
         let capture = accepted.clone();
         look::button(w, row, "Accept solid", move |w| {
@@ -330,7 +344,7 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
     };
     use lince_worker::{Cancel, Launcher};
     use std::io::Read;
-    let result=w.signal(Arc::<str>::from("Kernel selection pending · OCCT, truck, monstertruck, SolidCraft with truck patches, arris and brepkit require installed adapters. IFC support remains unreviewed."));
+    let result=w.signal(Arc::<str>::from("Kernel selection pending · OCCT, truck, monstertruck, SolidCraft with truck patches, arris and brepkit require installed adapters. IFC exchange is separate."));
     let row = look::wrap_row(w, body);
     let path = look::input(
         w,
@@ -349,11 +363,13 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
     });
     let page = w.signal(0usize);
     let rebuild = Rc::new(RefCell::new(None::<Rebuild>));
+    let study = review::controls(w, body);
     for (label, edit) in [
         ("Approve kernel comparison", None),
         ("Approve bracket worker · 10 features", Some(false)),
         ("Approve feature 10 edit · bore 16 mm", Some(true)),
     ] {
+        let study = study.clone();
         let running = running.clone();
         let rebuild = rebuild.clone();
         look::button(w, row, label, move |w| {
@@ -382,6 +398,7 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
             *running.borrow_mut() = Some(cancel.clone());
             let filename = look::field_text(w, path).to_string();
             let mut current = rebuild.borrow_mut().take();
+            let study = study.clone();
             let running = running.clone();
             let rebuild = rebuild.clone();
             w.set(
@@ -391,6 +408,7 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
             crate::study_waiter::wait(
                 w,
                 move || {
+                    let mut evidence = None;
                     let report = (|| -> Result<String, String> {
                         if let Some(edit) = edit {
                             let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
@@ -421,11 +439,17 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
                             .take(32 * 1024 * 1024 + 1)
                             .read_to_end(&mut step)
                             .map_err(|e| e.to_string())?;
-                        Ok(kernels::compare_approved(&step, &cancel)?.join("\n"))
+                        let comparison = kernels::compare_approved(&step, &cancel)?;
+                        let text = comparison.lines.join("\n");
+                        evidence = Some(comparison);
+                        Ok(text)
                     })();
-                    (current, report)
+                    (current, report, evidence)
                 },
-                move |w, (current, report)| {
+                move |w, (current, report, evidence)| {
+                    if let Some(c) = evidence {
+                        study.install(w, c);
+                    }
                     *running.borrow_mut() = None;
                     let status = match report {
                         Ok(s) => s,

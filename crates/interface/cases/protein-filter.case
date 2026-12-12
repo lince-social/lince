@@ -10,6 +10,8 @@ record rule "Unmatched filter fixture"
 # The fixture: a Protein Area over the Cell's two Records, with its query's editor open.
 place "Relation Castle"
 wait for group "Relation Castle"
+# Let the initial record cards finish placing before opening their query editor.
+settle 3
 emit "edit-query" item "Relation Castle"
 
 # 1. The button is laid out.

@@ -16,7 +16,7 @@ pub(super) fn identity(source: &impl Serialize) -> Result<u64, String> {
     Ok(u64::from_le_bytes(h[..8].try_into().map_err(|_| "incomplete digest")?).max(1))
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Origin {
     Authored,

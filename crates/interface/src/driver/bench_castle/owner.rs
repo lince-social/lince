@@ -31,6 +31,12 @@ pub(crate) fn describe() -> Value {
         "args":preview::Input::example(),
         "settings":"SI units. Use overrides keyed by zero-based selection index. For free parts velocity and wrench use parent-frame directions, lever uses local directions. For joints use the first rate and an optional joint_load.",
         "area":lince_laboratory::geist::control::scene::motion::Area::default(),
+        "mechanism":{
+            "boxes":{"0":lince_laboratory::geist::control::scene::motion::Collider::default(),
+            "1":lince_laboratory::geist::control::scene::motion::Collider::default()},
+            "hinges":[{"name":"pin","parts":[0,1],"anchors_m":[[0,0,0],[0,0,0]],"axis":[0,0,1]}],
+            "closure_m":0.001,"axis_error_rad":0.005,"iterations":8
+        },
         "engineering":[
             {"reading":{"port":0,"unit":"rad","min":-1,"max":1}},
             {"separation":{"first":0,"second":1,"min_m":0.01,"max_m":1}},
@@ -45,7 +51,7 @@ pub(crate) fn describe() -> Value {
             "bench/undo":"Revert the latest kept scene edit while it is the current revision.",
             "bench/release":"Discard this candidate and withdraw its authority."
         },
-        "limits":"Independent bounded joints and isotropic free bodies. Area membership uses the occurrence origin, the anchor for a joint. The prescribed medium has no reaction. No collisions or linked-body inertia."
+        "limits":"Use settings.mechanism with contact boxes keyed by selection index for coupled dynamics. ? parts become fixed supports. Anchors use each box’s local metre frame. The axis is a root unit vector at activation and limits are relative to the initial angle. Solver pins support loops independently of the authored relation tree. Only the resulting pose is adopted. Omitting mechanism uses independent coordinates. The medium is prescribed."
     })
 }
 

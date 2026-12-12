@@ -76,6 +76,17 @@ pub use signals::Producer;
 
 use store::karma::geist::Origin;
 
+/// An assistant can propose a draft, not turn its conversation grant into a
+/// persistent trigger running as the operator after the conversation closes.
+pub(crate) fn require_operator() -> Result<(), EngineError> {
+    if crate::operation_origin::is_fiote() {
+        return Err(EngineError::Forbidden(
+            "The operator must approve this Karma activation".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn invalid(message: impl Into<String>) -> EngineError {
     EngineError::Conflict {
         code: "karma_geist",
@@ -186,7 +197,7 @@ impl Engine {
                         "Rule, target or activation changed before delivery",
                     ));
                 }
-                self.validate_automatic_rule(&rule.consequences, rule.condition.as_ref(), actor)
+                self.validate_saved_rule(&rule.consequences, rule.condition.as_ref(), actor)
                     .await?;
                 self.authorize_karma_rule(&rule, actor).await?;
                 if compare_values {

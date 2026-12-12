@@ -7,9 +7,11 @@ use crate::geist::{Digest, fingerprint};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod mechanism;
+pub use mechanism::{Collider, Mechanism, Pin};
 mod solver;
 pub(in crate::geist::control) use solver::Solver;
-pub use solver::Stats;
+pub use solver::{JointReading, Response, Stats};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -19,6 +21,7 @@ pub struct Settings {
     pub overrides: BTreeMap<usize, Body>,
     pub gravity_m_s2: [f64; 3],
     pub area: Option<Area>,
+    pub mechanism: Option<Mechanism>,
     pub max_force_n: f64,
     pub max_torque_nm: f64,
     pub max_impulse_ns: f64,
@@ -32,6 +35,7 @@ impl Default for Settings {
             overrides: BTreeMap::new(),
             gravity_m_s2: [0.; 3],
             area: None,
+            mechanism: None,
             max_force_n: 10.,
             max_torque_nm: 1.,
             max_impulse_ns: 1.,
@@ -147,6 +151,8 @@ pub struct Plant {
     revision: u64,
     settings: Settings,
     roles: Vec<Role>,
+    #[serde(default)]
+    rig: Option<mechanism::Setup>,
 }
 
 fn finite(v: [f64; 3]) -> bool {
@@ -240,6 +246,11 @@ impl Plant {
                 fields::quaternion(std::array::from_fn(|i| r.axes[3 + i].start))?;
             }
         }
+        match (&self.rig, &s.mechanism) {
+            (Some(setup), Some(spec)) => setup.validate(self, spec)?,
+            (None, None) => {}
+            _ => return Err("Incomplete mechanism definition".into()),
+        }
         if s.overrides.keys().any(|k| !roles.contains(k)) {
             return Err("A body override needs a writable motion role".into());
         }
@@ -288,6 +299,16 @@ impl Plant {
                     max,
                 ));
             }
+            if let Some(spec) = &s.mechanism {
+                for h in &spec.hinges {
+                    let (name, unit, max) = if impulse {
+                        ("actuator_kick", "N·m·s", s.max_angular_impulse_nms)
+                    } else {
+                        ("actuator", "N·m", s.max_torque_nm)
+                    };
+                    outputs.push(Channel::real(format!("{name}.{}", h.name), unit, -max, max));
+                }
+            }
         }
         for r in &self.roles {
             let name = format!("role{}", r.selection);
@@ -295,6 +316,9 @@ impl Plant {
             inputs.push(Channel::integer(format!("{name}.generation"), 0, i32::MAX));
             let active = self.included(r, r.origin, 0, false);
             values.extend([Some(f64::from(u8::from(active))); 2]);
+        }
+        if let Some(setup) = &self.rig {
+            setup.sensors(&mut inputs, &mut values);
         }
         let limits = (
             s.max_force_n,
@@ -307,7 +331,11 @@ impl Plant {
             .iter()
             .map(|r| (r.selection, r.free))
             .collect::<Vec<_>>();
-        let hash = fingerprint(&(self.revision, keys, &inputs, &outputs, limits), 4 << 20)?.0;
+        let hash = fingerprint(
+            &(self.revision, keys, &inputs, &outputs, limits, &s.mechanism),
+            4 << 20,
+        )?
+        .0;
         let schema = Schema {
             identity: format!("physics.{}", self.identity),
             revision: u64::from_le_bytes(hash[..8].try_into().map_err(|_| "Missing revision")?)
@@ -380,7 +408,9 @@ impl Scene {
                 parent_scale: pose.pose.scale / pose.own.scale,
             });
         }
+        let rig = mechanism::Setup::resolve(self, &roles, &settings)?;
         let plant = Plant {
+            rig,
             identity: self.schema.identity.clone(),
             revision: self.schema.revision,
             settings,

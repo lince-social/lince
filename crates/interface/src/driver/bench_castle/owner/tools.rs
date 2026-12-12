@@ -18,6 +18,7 @@ pub(in crate::driver::bench_castle) const FIELDS: &[(&str, &str)] = &[
     ("Private design edits (index=value)", ""),
     ("Motion settings JSON (optional full override)", ""),
     ("Engineering checks JSON (optional)", "[]"),
+    ("Coupled boxes and hinges JSON (optional)", ""),
 ];
 
 const INSPECT: &str = "Inspect motion channels";
@@ -112,6 +113,13 @@ pub(in crate::driver::bench_castle) fn native<B: Bench>(
             .and_then(|ms| ms.checked_mul(1_000_000))
             .ok_or("Use a whole period in ms")?;
         req.settings = settings(fields)?;
+        if let Some(mechanism) = fields.get(13).filter(|s| !s.trim().is_empty()) {
+            if req.settings.mechanism.is_some() {
+                return Err("Enter the mechanism only once".into());
+            }
+            req.settings.mechanism =
+                Some(serde_json::from_str(mechanism).map_err(|e| e.to_string())?);
+        }
     }
     if matches!(action, INSPECT | OFFER) {
         use lince_laboratory::geist::control::Feature;

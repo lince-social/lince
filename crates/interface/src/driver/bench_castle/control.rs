@@ -89,7 +89,7 @@ pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B
         body,
         look::SMALL,
         look::MUTED,
-        "Set Controller periods above. Motion uses independent joints or free bodies with uniform rotational inertia. Include an optional redesign first. Forces and torques repeat each period. Impulses act once. Use full settings JSON for a moving Area, waves or different bodies. Preview before keeping. Use Release scene controller to cancel and Undo scene result to revert.",
+        "Set Controller periods above. For contact and linked motion, supply boxes by selection index. For example, choose Arm, ?Base and enter {\"boxes\":{\"0\":{},\"1\":{}}} to use the existing hinge on a fixed support. Add hinges to close a loop. Without boxes, motion uses independent coordinates. Include an optional redesign first. Forces and torques repeat each period. Impulses act once. Use full settings JSON for a moving Area, waves or different bodies. Preview before keeping. Use Release scene controller to cancel and Undo scene result to revert.",
     );
     for &(label, initial) in owner::FIELDS {
         fields.push(look::field(w, body, label, initial, 8192));

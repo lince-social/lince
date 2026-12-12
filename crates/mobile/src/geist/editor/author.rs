@@ -54,6 +54,16 @@ pub(super) fn edit(world: &mut World, action: Editor) -> Result<(), String> {
                 draft.karma.push(program);
             }
         }
+        Editor::Fiote(allow) => {
+            let uid = read(state, "fiote", "").trim().to_owned();
+            if uid.is_empty() {
+                return Err("Choose a Fiote or conversation UID".into());
+            }
+            draft.fiotes.retain(|current| current != &uid);
+            if allow {
+                draft.fiotes.push(uid);
+            }
+        }
         Editor::Runtime => {
             draft.runtime =
                 serde_json::from_str(&read(state, "runtime", r#""rule""#)).map_err(error)?;

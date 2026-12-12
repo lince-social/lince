@@ -1,0 +1,245 @@
+//! A driven instance of the rigid solver. Its fixture indices remain the
+//! only body handles exposed to callers. Local anchors admit arbitrary hinge
+//! graphs, including cycles. An actuator applies equal and opposite couples.
+use super::rp::{
+    dynamics::{GenericJoint, ImpulseJointHandle, JointAxis},
+    geometry::{Group, InteractionGroups},
+    math::{Rotation, Vector},
+};
+use super::{BodyState, Fixture, Mode, PhysicsWorld, Refused, Rig, f, finite, r, v};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Initial {
+    pub rotation: [f64; 4],
+    pub velocity: [f64; 3],
+    pub spin: [f64; 3],
+    pub damping: f64,
+    pub memberships: u32,
+    pub filter: u32,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Load {
+    pub force: [f64; 3],
+    pub torque: [f64; 3],
+    pub impulse: [f64; 3],
+    pub angular_impulse: [f64; 3],
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Reaction {
+    pub angle: f64,
+    pub rate: f64,
+    pub closure_m: f64,
+    pub axis_error_rad: f64,
+    /// Magnitudes inferred from the last internal solver increment.
+    pub force_n: f64,
+    pub moment_nm: f64,
+    pub axis: [f64; 3],
+}
+
+pub struct Driven {
+    rig: Rig,
+    pins: Vec<ImpulseJointHandle>,
+}
+
+impl Clone for Driven {
+    fn clone(&self) -> Self {
+        // Preserve the constraint impulses and active contacts on branching.
+        // Pipelines and CCD workspace are transient. A Rig has no soft bodies.
+        let w = &self.rig.world;
+        let world = PhysicsWorld {
+            gravity: w.gravity,
+            integration_parameters: w.integration_parameters,
+            islands: w.islands.clone(),
+            broad_phase: w.broad_phase.clone(),
+            narrow_phase: w.narrow_phase.clone(),
+            bodies: w.bodies.clone(),
+            colliders: w.colliders.clone(),
+            impulse_joints: w.impulse_joints.clone(),
+            multibody_joints: w.multibody_joints.clone(),
+            ..PhysicsWorld::default()
+        };
+        let rig = Rig {
+            fixture: self.rig.fixture.clone(),
+            handles: self.rig.handles.clone(),
+            tick: self.rig.tick,
+            paused: self.rig.paused,
+            world,
+        };
+        Self {
+            rig,
+            pins: self.pins.clone(),
+        }
+    }
+}
+
+fn invalid() -> Refused {
+    Refused::Invalid("Invalid driven body, port, limit or activation".into())
+}
+
+impl Driven {
+    /// Here each hinge axis is in the initial root frame, and the rotation
+    /// at activation defines angle zero. Limits are relative to that zero.
+    pub fn new(
+        mut fixture: Fixture,
+        initial: &[Initial],
+        iterations: usize,
+    ) -> Result<Self, Refused> {
+        if !(1..=32).contains(&iterations)
+            || initial.len() != fixture.bodies.len()
+            || fixture.hinges.len() > super::MAX_BODIES * 2
+        {
+            return Err(invalid());
+        }
+        for h in &mut fixture.hinges {
+            let [x, y, z] = h.axis;
+            let n = x.hypot(y).hypot(z);
+            if n < 1e-9 || !n.is_finite() {
+                return Err(invalid());
+            }
+            h.axis = h.axis.map(|v| v / n);
+        }
+        let mut rig = Rig::new(fixture)?;
+        let w = &mut rig.world;
+        w.integration_parameters.num_solver_iterations = iterations;
+        for (i, (start, &h)) in initial.iter().zip(&rig.handles).enumerate() {
+            if !finite(&start.rotation)
+                || (start.rotation.iter().map(|v| v * v).sum::<f64>() - 1.).abs() > 1e-8
+                || !finite(&start.velocity)
+                || !finite(&start.spin)
+                || !(0.0..=1e9).contains(&start.damping)
+                || !v(start.velocity).is_finite()
+                || !v(start.spin).is_finite()
+            {
+                return Err(invalid());
+            }
+            let b = &mut w.bodies[h];
+            let [x, y, z, s] = start.rotation.map(r);
+            b.set_rotation(Rotation::from_xyzw(x, y, z, s).normalize(), true);
+            if rig.fixture.bodies[i].mode == Mode::Dynamic {
+                b.set_linvel(v(start.velocity), true);
+                b.set_angvel(v(start.spin), true);
+                b.enable_ccd(true);
+                b.set_linear_damping(r(start.damping));
+                b.set_angular_damping(r(start.damping));
+            }
+            let collider = &mut w.colliders[*b.colliders().first().ok_or_else(invalid)?];
+            collider.user_data = i as u128;
+            collider.set_collision_groups(
+                InteractionGroups::all()
+                    .with_memberships(Group::from_bits_truncate(start.memberships))
+                    .with_filter(Group::from_bits_truncate(start.filter)),
+            );
+            b.recompute_mass_properties_from_colliders(&w.colliders);
+        }
+        let mut pins = Vec::with_capacity(rig.fixture.hinges.len());
+        for ((handle, j), hinge) in w.impulse_joints.iter_mut().zip(&rig.fixture.hinges) {
+            let [a, b] = hinge.bodies.map(|i| rig.handles[i]);
+            if (j.body1(), j.body2()) != (a, b) {
+                return Err(invalid());
+            }
+            let common = GenericJoint::complete_ang_frame(v(hinge.axis).normalize());
+            j.data.local_frame1.rotation = w.bodies[a].rotation().inverse() * common;
+            j.data.local_frame2.rotation = w.bodies[b].rotation().inverse() * common;
+            pins.push(handle);
+        }
+        if pins.len() != rig.fixture.hinges.len() {
+            return Err(invalid());
+        }
+        Ok(Self { rig, pins })
+    }
+
+    pub fn state(&self, body: usize) -> Option<BodyState> {
+        self.rig.state(body)
+    }
+
+    /// Replace a body's previous continuous wrench and deliver pulses once.
+    pub fn load(&mut self, body: usize, load: Load) -> Result<(), Refused> {
+        let h = *self.rig.handles.get(body).ok_or_else(invalid)?;
+        let [force, torque, pulse, turn] =
+            [load.force, load.torque, load.impulse, load.angular_impulse].map(v);
+        let rb = &mut self.rig.world.bodies[h];
+        if !rb.is_dynamic() || ![force, torque, pulse, turn].iter().all(|x| x.is_finite()) {
+            return Err(invalid());
+        }
+        rb.reset_forces(false);
+        rb.reset_torques(false);
+        rb.add_force(force, true);
+        rb.add_torque(torque, true);
+        rb.apply_impulse(pulse, true);
+        rb.apply_torque_impulse(turn, true);
+        Ok(())
+    }
+
+    /// Call after replacing all body loads. A fixed base takes its side of
+    /// the couple as a ground reaction and never gains a velocity.
+    pub fn motor(&mut self, pin: usize, torque: f64, impulse: f64) -> Result<(), Refused> {
+        let j = self
+            .rig
+            .world
+            .impulse_joints
+            .get(*self.pins.get(pin).ok_or_else(invalid)?)
+            .ok_or_else(invalid)?;
+        let [a, b] = [j.body1(), j.body2()];
+        let axis = *self.rig.world.bodies[a].rotation() * j.data.local_axis1();
+        if !r(torque).is_finite() || !r(impulse).is_finite() {
+            return Err(invalid());
+        }
+        for (h, direction) in [(a, -axis), (b, axis)] {
+            let body = &mut self.rig.world.bodies[h];
+            if body.is_dynamic() {
+                body.add_torque(direction * r(torque), true);
+                body.apply_torque_impulse(direction * r(impulse), true);
+            }
+        }
+        Ok(())
+    }
+    pub fn step(&mut self, ns: u64) -> Result<(), Refused> {
+        if !(1..=100_000_000).contains(&ns) {
+            return Err(invalid());
+        }
+        self.rig.world.integration_parameters.dt = r(ns as f64 * 1e-9);
+        self.rig.step();
+        Ok(())
+    }
+
+    pub fn reaction(&self, index: usize) -> Option<Reaction> {
+        let w = &self.rig.world;
+        let pin = w.impulse_joints.get(*self.pins.get(index)?)?;
+        let a = &w.bodies[pin.body1()];
+        let b = &w.bodies[pin.body2()];
+        let j = &pin.data;
+        let axis = *a.rotation() * j.local_axis1();
+        let other = *b.rotation() * j.local_axis2();
+        let delta = *a.position() * j.local_anchor1() - *b.position() * j.local_anchor2();
+        let angle = j.as_revolute()?.angle(a.rotation(), b.rotation());
+        let spin = b.angvel() - a.angvel();
+        let linear = Vector::new(pin.impulses[0], pin.impulses[1], pin.impulses[2]);
+        let moment = Vector::new(
+            j.limits(JointAxis::AngX).map_or(0., |l| l.impulse),
+            pin.impulses[4],
+            pin.impulses[5],
+        );
+        let frequency =
+            w.integration_parameters.num_solver_iterations as f64 / f(w.integration_parameters.dt);
+        Some(Reaction {
+            angle: f(angle),
+            rate: f(axis.dot(spin)),
+            closure_m: f(delta.length()),
+            axis_error_rad: f(axis.cross(other).length().atan2(axis.dot(other))),
+            force_n: f(linear.length()) * frequency,
+            moment_nm: f(moment.length()) * frequency,
+            axis: [f(axis.x), f(axis.y), f(axis.z)],
+        })
+    }
+
+    pub fn contacts(&self, mut visit: impl FnMut(usize, usize, f64)) {
+        let world = &self.rig.world;
+        for pair in world.contact_pairs().filter(|p| p.has_any_active_contact()) {
+            let ids =
+                [pair.collider1, pair.collider2].map(|c| world.colliders[c].user_data as usize);
+            visit(ids[0], ids[1], f(pair.total_impulse_magnitude()));
+        }
+    }
+}

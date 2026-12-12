@@ -125,17 +125,106 @@ impl Engine {
     /// supply the authenticated user, never an identity from the request.
     pub async fn geist(&self, actor: Option<&str>, request: Request) -> Result<Value, EngineError> {
         self.require_permission(actor, "record:read").await?;
-        self.behaviors
+        let host = self
+            .behaviors
             .host
             .get()
-            .ok_or_else(|| EngineError::Consequence("Geist host is not running".into()))?
-            .request(self, actor, request)
+            .ok_or_else(|| EngineError::Consequence("Geist host is not running".into()))?;
+        if crate::operation_origin::is_fiote() {
+            self.check_assistant_inputs(host.as_ref(), actor, &request)
+                .await?;
+        }
+        host.request(self, actor, request)
             .await
             .map_err(EngineError::Consequence)
+    }
+
+    // Laboratory tasks are extensible JSON. Enforce indirect reads and
+    // provider choices here too, including calls from another saved policy.
+    async fn check_assistant_inputs(
+        &self,
+        host: &dyn Host,
+        actor: Option<&str>,
+        request: &Request,
+    ) -> Result<(), EngineError> {
+        match request {
+            Request::Model { task } => {
+                if let Some(runtime) = task.get("infer_artifact")
+                    && !matches!(
+                        serde_json::from_value::<nucleus::geist::Runtime>(runtime.clone())?,
+                        nucleus::geist::Runtime::Model { .. }
+                    )
+                {
+                    return Err(EngineError::Forbidden(
+                        "Invoke an approved binding to use an external provider".into(),
+                    ));
+                }
+            }
+            Request::Train { operation, .. } => {
+                let Some(rows) = operation
+                    .pointer("/Prepare/demonstrations")
+                    .and_then(Value::as_array)
+                else {
+                    return Ok(());
+                };
+                let mut checked = std::collections::BTreeSet::new();
+                for row in rows {
+                    let binding: Revision = serde_json::from_value(row["binding"].clone())?;
+                    if !checked.insert((binding.uid.clone(), binding.revision)) {
+                        continue;
+                    }
+                    if checked.len() > 256 {
+                        return Err(EngineError::Forbidden(
+                            "Choose up to 256 demonstration sources per request".into(),
+                        ));
+                    }
+                    // Inspect uses the same revision, principal and conversation
+                    // authorization as Replay, before any private trace is read.
+                    host.request(self, actor, Request::Inspect { binding })
+                        .await
+                        .map_err(EngineError::Forbidden)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 }
 
 impl crate::actions::Action {
+    /// The operator can review proposed changes. Executing one under the
+    /// assistant's ambient login would allow it to grant itself more access.
+    pub(crate) fn changes_operator_grants(&self) -> bool {
+        matches!(
+            self,
+            Self::GrantPermission { .. }
+                | Self::RevokePermission { .. }
+                | Self::CreateRole { .. }
+                | Self::DeleteRole { .. }
+                | Self::RenameRole { .. }
+                | Self::CreateUser { .. }
+                | Self::DeleteUser { .. }
+                | Self::UpdateUser { .. }
+                | Self::AssignRole { .. }
+                | Self::AssignRoles { .. }
+                | Self::SetRolePolicy { .. }
+                | Self::SetRoleReadRules { .. }
+                | Self::SetPersonReadFilter { .. }
+                | Self::SetPersonStanding { .. }
+                | Self::GrantOrganLogin { .. }
+                | Self::RevokeOrganLogin { .. }
+                | Self::RootKeyExport { .. }
+                | Self::RootKeyDetach { .. }
+                | Self::RosterEnrolToken
+                | Self::ConfigureFiote { .. }
+                | Self::SetCellConfig { .. }
+                | Self::RosterSetKarmaExecution { .. }
+                | Self::SetKarmaExecution { .. }
+                | Self::DesignateKarmaExecutor { .. }
+        ) || matches!(self, Self::Identity { request } if request.is_mutation())
+            || matches!(self, Self::SetExtension {namespace, ..} if namespace.starts_with("lince.fiote"))
+    }
+
     pub fn behavior_permission(&self) -> Option<&'static str> {
         Engine::generic_write_permission(self)
     }

@@ -45,8 +45,8 @@ pub fn coverage() -> Vec<Capability> {
         (
             "mechanism",
             "closed link loop",
-            Unavailable,
-            "requires a loop solver",
+            ApproximatePhysics,
+            "selected contact boxes and revolute pins in the private rigid solver",
         ),
         (
             "CAD",

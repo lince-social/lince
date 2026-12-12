@@ -44,10 +44,81 @@ fn name(text: String, style: Option<&str>) -> String {
     }
 }
 
+// Keep registry declarations independent of the running clients. Source slots
+// identify declarations for comparison only, never a persisted subject.
+fn registry(relative: &str, symbol: &str) -> Value {
+    let path = PathBuf::from("..").join(relative);
+    println!("cargo:rerun-if-changed={}", path.display());
+    let source = fs::read_to_string(&path).expect("read registration table");
+    let item = syn::parse_file(&source)
+        .expect("parse registration table")
+        .items
+        .into_iter()
+        .find_map(|item| match item {
+            Item::Const(c) if c.ident == symbol => Some(c),
+            _ => None,
+        })
+        .unwrap_or_else(|| panic!("Missing {relative}::{symbol}"));
+    let expr = match *item.expr {
+        syn::Expr::Reference(r) => *r.expr,
+        other => other,
+    };
+    let syn::Expr::Array(array) = expr else {
+        panic!("Supply registration adapter for {relative}::{symbol}")
+    };
+    let mut entries = serde_json::Map::new();
+    for entry in array.elems {
+        let (key, source) = if symbol == "TABLE" {
+            let syn::Expr::Tuple(row) = entry else {
+                panic!("Expected a command declaration")
+            };
+            let id = syn::parse2::<LitStr>(row.elems[0].to_token_stream())
+                .expect("Static command id")
+                .value();
+            (id, row.elems[2].to_token_stream().to_string())
+        } else {
+            let source = entry.to_token_stream().to_string();
+            (source.clone(), source)
+        };
+        assert!(
+            entries.insert(key, json!({"native":source})).is_none(),
+            "Duplicate {relative}::{symbol} entry"
+        );
+    }
+    assert!(!entries.is_empty());
+    json!({"declaration":format!("{relative}::{symbol}"),"fields":entries,"registry":true})
+}
+
 fn main() {
     let mut result = serde_json::Map::new();
     let roots = [
         ("engine", "engine/src/actions.rs", "Action"),
+        (
+            "scene-operations",
+            "nucleus/src/canvas/scene/operation.rs",
+            "Operation",
+        ),
+        ("canvas-settings", "nucleus/src/canvas.rs", "Setting"),
+        ("canvas-components", "nucleus/src/canvas.rs", "Component"),
+        (
+            "predicates",
+            "protein-authority/src/query/predicate.rs",
+            "Predicate",
+        ),
+        ("orders", "protein-authority/src/query/order.rs", "Order"),
+        (
+            "triggers",
+            "karma/src/program/ast/operation.rs",
+            "TriggerSource",
+        ),
+        (
+            "inputs",
+            "karma/src/program/ast/operation.rs",
+            "InputSource",
+        ),
+        ("expressions", "nucleus/src/geist.rs", "Expr"),
+        ("runtimes", "nucleus/src/geist.rs", "Runtime"),
+        ("domains", "nucleus/src/geist.rs", "Domain"),
         (
             "protein",
             "protein-authority/src/query/expression.rs",
@@ -128,6 +199,14 @@ fn main() {
             );
         }
         result.insert(family.into(),json!({"declaration":format!("{relative}::{ty}"),"tag":attribute(&item.attrs,"tag"),"fields":entries}));
+    }
+    for (family, relative, ty) in [
+        ("shortcuts", "interface/src/commands.rs", "TABLE"),
+        ("items", "interface/src/store.rs", "KINDS"),
+        ("builders", "interface/src/store.rs", "COMPONENTS"),
+        ("studies", "laboratory/src/lib.rs", "METHODS"),
+    ] {
+        result.insert(family.into(), registry(relative, ty));
     }
     let path =
         PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR")).join("geist-operations.json");

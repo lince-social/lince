@@ -21,12 +21,25 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
             "scope":format!("{:?}",c.scope),"reason":commands::unavailable(&c.id,c.scope,session)})
         })
         .collect();
+    let builders = crate::store::COMPONENTS
+        .iter()
+        .map(|family| {
+            let offered = KINDS
+                .iter()
+                .filter(|k| (family.is_kind)(k.kind))
+                .map(|k| k.kind)
+                .collect::<Vec<_>>();
+            json!({"seed":family.seeded,"store":offered,"events":["declare","restore","forget"]})
+        })
+        .collect::<Vec<_>>();
     let kinds: Vec<_> = KINDS
         .iter()
-        .map(|e| json!({"kind":e.kind,"name":e.name,"size":e.size,"description":e.description}))
+        .map(|e| json!({"kind":e.kind,"name":e.name,"size":e.size,"description":e.description,
+            "create":{"owner":"desktop","member":"workspace/add-item","version":1,"args":{"kind":e.kind}},
+            "parts":{"schema":"controls","resolved_by":"discover","subject":"placement UID"}}))
         .collect();
     Ok(
-        json!({"version":1,"items":kinds,"commands":commands,"workspace":schemars::schema_for!(Op),
+        json!({"version":1,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
         "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","bench","component","document","window"],
         "document":schemars::schema_for!(lince_workspace::scene::Command),
         "component":schemars::schema_for!(lince_workspace::component::Command),

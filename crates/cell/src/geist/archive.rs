@@ -181,11 +181,15 @@ impl Private {
     }
     pub fn list(&self) -> Result<Value, String> {
         let mut result = Vec::new();
+        let origin = engine::operation_origin::current_fiote();
         let dir = self.0.join("bindings");
         if dir.try_exists().map_err(error)? {
             for path in fs::read_dir(dir).map_err(error)? {
                 if let Some(h) = load::<Head>(&path.map_err(error)?.path().join("current.json"))?
                     && h.status != Status::Removed
+                    && origin.as_ref().is_none_or(|(agent, thread)| {
+                        h.draft.fiotes.iter().any(|f| f == agent || f == thread)
+                    })
                 {
                     result.push(h.summary());
                 }
@@ -219,6 +223,7 @@ impl Private {
         write(&self.event(&t.binding, &t.ticket), t)
     }
     pub fn history(&self, head: &Head, after: u64) -> Result<Value, String> {
+        let scoped = engine::operation_origin::current_fiote().is_some();
         let mut records = Vec::new();
         for n in after.saturating_add(1)..=head.sequence.min(after.saturating_add(128)) {
             let path = self
@@ -226,6 +231,7 @@ impl Private {
                 .join("sequence")
                 .join(n.to_string());
             if let Some((id, ticket)) = load::<(Revision, String)>(&path)?
+                && (!scoped || id == head.binding)
                 && let Some(t) = self.trace(&id, &ticket)?
             {
                 records.push(

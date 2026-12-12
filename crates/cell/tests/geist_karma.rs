@@ -235,3 +235,183 @@ async fn direct_review_uses_the_completed_effect_and_refuses_a_disabled_cell() {
     assert_eq!(history[1]["status"], "rejected");
     assert_eq!(history[1]["effects"], 0);
 }
+
+fn conversation(
+    engine: &Arc<Engine>,
+    thread: &str,
+) -> (transport::native::NativeTools, fiote::tools::Registry) {
+    let tools = transport::Session::local(
+        engine.clone(),
+        Arc::new(transport::LaneHub::new()),
+        nucleus::new_uid("fiote"),
+    )
+    .into_native_tools(transport::native::Context {
+        agent: "assistant".into(),
+        record: "assistant".into(),
+        thread: thread.into(),
+    });
+    let mut registry = fiote::tools::Registry::default();
+    tools.register(&mut registry);
+    (tools, registry)
+}
+
+async fn tool(registry: &fiote::tools::Registry, command: Value) -> Value {
+    registry
+        .run("lince_geist", json!({"request":command.to_string()}))
+        .await
+}
+
+#[tokio::test]
+async fn conversation_invokes_the_real_owner_but_cannot_rewrite_a_karma_grant() {
+    let (engine, _root) = host().await;
+    let stock = record(&engine, "inventory").await;
+    record(&engine, "plan").await;
+    let rule = save(&engine, None, "@inventory", "@plan = 0").await;
+    let private = enable(
+        &engine,
+        json!({
+            "name":"Automatic only","runtime":"rule","budget_ms":30000,"karma":[rule],
+            "reads":{},"result":{"literal":42}
+        }),
+    )
+    .await;
+    let activation = json!({"uid":private["uid"],"revision":private["revision"],
+        "operation":"decide","review":true,"budget_ms":30000});
+    save(
+        &engine,
+        Some(&rule),
+        "@inventory",
+        &format!("@plan: geist({activation})"),
+    )
+    .await;
+    let delegated = enable(
+        &engine,
+        json!({
+            "name":"Set stock","runtime":"rule","budget_ms":30000,"fiotes":["first"],"reads":{},
+            "actions":[{"call":{"owner":"engine","version":1,"member":"set-quantity-exact",
+            "subject":stock,"args":{"amount":"3"}}}]
+        }),
+    )
+    .await;
+    let (connection, first) = conversation(&engine, "first");
+    let (_other, second) = conversation(&engine, "second");
+    let listed = tool(&first, json!({"do":"list"})).await;
+    assert_eq!(listed["result"].as_array().unwrap().len(), 1, "{listed}");
+    assert_eq!(listed["result"][0]["binding"], delegated);
+    let invoke = json!({"do":"invoke","binding":delegated,"ticket":"dispatch"});
+    assert_eq!(tool(&second, invoke.clone()).await["ok"], false);
+    let reply = tool(&first, invoke.clone()).await;
+    assert_eq!(reply["result"]["status"], "committed", "{reply}");
+    assert_eq!(tool(&first, invoke.clone()).await, reply);
+    assert_eq!(level(&engine, &stock).await, DecimalValue::from_integer(3));
+    // An ordinary permitted edit still activates the owner's saved policy.
+    let receipt = outcome(&engine).await;
+    for command in [
+        json!({"do":"change","binding":delegated,"change":"disable"}),
+        json!({"do":"invoke","binding":private,"ticket":"private"}),
+        json!({"do":"review","binding":private,"ticket":receipt,"accept":true}),
+        json!({"do":"read","call":{"owner":"geist","member":"inspect","version":1,"args":{"binding":private}}}),
+        json!({"do":"install","replace":delegated,"draft":{
+            "name":"Replacement","runtime":"rule","budget_ms":1000,
+            "fiotes":["assistant"],"reads":{},"result":{"literal":1}
+        }}),
+    ] {
+        let response = tool(&first, command.clone()).await;
+        assert_eq!(response["ok"], false, "{command} returned {response}");
+    }
+    let mut unreviewed = activation;
+    unreviewed["review"] = json!(false);
+    let current = store::recurrence::get(&engine.store.pool, &rule)
+        .await
+        .unwrap()
+        .unwrap();
+    let action = Action::SaveKarmaRule {
+        rule: Some(rule.clone()),
+        expected_revision: Some(current.revision),
+        identity: None,
+        fields: [
+            "@inventory".into(),
+            ">=2".into(),
+            format!("@plan: geist({unreviewed})"),
+        ]
+        .map(|source| RuleFieldInput::Text { source }),
+        request_id: nucleus::new_uid("request"),
+    };
+    let refused = first.run("lince_action", json!({
+        "action":serde_json::to_string(&action).unwrap(),"read_ids":[],"request_id":"reassign"
+    })).await;
+    assert_eq!(refused["ok"], false, "{refused}");
+    let kept = store::recurrence::get(&engine.store.pool, &rule)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(kept.revision, current.revision);
+    let denied = tool(
+        &first,
+        json!({"do":"train","operation":{"Prepare":{
+            "demonstrations":[{"binding":private,"ticket":receipt}]
+        }}}),
+    )
+    .await;
+    assert!(
+        denied["error"].as_str().unwrap().contains("operator"),
+        "{denied}"
+    );
+    let external = tool(
+        &first,
+        json!({"do":"model","task":{"infer_artifact":{"service":{
+            "provider":"unapproved","inputs":[],"outputs":[]
+        }}}}),
+    )
+    .await;
+    assert!(
+        external["error"]
+            .as_str()
+            .unwrap()
+            .contains("approved binding"),
+        "{external}"
+    );
+    connection.close().await;
+    assert_eq!(tool(&first, invoke).await["ok"], false);
+}
+
+#[tokio::test]
+async fn oversized_fiote_receipt_is_paged_once_and_does_not_cross_sessions() {
+    let (engine, _root) = host().await;
+    let content = "🦀".repeat(40_000);
+    let binding = enable(
+        &engine,
+        json!({
+            "name":"Report","runtime":"rule","budget_ms":30000,"reads":{},
+            "fiotes":["assistant"],"result":{"literal":content}
+        }),
+    )
+    .await;
+    let (_one, first) = conversation(&engine, "first");
+    let (_two, second) = conversation(&engine, "second");
+    let mut response = tool(
+        &first,
+        json!({"do":"invoke","binding":binding,"ticket":"paged"}),
+    )
+    .await;
+    let mut buffer = String::new();
+    loop {
+        assert_eq!(response["ok"], true, "{response}");
+        let part = &response["result"];
+        assert_eq!(part["offset"], buffer.len());
+        buffer.push_str(part["json_chunk"].as_str().unwrap());
+        if part["next"].is_null() {
+            break;
+        }
+        let next = part["next"].clone();
+        assert_eq!(tool(&second, next.clone()).await["ok"], false);
+        response = tool(&first, next.clone()).await;
+        assert_eq!(tool(&first, next).await["ok"], false);
+    }
+    let receipt: Value = serde_json::from_str(&buffer).unwrap();
+    assert_eq!(receipt["decision"]["result"], content);
+    let head = request(&engine, json!({"do":"inspect","binding":binding}))
+        .await
+        .unwrap();
+    assert_eq!(head["sequence"], 1);
+}

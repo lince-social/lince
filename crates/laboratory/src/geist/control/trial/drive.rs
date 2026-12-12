@@ -133,7 +133,7 @@ pub fn constant(
     let mut sim = Simulation::new(p, None)?;
     let mut manual = Constant {
         commands,
-        efforts: commands.partition_point(|c| c.port < plant.dimensions()),
+        efforts: commands.partition_point(|c| c.port < plant.drives()),
     };
     run_episode(
         p,

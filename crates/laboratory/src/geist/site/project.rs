@@ -6,6 +6,7 @@ mod catchment;
 mod controls;
 mod geometry;
 mod homestead;
+mod measured;
 mod photos;
 mod planning;
 mod publication;
@@ -16,6 +17,7 @@ pub use catchment::*;
 pub use controls::*;
 pub use geometry::*;
 pub use homestead::*;
+pub use measured::*;
 pub use photos::*;
 pub use planning::*;
 pub use publication::{DesignCommand, Finish, NativeReview, Verified};
@@ -78,6 +80,9 @@ pub struct World {
     pub parts: BTreeMap<u64, Part>,
     pub observations: BTreeMap<String, Layer>,
     pub materials: BTreeMap<u64, Material>,
+    /// Original mass observations survive cutting, moving and consumption.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub measured: BTreeMap<u64, Weighing>,
     pub ledger: Option<Ledger>,
     pub terrain: Option<Terrain>,
     pub reservations: BTreeMap<u64, Digest>,
@@ -120,6 +125,7 @@ impl World {
             parts: BTreeMap::new(),
             observations: BTreeMap::new(),
             materials: BTreeMap::new(),
+            measured: BTreeMap::new(),
             ledger: None,
             terrain: None,
             reservations: BTreeMap::new(),
@@ -151,6 +157,7 @@ impl World {
         }
         self.validate_layers()?;
         self.validate_parts()?;
+        self.validate_measurements()?;
         match &self.ledger {
             Some(ledger) => {
                 ledger.audit()?;
@@ -306,6 +313,7 @@ impl World {
 pub enum Operation {
     Observe(Box<Observation>),
     Promote(Promotion),
+    SurveyInventory(Box<Inventory>),
     Revert {
         camera: String,
         subject: u64,
@@ -353,8 +361,25 @@ pub enum Operation {
 /// Public operation names match the externally tagged wire representation.
 pub fn operations() -> &'static [&'static str] {
     &[
-        "Observe", "Promote", "Revert", "Edit", "Reserve", "Release", "Expire", "Post", "Terrain",
-        "Upstream", "Plan", "Build", "Offer", "Drive", "Drawings", "Simulate", "Compare", "Audit",
+        "Observe",
+        "Promote",
+        "SurveyInventory",
+        "Revert",
+        "Edit",
+        "Reserve",
+        "Release",
+        "Expire",
+        "Post",
+        "Terrain",
+        "Upstream",
+        "Plan",
+        "Build",
+        "Offer",
+        "Drive",
+        "Drawings",
+        "Simulate",
+        "Compare",
+        "Audit",
     ]
 }
 
@@ -566,6 +591,10 @@ impl World {
             Operation::Promote(p) => {
                 let id = self.promote(p)?;
                 return Ok(Outcome::Geometry { parts: vec![id] });
+            }
+            Operation::SurveyInventory(inventory) => {
+                self.measure_inventory(*inventory)?;
+                None
             }
             Operation::Revert { camera, subject } => {
                 self.revert(&camera, subject)?;

@@ -637,3 +637,49 @@ fn captured_occurrence_moves_in_native_coordinates_and_undo_preserves_the_slot()
             .is_err()
     );
 }
+
+#[test]
+fn promoted_stock_requires_an_independent_weighing() {
+    let input = Request::new(
+        World::empty("survey", "metres", 1),
+        vec![observation(10, &[[1., 1., 1.], [1.05, 1., 1.]])],
+    );
+    let observed = execute_ok(&input);
+    let layer = &observed.world.observations["custom feed"];
+    let subject = *layer.tracks.keys().next().unwrap();
+    let promotion = Operation::Promote(Promotion {
+        camera: "custom feed".into(),
+        subject,
+        part: 7,
+        capture: layer.pin.digest,
+    });
+    let inventory = |evidence| {
+        Operation::SurveyInventory(Box::new(Inventory {
+            branch: 1,
+            geometry: 2,
+            materials: BTreeMap::new(),
+            loose: vec![],
+            locations: BTreeMap::from([(
+                1,
+                Location {
+                    name: "depot".into(),
+                    east_north_mm: [1000, 1000],
+                    capacity_g: 2_000,
+                    custodian: 1,
+                },
+            )]),
+            items: vec![MeasuredItem {
+                part: 7,
+                revision: 1,
+                capture: layer.pin.digest,
+                evidence,
+                lot: Lot::single(23, "weighed part", 1, Component::Stone, 1000),
+            }],
+        }))
+    };
+    let invalid = observed.next(vec![promotion.clone(), inventory([0; 32])]);
+    assert!(execute(invalid, || false).is_err());
+    let world = execute_ok(&observed.next(vec![promotion, inventory([8; 32])])).world;
+    assert_eq!(world.trace_mass(23).unwrap()[0].subject, subject);
+    assert!(world.parts[&7].inertia(&world).unwrap().is_some());
+}

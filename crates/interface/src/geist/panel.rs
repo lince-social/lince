@@ -449,6 +449,22 @@ fn selections(v: &Value) -> Vec<(String, Value)> {
             json!({"owner":v["owner"],"member":member,"version":1,"args":{}}),
         ));
     }
+    for worker in each("workers").filter_map(Value::as_str) {
+        options.push((format!("Study · {worker}"), json!({"owner":"laboratory","version":1,
+            "member":"study","args":{"method":worker,"input":"","parameters":"","trust_local":false}})));
+    }
+    for entry in each("items").filter(|i| i["create"].is_object()) {
+        options.push((
+            format!("Add · {}", entry["name"].as_str().unwrap_or_default()),
+            entry["create"].clone(),
+        ));
+    }
+    for entry in each("commands").filter(|i| i["member"].is_string()) {
+        options.push((
+            format!("Command · {}", entry["name"].as_str().unwrap_or_default()),
+            json!({"owner":"desktop","member":entry["member"],"version":1}),
+        ));
+    }
     for window in each("windows") {
         options.push((
             format!("Window · {}", window["title"]),
@@ -481,6 +497,7 @@ fn selections(v: &Value) -> Vec<(String, Value)> {
                 "wheel" => json!({"steps":[0,1]}),
                 "hover" => json!({"inside":true}),
                 "hold" => json!({"point":[0,0],"travel":[0,0]}),
+                "drop" => json!({"target":null,"world":[0,0],"output":0}),
                 "paste" => json!({"mime":c["paste_types"][0],"bytes":[]}),
                 _ => Value::Null,
             };
@@ -545,6 +562,15 @@ fn policy_controls(w: &mut World, p: NodeIdx, e: Editor) {
         let row = look::wrap_row(w, p);
         for (label, attach) in [("Connect provider", true), ("Disconnect provider", false)] {
             e.command(w,row,label,move|w|Ok(json!({"do":"provider","name":look::field_text(w,e.model),"socket":attach.then(||look::field_text(w,socket))})));
+        }
+        let person = input(w, p, "Provider recipient UID", "");
+        let row = look::wrap_row(w, p);
+        for (label, attach) in [
+            ("Connect for person", true),
+            ("Withdraw from person", false),
+        ] {
+            e.command(w,row,label,move|w|Ok(json!({"do":"provider-for","person":look::field_text(w,person),
+                "name":look::field_text(w,e.model),"socket":attach.then(||look::field_text(w,socket))})));
         }
         let task = input(w, p, "Import, verify or evaluate a model", "{}");
         e.command(w, p, "Run model task", move |w| {

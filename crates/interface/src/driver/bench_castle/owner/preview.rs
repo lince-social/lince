@@ -230,6 +230,21 @@ pub(super) fn prepare<B: Bench>(
             stats.absolute_work_j,
             stats.field_work_j
         );
+        if let Some(graph) = &stats.linkage {
+            text.push_str(&format!(
+                " · {} contact steps · {:.6} N·s normal impulse · {} → {} freedoms",
+                graph.contacts, graph.normal_impulse_ns, graph.initial_freedom, graph.final_freedom
+            ));
+            if graph.singular {
+                text.push_str(" · singular or locked linkage");
+            }
+            for h in graph.joints.iter().take(6) {
+                text.push_str(&format!(
+                    " · {} peak {:.6} N · {:.6} N·m · gap {:.3e} m",
+                    h.name, h.peak_force_n, h.peak_moment_nm, h.peak_gap_m
+                ));
+            }
+        }
         result = Some(
             json!({"motion":stats,"ordinary_motion":comparison.ordinary_motion,
             "score":comparison.score,"ordinary":comparison.ordinary,"last":last,"applied":comparison.applied}),

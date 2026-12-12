@@ -41,7 +41,7 @@ impl Teacher {
 fn ordinary(world: &World, observed: Option<&[f64]>) -> Result<Vec<f64>, String> {
     match world {
         World::Hinge { .. } | World::Hover { .. } => Ok(vec![0.]),
-        World::Physical(plant) => Ok(vec![0.; plant.dimensions() * 2]),
+        World::Physical(plant) => Ok(vec![0.; plant.drives() * 2]),
         World::Prediction { ordinary, .. } => Ok(ordinary.clone()),
         World::Selection(snapshot) => {
             let values = observed.ok_or("Enter ordinary action values for this feature")?;

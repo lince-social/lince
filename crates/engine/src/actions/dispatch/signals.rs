@@ -30,7 +30,10 @@ impl Engine {
                 self.require_permission(actor.as_deref(), "organ:update")
                     .await?;
                 let unit = match source_kind.as_str() {
-                    "geist" => crate::karma_geist::Producer::parse(&source)?.unit,
+                    "geist" => {
+                        crate::karma_geist::require_operator()?;
+                        crate::karma_geist::Producer::parse(&source)?.unit
+                    }
                     "command" => None,
                     _ => return Err(EngineError::Consequence("Unknown Signal producer".into())),
                 };

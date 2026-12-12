@@ -2156,6 +2156,11 @@ impl Engine {
         Box<dyn std::future::Future<Output = Result<ActionOutcome, EngineError>> + Send + '_>,
     > {
         Box::pin(async move {
+            if crate::operation_origin::is_fiote() && action.changes_operator_grants() {
+                return Err(EngineError::Forbidden(
+                    "Only the operator can change login, automation and execution grants".into(),
+                ));
+            }
             if let Action::Plugins { request } = action {
                 return self.plugin_command(request, actor.as_deref()).await;
             }

@@ -111,6 +111,7 @@ impl Engine {
         program: &str,
         request: &str,
     ) -> Result<String, EngineError> {
+        super::require_operator()?;
         let (handle, revision) = self.active_karma_program(actor, program).await?;
         if !revision.program.nodes.values().any(|node| {
             matches!(
@@ -143,6 +144,7 @@ impl Engine {
         target: &str,
         binding: Option<GeistBinding>,
     ) -> Result<(), EngineError> {
+        super::require_operator()?;
         self.require_permission(actor, "karma:update").await?;
         let Some(binding) = binding else {
             // Revocation remains available on stopped devices and paused Programs.

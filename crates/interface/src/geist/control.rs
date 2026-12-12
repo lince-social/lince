@@ -17,6 +17,11 @@ pub(super) struct Names(RefCell<HashMap<NodeIdx, (u32, Pid)>>);
 )]
 enum Operation {
     Activate,
+    Drop {
+        target: Option<String>,
+        world: [f64; 2],
+        output: u8,
+    },
     Focus,
     Submit,
     Replace {
@@ -75,6 +80,7 @@ fn members(w: &World, n: NodeIdx, h: &Handlers) -> Vec<&'static str> {
     let field = w.fields.get(&n);
     [
         ("activate", h.click.is_some() && !h.pick),
+        ("drop", h.drag_out.is_some()),
         ("focus", h.focusable || field.is_some()),
         ("submit", field.is_some_and(|s| s.on_submit.is_some())),
         ("replace", field.is_some()),
@@ -231,6 +237,10 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
     let op: Operation = serde_json::from_value(payload).map_err(|e| e.to_string())?;
     use Operation::*;
     let valid = match &op {
+        Drop { target, world, .. } => {
+            target.as_ref().is_none_or(|uid| item(w, uid).is_ok())
+                && world.iter().all(|v| v.is_finite())
+        }
         Press { point, clicks, .. } => pair(*point) && (1..=3).contains(clicks),
         Hold { point, travel, .. } => pair(*point) && pair(*travel),
         Wheel { steps } => pair(*steps),
@@ -247,10 +257,11 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
     if !valid {
         return Err("Outside the control's domain".into());
     }
-    let review = !matches!(
-        op,
-        Set { .. } | Hover { .. } | Focus | Wheel { .. } | Insert { .. } | Replace { .. }
-    ) && !h.navigates;
+    let review = matches!(op, Drop { .. })
+        || !matches!(
+            op,
+            Set { .. } | Hover { .. } | Focus | Wheel { .. } | Insert { .. } | Replace { .. }
+        ) && !h.navigates;
     if !apply {
         return Ok(json!({"guard":p.stamp,"review":review}));
     }
@@ -262,6 +273,21 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
             if !w.perform_action(h.click.as_ref().ok_or(missing)?, n) {
                 return Err(missing.into());
             }
+        }
+        Drop {
+            target,
+            world,
+            output,
+        } => {
+            let over_item = target.as_deref().map(|uid| item(w, uid)).transpose()?;
+            w.drop_control(
+                n,
+                lince_wire::DropAt {
+                    over_item,
+                    world,
+                    output,
+                },
+            )?;
         }
         Focus => w.set_focus(Some(n)),
         Submit => {

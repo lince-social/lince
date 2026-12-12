@@ -11,6 +11,8 @@
 //!
 //! Lengths are metres, masses kilograms, inertias kg·m², angles radians, impulses N·s.
 
+pub mod driven;
+
 #[cfg(feature = "f32")]
 use rapier3d as rp;
 #[cfg(not(feature = "f32"))]

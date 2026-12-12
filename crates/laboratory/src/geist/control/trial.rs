@@ -280,7 +280,7 @@ impl Problem {
             .and_then(|n| n.checked_mul(substeps))
             .filter(|&n| (1..=100_000_000).contains(&n))
             .ok_or("Reserve 1 to 100 million simulation steps per dispatch")?;
-        if matches!(&self.world, World::Physical(plant) if steps.saturating_mul(plant.dimensions() as u64)>100_000_000)
+        if matches!(&self.world, World::Physical(plant) if steps.saturating_mul(plant.work_units() as u64)>100_000_000)
         {
             return Err("Use smaller blocks for this many motion axes".into());
         }
@@ -336,7 +336,7 @@ impl Simulation {
             World::Hover { board, .. } => (System::Float(board.mass_kg), vec![0.]),
             World::Physical(plant) => (
                 System::Physical(Box::new(motion::Solver::new(plant))),
-                vec![0.; plant.dimensions() * 2],
+                vec![0.; plant.drives() * 2],
             ),
             World::Prediction { ordinary, .. } => (
                 System::Model(Box::new(predictor.ok_or("Missing transition model")?)),
@@ -413,7 +413,7 @@ impl Simulation {
             }
         }
         if let System::Physical(solver) = &mut self.system {
-            solver.reset(&mut self.state);
+            solver.reset(&mut self.state)?;
         }
         Ok(())
     }
@@ -780,11 +780,11 @@ fn run_episode<D: drive::Driver>(
     // cancellation too. Partial episodes cannot become training labels.
     c.withdraw(sim)?;
     outcome?;
-    if let System::Physical(s) = &sim.system {
-        result.motion = Some(s.stats.clone());
+    if compare && let System::Physical(s) = &sim.system {
+        result.motion = Some(s.evidence()?);
     }
     if let Some(System::Physical(s)) = ordinary.as_ref().map(|s| &s.system) {
-        result.ordinary_motion = Some(s.stats.clone());
+        result.ordinary_motion = Some(s.evidence()?);
     }
     result.score /= f64::from(horizon);
     result.ordinary /= f64::from(horizon);

@@ -1,11 +1,14 @@
 //! SI integration over a private selection. Use exact communication points
 //! and at most 1 ms between field and membership evaluations. No allocations,
-//! device calls or document access inside a solver step.
+//! device calls or document access inside the independent solver. Coupled
+//! trials additionally use the native rigid world's contact workspace.
+mod coupled;
 use super::{Area, Body, Plant, Role, Scope, doc, fields, finite, nonnegative};
 use crate::geist::{
     engineering::moment,
     runtime::membership::{self, Volume},
 };
+pub use coupled::{JointReading, Response};
 use lince_dynamics::geom::Frame;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -13,6 +16,8 @@ use std::sync::Arc;
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Stats {
     pub steps: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub linkage: Option<Response>,
     pub entries: u64,
     pub exits: u64,
     pub swept_visits: u64,
@@ -169,6 +174,7 @@ pub(in crate::geist::control) struct Solver {
     held: Vec<f64>,
     n: usize,
     pub stats: Stats,
+    coupled: Option<Box<coupled::Runtime>>,
 }
 
 impl Solver {
@@ -177,12 +183,13 @@ impl Solver {
         Self {
             plant: Arc::new(plant.clone()),
             n,
-            held: vec![0.; 2 * n],
+            held: vec![0.; 2 * plant.drives()],
+            coupled: None,
             stats: Stats::default(),
         }
     }
 
-    pub fn reset(&mut self, state: &mut [f64]) {
+    pub fn reset(&mut self, state: &mut [f64]) -> Result<(), String> {
         self.stats = Stats::default();
         self.held.fill(0.);
         let mut cursor = 0;
@@ -195,6 +202,24 @@ impl Solver {
             self.stats.entries += u64::from(active);
             cursor += r.axes.len();
         }
+        self.coupled = if let Some(setup) = &self.plant.rig {
+            let (runtime, report) = coupled::Runtime::new(&self.plant, setup, state)?;
+            self.stats.linkage = Some(report);
+            Some(Box::new(runtime))
+        } else {
+            None
+        };
+        Ok(())
+    }
+
+    pub fn evidence(&self) -> Result<Stats, String> {
+        let mut report = self.stats.clone();
+        if let (Some(runtime), Some(setup), Some(summary)) =
+            (&self.coupled, &self.plant.rig, &mut report.linkage)
+        {
+            runtime.finish(setup, summary)?;
+        }
+        Ok(report)
     }
 
     pub fn write(&mut self, levels: &[f64]) {
@@ -220,6 +245,10 @@ impl Solver {
         levels.fill(0.);
         let (positions, rest) = x.split_at_mut(n);
         let (rates, members) = rest.split_at_mut(n);
+        if let Some(setup) = &self.plant.rig {
+            let start = 2 * self.plant.roles.len();
+            members[start..start + setup.links.len()].fill(0.);
+        }
         while now < end {
             if self.stats.steps.is_multiple_of(8) && stop() {
                 return Err("Physical preview cancelled".into());
@@ -227,6 +256,23 @@ impl Solver {
             let step = (end - now).min(1_000_000);
             let dt = step as f64 * 1e-9;
             let part = step as f64 / (end - start) as f64;
+            if let Some(runtime) = &mut self.coupled {
+                runtime.step(
+                    &self.plant,
+                    positions,
+                    rates,
+                    members,
+                    &mut self.held,
+                    levels,
+                    now,
+                    step,
+                    part,
+                    &mut self.stats,
+                )?;
+                now += step;
+                self.stats.steps += 1;
+                continue;
+            }
             let mut cursor = 0;
             for (index, r) in self.plant.roles.iter().enumerate() {
                 let body = self.plant.body(r);

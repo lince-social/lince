@@ -257,6 +257,13 @@ pub enum Request {
         #[serde(default)]
         socket: Option<String>,
     },
+    /// The local operator provisions a private endpoint for a named user.
+    ProviderFor {
+        person: String,
+        name: String,
+        #[serde(default)]
+        socket: Option<String>,
+    },
     Train {
         operation: Value,
         #[serde(default)]

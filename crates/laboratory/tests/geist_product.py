@@ -81,7 +81,15 @@ def journey(lince, env, directory, output):
                 (output / "coverage.json").write_text(json.dumps(report, indent=2))
                 require(report["missing"] == 0, report["families"])
                 require(report["unavailable"] > 0, "Disconnected clients must be visible")
-                config = send("describe", owner="laboratory")["commands"]["config"]
+                lab = send("describe", owner="laboratory")
+                spec = dict(method="study.thermistor/1", trust_local=True,
+                            input="B44 teaching load in the one-node stage 148 thermal ladder",
+                            parameters=json.dumps(["5", "10", "0.004", "5", "128"]))
+                result = send("model", task={"study": spec})
+                page = send("read", call={"owner":"laboratory","member":"output",
+                                         "version":1,"subject":result["output"]})
+                require(page["done"] and len(page["bytes"]) == result["bytes"] > 0, page)
+                config = lab["commands"]["config"]
                 config.update(hidden=[3], epochs=2)
                 channel = dict(name="signal", unit="1", kind="Real", min=-1, max=1)
                 snap = dict(schema=dict(identity="fresh feature", revision=1, inputs=[channel],

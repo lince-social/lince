@@ -56,6 +56,7 @@ pub enum Editor {
     Attach(bool),
     Site,
     Grant,
+    Fiote(bool),
     Connect(bool),
     Consequence,
     Trigger,
@@ -301,7 +302,7 @@ fn dispatch(world: &mut World, action: Editor) -> Result<(), String> {
         Editor::Library => panel.tab = Tab::Library,
         Editor::Laboratory => panel.tab = Tab::Laboratory,
         Editor::Karma => panel.tab = Tab::Karma,
-        Editor::Grant | Editor::Runtime => {
+        Editor::Grant | Editor::Runtime | Editor::Fiote(_) => {
             panel.tab = Tab::Draft;
             author::edit(world, action)?;
         }

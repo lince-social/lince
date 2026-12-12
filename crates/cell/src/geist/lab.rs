@@ -9,7 +9,7 @@ use lince_laboratory::geist::{
         train::Example,
         worker::{ResultData, Task, dispatch},
     },
-    goals, worker,
+    goals, study, worker,
 };
 use lince_worker::{Cancel, Launcher};
 use std::sync::{Mutex, Weak};
@@ -156,7 +156,18 @@ impl Context<'_> {
             .map_err(error)?
             .map(|v| json!(v));
         }
+        let local = self.actor.is_none() && engine::operation_origin::current_fiote().is_none();
         self.store.run(move |storage,launcher,cancel|{
+            if let Some(spec)=task.get("study"){
+                let study:study::Study=serde_json::from_value(spec.clone()).map_err(error)?;
+                let directory=storage.0.join("studies");
+                archive::private(&directory)?;
+                return study.run(launcher,cancel,&directory,local);
+            }
+            if let Some(output)=task.get("study_output").and_then(Value::as_str) {
+                return study::page(&storage.0.join("studies"),output,task["offset"].as_u64().unwrap_or(0),
+                    usize::try_from(task["limit"].as_u64().unwrap_or(65536)).map_err(error)?);
+            }
             if let Some(id)=task.get("export").and_then(Value::as_str) {
                 return serde_json::from_slice(&storage.open_model(id)?.bytes()?).map_err(error);
             }
@@ -195,8 +206,8 @@ impl Context<'_> {
 pub(super) fn describe(member: Option<String>) -> Result<Value, String> {
     let methods: Vec<_> = lince_laboratory::METHODS.iter().map(|m| m.name).collect();
     Ok(
-        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect"],
-        "workers":methods,"commands":training::commands(),"site":sites::commands()}),
+        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect","study","output"],
+        "workers":methods,"study":{"method":"registered name","input":"text or byte array","parameters":"text or byte array","trust_local":false},"commands":training::commands(),"site":sites::commands()}),
     )
 }
 
@@ -208,6 +219,12 @@ fn command(call: &Call) -> Result<Request, String> {
         "train" => Ok(Request::Train {
             operation: call.args.clone(),
             provider: None,
+        }),
+        "study" => Ok(Request::Model {
+            task: json!({"study":call.args}),
+        }),
+        "output" => Ok(Request::Model {
+            task: json!({"study_output":call.subject,"offset":call.args["offset"],"limit":call.args["limit"]}),
         }),
         "model" => Ok(Request::Model {
             task: call.args.clone(),
@@ -235,6 +252,12 @@ pub(super) fn check(call: &Call) -> Result<bool, String> {
             serde_json::from_value::<Operation>(operation).map_err(error)?,
             Operation::Delete { .. }
         ),
+        Request::Model { ref task } if task.get("study").is_some() => {
+            let study: study::Study =
+                serde_json::from_value(task["study"].clone()).map_err(error)?;
+            study.validate(true)?;
+            task["study"]["trust_local"].as_bool().unwrap_or(false)
+        }
         Request::Model { .. } => false,
         Request::Site { operation, .. } => sites::review(&operation)?,
         _ => return Err("Use a bounded Laboratory operation".into()),
@@ -268,7 +291,7 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
-    if !matches!(call.member.as_str(), "jobs" | "inspect")
+    if !matches!(call.member.as_str(), "jobs" | "inspect" | "output")
         && !(call.member == "site" && sites::is_read(&call.args))
     {
         return Err("Select a Laboratory reading".into());

@@ -59,6 +59,7 @@ struct State {
     reads: Reads,
     receipts: Receipts,
     messages: BTreeMap<String, messages::Stream>,
+    geist_reply: Option<geist::Reply>,
     closed: bool,
 }
 
@@ -74,6 +75,7 @@ pub struct NativeTools {
     )]
     instructions: Option<Arc<String>>,
     closed: Arc<AtomicBool>,
+    geist_closed: Arc<tokio::sync::Notify>,
     source_message: Arc<RwLock<Option<Arc<str>>>>,
     assistant: Option<Arc<dyn crate::fiote::Service>>,
 }
@@ -95,11 +97,13 @@ impl NativeTools {
                 reads: Reads::default(),
                 receipts: Receipts::default(),
                 messages: BTreeMap::new(),
+                geist_reply: None,
                 closed: false,
             })),
             context,
             instructions: None,
             closed: Arc::new(AtomicBool::new(false)),
+            geist_closed: Arc::default(),
             source_message: Default::default(),
             assistant: None,
         }
@@ -172,6 +176,7 @@ impl NativeTools {
     /// Revokes this connection's tools and interrupts messages still being written.
     pub async fn close(&self) {
         self.closed.store(true, Ordering::Release);
+        self.geist_closed.notify_waiters();
         self.engine
             .revoke_canvas_requests(&self.context.agent, &self.context.thread);
         let result = fiote_origin(
@@ -180,6 +185,7 @@ impl NativeTools {
             self.engine.access_scope(true, async {
                 let mut state = self.state.lock().await;
                 state.closed = true;
+                state.geist_reply = None;
                 state.interrupt_messages().await.map_err(Consequence)
             }),
         )

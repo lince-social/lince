@@ -14,6 +14,7 @@ struct Pending {
 #[derive(Clone, Copy)]
 struct Fields {
     branch: NodeIdx,
+    part: NodeIdx,
     args: NodeIdx,
     editor: Editor,
     pending: Signal<Option<Arc<Pending>>>,
@@ -42,8 +43,10 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
             );
             let branch = input(w, p, "Site branch", "alternative");
             let args = input(w, p, "Design arguments", "{}");
+            let part = input(w, p, "Part ID from the site", "1");
             let fields = Fields {
                 branch,
+                part,
                 args,
                 editor,
                 pending: w.signal(None::<Arc<Pending>>),
@@ -108,7 +111,100 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
                 put(w, args, &value);
                 editor.say(w,"Edit the steps. Placement IDs and existing object identities are pinned to this scene.");
             });
-            let part = input(w, p, "Part ID from the site", "1");
+            let row = look::wrap_row(w, p);
+            look::button(w, row, "Select native command", move |w| {
+                let (Some(reply), Ok(mut value), Ok(id)) = (
+                    w.peek(editor.reply),
+                    parse(w, args),
+                    look::field_text(w, part).parse::<u64>(),
+                ) else {
+                    return;
+                };
+                let command = reply["author"]
+                    .as_array()
+                    .and_then(|list| list.iter().find(|r| r["part"] == json!(id)))
+                    .and_then(|p| p["commands"].as_array())
+                    .and_then(|v| v.first());
+                if !value.is_object() || command.is_none() {
+                    editor.say(
+                        w,
+                        "Capture the region and choose a part from the author list first.",
+                    );
+                    return;
+                }
+                value["native"] = json!([command]);
+                value["revision"] = reply["revision"].clone();
+                put(w, args, &value);
+                editor.say(w,"Edit the native command or copy another from the captured list. Review includes dependent placements.");
+            });
+            look::button(w, row, "Use design region", move |w| {
+                put(
+                    w,
+                    args,
+                    &json!({"bounds":[[-10,-10,-10],[10,10,10]],"proxy_m":[1,1,1]}),
+                )
+            });
+            editor.command(w, row, "Inspect site evidence", move |w| {
+                Ok(json!({"do":"read","call":fields.call(w,"project",parse(w,args)?)}))
+            });
+            look::paragraph(
+                w,
+                p,
+                look::SMALL,
+                look::MUTED,
+                "To inspect site evidence, enter a camera name in camera, a part ID in part, a stock ID in lot or a step number in receipt.",
+            );
+            let subject = input(w, p, "Observed subject ID or first visible subject", "");
+            let row = look::wrap_row(w, p);
+            look::button(w, row, "Survey template", move |w| {
+                put(
+                    w,
+                    args,
+                    &json!({"observation":{
+                        "pin":{"camera":"survey","domain":"site","exposure_ns":[100,101],"received_ns":102,
+                        "offset_ns":0,"sync_error_ns":0,"calibration":1,"grant":1,"coverage_mm":[[0,0],[10000,10000]]},
+                        "now_ns":102,"max_age_ns":20,"match_radius_m":0.2,
+                        "source":{"Regions":[{"name":"Surveyed object","at_m":[2,2,1],"extent_m":[0.5,0.5,2],
+                            "sigma_m":0.01,"primitives":[1],"fidelity":"Surveyed"}]}
+                    }}),
+                )
+            });
+            editor.command(w, row, "Review survey", move |w| {
+                Ok(json!({"do":"read","call":fields.call(w,"survey",parse(w,args)?)}))
+            });
+            look::button(w, row, "Promote observed subject", move |w| {
+                let (Some(reply), Ok(id)) = (
+                    w.peek(editor.reply),
+                    look::field_text(w, part).parse::<u64>(),
+                ) else {
+                    return;
+                };
+                let review = &reply["receipts"][0]["outcome"]["Observed"];
+                let chosen = look::field_text(w, subject);
+                let key = if chosen.is_empty() {
+                    review["subjects"][0].as_u64()
+                } else {
+                    chosen.parse().ok()
+                };
+                if review["accepted"] != true
+                    || key.is_none()
+                    || !reply["input"]["steps"].is_array()
+                {
+                    editor.say(
+                        w,
+                        "Review a survey first and resolve any unmatched measurements.",
+                    );
+                    return;
+                }
+                let mut input = reply["input"].clone();
+                let Some(steps) = input["steps"].as_array_mut() else {
+                    return;
+                };
+                steps.push(json!({"id":2,"after":[1],"operation":{"Promote":{
+                    "camera":reply["layer"]["pin"]["camera"],"capture":reply["layer"]["pin"]["digest"],"subject":key,"part":id}}}));
+                put(w, args, &json!({"head":reply["head"],"input":input}));
+                editor.say(w,"Review the editable proxy before keeping it. To attach an independent weighing, append SurveyInventory.");
+            });
             let rule = input(w, p, "Design rule", "x0 + 0.25");
             let row = look::wrap_row(w, p);
             for (name, model) in [("Use rule", false), ("Use model artifact", true)] {
@@ -168,6 +264,7 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
             let row = look::wrap_row(w, p);
             for (label, action) in [
                 ("Review changes", "keep"),
+                ("Review Workspace position", "writeback"),
                 ("Review undo", "undo"),
                 ("Confirm reviewed change", "confirm"),
             ] {
@@ -406,6 +503,20 @@ impl Fields {
                 let args = json!({"head":reply["head"]});
                 put(w, self.args, &args);
                 args
+            } else if action == "writeback" {
+                let id = look::field_text(w, self.part)
+                    .parse::<u64>()
+                    .map_err(|_| "Select the original placement ID")?;
+                let a = parse(w, self.args)?;
+                let mut args =
+                    json!({"part":id,"bounds":[[-10,-10,-10],[10,10,10]],"proxy_m":[1,1,1]});
+                for key in ["bounds", "proxy_m"] {
+                    if let Some(v) = a.get(key) {
+                        args[key] = v.clone();
+                    }
+                }
+                put(w, self.args, &args);
+                args
             } else {
                 parse(w, self.args)?
             };
@@ -441,7 +552,7 @@ impl Fields {
                 match result {
                     Ok((value, text)) => {
                         if confirm {
-                            editor.say(w, "Scene and site journal updated.");
+                            editor.say(w, if call.member=="writeback"{"Workspace position accepted. Use the original scene history to undo."}else{"Scene and site journal updated."});
                         } else {
                             let guard = value["guard"].clone();
                             w.set(

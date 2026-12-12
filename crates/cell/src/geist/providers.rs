@@ -51,14 +51,31 @@ impl Private {
 }
 
 impl Context<'_> {
-    pub(super) fn provider(&self, name: String, socket: Option<String>) -> Result<Value, String> {
+    pub(super) async fn provider(
+        &self,
+        person: Option<String>,
+        name: String,
+        socket: Option<String>,
+    ) -> Result<Value, String> {
         if self.actor.is_some() {
             return Err("Choose local provider connections on this device".into());
         }
         if name.is_empty() || name.len() > 256 || name.contains(char::is_control) {
             return Err("Invalid provider name".into());
         }
-        let path = self.store.provider(&name);
+        if let Some(uid) = person.as_deref() {
+            if uid.trim().is_empty() || uid.len() > 256 || uid.contains(char::is_control) {
+                return Err("Choose a person UID".into());
+            }
+            if socket.is_some()
+                && !store::people::is_active(&self.engine.store.pool, uid)
+                    .await
+                    .map_err(error)?
+            {
+                return Err("Only an active person may receive a provider".into());
+            }
+        }
+        let path = Private::new(&self.host.root, person.as_deref())?.provider(&name);
         if let Some(socket) = socket {
             if socket.len() > 4096
                 || !std::path::Path::new(&socket).is_absolute()
@@ -68,12 +85,12 @@ impl Context<'_> {
             }
             let nonce = nucleus::new_uid("provider");
             archive::write(&path, &Attachment { nonce, socket })?;
-            Ok(json!({"provider":name,"attached":true}))
+            Ok(json!({"provider":name,"person":person,"attached":true}))
         } else {
             if path.try_exists().map_err(error)? {
                 std::fs::remove_file(path).map_err(error)?;
             }
-            Ok(json!({"provider":name,"attached":false}))
+            Ok(json!({"provider":name,"person":person,"attached":false}))
         }
     }
 

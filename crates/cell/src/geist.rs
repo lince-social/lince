@@ -212,6 +212,14 @@ impl engine::geist::Host for Host {
             ctx.permit_assistant(&agent, &thread, &request)?;
         }
         match request {
+            #[cfg(not(target_os = "linux"))]
+            Describe {
+                owner: Some(owner),
+                member,
+            } if owner == "laboratory" && ctx.store.endpoint("laboratory").is_ok() => {
+                ctx.worker(json!({"do":"describe","owner":"laboratory","member":member}))
+                    .await
+            }
             Describe { owner, member } => owners::describe(engine, actor, owner, member).await,
             Discover { owner, query } => owners::discover(engine, actor, owner, query).await,
             Coverage => coverage::report(engine, actor).await,
@@ -261,7 +269,12 @@ impl engine::geist::Host for Host {
             }
             History { binding, after } => ctx.store.history(&ctx.store.get(&binding)?, after),
             Replay { binding, ticket } => ctx.replay(&binding, &ticket),
-            Provider { name, socket } => ctx.provider(name, socket),
+            Provider { name, socket } => ctx.provider(None, name, socket).await,
+            ProviderFor {
+                person,
+                name,
+                socket,
+            } => ctx.provider(Some(person), name, socket).await,
             Train {
                 operation,
                 provider,
@@ -396,6 +409,7 @@ impl Context<'_> {
         let denied = || "The operator must grant this action in Laboratory".to_string();
         match request {
             Provider { .. }
+            | ProviderFor { .. }
             | Change { .. }
             | Review { .. }
             | Reconcile { .. }

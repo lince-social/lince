@@ -4,6 +4,7 @@
 //! survive reopening. A Workspace import is a fork of its saved scene.
 mod experiment;
 mod native;
+mod workspace;
 use engine::{
     Engine,
     geist::{Intent, Lease, Owner},
@@ -50,6 +51,8 @@ const MEMBERS: &[&str] = &[
     "capture",
     "channels",
     "experiment",
+    "survey",
+    "writeback",
     "preview",
     "keep",
     "undo",
@@ -155,7 +158,8 @@ impl Owner for Design {
             {
                 return Err("Use a version 1 design member with a site branch as subject".into());
             }
-            if matches!(decision, Decision::Read) == matches!(call.member.as_str(), "keep" | "undo")
+            if matches!(decision, Decision::Read)
+                == matches!(call.member.as_str(), "keep" | "undo" | "writeback")
             {
                 return Err("Use a reviewed action for design changes".into());
             }
@@ -169,6 +173,15 @@ impl Owner for Design {
             if call.member == "experiment" {
                 let task: experiment::Course = serde_json::from_value(args).map_err(error)?;
                 return task.run(&root, &cancel);
+            }
+            let mut args = args;
+            if call.member == "survey"
+                && args["observation"]["pin"].is_object()
+                && args["observation"]["pin"]["digest"].is_null()
+            {
+                let source: project::Source =
+                    serde_json::from_value(args["observation"]["source"].clone()).map_err(error)?;
+                args["observation"]["pin"]["digest"] = json!(source.fingerprint()?);
             }
             let args: Arguments = serde_json::from_value(args).map_err(error)?;
             let operation = Work {
@@ -201,11 +214,14 @@ fn describe(member: Option<&str>) -> Result<Value, String> {
             "project":{"offset":0,"limit":64},
             "scene":{"offset":0,"limit":64},
             "capture":{"workspace":true,"bounds":[[-10,-10,-10],[10,10,10]],"proxy_m":[1.0,1.0,1.0]},
+            "native_templates":[{"Joint":{"part":1,"name":"Shoulder","value":0.25}},{"Mount":{"part":1,"offset_m":0.1,"turn_degrees":0}},{"Pose":{"part":1,"local":[0,0,0],"rotation_xyzw":[0,0,0,1]}},{"Shape":{"part":1,"features":[{"Block":{"size":[0.4,0.05,0.03]}},{"Fillet":{"radius":0.005}}]}},{"Constrain":{"part":1,"parent":2,"name":"Shoulder","motion":"revolute","port":[0,0,0],"base":[0,0,0.1],"limits":[-1,1],"value":0}},{"Unconstrain":{"part":1,"name":"Shoulder"}}],
             "channels":{"fields":[{"name":"east","quantity":{"Centre":{"part":1,"axis":0}},"write":[-10,10]}]},
+            "survey":{"observation":"Supply a registered source, time, coverage and grant. Omit the digest to pin the supplied source."},
             "experiment":{"cases":["One or more editable templates"],"role":"Optional actor","variant":"Teacher name","collect":false,"model":"Optional candidate model artifact"},
             "preview":{"candidate":"Full candidate ID from the site preview"}
         },
-        "actions":{"keep":{"candidate":"The same site candidate ID"},"undo":{"head":"Current design head"}},
+        "actions":{"keep":{"candidate":"The same site candidate ID"},"undo":{"head":"Current design head"},
+            "writeback":{"part":1,"bounds":[[-10,-10,-10],[10,10,10]],"proxy_m":[1,1,1],"description":"Copy the selected pivot to the original open Workspace as a separate, undoable scene operation."}},
         "input":"Preview and keep accept a candidate, an inline input, or operations over the current project. With no payload they promote the current site. Use workspace on first adoption to fork the open saved scene. Use bounds and proxy_m to project existing occurrences.",
         "driving":"Reuse the fields from channels with either commands, a rule, or a local model artifact ID in model. A binding, ticks and a period_ns are optional. Commands map port indices to values.",
         "example":Request::example(),
@@ -225,8 +241,8 @@ fn private(path: &Path) -> Result<(), String> {
     builder.recursive(true).create(path).map_err(error)
 }
 
-fn record(dir: &Path, subject: &str) -> Result<(), String> {
-    let path = dir.join("name.json");
+fn record(dir: &Path, filename: &str, subject: &str) -> Result<(), String> {
+    let path = dir.join(filename);
     if path.is_file() {
         if load::<String>(&path)? != subject {
             return Err("Design name conflict".into());
@@ -301,6 +317,7 @@ struct Arguments {
     candidate: Option<String>,
     input: Option<Box<Request>>,
     operations: Option<Vec<Operation>>,
+    native: Option<Vec<project::DesignCommand>>,
     head: Option<Digest>,
     fields: Vec<project::Field>,
     commands: Option<Vec<Command>>,
@@ -317,6 +334,9 @@ struct Arguments {
     revision: Option<Digest>,
     part: Option<u64>,
     receipt: Option<u64>,
+    observation: Option<Box<project::Observation>>,
+    lot: Option<u64>,
+    camera: Option<String>,
 }
 
 struct Work {
@@ -426,6 +446,28 @@ impl Work {
         if self.call.member == "channels" {
             let snapshot = Snapshot::capture(&project.world.feature(&self.args.fields)?)?;
             return Ok(json!({"head":head,"snapshot":snapshot}));
+        }
+        if let Some(id) = self.args.lot {
+            let stock = project.world.ledger.as_ref().ok_or("No inventory")?;
+            return Ok(
+                json!({"head":head,"lot":stock.lot(id),"origins":stock.origins(id),
+                "destinations":stock.destinations(id),"measurements":project.world.trace_mass(id)?}),
+            );
+        }
+        if let Some(camera) = &self.args.camera {
+            let layer = project
+                .world
+                .observations
+                .get(camera)
+                .ok_or("Unknown camera")?;
+            let tracks = layer
+                .tracks
+                .iter()
+                .skip(self.args.offset)
+                .take(self.args.limit.unwrap_or(64).clamp(1, 256))
+                .map(|(&id, t)| json!({"subject":id,"track":t,"masked":t.promoted && t.visible}))
+                .collect::<Vec<_>>();
+            return Ok(json!({"head":head,"pin":layer.pin,"tracks":tracks}));
         }
         if let Some(id) = self.args.part {
             return Ok(
@@ -609,15 +651,52 @@ impl Work {
         match self.call.member.as_str() {
             "scene" => return native::scene(&model, head, &self.args),
             "project" | "channels" => return self.read_project(&branch, head),
+            "survey" => {
+                let obs = self
+                    .args
+                    .observation
+                    .take()
+                    .ok_or("Supply an observation")?;
+                let camera = obs.pin.camera.clone();
+                let world = self
+                    .project(&branch, head)?
+                    .map(|p| p.world)
+                    .unwrap_or_else(|| {
+                        project::World::empty(
+                            &self.call.subject,
+                            "east north up metres",
+                            obs.pin.grant,
+                        )
+                    });
+                let input = Request::new(world, vec![Operation::Observe(obs)]);
+                let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+                let reply = project::run(&launcher, &input, &self.cancel)?;
+                let layer = reply.world.observations.get(&camera);
+                return Ok(
+                    json!({"head":head,"input":input,"source":reply.source,"layer":layer,"receipts":reply.receipts}),
+                );
+            }
             _ => {}
         }
         let mut selection = None;
         if self.call.member == "capture" || self.args.bounds.is_some() {
             let picked = native::capture(&model, self.actor, &self.args)?;
             if self.call.member == "capture" {
-                return Ok(json!({"head":head,"revision":model.revision().0,"world":picked.world}));
+                let author = native::author(&model, &picked, &self.args)?;
+                return Ok(
+                    json!({"head":head,"revision":model.revision().0,"world":picked.world,"author":author}),
+                );
             }
             selection = Some(picked);
+        }
+        if self.call.member == "writeback" {
+            let project = self
+                .project(&branch, head)?
+                .ok_or("Keep the Workspace design first")?;
+            let s = selection
+                .as_ref()
+                .ok_or("Include the selection bounds and proxy dimensions")?;
+            return self.writeback(&model, head.ok_or("Missing head")?, s, &project.world);
         }
         let (review, source, impact) = if self.call.member == "undo" {
             let expected = self.args.head.ok_or("Choose the current head to undo")?;
@@ -633,6 +712,44 @@ impl Work {
                 None,
                 impact,
             )
+        } else if let Some(actions) = self.args.native.take() {
+            if self.args.input.is_some()
+                || self.args.candidate.is_some()
+                || self.args.operations.is_some()
+                || self.args.rule.is_some()
+                || self.args.model.is_some()
+                || self.args.commands.is_some()
+                || !self.args.fields.is_empty()
+            {
+                return Err("Review native commands separately from a private site trial".into());
+            }
+            let picked = selection
+                .as_ref()
+                .ok_or("Select the native scene bounds and proxy size")?;
+            let prior = self.project(&branch, head)?;
+            let world = prior.as_ref().map_or(&picked.world, |p| &p.world);
+            let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+            let (result, review) = picked.revise(
+                &launcher,
+                &self.cancel,
+                &model,
+                &branch,
+                self.call.subject.clone(),
+                head,
+                self.actor,
+                tx,
+                world,
+                &actions,
+            )?;
+            let c = result.candidate();
+            let impact = if apply {
+                Value::Null
+            } else {
+                let edits=c.reply.world.parts.iter().filter(|(id,p)|world.parts.get(*id).is_some_and(|old|old.revision!=p.revision))
+                    .map(|(_,p)|json!({"part":p.id,"name":p.name,"centre_m":p.centre_m,"bounds_m":p.extent_m})).collect::<Vec<_>>();
+                json!({"affected":edits})
+            };
+            (review, Some(name(c)?), impact)
         } else {
             let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
             let result = self.verified(&launcher, &branch, head, selection.as_ref())?;
@@ -695,7 +812,10 @@ impl Work {
             drop(model);
             model = ModelStore::create_dir(&model_dir, initial).map_err(error)?;
         }
-        record(&self.dir, &self.call.subject)?;
+        record(&self.dir, "name.json", &self.call.subject)?;
+        if let Some(fork) = &saved {
+            record(&self.dir, "workspace.json", &fork.source())?;
+        }
         let next = review.keep(&mut branch, &mut model, |m, _| {
             if m.actor != self.actor || m.parent != head {
                 return Err("Native owner changed".into());

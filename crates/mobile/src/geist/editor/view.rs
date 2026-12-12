@@ -102,6 +102,21 @@ fn drafts(world: &mut World, parent: Entity) {
         15.,
     );
     control(world, parent, "Set draft runtime", Editor::Runtime);
+    field(world, parent, "fiote", "Fiote or conversation UID", "");
+    group(
+        world,
+        parent,
+        [
+            ("Allow in draft", Editor::Fiote(true)),
+            ("Remove from draft", Editor::Fiote(false)),
+        ],
+    );
+    label(
+        world,
+        parent,
+        "A conversation can inspect and run this behavior after you install and enable it. Use the Fiote UID to include all its conversations. Replace the revision to revoke access.",
+        15.,
+    );
 }
 
 fn library(world: &mut World, parent: Entity, panel: &Panel) {

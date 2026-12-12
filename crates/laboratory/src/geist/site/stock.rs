@@ -555,6 +555,10 @@ impl Ledger {
         self.book.lots.values().filter(|l| !l.grams.is_empty())
     }
 
+    pub(super) fn opening(&self) -> &[Lot] {
+        &self.opening
+    }
+
     /// A historical inventory contains balances only. It cannot commit a
     /// reservation or acquire a parent's branch permissions.
     pub fn stock_at(&self, at_s: u64) -> Result<BTreeMap<u64, Lot>, String> {

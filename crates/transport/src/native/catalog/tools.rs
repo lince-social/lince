@@ -40,7 +40,7 @@ impl Kind {
             ),
             Kind::Geist => (
                 "lince_geist",
-                "Compose, train and preview a behavior. Start with a describe request. Supply owner and member for their exact schema. Install a proposed draft for the operator to enable. Invoke only a binding delegated to this Fiote. Keep each invocation ticket for retries.",
+                "Compose, train and preview a behavior. Start with a describe request. Supply owner and member for their exact schema. Install a proposed draft for the operator to enable. Invoke only a binding delegated to this Fiote. Keep each invocation ticket for retries. For a paged reply, pass next as the JSON request until null, then concatenate json_chunk strings and parse once. Finish paging within two minutes before opening another large reply.",
                 json!({"type":"object","properties":{"request":{"type":"string","description":"A JSON request for the running Cell, beginning with a do field. Use describe for the draft format, engine for native operations, protein for readings and laboratory for experiments."}},"required":["request"],"additionalProperties":false}),
             ),
             Kind::Query => (

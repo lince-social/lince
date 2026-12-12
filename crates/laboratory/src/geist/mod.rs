@@ -12,6 +12,7 @@ pub mod matrix;
 pub mod runtime;
 pub mod scenarios;
 pub mod site;
+pub mod study;
 pub mod wind;
 pub mod worker;
 

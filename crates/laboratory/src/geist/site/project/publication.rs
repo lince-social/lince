@@ -25,7 +25,7 @@ use lince_worker::{Cancel, Launcher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 mod author;
-pub use author::{DesignCommand,Finish};
+pub use author::{DesignCommand, Finish};
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -675,7 +675,7 @@ impl Selection {
             let at = doc.resolve(key).map_err(|e| e.to_string())?.pose.metres();
             if *revision != store.revision().0
                 || current != occurrence
-                || !same_point(source.centre_m,part.centre_m)
+                || !same_point(source.centre_m, part.centre_m)
                 || doc.hidden(key)
             {
                 return Err("selected occurrence changed or unavailable".into());
@@ -694,11 +694,14 @@ impl Selection {
             }
             // An exact part's site projection is centred on its enclosing
             // box. The native pivot can be on a face or outside that box.
-            let shift=to_room([0,1,2].map(|i|next.centre_m[i]-part.centre_m[i]),[0.;3]);
+            let shift = to_room(
+                [0, 1, 2].map(|i| next.centre_m[i] - part.centre_m[i]),
+                [0.; 3],
+            );
             targets.push((
                 frame_depth(doc, key)?,
                 key,
-                [0,1,2].map(|i|at[i]+shift[i]),
+                [0, 1, 2].map(|i| at[i] + shift[i]),
                 next.centre_m != part.centre_m,
             ));
         }

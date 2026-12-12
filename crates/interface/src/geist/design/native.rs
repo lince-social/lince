@@ -58,6 +58,9 @@ impl Saved {
     pub(super) fn revision(&self) -> (String, Digest) {
         (self.identity.0.ulid(), self.store.revision().0)
     }
+    pub(super) fn source(&self) -> String {
+        store::workspace_scene::model::text("doc", self.store.document().id.pid())
+    }
 }
 
 pub(super) fn initial(actor: Digest, base: Option<&Saved>) -> Document {
@@ -129,7 +132,91 @@ pub(super) fn capture(
             out.world.parts.get_mut(&id).ok_or("Missing proxy")?.name = name.to_string();
         }
     }
-    out.world.validate()?;
+    out.measure(doc)?;
+    Ok(out)
+}
+
+fn features(shape: &lince_scene::doc::finish::Shape) -> Vec<project::Finish> {
+    shape
+        .features
+        .iter()
+        .copied()
+        .map(project::Finish::from)
+        .collect()
+}
+fn relations(rows: &[lince_scene::doc::Relation]) -> Value {
+    Value::Array(rows.iter().map(|r|json!({"name":r.name.to_string(),"motion":r.motion.name(),
+        "writer":r.writer.name(),"value":r.value,"unit":if r.motion.is_angular(){"rad"}else{"frame unit"},
+        "limits":r.limits.map(|l|[l.lower,l.upper])})).collect())
+}
+
+pub(super) fn author(
+    model: &ModelStore,
+    s: &Selection,
+    args: &Arguments,
+) -> Result<Vec<Value>, String> {
+    let doc = model.document();
+    let mut out = Vec::new();
+    for &id in s
+        .world
+        .parts
+        .keys()
+        .skip(args.offset)
+        .take(args.limit.unwrap_or(64).clamp(1, 256))
+    {
+        let key = s.occurrence(id).ok_or("Missing selected part")?;
+        let own = doc.resolve(key).map_err(error)?.own;
+        let p = &doc.placements[&key.placement];
+        let mut commands = Vec::new();
+        if !key.path.is_empty() || (p.relations.is_empty() && p.mount.is_none()) {
+            commands.push(project::DesignCommand::Pose {
+                part: id,
+                local: own.metres(),
+                rotation_xyzw: own.rotation,
+            });
+        }
+        let mut row =
+            json!({"part":id,"local":own.metres(),"rotation_xyzw":own.rotation,"scale":own.scale});
+        if key.path.is_empty() {
+            row["relations"] = relations(&p.relations);
+            row["frame_unit_m"] = json!(doc.pose_unit(key.placement).to_metres());
+            for r in p
+                .relations
+                .iter()
+                .filter(|r| r.motion.has_value() && r.writer == lince_scene::doc::Writer::Author)
+            {
+                commands.push(project::DesignCommand::Joint {
+                    part: id,
+                    name: r.name.to_string(),
+                    value: r.value,
+                });
+            }
+            if let Some(m) = p.mount.filter(|m| m.attached) {
+                commands.push(project::DesignCommand::Mount {
+                    part: id,
+                    offset_m: m.offset,
+                    turn_degrees: m.turn,
+                });
+            }
+            if let Some(shape) = &p.shape {
+                let exact = lince_world::exact_finish::evaluate(&shape.features).map_err(error)?;
+                row["volume_frame_units_cubed"] = json!(exact.volume());
+                row["anchors"] = json!(
+                    shape
+                        .anchors
+                        .iter()
+                        .map(|a| json!({"relation":a.relation.to_string(),"face":a.face}))
+                        .collect::<Vec<_>>()
+                );
+                commands.push(project::DesignCommand::Shape {
+                    part: id,
+                    features: features(shape),
+                });
+            }
+        }
+        row["commands"] = json!(commands);
+        out.push(row);
+    }
     Ok(out)
 }
 
@@ -177,12 +264,24 @@ pub(super) fn operation(op: &DocOp) -> Value {
             "rotation_xyzw":placement.pose.rotation})
         }
         DocOp::Remove { slot, .. } => json!({"remove":slot.pid().ulid()}),
+        DocOp::Reparent { slot, from, to } => {
+            json!({"parent_of":slot.pid().ulid(),"from":from.map(|v|v.pid().ulid()),"to":to.map(|v|v.pid().ulid())})
+        }
         DocOp::Define { key, definition } => {
             json!({"define":key.pid().ulid(),"name":definition.name.to_string()})
         }
         DocOp::Undefine { key, .. } => json!({"retire":key.pid().ulid()}),
         DocOp::Move { slot, from, to } => {
-            json!({"move":slot.pid().ulid(),"from":from.metres(),"to":to.metres()})
+            json!({"move":slot.pid().ulid(),"from":from.metres(),"to":to.metres(),"from_rotation":from.rotation,"to_rotation":to.rotation})
+        }
+        DocOp::Shape { slot, from, to } => {
+            json!({"shape":slot.pid().ulid(),"from":from.as_ref().map(features),"to":to.as_ref().map(features)})
+        }
+        DocOp::Relate { slot, from, to } => {
+            json!({"relations":slot.pid().ulid(),"from":relations(from),"to":relations(to)})
+        }
+        DocOp::Mount { slot, from, to } => {
+            json!({"mount":slot.pid().ulid(),"from":from.as_ref().map(|m|[m.offset,m.turn]),"to":to.as_ref().map(|m|[m.offset,m.turn])})
         }
         DocOp::Override {
             slot,

@@ -384,3 +384,159 @@ fn redesign_recomputes_solid_mass_and_attached_constraints_from_private_geometry
             .is_err()
     );
 }
+
+fn contact_scene(
+    centres: &[[f64; 3]],
+) -> (tempfile::TempDir, ModelStore, Scene, motion::Mechanism) {
+    let (mut doc, parts) = relation::arm_mechanism();
+    let definition = doc.placements[&parts.base].definition;
+    doc.placements.clear();
+    let mut selected = Vec::new();
+    let mut spec = motion::Mechanism::default();
+    for (i, &centre) in centres.iter().enumerate() {
+        let id = lince_scene::ids::SlotId::generate();
+        let at = doc::Pose::at(centre.map(doc::Coordinate::binary));
+        doc.placements
+            .insert(id, doc::Placement::new(definition, at));
+        selected.push(Selection {
+            occurrence: Occurrence::top(id),
+            writable: i != 0,
+        });
+        spec.boxes.insert(i, motion::Collider::default());
+    }
+    let (dir, store) = store(doc);
+    let scene = Scene::new(&store, &selected).unwrap();
+    (dir, store, scene, spec)
+}
+
+#[test]
+fn contact_reaction_supports_a_selected_part_and_masks_are_solver_inputs() {
+    use crate::geist::control::trial;
+    let (_dir, _store, scene, mut spec) = contact_scene(&[[0.; 3], [0., 0., 0.3]]);
+    let run = |mechanism| {
+        let p = scene
+            .physical(motion::Settings {
+                gravity_m_s2: [0., 0., -9.81],
+                mechanism: Some(mechanism),
+                ..Default::default()
+            })
+            .unwrap()
+            .project(10_000_000, 30)
+            .unwrap();
+        trial::constant(&p.problem, &[], || false).unwrap()
+    };
+    let contact = run(spec.clone());
+    let z = contact.frames.last().unwrap().state[2];
+    assert!((0.19..0.21).contains(&z), "{z}");
+    let report = contact.motion.unwrap().linkage.unwrap();
+    assert!(report.contacts > 0 && report.normal_impulse_ns > 0.);
+    spec.boxes.get_mut(&1).unwrap().filter = 0;
+    let falling = run(spec);
+    assert!(falling.frames.last().unwrap().state[2] < 0.);
+    assert_eq!(falling.motion.unwrap().linkage.unwrap().contacts, 0);
+}
+
+#[test]
+fn driven_four_bar_has_one_degree_of_freedom_and_refuses_a_conflicting_pin() {
+    use crate::geist::control::trial;
+    let centres = [[0., 0., 0.], [0., 0.5, 0.], [0.5, 1., 0.], [1., 0.5, 0.]];
+    let (dir, mut store, mut scene, mut spec) = contact_scene(&centres);
+    let pin = |name: &str, parts, anchors_m| motion::Pin {
+        name: name.into(),
+        parts,
+        anchors_m,
+        axis: [0., 0., 1.],
+        limits_rad: None,
+    };
+    spec.hinges = vec![
+        pin("crank", [0, 1], [[0.; 3], [0., -0.5, 0.]]),
+        pin("left", [1, 2], [[0., 0.5, 0.], [-0.5, 0., 0.]]),
+        pin("right", [2, 3], [[0.5, 0., 0.], [0., 0.5, 0.]]),
+        pin("rocker", [0, 3], [[1., 0., 0.], [0., -0.5, 0.]]),
+    ];
+    let mut bad = spec.clone();
+    bad.hinges[2].anchors_m[0][0] += 0.01;
+    assert!(
+        scene
+            .physical(motion::Settings {
+                mechanism: Some(bad),
+                ..Default::default()
+            })
+            .is_err()
+    );
+    let plant = scene
+        .physical(motion::Settings {
+            mechanism: Some(spec),
+            ..Default::default()
+        })
+        .unwrap();
+    let project = plant.project(10_000_000, 10).unwrap();
+    let snap = project.snapshot().unwrap();
+    let port = snap
+        .schema
+        .outputs
+        .iter()
+        .position(|c| c.name == "actuator.crank")
+        .unwrap();
+    let result =
+        trial::constant(&project.problem, &[Command { port, value: 0.5 }], || false).unwrap();
+    let report = result.motion.unwrap().linkage.unwrap();
+    assert_eq!(report.initial_freedom, 1);
+    assert!(!report.singular);
+    assert!(report.joints[0].angle_rad > 0.);
+    assert!(report.joints.iter().all(|p| p.peak_gap_m <= 0.001));
+    assert!(report.joints.iter().any(|p| p.peak_force_n > 0.));
+    let original = store.document().clone();
+    scene
+        .settle_motion(&plant, &result.frames.last().unwrap().state)
+        .unwrap();
+    scene
+        .keep(&mut store, dir.path(), plant.digest().unwrap(), 100, || {
+            true
+        })
+        .unwrap();
+    assert_ne!(store.document(), &original);
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &original);
+}
+
+#[test]
+fn authored_revolute_uses_its_real_parent_as_a_contact_support() {
+    use crate::geist::control::trial;
+    let (doc, ids) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let mut scene = Scene::new(
+        &store,
+        &[
+            Selection::control(Occurrence::top(ids.arm)),
+            Selection::observe(Occurrence::top(ids.base)),
+        ],
+    )
+    .unwrap();
+    let spec = motion::Mechanism {
+        boxes: [
+            (0, motion::Collider::default()),
+            (1, motion::Collider::default()),
+        ]
+        .into(),
+        ..Default::default()
+    };
+    let plant = scene
+        .physical(motion::Settings {
+            mechanism: Some(spec),
+            gravity_m_s2: [0., 0., -9.81],
+            ..Default::default()
+        })
+        .unwrap();
+    let p = plant.project(10_000_000, 10).unwrap();
+    let model = Model::rule("0.5,0", p.binding().senses.len(), 2).unwrap();
+    let result =
+        trial::rollout(&p.problem, &model, None, true, |_, _, _| Ok(()), || false).unwrap();
+    let report = result.motion.unwrap().linkage.unwrap();
+    assert_eq!(report.initial_freedom, 1);
+    assert!(report.joints[0].peak_force_n > 0.);
+    scene
+        .settle_motion(&plant, &result.frames.last().unwrap().state)
+        .unwrap();
+    assert!(scene.targets()[0] > 0.);
+}

@@ -339,7 +339,7 @@ impl Engine {
             "consequence" => {
                 let rule =
                     rule.ok_or_else(|| EngineError::Consequence("Consequence has no rule".into()))?;
-                self.validate_automatic_rule(
+                self.validate_saved_rule(
                     &rule.consequences,
                     rule.condition.as_ref(),
                     rule.actor_uid.as_deref(),

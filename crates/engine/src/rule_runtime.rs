@@ -340,6 +340,37 @@ impl Engine {
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
     ) -> Result<(), EngineError> {
+        if crate::operation_origin::is_fiote() {
+            for effect in consequences.iter() {
+                match effect {
+                    nucleus::karma::Consequence::InvokeGeist { .. } => {
+                        crate::karma_geist::require_operator()?;
+                    }
+                    nucleus::karma::Consequence::RunAction { action } => {
+                        // Deferred actions run under the Rule owner. An
+                        // assistant cannot queue a privileged operation or a
+                        // second rule to outlive its own authorization.
+                        let action: crate::actions::Action = serde_json::from_str(action)?;
+                        if action.requires_behavior_review() {
+                            crate::karma_geist::require_operator()?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.validate_saved_rule(consequences, condition, actor)
+            .await
+    }
+
+    // Runtime reactions keep the operator's original grant, including when
+    // a normal, permitted Fiote edit caused the observed change.
+    pub(crate) async fn validate_saved_rule(
+        &self,
+        consequences: &nucleus::karma::Consequences,
+        condition: Option<&store::recurrence::RuleCondition>,
+        actor: Option<&str>,
+    ) -> Result<(), EngineError> {
         let audience_only = consequences
             .iter()
             .all(|effect| matches!(effect, nucleus::karma::Consequence::AdvanceAudience { .. }));
@@ -846,7 +877,7 @@ impl Engine {
             control.link_effect(cell, &event.id, &origin.occurrence);
         }
         execution_checkpoint(true).await?;
-        Box::pin(self.validate_automatic_rule(
+        Box::pin(self.validate_saved_rule(
             &rule.consequences,
             rule.condition.as_ref(),
             rule.actor_uid.as_deref(),

@@ -82,6 +82,18 @@ fn schema_includes_all_native_families_and_the_operator_can_pick_a_rule() {
         serde_json::from_str(&world.resource::<Mobile>().draft("geist", "draft", "")).unwrap();
     draft.validate().unwrap();
     assert_eq!(draft.actions[0].call, call);
+    world
+        .resource_mut::<Mobile>()
+        .drafts
+        .insert("geist/fiote".into(), "example-thread".into());
+    for allow in [true, true, false] {
+        editor::apply(&mut world, Editor::Fiote(allow)).unwrap();
+        let draft: Draft =
+            serde_json::from_str(&world.resource::<Mobile>().draft("geist", "draft", "")).unwrap();
+        assert_eq!(draft.fiotes.len(), usize::from(allow));
+        assert_eq!(draft.fiotes.contains(&"example-thread".into()), allow);
+    }
+    assert!(catalog::operator_only("geist.fiote"));
     editor::apply(&mut world, Editor::Install).unwrap();
     assert!(world.resource::<Mobile>().pending_request().is_none());
     assert!(editor::opened(&world));

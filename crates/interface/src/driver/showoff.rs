@@ -656,7 +656,7 @@ mod tests {
                 shape: Some(Arc::new(StaticShape::Box {
                     centre: [0.; 3],
                     rot: Pose::IDENTITY_ROT,
-                    half: [2_000., 2_000., half],
+                    half: [2_000., 2_000., half as f32],
                 })),
             },
             &mut out,

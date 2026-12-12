@@ -1,4 +1,5 @@
-//! Run two isolated ESP32-C3 GPIO profiles from one pinned RV32 ELF in a bounded worker.
+//! Bounded device backends for RV32I and optional ESP32-S3 Xtensa firmware.
+mod xtensa;
 use crate::store::{ComponentKinds, Entry};
 use lince_content::{
     reactive::{RtExt, Signal},
@@ -24,7 +25,7 @@ const KEY: &str = "firmware_mcu.definition.v1";
 pub(crate) const ENTRY: Entry = Entry {
     kind: KIND,
     name: "Simulated firmware devices",
-    description: "Run two isolated ESP32-C3 GPIO profiles from one pinned RV32 ELF in a bounded worker.",
+    description: "Run isolated RV32I ELF profiles or a local ESP32-S3 flash in a confined MCU worker.",
     size: [830., 640.],
     group: StoreGroup::Castles,
 };
@@ -79,7 +80,16 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = look::column(w, parent, 6.);
+            let panel = w.node(
+                parent,
+                lince_content::rows::NodeKind::Scroll,
+                LayoutStyle::column()
+                    .w(Sizing::Fill(1.))
+                    .h(Sizing::Fill(1.))
+                    .gap(6.)
+                    .scroll_y(),
+                lince_content::style::Visual::NONE,
+            );
             let row = look::row(w, panel, 5.);
             let h = w.label(
                 row,
@@ -89,6 +99,9 @@ fn declare(
             );
             w.rows.handlers.entry(h).or_default().drag = true;
             look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            if !w.is_inert(item) {
+                xtensa::controls(w, panel);
+            }
             controls(w, panel, cfg);
         }),
     );

@@ -5,7 +5,10 @@ mod board;
 mod drive;
 pub use board::{Action, Device, Frame, Slice, bus_capture, execute};
 pub(crate) use board::{BOARD, board};
-pub use drive::{ControlLoop, Sample, drive};
+pub use drive::{
+    ControlLoop, DEVICE_STEPS, DrivePlan, Mode, PortCost, Sample, SignalNets, Switch, drive,
+    drive_plan,
+};
 
 use lince_mixed_signal::{Logic, firmware_pin::Pin, i2c_fixture::Bus};
 use serde::{Deserialize, Serialize};
@@ -628,7 +631,7 @@ pub fn debug_continue(
     )
 }
 
-fn invoke<Q: Serialize, R: serde::de::DeserializeOwned>(
+pub(crate) fn invoke<Q: Serialize, R: serde::de::DeserializeOwned>(
     scratch: &std::path::Path,
     image: &[u8],
     method: &str,
@@ -639,7 +642,17 @@ fn invoke<Q: Serialize, R: serde::de::DeserializeOwned>(
         Budget, Discard, Input, Job, JobResult, Launcher, Limits, Outcome, Request as JobRequest,
         Requirement, SealedBlob,
     };
-    let launcher = Launcher::this_program(scratch).map_err(|e| e.to_string())?;
+    let s3 = method == crate::esp32s3::METHOD;
+    let launcher = if s3 {
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        let program = exe.with_file_name("lince-mcu-esp32s3");
+        if !program.is_file() {
+            return Err("Install the optional lince-mcu-esp32s3 worker beside Lince".into());
+        }
+        Launcher::new(program, vec![lince_worker::CHILD_COMMAND.into()], scratch)
+    } else {
+        Launcher::this_program(scratch).map_err(|e| e.to_string())?
+    };
     let limits = Limits {
         wall: Limits::IMPORTER.wall,
         ..Limits::EMULATOR
@@ -650,7 +663,12 @@ fn invoke<Q: Serialize, R: serde::de::DeserializeOwned>(
         .reserve(&limits)
         .map_err(|e| e.to_string())?;
     let request = JobRequest {
-        name: "esp32c3-bare-metal".into(),
+        name: if s3 {
+            "esp32s3-xtensa"
+        } else {
+            "esp32c3-bare-metal"
+        }
+        .into(),
         job: Job::Method {
             name: method.into(),
             input: 0,
@@ -665,7 +683,9 @@ fn invoke<Q: Serialize, R: serde::de::DeserializeOwned>(
     };
     let report = launcher.run(request, lease, cancel, &mut Discard);
     match report.outcome {
-        Outcome::Completed(JobResult::Method { answer, .. }) => {
+        Outcome::Completed(JobResult::Method { name, answer, .. })
+            if name == method && !cancel.is_cancelled() =>
+        {
             serde_json::from_slice(&answer).map_err(|e| e.to_string())
         }
         other => Err(other.words()),

@@ -42,6 +42,7 @@ pub const FIXTURE_NAME: &str = "hairpin.mmcif";
 
 pub mod cohesive_opening;
 pub mod conformation_score;
+pub mod esp32s3;
 pub mod firmware_mcu;
 pub mod glb;
 pub mod hydrogen_orbital;

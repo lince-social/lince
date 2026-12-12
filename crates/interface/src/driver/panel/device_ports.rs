@@ -11,8 +11,7 @@ use lince_ecad::{
     prototype::{self, Command, Jumper, Prototype, Seat},
 };
 use lince_laboratory::firmware_mcu as mcu;
-use lince_network_solver::{Element, Model, groups};
-use lince_wire::time::thread_cpu_ns;
+use mcu::Mode::{Authored, Functional, Wired};
 use serde::{Deserialize, Serialize};
 use std::{cell::RefCell, rc::Rc, sync::Arc};
 
@@ -27,6 +26,8 @@ pub struct Bench {
     device: Option<Device>,
     error: String,
     selected: usize,
+    route: Option<[mcu::Mode; 4]>,
+    transition: String,
     rows: Vec<Reading>,
     running: Option<Arc<lince_worker::Cancel>>,
     archive: String,
@@ -140,66 +141,53 @@ impl Device {
     }
     fn sample(&self) -> Result<(f64, f64, String), String> {
         let (source, adc, mapping) = self.endpoints(true)?;
-        let reading = sensor_dc(source, adc, self.sensor, self.wired.revision())?;
-        Ok((reading.volts, reading.current, mapping))
+        let (v, i) = mcu::SignalNets {
+            source,
+            adc,
+            revision: self.wired.revision(),
+        }
+        .sample(self.sensor)?;
+        Ok((v, i, mapping))
+    }
+
+    fn plan(&self, modes: [mcu::Mode; 4]) -> Result<(mcu::DrivePlan, [String; 3]), String> {
+        let (source, adc, design) = self.endpoints(false)?;
+        let authored = mcu::SignalNets {
+            source,
+            adc,
+            revision: self.design.revision(),
+        };
+        let (source, adc, contacts) = self.endpoints(true)?;
+        let wired = mcu::SignalNets {
+            source,
+            adc,
+            revision: self.wired.revision(),
+        };
+        Ok((
+            mcu::DrivePlan {
+                authored,
+                wired,
+                initial_volts: self.sensor,
+                modes,
+            },
+            [
+                design,
+                "Functional module · SIGNAL to ADC0 · loaded divider transfer".into(),
+                contacts,
+            ],
+        ))
     }
 }
 
-struct Dc {
-    volts: f64,
-    current: f64,
-    sizes: Vec<(usize, usize)>,
-}
-
-fn sensor_dc(source: u64, adc: u64, voltage: f64, revision: u64) -> Result<Dc, String> {
-    let rail = u64::MAX;
-    if [source, adc].iter().any(|&n| n == 0 || n == rail) {
-        return Err("Signal net collides with an instrument reference".into());
-    }
-    // One shared ideal instrument return. Only these two signal terminals
-    // may be joined by the jumper. A missing jumper leaves the ADC loaded.
-    let circuit = [
-        Element {
-            id: 1,
-            a: rail,
-            b: 0,
-            model: Model::Voltage { volts: voltage },
-        },
-        Element {
-            id: 2,
-            a: rail,
-            b: source,
-            model: Model::Resistor { ohms: 1_000. },
-        },
-        Element {
-            id: 3,
-            a: adc,
-            b: 0,
-            model: Model::Resistor { ohms: 100_000. },
-        },
-    ];
-    let domains = groups(132, revision, &circuit, &[0]).map_err(|e| format!("{e:?}"))?;
-    let volts = domains
-        .iter()
-        .find_map(|g| g.volts(adc).ok())
-        .ok_or("missing ADC port")?;
-    let current = -domains
-        .iter()
-        .find_map(|g| g.amps(1).ok())
-        .ok_or("missing source")?;
-    Ok(Dc {
-        volts,
-        current,
-        sizes: domains
-            .iter()
-            .map(|g| (g.unknowns(), g.retained_bytes()))
-            .collect(),
-    })
-}
-
-const MODES: [&str; 3] = ["Authored circuit", "Functional transfer", "Wired contacts"];
-const CHANGE: usize = 16;
-const STEPS: usize = CHANGE * 2;
+const MODES: [&str; 4] = [
+    "Authored circuit",
+    "Functional transfer",
+    "Wired contacts",
+    "Live transitions",
+];
+const DEFAULT_ROUTE: [mcu::Mode; 4] = [Authored, Functional, Wired, Authored];
+const STEPS: usize = mcu::DEVICE_STEPS;
+const CHANGE: usize = STEPS / 2;
 
 #[derive(Clone, Serialize, Deserialize)]
 struct Board {
@@ -228,6 +216,17 @@ struct Record {
     board: Board,
     flash: String,
     wired_steps: Vec<mcu::Sample>,
+    #[serde(default)]
+    trial: Option<Trial>,
+}
+
+/// Keep deterministic evidence separate from measurements of this execution.
+#[derive(Serialize, Deserialize, PartialEq)]
+struct Trial {
+    plan: mcu::DrivePlan,
+    references: [Vec<mcu::Sample>; 2],
+    // None means the requested transition failed the reference comparisons.
+    run: Option<(Vec<mcu::Switch>, Vec<mcu::Sample>)>,
 }
 
 struct Reading {
@@ -237,85 +236,96 @@ struct Reading {
     resources: String,
 }
 
+fn resources(drive: &mcu::ControlLoop, end_ns: u64) -> String {
+    const MAX_BYTES: usize = 16 * 1024 * 1024;
+    let mut lines = Vec::new();
+    let mut group = |name: &str, unknowns: usize, bytes: usize, cpu_ns: u64, active_ns: u64| {
+        let cost = cpu_ns as f64 * 1000. / active_ns as f64;
+        let ok = unknowns <= 16 && bytes <= MAX_BYTES && cost <= 1000.;
+        lines.push(format!(
+            "{name} · {unknowns} unknowns · {bytes} state bytes · {cost:.3} µs CPU/ms over {:.2} ms · {}",
+            active_ns as f64 / 1e6,
+            if ok { "within budget" } else { "budget exceeded" }
+        ));
+    };
+    for (idx, port) in drive.ports.iter().enumerate() {
+        if port.active_ns != 0 {
+            group(
+                MODES[idx],
+                port.unknowns,
+                port.retained_bytes,
+                port.cpu_ns,
+                port.active_ns,
+            );
+        }
+    }
+    group(
+        "Winding and shaft",
+        drive.unknowns,
+        drive.retained_bytes,
+        drive.shaft_cpu_ns,
+        end_ns,
+    );
+    group(
+        "Flywheel · 6 velocity degrees of freedom",
+        6,
+        drive.body_bytes,
+        drive.body_cpu_ns,
+        end_ns,
+    );
+    group(
+        "MCU · discrete",
+        0,
+        drive.mcu_bytes,
+        drive.mcu_cpu_ns,
+        end_ns,
+    );
+    let factor = end_ns as f64 / drive.mcu_wall_ns.max(1) as f64;
+    lines.push(format!(
+        "MCU {} instructions · {factor:.2}× · {}
+Rigid speed residual {:.3e} rad/s · energy residual {:.3e} J
+Two-pole reference · max ΔI {:.3e} A · max Δω {:.3e} rad/s",
+        drive.retired,
+        if factor >= 1. {
+            "real time met"
+        } else {
+            "below real time"
+        },
+        drive.max_speed_error,
+        drive.energy_residual,
+        drive.analytic_current_error,
+        drive.analytic_speed_error
+    ));
+    lines.join(
+        "
+",
+    )
+}
+
 impl Reading {
     fn run(
-        d: &Device,
-        mode: usize,
+        plan: mcu::DrivePlan,
+        mapping: String,
         scratch: &std::path::Path,
         cancel: &lince_worker::Cancel,
     ) -> Result<Self, String> {
-        let mut resources = Vec::new();
-        let started = thread_cpu_ns();
-        let (source, adc, mut mapping) = d.endpoints(mode == 2)?;
-        let revision = if mode == 2 {
-            d.wired.revision()
-        } else {
-            d.design.revision()
-        };
-        if mode == 1 {
-            mapping = "Functional module · SIGNAL to ADC0 · loaded divider transfer".into();
+        if cancel.is_cancelled() {
+            return Err("Device run cancelled".into());
         }
-        let mut sensor = [0.; 2];
-        for (i, supply) in [d.sensor, 3. - d.sensor].into_iter().enumerate() {
-            let expected = if source == adc {
-                supply * 100. / 101.
-            } else {
-                0.
-            };
-            if mode == 1 {
-                sensor[i] = expected;
-                continue;
-            }
-            let input = sensor_dc(source, adc, supply, revision)?;
-            if (input.volts - expected).abs() > 1e-8
-                || (input.current - expected / 100_000.).abs() > 1e-9
-            {
-                return Err("ADC net disagrees with the loaded divider reference".into());
-            }
-            sensor[i] = input.volts;
-            if i == 0 {
-                resources = input.sizes;
-            }
-        }
-        let dc_ns = thread_cpu_ns() - started;
-        let demand = (0..STEPS)
-            .map(|k| sensor[usize::from(k >= CHANGE)])
-            .collect();
-        let drive = mcu::drive(scratch, demand, cancel)?;
+        let drive = mcu::drive_plan(scratch, plan, cancel)?;
         let end_ns = drive.steps.last().ok_or("No device output")?.ns;
-        if drive.steps.len() != STEPS || end_ns == 0 || drive.max_speed_error > 1e-4 {
-            return Err("Rigid load does not follow the integrated shaft".into());
+        if drive.steps.len() != STEPS
+            || drive.volts.len() != STEPS
+            || end_ns == 0
+            || drive.max_speed_error > 1e-4
+            || drive.ports.iter().map(|p| p.active_ns).sum::<u64>() != end_ns
+        {
+            return Err("Incomplete device run or rigid load diverged from the shaft".into());
         }
-        let ms = end_ns as f64 / 1e6;
-        let us = |ns: u64| ns as f64 / ms / 1000.;
-        let factor = end_ns as f64 / drive.mcu_wall_ns.max(1) as f64;
-        let within = |size: (usize, usize)| size.0 <= 16 && size.1 <= 16 * 1024 * 1024;
-        let winding = (drive.unknowns, drive.retained_bytes);
-        let meets = factor >= 1.
-            && within(winding)
-            && resources.iter().copied().all(within)
-            && us(dc_ns) <= 1000.
-            && us(drive.shaft_cpu_ns) <= 1000.;
-        let resources = format!(
-            "MCU {} instructions · {factor:.2}× · {:.3} µs CPU/ms · body {:.3} µs CPU/ms\nADC groups (unknowns, bytes) {resources:?} · {:.3} µs CPU/ms combined · winding {winding:?} · {:.3} µs CPU/ms · {}\nRigid speed residual {:.3e} rad/s · energy residual {:.3e} J\nTwo-pole reference · max ΔI {:.3e} A · max Δω {:.3e} rad/s",
-            drive.retired,
-            us(drive.mcu_cpu_ns),
-            us(drive.body_cpu_ns),
-            us(dc_ns),
-            us(drive.shaft_cpu_ns),
-            if meets {
-                "within budget"
-            } else {
-                "budget exceeded"
-            },
-            drive.max_speed_error,
-            drive.energy_residual,
-            drive.analytic_current_error,
-            drive.analytic_speed_error
-        );
+        let resources = resources(&drive, end_ns);
         Ok(Self {
             mapping,
-            sensor,
+            sensor: [drive.volts[0], drive.volts[CHANGE]],
             drive,
             resources,
         })
@@ -342,16 +352,31 @@ impl Reading {
                 .steps
                 .iter()
                 .zip(&other.drive.steps)
-                .all(|(a, b)| a.ns == b.ns && a.adc == b.adc && a.x2 == b.x2)
+                .all(|(a, b)| {
+                    a.ns == b.ns
+                        && a.compare_ns == b.compare_ns
+                        && a.adc == b.adc
+                        && a.x2 == b.x2
+                        && (a.angle - b.angle).abs() <= 1e-6
+                })
             && matches!(self.difference(other), (d,i,w) if d == 0. && i <= 1e-8 && w <= 1e-6)
     }
+}
+
+struct Comparison {
+    rows: Vec<Reading>,
+    path: String,
+    board: Board,
+    route: [mcu::Mode; 4],
+    transition: String,
 }
 
 fn compare(
     board: Board,
     replay: Option<String>,
+    requested: [mcu::Mode; 4],
     cancel: &lince_worker::Cancel,
-) -> Result<(Vec<Reading>, String, Board), String> {
+) -> Result<Comparison, String> {
     use std::io::{Read, Write};
     let saved = if let Some(path) = &replay {
         let meta = std::fs::metadata(path).map_err(|e| e.to_string())?;
@@ -372,25 +397,88 @@ fn compare(
     let source = saved.as_ref().map_or(&board, |r| &r.board);
     let d = source.open()?;
     let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-    let mut rows = Vec::new();
-    for mode in 0..MODES.len() {
-        if cancel.is_cancelled() {
-            return Err("Device run cancelled".into());
-        }
-        rows.push(Reading::run(&d, mode, scratch.path(), cancel)?);
+    let recorded = saved.as_ref().and_then(|r| r.trial.as_ref());
+    let route = recorded.map_or(requested, |t| t.plan.modes);
+    let (plan, mapping) = d.plan(route)?;
+    if recorded.is_some_and(|r| r.plan != plan) {
+        return Err("Saved signal terminals or component revisions changed".into());
     }
+    let mut rows = Vec::new();
+    for mode in [Authored, Functional, Wired] {
+        let reference = mcu::DrivePlan {
+            modes: [mode; 4],
+            ..plan
+        };
+        rows.push(Reading::run(
+            reference,
+            mapping[mode as usize].clone(),
+            scratch.path(),
+            cancel,
+        )?);
+    }
+    let mut trial = Trial {
+        plan,
+        references: [rows[0].drive.steps.clone(), rows[1].drive.steps.clone()],
+        run: None,
+    };
+    let transition = if saved.is_some() && recorded.is_none() {
+        "Legacy archive · wired trace only, no transitions recorded".to_string()
+    } else if let Some(pair) = route
+        .windows(2)
+        .find(|p| !rows[p[0] as usize].compatible(&rows[p[1] as usize]))
+    {
+        format!(
+            "Switch refused · {:?} to {:?} changes the signal or controller response. Check the jumper.",
+            pair[0], pair[1]
+        )
+    } else {
+        let live = Reading::run(
+            plan,
+            mapping.join(
+                "
+",
+            ),
+            scratch.path(),
+            cancel,
+        )?;
+        if !live.compatible(&rows[route[0] as usize]) {
+            return Err("The switched controller diverged from its validated reference".into());
+        }
+        let mut events = vec![format!(
+            "One boot · pinned firmware, winding and load · start {:?}",
+            route[0]
+        )];
+        for e in &live.drive.switches {
+            events.push(format!(
+                "{} ns · {:?} → {:?} · PC {:#x} · x2 {} · {} retired",
+                e.ns, e.from, e.to, e.pc, e.x2, e.retired
+            ));
+        }
+        trial.run = Some((live.drive.switches.clone(), live.drive.steps.clone()));
+        rows.push(live);
+        events.join(
+            "
+",
+        )
+    };
     let wired = &rows[2].drive;
     if let Some(r) = saved.as_ref()
-        && (r.flash != wired.flash || r.wired_steps != wired.steps)
+        && (r.flash != wired.flash
+            || r.wired_steps != wired.steps
+            || recorded.is_some_and(|t| t != &trial))
     {
-        return Err("Offline replay changed the controller or a recorded tick".into());
+        return Err("Offline replay changed the controller, a switch or a recorded tick".into());
     }
     let bytes = serde_json::to_vec(&Record {
         board: source.clone(),
         flash: wired.flash.clone(),
         wired_steps: wired.steps.clone(),
+        trial: Some(trial),
     })
     .map_err(|e| e.to_string())?;
+    if bytes.len() > 1024 * 1024 && replay.is_none() {
+        return Err("Device archive exceeds the 1 MiB replay limit".into());
+    }
     let path = if let Some(path) = replay {
         path
     } else {
@@ -406,7 +494,13 @@ fn compare(
         let (_, path) = tmp.keep().map_err(|e| e.to_string())?;
         path.display().to_string()
     };
-    Ok((rows, path, source.clone()))
+    Ok(Comparison {
+        rows,
+        path,
+        board: source.clone(),
+        route,
+        transition,
+    })
 }
 
 fn run(w: &mut World, bench: Rc<RefCell<Bench>>, changed: Signal<u64>, replay: Option<String>) {
@@ -418,9 +512,9 @@ fn run(w: &mut World, bench: Rc<RefCell<Bench>>, changed: Signal<u64>, replay: O
         let cancel = Arc::new(lince_worker::Cancel::new().map_err(|e| e.to_string())?);
         b.running = Some(cancel.clone());
         b.error.clear();
-        Ok((board, previous, cancel))
+        Ok((board, previous, cancel, b.route.unwrap_or(DEFAULT_ROUTE)))
     })();
-    let (board, previous, cancel) = match prepared {
+    let (board, previous, cancel, route) = match prepared {
         Ok(v) => v,
         Err(e) => {
             bench.borrow_mut().error = e;
@@ -429,26 +523,29 @@ fn run(w: &mut World, bench: Rc<RefCell<Bench>>, changed: Signal<u64>, replay: O
     };
     crate::study_waiter::wait(
         w,
-        move || compare(board, previous, &cancel),
+        move || compare(board, previous, route, &cancel),
         move |w, result| {
             let mut b = bench.borrow_mut();
             if b.running.take().is_some_and(|c| c.is_cancelled()) {
                 b.error = "Cancelled · previous result retained".into();
             } else {
                 match result {
-                    Ok((rows, archive, source)) => {
-                        b.device = source.open().ok();
-                        b.archive = archive;
-                        b.rows = rows;
-                        b.selected = 2;
+                    Ok(result) => {
+                        b.device = result.board.open().ok();
+                        b.archive = result.path;
+                        b.rows = result.rows;
+                        b.selected = b.rows.len() - 1;
+                        b.route = Some(result.route);
+                        b.transition = result.transition;
                         b.replayed = replay.is_some();
                     }
                     Err(e) => b.error = e,
                 }
             }
             drop(b);
-            let n = w.get(changed);
-            w.set(changed, n + 1);
+            if let Some(n) = w.peek(changed) {
+                w.set(changed, n + 1);
+            }
         },
     );
 }
@@ -463,14 +560,30 @@ fn results(
     let Some(row) = bench.rows.get(bench.selected) else {
         return;
     };
+    look::paragraph(w, body, look::BODY, look::INK, &bench.transition);
+    look::paragraph(
+        w,
+        body,
+        look::SMALL,
+        look::MUTED,
+        "Inspect recorded traces. Reference runs each boot the same firmware.",
+    );
     let chips = look::wrap_row(w, body);
     for (idx, other) in bench.rows.iter().enumerate() {
         let (duty, amps, speed) = row.difference(other);
         let label = format!(
-            "{} · Δmax {:.3} duty, {:.4} A, {:.4} rad/s",
-            MODES[idx], duty, amps, speed
+            "{}{} · Δmax {:.3} duty, {:.4} A, {:.4} rad/s",
+            MODES[idx],
+            if row.compatible(other) {
+                ""
+            } else {
+                " (incompatible)"
+            },
+            duty,
+            amps,
+            speed
         );
-        if row.compatible(other) && idx != bench.selected {
+        if idx != bench.selected {
             let b = b.clone();
             look::button(w, chips, &label, move |w| {
                 b.borrow_mut().selected = idx;
@@ -478,24 +591,19 @@ fn results(
                 w.set(changed, n + 1);
             });
         } else {
-            let state = if idx == bench.selected {
-                "selected"
-            } else {
-                "incompatible"
-            };
             look::label(
                 w,
                 chips,
                 look::BODY,
                 look::INK,
-                &format!("{label} · {state}"),
+                &format!("{label} · selected"),
             );
         }
     }
     let state = if bench.replayed {
         "Offline replay matched every tick"
     } else {
-        "Firmware restarted per run"
+        "Recorded in this session"
     };
     look::paragraph(
         w,
@@ -503,11 +611,21 @@ fn results(
         look::BODY,
         look::INK,
         &format!(
-            "{state} · representation selection preserves the trace · flash {}\n{}\nADC0 {:.6} → {:.6} V · U2 PWM → 6 V bridge → winding → flywheel → ADC1",
+            "{state} · flash {}\n{}\nADC0 {:.6} → {:.6} V · U2 PWM → 6 V bridge → winding → flywheel → ADC1",
             row.drive.flash, row.mapping, row.sensor[0], row.sensor[1]
         ),
     );
-    for i in [0, CHANGE - 1, CHANGE, STEPS - 1] {
+    let quarter = STEPS / 4;
+    for i in [
+        0,
+        quarter - 1,
+        quarter,
+        CHANGE - 1,
+        CHANGE,
+        CHANGE + quarter - 1,
+        CHANGE + quarter,
+        STEPS - 1,
+    ] {
         let s = &row.drive.steps[i];
         look::label(
             w,
@@ -533,7 +651,7 @@ fn results(
         body,
         look::BODY,
         look::INK,
-        "Targets · MCU ≥1× · ≤16 unknowns, 16 MiB retained and 1000 µs CPU per simulated ms per solve group. ADC time includes reconstruction of both DC states.",
+        "Targets per group · ≤16 unknowns, 16 MiB of state and 1000 µs CPU per active simulated ms. MCU ≥1×. State includes circuit storage, CPU and loaded segments, and the world and body structures. Excludes traces, allocator overhead, inactive GPIO and engine scratch.",
     );
 }
 pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signal<u64>) {
@@ -571,6 +689,32 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         return;
     }
     look::paragraph(w, body, look::BODY, look::INK, mcu::TARGET);
+    look::paragraph(
+        w,
+        body,
+        look::SMALL,
+        look::MUTED,
+        "Choose the sensor path at each boundary. Click to cycle paths. Voltage changes at step 16. Offline replay uses the saved sequence.",
+    );
+    let sequence = look::wrap_row(w, body);
+    for (k, mode) in bench.route.unwrap_or(DEFAULT_ROUTE).into_iter().enumerate() {
+        let b = b.clone();
+        let label = format!("Step {} · {:?}", k * (STEPS / 4), mode);
+        look::button(w, sequence, &label, move |w| {
+            let mut b = b.borrow_mut();
+            let route = b.route.get_or_insert(DEFAULT_ROUTE);
+            route[k] = match route[k] {
+                Authored => Functional,
+                Functional => Wired,
+                Wired => Authored,
+            };
+            b.rows.clear();
+            b.error.clear();
+            drop(b);
+            let rev = w.get(changed);
+            w.set(changed, rev + 1);
+        });
+    }
     let file = look::field(w, body, "Offline device recording", &bench.archive, 4096);
     let row = look::wrap_row(w, body);
     for (label, replay) in [
@@ -615,7 +759,6 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                     && matches!(action, "Change sensor voltage" | "Toggle signal jumper")
                 {
                     b.rows.clear();
-                    b.archive.clear();
                 }
                 b.error = result.err().unwrap_or_default();
             }

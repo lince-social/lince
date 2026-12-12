@@ -114,6 +114,9 @@ pub(super) enum Job {
     Motor {
         input: Vec<f64>,
     },
+    SwitchedMotor {
+        plan: drive::DrivePlan,
+    },
 }
 
 /// A slice may be resumed only on the same device and exact flash image.
@@ -158,6 +161,7 @@ pub(crate) fn board(image: &[u8], parameters: &[u8]) -> Result<Vec<u8>, String> 
         return match request {
             Job::Bus { address, pull } => bus(image, address, pull),
             Job::Motor { input } => drive::solve(image, input),
+            Job::SwitchedMotor { plan } => drive::switched(image, plan),
             Job::Slice { .. } => unreachable!(),
         };
     };

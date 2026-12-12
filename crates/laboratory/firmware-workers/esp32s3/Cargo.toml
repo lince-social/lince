@@ -1,0 +1,15 @@
+[workspace]
+
+[package]
+name = "lince-mcu-esp32s3"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+lince-laboratory = { path = "../.." }
+lince-worker = { path = "../../../worker" }
+serde_json = "1"
+blake3 = "=1.8.7"
+esp32s3 = { git = "https://github.com/mikroverk/esp32sim", rev = "120c5ddae26da018b624fe1e2dc8afe2c1512974" }
+esp-soc = { git = "https://github.com/mikroverk/esp32sim", rev = "120c5ddae26da018b624fe1e2dc8afe2c1512974" }

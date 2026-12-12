@@ -2,6 +2,7 @@
 //! The two ADC channels sense the loaded demand and the tachometer voltage.
 //! Sample, run to the timer boundary, exchange one winding/shaft impulse,
 //! then feed the rigid body's actual velocity back into the next interval.
+mod sensor;
 use super::{BOARD, Cpu, LAB_IO, QUANTUM_NS, board::Job, elf, image_hash, invoke};
 use lince_dynamics::rapier::{
     math::Vector,
@@ -9,6 +10,7 @@ use lince_dynamics::rapier::{
 };
 use lince_network_solver::motor::Motor;
 use lince_wire::time::thread_cpu_ns;
+pub use sensor::{DrivePlan, Mode, PortCost, SignalNets, Switch};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 use std::time::Instant;
@@ -17,6 +19,8 @@ const PERIOD: u64 = 4096;
 const TICKS: u64 = PERIOD * 50;
 const DT_NS: u64 = TICKS * QUANTUM_NS;
 const MAX_STEPS: usize = 128;
+const QUARTER: usize = 8;
+pub const DEVICE_STEPS: usize = QUARTER * 4;
 const MAX_PER_STEP: usize = 24;
 
 // The virtual timer and PWM carrier use the same 40 MHz counter. Keep the
@@ -55,6 +59,11 @@ pub struct Sample {
 pub struct ControlLoop {
     pub flash: String,
     pub steps: Vec<Sample>,
+    pub volts: Vec<f64>,
+    pub switches: Vec<Switch>,
+    pub ports: [PortCost; 3],
+    pub mcu_bytes: usize,
+    pub body_bytes: usize,
     pub retired: usize,
     pub mcu_wall_ns: u64,
     pub mcu_cpu_ns: u64,
@@ -131,16 +140,36 @@ fn reference(m: Motor, state: (f64, f64), voltage: f64) -> (f64, f64) {
 }
 
 pub(super) fn solve(image: &[u8], input: Vec<f64>) -> Result<Vec<u8>, String> {
-    if input.is_empty() || input.len() > MAX_STEPS || image != controller() {
+    run(image, &input, None)
+}
+
+pub(super) fn switched(image: &[u8], plan: DrivePlan) -> Result<Vec<u8>, String> {
+    run(image, &[], Some(sensor::Sensor::new(plan)?))
+}
+
+fn run(image: &[u8], input: &[f64], mut sensor: Option<sensor::Sensor>) -> Result<Vec<u8>, String> {
+    let count = if sensor.is_some() {
+        DEVICE_STEPS
+    } else {
+        input.len()
+    };
+    if count == 0 || count > MAX_STEPS || image != controller() {
         return Err("expected the pinned controller and 1–128 demand samples".into());
     }
+    let start = thread_cpu_ns();
+    let wall = Instant::now();
     let mut cpu = Cpu::boot(image, false, 132)?;
     for _ in 0..3 {
         cpu.retire()?;
     }
+    let mcu_wall_ns = wall.elapsed().as_nanos() as u64;
+    let mcu_cpu_ns = thread_cpu_ns().saturating_sub(start);
     let origin = cpu.ns;
+    let start = thread_cpu_ns();
     let motor = Motor::default();
     let mut shaft = motor.connect(0., false).map_err(|e| format!("{e:?}"))?;
+    let shaft_cpu_ns = thread_cpu_ns().saturating_sub(start);
+    let start = thread_cpu_ns();
     let mut world = PhysicsWorld::new();
     world.gravity = Vector::ZERO;
     world.integration_parameters.dt = (DT_NS as f64 * 1e-9) as _;
@@ -155,15 +184,25 @@ pub(super) fn solve(image: &[u8], input: Vec<f64>) -> Result<Vec<u8>, String> {
             .build(),
     );
     world.bodies[body].recompute_mass_properties_from_colliders(&world.colliders);
+    let body_cpu_ns = thread_cpu_ns().saturating_sub(start);
     let (unknowns, retained_bytes) = shaft.solve_size();
     let mut report = ControlLoop {
         flash: image_hash(image),
-        steps: Vec::with_capacity(input.len()),
+        steps: Vec::with_capacity(count),
+        volts: Vec::with_capacity(count),
+        switches: Vec::new(),
+        ports: Default::default(),
+        // Component state only. Do not attribute the allocator, worker,
+        // physics scratch or inactive GPIO solver to the controller.
+        mcu_bytes: size_of::<Cpu>()
+            + cpu.memory.capacity() * size_of::<super::Segment>()
+            + cpu.memory.iter().map(|s| s.data.capacity()).sum::<usize>(),
+        body_bytes: size_of::<PhysicsWorld>() + std::mem::size_of_val(&world.bodies[body]),
         retired: 3,
-        mcu_wall_ns: 0,
-        mcu_cpu_ns: 0,
-        shaft_cpu_ns: 0,
-        body_cpu_ns: 0,
+        mcu_wall_ns,
+        mcu_cpu_ns,
+        shaft_cpu_ns,
+        body_cpu_ns,
         unknowns,
         retained_bytes,
         max_speed_error: 0.,
@@ -174,7 +213,14 @@ pub(super) fn solve(image: &[u8], input: Vec<f64>) -> Result<Vec<u8>, String> {
     let mut exact = (0., 0.);
     let mut speed: f64 = 0.;
     let mut angle = 0.;
-    for volts in input {
+    for k in 0..count {
+        let volts = if let Some(sensor) = &mut sensor {
+            sensor.step(k, &cpu, &mut report)?
+        } else {
+            let volts = input[k];
+            report.volts.push(volts);
+            volts
+        };
         let feedback = (speed * motor.newton_metres_per_amp).clamp(0., 3.3);
         let start = thread_cpu_ns();
         let wall = Instant::now();
@@ -220,6 +266,7 @@ pub(super) fn solve(image: &[u8], input: Vec<f64>) -> Result<Vec<u8>, String> {
             angle,
         });
     }
+    report.retained_bytes += std::mem::size_of_val(&shaft);
     serde_json::to_vec(&report).map_err(|e| e.to_string())
 }
 
@@ -232,4 +279,20 @@ pub fn drive(
         return Err("choose 1–128 mechanical intervals".into());
     }
     invoke(scratch, &controller(), BOARD, &Job::Motor { input }, cancel)
+}
+
+/// Replace the sensor only at mechanical boundaries. One boot, one shaft
+/// and one rigid world serve all four segments of the selected route.
+pub fn drive_plan(
+    scratch: &Path,
+    plan: DrivePlan,
+    cancel: &lince_worker::Cancel,
+) -> Result<ControlLoop, String> {
+    invoke(
+        scratch,
+        &controller(),
+        BOARD,
+        &Job::SwitchedMotor { plan },
+        cancel,
+    )
 }

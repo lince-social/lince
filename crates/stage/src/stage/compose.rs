@@ -209,6 +209,9 @@ fn sampled_pose(
     blend: Blend,
 ) -> Pose {
     let b = &next.poses[k];
+    if !matches!(blend, Blend::Hermite { .. }) {
+        return sample_pose(None, b, blend);
+    }
     let a = previous.and_then(|s| {
         s.poses.get(k).filter(|a| a.0 == b.0).or_else(|| {
             s.poses
@@ -2168,9 +2171,7 @@ impl<H: Host> Stage<H> {
                     && self.shell.placements.resolved[i] != b.1
                 {
                     let pl = &mut self.shell.placements;
-                    pl.resolved[i] = b.1;
-                    pl.refresh_bounds(row);
-                    self.tables.roots.write(row, pl.root(row));
+                    self.tables.roots.write(row, pl.resolve_motion(row, b.1));
                 }
                 continue;
             };
@@ -2189,8 +2190,6 @@ impl<H: Host> Stage<H> {
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             let pl = &mut self.shell.placements;
-            pl.resolved[i] = pose;
-            pl.refresh_bounds(row);
             pl.last_move_ns[i] = now;
             if glide
                 && matches!(pl.authority[i], Authority::Physics | Authority::Spring)
@@ -2200,7 +2199,7 @@ impl<H: Host> Stage<H> {
                 self.gliding.push(row);
                 started_gliding.push(row);
             }
-            self.tables.roots.write(row, pl.root(row));
+            self.tables.roots.write(row, pl.resolve_motion(row, pose));
             let out = &mut self.outputs[o];
             if !out.damage.current.is_full() {
                 let view = &self.shell.views[vi as usize];
@@ -3551,6 +3550,26 @@ mod tests {
 
     fn area(rs: &[IRect]) -> i64 {
         rs.iter().map(|r| r.area()).sum()
+    }
+
+    #[test]
+    fn only_hermite_needs_the_matching_previous_row() {
+        let mut old = PoseSnapshot::default();
+        old.poses.push((9, Pose::flat(20., 5.), Default::default()));
+        let mut next = PoseSnapshot::default();
+        next.poses.push((4, Pose::flat(7., 8.), Default::default()));
+        next.poses
+            .push((9, Pose::flat(24., 7.), Default::default()));
+        next.poses[1].2.lin = [3., -2., 1.];
+        let blend = Blend::Hermite { u: 0.5, dt: 0.125 };
+        assert_eq!(sampled_pose(Some(&old), &next, 0, blend), next.poses[0].1);
+        assert_eq!(sampled_pose(None, &next, 1, blend), next.poses[1].1);
+        for mode in [blend, Blend::Hold, Blend::Extrapolate { secs: 0.005 }] {
+            assert_eq!(
+                sampled_pose(Some(&old), &next, 1, mode),
+                sample_pose(Some(&old.poses[0]), &next.poses[1], mode),
+            );
+        }
     }
 
     #[test]

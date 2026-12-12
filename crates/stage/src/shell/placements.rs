@@ -206,6 +206,49 @@ impl Placements {
         }
     }
 
+    #[inline]
+    fn base_root_flags(&self, i: usize) -> u32 {
+        let mut flags = self.motion_flags[i];
+        if self.flags[i] & pl_flags::HIDDEN != 0 {
+            flags |= root_flags::HIDDEN;
+        }
+        if self.flags[i] & pl_flags::CAPTURE_OK != 0 {
+            flags |= root_flags::CAPTURE_OK;
+        }
+        flags
+    }
+
+    /// Resolve a sampled pose and form its root together, after updating motion flags.
+    /// For a flat translation the fresh bounds give the exact origin. Never accumulate
+    /// deltas into old bounds or reuse a previous root's axes, clip or visibility.
+    #[inline]
+    pub(crate) fn resolve_motion(&mut self, row: Row, pose: Pose) -> RootGpu {
+        let i = row as usize;
+        self.resolved[i] = pose;
+        self.refresh_bounds(row);
+        let h = self.half_ext[i];
+        // With other scales the bounds round h * scale in f32 and the root uses f64.
+        if pose.scale != 1.0
+            || pose.pos[2] != 0.0
+            || pose.is_rotated()
+            || !h[0].is_finite()
+            || !h[1].is_finite()
+        {
+            return self.root(row);
+        }
+        let (cx, fx) = split_cell(self.bx0[i]);
+        let (cy, fy) = split_cell(self.by0[i]);
+        RootGpu {
+            cell: [cx, cy, 0],
+            flags: self.base_root_flags(i),
+            off: [fx, fy, 0.0],
+            opacity: self.opacity[i],
+            m0: [1.0, 0.0, 0.0, f32::from_bits(self.clip[i])],
+            m1: [0.0, 1.0, 0.0, 1.0],
+            m2: [0.0, 0.0, 1.0, 0.0],
+        }
+    }
+
     /// The root record of a row: where its box's top-left corner is and how item-local units
     /// map to the world. Everything that can change without content changing lives here (G4).
     #[inline]
@@ -214,13 +257,7 @@ impl Placements {
         let p = &self.resolved[i];
         let h = self.half_ext[i];
         let s = p.scale;
-        let mut flags = self.motion_flags[i];
-        if self.flags[i] & pl_flags::HIDDEN != 0 {
-            flags |= root_flags::HIDDEN;
-        }
-        if self.flags[i] & pl_flags::CAPTURE_OK != 0 {
-            flags |= root_flags::CAPTURE_OK;
-        }
+        let mut flags = self.base_root_flags(i);
         if s != 1.0 {
             flags |= root_flags::SCALED;
         }
@@ -379,6 +416,45 @@ mod tests {
             }
         );
         assert_ne!(b, c);
+    }
+
+    #[test]
+    fn sampled_motion_matches_fresh_bounds_and_root_across_transitions() {
+        let mut pl = Placements::default();
+        let row = pl
+            .push(0, Pose::flat(0., 0.), [3.1, 5.2, 1.], 0, Authority::Physics)
+            .unwrap();
+        for k in 0..512 {
+            // Repeated sub-cell steps across negative and positive boundaries, then
+            // a jump large enough to lose the fractional origin in a single float.
+            let x = (k as f64 - 256.) * 0.31;
+            let mut pose = Pose::flat(x, -x);
+            match k {
+                30 => pose.scale = 1.3,
+                60 => pose.rot = [0., 0., 1., 0.],
+                90 => pose.pos[2] = -63.25,
+                120 => pl.half_ext[0] = [5.5, 6.25, 8.],
+                150 => pl.motion_flags[0] = root_flags::GLIDE,
+                180 => pl.flags[0] |= pl_flags::HIDDEN | pl_flags::CAPTURE_OK,
+                210 => pl.clip[0] = 79,
+                240 => pl.opacity[0] = 0.4,
+                270 => pl.motion_flags[0] = 0,
+                300 => pl.flags[0] = pl_flags::LIVE_SLOT,
+                330 => pose.pos[0] += 34_359_738_368.,
+                _ => {}
+            }
+            let root = pl.resolve_motion(row, pose);
+            assert_eq!(pl.resolved[0], pose);
+            assert_eq!(pl.bounds(row), bounds_of(&pose, pl.half_ext[0]));
+            assert_eq!(
+                bytemuck::bytes_of(&root),
+                bytemuck::bytes_of(&pl.root(row)),
+                "step {k}"
+            );
+            let radius = pl.sphere_r[0];
+            pl.refresh_bounds(row);
+            assert_eq!(radius, pl.sphere_r[0]);
+        }
     }
 
     #[test]

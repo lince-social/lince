@@ -11,7 +11,7 @@ mod va {
 }
 use super::{DOORWAY, FULL_HD, SURFACES};
 use crate::driver::furnish_room::live::Setup;
-use engine::signal_streams::Subscription;
+use engine::signal_streams::{Channel, Subscription};
 use lince_av::feed::{
     Access, Binding, Clock, Descriptor, Encoding, Feeds, Image, Known, Motion, Transport, Viewer,
     decode::Pool,
@@ -106,18 +106,32 @@ struct Camera {
     place: u64,
 }
 impl Camera {
+    fn authorized_channel(&self) -> Result<Arc<Channel>, String> {
+        self.handle.block_on(async {
+            let settings = self.engine.ailuros_receiver_settings().await.map_err(err)?;
+            if !settings.enabled || !settings.iroh {
+                return Err("Enable the Cell’s iroh hardware receiver first".into());
+            }
+            let channel = self
+                .engine
+                .stream_channel(&self.signal, None)
+                .await
+                .map_err(err)?;
+            if !channel.config.source_url.is_empty() || channel.config.value_type == "scalar" {
+                return Err("Select a memory-only camera Signal without an upstream URL".into());
+            }
+            Ok(channel)
+        })
+    }
+
     fn run(self, ui: &Ui, mut stop: mpsc::Receiver<()>) -> Result<String, String> {
+        // A shared Signal can already hold a frame when we subscribe.
+        let mut authority = self.engine.watch_query_changes();
+        let channel = self.authorized_channel()?;
         let decoder = va::open()?;
         let name = decoder.name().to_owned();
         let pool = Pool::new(SURFACES, FULL_HD).ok_or("Invalid camera pool")?;
         let mut feeds = Feeds::new(pool, vec![decoder]);
-        let channel = self
-            .handle
-            .block_on(self.engine.stream_channel(&self.signal, None))
-            .map_err(err)?;
-        if !channel.config.source_url.is_empty() || channel.config.value_type == "scalar" {
-            return Err("Select a memory-only camera Signal without an upstream URL".into());
-        }
         let upstream = channel.clone();
         let provider = EspWire::new(move || {
             let stream = upstream.subscribe().map_err(err)?;
@@ -167,7 +181,6 @@ impl Camera {
         for viewer in VIEWERS {
             feeds.grant(DOORWAY, viewer, Access::Pixels).map_err(err)?;
         }
-        let mut authority = self.engine.watch_query_changes();
         let started = Instant::now();
         let mut recheck = started;
         let mut last_ui = None;
@@ -177,15 +190,8 @@ impl Camera {
                 || authority.has_changed().unwrap_or(true)
             {
                 authority.borrow_and_update();
-                let current = self
-                    .handle
-                    .block_on(self.engine.stream_channel(&self.signal, None))
-                    .map_err(err)?;
-                let settings = self
-                    .handle
-                    .block_on(self.engine.ailuros_receiver_settings())
-                    .map_err(err)?;
-                if !settings.enabled || !settings.iroh || !Arc::ptr_eq(&current, &channel) {
+                let current = self.authorized_channel()?;
+                if !Arc::ptr_eq(&current, &channel) {
                     return Err("Camera access changed".into());
                 }
                 recheck = Instant::now();

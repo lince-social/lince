@@ -12,7 +12,7 @@ impl Engine {
         op: &Operation,
     ) -> Result<Receipt, EngineError> {
         let mut tx = store::write_tx(&self.store.pool).await?;
-        self.require_login_on(&mut tx).await?;
+        self.require_login_actor_on(&mut tx, actor).await?;
         self.require_permission_on(&mut tx, Some(actor), "record:update")
             .await?;
         let targets = vec![op.stock.resource.clone(), op.evidence.clone()];
@@ -73,7 +73,7 @@ impl Engine {
             return Err(EngineError::Forbidden("Inventory unavailable".into()));
         }
         let mut tx = store::write_tx(&self.store.pool).await?;
-        self.require_login_on(&mut tx).await?;
+        self.require_login_actor_on(&mut tx, actor).await?;
         self.require_permission_on(&mut tx, Some(actor), "record:update")
             .await?;
         if grant {
@@ -117,7 +117,7 @@ impl Engine {
         lot: &Lot,
     ) -> Result<Vec<String>, EngineError> {
         let mut tx = self.store.pool.begin().await?;
-        self.require_login_on(&mut tx).await?;
+        self.require_login_actor_on(&mut tx, actor).await?;
         let graph = crate::access::policy_graph_on(&mut tx, &[lot.resource.clone()])
             .await
             .map_err(crate::record_policy::denied)?;
@@ -149,11 +149,11 @@ impl Engine {
         bucket: &Bucket,
     ) -> Result<i128, EngineError> {
         let mut tx = self.store.pool.begin().await?;
+        self.require_login_actor_on(&mut tx, actor).await?;
         let targets = vec![lot.resource.clone()];
         let graph = crate::access::policy_graph_on(&mut tx, &targets)
             .await
             .map_err(crate::record_policy::denied)?;
-        self.require_login_on(&mut tx).await?;
         if actor != lot.owner {
             let allowed:bool=store::sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM inventory_quantity_grant WHERE owner=? AND viewer=? AND stock=? AND bucket=?)")
                 .bind(&lot.owner).bind(actor).bind(serde_json::to_string(lot)?).bind(serde_json::to_string(bucket)?)

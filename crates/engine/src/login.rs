@@ -189,6 +189,22 @@ fn refused() -> EngineError {
 }
 
 impl Engine {
+    /// A scoped login can act only for its own Person. Trusted callers outside
+    /// a login scope still supply an actor checked by the operation's policy.
+    pub(crate) async fn require_login_actor_on(
+        &self,
+        connection: &mut SqliteConnection,
+        actor: &str,
+    ) -> Result<(), EngineError> {
+        if CURRENT_LOGIN
+            .try_with(|login| login.person_uid() != actor)
+            .unwrap_or(false)
+        {
+            return Err(refused());
+        }
+        self.require_login_on(connection).await
+    }
+
     pub async fn require_login_on(
         &self,
         connection: &mut SqliteConnection,

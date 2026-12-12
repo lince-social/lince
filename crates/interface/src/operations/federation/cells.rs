@@ -139,33 +139,45 @@ impl SourceCell {
 
     async fn revoke(&mut self, client: &mut Client) -> Result<()> {
         self.authority(client)?;
+        if client.replica.credential.principal != Principal::Fiote {
+            return Err(err(Refusal::Credential));
+        }
         let auth = self
             .principals
             .get_mut(&Principal::Fiote)
             .ok_or("No home delegation")?;
         let pool = &self.cell.runtime().store.pool;
-        let permission = store::auth::ensure_permission(pool, "record", "create")
+        // Positions live in the event body. A narrower local subscription alone
+        // would still allow another Protein query to recover them. Withdraw the
+        // dedicated home role atomically, leaving the replica's own receipts.
+        let access = store::auth::person_access(pool, &auth.actor)
             .await
-            .map_err(err)?;
-        store::auth::revoke(pool, auth.role, permission)
-            .await
-            .map_err(err)?;
+            .map_err(err)?
+            .ok_or("No home delegation")?;
+        if let Some(role) = access.role_id {
+            if role != auth.role {
+                return Err("The home delegation changed".into());
+            }
+            store::auth::compare_and_set_role(pool, &auth.actor, None, access.revision)
+                .await
+                .map_err(err)?;
+        }
         auth.grant.propose.clear();
-        auth.grant.fields.remove("position");
+        auth.grant.fields.clear();
         auth.grant.epoch += 1;
-        // Drop every subscription with the old projection, even if refresh fails.
+        // Drop every subscription with the old projection before the next refresh.
         client.connection = self
             .cell
             .session(auth.proof.clone(), Some(auth.actor.clone()));
         client.replica.rows.clear();
         client.replica.window = Window::default();
-        self.refresh(client).await
+        Ok(())
     }
 
     async fn refresh(&self, client: &mut Client) -> Result<()> {
         let grant = &self.authority(client)?.grant;
         client.replica.reachable = self.online;
-        if !self.online {
+        if !self.online || grant.fields.is_empty() {
             return Ok(());
         }
         let mut fields = vec!["head".into()];
@@ -306,6 +318,9 @@ impl SourceCell {
             return Err("Receipt identity changed".into());
         }
         for actor in self.principals.values() {
+            if actor.grant.fields.is_empty() {
+                continue;
+            }
             let visible = store::visibility::visible_targets(pool, &actor.actor)
                 .await
                 .map_err(err)?;
@@ -412,7 +427,7 @@ impl Desktop {
             }
             Command::Revoke => {
                 self.home.revoke(&mut self.agent).await?;
-                Ok("Fiote home positions and write access revoked".into())
+                Ok("Fiote home access revoked. Its receipts are retained.".into())
             }
             Command::Move => {
                 self.home

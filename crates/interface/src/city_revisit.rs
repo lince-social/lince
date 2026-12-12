@@ -329,6 +329,9 @@ impl Cache {
         gate: &AtomicU8,
     ) -> Result<Option<usize>, String> {
         let m = lince_map::pack::manifest(root)?;
+        if m.format != lince_map::pack::Format::Directory {
+            return Err("Choose a directory pack for local tiles".into());
+        }
         let Some(info) = m.files.iter().find(|f| f.path == tile) else {
             return Ok(None);
         };
@@ -342,15 +345,14 @@ impl Cache {
             return Ok(Some(n));
         }
         self.trim(cap - info.bytes as usize);
-        let Some(bytes) = lince_map::pack::read_tile(root, tile)? else {
-            return Ok(None);
-        };
+        let cache = (!disk.is_empty()).then(|| crate::place_form::path(disk));
+        let (bytes, cached) = lince_map::pack::read_pinned_tile(root, info, cache.as_deref())?;
         let n = bytes.len();
         if n > cap - self.used {
             return Err("Tile size changed during navigation".into());
         }
-        if !disk.is_empty() {
-            let path = crate::place_form::path(disk).join(blake3::hash(&bytes).to_hex().as_str());
+        if let Some(dir) = cache.filter(|_| !cached) {
+            let path = dir.join(&info.sha256);
             if !path.exists() {
                 publish(&path, &bytes, gate)?;
             }

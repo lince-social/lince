@@ -236,6 +236,23 @@ fn verified(root: &Path, file: &File) -> Result<Vec<u8>, String> {
     Ok(bytes)
 }
 
+/// Read a tile pinned to one validated manifest entry even if the pack is
+/// replaced mid-request. A cache hit must satisfy the same expansion bound.
+pub fn read_pinned_tile(
+    root: &Path,
+    file: &File,
+    cache: Option<&Path>,
+) -> Result<(Vec<u8>, bool), String> {
+    if let Some(cache) = cache {
+        let mut entry = file.clone();
+        entry.path.clone_from(&file.sha256);
+        if let Ok(bytes) = verified(cache, &entry) {
+            return Ok((bytes, true));
+        }
+    }
+    verified(root, file).map(|bytes| (bytes, false))
+}
+
 pub fn read_tile(root: &Path, tile: &str) -> Result<Option<Vec<u8>>, String> {
     let manifest = manifest(root)?;
     if manifest.format != Format::Directory {

@@ -322,6 +322,10 @@ pub struct FrameClock {
     /// Time from a frame's target vblank to the moment the host shows it (zero for a display
     /// plane; one host period for a nested host whose compositor latches at its own vblank).
     pub present_latency_ns: u64,
+    // A parent compositor can take a commit before the vblank to which the nested
+    // host snaps its callback. Learn that handoff interval independently of GPU work.
+    parent_advance: Window,
+    parent_advance_p95: u32,
     /// The host shows a frame as soon as it is given one while the output is idle (a window in
     /// another compositor, which repaints on a commit when it has nothing pending). The first
     /// frame after idle is then composed at once instead of at `target − lead`: waiting would
@@ -348,6 +352,8 @@ impl FrameClock {
             wake_at: None,
             phase_known: phase.is_some(),
             present_latency_ns: 0,
+            parent_advance: Window::new(),
+            parent_advance_p95: 0,
             at_once_when_idle: false,
             unphased_target: None,
             unpaced: false,
@@ -372,9 +378,16 @@ impl FrameClock {
     }
 
     pub fn lead_for(&self, ctx: &ArmCtx) -> u64 {
+        // Submission must precede both the parent's latch and our GPU deadline.
+        // They overlap. Only the latter contributes to the queue in pick().
+        let handoff = if self.present_latency_ns > 0 {
+            self.parent_advance_p95.min((self.period_ns / 2) as u32)
+        } else {
+            0
+        };
         self.lead.lead(
             ctx.class,
-            ctx.governor_predicted,
+            ctx.governor_predicted.max(handoff),
             ctx.other_outputs_cpu,
             self.period_ns,
         )
@@ -582,6 +595,11 @@ impl FrameClock {
     /// plane this is the page flip; for a nested host it is the host compositor's latch. Sets
     /// the phase and re-arms if a frame is wanted, else goes idle.
     pub fn on_flip(&mut self, ts: Ns, ctx: &ArmCtx) -> TimerAction {
+        if self.present_latency_ns > 0 {
+            self.parent_advance
+                .push(ts.saturating_sub(ctx.now).min(self.period_ns / 2) as u32);
+            self.parent_advance_p95 = self.parent_advance.p95().unwrap_or(0);
+        }
         self.last_vblank = ts;
         self.phase_known = true;
         self.state = ClockState::Idle;
@@ -937,6 +955,26 @@ mod tests {
             c.lead.record_flip(false);
         }
         assert_eq!(c.lead.safety_ns, SAFETY_MIN_NS, "floored at 1 ms");
+    }
+
+    #[test]
+    fn nested_latch_lead_tracks_early_callbacks_without_extending_the_deadline() {
+        let mut c = clock(400, 2_900);
+        let t = 1_000 * MS;
+        let early = ctx(t - 7 * MS, FrameClass::FullFlat);
+        c.on_flip(t, &early);
+        assert_eq!(c.lead_for(&early), 4_300_000);
+        c.present_latency_ns = P;
+        c.needs_frame = true;
+        assert_eq!(c.on_flip(t, &early), TimerAction::Set(t + P - 8_400_000));
+        assert_eq!(c.lead.gpu_estimate(early.class, 0), 2_900_000);
+        assert!(c.on_presented(t + P, t + 2 * P + P / 2 + 1));
+        c.needs_frame = false;
+        for i in 1..=WINDOW as u64 {
+            let v = t + i * P;
+            c.on_flip(v, &ctx(v + MS, FrameClass::FullFlat));
+        }
+        assert_eq!(c.parent_advance_p95, 0);
     }
 
     #[test]

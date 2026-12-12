@@ -8,6 +8,7 @@ mod claim_recipes;
 pub mod configuration;
 pub mod discovery;
 pub mod fiote;
+pub mod geist;
 pub mod information;
 pub mod isolated;
 pub mod location;
@@ -138,6 +139,11 @@ impl Cell {
         Self::open_with_services(options, true).await
     }
 
+    /// A trusted local command uses the same store, without starting a second scheduler.
+    pub async fn open_command(options: CellOptions) -> Result<Cell, IoError> {
+        Self::open_with_services(options, false).await
+    }
+
     pub async fn open_mobile(options: CellOptions) -> Result<Cell, IoError> {
         Self::open_with_services(options, false).await
     }
@@ -182,6 +188,7 @@ impl Cell {
             .await
             .map_err(IoError::other)?;
         social_host::configure(&engine).await?;
+        geist::install(&engine, this_cell.uid.clone(), key_dir.join("geist").join("v1")).map_err(IoError::other)?;
 
         if services {
             engine
@@ -191,13 +198,6 @@ impl Cell {
         }
 
         let mut supervisors = Vec::new();
-        if services {
-            match start_karma(&engine, &this_cell.uid) {
-                Ok(handle) => supervisors.push(handle),
-                Err(error) => tracing::warn!(%error, "Karma schedules will not fire on this Cell"),
-            }
-        }
-
         let organ_signer = engine::trust::Signer::load_or_create(
             &key_dir.join("keys").join("organ-ed25519-v1.key"),
             &local_organ.uid,
@@ -249,6 +249,14 @@ impl Cell {
             information: None,
             fiote,
         };
+
+        tasks.push(geist::services::attach(&runtime).map_err(IoError::other)?);
+        if services {
+            match start_karma(&engine, &this_cell.uid) {
+                Ok(handle) => supervisors.push(handle),
+                Err(error) => tracing::warn!(%error, "Karma schedules will not fire on this Cell"),
+            }
+        }
 
         if let Some(wire) = wire.clone()
             && let Err(error) = publish_pairing_invite(&engine, &local_organ.uid, &wire).await

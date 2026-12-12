@@ -71,6 +71,7 @@ mod desktop;
 mod desktop_settings;
 mod drafts;
 mod driver;
+mod geist;
 mod lab_form;
 pub use driver::domains::register as register_domain_model;
 mod city_revisit;

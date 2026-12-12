@@ -145,6 +145,12 @@ pub struct Objective {
     pub horizon: u32,
     /// Absolute initial-state variation on the scored port.
     pub jitter: f64,
+    /// Optional independent scorer. Input order is [previous state..., effective
+    /// actions..., settled state..., end seconds, terminal flag]. It returns
+    /// [loss in 0..=1, all hard constraints satisfied (0 or 1)]. Recurrent
+    /// memory resets with each trial. This replaces the quadratic score.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measure: Option<Box<Model>>,
 }
 impl Default for Objective {
     fn default() -> Self {
@@ -155,6 +161,7 @@ impl Default for Objective {
             terminal: 1.,
             horizon: 100,
             jitter: 0.15,
+            measure: None,
         }
     }
 }
@@ -167,11 +174,17 @@ pub struct Problem {
     pub goal: Objective,
 }
 
+struct TrialParts {
+    snapshot: Snapshot,
+    predictor: Option<Prepared>,
+    measure: Option<Prepared>,
+}
+
 impl Problem {
     pub fn validate(&self) -> Result<Snapshot, String> {
-        Ok(self.prepare()?.0)
+        Ok(self.prepare()?.snapshot)
     }
-    fn prepare(&self) -> Result<(Snapshot, Option<Prepared>), String> {
+    fn prepare(&self) -> Result<TrialParts, String> {
         let (s, predictor) = self.world.prepare()?;
         self.binding.validate(&s.schema)?;
         let g = &self.goal;
@@ -187,8 +200,23 @@ impl Problem {
         if matches!(&self.world, World::Selection(_)) {
             return Err("A selection is a still observation. Attach a transition model or use demonstrations".into());
         }
-        if predictor.is_none() && g.port >= 2 {
+        if g.measure.is_none() && predictor.is_none() && g.port >= 2 {
             return Err("Score position or speed. A fixed target or weather input does not respond to actions".into());
+        }
+        let measure = g
+            .measure
+            .as_ref()
+            .map(|model| model.prepare())
+            .transpose()?;
+        if let Some(m) = &measure
+            && (m.shape() != (2 * s.schema.inputs.len() + s.schema.outputs.len() + 2, 2)
+                || m.requirements()
+                    .period_ns
+                    .is_some_and(|t| t != self.binding.period_ns))
+        {
+            return Err(
+                "Match the objective to the full transition, time, endpoint and two outputs".into(),
+            );
         }
         if predictor
             .as_ref()
@@ -202,7 +230,11 @@ impl Problem {
         {
             return Err("Simulation holds must be whole decision intervals. Choose an interval up to one second".into());
         }
-        Ok((s, predictor))
+        Ok(TrialParts {
+            snapshot: s,
+            predictor,
+            measure,
+        })
     }
     /// Reserve complete episodes with two independent budgets. Solver work
     /// counts physical substeps. Policy work counts inference at decision
@@ -224,7 +256,9 @@ impl Problem {
     }
 
     pub fn charge(&self, episodes: u64) -> Result<u64, String> {
-        let (_, predictor) = self.prepare()?;
+        let TrialParts {
+            predictor, measure, ..
+        } = self.prepare()?;
         let substeps = if predictor.is_some() {
             1
         } else {
@@ -235,11 +269,14 @@ impl Problem {
             .and_then(|n| n.checked_mul(substeps))
             .filter(|&n| (1..=100_000_000).contains(&n))
             .ok_or("Reserve 1 to 100 million simulation steps per dispatch")?;
-        if let Some(machine) = predictor
-            && steps.saturating_mul(machine.requirements().work as u64) > 32_000_000_000
-        {
+        let work = predictor
+            .iter()
+            .chain(&measure)
+            .map(|m| m.requirements().work as u64)
+            .sum::<u64>();
+        if (steps / substeps).saturating_mul(work) > 32_000_000_000 {
             return Err(
-                "Transition model exceeds this simulation budget. Use shorter blocks".into(),
+                "Transition or objective exceeds this simulation budget. Use shorter blocks".into(),
             );
         }
         Ok(steps)
@@ -253,6 +290,11 @@ enum System {
     Model(Box<Prepared>),
 }
 #[derive(Clone)]
+struct Measurement {
+    machine: Prepared,
+    input: Vec<f64>,
+}
+#[derive(Clone)]
 pub struct Simulation {
     schema: Schema,
     start: Vec<f64>,
@@ -261,13 +303,18 @@ pub struct Simulation {
     ordinary: Vec<f64>,
     scratch: Vec<f64>,
     system: System,
+    measure: Option<Box<Measurement>>,
     period: u64,
     at: u64,
 }
 
 impl Simulation {
     pub fn new(p: &Problem, variation: Option<(u64, Split)>) -> Result<Self, String> {
-        let (snap, predictor) = p.prepare()?;
+        let TrialParts {
+            snapshot: snap,
+            predictor,
+            measure,
+        } = p.prepare()?;
         let (system, ordinary) = match &p.world {
             World::Hinge { body, .. } => (System::Swing(*body), vec![0.]),
             World::Hover { board, .. } => (System::Float(board.mass_kg), vec![0.]),
@@ -291,6 +338,12 @@ impl Simulation {
             ordinary,
             scratch,
             system,
+            measure: measure.map(|machine| {
+                Box::new(Measurement {
+                    input: Vec::with_capacity(machine.shape().0),
+                    machine,
+                })
+            }),
             at: 0,
             period: p.binding.period_ns,
         };
@@ -300,12 +353,19 @@ impl Simulation {
 
     /// A fresh episode shares only the compiled model and its buffers. Neither
     /// the previous controls nor a recurrent predictor's state survive reset.
-    fn restart(&mut self, goal: &Objective, variation: Option<(u64, Split)>) -> Result<(), String> {
+    pub(super) fn restart(
+        &mut self,
+        goal: &Objective,
+        variation: Option<(u64, Split)>,
+    ) -> Result<(), String> {
         self.at = 0;
         self.state.copy_from_slice(&self.start);
         self.release()?;
         if let System::Model(model) = &mut self.system {
             model.reset();
+        }
+        if let Some(m) = &mut self.measure {
+            m.machine.reset();
         }
         if let Some((seed, split)) = variation {
             let unit = ((seed >> 11) as f64) * (1. / 9007199254740992.);
@@ -460,9 +520,45 @@ pub struct Comparison {
     pub decisions: u32,
     pub applied: u32,
     pub predicted: bool,
+    #[serde(default)]
+    pub violations: u32,
+    #[serde(default)]
+    pub first_violation_ns: Option<u64>,
+    #[serde(default)]
+    pub ordinary_violations: u32,
 }
 
-fn penalty(sim: &Simulation, g: &Objective, terminal: bool) -> f64 {
+pub(super) fn penalty(
+    sim: &mut Simulation,
+    g: &Objective,
+    terminal: bool,
+) -> Result<(f64, bool), String> {
+    if let Some(measure) = &mut sim.measure {
+        let x = &mut measure.input;
+        x.clear();
+        // The integration step swaps state and next only on success.
+        x.extend_from_slice(&sim.next);
+        x.extend_from_slice(&sim.scratch[sim.state.len()..]);
+        x.extend_from_slice(&sim.state);
+        x.push(sim.at as f64 * 1e-9);
+        x.push(f64::from(u8::from(terminal)));
+        let mut y = [0.; 2];
+        measure.machine.infer(x, &mut y)?;
+        if !(0.0..=1.0).contains(&y[0]) || !(y[1] == 0. || y[1] == 1.) {
+            return Err(
+                "Objective must return a loss in 0..=1 and a Boolean feasibility flag".into(),
+            );
+        }
+        // Every failed check costs more than an entire feasible trajectory.
+        // The caller also reports these separately from the numerical score.
+        let failure = y[1] == 0.;
+        let cost = if failure {
+            f64::from(g.horizon) + 1.
+        } else {
+            0.
+        };
+        return Ok((cost + y[0], failure));
+    }
     let distance = sim.state[g.port] - g.target;
     let control = sim
         .levels()
@@ -470,7 +566,10 @@ fn penalty(sim: &Simulation, g: &Objective, terminal: bool) -> f64 {
         .zip(&sim.ordinary)
         .map(|(x, b)| (x - b).powi(2))
         .sum::<f64>();
-    distance * distance * (if terminal { 1. + g.terminal } else { 1. }) + g.effort * control
+    Ok((
+        distance * distance * (if terminal { 1. + g.terminal } else { 1. }) + g.effort * control,
+        false,
+    ))
 }
 
 /// A search may execute thousands of counterfactual trials. Prepare the world
@@ -575,6 +674,9 @@ fn run_episode(
         decisions: 0,
         applied: 0,
         predicted: matches!(&p.world, World::Prediction { .. }),
+        violations: 0,
+        first_violation_ns: None,
+        ordinary_violations: 0,
     };
     let horizon = p.goal.horizon;
     let stride = horizon.div_ceil(120);
@@ -592,10 +694,17 @@ fn run_episode(
             }
             sim.advance()?;
             after(c, sim);
-            result.score -= penalty(sim, &p.goal, i + 1 == horizon);
+            let (cost, failed) = penalty(sim, &p.goal, i + 1 == horizon)?;
+            result.score -= cost;
+            if failed {
+                result.violations += 1;
+                result.first_violation_ns.get_or_insert(sim.now());
+            }
             if let Some(base) = &mut ordinary {
                 base.advance()?;
-                result.ordinary -= penalty(base, &p.goal, i + 1 == horizon);
+                let (cost, failed) = penalty(base, &p.goal, i + 1 == horizon)?;
+                result.ordinary -= cost;
+                result.ordinary_violations += u32::from(failed);
                 if i % stride == 0 || i + 1 == horizon {
                     result.frames.push(Frame {
                         at_ns: now,

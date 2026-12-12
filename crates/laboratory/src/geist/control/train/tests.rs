@@ -484,3 +484,124 @@ fn numerical_gradients_match_backpropagation_for_multilayer_regression_and_class
         }
     }
 }
+
+fn balancing() -> ppo::Request {
+    use crate::geist::control::{project::Project, trial::World};
+    let mut p = Project::new(World::default()).unwrap();
+    p.problem.goal.horizon = 16;
+    p.problem.binding.outputs = 2;
+    p.problem.binding.gate = Some(1);
+    ppo::Request {
+        problem: p.problem,
+        config: Config {
+            hidden: vec![4],
+            batch: 8,
+            epochs: 2,
+            episodes: 1,
+            ..Config::default()
+        },
+        settings: ppo::Settings {
+            episodes: 2,
+            segment: 5,
+            masks: vec![None, None, Some(1)],
+            ..Default::default()
+        },
+        resume: None,
+    }
+}
+
+#[test]
+fn general_ppo_replays_masked_rollouts_and_bootstraps_at_segments() {
+    let mut request = balancing();
+    let first = request.clone().run(|| false).unwrap();
+    let samples = &first.first_trajectory;
+    assert!(first.test.is_none());
+    assert!(!samples[0].allowed[2]);
+    assert_ne!(samples[0].chosen, 2);
+    assert!(samples[4].segment_end && !samples[4].horizon);
+    let row = &samples[4];
+    let delta = row.reward + request.settings.discount * samples[5].value - row.value;
+    assert!((row.advantage - delta).abs() < 1e-10);
+    let last = samples.last().unwrap();
+    assert!(last.horizon && last.segment_end);
+    assert!((last.advantage - last.reward + last.value).abs() < 1e-10);
+    let bytes = serde_json::to_vec(&first.checkpoint).unwrap();
+    request.resume = Some(first.checkpoint);
+    request.verify(&first.model).unwrap();
+    let mut restart = request.clone();
+    restart.resume = Some(serde_json::from_slice(&bytes).unwrap());
+    let left = request.clone().run(|| false).unwrap();
+    let right = restart.run(|| false).unwrap();
+    assert!(left.complete && left.test.is_some() && left.stress.is_some());
+    assert_eq!(left.model.bytes().unwrap(), right.model.bytes().unwrap());
+    assert_eq!(
+        serde_json::to_vec(&left.checkpoint).unwrap(),
+        serde_json::to_vec(&right.checkpoint).unwrap()
+    );
+    assert!(request.clone().run(|| true).is_err());
+    request.settings.clip = 0.3;
+    assert!(request.run(|| false).is_err());
+}
+
+#[test]
+fn a_still_observation_cannot_be_an_exploration_environment() {
+    use crate::geist::control::trial::World;
+    let mut request = balancing();
+    request.problem.world = World::Selection(request.problem.world.snapshot().unwrap());
+    assert!(request.cost().is_err());
+    let mut other = balancing();
+    other.settings.masks[0] = Some(0);
+    assert!(other.cost().is_err());
+}
+
+#[test]
+fn a_native_encoder_can_predict_an_unseen_binding_and_export_the_readout() {
+    let world = ::geist::WorldModel::<2, 8, 1>::new(::geist::Config::default(), 7).unwrap();
+    let encoder = latent::encoder(&world).unwrap();
+    let mut frozen = encoder.prepare().unwrap();
+    let mut encoded = [0.; 8];
+    frozen.infer(&[0.25, 0.5], &mut encoded).unwrap();
+    for (v, expected) in encoded.into_iter().zip(world.encode(&[0.25, 0.5]).unwrap()) {
+        assert!((v - f64::from(expected)).abs() < 1e-6);
+    }
+    let rows: Vec<_> = (0..12)
+        .map(|episode| {
+            let x = episode as f64 / 12.;
+            Example {
+                episode,
+                input: vec![x, x * 0.5, 0.1],
+                target: vec![x + 0.1, x * 0.5 + 0.1],
+            }
+        })
+        .collect();
+    let mut request = latent::Request {
+        rows,
+        config: Config {
+            epochs: 2,
+            hidden: vec![4],
+            ..Default::default()
+        },
+        encoder,
+        resume: None,
+    };
+    let first = request.clone().run(|| false).unwrap();
+    assert_eq!(first.model.shape().unwrap(), (3, 2));
+    assert!(first.latent_test.is_none());
+    request.resume = Some(first.checkpoint);
+    let last = request.clone().run(|| false).unwrap();
+    last.checkpoint
+        .verify(
+            &request.encoder,
+            &request.rows,
+            &request.config,
+            &last.model,
+            2,
+        )
+        .unwrap();
+    assert!(last.complete && last.readout_test.is_some());
+    request.rows[0].input[0] += 0.1;
+    assert!(request.clone().run(|| false).is_err());
+    request.resume = None;
+    request.encoder = Model::rule("0", 2, 1).unwrap();
+    assert!(request.run(|| false).is_err());
+}

@@ -101,6 +101,8 @@ pub const TARGET_MARGIN: f32 = 6.0;
 
 /// How a lesson runs (TU25).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case",deny_unknown_fields)]
 pub enum Mode {
     Free,
     Assisted,
@@ -154,6 +156,8 @@ pub struct Lesson {
 
 /// What the user chose on the card.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case",deny_unknown_fields)]
 pub enum TutorialOp {
     /// Start the lesson at handbook page `page` in `mode` (TU1, TU11: the card's "Start another
     /// page", keeping the running lesson's mode; the palette's practice rows, in Free). A running

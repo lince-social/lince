@@ -257,7 +257,7 @@ impl Study {
         x < self.size[0] && y < self.size[1]
     }
 
-    fn validate(&self) -> Result<Accuracy, String> {
+    pub(super) fn validate(&self) -> Result<Accuracy, String> {
         if !self
             .capture
             .current(self.calibration, self.grant, self.now_ns, self.max_age_ns)
@@ -266,7 +266,7 @@ impl Study {
         }
         let b = &self.brief;
         if !(1..=500_000).contains(&b.max_nodes)
-            || !(1..=2).contains(&self.sites.len())
+            || self.sites.len() > 32
             || self.trees.len() > 256
             || !(1..=1_000_000_000).contains(&b.carry_g)
             || !(1..=100).contains(&b.kerf_mm)
@@ -2027,11 +2027,84 @@ pub fn run_budgeted(
                 .push(format!("T{:02} has no measured height", t.id));
         }
     }
-    for (i, &site) in study.sites.iter().enumerate() {
+    let generated;
+    let sites = if study.sites.is_empty() {
+        let mut ranked = Vec::new();
+        for y in 0..study.size[1].saturating_sub(2) {
+            if stop() {
+                return Err("study cancelled".into());
+            }
+            for x in 0..study.size[0].saturating_sub(6) {
+                let site = [x, y];
+                let garden = Layout {
+                    site,
+                    rotated: false,
+                    stepped: false,
+                }
+                .garden();
+                if rectangle(garden, [2, 3]).any(|c| blocked(study, c)) {
+                    continue;
+                }
+                let target = study.elevations_m[study.index([x.saturating_sub(1), y])];
+                let mut best = f64::INFINITY;
+                for rotated in [false, true] {
+                    let l = Layout {
+                        site,
+                        rotated,
+                        stepped: false,
+                    };
+                    let mut delta = 0.;
+                    for cell in rectangle(site, l.pad()) {
+                        if blocked(study, cell) {
+                            delta = f64::INFINITY;
+                            break;
+                        }
+                        delta += (study.elevations_m[study.index(cell)] - target).abs();
+                    }
+                    best = best.min(delta);
+                }
+                if best.is_finite() {
+                    ranked.push((best, site));
+                }
+            }
+        }
+        ranked.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+        let limit = (study.brief.max_nodes / 64).clamp(1, 32);
+        if ranked.len() > limit {
+            report.unresolved.push(format!("Terrain search retained {limit} of {} candidate origins. Other sites remain unexamined.",ranked.len()));
+        }
+        generated = ranked
+            .into_iter()
+            .take(limit)
+            .map(|(_, site)| site)
+            .collect::<Vec<_>>();
+        if generated.is_empty() {
+            report
+                .unresolved
+                .push("No unobstructed footprint fits the selected survey".into());
+        }
+        &generated
+    } else {
+        &study.sites
+    };
+    for (i, &site) in sites.iter().enumerate() {
         for rotated in [false, true] {
             for stepped in [false, true] {
                 if stop() {
                     return Err("study cancelled".into());
+                }
+                if report.alternatives.len() >= 16 {
+                    if !report
+                        .unresolved
+                        .iter()
+                        .any(|s| s.starts_with("Alternative retention"))
+                    {
+                        report.unresolved.push(
+                            "Alternative retention budget exhausted. Some sites remain unexamined."
+                                .into(),
+                        );
+                    }
+                    continue;
                 }
                 let layout = Layout {
                     site,

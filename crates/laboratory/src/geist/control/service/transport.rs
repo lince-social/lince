@@ -121,6 +121,8 @@ pub(super) fn exchange(
     // Bound the number of arrays and scalar values before deserialization.
     // A frame of millions of empty arrays can exceed its byte cap in memory.
     let (limit, arrays, items) = match &message {
+        Outgoing::Describe {} => (SMALL, 8, 256),
+        Outgoing::Train { .. } => (LARGE, 4096, MAX_PARAMETERS * 8 + 8192),
         Outgoing::Decide(r) => (SMALL, 8, r.outputs + 128),
         Outgoing::Fit { .. } => (LARGE, 64, MAX_PARAMETERS + 256),
         Outgoing::Predict { rows, outputs } => {
@@ -159,9 +161,22 @@ pub(super) fn exchange(
     let mut response = vec![0; n];
     read(stream, timer, &mut response)?;
     let (mut lists, mut separators) = (0, 0);
+    let (mut quoted, mut escaped) = (false, false);
     for block in response.chunks(64 << 10) {
         timer.check()?;
         for &byte in block {
+            if escaped {
+                escaped = false;
+                continue;
+            }
+            if byte == b'"' {
+                quoted = !quoted;
+                continue;
+            }
+            if quoted {
+                escaped = byte == b'\\';
+                continue;
+            }
             lists += usize::from(byte == b'[');
             separators += usize::from(byte == b',');
         }

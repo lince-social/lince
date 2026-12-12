@@ -33,10 +33,12 @@ pub struct State {
     measurements: Vec<nucleus::transfer::receipt::Measurement>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(rename = "WorkflowsIntent")]
 pub enum Intent {
     New(String),
-    Open(Form),
+    Open(#[schemars(with = "serde_json::Value")] Form),
     Choose(usize, String),
     Step(usize),
     Submit,
@@ -54,7 +56,11 @@ pub enum Intent {
     RemovePromise(usize),
     Agreement(u8),
     RefreshAgreement,
-    Configure(lince_mobile_presentation::karma::transfers::Automation),
+    Configure(
+        #[serde(serialize_with = "crate::geist::automation")]
+        #[schemars(with = "String")]
+        lince_mobile_presentation::karma::transfers::Automation,
+    ),
     PreviewSettlement,
     AcceptSettlement,
     Analyze,

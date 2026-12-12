@@ -148,6 +148,23 @@ impl Checkpoint {
         Ok((complete, state.selected as u32))
     }
 
+    pub(in crate::geist::control) fn selected_model(
+        &self,
+        config: &Config,
+        rows: &[super::Example],
+    ) -> Result<Model, String> {
+        let data = super::Dataset::new(rows, config)?;
+        self.verify(config, data.schedule())?;
+        let layout = Layout::new(data.inputs(), data.outputs(), &config.hidden)?;
+        if self.state.task != data.digest
+            || self.state.dimensions != layout.dimensions()
+            || self.state.best.len() != layout.size
+        {
+            return Err("Checkpoint does not match labelled rows".into());
+        }
+        layout.export(&self.state.best, &data.scaling()?)
+    }
+
     fn seal(state: State) -> Result<Self, String> {
         let seal = fingerprint(&state, 128 << 20)?.0;
         Ok(Self { state, seal })

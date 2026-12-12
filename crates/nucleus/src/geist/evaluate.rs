@@ -1,0 +1,212 @@
+use super::{Action, Call, Domain, Draft, Expr, Fields, Runtime};
+use crate::DecimalValue;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+pub struct Resolved {
+    pub actions: Vec<(Call, bool)>,
+    pub memory: Fields<Value>,
+    pub result: Value,
+    pub confidence_ppm: Option<u32>,
+}
+
+pub struct Frame {
+    data: Value,
+    left: usize,
+    bytes: usize,
+}
+
+fn exact(value: Value) -> Result<DecimalValue, String> {
+    serde_json::from_value(value).map_err(|e| format!("Expected an exact decimal: {e}"))
+}
+
+pub fn numeric(value: &Value) -> Result<f64, String> {
+    if let Some(number) = value.as_number() {
+        if number.as_u64().is_some_and(|v| v > (1 << 53))
+            || number.as_i64().is_some_and(|v| v.unsigned_abs() > (1 << 53))
+        {
+            return Err("An exact integer cannot go through a real channel".into());
+        }
+        if let Some(x) = number.as_f64().filter(|x| x.is_finite()) {
+            return Ok(x);
+        }
+    }
+    Err("Expected a finite real value".into())
+}
+
+fn real(n: f64) -> Result<Value,String> {
+    serde_json::Number::from_f64(n).map(Value::Number).ok_or("Non-finite result".into())
+}
+
+fn key(s: &str) -> bool {
+    !s.trim().is_empty() && s.len() <= 256 && !s.contains(char::is_control)
+}
+
+impl Domain {
+    pub fn accepts(&self, value: &Value) -> bool {
+        match self {
+            Self::Number{min,max,..} => numeric(value).is_ok_and(|n| (*min..=*max).contains(&n)),
+            Self::Integer{min,max} => value.as_i64().is_some_and(|n| (*min..=*max).contains(&n)),
+            Self::Decimal{min,max} => exact(value.clone()).is_ok_and(|d| !min.exact_numeric_cmp(d).is_gt() && !max.exact_numeric_cmp(d).is_lt()),
+            Self::Boolean => value.is_boolean(),
+            Self::Text{bytes} => value.as_str().is_some_and(|s| s.len() <= *bytes as usize),
+            Self::Choice(set) => set.contains(value),
+            Self::List{max,element} => value.as_array().is_some_and(|a| a.len() <= *max as usize && a.iter().all(|v|element.accepts(v))),
+            Self::Object(shape) => value.as_object().is_some_and(|map| map.len()==shape.len() && shape.iter().all(|(k,t)| map.get(k).is_some_and(|v|t.accepts(v)))),
+        }
+    }
+}
+
+impl Call {
+    pub fn validate(&self) -> Result<(),String> {
+        if !key(&self.owner) || !key(&self.member) || self.version == 0
+            || self.subject.len() > 1024 || self.part.len() > 128 || self.part.iter().any(|s|!key(s)) {
+            return Err("Invalid operation address or version".into());
+        }
+        Ok(())
+    }
+}
+
+impl Draft {
+    pub fn validate(&self) -> Result<(),String> {
+        if !key(&self.name) || !(1..=300_000).contains(&self.budget_ms)
+            || self.reads.len()>256 || self.actions.len()>256 || self.karma.len()>256 || self.fiotes.len()>256
+            || self.memory.len()>256 || self.initial.len()>256
+            || self.reads.keys().chain(self.memory.keys()).chain(self.initial.keys()).chain(&self.karma).chain(&self.fiotes).any(|s| !key(s))
+            || (self.actions.is_empty() && self.result.is_none() && self.memory.is_empty()) {
+            return Err("Choose a named, bounded behavior with a result or change".into());
+        }
+        for call in self.reads.values() { call.validate()?; }
+        for action in &self.actions {
+            action.call.validate()?;
+            if action.slots.len()>256 { return Err("Too many command parameters".into()); }
+            for path in action.slots.keys() {
+                if !path.starts_with('/') || action.call.args.pointer(path).is_none()
+                    || action.slots.keys().any(|other| other.strip_prefix(path).is_some_and(|s|s.starts_with('/'))) {
+                    return Err(format!("Missing or overlapping command slot {path}"));
+                }
+            }
+        }
+        let (name,inputs,outputs) = match &self.runtime {
+            Runtime::Rule => return Ok(()),
+            Runtime::Model{artifact,inputs,outputs} | Runtime::Service{provider:artifact,inputs,outputs} => {
+                let names=outputs.iter().collect::<std::collections::BTreeSet<_>>();
+                if names.len()!=outputs.len() || outputs.iter().any(|n| !key(n)) { return Err("Use unique output names".into()); }
+                (artifact, inputs.len(), outputs.len())
+            }
+            Runtime::Structured{provider,inputs,outputs} => {
+                if inputs.keys().chain(outputs.keys()).any(|n|!key(n)) {return Err("Invalid structured channel".into());}
+                (provider,inputs.len(),outputs.len())
+            }
+        };
+        if !key(name) || !(1..=65536).contains(&inputs) || !(1..=65536).contains(&outputs) {
+            return Err("Specify a runtime and bounded input and output channels".into());
+        }
+        Ok(())
+    }
+}
+fn copy(bytes: &mut usize, data: &Value) -> Result<Value,String> {
+    let n=match data {
+        Value::Null | Value::Bool(_) | Value::Number(_) => 32,
+        Value::String(s) => s.len(),
+        _ => serde_json::to_vec(data).map_err(|e|e.to_string())?.len(),
+    };
+    *bytes=bytes.checked_sub(n).ok_or("Observation budget exceeded")?;
+    Ok(data.clone())
+}
+
+impl Frame {
+    pub fn new(reads: Fields<Value>, event: Value, memory: Fields<Value>) -> Self {
+        Self { data:json!({"reads":reads,"event":event,"memory":memory,"model":{}}), left:65536,bytes:8 << 20 }
+    }
+
+    pub fn model(&mut self, values: Fields<Value>) {
+        self.data["model"] = Value::Object(values.into_iter().collect());
+    }
+
+    fn flag(&mut self, e: &Expr) -> Result<bool,String> {
+        self.eval(e)?.as_bool().ok_or("Expected a boolean condition".into())
+    }
+
+    fn number(&mut self, e: &Expr) -> Result<f64,String> { numeric(&self.eval(e)?) }
+
+    pub fn eval(&mut self, expr: &Expr) -> Result<Value,String> {
+        self.left=self.left.checked_sub(1).ok_or("Decision budget exceeded")?;
+        use Expr::*;
+        match expr {
+            Literal(x) => copy(&mut self.bytes,x),
+            Read(p) => {
+                let v = self.data.pointer(p).ok_or_else(|| format!("Unavailable input {p}"))?;
+                copy(&mut self.bytes,v)
+            }
+            Exists(p) => Ok(Value::Bool(self.data.pointer(p).is_some())),
+            If(test,yes,no) => if self.flag(test)? {self.eval(yes)} else {self.eval(no)},
+            Equal(a,b) => Ok(Value::Bool(self.eval(a)?==self.eval(b)?)),
+            Less(a,b) => {
+                let (a,b)=(self.eval(a)?,self.eval(b)?);
+                let less = if a.is_object() || b.is_object() {
+                    exact(a)?.exact_numeric_cmp(exact(b)?).is_lt()
+                } else if let (Some(a),Some(b))=(a.as_u64(),b.as_u64()) {a<b}
+                else if let (Some(a),Some(b))=(a.as_i64(),b.as_i64()) {a<b}
+                else {numeric(&a)?<numeric(&b)?};
+                Ok(Value::Bool(less))
+            }
+            All(items) | Any(items) => {
+                let stop=matches!(expr,Any(_));
+                for item in items { if self.flag(item)?==stop {return Ok(Value::Bool(stop));} }
+                Ok(Value::Bool(!stop))
+            }
+            Not(a) => Ok(Value::Bool(!self.flag(a)?)),
+            Add(a,b) => real(self.number(a)?+self.number(b)?),
+            Sub(a,b) => real(self.number(a)?-self.number(b)?),
+            Mul(a,b) => real(self.number(a)?*self.number(b)?),
+            Div(a,b) => real(self.number(a)?/self.number(b)?),
+            SumExact(a,b) | DifferenceExact(a,b) => {
+                let (a,b)=(exact(self.eval(a)?)?,exact(self.eval(b)?)?);
+                let result=if matches!(expr, SumExact(..)) {a.aligned_add(b)} else {a.aligned_sub(b)};
+                Ok(json!(result.ok_or("Decimal overflow")?))
+            }
+            Round(a) => {
+                let n=self.number(a)?.round();
+                if n.abs() > (1u64<<53) as f64 { return Err("Rounded value exceeds the exact range".into()); }
+                Ok(json!(n as i64))
+            }
+            Clamp(a,lo,hi) => {
+                if !lo.is_finite() || !hi.is_finite() || lo>hi {return Err("Invalid bounds".into());}
+                real(self.number(a)?.clamp(*lo,*hi))
+            }
+            Choose(a,choices) => {
+                let i=self.eval(a)?.as_u64().and_then(|n|usize::try_from(n).ok()).ok_or("Expected a choice index")?;
+                copy(&mut self.bytes,choices.get(i).ok_or("Choice unavailable")?)
+            }
+            ToReal(a) => {
+                let v=self.eval(a)?;
+                if let Some(x)=v.as_bool() {return real(if x {1.0} else {0.0});}
+                if v.is_object() {return real(exact(v)?.to_f64());}
+                real(numeric(&v)?)
+            }
+        }
+    }
+
+    pub fn resolve(&mut self, draft:&Draft) -> Result<Resolved,String> {
+        let mut actions=Vec::with_capacity(draft.actions.len());
+        for Action{call,when,slots,review} in &draft.actions {
+            if let Some(test)=when && !self.flag(test)? {continue;}
+            let mut call=call.clone();
+            for (path,slot) in slots {
+                let value=self.eval(&slot.value)?;
+                if !slot.domain.accepts(&value) {return Err(format!("Outside the delegated domain for {path}"));}
+                *call.args.pointer_mut(path).ok_or("Missing command slot")?=value;
+            }
+            actions.push((call,*review));
+        }
+        let mut memory:Fields<Value>=serde_json::from_value(self.data["memory"].clone()).map_err(|e|e.to_string())?;
+        for (name,expr) in &draft.memory {memory.insert(name.clone(),self.eval(expr)?);}
+        let result=draft.result.as_ref().map(|e|self.eval(e)).transpose()?.unwrap_or_default();
+        let confidence_ppm=if let Some(e)=&draft.confidence_ppm {
+            Some(self.eval(e)?.as_u64().filter(|n|*n<=1_000_000).ok_or("Invalid confidence")? as u32)
+        } else {None};
+        Ok(Resolved{actions,memory,result,confidence_ppm})
+    }
+}

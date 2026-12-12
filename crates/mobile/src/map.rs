@@ -26,7 +26,9 @@ use std::{
     time::Duration,
 };
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(rename = "MapIntent")]
 pub enum Intent {
     Pan([f64; 2]),
     PickCenter,
@@ -1067,6 +1069,7 @@ pub fn render(world: &mut World, _parent: Entity) {
         node.overflow = Overflow::scroll_y();
     }
     app::button(world, controls, "Back", app::Intent::Back);
+    crate::geist::launch(world,controls);
     for (label, intent) in [
         ("−", Intent::Zoom(-1.0)),
         ("+", Intent::Zoom(1.0)),
@@ -1998,11 +2001,35 @@ fn click(mut event: On<PointerClick>, mut commands: Commands) {
             .unwrap_or([400.0; 2]);
         let state = &mut *world.resource_mut::<State>();
         if !state.dragged && !state.select_area {
-            state.picked = Some(state.camera.coordinate(point, size));
-            state.changed = true;
+            let selected=state.camera.coordinate(point, size);
+            pick(state,selected);
         }
     });
     event.propagate(false);
+}
+
+fn pick(state:&mut State,point:Coordinate){
+    state.picked=Some(point);
+    state.changed=true;
+}
+
+pub(crate) fn geist_camera(world:&World,modal:Option<Entity>)->Option<serde_json::Value>{
+    let state=world.get_resource::<State>()?;
+    let owner=state.surface?;
+    if modal.is_some_and(|foreground|foreground!=owner)
+        || !state.touches.is_empty() || state.list_open || state.sources_open || state.credits_open {
+        return None;
+    }
+    Some(json!({"latitude":state.camera.center.latitude,"longitude":state.camera.center.longitude,
+        "zoom":state.camera.zoom,"layers":state.layers,"selecting_area":state.select_area,
+        "picked":state.picked.as_ref().map(|point|json!({"latitude":point.latitude,"longitude":point.longitude}))}))
+}
+
+pub(crate) fn geist_pick(world:&mut World,latitude:f64,longitude:f64)->Result<(),String>{
+    let mut state=world.get_resource_mut::<State>().ok_or("Open the map")?;
+    if state.select_area || !state.touches.is_empty(){return Err("Finish selecting the area first".into());}
+    pick(&mut state,Coordinate{latitude,longitude});
+    Ok(())
 }
 
 #[cfg(test)]

@@ -33,6 +33,60 @@ fn constant(x: f64) -> Model {
 }
 
 #[test]
+fn paired_trials_find_a_change_between_display_samples() {
+    use crate::geist::control::worker::{Data, Pair};
+    let mut p = prediction("x0+x1");
+    p.goal.horizon = 512;
+    let pair = Pair {
+        data: Data::Simulation(Box::new(p)),
+        config: Config::default(),
+        left: constant(0.),
+        right: Model::rule("m0=m0+1; if(m0==4,1,0)", 1, 1).unwrap(),
+    };
+    let report = pair.run(|| false).unwrap();
+    let frame = report.first_action.unwrap();
+    assert_eq!(frame.at_ns, Some(60_000_000));
+    assert_eq!(frame.action, Some([vec![0.], vec![1.]]));
+}
+
+#[test]
+fn learned_world_uses_a_separate_stateful_objective_for_policy_and_ordinary_trials() {
+    let mut problem = prediction("x0+x1");
+    // x0 before, x1 effective, x2 after, x3 clock, x4 terminal.
+    let score = Model::rule("m0=m0+x1; abs(x2-x0-x1), x4==0 || m0<=1", 5, 2).unwrap();
+    problem.goal.measure = Some(Box::new(score));
+    let run = || {
+        rollout(
+            &problem,
+            &constant(0.5),
+            None,
+            true,
+            |_, _, _| Ok(()),
+            || false,
+        )
+        .unwrap()
+    };
+    let first = run();
+    assert_eq!(first.violations, 1);
+    assert_eq!(first.first_violation_ns, Some(60_000_000));
+    assert_eq!(first.ordinary_violations, 0);
+    assert!(first.score < -1.);
+    assert_eq!(first, run());
+    problem.goal.measure = Some(Box::new(Model::rule("2,1", 5, 2).unwrap()));
+    assert!(
+        rollout(
+            &problem,
+            &constant(0.5),
+            None,
+            true,
+            |_, _, _| Ok(()),
+            || false
+        )
+        .is_err()
+    );
+}
+
+#[test]
 fn capture_records_pass_hold_expiry_saturation_and_actual_next_state() {
     let mut problem = prediction("m0 = m0 + 1; x0 + x1 + m0");
     problem.binding.hold_ns = 2 * problem.binding.period_ns;

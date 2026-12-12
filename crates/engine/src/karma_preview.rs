@@ -35,6 +35,10 @@ impl ProposedRule {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Input {
+    GeistReply {
+        after_ms: u64,
+        response: crate::karma_geist::RecordedReply,
+    },
     CommandResponse {
         after_ms: u64,
         response: nucleus::command::CommandResponse,
@@ -60,6 +64,7 @@ impl Input {
     pub fn after_ms(&self) -> u64 {
         match self {
             Self::CommandResponse { after_ms, .. }
+            | Self::GeistReply { after_ms, .. }
             | Self::Quantity { after_ms, .. }
             | Self::Extension { after_ms, .. }
             | Self::Occurrence { after_ms, .. } => *after_ms,
@@ -215,6 +220,11 @@ impl Request {
     }
 
     pub fn validate(&self) -> Result<(), EngineError> {
+        for input in &self.inputs {
+            if let Input::GeistReply { response, .. } = input {
+                response.validate()?;
+            }
+        }
         if self.proposals.is_empty()
             || self.proposals.len() > 32
             || self.inputs.len() > 1024

@@ -100,6 +100,7 @@ fn open_panel(world: &mut World, record: &str, transfer: Option<&str>, observer:
         "Close location",
         crate::app::Intent::CloseLocation,
     );
+    crate::geist::launch(world,parent);
     if observer {
         ui::mount_observer(world, parent, record, person.as_deref())
     } else {

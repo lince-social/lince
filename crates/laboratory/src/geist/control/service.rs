@@ -21,7 +21,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+mod trainer;
 mod transport;
+pub use trainer::{Continuation, Provider};
 use transport::Deadline;
 
 #[cfg(test)]
@@ -47,6 +49,15 @@ struct Observation<'a> {
 
 #[derive(Serialize)]
 enum Outgoing<'a> {
+    Describe {},
+    Train {
+        provider: &'a Provider,
+        task: Digest,
+        epoch: u32,
+        rows: Vec<&'a Example>,
+        config: Box<Config>,
+        continuation: Option<&'a str>,
+    },
     Decide(&'a Request),
     Predict {
         rows: Vec<Observation<'a>>,
@@ -61,6 +72,8 @@ enum Outgoing<'a> {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 enum Incoming {
+    Description(Provider),
+    Training(Box<trainer::Training>),
     Decision(Reply),
     Predictions(Vec<Vec<f64>>),
     Weights {
@@ -292,25 +305,8 @@ impl Endpoint {
         stop: impl Fn() -> bool,
     ) -> Result<Model, String> {
         let deadline = Deadline::new(self.timeout, &stop)?;
-        if rows.len() > MAX_ROWS {
-            return Err("external fit exceeds 262144 rows".into());
-        }
-        config.validate_examples(rows)?;
+        let (training, settings) = trainer::partition(rows, config)?;
         let shape = (rows[0].input.len(), rows[0].target.len());
-        let splits = config.partitions(rows)?;
-        let mut training = Vec::new();
-        let mut settings = config.clone();
-        settings.masks.clear();
-        settings.splits.clear();
-        for (i, row) in rows.iter().enumerate() {
-            if splits.get(&row.episode) == Some(&Split::Train) {
-                training.push(row);
-                if let Some(mask) = config.masks.get(i) {
-                    settings.masks.push(mask.clone());
-                }
-                settings.splits.insert(row.episode, Split::Train);
-            }
-        }
         deadline.check()?;
         let response = transport::exchange(
             &mut transport::connect(&self.path)?,

@@ -18,6 +18,12 @@ scales each observed coordinate by gain, cycling inputs for additional outputs.
 Replace policy() with your own model. Fit trains a separate dense policy on the
 supplied training partition using Python's standard library. Lince receives
 weights to review. Fitting never changes the running teacher.
+
+The resumable Provider method sends Describe on each connection and checks
+the provider revision before sending Train. One request fits one epoch.
+The JSON continuation is private optimizer state for deterministic SGD.
+No script or native code is deserialized. Changing the provider or its
+shuffle algorithm requires a new revision and a new approval.
 """
 
 import argparse
@@ -34,6 +40,12 @@ from pathlib import Path
 
 
 LIMIT = 32 << 20
+PROVIDER = {
+    "id": "geist.example.python",
+    "revision": "1",
+    "checkpoint_format": "dense-sgd-json-1",
+    "max_rows": 262144,
+}
 
 
 def policy(inputs, outputs, gain):
@@ -42,12 +54,12 @@ def policy(inputs, outputs, gain):
     return [gain * inputs[i % len(inputs)] for i in range(outputs)]
 
 
-def fit(rows, config, client):
+def fit(rows, config, client, epoch=None, prior=None):
     """Train a bounded tanh MLP. Use a dedicated framework for larger jobs."""
     n = len(rows[0]["input"])
     m = len(rows[0]["target"])
     widths = [n, *config["hidden"], m]
-    epochs = config["epochs"]
+    epochs = config["epochs"] if epoch is None else 1
     batch = config["batch"]
     lr = config["learning_rate"]
     masks = config["masks"]
@@ -69,6 +81,19 @@ def fit(rows, config, client):
         bound = math.sqrt(6.0 / (a + b))
         weights.append([rng.uniform(-bound, bound) for _ in range(a * b)])
         biases.append([0.0] * b)
+    if prior is not None:
+        if prior["widths"] != widths:
+            raise ValueError("Checkpoint architecture changed")
+        for name, layers_in in (("weights", weights), ("biases", biases)):
+            saved = prior[name]
+            if len(saved) != len(layers_in) or any(
+                len(got) != len(expected) or not all(math.isfinite(v) for v in got)
+                for got, expected in zip(saved, layers_in)
+            ):
+                raise ValueError("Invalid checkpoint weights")
+            layers_in[:] = saved
+    if epoch is not None:
+        rng = random.Random(f"{config['seed']}:{epoch}")
     order = list(range(len(rows)))
     for _ in range(epochs):
         rng.shuffle(order)
@@ -117,6 +142,30 @@ def fit(rows, config, client):
 
 
 def handle(message, gain, client):
+    if set(message) == {"Describe"}:
+        return {"Description": PROVIDER}
+    if set(message) == {"Train"}:
+        req = message["Train"]
+        epoch, task, token = req["epoch"], req["task"], req["continuation"]
+        if req["provider"] != PROVIDER or not 1 <= epoch <= req["config"]["epochs"]:
+            raise ValueError("Request incompatible with this trainer")
+        if len(req["rows"]) > PROVIDER["max_rows"]:
+            raise ValueError("Too many examples")
+        if (token is None) != (epoch == 1):
+            raise ValueError("Missing or unexpected checkpoint")
+        previous = None
+        if token is not None:
+            if len(token) > 8 << 20:
+                raise ValueError("Oversized checkpoint")
+            previous = json.loads(token)
+            if previous["epoch"] != epoch - 1 or previous["task"] != task:
+                raise ValueError("Checkpoint belongs to another training block")
+        state = fit(req["rows"], req["config"], client, epoch, previous)["Weights"]
+        state.update(task=task, epoch=epoch)
+        continuation = json.dumps(state, separators=(",", ":"), allow_nan=False)
+        if len(continuation) > 8 << 20:
+            raise ValueError("Checkpoint exceeds the continuation limit")
+        return {"Training": {**state, "provider": PROVIDER, "continuation": continuation}}
     if set(message) == {"Decide"}:
         req = message["Decide"]
         output = policy(req["input"], req["outputs"], gain)

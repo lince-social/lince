@@ -54,6 +54,7 @@ pub(super) fn show(
     page: NodeIdx,
     header: lince_content::reactive::Signal<Arc<str>>,
 ) {
+    crate::geist::composer(w,page,None);
     let Some(folder) = w.ext::<super::bench_castle::Folder>() else {
         look::paragraph(
             w,

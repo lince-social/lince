@@ -87,6 +87,8 @@ pub struct Licence {
 
 /// The inspection overlays the General tab switches (EM45).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case",deny_unknown_fields)]
 pub enum Inspect {
     Click,
     Hover,
@@ -117,6 +119,7 @@ impl Inspect {
 
 /// The settings the edit panel shows and changes.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Settings {
     /// "Always show controls" (EM42, CC6).
     pub always_controls: bool,
@@ -171,6 +174,8 @@ impl Default for Settings {
 
 /// One setting's new value.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case",deny_unknown_fields)]
 pub enum Setting {
     AlwaysControls(bool),
     Physics(bool),
@@ -188,6 +193,8 @@ pub enum Setting {
 
 /// What the user asked of the workspace, for the Program to carry out.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Op {
     Set(Setting),
     ReloadWorkspaceSettings,

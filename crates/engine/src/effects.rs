@@ -29,6 +29,10 @@ impl Engine {
         let changed = self.effects_changed.subscribe();
         tokio::spawn(async move {
             let recovery = self.effect_execution.lock().await;
+            if let Err(error) = self.recover_karma_geist().await {
+                tracing::warn!(%error, "Could not recover interrupted Geist deliveries");
+                return;
+            }
             if let Err(error) = store::sqlx::query("UPDATE effect_queue SET status = 'uncertain', result = 'Worker stopped after claiming this effect; inspect before retrying', finished_at = ? WHERE status = 'running'")
                 .bind(nucleus::execution::now().to_rfc3339()).execute(&self.store.pool).await {
                 tracing::warn!(%error, "Could not recover interrupted effects");
@@ -39,7 +43,7 @@ impl Engine {
                 tracing::warn!(%error, "Could not recover command evaluations");
                 return;
             }
-            let lanes = [EffectLane::Actions, EffectLane::Commands]
+            let lanes = [EffectLane::Actions, EffectLane::Commands, EffectLane::Geist]
                 .into_iter()
                 .chain(std::iter::repeat_n(EffectLane::UnlimitedCommands, 4));
             let workers = lanes.map(|lane| {
@@ -84,9 +88,7 @@ impl Engine {
             && store::misc::first_due_effect(&self.store.pool)
                 .await?
                 .as_ref()
-                .is_none_or(|effect| {
-                    !database_effect(effect) && !self.controlled_command_effect(effect)
-                });
+                .is_none_or(|effect| !database_effect(effect) && !self.controlled_effect(effect));
         Ok(DatabaseEffects {
             outcomes,
             pending,
@@ -106,64 +108,25 @@ impl Engine {
         drop(guard);
         for effect in effects {
             crate::rule_runtime::execution_checkpoint(false).await?;
-            if database_only
-                && !database_effect(&effect)
-                && !self.controlled_command_effect(&effect)
-            {
+            if effect.kind == "geist" && !self.karma_geist_ready() {
+                // Keep the original pending intent until the production host
+                // is installed. The setter wakes this worker.
+                continue;
+            }
+            if database_only && !database_effect(&effect) && !self.controlled_effect(&effect) {
                 break;
             }
             if !store::misc::claim_effect(&self.store.pool, &effect.uid).await? {
                 continue;
             }
-            let execution = match effect.payload.get("occurrence") {
-                Some(occurrence) => {
-                    let occurrence = decode(occurrence).map_err(EngineError::Json)?;
-                    crate::rule_runtime::EFFECT_OCCURRENCE
-                        .scope(
-                            occurrence,
-                            self.execute_effect(&effect.uid, &effect.kind, &effect.payload),
-                        )
-                        .await
-                }
-                None => {
-                    self.execute_effect(&effect.uid, &effect.kind, &effect.payload)
-                        .await
-                }
+            let dispatch = self.dispatch_claimed_effect(&effect, signer.as_ref());
+            let (ok, result) = if let Some(ancestry) = effect.payload.get("karma_ancestry") {
+                store::karma::geist::ANCESTRY
+                    .scope(decode(ancestry)?, dispatch)
+                    .await?
+            } else {
+                dispatch.await?
             };
-            let (ok, result) = match execution {
-                Ok(result) => result,
-                Err(error @ EngineError::ExecutionLimit(_)) => return Err(error),
-                Err(error) => (false, error.to_string()),
-            };
-            let request = effect.payload["request_id"].as_str().unwrap_or(&effect.uid);
-            if !ok {
-                self.fail_command(request, &result).await?;
-            }
-            store::misc::finish_effect(&self.store.pool, &effect.uid, ok, &result).await?;
-            self.effects_changed
-                .send_modify(|revision| *revision = revision.wrapping_add(1));
-            self.resume_command_query(&effect.payload).await?;
-            if let Some(origin) = &effect.origin_uid {
-                match append_one(
-                    &self.store,
-                    NewFact {
-                        uid: None,
-                        record_uid: origin.clone(),
-                        delta: nucleus::fact::zero_delta(),
-                        at: None,
-                        actor_uid: None,
-                        cause: Cause { kind: CauseKind::Action, uid: Some(effect.uid.clone()) },
-                        payload: Some(serde_json::json!({ "effect": effect.kind, "ok": ok, "result": result }).to_string()),
-                    },
-                    nucleus::execution::now(),
-                    signer.as_ref(),
-                ).await {
-                    Ok(Some(fact)) => { let _ = self.bus.send(fact); }
-                    Ok(None) => {}
-                    Err(error) => tracing::warn!(effect = effect.uid, %error, "Could not attach the effect result to its Record"),
-                }
-            }
-            self.notify_query_changed();
             out.push(EffectOutcome {
                 uid: effect.uid,
                 kind: effect.kind,
@@ -177,9 +140,85 @@ impl Engine {
         Ok(out)
     }
 
-    fn controlled_command_effect(&self, effect: &store::misc::EffectRow) -> bool {
+    async fn dispatch_claimed_effect(
+        &self,
+        effect: &store::misc::EffectRow,
+        signer: Option<&crate::trust::Signer>,
+    ) -> Result<(bool, String), EngineError> {
+        let execution = match effect.payload.get("occurrence") {
+            Some(occurrence) => {
+                let occurrence = decode(occurrence).map_err(EngineError::Json)?;
+                crate::rule_runtime::EFFECT_OCCURRENCE
+                    .scope(
+                        occurrence,
+                        self.execute_effect(&effect.uid, &effect.kind, &effect.payload),
+                    )
+                    .await
+            }
+            None => {
+                self.execute_effect(&effect.uid, &effect.kind, &effect.payload)
+                    .await
+            }
+        };
+        let (ok, result) = match execution {
+            Ok(result) => result,
+            Err(error @ EngineError::ExecutionLimit(_)) => return Err(error),
+            Err(error) => (false, error.to_string()),
+        };
+        let request = effect.payload["request_id"].as_str().unwrap_or(&effect.uid);
+        if !ok && effect.kind != "geist" {
+            self.fail_command(request, &result).await?;
+        }
+        store::misc::finish_effect(&self.store.pool, &effect.uid, ok, &result).await?;
+        self.effects_changed
+            .send_modify(|revision| *revision = revision.wrapping_add(1));
+        self.resume_command_query(&effect.payload).await?;
+        // A Geist outcome is already recorded in the private delivery
+        // table. A public copy on its target could disclose observations.
+        if effect.kind != "geist"
+            && let Some(origin) = &effect.origin_uid
+        {
+            match append_one(
+                &self.store,
+                NewFact {
+                    uid: None,
+                    record_uid: origin.clone(),
+                    delta: nucleus::fact::zero_delta(),
+                    at: None,
+                    actor_uid: None,
+                    cause: Cause {
+                        kind: CauseKind::Action,
+                        uid: Some(effect.uid.clone()),
+                    },
+                    payload: Some(
+                        serde_json::json!({ "effect": effect.kind, "ok": ok, "result": result })
+                            .to_string(),
+                    ),
+                },
+                nucleus::execution::now(),
+                signer,
+            )
+            .await
+            {
+                Ok(Some(fact)) => {
+                    let _ = self.bus.send(fact);
+                }
+                Ok(None) => {}
+                Err(error) => {
+                    tracing::warn!(effect = effect.uid, %error, "Could not attach the effect result to its Record")
+                }
+            }
+        }
+        self.notify_query_changed();
+        Ok((ok, result))
+    }
+
+    fn controlled_effect(&self, effect: &store::misc::EffectRow) -> bool {
         if nucleus::execution::current().is_none() {
             return false;
+        }
+        if effect.kind == "geist" {
+            return self.has_recorded_karma_geist_reply(&effect.payload["geist"]);
         }
         if !matches!(effect.kind.as_str(), "command" | "signal" | "saved-command") {
             return false;
@@ -202,6 +241,10 @@ impl Engine {
         kind: &str,
         payload: &serde_json::Value,
     ) -> Result<(bool, String), EngineError> {
+        if kind == "geist" {
+            let invocation = decode(&payload["geist"])?;
+            return self.execute_karma_geist(request, invocation).await;
+        }
         let actor = payload.get("actor").and_then(|value| value.as_str());
         let rule = if let Some(uid) = payload.get("rule").and_then(|value| value.as_str()) {
             let current = store::recurrence::get(&self.store.pool, uid).await?;

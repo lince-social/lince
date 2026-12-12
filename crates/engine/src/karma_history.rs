@@ -108,7 +108,7 @@ impl Engine {
         &self,
         rule: &store::recurrence::Recurrence,
     ) -> Evidence {
-        let inputs = match &rule.condition {
+        let mut inputs = match &rule.condition {
             None => Some(Vec::new()),
             Some(condition) => match condition.parsed() {
                 Ok(condition) => self
@@ -118,6 +118,14 @@ impl Engine {
                 Err(_) => None,
             },
         };
+        if let Some(inputs) = &mut inputs {
+            inputs.extend(
+                rule.consequences
+                    .iter()
+                    .filter_map(nucleus::karma::Consequence::geist_signal)
+                    .map(str::to_owned),
+            );
+        }
         Evidence {
             target: crate::karma_transfer_effects::target(rule).into(),
             source: rule

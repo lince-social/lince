@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
 pub enum Component {
     DryWood,
     Mineral,
@@ -14,6 +15,48 @@ pub enum Component {
     Rubber,
     Glass,
     Stone,
+    /// The key points to a persistent component definition in the scenario.
+    /// The grams of each new component close independently.
+    Custom(u64),
+}
+
+impl From<Component> for String {
+    fn from(key: Component) -> String {
+        match key {
+            Component::DryWood => "DryWood".into(),
+            Component::Mineral => "Mineral".into(),
+            Component::Topsoil => "Topsoil".into(),
+            Component::Water => "Water".into(),
+            Component::Metal => "Metal".into(),
+            Component::Rubber => "Rubber".into(),
+            Component::Glass => "Glass".into(),
+            Component::Stone => "Stone".into(),
+            Component::Custom(id) => format!("component/{id}"),
+        }
+    }
+}
+
+impl TryFrom<String> for Component {
+    type Error = &'static str;
+
+    fn try_from(key: String) -> Result<Self, Self::Error> {
+        Ok(match key.as_str() {
+            "DryWood" => Self::DryWood,
+            "Mineral" => Self::Mineral,
+            "Topsoil" => Self::Topsoil,
+            "Water" => Self::Water,
+            "Metal" => Self::Metal,
+            "Rubber" => Self::Rubber,
+            "Glass" => Self::Glass,
+            "Stone" => Self::Stone,
+            _ => Self::Custom(
+                key.strip_prefix("component/")
+                    .and_then(|v| v.parse::<u64>().ok())
+                    .filter(|&id| id != 0 && key == format!("component/{id}"))
+                    .ok_or("unrecognized material component")?,
+            ),
+        })
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -45,10 +88,11 @@ impl Lot {
         }
     }
 
-    fn mass(&self) -> Result<u64, String> {
+    pub fn mass(&self) -> Result<u64, String> {
         if self.id == 0
             || self.name.is_empty()
             || self.grams.is_empty()
+            || self.grams.contains_key(&Component::Custom(0))
             || self.grams.values().any(|&g| g == 0)
         {
             return Err("empty lot or component".into());
@@ -124,6 +168,19 @@ pub struct Receipt {
     pub at_s: u64,
     pub branch: u64,
     pub revision: u64,
+}
+
+/// Per-component quantities, including transfers across the simulation
+/// boundary. Reserved grams are part of the closing balance until consumed.
+#[derive(Clone, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub struct Balance {
+    pub opening_g: u128,
+    pub incoming_g: u128,
+    pub created_g: u128,
+    pub outgoing_g: u128,
+    pub removed_g: u128,
+    pub closing_g: u128,
+    pub reserved_g: u128,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -388,6 +445,70 @@ impl Ledger {
 
     pub fn revision(&self) -> u64 {
         self.revision
+    }
+
+    pub fn geometry(&self) -> u64 {
+        self.geometry
+    }
+
+    pub fn branch(&self) -> u64 {
+        self.branch
+    }
+
+    pub fn time_s(&self) -> u64 {
+        self.time_s
+    }
+
+    pub fn balances(&self) -> Result<BTreeMap<Component, Balance>, String> {
+        let mut totals = BTreeMap::<Component, Balance>::new();
+        for lot in &self.opening {
+            for (&component, &grams) in &lot.grams {
+                totals.entry(component).or_default().opening_g += u128::from(grams);
+            }
+        }
+        for receipt in self.postings() {
+            let c = &receipt.change;
+            match c.boundary {
+                Boundary::Internal => {}
+                Boundary::Import { .. } | Boundary::Create { .. } => {
+                    for product in &c.outputs {
+                        for (&component, &grams) in &product.lot.grams {
+                            let row = totals.entry(component).or_default();
+                            if matches!(c.boundary, Boundary::Import { .. }) {
+                                row.incoming_g += u128::from(grams);
+                            } else {
+                                row.created_g += u128::from(grams);
+                            }
+                        }
+                    }
+                }
+                Boundary::Export { .. } | Boundary::Remove { .. } => {
+                    for p in &c.inputs {
+                        let row = totals.entry(p.component).or_default();
+                        if matches!(c.boundary, Boundary::Export { .. }) {
+                            row.outgoing_g += u128::from(p.grams);
+                        } else {
+                            row.removed_g += u128::from(p.grams);
+                        }
+                    }
+                }
+            }
+        }
+        for lot in self.stock() {
+            for (&component, &grams) in &lot.grams {
+                totals.entry(component).or_default().closing_g += u128::from(grams);
+            }
+        }
+        for p in self.pending().flat_map(|c| &c.inputs) {
+            totals.entry(p.component).or_default().reserved_g += u128::from(p.grams);
+        }
+        if totals.values().any(|b| {
+            b.opening_g + b.incoming_g + b.created_g != b.closing_g + b.outgoing_g + b.removed_g
+                || b.reserved_g > b.closing_g
+        }) {
+            return Err("component balance disagrees with stock or reservations".into());
+        }
+        Ok(totals)
     }
 
     pub fn location(&self, id: u64) -> Option<&Location> {

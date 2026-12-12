@@ -1,0 +1,148 @@
+[
+  {
+    "name": "Wait for rain",
+    "assumptions": "An event is water arriving at the tank. Predictions make no contribution to its balance. The decision at 60 seconds follows the level reading.",
+    "readings": [["water","L",0,20,4]],
+    "actions": [["pump","L",0,2,0]],
+    "dynamics": "x0+x1",
+    "step_ms": 30000, "horizon": 3, "release": 2,
+    "events": [[2,"water",3]],
+    "targets": [["water",1,3,[0,10]],["water",3,3,[6,10]]],
+    "variants": {
+      "Pump now": [{"actor":"pump","read":["water"],"change":["pump"],"text":"m0=m0+1; 2, m0 == 1","gate":true}],
+      "Reconsider": [{"actor":"pump","read":["water"],"change":["pump"],"text":"m0=m0+1; 2, m0 == 3 && x0 < 6","gate":true}],
+      "Wait": [{"actor":"pump","read":["water"],"change":["pump"],"text":"0, 0","gate":true}]
+    }
+  },
+  {
+    "name": "Two hinges and a lamp",
+    "assumptions": "Small-angle oscillators integrated with a 10 millisecond symplectic step. The lamp has an independent gate. The passive hinge cannot be actuated.",
+    "readings": [["left","rad",-5,5,0],["left rate","rad/s",-20,20,0],["right","rad",-5,5,0],["right rate","rad/s",-20,20,1],["light","1",0,1,0]],
+    "actions": [["impulse","rad/s",-1,1,0],["lamp","1",0,1,0]],
+    "dynamics": "x0+0.01*(x1+x5-0.0981*x0), x1+x5-0.0981*x0, x2+0.01*(x3-0.0981*x2), x3-0.0981*x2, x6",
+    "step_ms":10, "horizon": 600, "release": 500,
+    "events": [[150,"right rate",0.25]],
+    "targets": [["left",1,600,[-0.8,0.8]],["light",101,101,[1,1]]],
+    "variants": {
+      "Reproduce the push": [
+        {"actor":"left hinge","read":["right rate","left rate"],"change":["impulse"],"text":"clamp(x0-x1,-1,1), abs(x0-x1)>0.0001","gate":true},
+        {"actor":"board","read":["left","right"],"change":["lamp"],"text":"m0=m0+1; if(abs(x0-x1)<0.01 && m0<401 && m0%100<20,1,0)"}
+      ]
+    }
+  },
+  {
+    "name": "Cart crossing",
+    "assumptions": "A vertical load-distribution proxy only. The bridge owner checks contacts, flow and withdrawal along the full route.",
+    "readings": [["load","N",0,10000,0],["bearing margin","N",-10000,10000,0],["flow area","m²",0,2,1]],
+    "actions": [["left support","N",0,2000,0],["right support","N",0,2000,0]],
+    "dynamics":"x0,x3+x4-x0,x2",
+    "step_ms":100, "horizon": 100, "release": 55,
+    "events":[[10,"load",2354.4],[90,"load",-2354.4]],
+    "targets":[["bearing margin",1,100,[0,4000]],["flow area",1,100,[0.95,2]]],
+    "variants":{
+      "Central":[{"actor":"planner","read":["load"],"change":["left support","right support"],"text":"x0*0.5,x0*0.5"}],
+      "Local":[{"actor":"left support","read":["load"],"change":["left support"],"text":"x0*0.5"},{"actor":"right support","read":["load"],"change":["right support"],"text":"x0*0.5"}]
+    }
+  },
+  {
+    "name":"Seat disturbance",
+    "assumptions":"One rotational coordinate and linear viscous damping. Use the chair solver to check slipping, reactions, spares and contact.",
+    "readings":[["tilt","rad",-3.2,3.2,0],["angular rate","rad/s",-10,10,0],["push","N",-100,100,0]],
+    "actions":[["counter moment","N·m",-30,30,0]],
+    "dynamics":"m0=x1+0.01*(0.6*x2-x3-120*x0-10*x1)/4.2; x0+0.01*m0,m0,x2",
+    "step_ms":10,"horizon":300,"release":150,
+    "events":[[10,"push",20],[30,"push",-20]],
+    "targets":[["tilt",1,300,[-0.0872665,0.0872665]],["tilt",300,300,[-0.0174533,0.0174533]]],
+    "variants":{"Counter":[{"actor":"chair","read":["push"],"change":["counter moment"],"text":"clamp(0.6*x0,-30,30)"}]}
+  },
+  {
+    "name":"Bell choir",
+    "assumptions":"Binary hammer strikes, one melody slot each interval. Remove the first bell by lowering its availability to zero.",
+    "readings":[["first available","1",0,1,1],["strike","1",0,2,0]],
+    "actions":[["first","1",0,1,0],["second","1",0,1,0]],
+    "dynamics":"x0,x0*x2+x3",
+    "step_ms":250,"horizon":8,"release":7,"events":[[3,"first available",-1]],
+    "targets":[["strike",1,8,[1,1]]],
+    "variants":{"Redistribute":[{"actor":"conductor","read":["first available"],"change":["first","second"],"text":"x0,1-x0"}]}
+  },
+  {
+    "name":"Self-balancing shelf",
+    "assumptions":"Static moment about the shelf center. An added load is represented by its measured moment.",
+    "readings":[["load","N·m",-100,100,4],["moment","N·m",-200,200,4]],
+    "actions":[["book shift","m",-1,1,0]],
+    "dynamics":"x0,x0+20*x2",
+    "step_ms":500,"horizon":12,"release":9,"events":[[5,"load",12]],
+    "targets":[["moment",1,12,[-1,1]]],
+    "variants":{"Balance":[{"actor":"shelf","read":["load"],"change":["book shift"],"text":"clamp(-x0/20,-1,1)"}]}
+  },
+  {
+    "name":"Greenhouse",
+    "assumptions":"A reservoir supplies the beds. Evaporation is a measured loss and replenishment is an external event.",
+    "readings":[["reservoir","L",0,500,100],["bed","L",0,500,40],["evaporated","L",0,500,0]],
+    "actions":[["irrigation","L",0,10,0]],
+    "dynamics":"m0=min(x1+x3,3);x0-x3,x1+x3-m0,x2+m0",
+    "step_ms":3600000,"horizon":24,"release":18,"events":[[8,"reservoir",10]],
+    "targets":[["bed",1,24,[25,45]],["reservoir",1,24,[1,500]]],
+    "variants":{"Maintain":[{"actor":"gardener","read":["reservoir","bed"],"change":["irrigation"],"text":"min(x0,clamp(38-x1,0,10))"}]}
+  },
+  {
+    "name":"Folding room",
+    "assumptions":"A hinged table projects its width into the corridor. Every intermediate angle is evaluated.",
+    "readings":[["angle","rad",0,1.571,0],["clearance","m",0,3,1]],
+    "actions":[["fold","rad",0,0.1,0]],
+    "dynamics":"m0=min(1.57079632679,x0+x2); m0,2-cos(m0)",
+    "step_ms":100,"horizon":18,"release":8,"events":[],
+    "targets":[["clearance",1,18,[1,3]],["angle",18,18,[1.57,1.571]]],
+    "variants":{"Retract":[{"actor":"table","read":["angle"],"change":["fold"],"text":"if(x0<1.57,0.1,0)"}]}
+  },
+  {
+    "name":"Electronic instrument",
+    "assumptions":"The sensor disturbance affects the measured voltage. The scorer reads the analog result before display smoothing.",
+    "readings":[["noise","V",-2,2,0],["signal error","V",-4,4,0],["display","V",-4,4,0]],
+    "actions":[["compensation","V",-2,2,0]],
+    "dynamics":"x0,x0+x3,0.9*x2+0.1*(x0+x3)",
+    "step_ms":1,"horizon":100,"release":80,"events":[[20,"noise",0.4],[56,"noise",-0.6]],
+    "targets":[["signal error",1,100,[-0.01,0.01]]],
+    "variants":{"Subtract reference":[{"actor":"conditioner","read":["noise"],"change":["compensation"],"text":"-x0"}]}
+  },
+  {
+    "name":"Responsive courtyard",
+    "assumptions":"Runoff enters a retention bed with an independently observed downstream outlet. Water is conserved within these two compartments.",
+    "readings":[["basin","L",0,500,10],["downstream","L",0,500,0]],
+    "actions":[["retained fraction","1",0,1,0]],
+    "dynamics":"x0*x2,x1+x0*(1-x2)",
+    "step_ms":60000,"horizon":10,"release":6,"events":[[4,"basin",30]],
+    "targets":[["downstream",1,10,[0,12]],["basin",1,10,[0,40]]],
+    "variants":{"Hold":[{"actor":"paving","read":["basin"],"change":["retained fraction"],"text":"if(x0>40,40/x0,1)"}]}
+  },
+  {
+    "name":"A machine that teaches",
+    "assumptions":"A visual cutaway follows a crank. The view controller can choose an angle but cannot change the crank's measured motion.",
+    "readings":[["crank","rad",0,10,0],["view","rad",0,10,0],["error","rad",-10,10,0]],
+    "actions":[["cutaway","rad",0,10,0]],
+    "dynamics":"x0+0.1,x3,x3-x0-0.1",
+    "step_ms":100,"horizon":60,"release":40,"events":[],
+    "targets":[["error",1,60,[-0.01,0.01]],["crank",60,60,[5.99,6.01]]],
+    "variants":{"Follow":[{"actor":"guide","read":["crank"],"change":["cutaway"],"text":"x0+0.1"}]}
+  },
+  {
+    "name":"City block",
+    "assumptions":"Discrete arrivals and deliveries. Each departure spends one unit of capacity and removes one queued shipment.",
+    "readings":[["queue","shipment",0,1000,20],["delivered","shipment",0,1000,0],["capacity","shipment",0,10,5]],
+    "actions":[["dispatch","shipment",0,10,0]],
+    "dynamics":"m0=min(x2,min(x0,x3));x0-m0,x1+m0,x2",
+    "step_ms":60000,"horizon":12,"release":7,"events":[[6,"queue",10],[7,"capacity",-3]],
+    "targets":[["queue",12,12,[0,0]],["delivered",12,12,[30,30]]],
+    "variants":{"Meter":[{"actor":"depot","read":["queue","capacity"],"change":["dispatch"],"text":"min(x0,x1)"}]}
+  },
+  {
+    "name":"Fictional ecosystem",
+    "assumptions":"Two populations exchange members. Only the explicit creation event increases total population. Gravity changes the migration response.",
+    "readings":[["north","member",0,500,50],["south","member",0,500,10],["gravity","m/s²",0,20,9.81]],
+    "actions":[["migration","member",0,5,0]],
+    "dynamics":"x0-x3,x1+x3,x2",
+    "step_ms":3600000,"horizon":24,"release":15,"events":[[12,"north",10],[12,"gravity",-4]],
+    "targets":[["north",24,24,[34,36]],["south",24,24,[34,36]]],
+    "variants":{"Migrate":[{"actor":"population","read":["north","south","gravity"],"change":["migration"],"text":"min(clamp((x0-x1)/2,0,5),x2)"}]}
+  }
+]

@@ -10,6 +10,7 @@ mod transfer_discard;
 pub mod access;
 pub mod action_intent;
 pub mod actions;
+pub mod geist;
 pub mod ailuros;
 pub mod append;
 pub mod area_transition;
@@ -51,6 +52,7 @@ pub mod inventory;
 pub mod karma_control;
 mod karma_editor;
 pub mod karma_execution;
+pub mod karma_geist;
 pub mod karma_habits;
 pub mod karma_history;
 pub mod karma_preview;
@@ -153,6 +155,7 @@ use tokio::sync::{Mutex, broadcast, watch};
 pub use error::EngineError;
 
 pub struct Engine {
+    pub behaviors: geist::Registry,
     pub(crate) meal_runtime: optimization::Runtime,
     pub(crate) knowledge: knowledge::Runtime,
     pub signal_streams: signal_streams::Runtime,
@@ -197,6 +200,8 @@ pub struct Engine {
     config_changed: watch::Sender<u64>,
     karma_runtime_config: RwLock<Option<karma_runtime::KarmaDeadlineDirectorConfig>>,
     karma_preview_runner: RwLock<Option<std::sync::Arc<dyn karma_preview::Runner>>>,
+    karma_geist_host: RwLock<Option<std::sync::Arc<dyn karma_geist::Host>>>,
+    karma_geist_replies: RwLock<Vec<karma_geist::RecordedReply>>,
     pub(crate) rule_index: Mutex<Option<(u64, std::sync::Arc<rule_runtime::RuleIndex>)>>,
     pub(crate) rule_execution: Mutex<()>,
     pub(crate) transfer_need_execution: Mutex<()>,
@@ -268,6 +273,7 @@ impl Engine {
             store::sync_activity::retention(&store.pool).await?.enabled,
         );
         let engine = Engine {
+            behaviors: geist::Registry::default(),
             knowledge: knowledge::Runtime::default(),
             signal_streams: Default::default(),
             projection: projection::Controller::default(),
@@ -310,6 +316,8 @@ impl Engine {
             config_changed,
             karma_runtime_config: RwLock::new(None),
             karma_preview_runner: RwLock::new(None),
+            karma_geist_host: RwLock::new(None),
+            karma_geist_replies: RwLock::new(Vec::new()),
             rule_index: Mutex::new(None),
             rule_execution: Mutex::new(()),
             transfer_need_execution: Mutex::new(()),

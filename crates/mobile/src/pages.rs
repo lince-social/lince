@@ -518,7 +518,7 @@ fn record(world: &mut World, parent: Entity, uid: &str) {
     );
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
 pub enum RecordControl {
     Assertion,
     Assignee,

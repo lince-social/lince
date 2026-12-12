@@ -497,7 +497,7 @@ impl Router {
         }
         Ok(expired)
     }
-    fn begin(
+    pub(super) fn begin(
         &mut self,
         feature: &mut (impl Feature + ?Sized),
         now: u64,
@@ -522,7 +522,7 @@ impl Router {
             .ok_or("Decision time overflow")?;
         Ok(None)
     }
-    fn finish(
+    pub(super) fn finish(
         &mut self,
         feature: &mut (impl Feature + ?Sized),
         now: u64,

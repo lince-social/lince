@@ -280,6 +280,7 @@ fn titled(w: &mut World, parent: NodeIdx, title: &str, pad: f32, gap: f32) -> No
 /// A captioned one-line field: a 13 px Ink caption, then the old one-line editor (16 px Ink,
 /// padding 4, the accent border at "Control border thickness"), the width of `parent`, holding
 /// `value`. Its accessible name is the caption. The old `sand_panel::field`.
+#[track_caller]
 pub fn field(
     w: &mut World,
     parent: NodeIdx,
@@ -317,6 +318,7 @@ pub fn column_layout() -> LayoutStyle {
 }
 
 /// A fixed label with a role and a name.
+#[track_caller]
 pub fn label(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str) -> NodeIdx {
     let n = w.label(parent, LayoutStyle::default(), text(size, colour), s);
     w.semantics(
@@ -351,6 +353,7 @@ pub fn paragraph(w: &mut World, parent: NodeIdx, size: f32, colour: u32, s: &str
 
 /// A label kept current by a computation, named `name` for the test protocol (its text is its
 /// value).
+#[track_caller]
 pub fn value_label(
     w: &mut World,
     parent: NodeIdx,
@@ -373,6 +376,7 @@ pub fn value_label(
 }
 
 /// A status line: named `name`, its text its value, announced politely when it changes.
+#[track_caller]
 pub fn status(
     w: &mut World,
     parent: NodeIdx,
@@ -398,6 +402,7 @@ pub fn status(
 }
 
 /// Makes `n` a focusable button named `name` that runs `f`.
+#[track_caller]
 pub fn make_button(
     w: &mut World,
     n: NodeIdx,
@@ -438,6 +443,7 @@ pub fn button_layout() -> LayoutStyle {
 /// A text button with a fixed label; its accessible name is the label. The old button: no fill,
 /// the control border in the accent, the button roundness, a 14 px Ink label, padding 8 × 5, at
 /// least 30 high. It is one row (the label carries the frame), so `w.text_of` reads its label.
+#[track_caller]
 pub fn button(
     w: &mut World,
     parent: NodeIdx,
@@ -452,6 +458,7 @@ pub fn button(
 
 /// A bordered button at layout `l`, its label centred (the old buttons, at a size of the
 /// caller's).
+#[track_caller]
 pub fn boxed_button(
     w: &mut World,
     parent: NodeIdx,
@@ -472,6 +479,7 @@ pub fn boxed_button(
 
 /// A button whose label a computation keeps current, under a fixed accessible name (the old
 /// button's look).
+#[track_caller]
 pub fn bound_button(
     w: &mut World,
     parent: NodeIdx,
@@ -487,6 +495,7 @@ pub fn bound_button(
 
 /// A link-like text button with no frame: a 14 px accent label, padding 4 (for a row of choices
 /// inside a line of text; the old buttons all had frames, so prefer [`button`]).
+#[track_caller]
 pub fn text_button(
     w: &mut World,
     parent: NodeIdx,
@@ -506,6 +515,7 @@ pub fn text_button(
 /// A one-line text input of its own (not bound to a Record), at most `max_chars` characters,
 /// starting with `initial`. The old one-line editor: 16 px Ink on a 20 px line, padding 4, the
 /// control border in the accent, no fill.
+#[track_caller]
 pub fn input(
     w: &mut World,
     parent: NodeIdx,
@@ -552,6 +562,7 @@ pub fn field_text(w: &World, f: NodeIdx) -> String {
 }
 
 /// Runs `action` when Enter is pressed in field `f` (not while composing, not on key repeat).
+#[track_caller]
 pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'static) {
     if let Some(fs) = w.fields.get_mut(&f) {
         fs.on_submit = Some(Action::Fn(Rc::new(move |w: &mut World, _| action(w))));
@@ -560,6 +571,7 @@ pub fn on_submit(w: &mut World, f: NodeIdx, action: impl Fn(&mut World) + 'stati
 
 /// Gives `n` a key handler (it runs before Content's defaults; return `true` when the key was
 /// used) and makes it focusable.
+#[track_caller]
 pub fn on_key(
     w: &mut World,
     n: NodeIdx,

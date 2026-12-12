@@ -65,6 +65,7 @@ pub fn copies_line(copies: u64) -> String {
 
 /// The assembly's store.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Store {
     pub placements: usize,
     pub occurrences: usize,
@@ -74,6 +75,7 @@ pub struct Store {
 
 /// One occurrence, as the list shows it.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Row {
     /// Its placement and the names of the slots below it: "Bracket assembly 1 / Screw".
     pub path: Arc<str>,
@@ -86,6 +88,7 @@ pub struct Row {
 
 /// How the selected placement stands to the canvas.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub enum Link {
     /// It is linked to this canvas item.
     Linked { placement: Arc<str> },
@@ -97,6 +100,7 @@ pub enum Link {
 
 /// The selected occurrence.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Selected {
     pub path: Arc<str>,
     pub definition: Arc<str>,
@@ -115,6 +119,7 @@ pub struct Selected {
 
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub rows: Vec<Row>,
@@ -131,6 +136,8 @@ pub struct View {
 
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Action {
     /// A new store holding the bracket assembly, in place of the one there.
     Open,

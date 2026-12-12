@@ -1,6 +1,7 @@
 //! Atomic publication for private scenarios. All writers use this directory's lock.
-//! The only visible decision is HEAD. Nothing here can publish an independent Desk edit
-//! alongside a ledger. Those owners must first participate in the same transaction.
+//! A private change is decided by HEAD. For a joined scene change the
+//! journal's durable receipt decides, and HEAD is repaired from that receipt
+//! before the scenario may be read or written again.
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -27,6 +28,8 @@ pub enum Product {
     /// Undo of the first generation keeps an immutable history without an active product.
     Empty,
     Binding,
+    Journal,
+    Native,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -110,9 +113,49 @@ pub struct Branch<'a> {
     _lock: File,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Pending {
+    root: Digest,
+    document: [u8; 16],
+    request: String,
+    edit: Digest,
+    seen: u64,
+}
+
 impl<'a> Branch<'a> {
     /// Open in a host-owned directory. Never wait behind another writer on a UI thread.
     pub fn open(dir: &'a Path) -> Result<Self, String> {
+        Self::recover(dir, |_| Err("reopen with the bound scene journal".into()))
+    }
+
+    /// Supply the recovered, authoritative document journal. A missing
+    /// receipt after a clean reopen means the edit never committed.
+    pub fn open_model<S: lince_journal::Storage, C: lince_journal::model::Chunks>(
+        dir: &'a Path,
+        store: &lince_journal::model::ModelStore<S, C>,
+    ) -> Result<Self, String> {
+        Self::recover(dir, |pending| {
+            if store.document().id.pid().0.to_le_bytes() != pending.document
+                || store.seen() < pending.seen
+            {
+                return Err("wrong or historical journal supplied for recovery".into());
+            }
+            let Some(receipt) = store.receipt(&pending.request) else {
+                return Ok(false);
+            };
+            let note = journal_detail(pending.root);
+            if receipt.digest != pending.edit || receipt.detail.as_deref() != Some(note.as_str()) {
+                return Err("scene receipt disagrees with scenario intent".into());
+            }
+            Ok(true)
+        })
+    }
+
+    fn recover(
+        dir: &'a Path,
+        resolve: impl FnOnce(&Pending) -> Result<bool, String>,
+    ) -> Result<Self, String> {
         fs::create_dir_all(dir).map_err(io_error)?;
         let lock = File::options()
             .create(true)
@@ -123,6 +166,41 @@ impl<'a> Branch<'a> {
             .map_err(io_error)?;
         lock.try_lock().map_err(|e| format!("branch busy: {e}"))?;
         let branch = Self { dir, _lock: lock };
+        match read(&dir.join("awaiting-scene"), INDEX_LIMIT) {
+            Ok(bytes) => {
+                let pending: Pending = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+                let manifest = branch.manifest(pending.root)?;
+                let head = branch.read_head()?;
+                if !manifest.products.contains_key(&Product::Journal)
+                    || (head != manifest.parent && head != Some(pending.root))
+                {
+                    return Err("scene intent disagrees with current branch".into());
+                }
+                let ops =
+                    lince_journal::codec::decode(&branch.product(pending.root, Product::Journal)?)
+                        .map_err(|_| "invalid pending journal operations")?;
+                let edit = lince_journal::model::Edit {
+                    actor: None,
+                    request: pending.request.clone().into(),
+                    ops,
+                };
+                if edit.digest() != pending.edit {
+                    return Err("pending journal operation digest mismatch".into());
+                }
+                if resolve(&pending)? {
+                    for h in manifest.products.values() {
+                        branch.blob(*h, LIMIT)?;
+                    }
+                    branch.write("HEAD", &pending.root)?;
+                    branch.acknowledge(pending.root, manifest.transaction)?;
+                } else if head == Some(pending.root) {
+                    return Err("missing scene receipt for committed scenario".into());
+                }
+                branch.retire_join()?;
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+            Err(e) => return Err(io_error(e)),
+        }
         // A prepare file cannot decide a commit. HEAD already points at either the complete
         // old tree or the complete new one. Verify it before releasing an abandoned intent.
         if let Some(hash) = branch.head()? {
@@ -146,6 +224,17 @@ impl<'a> Branch<'a> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
             Err(e) => Err(io_error(e)),
         }
+    }
+
+    /// Look up a prior decision within this owner's branch. A caller must
+    /// still verify the effect against the request it is acknowledging.
+    pub fn published(&self,actor:Digest,transaction:Digest)->Result<Option<Digest>,String>{
+        self.head()?;
+        if let Some(root)=self.receipt(transaction)? {
+            let record=self.manifest(root)?;
+            if record.actor!=actor || record.transaction!=transaction{return Err("conflicting receipt".into());}
+            Ok(Some(root))
+        }else{Ok(None)}
     }
 
     fn acknowledge(&self, root: Digest, transaction: Digest) -> Result<(), String> {
@@ -206,6 +295,18 @@ impl<'a> Branch<'a> {
     }
 
     pub fn head(&self) -> Result<Option<Digest>, String> {
+        if self
+            .dir
+            .join("awaiting-scene")
+            .try_exists()
+            .map_err(io_error)?
+        {
+            return Err("reopen with the bound scene journal".into());
+        }
+        self.read_head()
+    }
+
+    fn read_head(&self) -> Result<Option<Digest>, String> {
         match read(&self.dir.join("HEAD"), 32) {
             Ok(bytes) => Ok(Some(bytes.try_into().map_err(|_| "torn branch head")?)),
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -235,13 +336,92 @@ impl<'a> Branch<'a> {
         change: &Proposal,
         validate: impl FnOnce(&Manifest) -> Result<(), String>,
     ) -> Result<Digest, String> {
+        if change.products.contains_key(&Product::Journal)
+            || change
+                .parent
+                .map(|h| self.manifest(h))
+                .transpose()?
+                .is_some_and(|m| m.products.contains_key(&Product::Journal))
+        {
+            return Err("publish joined products through their model journal".into());
+        }
         self.commit(change, validate, |_| Ok(()))
+    }
+
+    fn retire_join(&self) -> Result<(), String> {
+        fs::remove_file(self.dir.join("awaiting-scene")).map_err(io_error)?;
+        self.sync()
+    }
+
+    /// The scene journal is the only decision maker in this path. The
+    /// prepared content and intent are durable before its guarded write.
+    pub(crate) fn join<S: lince_journal::Storage, C: lince_journal::model::Chunks>(
+        &mut self,
+        change: &Proposal,
+        store: &mut lince_journal::model::ModelStore<S, C>,
+        base: lince_journal::model::Revision,
+        edit: &lince_journal::model::Edit,
+        validate: impl FnOnce(&Manifest) -> Result<(), String>,
+    ) -> Result<Digest, String> {
+        if change.products.get(&Product::Journal) != Some(&lince_journal::codec::encode(&edit.ops))
+        {
+            return Err("scene product disagrees with its native operations".into());
+        }
+        let root = self.decide(
+            change,
+            |branch, manifest, root| {
+                if store.receipt(&edit.request).is_some() || store.revision() != base {
+                    return Err(
+                        "scene has changed or request already belongs to another edit".into(),
+                    );
+                }
+                let pending = Pending {
+                    root,
+                    document: store.document().id.pid().0.to_le_bytes(),
+                    request: edit.request.to_string(),
+                    edit: edit.digest(),
+                    seen: store.seen(),
+                };
+                branch.write("awaiting-scene", &encode(&pending)?)?;
+                if let Err(error) = validate(manifest) {
+                    branch.retire_join()?;
+                    return Err(error);
+                }
+                store
+                    .accept_detailed(
+                        edit,
+                        &lince_journal::model::Guard::whole(base),
+                        Some(journal_detail(root).into()),
+                    )
+                    .map_err(|e| e.to_string())?;
+                Ok(())
+            },
+            |_| Ok(()),
+        )?;
+        if self
+            .dir
+            .join("awaiting-scene")
+            .try_exists()
+            .map_err(io_error)?
+        {
+            self.retire_join()?;
+        }
+        Ok(root)
     }
 
     fn commit(
         &mut self,
         change: &Proposal,
         validate: impl FnOnce(&Manifest) -> Result<(), String>,
+        at: impl FnMut(Phase) -> Result<(), String>,
+    ) -> Result<Digest, String> {
+        self.decide(change, |_, manifest, _| validate(manifest), at)
+    }
+
+    fn decide(
+        &mut self,
+        change: &Proposal,
+        decide: impl FnOnce(&Self, &Manifest, Digest) -> Result<(), String>,
         mut at: impl FnMut(Phase) -> Result<(), String>,
     ) -> Result<Digest, String> {
         let manifest = change.manifest()?;
@@ -272,7 +452,7 @@ impl<'a> Branch<'a> {
         }
         let root = self.put(&bytes)?;
         at(Phase::Prepared)?;
-        if let Err(e) = validate(&manifest) {
+        if let Err(e) = decide(self, &manifest, root) {
             self.cleanup()?;
             return Err(e);
         }
@@ -327,9 +507,93 @@ impl<'a> Branch<'a> {
     }
 }
 
+fn journal_detail(root: Digest) -> String {
+    format!("geist-scenario/1/{}", blake3::Hash::from_bytes(root))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recover_on_both_sides_of_the_scene_decision() {
+        use lince_journal::{
+            codec,
+            model::{Edit, Guard, ModelStore},
+        };
+        use lince_scene::{
+            doc::{Definition, DefinitionKind, DocOp, Document},
+            ids::{ObjectId, RevisionId},
+        };
+        for committed in [false, true] {
+            let model = tempfile::tempdir().unwrap();
+            let site = tempfile::tempdir().unwrap();
+            let key = RevisionId::generate();
+            let mut store = ModelStore::create_dir(model.path(), Document::new()).unwrap();
+            let edit = Edit {
+                actor: None,
+                request: "project-recovery".into(),
+                ops: vec![DocOp::Define {
+                    key,
+                    definition: Definition {
+                        part: ObjectId::generate(),
+                        name: "recovered assembly".into(),
+                        kind: DefinitionKind::Part,
+                        source: None,
+                        requires: vec![],
+                        local_only: true,
+                        slots: BTreeMap::new(),
+                    },
+                }],
+            };
+            let proposal = Proposal {
+                parent: None,
+                actor: [1; 32],
+                transaction: [2; 32],
+                source: [3; 32],
+                products: BTreeMap::from([
+                    (Product::Evidence, vec![4]),
+                    (Product::Journal, codec::encode(&edit.ops)),
+                ]),
+                reservations: BTreeMap::new(),
+            };
+            let mut branch = Branch::open_model(site.path(), &store).unwrap();
+            let interrupted = branch.decide(
+                &proposal,
+                |b, _, root| {
+                    let pending = Pending {
+                        root,
+                        document: store.document().id.pid().0.to_le_bytes(),
+                        request: edit.request.to_string(),
+                        edit: edit.digest(),
+                        seen: store.seen(),
+                    };
+                    b.write("awaiting-scene", &encode(&pending)?)?;
+                    if committed {
+                        let guard = Guard::whole(store.revision());
+                        store
+                            .accept_detailed(&edit, &guard, Some(journal_detail(root).into()))
+                            .unwrap();
+                    }
+                    Err("interrupted before HEAD".into())
+                },
+                |_| Ok(()),
+            );
+            assert!(interrupted.is_err());
+            assert!(branch.head().is_err());
+            drop(branch);
+            drop(store);
+            assert!(Branch::open(site.path()).is_err());
+            let store = ModelStore::open_dir(model.path()).unwrap().0;
+            let branch = Branch::open_model(site.path(), &store).unwrap();
+            assert_eq!(branch.head().unwrap().is_some(), committed);
+            assert_eq!(
+                branch.receipt(proposal.transaction).unwrap(),
+                branch.head().unwrap()
+            );
+            assert_eq!(store.document().definitions.contains_key(&key), committed);
+        }
+    }
 
     /// Report each phase separately. Preparation includes writing the products.
     /// The acknowledgement here follows durability. Screen latency is measured

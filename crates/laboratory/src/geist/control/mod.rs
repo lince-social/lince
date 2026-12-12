@@ -34,6 +34,8 @@
 //! [`project::Project::begin_measurements`] accepts measured transitions
 //! before a feature has a simulator or a trained policy.
 mod binding;
+pub mod forecast;
+pub mod jobs;
 pub mod model;
 mod policy;
 pub use policy::Policy;

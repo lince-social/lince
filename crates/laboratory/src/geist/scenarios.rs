@@ -1,6 +1,7 @@
 //! Comparisons under identical external events and independent observations.
 pub mod bridge;
 pub mod chair;
+pub mod portable;
 
 use super::goals::{Constraint, Target, Unit, Verdict};
 use super::runtime::{self, Decision, Room, VisitPlan, VisitTrial, Will};

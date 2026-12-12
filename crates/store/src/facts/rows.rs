@@ -68,6 +68,14 @@ pub async fn insert(tx: &mut Transaction<'_, Sqlite>, fact: &Fact) -> Result<(),
     .bind(&fact.signature)
     .execute(&mut **tx)
     .await?;
+    if let Ok(ancestry) = crate::karma::geist::ANCESTRY.try_with(to_string) {
+        query("UPDATE karma_event_inbox SET ancestry = ? WHERE subject = ? AND source = ?")
+            .bind(ancestry.map_err(json_error)?)
+            .bind(&fact.record_uid)
+            .bind(&fact.uid)
+            .execute(&mut **tx)
+            .await?;
+    }
     if fact.cause.kind != CauseKind::Sync {
         log_local_tx(tx, "fact", &fact.uid, "", OpKind::Fact, None).await?;
     }

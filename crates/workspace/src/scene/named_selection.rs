@@ -74,6 +74,7 @@ pub fn reopened(n: usize) -> String {
 
 /// The panels' store.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Store {
     pub supports: usize,
     /// Twelve digits of its revision.
@@ -82,6 +83,7 @@ pub struct Store {
 
 /// One support's source as it stands.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Source {
     /// "Panel A".
     pub name: Arc<str>,
@@ -91,6 +93,7 @@ pub struct Source {
 
 /// One named selection, as the list shows it.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Row {
     pub key: Arc<str>,
     pub name: Arc<str>,
@@ -102,6 +105,7 @@ pub struct Row {
 
 /// A face offered for repair.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Candidate {
     pub face: u32,
     /// Nearest the last pose.
@@ -110,6 +114,7 @@ pub struct Candidate {
 
 /// The selected named selection.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Selected {
     pub name: Arc<str>,
     pub support: Arc<str>,
@@ -127,6 +132,7 @@ pub struct Selected {
 
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub sources: Vec<Source>,
@@ -142,6 +148,8 @@ pub struct View {
 
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Action {
     /// A new store holding the two panels, in place of the one there.
     Open,

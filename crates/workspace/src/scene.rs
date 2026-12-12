@@ -166,6 +166,7 @@ pub fn opened_without_measurement(reason: &str) -> String {
 
 /// A part of the document and its placements, as the list shows them.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Part {
     pub name: Arc<str>,
     pub placements: Vec<Placement>,
@@ -173,6 +174,7 @@ pub struct Part {
 
 /// One placement of a part: its slot's identity and whether it is the selected one.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Placement {
     pub slot: Arc<str>,
     pub selected: bool,
@@ -180,6 +182,7 @@ pub struct Placement {
 
 /// The selected placement's details and values.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Selected {
     pub root: Arc<str>,
     pub slot: Arc<str>,
@@ -197,6 +200,7 @@ pub struct Selected {
 
 /// The open workspace's scene document, as the inspector shows it.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     /// A document is open: a new draft or one read from a folder.
     pub open: bool,
@@ -245,6 +249,8 @@ pub struct View {
 
 /// What the user asked of the open workspace's document, with what was typed.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Command {
     New,
     /// The Showoff's bracket example, as a new draft.

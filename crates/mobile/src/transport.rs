@@ -51,11 +51,13 @@ fn persist(world: &mut World) {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(rename = "TransportIntent")]
 pub enum Intent {
     Enter,
     Back,
-    Panel(Panel),
+    Panel(#[schemars(with = "String")] Panel),
     Select(String),
     History,
     Page(isize),
@@ -252,6 +254,7 @@ pub(crate) fn render(world: &mut World, parent: Entity) {
         GlobalZIndex(60),
     ));
     button(world, header, "Back", Intent::Back);
+    crate::geist::launch(world,header);
     button(
         world,
         header,

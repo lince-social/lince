@@ -5,6 +5,7 @@
 mod edit;
 mod fields;
 mod mount;
+pub mod motion;
 mod publication;
 #[cfg(test)]
 mod tests;

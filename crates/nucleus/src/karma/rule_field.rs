@@ -18,8 +18,7 @@ use crate::{DecimalValue, component::ComponentState};
 const MAX_CONDITION_BYTES: usize = 4096;
 const MAX_CONDITION_DEPTH: usize = 32;
 const MAX_CONDITION_OPERATORS: usize = 128;
-const CONSEQUENCE_SYNTAX: &str =
-    "Use @record to save the calculated quantity, or @record: command(\"…\")";
+const CONSEQUENCE_SYNTAX: &str = "Use @record to save the calculated quantity, @record: geist({…}) for a binding, or @record: command(\"…\")";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct RuleIdentity {
@@ -149,6 +148,9 @@ impl RuleConsequence {
         }
         match self.consequences.as_slice() {
             [ActivateFiote] => format!("@{target}: activate-fiote"),
+            [Consequence::InvokeGeist { binding }] => {
+                format!("@{target}: geist({})", editor_json(binding))
+            }
             [InvokeCommand { command }] => format!("@{target}: run(@{command})"),
             [ShowComponent { component }] => format!("@{target}: show({})", editor_json(component)),
             [SetQuantity { value: None }] => format!("@{target}"),
@@ -183,6 +185,15 @@ fn parse_consequence(target: &str, operation: &str) -> Result<Consequence, Strin
     }
     if command == "activate-fiote" {
         return Ok(ActivateFiote);
+    }
+    if let Some(binding) = command
+        .strip_prefix("geist(")
+        .and_then(|source| source.strip_suffix(')'))
+    {
+        return Ok(Consequence::InvokeGeist {
+            binding: from_str(binding)
+                .map_err(|error| format!("Invalid Geist binding: {error}"))?,
+        });
     }
     if let Some(command) = command
         .strip_prefix("run(@")
@@ -240,6 +251,16 @@ fn display_amount(value: Option<&DecimalValue>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pinned_binding_round_trips_and_has_no_implicit_defaults() {
+        let source = r#"@log: geist({"uid":"forecast","revision":7,"operation":"decide","budget_ms":100,"review":true})"#;
+        let parsed = RuleConsequence::parse(source).unwrap();
+        assert_eq!(parsed.as_text(), source);
+        assert!(RuleConsequence::parse(&source.replace(":7,", ":0,")).is_err());
+        assert!(RuleConsequence::parse(&source.replace(":100,", ":0,")).is_err());
+        assert!(RuleConsequence::parse(&source.replace("decide", "shell")).is_err());
+    }
 
     #[test]
     fn consequence_text_round_trips_without_losing_precision_or_command_quotes() {

@@ -14,11 +14,14 @@ use crate::geist::{Digest, fingerprint};
 
 mod data;
 mod dense;
+pub mod latent;
+pub mod ppo;
 mod session;
 mod simulation;
 
 use data::Dataset;
 pub use data::{evaluate, teacher_examples, teacher_target};
+pub(in crate::geist::control) use dense::winner;
 use dense::{Layout, Scaling};
 pub use session::{Checkpoint, Epoch};
 use session::{Experiment, Job, Schedule, State, Totals};

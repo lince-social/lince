@@ -165,6 +165,27 @@ fn verify_policy(problem: &Problem, teacher: &Model) -> Result<(), String> {
 }
 
 impl Project {
+    /// Include dormant teacher weights too. Cancelling a prediction would
+    /// otherwise restore imports that never passed the caller's worker.
+    pub(in crate::geist::control) fn imported_models(&self) -> Vec<&Model> {
+        let mut models = Vec::with_capacity(4);
+        let teacher = self.teacher.as_deref();
+        for (problem, policy) in std::iter::once((&self.problem, self.model.as_ref()))
+            .chain(teacher.map(|t| (&t.problem, t.model.as_ref())))
+        {
+            if let Some(model) = problem.goal.measure.as_deref() {
+                models.push(model);
+            }
+            if let World::Prediction { transition, .. } = &problem.world {
+                models.push(transition);
+            }
+            if let Some(m) = policy {
+                models.push(m);
+            }
+        }
+        models
+    }
+
     /// All checks precede the move. The original model, private demonstrations
     /// and optimizer do not appear in the predictive model's public package.
     pub fn begin_prediction(&mut self, rows: Vec<Example>) -> Result<(), String> {

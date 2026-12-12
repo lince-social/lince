@@ -179,6 +179,12 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         })
     }
 
+    /// Borrow the frozen affine part of the online encoder for export.
+    /// Apply tanh to the resulting coordinates before prediction.
+    pub fn encoder_parameters(&self) -> (&[[f32; O]; L], &[f32; L]) {
+        (&self.online.encoder, &self.online.encoder_bias)
+    }
+
     pub fn encode(&self, observation: &[f32; O]) -> Result<[f32; L], Error> {
         finite(observation.iter().copied())?;
         let latent = encode(&self.online.encoder, &self.online.encoder_bias, observation)?;

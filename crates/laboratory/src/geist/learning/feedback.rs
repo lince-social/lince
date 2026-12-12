@@ -6,7 +6,8 @@ use crate::geist::goals::Score;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Candidate {
     pub policy: Digest,
     pub clip: Digest,
@@ -34,11 +35,12 @@ pub enum Judge {
     },
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Presentation {
     pub request: u64,
     pub clips: [Digest; 2],
     pub duration_ns: u64,
+    pub evidence: Digest,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -142,6 +144,20 @@ impl Comparisons {
             candidates.swap(0, 1);
         }
         let request = self.next;
+        let evidence = crate::geist::fingerprint(
+            &(
+                self.task,
+                self.rubric,
+                stimulus,
+                left.duration_ns,
+                request,
+                candidates.map(|c| (c.policy, c.clip)),
+                evaluation_only,
+            ),
+            4096,
+        )
+        .map_err(|_| "Invalid comparison identity")?
+        .0;
         self.next += 1;
         self.remaining -= 1;
         self.pending.insert(
@@ -157,6 +173,7 @@ impl Comparisons {
             request,
             clips: candidates.map(|c| c.clip),
             duration_ns: left.duration_ns,
+            evidence,
         })
     }
 
@@ -271,5 +288,119 @@ impl Comparisons {
         let mut result: Vec<_> = scores.into_iter().collect();
         result.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
         result
+    }
+}
+
+/// Replay a private comparison history on the same versioned evidence. The
+/// UI and headless clients both ask for the next blind presentation before
+/// recording a vote. Caller-supplied policy IDs cannot silently change which
+/// side was visible when the judge answered.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Study {
+    pub task: Digest,
+    pub rubric: Digest,
+    pub seed: u64,
+    pub budget: u16,
+    pub cost_micros: u64,
+    pub candidates: Vec<Candidate>,
+    pub votes: Vec<Vote>,
+    pub next: Option<Match>,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Match {
+    pub first: usize,
+    pub second: usize,
+    pub evaluation_only: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Vote {
+    pub pair: Match,
+    pub viewed: Presentation,
+    pub judge: Judge,
+    pub preference: Preference,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Report {
+    pub next: Option<Presentation>,
+    pub records: Vec<Judgment>,
+    pub ranking: Vec<(Digest, f64)>,
+    pub human_validation: Option<(usize, f64)>,
+    pub remaining: u16,
+    pub cost_left: u64,
+}
+
+impl Study {
+    pub fn run(self, stop: impl Fn() -> bool) -> Result<Report, String> {
+        if !(2..=4096).contains(&self.candidates.len())
+            || self.budget > 4096
+            || self.votes.len() > usize::from(self.budget)
+            || self
+                .candidates
+                .iter()
+                .any(|c| c.score.task != self.task || c.duration_ns == 0)
+        {
+            return Err("Invalid task, candidate count or comparison budget".into());
+        }
+        let mut queue = Comparisons::new(
+            self.task,
+            self.rubric,
+            self.seed,
+            self.budget,
+            self.cost_micros,
+        );
+        let show = |q: &mut Comparisons, pair: Match| {
+            let a = self
+                .candidates
+                .get(pair.first)
+                .ok_or("Unknown first candidate")?;
+            let b = self
+                .candidates
+                .get(pair.second)
+                .ok_or("Unknown second candidate")?;
+            if a.clip == b.clip {
+                return Err("Duplicate comparison clip");
+            }
+            q.present(a, b, pair.evaluation_only)
+        };
+        for vote in self.votes {
+            if stop() {
+                return Err("Feedback cancelled".into());
+            }
+            let shown = show(&mut queue, vote.pair)?;
+            if vote.viewed != shown {
+                return Err("Comparison source or display order changed".into());
+            }
+            queue.answer(shown.request, vote.judge, vote.preference)?;
+        }
+        let next = self.next.map(|pair| show(&mut queue, pair)).transpose()?;
+        // Rank by policy only when every provided trial of that policy is
+        // feasible. A later qualifying clip cannot hide an earlier failure.
+        let failed: std::collections::BTreeSet<_> = self
+            .candidates
+            .iter()
+            .filter(|c| !c.score.feasible())
+            .map(|c| c.policy)
+            .collect();
+        let eligible: Vec<_> = self
+            .candidates
+            .into_iter()
+            .filter(|c| !failed.contains(&c.policy))
+            .collect();
+        let ranking = queue.rank(&eligible);
+        let human_validation = queue.held_out_error(&eligible);
+        Ok(Report {
+            next,
+            ranking,
+            human_validation,
+            records: queue.records,
+            remaining: queue.remaining,
+            cost_left: queue.cost_left,
+        })
     }
 }

@@ -231,6 +231,17 @@ impl Model {
         self.visit_imports()
     }
 
+    pub(super) fn has_imports(&self) -> bool {
+        match &self.body {
+            Body::Onnx { .. } | Body::Legacy(_) => true,
+            Body::Chain(models) | Body::Parallel(models) => models.iter().any(Self::has_imports),
+            Body::Select { condition, yes, no } => {
+                condition.has_imports() || yes.has_imports() || no.has_imports()
+            }
+            Body::Dense(_) | Body::Rule { .. } => false,
+        }
+    }
+
     fn visit_imports(&self) -> Result<(), String> {
         match &self.body {
             Body::Onnx {
@@ -266,6 +277,16 @@ impl Model {
         let model = Self::new(Body::Legacy(bytes))?;
         model.visit_imports()?;
         Ok(model)
+    }
+
+    pub(super) fn prepend_projection(projection: Self, encoder: Self) -> Result<Self, String> {
+        encoder.check_version()?;
+        if let Body::Chain(mut layers) = encoder.body {
+            layers.insert(0, projection);
+            Self::chain(layers)
+        } else {
+            Self::chain(vec![projection, encoder])
+        }
     }
 
     /// Each output row becomes the next model's entire input row.

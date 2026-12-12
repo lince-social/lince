@@ -17,6 +17,9 @@ use lince_worker::{
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufWriter, Read, Write};
 
+mod comparison;
+pub use comparison::{Difference, Pair, PairReport};
+
 pub const NAME: &str = "laboratory.geist.control/1";
 pub const METHOD: lince_worker::Method = lince_worker::Method {
     name: NAME,
@@ -57,8 +60,15 @@ pub struct Fit {
 pub enum Task {
     Import(Import),
     Verify(Model),
+    Infer {
+        model: Model,
+        input: Vec<f64>,
+        state: Vec<f64>,
+    },
     Profile(Box<Deployment>, Snapshot),
     Compare(Problem, Model),
+    ComparePair(Box<Pair>),
+    Measure(Box<super::forecast::Capture>),
     Record {
         problem: Problem,
         teacher: Model,
@@ -82,15 +92,28 @@ pub enum Task {
         config: Config,
     },
     Fit(Box<Fit>),
+    Ppo(Box<train::ppo::Request>),
+    Latent(Box<train::latent::Request>),
+    Forecast(Box<super::forecast::Request>),
+    VerifyPlan(Box<super::forecast::Reference>),
+    Preferences(Box<crate::geist::learning::feedback::Study>),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ResultData {
     Policy { model: Model, description: String },
+    Inference { output: Vec<f64>, state: Vec<f64> },
     Comparison(Comparison),
+    Pair(Box<PairReport>),
+    Measurements(Box<super::forecast::Dataset>),
     Rows(Vec<Example>),
     Training(Box<Report>),
+    Ppo(Box<train::ppo::Report>),
+    Latent(Box<train::latent::Report>),
+    Forecast(Box<super::forecast::Report>),
+    VerifiedPlan(Box<super::forecast::Verified>),
+    Preferences(Box<crate::geist::learning::feedback::Report>),
     Profile(profile::Profile),
     Assessment(train::Assessment),
 }
@@ -143,6 +166,39 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
         return Err("Cancelled".into());
     }
     let (model, description) = match task {
+        Task::Measure(request) => {
+            return Ok(ResultData::Measurements(Box::new(request.run(stop)?)));
+        }
+        Task::Infer {
+            model,
+            input,
+            state,
+        } => {
+            model.verify_import()?;
+            let mut machine = model.prepare()?;
+            if !state.is_empty() {
+                machine.restore(&state)?;
+            }
+            let mut output = vec![0.; machine.shape().1];
+            machine.infer(&input, &mut output)?;
+            if stop() {
+                return Err("Discarded a cancelled inference".into());
+            }
+            return Ok(ResultData::Inference {
+                output,
+                state: machine.state().to_vec(),
+            });
+        }
+        Task::ComparePair(request) => return Ok(ResultData::Pair(Box::new(request.run(stop)?))),
+        Task::Preferences(request) => {
+            return Ok(ResultData::Preferences(Box::new(request.run(stop)?)));
+        }
+        Task::VerifyPlan(request) => {
+            return Ok(ResultData::VerifiedPlan(Box::new(request.run(stop)?)));
+        }
+        Task::Forecast(request) => return Ok(ResultData::Forecast(Box::new(request.run(stop)?))),
+        Task::Latent(request) => return Ok(ResultData::Latent(Box::new(request.run(stop)?))),
+        Task::Ppo(request) => return Ok(ResultData::Ppo(Box::new(request.run(stop)?))),
         Task::Fit(f) => return Ok(ResultData::Training(Box::new(f.run(stop)?))),
         Task::Profile(d, s) => {
             return Ok(ResultData::Profile(profile::measure(&d, &s, 128, stop)?));

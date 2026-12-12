@@ -424,6 +424,34 @@ fn feedback_keeps_a_contradiction_and_rechecks_the_physical_constraint() {
     let (count, error) = human.held_out_error(&cases).unwrap();
     assert_eq!(count, 1);
     assert!((0.0..=1.0).contains(&error));
+
+    let train_pair = feedback::Match {
+        first: 0,
+        second: 1,
+        evaluation_only: false,
+    };
+    let mut study = feedback::Study {
+        task: [1; 32],
+        rubric: [4; 32],
+        seed: 7,
+        budget: 2,
+        cost_micros: 0,
+        candidates: vec![candidate(2, Verdict::Pass), candidate(3, Verdict::Pass)],
+        votes: vec![],
+        next: Some(train_pair),
+    };
+    let shown = study.clone().run(|| false).unwrap().next.unwrap();
+    study.votes.push(feedback::Vote {
+        pair: train_pair,
+        viewed: shown,
+        judge: Judge::Human,
+        preference: Preference::Left,
+    });
+    let next = study.clone().run(|| false).unwrap();
+    assert_eq!(next.next.unwrap().clips[1], shown.clips[0]);
+    assert_eq!(next.ranking, fitted);
+    study.votes[0].viewed.clips.swap(0, 1);
+    assert!(study.run(|| false).is_err());
 }
 
 #[test]

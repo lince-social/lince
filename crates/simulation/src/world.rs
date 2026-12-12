@@ -921,6 +921,7 @@ impl World {
         for effect in effects.outcomes {
             let kind = match effect.kind.as_str() {
                 "action" => report::DatabaseEffectKind::Action,
+                "geist" => report::DatabaseEffectKind::Geist,
                 "consequence" => report::DatabaseEffectKind::Consequence,
                 "notify" => report::DatabaseEffectKind::Notify,
                 "command" | "signal" | "saved-command" => report::DatabaseEffectKind::Command,
@@ -1103,6 +1104,12 @@ impl World {
                     );
                 }
                 match input.event {
+                    Event::GeistReply { response } => {
+                        let node = &self.nodes[&input.cell];
+                        node.execution
+                            .scope(async { node.engine().append_karma_geist_reply(response) })
+                            .await?;
+                    }
                     Event::CommandResponse { response } => {
                         self.nodes[&input.cell]
                             .engine()

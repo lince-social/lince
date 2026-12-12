@@ -99,3 +99,78 @@ fn timestamp(value: &str) -> TimestampMs {
 fn digest(digit: char) -> CanonicalHash {
     CanonicalHash::parse(format!("sha256:{}", digit.to_string().repeat(64))).unwrap()
 }
+
+#[test]
+fn typed_events_have_stable_identity_and_match_only_their_declared_sources() {
+    use lince_karma::{
+        ReferenceKind, ResolvedReference, TriggerSource, TypedUid,
+        occurrence::{Event, EventKind},
+    };
+    let subject = "r_01ARZ3NDEKTSV4RRFFQ69G5FAX";
+    let concept = "c_01ARZ3NDEKTSV4RRFFQ69G5FAX";
+    let reference = |kind, key: &str| ResolvedReference {
+        target: TypedUid::new(kind, key).unwrap(),
+        display_slug: None,
+    };
+    let mut event = Event {
+        kind: EventKind::Manual,
+        subject: subject.into(),
+        at: timestamp("2026-07-22T12:00:00.003Z"),
+        source: "producer-42".into(),
+        concepts: Default::default(),
+    };
+    assert!(event.matches(subject, &TriggerSource::Manual));
+    assert!(!event.matches("other", &TriggerSource::Manual));
+    let original = event.identity().unwrap();
+    event.at = timestamp("2026-07-22T12:05:00.003Z");
+    assert_eq!(event.identity().unwrap(), original);
+    let envelope = KarmaOccurrenceEnvelope::event(event.clone(), None).unwrap();
+    let mut wrong_version = serde_json::to_value(&envelope).unwrap();
+    wrong_version["schema"] = "karma.occurrence.v1".into();
+    assert!(serde_json::from_value::<KarmaOccurrenceEnvelope>(wrong_version).is_err());
+    let fact = TriggerSource::Fact {
+        record: Some(reference(ReferenceKind::Record, subject)),
+        concept: Some(reference(ReferenceKind::Concept, concept)),
+    };
+    for (kind, source) in [
+        (
+            EventKind::Decision,
+            TriggerSource::Decision {
+                decision: reference(ReferenceKind::Decision, subject),
+            },
+        ),
+        (
+            EventKind::Receipt,
+            TriggerSource::Receipt {
+                receipt: reference(ReferenceKind::Receipt, subject),
+            },
+        ),
+        (
+            EventKind::Signal,
+            TriggerSource::Signal {
+                signal: reference(ReferenceKind::Signal, subject),
+            },
+        ),
+        (EventKind::Sync, TriggerSource::Sync),
+    ] {
+        event.kind = kind;
+        assert!(event.matches(subject, &source));
+        assert!(!event.matches(subject, &TriggerSource::Manual));
+        assert!(!event.matches(subject, &fact));
+        assert_ne!(event.identity().unwrap(), original);
+    }
+    event.kind = EventKind::Fact;
+    event.concepts.insert(concept.into());
+    assert!(event.matches(subject, &fact));
+    event.kind = EventKind::SyncSignal;
+    assert!(event.matches(subject, &fact));
+    assert!(event.matches(subject, &TriggerSource::Sync));
+    assert!(event.matches(
+        subject,
+        &TriggerSource::Signal {
+            signal: reference(ReferenceKind::Signal, subject)
+        }
+    ));
+    event.subject = "second".into();
+    assert!(!event.matches(subject, &fact));
+}

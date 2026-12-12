@@ -337,6 +337,10 @@ pub struct Rows {
     pub frees: u64,
     pub text: FxHashMap<NodeIdx, TextData>,
     pub handlers: FxHashMap<NodeIdx, Handlers>,
+    /// Original declaration and optional owner-supplied part key. Removed
+    /// with the row. No runtime index is exported as a durable identity.
+    pub declarations: FxHashMap<NodeIdx, &'static std::panic::Location<'static>>,
+    pub part_keys: FxHashMap<NodeIdx, Arc<str>>,
     pub semantics: FxHashMap<NodeIdx, Semantics>,
     /// Template instance a node is the root of.
     pub instance: FxHashMap<NodeIdx, u32>,
@@ -510,6 +514,8 @@ impl Rows {
         self.ver[i] = self.ver[i].wrapping_add(1);
         self.text.remove(&n);
         self.handlers.remove(&n);
+        self.declarations.remove(&n);
+        self.part_keys.remove(&n);
         self.semantics.remove(&n);
         self.instance.remove(&n);
         self.free.push(n);

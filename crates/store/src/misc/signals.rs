@@ -1,7 +1,7 @@
 use crate::{
     StoreError,
     exact::{read_decimal, zero},
-    records::{NewRecord, create},
+    records::{NewRecord, create_with_uid_on},
 };
 use nucleus::RecordKind;
 use sqlx::{Row, SqlitePool, query};
@@ -36,8 +36,27 @@ impl fmt::Debug for NewSignal<'_> {
 ///
 /// Returns an error if the Record or signal configuration cannot be stored.
 pub async fn create_signal(pool: &SqlitePool, new: NewSignal<'_>) -> Result<String, StoreError> {
-    let rec = create(
-        pool,
+    create_signal_for(pool, new, None, None).await
+}
+
+/// Install the Signal, actor and unit as a single change. A sampler must
+/// never see an authenticated source temporarily owned by the local session.
+pub async fn create_signal_for(
+    pool: &SqlitePool,
+    new: NewSignal<'_>,
+    actor: Option<&str>,
+    unit: Option<&str>,
+) -> Result<String, StoreError> {
+    let mut tx = crate::write_tx(pool).await?;
+    let organ: String = sqlx::query_scalar(
+        "SELECT uid FROM record WHERE slug = ? AND kind = 'organ' AND deleted_at IS NULL",
+    )
+    .bind(crate::organs::LOCAL_ORGAN_SLUG)
+    .fetch_one(&mut *tx)
+    .await?;
+    let rec = create_with_uid_on(
+        &mut tx,
+        &nucleus::new_uid("r"),
         NewRecord {
             slug: Some(new.slug),
             kind: RecordKind::Signal,
@@ -45,15 +64,22 @@ pub async fn create_signal(pool: &SqlitePool, new: NewSignal<'_>) -> Result<Stri
             body: "",
             quantity: zero(),
         },
+        &organ,
+        None,
     )
     .await?;
-    query("INSERT INTO signal (record_uid, source_kind, source, schedule) VALUES (?, ?, ?, ?)")
+    if unit.is_some() {
+        crate::records::set_unit_on(&mut tx, &rec.uid, unit).await?;
+    }
+    query("INSERT INTO signal (record_uid, source_kind, source, schedule, actor_uid) VALUES (?, ?, ?, ?, ?)")
         .bind(&rec.uid)
         .bind(new.source_kind)
         .bind(new.source)
         .bind(new.schedule)
-        .execute(pool)
+        .bind(actor)
+        .execute(&mut *tx)
         .await?;
+    tx.commit().await?;
     Ok(rec.uid)
 }
 

@@ -25,11 +25,12 @@ engine = { workspace = true }
 nucleus = { workspace = true }
 protein = { workspace = true }
 rustix = { version = "=1.1.6", features = ["fs"] }
+schemars.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 store = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
 tracing = { workspace = true }
 transport = { workspace = true, features = ["mcp", "terminal"] }
 utils = { workspace = true, features = ["update-net"] }
@@ -40,3 +41,12 @@ workspace = true
 
 [dev-dependencies]
 base64 = { workspace = true }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+lince-laboratory = { path = "../laboratory" }
+lince-worker = { path = "../worker" }
+
+[build-dependencies]
+quote = "=1.0.47"
+syn = {version = "=2.0.119", features = ["full"]}
+serde_json.workspace = true

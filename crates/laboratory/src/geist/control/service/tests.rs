@@ -211,3 +211,105 @@ fn saved_mapping_runs_without_local_weights_and_requires_explicit_reconnection()
     store::undo(root, installed).unwrap();
     assert!(store::attached(root, &feature.schema).is_err());
 }
+
+fn description() -> Provider {
+    Provider {
+        id: "independent trainer".into(),
+        revision: "2".into(),
+        checkpoint_format: "opaque-1".into(),
+        max_rows: 64,
+    }
+}
+
+#[test]
+fn provider_revision_is_checked_before_disclosing_the_partition() {
+    let (_dir, endpoint, handle) = service(1, |frame| {
+        assert_eq!(frame["message"], json!({"Describe":{}}));
+        let mut provider = description();
+        provider.revision = "3".into();
+        json!({"version":1,"nonce":frame["nonce"],"message":{"Description":provider}})
+    });
+    let row = Example {
+        episode: 0,
+        input: vec![0.5],
+        target: vec![0.1],
+    };
+    let result = endpoint.train(
+        &description(),
+        [42; 32],
+        None,
+        &[row],
+        &Config::default(),
+        || false,
+    );
+    assert!(result.unwrap_err().contains("revision changed"));
+    handle.join().unwrap();
+}
+
+#[test]
+fn resumable_provider_binds_each_block_to_the_frozen_task() {
+    let mut saved = None;
+    let config = Config {
+        epochs: 2,
+        splits: [(1, Split::Train), (2, Split::Test)].into(),
+        ..Config::default()
+    };
+    let rows = [
+        Example {
+            episode: 1,
+            input: vec![1.],
+            target: vec![2.],
+        },
+        Example {
+            episode: 2,
+            input: vec![101.],
+            target: vec![202.],
+        },
+    ];
+    for epoch in 1..=2 {
+        let (_dir, endpoint, handle) = service(2, move |frame| {
+            if frame["message"]["Describe"].is_object() {
+                return json!({"version":1,"nonce":frame["nonce"],"message":{"Description":description()}});
+            }
+            let req = &frame["message"]["Train"];
+            assert_eq!(req["epoch"], epoch);
+            assert_eq!(req["config"]["splits"], json!({"1":"Train"}));
+            assert_eq!(req["rows"].as_array().unwrap().len(), 1);
+            assert_eq!(
+                req["continuation"],
+                if epoch == 1 {
+                    Value::Null
+                } else {
+                    json!("private-state")
+                }
+            );
+            if epoch == 2 {
+                let m = Model::rule("2*x0", 1, 1).unwrap();
+                return json!({"version":1,"nonce":frame["nonce"],"message":{"Training":{
+                    "provider":description(),"task":req["task"],"epoch":epoch,
+                    "model":m, "continuation":"private-state"
+                }}});
+            }
+            json!({"version":1,"nonce":frame["nonce"],"message":{"Training":{
+                "provider":description(),"task":req["task"], "epoch":epoch,
+                "widths":[1,1],"weights":[[2.0]],"biases":[[0.0]],
+                "continuation":"private-state"
+            }}})
+        });
+        let (model, state) = endpoint
+            .train(
+                &description(),
+                [31; 32],
+                saved.as_ref(),
+                &rows,
+                &config,
+                || false,
+            )
+            .unwrap();
+        assert_eq!(model.rule_text().is_some(), epoch == 2);
+        state.verify(&description(), [31; 32], epoch).unwrap();
+        assert!(state.verify(&description(), [32; 32], epoch).is_err());
+        saved = Some(state);
+        handle.join().unwrap();
+    }
+}

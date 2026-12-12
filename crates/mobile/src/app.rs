@@ -87,6 +87,9 @@ struct Pending {
 struct DraftRecovery(BTreeMap<String, crate::storage::Saved>);
 
 impl Mobile {
+    pub(crate) fn pending_request(&self) -> Option<&str> {
+        self.pending.keys().next().map(String::as_str)
+    }
     pub(crate) fn data_directory(&self) -> &std::path::Path {
         &self.directory
     }
@@ -193,8 +196,11 @@ struct PasswordMask(Entity);
 #[derive(Component, Clone)]
 pub struct ButtonIntent(pub Intent);
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(rename = "AppIntent")]
 pub enum Intent {
+    Geist(crate::geist::Editor),
     Workflow(crate::workflows::Intent),
     Map(crate::map::Intent),
     Transport(crate::transport::Intent),
@@ -247,14 +253,14 @@ pub enum Intent {
     DeleteRecord(String),
     Confirm,
     CancelDelete,
-    Act(engine::actions::Action),
+    Act(#[schemars(with = "serde_json::Value")] engine::actions::Action),
     OpenLocation(String, Option<String>),
     CloseLocation,
     OpenVisibility(String, nucleus::visibility::Data),
     CloseVisibility,
     ObserveLocation,
     EditKarma(Option<String>),
-    OpenKarmaDraft(lince_mobile_presentation::karma::Draft),
+    OpenKarmaDraft(#[schemars(with = "serde_json::Value")] lince_mobile_presentation::karma::Draft),
     SaveKarma,
     EditFrequency(Option<String>),
     SaveFrequency,
@@ -263,7 +269,7 @@ pub enum Intent {
     AssignLocalRole,
     JoinOrgan,
     Move(String, usize),
-    Ask(engine::actions::Action),
+    Ask(#[schemars(with = "serde_json::Value")] engine::actions::Action),
     MoveMenu(String),
     RecordControl(String, crate::pages::RecordControl),
 }
@@ -312,6 +318,7 @@ impl Plugin for MobilePlugin {
                     crate::map::maintain,
                     persist,
                     render,
+                    crate::geist::render,
                 )
                     .chain()
                     .after(bevy::text::EditableTextSystems)
@@ -437,21 +444,25 @@ pub fn capture(world: &mut World) {
             )
         })
         .collect();
+    let mut changed=false;
     let mut state = world.resource_mut::<Mobile>();
     for (key, initial, value) in values {
         if value == initial {
             if state.drafts.remove(&key).is_some() {
+                changed=true;
                 state.save_after =
                     std::time::Instant::now() + std::time::Duration::from_millis(400);
             }
         } else {
             if state.drafts.get(&key) != Some(&value) {
+                changed=true;
                 state.drafts.insert(key, value);
                 state.save_after =
                     std::time::Instant::now() + std::time::Duration::from_millis(400);
             }
         }
     }
+    if changed {crate::geist::change(world);}
 }
 
 fn editing(world: &mut World) -> bool {
@@ -819,10 +830,12 @@ fn receive(world: &mut World) {
     }
     for event in events {
         match event {
+            Event::Geist(id,result)=>crate::geist::handle_response(world,id,result),
             Event::LocationAuthenticated(id, result) => {
                 lince_mobile_presentation::location::authentication_reply(world, &id, result);
             }
             Event::Stopped => {
+                crate::geist::reset(world);
                 let next = world.resource_mut::<Mobile>().next_profile.take();
                 if let Some(next) = next {
                     let root = world.resource::<Mobile>().profile_root.clone();
@@ -851,14 +864,25 @@ fn receive(world: &mut World) {
             }
             Event::Ready(organ, setup, identity) => identity_ready(world, organ, setup, identity),
             Event::Failed(error) => {
+                crate::geist::reset(world);
                 let mut state = world.resource_mut::<Mobile>();
                 state.ready = false;
                 state.status = error;
             }
-            Event::Message(message) => receive_message(world, message),
+            Event::Message(message) => {
+                let result=match &message {
+                    ServerMessage::ActionOk{id,created,facts,..}=>Some((id.clone(),Ok(serde_json::json!({"id":id,"created":created,"facts":facts})))),
+                    ServerMessage::Error{id,message,..}=>Some((id.clone(),Err(message.clone()))),
+                    _=>None,
+                };
+                receive_message(world,message);
+                crate::geist::change(world);
+                if let Some((id,result))=result {crate::geist::acknowledge(world,&id,result);}
+            }
         }
     }
     if disconnected && world.resource::<Mobile>().ready {
+        crate::geist::reset(world);
         let mut state = world.resource_mut::<Mobile>();
         state.ready = false;
         state.pending.clear();
@@ -872,6 +896,7 @@ fn identity_ready(
     setup: bool,
     identity: crate::session::Identity,
 ) {
+    crate::geist::reset(world);
     let changed = {
         let state = world.resource::<Mobile>();
         state.identity != identity || state.organ.is_some()
@@ -1028,6 +1053,7 @@ fn draft_snapshot(state: &Mobile, organ: String) -> crate::storage::Saved {
             .iter()
             .filter(|(key, _)| {
                 !key.starts_with("organ/")
+                    && !key.starts_with("geist/")
                     && !key.starts_with("enrolment/")
                     && !key.starts_with("login/")
             })
@@ -1425,6 +1451,7 @@ fn refresh_document(world: &mut World, uid: &str, snapshot: &str) -> Result<(), 
 
 fn apply(world: &mut World) {
     let intents: Vec<_> = world.resource_mut::<Intents>().0.drain(..).collect();
+    let manual=!intents.is_empty() || world.resource::<Mobile>().confirmed;
     for intent in intents {
         if let Err(error) = apply_intent(world, intent) {
             world.resource_mut::<Mobile>().status = error;
@@ -1436,16 +1463,24 @@ fn apply(world: &mut World) {
             world.resource_mut::<Mobile>().status = error;
         }
     }
+    crate::geist::pump(world,manual);
 }
 
-fn apply_intent(world: &mut World, intent: Intent) -> Result<(), String> {
+pub(crate) fn apply_intent(world: &mut World, intent: Intent) -> Result<(), String> {
     use engine::actions::Action;
     if composing(world) {
         return Err("Finish typing before changing pages or saving".into());
     }
+    if matches!(intent,Intent::Back) && crate::geist::opened(world) {
+        return crate::geist::apply(world,crate::geist::Editor::Close);
+    }
+    if let Intent::Geist(editor) = intent {
+        return crate::geist::apply(world,editor);
+    }
     world.resource_mut::<Mobile>().dirty = true;
     world.resource_mut::<Mobile>().save_requested = true;
     match intent {
+        Intent::Geist(_) => unreachable!("handled before changing the screen"),
         Intent::Knowledge(intent) => crate::knowledge::apply(world, intent)?,
         Intent::LoadImage(source) => crate::images::request(world, source)?,
         Intent::OpenLink(reference) => {
@@ -2098,6 +2133,9 @@ fn render(world: &mut World) {
         let header = controls::row(world, root);
         button(world, header, "Pages", Intent::Menu);
         button(world, header, "Back", Intent::Back);
+        if world.resource::<Mobile>().ready && world.resource::<Mobile>().identity!=crate::session::Identity::Locked && !world.resource::<Mobile>().setup_required {
+            crate::geist::launch(world,header);
+        }
         let title = world.resource::<Mobile>().navigation.current.title();
         label(world, header, title, 24.0);
         let status = label(world, root, &message, 14.0);

@@ -3,6 +3,7 @@
 pub mod context;
 mod design;
 pub mod earth;
+pub mod project;
 pub mod stock;
 pub mod survey;
 

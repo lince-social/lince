@@ -48,6 +48,8 @@ pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// Whose grant the context is read under.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case")]
 pub enum Reader {
     #[default]
     Host,
@@ -77,6 +79,8 @@ impl Reader {
 
 /// What is selected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case")]
 pub enum Chosen {
     Corner,
     Many,
@@ -84,6 +88,7 @@ pub enum Chosen {
 
 /// The selection.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize)]
 pub struct Selection {
     pub chosen: Chosen,
     pub occurrences: usize,
@@ -93,6 +98,7 @@ pub struct Selection {
 
 /// What the last context leaves out.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Omitted {
     /// The withheld fields, as one line ("none" when nothing is withheld).
     pub fields: Arc<str>,
@@ -103,6 +109,7 @@ pub struct Omitted {
 
 /// The last context given, a whole page or a delta.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Shown {
     /// A delta: the members changed and removed since the revision it starts from.
     pub delta: Option<(usize, usize)>,
@@ -123,6 +130,7 @@ pub struct Shown {
 
 /// The request captured for Fiote, with the context it carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize)]
 pub struct Handed {
     /// A delta (changed, removed), or the whole context.
     pub delta: Option<(usize, usize)>,
@@ -132,6 +140,7 @@ pub struct Handed {
 
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     /// The room's placements, once loaded.
     pub room: Option<usize>,
@@ -145,6 +154,8 @@ pub struct View {
 
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Action {
     /// Starts a new store of the B34/B36 room and grants its participants.
     Load,

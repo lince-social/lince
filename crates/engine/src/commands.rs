@@ -505,11 +505,15 @@ impl Engine {
             return self.signal_streams.scalar(&uid);
         }
         drop(connection);
-        let value: Option<String> = store::sqlx::query_scalar("WITH samples AS (SELECT f.record_uid, f.rowid AS position, f.at AS at, COALESCE(json_extract(o.payload, '$.cause.kind'), f.cause_kind) AS cause_kind, COALESCE(json_extract(o.payload, '$.cause.uid'), f.cause_uid) AS cause_uid, CASE WHEN o.fact_uid IS NULL THEN f.payload ELSE json_extract(o.payload, '$.payload') END AS payload FROM fact f LEFT JOIN fact_origin o ON o.fact_uid = f.uid WHERE f.record_uid = ?) SELECT json_extract(payload, '$.sample') FROM samples WHERE cause_kind = 'signal' AND cause_uid = record_uid AND json_valid(payload) AND json_type(payload, '$.sample') = 'text' ORDER BY at DESC, position DESC LIMIT 1").bind(&uid).fetch_optional(&self.store.pool).await?;
-        nucleus::DecimalValue::parse_inferred(
-            &value.ok_or_else(|| invalid("Signal has no successful numeric sample"))?,
+        store::karma::events::signal(
+            &self.store.pool,
+            &uid,
+            None,
+            nucleus::execution::now().timestamp_millis(),
         )
-        .map_err(invalid)
+        .await?
+        .map(|(value, _)| value)
+        .ok_or_else(|| invalid("Signal has no successful numeric sample"))
     }
 
     pub(crate) async fn execute_command_effect(

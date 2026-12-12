@@ -15,6 +15,9 @@ use lince_laboratory::geist::control::{
 use lince_worker::{CHILD_COMMAND, Cancel, Launcher};
 use std::sync::Arc;
 
+// Each dispatch reserves the entire per-process Laboratory budget.
+static WORKER: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct Owner {
     schema: Schema,
     reading: Option<f64>,
@@ -290,6 +293,9 @@ fn installation_is_atomic_per_feature_and_separate_from_training_data() {
 
 #[test]
 fn registered_worker_learns_restarts_exports_and_replays_on_the_same_mapping() {
+    let _worker = WORKER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let scratch = tempfile::tempdir().unwrap();
     let launcher = Launcher::new(
         env!("CARGO_BIN_EXE_lince-laboratory-worker"),
@@ -474,4 +480,147 @@ fn service_and_local_controllers_share_reversible_per_feature_history() {
     let fourth = store::keep_service(root, Some(restored), &proof, || false).unwrap();
     assert_eq!(store::head(root).unwrap(), Some(fourth));
     assert!(store::load_for(root, &b.schema).is_ok());
+}
+
+#[test]
+fn read_only_and_payloadless_recordings_produce_inert_training_inputs() {
+    use lince_laboratory::geist::control::jobs;
+    let mut snap = Snapshot::capture(&Owner::new("Only an event")).unwrap();
+    snap.schema.inputs.clear();
+    snap.schema.outputs.clear();
+    snap.values.clear();
+    let p = jobs::starter(
+        snap,
+        1_000_000,
+        vec![Example {
+            episode: 2,
+            input: vec![],
+            target: vec![1., 0.],
+        }],
+    )
+    .unwrap();
+    assert_eq!(p.rows[0].input, [1.]);
+    assert!(p.binding().actions.is_empty());
+    assert_eq!(p.binding().outputs, 2);
+}
+
+#[test]
+fn queue_keeps_durable_progress_and_reopens_a_trainable_binding() {
+    use lince_laboratory::geist::control::jobs::{self, Lifetime, Operation, Queue};
+    let _worker = WORKER
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let scratch = tempfile::tempdir().unwrap();
+    let launcher = Launcher::new(
+        env!("CARGO_BIN_EXE_lince-laboratory-worker"),
+        vec![CHILD_COMMAND.into()],
+        scratch.path(),
+    );
+    let root = scratch.path().join("private jobs");
+    let call = |op| {
+        Queue::open(&root)
+            .unwrap()
+            .execute(op, &launcher, &Cancel::new().unwrap(), None)
+    };
+    let snap = Snapshot::capture(&Owner::new("A separate feature")).unwrap();
+    let examples: Vec<_> = (0..8)
+        .map(|episode| Example {
+            episode,
+            input: vec![episode as f64 * 0.1],
+            target: vec![0.25],
+        })
+        .collect();
+    for method in [
+        jobs::Method::Demonstrations,
+        jobs::Method::Rule,
+        jobs::Method::Sequence { frames: 3 },
+    ] {
+        let mut p = jobs::starter(snap.clone(), 1_000_000, examples.clone()).unwrap();
+        p.assign(Config {
+            hidden: vec![3],
+            epochs: 2,
+            ..Config::default()
+        })
+        .unwrap();
+        let draft = call(Operation::Create {
+            project: Box::new(p),
+            method,
+            lifetime: Lifetime::View,
+        })
+        .unwrap();
+        let id = draft["id"].as_str().unwrap().to_string();
+        assert!(call(Operation::Step { id: id.clone() }).is_err());
+        let queued = call(Operation::Enqueue { id: id.clone() }).unwrap();
+        let started = call(Operation::Start { id: id.clone() }).unwrap();
+        assert_eq!(started["status"], "Running", "{started}");
+        assert_eq!(started["epoch"], 1);
+        let paused = call(Operation::Close { id: id.clone() }).unwrap();
+        assert_eq!(paused["status"], "Paused");
+        let branch = call(Operation::Fork {
+            id: id.clone(),
+            config: None,
+        })
+        .unwrap();
+        assert_eq!(branch["status"], "Paused");
+        assert_eq!(branch["checkpoint"], paused["checkpoint"]);
+        let branch_id = branch["id"].as_str().unwrap().to_owned();
+        let completed = call(Operation::Resume { id: id.clone() }).unwrap();
+        assert_eq!(completed["status"], "Completed", "{completed}");
+        let events = call(Operation::Inspect {
+            id: id.clone(),
+            after: queued["cursor"].as_u64().unwrap(),
+        })
+        .unwrap();
+        assert_eq!(events["events"][0]["status"], "Running");
+        assert_eq!(events["cursor"], completed["cursor"]);
+        assert!(call(Operation::Resume { id: id.clone() }).is_err());
+        let export = call(Operation::Export { id: id.clone() }).unwrap();
+        Package::open(&serde_json::to_vec(&export).unwrap()).unwrap();
+        let fork = call(Operation::Fork {
+            id: id.clone(),
+            config: None,
+        })
+        .unwrap();
+        let other = fork["id"].as_str().unwrap().to_owned();
+        assert_ne!(id, other);
+        assert_eq!(
+            call(Operation::Cancel { id: other.clone() }).unwrap()["status"],
+            "Cancelled"
+        );
+        assert!(call(Operation::Start { id: other }).is_err());
+        let queue = Queue::open(&root).unwrap();
+        let model = queue.project(&id).unwrap().model().unwrap().clone();
+        let answer = worker::dispatch(
+            &launcher,
+            Task::Infer {
+                model,
+                input: vec![0.5],
+                state: vec![],
+            },
+            &Cancel::new().unwrap(),
+        )
+        .unwrap();
+        let ResultData::Inference { output, .. } = answer.result else {
+            panic!("inference")
+        };
+        assert!(output[0].is_finite());
+        call(Operation::Delete { id: id.clone() }).unwrap();
+        assert!(queue.project(&id).is_err());
+        let resumed = call(Operation::Resume {
+            id: branch_id.clone(),
+        })
+        .unwrap();
+        assert_eq!(resumed["status"], "Completed");
+        assert_eq!(
+            call(Operation::Export { id: branch_id }).unwrap()["deployment"],
+            export["deployment"]
+        );
+    }
+    assert!(
+        call(Operation::Inspect {
+            id: "../invalid".into(),
+            after: 0
+        })
+        .is_err()
+    );
 }

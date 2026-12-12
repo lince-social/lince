@@ -143,6 +143,13 @@ impl Session {
         &self.joined_rooms
     }
 
+    pub fn geist_subject(&self)->Option<&str>{self.subject.as_deref()}
+
+    pub(crate) async fn geist(&self,request:nucleus::geist::Request)->Result<serde_json::Value,EngineError>{
+        let call=self.engine.geist(self.subject.as_deref(),request);
+        if let Some(login)=&self.login {login.run_unlocked(&self.engine,call).await} else {call.await}
+    }
+
     pub async fn subject_may_act(&self) -> bool {
         let _subject = engine::performance::Span::new("cell-subject-validation-await");
         if let Some(login) = &self.login {

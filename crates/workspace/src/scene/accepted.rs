@@ -60,6 +60,7 @@ pub fn measured(metres: f64) -> String {
 
 /// Who an accepted edit came from.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub enum Actor {
     Local,
     Fiote { agent: Arc<str>, thread: Arc<str> },
@@ -67,6 +68,7 @@ pub enum Actor {
 
 /// An accepted edit's receipt, as plain text parts.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Receipt {
     pub actor: Actor,
     /// What the edit did: "Created", "Moved" or "Removed".
@@ -79,6 +81,7 @@ pub struct Receipt {
 
 /// A finished distance measurement.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Measurement {
     pub metres: f64,
     pub generation: Arc<str>,
@@ -88,6 +91,7 @@ pub struct Measurement {
 
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     pub receipt: Option<Receipt>,
     pub measurement: Option<Measurement>,
@@ -108,6 +112,8 @@ pub struct View {
 
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Action {
     /// The receipt of the request typed.
     Find {

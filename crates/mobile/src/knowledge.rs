@@ -51,7 +51,9 @@ impl State {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
+#[schemars(rename = "KnowledgeIntent")]
 pub enum Intent {
     Sources,
     Select(String),

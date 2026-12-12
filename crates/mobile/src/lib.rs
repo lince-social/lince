@@ -12,6 +12,7 @@ pub mod app;
 pub mod attachments;
 mod body;
 pub mod connection;
+pub mod geist;
 mod images;
 mod kanban;
 mod knowledge;

@@ -72,6 +72,9 @@ pub enum Consequence {
         component: ComponentState,
     },
     ActivateFiote,
+    InvokeGeist {
+        binding: super::GeistBinding,
+    },
     RunQuery {
         query: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -142,6 +145,7 @@ impl Consequence {
             Self::RunCommand { .. } => "run-command",
             Self::ShowComponent { .. } => "show-component",
             Self::ActivateFiote => "activate-fiote",
+            Self::InvokeGeist { .. } => "invoke-geist",
             Self::RunQuery { .. } => "run-query",
             Self::RunAction { .. } => "run-action",
             Self::SetVisibility { .. } => "set-visibility",
@@ -165,6 +169,7 @@ impl Consequence {
                 | Self::RunCommand { .. }
                 | Self::ShowComponent { .. }
                 | Self::ActivateFiote
+                | Self::InvokeGeist { .. }
                 | Self::RunQuery { .. }
                 | Self::RunAction { .. }
                 | Self::SetVisibility { .. }
@@ -185,6 +190,16 @@ impl Consequence {
     /// Borrows the target for a Transfer consequence.
     pub fn transfer_target(&self) -> Option<&str> {
         self.transfer_references().map(|(transfer, _)| transfer)
+    }
+
+    /// The Signal that must remain readable to display this consequence.
+    pub fn geist_signal(&self) -> Option<&str> {
+        match self {
+            Self::InvokeGeist { binding } => {
+                binding.signal.as_ref().map(|signal| signal.uid.as_str())
+            }
+            _ => None,
+        }
     }
 
     /// Borrows the acting Person for a Transfer consequence.

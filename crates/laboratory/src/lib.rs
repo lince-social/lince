@@ -80,6 +80,7 @@ pub mod elasticity;
 pub const METHODS: &[lince_worker::Method] = &[
     geist::worker::METHOD,
     geist::control::worker::METHOD,
+    geist::site::project::METHOD,
     lj_minimum::PROFILE.worker,
     lj_motion::PROFILE.worker,
     hydrogen_orbital::PROFILE.worker,

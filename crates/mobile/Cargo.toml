@@ -20,6 +20,8 @@ preview = ["bevy/x11", "bevy/wayland"]
 android-smoke = []
 
 [dependencies]
+async-trait.workspace = true
+schemars.workspace = true
 bevy = { version = "=0.20.1", default-features = false, features = ["std", "async_executor", "multi_threaded", "bevy_asset", "bevy_log", "bevy_winit", "bevy_render", "bevy_core_pipeline", "bevy_ui", "bevy_ui_render", "bevy_ui_widgets", "bevy_input_focus", "bevy_picking", "ui_picking", "keyboard", "mouse", "touch", "bevy_window"] }
 lince-mobile-presentation = { workspace = true, features = ["ui", "models", "images", "map-presentation"] }
 cell = { workspace = true }
@@ -49,7 +51,6 @@ rustls-platform-verifier = "=0.7.1"
 sensei = { workspace = true }
 
 [dev-dependencies]
-async-trait.workspace = true
 tempfile = "=3.27.0"
 
 [lints]

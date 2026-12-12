@@ -3,14 +3,14 @@
 use crate::app::{Intent, Mobile, button, input, label};
 use bevy::prelude::*;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
 pub enum Kind {
     Record,
     Person,
     Concept,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, schemars::JsonSchema)]
 pub struct Picker {
     pub scope: String,
     pub field: String,

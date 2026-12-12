@@ -503,7 +503,7 @@ impl Project {
         project.validate_session()?;
         Ok(project)
     }
-    fn validate_session(&self) -> Result<(), String> {
+    pub(super) fn validate_session(&self) -> Result<(), String> {
         self.binding().validate(&self.snapshot()?.schema)?;
         if self.teacher.is_none() {
             Self::validate_rows(self.binding(), &self.rows)?;

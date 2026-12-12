@@ -46,7 +46,11 @@ pub(super) async fn read(
             let index = row.try_get::<i64, _>("position")? as usize;
             let position = offset + index;
             let effect = if row.try_get::<i64, _>("pending")? == 0 {
-                let reason = if consequences[index].transfer_target().is_some() {
+                let reason = if consequences[index].transfer_target().is_some()
+                    || matches!(
+                        consequences[index],
+                        nucleus::karma::Consequence::InvokeGeist { .. }
+                    ) {
                     Some(row.try_get::<&str, _>("result")?)
                 } else {
                     None

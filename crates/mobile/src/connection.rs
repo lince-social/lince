@@ -9,6 +9,7 @@ use std::{
 };
 
 pub enum Event {
+    Geist(String, Result<serde_json::Value, String>),
     Ready(String, bool, crate::session::Identity),
     LoginFailed(String),
     Message(ServerMessage),
@@ -18,6 +19,7 @@ pub enum Event {
 }
 
 enum Request {
+    Geist(String, crate::session::Identity, Box<nucleus::geist::Request>),
     Message(Box<ClientMessage>),
     Stop,
     Login(String, engine::private_password::PasswordInput),
@@ -26,6 +28,7 @@ enum Request {
 }
 
 pub struct Connection {
+    pub(crate) owner: tokio::sync::mpsc::Receiver<crate::geist::Envelope>,
     outgoing: tokio::sync::mpsc::Sender<Request>,
     pub incoming: mpsc::Receiver<Event>,
     runtime: Arc<Mutex<Option<tokio::runtime::Handle>>>,
@@ -37,6 +40,7 @@ impl Connection {
         let publish_handle = runtime_handle.clone();
         let (outgoing, mut requests) = tokio::sync::mpsc::channel(64);
         let (responses, incoming) = mpsc::sync_channel(64);
+        let (owner_sender, owner) = tokio::sync::mpsc::channel(32);
         thread::Builder::new()
             .name("lince-mobile-cell".into())
             .stack_size(32 * 1024 * 1024)
@@ -73,6 +77,9 @@ impl Connection {
                             .await
                             .map_err(std::io::Error::other)?
                             .is_none();
+                        let mut attachment = if locked { None } else {
+                            Some(crate::geist::Attachment::attach(&runtime.engine, &owner_sender, &wake, &organ.uid, None)?)
+                        };
                         let live = responses
                             .send(Event::Ready(organ.uid.clone(), setup, if locked { crate::session::Identity::Locked } else { crate::session::Identity::Owner }))
                             .is_ok();
@@ -86,6 +93,15 @@ impl Connection {
                                     }
                                     request = requests.recv() => {
                                         match request {
+                                            Some(Request::Geist(id, identity, request)) => {
+                                                if let Some(owner) = &mut attachment {
+                                                    owner.submit(id, identity, *request, responses.clone());
+                                                } else {
+                                                    let _ = responses.send(Event::Geist(id, Err("Sign in to open Geist".into())));
+                                                    wake.ring();
+                                                }
+                                                continue;
+                                            }
                                             Some(Request::LocationLogin(request)) => {
                                                 let runtime = runtime.clone();
                                                 let responses = responses.clone();
@@ -111,6 +127,10 @@ impl Connection {
                                                         location.stop(&runtime.engine).await;
                                                         store::cells::set_config(&runtime.store.pool, "lince.mobile.auth", &serde_json::json!({"require_login": true})).await.map_err(std::io::Error::other)?;
                                                         let identity = crate::session::Identity::Person(credentials.login.person_uid().into());
+                                                        drop(attachment.take());
+                                                        attachment = Some(crate::geist::Attachment::attach(
+                                                            &runtime.engine, &owner_sender, &wake, &organ.uid, Some(credentials.login.clone()),
+                                                        )?);
                                                         session = Some(next);
                                                         signing = Some(credentials);
                                                         events = cell::SyncEvents::new(&runtime.engine);
@@ -122,6 +142,7 @@ impl Connection {
                                                 continue;
                                             }
                                             Some(Request::Logout) => {
+                                                drop(attachment.take());
                                                 location.stop(&runtime.engine).await;
                                                 session = None;
                                                 signing = None;
@@ -139,6 +160,7 @@ impl Connection {
                                     }
                                 };
                                 if messages.iter().any(|message| matches!(message, ServerMessage::Error { code: Some(code), .. } if code == "session_expired")) {
+                                    drop(attachment.take());
                                     location.stop(&runtime.engine).await;
                                     session = None;
                                     signing = None;
@@ -165,8 +187,10 @@ impl Connection {
                                     })?;
                                 setup = runtime.engine.roster_of(&identity.uid).await.map_err(std::io::Error::other)?.is_none();
                                 if identity.uid != organ.uid {
+                                    drop(attachment.take());
                                     location.stop(&runtime.engine).await;
                                     organ = identity;
+                                    attachment = Some(crate::geist::Attachment::attach(&runtime.engine, &owner_sender, &wake, &organ.uid, None)?);
                                     session = Some(runtime.local_session());
                                     signing = None;
                                     events = cell::SyncEvents::new(&runtime.engine);
@@ -180,6 +204,7 @@ impl Connection {
                                 }
                             }
                         }
+                        drop(attachment);
                         cell.shutdown().await;
                         let _ = responses.send(Event::Stopped);
                         wake.ring();
@@ -192,10 +217,16 @@ impl Connection {
                 }
             })?;
         Ok(Self {
+            owner,
             outgoing,
             incoming,
             runtime: runtime_handle,
         })
+    }
+
+    pub(crate) fn geist(&self, id: String, identity: crate::session::Identity, request: nucleus::geist::Request) -> Result<(), String> {
+        self.outgoing.try_send(Request::Geist(id, identity, Box::new(request)))
+            .map_err(|_| "Wait for the current mobile request to finish".into())
     }
 
     pub(crate) fn runtime(&self) -> Option<tokio::runtime::Handle> {

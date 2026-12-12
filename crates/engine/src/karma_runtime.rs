@@ -51,6 +51,35 @@ impl store::karma::runs::ExternalInputResolver for SavedProteinInputs<'_> {
     }
 }
 
+#[async_trait::async_trait]
+impl store::karma::runs::ExternalInputResolver for Engine {
+    async fn saved_protein(
+        &self,
+        view_uid: &str,
+    ) -> Result<Option<nucleus::karma::LiteralValue>, store::StoreError> {
+        self.saved_protein_for(None, view_uid).await
+    }
+
+    async fn saved_protein_for(
+        &self,
+        actor: Option<&str>,
+        view_uid: &str,
+    ) -> Result<Option<nucleus::karma::LiteralValue>, store::StoreError> {
+        let Ok(rows) = protein::execute_saved(&self.store, view_uid, actor).await else {
+            return Ok(None);
+        };
+        Ok(scalar_boundary_value(&rows))
+    }
+
+    async fn permits_reads(&self, actor: Option<&str>, records: &[String]) -> bool {
+        self.require_permission(actor, "record:read").await.is_ok()
+            && self
+                .refuse_unreadable_karma_inputs(actor, records)
+                .await
+                .is_ok()
+    }
+}
+
 fn scalar_boundary_value(rows: &[serde_json::Value]) -> Option<nucleus::karma::LiteralValue> {
     let [row] = rows else {
         return None;
@@ -72,7 +101,9 @@ fn scalar_boundary_value(rows: &[serde_json::Value]) -> Option<nucleus::karma::L
 fn decimal_of(value: &serde_json::Value) -> Option<nucleus::DecimalValue> {
     match value {
         serde_json::Value::String(text) => nucleus::DecimalValue::parse_inferred(text).ok(),
-        serde_json::Value::Number(number) => number.as_f64().map(nucleus::fact::decimal_from_f64),
+        serde_json::Value::Number(number) => {
+            nucleus::DecimalValue::parse_inferred(&number.to_string()).ok()
+        }
         _ => None,
     }
 }
@@ -412,9 +443,11 @@ impl Engine {
                 config.program_processing.evaluation,
                 config.program_processing.member_page_size,
                 now,
-                Some(&SavedProteinInputs { store: &self.store }),
+                Some(self),
             )
             .await?;
+            self.effects_changed
+                .send_modify(|revision| *revision = revision.wrapping_add(1));
         }
         let facts = self.process_rule_occurrences(now).await?;
         self.notify_query_changed();
@@ -501,6 +534,7 @@ pub struct KarmaStep {
 
 #[derive(Default)]
 struct DeadlineDirectory {
+    watches_events: bool,
     index: DeadlineIndex,
     calendar_provider_by_activation: BTreeMap<CanonicalHash, TzdbRevision>,
     lease_recovery_at: Option<TimestampMs>,
@@ -531,6 +565,8 @@ async fn run_deadline_director(
     mut changed: watch::Receiver<u64>,
 ) -> Result<(), EngineError> {
     validate_runtime_identity(&config.worker_id, config.lease_duration)?;
+    let mut records = engine.subscribe();
+    let mut queries = engine.watch_general_query_changes();
     let mut directory = rebuild_directory(&engine, &config).await?;
     engine.set_karma_runtime_failure(None);
     let mut lease_recovery_at = directory.lease_recovery_at;
@@ -567,11 +603,12 @@ async fn run_deadline_director(
                     config.program_processing.evaluation,
                     config.program_processing.member_page_size,
                     background_now,
-                    Some(&SavedProteinInputs {
-                        store: &engine.store,
-                    }),
+                    Some(engine.as_ref()),
                 )
                 .await?;
+                engine
+                    .effects_changed
+                    .send_modify(|revision| *revision = revision.wrapping_add(1));
             }
             directory.pending_program_processing =
                 store::karma::runs::has_pending_occurrences(&engine.store.pool).await?;
@@ -588,14 +625,25 @@ async fn run_deadline_director(
                 }
             }
         }
-        let Some(next_wake) = next_wake else {
-            await_directory_change(&mut changed).await?;
-            directory = rebuild_directory(&engine, &config).await?;
-            lease_recovery_at = directory.lease_recovery_at;
-            continue;
+        // A signal is only a wake-up. Dropping or coalescing notifications is
+        // harmless because the inbox is in the original producer transaction.
+        let event = async {
+            tokio::select! {
+                _ = records.recv() => (),
+                _ = queries.changed() => (),
+            }
         };
         let wake = tokio::select! {
-            result = config.clock.sleep_until(next_wake) => result?,
+            result = async {
+                match next_wake {
+                    Some(next) => config.clock.sleep_until(next).await,
+                    None => std::future::pending().await,
+                }
+            } => result?,
+            () = event, if directory.watches_events => {
+                directory.pending_program_processing = store::karma::runs::has_pending_occurrences(&engine.store.pool).await?;
+                continue;
+            },
             result = changed.changed() => {
                 result.map_err(|_| wake_channel_closed())?;
                 directory = rebuild_directory(&engine, &config).await?;
@@ -811,11 +859,12 @@ async fn rebuild_directory(
             config.program_processing.evaluation,
             config.program_processing.member_page_size,
             now,
-            Some(&SavedProteinInputs {
-                store: &engine.store,
-            }),
+            Some(engine),
         )
         .await?;
+        engine
+            .effects_changed
+            .send_modify(|revision| *revision = revision.wrapping_add(1));
     }
     let pending_program_processing =
         store::karma::runs::has_pending_occurrences(&engine.store.pool).await?;
@@ -869,6 +918,11 @@ async fn rebuild_directory(
         store::karma::schedules::next_active_schedule_lease_expiry(&engine.store.pool).await?;
     engine.notify_query_changed();
     Ok(DeadlineDirectory {
+        watches_events: store::sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM karma_event_interest)",
+        )
+        .fetch_one(&engine.store.pool)
+        .await?,
         index,
         calendar_provider_by_activation,
         lease_recovery_at,

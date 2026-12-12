@@ -78,6 +78,7 @@ pub fn beyond_limit(levels: usize, max: usize) -> String {
 
 /// The close-ups' store.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Store {
     pub frames: usize,
     /// Twelve digits of its revision.
@@ -86,6 +87,7 @@ pub struct Store {
 
 /// One frame, as the list shows it.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Row {
     /// "Inspection A".
     pub name: Arc<str>,
@@ -104,6 +106,7 @@ pub struct Row {
 
 /// The canvas calibration, as typed, and what it does to the gauge.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Calibration {
     /// "1 canvas unit = 0.01 m, shown at magnification 1".
     pub line: Arc<str>,
@@ -115,6 +118,7 @@ pub struct Calibration {
 
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub rows: Vec<Row>,
@@ -133,6 +137,8 @@ pub struct View {
 
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Action {
     /// A new store holding fixture B13, in place of the one there.
     Open,

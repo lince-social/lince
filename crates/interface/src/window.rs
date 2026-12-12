@@ -1265,6 +1265,7 @@ pub fn run_on(
                     let _ = plan.apply(crate::priority::Class::Raised);
                 }
                 let mut c = Content::new(grants, fonts)?;
+                crate::geist::install(&mut c.w);
                 let _ = poster_tx.send(c.w.poster());
                 crate::practice::install(&mut c.w, content_practice, practice_workspaces);
                 adder.content(c.w.poster());
@@ -1854,6 +1855,8 @@ pub fn run_on(
     let backend = opened;
     let backend = backend?;
     document_cell.attach(backend.handle(), backend.cell());
+    let _design = content_poster.clone().map(|poster|crate::geist::design::attach(&backend.cell().engine,&config.data_dir,poster)).transpose().map_err(io::Error::other)?;
+    let _geist = content_poster.clone().map(|poster|crate::geist::attach(&backend.cell().engine,poster,park_session)).transpose().map_err(io::Error::other)?;
     if let Some(host) = backend.cell().fiote.clone() {
         lamp_connection.attach(backend.handle(), host);
     }

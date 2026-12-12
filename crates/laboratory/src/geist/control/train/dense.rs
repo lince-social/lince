@@ -248,8 +248,48 @@ impl Buffers {
         {
             *dst = scale.normalize(x);
         }
-        let depth = job.layout.layers.len();
-        for (i, layer) in job.layout.layers.iter().enumerate() {
+        self.backpropagate(&job.layout, params, |output, gradient| {
+            match job.config.loss {
+                super::Loss::Mse => {
+                    let factor = 2. / output.len() as f64;
+                    for (((d, &prediction), &target), scale) in gradient
+                        .iter_mut()
+                        .zip(output)
+                        .zip(&row.target)
+                        .zip(&job.scaling.output)
+                    {
+                        *d = factor * (prediction - scale.normalize(target));
+                    }
+                }
+                super::Loss::CrossEntropy => {
+                    cross_entropy(output, &row.target, mask, gradient)?;
+                }
+            }
+            Ok(())
+        })
+    }
+
+    /// Apply a custom derivative in output coordinates. The actor and
+    /// critic share these kernels with supervised fitting.
+    pub fn accumulate_with(
+        &mut self,
+        layout: &Layout,
+        params: &[f64],
+        input: &[f64],
+        derivative: impl FnOnce(&[f64], &mut [f64]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        self.values[0].copy_from_slice(input);
+        self.backpropagate(layout, params, derivative)
+    }
+
+    fn backpropagate(
+        &mut self,
+        layout: &Layout,
+        params: &[f64],
+        derivative: impl FnOnce(&[f64], &mut [f64]) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let depth = layout.layers.len();
+        for (i, layer) in layout.layers.iter().enumerate() {
             let (before, after) = self.values.split_at_mut(i + 1);
             let input = &before[i];
             let matrix = &params[layer.start..layer.bias];
@@ -268,23 +308,8 @@ impl Buffers {
         }
         let output = &self.values[depth];
         let gradient = &mut self.delta[..output.len()];
-        match job.config.loss {
-            super::Loss::Mse => {
-                let factor = 2. / output.len() as f64;
-                for (((d, &prediction), &target), scale) in gradient
-                    .iter_mut()
-                    .zip(output)
-                    .zip(&row.target)
-                    .zip(&job.scaling.output)
-                {
-                    *d = factor * (prediction - scale.normalize(target));
-                }
-            }
-            super::Loss::CrossEntropy => {
-                cross_entropy(output, &row.target, mask, gradient)?;
-            }
-        }
-        for (i, layer) in job.layout.layers.iter().enumerate().rev() {
+        derivative(output, gradient)?;
+        for (i, layer) in layout.layers.iter().enumerate().rev() {
             let (matrix, bias) = layer.slices(&mut self.gradient);
             let previous = &mut self.previous[..layer.inputs];
             previous.fill(0.);
@@ -310,7 +335,7 @@ impl Buffers {
     }
 }
 
-pub(super) fn winner(values: &[f64], mask: Option<&[bool]>) -> usize {
+pub(in crate::geist::control) fn winner(values: &[f64], mask: Option<&[bool]>) -> usize {
     let mut best = None;
     for (i, &v) in values.iter().enumerate() {
         if mask.is_none_or(|m| m[i]) && best.is_none_or(|b| v > values[b]) {

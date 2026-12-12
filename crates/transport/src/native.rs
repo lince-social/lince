@@ -1,6 +1,7 @@
 mod actions;
 mod assistant;
 mod catalog;
+mod geist;
 mod messages;
 mod reads;
 mod receipts;
@@ -144,6 +145,7 @@ impl NativeTools {
         for kind in [
             Kind::Instructions,
             Kind::Describe,
+            Kind::Geist,
             Kind::Query,
             Kind::Read,
             Kind::Edit,
@@ -216,6 +218,7 @@ enum Kind {
     Instructions,
     Describe,
     Query,
+    Geist,
     Read,
     Edit,
     Action,
@@ -242,6 +245,9 @@ impl Tool for NativeTool {
         }
         if matches!(self.kind, Kind::Fiotes | Kind::Delegate | Kind::Handoffs) {
             return bounded(self.native.origin(self.run_assistant(arguments)).await?);
+        }
+        if matches!(self.kind,Kind::Geist) {
+            return bounded(self.native.origin(self.run_geist(arguments)).await?);
         }
         if matches!(self.kind, Kind::Action)
             && let Ok(args) = ActionArguments::deserialize(&arguments)
@@ -295,7 +301,7 @@ impl Tool for NativeTool {
                         ),
                         Err(err) => Err(error(err)),
                     },
-                    Kind::Fiotes | Kind::Delegate | Kind::Handoffs => {
+                    Kind::Geist | Kind::Fiotes | Kind::Delegate | Kind::Handoffs => {
                         Err("Assistant tools require their dedicated dispatch path.".into())
                     }
                 };

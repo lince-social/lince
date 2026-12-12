@@ -144,6 +144,8 @@ pub fn retried(seq: u64) -> String {
 
 /// The budget the guest declares.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(rename_all="kebab-case")]
 pub enum Preset {
     /// Room for everything.
     #[default]
@@ -169,6 +171,7 @@ impl Preset {
 
 /// What entering with one profile costs, as the entry control shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize)]
 pub struct Cost {
     /// "full" or "public".
     pub profile: &'static str,
@@ -185,6 +188,7 @@ pub struct Cost {
 
 /// The guest editor's entry, as the section shows it.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize)]
 pub struct Entry {
     /// The whole projection first, then the public one.
     pub costs: Vec<Cost>,
@@ -277,6 +281,7 @@ pub fn reconnected(ops: usize, chunks: usize, bytes: usize, whole: usize) -> Str
 
 /// The host, as the section shows it.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Host {
     /// Twelve digits of the store's revision.
     pub revision: Arc<str>,
@@ -291,6 +296,7 @@ pub struct Host {
 
 /// One participant's replica, as the section shows it.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct Participant {
     /// Twelve digits of the revision its replica holds.
     pub revision: Arc<str>,
@@ -304,6 +310,7 @@ pub struct Participant {
 
 /// What the section shows.
 #[derive(Clone, Debug, Default, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct View {
     pub host: Option<Host>,
     pub editor: Option<Participant>,
@@ -316,6 +323,8 @@ pub struct View {
 
 /// What the user asked of the section.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize,serde::Deserialize,schemars::JsonSchema)]
+#[serde(tag="op",content="args",rename_all="kebab-case",deny_unknown_fields)]
 pub enum Action {
     /// Hosts a new store of the bracket assembly, privately.
     Host,

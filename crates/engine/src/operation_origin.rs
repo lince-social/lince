@@ -62,6 +62,11 @@ pub(crate) fn stamp(fact: &mut NewFact) {
     }
 }
 
+/// The calling program cannot provide or override its Fiote identity.
+pub fn current_fiote() -> Option<(String,String)> {
+    ORIGIN.try_with(|origin|(origin.agent.clone(),origin.thread.clone())).ok()
+}
+
 pub(crate) fn is_fiote() -> bool {
     ORIGIN.try_with(|_| ()).is_ok()
 }

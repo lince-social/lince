@@ -36,6 +36,7 @@ pub const UNITS_PER_METRE: f64 = 100.0;
 
 /// How the selected placement stands to the canvas.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub enum Link {
     /// It is the placement the scene's binding names.
     Linked { placement: Arc<str>, room: Arc<str> },

@@ -46,6 +46,7 @@ pub fn open(world: &mut World, record: &str, data: Data) {
         "Close visibility",
         crate::app::Intent::CloseVisibility,
     );
+    crate::geist::launch(world,parent);
     ui::mount(world, parent, record, data);
 }
 

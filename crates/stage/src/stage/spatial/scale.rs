@@ -276,6 +276,17 @@ impl<H: Host> Stage<H> {
 }
 
 impl Layers {
+    /// As in record(), an unbound run can be claimed by the next output
+    /// that shows it. A bound run only does work on the chosen output.
+    pub(super) fn needs_pass(&self, o: usize) -> bool {
+        self.gpu.is_some()
+            && self.views.values().any(|e| {
+                e.dirty
+                    && e.layer.is_some()
+                    && e.run.as_ref().and_then(|r| r.output).is_none_or(|p| p == o)
+            })
+    }
+
     pub(crate) fn committed(&mut self, serial: u64, latch: u64) {
         self.atoms = self.recorded_atoms.take();
         if self.recorded_bytes != 0 {

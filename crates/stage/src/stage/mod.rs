@@ -1323,7 +1323,7 @@ impl<H: Host> Stage<H> {
                 other = other.max(po.clock.lead.compose_cpu_p95());
             }
         }
-        let governor_predicted = spatial::gpu_hint_ns(&self.spatial, out);
+        let governor_predicted = spatial::gpu_hint_ns(&self.spatial, out, o);
         let paced_until = if windows::callbacks_at_frames_phase() {
             self.callbacks_answered(o)
         } else {
@@ -1402,7 +1402,7 @@ impl<H: Host> Stage<H> {
         }
         let mut predicted = [0u32; MAX_OUTPUTS];
         for (p, out) in self.outputs.iter().enumerate().take(MAX_OUTPUTS) {
-            predicted[p] = spatial::gpu_hint_ns(&self.spatial, out);
+            predicted[p] = spatial::gpu_hint_ns(&self.spatial, out, p);
         }
         let moved = look_ahead(&mut self.outputs, |out| &mut out.clock, o, now, &predicted);
         for (p, out) in self.outputs.iter().enumerate() {

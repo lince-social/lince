@@ -15,6 +15,13 @@ name = "lince_laboratory"
 name = "lince-laboratory-worker"
 path = "src/bin/lince-laboratory-worker.rs"
 
+# The fault-injection worker must enter the confinement protocol before
+# any test framework threads start. It is never linked into the product.
+[[test]]
+name = "bracket_worker_failures"
+path = "tests/bracket_worker_failures.rs"
+harness = false
+
 [dependencies]
 lince-dynamics = { path = "../dynamics" }
 lince-wire = { path = "../wire" }

@@ -119,6 +119,8 @@ pub(super) fn start_location(
     #[cfg(target_os = "linux")]
     return Some(handle.spawn(async move {
         loop {
+            cell.engine.wait_for_device_location().await;
+            // Keep the portal retry delay, then recheck grants and lease expiry.
             tokio::time::sleep(Duration::from_secs(1)).await;
             let sources: Vec<_> = cell
                 .engine

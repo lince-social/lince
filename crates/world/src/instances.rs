@@ -629,7 +629,8 @@ impl World {
 /// Reusable buffers of the instance cull.
 #[derive(Clone, Debug, Default)]
 pub struct Scratch {
-    stack: Vec<(u32, bool)>,
+    /// Node and its contiguous span in leaf order, split at the same median as InstanceBvh::split.
+    stack: Vec<(u32, Range<usize>)>,
 }
 
 /// One table's visible occurrences in an [`InstanceCulled`].
@@ -708,6 +709,12 @@ pub fn cull(
         out.tables += 1;
         let n_levels = (mesh.n_levels as usize).clamp(1, MAX_LEVELS);
         let errors: [f32; MAX_LEVELS] = std::array::from_fn(|k| mesh.levels[k].error);
+        // Once even the first tier reaches the last level, every subsequent tier keeps it.
+        // A single comparison suffices only if it implies every intervening comparison.
+        let last = n_levels - 1;
+        let last_bounds_all = errors[1..n_levels].iter().all(|&e| e <= errors[last]);
+        let all_last = (0..TIERS).fold(0u16, |packed, _| (packed << 2) | last as u16);
+        let mut coarsest = 0u32;
         let tris: [u64; MAX_LEVELS] =
             std::array::from_fn(|k| (mesh.levels[k].index_count / 3) as u64);
         // The planes relative to the table's origin (in double precision, then rounded), and the
@@ -728,50 +735,46 @@ pub fn cull(
         let row0 = inst.base + t.first;
         let b = &t.bvh;
         scratch.stack.clear();
-        scratch.stack.push((0, false));
+        scratch.stack.push((0, 0..b.len()));
         let mut margin = [0.0f32; LEAF];
-        while let Some((k, inside)) = scratch.stack.pop() {
+        'nodes: while let Some((k, entries)) = scratch.stack.pop() {
             out.nodes += 1;
             let node = b.nodes[k as usize];
-            let mut all_in = inside;
-            if !inside {
-                let mut outside = false;
-                all_in = true;
-                for p in &planes {
-                    // The box's corner farthest along the plane's normal, and the nearest.
-                    let far = [
-                        if p[0] >= 0.0 { node.hi[0] } else { node.lo[0] },
-                        if p[1] >= 0.0 { node.hi[1] } else { node.lo[1] },
-                        if p[2] >= 0.0 { node.hi[2] } else { node.lo[2] },
-                    ];
-                    let near = [
-                        if p[0] >= 0.0 { node.lo[0] } else { node.hi[0] },
-                        if p[1] >= 0.0 { node.lo[1] } else { node.hi[1] },
-                        if p[2] >= 0.0 { node.lo[2] } else { node.hi[2] },
-                    ];
-                    if p[0] * far[0] + p[1] * far[1] + p[2] * far[2] + p[3] < 0.0 {
-                        outside = true;
-                        break;
-                    }
-                    if p[0] * near[0] + p[1] * near[1] + p[2] * near[2] + p[3] < 0.0 {
-                        all_in = false;
-                    }
+            let mut all_in = true;
+            for p in &planes {
+                // The box's corner farthest along the plane's normal, and the nearest.
+                let far = [
+                    if p[0] >= 0.0 { node.hi[0] } else { node.lo[0] },
+                    if p[1] >= 0.0 { node.hi[1] } else { node.lo[1] },
+                    if p[2] >= 0.0 { node.hi[2] } else { node.lo[2] },
+                ];
+                let near = [
+                    if p[0] >= 0.0 { node.lo[0] } else { node.hi[0] },
+                    if p[1] >= 0.0 { node.lo[1] } else { node.hi[1] },
+                    if p[2] >= 0.0 { node.lo[2] } else { node.hi[2] },
+                ];
+                if p[0] * far[0] + p[1] * far[1] + p[2] * far[2] + p[3] < 0.0 {
+                    continue 'nodes;
                 }
-                if outside {
-                    continue;
+                if p[0] * near[0] + p[1] * near[1] + p[2] * near[2] + p[3] < 0.0 {
+                    all_in = false;
                 }
             }
-            if node.count == 0 {
-                scratch.stack.push((node.first, all_in));
-                scratch.stack.push((k + 1, all_in));
+            // A box wholly inside the frustum contributes its entire span in traversal
+            // order. Only a straddling box needs its children or a leaf's sphere tests.
+            let (s, e) = (entries.start, entries.end);
+            if !all_in && node.count == 0 {
+                let mid = s + (e - s) / 2;
+                scratch.stack.push((node.first, mid..e));
+                scratch.stack.push((k + 1, s..mid));
                 continue;
             }
-            let (s, e) = (node.first as usize, (node.first + node.count) as usize);
             let (xs, ys, zs, rs, ss) = (&b.x[s..e], &b.y[s..e], &b.z[s..e], &b.r[s..e], &b.s[s..e]);
-            let m = &mut margin[..e - s];
             if all_in {
-                m.fill(0.0);
+                out.rows.extend(b.index[s..e].iter().map(|&row| row0 + row));
+                out.levels.reserve(e - s);
             } else {
+                let m = &mut margin[..e - s];
                 out.tested += (e - s) as u32;
                 for (((mj, &x), &y), (&z, &r)) in
                     m.iter_mut().zip(xs).zip(ys).zip(zs.iter().zip(rs))
@@ -784,9 +787,12 @@ pub fn cull(
                     *mj = d + r;
                 }
             }
-            for (j, &mj) in m.iter().enumerate() {
-                if mj < 0.0 {
-                    continue;
+            for j in 0..e - s {
+                if !all_in {
+                    if margin[j] < 0.0 {
+                        continue;
+                    }
+                    out.rows.push(row0 + b.index[s + j]);
                 }
                 let (dx, dy, dz) = (xs[j] - cam.x, ys[j] - cam.y, zs[j] - cam.z);
                 let dist = ((dx * dx + dy * dy + dz * dz).sqrt() - rs[j])
@@ -795,6 +801,11 @@ pub fn cull(
                 let r_px = (rs[j] * detail.focal_px / (dist + rs[j])).min(detail.focal_px);
                 out.covered_px += (std::f32::consts::PI * r_px * r_px) as f64;
                 let base = TOLERANCE_PX * dist / (detail.focal_px * ss[j].max(1e-6));
+                if last == 0 || (last_bounds_all && errors[last] <= base * inv_scales[0]) {
+                    coarsest += 1;
+                    out.levels.push(all_last);
+                    continue;
+                }
                 let mut packed = 0u16;
                 let mut level = 0usize;
                 for (tier, (inv, c)) in inv_scales.iter().zip(counts.iter_mut()).enumerate() {
@@ -805,7 +816,6 @@ pub fn cull(
                     packed |= (level as u16) << (2 * tier);
                     c[level] += 1;
                 }
-                out.rows.push(row0 + b.index[s + j]);
                 out.levels.push(packed);
             }
         }
@@ -813,7 +823,8 @@ pub fn cull(
         if end == start {
             continue;
         }
-        for (tri, c) in out.triangles.iter_mut().zip(&counts) {
+        for (tri, c) in out.triangles.iter_mut().zip(&mut counts) {
+            c[last] += coarsest;
             *tri += c
                 .iter()
                 .zip(&tris)

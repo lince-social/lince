@@ -43,3 +43,47 @@ const SETUP: super::science_study::Setup = super::science_study::Setup {
         ("Microseconds from J2000 noon", "0"),
     ],
 };
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+
+    #[test]
+    fn ephemeris_panel_refuses_a_third_worker_before_opening_the_kernel() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1000., 900.]);
+        assert!(declare(
+            stage.w(),
+            1,
+            ENTRY.kind,
+            ENTRY.name,
+            &[],
+            Pid::generate(),
+            0
+        ));
+        stage.place(1, [0., 0.], [900., 800.], Lod::Live);
+        stage.attach();
+        stage.pump();
+        let hold = super::super::science_study::hold;
+        let first = hold().unwrap();
+        let second = hold().unwrap();
+        let refused = hold().unwrap_err();
+        assert!(refused.contains("worker pool is full"));
+        stage.click(Role::Button, "Run study").unwrap();
+        stage.pump();
+        let status = stage.find(Role::Label, "Study status").unwrap();
+        assert_eq!(stage.w().rows.text[&status].text.as_ref(), refused);
+        let accepted = stage.find(Role::Label, "Accepted study").unwrap();
+        assert!(stage.w().rows.text[&accepted].text.is_empty());
+        drop(first);
+        let retry = hold().unwrap();
+        assert_eq!(retry.memory(), second.memory());
+        assert!(hold().is_err());
+    }
+}

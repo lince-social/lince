@@ -101,6 +101,27 @@ pub struct Tick {
     pub overrun: bool,
 }
 
+struct PendingSync {
+    id: u64,
+    since: Nanos,
+    #[cfg(feature = "measure")]
+    sent: Nanos,
+}
+
+/// The phases of the sync that set the longest durability wait, all in nanoseconds.
+#[cfg(feature = "measure")]
+#[derive(Clone, Debug, Default)]
+pub struct DurabilityTiming {
+    pub id: u64,
+    /// From the oldest append to handing the job to the helper.
+    pub before_send: Nanos,
+    /// From handoff to the start of the sync.
+    pub queued: Nanos,
+    pub sync: Nanos,
+    /// How much of the first two phases elapsed before the previous sync ended.
+    pub previous_overlap: Nanos,
+}
+
 /// Counters for the record of a run.
 #[derive(Clone, Debug, Default)]
 pub struct Stats {
@@ -116,6 +137,8 @@ pub struct Stats {
     /// From the first entry not yet durable to the end of the sync that made it durable.
     #[cfg(feature = "measure")]
     pub durable_ns_max: u64,
+    #[cfg(feature = "measure")]
+    pub worst_durability: DurabilityTiming,
     /// The same, in 10 ms buckets: [0,10) … [60,70), then ≥ 70 ms.
     #[cfg(feature = "measure")]
     pub durable_hist_10ms: [u64; 8],
@@ -143,7 +166,9 @@ pub struct JournalCore<S: Storage> {
     /// The first append not covered by any sync task made so far.
     unsynced_since: Option<Nanos>,
     /// Sync tasks made and not yet reported, oldest first, with the first append each covers.
-    syncing: VecDeque<(u64, Option<Nanos>)>,
+    syncing: VecDeque<PendingSync>,
+    #[cfg(feature = "measure")]
+    last_sync_ended: Nanos,
     next_sync: u64,
     dirty_since: Option<Nanos>,
     pending: Option<Pending>,
@@ -211,6 +236,8 @@ impl<S: Storage> JournalCore<S> {
             snapshots: recovered.listing.snapshots.clone(),
             unsynced_since: None,
             syncing: VecDeque::new(),
+            #[cfg(feature = "measure")]
+            last_sync_ended: 0,
             next_sync: 1,
             dirty_since: consolidate.then_some(now),
             pending: None,
@@ -252,7 +279,7 @@ impl<S: Storage> JournalCore<S> {
 
     /// The newest sync task made and not yet reported.
     pub fn last_sync_in_flight(&self) -> Option<u64> {
-        self.syncing.back().map(|(id, _)| *id)
+        self.syncing.back().map(|task| task.id)
     }
 
     pub fn snapshot_pending(&self) -> bool {
@@ -421,10 +448,8 @@ impl<S: Storage> JournalCore<S> {
         if !self.unwritten.is_empty() {
             consider(floor);
         }
-        if let Some(t) = self.unsynced_since
-            && self.syncing.is_empty()
-        {
-            consider((t + ns(self.commit_delay())).max(floor));
+        if let Some(sync) = self.sync_due() {
+            consider(sync);
         }
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
@@ -437,6 +462,24 @@ impl<S: Storage> JournalCore<S> {
             consider(p.started + ns(self.config.snapshot_deadline));
         }
         due
+    }
+
+    fn sync_due(&self) -> Option<Nanos> {
+        let since = self.unsynced_since?;
+        if !self.syncing.is_empty() {
+            return None;
+        }
+        Some((since + ns(self.commit_delay())).max(self.retry_at.unwrap_or(0)))
+    }
+
+    /// Hand off a due sync independently of snapshots and scene work.
+    pub(crate) fn begin_due_sync(&mut self, now: Nanos) -> io::Result<Option<SyncTask>> {
+        if self.sync_due().is_some_and(|due| now >= due) {
+            self.see(now);
+            self.begin_sync()
+        } else {
+            Ok(None)
+        }
     }
 
     /// What is due at `now`: writes what a disk error held back, a sync task, a snapshot task.
@@ -454,13 +497,8 @@ impl<S: Storage> JournalCore<S> {
             return Ok(out);
         }
         self.write_out()?;
-        if let Some(t) = self.unsynced_since
-            && self.syncing.is_empty()
-            && now >= t + ns(self.commit_delay())
-            && let Some(task) = self.begin_sync()?
-        {
-            out.syncs.push(task);
-        }
+        // Rotation already covers the old segment. Do it first so a rotation
+        // error cannot drop a due task that only this tick would have returned.
         if self.pending.is_none()
             && let Some(d) = self.dirty_since
             && now >= d + ns(self.config.autosave)
@@ -468,24 +506,64 @@ impl<S: Storage> JournalCore<S> {
             let (sync, job) = self.start_snapshot(now, wall_ms)?;
             out.syncs.extend(sync);
             out.snapshot = job;
+        } else if let Some(task) = self.begin_due_sync(now)? {
+            out.syncs.push(task);
         }
         Ok(out)
     }
 
     /// A sync task covering everything appended so far; `None` when nothing new needs one.
     pub fn begin_sync(&mut self) -> io::Result<Option<SyncTask>> {
+        self.begin_sync_with_rotation(None)
+    }
+
+    fn begin_sync_with_rotation(
+        &mut self,
+        next_segment: Option<u64>,
+    ) -> io::Result<Option<SyncTask>> {
         self.write_out()?;
-        if self.unsynced_since.is_none() {
-            return Ok(None);
+        // Capture the old segment before switching files. Only register the
+        // task after the last fallible step, when we can return it to the caller.
+        let prepared = if let Some(since) = self.unsynced_since {
+            match self.storage.sync_job() {
+                Ok(run) => Some((since, run)),
+                Err(e) => return Err(self.disk_error(e)),
+            }
+        } else {
+            None
+        };
+        if let Some(base) = next_segment {
+            if let Err(e) = self
+                .storage
+                .begin_segment(base, &frame::segment_header(base))
+            {
+                return Err(self.disk_error(e));
+            }
+            if !self.segments.contains(&base) {
+                self.segments.push(base);
+            }
         }
-        let run = match self.storage.sync_job() {
-            Ok(run) => run,
-            Err(e) => return Err(self.disk_error(e)),
+        let Some((since, run)) = prepared else {
+            return Ok(None);
         };
         let id = self.next_sync;
         self.next_sync += 1;
-        self.syncing.push_back((id, self.unsynced_since.take()));
+        self.unsynced_since = None;
+        self.syncing.push_back(PendingSync {
+            id,
+            since,
+            #[cfg(feature = "measure")]
+            sent: self.clock,
+        });
         Ok(Some(SyncTask { id, run }))
+    }
+
+    /// The service can hand a job to the helper later than its creation (e.g. after rotation).
+    #[cfg(feature = "measure")]
+    pub(crate) fn note_sync_sent(&mut self, id: u64, sent: Nanos) {
+        if let Some(task) = self.syncing.iter_mut().rev().find(|task| task.id == id) {
+            task.sent = sent;
+        }
     }
 
     /// Takes the outcome of sync task `id`, which took `took`. Tasks are reported in the order
@@ -498,14 +576,17 @@ impl<S: Storage> JournalCore<S> {
         now: Nanos,
     ) -> io::Result<()> {
         self.see(now);
-        let Some(at) = self.syncing.iter().position(|(task, _)| *task == id) else {
+        let Some(at) = self.syncing.iter().position(|task| task.id == id) else {
             return Ok(());
         };
-        let (_, covers) = self.syncing.remove(at).unwrap_or((id, None));
+        let Some(task) = self.syncing.remove(at) else {
+            return Ok(());
+        };
+        let since = task.since;
+        #[cfg(feature = "measure")]
+        let previous = std::mem::replace(&mut self.last_sync_ended, now);
         if let Err(e) = result {
-            if let Some(since) = covers {
-                self.unsynced_since = Some(self.unsynced_since.map_or(since, |u| u.min(since)));
-            }
+            self.unsynced_since = Some(self.unsynced_since.map_or(since, |u| u.min(since)));
             return Err(self.disk_error(e));
         }
         let took = ns(took);
@@ -516,11 +597,19 @@ impl<S: Storage> JournalCore<S> {
         {
             self.stats.sync_ns_total += took;
             self.stats.sync_ns_max = self.stats.sync_ns_max.max(took);
-        }
-        #[cfg(feature = "measure")]
-        if let Some(since) = covers {
             let durable = now.saturating_sub(since);
-            self.stats.durable_ns_max = self.stats.durable_ns_max.max(durable);
+            if durable >= self.stats.durable_ns_max {
+                self.stats.durable_ns_max = durable;
+                let before_sync = durable.saturating_sub(took);
+                let before_send = task.sent.saturating_sub(since).min(before_sync);
+                self.stats.worst_durability = DurabilityTiming {
+                    id,
+                    before_send,
+                    queued: before_sync - before_send,
+                    sync: took,
+                    previous_overlap: previous.saturating_sub(since).min(before_sync),
+                };
+            }
             self.stats.durable_hist_10ms[((durable / 10_000_000) as usize).min(7)] += 1;
         }
         Ok(())
@@ -563,17 +652,7 @@ impl<S: Storage> JournalCore<S> {
             self.dirty_since = None;
             return Ok((None, None));
         }
-        let sync = self.begin_sync()?;
-        let base = self.next_seq;
-        if let Err(e) = self
-            .storage
-            .begin_segment(base, &frame::segment_header(base))
-        {
-            return Err(self.disk_error(e));
-        }
-        if !self.segments.contains(&base) {
-            self.segments.push(base);
-        }
+        let sync = self.begin_sync_with_rotation(Some(self.next_seq))?;
         self.pending = Some(Pending {
             seq,
             started: now,

@@ -49,12 +49,18 @@ fn id(text: &str) -> bool {
 
 /// An axial capsule spanning the extrema of the registered points, enclosing
 /// their transverse section. The regional capsule encloses every fitted shape.
-fn fit(points: &[[f32; 3]], unit: f32, length: f32) -> Result<(Vec3, Vec3, f32), String> {
+fn fit(
+    points: &[[f32; 3]],
+    unit: f32,
+    length: f32,
+    overhang: f32,
+) -> Result<(Vec3, Vec3, f32), String> {
     let mut lo = Vec3::splat(f32::INFINITY);
     let mut hi = Vec3::splat(f32::NEG_INFINITY);
     for &xyz in points {
         let p = Vec3::from_array(xyz) * unit;
-        if !p.is_finite() || !(0.0..=length).contains(&p.x) || p.y.hypot(p.z) > 0.2 {
+        if !p.is_finite() || !(-overhang..=length + overhang).contains(&p.x) || p.y.hypot(p.z) > 0.2
+        {
             return Err("Check units and joint coordinates. Surface samples must lie within the segment length and 200 mm of its axis.".into());
         }
         lo = lo.min(p);
@@ -80,10 +86,12 @@ fn fit(points: &[[f32; 3]], unit: f32, length: f32) -> Result<(Vec3, Vec3, f32),
 
 pub(super) fn convert(raw: &str, credit: &str, digest: &str) -> Result<String, String> {
     let arm: Arm = serde_json::from_str(raw).map_err(|e| e.to_string())?;
-    encode(&arm, credit, digest)
+    encode(&arm, credit, digest, 0.)
 }
 
-fn encode(arm: &Arm, credit: &str, digest: &str) -> Result<String, String> {
+// Only bundled meshes can span a joint. Imported coordinates stay strictly
+// within the advertised joint-local interval, regardless of the pack name.
+fn encode(arm: &Arm, credit: &str, digest: &str, muscle_overhang: f32) -> Result<String, String> {
     if arm.format != "lince-arm-segments 1"
         || !id(&arm.id)
         || arm.version == 0
@@ -130,7 +138,12 @@ fn encode(arm: &Arm, credit: &str, digest: &str) -> Result<String, String> {
                 s.id
             ));
         }
-        let (a, b, r) = fit(&s.points, unit, length)?;
+        let overhang = if s.kind == "muscle" {
+            muscle_overhang
+        } else {
+            0.
+        };
+        let (a, b, r) = fit(&s.points, unit, length, overhang)?;
         let (lo, hi, radius) = &mut coverage[i];
         *lo = lo.min(a.x);
         *hi = hi.max(b.x);

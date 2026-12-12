@@ -16,6 +16,15 @@ const INITIAL: &str = "125000 1024 500 0.75";
 const ACTIONS: [&str; 2] = ["Rectangular FFT", "Periodic Hann FFT"];
 const DONE: &str = "Spectrum complete";
 fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, String> {
+    calculate(action, input, cancel, || cancel.load(Ordering::Relaxed))
+}
+
+pub(super) fn calculate(
+    action: &str,
+    input: &str,
+    cancel: &AtomicBool,
+    stop_transform: impl Fn() -> bool,
+) -> Result<Vec<String>, String> {
     use lince_kernel::Stepping;
     use lince_network_instruments::{
         Bench as Scope, Probe, Setup, Trigger,
@@ -89,7 +98,7 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
         scope.capture().ok_or("Missing capture")?,
         probe,
         window,
-        || cancel.load(Ordering::Relaxed),
+        stop_transform,
     )?;
     let mut order = (0..out.amplitudes.len()).collect::<Vec<_>>();
     order.sort_by(|&a, &b| {

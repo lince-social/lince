@@ -2,6 +2,8 @@
 //! subscription controls demand, authenticates the device and retains just
 //! the newest encoded picture. Reframe those bytes for the ESP wire parser.
 mod inspection;
+#[cfg(test)]
+mod offline_tests;
 #[cfg(lince_vaapi)]
 mod va;
 #[cfg(not(lince_vaapi))]
@@ -12,10 +14,10 @@ mod va {
 }
 use super::{DOORWAY, FULL_HD, SURFACES};
 use crate::driver::furnish_room::live::Setup;
-use engine::signal_streams::{Channel, Subscription};
+use engine::signal_streams::{Channel, Snapshot};
 use lince_av::feed::{
     Access, Binding, Clock, Descriptor, Encoding, Feeds, Image, Known, Motion, Transport, Viewer,
-    decode::Pool,
+    decode::{Decoder, Pool},
     ingress::{EspWire, MAX_DATA, esp_picture},
 };
 use lince_content::{
@@ -34,18 +36,18 @@ use std::{
 };
 use tokio::sync::mpsc;
 
-struct Reader {
-    stream: Subscription,
+struct Reader<S> {
+    snapshot: S,
     chunk: Cursor<Vec<u8>>,
     last: Option<(String, u64)>,
 }
-impl Read for Reader {
+impl<S: FnMut() -> Snapshot> Read for Reader<S> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         let n = self.chunk.read(buf)?;
         if n > 0 {
             return Ok(n);
         }
-        let snapshot = self.stream.updates.borrow_and_update().clone();
+        let snapshot = (self.snapshot)();
         if snapshot.status == "Configuration changed" {
             return Err(io::Error::other("Camera configuration changed"));
         }
@@ -140,57 +142,16 @@ impl Camera {
         let channel = self.authorized_channel()?;
         let decoder = va::open()?;
         let name = decoder.name().to_owned();
-        let pool = Pool::new(SURFACES, FULL_HD).ok_or("Invalid camera pool")?;
-        let mut feeds = Feeds::new(pool, vec![decoder]);
         let upstream = channel.clone();
         let provider = EspWire::new(move || {
-            let stream = upstream.subscribe().map_err(err)?;
+            let mut stream = upstream.subscribe().map_err(err)?;
             Ok(Box::new(Reader {
-                stream,
+                snapshot: move || stream.updates.borrow_and_update().clone(),
                 chunk: Cursor::default(),
                 last: None,
             }))
         });
-        let descriptor = Descriptor {
-            source: DOORWAY,
-            provider: "ailuros.wire".into(),
-            camera: "ESP camera".into(),
-            view: 0,
-            revision: 1,
-            binding: Binding {
-                place: self.place,
-                component: None,
-                frame: "room".into(),
-            },
-            pose: Known::Unknown,
-            motion: Motion::Static,
-            image: Image {
-                advertised: FULL_HD,
-                delivered: None,
-                encoding: Encoding::Jpeg,
-                still: false,
-                rate: Known::Unknown,
-            },
-            intrinsics: Known::Unknown,
-            shutter: Known::Unknown,
-            clock: Clock {
-                domain: "ESP wall clock".into(),
-                uncertainty_ns: Known::Unknown,
-            },
-        };
-        feeds
-            .attach(
-                descriptor,
-                Transport {
-                    endpoint: self.signal.clone(),
-                    credential: None,
-                },
-                Box::new(provider),
-            )
-            .map_err(err)?;
-        for viewer in VIEWERS {
-            feeds.grant(DOORWAY, viewer, Access::Pixels).map_err(err)?;
-        }
+        let mut feeds = attach(self.place, self.signal.clone(), provider, decoder)?;
         let started = Instant::now();
         let mut recheck = started;
         let mut last_ui = None;
@@ -242,15 +203,70 @@ impl Camera {
             }
             std::thread::sleep(Duration::from_millis(16));
         }
-        for viewer in VIEWERS {
-            feeds.revoke(DOORWAY, viewer).map_err(err)?;
-        }
-        Ok(format!(
-            "Revoked · {} held surfaces · {} frame references",
-            feeds.pool().held(),
-            feeds.refs_held(DOORWAY)
-        ))
+        revoke(&mut feeds)
     }
+}
+
+fn attach(
+    place: u64,
+    signal: String,
+    provider: EspWire,
+    decoder: Box<dyn Decoder>,
+) -> Result<Feeds, String> {
+    let pool = Pool::new(SURFACES, FULL_HD).ok_or("Invalid camera pool")?;
+    let mut feeds = Feeds::new(pool, vec![decoder]);
+    let descriptor = Descriptor {
+        source: DOORWAY,
+        provider: "ailuros.wire".into(),
+        camera: "ESP camera".into(),
+        view: 0,
+        revision: 1,
+        binding: Binding {
+            place,
+            component: None,
+            frame: "room".into(),
+        },
+        pose: Known::Unknown,
+        motion: Motion::Static,
+        image: Image {
+            advertised: FULL_HD,
+            delivered: None,
+            encoding: Encoding::Jpeg,
+            still: false,
+            rate: Known::Unknown,
+        },
+        intrinsics: Known::Unknown,
+        shutter: Known::Unknown,
+        clock: Clock {
+            domain: "ESP wall clock".into(),
+            uncertainty_ns: Known::Unknown,
+        },
+    };
+    feeds
+        .attach(
+            descriptor,
+            Transport {
+                endpoint: signal,
+                credential: None,
+            },
+            Box::new(provider),
+        )
+        .map_err(err)?;
+    for viewer in VIEWERS {
+        feeds.grant(DOORWAY, viewer, Access::Pixels).map_err(err)?;
+    }
+    Ok(feeds)
+}
+
+fn revoke(feeds: &mut Feeds) -> Result<String, String> {
+    for viewer in VIEWERS {
+        feeds.revoke(DOORWAY, viewer).map_err(err)?;
+    }
+    Ok(format!(
+        "Revoked · {} held surfaces · {} frame references",
+        feeds.pool().held(),
+        feeds.refs_held(DOORWAY)
+    ))
 }
 
 pub(crate) fn show(w: &mut World, page: NodeIdx) {

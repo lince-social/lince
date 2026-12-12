@@ -23,9 +23,11 @@ pub enum FrameClass {
 }
 
 const WINDOW: usize = 60;
+const SAFETY_DECAY_FRAMES: u32 = 600;
 pub const SAFETY_MIN_NS: u32 = NS_PER_MS as u32;
 pub const SAFETY_MAX_NS: u32 = 3 * NS_PER_MS as u32;
 pub const LEAD_MIN_NS: u64 = 1_500_000;
+pub(crate) const SPATIAL_GPU_PRIOR_NS: u32 = 10_000_000;
 
 #[derive(Clone, Debug)]
 struct Window {
@@ -107,7 +109,7 @@ impl LeadEstimator {
             cpu: [Window::new(), Window::new(), Window::new()],
             gpu: [Window::new(), Window::new(), Window::new()],
             cpu_p95: [500_000, 600_000, 1_500_000],
-            gpu_p95: [1_000_000, 4_000_000, 10_000_000],
+            gpu_p95: [1_000_000, 4_000_000, SPATIAL_GPU_PRIOR_NS],
             gpu_tail: [0; 3],
             safety_ns: SAFETY_MIN_NS,
             on_time_run: 0,
@@ -169,7 +171,7 @@ impl LeadEstimator {
             self.on_time_run = 0;
         } else {
             self.on_time_run += 1;
-            if self.on_time_run >= 600 {
+            if self.on_time_run >= SAFETY_DECAY_FRAMES {
                 self.on_time_run = 0;
                 self.safety_ns = self.safety_ns.saturating_sub(100_000).max(SAFETY_MIN_NS);
             }
@@ -217,10 +219,21 @@ impl LeadEstimator {
         let g = if class == FrameClass::Spatial {
             g
         } else {
-            g.max(
-                (self.gpu_tail[class as usize].max(self.late_hold(class)) as u64)
-                    .min(period_ns / 2),
-            )
+            let c = class as usize;
+            let mut tail = self.gpu_tail[c].max(self.late_hold(class));
+            // Under sustained pressure, misses on a full redraw can be more
+            // than one window apart. Allow the same clock swing as in a
+            // spatial frame while safety is saturated, still capped at half
+            // the period. Keep the queue estimate and partial updates intact.
+            if class == FrameClass::FullFlat
+                && self.safety_ns == SAFETY_MAX_NS
+                && self.late_gpu[c] != 0
+                && self.late_age[c] < SAFETY_DECAY_FRAMES
+            {
+                let p95 = self.gpu_p95[c];
+                tail = tail.max(p95.saturating_add(p95 / 2));
+            }
+            g.max(u64::from(tail).min(period_ns / 2))
         };
         let raw = self.cpu_p95[class as usize] as u64
             + g
@@ -287,6 +300,8 @@ pub enum TimerAction {
 pub struct ArmCtx {
     pub now: Ns,
     pub class: FrameClass,
+    /// Elapsed time in a precomputed camera slot with this output's period.
+    pub orbit_phase: Option<Ns>,
     /// Governor's predicted GPU time for the next frame of this output (0 = none).
     pub governor_predicted: u32,
     /// Largest compose CPU p95 among the other outputs.
@@ -321,6 +336,10 @@ pub struct FrameClock {
     /// Time from a frame's target vblank to the moment the host shows it (zero for a display
     /// plane; one host period for a nested host whose compositor latches at its own vblank).
     pub present_latency_ns: u64,
+    // A parent compositor can take a commit before the vblank to which the nested
+    // host snaps its callback. Learn that handoff interval independently of GPU work.
+    parent_advance: Window,
+    parent_advance_p95: u32,
     /// The host shows a frame as soon as it is given one while the output is idle (a window in
     /// another compositor, which repaints on a commit when it has nothing pending). The first
     /// frame after idle is then composed at once instead of at `target − lead`: waiting would
@@ -347,6 +366,8 @@ impl FrameClock {
             wake_at: None,
             phase_known: phase.is_some(),
             present_latency_ns: 0,
+            parent_advance: Window::new(),
+            parent_advance_p95: 0,
             at_once_when_idle: false,
             unphased_target: None,
             unpaced: false,
@@ -371,9 +392,16 @@ impl FrameClock {
     }
 
     pub fn lead_for(&self, ctx: &ArmCtx) -> u64 {
+        // Submission must precede both the parent's latch and our GPU deadline.
+        // They overlap. Only the latter contributes to the queue in pick().
+        let handoff = if self.present_latency_ns > 0 {
+            self.parent_advance_p95.min((self.period_ns / 2) as u32)
+        } else {
+            0
+        };
         self.lead.lead(
             ctx.class,
-            ctx.governor_predicted,
+            ctx.governor_predicted.max(handoff),
             ctx.other_outputs_cpu,
             self.period_ns,
         )
@@ -415,6 +443,26 @@ impl FrameClock {
             return TimerAction::Set(ctx.now);
         }
         let (latch, target) = self.pick(ctx, not_before);
+        // All cameras are ready. Give the GPU a stable start even when the
+        // previous angle was cheap. Preserve the chosen vblank and queue
+        // estimate. If that start catches a slot about to expire, wait for
+        // the next camera instead of submitting the previous one twice.
+        let latch = if let Some(phase) = ctx.orbit_phase
+            && self.period_ns > 2 * NS_PER_MS
+            && !self.unpaced
+        {
+            let early = target
+                .saturating_sub(self.period_ns - NS_PER_MS)
+                .max(ctx.now);
+            let until = self.period_ns - (phase + (early - ctx.now)) % self.period_ns;
+            if until <= NS_PER_MS {
+                early + until
+            } else {
+                early
+            }
+        } else {
+            latch
+        };
         self.state = ClockState::Armed {
             latch,
             target,
@@ -581,6 +629,11 @@ impl FrameClock {
     /// plane this is the page flip; for a nested host it is the host compositor's latch. Sets
     /// the phase and re-arms if a frame is wanted, else goes idle.
     pub fn on_flip(&mut self, ts: Ns, ctx: &ArmCtx) -> TimerAction {
+        if self.present_latency_ns > 0 {
+            self.parent_advance
+                .push(ts.saturating_sub(ctx.now).min(self.period_ns / 2) as u32);
+            self.parent_advance_p95 = self.parent_advance.p95().unwrap_or(0);
+        }
         self.last_vblank = ts;
         self.phase_known = true;
         self.state = ClockState::Idle;
@@ -702,6 +755,7 @@ mod tests {
         ArmCtx {
             now,
             class,
+            orbit_phase: None,
             governor_predicted: 0,
             other_outputs_cpu: 0,
             gpu_free_at: 0,
@@ -766,6 +820,39 @@ mod tests {
             e.lead(FrameClass::Spatial, 0, 0, P),
             400_000 + 3_000_000 + 1_000_000
         );
+    }
+
+    #[test]
+    fn full_redraws_allow_for_clock_swings_only_under_recent_gpu_pressure() {
+        let mut e = LeadEstimator::new();
+        let full = FrameClass::FullFlat;
+        e.cpu_p95 = [500_000; 3];
+        e.gpu_p95 = [4_000_000; 3];
+        for _ in 0..4 {
+            e.record_flip(true);
+        }
+        assert_eq!(e.safety_ns, SAFETY_MAX_NS);
+        assert_eq!(e.lead(full, 0, 0, P), 7_500_000, "no late GPU frame");
+        e.record_late_gpu(full, 8_000_000);
+        for _ in 0..WINDOW {
+            e.record_gpu(full, 4_000_000);
+        }
+        assert_eq!(e.late_hold(full), 0);
+        assert_eq!(e.lead(full, 0, 0, P), 9_500_000);
+        assert_eq!(e.gpu_estimate(full, 0), 4_000_000);
+        assert_eq!(e.lead(FrameClass::Partial, 0, 0, P), 7_500_000);
+        assert_eq!(e.lead(FrameClass::Spatial, 0, 0, P), 9_500_000);
+        assert_eq!(e.lead(full, 0, 0, 10 * MS), 8_500_000);
+        assert_eq!(e.lead(full, 9_000_000, 0, P), 12_500_000);
+        let mut cooled = e.clone();
+        for _ in 0..SAFETY_DECAY_FRAMES {
+            cooled.record_flip(false);
+        }
+        assert_eq!(cooled.lead(full, 0, 0, P), 7_400_000);
+        for _ in WINDOW as u32..SAFETY_DECAY_FRAMES {
+            e.record_gpu(full, 4_000_000);
+        }
+        assert_eq!(e.lead(full, 0, 0, P), 7_500_000, "old GPU miss");
     }
 
     #[test]
@@ -936,6 +1023,45 @@ mod tests {
             c.lead.record_flip(false);
         }
         assert_eq!(c.lead.safety_ns, SAFETY_MIN_NS, "floored at 1 ms");
+    }
+
+    #[test]
+    fn planned_orbit_uses_the_same_target_and_avoids_an_expiring_slot() {
+        let mut c = clock(400, 2_900);
+        let now = c.last_vblank;
+        let mut input = ctx(now, FrameClass::Partial);
+        input.orbit_phase = Some(0);
+        assert_eq!(c.on_damage(&input), TimerAction::Set(now + MS));
+        assert_eq!(c.target(), Some(now + P));
+        c.frame_submitted(false);
+        c.needs_frame = true;
+        input.now += P;
+        input.orbit_phase = Some(P - MS - MS / 2);
+        assert_eq!(
+            c.on_flip(now + P, &input),
+            TimerAction::Set(now + P + MS + MS / 2)
+        );
+        assert_eq!(c.target(), Some(now + 2 * P));
+    }
+
+    #[test]
+    fn nested_latch_lead_tracks_early_callbacks_without_extending_the_deadline() {
+        let mut c = clock(400, 2_900);
+        let t = 1_000 * MS;
+        let early = ctx(t - 7 * MS, FrameClass::FullFlat);
+        c.on_flip(t, &early);
+        assert_eq!(c.lead_for(&early), 4_300_000);
+        c.present_latency_ns = P;
+        c.needs_frame = true;
+        assert_eq!(c.on_flip(t, &early), TimerAction::Set(t + P - 8_400_000));
+        assert_eq!(c.lead.gpu_estimate(early.class, 0), 2_900_000);
+        assert!(c.on_presented(t + P, t + 2 * P + P / 2 + 1));
+        c.needs_frame = false;
+        for i in 1..=WINDOW as u64 {
+            let v = t + i * P;
+            c.on_flip(v, &ctx(v + MS, FrameClass::FullFlat));
+        }
+        assert_eq!(c.parent_advance_p95, 0);
     }
 
     #[test]

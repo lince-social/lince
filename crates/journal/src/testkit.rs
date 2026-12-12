@@ -76,6 +76,10 @@ impl MemDisk {
         Some(name)
     }
 
+    pub fn durable_bytes(&self) -> usize {
+        self.files.values().map(|f| f.durable).sum()
+    }
+
     pub fn total_bytes(&self) -> usize {
         self.files.values().map(|f| f.data.len()).sum()
     }

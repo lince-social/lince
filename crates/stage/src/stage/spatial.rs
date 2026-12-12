@@ -2647,6 +2647,11 @@ impl<H: Host> Stage<H> {
     /// becomes its view's latest (its order goes up in the next frame). Returns whether anything
     /// arrived. Called with the other mail of a turn.
     pub(crate) fn on_splat_results(&mut self) -> bool {
+        // Take over the prepared pipelines before retrying parked memory
+        // jobs. Landing the last job damages the previously blank image.
+        if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
+            let _ = self.gfx.late_pipelines_ready();
+        }
         let landed = self.on_memory_results();
         let effects = self.on_effect_results() | self.on_motion_results();
         self.spatial_turn();
@@ -3529,9 +3534,11 @@ pub(super) fn wants_frame(spatial: &Spatial, out: &OutputState) -> bool {
 /// measured, with a quarter more for the tail; 0 for an output with none.
 ///
 /// An output whose flat views have refresh tiles left leads by its flat frames' own estimate plus
-/// the tiles' share (DW-6, beside render's DR-51): 0 for an output with neither. O(views), no
-/// allocation: evaluated at every arm and look-ahead.
-pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
+/// the tiles' share (DW-6, beside render's DR-51). A dirty scale image adds a world pass even
+/// when only a small rectangle of the flat canvas changed. Its pipeline and fence cost
+/// are absent from the flat history. Use the spatial prior for that pass, bounded by
+/// the same half-period allowance as the flat GPU tail.
+pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState, o: usize) -> u32 {
     let spatial_hint = out
         .views
         .iter()
@@ -3547,7 +3554,12 @@ pub(super) fn gpu_hint_ns(spatial: &Spatial, out: &OutputState) -> u32 {
     } else {
         0
     };
-    spatial_hint.max(flat_hint)
+    let scale_hint = if spatial.scale.needs_pass(o) {
+        (out.clock.period_ns / 2).min(u64::from(crate::present::clock::SPATIAL_GPU_PRIOR_NS)) as u32
+    } else {
+        0
+    };
+    spatial_hint.max(flat_hint).max(scale_hint)
 }
 
 /// Whether output `o` shows a spatial view.

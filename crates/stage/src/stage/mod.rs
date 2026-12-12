@@ -74,6 +74,7 @@ use crate::scene::alloc::{ArenaRange, RangeAlloc};
 use crate::scene::chunk::{Chunk, ChunkKind, ItemContent};
 use crate::scene::damage::OutputDamage;
 use crate::scene::drawlist::{DrawList, owner_world_rect};
+use crate::scene::summary::SummaryTails;
 use crate::scene::types::{
     ClipGpu, DrawCmd, FontInstGpu, GlyphInfo, InnerGpu, Prim, Style, StyleId, root_flags,
 };
@@ -540,6 +541,7 @@ pub struct Stage<H: Host> {
     scroll_events: Vec<(ItemId, u32)>,
     pub(crate) items: Vec<ItemContent>,
     pub(crate) lists: Vec<DrawList>,
+    summary_tails: Option<SummaryTails>,
     /// Packed summary stream of each view (only with `pack_summaries`).
     pub(crate) packs: Vec<ArenaRange>,
     pub(crate) text: ExactAtlas,
@@ -712,9 +714,16 @@ impl<H: Host> Stage<H> {
     ) -> GpuResult<(Stage<H>, ContentGrants)> {
         let frames = FramePool::new(&gpu)?;
         let (styles_table, styles_writer) = gpu.create_mapped_table::<Style>(STYLE_CAPACITY)?;
-        let (font_table, font_writer) =
-            gpu.create_mapped_table::<FontInstGpu>(FONT_INST_CAPACITY)?;
-        let (glyph_table, glyph_writer) = gpu.create_mapped_table::<GlyphInfo>(GLYPH_CAPACITY)?;
+        let tails =
+            (!cfg.pack_summaries).then(|| SummaryTails::new(FONT_INST_CAPACITY, GLYPH_CAPACITY));
+        let (font_table, font_writer) = gpu.create_table_with_copy::<FontInstGpu>(
+            FONT_INST_CAPACITY,
+            tails.as_ref().map(|t| t.fonts.clone()),
+        )?;
+        let (glyph_table, glyph_writer) = gpu.create_table_with_copy::<GlyphInfo>(
+            GLYPH_CAPACITY,
+            tails.as_ref().map(|t| t.glyphs.clone()),
+        )?;
 
         let (stage_block, stage_grant) =
             gpu.create_arena_block_of(crate::gpu::arena::STAGE_FIRST_BLOCK_PRIMS)?;
@@ -763,7 +772,17 @@ impl<H: Host> Stage<H> {
             font_insts: font_writer,
             glyph_info: glyph_writer,
         };
-        Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
+        Self::assemble(
+            gfx,
+            host,
+            links,
+            cfg,
+            stats,
+            status,
+            stage_grant,
+            grants,
+            tails,
+        )
     }
 
     /// Builds the Stage with no GPU, for the null host: the same loop, scene, clocks and input
@@ -799,7 +818,17 @@ impl<H: Host> Stage<H> {
             font_insts: font_writer,
             glyph_info: glyph_writer,
         };
-        Self::assemble(gfx, host, links, cfg, stats, status, stage_grant, grants)
+        Self::assemble(
+            gfx,
+            host,
+            links,
+            cfg,
+            stats,
+            status,
+            stage_grant,
+            grants,
+            None,
+        )
     }
 
     /// The part of construction that does not depend on the GPU backend. `grants.styles` is the
@@ -817,6 +846,7 @@ impl<H: Host> Stage<H> {
         status: Arc<StageStatus>,
         stage_grant: lince_wire::BlockGrant,
         grants: ContentGrants,
+        summary_tails: Option<SummaryTails>,
     ) -> GpuResult<(Stage<H>, ContentGrants)> {
         let ContentGrants {
             block_index,
@@ -935,6 +965,7 @@ impl<H: Host> Stage<H> {
             scroll_events: Vec::new(),
             items: Vec::new(),
             lists: Vec::new(),
+            summary_tails,
             packs: Vec::new(),
             text: ExactAtlas::with_budget(cfg.atlas_pages, cfg.atlas_evict),
             titles: titles::Titles::new(stage_fonts, stage_glyphs),
@@ -1323,7 +1354,7 @@ impl<H: Host> Stage<H> {
                 other = other.max(po.clock.lead.compose_cpu_p95());
             }
         }
-        let governor_predicted = spatial::gpu_hint_ns(&self.spatial, out);
+        let governor_predicted = spatial::gpu_hint_ns(&self.spatial, out, o);
         let paced_until = if windows::callbacks_at_frames_phase() {
             self.callbacks_answered(o)
         } else {
@@ -1332,6 +1363,7 @@ impl<H: Host> Stage<H> {
         ArmCtx {
             now,
             class,
+            orbit_phase: self.spatial.scale.orbit_phase(o, out.clock.period_ns),
             governor_predicted,
             other_outputs_cpu: other,
             gpu_free_at: self.gpu_queue.free_at,
@@ -1402,7 +1434,7 @@ impl<H: Host> Stage<H> {
         }
         let mut predicted = [0u32; MAX_OUTPUTS];
         for (p, out) in self.outputs.iter().enumerate().take(MAX_OUTPUTS) {
-            predicted[p] = spatial::gpu_hint_ns(&self.spatial, out);
+            predicted[p] = spatial::gpu_hint_ns(&self.spatial, out, p);
         }
         let moved = look_ahead(&mut self.outputs, |out| &mut out.clock, o, now, &predicted);
         for (p, out) in self.outputs.iter().enumerate() {
@@ -1487,7 +1519,16 @@ impl<H: Host> Stage<H> {
                 tv_sec: 0,
                 tv_nsec: 0,
             };
-            let until = self.input_deadline().map(|d| {
+            // A scale image can be the only World consumer on a flat canvas.
+            // Late pipeline preparation has no wake of its own. Poll at most
+            // one frame apart while it is outstanding, even if the canvas
+            // has already drawn once and there is no further user input.
+            let mut next = self.input_deadline();
+            if !self.spatial.scale.views.is_empty() && !self.gfx.world_pipelines_made() {
+                let poll = now_ns().saturating_add(NS_PER_SEC / 60);
+                next = Some(next.map_or(poll, |due| due.min(poll)));
+            }
+            let until = next.map(|d| {
                 let left = d.saturating_sub(now_ns());
                 Timespec {
                     tv_sec: (left / NS_PER_SEC) as i64,
@@ -2214,6 +2255,19 @@ impl<H: Host> Stage<H> {
                 }
                 StageCtl::Move { item, x, y } => self.move_item(item, x, y),
                 StageCtl::Snapshot { output } => self.snapshot(output as usize),
+                StageCtl::ProbeScale { reply } => {
+                    let _ = reply.send(proto::ScaleProbe {
+                        views: self
+                            .submitted_scale_views()
+                            .map(|(slot, serial, frames, view)| {
+                                (slot, serial, frames, view.clone())
+                            })
+                            .collect(),
+                        atoms: self.submitted_atoms().collect(),
+                        tile_uploads: self.tile_uploads().to_vec(),
+                        memory: self.scale_geometry_memory(),
+                    });
+                }
                 StageCtl::StepClock { ns, reply } => self.start_clock_step(ns, reply),
                 StageCtl::Probe { view, reply } => {
                     let _ = reply.send(self.probe(view));
@@ -3057,6 +3111,11 @@ impl<H: Host> Stage<H> {
                 glyph_uses,
             } => {
                 patched = TextPatched::Summary;
+                if let Some(tails) = &mut self.summary_tails {
+                    tails.publish(item_id, range, flags, |out| {
+                        self.gfx.read_prims(range.block, range.first, out)
+                    });
+                }
                 let new = Chunk {
                     range,
                     kind: ChunkKind::Prims,

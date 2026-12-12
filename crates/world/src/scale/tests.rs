@@ -305,6 +305,34 @@ fn a_second_view_keeps_its_own_unit_and_changes_nothing_of_the_first() {
     assert!(note.contains("identical to the one drawn alone"), "{note}");
     assert!(rep.text().starts_with("Opened a second view"));
     assert!(rep.views[1].worst_ratio < 1e-3);
+
+    // Check what crosses the Stage boundary as well as the route's own digest.
+    let submit = |route: &ScaleRoute, k| {
+        super::render::Layer::default().snapshot(
+            route.picture(k),
+            &route.frames,
+            route.lens,
+            |key| route.selection.contains(&key),
+        )
+    };
+    let first = submit(&r, 0);
+    let second = submit(&r, 1);
+    for (image, unit) in [(&first, u1), (&second, u2)] {
+        assert!(!image.instances.is_empty());
+        assert_eq!(image.metres_per_unit, unit.metres);
+        assert_eq!(
+            f64::from(image.near) * image.metres_per_unit,
+            unit.near_metres()
+        );
+    }
+    r.orbit_second("Orbited the distant structure");
+    assert!(submit(&r, 0) == first);
+    let moved = submit(&r, 1);
+    assert_ne!(moved.projection, second.projection);
+    assert_eq!(
+        (moved.metres_per_unit, moved.near),
+        (second.metres_per_unit, second.near)
+    );
 }
 
 /// A view whose camera relates to no frame of its root draws nothing rather than guessing.

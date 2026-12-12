@@ -170,6 +170,11 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
             map.remove("coarse_splats");
             map.remove("generated_levels");
         }
+        // Accepted priority rejects the replacement as a whole. Keeping an
+        // empty product would still attach its mount and expose its source ID.
+        if skip {
+            continue;
+        }
         if new {
             row["composition_mode"] = policy[row["purpose"].as_str().unwrap_or_default()].clone();
         }
@@ -239,6 +244,80 @@ fn survey(products: &[Value], probes: &[[f64; 2]]) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn priority_masks_every_level_and_support_replacement_is_independent() {
+        let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
+        let mut original: Vec<Value> = parse(&v[0]).unwrap();
+        let mut incoming: Vec<Value> = parse(&v[3]).unwrap();
+        // Seed obsolete coarse levels and enough centres to reduce repeatedly.
+        for row in [&mut original[0], &mut incoming[0]] {
+            row["coarse_splats"] = json!([[0, 0, 99]]);
+            row["generated_levels"] = json!([[[0, 0, 99]]]);
+            let points: Vec<_> = (-12..=12).map(|i| [i as f64 / 8., 0., 0.]).collect();
+            row["splats"] = json!(points);
+        }
+        v[0] = json!(original).to_string();
+        v[3] = json!(incoming).to_string();
+        let probes: Vec<[f64; 2]> = parse(&v[7]).unwrap();
+        let baseline = survey(&original, &probes).unwrap();
+        assert!(baseline.contains("6 open edges"));
+        for priority in ["candidate", "accepted"] {
+            v[6] = priority.into();
+            let (out, _) = apply("Commit region", &v).unwrap();
+            let products: Vec<Value> = parse(&out[0]).unwrap();
+            assert_eq!(products[1], original[1]);
+            assert_eq!(products.len(), if priority == "candidate" { 3 } else { 2 });
+            for row in products.iter().filter(|p| p["purpose"] == "appearance") {
+                let levels: Vec<Vec<Point>> =
+                    serde_json::from_value(row["generated_levels"].clone()).unwrap();
+                let fine: Vec<Point> = serde_json::from_value(row["splats"].clone()).unwrap();
+                assert!(levels.len() > 1);
+                assert_eq!(row["coarse_splats"], json!(levels[0]));
+                for point in fine.iter().chain(levels.iter().rev().flatten()) {
+                    assert_eq!(point[2], 0.);
+                    if priority == "candidate" {
+                        assert_eq!(point[0].abs() <= 1., row["id"] == "home");
+                    }
+                }
+                if priority == "accepted" {
+                    assert_eq!(fine.len(), 25);
+                    assert_eq!(row["id"], "base");
+                }
+            }
+            let after = survey(&products, &probes).unwrap();
+            assert_eq!(
+                after.split_once(", support").unwrap().1,
+                baseline.split_once(", support").unwrap().1
+            );
+            let (undo, _) = apply("Undo replacement", &out).unwrap();
+            assert_eq!(parse::<Vec<Value>>(&undo[0]).unwrap(), original);
+        }
+        // Keep the old appearance and replace only the support inside the prism.
+        v[2] = json!({"appearance":"overlay","support":"replace"}).to_string();
+        v[3] = json!([{"id":"raised","purpose":"support","mount":"stand",
+            "faces":[[[-1,-1,1],[1,-1,1],[0,1,1]]]}])
+        .to_string();
+        for priority in ["candidate", "accepted"] {
+            v[6] = priority.into();
+            let (out, _) = apply("Commit region", &v).unwrap();
+            let products: Vec<Value> = parse(&out[0]).unwrap();
+            assert_eq!(products[0]["splats"], original[0]["splats"]);
+            assert_eq!(products[1]["mount"], "bench");
+            let after = survey(&products, &probes).unwrap();
+            if priority == "candidate" {
+                assert!(
+                    after.contains(r#"support heights [[("raised", 1.0)], [("floor", 0.0)"#),
+                    "{after}"
+                );
+            } else {
+                assert_eq!(after, baseline);
+            }
+            let (undo, _) = apply("Undo replacement", &out).unwrap();
+            let restored: Vec<Value> = parse(&undo[0]).unwrap();
+            assert_eq!(survey(&restored, &probes).unwrap(), baseline);
+            assert_eq!(restored, original);
+        }
+    }
     #[test]
     fn coarse_and_fine_follow_same_region() {
         let v = FORM

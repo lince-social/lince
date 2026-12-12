@@ -791,8 +791,8 @@ impl Reference {
     }
 
     /// The pack as Fiote's context gives it: every structure with its id, kind, controls and
-    /// name, the coverage, and the annotations, whose notes only when `disclose` (private notes
-    /// are otherwise withheld).
+    /// name, coverage and annotations. Without disclosure a private annotation
+    /// reveals neither its note nor the structure or joint it is anchored to.
     pub fn context(&self, disclose: bool) -> Vec<String> {
         let mut out = vec![format!(
             "pack {} {} · units m · {}",
@@ -819,16 +819,15 @@ impl Reference {
             ));
         }
         for a in &self.annotations {
-            let note = if a.private && !disclose {
-                "private note withheld".to_string()
-            } else {
-                a.note.clone()
-            };
+            if a.private && !disclose {
+                out.push("private note withheld".into());
+                continue;
+            }
             out.push(format!(
                 "annotation {} on {} · {}",
                 a.id,
                 a.structure.as_deref().unwrap_or(&a.joint),
-                note
+                a.note
             ));
         }
         out

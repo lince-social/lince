@@ -356,4 +356,81 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn cleared_sensor_and_two_placed_housings_have_no_pending_redraw_or_wake() {
+        use lince_content::{
+            harness::{StageDouble, headless_content},
+            rows::Action,
+            vocab::Lod,
+        };
+        fn named(w: &World, item: ItemId, name: &str) -> NodeIdx {
+            w.rows
+                .semantics
+                .iter()
+                .find_map(|(&n, s)| {
+                    (w.rows.item[n as usize] == item && s.name.as_deref() == Some(name))
+                        .then_some(n)
+                })
+                .expect(name)
+        }
+
+        fn press(stage: &mut StageDouble, item: ItemId, label: &str) {
+            let w = stage.w();
+            let n = named(w, item, label);
+            let Some(Action::Fn(click)) = w.rows.handlers[&n].click.clone() else {
+                panic!("{label}")
+            };
+            click(w, n);
+            stage.pump();
+        }
+
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 1400.]);
+        let source = Pid::generate();
+        declare(stage.w(), 1, KIND, "Sensor", &[], source, 0);
+        stage.place(1, [0., 0.], [800., 600.], Lod::Live);
+        let driven = serde_json::json!({"Driven": source.ulid()});
+        let settings = [(
+            "lamp.lens-binding.v1".into(),
+            Value::Text(driven.to_string().into()),
+        )];
+        housing::declare(stage.w(), 2, "Constant lamp", &[], Pid::generate(), 0);
+        housing::declare(stage.w(), 3, "Driven lamp", &settings, Pid::generate(), 0);
+        stage.place(2, [900., 0.], [800., 600.], Lod::Live);
+        stage.place(3, [0., 700.], [800., 600.], Lod::Live);
+        stage.pump();
+        let lamp = |stage: &StageDouble, item| {
+            let w = &stage.c.w;
+            let n = named(w, item, "Lens brightness");
+            w.rows.text[&n].text.clone()
+        };
+        let constant = lamp(&stage, 2);
+        let dark = lamp(&stage, 3);
+        let jobs = stage.w().jobs.stats.started;
+        let quiet = |stage: &mut StageDouble| {
+            let before = stage.stats.txns;
+            assert_eq!(stage.w().next_timer(), None);
+            assert!(!stage.c.has_work());
+            assert!(!stage.w().run_timers(lince_wire::now_ns() + 60_000_000_000));
+            assert_eq!(stage.pump(), 0);
+            assert_eq!(stage.stats.txns, before);
+            assert_eq!(stage.w().jobs.in_flight(), 0);
+            assert_eq!(stage.w().jobs.stats.started, jobs);
+            assert!(stage.frame_requests.is_empty());
+            assert_eq!(stage.stats.frames_answered, 0);
+        };
+        quiet(&mut stage);
+        press(&mut stage, 1, "Trigger sensor");
+        let lit = lamp(&stage, 3);
+        assert!(lit.contains("800.0 lm"));
+        assert_ne!(lit, dark);
+        assert_eq!(lamp(&stage, 2), constant);
+        quiet(&mut stage);
+        press(&mut stage, 1, "Clear sensor");
+        assert_eq!(lamp(&stage, 3), dark);
+        assert_eq!(lamp(&stage, 2), constant);
+        quiet(&mut stage);
+    }
 }

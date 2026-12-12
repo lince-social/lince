@@ -356,3 +356,106 @@ fn the_solver_keeps_clear_of_the_landmark_and_refuses_what_cannot_settle() {
     );
     assert_eq!(problems.len(), 1, "the second line is valid alone");
 }
+
+#[test]
+fn seeded_repair_requests_are_repeatable_and_revoked_previews_cannot_edit() {
+    let mut f = fixture();
+    let landmarks = [fountain(&f.ids)];
+    let request = Request {
+        prompt: PROMPT_TEXT,
+        room: &f.room,
+        landmarks: &landmarks,
+        seed: Some(92),
+    };
+    let before = (f.store.revision(), f.store.seen());
+    let repeat = || {
+        let mut calls = Vec::new();
+        let mut worker = ScriptedWorker {
+            capabilities: Capabilities::scripted(),
+            script: |job: &Job| -> Result<Text, Text> {
+                calls.push(job.clone());
+                Ok(Text::from(if job.attempt < 3 { REFUSED } else { REPAIRED }))
+            },
+        };
+        let preview = generate(&f.store, Some(&mut worker), &request).unwrap();
+        drop(worker);
+        assert_eq!(calls.len(), 3);
+        for (i, job) in calls.iter().enumerate() {
+            assert_eq!(job.seed, Some(92));
+            assert_eq!(job.attempt as usize, i + 1);
+            assert_eq!(job.failures.len(), i * 3);
+            assert_eq!(
+                job.assets,
+                ["Bench", "Tree", "Kiosk", "Lantern"].map(Text::from)
+            );
+            assert_eq!(job.landmarks.len(), 1);
+            assert_eq!(&*job.landmarks[0].0, "Fountain");
+        }
+        (preview, calls)
+    };
+    let (preview, calls) = repeat();
+    assert_eq!(repeat(), (preview.clone(), calls));
+    f.desk.revoke(&f.delegation).unwrap();
+    assert!(
+        preview
+            .adopt(&mut f.desk, &mut f.store, &f.delegation)
+            .is_err()
+    );
+    assert_eq!((f.store.revision(), f.store.seen()), before);
+    assert!(f.desk.history().is_empty());
+    assert!(preview.landmarks_kept(f.store.document()));
+}
+
+#[test]
+fn exact_object_and_byte_limits_and_an_invalid_final_repair() {
+    let f = fixture();
+    let landmarks = [fountain(&f.ids)];
+    let request = Request {
+        prompt: PROMPT_TEXT,
+        room: &f.room,
+        landmarks: &landmarks,
+        seed: Some(92),
+    };
+    let assets = permitted(f.store.document(), &f.room);
+    let check = |recipe: &str| {
+        parse(
+            recipe,
+            &Capabilities::scripted(),
+            &assets,
+            &[Text::from("Fountain")],
+            f.room.size(),
+        )
+    };
+    let objects: String = (0..32)
+        .map(|i| format!("place bench as b-{i} size 2 1 1 at 3 4\n"))
+        .collect();
+    assert_eq!(check(&objects).unwrap().len(), 32);
+    let extra = format!("{objects}place bench as extra size 2 1 1 at 3 4\n");
+    assert!(check(&extra).is_err());
+    let padded = format!("{objects}#{}", "x".repeat(8192 - objects.len() - 1));
+    assert!(check(&padded).is_ok());
+    let over = format!("{padded}x");
+    assert!(check(&over).is_err());
+    let before = (f.store.revision(), f.store.seen());
+    let mut calls = 0;
+    let mut worker = ScriptedWorker {
+        capabilities: Capabilities::scripted(),
+        script: |job: &Job| -> Result<Text, Text> {
+            calls += 1;
+            Ok(Text::from(match job.attempt {
+                1 => extra.as_str(),
+                2 => over.as_str(),
+                3 => REFUSED,
+                _ => panic!("exceeded two repairs"),
+            }))
+        },
+    };
+    assert!(matches!(
+        generate(&f.store, Some(&mut worker), &request),
+        Err(Failed::Exhausted { attempts: 3, .. })
+    ));
+    drop(worker);
+    assert_eq!(calls, 3);
+    assert_eq!((f.store.revision(), f.store.seen()), before);
+    assert!(f.desk.history().is_empty());
+}

@@ -588,12 +588,13 @@ fn run<S: Storage>(
     };
     let me = thread::current();
     let syncer = helper("journal-sync", me.clone(), move |task: SyncTask| {
-        let t0 = Instant::now();
+        let started = now();
         let result = task.run.run();
+        let ended = now();
         Synced {
             id: task.id,
-            took: t0.elapsed(),
-            ended: now(),
+            took: Duration::from_nanos(ended.saturating_sub(started)),
+            ended,
             result,
         }
     });
@@ -630,8 +631,21 @@ fn run<S: Storage>(
         let _ = core.sync_now(&now);
         return core.stats().clone();
     };
+    let send_sync = |_core: &mut JournalCore<S>, task: SyncTask| {
+        #[cfg(feature = "measure")]
+        _core.note_sync_sent(task.id, now());
+        let _ = sync_tx.send(task);
+    };
+    let handoff_due = |core: &mut JournalCore<S>, events: &mut rtrb::Producer<Event>| match core
+        .begin_due_sync(now())
+    {
+        Ok(Some(task)) => send_sync(core, task),
+        Ok(None) => {}
+        Err(e) => fail(events, &e),
+    };
     let mut drained: Vec<(usize, Msg)> = Vec::new();
-    let mut waiting: Vec<(u64, usize, u64, Option<Thread>)> = Vec::new();
+    type Waiter = (u64, usize, u64, Option<Thread>);
+    let mut waiting: Vec<Waiter> = Vec::new();
     let mut want_snapshot = false;
     let ack = |lanes: &[Lane], lane: usize, token: u64, waiter: Option<Thread>| {
         lanes[lane].acked.fetch_max(token, Ordering::AcqRel);
@@ -639,10 +653,33 @@ fn run<S: Storage>(
             w.unpark();
         }
     };
+    let collect = |core: &mut JournalCore<S>,
+                   lanes: &[Lane],
+                   events: &mut rtrb::Producer<Event>,
+                   waiting: &mut Vec<Waiter>| {
+        while let Ok(done) = sync_rx.try_recv() {
+            if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
+                fail(events, &e);
+            }
+            waiting.retain(|(id, lane, token, waiter)| {
+                let done_now = *id <= done.id;
+                if done_now {
+                    ack(lanes, *lane, *token, waiter.clone());
+                }
+                !done_now
+            });
+        }
+    };
     loop {
         let stopping = shared.stop.load(Ordering::Acquire);
+        collect(&mut core, &lanes, &mut events, &mut waiting);
+        // A completion can make the next batch due immediately. Start it before
+        // handling more scene work, even when producers keep the queues full.
+        handoff_due(&mut core, &mut events);
         for (i, lane) in lanes.iter_mut().enumerate() {
-            while let Ok(msg) = lane.rx.pop() {
+            // A producer may refill slots while we pop. Leave refills for the next turn.
+            for _ in 0..lane.rx.slots() {
+                let Ok(msg) = lane.rx.pop() else { break };
                 drained.push((i, msg));
             }
         }
@@ -726,10 +763,24 @@ fn run<S: Storage>(
                 }
             }
         }
+        // Applying a drain can cross the deadline. Scene copies and caller callbacks
+        // can be slow, so let the sync run concurrently with them.
+        if !(retirements.is_empty()
+            && versions.is_empty()
+            && reads.is_empty()
+            && queries.is_empty())
+        {
+            collect(&mut core, &lanes, &mut events, &mut waiting);
+            handoff_due(&mut core, &mut events);
+        }
         // Another sender in the same drain may have restored a reference.
         // Decide after every lane's edits and only against a durable scene.
         for (mut candidates, retire) in retirements {
-            if !core.is_synced() || shared.failed.load(Ordering::Acquire) {
+            // A refill deferred to the next turn might restore one of the candidates.
+            if !core.is_synced()
+                || shared.failed.load(Ordering::Acquire)
+                || lanes.iter().any(|lane| !lane.rx.is_empty())
+            {
                 retire(None);
                 continue;
             }
@@ -754,7 +805,7 @@ fn run<S: Storage>(
             let covering = match core.begin_sync() {
                 Ok(Some(task)) => {
                     let id = task.id;
-                    let _ = sync_tx.send(task);
+                    send_sync(&mut core, task);
                     Some(id)
                 }
                 Ok(None) => core.last_sync_in_flight(),
@@ -773,7 +824,7 @@ fn run<S: Storage>(
         match core.tick(now(), wall) {
             Ok(tick) => {
                 for task in tick.syncs {
-                    let _ = sync_tx.send(task);
+                    send_sync(&mut core, task);
                 }
                 if let Some(job) = tick.snapshot {
                     let _ = snap_tx.send(WriterJob::Write(Box::new(job)));
@@ -789,7 +840,7 @@ fn run<S: Storage>(
             match core.start_snapshot(now(), wall) {
                 Ok((sync, job)) => {
                     if let Some(task) = sync {
-                        let _ = sync_tx.send(task);
+                        send_sync(&mut core, task);
                     }
                     if let Some(job) = job {
                         let _ = snap_tx.send(WriterJob::Write(Box::new(job)));
@@ -798,18 +849,7 @@ fn run<S: Storage>(
                 Err(e) => fail(&mut events, &e),
             }
         }
-        while let Ok(done) = sync_rx.try_recv() {
-            if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
-                fail(&mut events, &e);
-            }
-            waiting.retain(|(id, lane, token, waiter)| {
-                let done_now = *id <= done.id;
-                if done_now {
-                    ack(&lanes, *lane, *token, waiter.clone());
-                }
-                !done_now
-            });
-        }
+        collect(&mut core, &lanes, &mut events, &mut waiting);
         while let Ok(written) = snap_rx.try_recv() {
             match written {
                 Written::Snapshot {
@@ -845,11 +885,11 @@ fn run<S: Storage>(
                 Written::Removed(Ok(())) => {}
             }
         }
-        if stopping && lanes.iter().all(|l| l.rx.is_empty()) {
-            break;
+        if lanes.iter().any(|l| !l.rx.is_empty()) {
+            continue;
         }
         if stopping {
-            continue;
+            break;
         }
         let t = now();
         match core.due() {

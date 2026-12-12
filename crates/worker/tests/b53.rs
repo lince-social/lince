@@ -20,12 +20,27 @@ use lince_worker::{
     Limits, MIB, Outcome, Probe, ProbeResult, Report, Request, Requirement, SealedBlob,
 };
 
+// The reference host unpacks the CI test and its worker side by side.
+// An ordinary Cargo test always uses Cargo's binary, even if a sibling exists.
+fn reference_host() -> bool {
+    std::env::var_os("LINCE_TEST_SIBLING_WORKER").as_deref() == Some(std::ffi::OsStr::new("1"))
+}
+
 fn launcher(scratch: &Path) -> Launcher {
-    Launcher::new(
-        env!("CARGO_BIN_EXE_lince-bounded-worker"),
-        vec![CHILD_COMMAND.into()],
-        scratch,
-    )
+    let program = if reference_host() {
+        std::env::current_exe()
+            .expect("B53 test executable")
+            .with_file_name("lince-bounded-worker")
+    } else {
+        env!("CARGO_BIN_EXE_lince-bounded-worker").into()
+    };
+    Launcher::new(program, vec![CHILD_COMMAND.into()], scratch)
+}
+
+fn record(report: &Report) {
+    if reference_host() {
+        eprintln!("{}", report.lines().join("\n"));
+    }
 }
 
 fn limits(memory: u64, wall: Duration) -> Limits {
@@ -55,6 +70,7 @@ fn run(launcher: &Launcher, request: Request) -> Report {
     let cancel = Cancel::new().expect("a cancel");
     let full = request.limits.memory;
     let report = launcher.run(request, lease, &cancel, &mut Discard);
+    record(&report);
     assert_eq!(budget.free().memory, full, "the lease came back");
     report
 }
@@ -87,6 +103,7 @@ fn a_64_mib_input_reaches_the_worker_with_no_copy_and_its_output_is_adopted_by_h
         &cancel,
         &mut store,
     );
+    record(&report);
     let Outcome::Completed(JobResult::Digest { hash, mapped, .. }) = &report.outcome else {
         panic!("expected a digest, got {:?}", report.lines());
     };
@@ -98,7 +115,20 @@ fn a_64_mib_input_reaches_the_worker_with_no_copy_and_its_output_is_adopted_by_h
     // Under a cgroup the worker's own memory stays below the input it read (it held a 48 MiB
     // cap while reading 64 MiB).
     if let Some(peak) = report.counters.worker_memory_peak {
+        eprintln!(
+            "B53 mapped {mapped} bytes · worker peak {peak} bytes · cap {} bytes",
+            limits.memory
+        );
         assert!(peak < 64 * MIB, "worker peak {peak}");
+    } else {
+        skip("64 MiB mapping: worker peak", "no memory.peak counter");
+    }
+    if !report
+        .enforcement
+        .as_ref()
+        .is_some_and(|e| e.memory.is_kernel())
+    {
+        skip("64 MiB mapping: 48 MiB cap", "no kernel memory limit");
     }
     assert_eq!(report.adopted.len(), 1);
     assert!(store.contains(&blake3::hash(expected.as_bytes())));
@@ -283,6 +313,7 @@ fn ending_a_worker_releases_its_lease_within_the_cancellation_budget() {
         &mut Discard,
     );
     canceller.join().expect("the canceller");
+    record(&report);
     assert_eq!(report.outcome, Outcome::Cancelled, "{:?}", report.lines());
     let ending = report.ending.expect("an ending");
     let events = ending.events();

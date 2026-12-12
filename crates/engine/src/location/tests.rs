@@ -1693,6 +1693,68 @@ async fn owner_cannot_configure_an_unprivileged_controller_until_local_role_assi
 }
 
 #[tokio::test]
+async fn device_demand_wakes_all_waiters_on_approval_and_rechecks_after_stop() {
+    let f = Fixture::new().await;
+    let engine = &f.engine;
+    let first = engine.wait_for_device_location();
+    let second = engine.wait_for_device_location();
+    let stopped = engine.wait_for_device_location();
+    tokio::pin!(first, second, stopped);
+    assert!(futures::poll!(&mut first).is_pending());
+    let mut manual = f.settings.clone();
+    manual.source_kind = SourceKind::Manual;
+    f.start(manual).await;
+    assert!(futures::poll!(&mut first).is_pending());
+    assert!(futures::poll!(&mut second).is_pending());
+    assert!(futures::poll!(&mut stopped).is_pending());
+    f.start(f.settings.clone()).await;
+    tokio::time::timeout(Duration::from_secs(2), async {
+        tokio::join!(first, second);
+        engine.wait_for_device_location().await;
+        engine.location_activity().await;
+    })
+    .await
+    .expect("all readers, a late subscriber and the Cell worker receive their wakes");
+
+    engine
+        .location_request(
+            Command::Stop {
+                person: f.controller.clone(),
+                record_uid: f.record.clone(),
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    assert!(futures::poll!(&mut stopped).is_pending(), "stale approval");
+    f.start(f.settings.clone()).await;
+    tokio::time::timeout(Duration::from_secs(2), stopped)
+        .await
+        .expect("a fresh session wakes the same reader");
+}
+
+#[tokio::test]
+async fn device_renewal_reaches_unpolled_waiters_and_expired_leases_stay_idle() {
+    let f = Fixture::new().await;
+    let engine = &f.engine;
+    f.start(f.settings.clone()).await;
+    let ready = engine.location.device_ready.notified();
+    {
+        let mut state = engine.location.state.lock().await;
+        state.sources.get_mut(&f.record).unwrap().renewed = Instant::now() - Duration::from_secs(6);
+    }
+    engine.location_tick().await.unwrap();
+    tokio::time::timeout(Duration::from_secs(2), ready)
+        .await
+        .expect("a renewal between the lease check and first poll is retained");
+    {
+        let mut state = engine.location.state.lock().await;
+        state.sources.get_mut(&f.record).unwrap().renewed = Instant::now() - Duration::from_secs(31);
+    }
+    assert!(futures::poll!(Box::pin(engine.wait_for_device_location())).is_pending());
+}
+
+#[tokio::test]
 async fn concurrent_starts_keep_one_source_and_permission_loss_stops_it() {
     let fixture = Fixture::new().await;
     fixture
@@ -1724,6 +1786,9 @@ async fn concurrent_starts_keep_one_source_and_permission_loss_stops_it() {
     );
     assert_ne!(first.is_ok(), second.is_ok());
     assert_eq!(fixture.engine.location_pending_sources().await.len(), 1);
+    let demand = fixture.engine.wait_for_device_location();
+    tokio::pin!(demand);
+    assert!(futures::poll!(&mut demand).is_pending());
     fixture
         .engine
         .act(
@@ -1738,6 +1803,9 @@ async fn concurrent_starts_keep_one_source_and_permission_loss_stops_it() {
         )
         .await
         .unwrap();
+    tokio::time::timeout(Duration::from_secs(2), demand)
+        .await
+        .expect("only approval enables the device");
     let lease = fixture.engine.location_sources().await.remove(0);
     fixture
         .engine
@@ -1757,6 +1825,7 @@ async fn concurrent_starts_keep_one_source_and_permission_loss_stops_it() {
         .unwrap();
     fixture.engine.location_tick().await.unwrap();
     assert!(fixture.engine.location_sources().await.is_empty());
+    assert!(futures::poll!(Box::pin(fixture.engine.wait_for_device_location())).is_pending());
     assert!(
         fixture
             .engine

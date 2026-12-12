@@ -61,6 +61,46 @@ fn the_thread_saves_what_it_is_given() {
     assert_eq!(recover_dir(dir.path()).scene, live);
 }
 
+/// A query runs on the journal thread. A due sync must already be running on its helper.
+#[test]
+fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
+    use crate::testkit::{MemDisk, MemStorage};
+
+    let storage = MemStorage::new(MemDisk::default());
+    let mut options = Options::default();
+    options.config.commit_delay = Duration::ZERO;
+    let (journal, _, mut senders) = Journal::open_with(storage.clone(), options).expect("open");
+    let timeout = Duration::from_secs(5);
+    // Hold the first drain until the edit and the second query are both in the next one.
+    let (entered, ready) = mpsc::channel();
+    let (release, gate) = mpsc::channel();
+    senders[0].query(Box::new(move |_| {
+        let _ = entered.send(());
+        let _ = gate.recv_timeout(timeout);
+    }));
+    ready.recv_timeout(timeout).expect("first query");
+    senders[0].push(Batch::one(SceneOp::Setting {
+        pid: Pid(1),
+        key: "k".into(),
+        value: Some(Value::Int(1)),
+    }));
+    let (tx, rx) = mpsc::channel();
+    senders[0].query(Box::new(move |_| {
+        let start = Instant::now();
+        while storage.snapshot_of_disk().durable_bytes() == 0 && start.elapsed() < timeout {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let disk = storage.snapshot_of_disk();
+        let _ = tx.send((disk.durable_bytes(), disk.total_bytes()));
+    }));
+    release.send(()).expect("release");
+    let (durable, total) = rx.recv_timeout(timeout * 2).expect("second query");
+    let stats = journal.close();
+    assert_eq!(stats.entries, 1);
+    assert_eq!(stats.syncs, 1);
+    assert_eq!(durable, total);
+}
+
 #[test]
 fn two_senders_from_two_threads() {
     let dir = tempfile::tempdir().expect("temp dir");
@@ -383,9 +423,13 @@ fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]
 fn measure_time_to_durable() {
-    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR"))
-        .expect("temp dir on the repository's disk");
-    let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).expect("open");
+    // An artifact built on CI has a different manifest path from the reference SSD.
+    let disk = std::env::var_os("LINCE_JOURNAL_MEASURE_DIR")
+        .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let dir = tempfile::tempdir_in(disk).expect("temp dir on the measured disk");
+    let options = Options::default();
+    let deadline = options.config.durable_within;
+    let (journal, _, mut senders) = Journal::open(dir.path(), options).expect("open");
     let mut rng = Rng::new(6);
     let mut live = Scene::new();
     let t0 = Instant::now();
@@ -394,6 +438,7 @@ fn measure_time_to_durable() {
         std::thread::sleep(Duration::from_micros(rng.below(15_000)));
     }
     let elapsed = t0.elapsed();
+    let shared = Arc::clone(&journal.shared);
     let stats = journal.close();
     let mean_sync = stats.sync_ns_total as f64 / stats.syncs.max(1) as f64 / 1e6;
     println!(
@@ -407,10 +452,23 @@ fn measure_time_to_durable() {
         stats.durable_hist_10ms,
         stats.bytes
     );
-    let over = stats.durable_hist_10ms[5..].iter().sum::<u64>();
+    let worst = &stats.worst_durability;
+    println!(
+        "longest durable wait · job {} · before handoff {:.2} ms · helper queue {:.2} ms · sync {:.2} ms · previous sync overlapped the wait before sync by {:.2} ms",
+        worst.id,
+        worst.before_send as f64 / 1e6,
+        worst.queued as f64 / 1e6,
+        worst.sync as f64 / 1e6,
+        worst.previous_overlap as f64 / 1e6,
+    );
+    // The bucket starting at 50 ms includes waits exactly on the deadline.
+    // Check every sync against the budget using the unrounded maximum.
+    assert!(!shared.failed.load(Ordering::Acquire), "journal I/O failed");
+    assert!(stats.syncs > 0, "no durable writes were observed");
+    let longest = Duration::from_nanos(stats.durable_ns_max);
     assert!(
-        over * 100 <= stats.syncs,
-        "{over} of {} syncs ended later than 50 ms",
+        longest <= deadline,
+        "longest durable wait {longest:?} exceeded {deadline:?} across {} syncs",
         stats.syncs
     );
 }

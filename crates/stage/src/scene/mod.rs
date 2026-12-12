@@ -12,6 +12,7 @@ pub mod nodes;
 pub mod overlay;
 pub mod statics;
 pub mod streams;
+pub(crate) mod summary;
 pub mod table;
 pub mod types;
 

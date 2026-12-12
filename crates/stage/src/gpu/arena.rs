@@ -20,7 +20,7 @@ use super::{Gpu, GpuError, GpuResult};
 use crate::scene::types::{BLOCK_PRIMS, Prim};
 use ash::vk;
 use bytemuck::Pod;
-use lince_wire::{BlockGrant, BlockMemory, MappedError, TableMemory, TableWriter};
+use lince_wire::{BlockGrant, BlockMemory, MappedError, PlainTable, TableMemory, TableWriter};
 use std::sync::Arc;
 
 pub use lince_wire::ArenaWriter;
@@ -46,8 +46,7 @@ pub struct ArenaBlock {
 }
 
 impl ArenaBlock {
-    /// Copies published prims `[first, first + out.len())` out of the block. The Stage uses
-    /// this only for the packed-summary fallback, on ranges that a transaction has published.
+    /// Copies transaction-published prims (packing, image slots, Summary glyph bounds).
     pub fn read(&self, first: u32, out: &mut [Prim]) -> GpuResult<()> {
         if first as u64 + out.len() as u64 > capacity_of(&self.buffer) as u64 {
             return Err(GpuError::Exhausted("arena read past the end of its block"));
@@ -135,6 +134,7 @@ pub struct MappedTable {
 /// The memory of an append-only table behind its writers.
 struct GpuTableMemory {
     buffer: Arc<Buffer>,
+    copy: Option<Arc<PlainTable>>,
 }
 
 impl TableMemory for GpuTableMemory {
@@ -149,6 +149,10 @@ impl TableMemory for GpuTableMemory {
         let Some(base) = self.buffer.mapped() else {
             return Err(MappedError::Unmapped);
         };
+        // Mirror append-only text entries on the CPU at publication. No GPU reads.
+        if let Some(copy) = &self.copy {
+            copy.write_bytes(offset, bytes)?;
+        }
         // SAFETY: the range lies inside the mapping (checked above). This object is reachable
         // only through the `TableWriter`s made from the one writer `create_mapped_table` returns;
         // `split_at` gives them disjoint slot ranges and each writes only its own slots, so no two
@@ -168,6 +172,14 @@ impl Gpu {
         &self,
         capacity: u32,
     ) -> GpuResult<(MappedTable, TableWriter<T>)> {
+        self.create_table_with_copy(capacity, None)
+    }
+
+    pub(crate) fn create_table_with_copy<T: Pod>(
+        &self,
+        capacity: u32,
+        copy: Option<Arc<PlainTable>>,
+    ) -> GpuResult<(MappedTable, TableWriter<T>)> {
         let bytes = capacity as u64 * size_of::<T>() as u64;
         let buffer = Arc::new(Buffer::with_owner(
             self,
@@ -179,6 +191,7 @@ impl Gpu {
         let writer = TableWriter::new(
             Arc::new(GpuTableMemory {
                 buffer: buffer.clone(),
+                copy,
             }),
             capacity,
         );

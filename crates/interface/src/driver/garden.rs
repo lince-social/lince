@@ -33,7 +33,7 @@ use lince_content::reactive::{RtExt, Signal};
 use lince_content::rows::{NodeKind, Role, Semantics, ValueHandler, ValueSpec};
 use lince_content::style::{Dir, LayoutStyle, Sizing, Visual, rgba};
 use lince_content::vocab::ItemId;
-use lince_content::world::{Builder, World};
+use lince_content::world::{Builder, TimerId, World};
 use lince_controls::look;
 use lince_kernel::{DomainId, Master, SECOND};
 use lince_scene::{Pid, SceneOp, Text, Value};
@@ -215,8 +215,9 @@ struct Plot {
     gone: Cell<bool>,
     sim: RefCell<Option<Box<Sim>>>,
     busy: Cell<bool>,
-    /// A timer or a job of Run's loop is pending.
-    looping: Cell<bool>,
+    /// The next timer, and the scheduled time of the most recent generation.
+    timer: Cell<Option<TimerId>>,
+    deadline: Cell<Option<u64>>,
     /// What a person asked for while a job ran: done when it ends (the last ask wins).
     queued: RefCell<Option<Ask>>,
     pending: RefCell<Vec<[i64; 3]>>,
@@ -384,7 +385,8 @@ pub fn declare(
             gone: Cell::new(false),
             sim: RefCell::new(None),
             busy: Cell::new(false),
-            looping: Cell::new(false),
+            timer: Cell::new(None),
+            deadline: Cell::new(None),
             queued: RefCell::new(None),
             pending: RefCell::new(Vec::new()),
             undo: RefCell::new(Vec::new()),
@@ -454,6 +456,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
             let gone = items.contains(&plot.item);
             if gone {
                 plot.gone.set(true);
+                cancel_tick(w, plot);
             }
             !gone
         });
@@ -553,7 +556,6 @@ fn settle(w: &mut World, plot: &Rc<Plot>, done: Done) {
     } else {
         sim.master.pause(id);
     }
-    let was_tick = done.what == "Ran";
     if let Some((text, h)) = done.seed {
         *plot.seed_text.borrow_mut() = text;
         plot.seed_hash.set(h);
@@ -624,13 +626,10 @@ fn settle(w: &mut World, plot: &Rc<Plot>, done: Done) {
         save(w, plot, &state, state_text);
     }
 
-    // Run's loop: the next generation after the speed's period, while running and due.
-    let wants = running && due;
-    if was_tick {
-        plot.looping.set(false);
-    }
-    if wants && !plot.looping.get() {
+    if running && due {
         schedule(w, plot);
+    } else {
+        cancel_tick(w, plot);
     }
     let queued = plot.queued.borrow_mut().take();
     match queued {
@@ -662,23 +661,46 @@ fn save(w: &mut World, plot: &Plot, state: &GardenState, state_text: String) {
     ];
 }
 
-/// The next generation of Run's loop after the speed's period.
+/// Keep the selected cadence across worker and image preparation time. If a
+/// job spans several intervals, skip elapsed deadlines without a burst of jobs.
+fn next_deadline(previous: Option<u64>, now: u64, speed: u64) -> u64 {
+    let period = SECOND.div_ceil(speed);
+    let last = previous.unwrap_or(now);
+    let periods = now.saturating_sub(last) / period + 1;
+    last.saturating_add(period.saturating_mul(periods))
+}
+
+fn cancel_tick(w: &mut World, plot: &Plot) {
+    if let Some(timer) = plot.timer.take() {
+        w.cancel_timer(timer);
+    }
+    plot.deadline.set(None);
+}
+
 fn schedule(w: &mut World, plot: &Rc<Plot>) {
-    plot.looping.set(true);
+    if plot.busy.get() || plot.gone.get() || plot.timer.get().is_some() {
+        return;
+    }
     let speed = SPEEDS[w.peek(plot.speed).unwrap_or(SPEED).min(SPEEDS.len() - 1)];
+    let now = lince_wire::now_ns();
+    let due = next_deadline(plot.deadline.get(), now, speed);
+    plot.deadline.set(Some(due));
     let p = plot.clone();
-    w.after(SECOND / speed, move |w| tick(w, &p));
+    let timer = w.after(due.saturating_sub(now), move |w| {
+        if p.deadline.get() == Some(due) && p.timer.take().is_some() {
+            tick(w, &p);
+        }
+    });
+    plot.timer.set(Some(timer));
 }
 
 /// Run's loop: one generation as a job, unless paused, gone or at rest.
 fn tick(w: &mut World, plot: &Rc<Plot>) {
     let running = w.peek(plot.running).unwrap_or(false);
     if plot.gone.get() || !running || plot.busy.get() {
-        plot.looping.set(false);
         return;
     }
     let Some(sim) = plot.sim.borrow_mut().take() else {
-        plot.looping.set(false);
         return;
     };
     start(w, plot, Job::On(sim, Work::Tick));
@@ -729,12 +751,13 @@ fn run(w: &mut World, plot: &Rc<Plot>) {
     if let Some(s) = state_now(plot) {
         w.set(plot.status, Arc::from(said(&s, true, !due)));
     }
-    if due && !plot.looping.get() && !plot.busy.get() {
+    if due {
         schedule(w, plot);
     }
 }
 
 fn pause(w: &mut World, plot: &Rc<Plot>) {
+    cancel_tick(w, plot);
     w.set(plot.running, false);
     if let Some(sim) = plot.sim.borrow_mut().as_mut() {
         let id = sim.id;
@@ -888,7 +911,7 @@ fn paint(w: &mut World, plot: &Rc<Plot>, f: [f32; 2], phase: ValuePhase) {
             .borrow()
             .as_ref()
             .is_some_and(|s| s.master.next_due().is_some());
-        if due && w.peek(plot.running).unwrap_or(false) && !plot.looping.get() && !plot.busy.get() {
+        if due && w.peek(plot.running).unwrap_or(false) {
             schedule(w, plot);
         }
     }
@@ -944,7 +967,10 @@ fn builder(plot: Rc<Plot>) -> Builder {
             look::text(look::BODY, look::ACCENT),
             "Remove",
         );
-        look::make_button(w, remove, Some(REMOVE.into()), move |w| w.remove(&[item]));
+        look::make_button(w, remove, Some(REMOVE.into()), move |w| {
+            w.remove(&[item]);
+            crate::store::forget(w, &[item]);
+        });
         look::paragraph(
             w,
             frame,
@@ -1123,6 +1149,11 @@ fn builder(plot: Rc<Plot>) -> Builder {
             move |w| {
                 let next = (w.peek(p.speed).unwrap_or(SPEED) + 1) % SPEEDS.len();
                 w.set(p.speed, next);
+                let waiting = p.timer.get().is_some();
+                cancel_tick(w, &p);
+                if waiting {
+                    schedule(w, &p);
+                }
             },
         );
 
@@ -1168,6 +1199,77 @@ fn builder(plot: Rc<Plot>) -> Builder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_deadlines_do_not_accumulate_preparation_time_or_backlog() {
+        let period = SECOND.div_ceil(60);
+        let mut due = next_deadline(None, 0, 60);
+        for frame in 1..=60 {
+            assert_eq!(due, period * frame);
+            due = next_deadline(Some(due), due + 3_000_000, 60);
+        }
+        assert_eq!(
+            next_deadline(Some(due), due + 3 * period + 1, 60),
+            due + 4 * period
+        );
+    }
+
+    #[test]
+    fn generation_changes_the_visible_texture_and_pause_and_removal_cancel_the_timer() {
+        use lince_content::harness::{StageDouble, headless_content};
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [900., 1200.]);
+        let settings = [(SPEED_KEY.into(), Value::Int(3))];
+        assert!(declare(
+            stage.w(),
+            1,
+            KIND,
+            TITLE,
+            &settings,
+            Pid::generate(),
+            0
+        ));
+        stage.place(1, [0., 0.], ENTRY.size, lince_wire::Lod::Live);
+        stage.pump();
+        let plot = stage.w().ext::<Plots>().unwrap().0.borrow()[0].clone();
+        assert_eq!(SPEEDS[stage.c.w.peek(plot.speed).unwrap()], 60);
+        let initial = state_now(&plot).unwrap();
+        assert_eq!((initial.generation, initial.pattern.width()), (0, 256));
+        let seed = pixels(&initial, 2);
+        let slot = stage
+            .images
+            .iter()
+            .find_map(|(&slot, (size, data))| {
+                (*size == [256, 256] && data == &seed).then_some(slot)
+            })
+            .expect("visible seed");
+        run(stage.w(), &plot);
+        let timer = plot.timer.get().unwrap();
+        run(stage.w(), &plot);
+        assert_eq!(plot.timer.get(), Some(timer));
+        // Advance the timer without sleeping. Pause while the job is in flight
+        // so that exactly this generation reaches the image.
+        assert!(stage.w().run_timers(u64::MAX));
+        assert!(plot.busy.get());
+        pause(stage.w(), &plot);
+        stage.pump();
+        let shown = state_now(&plot).unwrap();
+        assert_eq!(shown.generation, 1);
+        assert_eq!(stage.images[&slot].1, pixels(&shown, 2));
+        assert_ne!(stage.images[&slot].1, seed);
+        assert_eq!(stage.w().next_timer(), None);
+        run(stage.w(), &plot);
+        assert!(plot.timer.get().is_some());
+        pause(stage.w(), &plot);
+        assert_eq!(stage.w().next_timer(), None);
+        run(stage.w(), &plot);
+        assert!(plot.timer.get().is_some());
+        forget(stage.w(), &[1]);
+        assert!(plot.gone.get());
+        assert_eq!(stage.w().next_timer(), None);
+        assert!(!stage.w().run_timers(u64::MAX));
+    }
 
     #[test]
     fn the_painting_area_maps_to_cells_and_strokes_are_continuous() {

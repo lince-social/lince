@@ -1,4 +1,6 @@
 use super::instrument::{Instrument, Task};
+use crate::media::devices::{self, OutputState};
+use lince_av::audio::circuit::{Filter, preflight};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -21,13 +23,15 @@ const ACTIONS: [&str; 2] = [
 const DONE: &str = "Audio preflight complete";
 
 fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, String> {
-    use crate::media::devices;
-    use lince_av::audio::{
-        ListenerState,
-        circuit::{Filter, preflight},
-    };
-    use std::time::{Duration, Instant};
+    dispatch(action, input, cancel, stream)
+}
 
+fn dispatch(
+    action: &str,
+    input: &str,
+    cancel: &AtomicBool,
+    live: impl FnOnce(u32, Filter, &AtomicBool) -> Result<Vec<String>, String>,
+) -> Result<Vec<String>, String> {
     let mut args = input.split_whitespace();
     let rate: u32 = args
         .next()
@@ -41,11 +45,14 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
         return Err("Expected a sample rate and RC".into());
     }
     preflight()?;
-    let mut filter = Filter::new(rate, tau)?;
+    let filter = Filter::new(rate, tau)?;
     if action == ACTIONS[0] {
         return Ok(vec![
             "audio-rc-zoh/1 step and impulse match the 48 kHz reference within 1e-10".into(),
         ]);
+    }
+    if action != ACTIONS[1] {
+        return Err("Select an audio circuit action".into());
     }
     if rate != 48_000 {
         return Err(
@@ -55,10 +62,27 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     if cancel.load(Ordering::Acquire) {
         return Err("Live capture cancelled".into());
     }
+    live(rate, filter, cancel)
+}
+
+fn output_open(state: &OutputState, faults: u64) -> Result<bool, String> {
+    if state.failures != faults {
+        return Err(state
+            .last_failure
+            .clone()
+            .unwrap_or_else(|| "Output disconnected".into()));
+    }
+    Ok(state.open)
+}
+
+fn stream(rate: u32, mut filter: Filter, cancel: &AtomicBool) -> Result<Vec<String>, String> {
+    use lince_av::audio::ListenerState;
+    use std::time::{Duration, Instant};
+
     let _lease = devices::claim_microphone("Live audio circuit")?;
-    let audio = devices::audio()?;
     let output = devices::watch_output();
     let faults = output.borrow().failures;
+    let audio = devices::audio()?;
     let mut capture = audio.listen(None, 0.05, None);
     let wake = lince_wire::Wake::eventfd_always().map_err(|e| e.to_string())?;
     let mut playback = audio
@@ -74,13 +98,7 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
     let mut filtered = [0.; 256];
     let mut stereo = [0f32; 512];
     while started.elapsed() < Duration::from_secs(5) && !cancel.load(Ordering::Acquire) {
-        if output.borrow().failures != faults {
-            return Err(output
-                .borrow()
-                .last_failure
-                .clone()
-                .unwrap_or_else(|| "Output disconnected".into()));
-        }
+        output_open(&output.borrow(), faults)?;
         match capture.state() {
             ListenerState::Failed(reason) => return Err(reason),
             ListenerState::Live { rate: actual } if actual != rate => {
@@ -118,7 +136,10 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
         }
     }
     playback.set_playing(false);
-    if used == 0 || !output.borrow().open {
+    if cancel.load(Ordering::Acquire) {
+        return Err("Live capture cancelled".into());
+    }
+    if !output_open(&output.borrow(), faults)? || used == 0 {
         return Err("No live output confirmed during the grant".into());
     }
     Ok(vec![
@@ -130,4 +151,67 @@ fn run(action: &str, input: &str, cancel: &AtomicBool) -> Result<Vec<String>, St
             playback.starved()
         ),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offline_action_checks_step_and_impulse_at_48_khz() {
+        let result = run(ACTIONS[0], INITIAL, &AtomicBool::new(false)).unwrap();
+        assert!(result[0].contains("step and impulse match the 48 kHz reference within 1e-10"));
+        let tau = 1. / (48_000. * std::f64::consts::LN_2);
+        for step in [true, false] {
+            let mut filter = Filter::new(48_000, tau).unwrap();
+            let mut input = [if step { 1. } else { 0. }; 16];
+            input[0] = 1.;
+            let mut out = [0.; 16];
+            filter.block(&input[..7], &mut out[..7]).unwrap();
+            filter.block(&input[7..], &mut out[7..]).unwrap();
+            for (i, v) in out.into_iter().enumerate() {
+                let decay = 0.5_f64.powi(i as i32 + 1);
+                let expected = if step { 1. - decay } else { decay };
+                assert!((v - expected).abs() <= 1e-10);
+            }
+        }
+    }
+
+    #[test]
+    fn disconnect_is_reported_even_when_output_recovers_before_the_final_check() {
+        let state = OutputState {
+            open: true,
+            failures: 2,
+            last_failure: Some("Output unplugged".into()),
+            ..OutputState::default()
+        };
+        assert_eq!(output_open(&state, 1).unwrap_err(), "Output unplugged");
+        assert!(output_open(&state, 2).unwrap());
+    }
+
+    #[test]
+    fn only_an_explicit_uncancelled_48_khz_grant_reaches_devices() {
+        fn no_devices(_: u32, _: Filter, _: &AtomicBool) -> Result<Vec<String>, String> {
+            panic!("unexpected device access")
+        }
+        let cancel = AtomicBool::new(false);
+        let refusal =
+            dispatch(ACTIONS[1], "44100 0.000030056146685", &cancel, no_devices).unwrap_err();
+        assert!(refusal.contains("require 48000 Hz"));
+        assert!(dispatch("", INITIAL, &cancel, no_devices).is_err());
+        dispatch(ACTIONS[1], INITIAL, &cancel, |rate, _, _| {
+            assert_eq!(rate, 48_000);
+            Ok(vec![])
+        })
+        .unwrap();
+        cancel.store(true, Ordering::Release);
+        assert_eq!(
+            run(ACTIONS[1], "44100 0.000030056146685", &cancel).unwrap_err(),
+            refusal
+        );
+        assert_eq!(
+            dispatch(ACTIONS[1], INITIAL, &cancel, no_devices).unwrap_err(),
+            "Live capture cancelled"
+        );
+    }
 }

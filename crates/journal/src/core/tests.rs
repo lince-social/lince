@@ -371,6 +371,71 @@ fn an_unreadable_snapshot_falls_back_to_the_previous_one() {
     );
 }
 
+/// A failed rotation must not leave the journal waiting on a sync it never
+/// handed to the helper, whether explicitly requested or due with autosave.
+#[test]
+fn failed_segment_rotation_keeps_the_old_segment_due_for_sync() {
+    use crate::storage::DirStorage;
+
+    for autosave in [false, true] {
+        let dir = tempfile::tempdir().expect("scratch directory");
+        let storage = DirStorage::open(dir.path()).expect("storage");
+        let (mut core, _) = JournalCore::open(storage, config(), 0).expect("open");
+        let mut live = Scene::new();
+        core.push(0, 0, &first_batch(&mut live)).1.expect("append");
+        // Explicit rotation may run while an earlier task is genuinely in flight.
+        let previous = if autosave {
+            None
+        } else {
+            let task = core.begin_sync().expect("sync").expect("first append");
+            core.push(MS, 1, &first_batch(&mut live)).1.expect("append");
+            Some(task)
+        };
+        let blocked = dir
+            .path()
+            .join(format!("journal-{:020}.log", core.next_seq()));
+        std::fs::create_dir(&blocked).expect("block creation of the next segment");
+        let at = if autosave { 2_000 * MS } else { 2 * MS };
+        if autosave {
+            assert!(core.tick(at, 0).is_err());
+        } else {
+            assert!(core.start_snapshot(at, 0).is_err());
+        }
+        assert!(!core.snapshot_pending());
+        assert_eq!(
+            core.last_sync_in_flight(),
+            previous.as_ref().map(|task| task.id)
+        );
+        if let Some(task) = previous {
+            core.finish_sync(task.id, task.run.run(), Duration::from_millis(2), at)
+                .expect("previous sync");
+        }
+        assert!(!core.is_synced());
+        let retry = at + ns(RETRY);
+        assert_eq!(core.due(), Some(retry));
+        assert!(core.begin_due_sync(retry - 1).expect("backoff").is_none());
+        // The sync helper must still be able to flush the old segment even
+        // while the next segment cannot be opened.
+        let task = core
+            .begin_due_sync(retry)
+            .expect("retry")
+            .expect("old segment");
+        core.finish_sync(task.id, task.run.run(), Duration::ZERO, retry)
+            .expect("old segment durable");
+        assert!(core.is_synced());
+        std::fs::remove_dir(&blocked).expect("unblock rotation");
+        let (sync, job) = core.start_snapshot(retry, 0).expect("retry rotation");
+        assert!(sync.is_none());
+        assert!(job.is_some());
+        assert_eq!(
+            recover(core.storage())
+                .expect("recover original segment")
+                .scene,
+            live
+        );
+    }
+}
+
 /// A snapshot whose write fails costs nothing: the journal keeps everything and tries again.
 #[test]
 fn a_failed_snapshot_is_retried_and_loses_nothing() {
@@ -454,6 +519,65 @@ fn appends_go_on_while_a_sync_runs() {
         sim.core.due().is_some_and(|d| d <= 50 * MS),
         "the next sync is due at once: its entry is 25 ms old"
     );
+}
+
+/// The slowest sync and the longest durability wait can be different jobs.
+#[test]
+fn a_batch_waiting_for_a_slow_sync_is_handed_off_as_soon_as_it_ends() {
+    let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
+    let mut live = Scene::new();
+    sim.core
+        .push(0, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
+    assert!(sim.core.begin_due_sync(19 * MS).expect("early").is_none());
+    let first = sim
+        .core
+        .begin_due_sync(20 * MS)
+        .expect("due")
+        .expect("first");
+    sim.core
+        .push(25 * MS, 0, &first_batch(&mut live))
+        .1
+        .expect("append");
+    assert!(sim.core.begin_due_sync(50 * MS).expect("busy").is_none());
+    sim.core
+        .finish_sync(
+            first.id,
+            first.run.run(),
+            Duration::from_millis(140),
+            160 * MS,
+        )
+        .expect("ends");
+    let second = sim
+        .core
+        .begin_due_sync(160 * MS)
+        .expect("due")
+        .expect("second");
+    #[cfg(feature = "measure")]
+    sim.core.note_sync_sent(second.id, 161 * MS);
+    sim.core
+        .finish_sync(
+            second.id,
+            second.run.run(),
+            Duration::from_millis(45),
+            210 * MS,
+        )
+        .expect("ends");
+    assert!(sim.core.is_synced());
+    assert!(sim.core.begin_due_sync(211 * MS).expect("clean").is_none());
+    #[cfg(feature = "measure")]
+    {
+        let stats = sim.core.stats();
+        assert_eq!(stats.sync_ns_max, 140 * MS);
+        assert_eq!(stats.durable_ns_max, 185 * MS);
+        let worst = &stats.worst_durability;
+        assert_eq!(worst.id, second.id);
+        assert_eq!(worst.before_send, 136 * MS);
+        assert_eq!(worst.queued, 4 * MS);
+        assert_eq!(worst.sync, 45 * MS);
+        assert_eq!(worst.previous_overlap, 135 * MS);
+    }
 }
 
 /// Entries of a kind this version does not know are skipped with a notice; the rest applies.

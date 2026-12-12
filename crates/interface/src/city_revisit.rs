@@ -1,5 +1,6 @@
 use crate::place_form::{Accepted, Form};
 use lince_content::{
+    jobs::JobId,
     reactive::{RtExt, Signal},
     rows::NodeIdx,
     world::World,
@@ -393,13 +394,20 @@ fn bind(
     status: Signal<Arc<str>>,
 ) {
     let cache = Rc::new(RefCell::new(Some(Cache::default())));
-    let current = Rc::new(RefCell::new(None::<Arc<AtomicU8>>));
+    #[cfg(test)]
+    if let Some(views) = w.ext::<tests::Views>() {
+        views.borrow_mut().push(Rc::downgrade(&cache));
+    }
+    let current = Rc::new(RefCell::new(None::<(JobId, Arc<AtomicU8>)>));
     let job = current.clone();
     let resident = cache.clone();
-    w.on_cleanup(move |_| {
+    w.on_cleanup(move |w| {
         resident.borrow_mut().take();
-        if let Some(g) = job.borrow_mut().take() {
+        if let Some((id, g)) = job.borrow_mut().take() {
             let _ = g.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire);
+            // A result may already be queued, including one whose file was
+            // published. A closed view no longer owns the callback or tiles.
+            w.cancel_job(id);
         }
     });
     let row = look::wrap_row(w, body);
@@ -414,7 +422,7 @@ fn bind(
             if action == "Cancel" {
                 let message = match current.borrow().as_ref() {
                     None => "No route operation pending",
-                    Some(g)
+                    Some((_, g))
                         if g.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Acquire)
                             .is_ok() =>
                     {
@@ -437,21 +445,21 @@ fn bind(
                 .map(|&n| look::field_text(w, n))
                 .collect::<Vec<_>>();
             let gate = Arc::new(AtomicU8::new(0));
-            *current.borrow_mut() = Some(gate.clone());
-            let (cache, current, fields, accepted) = (
+            let worker = gate.clone();
+            let (cache, pending, fields, accepted) = (
                 cache.clone(),
                 current.clone(),
                 fields.clone(),
                 accepted.clone(),
             );
             w.set(status, format!("{action}…").into());
-            w.job(
+            let id = w.job(
                 move || {
-                    let result = apply(action, &values, &mut tiles, &gate);
+                    let result = apply(action, &values, &mut tiles, &worker);
                     (tiles, result, values)
                 },
                 move |w, (tiles, result, before)| {
-                    let Some(g) = current.borrow_mut().take() else {
+                    let Some((_, g)) = pending.borrow_mut().take() else {
                         return;
                     };
                     *cache.borrow_mut() = Some(tiles);
@@ -472,6 +480,7 @@ fn bind(
                     }
                 },
             );
+            *current.borrow_mut() = Some((id, gate));
         });
     }
 }
@@ -479,7 +488,16 @@ fn bind(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::{Action, Role},
+        vocab::Lod,
+    };
+    use lince_scene::{Pid, Text, Value as Setting};
     use std::fs;
+
+    // Weak observations never keep a city presentation or a tile alive.
+    pub(super) type Views = RefCell<Vec<std::rc::Weak<RefCell<Option<Cache>>>>>;
 
     fn inputs(dir: &Path) -> Vec<String> {
         let mut v: Vec<String> = FORM.fields.iter().map(|(_, s)| s.to_string()).collect();
@@ -489,6 +507,90 @@ mod tests {
         v[9] = "1".into();
         v[12] = dir.join("edited.index").to_string_lossy().into_owned();
         v
+    }
+
+    #[test]
+    fn closing_a_city_view_releases_tiles_and_discards_queued_bookmarks() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = inputs(dir.path());
+        v[1] = dir.path().join("rows").to_string_lossy().into_owned();
+        fs::write(&v[1], r#"[1,"Lane 00001",10,0]"#).unwrap();
+        apply(
+            "Build new city index",
+            &v,
+            &mut Cache::default(),
+            &AtomicU8::new(0),
+        )
+        .unwrap();
+        let settings: Vec<_> = FORM
+            .fields
+            .iter()
+            .zip(&v)
+            .map(|((key, _), value)| (Text::from(*key), Setting::Text(Text::from(value.as_str()))))
+            .collect();
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1200., 1600.]);
+        let views = Rc::new(Views::default());
+        stage.w().set_ext(views.clone());
+        assert!((COMPONENTS.declare)(
+            stage.w(),
+            1,
+            ENTRY.kind,
+            ENTRY.name,
+            &settings,
+            Pid::generate(),
+            0
+        ));
+        stage.place(1, [0., 0.], [1150., 1550.], Lod::Live);
+        stage.attach();
+        let resident = |i: usize| views.borrow()[i].upgrade().unwrap();
+        let press = |stage: &mut StageDouble, name: &str| {
+            let n = stage.find(Role::Button, name).expect(name);
+            let w = stage.w();
+            let Some(Action::Fn(click)) = w.rows.handlers[&n].click.clone() else {
+                panic!("missing city handler for {name}")
+            };
+            click(w, n);
+        };
+        press(&mut stage, "Find by name");
+        stage.pump();
+        let first = resident(0);
+        assert_eq!(first.borrow().as_ref().unwrap().used, 14);
+        // Keep a handle to the cache slot to check that disposal empties it
+        // even if another callback still holds a reference to the slot.
+        stage.w().release_item(1);
+        assert!(first.borrow().is_none());
+        drop(first);
+        stage.w().build_item(1);
+        stage.pump();
+        let second = resident(1);
+        assert_eq!(second.borrow().as_ref().unwrap().used, 0);
+        // The double runs the actual index and fallback lookup inline, but
+        // delivers the callback next turn. Close in that exact interval.
+        let before = stage.w().jobs.stats;
+        press(&mut stage, "Bookmark first result");
+        assert!(stage.w().jobs.has_done());
+        assert_eq!(stage.w().jobs.in_flight(), 1);
+        stage.w().release_item(1);
+        assert_eq!(stage.w().jobs.in_flight(), 0);
+        assert_eq!(stage.w().jobs.stats.cancelled, before.cancelled + 1);
+        assert!(second.borrow().is_none());
+        drop(second);
+        stage.w().build_item(1);
+        stage.pump();
+        assert_eq!(stage.w().jobs.stats.finished, before.finished);
+        let bookmarks = stage.find(Role::TextInput, "Bookmarks").unwrap();
+        assert_eq!(look::field_text(stage.w(), bookmarks), "[]");
+        let last = resident(2);
+        assert_eq!(last.borrow().as_ref().unwrap().used, 0);
+        press(&mut stage, "Bookmark first result");
+        stage.pump();
+        assert_eq!(look::field_text(stage.w(), bookmarks), "[[1,[10,0]]]");
+        assert_eq!(last.borrow().as_ref().unwrap().used, 14);
+        stage.w().remove_item(1);
+        assert!(last.borrow().is_none());
+        assert_eq!(stage.w().jobs.in_flight(), 0);
     }
 
     #[test]

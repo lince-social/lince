@@ -2,15 +2,15 @@
 mod family;
 use family::Cut;
 use model::{
-    Point3, Solid, Vector3, Vertex, Wire,
+    Edge, Point3, Shell, Solid, Vector3,
     builder::{self, extrude},
 };
 
 const ID: (&str, &str) = ("monstertruck", "modeling, solid and meshing 0.4.3");
 
-fn revolve(v: &Vertex) -> Wire {
+fn revolve(line: &Edge) -> Shell {
     builder::revolve(
-        v,
+        line,
         Point3::new(0., 0., 0.),
         Vector3::unit_z(),
         builder::SweepAngle::Closed,

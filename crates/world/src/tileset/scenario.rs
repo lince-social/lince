@@ -44,6 +44,8 @@ const HEIGHT_PX: f32 = 1080.0;
 pub enum Pace {
     /// One frame each 16.7 ms, as the desktop would.
     RealTime,
+    /// Keep the same cadence from a scheduled start, including any work already done.
+    RealTimeFrom(Instant),
     /// Each frame waits for the pool to finish what it asked: repeatable.
     Settled,
 }
@@ -350,7 +352,10 @@ impl Scene {
         let from = self.distance.max(1e-3);
         let to = distance.max(1e-3);
         let mut acc = Acc::default();
-        let start = Instant::now();
+        let start = match pace {
+            Pace::RealTimeFrom(start) => start,
+            Pace::RealTime | Pace::Settled => Instant::now(),
+        };
         let mut n = 0u32;
         let mut quiet = 0u64;
         loop {
@@ -404,7 +409,7 @@ impl Scene {
 
     fn wait(&self, pace: Pace, start: Instant, n: u32, pool: &Workers, acc: &mut Acc) {
         match pace {
-            Pace::RealTime => {
+            Pace::RealTime | Pace::RealTimeFrom(_) => {
                 let deadline = start + FRAME * n;
                 let now = Instant::now();
                 if now > deadline {
@@ -546,6 +551,28 @@ impl Acc {
 mod tests {
     use super::*;
     use crate::tileset::pool::Limits;
+
+    #[test]
+    fn overdue_frames_keep_their_original_deadlines() {
+        let pool = Workers::start(Limits::default());
+        let mut scene = Scene::open().unwrap();
+        let start = Instant::now() - FRAME * 3;
+        let mut deadlines = Vec::new();
+        let step = scene.fly(
+            "overdue",
+            FAR,
+            2,
+            Pace::RealTimeFrom(start),
+            &pool,
+            &mut |_, deadline| {
+                deadlines.push(deadline);
+                deadlines.len() < 2
+            },
+        );
+        assert_eq!(deadlines, [start + FRAME, start + FRAME * 2]);
+        // The second callback interrupts the flight before its wait.
+        assert_eq!(step.late, 1);
+    }
 
     fn check_stage_coverage(scene: &Scene) {
         let view = scene.stage_view();

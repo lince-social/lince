@@ -136,6 +136,7 @@ fn zoom_reverse_and_edit_upload_only_selected_tiles_within_the_frame_budget() {
 #[ignore = "isolated 60 Hz Vulkan playback and tile worker timing"]
 fn full_rate_tiles() {
     use lince_stage::proof::procfs;
+    use lince_world::tileset::scenario::FRAME;
     use serde_json::json;
 
     let existing = procfs::tasks();
@@ -151,7 +152,9 @@ fn full_rate_tiles() {
         .collect();
     let mut player = routes::playback::Playback::warm(scene.stage_view());
     let mut steps = Vec::new();
-    player.begin();
+    // All moves and holds share the Stage grid. Charge the edit to its first
+    // frame without shifting the wake-up times of the remaining frames.
+    let mut release = player.begin();
     for (name, hold, distance, frames) in [
         ("zoom", "zoom_hold", NEAR, MOVE_FRAMES),
         ("reverse", "reverse_hold", FAR, MOVE_FRAMES),
@@ -168,7 +171,7 @@ fn full_rate_tiles() {
             name,
             distance,
             frames,
-            Pace::RealTime,
+            Pace::RealTimeFrom(release),
             &pool,
             &mut |scene, _| {
                 player.send(if n < frames { name } else { hold }, || scene.stage_view());
@@ -176,6 +179,7 @@ fn full_rate_tiles() {
                 true
             },
         );
+        release += FRAME * step.frames;
         let after = pool.stats();
         steps.push((
             step,

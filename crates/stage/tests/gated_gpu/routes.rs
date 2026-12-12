@@ -275,10 +275,12 @@ pub(super) mod playback {
         }
 
         /// Align only once. A missed deadline never shifts the remainder of the run.
-        pub(crate) fn begin(&mut self) {
+        pub(crate) fn begin(&mut self) -> Instant {
+            let start = Instant::now();
             let now = now_ns();
             self.phase += ((now - self.phase) / self.period + 1) * self.period;
             std::thread::sleep(Duration::from_nanos(self.phase.saturating_sub(now_ns())));
+            start + Duration::from_nanos(self.phase - now)
         }
 
         pub(crate) fn send(

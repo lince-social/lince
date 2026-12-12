@@ -1,0 +1,53 @@
+name: Rust LAN services
+on:
+  push:
+    paths:
+      - '.github/workflows/lan.yml'
+      - 'crates/lan/**'
+      - 'institute/packaging/lan/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  service:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - binary: dora
+            repo: bluecatengineering/dora
+            revision: 64f21e2ae7d28047f46d99355eebc935bda88e15
+          - binary: hickory-dns
+            repo: hickory-dns/hickory-dns
+            revision: 12fd043e6b3a7d56c5a53170ed0e7c6517cb96aa
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ matrix.repo }}
+          ref: ${{ matrix.revision }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: '1.100.0'
+      - name: Build pinned service
+        env:
+          SQLX_OFFLINE: 'true'
+          BINARY: ${{ matrix.binary }}
+          SOURCE: https://github.com/${{ matrix.repo }}/tree/${{ matrix.revision }}
+        run: |
+          case "$BINARY" in
+            dora) package=dora-bin ;;
+            hickory-dns) package=hickory-dns ;;
+          esac
+          cargo +1.100.0 build --release --locked -p "$package" --bin "$BINARY"
+          mkdir -p "dist/licenses/$BINARY"
+          install -m755 "target/release/$BINARY" dist/
+          cp LICENSE* "dist/licenses/$BINARY/"
+          echo "$SOURCE" > "dist/licenses/$BINARY/source"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.binary }}
+          path: dist/
+          retention-days: 7

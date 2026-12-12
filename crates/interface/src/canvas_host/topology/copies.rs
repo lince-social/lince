@@ -316,47 +316,83 @@ fn recolour(g: &mut Json, rgb: u32, mut used: usize) -> Result<(), String> {
 
 /// Only directories created by this editor with exactly the expected source
 /// and marker qualify. Never recursively remove an asset directory.
+fn verified(dir: &Path, id: &str) -> Result<Option<(String, blake3::Hash)>, String> {
+    if !dir.symlink_metadata().is_ok_and(|m| m.is_dir()) {
+        return Ok(None);
+    }
+    let marker = dir.join(MARK);
+    if !marker
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() == 97)
+    {
+        return Ok(None);
+    }
+    let Some(path) =
+        lince_world::records::asset_source(dir, lince_world::records::AssetKind::Model)
+    else {
+        return Ok(None);
+    };
+    if !path
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() <= LIMIT as u64)
+        || fs::read_dir(dir).map_err(|e| e.to_string())?.count() != 2
+    {
+        return Ok(None);
+    }
+    let mut h = blake3::Hasher::new();
+    std::io::copy(&mut File::open(&path).map_err(|e| e.to_string())?, &mut h)
+        .map_err(|e| e.to_string())?;
+    let hash = h.finalize();
+    if fs::read_to_string(marker).ok() != Some(format!("{id} {hash}")) {
+        return Ok(None);
+    }
+    Ok(Some((
+        path.file_name().unwrap().to_string_lossy().into_owned(),
+        hash,
+    )))
+}
+
+/// A timed-out receiver or a changed package must leave its contents intact.
+/// Never overwrite a new occupant when returning the original name.
+struct Detached {
+    id: Text,
+    original: std::path::PathBuf,
+    dir: std::path::PathBuf,
+    restore: bool,
+}
+
+fn move_new(from: &Path, to: &Path) -> Result<(), String> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(|e| e.to_string())
+}
+
+impl Drop for Detached {
+    fn drop(&mut self) {
+        if self.restore
+            && let Err(e) = move_new(&self.dir, &self.original)
+        {
+            eprintln!(
+                "Could not restore model {} from {}: {e}",
+                self.id,
+                self.dir.display()
+            );
+        }
+    }
+}
+
 pub(super) fn collect(host: &mut Host) -> Result<(), String> {
-    let mut files = BTreeMap::<Text, String>::new();
+    let mut files = BTreeMap::<Text, _>::new();
     let list = fs::read_dir(&host.assets).map_err(|e| e.to_string())?;
     for entry in list {
         let entry = entry.map_err(|e| e.to_string())?;
         let Some(id) = entry.file_name().to_str().map(str::to_owned) else {
             continue;
         };
-        if !is_asset_id(&id) || !entry.file_type().is_ok_and(|ty| ty.is_dir()) {
-            continue;
-        }
-        let dir = entry.path();
-        let marker = dir.join(MARK);
-        if !marker
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() == 97)
+        if is_asset_id(&id)
+            && let Some(file) = verified(&entry.path(), &id)?
         {
-            continue;
+            files.insert(id.into(), file);
         }
-        let Some(path) =
-            lince_world::records::asset_source(&dir, lince_world::records::AssetKind::Model)
-        else {
-            continue;
-        };
-        if !path
-            .symlink_metadata()
-            .is_ok_and(|m| m.is_file() && m.len() <= LIMIT as u64)
-            || fs::read_dir(&dir).map_err(|e| e.to_string())?.count() != 2
-        {
-            continue;
-        }
-        let mut h = blake3::Hasher::new();
-        std::io::copy(&mut File::open(&path).map_err(|e| e.to_string())?, &mut h)
-            .map_err(|e| e.to_string())?;
-        if fs::read_to_string(marker).ok() != Some(format!("{id} {}", h.finalize())) {
-            continue;
-        }
-        files.insert(
-            id.into(),
-            path.file_name().unwrap().to_string_lossy().into_owned(),
-        );
     }
     if files.is_empty() {
         return Ok(());
@@ -370,20 +406,35 @@ pub(super) fn collect(host: &mut Host) -> Result<(), String> {
         let root = host.assets.clone();
         host.writer
             .retire_models(chunk.iter().cloned().collect(), move |unused| {
-                let moved = unused
-                    .into_iter()
-                    .map(|id| {
-                        let dir = root.join(format!(".retired-{}", Pid::generate()));
-                        fs::rename(root.join(id.as_ref()), &dir).map(|_| (id, dir))
-                    })
-                    .collect::<Vec<_>>();
+                let moved = unused.map(|ids| {
+                    ids.into_iter()
+                        .map(|id| {
+                            let original = root.join(id.as_ref());
+                            let dir = root.join(format!(".retired-{}", Pid::generate()));
+                            move_new(&original, &dir)?;
+                            Ok(Detached {
+                                id,
+                                original,
+                                dir,
+                                restore: true,
+                            })
+                        })
+                        .collect::<Result<Vec<_>, String>>()
+                });
                 let _ = tx.send(moved);
             });
-        for moved in host.await_reply(rx)? {
-            let (id, dir) = moved.map_err(|e| e.to_string())?;
-            fs::remove_file(dir.join(&files[&id]))
-                .and_then(|_| fs::remove_file(dir.join(MARK)))
-                .and_then(|_| fs::remove_dir(dir))
+        let batch = host
+            .await_reply(rx)?
+            .ok_or("The scene changed. Save before collecting models again.")??;
+        for mut moved in batch {
+            let expected = &files[&moved.id];
+            if verified(&moved.dir, &moved.id)?.as_ref() != Some(expected) {
+                return Err("The model changed while collecting. Its files were kept.".into());
+            }
+            fs::remove_file(moved.dir.join(&expected.0)).map_err(|e| e.to_string())?;
+            moved.restore = false;
+            fs::remove_file(moved.dir.join(MARK))
+                .and_then(|_| fs::remove_dir(&moved.dir))
                 .map_err(|e| e.to_string())?;
         }
     }

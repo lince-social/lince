@@ -99,9 +99,13 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     2048,
                 );
                 let contract = look::field(w, body, "Contract and expected observations", "", 2048);
-                let status = w.signal(Text::from(
-                    "Start a phase, perform the workflow, then stop and record observations.",
-                ));
+                // A running or stopped interval survives the Castle's view being rebuilt.
+                let status = w.signal(match active.borrow().as_ref() {
+                    Some(interval) => interval.description(),
+                    None => Text::from(
+                        "Start a phase, perform the workflow, then stop and record observations.",
+                    ),
+                });
                 let bar = look::wrap_row(w, body);
                 let history = rows.clone();
                 look::button(w, bar, "Restore workflow settings", move |w| {
@@ -139,12 +143,9 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                         .map(|f| look::field_text(w, f));
                         match Scope::parse(spec, &rows.borrow(), phase) {
                             Ok(scope) => {
-                                let label = format!(
-                                    "15.W{:02} · {phase} · {}× running",
-                                    scope.id, scope.scale
-                                );
-                                *active.borrow_mut() = Some(Interval::start(scope, phase));
-                                w.set(status, label.into());
+                                let interval = Interval::start(scope, phase);
+                                w.set(status, interval.description());
+                                *active.borrow_mut() = Some(interval);
                             }
                             Err(e) => w.set(status, e.into()),
                         }
@@ -154,13 +155,9 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                 look::button(w, bar, "Stop interval", move |w| {
                     let mut state = clock.borrow_mut();
                     if let Some(Interval::Running(start)) = state.as_ref() {
-                        let sample = start.stop();
-                        let report = format!(
-                            "{} · {:.2} ms · session high water {:?} KiB. Record observations.",
-                            sample.phase, sample.ms, sample.session_peak_kib
-                        );
-                        *state = Some(Interval::Stopped(sample));
-                        w.set(status, report.into());
+                        let interval = Interval::Stopped(start.stop());
+                        w.set(status, interval.description());
+                        *state = Some(interval);
                     }
                 });
                 let cancel = active.clone();
@@ -345,6 +342,25 @@ enum Interval {
     Stopped(Row),
 }
 impl Interval {
+    fn description(&self) -> Text {
+        match self {
+            Self::Running(start) => format!(
+                "15.W{:02} · {} · {}× running",
+                start.scope.id, start.phase, start.scope.scale
+            )
+            .into(),
+            Self::Stopped(row) => {
+                let peak = row
+                    .session_peak_kib
+                    .map_or_else(|| "unmeasured".into(), |n| format!("{n} KiB"));
+                format!(
+                    "15.W{:02} · {} · {}× · {:.2} ms · session high water {peak}. Record observations.",
+                    row.scope.id, row.phase, row.scope.scale, row.ms
+                ).into()
+            }
+        }
+    }
+
     fn start(scope: Scope, phase: &'static str) -> Self {
         Self::Running(Start {
             scope,
@@ -420,24 +436,31 @@ fn summary(rows: &[Row]) -> String {
             _ => {}
         }
     }
-    if last.phase == "Mixed"
-        && let Some(warm) = rows
+    if last.phase == "Mixed" {
+        if let Some(warm) = rows
             .iter()
             .find(|r| r.scope == last.scope && r.phase == "Warm" && r.ms > 0.)
-    {
-        let ratio = last.ms / warm.ms;
-        slowdown = format!(" · mixed / warm {ratio:.3}×");
-        if ratio > last.scope.max_slowdown {
-            issues.push("Slowdown limit exceeded".into());
+        {
+            let ratio = last.ms / warm.ms;
+            slowdown = format!(" · mixed / warm {ratio:.3}×");
+            if ratio > last.scope.max_slowdown {
+                issues.push("Slowdown limit exceeded".into());
+            }
+        } else {
+            issues.push("Slowdown unmeasured. A positive warm interval is required.".into());
         }
     }
+    let details = if issues.is_empty() {
+        String::new()
+    } else {
+        format!(" · {}", issues.join(" · "))
+    };
     format!(
-        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms{slowdown} · {}",
+        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms{slowdown}{details}",
         rows.len(),
         last.scope.id,
         last.scope.scale,
         last.phase,
-        last.ms,
-        issues.join(" · ")
+        last.ms
     )
 }

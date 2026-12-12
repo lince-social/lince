@@ -148,6 +148,7 @@ pub struct Mechanism {
     assembly: Assembly,
     active: Option<Pair>,
     reference: Pair,
+    refined: Pair,
     locked: bool,
     tick: u64,
     rate: f64,
@@ -161,6 +162,7 @@ impl Default for Mechanism {
             assembly,
             active: Some(Pair::new(links, true)),
             reference: Pair::new(links, true),
+            refined: Pair::new(links, true),
             tick: 0,
             rate: 0.,
             locked: true,
@@ -200,6 +202,7 @@ impl Mechanism {
         self.locked = !self.locked;
         self.restore()?;
         self.reference = Pair::new(self.reference.links, self.locked);
+        self.refined = Pair::new(self.refined.links, self.locked);
         Ok(())
     }
 
@@ -236,6 +239,11 @@ impl Mechanism {
             self.assembly.advance_free(STEP)?;
         }
         self.reference.step(probe);
+        // The finer detailed world receives the same obstacle once at the
+        // start of this interval. Neither reference drives the active pair.
+        self.refined.world.integration_parameters.dt = (STEP * 0.5) as Real;
+        self.refined.step(probe);
+        self.refined.step(None);
         self.tick += 1;
         Ok(())
     }
@@ -244,6 +252,9 @@ impl Mechanism {
         let links = self.members();
         let r = project(&links)?;
         let reference = project(&self.reference.links)?;
+        let [v120, w120] = aggregate::velocity_error(&self.reference.links, reference);
+        let [v240, w240] =
+            aggregate::velocity_error(&self.refined.links, project(&self.refined.links)?);
         let momentum = |a: aggregate::Rigid| {
             [
                 a.kg * a.v[0],
@@ -276,7 +287,7 @@ impl Mechanism {
             "locked"
         };
         Ok(format!(
-            "Tick {} · {condition} · joint {:.3e} rad/s · dwell {:.3} s · P ({px:.6}, {py:.6}) kg m/s · H {angular:.6} kg m²/s · same-tick reference Δ mass {:.2e} kg, inertia {:.2e} kg m² (nominal 5), P {:.2e}, H {:.2e}, max member Δ {pose:.2e} m, {angle:.2e} rad, {speed:.2e} m/s, {spin:.2e} rad/s",
+            "Tick {} · {condition} · joint {:.3e} rad/s · dwell {:.3} s · P ({px:.6}, {py:.6}) kg m/s · H {angular:.6} kg m²/s · same-tick reference Δ mass {:.2e} kg, inertia {:.2e} kg m² (nominal 5), P {:.2e}, H {:.2e}, max member Δ {pose:.2e} m, {angle:.2e} rad, {speed:.2e} m/s, {spin:.2e} rad/s\nDetailed rigid-fit residuals, 120 → 240 Hz · {v120:.3e} → {v240:.3e} m/s · {w120:.3e} → {w240:.3e} rad/s · admission ceilings 0.005 m/s and 0.005 rad/s, relative joint rate ≤1e-6 rad/s",
             self.tick,
             self.rate,
             self.assembly.dwell(),

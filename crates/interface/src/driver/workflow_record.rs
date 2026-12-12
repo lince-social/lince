@@ -1,7 +1,12 @@
 //! Capture operator-delimited intervals in the running desktop. No polling and
 //! no synthetic traffic. The operator supplies identity, workload and observations.
 use crate::store::{ComponentKinds, Entry};
-use lince_content::{reactive::RtExt, world::World};
+use lince_content::{
+    reactive::RtExt,
+    rows::NodeKind,
+    style::{LayoutStyle, Sizing, Visual},
+    world::World,
+};
 use lince_controls::look;
 use lince_scene::{Text, Value};
 use lince_stage::stage::presentation_meter::Deadlines;
@@ -57,6 +62,7 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     look::label(w, body, look::SMALL, look::INK, ENTRY.description);
                     return;
                 }
+                let body = w.node(body, NodeKind::Scroll, LayoutStyle::column().w(Sizing::Fill(1.)).h(Sizing::Fill(1.)).gap(5.).scroll_y(), Visual::NONE);
                 let records = w.peek(saved).flatten();
                 let rows = match records
                     .as_deref()
@@ -89,8 +95,8 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                 let line = look::wrap_row(w, body);
                 let id = look::field(w, line, "Workflow 1–10", "1", 2);
                 let scale = look::field(w, line, "Scale 1, 10 or 100", "1", 3);
-                let memory = look::field(w, line, "Session limit in MiB", "", 8);
-                let slowdown = look::field(w, line, "Maximum mixed / warm", "", 12);
+                let memory = look::field(w, line, "Session limit in MiB", "8192", 8);
+                let slowdown = look::field(w, line, "Maximum mixed / warm", "1.25", 12);
                 let inputs = look::field(
                     w,
                     body,
@@ -165,6 +171,10 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     cancel.borrow_mut().take();
                     w.set(status, "Interval discarded.".into());
                 });
+                look::paragraph(w, body, look::SMALL, look::INK, "60 Hz · ≥99% on time · median Stage CPU ≤1 ms · press to flip p95 ≤33 ms · no continuous wake source at rest");
+                let line = look::wrap_row(w, body);
+                let metrics = ["Refresh Hz", "Stage CPU p50 ms", "Input p95 ms", "Continuous rest sources"]
+                    .map(|name| look::field(w, line, name, "", 16));
                 let observations =
                     look::field(w, body, "Observed values and concurrent activity", "", 2048);
                 let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
@@ -175,6 +185,13 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     let Some(Interval::Stopped(sample)) = state.as_mut() else {
                         w.set(status, "Stop the interval first.".into());
                         return;
+                    };
+                    sample.observed_limits = match Observed::read(metrics.map(|f| look::field_text(w, f))) {
+                        Ok(readings) => readings,
+                        Err(e) => {
+                            w.set(status, e.into());
+                            return;
+                        }
                     };
                     sample.observations = look::field_text(w, observations);
                     sample.failures = look::field_text(w, failed);
@@ -202,6 +219,7 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     drop(rows);
                     w.set(saved, Some(data.into()));
                     w.set(status, message.into());
+                    for field in metrics { w.set_field_text(field,""); }
                     w.set_field_text(observations, "");
                     w.set_field_text(failed, "");
                 });
@@ -372,8 +390,49 @@ impl Interval {
         })
     }
 }
+/// Operator readings from the matching trace, kept separate from the live counters.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Observed {
+    refresh_hz: Option<f64>,
+    stage_cpu_p50_ms: Option<f64>,
+    input_p95_ms: Option<f64>,
+    continuous_rest_sources: Option<f64>,
+}
+impl Observed {
+    fn read(fields: [String; 4]) -> Result<Self, &'static str> {
+        let mut measured = [None; 4];
+        for (i, text) in fields.iter().enumerate() {
+            if text.trim().is_empty() {
+                continue;
+            }
+            let n = text
+                .trim()
+                .parse::<f64>()
+                .map_err(|_| "Use numeric measurements or leave unmeasured fields empty.")?;
+            if !n.is_finite() || n < 0. || (i == 0 && n == 0.) || (i == 3 && n.fract() != 0.) {
+                return Err("Check the refresh rate, durations and whole count of rest sources.");
+            }
+            measured[i] = Some(n);
+        }
+        let [
+            refresh_hz,
+            stage_cpu_p50_ms,
+            input_p95_ms,
+            continuous_rest_sources,
+        ] = measured;
+        Ok(Self {
+            refresh_hz,
+            stage_cpu_p50_ms,
+            input_p95_ms,
+            continuous_rest_sources,
+        })
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Row {
+    #[serde(default)]
+    observed_limits: Observed,
     scope: Scope,
     phase: String,
     ms: f64,
@@ -402,6 +461,7 @@ impl Start {
                 })
             });
         Row {
+            observed_limits: Observed::default(),
             scope: self.scope.clone(),
             phase: self.phase.into(),
             ms,
@@ -427,6 +487,29 @@ fn summary(rows: &[Row]) -> String {
     for row in rows.iter().filter(|r| r.scope == last.scope) {
         if row.failures != "none" {
             issues.push(format!("{} · {}", row.phase, row.failures));
+        }
+        let m = &row.observed_limits;
+        for (name, value, limit) in [
+            ("Stage CPU p50", m.stage_cpu_p50_ms, 1.),
+            ("Press to flip p95", m.input_p95_ms, 33.),
+            ("Continuous rest sources", m.continuous_rest_sources, 0.),
+        ] {
+            match value {
+                Some(v) if v > limit => {
+                    issues.push(format!("{} · {name} exceeds {limit}", row.phase))
+                }
+                None => issues.push(format!("{} · {name} unmeasured", row.phase)),
+                _ => {}
+            }
+        }
+        let total = u128::from(row.on_time) + u128::from(row.late);
+        if m.refresh_hz != Some(60.) || total == 0 || row.unknown > 0 {
+            issues.push(format!(
+                "{} · 60 Hz deadline evidence incomplete",
+                row.phase
+            ));
+        } else if 100 * u128::from(row.on_time) < 99 * total {
+            issues.push(format!("{} · below 99% on time", row.phase));
         }
         match row.session_peak_kib {
             None => issues.push("Memory unmeasured".into()),
@@ -456,11 +539,14 @@ fn summary(rows: &[Row]) -> String {
         format!(" · {}", issues.join(" · "))
     };
     format!(
-        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms{slowdown}{details}",
+        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms · {} on time / {} late / {} unknown{slowdown}{details}",
         rows.len(),
         last.scope.id,
         last.scope.scale,
         last.phase,
-        last.ms
+        last.ms,
+        last.on_time,
+        last.late,
+        last.unknown
     )
 }

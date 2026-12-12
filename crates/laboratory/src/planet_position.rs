@@ -3,6 +3,9 @@ use crate::study_input::*;
 use sha2::{Digest, Sha256};
 // Horizons geometric vectors, Earth–Moon barycenter relative to the solar system
 // barycenter, ICRF axes, km. Julian dates 2451545, 2451546, 2451547 TDB.
+// https://ssd.jpl.nasa.gov/planets/eph_export.html gives the scale of the
+// DE440/DE441 difference. Use it as an engineering check on the EMB vectors.
+const RESIDUAL_LIMIT_KM: f64 = 0.001;
 const HORIZONS: [[f64; 3]; 3] = [
     [-27570283.69509406, 132358140.3881496, 57417728.59655909],
     [-30138768.89578947, 131902234.6015298, 57220057.81957312],
@@ -144,7 +147,7 @@ pub fn run(bytes: &[u8], params: &[u8]) -> Answer {
     }
     let coords = position(bytes, et)?;
     let mut out = format!(
-        "Earth–Moon barycentre (3) about SSB (0), ICRF axes · DE440s\n{et:.6} TDB s past J2000 · X {:.6} Y {:.6} Z {:.6} km\nHorizons DE441 geometric vector residual (km):",
+        "Earth–Moon barycentre (3) about SSB (0), ICRF axes · DE440s\n{et:.6} TDB s past J2000 · X {:.6} Y {:.6} Z {:.6} km\nHorizons DE441 geometric vector residual · 0.001 km comparison limit",
         coords[0], coords[1], coords[2]
     );
     for (i, reference) in HORIZONS.iter().enumerate() {
@@ -153,8 +156,13 @@ pub fn run(bytes: &[u8], params: &[u8]) -> Answer {
             .map(|k| (xyz[k] - reference[k]).powi(2))
             .sum::<f64>()
             .sqrt();
-        out += &format!("\nJD {} · {residual:.8} km", 2451545 + i);
+        let verdict = if residual <= RESIDUAL_LIMIT_KM {
+            "within limit"
+        } else {
+            "outside limit"
+        };
+        out += &format!("\nJD {} TDB · {residual:.10} km · {verdict}", 2451545 + i);
     }
-    out += "\nResiduals compare ephemeris solutions. Physical position uncertainty is not supplied by this kernel; approximate TAI conversion also contributes timing error.";
+    out += "\nResiduals compare ephemeris solutions. Physical position uncertainty is not supplied by this kernel. Approximate TAI conversion also contributes timing error.";
     Ok(out.into_bytes())
 }

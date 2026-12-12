@@ -42,6 +42,18 @@ fn rotate(a: [f64; 2], angle: f64) -> [f64; 2] {
     let (s, c) = angle.sin_cos();
     [c * a[0] - s * a[1], s * a[0] + c * a[1]]
 }
+/// Residual against the best rigid velocity field at the current tick.
+/// Track translation and spin separately so refinement has meaningful units.
+pub(crate) fn velocity_error(links: &[Link], r: Rigid) -> [f64; 2] {
+    let mut worst = [0_f64; 2];
+    for l in links {
+        let offset = sub(l.xy, r.xy);
+        let predicted = add(r.v, mul(perp(offset), r.spin));
+        worst[0] = worst[0].max(norm(sub(l.v, predicted)));
+        worst[1] = worst[1].max((l.spin - r.spin).abs());
+    }
+    worst
+}
 pub fn project(links: &[Link]) -> Result<Rigid, &'static str> {
     if links.len() < 2 || links.len() > 4096 {
         return Err("assembly size outside supported range");
@@ -211,11 +223,8 @@ impl Assembly {
     ) -> Result<bool, &'static str> {
         let r = project(&links)?;
         let rate = links[1].spin - links[0].spin;
-        let moving = links.iter().any(|l| {
-            let offset = sub(l.xy, r.xy);
-            let predicted = add(r.v, mul(perp(offset), r.spin));
-            norm(sub(l.v, predicted)) > 0.005 || (l.spin - r.spin).abs() > 0.005
-        });
+        let [speed, spin] = velocity_error(&links, r);
+        let moving = speed > 0.005 || spin > 0.005;
         self.source = links.to_vec();
         if !locked || rate.abs() > 1e-6 || moving {
             self.quiet = 0.;

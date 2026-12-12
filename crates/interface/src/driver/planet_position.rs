@@ -36,7 +36,7 @@ pub fn declare(
 const SETUP: super::science_study::Setup = super::science_study::Setup {
     method: lince_laboratory::planet_position::METHOD,
     source: &[],
-    source_name: "NAIF SPK type 2, Earth–Moon barycentre about SSB in J2000",
+    source_name: "External NAIF de440s.bsp · EMB about SSB in J2000 · DE441 comparison limit 1 m",
     file: true,
     fields: &[
         ("Epoch time scale", "TDB"),

@@ -41,6 +41,8 @@ pub(crate) struct Entry {
     timing: Option<Arc<ScaleDeadline>>,
     run: Option<Box<Run>>,
     submitted: Option<Arc<ScaleView>>,
+    submitted_atom_indices: u64,
+    recorded_atom_indices: u64,
     recording: Option<u64>,
     serial: u64,
     frames: u64,
@@ -211,6 +213,7 @@ impl Layers {
             if e.recording.take() == Some(serial) {
                 e.dirty = false;
                 e.submitted = Some(e.target.clone());
+                e.submitted_atom_indices = e.recorded_atom_indices;
                 e.serial = serial;
                 e.frames += 1;
                 if let Some(atoms) = &e.target.atoms {
@@ -234,20 +237,30 @@ impl<H: Host> Stage<H> {
     /// Per submitted atom layer: image slot, rows with coordinates, submitted
     /// index references, and aligned device storage. For final visibility,
     /// clone the submitted ScaleView and run lince_world::scale::atom_visibility::measure
-    /// off the render thread. Include
-    /// the entire shared vertex, index, object and material arenas. There are
-    /// no per-atom auxiliary buffers or per-copy selection tables.
+    /// off the render thread. Charge the entire shared buffer set, including
+    /// its auxiliary hole and instance arenas. Render targets and shadow
+    /// images are separate from the structure buffers.
     pub fn submitted_atoms(&self) -> impl Iterator<Item = (u32, u32, u64, u64)> {
         let bytes = self.spatial.scale.gpu.as_ref().map_or(0, |g| {
-            [&g.vertices, &g.indices, &g.objects, &g.materials]
-                .iter()
-                .map(|b| b.allocation_bytes)
-                .sum()
+            [
+                &g.vertices,
+                &g.indices,
+                &g.objects,
+                &g.materials,
+                &g.holes,
+                &g.instances,
+            ]
+            .iter()
+            .map(|b| b.allocation_bytes)
+            .sum()
         });
-        self.submitted_scale_views()
-            .filter_map(move |(slot, _, _, view)| {
-                let a = view.atoms.as_ref()?;
-                Some((slot, a.positioned, a.rows.len() as u64 * 6, bytes))
+        self.spatial
+            .scale
+            .views
+            .iter()
+            .filter_map(move |(&slot, entry)| {
+                let a = entry.submitted.as_ref()?.atoms.as_ref()?;
+                Some((slot, a.positioned, entry.submitted_atom_indices, bytes))
             })
     }
 
@@ -302,6 +315,8 @@ impl<H: Host> Stage<H> {
             wait: None,
             target: view.clone(),
             submitted: None,
+            submitted_atom_indices: 0,
+            recorded_atom_indices: 0,
             timing: None,
             run: None,
             recording: None,
@@ -707,6 +722,13 @@ pub(crate) fn record(
                     c.index_count > 0 && c.instance_count == 1 && c.first_instance as usize == *i
                 })
                 .count();
+        }
+        if view.atoms.is_some() {
+            entry.recorded_atom_indices = b
+                .commands
+                .iter()
+                .map(|c| u64::from(c.index_count) * u64::from(c.instance_count))
+                .sum();
         }
         entry.recording = Some(enc.serial());
     }

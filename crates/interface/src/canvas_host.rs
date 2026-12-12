@@ -163,9 +163,13 @@ struct Host {
 
 impl Host {
     fn await_reply<T>(&mut self, answer: mpsc::Receiver<T>) -> Result<T, String> {
+        Self::wait_for_writer(&mut self.writer, answer)
+    }
+
+    fn wait_for_writer<T>(writer: &mut Sender, answer: mpsc::Receiver<T>) -> Result<T, String> {
         let start = std::time::Instant::now();
         loop {
-            self.writer.pump();
+            writer.pump();
             match answer.recv_timeout(Duration::from_millis(10)) {
                 Ok(v) => return Ok(v),
                 Err(mpsc::RecvTimeoutError::Timeout)

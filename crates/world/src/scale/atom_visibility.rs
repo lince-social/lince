@@ -29,6 +29,12 @@ pub struct Visibility {
 /// D32 and GREATER keep the earlier row on a tie. As on other software
 /// rasterizers, subpixel rounding at the silhouette may differ by device.
 pub fn measure(view: &ScaleView) -> Result<Visibility, &'static str> {
+    rasterize(view).map(|(stats, _)| stats)
+}
+
+type DepthIds = Vec<(f32, u32)>;
+
+fn rasterize(view: &ScaleView) -> Result<(Visibility, DepthIds), &'static str> {
     let cloud = view.atoms.as_ref().ok_or("No atom layer.")?;
     let serial = *cloud
         .submitted
@@ -81,7 +87,9 @@ pub fn measure(view: &ScaleView) -> Result<Visibility, &'static str> {
             let mid = (c + 1.) * half - 0.5;
             let radius = radius * half;
             let lo = (mid - radius).ceil() as u32;
-            let hi = ((mid + radius).floor() + 1.) as u32;
+            // The indexed quad includes its top and left edges. Pixel centres
+            // exactly on the bottom or right edge never run the fragment shader.
+            let hi = (mid + radius).ceil() as u32;
             (lo.min(n)..hi.min(n), mid, radius)
         };
         let (xs, cx, rx) = span(x, rx, w);
@@ -113,7 +121,7 @@ pub fn measure(view: &ScaleView) -> Result<Visibility, &'static str> {
         }
     }
     let mut seen = vec![false; cloud.rows.len()];
-    for (_, id) in image {
+    for &(_, id) in &image {
         if id != u32::MAX {
             stats.pixels += 1;
             if !std::mem::replace(&mut seen[id as usize], true) {
@@ -122,5 +130,86 @@ pub fn measure(view: &ScaleView) -> Result<Visibility, &'static str> {
         }
     }
     stats.occluded = covered - stats.visible;
-    Ok(stats)
+    Ok((stats, image))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_wire::scale::AtomCloud;
+
+    fn layer(rows: Vec<[u32; 2]>) -> ScaleView {
+        ScaleView {
+            atoms: Some(AtomCloud {
+                submitted: Default::default(),
+                positioned: rows.iter().filter(|r| r[1] >> 31 == 0).count() as u32,
+                rows: rows.into(),
+                origin: [0.; 3],
+                extent: [2., 0., 1.],
+                selected: 0..0,
+            }),
+            root: 0,
+            metres_per_unit: 1e-10,
+            cell: [0; 3],
+            off: [0.; 3],
+            projection: [
+                [1., 0., 0., 0.],
+                [0., 1., 0., 0.],
+                [0., 0., 1., 0.],
+                [0., 0., 0.5, 1.],
+            ],
+            near: 0.05,
+            size: [25, 25],
+            instances: Default::default(),
+            tiles: Default::default(),
+        }
+    }
+
+    #[test]
+    fn submitted_disc_has_spherical_depth_half_open_quad_edges_and_first_id_on_ties() {
+        let hydrogen = [0, 1 << 16];
+        let view = layer(vec![
+            hydrogen,
+            hydrogen,
+            [0, 1 << 31],
+            [65535, 1 << 16],
+            [0, (1 << 16) | 65535],
+        ]);
+        assert!(
+            measure(&view).is_err(),
+            "a pending camera has no visibility result"
+        );
+        view.atoms.as_ref().unwrap().submitted.set(7).unwrap();
+        let (stats, image) = rasterize(&view).unwrap();
+        assert_eq!(
+            stats,
+            Visibility {
+                serial: 7,
+                positioned: 4,
+                missing: 1,
+                clipped: 2,
+                unsampled: 0,
+                occluded: 1,
+                visible: 1,
+                pixels: 27,
+            }
+        );
+        let at = |x: usize, y: usize| image[y * 25 + x];
+        assert_eq!(at(12, 12), (0.74, 0));
+        assert_eq!(at(9, 12), (0.5, 0));
+        assert_eq!(at(12, 9), (0.5, 0));
+        assert_eq!(at(15, 12).1, u32::MAX);
+        assert_eq!(at(12, 15).1, u32::MAX);
+        assert!(at(14, 12).0 > at(9, 12).0 && at(14, 12).0 < at(12, 12).0);
+    }
+
+    #[test]
+    fn a_smaller_forward_atom_can_win_the_centre_but_lose_the_rim() {
+        let view = layer(vec![[0, 6 << 16], [0, (1 << 16) | 13107]]);
+        view.atoms.as_ref().unwrap().submitted.set(8).unwrap();
+        let (stats, image) = rasterize(&view).unwrap();
+        assert_eq!(stats.visible, 2);
+        assert_eq!(image[12 * 25 + 12].1, 1);
+        assert_eq!(image[12 * 25 + 10].1, 0);
+    }
 }

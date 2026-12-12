@@ -1,0 +1,249 @@
+//! Observe the committed Stage inputs, independently of the producer and of
+//! the resampling of the pictures into the UI.
+use super::*;
+use lince_stage::stage::proto::ScaleProbe;
+use lince_wire::scale::{AtomCloud, ScaleInstance, ScaleMesh, ScaleView};
+use lince_world::scale::{atom_visibility, inspect, render::Layer};
+use std::sync::{Arc, mpsc};
+
+const FIRST: u32 = slots::SURFACE + 4;
+
+fn layers(n: u32) -> Option<(DeviceStage, Content)> {
+    let (stage, mut content, item) = start(&["scale"], |s| {
+        let (ws, _) = canvas(s);
+        s.add_item(
+            ws,
+            Pose::flat(0., 0.),
+            [220., 110., 0.],
+            0xff202020,
+            Authority::Authored,
+        )
+        .unwrap()
+    })?;
+    let images = (0..n)
+        .map(|i| {
+            Prim::surface(
+                Kind::Image,
+                [110. * (i % 4) as f32, 110. * (i / 4) as f32, 108., 108.],
+                FIRST + i,
+                WHITE,
+                0,
+                slots::INNER,
+                0,
+            )
+        })
+        .collect::<Vec<_>>();
+    let chunk = content.chunk(item, &images, [440., 220.], chunk_flags::HAS_IMAGE);
+    content.push(vec![chunk], vec![]);
+    Some((stage, content))
+}
+
+fn submit(content: &mut Content, i: u32, view: Arc<ScaleView>) {
+    content.push(
+        vec![],
+        vec![ShellRequest::ScaleView {
+            slot: FIRST + i,
+            view,
+            timing: None,
+        }],
+    );
+}
+
+fn submitted(stage: &mut DeviceStage, count: usize) -> ScaleProbe {
+    let until = Instant::now() + PATIENCE;
+    loop {
+        let (reply, rx) = mpsc::channel();
+        stage.send(StageCtl::ProbeScale { reply });
+        let mut p = rx
+            .recv_timeout(until.saturating_duration_since(Instant::now()))
+            .unwrap();
+        if p.views.len() == count {
+            p.views.sort_by_key(|v| v.0);
+            return p;
+        }
+        assert!(
+            Instant::now() < until,
+            "submitted {} of {count} layers",
+            p.views.len()
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[test]
+fn specimen_cameras_submit_the_same_occurrences_at_nanometre_scale() {
+    let Some((mut stage, mut content)) = layers(2) else {
+        return;
+    };
+    let (doc, ids) = lince_scene::doc::specimen();
+    let inspection = inspect::inspect(
+        &doc,
+        &ids,
+        &inspect::specimen_views(&doc, &ids, DVec3::ZERO),
+    );
+    let views = inspection
+        .shots
+        .iter()
+        .map(|shot| {
+            Layer::default().snapshot(&shot.picture, &inspection.frames.frames, shot.lens, |_| {
+                false
+            })
+        })
+        .collect::<Vec<_>>();
+    for (i, view) in views.iter().enumerate() {
+        submit(&mut content, i as u32, view.clone());
+    }
+    let p = submitted(&mut stage, 2);
+    let point = inspection.point.unwrap();
+    for (i, (slot, _, frames, view)) in p.views.iter().enumerate() {
+        assert_eq!(*slot, FIRST + i as u32);
+        assert_eq!(*frames, 1);
+        assert_eq!(view, views[i].as_ref());
+        assert_eq!(view.metres_per_unit, 1e-9);
+        assert_eq!(view.metres_per_unit * lince_world::coords::CELL, 64e-9);
+        assert_eq!(view.metres_per_unit * f64::from(view.near), 0.5e-9);
+        let sphere = view
+            .instances
+            .iter()
+            .find(|v| (v.frame, v.index) == (point.frame.0, point.index))
+            .unwrap();
+        let diameter = 2. * f64::from(sphere.model[0]) * view.metres_per_unit;
+        assert!((diameter - 1e-9).abs() <= 1e-12);
+        let pixel = inspection.pixel_of(i, ids.probes[1]).unwrap();
+        let at = std::array::from_fn(|k| 0.5 + pixel[k] / view.size[k] as f32);
+        assert_eq!(inspection.pick_ray(i, at), Some(ids.probes[1]));
+    }
+    assert_eq!(p.views[0].3.instances.len(), 3);
+    assert_eq!(p.views[0].3.instances, p.views[1].3.instances);
+    assert_ne!(p.views[0].3.projection, p.views[1].3.projection);
+    stop(stage);
+}
+
+#[test]
+fn ten_thousand_occurrences_share_one_geometry_allocation_across_eight_views() {
+    let Some((mut stage, mut content)) = layers(8) else {
+        return;
+    };
+    let cube = lince_world::mesh::unit_box();
+    let mesh = Arc::new(ScaleMesh {
+        vertices: cube.vertices.into(),
+        indices: cube.indices.into(),
+    });
+    let instances: Arc<[_]> = (0..10_000)
+        .map(|index| {
+            let mut pose = lince_world::world::Pose::IDENTITY;
+            pose.pos = DVec3::new(
+                f64::from(index % 100) - 49.5,
+                0.,
+                f64::from(index / 100) - 49.5,
+            );
+            let (model, cell) = pose.model();
+            ScaleInstance {
+                frame: 1,
+                index,
+                cell,
+                model,
+                tint: WHITE,
+                mesh: mesh.clone(),
+            }
+        })
+        .collect();
+    let mut baseline = None;
+    for i in 0..8 {
+        let camera = Camera::from_yaw_pitch(DVec3::new(i as f64, 120., 0.), 0., 0., 0.52, 0.02, 1.);
+        let (cell, off) = camera.split();
+        submit(
+            &mut content,
+            i,
+            Arc::new(ScaleView {
+                root: 1,
+                metres_per_unit: 1.,
+                cell,
+                off,
+                projection: camera.rel_to_clip(),
+                near: camera.near,
+                size: [108, 108],
+                atoms: None,
+                tiles: Default::default(),
+                instances: instances.clone(),
+            }),
+        );
+        let count = (i + 1) as usize;
+        if matches!(count, 1 | 2 | 8) {
+            let p = submitted(&mut stage, count);
+            let (allocations, shared, cameras, targets) = p.memory;
+            let (bytes, per_target) = *baseline.get_or_insert((shared, targets));
+            assert!(bytes > 0 && per_target > 0);
+            assert_eq!((allocations, shared, cameras), (1, bytes, count));
+            assert_eq!(targets, per_target * count as u64);
+            assert!(
+                p.views
+                    .iter()
+                    .all(|(_, _, _, v)| v.instances.len() == 10_000)
+            );
+            eprintln!(
+                "{count} views, {shared} shared geometry bytes, {targets} camera target bytes"
+            );
+        }
+    }
+    stop(stage);
+}
+
+#[test]
+fn a_million_atom_submission_charges_all_aligned_world_buffers() {
+    let Some((mut stage, mut content)) = layers(1) else {
+        return;
+    };
+    // A 1000 x 1000 grid of carbon sites, recorded once without an orbit timer.
+    let rows = (0..1_000_000u32)
+        .map(|i| {
+            let q = |v: u32| v * 65535 / 999;
+            [q(i % 1000) | q(i / 1000) << 16, 6 << 16]
+        })
+        .collect();
+    let atoms = AtomCloud {
+        rows,
+        positioned: 1_000_000,
+        origin: [-500., -500., 0.],
+        extent: [1000., 1000., 0.],
+        selected: 0..0,
+        submitted: Default::default(),
+    };
+    let view = Arc::new(ScaleView {
+        atoms: Some(atoms),
+        root: 1,
+        metres_per_unit: 1e-10,
+        cell: [0; 3],
+        off: [0.; 3],
+        projection: [
+            [0.001, 0., 0., 0.],
+            [0., 0.002, 0., 0.],
+            [0., 0., 0.001, 0.],
+            [0., 0., 0.5, 1.],
+        ],
+        near: 0.05,
+        size: [960, 480],
+        tiles: Default::default(),
+        instances: Default::default(),
+    });
+    submit(&mut content, 0, view);
+    let p = submitted(&mut stage, 1);
+    assert_eq!(p.atoms.len(), 1);
+    let (slot, sites, references, bytes) = p.atoms[0];
+    assert_eq!((slot, sites, references), (FIRST, 1_000_000, 6_000_000));
+    assert!(
+        (8_000_000..=16_000_000).contains(&bytes),
+        "{bytes} aligned buffer bytes"
+    );
+    let (_, serial, _, view) = &p.views[0];
+    let result = atom_visibility::measure(view).unwrap();
+    assert_eq!(result.serial, *serial);
+    assert_eq!(result.positioned, sites);
+    assert!(result.visible > 0 && result.unsampled > 0);
+    assert_eq!(
+        result.visible + result.unsampled + result.occluded + result.clipped,
+        sites
+    );
+    eprintln!("{bytes} aligned buffer bytes, {result:?}");
+    stop(stage);
+}

@@ -241,6 +241,90 @@ fn consumer(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn coarse_shade_changes_only_lamp_a_geometry_and_keeps_the_timer_due() {
+        let mut b = Bench::new().unwrap();
+        b.activity.run_to(500_000_000);
+        let due = b.activity.next_due();
+        let full = b.picture(false);
+        b.rows[0].coarse_mesh = true;
+        let reduced = b.picture(false);
+        let triangles = |v: &ScaleView, index| {
+            v.instances
+                .iter()
+                .find(|i| i.index == index)
+                .unwrap()
+                .mesh
+                .indices
+                .len()
+                / 3
+        };
+        assert_eq!(triangles(&full, 2), 48 * 4);
+        assert_eq!(triangles(&reduced, 2), 6 * 4);
+        for original in full.instances.iter().filter(|p| p.index != 2) {
+            assert!(reduced.instances.contains(original));
+        }
+        assert_eq!(b.activity.next_due(), due);
+        assert_eq!(b.rows[0].resolutions, 1);
+        assert_eq!(b.rows[1].resolutions, 1);
+        b.activity.run_to(1_000_000_000);
+        assert_eq!(
+            b.activity.state_of(b.rows[0].node),
+            b.activity.state_of(b.rows[1].node)
+        );
+    }
+
+    #[test]
+    fn consumer_submits_only_with_demand_and_releases_its_camera() {
+        use lince_content::harness::{StageDouble, headless_content};
+        use lince_wire::ShellRequest;
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(content, block, [800., 600.]);
+        let signals = Rc::new(Cell::new(None));
+        let control = signals.clone();
+        d.w().add_item(
+            1,
+            "Lamp",
+            Rc::new(move |w, _, root| {
+                let demand = w.signal(false);
+                let revision = w.signal(0);
+                control.set(Some((demand, revision)));
+                consumer(
+                    w,
+                    root,
+                    Rc::new(RefCell::new(Bench::new().unwrap())),
+                    demand,
+                    revision,
+                );
+            }),
+        );
+        d.place(1, [0., 0.], [320., 240.], lince_wire::Lod::Live);
+        d.pump();
+        let (demand, revision) = signals.get().unwrap();
+        let draws = |d: &StageDouble| {
+            d.shell
+                .iter()
+                .filter_map(|r| match r {
+                    ShellRequest::ScaleView { view, .. } => Some(view.size),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(draws(&d).is_empty());
+        d.w().set(demand, true);
+        d.pump();
+        assert_eq!(draws(&d), [CAMERA]);
+        assert_eq!(CAMERA, [320, 240]);
+        assert!(PERIOD_NS * 15 >= 1_000_000_000);
+        d.w().set(demand, false);
+        d.pump();
+        d.w().set(revision, 1);
+        d.pump();
+        assert_eq!(draws(&d), [CAMERA]);
+        assert_eq!(d.pump(), 0);
+    }
     #[test]
     fn switching_one_timer_leaves_its_due_event_and_the_other_occurrence_intact() {
         let mut b = Bench::new().unwrap();

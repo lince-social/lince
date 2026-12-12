@@ -146,3 +146,102 @@ fn declare(
     );
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::harness::{StageDouble, headless_content};
+
+    fn node(d: &StageDouble, item: ItemId, name: &str) -> u32 {
+        let rows = &d.c.w.rows;
+        rows.semantics
+            .iter()
+            .find_map(|(&n, s)| {
+                (rows.item[n as usize] == item && s.name.as_deref() == Some(name)).then_some(n)
+            })
+            .unwrap()
+    }
+
+    fn value(d: &StageDouble, item: ItemId, label: &str) -> String {
+        d.c.w.rows.text[&node(d, item, label)].text.to_string()
+    }
+
+    fn click(d: &mut StageDouble, item: ItemId, name: &str) {
+        let [x, y, w, h] = d.node_rect(node(d, item, name)).unwrap();
+        assert!(d.click_at([x + w * 0.5, y + h * 0.5]));
+    }
+
+    #[test]
+    fn two_seed_27_castles_move_restart_finish_and_release_focus_independently() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(content, block, [1000., 520.]);
+        for item in [1, 2] {
+            assert!(declare(
+                d.w(),
+                item,
+                KIND,
+                "Kamalie",
+                &[("kamalie.seed".into(), Value::Int(27))],
+                Pid::generate(),
+                0
+            ));
+            d.place(
+                item,
+                [450. * (item - 1) as f32, 0.],
+                [400., 450.],
+                lince_wire::Lod::Live,
+            );
+        }
+        d.pump();
+        let replay = |d: &StageDouble, item| value(d, item, "Kamalie replay");
+        let start = replay(&d, 1);
+        assert_eq!(start, replay(&d, 2));
+        assert_eq!(d.pump(), 0);
+        click(&mut d, 1, "Play Kamalie");
+        assert_eq!(d.c.w.focus, Some((1, node(&d, 1, "Play Kamalie"))));
+        let (left, right, down) = (0xff51, 0xff53, 0xff54);
+        d.press(left);
+        assert_eq!(replay(&d, 1), start);
+        d.press(right);
+        let moved = replay(&d, 1);
+        assert!(moved.starts_with("1 moves"));
+        assert_eq!(replay(&d, 2), start);
+        d.press('r' as u32);
+        assert_eq!(replay(&d, 1), start);
+        for (direction, count) in [
+            (right, 4),
+            (down, 2),
+            (right, 2),
+            (down, 2),
+            (left, 6),
+            (down, 2),
+            (right, 6),
+        ] {
+            for _ in 0..count {
+                d.press(direction);
+            }
+        }
+        let finished = replay(&d, 1);
+        assert!(finished.starts_with("24 moves"));
+        assert_eq!(
+            value(&d, 1, "Kamalie status"),
+            "Room finished. Press R to restart."
+        );
+        d.press(left);
+        assert_eq!(replay(&d, 1), finished);
+        d.press('r' as u32);
+        d.press(0xff1b);
+        assert!(d.c.w.focus.is_none());
+        d.press(right);
+        assert_eq!(replay(&d, 1), start);
+        click(&mut d, 2, "Play Kamalie");
+        d.press(right);
+        assert_eq!(replay(&d, 2), moved);
+        assert_eq!(replay(&d, 1), start);
+        click(&mut d, 2, "Close Kamalie");
+        assert!(!d.c.w.items.contains_key(&2));
+        assert_eq!(d.pump(), 0);
+        assert_eq!(replay(&d, 1), start);
+    }
+}

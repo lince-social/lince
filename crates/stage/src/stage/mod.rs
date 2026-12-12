@@ -2214,6 +2214,18 @@ impl<H: Host> Stage<H> {
                 }
                 StageCtl::Move { item, x, y } => self.move_item(item, x, y),
                 StageCtl::Snapshot { output } => self.snapshot(output as usize),
+                StageCtl::ProbeScale { reply } => {
+                    let _ = reply.send(proto::ScaleProbe {
+                        views: self
+                            .submitted_scale_views()
+                            .map(|(slot, serial, frames, view)| {
+                                (slot, serial, frames, view.clone())
+                            })
+                            .collect(),
+                        atoms: self.submitted_atoms().collect(),
+                        memory: self.scale_geometry_memory(),
+                    });
+                }
                 StageCtl::StepClock { ns, reply } => self.start_clock_step(ns, reply),
                 StageCtl::Probe { view, reply } => {
                     let _ = reply.send(self.probe(view));

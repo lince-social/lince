@@ -298,3 +298,40 @@ pub(crate) fn show(
         Arc::from(w.get(measurement))
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_specimen::mol::{self, AtomId, BondId};
+
+    #[test]
+    fn v2000_disc_edges_and_picks_follow_identities_across_edits_and_reordering() {
+        let records = mol::read_sdf(super::super::FIXTURE).unwrap();
+        let mut m = mol::select_conformer(&records, "example").unwrap().clone();
+        let start = pack(m.atoms());
+        m.set_bond_order(BondId::between(AtomId(0), AtomId(1)), 2)
+            .unwrap();
+        let text = super::super::reordered(&super::super::export(&m.source).unwrap());
+        let reopened = mol::read_mol(&text).unwrap();
+        let mapping = m.match_reordered(&reopened).unwrap();
+        let after = pack(reopened.atoms());
+        let cam = camera(&start, 0.);
+        let pitch = 2. * cam.half[1] / SIZE[1] as f32;
+        for (i, &species) in m.atoms().species.iter().enumerate() {
+            let centre = m.atoms().positions[i][0];
+            let radius = atom_radius(species) / pitch;
+            let pick_at = |cloud: &AtomCloud, dx: f32| {
+                let x = (centre - cam.centre.x as f32 + pitch * dx) / (2. * cam.half[0]);
+                pick(cloud, 0., [0.5 + x, 0.5])
+            };
+            for sign in [-1., 1.] {
+                let inner = sign * (radius - 2.);
+                let outer = sign * (radius + 2.);
+                assert_eq!(pick_at(&start, inner), Some(i));
+                assert_eq!(pick_at(&after, inner), Some(mapping[i].0));
+                assert_eq!(pick_at(&after, outer), None);
+            }
+            assert_eq!(start.rows[i], after.rows[mapping[i].0]);
+        }
+    }
+}

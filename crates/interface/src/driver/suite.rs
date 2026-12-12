@@ -188,6 +188,8 @@ pub const BUNDLED: &[(&str, &str)] = &[
         "edit-panel-narrow.case",
         include_str!("../../cases/edit-panel-narrow.case"),
     ),
+    ("map.case", include_str!("../../cases/map.case")),
+    ("map-idle.case", include_str!("../../cases/map-idle.case")),
     ("health.case", include_str!("../../cases/health.case")),
     ("transfers.case", include_str!("../../cases/transfers.case")),
     (
@@ -208,7 +210,7 @@ pub const BUNDLED: &[(&str, &str)] = &[
 ];
 
 /// The selections whose cases are the interface suite, tied to the requirements.
-const INTERFACE: [&str; 5] = ["all", "protein", "edit", "input", "transfers"];
+const INTERFACE: [&str; 6] = ["all", "protein", "edit", "input", "transfers", "maps"];
 
 fn bundled() -> Result<Vec<Case>, String> {
     BUNDLED

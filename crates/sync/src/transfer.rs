@@ -981,6 +981,33 @@ mod tests {
     }
 
     #[test]
+    fn large_type_keeps_long_search_text_and_keyboard_access_to_refresh() {
+        use lince_content::{harness::Wait, text::keys::keysym, theme::slot};
+        let mut d = double(|w, item, root| {
+            let panel = Panel::new(w, item, Page::Transfers);
+            let (snap, generation) = (w.signal(snapshot()), w.signal(0_u32));
+            build(&panel, w, root, snap, generation);
+        });
+        let mut theme = d.w().theme().clone();
+        theme.numbers[slot::FONT_SIZE as usize] = 24.;
+        d.w().set_theme(theme);
+        d.pump();
+        let name = "Search transfers";
+        d.click(Role::TextInput, name).unwrap();
+        let text =
+            "Community garden shared tools for winter storage and the spring planting season";
+        d.text(text);
+        d.press(keysym::TAB);
+        d.wait(Wait::Focused(Role::Button, "Refresh".into()), 5)
+            .unwrap();
+        let refresh = d.find(Role::Button, "Refresh").unwrap();
+        assert!(d.visible(refresh));
+        d.press(keysym::RETURN);
+        let input = d.find(Role::TextInput, name).unwrap();
+        assert_eq!(d.w().field_text(input), Some(text));
+    }
+
+    #[test]
     fn typed_draft_survives_reopening_and_scope_change_forgets_the_pending_run() {
         let mut data = snapshot();
         data["context"]["organ"] = json!("r_home");

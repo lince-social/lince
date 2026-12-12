@@ -1,0 +1,53 @@
+# Keep all views on the bundled overview, even if a previous assertion fails.
+case map_offline_keyboard_and_contrast
+tags interface maps input
+output 2000x1250 scale 1.25
+timeout 12
+place "Map"
+wait for label "Map" value "World overview · available offline"
+click button "Map Settings"
+wait for button "External downloads: on"
+click button "External downloads: on"
+wait for button "External downloads: off"
+click button "Save"
+wait for label "Map sources" value "Map sources verified and saved"
+click button "Close Map Settings"
+click button "Map Settings"
+wait for label "Map sources" value "Map sources loaded"
+expect button "External downloads: off" shown
+click button "Close Map Settings"
+expect button "Map contrast" value "Map contrast: theme"
+click button "Map contrast"
+expect button "Map contrast" value "Map contrast: high"
+click button "Map. Drag*"
+expect button "Map. Drag*" focused
+key Equal
+expect label "Map controls" value "Zoom 2.0*"
+key Right
+key Enter
+expect label "Map selection" value "Selected point *11.250000"
+key D
+expect label "Map selection" value "Choose two corners of the area"
+key Enter
+key Right
+key Down
+key Enter
+expect label "Map selection" value "Area *"
+key Escape
+expect label "Map selection" value "Zoom for street detail*"
+click button "Draw area"
+drag button "Map. Drag*" from 285 140 to 390 201
+wait for label "Map selection" value "Area *"
+settle 2
+click button "Save selected area offline"
+expect label "Map" value "The overview is already offline*"
+click button "Search / directions"
+wait for field "Place search"
+click field "Place search"
+expect field "Place search" focused
+type "Main entrance to the community orchard and the greenhouse beside the river"
+click button "Cancel / clear"
+expect field "Place search" value "Main entrance to the community orchard and the greenhouse beside the river"
+click button "Close search / directions"
+click button "World"
+expect label "Map controls" value "Zoom 1.0*"

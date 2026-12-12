@@ -148,9 +148,7 @@ impl Castle {
             w.forget_run(id);
             w.set(self.job, None);
         }
-        w.set(self.selection, None);
-        w.set(self.picked, None);
-        self.anchor.take();
+        self.drawing(w, false);
         w.set(self.camera, Camera::default());
         w.set(self.settled, Camera::default());
         w.notify(self.feed.scope.id);

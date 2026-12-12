@@ -1,0 +1,13 @@
+# Run separately to measure map picture deliveries over a real quiet interval.
+case map_idle_overview
+tags maps
+output 1600x1000
+timeout 12
+place "Map"
+wait for label "Map" value "World overview · available offline"
+click button "Diagnostics"
+wait for label "Map diagnostics" value "*render_samples*"
+settle 2
+click button "Reset measurements"
+sleep 30
+expect label "Map diagnostics" value "*render_samples\":0*"

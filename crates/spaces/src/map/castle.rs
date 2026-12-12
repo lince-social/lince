@@ -5,7 +5,7 @@ use crate::parts;
 use lince_content::{
     image::ImageFit,
     rows::{NodeKind, Role, Semantics, ValueSpec},
-    style::{Dir, Overflow, TextStyle, Visual},
+    style::{Dir, Overflow, TextStyle, Visual, rgba},
     world::Builder,
 };
 use lince_map::{Bounds, Camera, Coordinate};
@@ -17,6 +17,7 @@ pub const VIEW: &str = "spaces.map.view ";
 #[serde(default)]
 pub struct Saved {
     pub camera: Camera,
+    pub high_contrast: bool,
     pub records: Vec<String>,
     pub person: String,
     pub area: Option<String>,
@@ -119,6 +120,8 @@ pub struct Castle {
     pub(super) anchor: Cell<Option<Coordinate>>,
     changed: Signal<()>,
     show_settings: Signal<bool>,
+    high_contrast: Signal<bool>,
+    download: Cell<Option<MutationId>>,
     diag: Signal<bool>,
     metrics: RefCell<Diagnostics>,
     pub(super) job: Signal<Option<MutationId>>,
@@ -151,6 +154,8 @@ impl Castle {
             camera: w.signal(camera),
             settled: w.signal(camera),
             dragging: Cell::new(false),
+            high_contrast: w.signal(saved.high_contrast),
+            download: Cell::new(None),
             saved: RefCell::new(saved),
             private_center: Cell::new(false),
             draw: w.signal(false),
@@ -167,6 +172,8 @@ impl Castle {
     }
     pub fn snapshot(&self, w: &mut World) -> String {
         let mut saved = self.saved.borrow().clone();
+        saved.high_contrast = w.get(self.high_contrast);
+        let camera = w.get(self.camera);
         saved.camera = if self.private_center.get()
             || !self.feed.public.borrow().is_empty()
             || !saved.records.is_empty()
@@ -174,7 +181,7 @@ impl Castle {
         {
             Camera::default()
         } else {
-            w.get(self.camera)
+            camera
         };
         if self.feed.invitation.borrow().is_some() {
             saved.records.clear();
@@ -197,6 +204,12 @@ impl Castle {
         c.zoom_at(d, at, size);
         self.move_to(w, c);
     }
+    pub(super) fn drawing(&self, w: &mut World, active: bool) {
+        w.set(self.draw, active);
+        w.set(self.selection, None);
+        w.set(self.picked, None);
+        self.anchor.set(None);
+    }
     fn pick(&self, w: &mut World, point: Coordinate) {
         if w.get(self.draw) {
             if let Some(a) = self.anchor.take() {
@@ -217,6 +230,8 @@ impl Castle {
             return;
         };
         let id = w.run(Some(self.item), None, &format!("{VIEW}{body}"));
+        let downloading = matches!(task, Task::Download { .. });
+        self.download.set(downloading.then_some(id));
         let requested_camera = w.peek(self.camera);
         w.set(self.job, Some(id));
         let p = self.clone();
@@ -225,6 +240,7 @@ impl Castle {
                 return;
             }
             w.set(p.job, None);
+            p.download.set(None);
             match state.reply().and_then(|r| r.get::<Answer>()) {
                 Some(Answer::Point(_)) if w.peek(p.camera) != requested_camera => {
                     w.set(p.status, "Map moved during location lookup".into());
@@ -242,6 +258,9 @@ impl Castle {
                     p.status,
                     match state {
                         RunState::Failed(e) => e.clone(),
+                        RunState::Stopped(_) if downloading => {
+                            "Download cancelled. Completed tiles are still available.".into()
+                        }
                         _ => "Map request stopped".into(),
                     },
                 ),
@@ -293,9 +312,7 @@ impl Castle {
             let c = p.clone();
             let draw = parts::button(w, controls, "Draw area", false, move |w| {
                 let draw = !w.get(c.draw);
-                w.set(c.draw, draw);
-                w.set(c.selection, None);
-                c.anchor.set(None);
+                c.drawing(w, draw);
             });
             let sig = p.draw;
             w.effect(move |w| {
@@ -319,6 +336,23 @@ impl Castle {
                 w.copy_text(&c.metrics.borrow().report())
             });
             p.feed_layers(w, controls);
+            let contrast = p.high_contrast;
+            look::bound_button(
+                w,
+                controls,
+                "Map contrast",
+                move |w| {
+                    if w.get(contrast) {
+                        "Map contrast: high".into()
+                    } else {
+                        "Map contrast: theme".into()
+                    }
+                },
+                move |w| {
+                    let next = !w.get(contrast);
+                    w.set(contrast, next);
+                },
+            );
             let sig = p.show_settings;
             parts::button(w, controls, "Map Settings", false, move |w| {
                 w.set(sig, true)
@@ -373,6 +407,18 @@ impl Castle {
                         .unwrap_or_else(|| w.get(status))
                 }),
             );
+            let camera = p.camera;
+            look::value_label(
+                w,
+                body,
+                LayoutStyle::default().w(Sizing::Fill(1.)),
+                look::SMALL,
+                look::INK,
+                "Map controls",
+                move |w| {
+                    format!("Zoom {:.1} · Arrows pan · +/− zoom · D draws · Enter picks a point · Escape clears · Home resets", w.get(camera).zoom).into()
+                },
+            );
             let holder = w.node(
                 body,
                 NodeKind::Box,
@@ -388,7 +434,7 @@ impl Castle {
                         Visual::NONE);
                     w.semantics(view, Semantics {
                         role: Role::Button,
-                        name: Some("Map. Drag to pan or use plus and minus to zoom. Missing detail downloads automatically unless offline mode is enabled.".into()),
+                        name: Some("Map. Drag or use arrow keys to pan. Plus and minus zoom. D draws an area. Enter picks a point. Escape clears.".into()),
                         ..Default::default()
                     });
                     c.viewport(w, view, size);
@@ -415,7 +461,7 @@ impl Castle {
                         )
                         .into()
                     } else {
-                        "Zoom to see streets; missing detail downloads automatically. Click to choose a reference point.".into()
+                        "Zoom for street detail. External downloads require an enabled map server. Click to choose a point.".into()
                     }
                 }),
             );
@@ -424,13 +470,22 @@ impl Castle {
             parts::button(w, download, "Save selected area offline", false, move |w| {
                 if let Some(area) = w.get(c.selection) {
                     let camera = w.get(c.camera);
+                    if camera.data_zoom(lince_map::geometry::MAX_DATA_ZOOM) < 3 {
+                        w.set(
+                            c.status,
+                            "The overview is already offline. Zoom in to save street detail."
+                                .into(),
+                        );
+                        return;
+                    }
                     c.run(w, Task::Download { area, camera });
                 } else {
                     w.set(c.status, "Draw an area first".into());
                 }
             });
+            let c = p.clone();
             parts::button(w, download, "Cancel download", false, move |w| {
-                if let Some(id) = w.get(job) {
+                if let Some(id) = w.get(job).filter(|id| Some(*id) == c.download.get()) {
                     w.stop(id);
                 }
             });
@@ -522,8 +577,17 @@ impl Castle {
             let camera = w.get(p.camera);
             w.get(p.changed);
             w.track_theme();
+            let high_contrast = w.get(p.high_contrast);
             let theme = w.theme_of(p.item);
-            let colours = [theme.colours[0], theme.colours[1], theme.colours[2]];
+            let colours = if high_contrast {
+                [
+                    rgba(255, 255, 255, 255),
+                    rgba(0, 0, 0, 255),
+                    rgba(0, 80, 160, 255),
+                ]
+            } else {
+                [theme.colours[0], theme.colours[1], theme.colours[2]]
+            };
             let task = Task::Paint {
                 route: (*w.get(p.navigation.route)).clone(),
                 camera,
@@ -556,6 +620,9 @@ impl Castle {
                     .is_some_and(|old| Arc::ptr_eq(old, picture))
                 {
                     c.metrics.borrow_mut().received(picture);
+                    if w.peek(c.diag) == Some(true) {
+                        w.notify(c.status.id);
+                    }
                     last.replace(Some(picture.clone()));
                 }
                 let key = w.image_from_bytes(picture.png.clone());
@@ -567,19 +634,28 @@ impl Castle {
                     ImageFit::Fill,
                 );
                 for (text, at) in &picture.labels {
-                    w.label(
+                    // A solid backing keeps labels readable across roads and dark water.
+                    let label = w.label(
                         background,
                         LayoutStyle {
                             free_pos: *at,
                             ..Default::default()
-                        },
+                        }
+                        .pad_xy(2., 1.),
                         TextStyle {
-                            size: 12.,
+                            size: look::SMALL,
                             face: 0,
                             line_height: 1.1,
-                            colour: look::INK,
+                            colour: colours[1],
                         },
                         text,
+                    );
+                    w.set_visual(
+                        label,
+                        Visual {
+                            fill: colours[0],
+                            ..Visual::NONE
+                        },
                     );
                 }
                 w.set(c.status, picture.note.as_str().into());
@@ -655,15 +731,11 @@ impl Castle {
                 }
                 68 | 100 if !repeat => {
                     let on = !w.get(p.draw);
-                    w.set(p.draw, on);
-                    p.anchor.set(None);
+                    p.drawing(w, on);
                     return true;
                 }
                 0xff1b => {
-                    w.set(p.draw, false);
-                    w.set(p.selection, None);
-                    w.set(p.picked, None);
-                    p.anchor.set(None);
+                    p.drawing(w, false);
                     return true;
                 }
                 76 | 108 if !repeat => {
@@ -696,6 +768,7 @@ impl Castle {
                 ];
                 cursor.set(at);
                 if phase == ValuePhase::Begin {
+                    w.set_focus(Some(view));
                     gesture.set(Some((w.get(p.camera), at)));
                     p.dragging.set(true);
                     return;

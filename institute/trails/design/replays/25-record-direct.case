@@ -1,0 +1,17 @@
+case record-direct
+output 740x850
+timeout 3
+record plain "Night shift" "Inspect the tracking camera"
+place "Record Castle"
+settle 0.6
+settle 0.6
+tree
+snapshot "start"
+click field "Title"
+settle 0.6
+tree
+snapshot "action"
+type "Night"
+settle 0.6
+tree
+snapshot "end"

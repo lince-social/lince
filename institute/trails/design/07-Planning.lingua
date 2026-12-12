@@ -2,6 +2,8 @@
 The two tasks on the left are also choices in the Record popup on the right. In Todo, Enter can complete a task. In the Record form, Enter opens a match. In Operation, typing the right reference and pressing Enter can change its quantity. The common noun is missing from the controls that act on it.
 
 Use the same title, completion mark and due indicator wherever a task appears. Put a small description of the next Enter action by the focused row. Keep the different shortcuts where they are useful and make focus unmistakable. Check that completion can be undone before the next action moves the row away.
+
+Chapter 26 compares the same Todo task in English and Portuguese, including completion and undo.
 } r_1M022K2TQTJD1VKJZMNJHSNY31
 
 Extension @design-planning "lince.resource" {

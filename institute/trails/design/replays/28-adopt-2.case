@@ -1,0 +1,20 @@
+case adopt-2
+output 820x664
+timeout 3
+place "Compare lamp behaviors"
+settle 0.6
+click field "Hold in milliseconds" #2
+key Ctrl+A
+type "750"
+click button "Adopt this variant" #2
+settle 0.6
+tree
+snapshot "adopted"
+click button "Preview variant" #1
+settle 0.6
+tree
+snapshot "other"
+click button "Preview variant" #2
+settle 0.6
+tree
+snapshot "same"

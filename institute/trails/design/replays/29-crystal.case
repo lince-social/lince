@@ -1,0 +1,23 @@
+case crystal
+output 688x608
+timeout 3
+place "Periodic crystal cell"
+settle 0.6
+click button "Preview supercell"
+settle 0.6
+tree
+snapshot "supercell"
+click field "Occupancy"
+key Ctrl+A
+type "1.3"
+settle 0.6
+tree
+snapshot "draft"
+click button "Apply site edit"
+settle 0.6
+tree
+snapshot "invalid"
+click button "Preview supercell"
+settle 0.6
+tree
+snapshot "new"

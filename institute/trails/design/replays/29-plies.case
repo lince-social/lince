@@ -1,0 +1,26 @@
+case plies
+output 688x608
+timeout 3
+place "Laminate layup"
+settle 0.6
+click button "Regenerate layup"
+settle 0.6
+tree
+snapshot "first"
+click field "Repeated stacks"
+key Ctrl+A
+type "0"
+settle 0.6
+tree
+snapshot "zero"
+click button "Regenerate layup"
+settle 0.6
+tree
+snapshot "refusal"
+click field "Repeated stacks"
+key Ctrl+A
+type "1"
+click button "Regenerate layup"
+settle 0.6
+tree
+snapshot "fixed"

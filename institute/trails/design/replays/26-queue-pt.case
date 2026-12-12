@@ -1,0 +1,23 @@
+case queue-pt
+output 740x720
+timeout 3
+record plain "Buy thread and a small sewing kit" quantity -1
+settle 0.5
+place "Configuration"
+settle 0.6
+click button "Português (Brasil)"
+settle 0.6
+camera 1400 0
+place "Todo"
+settle 0.6
+settle 0.6
+tree
+snapshot "list"
+click button "Done"
+settle 0.6
+tree
+snapshot "action"
+click button "Undo completion"
+settle 1.2
+tree
+snapshot "restored"

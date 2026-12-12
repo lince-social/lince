@@ -2,6 +2,8 @@
 Several design tools share crates/interface/src/lab_form.rs. An entry in form.fields makes a row. Its label sets the left edge of the value, so each caption length starts a new alignment. Every action in form.actions gets the same button. The report follows the buttons line by line. Independent scrolling can keep the form usable while separating a result from the value being adjusted.
 
 Keep a small labeled figure beside the edited dimensions. One cross section can explain thickness, direction and order. In a narrow view keep a thin preview above the selected row. A user should be able to point from a dimension to the feature it controls, see what changed and back out. The code examples below refer to crates/interface/src/driver/.
+
+Chapter 29 tests a zero repeat count in Laminate layup and the route back to a valid stack.
 } r_1E9RC4RYGTX58MQEM74DJTFKR5
 
 Laminate layup · A stack is already a table (@design-laminate-layup: 0) { r_7T00MQXN7FFRR32AHN4EEH7VYJ

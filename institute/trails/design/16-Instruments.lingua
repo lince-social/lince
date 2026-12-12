@@ -3,7 +3,7 @@ Cover the title of any of the eight instruments below or the first two in the ne
 
 The labels exist. In crates/interface/src/driver/science_study.rs, panel gives each label to look::input as its accessible name. In crates/controls/src/look.rs, input creates a field and sets its semantics. It does not draw the caption that look::field adds. A test can find “Temperature (K)” where a sighted user has to infer what 300 means. Every one of the ten callers supplies better information than the screen uses.
 
-Fix this family first. Give each value a persistent label and unit, align values in a common column, separate the numerical method from physical inputs and show a single Run action at rest. During a run, put Cancel in its place without moving keyboard focus to an unrelated action. Leave a compact line for the result, with the source and receipt available on demand. A regression test should require a distinct painted caption associated with the field even after a user replaces its contents.
+For the scientific tools, fix this family first. Give each value a persistent label and unit, align values in a common column, separate the numerical method from physical inputs and show a single Run action at rest. During a run, put Cancel in its place without moving keyboard focus to an unrelated action. Leave a compact line for the result, with the source and receipt available on demand. A regression test should require a distinct painted caption associated with the field even after a user replaces its contents.
 } r_15BW3K408BPJ0MEEEFFB1E39ZT
 
 Electrothermal feedback · Two fives (@design-electrothermal-feedback: 0) { r_4Y1V99SGJBN8TBTD51DMA46M82

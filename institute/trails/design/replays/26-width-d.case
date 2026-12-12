@@ -1,0 +1,34 @@
+case width-d
+output 1420x862
+timeout 3
+place "Organ Castle"
+settle 0.6
+click button "Add contact"
+click field "Local contact name"
+key Ctrl+A
+type "Luna"
+settle 0.6
+tree
+snapshot "start"
+edit on
+wait for group "Edit panel"
+drag group "Organ Castle" from 517 6 to 389 6
+settle 0.6
+edit off
+wait gone group "Edit panel"
+settle 0.5
+camera -64 0
+settle 0.6
+tree
+snapshot "narrow"
+edit on
+wait for group "Edit panel"
+drag group "Organ Castle" from 389 6 to 329 6
+settle 0.4
+edit off
+wait gone group "Edit panel"
+settle 0.5
+camera -94 0
+settle 0.6
+tree
+snapshot "small"

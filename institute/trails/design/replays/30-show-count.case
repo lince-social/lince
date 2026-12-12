@@ -1,0 +1,9 @@
+case show-count
+output 600x650
+timeout 4
+place "Trust"
+wait for field "Maximum contacts away (1–6)"
+hover field "Maximum contacts away (1–6)"
+settle 0.65
+tree
+snapshot "term"

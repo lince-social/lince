@@ -1,0 +1,33 @@
+case temp
+output 688x608
+timeout 3
+place "Steady heat flow"
+settle 0.6
+click button "Solve"
+settle 0.6
+tree
+snapshot "first"
+click field "Left boundary"
+key Ctrl+A
+type "fixed 600"
+settle 0.6
+tree
+snapshot "other"
+click button "Solve"
+settle 0.6
+tree
+snapshot "second"
+click field "Axial cells"
+key Ctrl+A
+type "oops"
+click button "Solve"
+settle 0.6
+tree
+snapshot "invalid"
+click field "Axial cells"
+key Ctrl+A
+type "4"
+click button "Solve"
+settle 0.6
+tree
+snapshot "fix"

@@ -1,0 +1,25 @@
+case resize-organ
+output 1380x864
+timeout 3
+place "Organ Castle"
+settle 0.6
+click button "Add contact"
+click field "Local contact name"
+key Ctrl+A
+type "Luna"
+edit on
+wait for group "Edit panel"
+click group "Organ Castle"
+settle 0.6
+tree
+snapshot "selected"
+click button "Width −"
+settle 0.6
+tree
+snapshot "less"
+edit off
+wait gone group "Edit panel"
+settle 0.5
+settle 0.6
+tree
+snapshot "body"

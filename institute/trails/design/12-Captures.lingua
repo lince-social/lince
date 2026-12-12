@@ -1,5 +1,7 @@
 12 · Find the problem in a capture (@design-captures: 0, is #chapter) { r_0D6C8T87JA7Q8RC9VDRPMMF38F
 The hard part of reviewing a capture is deciding which evidence to trust. Across these tools, local paths and serialized coordinates often get the best positions. A new user has to assemble a valid input elsewhere before Lince can reveal what the feature does. Give each tool a small, inspectable example with its source and units. Preserve direct paths for people who already have a dataset. Paths below are relative to crates/interface/src/.
+
+Chapter 29 follows registration and a refused adoption through to recovery.
 } r_0D6C8T87JA7Q8RC9VDRPMMF38F
 
 Pick model control points · A picker starts with a form (@design-pick-model-control-points: 0) { r_5ZZ9D092AE0RAJHXGGK53ZEGKX
@@ -12,7 +14,7 @@ Extension @design-pick-model-control-points "lince.resource" {
     media_type "image/png"
 }
 
-Measured registration · Seven coordinates and a delimiter (@design-measured-registration: 0) { r_6NP7WVC1050PC18D6SEW2MH23P
+Measured registration · Six coordinates, a sigma and a delimiter (@design-measured-registration: 0) { r_6NP7WVC1050PC18D6SEW2MH23P
 The control-pair notation needs a reader to distinguish x y z from X Y Z and remember a sigma. A paste box is valuable for bulk entry. Immediately parse it into two named frames with a residual column. Link the largest error to the relevant pair. See measured_registration.rs.
 } r_6NP7WVC1050PC18D6SEW2MH23P
 

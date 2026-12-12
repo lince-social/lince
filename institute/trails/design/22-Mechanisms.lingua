@@ -2,6 +2,8 @@
 A test has an explicit goal. Try an incompatible relation and check that the assembly survives. A person adjusting a mechanism has a different goal. Put it in a useful pose, encounter a constraint and understand the limit. Some of these tools put the test itself in the main interface.
 
 Keep those tests available as named examples in Laboratory. When a real edit reaches the same limit, highlight the conflicting features on the model. Retain the last valid geometry and show how to get back to it. Paths in this chapter are relative to crates/interface/src/driver/.
+
+Chapter 29 reopens the shoulder and door examples, then tries the next action with the old number still in the field.
 } r_03H52P58SRBJRNQH65TKV7NCVN
 
 Constrained joint · The failure gallery (@design-constrained-joint: 0) { r_73FYS7AQCT1CPPMBQ3NHZDN5H3

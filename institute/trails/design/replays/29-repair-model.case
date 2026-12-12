@@ -1,0 +1,20 @@
+case repair-model
+output 728x648
+timeout 3
+place "Review model refresh"
+settle 0.6
+click field "Explicit repairs (old to new ID or null for fixed)"
+key Ctrl+A
+type "{\"post\":null}"
+click button "Review refresh"
+settle 0.6
+tree
+snapshot "repaired"
+click button "Adopt reviewed revision"
+settle 0.6
+tree
+snapshot "accepted"
+click button "Review refresh"
+settle 0.6
+tree
+snapshot "new"

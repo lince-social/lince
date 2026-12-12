@@ -80,15 +80,15 @@ Extension @design-clipped "lince.resource" {
     media_type "image/png"
 }
 
-The selected object vanishes between inspectors (@design-selection: 0) { r_1SC65C2VZYHS4VMDVHZV73TNB3
-I placed Editable text, typed Night shift and selected it in Edit. At 800 px the Edit panel is 420 wide and Item controls takes 300. That leaves at most 80 px between the two, less than a third of the selected Sand's width. The remaining view shows edges, a line of action icons and almost none of the note. The inspector offers depth, rotation, material and lighting first.
+What did I just select? (@design-selection: 0) { r_1SC65C2VZYHS4VMDVHZV73TNB3
+I placed a 248 × 184 Editable text Sand, typed Night shift and entered Edit on an 800 × 740 output. A click aimed at the center of the note brought up Item controls. Read the dimensions under Follow slope. They are 800 × 740 × 10. The inspector's Selected item further down says Edit. The object of the command has changed. The note was never selected in this frame.
 
-When the selection no longer fits, replace the left panel's contents with selection controls and keep a Back path to its search. Fit the selected object beside it. For text put content, type, alignment and spacing first. Leave depth and lighting one step away. Check that changing the font is visible while dragging.
+At x 400 the pointer is inside the left panel, which ends at 420. A driver can ask for an element by name even when another surface covers it. This probe illustrates the overlap. It cannot tell us what a person thought they were clicking. A second test, with the note moved right before entering Edit, isolates the cost of inspecting a real selection. See 27.
 } r_1SC65C2VZYHS4VMDVHZV73TNB3
 
 Extension @design-selection "lince.resource" {
     uri "frames/selection.png"
-    title "The selected object vanishes between inspectors"
+    title "What did I just select?"
     media_type "image/png"
 }
 

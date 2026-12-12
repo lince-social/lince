@@ -1,0 +1,9 @@
+case show-qty
+output 1070x872
+timeout 4
+place "Simulation Castle"
+wait for field "Hours after start"
+hover field "Hours after start"
+settle 0.65
+tree
+snapshot "hours"

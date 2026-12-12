@@ -1,0 +1,25 @@
+case paintmoss
+output 810x760
+timeout 2
+edit on
+wait for group "Edit panel"
+click button "Customization"
+click button "Workspace, canvas and interface"
+settle 0.35
+wait for combo "Theme"
+choose combo "Theme" "Moss"
+settle 0.5
+click button "Done editing"
+wait gone group "Edit panel"
+place "Protein Castle"
+wait for button "Add a condition"
+click button "Add a condition"
+wait for combo "Condition"
+click combo "Condition"
+wait for button "Kind"
+
+settle 0.55
+tree
+snapshot "conditions"
+expect button "Kind" painted
+expect button "Text contains" painted

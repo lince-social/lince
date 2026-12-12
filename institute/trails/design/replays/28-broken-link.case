@@ -1,0 +1,20 @@
+case broken-link
+output 820x664
+timeout 3
+place "Compare lamp behaviors"
+settle 0.6
+click field "Appearance output" #1
+key Ctrl+A
+type "dim"
+click button "Preview variant" #1
+settle 0.6
+tree
+snapshot "refused"
+click button "Repair appearance link" #1
+settle 0.6
+tree
+snapshot "repaired"
+click button "Preview variant" #1
+settle 0.6
+tree
+snapshot "again"

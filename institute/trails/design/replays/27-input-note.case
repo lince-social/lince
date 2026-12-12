@@ -1,0 +1,25 @@
+case input-note
+output 1250x840
+timeout 3
+place "Editable text"
+settle 0.6
+edit on
+wait for group "Edit panel"
+click group "Editable text"
+hover button "Edit native component"
+click button "Edit native component"
+settle 0.6
+click button "TextInput · Editable text in Sand"
+settle 0.6
+tree
+snapshot "focus"
+click field "Part text"
+key Ctrl+A
+type "Relief shift"
+settle 0.4
+tree
+snapshot "typing"
+click button "Apply changes"
+settle 0.6
+tree
+snapshot "result"

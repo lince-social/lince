@@ -109,3 +109,16 @@ In frames/light-theme.png at 810 × 760, take the selected stripe from x 89 thro
 
 The opening comment in controls/src/look.rs sets a goal of at least 3 to 1. The Light, Moss and Pink token pairs miss even that. In interface/src/driver/run.rs, painted and ink count pixels above threshold anywhere in a bounding box with a minimum based on character count. A better test identifies the background under the glyphs, excludes edges and neighboring rows and separately checks the final composite. Check the chosen row as well as an unchosen option.
 } r_0K69SG450BGA48D5WFGWEAPG0M
+
+Are the high-contrast pixels actually on the words? (@design-stripe-check: 0) { r_64R0ZW6NHMNZ05GAZTDT3QDVS4
+I repeated the pixel check on a smaller patch inside “Text contains” in each of the four frames. For each, use columns 120 through 209 inclusive, 90 pixels across. Take 20 rows starting at y 233 in Dark and Light, 273 in Moss and 316 in Pink. Coordinates are zero-based from the top left. This samples the middle of the wording, clear of the edges. Each patch contains 1,800 pixels.
+
+Dark · 573 qualifying pixels in the native check, 167 in the patch. Highest contrast against the exact fill within the patch, 4.27 to 1.
+Light · 337 in the native check, zero in the patch. Highest contrast 1.88.
+Moss · 385 in the native check, zero in the patch. Highest contrast 1.55.
+Comfy Pink · 563 in the native check, zero in the patch. Highest contrast 1.70.
+
+For the counts I compared each pixel's sRGB luminance to the driver's dominant background with each channel rounded down to a multiple of eight, using its 3 to 1 threshold. The maxima use the unrounded fill. The patch and native check have different areas. There is no implication that one count should equal the other. In the three weaker selections even the strongest part of the sampled lettering falls short. A lighter corner just outside the text can pass a test the text itself cannot.
+
+Keep the test for missing paint. Add a test that knows the run's foreground and background. Include a check for visible focus on a different row while the chosen row stays legible. Repeat on the rendered image after a custom color change.
+} r_64R0ZW6NHMNZ05GAZTDT3QDVS4

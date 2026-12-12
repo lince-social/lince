@@ -2,6 +2,8 @@
 The UI has the ingredients for unusually clear editing. There is often a previous state, a candidate and a reversible decision. In crates/interface/src/place_form.rs those distinctions become a list of strings and a wrapping row of verbs. Reading down the column tells you how to populate the form. It does little to predict what you will have after committing.
 
 Use one region for the place. Keep the accepted revision beside its name. On Preview, mark the changed extent, offer a held comparison with the original and state what will be retained. Change the main action from Preview to Apply, with Discard alongside. Once accepted, put Undo beside the result. Preserve the path, raw data and review history through Details.
+
+Chapter 29 compares canceling a region preview with undoing a committed change.
 } r_1K3VETXFW9522TWDNF488TTXQT
 
 Compose a local place · A building ID before a building (@design-compose-a-local-place: 0) { r_570WKFE8PGBMEXNW83P3X03NJR

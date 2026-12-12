@@ -1,5 +1,7 @@
 06 · Find a Record, change it, show the result (@design-records: 0, is #chapter) { r_2QM20M9DXZPH2C5XJ2KHTGXR1E
 Search and creation share one form. A query and a persistent view of its results share another. These are useful shortcuts if you already know the model. The interaction should show which side of each pair you are on. Start with Title, one match list and a visible Create new action. Bring assertion filters, scheduling and work logs into the form when requested. Preserve any text when the user changes intent.
+
+Chapter 25 tests exactly where Title loses input.
 } r_2QM20M9DXZPH2C5XJ2KHTGXR1E
 
 Record Castle · A suggestion covers the point of entry (@design-record-castle: 0) { r_3WQ45Y7TVCHVJEB8P48FWV6880
@@ -15,9 +17,9 @@ Extension @design-record-castle "lince.resource" {
 }
 
 Type after clicking Title once (@design-first-click: 0) { r_15JRA08CJRM73S0STTR6WAQYN8
-I placed a fresh Record Castle with Night shift already in the test Cell. After waiting, clicking Title and sending Night, the field still read empty and the popup was gone. This repeated with the native driver's field-targeted click. It is consistent with an outside click dismissing an overlay. It does not establish which physical pointer positions lose input.
+In a fresh Record Castle with Night shift in the test Cell, I clicked Title at its center and sent Night. The field stayed empty and the popup closed. The same command repeated in a second workspace. This could look like an unreliable keyboard. The result depends on where the press lands.
 
-Repeat at center and edges with a real mouse. After a click inside Title, require a visible caret and the first typed character in that field. Dismissing a popup should never silently redirect the next keystroke.
+The field starts focused. Typing immediately works, even though the list covers the text. Pressing Escape first and typing also works and moves the list down. In 25 I test the left edge, the center and the exposed end separately. Give the visible letters and insertion point priority over recent matches.
 } r_15JRA08CJRM73S0STTR6WAQYN8
 
 Extension @design-first-click "lince.resource" {

@@ -1,0 +1,18 @@
+case pick-offset
+output 800x740
+timeout 3
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand"
+key Ctrl+A
+type "Night shift"
+camera -66 0
+edit on
+wait for group "Edit panel"
+settle 0.6
+tree
+snapshot "start"
+click group "Editable text"
+settle 0.6
+tree
+snapshot "pick"

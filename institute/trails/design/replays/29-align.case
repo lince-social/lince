@@ -1,0 +1,26 @@
+case align
+output 728x648
+timeout 3
+place "Measured registration"
+settle 0.6
+click button "Register model"
+settle 0.6
+tree
+snapshot "measured"
+click field "Metres per source unit or estimate"
+key Ctrl+A
+type "0"
+settle 0.6
+tree
+snapshot "changed"
+click button "Register model"
+settle 0.6
+tree
+snapshot "invalid"
+click field "Metres per source unit or estimate"
+key Ctrl+A
+type "2"
+click button "Register model"
+settle 0.6
+tree
+snapshot "fixed"

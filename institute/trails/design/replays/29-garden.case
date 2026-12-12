@@ -1,0 +1,25 @@
+case garden
+output 648x968
+timeout 3
+place "Cell garden"
+settle 0.6
+click button "Step"
+settle 0.6
+tree
+snapshot "step"
+click button "Clear"
+settle 0.6
+tree
+snapshot "clear"
+click button "Undo"
+settle 0.6
+tree
+snapshot "undo"
+click button "Reset"
+settle 0.6
+tree
+snapshot "reset"
+click button "Check a mismatched rule"
+settle 0.6
+tree
+snapshot "invalid"

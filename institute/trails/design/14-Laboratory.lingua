@@ -1,5 +1,7 @@
 14 · Tests, examples and instruments (@design-lab-chapter: 0, is #chapter) { r_537Z4F5EQDH8F081KAWZ8FMYE1
 A laboratory can expose its machinery honestly. It still needs a distinction between running a check on Lince, learning a concept and measuring the current workspace. The same verb Run can be a local experiment, a long stress test or an external request. Before each, show scope, input, expected output and a reliable stop route. Paths here start in crates/interface/src/driver/.
+
+Chapter 29 shows what remains of a Cell garden after Clear, Undo and Reset.
 } r_537Z4F5EQDH8F081KAWZ8FMYE1
 
 Laboratory · A catalogue behind a test runner (@design-laboratory: 0) { r_293YGNZPCTAAD3YTSGQZZTF5HR

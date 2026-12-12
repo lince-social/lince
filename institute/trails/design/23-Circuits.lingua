@@ -97,7 +97,7 @@ Extension @design-undo-a "lince.resource" {
 3 · Preview B without touching A (@design-compare-a: 0) { r_0M18E3FGZJERN5KV60YT16JRDB
 The top field still says 750. The status now says A is 250 ms and the first difference is at 400 ms. Either result would be plausible if you were watching the lamp and missed the status line.
 
-In compare_behaviors.rs, controls has editor text, a draft pair and saved variants. Discard restores the draft and clears the trace. Preview reads the fields only on the side you pressed. Adopt reads the draft. This last point is a code finding. I did not adopt anything.
+In compare_behaviors.rs, controls has editor text, a draft pair and saved variants. Discard restores the draft and clears the trace. Preview reads the fields only on the side you pressed. Adopt reads the draft. I stopped this run before adoption. In 28 I repeat the test with direct adoption, a previous preview and a rejected appearance link. The field can disagree with the accepted value even after a success message.
 
 Use a single editable pair. Discard must also replace both pairs of visible values. Any edit marks the last trace as out of date. Enable Adopt A only for an identified, current and valid preview. Repeat these three steps in both directions. Require the editor, trace and saved value after reopening to agree.
 } r_0M18E3FGZJERN5KV60YT16JRDB

@@ -1,0 +1,31 @@
+case repeat-door
+output 868x688
+timeout 3
+place "Structure"
+settle 0.6
+click button "Move door"
+settle 0.6
+tree
+snapshot "moved"
+click field "Door centre from the south wall's centre (m)"
+key Ctrl+A
+type "99"
+click button "Move door"
+settle 0.6
+tree
+snapshot "reject"
+click button "Reopen structure"
+settle 0.6
+tree
+snapshot "restored"
+click button "Move door"
+settle 0.6
+tree
+snapshot "repeat"
+click field "Door centre from the south wall's centre (m)"
+key Ctrl+A
+type "0"
+click button "Move door"
+settle 0.6
+tree
+snapshot "fine"

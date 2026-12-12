@@ -1,0 +1,21 @@
+case undo-seed
+output 648x968
+timeout 3
+place "Cell garden"
+settle 0.6
+click button "Step"
+settle 0.6
+tree
+snapshot "step"
+click button "Undo"
+settle 0.6
+tree
+snapshot "return"
+click button "Step"
+settle 0.6
+tree
+snapshot "next"
+click button "Reset"
+settle 0.6
+tree
+snapshot "reset"

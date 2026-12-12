@@ -98,7 +98,20 @@ fn a_64_mib_input_reaches_the_worker_with_no_copy_and_its_output_is_adopted_by_h
     // Under a cgroup the worker's own memory stays below the input it read (it held a 48 MiB
     // cap while reading 64 MiB).
     if let Some(peak) = report.counters.worker_memory_peak {
+        eprintln!(
+            "B53 mapped {mapped} bytes · worker peak {peak} bytes · cap {} bytes",
+            limits.memory
+        );
         assert!(peak < 64 * MIB, "worker peak {peak}");
+    } else {
+        skip("64 MiB mapping: worker peak", "no memory.peak counter");
+    }
+    if !report
+        .enforcement
+        .as_ref()
+        .is_some_and(|e| e.memory.is_kernel())
+    {
+        skip("64 MiB mapping: 48 MiB cap", "no kernel memory limit");
     }
     assert_eq!(report.adopted.len(), 1);
     assert!(store.contains(&blake3::hash(expected.as_bytes())));

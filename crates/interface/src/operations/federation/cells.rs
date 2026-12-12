@@ -23,6 +23,7 @@ struct Authority {
     actor: String,
     role: i64,
     proof: String,
+    token: u64,
     grant: Grant,
 }
 struct SourceCell {
@@ -102,6 +103,7 @@ impl SourceCell {
             .await
             .map_err(err)?;
         let proof = nucleus::new_uid("session");
+        let token = nucleus::execution::uuid().as_u128() as u64;
         let connection = self.cell.session(proof.clone(), Some(actor.clone()));
         self.principals.insert(
             principal,
@@ -109,6 +111,7 @@ impl SourceCell {
                 actor,
                 role,
                 proof: proof.clone(),
+                token,
                 grant,
             },
         );
@@ -116,7 +119,7 @@ impl SourceCell {
             replica: Session::open(Credential {
                 organ: self.organ,
                 principal,
-                token: nucleus::execution::uuid().as_u128() as u64,
+                token,
             }),
             connection,
             proof,
@@ -129,6 +132,8 @@ impl SourceCell {
             .get(&client.replica.credential.principal)
             .ok_or_else(|| err(Refusal::Credential))?;
         if client.replica.organ != self.organ
+            || client.replica.credential.organ != self.organ
+            || client.replica.credential.token != auth.token
             || client.proof != auth.proof
             || client.connection.connection_id() != auth.proof
         {
@@ -170,6 +175,9 @@ impl SourceCell {
             .cell
             .session(auth.proof.clone(), Some(auth.actor.clone()));
         client.replica.rows.clear();
+        // Unsent furniture proposals also carry precise positions. Receipts
+        // contain only the accepted request identities and may be retained.
+        client.replica.drafts.clear();
         client.replica.window = Window::default();
         Ok(())
     }
@@ -593,4 +601,102 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
         "Federation",
         move |w| w.get(status),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn separate_cells_revoke_positions_and_retry_the_same_city_request_explicitly() {
+        let home = tempfile::tempdir().unwrap();
+        let city = tempfile::tempdir().unwrap();
+        let mut d = Desktop::new(home.path(), city.path(), Default::default())
+            .await
+            .unwrap();
+        for key in ["organ.key", "clock.key"] {
+            assert_ne!(
+                std::fs::read(home.path().join(key)).unwrap(),
+                std::fs::read(city.path().join(key)).unwrap()
+            );
+        }
+        assert_ne!(
+            d.ana.connection.connection_id(),
+            d.roads.connection.connection_id()
+        );
+        assert!(d.apply(Command::Credential).await.is_err());
+        assert!(d.home.refresh(&mut d.roads).await.is_err());
+        std::mem::swap(
+            &mut d.ana.replica.credential,
+            &mut d.roads.replica.credential,
+        );
+        assert!(d.home.authority(&d.ana).is_err());
+        std::mem::swap(
+            &mut d.ana.replica.credential,
+            &mut d.roads.replica.credential,
+        );
+
+        d.apply(Command::Disconnect).await.unwrap();
+        d.apply(Command::File).await.unwrap();
+        d.apply(Command::File).await.unwrap();
+        assert_eq!(d.roads.replica.drafts, [d.repair.clone()]);
+        let sofa = || {
+            mutation(
+                &nucleus::new_uid("r"),
+                "home/furniture/sofa",
+                &[
+                    ("item", "sofa"),
+                    ("position", "[1,2] m"),
+                    ("room", "living"),
+                ],
+            )
+        };
+        d.home.submit(&mut d.agent, sofa()).await.unwrap();
+        d.apply(Command::Move).await.unwrap();
+        d.render(String::new()).await.unwrap();
+        let positions = &d.agent.replica.rows;
+        assert_eq!(
+            positions["home/furniture/sofa"].fields["position"],
+            "[1,2] m"
+        );
+        assert_eq!(
+            positions["home/furniture/table"].fields["position"],
+            "by the window"
+        );
+        let receipts = d.agent.replica.receipts.clone();
+        assert_eq!(receipts.len(), 1);
+        d.home.online = false;
+        d.home.submit(&mut d.agent, sofa()).await.unwrap();
+        assert_eq!(d.agent.replica.drafts.len(), 1);
+        d.home.online = true;
+        d.apply(Command::Revoke).await.unwrap();
+        d.render(String::new()).await.unwrap();
+        assert!(d.agent.replica.rows.is_empty() && d.agent.replica.drafts.is_empty());
+        assert_eq!(d.agent.replica.receipts, receipts);
+        assert!(d.home.submit(&mut d.agent, sofa()).await.is_err());
+        assert!(d.ana.replica.rows.contains_key("home/furniture/sofa"));
+        let auth = d.home.authority(&d.agent).unwrap();
+        let access = store::auth::person_access(&d.home.cell.runtime().store.pool, &auth.actor)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(access.role_id.is_none());
+
+        d.apply(Command::Reconnect).await.unwrap();
+        d.render(String::new()).await.unwrap();
+        assert_eq!(d.city.sequence, 0);
+        assert!(d.roads.replica.receipts.is_empty() && d.roads.replica.rows.is_empty());
+        assert_eq!(d.roads.replica.drafts, [d.repair.clone()]);
+        let first = d.apply(Command::Retry).await.unwrap();
+        assert_eq!(d.apply(Command::Retry).await.unwrap(), first);
+        d.render(String::new()).await.unwrap();
+        assert_eq!(d.city.sequence, 1);
+        assert_eq!(d.roads.replica.receipts.len(), 1);
+        assert_eq!(d.roads.replica.receipts[0].request, d.repair.request);
+        assert!(d.roads.replica.drafts.is_empty());
+        assert_eq!(d.roads.replica.rows.len(), 1);
+        assert!(d.roads.replica.rows.contains_key(&d.repair.key));
+        d.home.cell.shutdown().await;
+        d.city.cell.shutdown().await;
+    }
 }

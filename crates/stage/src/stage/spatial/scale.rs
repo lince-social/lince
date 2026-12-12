@@ -15,6 +15,7 @@ use lince_world::world::{Light, Material, ViewParams, World};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::time::{Duration, Instant};
 
 const CAP: [u64; 4] = [300000, 1048576, 16384, 1];
 
@@ -25,6 +26,8 @@ pub(crate) struct Layers {
     uploaded: Vec<(u64, usize)>,
     recorded_bytes: usize,
     run_count: usize,
+    run_damage: Vec<(crate::shell::placements::Row, crate::geom::Rect)>,
+    lighting: Option<Box<World>>,
     pub(crate) views: HashMap<u32, Entry>,
     pub(super) gpu: Option<WorldBuffers>,
     pub(super) wait: Option<memory::Wait>,
@@ -60,9 +63,74 @@ struct Run {
     gpu: Vec<u64>,
     pending: Vec<(u64, u64)>,
     previous: Option<u64>,
+    camera: u32,
+    /// A faster output can flip the already rendered camera twice.
+    held: Option<u64>,
 }
 
 impl Run {
+    fn valid(c: &ScaleRun, view: &ScaleView) -> bool {
+        let Some(orbit) = &c.orbit else {
+            return c.frames > 0 && !view.instances.is_empty();
+        };
+        let Some(cloud) = &view.atoms else {
+            return false;
+        };
+        (1..=600).contains(&c.frames)
+            && c.budget_ns != 0
+            && orbit.cameras.len() == c.frames as usize
+            && orbit.cameras.iter().all(|v| {
+                v.size == view.size
+                    && v.instances.is_empty()
+                    && v.tiles.is_empty()
+                    && v.atoms
+                        .as_ref()
+                        .is_some_and(|a| Arc::ptr_eq(&a.rows, &cloud.rows))
+            })
+    }
+
+    fn more(&self) -> bool {
+        let c = &self.counters;
+        match &c.orbit {
+            Some(o) => self.camera < c.frames && !o.cancelled.load(Ordering::Acquire),
+            None => self.submitted < c.frames.min(600),
+        }
+    }
+
+    /// Choose only the current time slot. A delayed latch loses the expired
+    /// slots, and an early one retains the existing texture without a draw.
+    fn prepare(&mut self, target: &mut Arc<ScaleView>, serial: u64, now: Instant) -> bool {
+        let c = &self.counters;
+        let Some(orbit) = &c.orbit else { return true };
+        self.held = None;
+        if orbit.cancelled.load(Ordering::Acquire) {
+            return false;
+        }
+        let elapsed = now.saturating_duration_since(orbit.start).as_nanos();
+        let index = (elapsed / u128::from(c.budget_ns)).min(u128::from(c.frames - 1)) as u32;
+        if index < orbit.current.load(Ordering::Acquire) {
+            self.held = Some(serial);
+            return false;
+        }
+        self.camera = index + 1;
+        *target = orbit.cameras[index as usize].clone();
+        true
+    }
+
+    /// Called after the camera's receipt has been filled. A failed record
+    /// or submit never advances the cursor or scores a deadline.
+    fn score(&self, timing: &ScaleDeadline, now: Instant) {
+        let c = &self.counters;
+        let Some(orbit) = &c.orbit else { return };
+        let elapsed = now.saturating_duration_since(orbit.start);
+        if orbit.current.fetch_max(self.camera, Ordering::AcqRel) < self.camera
+            && !orbit.cancelled.load(Ordering::Acquire)
+            && elapsed <= Duration::from_nanos(c.budget_ns).saturating_mul(self.camera)
+        {
+            timing.on_time.fetch_add(1, Ordering::Release);
+        }
+    }
+
     fn commit(&mut self, serial: u64, latch: u64, expected: usize) {
         let c = &self.counters;
         self.submitted += 1;
@@ -175,27 +243,35 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn scale_flipped(&mut self, o: usize, serial: u64, discarded: bool) {
-        let mut damage = Vec::new();
         if self.spatial.scale.run_count == 0 {
             return;
         }
+        let mut damage = std::mem::take(&mut self.spatial.scale.run_damage);
         for (&slot, e) in &mut self.spatial.scale.views {
             let Some(run) = &mut e.run else { continue };
-            if run.output != Some(o) || e.serial != serial {
+            if run.output != Some(o) || (e.serial != serial && run.held != Some(serial)) {
                 continue;
             }
             if discarded && let Some(i) = run.pending.iter().position(|&(s, _)| s == serial) {
                 run.pending.swap_remove(i);
                 run.counters.discarded.fetch_add(1, Ordering::Release);
             }
-            if run.submitted < run.counters.frames.min(600) {
+            if run.more() {
                 e.dirty = true;
-                damage.push(slot);
+                crate::stage::images::chunks_naming(
+                    &mut self.surfaces.images.chunks,
+                    &self.items,
+                    slot,
+                    &mut damage,
+                );
             }
         }
-        for slot in damage {
-            self.damage_image_slot(slot);
+        for (row, bounds) in damage.drain(..) {
+            if !self.shell.placements.hidden(row) {
+                self.damage_row(row, &bounds);
+            }
         }
+        self.spatial.scale.run_damage = damage;
     }
 }
 
@@ -220,7 +296,20 @@ impl Layers {
                     let _ = atoms.submitted.set(serial);
                 }
                 if let Some(run) = &mut e.run {
-                    run.commit(serial, latch, e.target.instances.len());
+                    let expected = e
+                        .target
+                        .atoms
+                        .as_ref()
+                        .map_or_else(|| e.target.instances.len(), |a| a.rows.len());
+                    run.commit(serial, latch, expected);
+                    if run.counters.orbit.is_some()
+                        && let Some(t) = &e.timing
+                    {
+                        if run.drawn == expected {
+                            run.score(t, Instant::now());
+                        }
+                        continue;
+                    }
                 }
                 if let Some(t) = e.timing.take()
                     && std::time::Instant::now() <= t.deadline
@@ -286,10 +375,13 @@ impl<H: Host> Stage<H> {
         timing: Option<Arc<ScaleDeadline>>,
     ) {
         let size = view.size;
+        let replay = timing.as_ref().and_then(|t| t.run.as_ref());
+        let valid = replay.is_some_and(|c| Run::valid(c, &view));
         if !(slots::SURFACE..slots::SURFACE_END).contains(&slot)
             || size.iter().any(|&x| !(1..=4096).contains(&x))
             || view.instances.len() > CAP[2] as usize
             || !(view.metres_per_unit.is_finite() && view.metres_per_unit > 0.)
+            || (!valid && replay.is_some_and(|c| c.orbit.is_some()))
         {
             self.counters.requests_ignored += 1;
             return;
@@ -329,13 +421,12 @@ impl<H: Host> Stage<H> {
         }
         e.target = view;
         layers.run_count -= usize::from(e.run.is_some());
-        e.run = timing.as_ref().and_then(|t| {
-            let counters = t.run.clone()?;
-            (counters.frames > 0 && !e.target.instances.is_empty()).then(|| {
-                Box::new(Run {
-                    counters,
-                    ..Run::default()
-                })
+        e.run = replay.filter(|_| valid).map(|counters| {
+            Box::new(Run {
+                counters: counters.clone(),
+                gpu: Vec::with_capacity(1),
+                pending: Vec::with_capacity(1),
+                ..Run::default()
             })
         });
         layers.run_count += usize::from(e.run.is_some());
@@ -618,6 +709,12 @@ pub(crate) fn record(
         let Some(layer) = &mut entry.layer else {
             continue;
         };
+        if let Some(run) = &mut entry.run
+            && run.counters.orbit.is_some()
+            && !run.prepare(&mut entry.target, enc.serial(), Instant::now())
+        {
+            continue;
+        }
         let view = &entry.target;
         if !b.prepare(view) {
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
@@ -649,11 +746,15 @@ pub(crate) fn record(
             bytemuck::cast_slice(&b.packed)
         };
         let [w, h] = layer.size;
-        let mut world = World::new();
-        world.set_light(
-            0,
-            Some(Light::directional(Vec3::new(0.3, 0.4, -0.85), [1.; 3], 1.8)),
-        );
+        // The light and default material tables do not vary with the camera.
+        let world = layers.lighting.get_or_insert_with(|| {
+            let mut world = Box::new(World::new());
+            world.set_light(
+                0,
+                Some(Light::directional(Vec3::new(0.3, 0.4, -0.85), [1.; 3], 1.8)),
+            );
+            world
+        });
         let camera =
             Camera::from_yaw_pitch(DVec3::ZERO, 0., 0., 1., view.near, w as f32 / h as f32);
         let mut params = ViewParams::new(camera, [0., 0., w as f32, h as f32]);
@@ -712,16 +813,26 @@ pub(crate) fn record(
             );
         }
         if let Some(run) = &mut entry.run {
-            // The mesh batch emits one command per object. Count only complete
-            // draws with distinct, consecutive object references.
-            run.drawn = b
-                .commands
-                .iter()
-                .enumerate()
-                .filter(|(i, c)| {
-                    c.index_count > 0 && c.instance_count == 1 && c.first_instance as usize == *i
-                })
-                .count();
+            run.drawn = if view.atoms.is_some() {
+                match b.commands.as_slice() {
+                    [cmd] if cmd.index_count == 6 && cmd.first_instance == 1 << 29 => {
+                        cmd.instance_count as usize
+                    }
+                    _ => 0,
+                }
+            } else {
+                // The mesh batch emits one command per object. Count only complete
+                // draws with distinct, consecutive object references.
+                b.commands
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, c)| {
+                        c.index_count > 0
+                            && c.instance_count == 1
+                            && c.first_instance as usize == *i
+                    })
+                    .count()
+            };
         }
         if view.atoms.is_some() {
             entry.recorded_atom_indices = b
@@ -733,4 +844,91 @@ pub(crate) fn record(
         entry.recording = Some(enc.serial());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_wire::scale::{AtomCloud, ScaleOrbit};
+
+    #[test]
+    fn orbit_scores_submitted_slots_once_without_retiming_missed_frames() {
+        let start = Instant::now();
+        let period = Duration::from_nanos(16_666_667);
+        let rows: Arc<[[u32; 2]]> = Arc::from([[0, 0]]);
+        let cameras = (0..360)
+            .map(|n| {
+                Arc::new(ScaleView {
+                    atoms: Some(AtomCloud {
+                        submitted: Arc::default(),
+                        rows: rows.clone(),
+                        origin: [0.; 3],
+                        extent: [1.; 3],
+                        selected: 0..0,
+                        positioned: 1,
+                    }),
+                    tiles: Arc::default(),
+                    root: 0,
+                    metres_per_unit: 1e-10,
+                    cell: [n, 0, 0],
+                    off: [0.; 3],
+                    projection: [[0.; 4]; 4],
+                    near: 0.05,
+                    size: [960, 480],
+                    instances: Arc::default(),
+                })
+            })
+            .collect();
+        let counters = Arc::new(ScaleRun {
+            frames: 360,
+            budget_ns: period.as_nanos() as u64,
+            orbit: Some(ScaleOrbit {
+                start,
+                cameras,
+                current: Default::default(),
+                cancelled: Default::default(),
+            }),
+            ..Default::default()
+        });
+        let orbit = counters.orbit.as_ref().unwrap();
+        let mut target = orbit.cameras[0].clone();
+        assert!(Run::valid(&counters, &target));
+        let mut run = Run {
+            counters: counters.clone(),
+            ..Default::default()
+        };
+        let timing = ScaleDeadline {
+            run: Some(counters.clone()),
+            deadline: start + period,
+            on_time: Default::default(),
+            counted: Default::default(),
+        };
+        orbit.cancelled.store(true, Ordering::Release);
+        assert!(!run.more());
+        assert!(!run.prepare(&mut target, 1, start));
+        orbit.cancelled.store(false, Ordering::Release);
+        assert!(run.prepare(&mut target, 1, start));
+        run.score(&timing, start + period / 2);
+        run.score(&timing, start + period / 2);
+        assert!(!run.prepare(&mut target, 2, start + period / 2));
+        assert_eq!(run.held, Some(2));
+        // One expired camera, one recorded but never submitted, one late.
+        assert!(run.prepare(&mut target, 3, start + period * 2));
+        assert_eq!(target.cell[0], 2);
+        assert!(run.prepare(&mut target, 4, start + period * 3));
+        run.score(&timing, start + period * 4 + Duration::from_nanos(1));
+        assert_eq!(orbit.current.load(Ordering::Acquire), 4);
+        assert_eq!(timing.on_time.load(Ordering::Acquire), 1);
+        for n in 5u32..=360 {
+            assert!(run.prepare(
+                &mut target,
+                u64::from(n),
+                start + period * (n - 1) + period / 2
+            ));
+            assert!(Arc::ptr_eq(&target, &orbit.cameras[n as usize - 1]));
+            run.score(&timing, start + period * n);
+        }
+        assert!(!run.more());
+        assert_eq!(timing.on_time.load(Ordering::Acquire), 357);
+    }
 }

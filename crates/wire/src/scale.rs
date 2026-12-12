@@ -56,11 +56,26 @@ pub struct ScaleDeadline {
     pub counted: std::sync::atomic::AtomicBool,
 }
 
-/// One run of an immutable mesh scene. Stage redraws the layer at each
+/// A timed sequence for a single packed cloud. Each precomputed camera
+/// shares the atom rows and has its own first-submission receipt. Camera
+/// n (one-based) is due by start + n × the run's frame budget.
+#[derive(Debug)]
+pub struct ScaleOrbit {
+    pub start: std::time::Instant,
+    pub cameras: Box<[Arc<ScaleView>]>,
+    /// Latest submitted camera number, or zero until the first submission.
+    pub current: std::sync::atomic::AtomicU32,
+    pub cancelled: std::sync::atomic::AtomicBool,
+}
+
+/// One run of an immutable scene. Stage redraws the layer at each
 /// output flip, then matches presentations to submitted frame serials.
 /// Missing callbacks leave a short count, never an assumed presentation.
 #[derive(Debug, Default)]
 pub struct ScaleRun {
+    /// When set, sample a camera at record time. The deadline's on-time
+    /// counter scores each camera once. Expired slots cannot be recovered.
+    pub orbit: Option<ScaleOrbit>,
     /// Requested frame count, capped at 600 by Stage.
     pub frames: u32,
     pub budget_ns: u64,

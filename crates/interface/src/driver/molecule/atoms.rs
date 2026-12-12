@@ -1,25 +1,22 @@
 //! A single Å frame per specimen, with packed coordinates prepared once.
 //! Both the projection and pointer test use the quantised, submitted centres.
 use lince_content::{
-    reactive::{RtExt, Signal},
+    reactive::RtExt,
     rows::NodeIdx,
     world::{TimerId, World},
 };
 use lince_controls::look;
 use lince_specimen::{Atoms, macromolecule::MISSING_POSITION};
-use lince_wire::scale::{AtomCloud, ScaleDeadline, ScaleView, atom_radius};
+use lince_wire::scale::{AtomCloud, ScaleDeadline, ScaleOrbit, ScaleRun, ScaleView, atom_radius};
 use lince_world::{
     camera::OrthoCamera,
     math::{DVec3, Quat, Vec3},
 };
 use std::{
-    cell::Cell,
+    cell::{Cell, RefCell},
     ops::Range,
     rc::Rc,
-    sync::{
-        Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
-    },
+    sync::{Arc, atomic::Ordering},
     time::{Duration, Instant},
 };
 
@@ -114,38 +111,81 @@ fn pick(cloud: &AtomCloud, theta: f32, at: [f32; 2]) -> Option<usize> {
         .map(|(_, i)| i)
 }
 
-#[derive(Clone)]
+fn angle(base: f32, n: u32) -> f32 {
+    base + std::f32::consts::TAU * n as f32 / FRAMES as f32
+}
+
+fn picture(mut atoms: AtomCloud, theta: f32) -> Arc<ScaleView> {
+    atoms.submitted = Arc::default();
+    let cam = camera(&atoms, theta);
+    let (cell, off) = cam.split();
+    Arc::new(ScaleView {
+        root: 0,
+        metres_per_unit: 1e-10,
+        size: SIZE,
+        cell,
+        off,
+        projection: cam.rel_to_clip(),
+        near: cam.depth[0],
+        instances: Arc::default(),
+        tiles: Arc::default(),
+        atoms: Some(atoms),
+    })
+}
+
+/// Prepare only camera blocks and fresh receipts. The million packed rows
+/// stay in a single allocation for the entire orbit.
+fn sequence(view: &ScaleView, base: f32, start: Instant) -> Arc<ScaleRun> {
+    let cameras = (1..=FRAMES)
+        .map(|n| {
+            let mut view = view.clone();
+            let atoms = view.atoms.as_mut().expect("atom layer");
+            atoms.submitted = Arc::default();
+            let cam = camera(atoms, angle(base, n));
+            (view.cell, view.off) = cam.split();
+            view.projection = cam.rel_to_clip();
+            Arc::new(view)
+        })
+        .collect();
+    Arc::new(ScaleRun {
+        frames: FRAMES,
+        budget_ns: PERIOD.as_nanos() as u64,
+        orbit: Some(ScaleOrbit {
+            start,
+            cameras,
+            current: Default::default(),
+            cancelled: Default::default(),
+        }),
+        ..Default::default()
+    })
+}
+
 struct Orbit {
-    frame: Signal<(f32, Option<Instant>)>,
-    start: Instant,
     base: f32,
-    count: Arc<AtomicU64>,
-    timer: Rc<Cell<Option<TimerId>>>,
-    result: Signal<String>,
+    run: Arc<ScaleRun>,
+    timer: TimerId,
 }
 
 impl Orbit {
-    fn next(self, w: &mut World, n: u32) {
-        self.timer.set(None);
-        if n == FRAMES {
-            let sent = self.count.load(Ordering::Acquire);
-            w.set(
-                self.result,
-                format!(
-                    "{sent} of {FRAMES} frames submitted on time · {} missed",
-                    FRAMES as u64 - sent
-                ),
-            );
-            return;
-        }
-        let deadline = self.start + PERIOD * (n + 1);
-        let theta = self.base + std::f32::consts::TAU * (n + 1) as f32 / FRAMES as f32;
-        w.set(self.frame, (theta, Some(deadline)));
-        let timer = self.timer.clone();
-        let delay = deadline
-            .saturating_duration_since(Instant::now())
-            .as_nanos() as u64;
-        timer.set(Some(w.after(delay.max(1), move |w| self.next(w, n + 1))));
+    fn angle(&self) -> f32 {
+        let current = self
+            .run
+            .orbit
+            .as_ref()
+            .unwrap()
+            .current
+            .load(Ordering::Acquire);
+        angle(self.base, current)
+    }
+
+    fn cancel(self, w: &mut World) {
+        self.run
+            .orbit
+            .as_ref()
+            .unwrap()
+            .cancelled
+            .store(true, Ordering::Release);
+        w.cancel_timer(self.timer);
     }
 }
 
@@ -165,63 +205,47 @@ pub(crate) fn show(
             ..Default::default()
         },
     );
-    let frame = w.signal((0f32, None::<Instant>));
+    let frame = w.signal(0f32);
     let result = w.signal(String::new());
     let measurement = w.signal(String::new());
-    let timer = Rc::new(Cell::new(None::<TimerId>));
-    let count = Arc::new(AtomicU64::new(0));
-    let last = Rc::new(std::cell::RefCell::new(None));
+    let active = Rc::new(RefCell::new(None::<Orbit>));
+    let last = Rc::new(RefCell::new(None));
     let shown = last.clone();
-    let timing = count.clone();
+    let changing = active.clone();
     let summary = look::label(w, parent, look::SMALL, look::MUTED, "");
     w.effect(move |w| {
-        let (theta, deadline) = w.get(frame);
+        let theta = w.get(frame);
+        if let Some(orbit) = changing.borrow_mut().take() {
+            orbit.cancel(w);
+            w.set(result, String::new());
+        }
         w.set(measurement, String::new());
         *shown.borrow_mut() = None;
         let Some((mut atoms, range)) = data(w) else {
             w.set_text(summary, "".into());
             return;
         };
-        atoms.submitted = Arc::default();
         atoms.selected = range;
-        let cam = camera(&atoms, theta);
-        let (cell, off) = cam.split();
         let line = format!(
             "{} positioned sites · {} missing positions · 8 bytes per site · 6 indices per atom",
             atoms.positioned,
             atoms.rows.len().saturating_sub(atoms.positioned as usize)
         );
         w.set_text(summary, line.into());
-        let view = Arc::new(ScaleView {
-            root: 0,
-            metres_per_unit: 1e-10,
-            size: SIZE,
-            cell,
-            off,
-            projection: cam.rel_to_clip(),
-            near: cam.depth[0],
-            instances: Arc::default(),
-            tiles: Arc::default(),
-            atoms: Some(atoms),
-        });
+        let view = picture(atoms, theta);
         *shown.borrow_mut() = Some((view.clone(), theta));
-        let timing = deadline.map(|deadline| {
-            Arc::new(ScaleDeadline {
-                run: None,
-                deadline,
-                on_time: timing.clone(),
-                counted: AtomicBool::new(false),
-            })
-        });
-        w.update_timed_scale_view(node, view, timing);
+        w.update_scale_view(node, view);
     });
     let current = last.clone();
+    let playing = active.clone();
     w.on_scale_pick(node, move |w, at| {
-        let found = current
-            .borrow()
-            .as_ref()
-            .and_then(|(v, t)| pick(v.atoms.as_ref()?, *t, at));
-        if let Some(i) = found {
+        let Some((view, theta)) = current.borrow().clone() else {
+            return;
+        };
+        let theta = playing.borrow().as_ref().map_or(theta, Orbit::angle);
+        if let Some(i) = view.atoms.as_ref().and_then(|a| pick(a, theta, at)) {
+            // Freeze the orientation used for the hit when selecting a residue.
+            w.set_always(frame, theta);
             select(w, i);
         }
     });
@@ -233,9 +257,10 @@ pub(crate) fn show(
             w.cancel_job(id);
         }
     });
-    let orbit = timer.clone();
+    let orbit = active.clone();
+    let source = last.clone();
     look::button(w, buttons, "Count visible atoms", move |w| {
-        if orbit.get().is_some() || pending.get().is_some() {
+        if orbit.borrow().is_some() || pending.get().is_some() {
             return;
         }
         let Some((view, _)) = last.borrow().clone() else {
@@ -263,35 +288,69 @@ pub(crate) fn show(
             },
         )));
     });
-    let cleanup = timer.clone();
+    let cleanup = active.clone();
     w.on_cleanup(move |w| {
-        if let Some(id) = cleanup.take() {
-            w.cancel_timer(id);
+        if let Some(orbit) = cleanup.borrow_mut().take() {
+            orbit.cancel(w);
         }
     });
-    let t = timer.clone();
+    let rotating = active.clone();
+    let current = source.clone();
     look::button(w, buttons, "Rotate structure", move |w| {
-        if let Some(id) = t.take() {
-            w.cancel_timer(id);
-        }
-        let angle = w.peek(frame).unwrap_or_default().0;
-        w.set(frame, (angle + std::f32::consts::PI / 6., None));
+        let Some((_, theta)) = current.borrow().clone() else {
+            return;
+        };
+        let theta = rotating.borrow().as_ref().map_or(theta, Orbit::angle);
+        w.set_always(frame, theta + std::f32::consts::PI / 6.);
     });
     look::button(w, buttons, "Orbit at 60 Hz", move |w| {
-        if let Some(id) = timer.take() {
-            w.cancel_timer(id);
+        let Some((view, mut base)) = source.borrow().clone() else {
+            return;
+        };
+        if let Some(previous) = active.borrow_mut().take() {
+            base = previous.angle();
+            previous.cancel(w);
         }
-        count.store(0, Ordering::Release);
         w.set(result, "Orbiting…".into());
-        Orbit {
-            frame,
-            base: w.peek(frame).unwrap_or_default().0,
-            start: Instant::now(),
-            count: count.clone(),
-            timer: timer.clone(),
-            result,
-        }
-        .next(w, 0);
+        w.set(measurement, String::new());
+        let start = Instant::now();
+        let run = sequence(&view, base, start);
+        let orbit = run.orbit.as_ref().unwrap();
+        let timing = Arc::new(ScaleDeadline {
+            run: Some(run.clone()),
+            deadline: start + PERIOD,
+            on_time: Default::default(),
+            counted: Default::default(),
+        });
+        w.update_timed_scale_view(node, orbit.cameras[0].clone(), Some(timing.clone()));
+        // Visibility jobs are disabled until the end and require this exact
+        // camera's submission receipt. Picks use the most recent submission.
+        *source.borrow_mut() = Some((orbit.cameras.last().unwrap().clone(), angle(base, FRAMES)));
+
+        // Only the final status needs a Content wake. No camera is produced
+        // by a timer and the start time includes sequence preparation.
+        let done = active.clone();
+        let delay = (start + PERIOD * FRAMES).saturating_duration_since(Instant::now());
+        let timer = w.after(delay.as_nanos() as u64, move |w| {
+            let mut active = done.borrow_mut();
+            if !active
+                .as_ref()
+                .is_some_and(|o| Arc::ptr_eq(&o.run, timing.run.as_ref().unwrap()))
+            {
+                return;
+            }
+            active.take();
+            drop(active);
+            let sent = timing.on_time.load(Ordering::Acquire);
+            w.set(
+                result,
+                format!(
+                    "{sent} of {FRAMES} frames submitted on time · {} missed",
+                    u64::from(FRAMES) - sent
+                ),
+            );
+        });
+        *active.borrow_mut() = Some(Orbit { base, run, timer });
     });
     look::status(w, parent, "Atom orbit", move |w| Arc::from(w.get(result)));
     look::status(w, parent, "Atom visibility", move |w| {
@@ -303,6 +362,29 @@ pub(crate) fn show(
 mod tests {
     use super::*;
     use lince_specimen::mol::{self, AtomId, BondId};
+
+    #[test]
+    fn orbit_keeps_one_cloud_and_a_receipt_per_camera() {
+        let records = mol::read_sdf(super::super::FIXTURE).unwrap();
+        let m = mol::select_conformer(&records, "example").unwrap();
+        let base = 0.25;
+        let view = picture(pack(m.atoms()), base);
+        let atoms = view.atoms.as_ref().unwrap();
+        let run = sequence(&view, base, Instant::now());
+        let orbit = run.orbit.as_ref().unwrap();
+        assert_eq!(run.frames, 360);
+        assert_eq!(run.budget_ns, 16_666_667);
+        assert_eq!(orbit.cameras.len(), 360);
+        for (i, frame) in orbit.cameras.iter().enumerate() {
+            let cloud = frame.atoms.as_ref().unwrap();
+            assert!(Arc::ptr_eq(&cloud.rows, &atoms.rows));
+            assert!(cloud.submitted.set(i as u64 + 1).is_ok());
+            let cam = camera(atoms, angle(base, i as u32 + 1));
+            assert_eq!((frame.cell, frame.off), cam.split());
+            assert_eq!(frame.projection, cam.rel_to_clip());
+        }
+        assert!(atoms.submitted.get().is_none());
+    }
 
     #[test]
     fn v2000_disc_edges_and_picks_follow_identities_across_edits_and_reordering() {

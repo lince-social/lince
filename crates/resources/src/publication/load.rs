@@ -327,6 +327,9 @@ impl Publication {
                 library.remember_definition(&record.uid, &document.base, Some(&document.hash))?;
             }
         }
+        if !directory_entry {
+            super::health::select(&mut documents, &mut options, selected)?;
+        }
         let revision = fingerprint(
             documents
                 .iter()

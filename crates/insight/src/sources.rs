@@ -787,6 +787,21 @@ fn inputs(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J) {
 
 /// The optional parts as checkboxes (SV41); required ones are not shown.
 fn options(w: &mut World, parent: NodeIdx, k: &Rc<Kept>, data: &J, selected: &[String]) {
+    if data["options"].as_array().is_some_and(|parts| {
+        parts.iter().any(|o| {
+            o["label"]
+                .as_str()
+                .is_some_and(|s| s.starts_with("Health · "))
+        })
+    }) {
+        look::paragraph(
+            w,
+            parent,
+            SMALL,
+            INK,
+            "Select only the Health modules you want, or leave all unchecked for the full Medicine course.",
+        );
+    }
     for option in data["options"].as_array().into_iter().flatten() {
         if option["required"] == true {
             continue;

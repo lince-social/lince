@@ -89,3 +89,57 @@ fn medicine_entries_discover_the_readings_and_export_external_resource_reference
     assert_eq!(relocated_references, references);
     assert!(!moved.join("files").exists());
 }
+
+#[test]
+fn shoulder_can_be_imported_and_reopened_without_the_other_health_modules() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../institute/trails/ergon/gaia/medicine");
+    let temp = tempfile::tempdir().unwrap();
+    let library = Library::new(temp.path().join("library"));
+    let file = root.join("Medicine.lingua");
+    let entry = file.to_str().unwrap();
+    let full = Publication::load(&library, entry, &[], false).unwrap();
+    let module = |name: &str| {
+        full.options
+            .iter()
+            .find(|p| p.label == name && !p.required)
+            .unwrap()
+            .uri
+            .clone()
+    };
+    let shoulder = module("Health · Shoulder");
+    let selected =
+        Publication::load(&library, entry, std::slice::from_ref(&shoulder), false).unwrap();
+    assert_ne!(selected.revision, full.revision);
+    assert!(selected.documents.len() < full.documents.len());
+    let has =
+        |source: &Publication, part: &str| source.documents.iter().any(|d| d.base.contains(part));
+    assert!(has(
+        &selected,
+        "/shoulder/anatomy/Bones-and-landmarks.lingua"
+    ));
+    assert!(has(&selected, "/sources/Shoulder-anatomy.lingua"));
+    assert!(!has(&selected, "/pharmacology-and-toxicology/"));
+    assert!(!has(&selected, "/foundations/"));
+    let both = Publication::load(
+        &library,
+        entry,
+        &[shoulder, module("Health · Foundations")],
+        false,
+    )
+    .unwrap();
+    assert!(has(&both, "/foundations/"));
+    assert!(has(&both, "/shoulder/"));
+    let exported = selected
+        .export(&library, &temp.path().join("export"), false)
+        .unwrap();
+    let reopened = Publication::load(&library, exported.to_str().unwrap(), &[], false).unwrap();
+    assert_eq!(selected.documents.len(), reopened.documents.len());
+    assert!(!has(&reopened, "/pharmacology-and-toxicology/"));
+    assert!(
+        reopened
+            .documents
+            .iter()
+            .all(|doc| doc.base.contains("/export/"))
+    );
+}

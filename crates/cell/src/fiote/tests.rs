@@ -1248,7 +1248,7 @@ async fn activation_runs_native_commands_in_its_working_directory_and_persists_t
 
 #[tokio::test]
 async fn activation_restart_preserves_pending_and_interrupts_running_without_replaying() {
-    let (host, _, _root, record, thread) = fixture(false).await;
+    let (host, script, _root, record, thread) = fixture(false).await;
     for request_id in ["pending", "was-running"] {
         host.handle(Request::Activate {
             record: record.clone(),
@@ -1259,9 +1259,17 @@ async fn activation_restart_preserves_pending_and_interrupts_running_without_rep
         .unwrap();
     }
     store::sqlx::query("UPDATE fiote_activation SET state = 'running', thread_uid = ? WHERE request_id = 'was-running'").bind(&thread).execute(&host.engine.store.pool).await.unwrap();
-    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+    // Credentials survive restart. Explicitly sign out so the pending request
+    // must wait, and keep the reopened host on the isolated test provider.
+    let settings = host.load(&record).unwrap().unwrap().settings;
+    host.credentials
+        .remove(&credentials::slot(&settings))
         .await
         .unwrap();
+    let reopened = Host::open(host.engine.clone(), host.directory.clone())
+        .await
+        .unwrap()
+        .with_provider(script.clone());
     let requests = reopened.engine.fiote_activations(&record).await.unwrap();
     assert_eq!(
         requests
@@ -1294,6 +1302,7 @@ async fn activation_restart_preserves_pending_and_interrupts_running_without_rep
         "waiting"
     );
     assert!(reopened.running.lock().await.is_empty());
+    assert!(script.observed.lock().unwrap().is_empty());
 }
 
 #[tokio::test]
@@ -2122,8 +2131,30 @@ async fn local_thread_runs_tools_and_persists_attributed_replies_with_session_is
         std::fs::read_to_string(root.path().join("hello.txt")).unwrap(),
         "Hello from Fiote"
     );
-    let messages = rows(&host, &thread).await;
+    // The timeline persists the tool receipt alongside the two conversational
+    // messages. Its own transcript belongs to a separate thread.
+    let (tools, messages): (Vec<_>, Vec<_>) = rows(&host, &thread)
+        .await
+        .into_iter()
+        .partition(|row| row.body == "create_file");
+    assert_eq!(tools.len(), 1);
+    let receipt =
+        store::records::get_extension(&host.engine.store.pool, &tools[0].uid, "lince.tool-call")
+            .await
+            .unwrap()
+            .unwrap();
+    assert_eq!(receipt["id"], "call-1");
+    assert_eq!(receipt["status"], "completed");
+    let transcript = receipt["thread"].as_str().unwrap();
+    assert_ne!(transcript, thread.as_str());
+    assert!(
+        rows(&host, transcript)
+            .await
+            .iter()
+            .any(|row| row.body.contains("hello.txt"))
+    );
     assert_eq!(messages.len(), 2);
+    assert!(messages.iter().any(|row| row.body == "create a file"));
     let reply = messages
         .iter()
         .find(|row| row.body == "Created hello.txt")

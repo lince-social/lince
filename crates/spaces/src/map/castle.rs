@@ -576,16 +576,16 @@ impl Castle {
         [(width - 2. * padding).clamp(80., 1536.).round() as u32, 360]
     }
     fn viewport(self: &Rc<Self>, w: &mut World, view: NodeIdx, size: [u32; 2]) {
-        let background = w.node(
-            view,
-            NodeKind::Box,
-            LayoutStyle {
-                dir: Dir::Free,
-                ..Default::default()
-            }
-            .fixed(size[0] as f32, size[1] as f32),
-            Visual::NONE,
-        );
+        // Images have their own paint chunk above ordinary siblings. Keep
+        // captions and selections in following chunks so the raster cannot hide them.
+        let layer = LayoutStyle {
+            dir: Dir::Free,
+            ..Default::default()
+        }
+        .fixed(size[0] as f32, size[1] as f32);
+        let background = w.node(view, NodeKind::Box, layer, Visual::NONE);
+        let captions = w.owner_node(view, NodeKind::Box, layer, Visual::NONE);
+        let overlay = w.owner_node(view, NodeKind::Box, layer, Visual::NONE);
         let p = self.clone();
         w.effect(move |w| {
             let camera = w.get(p.camera);
@@ -595,9 +595,10 @@ impl Castle {
             let theme = w.theme_of(p.item);
             let colours = if high_contrast {
                 [
-                    rgba(255, 255, 255, 255),
+                    // Water blends 35% accent into land in linear RGB.
                     rgba(0, 0, 0, 255),
-                    rgba(0, 80, 160, 255),
+                    rgba(255, 255, 255, 255),
+                    rgba(0, 220, 255, 255),
                 ]
             } else {
                 [theme.colours[0], theme.colours[1], theme.colours[2]]
@@ -650,7 +651,7 @@ impl Castle {
                 for (text, at) in &picture.labels {
                     // A solid backing keeps labels readable across roads and dark water.
                     let label = w.label(
-                        background,
+                        captions,
                         LayoutStyle {
                             free_pos: *at,
                             ..Default::default()
@@ -676,14 +677,19 @@ impl Castle {
             });
         });
         let size = size.map(f64::from);
-        self.markers(w, view, size);
+        self.markers(w, overlay, size);
         let p = self.clone();
         w.effect(move |w| {
             let c = w.get(p.camera);
+            let accent = if w.get(p.high_contrast) {
+                rgba(255, 234, 0, 255)
+            } else {
+                look::ACCENT
+            };
             if let Some(pt) = w.get(p.picked) {
                 let at = c.screen(pt, size);
                 w.node(
-                    view,
+                    overlay,
                     NodeKind::Box,
                     LayoutStyle {
                         free_pos: [at[0] as f32 - 3., at[1] as f32 - 3.],
@@ -691,7 +697,7 @@ impl Castle {
                     }
                     .fixed(6., 6.),
                     Visual {
-                        fill: look::ACCENT,
+                        fill: accent,
                         radius: 3.,
                         ..Visual::NONE
                     },
@@ -700,7 +706,7 @@ impl Castle {
             if let Some(b) = w.get(p.selection) {
                 let [lo, hi] = c.area_screen(b, size);
                 w.node(
-                    view,
+                    overlay,
                     NodeKind::Box,
                     LayoutStyle {
                         free_pos: lo.map(|x| x as f32),
@@ -712,7 +718,7 @@ impl Castle {
                     ),
                     Visual {
                         border: 2.,
-                        border_colour: look::ACCENT,
+                        border_colour: accent,
                         ..Visual::NONE
                     },
                 );

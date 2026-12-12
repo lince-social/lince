@@ -18,6 +18,25 @@ def run(*args):
     subprocess.run(args, check=True, timeout=20)
 
 
+def dns(name, qtype, tcp=False):
+    query = struct.pack("!HHHHHH", 327, 256, 1, 0, 0, 0)
+    for label in name.split("."):
+        query += bytes([len(label)]) + label.encode()
+    query += struct.pack("!BHH", 0, qtype, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM if tcp else socket.SOCK_DGRAM) as s:
+        s.settimeout(3)
+        s.connect((IP, 53))
+        if tcp:
+            s.sendall(struct.pack("!H", len(query)) + query)
+            with s.makefile("rb") as stream:
+                raw = stream.read(int.from_bytes(stream.read(2), "big"))
+        else:
+            s.send(query)
+            raw = s.recv(4096)
+    assert raw[:2] == query[:2] and raw[2] & 128
+    return raw[3] & 15, raw
+
+
 def client():
     # Give the UDP test socket a temporary source address to receive broadcast replies.
     mac = bytes.fromhex(subprocess.check_output(["ip", "-o", "link", "show", "client0"], text=True).split("link/ether ")[1].split()[0].replace(":", ""))
@@ -64,23 +83,6 @@ def client():
     run("ip", "addr", "del", "10.42.0.99/24", "dev", "client0")
     run("ip", "address", "add", addr + "/24", "dev", "client0")
 
-    def dns(name, qtype, tcp=False):
-        query = struct.pack("!HHHHHH", 327, 256, 1, 0, 0, 0)
-        for label in name.split("."):
-            query += bytes([len(label)]) + label.encode()
-        query += struct.pack("!BHH", 0, qtype, 1)
-        with socket.socket(socket.AF_INET, socket.SOCK_STREAM if tcp else socket.SOCK_DGRAM) as s:
-            s.settimeout(3)
-            s.connect((IP, 53))
-            if tcp:
-                s.sendall(struct.pack("!H", len(query)) + query)
-                with s.makefile("rb") as stream:
-                    raw = stream.read(int.from_bytes(stream.read(2), "big"))
-            else:
-                s.send(query)
-                raw = s.recv(4096)
-        assert raw[:2] == query[:2] and raw[2] & 128
-        return raw[3] & 15, raw
     for tcp in [False, True]:
         for name, ip in [("lince", IP), ("library", "10.42.0.2")]:
             status, packet = dns(name + ".home.arpa", 1, tcp)
@@ -127,22 +129,39 @@ def test(binary, tools):
         run(*enter, "ip", "link", "set", "client0", "up")
         # A one-ID user namespace has no "nobody" UID. The packaged unit runs as
         # a non-root dynamic user. This override is confined to the throwaway test.
-        config = directory / "hickory.toml"
+        upstream = Path(base) / "upstream"
+        run(*prefix, "create", upstream, "--interface", "wan0", "--address", "192.168.1.1",
+            "--domain", "provider.example", "--host", "public=192.168.1.10")
         mapping = Path("/proc/self/uid_map").read_text().split()
         if len(mapping) == 3 and mapping[-1] == "1":
-            config.write_text("drop_privileges = false\n" + config.read_text())
+            extra = "drop_privileges = false\n"
         else:
             group = grp.getgrgid(65534).gr_name
-            config.write_text(f'group = "{group}"\n' + config.read_text())
+            extra = f'group = "{group}"\n'
+        for folder in (directory, share, upstream):
+            config = folder / "hickory.toml"
+            config.write_text(extra + config.read_text())
         with service(tools/"hickory-dns", "-c", directory/"hickory.toml", "-z", directory), \
                 service(tools/"dora", "-c", directory/"dora.yaml", "-d", directory/"leases.db",
                         "--external-api", "127.0.0.1:9928"):
             time.sleep(0.5)
             run(*enter, sys.executable, HERE, "client")
 
+        # A second authority on an isolated address stands in for the upstream resolver.
+        run("ip", "address", "add", "192.168.1.1/24", "dev", "lo")
+        with service(tools/"hickory-dns", "-c", upstream/"hickory.toml", "-z", upstream), \
+                service(tools/"hickory-dns", "-c", share/"hickory.toml", "-z", share):
+            time.sleep(0.5)
+            run(*enter, sys.executable, HERE, "forward")
+
 
 if __name__ == "__main__":
     if sys.argv[1:] == ["client"]:
         client()
+    elif sys.argv[1:] == ["forward"]:
+        for name, expected in [("lince.home.arpa", IP), ("public.provider.example", "192.168.1.10")]:
+            status, packet = dns(name, 1)
+            assert status == 0 and packet.endswith(socket.inet_aton(expected)), packet
+        print("Verified opt-in forwarding and priority for the local zone.")
     else:
         test(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve())

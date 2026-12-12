@@ -43,7 +43,7 @@ To retire this network, stop and disable both units, restore the previous dedica
 
 ## Reproduce the isolated test
 
-The test uses two disposable Linux network namespaces. Give it the downloaded app (or the standalone lince-lan command) and a directory containing both service executables. It checks a DHCP offer and acknowledgement, forward and reverse DNS, refusal of external queries, and validation of the optional uplink configuration.
+The test uses two disposable Linux network namespaces. Give it the downloaded app (or the standalone lince-lan command) and a directory containing both service executables. It checks a DHCP offer and acknowledgement, forward and reverse DNS, refusal of external queries, and optional forwarding to a second DNS server inside the isolated test.
 
 ```sh
 unshare --map-root-user --net --fork python3 institute/packaging/lan/test.py /path/to/lince /path/to/services

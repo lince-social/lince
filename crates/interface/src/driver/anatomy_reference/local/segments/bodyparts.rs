@@ -60,7 +60,12 @@ pub(in super::super) fn names() -> Result<String, String> {
     Ok(names.join("\n"))
 }
 
-fn registered() -> Result<(Arm, String), String> {
+// A pinned v1 pack must keep its original frame and annotation coordinates.
+const LEGACY: u32 = 1;
+const BONE_ALIGNED: u32 = 2;
+const MUSCLE_OVERHANG: f32 = 0.04;
+
+fn registered(version: u32) -> Result<(Arm, String), String> {
     let mut hash = blake3::Hasher::new();
     let mut structures = Vec::new();
     for (region, kind, raw) in FILES {
@@ -93,12 +98,12 @@ fn registered() -> Result<(Arm, String), String> {
             points,
         });
     }
-    register(&mut structures, "upper-arm", 0.30)?;
-    register(&mut structures, "forearm", 0.25)?;
+    register(&mut structures, "upper-arm", 0.30, version)?;
+    register(&mut structures, "forearm", 0.25, version)?;
     let arm = Arm {
         format: "lince-arm-segments 1".into(),
         id: "bodyparts3d-4-left-arm".into(),
-        version: 1,
+        version,
         rights: RIGHTS.into(),
         units: "m".into(),
         structures,
@@ -109,7 +114,7 @@ fn registered() -> Result<(Arm, String), String> {
 /// Atlas millimetres to one joint-local frame in metres. Bone end bands
 /// approximate the axis. The same rigid alignment and uniform scale apply
 /// to every point in a region, including muscles spanning the elbow.
-fn register(parts: &mut [Segment], region: &str, length: f32) -> Result<(), String> {
+fn register(parts: &mut [Segment], region: &str, length: f32, version: u32) -> Result<(), String> {
     let bones = parts
         .iter()
         .filter(|s| s.region == region && s.kind == "bone")
@@ -140,14 +145,24 @@ fn register(parts: &mut [Segment], region: &str, length: f32) -> Result<(), Stri
         for point in &mut part.points {
             let p = Vec3::from_array(*point) - origin;
             *point = [p.dot(x), p.dot(y), p.dot(z)];
-            min = min.min(point[0]);
-            max = max.max(point[0]);
+            // The long head crosses the elbow. Including it in the span
+            // puts the end of the humerus 33 mm short of the joint.
+            if part.kind == "bone" || version == LEGACY {
+                min = min.min(point[0]);
+                max = max.max(point[0]);
+            }
         }
+    }
+    if !min.is_finite() || !max.is_finite() || min >= max {
+        return Err(format!("No bone span for {region}."));
     }
     let scale = length / (max - min);
     for part in parts.iter_mut().filter(|s| s.region == region) {
         for [x, y, z] in &mut part.points {
-            *x = ((*x - min) * scale).clamp(0., length);
+            *x = (*x - min) * scale;
+            if part.kind == "bone" || version == LEGACY {
+                *x = x.clamp(0., length);
+            }
             *y *= scale;
             *z *= scale;
         }
@@ -156,10 +171,10 @@ fn register(parts: &mut [Segment], region: &str, length: f32) -> Result<(), Stri
 }
 
 pub(in super::super) fn pin() -> Result<Saved, String> {
-    let (arm, source_blake3) = registered()?;
+    let (arm, source_blake3) = registered(BONE_ALIGNED)?;
     Ok(Saved {
         source: SOURCE.into(),
-        pack: encode(&arm, CREDIT, &source_blake3)?,
+        pack: encode(&arm, CREDIT, &source_blake3, MUSCLE_OVERHANG)?,
         source_blake3,
         attribution: CREDIT.into(),
         notes: anatomy::annotations_text(&[]),
@@ -178,8 +193,17 @@ pub(in super::super) fn show(
     if saved.source != SOURCE {
         return Err("Pin the BodyParts3D subset to compare its surfaces.".into());
     }
-    let (arm, digest) = registered()?;
-    if digest != saved.source_blake3 || encode(&arm, CREDIT, &digest)? != saved.pack {
+    let version = anatomy::Reference::open(&saved.pack)
+        .map_err(|e| e.to_string())?
+        .header
+        .version;
+    if !matches!(version, LEGACY | BONE_ALIGNED) {
+        return Err("Unknown atlas registration.".into());
+    }
+    let (arm, digest) = registered(version)?;
+    if digest != saved.source_blake3
+        || encode(&arm, CREDIT, &digest, MUSCLE_OVERHANG)? != saved.pack
+    {
         return Err("Bundled surfaces differ from this pinned revision.".into());
     }
     let world = rig.world(pose);
@@ -244,7 +268,7 @@ mod tests {
     fn reopened_atlas_preserves_ten_surfaces_joint_mapping_capsules_and_credit() {
         let saved: Saved =
             serde_json::from_slice(&serde_json::to_vec(&pin().unwrap()).unwrap()).unwrap();
-        let (arm, digest) = registered().unwrap();
+        let (arm, digest) = registered(BONE_ALIGNED).unwrap();
         assert_eq!(saved.source_blake3, digest);
         assert_eq!(saved.attribution, CREDIT);
         let mut reference = anatomy::Reference::open(&saved.pack).unwrap();
@@ -300,8 +324,52 @@ mod tests {
                 assert_eq!(located.behind.as_ref().unwrap_or(id), &hit.front);
             }
         }
+        for (region, parent, child) in [
+            ("upper-arm", fixture::SHOULDER, fixture::ELBOW),
+            ("forearm", fixture::ELBOW, fixture::WRIST),
+        ] {
+            let span = arm
+                .structures
+                .iter()
+                .filter(|s| s.region == region && s.kind == "bone")
+                .flat_map(|s| s.points.iter().map(|p| p[0]));
+            let start = span.clone().fold(f32::INFINITY, f32::min);
+            let end = span.fold(f32::NEG_INFINITY, f32::max);
+            let frame = frames[usize::from(parent)];
+            assert!(start.abs() < 1e-6);
+            assert!(
+                frame
+                    .apply(Vec3::X * end)
+                    .distance(frames[usize::from(child)].translation)
+                    < 1e-6
+            );
+        }
+        assert!(
+            arm.structures
+                .iter()
+                .any(|s| s.kind == "muscle" && s.points.iter().any(|p| p[0] > 0.33))
+        );
         let mut changed = saved;
         changed.source_blake3.clear();
         assert!(show(&changed, &rig, &pose, None, &mut Scene::default()).is_err());
+    }
+
+    #[test]
+    fn a_previously_pinned_arm_keeps_its_original_registration() {
+        let mut saved = pin().unwrap();
+        let (legacy, digest) = registered(LEGACY).unwrap();
+        saved.pack = encode(&legacy, CREDIT, &digest, 0.).unwrap();
+        let rig = fixture::rig();
+        let mut scene = Scene::default();
+        show(&saved, &rig, &Pose::rest(rig.len()), None, &mut scene).unwrap();
+        let view = scene.view([600, 290], [0., 0., 1.], [0.25, 0., 0.], 0.7);
+        let bone = view.instances.iter().find(|p| p.index == 0).unwrap();
+        let tip = bone
+            .mesh
+            .vertices
+            .iter()
+            .map(|v| v.pos[0])
+            .fold(0., f32::max);
+        assert!((tip - 0.26705).abs() < 0.0001);
     }
 }

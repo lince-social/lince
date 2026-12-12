@@ -66,7 +66,7 @@ pub(super) mod scale;
 mod volume;
 pub use camera::CameraProbe;
 pub use effect::readback::{EffectPixels, SIDE_MAX as EFFECT_READBACK_SIDE, effect_readbacks};
-pub use effect::{Cadence, EffectStats, EffectsProbe};
+pub use effect::{Cadence, EffectStats, EffectsProbe, EmbeddedCounters};
 pub use flat::FlatSplatStats;
 pub(super) use flat::flat_prims;
 pub use install::{WorldCtl, WorldProbe};
@@ -1775,7 +1775,7 @@ impl<H: Host> Stage<H> {
                     spatial.scale.gpu =
                         WorldBuffers::from_memory(gpu, pipes, staging, empty, m).ok();
                 }
-                self.publish_scale_layers();
+                self.damage_new_scale_layers();
                 return true;
             }
             if let Some(entry) = spatial
@@ -1789,7 +1789,7 @@ impl<H: Host> Stage<H> {
                     entry.target_bytes = m.bytes();
                     entry.layer = WorldLayerGpu::from_memory(&mut bindings.textures, m).ok();
                 }
-                self.publish_scale_layers();
+                self.damage_new_scale_layers();
                 return true;
             }
             let Spatial {

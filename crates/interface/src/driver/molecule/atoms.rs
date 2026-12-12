@@ -201,6 +201,7 @@ pub(crate) fn show(
         });
         let timing = deadline.map(|deadline| {
             Arc::new(ScaleDeadline {
+                run: None,
                 deadline,
                 on_time: timing.clone(),
                 counted: AtomicBool::new(false),

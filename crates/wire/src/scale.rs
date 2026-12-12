@@ -1,7 +1,7 @@
 //! Independent World cameras rendered into image slots. All transforms are already
 //! relative to the root chosen by this view. No conversion to the workspace origin.
 use bytemuck::{Pod, Zeroable};
-use std::sync::Arc;
+use std::sync::{Arc, atomic::AtomicU64};
 
 /// One vertex of the shared arena, pulled by `vertex_index`. 28 bytes.
 #[repr(C)]
@@ -49,9 +49,38 @@ pub struct ScaleView {
 /// An optional route deadline. Replaced or abandoned frames cannot score.
 #[derive(Debug)]
 pub struct ScaleDeadline {
+    /// Optional bounded replay, measured independently of the first submission deadline.
+    pub run: Option<Arc<ScaleRun>>,
     pub deadline: std::time::Instant,
     pub on_time: Arc<std::sync::atomic::AtomicU64>,
     pub counted: std::sync::atomic::AtomicBool,
+}
+
+/// One run of an immutable mesh scene. Stage redraws the layer at each
+/// output flip, then matches presentations to submitted frame serials.
+/// Missing callbacks leave a short count, never an assumed presentation.
+#[derive(Debug, Default)]
+pub struct ScaleRun {
+    /// Requested frame count, capped at 600 by Stage.
+    pub frames: u32,
+    pub budget_ns: u64,
+    pub submitted: AtomicU64,
+    pub drawn_instances: AtomicU64,
+    pub incomplete_draws: AtomicU64,
+    /// Successful timestamp queries spanning the entire Vulkan command buffer.
+    pub gpu_frames: AtomicU64,
+    pub max_gpu_ns: AtomicU64,
+    pub gpu_over_budget: AtomicU64,
+    pub presented: AtomicU64,
+    pub discarded: AtomicU64,
+    pub late: AtomicU64,
+    pub unknown: AtomicU64,
+    /// Latch to presentation, including the GPU and final composition.
+    pub max_frame_ns: AtomicU64,
+    pub over_budget: AtomicU64,
+    /// Also catch vblanks skipped before a frame was latched.
+    pub max_interval_ns: AtomicU64,
+    pub missed_intervals: AtomicU64,
 }
 
 /// Immutable worker-prepared quantised geometry. Three words per vertex,

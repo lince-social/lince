@@ -32,12 +32,49 @@ use crate::geom::Rect;
 use crate::host::Host;
 use crate::scene::alloc::ArenaRange;
 use crate::scene::types::SurfaceGpu;
-use crate::stage::Stage;
+use crate::stage::{Stage, StageStatus};
 use crate::time::now_ns;
 use lince_wire::{ItemId, slots};
 use lince_world::effect::EffectMode;
 use std::sync::Arc;
-use std::sync::atomic::AtomicU32;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+/// Cumulative measurements for a single-item preview on an isolated Stage.
+/// Sample after the first image and again across the run. The tables cover
+/// the whole Stage; primitive bytes cover Content's initial arena block.
+/// Arm Content's wake during the interval, as a parked consumer would.
+#[derive(Debug, Clone, Copy)]
+pub struct EmbeddedCounters {
+    pub images: u64,
+    /// One push shared by all the tiles of a view in a submitted slice.
+    pub time_pushes: u64,
+    pub primitive_bytes: u64,
+    /// Root, inner and clip records. Excludes the rotating image slot.
+    pub item_table_bytes: u64,
+    pub surface_table_bytes: u64,
+    pub content_transactions: u64,
+    pub content_requests: u64,
+    pub content_wakes: u64,
+}
+
+impl StageStatus {
+    pub fn embedded_counters(
+        &self,
+        content: &lince_wire::ContentEnds,
+        grants: &lince_wire::ContentGrants,
+    ) -> EmbeddedCounters {
+        EmbeddedCounters {
+            images: self.embedded_images.load(Ordering::Acquire),
+            time_pushes: self.embedded_time_pushes.load(Ordering::Relaxed),
+            primitive_bytes: grants.block.written_bytes(),
+            item_table_bytes: self.item_table_bytes.load(Ordering::Relaxed),
+            surface_table_bytes: self.surface_table_bytes.load(Ordering::Relaxed),
+            content_transactions: self.txns.load(Ordering::Relaxed),
+            content_requests: self.content_requests.load(Ordering::Relaxed),
+            content_wakes: content.wake.wakes_sent(),
+        }
+    }
+}
 
 /// The largest side of a preview's box, logical px: a request with a larger one is brought to it
 /// (the image's own limits are the effects', `image_size`).

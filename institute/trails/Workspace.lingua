@@ -136,7 +136,7 @@ Edit two of three copies, save and reopen. Compare package IDs, scale, colour an
 
 ### 040 · Annotate a structure on an anatomical reference
 
-**Partial.** Annotated arm reference can pin a local lince-anatomy 1 pack, attribution, controls and private notes in journal chunks. Use its side, top, pose, hide, reopen and context controls. The owner must still choose the atlas and licence. Convert that segmented region to the supported pack and verify coverage and anchors against it.
+**Coded.** Annotated arm reference accepts a local `lince-anatomy 1` pack or converts up to 4 MiB of `lince-arm-segments 1` JSON. The owner still needs to choose a licensed atlas. Register its labeled surface samples in the Shoulder and Elbow rest frames before import. Preserve the source geometry separately. The converter fits one enclosing capsule per structure and keeps the source digest, attribution and controls. Check coverage, ambiguous overlaps and note anchors against the original data.
 
 `crates/interface/src/driver/anatomy_reference.rs` has a temporary-file example with five generated capsules. Use `anatomy_reference/local.rs` for the persistent item. Obtain the owner's atlas and licence choice before packaging a single segmented upper arm and forearm region. Pin the source, attribution, detail revision and structure-to-control mapping in the existing `lince-anatomy 1` format.
 
@@ -166,9 +166,10 @@ Check six indices per atom in submitted data and compare the disc radius to its 
 
 ### 055 · Design an appearance controlled by a parameter
 
-**Verification.** The embedded-image test provides a starting point. Collect per-frame transfer and wake counters before deciding whether any renderer change is needed.
+**Coded.** Sample `StageStatus::embedded_counters` after the first image and at the end of the run. Isolate one preview on the first arena block because the table totals cover the entire Stage. Arm the Content wake as a parked consumer. Report primitive, item and rotating surface bytes separately, along with time pushes and delivered wakes. Pixel and counter checks remain open.
 
 The pulse preview can look correct while it repeatedly uploads the same item. Extend `an_embedded_effect_shows_in_its_image_slot` in `crates/stage/tests/gated_gpu.rs` to animate the embedded effect for several hundred frames. Confirm rendered values change while per-item upload bytes, Content requests and Content wake-ups stay at zero after initialization. Count shared time updates separately. Change the uniform path only if the counters show repeated item writes.
+
 ## Sharing, delegation and generated scenes
 
 ### 010 · Invite someone to a tiny document
@@ -627,6 +628,8 @@ Use `stage-proof h2 --population 100000 --seconds 20` and repeat with 10,000. `c
 Run the ignored release test `a_region_of_256_by_256_steps_inside_the_frame_budget` in `crates/automata/tests/b52.rs`. The median of 61 generations must be below 1/60 s. Check the visible 60 generations/s timing line separately. Report simulation and display timing separately.
 
 ### 056 · Measure ten full trails on the GPU
+
+**Coded.** In Laboratory open Trail effect and choose Trail GPU frames. Stage replays a snapshot of ten full rings for 120 frames. Expect 76,800 instance references, 120 GPU timestamp samples and 120 matching presentations. Report skipped intervals, unknown deadlines, incomplete draws and missed presentations separately. A missing sample leaves this check open.
 
 `crates/interface/src/driver/trail_effect.rs` times another sample and expiry while all ten trails are full. Verify the renderer actually draws all 640 instances, 64 per trail, and measure complete GPU frames on the reference machine. Require no dropped frames or frames over 16.667 ms while at capacity.
 

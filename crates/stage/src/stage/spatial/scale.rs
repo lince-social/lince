@@ -4,9 +4,10 @@
 use super::{Stage, WorldBuffers, WorldLayerGpu, memory};
 use crate::gpu::{CopyRegion, FrameEncoder, GpuResult};
 use crate::host::Host;
+use crate::scene::table::Table;
 use crate::scene::types::SurfaceGpu;
 use lince_wire::gpu::slots;
-use lince_wire::scale::{ScaleDeadline, ScaleView};
+use lince_wire::scale::{ScaleDeadline, ScaleRun, ScaleView};
 use lince_world::camera::Camera;
 use lince_world::gpu::{DrawIndexed, ObjectGpu, Vertex};
 use lince_world::math::{DVec3, Vec3};
@@ -23,6 +24,7 @@ pub(crate) struct Layers {
     pub(super) allocations: u64,
     uploaded: Vec<(u64, usize)>,
     recorded_bytes: usize,
+    run_count: usize,
     pub(crate) views: HashMap<u32, Entry>,
     pub(super) gpu: Option<WorldBuffers>,
     pub(super) wait: Option<memory::Wait>,
@@ -37,6 +39,7 @@ pub(crate) struct Entry {
     pub(super) wait: Option<memory::Wait>,
     target: Arc<ScaleView>,
     timing: Option<Arc<ScaleDeadline>>,
+    run: Option<Box<Run>>,
     submitted: Option<Arc<ScaleView>>,
     recording: Option<u64>,
     serial: u64,
@@ -44,8 +47,158 @@ pub(crate) struct Entry {
     dirty: bool,
 }
 
+/// Only the optional replay retains serials. The GPU fence and host
+/// presentation can be reported in either order.
+#[derive(Default)]
+struct Run {
+    counters: Arc<ScaleRun>,
+    output: Option<usize>,
+    drawn: usize,
+    submitted: u32,
+    gpu: Vec<u64>,
+    pending: Vec<(u64, u64)>,
+    previous: Option<u64>,
+}
+
+impl Run {
+    fn commit(&mut self, serial: u64, latch: u64, expected: usize) {
+        let c = &self.counters;
+        self.submitted += 1;
+        self.gpu.push(serial);
+        self.pending.push((serial, latch));
+        c.drawn_instances
+            .fetch_add(self.drawn as u64, Ordering::Relaxed);
+        if self.drawn != expected {
+            c.incomplete_draws.fetch_add(1, Ordering::Relaxed);
+        }
+        c.submitted.fetch_add(1, Ordering::Release);
+    }
+}
+
 impl Layers {
-    pub(crate) fn committed(&mut self, serial: u64) {
+    pub(crate) fn completed(&mut self, serial: u64, ns: Option<u32>) {
+        if self.run_count == 0 {
+            return;
+        }
+        for run in self.views.values_mut().filter_map(|e| e.run.as_mut()) {
+            let Some(i) = run.gpu.iter().position(|&s| s == serial) else {
+                continue;
+            };
+            run.gpu.swap_remove(i);
+            if let Some(ns) = ns {
+                let c = &run.counters;
+                let ns = u64::from(ns);
+                c.max_gpu_ns.fetch_max(ns, Ordering::Relaxed);
+                if ns > c.budget_ns {
+                    c.gpu_over_budget.fetch_add(1, Ordering::Relaxed);
+                }
+                c.gpu_frames.fetch_add(1, Ordering::Release);
+            }
+        }
+    }
+
+    pub(crate) fn presented(&mut self, serial: u64, ts: u64, late: Option<bool>, period: u64) {
+        if self.run_count == 0 {
+            return;
+        }
+        for run in self.views.values_mut().filter_map(|e| e.run.as_mut()) {
+            let Some(i) = run.pending.iter().position(|&(s, _)| s == serial) else {
+                continue;
+            };
+            let (_, latch) = run.pending.swap_remove(i);
+            let c = &run.counters;
+            if late.is_none() || ts < latch {
+                c.unknown.fetch_add(1, Ordering::Relaxed);
+            } else if late == Some(true) {
+                c.late.fetch_add(1, Ordering::Relaxed);
+            }
+            let ns = ts.saturating_sub(latch);
+            c.max_frame_ns.fetch_max(ns, Ordering::Relaxed);
+            if ns > c.budget_ns {
+                c.over_budget.fetch_add(1, Ordering::Relaxed);
+            }
+            if let Some(last) = run.previous.replace(ts) {
+                let interval = ts.saturating_sub(last);
+                c.max_interval_ns.fetch_max(interval, Ordering::Relaxed);
+                if interval == 0 || period == 0 {
+                    c.unknown.fetch_add(1, Ordering::Relaxed);
+                } else {
+                    let periods = interval.saturating_add(period / 2) / period;
+                    c.missed_intervals
+                        .fetch_add(periods.saturating_sub(1), Ordering::Relaxed);
+                }
+            }
+            c.presented.fetch_add(1, Ordering::Release);
+        }
+    }
+}
+
+impl<H: Host> Stage<H> {
+    /// Pick a single output actually showing the item. Other outputs may
+    /// compose while the layer is still waiting for its first frame.
+    pub(crate) fn bind_scale_runs(&mut self, o: usize) {
+        if self.spatial.scale.run_count == 0 {
+            return;
+        }
+        for (&slot, e) in &mut self.spatial.scale.views {
+            let Some(run) = &mut e.run else { continue };
+            if run.output.is_some() {
+                continue;
+            }
+            let mut chunks = Vec::new();
+            crate::stage::images::chunks_naming(
+                &mut self.surfaces.images.chunks,
+                &self.items,
+                slot,
+                &mut chunks,
+            );
+            let pl = &self.shell.placements;
+            if chunks.into_iter().any(|(row, bounds)| {
+                if pl.hidden(row) {
+                    return false;
+                }
+                let world = crate::stage::owner_world_rect(pl, row, &bounds);
+                self.outputs[o].views.iter().any(|&v| {
+                    let view = &self.shell.views[v as usize];
+                    view.workspace == pl.workspace[row as usize]
+                        && !view
+                            .device_rect(&world, 0)
+                            .intersect(&view.target)
+                            .is_empty()
+                })
+            }) {
+                run.output = Some(o);
+            }
+        }
+    }
+
+    pub(crate) fn scale_flipped(&mut self, o: usize, serial: u64, discarded: bool) {
+        let mut damage = Vec::new();
+        if self.spatial.scale.run_count == 0 {
+            return;
+        }
+        for (&slot, e) in &mut self.spatial.scale.views {
+            let Some(run) = &mut e.run else { continue };
+            if run.output != Some(o) || e.serial != serial {
+                continue;
+            }
+            if discarded && let Some(i) = run.pending.iter().position(|&(s, _)| s == serial) {
+                run.pending.swap_remove(i);
+                run.counters.discarded.fetch_add(1, Ordering::Release);
+            }
+            if run.submitted < run.counters.frames.min(600) {
+                e.dirty = true;
+                damage.push(slot);
+            }
+        }
+        for slot in damage {
+            self.damage_image_slot(slot);
+        }
+    }
+}
+
+impl Layers {
+    pub(crate) fn committed(&mut self, serial: u64, latch: u64) {
         self.atoms = self.recorded_atoms.take();
         if self.recorded_bytes != 0 {
             if self.uploaded.len() == 4096 {
@@ -60,6 +213,9 @@ impl Layers {
                 e.submitted = Some(e.target.clone());
                 e.serial = serial;
                 e.frames += 1;
+                if let Some(run) = &mut e.run {
+                    run.commit(serial, latch, e.target.instances.len());
+                }
                 if let Some(t) = e.timing.take()
                     && std::time::Instant::now() <= t.deadline
                     && !t.counted.swap(true, Ordering::AcqRel)
@@ -131,6 +287,10 @@ impl<H: Host> Stage<H> {
         }
         self.gfx.want_world_pipelines();
         let layers = &mut self.spatial.scale;
+        // Content can already draw the slot while the worker creates its target.
+        if !layers.views.contains_key(&slot) {
+            self.tables.surfaces.write(slot, SurfaceGpu::default());
+        }
         let e = layers.views.entry(slot).or_insert_with(|| Entry {
             target_bytes: 0,
             layer: None,
@@ -138,15 +298,27 @@ impl<H: Host> Stage<H> {
             target: view.clone(),
             submitted: None,
             timing: None,
+            run: None,
             recording: None,
             serial: 0,
             frames: 0,
             dirty: true,
         });
-        if timing.is_none() && Arc::ptr_eq(&view, &e.target) && !e.dirty {
+        if timing.is_none() && e.run.is_none() && Arc::ptr_eq(&view, &e.target) && !e.dirty {
             return;
         }
         e.target = view;
+        layers.run_count -= usize::from(e.run.is_some());
+        e.run = timing.as_ref().and_then(|t| {
+            let counters = t.run.clone()?;
+            (counters.frames > 0 && !e.target.instances.is_empty()).then(|| {
+                Box::new(Run {
+                    counters,
+                    ..Run::default()
+                })
+            })
+        });
+        layers.run_count += usize::from(e.run.is_some());
         e.timing = timing;
         e.dirty = true;
         if matches!(self.gfx, crate::stage::gfx::Gfx::Vulkan(_)) {
@@ -166,19 +338,13 @@ impl<H: Host> Stage<H> {
         self.damage_image_slot(slot);
     }
 
-    pub(super) fn publish_scale_layers(&mut self) {
+    pub(super) fn damage_new_scale_layers(&mut self) {
         if self.spatial.scale.gpu.is_none() {
             return;
         }
         let mut damage = Vec::new();
         for (&slot, e) in &self.spatial.scale.views {
-            if let Some(l) = &e.layer
-                && e.submitted.is_none()
-            {
-                self.tables.surfaces.write(
-                    slot,
-                    SurfaceGpu::new(l.tex_colour, 0, l.size, 1, SurfaceGpu::UV_IDENTITY),
-                );
+            if e.layer.is_some() && e.submitted.is_none() {
                 damage.push(slot);
             }
         }
@@ -191,6 +357,7 @@ impl<H: Host> Stage<H> {
         let Some(e) = self.spatial.scale.views.remove(&slot) else {
             return;
         };
+        self.spatial.scale.run_count -= usize::from(e.run.is_some());
         if e.target.atoms.is_some() {
             self.spatial.scale.atoms = None;
             self.spatial.scale.recorded_atoms = None;
@@ -407,19 +574,31 @@ impl Batch {
     }
 }
 
-pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResult<()> {
+pub(crate) fn record(
+    enc: &mut FrameEncoder<'_>,
+    layers: &mut Layers,
+    surfaces: &mut Table<SurfaceGpu>,
+    o: usize,
+) -> GpuResult<()> {
     let Some(wb) = &mut layers.gpu else {
         return Ok(());
     };
     let b = &mut layers.batch;
     layers.recorded_bytes = 0;
     layers.recorded_atoms = layers.atoms.clone();
-    for entry in layers.views.values_mut().filter(|e| e.dirty) {
+    for (&slot, entry) in layers.views.iter_mut().filter(|(_, e)| e.dirty) {
+        // A failed submission may have left the first picture in the CPU table.
+        if entry.submitted.is_none() && entry.recording.is_some() {
+            surfaces.write(slot, SurfaceGpu::default());
+        }
+        entry.recording = None;
+        if entry.run.as_ref().is_some_and(|run| run.output != Some(o)) {
+            continue;
+        }
         let Some(layer) = &mut entry.layer else {
             continue;
         };
         let view = &entry.target;
-        entry.recording = None;
         if !b.prepare(view) {
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
             continue;
@@ -504,6 +683,26 @@ pub(crate) fn record(enc: &mut FrameEncoder<'_>, layers: &mut Layers) -> GpuResu
             !b.short.is_empty(),
             [w, h],
         )?;
+        // A deferred upload or rejected mesh leaves the target uninitialised.
+        // Publish only once the pass transitions it to shader-read layout.
+        if entry.submitted.is_none() {
+            surfaces.write(
+                slot,
+                SurfaceGpu::new(layer.tex_colour, 0, layer.size, 1, SurfaceGpu::UV_IDENTITY),
+            );
+        }
+        if let Some(run) = &mut entry.run {
+            // The mesh batch emits one command per object. Count only complete
+            // draws with distinct, consecutive object references.
+            run.drawn = b
+                .commands
+                .iter()
+                .enumerate()
+                .filter(|(i, c)| {
+                    c.index_count > 0 && c.instance_count == 1 && c.first_instance as usize == *i
+                })
+                .count();
+        }
         entry.recording = Some(enc.serial());
     }
     Ok(())

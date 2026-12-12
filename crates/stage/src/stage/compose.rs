@@ -81,6 +81,8 @@ pub(super) struct ViewFrame {
 
 /// What `record` produced.
 struct Recorded {
+    item_table_bytes: u64,
+    surface_table_bytes: u64,
     submitted: Submitted,
     region: Region,
     #[cfg(feature = "measure")]
@@ -287,9 +289,9 @@ fn flush_table<T: Pod>(
     enc: &mut FrameEncoder<'_>,
     table: &mut Table<T>,
     n: &mut FrameCounts,
-) -> GpuResult<()> {
+) -> GpuResult<u64> {
     if table.dirty().is_empty() {
-        return Ok(());
+        return Ok(0);
     }
     let fresh = enc.ensure_table_bytes(table.id(), table.required_bytes())?;
     if fresh {
@@ -302,16 +304,17 @@ fn flush_table<T: Pod>(
     #[cfg(not(feature = "measure"))]
     let _ = n;
     if let Some(dst) = enc.table_mapping(table.id(), fresh)
-        && table.flush_into(dst).is_some()
+        && let Some(slots) = table.flush_into(dst)
     {
-        return Ok(());
+        return Ok(u64::from(slots) * size_of::<T>() as u64);
     }
     let regions = table.flush(&mut enc.staging())?;
     #[cfg(feature = "measure")]
     {
         n.table_regions += regions.as_slice().len() as u32;
     }
-    enc.copy_table(table.id(), regions.as_slice())
+    enc.copy_table(table.id(), regions.as_slice())?;
+    Ok(regions.as_slice().iter().map(|r| u64::from(r.len)).sum())
 }
 
 /// At most this many opaque windows per view keep the background from being drawn (DR-40), the
@@ -893,6 +896,7 @@ impl<H: Host> Stage<H> {
 
         self.prepare_window_captures(o);
         let serial = self.serial + 1;
+        self.bind_scale_runs(o);
         let recorded = match self.record(
             o,
             serial,
@@ -922,8 +926,18 @@ impl<H: Host> Stage<H> {
         self.publish_atlas_stats();
         (self.counters.fast_replays, self.counters.fast_records) = self.gfx.fast_counts();
         self.serial = serial;
+        if recorded.item_table_bytes != 0 {
+            self.status
+                .item_table_bytes
+                .fetch_add(recorded.item_table_bytes, Ordering::Relaxed);
+        }
+        if recorded.surface_table_bytes != 0 {
+            self.status
+                .surface_table_bytes
+                .fetch_add(recorded.surface_table_bytes, Ordering::Relaxed);
+        }
         self.images_committed(serial);
-        self.spatial.scale.committed(serial);
+        self.spatial.scale.committed(serial, t_latch);
         #[cfg(feature = "measure")]
         for scene in &mut self.spatial.worlds {
             if let Some(p) = &mut scene.population {
@@ -2598,6 +2612,8 @@ impl<H: Host> Stage<H> {
             }
         };
         Ok(Recorded {
+            item_table_bytes: 0,
+            surface_table_bytes: 0,
             submitted: Submitted {
                 serial,
                 slot,
@@ -3001,17 +3017,17 @@ impl<H: Host> Stage<H> {
         let current = out.damage.current;
         let present_wait = out.desc.needs_present_wait;
 
-        flush_table(&mut enc, &mut tables.roots, n)?;
-        flush_table(&mut enc, &mut tables.inners, n)?;
-        flush_table(&mut enc, &mut tables.clips, n)?;
-        flush_table(&mut enc, &mut tables.surfaces, n)?;
+        super::spatial::scale::record(&mut enc, &mut spatial.scale, &mut tables.surfaces, o)?;
+        let item_table_bytes = flush_table(&mut enc, &mut tables.roots, n)?
+            + flush_table(&mut enc, &mut tables.inners, n)?
+            + flush_table(&mut enc, &mut tables.clips, n)?;
+        let surface_table_bytes = flush_table(&mut enc, &mut tables.surfaces, n)?;
         flush_table(&mut enc, &mut tables.exact_base, n)?;
         flush_table(&mut enc, &mut tables.ladder_base, n)?;
         flush_table(&mut enc, &mut tables.raster_entries, n)?;
         flush_table(&mut enc, &mut tables.curve_base, n)?;
         flush_table(&mut enc, &mut tables.curves, n)?;
 
-        super::spatial::scale::record(&mut enc, &mut spatial.scale)?;
         for vf in views.iter().flatten() {
             super::spatial::record_world(&mut enc, spatial, vf.id, vf.target)?;
         }
@@ -3271,6 +3287,8 @@ impl<H: Host> Stage<H> {
                         sync_file: target.foreign,
                     })?;
                     return Ok(Recorded {
+                        item_table_bytes,
+                        surface_table_bytes,
                         submitted,
                         region,
                         #[cfg(feature = "measure")]
@@ -3437,6 +3455,8 @@ impl<H: Host> Stage<H> {
             sync_file: target.foreign,
         })?;
         Ok(Recorded {
+            item_table_bytes,
+            surface_table_bytes,
             submitted,
             region,
             #[cfg(feature = "measure")]

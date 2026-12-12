@@ -452,7 +452,7 @@ pub(crate) fn effect_tiles(
     tiles: &[[u32; 4]],
     t: f32,
     inputs: &lince_wire::effect_inputs::EffectInputs,
-) {
+) -> bool {
     let inside = |tile: &[u32; 4]| {
         tile[2] > 0
             && tile[3] > 0
@@ -474,7 +474,7 @@ pub(crate) fn effect_tiles(
                 }))
             })
     else {
-        return;
+        return false;
     };
     let colour = [vk::RenderingAttachmentInfo::default()
         .image_view(view)
@@ -539,6 +539,7 @@ pub(crate) fn effect_tiles(
         }
         dev.cmd_end_rendering(cb);
     }
+    true
 }
 
 #[cfg(test)]

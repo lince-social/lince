@@ -230,6 +230,7 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
                 });
                 let timing = deadline.map(|deadline| {
                     Arc::new(ScaleDeadline {
+                        run: None,
                         deadline,
                         on_time: on_time.clone(),
                         counted: AtomicBool::new(false),

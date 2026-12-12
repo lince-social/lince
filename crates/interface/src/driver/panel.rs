@@ -467,6 +467,7 @@ pub fn report_lines(title: &str, report: &serde_json::Value) -> (String, Vec<Str
 /// Which lines the panel shows under its status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Page {
+    Trails,
     Molecule,
     Materials,
     BusTrace,
@@ -1328,12 +1329,16 @@ fn builder(lab: Rc<Lab>) -> Builder {
             w.set(l.lines, Arc::<[Arc<str>]>::from(lines));
             say(w, &l, &status);
         });
-        // Stages without a page of their own, a bench each: the bounded trail (056), face
-        // references through a rebuild (060), the building exchange (065), B43's named nets
-        // (066), the small circuit (071) and the fidelity handoff (074).
         let stage_row = look::wrap_row(w, shelf);
-        let benches: [(&'static str, fn() -> (String, Vec<String>)); 6] = [
-            (super::trail_effect::BENCH, super::trail_effect::bench),
+        let trail_revision = w.signal(0u64);
+        let l = lab.clone();
+        look::button(w, stage_row, super::trail_effect::BENCH, move |w| {
+            let revision = w.peek(trail_revision).unwrap_or_default();
+            w.set(trail_revision, revision.wrapping_add(1));
+            w.set(l.page, Page::Trails);
+        });
+        // Stages without a page of their own, a bench each.
+        let benches: [(&'static str, fn() -> (String, Vec<String>)); 5] = [
             (super::face_references::BENCH, super::face_references::bench),
             (
                 super::building_exchange::BENCH,
@@ -2255,6 +2260,14 @@ fn builder(lab: Rc<Lab>) -> Builder {
         w.effect(move |w| {
             let current = w.get(page);
             let shown: Vec<Arc<str>> = match current {
+                Page::Trails => {
+                    w.get(trail_revision);
+                    w.untrack(|w| {
+                        let status = super::trail_effect::show(w, body);
+                        say(w, &l, &status);
+                    });
+                    return;
+                }
                 Page::Materials => {
                     w.get(materials_revision);
                     w.untrack(|w| materials::show(w, body, &materials_state, materials_revision));

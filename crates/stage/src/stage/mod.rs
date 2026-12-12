@@ -240,6 +240,11 @@ pub struct StageStatus {
     /// GPU submissions in total.
     pub submissions: AtomicU64,
     pub txns: AtomicU64,
+    content_requests: AtomicU64,
+    item_table_bytes: AtomicU64,
+    surface_table_bytes: AtomicU64,
+    embedded_time_pushes: AtomicU64,
+    embedded_images: AtomicU64,
     /// Items whose summary chunk has arrived.
     pub summaries: AtomicU64,
     /// Items whose content is demanded at Summary level or above now.
@@ -1735,6 +1740,7 @@ impl<H: Host> Stage<H> {
     /// goes idle. On a host that does not report presentation separately, this is also the
     /// moment the frame reached the screen.
     fn on_flip(&mut self, o: usize, serial: u64, ts: Ns, discarded: bool) {
+        self.scale_flipped(o, serial, discarded);
         let now = now_ns();
         let ctx = self.arm_ctx(o, now);
         let continuous = self.continuous(o);
@@ -1790,6 +1796,9 @@ impl<H: Host> Stage<H> {
         #[cfg(feature = "measure")]
         self.presented_records(o, serial, ts, late);
         presentation_meter::presented(late);
+        self.spatial
+            .scale
+            .presented(serial, ts, late, self.outputs[o].desc.period_ns);
         self.surfaces_shown(o, serial, ts, true, seq);
     }
 
@@ -1874,6 +1883,9 @@ impl<H: Host> Stage<H> {
     ) {
         let now = now_ns();
         let times = self.gfx.complete(serial, slot);
+        self.spatial
+            .scale
+            .completed(serial, times.valid.then_some(times.total_ns));
         self.last_completed = self.last_completed.max(serial);
         self.gfx.reclaim(serial);
         self.tables.reclaim(serial);
@@ -2578,6 +2590,11 @@ impl<H: Host> Stage<H> {
         }
         if !txn.access.is_empty() {
             self.access_clicks(&txn.access);
+        }
+        if !txn.shell.is_empty() {
+            self.status
+                .content_requests
+                .fetch_add(txn.shell.len() as u64, Ordering::Relaxed);
         }
         for req in txn.shell.drain(..) {
             match req {

@@ -206,8 +206,8 @@ impl crate::world::World {
 pub use lince_wire::scale::{ScaleDeadline, ScaleView};
 
 impl crate::world::World {
-    /// Reserve one image slot for the lifetime of this World camera. A moving
-    /// camera updates only the picture, leaving layout and input in place.
+    /// Keep layout and input in place while a World camera moves. Until the
+    /// first view arrives, draw only the backdrop, without an unbound image.
     pub fn scale_layer(&mut self, parent: NodeIdx, size: [u32; 2]) -> NodeIdx {
         use crate::style::{LayoutStyle, Sizing, Visual};
         let n = self.owner_node(
@@ -216,16 +216,14 @@ impl crate::world::World {
             LayoutStyle::default().w(Sizing::Fill(1.0)).h(Sizing::Fit),
             Visual::NONE,
         );
-        let slot = self.images.alloc_slot();
         self.media.nodes.insert(
             n,
             MediaNode {
-                slot: Some(slot),
+                slot: None,
                 size,
                 fit: ImageFit::Fill,
             },
         );
-        self.media.stats.attached += 1;
         n
     }
 
@@ -239,10 +237,21 @@ impl crate::world::World {
         view: Arc<ScaleView>,
         timing: Option<Arc<ScaleDeadline>>,
     ) {
-        if let Some(slot) = self.media.nodes.get(&node).and_then(|n| n.slot) {
-            self.shell
-                .push(lince_wire::ShellRequest::ScaleView { slot, view, timing });
-        }
+        let Some(media) = self.media.nodes.get_mut(&node) else {
+            return;
+        };
+        let slot = match media.slot {
+            Some(slot) => slot,
+            None => {
+                let slot = self.images.alloc_slot();
+                media.slot = Some(slot);
+                self.media.stats.attached += 1;
+                self.paint_dirty.insert(self.rows.boundary[node as usize]);
+                slot
+            }
+        };
+        self.shell
+            .push(lince_wire::ShellRequest::ScaleView { slot, view, timing });
     }
 
     /// A full-bleed image, so the value track's fractions map directly to clip space.

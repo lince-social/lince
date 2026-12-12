@@ -128,10 +128,13 @@ fn grid(pictures: Signal<Vec<Arc<ScaleView>>>) -> Builder {
             );
             for x in 0..4 {
                 let i = y * 4 + x;
+                // Reserve four equal columns even with only one or two cameras.
+                // A lone 16:9 picture at full row width would cover both rows.
+                let cell = look::column(w, row, 0.);
                 let pic = w.memo(move |w| w.with(pictures, |p| p.get(i).cloned()));
                 w.effect(move |w| {
                     if let Some(view) = w.read(pic) {
-                        let n = w.scale_layer(row, view.size);
+                        let n = w.scale_layer(cell, view.size);
                         w.update_scale_view(n, view);
                     }
                 });

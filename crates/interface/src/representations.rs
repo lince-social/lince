@@ -181,6 +181,7 @@ fn run(w: &mut World, kept: &Kept, step: Step) {
                 }
                 let view = s.stage_view();
                 let timing = Arc::new(ScaleDeadline {
+                    run: None,
                     deadline,
                     on_time: on_time.clone(),
                     counted: AtomicBool::new(false),

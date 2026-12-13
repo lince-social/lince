@@ -391,23 +391,33 @@ impl FrameClock {
         if v > t { v } else { v + self.period_ns }
     }
 
-    pub fn lead_for(&self, ctx: &ArmCtx) -> u64 {
-        // Submission must precede both the parent's latch and our GPU deadline.
-        // They overlap. Only the latter contributes to the queue in pick().
-        let handoff = if self.present_latency_ns > 0 {
-            self.parent_advance_p95.min((self.period_ns / 2) as u32)
-        } else {
+    /// The parent samples ready buffers at its latch. GPU completion and the
+    /// interval from that latch to vblank are consecutive, even if the host
+    /// has already received the commit. Only GPU work occupies our queue.
+    fn parent_handoff_ns(&self) -> Ns {
+        if self.present_latency_ns == 0 {
             0
-        };
-        self.lead.lead(
-            ctx.class,
-            ctx.governor_predicted.max(handoff),
-            ctx.other_outputs_cpu,
-            self.period_ns,
-        )
+        } else {
+            u64::from(self.parent_advance_p95).min(self.period_ns / 2)
+        }
     }
 
-    /// `arm(o)`: `T` = first vblank with `T − lead ≥ now` and `T − safety − g ≥ gpu.free_at`;
+    fn finish_margin_ns(&self) -> Ns {
+        u64::from(self.lead.safety_ns) + self.parent_handoff_ns()
+    }
+
+    pub fn lead_for(&self, ctx: &ArmCtx) -> u64 {
+        let lead = self.lead.lead(
+            ctx.class,
+            ctx.governor_predicted,
+            ctx.other_outputs_cpu,
+            self.period_ns,
+        );
+        (lead + self.parent_handoff_ns())
+            .min(self.period_ns.saturating_sub(NS_PER_MS).max(LEAD_MIN_NS))
+    }
+
+    /// `arm(o)`: `T` = first vblank with `T − lead ≥ now` and `T − finish_margin − g ≥ gpu.free_at`;
     /// `latch = T − lead`.
     fn pick(&self, ctx: &ArmCtx, not_before: Ns) -> (Ns, Ns) {
         if self.unpaced {
@@ -418,14 +428,14 @@ impl FrameClock {
         let g = self.lead.gpu_estimate(ctx.class, ctx.governor_predicted) as u64;
         let c = ctx.class as usize;
         let share = lead.saturating_sub(
-            self.lead.cpu_p95[c] as u64 + self.lead.safety_ns as u64 + ctx.other_outputs_cpu as u64,
+            self.lead.cpu_p95[c] as u64 + self.finish_margin_ns() + ctx.other_outputs_cpu as u64,
         );
         let g = if Self::late_flip_rule() {
             g.min(share)
         } else {
             g
         };
-        let gpu_ready = ctx.gpu_free_at + self.lead.safety_ns as u64 + g;
+        let gpu_ready = ctx.gpu_free_at + self.finish_margin_ns() + g;
         let earliest = (ctx.now + lead).max(gpu_ready).max(not_before);
         let target = self.vblank_at_or_after(earliest);
         (target - lead, target)
@@ -616,13 +626,13 @@ impl FrameClock {
     /// free in time.
     fn fits_now(&self, ctx: &ArmCtx, target: Ns) -> bool {
         let c = ctx.class as usize;
-        let (cpu, gpu, safety) = (
+        let (cpu, gpu, margin) = (
             self.lead.cpu_p95[c] as u64,
             self.lead.gpu_p95[c] as u64,
-            self.lead.safety_ns as u64,
+            self.finish_margin_ns(),
         );
-        ctx.now + cpu + gpu + safety + ctx.other_outputs_cpu as u64 <= target
-            && ctx.gpu_free_at + safety + gpu <= target
+        ctx.now + cpu + gpu + margin + ctx.other_outputs_cpu as u64 <= target
+            && ctx.gpu_free_at + margin + gpu <= target
     }
 
     /// `on_flip(o, ts)`: the host took the pending frame at its vblank `ts`. For a display
@@ -727,9 +737,9 @@ pub fn look_ahead<T>(
             .gpu_estimate(class, governor_predicted.get(p).copied().unwrap_or(0))
             as u64;
         let c_p = clock.lead.cpu_p95[class as usize] as u64;
-        let safety = clock.lead.safety_ns as u64;
+        let margin = clock.finish_margin_ns();
         let waits_behind = latch + c_p >= busy_from;
-        if target > busy_from && waits_behind && target.saturating_sub(safety + g_p) < busy_until {
+        if target > busy_from && waits_behind && target.saturating_sub(margin + g_p) < busy_until {
             let new_latch = o_latch.saturating_sub(c_p);
             if new_latch < latch && new_latch >= now {
                 clock.state = ClockState::Armed {
@@ -1053,7 +1063,7 @@ mod tests {
         assert_eq!(c.lead_for(&early), 4_300_000);
         c.present_latency_ns = P;
         c.needs_frame = true;
-        assert_eq!(c.on_flip(t, &early), TimerAction::Set(t + P - 8_400_000));
+        assert_eq!(c.on_flip(t, &early), TimerAction::Set(t + P - 11_300_000));
         assert_eq!(c.lead.gpu_estimate(early.class, 0), 2_900_000);
         assert!(c.on_presented(t + P, t + 2 * P + P / 2 + 1));
         c.needs_frame = false;
@@ -1062,6 +1072,41 @@ mod tests {
             c.on_flip(v, &ctx(v + MS, FrameClass::FullFlat));
         }
         assert_eq!(c.parent_advance_p95, 0);
+    }
+
+    #[test]
+    fn nested_buffer_must_finish_before_the_parent_samples_it() {
+        let mut c = clock(460, 2_600);
+        c.present_latency_ns = P;
+        c.needs_frame = true;
+        let t = c.last_vblank;
+        let next = t + P;
+        let mut input = ctx(t - 4 * MS, FrameClass::FullFlat);
+        // A 4 ms early callback leaves the child 8.06 ms before its
+        // target for composition, GPU execution, safety and handoff.
+        assert_eq!(c.on_flip(t, &input), TimerAction::Set(next - 8_060_000));
+        assert_eq!(c.target(), Some(next));
+        assert_eq!(c.lead.gpu_estimate(input.class, 0), 2_600_000);
+        // The queue can be released exactly at the submit deadline.
+        input.gpu_free_at = next - 7_600_000;
+        assert!(c.fits_now(&input, next));
+        assert_eq!(c.pick(&input, t + 1).1, next);
+        input.gpu_free_at += 1;
+        assert!(!c.fits_now(&input, next));
+        assert_eq!(c.pick(&input, t + 1).1, next + P);
+    }
+
+    #[test]
+    fn nested_lead_caps_at_one_period_and_leaves_display_planes_unchanged() {
+        let mut c = clock(400, 10_000);
+        let t = c.last_vblank;
+        let input = ctx(t - 7 * MS, FrameClass::FullFlat);
+        c.present_latency_ns = P;
+        c.on_flip(t, &input);
+        assert_eq!(c.lead_for(&input), P - MS);
+        c.present_latency_ns = 0;
+        assert_eq!(c.lead_for(&input), 11_400_000);
+        assert_eq!(c.finish_margin_ns(), MS);
     }
 
     #[test]

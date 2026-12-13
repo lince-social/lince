@@ -115,18 +115,21 @@ impl Package {
         validate(&p.source()?, p.module)?;
         Ok(p)
     }
+    /// Expose B43's stimulus on the same design being routed.
+    pub fn expose_b43_movement(s: &mut Design) -> Result<()> {
+        let module = s.modules.get_mut(&1).ok_or("missing B43 module")?;
+        module.ports.insert(
+            "movement".into(),
+            Pin {
+                instance: 2,
+                terminal: 1,
+            },
+        );
+        Ok(())
+    }
     pub fn fixture() -> Result<Self> {
         let mut d = Document::reopen(include_bytes!("../tests/fixtures/b43.json"))?;
-        d.edit(d.revision(), |s| {
-            s.modules.get_mut(&1).unwrap().ports.insert(
-                "movement".into(),
-                Pin {
-                    instance: 2,
-                    terminal: 1,
-                },
-            );
-            Ok(())
-        })?;
+        d.edit(d.revision(), Self::expose_b43_movement)?;
         Self::bind(&d, 1)
     }
 }

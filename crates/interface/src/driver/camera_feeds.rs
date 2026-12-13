@@ -309,6 +309,13 @@ fn run() -> Result<(String, Vec<String>), String> {
          surfaces held {held} → {left} of {SURFACES}"
     ));
 
+    // Metadata-only access holds no surface and must not keep the table provider open.
+    feeds.revoke(TABLE, OWNER).map_err(|e| e.to_string())?;
+    if feeds.acquiring(TABLE) || feeds.pool().held() != 0 {
+        outside.push("the last table viewer");
+    }
+    feeds.revoke(TABLE, OBSERVER).map_err(|e| e.to_string())?;
+
     // Save the descriptors beside the place, reopen both and audit every file.
     let cameras = dir.path().join("cameras");
     std::fs::create_dir_all(&cameras).map_err(e)?;

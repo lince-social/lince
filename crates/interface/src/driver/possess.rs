@@ -202,8 +202,9 @@ fn reopen_store(s: &mut Session) -> Result<String, String> {
 pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     let session: Shared = Rc::new(RefCell::new(None));
     let row = look::wrap_row(w, frame);
-    let actions: [(&str, fn(&mut Session) -> Result<String, String>); 8] = [
-        (POSSESS, possess),
+    let (s, sh) = (session.clone(), show.clone());
+    let entry = look::button(w, row, POSSESS, move |w| act(w, &s, &sh, possess));
+    let actions: [(&str, fn(&mut Session) -> Result<String, String>); 7] = [
         ("Forward", |s| press(s, 1.0, 0.0)),
         ("Turn left", |s| press(s, 0.0, 1.0)),
         ("Turn right", |s| press(s, 0.0, -1.0)),
@@ -214,6 +215,44 @@ pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     ];
     for (name, action) in actions {
         let (s, sh) = (session.clone(), show.clone());
-        look::button(w, row, name, move |w| act(w, &s, &sh, action));
+        look::button(w, row, name, move |w| {
+            let active = || s.borrow().as_ref().is_some_and(|v| v.possession.is_some());
+            let was_active = active();
+            act(w, &s, &sh, action);
+            if was_active && !active() {
+                w.set_focus(Some(entry));
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+
+    #[test]
+    fn leaving_placement_returns_focus_to_the_entry_control() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 500.]);
+        stage.w().add_item(
+            1,
+            "Placement",
+            Rc::new(|w, _, parent| controls(w, parent, Rc::new(|_, _, _| {}))),
+        );
+        stage.place(1, [0., 0.], [1700., 400.], Lod::Live);
+        stage.attach();
+        let entry = stage.find(Role::Button, POSSESS).unwrap();
+        for exit in ["Cancel possession", "Commit placement"] {
+            stage.click(Role::Button, POSSESS).unwrap();
+            stage.click(Role::Button, "Forward").unwrap();
+            stage.click(Role::Button, exit).unwrap();
+            assert_eq!(stage.w().focus, Some((1, entry)));
+        }
     }
 }

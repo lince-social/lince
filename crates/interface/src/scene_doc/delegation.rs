@@ -18,11 +18,11 @@ use std::collections::VecDeque;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use lince_journal::model::ModelStore;
 use lince_journal::model::delegation::{
     Actor, Ask, Available, Desk, Done, Operation, Refused, Scripted,
 };
 use lince_journal::model::store::Refusal;
+use lince_journal::model::{Edit, ModelStore};
 use lince_scene::doc::{self, Coordinate, Decimal};
 use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
@@ -464,6 +464,33 @@ fn by_hand(s: &mut State, operation: &Operation, dir: &Path) -> Result<Done, Str
     }
 }
 
+/// The desk keeps a bounded suffix. Check each retained operation against the journal
+/// that owns the bracket document, including its request, actor and versioned detail.
+fn verify_receipts(store: &ModelStore, history: &[Done]) -> Result<(), String> {
+    if history.is_empty() && store.seen() != 0 {
+        return Err("The delegated edit history is missing.".into());
+    }
+    for (offset, done) in history.iter().rev().enumerate() {
+        let receipt = &done.receipt;
+        let edit = Edit {
+            request: receipt.request.clone(),
+            actor: receipt.actor,
+            ops: done.ops.clone(),
+        };
+        if store.seen().checked_sub(offset as u64) != Some(receipt.seq)
+            || store.receipt(&receipt.request) != Some(receipt)
+            || receipt.digest != edit.digest()
+            || (offset == 0 && receipt.revision != store.revision())
+        {
+            return Err(format!(
+                "Entry {} does not match its saved edit.",
+                receipt.seq
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn reopen(s: &mut State, dir: &Path) -> Result<String, String> {
     let store = s.store.as_mut().ok_or(view::NO_EXAMPLE)?;
     store.snapshot().map_err(|e| e.to_string())?;
@@ -473,6 +500,7 @@ fn reopen(s: &mut State, dir: &Path) -> Result<String, String> {
     *s = State::default();
     let (store, _) = ModelStore::open_dir(dir).map_err(|e| e.to_string())?;
     let desk = Desk::open(&dir.join(DESK)).map_err(|e| e.to_string())?;
+    verify_receipts(&store, desk.history())?;
     let receipts = (1..=store.seen())
         .filter(|seq| store.receipt_at(*seq).is_some())
         .count();
@@ -567,12 +595,36 @@ mod tests {
         view(s).store.expect("a store")
     }
 
-    /// The laboratory's showcase end to end, the card's check among it: Fiote's copy is
-    /// authorized and accepted while a native move lands meanwhile; both identities are in its
-    /// receipt; the operator undoes it by hand; a second request is cancelled and its late answer
-    /// changes nothing; an out-of-scope target and a superseded request are refused; with the
-    /// provider absent nothing is asked and native editing goes on; a revoked delegation's late
-    /// answer changes nothing; and a reopen keeps the receipts, the delegation and undo.
+    #[test]
+    fn a_saved_fiote_copy_and_its_manual_move_match_their_own_receipts() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("desk");
+        let mut s = State::default();
+        for action in [
+            view::Action::Open,
+            view::Action::Ask(Intent::PlaceCopy),
+            view::Action::Deliver,
+            view::Action::Reopen,
+            view::Action::Provider,
+            view::Action::Move { placement: 2 },
+            view::Action::Reopen,
+        ] {
+            run(&mut s, &action, &dir).unwrap();
+        }
+        let store = s.store.as_ref().unwrap();
+        let mut history = s.desk.history().to_vec();
+        assert_eq!(history.len(), 2);
+        assert!(history[0].delegation.is_some() && history[1].delegation.is_none());
+        assert_eq!(history[0].created, history[1].changed);
+        assert_eq!(store_of(&s).rows[2].x.as_ref(), "0.35");
+        assert!(verify_receipts(store, &history[..1]).is_err());
+        history[1].ops.clear();
+        assert!(verify_receipts(store, &history).is_err());
+    }
+
+    /// A native move invalidates Fiote's pending copy. A fresh request creates it, and
+    /// the operator undoes it by hand. Exercise cancellation, scope, supersession, an
+    /// absent provider and revocation, then reopen with receipts and undo intact.
     #[test]
     fn fiote_edits_under_the_delegation_and_the_operator_continues_by_hand() {
         let dir = scratch("delegation");
@@ -594,7 +646,9 @@ mod tests {
         );
         assert!(st.native_sees.contains("move Bracket assembly 2"));
 
-        // Authorize one edit; a native move lands while the provider has not answered.
+        // A copy reads the complete source, including the absence of overrides and
+        // hidden paths. Even an unrelated move invalidates its revision guard.
+        let expected = s.store.as_ref().unwrap().revision();
         assert_eq!(
             run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir),
             Ok(view::asked(Intent::PlaceCopy.what()))
@@ -603,6 +657,29 @@ mod tests {
         assert_eq!(
             run(&mut s, &view::Action::Move { placement: 1 }, &dir),
             Ok(view::moved("Bracket assembly 2"))
+        );
+        let moved = store_of(&s);
+        let current = s.store.as_ref().unwrap().revision();
+        assert_ne!(current, expected);
+        assert_eq!(moved.entries, 1);
+        assert_eq!(&*moved.rows[1].x, "0.6");
+        let stale = Refusal::Stale { expected, current };
+        assert_eq!(
+            run(&mut s, &deliver, &dir),
+            Ok(view::refused(&stale.to_string()))
+        );
+        let refused = store_of(&s);
+        assert!(refused.waiting.is_empty() && s.desk.pending().is_empty());
+        assert_eq!(refused.revision, moved.revision);
+        assert_eq!(refused.rows, moved.rows);
+        assert_eq!(refused.receipts, moved.receipts);
+        assert_eq!(refused.grant, st.grant);
+        assert_eq!(refused.grant.used, 0);
+
+        // Only an explicit new request may copy from the updated document.
+        assert_eq!(
+            run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir),
+            Ok(view::asked(Intent::PlaceCopy.what()))
         );
         assert_eq!(
             run(&mut s, &deliver, &dir),
@@ -630,7 +707,7 @@ mod tests {
         assert_eq!(&*st.receipts[2].what, "undo of entry 2");
         assert!(st.rows.iter().all(|r| &*r.name != "Bracket assembly 3"));
 
-        // A second request is cancelled; its late answer changes nothing.
+        // A cancelled request's late answer changes nothing.
         run(&mut s, &view::Action::Ask(Intent::PlaceCopy), &dir).expect("asked");
         assert_eq!(
             run(&mut s, &view::Action::Cancel, &dir),

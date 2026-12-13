@@ -23,7 +23,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lince_journal::model::{Edit, ModelStore};
+use lince_journal::model::{Edit, ModelStore, Receipt};
 use lince_scene::doc::{self, Coordinate, DocOp, Document};
 use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
@@ -46,6 +46,8 @@ const POPULATION: usize = 10_000;
 #[derive(Default)]
 pub(super) struct State {
     store: Option<ModelStore>,
+    /// Keep the last submitted move for comparison with the reopened board's own log.
+    last_move: Option<(Edit, Receipt)>,
     presentations: Option<Presentations>,
     surface: Option<PresentationId>,
     hud: Option<PresentationId>,
@@ -220,16 +222,32 @@ fn load(dir: &Path, doc: &Document) -> (Vec<(Which, Option<SlotId>)>, Option<Whi
     (open, input)
 }
 
+fn verify_move(store: &ModelStore, edit: &Edit, receipt: &Receipt) -> Result<(), String> {
+    let [DocOp::Move { slot, to, .. }] = edit.ops.as_slice() else {
+        return Err("Expected a single placement move.".into());
+    };
+    if receipt.digest != edit.digest()
+        || receipt.seq != store.seen()
+        || receipt.revision != store.revision()
+        || store.receipt(&edit.request) != Some(receipt)
+        || store.document().placements.get(slot).map(|p| &p.pose) != Some(to)
+    {
+        return Err("The placement and its receipt do not match the board revision.".into());
+    }
+    Ok(())
+}
+
 /// Accepts `ops` as one edit.
 fn accept(s: &mut State, ops: Vec<DocOp>) -> Result<(), String> {
     let store = s.store.as_mut().ok_or(view::NO_BOARD)?;
-    store
-        .accept(&Edit {
-            request: Text::from(nucleus::new_uid("request")),
-            actor: None,
-            ops,
-        })
-        .map_err(|e| e.to_string())?;
+    let edit = Edit {
+        request: Text::from(nucleus::new_uid("request")),
+        actor: None,
+        ops,
+    };
+    let accepted = store.accept(&edit).map_err(|e| e.to_string())?;
+    verify_move(store, &edit, &accepted.receipt)?;
+    s.last_move = Some((edit, accepted.receipt));
     if store.snapshot_due() {
         store.snapshot().map_err(|e| e.to_string())?;
     }
@@ -338,6 +356,7 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
     match action {
         view::Action::Open => open_example(s, dir),
         view::Action::Reopen => {
+            let last_move = s.last_move.take();
             let population = std::mem::take(&mut s.population);
             *s = State {
                 population,
@@ -350,6 +369,10 @@ pub(super) fn run(s: &mut State, action: &view::Action, dir: &Path) -> Result<St
             }
             let (store, _) = ModelStore::open_dir(dir).map_err(|e| e.to_string())?;
             store.document().validate().map_err(|e| e.to_string())?;
+            if let Some((edit, receipt)) = &last_move {
+                verify_move(&store, edit, receipt)?;
+            }
+            s.last_move = last_move;
             let (open, input) = load(dir, store.document());
             s.presentations = Some(Presentations::new(store.document().id.pid().0));
             s.store = Some(store);
@@ -642,6 +665,30 @@ mod tests {
 
     fn ok(s: &mut State, action: view::Action, dir: &Path) -> String {
         run(s, &action, dir).expect("done")
+    }
+
+    #[test]
+    fn the_pinned_move_reopens_with_its_exact_receipt_and_focus() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("board");
+        let mut s = State::default();
+        ok(&mut s, view::Action::Open, &dir);
+        let which = Which::Hud;
+        ok(&mut s, view::Action::Present { which }, &dir);
+        let key = key_of(&view(&s), "Part 3");
+        ok(&mut s, view::Action::Select { which, key }, &dir);
+        ok(&mut s, view::Action::Input { which }, &dir);
+        ok(&mut s, view::Action::Type { x: "0.75".into() }, &dir);
+        let (edit, mut receipt) = s.last_move.clone().unwrap();
+        ok(&mut s, view::Action::Reopen, &dir);
+        let target = view(&s).target.unwrap();
+        assert_eq!(target.which, Which::Hud);
+        assert_eq!(&*target.name, "Part 3");
+        assert_eq!(&*target.x, "0.75");
+        let store = s.store.as_ref().unwrap();
+        assert_eq!(store.receipt_at(1), Some(&receipt));
+        receipt.digest[0] ^= 1;
+        assert!(verify_move(store, &edit, &receipt).is_err());
     }
 
     /// Stage 009's showcase through the Program's part: the board on the surface, the HUD pinned

@@ -12,9 +12,11 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
+use lince_ecad::functional::{Movement, Package};
 use lince_ecad::routing::{self, B43_DRIVE, Connectivity, NetForms, Stackup, View};
 use lince_ecad::rules::Object;
 use lince_ecad::{Design, Document, Pin, Point, Side};
+use lince_incremental::counts::{self, Measured};
 use std::{cell::RefCell, rc::Rc};
 
 pub const TITLE: &str = "Board routing";
@@ -42,7 +44,7 @@ impl Default for Bench {
                 let revision = doc.revision();
                 doc.edit(revision, |d| {
                     routing::unroute(d, B43_DRIVE);
-                    Ok(())
+                    Package::expose_b43_movement(d)
                 })?;
                 Ok(doc)
             });
@@ -68,7 +70,84 @@ fn at(p: Point) -> String {
     format!("({}, {}) mm", mm(p[0]), mm(p[1]))
 }
 
+/// Probe the same source bytes and revision as the layout. The B43 contact controls the
+/// ordinary B44 lamp input. This checks the functional binding, not a solved PCB netlist.
+fn lamp_probe(doc: &Document, package: &Package) -> Result<String, String> {
+    let design = doc.design();
+    let input = package.probe(doc, "movement")?;
+    let output = package.probe(doc, "out")?;
+    let indicator = routing::cross_select(design, D1_ANODE)?;
+    let stimulus = input.net.ok_or("missing stimulus")?;
+    if design.nets.get(&stimulus).map(|net| net.name.as_str()) != Some("STIM")
+        || !routing::connectivity(design, stimulus)?.connected()
+    {
+        return Err("STIM is not routed".into());
+    }
+    if output.net != Some(B43_DRIVE)
+        || indicator.net != output.net
+        || output.pin
+            != (Pin {
+                instance: 6,
+                terminal: 1,
+            })
+        || !routing::connectivity(design, B43_DRIVE)?.connected()
+    {
+        return Err("DRIVE is not routed".into());
+    }
+
+    // B49's housing is a closed rectangular shell. Compare its measured 3D envelope
+    // with the bare substrate, without inferring component clearance or wall thickness.
+    let shell = counts::lamp_room().housing_mesh;
+    if !matches!(counts::measure(&shell), Measured::Shell { volume: Some(v), .. } if v > 0.) {
+        return Err("The housing is not closed".into());
+    }
+    let bounds = shell.bounds();
+    let board = &design.board;
+    let size = [
+        board.max[0] - board.min[0],
+        board.max[1] - board.min[1],
+        Stackup::FR4.board_nm,
+    ];
+    for (axis, extent) in size.iter().enumerate() {
+        if *extent as f64 * 1e-9 > bounds.max[axis] - bounds.min[axis] {
+            return Err("The board exceeds the housing envelope".into());
+        }
+    }
+
+    let mut sensor = Movement::default();
+    let high = sensor.sample(100_000_000, -0.05, 1.)?;
+    let read = |signal, closed| {
+        crate::driver::sensor_lamp::power(signal, closed).map_err(|e| format!("{e:?}"))
+    };
+    let on = read(high, true)?;
+    let open = read(high, false)?;
+    let after = sensor.sample(300_000_000, 2., 0.)?;
+    if !high
+        || on.brightness <= 0.98
+        || open.brightness != 0.
+        || after
+        || read(after, true)?.brightness != 0.
+    {
+        return Err("Unexpected sensor or lamp response".into());
+    }
+    Ok(format!(
+        "Revision {} · D1 and J2 on DRIVE · sensor high · lamp lit · open return dark · closed housing bounds fit {} × {} × {} mm board",
+        package.revision(),
+        mm(size[0]),
+        mm(size[1]),
+        mm(size[2])
+    ))
+}
+
 impl Bench {
+    fn check_lamp(&mut self) {
+        if let Some(doc) = &self.doc {
+            self.status = Package::bind(doc, 1)
+                .and_then(|package| lamp_probe(doc, &package))
+                .unwrap_or_else(|why| format!("Lamp unavailable · {why}"));
+        }
+    }
+
     fn route_next(&mut self) {
         let Some(doc) = self.doc.as_mut() else {
             return;
@@ -274,6 +353,7 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
         "Route next segment",
         "Undo segment",
         "Cross-select D1 pin 1",
+        "Check routed lamp",
     ] {
         let b = b.clone();
         look::button(w, row, label, move |w| {
@@ -282,6 +362,7 @@ pub fn show(w: &mut World, body: NodeIdx, b: &Rc<RefCell<Bench>>, changed: Signa
                 match label {
                     "Route next segment" => s.route_next(),
                     "Undo segment" => s.undo_segment(),
+                    "Check routed lamp" => s.check_lamp(),
                     _ => s.cross = true,
                 }
             }
@@ -305,6 +386,33 @@ mod tests {
         let doc = b.doc.as_ref().expect("B43 opens");
         let forms = routing::inspect(doc.design(), B43_DRIVE, &Stackup::FR4).expect("forms");
         forms_text(&forms, &Stackup::FR4)
+    }
+
+    #[test]
+    fn the_lamp_requires_the_current_repaired_board() {
+        let mut b = Bench::default();
+        b.check_lamp();
+        assert_eq!(b.status, "Lamp unavailable · DRIVE is not routed");
+        for _ in 0..3 {
+            b.route_next();
+        }
+        b.check_lamp();
+        assert_eq!(
+            b.status,
+            "Revision 5 · D1 and J2 on DRIVE · sensor high · lamp lit · open return dark · closed housing bounds fit 30.000 × 14.000 × 1.600 mm board"
+        );
+        let bound = Package::bind(b.doc.as_ref().unwrap(), 1).unwrap();
+        b.undo_segment();
+        b.check_lamp();
+        assert_eq!(b.status, "Lamp unavailable · DRIVE is not routed");
+        b.route_next();
+        let doc = b.doc.as_ref().unwrap();
+        assert_eq!(
+            lamp_probe(doc, &bound).unwrap_err(),
+            "board binding needs renewed evidence"
+        );
+        b.check_lamp();
+        assert!(b.status.starts_with("Revision 7 · D1 and J2 on DRIVE"));
     }
 
     #[test]

@@ -431,7 +431,7 @@ fn panel_body(w: &mut World, panel: NodeIdx, item: ItemId, ws: u8, housing: Hous
 
 // Read 20 ms after the input is set, the same observation boundary as
 // the B44 bench. This is an on-demand sample with no periodic idle work.
-fn power(
+pub(in crate::driver) fn power(
     active: bool,
     connected: bool,
 ) -> Result<lince_ecad::powered::Reading, lince_network_solver::Error> {

@@ -3,6 +3,7 @@ mod housing;
 use super::action_binding::controller;
 use crate::store::{ComponentKinds, Entry};
 pub(crate) use housing::ENTRY as HOUSING;
+pub(super) use housing::power;
 use lince_content::{
     reactive::{RtExt, Signal},
     rows::NodeIdx,

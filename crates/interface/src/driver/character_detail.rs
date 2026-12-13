@@ -192,6 +192,34 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         reopened.reference.annotations().len()
     ));
 
+    // Re-resolve both grants on the restored character. A recovered structure alone
+    // says nothing about the joint-local anchor, the saved pose or disclosure.
+    for (name, private) in [(WALKER, true), (INSPECTOR, false)] {
+        reopened
+            .add_viewer(
+                name,
+                Grant {
+                    anatomy: true,
+                    private,
+                    control: name == WALKER,
+                },
+            )
+            .map_err(fail)?;
+    }
+    let owner = reopened.context(WALKER).map_err(fail)?;
+    let limited = reopened.context(INSPECTOR).map_err(fail)?;
+    if reopened.reference.annotations() != std::slice::from_ref(&note)
+        || !note.private
+        || !owner.iter().any(|line| line.ends_with(&note.note))
+        || !limited.iter().any(|line| line == "private note withheld")
+        || limited.iter().any(|line| line.contains(&note.note))
+    {
+        return Err("The reopened annotation or its disclosure changed.".into());
+    }
+    lines.push(
+        "Reopened · same joint, anchor and pose · Walker sees the note · Inspector withheld".into(),
+    );
+
     let one = c.budgets(1).map_err(fail)?;
     let ten = c.budgets(10).map_err(fail)?;
     lines.push(format!(
@@ -233,6 +261,7 @@ mod tests {
             "Control · Inspector denied: seeing the character gives no control of it",
             "Annotation 1 · S04 on the edited pose, elbow at 60° · private · the Inspector's context withholds it",
             "Reopened · edited pose recovered · 1 of 1 annotations recovered",
+            "Reopened · same joint, anchor and pose · Walker sees the note · Inspector withheld",
             "Budgets · 44 B a skinned vertex · 5 joints · 1 of 1 at the full rate; at ten times, 5 of 10",
         ];
         for line in expected {

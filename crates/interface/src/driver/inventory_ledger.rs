@@ -197,9 +197,21 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     let first = inventory::accept(&s.pool, OWNER, HOST, &deliver, 5)
         .await
         .map_err(e)?;
+    // A delivery receipt must survive loss of the original connection and pool.
+    // Reopen this scratch ledger before retrying the same request.
+    s.pool.close().await;
+    drop(s);
+    let s = Store::open(&url).await.map_err(e)?;
     let retry = inventory::accept(&s.pool, OWNER, HOST, &deliver, 6)
         .await
         .map_err(e)?;
+    if first.replay || !retry.replay || retry.revision != first.revision {
+        return Err("The delivery did not recover its original receipt.".into());
+    }
+    lines.push(format!(
+        "Reopened the ledger · recovered delivery receipt at revision {}",
+        retry.revision
+    ));
     let (still, fulfilled) = (
         balance(&s, &output, Bucket::Reserved(ORDER.into())).await?,
         balance(&s, &output, Bucket::Fulfilled(ORDER.into())).await?,
@@ -317,4 +329,24 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
     Ok(format!(
         "{TITLE}: one of two racing reservations accepted; yield 4/5 gave {batch} kg and {loss} kg of loss with its rounding posting; the retried delivery counted once; the offline reservation kept inside its share; {unbalanced} unbalanced revisions"
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reopening_preserves_the_delivery_and_its_receipt() {
+        let (status, lines) = showcase();
+        assert!(
+            lines.iter().any(|line| {
+                line == "Reopened the ledger · recovered delivery receipt at revision 5"
+            }),
+            "{status} {lines:?}"
+        );
+        assert!(lines.iter().any(|line| {
+            line.ends_with("a replay of revision 5 · reserved 13 kg · fulfilled 7 kg")
+        }));
+        assert!(status.ends_with("0 unbalanced revisions"));
+    }
 }

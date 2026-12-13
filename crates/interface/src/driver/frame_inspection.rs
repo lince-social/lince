@@ -16,7 +16,7 @@ use lince_av::feed::Access;
 use lince_av::feed::RefRefused;
 use lince_av::feed::Viewer;
 use lince_av::feed::decode::SQUARE;
-use lince_av::feed::fixture::{self, DOORWAY, FULL_HD};
+use lince_av::feed::fixture::{self, DOORWAY, FULL_HD, TABLE};
 use lince_av::feed::ingress::room_frame;
 use lince_av::feed::vision::{
     Ask, Budget, Choice, Inspector, Light, LightAndObject, Observation, Refusal, Scripted,
@@ -96,6 +96,13 @@ fn run() -> Result<(String, Vec<String>), String> {
     feeds
         .grant(DOORWAY, VISITOR, Access::Pixels)
         .map_err(|e| e.to_string())?;
+    // The visitor can inspect doorway pixels, but sees the second feed's metadata only.
+    feeds
+        .grant(TABLE, OWNER, Access::Pixels)
+        .map_err(|e| e.to_string())?;
+    feeds
+        .grant(TABLE, VISITOR, Access::Metadata)
+        .map_err(|e| e.to_string())?;
     let mut ins = Inspector::new(
         vec![Box::new(LightAndObject::default())],
         Budget { per_second: 2 },
@@ -108,7 +115,18 @@ fn run() -> Result<(String, Vec<String>), String> {
         fixture::send_doorway(&link, FULL_HD, seq, seq);
         feeds.pump(now);
         let asked = match k {
-            1 => ins.native(&mut feeds, DOORWAY, OWNER, LightAndObject::NAME, now),
+            1 => {
+                let table = feeds.view(TABLE, VISITOR, now).map_err(|e| e.to_string())?;
+                let denied = ins.native(&mut feeds, TABLE, VISITOR, LightAndObject::NAME, now);
+                if table.pixels.is_some()
+                    || table.frame.as_ref().map(|(m, _)| m.source) != Some(TABLE)
+                    || !matches!(denied, Err(Refusal::Reference(RefRefused::Denied)))
+                    || feeds.refs_held(TABLE) != 0
+                {
+                    return Err("The second feed did not enforce metadata-only access.".into());
+                }
+                ins.native(&mut feeds, DOORWAY, VISITOR, LightAndObject::NAME, now)
+            }
             _ => ins.ask(
                 &mut feeds,
                 DOORWAY,
@@ -120,7 +138,27 @@ fn run() -> Result<(String, Vec<String>), String> {
             ),
         };
         let pending = asked.map_err(text)?;
+        let viewer = pending.reference.viewer;
+        let meta = pending.reference.meta.clone();
         let o = ins.run(&mut feeds, pending, now).map_err(text)?;
+        if viewer != (if k == 1 { VISITOR } else { OWNER })
+            || meta.source != DOORWAY
+            || o.source != meta.source
+            || o.generation != meta.generation
+            || o.capture_ns != meta.capture_ns
+            || o.sequence != seq
+            || o.sequence != meta.sequence
+            || o.size != FULL_HD
+            || feeds.refs_held(DOORWAY) != 0
+        {
+            return Err("The observation did not match its issued frame or release it.".into());
+        }
+        if viewer == VISITOR {
+            out.push(format!(
+                "Visitor · source {} frame {} generation {} · source {} metadata only",
+                o.source.0, o.sequence, o.generation, TABLE.0
+            ));
+        }
         if !agrees(&o) {
             outside.push("an observation");
         }
@@ -154,7 +192,18 @@ fn run() -> Result<(String, Vec<String>), String> {
     let released = feeds.pool().held();
     let runs = ins.runs;
     let refused = ins.run(&mut feeds, pending, now + SECOND / 30);
+    let again = ins.native(
+        &mut feeds,
+        DOORWAY,
+        VISITOR,
+        LightAndObject::NAME,
+        now + SECOND / 30,
+    );
     if refused != Err(Refusal::Reference(RefRefused::Revoked))
+        || !matches!(again, Err(Refusal::Reference(RefRefused::Denied)))
+        || feeds.refs_held(DOORWAY) != 0
+        || !feeds.acquiring(DOORWAY)
+        || !feeds.acquiring(TABLE)
         || released >= held
         || ins.runs != runs
     {
@@ -192,6 +241,22 @@ fn run() -> Result<(String, Vec<String>), String> {
         over.err().map_or("answered".to_string(), |r| r.to_string())
     ));
 
+    // Both sources still have an owner until the last request has been checked.
+    feeds.revoke(TABLE, VISITOR).map_err(|e| e.to_string())?;
+    for source in [DOORWAY, TABLE] {
+        feeds.revoke(source, OWNER).map_err(|e| e.to_string())?;
+        if feeds.acquiring(source) || feeds.refs_held(source) != 0 {
+            return Err("A feed still holds a reader or reference after release.".into());
+        }
+    }
+    let held = feeds.pool().held();
+    if held != 0 {
+        return Err(format!("{held} decoded surfaces remain after release."));
+    }
+    out.push(format!(
+        "Both feeds released · 0 frame references · {held} decoded surfaces"
+    ));
+
     let status = if outside.is_empty() {
         format!(
             "{TITLE}: Fiote and the native control saw the light go off, on and dim and the object \
@@ -227,6 +292,12 @@ mod tests {
                 .iter()
                 .any(|l| l.starts_with("Frame 31 · native control · light on"))
         );
+        assert!(lines.iter().any(|line| {
+            line == "Visitor · source 94001 frame 31 generation 1 · source 94002 metadata only"
+        }));
+        assert!(lines.iter().any(|line| {
+            line == "Both feeds released · 0 frame references · 0 decoded surfaces"
+        }));
         assert!(lines.iter().any(|l| l.starts_with(
             "Revoked the visitor before inference · access was revoked before the frame was used"
         )));

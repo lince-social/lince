@@ -2757,6 +2757,26 @@ impl<'a> FrameEncoder<'a> {
                 end += 1;
             }
             self.bind(pipeline);
+            // A cached command buffer reads the next frame's commands from staging.
+            // Only embed CPU draw arguments when recording a one-use command buffer.
+            if self.fast.is_none() && cmds.len() <= 8 {
+                for cmd in &cmds[start..end] {
+                    // SAFETY: same active pass, bound pipeline, scene set and DrawCmd
+                    // values as the indirect path. The shaders read vertex and instance
+                    // indices and do not use a per-draw ID.
+                    unsafe {
+                        self.dev().cmd_draw(
+                            self.cb,
+                            cmd.vertex_count,
+                            cmd.instance_count,
+                            cmd.first_vertex,
+                            cmd.first_instance,
+                        )
+                    };
+                }
+                start = end;
+                continue;
+            }
             let mut done = start;
             while done < end {
                 let n = (end - done)

@@ -115,11 +115,19 @@ pub enum FlushError {
     SaveFailed,
 }
 
+#[derive(Default)]
 struct Shared {
     stop: AtomicBool,
     failed: AtomicBool,
     /// What an undo and a redo would do now, by their actions' labels (P-71).
     labels: std::sync::Mutex<(Option<Text>, Option<Text>)>,
+}
+
+impl Shared {
+    fn fail(&self, events: &mut rtrb::Producer<Event>, e: &io::Error) {
+        self.failed.store(true, Ordering::Release);
+        let _ = events.push(Event::SaveFailed(e.to_string()));
+    }
 }
 
 /// What an undo and a redo would do now, for an Undo command's name ("Undo move of 'Kanban'").
@@ -395,11 +403,7 @@ impl Journal {
     ) -> io::Result<(Journal, Recovered, Vec<Sender>)> {
         let epoch = Instant::now();
         let (core, recovered) = JournalCore::open(storage, options.config.clone(), 0)?;
-        let shared = Arc::new(Shared {
-            stop: AtomicBool::new(false),
-            failed: AtomicBool::new(false),
-            labels: std::sync::Mutex::new((None, None)),
-        });
+        let shared = Arc::new(Shared::default());
         let (event_tx, events) = rtrb::RingBuffer::new(1_024);
         let mut lanes = Vec::new();
         let mut halves = Vec::new();
@@ -554,6 +558,45 @@ struct Synced {
     result: io::Result<()>,
 }
 
+/// After joining the sync helper, report every failure even if the final retry succeeds.
+fn drain_syncs<S: Storage>(
+    core: &mut JournalCore<S>,
+    completed: mpsc::Receiver<Synced>,
+    now: &dyn Fn() -> Nanos,
+    shared: &Shared,
+    events: &mut rtrb::Producer<Event>,
+) {
+    for done in completed {
+        if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
+            shared.fail(events, &e);
+        }
+    }
+    if let Err(e) = core.sync_now(now) {
+        shared.fail(events, &e);
+    }
+}
+
+/// The writer has stopped. Finish snapshots and report errors without queuing new cleanup.
+fn drain_writes<S: Storage>(
+    core: &mut JournalCore<S>,
+    completed: mpsc::Receiver<Written>,
+    now: &dyn Fn() -> Nanos,
+    shared: &Shared,
+    events: &mut rtrb::Producer<Event>,
+) {
+    for written in completed {
+        let result = match written {
+            Written::Snapshot { seq, result, .. } => {
+                core.finish_snapshot(seq, result, now()).map(|_| ())
+            }
+            Written::Removed(result) => result,
+        };
+        if let Err(e) = result {
+            shared.fail(events, &e);
+        }
+    }
+}
+
 /// One helper thread that runs jobs in order and wakes the journal after each.
 fn helper<J: Send + 'static, D: Send + 'static>(
     name: &str,
@@ -581,10 +624,6 @@ fn run<S: Storage>(
     let now = move || epoch.elapsed().as_nanos() as u64;
     let emit = |events: &mut rtrb::Producer<Event>, e: Event| {
         let _ = events.push(e);
-    };
-    let fail = |events: &mut rtrb::Producer<Event>, e: &io::Error| {
-        shared.failed.store(true, Ordering::Release);
-        let _ = events.push(Event::SaveFailed(e.to_string()));
     };
     let me = thread::current();
     let syncer = helper("journal-sync", me.clone(), move |task: SyncTask| {
@@ -624,7 +663,7 @@ fn run<S: Storage>(
     let (Ok((sync_tx, sync_rx, sync_thread)), Ok((snap_tx, snap_rx, snap_thread))) =
         (syncer, writer)
     else {
-        fail(
+        shared.fail(
             &mut events,
             &io::Error::other("the journal's helper threads could not start"),
         );
@@ -641,7 +680,7 @@ fn run<S: Storage>(
     {
         Ok(Some(task)) => send_sync(core, task),
         Ok(None) => {}
-        Err(e) => fail(events, &e),
+        Err(e) => shared.fail(events, &e),
     };
     let mut drained: Vec<(usize, Msg)> = Vec::new();
     type Waiter = (u64, usize, u64, Option<Thread>);
@@ -659,7 +698,7 @@ fn run<S: Storage>(
                    waiting: &mut Vec<Waiter>| {
         while let Ok(done) = sync_rx.try_recv() {
             if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
-                fail(events, &e);
+                shared.fail(events, &e);
             }
             waiting.retain(|(id, lane, token, waiter)| {
                 let done_now = *id <= done.id;
@@ -712,7 +751,7 @@ fn run<S: Storage>(
                         );
                     }
                     if let Err(e) = result {
-                        fail(&mut events, &e);
+                        shared.fail(&mut events, &e);
                     }
                 }
                 Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
@@ -746,7 +785,7 @@ fn run<S: Storage>(
                         }
                         let (_, disk) = core.push(t, wall, &batch);
                         if let Err(e) = disk {
-                            fail(&mut events, &e);
+                            shared.fail(&mut events, &e);
                         }
                         relabel(&core);
                         Ok(())
@@ -758,7 +797,7 @@ fn run<S: Storage>(
                     relabel(&core);
                     let _ = reply.send(undone);
                     if let Err(e) = result {
-                        fail(&mut events, &e);
+                        shared.fail(&mut events, &e);
                     }
                 }
             }
@@ -810,7 +849,7 @@ fn run<S: Storage>(
                 }
                 Ok(None) => core.last_sync_in_flight(),
                 Err(e) => {
-                    fail(&mut events, &e);
+                    shared.fail(&mut events, &e);
                     None
                 }
             };
@@ -833,7 +872,7 @@ fn run<S: Storage>(
                     emit(&mut events, Event::SnapshotSlow);
                 }
             }
-            Err(e) => fail(&mut events, &e),
+            Err(e) => shared.fail(&mut events, &e),
         }
         if want_snapshot && !core.snapshot_pending() {
             want_snapshot = false;
@@ -846,7 +885,7 @@ fn run<S: Storage>(
                         let _ = snap_tx.send(WriterJob::Write(Box::new(job)));
                     }
                 }
-                Err(e) => fail(&mut events, &e),
+                Err(e) => shared.fail(&mut events, &e),
             }
         }
         collect(&mut core, &lanes, &mut events, &mut waiting);
@@ -878,10 +917,10 @@ fn run<S: Storage>(
                                 let _ = snap_tx.send(WriterJob::Remove(cleanup));
                             }
                         }
-                        Err(e) => fail(&mut events, &e),
+                        Err(e) => shared.fail(&mut events, &e),
                     }
                 }
-                Written::Removed(Err(e)) => fail(&mut events, &e),
+                Written::Removed(Err(e)) => shared.fail(&mut events, &e),
                 Written::Removed(Ok(())) => {}
             }
         }
@@ -899,23 +938,24 @@ fn run<S: Storage>(
         }
     }
     drop(sync_tx);
-    let _ = sync_thread.join();
-    while let Ok(done) = sync_rx.try_recv() {
-        let _ = core.finish_sync(done.id, done.result, done.took, done.ended);
+    if sync_thread.join().is_err() {
+        shared.fail(
+            &mut events,
+            &io::Error::other("journal sync helper panicked"),
+        );
     }
-    if let Err(e) = core.sync_now(&now) {
-        fail(&mut events, &e);
-    }
+    drain_syncs(&mut core, sync_rx, &now, &shared, &mut events);
     for (_, lane, token, waiter) in waiting.drain(..) {
         ack(&lanes, lane, token, waiter);
     }
     drop(snap_tx);
-    let _ = snap_thread.join();
-    while let Ok(written) = snap_rx.try_recv() {
-        if let Written::Snapshot { seq, result, .. } = written {
-            let _ = core.finish_snapshot(seq, result, now());
-        }
+    if snap_thread.join().is_err() {
+        shared.fail(
+            &mut events,
+            &io::Error::other("journal snapshot writer panicked"),
+        );
     }
+    drain_writes(&mut core, snap_rx, &now, &shared, &mut events);
     core.stats().clone()
 }
 

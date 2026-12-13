@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::*;
 use crate::recover::recover;
 use crate::storage::DirStorage;
-use crate::testkit::{Rng, random_batch};
+use crate::testkit::{MemDisk, MemStorage, Rng, random_batch};
 use lince_scene::model::{Scene, Value};
 use lince_scene::op::{SceneOp, WorkspaceValue};
 use lince_scene::pid::Pid;
@@ -61,11 +61,98 @@ fn the_thread_saves_what_it_is_given() {
     assert_eq!(recover_dir(dir.path()).scene, live);
 }
 
+fn journal_with_edit() -> JournalCore<MemStorage> {
+    let storage = MemStorage::new(MemDisk::default());
+    let (mut core, _) = JournalCore::open(storage, Config::default(), 0).expect("open");
+    let batch = Batch::one(SceneOp::Setting {
+        pid: Pid(1),
+        key: "k".into(),
+        value: Some(Value::Int(1)),
+    });
+    core.push(0, 0, &batch).1.expect("append");
+    core
+}
+
+/// Supply the completion left in the channel after the helper exits. The in-memory
+/// disk accepts the retry, so only the drained result can report the failure.
+fn failed_sync_at_shutdown() -> (Shared, Stats) {
+    let mut core = journal_with_edit();
+    let task = core.begin_sync().expect("prepare").expect("pending sync");
+    let (tx, rx) = mpsc::channel();
+    tx.send(Synced {
+        id: task.id,
+        result: Err(io::Error::other("last sync failed")),
+        took: Duration::from_nanos(1),
+        ended: 1,
+    })
+    .expect("completion");
+    drop(tx);
+
+    let shared = Shared::default();
+    let (mut events, mut received) = rtrb::RingBuffer::new(1);
+    drain_syncs(&mut core, rx, &|| 2, &shared, &mut events);
+    assert!(core.is_synced());
+    assert_eq!(core.stats().syncs, 1);
+    let disk = core.storage().snapshot_of_disk();
+    assert_eq!(disk.durable_bytes(), disk.total_bytes());
+    assert!(matches!(
+        received.pop(),
+        Ok(Event::SaveFailed(message)) if message == "last sync failed"
+    ));
+    (shared, core.stats().clone())
+}
+
+#[test]
+fn shutdown_reports_a_failed_sync_even_when_the_retry_succeeds() {
+    let (shared, _) = failed_sync_at_shutdown();
+    assert!(shared.failed.load(Ordering::Acquire));
+}
+
+#[cfg(feature = "measure")]
+#[test]
+#[should_panic(expected = "journal I/O failed")]
+fn a_failed_shutdown_sync_invalidates_the_durability_measurement() {
+    let (shared, stats) = failed_sync_at_shutdown();
+    assert_durability(&shared, &stats, Config::default().durable_within);
+}
+
+#[test]
+fn shutdown_reports_both_cleanup_and_snapshot_failures() {
+    let mut core = journal_with_edit();
+    core.sync_now(&|| 1).expect("sync");
+    let (_, job) = core.start_snapshot(2, 0).expect("prepare");
+    let (tx, rx) = mpsc::channel();
+    tx.send(Written::Removed(Err(io::Error::other("cleanup failed"))))
+        .expect("cleanup result");
+    tx.send(Written::Snapshot {
+        seq: job.expect("snapshot").seq,
+        bytes: 0,
+        #[cfg(feature = "measure")]
+        encode: Duration::ZERO,
+        #[cfg(feature = "measure")]
+        write: Duration::ZERO,
+        result: Err(io::Error::other("snapshot failed")),
+    })
+    .expect("snapshot result");
+    drop(tx);
+
+    let shared = Shared::default();
+    let (mut events, mut received) = rtrb::RingBuffer::new(2);
+    drain_writes(&mut core, rx, &|| 3, &shared, &mut events);
+    assert!(shared.failed.load(Ordering::Acquire));
+    assert!(!core.snapshot_pending());
+    assert_eq!(core.stats().snapshots, 0);
+    for expected in ["cleanup failed", "snapshot failed"] {
+        assert!(matches!(
+            received.pop(),
+            Ok(Event::SaveFailed(message)) if message == expected
+        ));
+    }
+}
+
 /// A query runs on the journal thread. A due sync must already be running on its helper.
 #[test]
 fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
-    use crate::testkit::{MemDisk, MemStorage};
-
     let storage = MemStorage::new(MemDisk::default());
     let mut options = Options::default();
     options.config.commit_delay = Duration::ZERO;
@@ -461,6 +548,11 @@ fn measure_time_to_durable() {
         worst.sync as f64 / 1e6,
         worst.previous_overlap as f64 / 1e6,
     );
+    assert_durability(&shared, &stats, deadline);
+}
+
+#[cfg(feature = "measure")]
+fn assert_durability(shared: &Shared, stats: &Stats, deadline: Duration) {
     // The bucket starting at 50 ms includes waits exactly on the deadline.
     // Check every sync against the budget using the unrounded maximum.
     assert!(!shared.failed.load(Ordering::Acquire), "journal I/O failed");

@@ -156,6 +156,9 @@ pub struct FrameRec {
     pub cpu_ns: u32,
     pub n: FrameCounts,
     pub late: bool,
+    /// A visible source requested continuous motion at this flip. A gap after an
+    /// idle frame alone is no evidence that the output missed a deadline.
+    pub continuous: bool,
     pub why: MissReason,
 }
 

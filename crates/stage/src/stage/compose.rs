@@ -1216,6 +1216,7 @@ impl<H: Host> Stage<H> {
             cpu_ns: cpu0.since(),
             n,
             late: false,
+            continuous: false,
             why: MissReason::None,
         });
         let slot = recorded.submitted.slot;
@@ -1421,6 +1422,7 @@ impl<H: Host> Stage<H> {
                 ..FrameCounts::default()
             },
             late: false,
+            continuous: false,
             why: MissReason::None,
         });
         true
@@ -2057,6 +2059,7 @@ impl<H: Host> Stage<H> {
                 ..FrameCounts::default()
             },
             late: false,
+            continuous: false,
             why: MissReason::None,
         });
         true

@@ -14,6 +14,8 @@
 
 #[cfg(feature = "measure")]
 pub(crate) mod measure;
+#[cfg(feature = "measure")]
+mod output_trace;
 
 use std::collections::HashMap;
 use std::io;
@@ -284,6 +286,8 @@ type RelationArea = ([f64; 2], [f32; 2], u32, Pid, lince_scene::PlacementFlags);
 
 /// What the Stage thread needs to set up and run, on either host.
 struct StageSetup {
+    #[cfg(feature = "measure")]
+    presses: PressTraces,
     centre: [f64; 2],
     zoom: f64,
     /// The relation Area, when the saved scene has one.
@@ -588,6 +592,8 @@ fn run_stage<H: lince_stage::host::Host>(
         empty,
     });
     let report = stage.run_with(&mut ext);
+    #[cfg(feature = "measure")]
+    s.presses.capture(&stage);
     if save_cameras {
         ext.save_cameras(&stage);
     }
@@ -1022,7 +1028,11 @@ pub fn run_on(
         false => None,
     };
     let (started_tx, started_rx) = mpsc::channel();
+    #[cfg(feature = "measure")]
+    let presses = PressTraces::default();
     let setup = StageSetup {
+        #[cfg(feature = "measure")]
+        presses: presses.clone(),
         centre,
         zoom,
         area: rel.as_ref().map(|rel| {
@@ -1270,6 +1280,12 @@ pub fn run_on(
     let content_carry_grants = Arc::clone(&carry_grants);
     let park_session = opts.session;
     let effect_uids = Arc::clone(&interner);
+    #[cfg(feature = "measure")]
+    let tracing_outputs = recorded || opts.park_trace;
+    #[cfg(feature = "measure")]
+    let (markers, intervals) = tracing_outputs
+        .then(crate::driver::workflow_record::MeasureMarkers::channel)
+        .unzip();
     let (poster_tx, poster_rx) = mpsc::channel::<lince_content::jobs::Poster>();
     let content_join =
         thread::Builder::new()
@@ -1279,6 +1295,10 @@ pub fn run_on(
                     let _ = plan.apply(crate::priority::Class::Raised);
                 }
                 let mut c = Content::new(grants, fonts)?;
+                #[cfg(feature = "measure")]
+                if let Some(markers) = markers {
+                    c.w.set_ext(std::rc::Rc::new(markers));
+                }
                 crate::geist::install(&mut c.w);
                 let _ = poster_tx.send(c.w.poster());
                 crate::practice::install(&mut c.w, content_practice, practice_workspaces);
@@ -2872,11 +2892,17 @@ pub fn run_on(
             },
         )
     });
+    #[cfg(feature = "measure")]
+    let mut interrupted = false;
     if opts.session || opts.until_end {
         #[cfg(feature = "measure")]
         let (before, start) = (ProcSample::take(), now());
         if opts.until_end && !hold.is_zero() {
-            let _ = session_ended.recv_timeout(hold);
+            let _ended = session_ended.recv_timeout(hold);
+            #[cfg(feature = "measure")]
+            {
+                interrupted = !matches!(_ended, Err(mpsc::RecvTimeoutError::Timeout));
+            }
         } else {
             let _ = session_ended.recv();
         }
@@ -2892,9 +2918,10 @@ pub fn run_on(
     } else if !hold.is_zero() {
         #[cfg(feature = "measure")]
         let (before, start) = (ProcSample::take(), now());
-        let _ = session_ended.recv_timeout(hold);
+        let _ended = session_ended.recv_timeout(hold);
         #[cfg(feature = "measure")]
         {
+            interrupted = !matches!(_ended, Err(mpsc::RecvTimeoutError::Timeout));
             phases.push(Phase {
                 name: "hold",
                 start,
@@ -2977,6 +3004,33 @@ pub fn run_on(
     #[cfg(feature = "measure")]
     let period_ns = report.outputs.first().map_or(16_666_667, |o| o.period_ns);
     #[cfg(feature = "measure")]
+    let physical_input = tracing_outputs
+        && on_displays
+        && !interrupted
+        && !headless
+        && !scripted
+        && opts.drive.is_none()
+        && !opts.elements
+        && !opts.elements_remove
+        && !opts.terminal
+        && !opts.editor
+        && !opts.switch
+        && opts.pan_seconds == 0;
+    #[cfg(feature = "measure")]
+    let workflow_intervals: Vec<_> = intervals.iter().flat_map(|rx| rx.try_iter()).collect();
+    // Workflow intervals overlap the session. Include them only in the per-display
+    // trace, where their monotonic bounds identify the corresponding accepted row.
+    #[cfg(feature = "measure")]
+    let traced_phases: Vec<_> = phases
+        .iter()
+        .copied()
+        .chain(workflow_intervals.iter().map(|row| Phase {
+            name: "workflow",
+            start: row.t0_ns,
+            end: row.t1_ns,
+        }))
+        .collect();
+    #[cfg(feature = "measure")]
     let record = serde_json::json!({
         "cards": cards_found,
         "saved_members": saved_members,
@@ -3042,6 +3096,9 @@ pub fn run_on(
         "host": report.host,
         "driver_env": lince_stage::gpu::driver_env::in_effect().into_iter().map(|(k, v)| (k.to_string(), serde_json::json!(v))).collect::<serde_json::Map<_, _>>(),
         "frames_total": report.frame_totals.first(),
+        "workflow_intervals": workflow_intervals,
+        "output_traces": tracing_outputs.then(|| output_trace::record(&report, &traced_phases, on_displays && !headless, interrupted)),
+        "physical_input": presses.record(&report, &traced_phases, physical_input),
         "phases": phases.iter().map(|p| phase_record(frames, &report.overruns, p, period_ns)).collect::<Vec<_>>(),
         "void_phases": phases.iter().filter(|p| hidden_frames(frames, p) > 0).map(|p| p.name).collect::<Vec<_>>(),
         "input_latency": latency.iter().map(|(name, traced)| serde_json::json!({ "phase": name, "classes": latency_record(traced, period_ns) })).collect::<Vec<_>>(),

@@ -172,6 +172,33 @@ impl std::fmt::Debug for Ended {
 /// window, no free virtual terminal or seat for the session), or one of the interface's threads
 /// failed.
 pub fn run(interface: Interface<'_>) -> io::Result<Ended> {
+    run_inner(
+        interface,
+        #[cfg(feature = "measure")]
+        None,
+    )
+}
+
+/// Record just the display timings and accepted workflow intervals of a Park
+/// session. Keep the regular workspace restore, camera and application paths.
+#[cfg(feature = "measure")]
+pub fn run_with_trace(interface: Interface<'_>, path: &Path) -> io::Result<Ended> {
+    use std::os::unix::fs::OpenOptionsExt;
+    if matches!(interface.mode, Mode::Window { .. }) {
+        return Err(io::Error::other("A display trace requires a Park session"));
+    }
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path)?;
+    run_inner(interface, Some(file))
+}
+
+fn run_inner(
+    interface: Interface<'_>,
+    #[cfg(feature = "measure")] trace: Option<std::fs::File>,
+) -> io::Result<Ended> {
     let Interface {
         data_dir,
         runtime,
@@ -190,6 +217,8 @@ pub fn run(interface: Interface<'_>) -> io::Result<Ended> {
     let mut options = WindowOptions {
         #[cfg(feature = "measure")]
         script: false,
+        #[cfg(feature = "measure")]
+        park_trace: trace.is_some(),
         until_end: true,
         applications,
         opens: Opens {
@@ -224,6 +253,20 @@ pub fn run(interface: Interface<'_>) -> io::Result<Ended> {
         tray,
     };
     let (_record, after) = crate::window::run_on(&config, &options, Some(lent))?;
+    #[cfg(feature = "measure")]
+    if let Some(file) = trace {
+        use std::io::Write;
+        // Do not export the full development report, which can include programs,
+        // environment settings and other details unrelated to these measurements.
+        let mut record = _record;
+        let mut fields = serde_json::Map::new();
+        for key in ["output_traces", "physical_input", "workflow_intervals"] {
+            fields.insert(key.into(), record[key].take());
+        }
+        let mut writer = io::BufWriter::new(file);
+        serde_json::to_writer(&mut writer, &fields)?;
+        writer.flush()?;
+    }
     Ok(Ended {
         backup: after.backup,
     })

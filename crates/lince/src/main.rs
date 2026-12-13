@@ -163,6 +163,16 @@ fn main() -> Result<(), Error> {
     if park_mode && has_arg(&args, "--server") {
         return Err(Error::other("Choose either --park or --server."));
     }
+    if has_arg(&args, "--park-trace") {
+        if !park_mode || !cfg!(feature = "measure") {
+            return Err(Error::other(
+                "--park-trace requires a Park session in a measure build",
+            ));
+        }
+        if arg_value(&args, "--park-trace").is_none_or(|p| p.is_empty() || p.starts_with("--")) {
+            return Err(Error::other("Pass a new output file after --park-trace"));
+        }
+    }
     if application
         .as_ref()
         .is_some_and(|arguments| arguments.first().is_none_or(String::is_empty))
@@ -414,7 +424,7 @@ fn main() -> Result<(), Error> {
                 tray: !has_arg(&args, "--no-tray"),
             }
         };
-        let ended = lince_interface::product::run(Interface {
+        let interface = Interface {
             data_dir: data_dir.clone(),
             runtime: runtime.handle().clone(),
             cell: cell.runtime().clone(),
@@ -423,7 +433,14 @@ fn main() -> Result<(), Error> {
             applications: application.into_iter().collect(),
             showoff: has_arg(&args, "--showoff"),
             laboratory: has_arg(&args, "--laboratory-fiote"),
-        });
+        };
+        #[cfg(feature = "measure")]
+        let ended = match arg_value(&args, "--park-trace") {
+            Some(path) => lince_interface::product::run_with_trace(interface, path.as_ref()),
+            None => lince_interface::product::run(interface),
+        };
+        #[cfg(not(feature = "measure"))]
+        let ended = lince_interface::product::run(interface);
         runtime.block_on(cell.shutdown());
         let ended = ended?;
         if park_mode {
@@ -511,6 +528,8 @@ fn print_help() {
     );
     println!("      --park-duration N  Limit a nested session to N seconds");
     println!("      --park-outputs N   Simulate N outputs in a nested session");
+    #[cfg(feature = "measure")]
+    println!("      --park-trace FILE  Save per-display timings to a new file when Park ends");
     println!("      --showoff        Open the saved Laboratory showoff workspace");
     println!("                       Pass -- PROGRAM ARGUMENTS to open an application in Park");
     println!("      --port <port>     Override the local HTTP listen port");

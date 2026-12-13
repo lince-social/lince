@@ -496,7 +496,12 @@ fn periods_after(r: &FrameRec, period: u64) -> u64 {
 /// window while its target is inside, or vice versa. Repeated attempts at one
 /// target can earn only one credit. Count the observed targets and infer gaps
 /// from their entire span, so nested clock jitter is not rounded at every flip.
-fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64, u64, u64) {
+/// Returns (distinct targets, due, on time) for one continuously moving output.
+/// The whole interval must demand frames, including both ends.
+pub fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64, u64, u64) {
+    if period == 0 || t1 <= t0 {
+        return (0, 0, 0);
+    }
     let mut targets = std::collections::BTreeMap::<Ns, bool>::new();
     for r in frames
         .iter()

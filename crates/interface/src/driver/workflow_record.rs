@@ -12,7 +12,9 @@ use lince_scene::{Text, Value};
 use lince_stage::stage::presentation_meter::Deadlines;
 use lince_workspace::model::StoreGroup;
 use serde::{Deserialize, Serialize};
-use std::{cell::RefCell, rc::Rc, time::Instant};
+#[cfg(feature = "measure")]
+use std::sync::mpsc;
+use std::{cell::RefCell, rc::Rc};
 
 pub const ENTRY: Entry = Entry {
     kind: "workspace.workflow_record",
@@ -269,10 +271,20 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                         );
                         return;
                     }
+                    #[cfg(feature = "measure")]
+                    let marker = w.ext::<MeasureMarkers>().map(|out| (out, MeasureMarker::from_row(sample)));
                     *state = None;
                     let message = summary(&rows);
                     drop(rows);
                     w.set(saved, Some(data.into()));
+                    #[cfg(feature = "measure")]
+                    let message = if let Some((out, marker)) = marker
+                        && !marker.is_some_and(|m| out.0.try_send(m).is_ok())
+                    {
+                        format!("{message} · Saved without a trace marker.")
+                    } else {
+                        message
+                    };
                     w.set(status, message.into());
                     clear_observations(w);
                 });
@@ -403,7 +415,7 @@ impl Scope {
 struct Start {
     scope: Scope,
     phase: &'static str,
-    at: Instant,
+    at_ns: lince_wire::Ns,
     frames: Deadlines,
     #[cfg(feature = "measure")]
     process: crate::window::measure::ProcSample,
@@ -446,7 +458,7 @@ impl Interval {
             #[cfg(feature = "measure")]
             process: crate::window::measure::ProcSample::take(),
             frames: Deadlines::now(),
-            at: Instant::now(),
+            at_ns: lince_wire::now_ns(),
         })
     }
 }
@@ -472,6 +484,9 @@ impl Observed {
             if !n.is_finite() || n < 0. || (i == 0 && n == 0.) || (i == 3 && n.fract() != 0.) {
                 return Err("Check the refresh rate, durations and whole count of rest sources.");
             }
+            if i == 1 && n == 0. {
+                return Err("Zero Stage CPU means no measurement. Leave the field empty.");
+            }
             measured[i] = Some(n);
         }
         let [
@@ -496,6 +511,12 @@ struct Row {
     scope: Scope,
     phase: String,
     ms: f64,
+    // The Stage trace uses the same monotonic clock and half-open interval [t0, t1).
+    // Keep measured bounds through a later save in an ordinary build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    t0_ns: Option<lince_wire::Ns>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    t1_ns: Option<lince_wire::Ns>,
     session_peak_kib: Option<u64>,
     on_time: u64,
     late: u64,
@@ -505,9 +526,56 @@ struct Row {
     #[serde(default)]
     process: serde_json::Value,
 }
+
+/// Only the current session's accepted intervals enter its Stage report. Keep operator
+/// text and identity in the explicitly exported measurements.
+#[cfg(feature = "measure")]
+#[derive(Debug, Serialize)]
+pub(crate) struct MeasureMarker {
+    pub(crate) id: u8,
+    pub(crate) scale: u8,
+    pub(crate) phase: &'static str,
+    pub(crate) input_digest: String,
+    pub(crate) contract_digest: String,
+    pub(crate) t0_ns: lince_wire::Ns,
+    pub(crate) t1_ns: lince_wire::Ns,
+}
+
+#[cfg(feature = "measure")]
+impl MeasureMarker {
+    fn from_row(row: &Row) -> Option<Self> {
+        Some(Self {
+            id: row.scope.id,
+            scale: row.scope.scale,
+            phase: match row.phase.as_str() {
+                "Cold" => "Cold",
+                "Warm" => "Warm",
+                "Mixed" => "Mixed",
+                _ => return None,
+            },
+            input_digest: row.scope.input_digest.clone(),
+            contract_digest: row.scope.contract_digest.clone(),
+            t0_ns: row.t0_ns?,
+            t1_ns: row.t1_ns?,
+        })
+    }
+}
+
+#[cfg(feature = "measure")]
+pub(crate) struct MeasureMarkers(mpsc::SyncSender<MeasureMarker>);
+
+#[cfg(feature = "measure")]
+impl MeasureMarkers {
+    pub(crate) fn channel() -> (Self, mpsc::Receiver<MeasureMarker>) {
+        // Ten workflows, three scales and three phases. Content never waits on the report.
+        let (tx, rx) = mpsc::sync_channel(10 * 3 * 3);
+        (Self(tx), rx)
+    }
+}
+
 impl Start {
     fn stop(&self) -> Row {
-        let ms = self.at.elapsed().as_secs_f64() * 1000.;
+        let end_ns = lince_wire::now_ns();
         let f = self.frames.elapsed();
         let session_peak_kib = std::fs::read_to_string("/proc/self/status")
             .ok()
@@ -524,7 +592,9 @@ impl Start {
             observed_limits: Observed::default(),
             scope: self.scope.clone(),
             phase: self.phase.into(),
-            ms,
+            ms: end_ns.saturating_sub(self.at_ns) as f64 / 1e6,
+            t0_ns: cfg!(feature = "measure").then_some(self.at_ns),
+            t1_ns: cfg!(feature = "measure").then_some(end_ns),
             session_peak_kib,
             on_time: f.on_time,
             late: f.late,
@@ -550,7 +620,7 @@ fn summary(rows: &[Row]) -> String {
         }
         let m = &row.observed_limits;
         for (name, value, limit) in [
-            ("Stage CPU p50", m.stage_cpu_p50_ms, 1.),
+            ("Stage CPU p50", m.stage_cpu_p50_ms.filter(|v| *v > 0.), 1.),
             ("Press to flip p95", m.input_p95_ms, 33.),
             ("Continuous rest sources", m.continuous_rest_sources, 0.),
         ] {
@@ -565,11 +635,11 @@ fn summary(rows: &[Row]) -> String {
         let total = u128::from(row.on_time) + u128::from(row.late);
         if m.refresh_hz != Some(60.) || total == 0 || row.unknown > 0 {
             issues.push(format!(
-                "{} · 60 Hz deadline evidence incomplete",
+                "{} · 60 Hz callback evidence incomplete",
                 row.phase
             ));
         } else if 100 * u128::from(row.on_time) < 99 * total {
-            issues.push(format!("{} · below 99% on time", row.phase));
+            issues.push(format!("{} · below 99% of callbacks on time", row.phase));
         }
         match row.session_peak_kib {
             None => issues.push("Memory unmeasured".into()),
@@ -580,9 +650,10 @@ fn summary(rows: &[Row]) -> String {
         }
     }
     if last.phase == "Mixed" {
-        if let Some(warm) = rows
-            .iter()
-            .find(|r| r.scope == last.scope && r.phase == "Warm" && r.ms > 0.)
+        if last.ms > 0.
+            && let Some(warm) = rows
+                .iter()
+                .find(|r| r.scope == last.scope && r.phase == "Warm" && r.ms > 0.)
         {
             let ratio = last.ms / warm.ms;
             slowdown = format!(" · mixed / warm {ratio:.3}×");
@@ -590,7 +661,7 @@ fn summary(rows: &[Row]) -> String {
                 issues.push("Slowdown limit exceeded".into());
             }
         } else {
-            issues.push("Slowdown unmeasured. A positive warm interval is required.".into());
+            issues.push("Slowdown unmeasured. Warm and Mixed intervals must be positive.".into());
         }
     }
     let details = if issues.is_empty() {
@@ -599,7 +670,7 @@ fn summary(rows: &[Row]) -> String {
         format!(" · {}", issues.join(" · "))
     };
     format!(
-        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms · {} on time / {} late / {} unknown{slowdown}{details}",
+        "{} intervals · 15.W{:02} · {}× · {} {:.2} ms · callbacks only · {} on time / {} late / {} unknown{slowdown}{details} · Check the trace for distinct targets and skipped frames.",
         rows.len(),
         last.scope.id,
         last.scope.scale,
@@ -705,6 +776,142 @@ mod tests {
         set(stage, "Workflow owner", "Ada");
         set(stage, INPUTS, "revision A");
         set(stage, CONTRACT, "same selection");
+    }
+
+    fn sample(phase: &'static str) -> Row {
+        let scope = Scope::parse(
+            ["Park", "Ada", "1", "1", "8192", "1.25", "rev", "edit"].map(str::to_owned),
+            &[],
+            "Cold",
+        )
+        .unwrap();
+        let Interval::Running(start) = Interval::start(scope, phase) else {
+            unreachable!()
+        };
+        let mut row = start.stop();
+        row.observed_limits = Observed::read(["60", "1", "33", "0"].map(str::to_owned)).unwrap();
+        row.on_time = 99;
+        row.late = 1;
+        row.unknown = 0;
+        row.session_peak_kib = Some(8192 * 1024);
+        row.observations = "edit retained".into();
+        row.failures = "none".into();
+        row
+    }
+
+    #[test]
+    fn bounds_match_the_stage_clock_and_old_rows_stay_unbounded() {
+        let before = lince_wire::now_ns();
+        let row = sample("Cold");
+        let after = lince_wire::now_ns();
+        let mut json = serde_json::to_value(&row).unwrap();
+        if cfg!(feature = "measure") {
+            let t0 = json["t0_ns"].as_u64().unwrap();
+            let t1 = json["t1_ns"].as_u64().unwrap();
+            assert!(before <= t0 && t0 <= t1 && t1 <= after);
+            assert_eq!(row.ms, (t1 - t0) as f64 / 1e6);
+        } else {
+            assert!(json.get("t0_ns").is_none() && json.get("t1_ns").is_none());
+        }
+        let fields = json.as_object_mut().unwrap();
+        fields.remove("t0_ns");
+        fields.remove("t1_ns");
+        let old: Row = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(old).unwrap(), json);
+        json["t0_ns"] = 100.into();
+        json["t1_ns"] = 200.into();
+        let measured: Row = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(serde_json::to_value(measured).unwrap(), json);
+    }
+
+    #[cfg(feature = "measure")]
+    #[test]
+    fn markers_cover_only_newly_accepted_intervals_and_omit_operator_text() {
+        let cold = sample("Cold");
+        let saved = serde_json::to_vec(&[cold]).unwrap();
+        let mut stage = recorder(&[(KEY.into(), Value::Bytes(saved.into()))]);
+        let (markers, receiver) = MeasureMarkers::channel();
+        stage.w().set_ext(Rc::new(markers));
+        rebuild(&mut stage);
+        click(&mut stage, "Restore workflow settings");
+        click(&mut stage, "Warm");
+        click(&mut stage, "Stop interval");
+        click(&mut stage, "Discard interval");
+        click(&mut stage, "Warm");
+        click(&mut stage, "Stop interval");
+        click(&mut stage, "Record observations");
+        assert_eq!(status(&stage), "Record the observations and any failures.");
+        assert!(receiver.try_recv().is_err());
+        fill(&mut stage, ["60", "1", "33", "0", "private notes", "none"]);
+        click(&mut stage, "Record observations");
+        let marker = receiver.try_recv().unwrap();
+        let rows: Vec<Row> = serde_json::from_slice(&export(&mut stage)).unwrap();
+        assert_eq!(rows.len(), 2);
+        let warm = &rows[1];
+        assert_eq!(
+            serde_json::to_value(marker).unwrap(),
+            serde_json::json!({
+                "id": 1, "scale": 1, "phase": "Warm",
+                "input_digest": warm.scope.input_digest,
+                "contract_digest": warm.scope.contract_digest,
+                "t0_ns": warm.t0_ns.unwrap(), "t1_ns": warm.t1_ns.unwrap(),
+            })
+        );
+        assert!(receiver.try_recv().is_err());
+    }
+
+    #[cfg(feature = "measure")]
+    #[test]
+    fn a_full_marker_channel_keeps_the_saved_interval() {
+        let mut stage = recorder(&[]);
+        let (sender, _receiver) = mpsc::sync_channel(0);
+        stage.w().set_ext(Rc::new(MeasureMarkers(sender)));
+        configure(&mut stage);
+        click(&mut stage, "Cold");
+        click(&mut stage, "Stop interval");
+        fill(&mut stage, ["60", "1", "33", "0", "observed", "none"]);
+        click(&mut stage, "Record observations");
+        assert!(status(&stage).contains("Saved without a trace marker."));
+        let rows: Vec<Row> = serde_json::from_slice(&export(&mut stage)).unwrap();
+        assert_eq!(rows.len(), 1);
+    }
+
+    #[test]
+    fn callbacks_do_not_prove_the_frame_deadline_or_a_missing_cpu_sample() {
+        let mut row = sample("Cold");
+        let report = |row: &Row| summary(std::slice::from_ref(row));
+        let at_limit = report(&row);
+        assert!(at_limit.contains("callbacks only"));
+        assert!(at_limit.contains("distinct targets and skipped frames"));
+        assert!(!at_limit.contains("exceed") && !at_limit.contains("below 99%"));
+        row.late += 1;
+        assert!(report(&row).contains("below 99% of callbacks on time"));
+        row.unknown = 1;
+        assert!(report(&row).contains("callback evidence incomplete"));
+        row.unknown = 0;
+        row.on_time = 0;
+        row.late = 0;
+        assert!(report(&row).contains("callback evidence incomplete"));
+        assert!(Observed::read(["60", "0", "33", "0"].map(str::to_owned)).is_err());
+        row.observed_limits.stage_cpu_p50_ms = Some(0.);
+        assert!(report(&row).contains("Stage CPU p50 unmeasured"));
+    }
+
+    #[test]
+    fn slowdown_requires_two_positive_durations_and_respects_the_limit() {
+        let mut rows = [sample("Cold"), sample("Warm"), sample("Mixed")];
+        rows[1].ms = 100.;
+        rows[2].ms = 125.;
+        let report = summary(&rows);
+        assert!(report.contains("mixed / warm 1.250×"));
+        assert!(!report.contains("Slowdown limit exceeded"));
+        rows[2].ms = 125.01;
+        assert!(summary(&rows).contains("Slowdown limit exceeded"));
+        for (warm, mixed) in [(100., 0.), (0., 125.)] {
+            rows[1].ms = warm;
+            rows[2].ms = mixed;
+            assert!(summary(&rows).contains("Slowdown unmeasured"));
+        }
     }
 
     #[test]

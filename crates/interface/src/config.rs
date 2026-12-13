@@ -126,6 +126,9 @@ pub struct WindowOptions {
     pub height: u32,
     #[cfg(feature = "measure")]
     pub record: Option<PathBuf>,
+    /// Collect per-display counters without entering the scripted fixture mode.
+    #[cfg(feature = "measure")]
+    pub park_trace: bool,
     /// Other programs' windows: the Compositor runs in the Stage's loop (`--compositor`), and
     /// these commands are started on its socket (`--program CMD`, repeatable).
     pub compositor: bool,
@@ -242,6 +245,8 @@ impl Default for WindowOptions {
             height: 900,
             #[cfg(feature = "measure")]
             record: None,
+            #[cfg(feature = "measure")]
+            park_trace: false,
             compositor: false,
             programs: Vec::new(),
             helpers: Vec::new(),

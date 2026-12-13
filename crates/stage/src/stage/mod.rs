@@ -1814,6 +1814,7 @@ impl<H: Host> Stage<H> {
         #[cfg(feature = "measure")]
         if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
             rec.t_flip = ts;
+            rec.continuous = continuous && presentable && !discarded;
         }
         if out.clock.state == ClockState::Idle {
             out.governor.on_idle();

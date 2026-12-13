@@ -17,7 +17,11 @@ use lince_wire::Ns;
 
 use crate::programs;
 
+mod press;
+pub(super) use press::PressTraces;
+
 /// One scripted interaction and when it ran.
+#[derive(Clone, Copy)]
 pub(super) struct Phase {
     pub(super) name: &'static str,
     pub(super) start: lince_wire::Ns,
@@ -81,6 +85,11 @@ pub(super) fn phase_record(
     }
     let vblanks = (phase.end - phase.start) / period_ns.max(1);
     let on_time = f.iter().filter(|r| r.t_presented != 0 && !r.late).count();
+    // An unset CPU timestamp is missing evidence for the whole distribution.
+    let stage_cpu_ms = f
+        .iter()
+        .all(|r| r.cpu_ns != 0)
+        .then(|| quantiles(f.iter().map(|r| ms(u64::from(r.cpu_ns))).collect()));
     let hidden = hidden_frames(frames, phase);
     serde_json::json!({
         "phase": phase.name,
@@ -92,9 +101,9 @@ pub(super) fn phase_record(
         "frames": f.len(),
         "presented": presented,
         "late": late,
-        "on_time_share": if f.is_empty() { 0.0 } else { (f.len() - late) as f64 / f.len() as f64 },
+        "on_time_share": if f.is_empty() { 0.0 } else { on_time as f64 / f.len() as f64 },
         "longest_late_run": longest_late_run,
-        "stage_cpu_ms": quantiles(f.iter().map(|r| r.cpu_ns as f64 / 1e6).collect()),
+        "stage_cpu_ms": stage_cpu_ms,
         "gpu_ms": quantiles(f.iter().map(|r| r.gpu_total_ns as f64 / 1e6).collect()),
         "latch_to_presented_ms": quantiles(f.iter().filter(|r| r.t_presented > r.t_latch).map(|r| ms(r.t_presented - r.t_latch)).collect()),
         "latch_to_flip_ms": quantiles(f.iter().filter(|r| r.t_flip > r.t_latch).map(|r| ms(r.t_flip - r.t_latch)).collect()),
@@ -984,6 +993,44 @@ pub(super) fn strip(boxes: &[(u32, CardBox)]) -> Vec<CardBox> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unconfirmed_frames_miss_the_deadline_and_missing_cpu_voids_the_quantiles() {
+        let phase = Phase {
+            name: "hold",
+            start: 10,
+            end: 100,
+        };
+        let frame = FrameRec {
+            t_latch: 10,
+            t_presented: 25,
+            cpu_ns: 1_000_000,
+            ..Default::default()
+        };
+        let mut frames = [
+            frame,
+            FrameRec {
+                t_latch: 40,
+                t_presented: 0,
+                ..frame
+            },
+            FrameRec {
+                t_latch: 70,
+                t_presented: 98,
+                late: true,
+                ..frame
+            },
+        ];
+        let record = phase_record(&frames, &[], &phase, 30);
+        assert_eq!(record["presented"], 2);
+        assert_eq!(record["late"], 1);
+        assert_eq!(record["on_time_share"], 1.0 / 3.0);
+        assert_eq!(record["on_time_over_vblanks"], 1.0 / 3.0);
+        assert_eq!(record["stage_cpu_ms"]["p50"], 1.0);
+        frames[1].cpu_ns = 0;
+        assert!(phase_record(&frames, &[], &phase, 30)["stage_cpu_ms"].is_null());
+        assert!(phase_record(&[], &[], &phase, 30)["stage_cpu_ms"].is_null());
+    }
 
     #[test]
     fn the_sweep_goes_back_and_forth_at_its_speed() {

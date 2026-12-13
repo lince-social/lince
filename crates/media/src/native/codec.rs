@@ -37,6 +37,9 @@ impl VideoEncoder {
         encoder.min_key_frame_interval = 0;
         encoder.max_key_frame_interval = 20;
         encoder.bitrate = bitrate;
+        // rav1e emits quantizer indices starting at 1. With the default zero floor its
+        // rate model can underflow on a long run of small, easily compressed frames.
+        encoder.min_quantizer = 1;
         encoder.quantizer = 110;
         encoder.speed_settings.rdo_lookahead_frames = 1;
         let context = Config::new()
@@ -237,6 +240,22 @@ impl Drop for VideoDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_small_static_screen_share_keeps_encoding_across_keyframes() {
+        let frame = VideoFrame::new(160, 90, [20, 230, 30, 255].repeat(160 * 90)).unwrap();
+        let mut encoder = VideoEncoder::new(160, 90, 1_000_000).unwrap();
+        // Exercise the rate controller after its reservoir fills. The old encoder
+        // overflowed after about 40 frames, well after the first decoded picture.
+        let mut packets = 0;
+        for i in 0..64 {
+            if let Some(packet) = encoder.encode(&frame, i == 0).unwrap() {
+                assert!(!packet.is_empty());
+                packets += 1;
+            }
+        }
+        assert!(packets >= 56, "only {packets} packets from 64 frames");
+    }
 
     #[test]
     fn av1_round_trip_preserves_markers_at_both_visible_corners() {

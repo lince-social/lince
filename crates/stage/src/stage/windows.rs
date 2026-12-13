@@ -1787,6 +1787,13 @@ impl<H: Host> Stage<H> {
         Some(id)
     }
 
+    pub(crate) fn window_mounted(&self, window: u32) -> bool {
+        self.surfaces
+            .windows
+            .get(window as usize)
+            .is_some_and(|w| w.before_mount.is_some())
+    }
+
     /// Move the actual surface tree, keeping the window id and the client input
     /// and callback paths. The panel occupies 70% of the limiting dimension.
     pub fn mount_window(&mut self, window: u32, turn: Option<i8>) {

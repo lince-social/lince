@@ -492,15 +492,45 @@ fn periods_after(r: &FrameRec, period: u64) -> u64 {
     (r.t_presented.saturating_sub(r.target_vblank) + period / 2) / period
 }
 
-/// Statistics of the frames of one output latched in `[t0, t1)`.
+/// D-34 measures opportunities by target vblank. A latch can precede the
+/// window while its target is inside, or vice versa. Repeated attempts at one
+/// target can earn only one credit. Count the observed targets and infer gaps
+/// from their entire span, so nested clock jitter is not rounded at every flip.
+fn deadline_counts(frames: &[FrameRec], t0: Ns, t1: Ns, period: Ns) -> (u64, u64, u64) {
+    let mut targets = std::collections::BTreeMap::<Ns, bool>::new();
+    for r in frames
+        .iter()
+        .filter(|r| (t0..t1).contains(&r.target_vblank))
+    {
+        *targets.entry(r.target_vblank).or_default() |= r.t_presented != 0 && !r.late;
+    }
+    let periods = |ns: Ns| ns / period + u64::from(ns % period >= period.div_ceil(2));
+    let (Some((&first, _)), Some((&last, _))) =
+        (targets.first_key_value(), targets.last_key_value())
+    else {
+        // No observed phase. Keep the nominal duration estimate.
+        return (0, periods(t1 - t0), 0);
+    };
+    let targeted = targets.len() as u64;
+    // Both endpoints count. Preserve every distinct observed opportunity
+    // even when the host runs a little faster than the nominal period.
+    let span = (1 + periods(last - first)).max(targeted);
+    // Only complete missing periods fit before the first or after the last
+    // target. The right boundary itself belongs to the next window.
+    let due = (first - t0) / period + span + (t1 - 1 - last) / period;
+    let on_time = targets.values().filter(|&&met| met).count() as u64;
+    (targeted, due, on_time)
+}
+
+/// Composition, cost and presentation diagnostics use frames latched in
+/// `[t0, t1)`. The on-time share uses targets in that same half-open window.
 pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> Value {
     let f: Vec<&FrameRec> = frames
         .iter()
         .filter(|r| r.t_latch >= t0 && r.t_latch < t1)
         .collect();
-    let due = ((t1 - t0) as f64 / period as f64).round() as u64;
+    let (targeted, due, on_time) = deadline_counts(frames, t0, t1, period);
     let presented = f.iter().filter(|r| r.t_presented != 0).count() as u64;
-    let on_time = f.iter().filter(|r| r.t_presented != 0 && !r.late).count() as u64;
     let late: Vec<&&FrameRec> = f.iter().filter(|r| r.late).collect();
     let mut run = 0u32;
     let mut max_run = 0u32;
@@ -542,6 +572,11 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     let intervals: Vec<u64> = shown.windows(2).map(|w| w[1] - w[0]).collect();
     let window_s = (t1 - t0) as f64 * 1e-9;
     let full = f.iter().filter(|r| r.class == 1).count();
+    // A median just above the Workspace limit can round to 1.0000 ms.
+    // Retain the exact nearest rank for comparisons, with no value for missing data.
+    let mut cpu_ns: Vec<_> = f.iter().map(|r| u64::from(r.cpu_ns)).collect();
+    let cpu_p50_ns =
+        (!cpu_ns.is_empty() && !cpu_ns.contains(&0)).then(|| quantile(&mut cpu_ns, 0.5));
     let mean = |g: &dyn Fn(&FrameRec) -> u64| {
         if f.is_empty() {
             0.0
@@ -551,6 +586,9 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     };
     json!({
         "frames_composed": f.len(),
+        "target_window_ns": [t0, t1],
+        "period_ns": period,
+        "distinct_targets_in_window": targeted,
         "frames_due": due,
         "frames_shown": presented,
         "frames_on_time": on_time,
@@ -566,7 +604,8 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
         "full_frames": full,
         "partial_frames": f.len() - full,
         "stage_compose_wall_ms": ms_summary(f.iter().map(|r| r.t_committed - r.t_latch).collect()),
-        "stage_compose_cpu_ms": ms_summary(f.iter().map(|r| r.cpu_ns as u64).collect()),
+        "stage_compose_cpu_ms": ms_summary(cpu_ns),
+        "stage_compose_cpu_p50_ns": cpu_p50_ns,
         "stage_compose_parts_mean_ms": {
             "build": round(mean(&|r| r.t_built - r.t_latch) / 1e6, 4),
             "stage_and_record": round(mean(&|r| r.t_recorded - r.t_built) / 1e6, 4),
@@ -809,6 +848,33 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
     Ok(Value::Object(m))
 }
 
+/// The synthetic scene uses a single immutable edge stream on the busy
+/// output. A failed arena allocation can leave it out of an otherwise valid
+/// frame. Check the list itself before accepting a timing sample.
+fn check_edges(frames: &[FrameRec], t0: Ns, t1: Ns, expected: u32) -> Result<(), String> {
+    // Stage counts the complete list before damage filtering, even for a
+    // partial redraw. Cursor-only and direct scan-out frames have no pass.
+    let mut saw_draw = false;
+    for r in frames.iter().filter(|r| (t0..t1).contains(&r.t_latch)) {
+        if r.n.passes == 0 && r.class != 1 {
+            continue;
+        }
+        saw_draw = true;
+        if r.n.list_edges != expected {
+            return Err(format!(
+                "incomplete scene at frame {}: expected {expected} edges, draw list contains {}",
+                r.serial, r.n.list_edges
+            ));
+        }
+    }
+    if !saw_draw && expected != 0 {
+        return Err(format!(
+            "incomplete scene: no draw in the measured window to verify {expected} edges"
+        ));
+    }
+    Ok(())
+}
+
 /// The moving scene of H1, measured over a window. `start` begins the motion (and may hand back
 /// a pointer drag to drive); `stop` ends it.
 fn run_window(
@@ -884,7 +950,11 @@ fn run_window(
     let mut m = describe(&rig, scenario);
     let glide = opts.glide;
     let packed = opts.pack_summaries;
+    let edges = rig.info.edges;
     let report = finish(rig, opts)?;
+    if matches!(scenario, "h1-synthetic" | "pan") && opts.producer.is_none() {
+        check_edges(&report.stage.frames[0], a.t, b.t, edges)?;
+    }
     let stats = frame_stats(&report.stage.frames[0], a.t, b.t, period);
     let share = stats["share_on_time_of_due"].as_f64().unwrap_or(0.0);
     let cpu_p95 = stats["stage_compose_wall_ms"]["p95_ms"]
@@ -2182,51 +2252,89 @@ pub fn run(name: &str, opts: &Options) -> Result<Value, String> {
     }
 }
 
+/// Both GPU hosts use the same world, camera and population probe.
+fn setup_h2<H: crate::host::Host>(
+    stage: &mut crate::stage::Stage<H>,
+    opts: &Options,
+) -> (super::h2::H2Stage, Value) {
+    let built = super::h2::build(stage, 0, &h2_options(opts));
+    if opts.population > 0
+        && let Some(table) = super::h2::add_population(stage, built.world, opts.population)
+    {
+        stage.spatial.worlds[built.world].observe_population(table);
+    }
+    if let Some(t) = opts.path_at {
+        let output = &stage.output_descs()[0];
+        let aspect = output.width as f32 / output.height.max(1) as f32;
+        stage.set_spatial_camera(
+            built.view,
+            built.path.camera(t as f32, super::h2::FOV_Y, aspect),
+        );
+    } else {
+        stage.fly_from(built.view, Some(built.path.clone()), opts.path_start);
+    }
+    (built, stage.host().describe())
+}
+
 /// `h2`: the H2 workload (`04d` §2, P4): the World workstream's H2 scene in a spatial view on
-/// the reference output E, its 30 slabs as faces, the scripted 60 s fly-through looping, the
+/// one output, its 30 slabs as faces, the scripted 60 s fly-through looping, the
 /// design's cloud of 1.5 million splats in the `over` pass (`LINCE_STAGE_SPLATS=off` leaves it
 /// out, for before-and-after runs). Reports the frames of the measured window, the governor's
 /// tiers and the longest run of late frames (the gate: ≥ 97 % on time, never two late frames in
 /// a row).
 pub fn h2(opts: &Options) -> Result<Value, String> {
-    use crate::proof::device::spawn_headless;
-    let hz = opts
-        .headless_hz
-        .unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
-    let period = (1e9 / hz).round() as u64;
-    let mut out = crate::host::headless::HeadlessOutput::reference_e();
-    out.period_ns = period;
-    let (stage_ends, content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
-    std::mem::forget(content);
-    let scene_opts = h2_options(opts);
-    let (path_at, path_start) = (opts.path_at, opts.path_start);
-    let population = opts.population;
+    use super::device::spawn_device;
+    use crate::host::{headless::HeadlessHost, nested::NestedHost};
+    let (stage_ends, _content, _dynamics) = lince_wire::channels().map_err(|e| e.to_string())?;
+    let device = crate::gpu::DeviceConfig {
+        wsi: matches!(opts.host, HostChoice::Nested(_)),
+        validation: opts.validation,
+    };
+    let cfg = StageConfig {
+        unpaced: opts.unpaced,
+        ..Default::default()
+    };
+    // Multiplying the full scene's splats and triangles can take longer than a minute.
+    // The warm-up and measured flight below start only after the scene is ready.
+    let setup_timeout = Duration::from_secs(if !opts.small_scene && opts.h2_scale > 1 {
+        240
+    } else {
+        60
+    });
+    let setup = opts.clone();
     let t_build = std::time::Instant::now();
-    let (mut stage, _grants, built) = spawn_headless(
-        vec![out],
-        crate::stage::StageConfig {
-            unpaced: opts.unpaced,
-            ..Default::default()
-        },
-        stage_ends,
-        move |s| {
-            let b = crate::proof::h2::build(s, 0, &scene_opts);
-            if population > 0
-                && let Some(table) = crate::proof::h2::add_population(s, b.world, population)
-            {
-                s.spatial.worlds[b.world].observe_population(table);
+    let (mut stage, _grants, (built, host_info)) = match opts.host.clone() {
+        HostChoice::Headless => {
+            let hz = opts
+                .headless_hz
+                .unwrap_or(if opts.unpaced { 1000.0 } else { 60.0 });
+            let mut out = HeadlessOutput::reference_e();
+            out.period_ns = (1e9 / hz).round() as u64;
+            spawn_device(
+                device,
+                move |gpu| HeadlessHost::new(gpu, &[out]),
+                cfg,
+                stage_ends,
+                setup_timeout,
+                move |stage| setup_h2(stage, &setup),
+            )
+        }
+        HostChoice::Nested(mut nested) => {
+            if opts.dump.is_some() {
+                return Err("H2 image dumps require --host headless".into());
             }
-            match path_at {
-                Some(t) => s.set_spatial_camera(
-                    b.view,
-                    b.path
-                        .camera(t as f32, crate::proof::h2::FOV_Y, 1920.0 / 1080.0),
-                ),
-                None => s.fly_from(b.view, Some(b.path.clone()), path_start),
-            }
-            b
-        },
-    )?;
+            nested.outputs = 1;
+            spawn_device(
+                device,
+                move |gpu| NestedHost::new(gpu, nested),
+                cfg,
+                stage_ends,
+                setup_timeout,
+                move |stage| setup_h2(stage, &setup),
+            )
+        }
+        HostChoice::Null => return Err("H2 requires a headless or nested Vulkan host".into()),
+    }?;
     let build_s = t_build.elapsed().as_secs_f64();
     let stage_drm: Vec<u64> = procfs::drm_clients().iter().map(|c| c.id).collect();
     std::thread::sleep(Duration::from_secs(3));
@@ -2235,15 +2343,21 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     std::thread::sleep(Duration::from_secs_f64(opts.seconds.max(1.0)));
     let t1 = now_ns();
     let (res1, tasks1) = (Resources::now(Some(&stage.status)), procfs::tasks());
-    if let Some(path) = &opts.dump {
-        let bgra = stage.snapshot(0).ok_or("no snapshot")?;
-        let mut ppm = b"P6\n1920 1080\n255\n".to_vec();
+    let snapshot = opts
+        .dump
+        .as_ref()
+        .map(|_| stage.snapshot(0).ok_or("no snapshot"))
+        .transpose()?;
+    let report = stage.stop()?;
+    let output = &report.outputs[0];
+    let period = output.period_ns;
+    if let (Some(path), Some(bgra)) = (&opts.dump, snapshot) {
+        let mut ppm = format!("P6\n{} {}\n255\n", output.width, output.height).into_bytes();
         for px in bgra.as_chunks::<4>().0 {
             ppm.extend_from_slice(&[px[2], px[1], px[0]]);
         }
         std::fs::write(path, ppm).map_err(|e| e.to_string())?;
     }
-    let report = stage.stop()?;
     if let Some(path) = &opts.records {
         let v = json!({ "frames": report.frames, "inputs": report.inputs });
         std::fs::write(path, serde_json::to_vec(&v).map_err(|e| e.to_string())?)
@@ -2260,10 +2374,12 @@ pub fn h2(opts: &Options) -> Result<Value, String> {
     }
     Ok(json!({
         "scenario": "h2",
-        "host": "headless",
-        "output": { "width": 1920, "height": 1080, "hz": hz },
+        "host": if device.wsi { "nested" } else { "headless" },
+        "host_info": host_info,
+        "host_counters": report.host,
+        "output": { "width": output.width, "height": output.height, "hz": round(1e9 / period as f64, 4), "period_ns": period },
         "faces": built.faces.len(),
-        "population": population,
+        "population": opts.population,
         "population_rows": report.populations.first(),
         "scene_build_s": round(build_s, 2),
         "measured_s": round((t1 - t0) as f64 / 1e9, 2),
@@ -2296,4 +2412,128 @@ fn cpu_by_thread(a: &[TaskStat], b: &[TaskStat], secs: f64) -> Value {
             })
             .collect(),
     )
+}
+
+#[cfg(test)]
+mod deadline_tests {
+    use super::*;
+
+    fn frame(target: Ns) -> FrameRec {
+        FrameRec {
+            target_vblank: target,
+            t_latch: target - 25,
+            t_presented: target,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_full_frame_missing_the_edge_stream_invalidates_its_sample() {
+        let mut ok = frame(100);
+        ok.class = 1;
+        ok.n.list_edges = 32_708;
+        let mut missing = frame(200);
+        missing.class = 1;
+        let frames = [ok, missing];
+        assert!(check_edges(&frames, 75, 175, 32_708).is_ok());
+        assert!(check_edges(&frames, 75, 176, 32_708).is_err());
+        assert!(check_edges(&frames, 175, 176, 0).is_ok());
+    }
+
+    #[test]
+    fn edge_evidence_must_come_from_a_draw_in_the_measured_window() {
+        let mut before = frame(100);
+        before.class = 1;
+        before.n.list_edges = 2_000;
+        let mut after = before;
+        after.t_latch = 175;
+        let cursor_only = frame(150);
+        assert!(check_edges(&[], 100, 175, 2_000).is_err());
+        assert!(check_edges(&[before, cursor_only, after], 100, 175, 2_000).is_err());
+        assert!(check_edges(&[cursor_only], 100, 175, 0).is_ok());
+    }
+
+    #[test]
+    fn partial_draws_count_the_edge_list_before_damage_filtering() {
+        let mut partial = frame(125);
+        partial.n.passes = 1;
+        partial.n.commands = 1;
+        partial.n.list_edges = 2_000;
+        let cursor_only = frame(150);
+        assert!(check_edges(&[partial, cursor_only], 100, 175, 2_000).is_ok());
+        let mut missing = partial;
+        missing.n.list_edges = 0;
+        assert!(check_edges(&[partial, missing], 100, 175, 2_000).is_err());
+    }
+
+    #[test]
+    fn cpu_budget_uses_the_unrounded_median_of_latched_frames() {
+        let timed = |t, cpu_ns| FrameRec {
+            t_built: t,
+            t_recorded: t,
+            t_submitted: t,
+            t_committed: t,
+            cpu_ns,
+            ..frame(t)
+        };
+        let frames = [
+            timed(100, 1),
+            timed(125, 1_000_001),
+            timed(150, 2_000_000),
+            timed(200, 1),
+        ];
+        let stats = frame_stats(&frames, 100, 175, 25);
+        assert_eq!(stats["stage_compose_cpu_ms"]["p50_ms"], 1.0);
+        assert_eq!(stats["stage_compose_cpu_p50_ns"], 1_000_001);
+        for missing in [vec![], vec![timed(125, 0)]] {
+            assert!(frame_stats(&missing, 100, 175, 25)["stage_compose_cpu_p50_ns"].is_null());
+        }
+    }
+
+    #[test]
+    fn both_ends_of_a_nested_flight_can_have_a_target() {
+        // The first and last targets span just under 1,200 periods, in a
+        // window whose duration rounds to 1,200. Both endpoints count.
+        let frames: Vec<_> = (0..=1200)
+            .map(|i| frame(10_000 + i * 1000 - i / 50))
+            .collect();
+        assert_eq!(
+            deadline_counts(&frames, 10_000, 1_210_360, 1000),
+            (1201, 1201, 1201)
+        );
+    }
+
+    #[test]
+    fn targets_and_credits_use_the_same_half_open_window() {
+        let mut frames = [
+            frame(999),
+            frame(1000),
+            frame(1100),
+            frame(1200),
+            frame(1300),
+        ];
+        // First included latch predates the window. The last latch in the
+        // window targets the next one. Neither shifts the scoring boundary.
+        frames[1].late = true;
+        frames[1].t_presented = 1100;
+        assert_eq!(deadline_counts(&frames, 1000, 1300, 100), (3, 3, 2));
+        assert_eq!(deadline_counts(&frames, 1001, 1299, 100), (2, 2, 2));
+    }
+
+    #[test]
+    fn duplicate_targets_cannot_replace_a_gap_or_an_unshown_frame() {
+        let mut frames = [frame(1100), frame(1100), frame(1300), frame(1400)];
+        frames[2].late = true;
+        frames[2].t_presented = 1400;
+        frames[3].t_presented = 0;
+        // Missing head, middle and tail slots. One successful target.
+        assert_eq!(deadline_counts(&frames, 1000, 1600, 100), (3, 6, 1));
+        assert_eq!(deadline_counts(&[], 1000, 1600, 100), (0, 6, 0));
+    }
+
+    #[test]
+    fn a_nested_phase_shift_is_not_rounded_into_a_miss_at_each_gap() {
+        let frames = [1000, 1151, 1200, 1351, 1400].map(frame);
+        assert_eq!(deadline_counts(&frames, 1000, 1500, 100), (5, 5, 5));
+    }
 }

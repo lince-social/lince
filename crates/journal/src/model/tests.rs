@@ -141,6 +141,8 @@ fn measure_acknowledging_one_move_among_ten_thousand() {
         let start = Instant::now();
         let accepted = store.accept(&edit).expect("accepted");
         times.push(start.elapsed());
+        assert!(!accepted.replayed);
+        assert_eq!(accepted.receipt.seq, i as u64 + 1);
         largest = largest.max(accepted.bytes);
     }
     times.sort_unstable();
@@ -150,6 +152,10 @@ fn measure_acknowledging_one_move_among_ten_thousand() {
         times[times.len() / 2],
         times[times.len() - 1]
     );
+    assert_eq!(store.receipts().count(), times.len());
+    let expected = crate::testkit::measure::model_digest(&store);
+    drop(store);
+    crate::testkit::measure::check_reopen(dir.path(), "model", expected);
     assert!(largest < 300);
     assert!(p95 < Duration::from_millis(5), "p95 {p95:?}");
 }

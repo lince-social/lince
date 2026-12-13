@@ -350,17 +350,12 @@ impl View {
     /// Device rectangle (on the output's target) of a world rectangle, inflated by `pad` px.
     /// Conservative bounding box when the camera is rotated.
     pub fn device_rect(&self, r: &DRect, pad: i32) -> IRect {
-        let ppu = self.px_per_unit();
-        let cx = self.target.x0 as f64 + self.target.width() as f64 * 0.5;
-        let cy = self.target.y0 as f64 + self.target.height() as f64 * 0.5;
         if self.camera.rot == 0.0 {
-            IRect {
-                x0: ((r.x0 - self.camera.centre[0]) * ppu + cx).floor() as i32 - pad,
-                y0: ((r.y0 - self.camera.centre[1]) * ppu + cy).floor() as i32 - pad,
-                x1: ((r.x1 - self.camera.centre[0]) * ppu + cx).ceil() as i32 + pad,
-                y1: ((r.y1 - self.camera.centre[1]) * ppu + cy).ceil() as i32 + pad,
-            }
+            self.axis_rect::<false>(r, pad)
         } else {
+            let ppu = self.px_per_unit();
+            let cx = self.target.x0 as f64 + self.target.width() as f64 * 0.5;
+            let cy = self.target.y0 as f64 + self.target.height() as f64 * 0.5;
             let (s, c) = (self.camera.rot as f64).sin_cos();
             let mut out = IRect {
                 x0: i32::MAX,
@@ -379,6 +374,49 @@ impl View {
             }
             out
         }
+    }
+
+    /// Reject offscreen damage before rounding four coordinates for every
+    /// moving row and incident edge. The bounds and pad are integral, so
+    /// rejecting at an exact boundary preserves the half-open clip.
+    #[inline]
+    fn axis_rect<const REJECT: bool>(&self, r: &DRect, pad: i32) -> IRect {
+        let ppu = self.px_per_unit();
+        let cy = self.target.y0 as f64 + self.target.height() as f64 * 0.5;
+        let y1 = (r.y1 - self.camera.centre[1]) * ppu + cy;
+        if REJECT && y1 <= self.target.y0 as f64 - pad as f64 {
+            return IRect::default();
+        }
+        let y0 = (r.y0 - self.camera.centre[1]) * ppu + cy;
+        if REJECT && y0 >= self.target.y1 as f64 + pad as f64 {
+            return IRect::default();
+        }
+        let cx = self.target.x0 as f64 + self.target.width() as f64 * 0.5;
+        let x1 = (r.x1 - self.camera.centre[0]) * ppu + cx;
+        let x0 = (r.x0 - self.camera.centre[0]) * ppu + cx;
+        if REJECT
+            && (x1 <= self.target.x0 as f64 - pad as f64
+                || x0 >= self.target.x1 as f64 + pad as f64)
+        {
+            return IRect::default();
+        }
+        IRect {
+            x0: x0.floor() as i32 - pad,
+            y0: y0.floor() as i32 - pad,
+            x1: x1.ceil() as i32 + pad,
+            y1: y1.ceil() as i32 + pad,
+        }
+    }
+
+    #[inline]
+    pub(crate) fn damage_rect(&self, r: &DRect, pad: i32) -> Option<IRect> {
+        let rect = if self.camera.rot == 0.0 {
+            self.axis_rect::<true>(r, pad)
+        } else {
+            self.device_rect(r, pad)
+        }
+        .intersect(&self.target);
+        (!rect.is_empty()).then_some(rect)
     }
 
     /// Moves the camera. At steady scale the centre is quantised so that
@@ -1144,6 +1182,41 @@ mod tests {
         v.camera.centre = [n_cols * 150.0, 1600.0];
         v.camera.zoom = zoom;
         v
+    }
+
+    #[test]
+    fn offscreen_damage_rejection_matches_projection_and_clipping() {
+        let mut v = View::new(0, 0, IRect::new(-33, 5, 68, 86), 1.);
+        v.camera.centre = [120., -70.];
+        for (zoom, rot) in [(1., 0.), (0.164, 0.), (1.75, 0.), (1., 0.7)] {
+            v.camera.zoom = zoom;
+            v.camera.rot = rot;
+            for pad in [0, 2, 7, 32] {
+                let bounds = v.world_rect();
+                for delta in [-0.001, 0., 0.001, 1., 1_000.] {
+                    let p = (pad as f64 + delta) / v.px_per_unit();
+                    let left = bounds.x0 - p;
+                    let right = bounds.x1 + p;
+                    let top = bounds.y0 - p;
+                    let bottom = bounds.y1 + p;
+                    for (x0, y0, x1, y1) in [
+                        (left - 2., -71., left, -70.),
+                        (right, -71., right + 2., -70.),
+                        (120., top - 2., 121., top),
+                        (120., bottom, 121., bottom + 2.),
+                        // Both endpoints are offscreen, the edge spans the view.
+                        (left, top, right, bottom),
+                    ] {
+                        let r = DRect { x0, y0, x1, y1 };
+                        let expected = v.device_rect(&r, pad).intersect(&v.target);
+                        assert_eq!(
+                            v.damage_rect(&r, pad),
+                            (!expected.is_empty()).then_some(expected)
+                        );
+                    }
+                }
+            }
+        }
     }
 
     #[test]

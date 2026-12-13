@@ -57,6 +57,10 @@ impl VideoEncoder {
 
     pub fn encode(&mut self, input: &VideoFrame, keyframe: bool) -> Result<Option<Vec<u8>>> {
         let mut frame = self.context.new_frame();
+        // rav1e pads each plane above and to the left, with different origins
+        // for luma and chroma. Keep the padded stride between visible rows.
+        let [y_stride, u_stride, v_stride] = frame.planes.each_ref().map(|p| p.cfg.stride);
+        let [y_plane, u_plane, v_plane] = frame.planes.each_mut().map(|p| p.data_origin_mut());
         for y in 0..self.height {
             for x in 0..self.width {
                 let offset = ((y * input.height as usize / self.height) * input.width as usize
@@ -65,15 +69,12 @@ impl VideoEncoder {
                 let r = input.rgba[offset] as i32;
                 let g = input.rgba[offset + 1] as i32;
                 let b = input.rgba[offset + 2] as i32;
-                let stride = frame.planes[0].cfg.stride;
-                frame.planes[0].data[y * stride + x] =
+                y_plane[y * y_stride + x] =
                     ((66 * r + 129 * g + 25 * b + 128) / 256 + 16).clamp(0, 255) as u8;
                 if x % 2 == 0 && y % 2 == 0 {
-                    let stride = frame.planes[1].cfg.stride;
-                    frame.planes[1].data[(y / 2) * stride + x / 2] =
+                    u_plane[(y / 2) * u_stride + x / 2] =
                         ((-38 * r - 74 * g + 112 * b + 128) / 256 + 128).clamp(0, 255) as u8;
-                    let stride = frame.planes[2].cfg.stride;
-                    frame.planes[2].data[(y / 2) * stride + x / 2] =
+                    v_plane[(y / 2) * v_stride + x / 2] =
                         ((112 * r - 94 * g - 18 * b + 128) / 256 + 128).clamp(0, 255) as u8;
                 }
             }
@@ -236,6 +237,49 @@ impl Drop for VideoDecoder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn av1_round_trip_preserves_markers_at_both_visible_corners() {
+        const WIDTH: usize = 192;
+        const HEIGHT: usize = 128;
+        let mut rgba = [20, 20, 20, 255].repeat(WIDTH * HEIGHT);
+        for y in 0..32 {
+            for x in 0..32 {
+                rgba[4 * (y * WIDTH + x) + 1] = 230;
+                rgba[4 * ((HEIGHT - 1 - y) * WIDTH + WIDTH - 1 - x) + 2] = 230;
+            }
+        }
+        let source = VideoFrame::new(WIDTH as u32, HEIGHT as u32, rgba).unwrap();
+        let mut encoder = VideoEncoder::new(WIDTH, HEIGHT, 1_000_000).unwrap();
+        let mut decoder = VideoDecoder::new().unwrap();
+        // Allow the encoder to fill its lookahead without a wall-clock deadline.
+        for i in 0..12 {
+            let Some(packet) = encoder.encode(&source, i == 0).unwrap() else {
+                continue;
+            };
+            let Some(frame) = decoder.decode(&packet).unwrap() else {
+                continue;
+            };
+            assert_eq!(
+                (frame.width(), frame.height()),
+                (WIDTH as u32, HEIGHT as u32)
+            );
+            for (x, y, expected) in [
+                (16, 16, [20u8, 230, 20]),
+                (WIDTH / 2, HEIGHT / 2, [20, 20, 20]),
+                (WIDTH - 16, HEIGHT - 16, [20, 20, 230]),
+            ] {
+                let offset = 4 * (y * WIDTH + x);
+                let rgb = &frame.rgba()[offset..offset + 3];
+                assert!(
+                    rgb.iter().zip(expected).all(|(&a, b)| a.abs_diff(b) < 50),
+                    "AV1 pixel at ({x}, {y}) was {rgb:?}, expected near {expected:?}"
+                );
+            }
+            return;
+        }
+        panic!("AV1 encoder and decoder produced no picture");
+    }
 
     #[test]
     fn video_decoder_rejects_oversized_and_invalid_packets() {

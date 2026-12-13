@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use tokio::sync::oneshot;
 
 use crate::{Engine, EngineError};
 
@@ -252,6 +253,27 @@ struct Active {
 #[derive(Default)]
 pub(crate) struct Calls {
     active: BTreeMap<String, Active>,
+    idle_sweeper: Option<oneshot::Sender<()>>,
+}
+
+impl Calls {
+    /// Check and arm under the same lock as start. A rebind replaces the old idle
+    /// waiter. Dropping the engine also closes the channel and releases the task.
+    pub(crate) fn wait_if_idle(&mut self) -> Option<oneshot::Receiver<()>> {
+        if !self.active.is_empty() {
+            return None;
+        }
+        let (wake, wait) = oneshot::channel();
+        self.idle_sweeper = Some(wake);
+        Some(wait)
+    }
+
+    fn start(&mut self, thread: String, call: Active) {
+        self.active.insert(thread, call);
+        if let Some(wake) = self.idle_sweeper.take() {
+            let _ = wake.send(());
+        }
+    }
 }
 
 fn denied(message: impl Into<String>) -> EngineError {
@@ -563,7 +585,7 @@ impl Engine {
                 organ_name,
                 tracks: Tracks::default(),
             };
-            calls.active.insert(
+            calls.start(
                 request.thread.clone(),
                 Active {
                     id: nucleus::new_uid("r"),
@@ -815,6 +837,45 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn idle_cleanup_wakes_on_start_and_parks_after_the_last_call() {
+        use oneshot::error::TryRecvError;
+
+        let mut calls = Calls::default();
+        let mut old = calls.wait_if_idle().unwrap();
+        let mut waiting = calls.wait_if_idle().unwrap();
+        assert!(matches!(old.try_recv(), Err(TryRecvError::Closed)));
+        assert!(matches!(waiting.try_recv(), Err(TryRecvError::Empty)));
+        calls.start(
+            "thread".into(),
+            Active {
+                id: "call".into(),
+                root: "root".into(),
+                started_at: String::new(),
+                started: Instant::now(),
+                starter: Participant {
+                    identity: Identity {
+                        organ: "local".into(),
+                        person: "person".into(),
+                        device: "device".into(),
+                    },
+                    name: String::new(),
+                    organ_name: String::new(),
+                    tracks: Tracks::default(),
+                },
+                occupants: Vec::new(),
+            },
+        );
+        waiting.try_recv().unwrap();
+        // A failed completion keeps a call with no occupants in the retry set.
+        assert!(calls.wait_if_idle().is_none());
+        calls.active.clear();
+        let mut waiting = calls.wait_if_idle().unwrap();
+        assert!(matches!(waiting.try_recv(), Err(TryRecvError::Empty)));
+        drop(calls);
+        assert!(matches!(waiting.try_recv(), Err(TryRecvError::Closed)));
+    }
 
     #[test]
     fn input_signals_are_bounded() {

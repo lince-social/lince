@@ -41,7 +41,7 @@ use super::Stage;
 use crate::host::Host;
 use crate::shell::DynState;
 use crate::shell::arrange::{AnchoredCard, AnchoredRule, Card, anchored, arrange, graph_seeds};
-use crate::shell::placements::{Authority, Pose, Row};
+use crate::shell::placements::{Authority, ContentRef, Pose, Row};
 use lince_wire::{
     AreaDef, AreaId, AreaSpec, Arrangement, BatchId, BodyKind, BodySpec, CardPoint, DynCmd, Force,
     ForceKind, ForceLaw, GraphLayout, ItemId, Reach, SpawnMode, SpawnRow, UiEvent, WorldId,
@@ -408,12 +408,22 @@ impl<H: Host> Stage<H> {
                 self.set_row_title(row, &r.title);
             }
         }
+        let graph = self.cards.owners.get(&owner).and_then(|o| o.graph);
+        if graph.is_some() && !fresh.is_empty() {
+            // A graph query can finish after its editor opened. Only fresh cards
+            // were appended here. Keep them with the graph, under that editor.
+            let owners = &self.cards.owner_of;
+            self.shell.stack_appended_children(
+                owner_row,
+                fresh.len(),
+                |c| matches!(c, ContentRef::Native(item) if owners.get(&item) == Some(&owner)),
+            );
+        }
         self.links.ui_tx.send(UiEvent::Spawned {
             owner,
             batch,
             items: spawned,
         });
-        let graph = self.cards.owners.get(&owner).and_then(|o| o.graph);
         match graph {
             Some(g) => self.spawn_bodies(owner, g, &fresh, mode),
             None => self.place_cards(owner),
@@ -2020,6 +2030,63 @@ impl<H: Host> Stage<H> {
                 tl[0] + centre[0] as f64 * s,
                 tl[1] + centre[1] as f64 * s,
             );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::harness::{NullStageConfig, spawn_null};
+
+    #[test]
+    fn graph_results_arriving_after_the_editor_stay_under_it_across_batches() {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, snapshots) = spawn_null(NullStageConfig::default(), ends, |s| {
+            let ws = s.add_workspace();
+            s.add_view(0, ws);
+            let mut add = |half| {
+                s.add_item(ws, Pose::flat(0.0, 0.0), half, 0, Authority::Authored)
+                    .unwrap()
+            };
+            let owner = add([600.0, 600.0, 0.0]);
+            let editor = add([360.0, 340.0, 0.0]);
+            s.arrange_cards(owner, Arrangement::Graph(GraphLayout::default()));
+            let row = |key: u64| SpawnRow {
+                key,
+                record: key,
+                order: key as u32,
+                group: [lince_wire::NO_GROUP; 2],
+                size: [320.0, 64.0],
+                title: "result".into(),
+                colour: 0,
+            };
+            let mut snapshots = Vec::new();
+            // The second response includes an existing key alongside two new ones.
+            for (batch, n) in [(1, 1), (2, 3)] {
+                let rows: Vec<_> = (1..=n).map(row).collect();
+                s.spawn_cards(owner, batch, &rows, &SpawnMode::AfterPhysics { ticks: 0 });
+                let mut expected = vec![owner];
+                expected.extend((1..=n).map(|key| s.cards.card(owner, key).unwrap()));
+                expected.push(editor);
+                let expected: Vec<_> = expected.iter().map(|&it| s.item_row(it).unwrap()).collect();
+                let ranks: Vec<_> = expected
+                    .iter()
+                    .map(|&r| s.shell.placements.z_rank[r as usize])
+                    .collect();
+                snapshots.push((
+                    expected,
+                    s.shell.workspaces[ws as usize].z_list.clone(),
+                    ranks,
+                ));
+            }
+            snapshots
+        })
+        .unwrap();
+        stage.stop().unwrap();
+        for (expected, actual, ranks) in snapshots {
+            assert_eq!(actual, expected);
+            assert_eq!(ranks, (0..expected.len() as u32).collect::<Vec<_>>());
         }
     }
 }

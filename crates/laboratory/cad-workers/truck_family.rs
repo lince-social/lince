@@ -9,7 +9,7 @@ use lince_laboratory::bracket::{
     },
 };
 use mesh::prelude::{CalcVolume, MeshedShape, RobustMeshableShape};
-use model::{Edge, Face, Point3, Shell, Solid, Vector3, Wire, builder};
+use model::{Edge, Face, Point3, Shell, Solid, Vector3, builder};
 
 pub(super) type Cut = Result<(Solid, Option<History>), String>;
 
@@ -24,12 +24,29 @@ fn prism(face: &Face, height: f64) -> Solid {
 }
 
 fn bore(stock: &Solid, diameter: f64, height: f64) -> Cut {
-    // Both ends of the cutter lie strictly outside the bracket.
-    let start = builder::vertex(Point3::new(diameter / 2., 0., -1.));
-    let circle: Wire = revolve(&start);
-    let disk: Face =
-        builder::try_attach_plane(&[circle]).map_err(|e| format!("circular cap: {e:?}"))?;
-    subtract(stock, prism(&disk, height + 2.), TOL_MM)
+    // Extruding the rational circle gives a NURBS wall. Its generic tessellator
+    // refines both axes for a circumferential chord error, even along the
+    // straight axis. Revolve a line so the kernel divides the axes separately.
+    // Downward line × positive rotation gives the outward normal. Both caps
+    // lie beyond the stock, with the same clearance as the extruded disk.
+    let top = builder::vertex(Point3::new(diameter / 2., 0., height + 1.));
+    let bottom = builder::vertex(Point3::new(diameter / 2., 0., -1.));
+    let line: Edge = builder::line(&top, &bottom);
+    let mut wall = revolve(&line);
+    let ends = wall.extract_boundaries();
+    if ends.len() != 2 {
+        return Err(format!(
+            "expected two cutter boundaries, got {}",
+            ends.len()
+        ));
+    }
+    for end in ends {
+        let cap: Face =
+            builder::try_attach_plane(&[end]).map_err(|e| format!("circular cap: {e:?}"))?;
+        wall.push(cap.inverse());
+    }
+    let cutter = Solid::try_new(vec![wall]).map_err(|e| format!("cutter closure: {e:?}"))?;
+    subtract(stock, cutter, TOL_MM)
 }
 
 fn loft(s: Sketch, scale: f64) -> Cut {

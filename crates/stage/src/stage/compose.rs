@@ -33,14 +33,18 @@ use crate::host::{Host, PresentInfo};
 #[cfg(feature = "measure")]
 use crate::measure::{FrameCounts, FrameRec, MissReason};
 use crate::present::clock::{ClockState, FrameClass};
-use crate::present::sampling::{Blend, TICK_NS, blend_for, render_delay, sample_pose};
-use crate::scene::damage::Region;
+use crate::present::sampling::{
+    Blend, PoseSampler, PoseSnapshot, TICK_NS, blend_for, render_delay,
+};
+use crate::scene::damage::{MAX_DAMAGE_RECTS, Region};
 use crate::scene::drawlist::owner_world_rect;
 use crate::scene::streams::{encode_edges, encode_proxies};
 use crate::scene::table::Table;
-use crate::scene::types::{DrawCmd, StyleId, ViewGpu, root_flags, view_flags};
-use crate::shell::placements::{Authority, ContentRef, Row};
-use crate::shell::view::{FlatCamera, Lod, thresholds};
+use crate::scene::types::{
+    BLOCK_PRIMS, DrawCmd, RootGpu, StyleId, ViewGpu, root_flags, view_flags,
+};
+use crate::shell::placements::{Authority, ContentRef, Placements, Pose, Row};
+use crate::shell::view::{FlatCamera, Lod, View, thresholds};
 use crate::shell::{DynState, Shell, Stream};
 use crate::stage::proto::UiEvent;
 use crate::stage::{GlidePolicy, set_timer};
@@ -191,11 +195,133 @@ pub(super) fn damage_edges_in(
                 x1: a[0].max(b[0]),
                 y1: a[1].max(b[1]),
             };
-            out.damage
-                .add(view.device_rect(&world, pad).intersect(&view.target), 0);
+            if let Some(rect) = view.damage_rect(&world, pad) {
+                out.damage.add(rect, 0);
+            }
         }
         out.dirty = true;
     }
+}
+
+#[inline(always)]
+fn sampled_pose(
+    previous: Option<&PoseSnapshot>,
+    next: &PoseSnapshot,
+    k: usize,
+    sampler: &PoseSampler,
+) -> Pose {
+    let b = &next.poses[k];
+    if !matches!(sampler.blend, Blend::Hermite { .. }) {
+        return sampler.sample(None, b);
+    }
+    let a = previous.and_then(|s| {
+        s.poses.get(k).filter(|a| a.0 == b.0).or_else(|| {
+            s.poses
+                .binary_search_by_key(&b.0, |e| e.0)
+                .ok()
+                .map(|i| &s.poses[i])
+        })
+    });
+    sampler.sample(a, b)
+}
+
+/// Once the output is fully damaged, a contiguous run in its workspace needs
+/// only sampling and root writes. Stop before a new glide or any other workspace
+/// so the normal loop handles their side effects in the original order.
+/// Return the consumed prefix length and the number of changed poses.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the pose snapshots and destination of one workspace"
+)]
+#[inline(never)]
+fn resolve_full_run(
+    pl: &mut Placements,
+    roots: &mut Table<RootGpu>,
+    previous: Option<&PoseSnapshot>,
+    next: &PoseSnapshot,
+    sampler: &PoseSampler,
+    workspace: u8,
+    glide: bool,
+    now: Ns,
+) -> (usize, u32) {
+    let Some(&(first, _, _)) = next.poses.first() else {
+        return (0, 0);
+    };
+    use std::ops::ControlFlow::{Break, Continue};
+    let limit = (pl.len().saturating_sub(first) as usize).min(next.poses.len());
+    roots.update_run(first, limit, |row, root| {
+        let k = (row - first) as usize;
+        let i = row as usize;
+        if next.poses[k].0 != row || pl.workspace[i] != workspace {
+            return Break(());
+        }
+        let authority = pl.authority[i];
+        if glide
+            && matches!(authority, Authority::Physics | Authority::Spring)
+            && pl.motion_flags[i] & root_flags::GLIDE == 0
+        {
+            return Break(());
+        }
+        if authority == Authority::Held {
+            return Continue(false);
+        }
+        let pose = sampled_pose(previous, next, k, sampler);
+        if pose == pl.resolved[i] {
+            return Continue(false);
+        }
+        pl.last_move_ns[i] = now;
+        pl.resolve_motion_into(row, pose, Some(root.cell), root);
+        Continue(true)
+    })
+}
+
+/// In a moving workspace the first thousands of rows can be offscreen.
+/// Try a bounded set of old boxes from the last visible list before walking
+/// their edges. The list only suggests rows. Check their current placement
+/// and the exact sampled pose, and use the normal damage limit. A partial
+/// result is thrown away so the usual damage order and ranks are preserved.
+fn old_boxes_fill_output(
+    view: &View,
+    pl: &Placements,
+    previous: Option<&PoseSnapshot>,
+    next: &PoseSnapshot,
+    blend: Blend,
+    pad: i32,
+    output: IRect,
+) -> bool {
+    const LIMIT: usize = MAX_DAMAGE_RECTS * 4;
+    if next.poses.len() < LIMIT || view.visible.len() <= MAX_DAMAGE_RECTS {
+        return false;
+    }
+    let sampler = PoseSampler::new(blend);
+    let mut damage = Region::empty();
+    let stride = view.visible.len().div_ceil(LIMIT);
+    for v in view.visible.iter().step_by(stride) {
+        let i = v.row as usize;
+        if v.row >= pl.len()
+            || pl.workspace[i] != view.workspace
+            || pl.authority[i] == Authority::Held
+            || pl.hidden(v.row)
+        {
+            continue;
+        }
+        let Some(rect) = view.damage_rect(&pl.bounds(v.row), pad) else {
+            continue;
+        };
+        let k = if next.poses.get(i).is_some_and(|p| p.0 == v.row) {
+            i
+        } else if let Ok(k) = next.poses.binary_search_by_key(&v.row, |p| p.0) {
+            k
+        } else {
+            continue;
+        };
+        if sampled_pose(previous, next, k, &sampler) != pl.resolved[i]
+            && damage.add(rect, pl.z_rank[i], output)
+        {
+            return true;
+        }
+    }
+    false
 }
 
 /// A test's step of its virtual clock under way (`StageCtl::StepClock`, render's DR-78).
@@ -888,6 +1014,14 @@ impl<H: Host> Stage<H> {
                 {
                     n.list_rebuilds += 1;
                 }
+            }
+            // DrawList::build places the workspace edge stream first. Count
+            // the actual command even when this frame reuses an existing list.
+            #[cfg(feature = "measure")]
+            if let Some(cmd) = self.lists[vf.id as usize].cmds.first()
+                && cmd.class() == crate::scene::types::CmdClass::Edges
+            {
+                n.list_edges = n.list_edges.saturating_add(cmd.instance_count);
             }
         }
         self.send_raster_requests();
@@ -2042,23 +2176,63 @@ impl<H: Host> Stage<H> {
             Blend::Hermite { .. } => false,
         };
 
-        let mut shown: [(u8, u32); MAX_VIEWS_PER_OUTPUT] = [(u8::MAX, 0); MAX_VIEWS_PER_OUTPUT];
+        let mut shown = [(u8::MAX, 0u32, 0i32); MAX_VIEWS_PER_OUTPUT];
         for (k, &vi) in self.outputs[o]
             .views
             .iter()
             .take(MAX_VIEWS_PER_OUTPUT)
             .enumerate()
         {
-            shown[k] = (self.shell.views[vi as usize].workspace, vi);
+            let view = &self.shell.views[vi as usize];
+            let extent = self
+                .shell
+                .workspaces
+                .get(view.workspace as usize)
+                .map_or(0.0, |w| w.overlay.shadow_extent);
+            let pad = 2 + crate::scene::overlay::shadow_pad_px(extent, view.px_per_unit());
+            shown[k] = (view.workspace, vi, pad);
+        }
+        if !self.outputs[o].damage.current.is_full()
+            && let [vi] = self.outputs[o].views.as_slice()
+            && old_boxes_fill_output(
+                &self.shell.views[*vi as usize],
+                &self.shell.placements,
+                s0.as_deref(),
+                &s1,
+                blend,
+                shown[0].2,
+                self.outputs[o].damage.bounds(),
+            )
+        {
+            self.outputs[o].damage.add_full();
         }
         let glide = self.config().glide == GlidePolicy::Glide;
         let edge_width = self.edge_width;
         let rows = self.shell.placements.len();
-        let mut moved = 0u32;
-        let mut moved_ws: u64 = 0;
+        let sampler = PoseSampler::new(blend);
+        let (prefix, mut moved) =
+            if self.outputs[o].damage.current.is_full() && self.outputs[o].views.len() == 1 {
+                resolve_full_run(
+                    &mut self.shell.placements,
+                    &mut self.tables.roots,
+                    s0.as_deref(),
+                    &s1,
+                    &sampler,
+                    shown[0].0,
+                    glide,
+                    now,
+                )
+            } else {
+                (0, 0)
+            };
+        let mut moved_ws = if moved == 0 {
+            0
+        } else {
+            1u64 << (shown[0].0 & 63)
+        };
         let mut started_gliding = std::mem::take(&mut self.rows_scratch);
         started_gliding.clear();
-        for (k, b) in s1.poses.iter().enumerate() {
+        for (k, b) in s1.poses.iter().enumerate().skip(prefix) {
             let row = b.0;
             if row >= rows {
                 continue;
@@ -2068,7 +2242,7 @@ impl<H: Host> Stage<H> {
                 continue;
             }
             let wsi = self.shell.placements.workspace[i];
-            let Some(&(_, vi)) = shown.iter().find(|s| s.0 == wsi) else {
+            let Some(&(_, vi, box_pad)) = shown.iter().find(|s| s.0 == wsi) else {
                 if self
                     .shell
                     .workspaces
@@ -2077,21 +2251,11 @@ impl<H: Host> Stage<H> {
                     && self.shell.placements.resolved[i] != b.1
                 {
                     let pl = &mut self.shell.placements;
-                    pl.resolved[i] = b.1;
-                    pl.refresh_bounds(row);
-                    self.tables.roots.write(row, pl.root(row));
+                    self.tables.roots.write(row, pl.resolve_motion(row, b.1));
                 }
                 continue;
             };
-            let a = s0.as_ref().and_then(|s| {
-                s.poses.get(k).filter(|a| a.0 == row).or_else(|| {
-                    s.poses
-                        .binary_search_by_key(&row, |e| e.0)
-                        .ok()
-                        .map(|i| &s.poses[i])
-                })
-            });
-            let pose = sample_pose(a, b, blend);
+            let pose = sampled_pose(s0.as_deref(), &s1, k, &sampler);
             let pl = &mut self.shell.placements;
             if pose == pl.resolved[i] {
                 continue;
@@ -2099,24 +2263,13 @@ impl<H: Host> Stage<H> {
             let out = &mut self.outputs[o];
             let view = &self.shell.views[vi as usize];
             let rank = pl.z_rank[i];
-            let box_pad = 2 + crate::scene::overlay::shadow_pad_px(
-                self.shell
-                    .workspaces
-                    .get(wsi as usize)
-                    .map_or(0.0, |w| w.overlay.shadow_extent),
-                view.px_per_unit(),
-            );
             if !out.damage.current.is_full() {
-                out.damage.add(
-                    view.device_rect(&pl.bounds(row), box_pad)
-                        .intersect(&view.target),
-                    rank,
-                );
+                if let Some(rect) = view.damage_rect(&pl.bounds(row), box_pad) {
+                    out.damage.add(rect, rank);
+                }
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             let pl = &mut self.shell.placements;
-            pl.resolved[i] = pose;
-            pl.refresh_bounds(row);
             pl.last_move_ns[i] = now;
             if glide
                 && matches!(pl.authority[i], Authority::Physics | Authority::Spring)
@@ -2126,15 +2279,13 @@ impl<H: Host> Stage<H> {
                 self.gliding.push(row);
                 started_gliding.push(row);
             }
-            self.tables.roots.write(row, pl.root(row));
+            self.tables.roots.write(row, pl.resolve_motion(row, pose));
             let out = &mut self.outputs[o];
             if !out.damage.current.is_full() {
                 let view = &self.shell.views[vi as usize];
-                out.damage.add(
-                    view.device_rect(&self.shell.placements.bounds(row), box_pad)
-                        .intersect(&view.target),
-                    rank,
-                );
+                if let Some(rect) = view.damage_rect(&self.shell.placements.bounds(row), box_pad) {
+                    out.damage.add(rect, rank);
+                }
                 damage_edges_in(&self.shell, &mut self.outputs, row, edge_width);
             }
             moved += 1;
@@ -2185,7 +2336,12 @@ impl<H: Host> Stage<H> {
     fn encode_streams(&mut self, wsi: usize) {
         let (proxies_dirty, edges_dirty, marks_dirty) = {
             let ws = &self.shell.workspaces[wsi];
-            (ws.proxies.dirty, ws.edge_stream.dirty, ws.marks.dirty)
+            // One edge per prim. Leave an impossible stream dirty without encoding it or
+            // invalidating the list on every frame. Retired ranges may make room later.
+            let edges_dirty = ws.edge_stream.dirty
+                && ws.edges.len() <= BLOCK_PRIMS as usize
+                && (self.gfx.can_add_block() || self.arena_alloc.can_fit(ws.edges.len() as u32));
+            (ws.proxies.dirty, edges_dirty, ws.marks.dirty)
         };
         let shadows_dirty = self.shadows_stale(wsi, proxies_dirty);
         if !proxies_dirty && !edges_dirty && !marks_dirty && !shadows_dirty {
@@ -2241,8 +2397,16 @@ impl<H: Host> Stage<H> {
     /// Writes `scratch_prims` into a fresh range of the Stage's arena block and retires `old`.
     /// `None` when the arena has no room; the stream then stays dirty and is retried.
     pub(super) fn publish_stream(&mut self, old: Stream) -> Option<Stream> {
+        if self.scratch_prims.len() > BLOCK_PRIMS as usize {
+            return None;
+        }
         let count = self.scratch_prims.len() as u32;
-        let range = self.arena_alloc.alloc(count)?;
+        // A large stream can miss even with a quarter of the arena free. One fresh block
+        // holds any single legal range, so retry exactly once before keeping the old stream.
+        let range = self.arena_alloc.alloc(count).or_else(|| {
+            self.grow_stage_arena().ok()?;
+            self.arena_alloc.alloc(count)
+        })?;
         if count > 0
             && self
                 .arena
@@ -2364,7 +2528,7 @@ impl<H: Host> Stage<H> {
     /// are. O(prims of the visible Summary items), only when the list is rebuilt.
     fn pack_summaries(&mut self, vi: u32) {
         use crate::scene::drawlist::OWNER_MANY;
-        use crate::scene::types::{BLOCK_PRIMS, BLOCK_SHIFT, Prim};
+        use crate::scene::types::{BLOCK_SHIFT, Prim};
         let Stage {
             lists,
             items,
@@ -2813,14 +2977,17 @@ impl<H: Host> Stage<H> {
     /// and a whole block is added before the stand-ins, marks and window quads would run out. A
     /// failed block leaves the allocations that do not fit to fail as before.
     pub(crate) fn ensure_stage_arena(&mut self) {
-        if self.arena_alloc.free_prims() * 4 >= self.arena_alloc.capacity() {
-            return;
+        if self.arena_alloc.free_prims() * 4 < self.arena_alloc.capacity() {
+            let _ = self.grow_stage_arena();
         }
-        if let Ok((block, grant)) = self.gfx.new_block() {
-            let prims = grant.capacity();
-            self.arena.attach(block, grant);
-            self.arena_alloc.add_block_of(block, prims);
-        }
+    }
+
+    fn grow_stage_arena(&mut self) -> GpuResult<()> {
+        let (block, grant) = self.gfx.new_block()?;
+        let prims = grant.capacity();
+        self.arena.attach(block, grant);
+        self.arena_alloc.add_block_of(block, prims);
+        Ok(())
     }
 
     /// Steps 9–11: stage, record, submit.
@@ -2860,6 +3027,7 @@ impl<H: Host> Stage<H> {
             cmd_scratch,
             surfaces,
             items,
+            summary_tails,
             spatial,
             ..
         } = self;
@@ -3091,6 +3259,21 @@ impl<H: Host> Stage<H> {
             let view_off = enc.staging().push_pod(std::slice::from_ref(&vf.gpu), 256)?;
             let list = &lists[vf.id as usize];
             let spatial_view = vf.gpu.flags & view_flags::SPATIAL != 0;
+            // The full-frame path ordinarily replays the entire cached list.
+            // Only pay for a second pass over large, dense lists during a pan.
+            let clip_pan = vf.gpu.flags & view_flags::MOVING != 0
+                && vf.gpu.flags & (view_flags::SPATIAL | view_flags::SCALING | view_flags::CAPTURE)
+                    == 0
+                && vf.gpu.flags & view_flags::AXIS_ALIGNED != 0
+                && vf.gpu.root_base == 0
+                && list.cmds.len() >= 64
+                && list.prims >= 8192
+                && region.is_full()
+                && skip_rows.is_empty()
+                && hole_count[k] == 0
+                && blur.is_none()
+                && !shell.views[vf.id as usize].is_overlay()
+                && shell.views[vf.id as usize].target == vf.target;
             let (cmd_off, count) = if list.cmds.is_empty() {
                 (0, 0)
             } else if partial && !spatial_view {
@@ -3156,15 +3339,27 @@ impl<H: Host> Stage<H> {
                         .sum::<u64>();
                 }
                 (enc.staging().push_pod(&cmd_scratch[at..], 16)?, kept as u32)
-            } else if !skip_rows.is_empty()
-                && !spatial_view
-                && list.owner.iter().any(|ow| skip_rows.contains(ow))
+            } else if clip_pan
+                || (!skip_rows.is_empty()
+                    && !spatial_view
+                    && list.owner.iter().any(|ow| skip_rows.contains(ow)))
             {
                 let at = cmd_scratch.len();
                 cmd_scratch.extend_from_slice(&list.cmds);
-                for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
-                    if skip_rows.contains(ow) {
-                        c.instance_count = 0;
+                if clip_pan {
+                    list.clip_pan_summaries(
+                        &shell.views[vf.id as usize],
+                        &shell.placements,
+                        items,
+                        tables,
+                        summary_tails.as_ref(),
+                        &mut cmd_scratch[at..],
+                    );
+                } else {
+                    for (c, ow) in cmd_scratch[at..].iter_mut().zip(&list.owner) {
+                        if skip_rows.contains(ow) {
+                            c.instance_count = 0;
+                        }
                     }
                 }
                 filtered_at[k] = Some(at);
@@ -3472,6 +3667,112 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::null::NullHost;
+    use crate::present::sampling::sample_pose;
+
+    fn stream_stage(rows: u32) -> (Stage<NullHost>, u8, u32) {
+        use crate::host::headless::HeadlessOutput;
+        use crate::stage::appearance::AppearanceSettings;
+        use crate::stage::{StageConfig, StageLinks, StageStatus};
+        use crate::sync::{ThreadStats, mailbox};
+        use std::sync::Arc;
+
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (tx, _requests) = mailbox(16, None);
+        let (_done, rx) = mailbox(16, None);
+        let (_ctl, ctl) = mailbox(16, None);
+        let (mut stage, _grants) = Stage::new_null(
+            NullHost::new(&[HeadlessOutput::reference_e()]).unwrap(),
+            StageLinks::new(ends, tx, rx, ctl),
+            StageConfig::default(),
+            ThreadStats::new(),
+            Arc::new(StageStatus::default()),
+        )
+        .unwrap();
+        stage
+            .set_appearance(AppearanceSettings {
+                shadow_radius: 0.0,
+                ..Default::default()
+            })
+            .unwrap();
+        let ws = stage.add_workspace();
+        let vi = stage.add_view(0, ws);
+        for _ in 0..rows {
+            stage
+                .shell
+                .add_placement(ws, Pose::flat(0., 0.), [1.; 3], 0, Authority::Physics)
+                .unwrap();
+        }
+        (stage, ws, vi)
+    }
+
+    fn relation() -> crate::shell::EdgeRec {
+        crate::shell::EdgeRec {
+            a: 0,
+            b: 1,
+            style: StyleId(0),
+            colour: !0,
+            flags: 0,
+        }
+    }
+
+    #[test]
+    fn large_edge_stream_grows_once_and_stays_in_the_draw_list() {
+        let (mut stage, ws, vi) = stream_stage(16_354);
+        stage.set_edges(ws, vec![relation(); 32_708]);
+        stage.encode_streams(ws as usize);
+        let scene = &stage.shell.workspaces[ws as usize];
+        assert_eq!(scene.proxies.range.count, 16_354);
+        assert!(!scene.edge_stream.dirty);
+        let e = scene.edge_stream.range;
+        assert_eq!(e.count, 32_708);
+        assert_ne!(e.block, scene.proxies.range.block);
+        stage.rebuild_list(vi);
+        assert_eq!(
+            stage.lists[vi as usize].cmds[0],
+            DrawCmd::edges(e.block, e.first, e.count)
+        );
+        let encodes = stage.counters.stream_encodes;
+        stage.ensure_stage_arena();
+        stage.encode_streams(ws as usize);
+        assert!(!stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.counters.stream_encodes, encodes);
+        assert_eq!(stage.arena_alloc.blocks(), 2);
+    }
+
+    #[test]
+    fn impossible_streams_do_not_grow_the_arena_or_rebuild_the_list() {
+        use crate::scene::types::MAX_BLOCKS;
+
+        let (mut stage, ws, vi) = stream_stage(2);
+        stage.encode_streams(ws as usize);
+        let left = stage.arena_alloc.free_prims() as u32;
+        let held = stage.arena_alloc.alloc(left).unwrap();
+        let scene = &mut stage.shell.workspaces[ws as usize];
+        scene.edges = vec![relation(); BLOCK_PRIMS as usize + 1];
+        scene.edge_stream.dirty = true;
+        stage.shell.views[vi as usize].list_dirty = false;
+        stage.encode_streams(ws as usize);
+        assert!(stage.shell.workspaces[ws as usize].edge_stream.dirty);
+        assert!(!stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.arena_alloc.blocks(), 1);
+        // Other writers can hold every remaining binding.
+        let Gfx::Null(gfx) = &mut stage.gfx else {
+            unreachable!()
+        };
+        gfx.blocks
+            .resize_with(MAX_BLOCKS as usize, || lince_wire::PlainBlock::new(1).0);
+        stage.shell.workspaces[ws as usize].edges.truncate(1);
+        stage.encode_streams(ws as usize);
+        assert!(stage.shell.workspaces[ws as usize].edge_stream.dirty);
+        assert!(!stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.arena_alloc.blocks(), 1);
+        stage.arena_alloc.free(held);
+        stage.encode_streams(ws as usize);
+        assert!(!stage.shell.workspaces[ws as usize].edge_stream.dirty);
+        assert!(stage.shell.views[vi as usize].list_dirty);
+        assert_eq!(stage.arena_alloc.blocks(), 1);
+    }
 
     fn r(x0: i32, y0: i32, x1: i32, y1: i32) -> IRect {
         IRect { x0, y0, x1, y1 }
@@ -3479,6 +3780,206 @@ mod tests {
 
     fn area(rs: &[IRect]) -> i64 {
         rs.iter().map(|r| r.area()).sum()
+    }
+
+    #[test]
+    fn only_hermite_needs_the_matching_previous_row() {
+        let mut old = PoseSnapshot::default();
+        old.poses.push((9, Pose::flat(20., 5.), Default::default()));
+        let mut next = PoseSnapshot::default();
+        next.poses.push((4, Pose::flat(7., 8.), Default::default()));
+        next.poses
+            .push((9, Pose::flat(24., 7.), Default::default()));
+        next.poses[1].2.lin = [3., -2., 1.];
+        let blend = Blend::Hermite { u: 0.5, dt: 0.125 };
+        assert_eq!(
+            sampled_pose(Some(&old), &next, 0, &PoseSampler::new(blend)),
+            next.poses[0].1
+        );
+        assert_eq!(
+            sampled_pose(None, &next, 1, &PoseSampler::new(blend)),
+            next.poses[1].1
+        );
+        for mode in [blend, Blend::Hold, Blend::Extrapolate { secs: 0.005 }] {
+            assert_eq!(
+                sampled_pose(Some(&old), &next, 1, &PoseSampler::new(mode)),
+                sample_pose(Some(&old.poses[0]), &next.poses[1], mode),
+            );
+        }
+    }
+
+    #[test]
+    fn full_motion_keeps_offscreen_rows_and_stops_before_new_glides_or_other_workspaces() {
+        use crate::gpu::bindings::TableId;
+        for blend in [
+            Blend::Hold,
+            Blend::Hermite { u: 0.39, dt: 0.01 },
+            Blend::Extrapolate { secs: 0.003 },
+        ] {
+            let mut pl = Placements::default();
+            let mut roots = Table::new(TableId::Roots, RootGpu::default(), 0, 0);
+            let mut old = PoseSnapshot::default();
+            let mut next = PoseSnapshot::default();
+            for k in 0..8 {
+                let authority = if k == 2 {
+                    Authority::Held
+                } else {
+                    Authority::Physics
+                };
+                let row = pl
+                    .push(
+                        u8::from(k == 7),
+                        Pose::flat(0., 0.),
+                        [1.5, 3., 0.],
+                        0,
+                        authority,
+                    )
+                    .unwrap();
+                pl.motion_flags[k] = root_flags::GLIDE;
+                if k == 0 {
+                    continue;
+                }
+                let mut pose = Pose::flat(10_000_000.0 + k as f64, -65.0);
+                if k == 3 {
+                    pose.rot = [0., 0., 1., 0.];
+                    pose.scale = 1.2;
+                }
+                if k == 4 {
+                    pose = Pose::flat(0., 0.);
+                }
+                next.poses.push((row, pose, Default::default()));
+                if k != 1 {
+                    old.poses.push((row, pose, Default::default()));
+                }
+            }
+            next.poses[2].2.lin = [-7.0, 3.0, 0.0];
+            old.poses[1].1.pos[0] -= 1.0;
+            pl.motion_flags[5] = 0;
+            pl.clip[1] = 17;
+            let prepared = PoseSampler::new(blend);
+            // A new table is left for the ordinary loop. After it has grown,
+            // stale shadow cells are hints only, even after large jumps.
+            assert_eq!(
+                resolve_full_run(
+                    &mut pl,
+                    &mut roots,
+                    Some(&old),
+                    &next,
+                    &prepared,
+                    0,
+                    true,
+                    19
+                ),
+                (0, 0)
+            );
+            for row in 0..pl.len() {
+                roots.write(row, pl.root(row));
+            }
+            let initial = resolve_full_run(
+                &mut pl,
+                &mut roots,
+                Some(&old),
+                &next,
+                &prepared,
+                0,
+                true,
+                19,
+            );
+            assert_eq!(initial, (4, 2));
+            for k in [1, 3] {
+                let b = &next.poses[k - 1];
+                let expected = sample_pose(old.poses.iter().find(|a| a.0 == b.0), b, blend);
+                assert_eq!(pl.resolved[k], expected);
+                assert_eq!(
+                    pl.bounds(k as Row),
+                    crate::shell::placements::bounds_of(&expected, pl.half_ext[k])
+                );
+                assert_eq!(roots.get(k as Row), pl.root(k as Row));
+            }
+            assert_eq!(pl.last_move_ns, [0, 19, 0, 19, 0, 0, 0, 0]);
+            assert_eq!(pl.resolved[2], Pose::flat(0., 0.));
+            // Repeated samples skip unchanged rows. With glide disabled rows
+            // five and six now update, leaving the next workspace untouched.
+            let continued = resolve_full_run(
+                &mut pl,
+                &mut roots,
+                Some(&old),
+                &next,
+                &prepared,
+                0,
+                false,
+                31,
+            );
+            assert_eq!(continued, (6, 2));
+            assert_eq!(pl.last_move_ns, [0, 19, 0, 19, 0, 31, 31, 0]);
+            assert_eq!(pl.resolved[7], Pose::flat(0., 0.));
+            next.poses.remove(1);
+            assert_eq!(
+                resolve_full_run(
+                    &mut pl,
+                    &mut roots,
+                    Some(&old),
+                    &next,
+                    &prepared,
+                    0,
+                    false,
+                    40
+                ),
+                (1, 0)
+            );
+        }
+    }
+
+    #[test]
+    fn only_visible_boxes_that_really_move_count_toward_full_damage() {
+        use crate::shell::view::VisRow;
+        let output = IRect::from_size(800, 600);
+        let mut view = View::new(0, 0, output, 1.);
+        view.camera.centre = [400., 300.];
+        let mut pl = Placements::default();
+        let mut old = PoseSnapshot::default();
+        let mut next = PoseSnapshot::default();
+        // Offscreen changes precede a visible strip. The two snapshots
+        // contain different rows, as when several bodies just woke.
+        for k in 0..=128 + MAX_DAMAGE_RECTS {
+            let x = if k < 128 {
+                -500.
+            } else {
+                20. * (k - 127) as f64
+            };
+            let p = Pose::flat(x, 300.);
+            let row = pl.push(0, p, [5., 5., 0.], 0, Authority::Physics).unwrap();
+            next.poses
+                .push((row, Pose::flat(x + 1., 300.), Default::default()));
+            if k >= 128 {
+                old.poses.push((row, p, Default::default()));
+                view.visible.push(VisRow {
+                    row,
+                    lod: Lod::Summary,
+                    occluded: false,
+                });
+            }
+        }
+        let fills = |v: &View, pl: &Placements, next: &PoseSnapshot, blend| {
+            old_boxes_fill_output(v, pl, Some(&old), next, blend, 2, output)
+        };
+        assert!(fills(&view, &pl, &next, Blend::Hold));
+        assert!(!fills(
+            &view,
+            &pl,
+            &next,
+            Blend::Hermite { u: 0., dt: 0.01 }
+        ));
+        pl.authority[128] = Authority::Held;
+        assert!(!fills(&view, &pl, &next, Blend::Hold));
+        pl.authority[128] = Authority::Physics;
+        view.camera.centre[0] += 1000.;
+        assert!(!fills(&view, &pl, &next, Blend::Hold));
+        view.camera.centre[0] -= 1000.;
+        next.poses.remove(0);
+        assert!(fills(&view, &pl, &next, Blend::Hold));
+        next.poses.pop();
+        assert!(!fills(&view, &pl, &next, Blend::Hold));
     }
 
     #[test]

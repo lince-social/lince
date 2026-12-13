@@ -828,3 +828,163 @@ mod tests {
         std::fs::remove_file(presentations_file(&dir)).expect("removed");
     }
 }
+
+#[cfg(test)]
+mod live_tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        reactive::RtExt,
+    };
+    use lince_wire::{Lod, ShellRequest, UiEvent};
+    use lince_workspace::{
+        model::Model,
+        scene::{self, Command},
+    };
+    use std::{cell::RefCell, rc::Rc};
+
+    #[test]
+    fn pin_keeps_the_live_face_draft_and_enter_publishes_one_revision_for_both_views() {
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("board");
+        let state = Rc::new(RefCell::new(State::default()));
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut d = StageDouble::new(content, block, [1280., 720.]);
+        let root = d.w().rt.root();
+        let model = Rc::new(Model::new(d.w(), root));
+        let shown = d.w().signal(Arc::new(scene::View::default()));
+        let board = state.clone();
+        let host = Rc::new(scene::Host {
+            view: Rc::new(move |w| w.get(shown)),
+            status: Rc::new(|_| "".into()),
+            run: Rc::new(move |w, _, action| {
+                let Command::Presentations(action) = action else {
+                    panic!("unexpected command")
+                };
+                let mut board = board.borrow_mut();
+                run(&mut board, &action, &dir).unwrap();
+                w.set(
+                    shown,
+                    Arc::new(scene::View {
+                        presentations: view(&board),
+                        ..Default::default()
+                    }),
+                );
+            }),
+        });
+        d.w().set_ext(host.clone());
+        d.send(UiEvent::ItemBlock {
+            first: 100,
+            count: 16,
+        });
+        d.w().add_item(
+            1,
+            "Inspector",
+            Rc::new(move |w, item, parent| scene::section(w, parent, &model, item)),
+        );
+        d.place(1, [0., 0.], [320., 600.], Lod::Live);
+        d.pump();
+        let action = |d: &mut StageDouble, action| {
+            (host.run)(d.w(), 1, Command::Presentations(action));
+            d.pump();
+        };
+        action(&mut d, view::Action::Open);
+        let key = |name: &str| {
+            view(&state.borrow())
+                .occurrences
+                .into_iter()
+                .find(|p| &*p.name == name)
+                .unwrap()
+                .key
+        };
+        action(
+            &mut d,
+            view::Action::Select {
+                which: Which::Surface,
+                key: key("Part 2"),
+            },
+        );
+        let (surface, field) = d.c.w.focus.expect("the face owns a live field");
+        assert!(d.shell.iter().any(
+            |r| matches!(r, ShellRequest::Declare {item, size, pose, layer:0, ..}
+            if *item == surface && *size == [480.,320.] && pose.scale == 75./480.)
+        ));
+        assert_eq!(d.c.w.field_text(field), Some("0.5"));
+        d.press(0xff57); // End
+        d.press('7' as u32);
+        assert_eq!(d.c.w.field_text(field), Some("0.57"));
+        let draft = d.w().field_value(field).unwrap();
+        action(&mut d, view::Action::Present { which: Which::Hud });
+        let hud = d
+            .shell
+            .iter()
+            .find_map(|r| match r {
+                ShellRequest::Pin {
+                    item,
+                    pin: Some(pin),
+                } if pin.anchor == [1., 0.] && pin.offset == [-24., 24.] => Some(*item),
+                _ => None,
+            })
+            .expect("HUD pinned at the upper right");
+        assert_ne!(hud, surface);
+        action(
+            &mut d,
+            view::Action::Select {
+                which: Which::Hud,
+                key: key("Part 3"),
+            },
+        );
+        assert_eq!(d.c.w.focus, Some((surface, field)));
+        assert_eq!(d.w().field_value(field).unwrap(), draft);
+        assert_eq!(state.borrow().store.as_ref().unwrap().seen(), 0);
+        d.press(0xff0d); // Enter
+        {
+            let board = state.borrow();
+            assert_eq!(board.store.as_ref().unwrap().seen(), 1);
+            let p = board.presentations.as_ref().unwrap();
+            assert_eq!((p.leases(0), p.leases(1), p.resident()), (0, 2, 1));
+            assert_eq!(
+                (p.stats().made, p.stats().reused, p.stats().released),
+                (2, 2, 1)
+            );
+            for item in [surface, hud] {
+                let rows = &d.c.w.rows;
+                let count = rows
+                    .text
+                    .iter()
+                    .filter(|(n, t)| {
+                        rows.item[**n as usize] == item && &*t.text == "Part 2 at (0.57, 0, 0) m"
+                    })
+                    .count();
+                assert_eq!(count, 1, "one live readout of the new coordinate");
+            }
+        }
+        action(&mut d, view::Action::Input { which: Which::Hud });
+        assert_eq!(d.c.w.focus.map(|f| f.0), Some(hud));
+        action(&mut d, view::Action::Close { which: Which::Hud });
+        assert!(!d.c.w.items.contains_key(&hud));
+        let (owner, field) = d.c.w.focus.unwrap();
+        assert_eq!(owner, surface);
+        assert_eq!(d.c.w.field_text(field), Some("0.57"));
+        {
+            let board = state.borrow();
+            let p = board.presentations.as_ref().unwrap();
+            assert_eq!((p.leases_held(), p.resident()), (1, 1));
+        }
+        action(
+            &mut d,
+            view::Action::Close {
+                which: Which::Surface,
+            },
+        );
+        assert!(!d.c.w.items.contains_key(&surface));
+        let board = state.borrow();
+        let p = board.presentations.as_ref().unwrap();
+        assert_eq!(
+            (p.leases_held(), p.resident(), p.resident_bytes()),
+            (0, 0, 0)
+        );
+        assert_eq!(board.store.as_ref().unwrap().seen(), 1);
+    }
+}

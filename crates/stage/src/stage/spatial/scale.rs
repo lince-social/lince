@@ -2,19 +2,22 @@
 //! views in order, with a separate colour/depth target and origin per camera.
 
 use super::{Stage, WorldBuffers, WorldLayerGpu, memory};
+use crate::gpu::world::OpaquePass;
 use crate::gpu::{CopyRegion, FrameEncoder, GpuResult};
 use crate::host::Host;
 use crate::scene::table::Table;
 use crate::scene::types::SurfaceGpu;
 use lince_wire::gpu::slots;
-use lince_wire::scale::{ScaleDeadline, ScaleRun, ScaleView};
+use lince_wire::scale::{AtomCloud, ScaleDeadline, ScaleRun, ScaleView, atom_radius};
 use lince_world::camera::Camera;
 use lince_world::gpu::{DrawIndexed, ObjectGpu, Vertex};
 use lince_world::math::{DVec3, Vec3};
+use lince_world::shaders::ATOMS_PER_INSTANCE;
 use lince_world::world::{Light, Material, ViewParams, World};
 use std::collections::HashMap;
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, Weak};
+use std::time::{Duration, Instant};
 
 const CAP: [u64; 4] = [300000, 1048576, 16384, 1];
 
@@ -25,6 +28,8 @@ pub(crate) struct Layers {
     uploaded: Vec<(u64, usize)>,
     recorded_bytes: usize,
     run_count: usize,
+    run_damage: Vec<(crate::shell::placements::Row, crate::geom::Rect)>,
+    lighting: Option<Box<World>>,
     pub(crate) views: HashMap<u32, Entry>,
     pub(super) gpu: Option<WorldBuffers>,
     pub(super) wait: Option<memory::Wait>,
@@ -41,6 +46,8 @@ pub(crate) struct Entry {
     timing: Option<Arc<ScaleDeadline>>,
     run: Option<Box<Run>>,
     submitted: Option<Arc<ScaleView>>,
+    submitted_atom_indices: u64,
+    recorded_atom_indices: u64,
     recording: Option<u64>,
     serial: u64,
     frames: u64,
@@ -58,9 +65,78 @@ struct Run {
     gpu: Vec<u64>,
     pending: Vec<(u64, u64)>,
     previous: Option<u64>,
+    camera: u32,
+    /// A faster output can flip the already rendered camera twice.
+    held: Option<u64>,
 }
 
 impl Run {
+    fn valid(c: &ScaleRun, view: &ScaleView) -> bool {
+        let Some(orbit) = &c.orbit else {
+            return c.frames > 0 && !view.instances.is_empty();
+        };
+        let Some(cloud) = &view.atoms else {
+            return false;
+        };
+        (1..=600).contains(&c.frames)
+            && c.budget_ns != 0
+            && orbit.cameras.len() == c.frames as usize
+            && orbit.cameras.iter().all(|v| {
+                v.size == view.size
+                    && v.instances.is_empty()
+                    && v.tiles.is_empty()
+                    && v.atoms
+                        .as_ref()
+                        .is_some_and(|a| Arc::ptr_eq(&a.rows, &cloud.rows))
+            })
+    }
+
+    fn more(&self) -> bool {
+        let c = &self.counters;
+        match &c.orbit {
+            Some(o) => self.camera < c.frames && !o.cancelled.load(Ordering::Acquire),
+            None => self.submitted < c.frames.min(600),
+        }
+    }
+
+    fn orbit_due(&self, o: usize) -> bool {
+        self.output.is_none_or(|p| p == o) && self.counters.orbit.is_some() && self.more()
+    }
+
+    /// Choose only the current time slot. A delayed latch loses the expired
+    /// slots, and an early one retains the existing texture without a draw.
+    fn prepare(&mut self, target: &mut Arc<ScaleView>, serial: u64, now: Instant) -> bool {
+        let c = &self.counters;
+        let Some(orbit) = &c.orbit else { return true };
+        self.held = None;
+        if orbit.cancelled.load(Ordering::Acquire) {
+            return false;
+        }
+        let elapsed = now.saturating_duration_since(orbit.start).as_nanos();
+        let index = (elapsed / u128::from(c.budget_ns)).min(u128::from(c.frames - 1)) as u32;
+        if index < orbit.current.load(Ordering::Acquire) {
+            self.held = Some(serial);
+            return false;
+        }
+        self.camera = index + 1;
+        *target = orbit.cameras[index as usize].clone();
+        true
+    }
+
+    /// Called after the camera's receipt has been filled. A failed record
+    /// or submit never advances the cursor or scores a deadline.
+    fn score(&self, timing: &ScaleDeadline, now: Instant) {
+        let c = &self.counters;
+        let Some(orbit) = &c.orbit else { return };
+        let elapsed = now.saturating_duration_since(orbit.start);
+        if orbit.current.fetch_max(self.camera, Ordering::AcqRel) < self.camera
+            && !orbit.cancelled.load(Ordering::Acquire)
+            && elapsed <= Duration::from_nanos(c.budget_ns).saturating_mul(self.camera)
+        {
+            timing.on_time.fetch_add(1, Ordering::Release);
+        }
+    }
+
     fn commit(&mut self, serial: u64, latch: u64, expected: usize) {
         let c = &self.counters;
         self.submitted += 1;
@@ -173,31 +249,72 @@ impl<H: Host> Stage<H> {
     }
 
     pub(crate) fn scale_flipped(&mut self, o: usize, serial: u64, discarded: bool) {
-        let mut damage = Vec::new();
         if self.spatial.scale.run_count == 0 {
             return;
         }
+        let mut damage = std::mem::take(&mut self.spatial.scale.run_damage);
         for (&slot, e) in &mut self.spatial.scale.views {
             let Some(run) = &mut e.run else { continue };
-            if run.output != Some(o) || e.serial != serial {
+            if run.output != Some(o) || (e.serial != serial && run.held != Some(serial)) {
                 continue;
             }
             if discarded && let Some(i) = run.pending.iter().position(|&(s, _)| s == serial) {
                 run.pending.swap_remove(i);
                 run.counters.discarded.fetch_add(1, Ordering::Release);
             }
-            if run.submitted < run.counters.frames.min(600) {
+            if run.more() {
                 e.dirty = true;
-                damage.push(slot);
+                crate::stage::images::chunks_naming(
+                    &mut self.surfaces.images.chunks,
+                    &self.items,
+                    slot,
+                    &mut damage,
+                );
             }
         }
-        for slot in damage {
-            self.damage_image_slot(slot);
+        for (row, bounds) in damage.drain(..) {
+            if !self.shell.placements.hidden(row) {
+                self.damage_row(row, &bounds);
+            }
         }
+        self.spatial.scale.run_damage = damage;
     }
 }
 
 impl Layers {
+    /// As in record(), an unbound run can be claimed by the next output
+    /// that shows it. A bound run only does work on the chosen output.
+    pub(super) fn needs_pass(&self, o: usize) -> bool {
+        self.gpu.is_some()
+            && self.views.values().any(|e| {
+                e.dirty
+                    && e.layer.is_some()
+                    && e.run.as_ref().and_then(|r| r.output).is_none_or(|p| p == o)
+            })
+    }
+
+    /// Only an active, timed atom orbit with work on this output needs an
+    /// earlier latch. Still pictures and other scale replays keep their pacing.
+    pub(crate) fn orbit_phase(&self, o: usize, period: u64) -> Option<u64> {
+        if self.run_count == 0 || self.gpu.is_none() || period == 0 {
+            return None;
+        }
+        self.views
+            .values()
+            .filter_map(|e| {
+                if !e.dirty || e.layer.is_none() || e.timing.is_none() || e.target.atoms.is_none() {
+                    return None;
+                }
+                let r = e.run.as_ref()?;
+                if !r.orbit_due(o) || r.counters.budget_ns != period {
+                    return None;
+                }
+                let orbit = r.counters.orbit.as_ref()?;
+                Some((orbit.start.elapsed().as_nanos() % u128::from(period)) as u64)
+            })
+            .max()
+    }
+
     pub(crate) fn committed(&mut self, serial: u64, latch: u64) {
         self.atoms = self.recorded_atoms.take();
         if self.recorded_bytes != 0 {
@@ -211,13 +328,27 @@ impl Layers {
             if e.recording.take() == Some(serial) {
                 e.dirty = false;
                 e.submitted = Some(e.target.clone());
+                e.submitted_atom_indices = e.recorded_atom_indices;
                 e.serial = serial;
                 e.frames += 1;
                 if let Some(atoms) = &e.target.atoms {
                     let _ = atoms.submitted.set(serial);
                 }
                 if let Some(run) = &mut e.run {
-                    run.commit(serial, latch, e.target.instances.len());
+                    let expected = e
+                        .target
+                        .atoms
+                        .as_ref()
+                        .map_or_else(|| e.target.instances.len(), |a| a.rows.len());
+                    run.commit(serial, latch, expected);
+                    if run.counters.orbit.is_some()
+                        && let Some(t) = &e.timing
+                    {
+                        if run.drawn == expected {
+                            run.score(t, Instant::now());
+                        }
+                        continue;
+                    }
                 }
                 if let Some(t) = e.timing.take()
                     && std::time::Instant::now() <= t.deadline
@@ -234,20 +365,30 @@ impl<H: Host> Stage<H> {
     /// Per submitted atom layer: image slot, rows with coordinates, submitted
     /// index references, and aligned device storage. For final visibility,
     /// clone the submitted ScaleView and run lince_world::scale::atom_visibility::measure
-    /// off the render thread. Include
-    /// the entire shared vertex, index, object and material arenas. There are
-    /// no per-atom auxiliary buffers or per-copy selection tables.
+    /// off the render thread. Charge the entire shared buffer set, including
+    /// its auxiliary hole and instance arenas. Render targets and shadow
+    /// images are separate from the structure buffers.
     pub fn submitted_atoms(&self) -> impl Iterator<Item = (u32, u32, u64, u64)> {
         let bytes = self.spatial.scale.gpu.as_ref().map_or(0, |g| {
-            [&g.vertices, &g.indices, &g.objects, &g.materials]
-                .iter()
-                .map(|b| b.allocation_bytes)
-                .sum()
+            [
+                &g.vertices,
+                &g.indices,
+                &g.objects,
+                &g.materials,
+                &g.holes,
+                &g.instances,
+            ]
+            .iter()
+            .map(|b| b.allocation_bytes)
+            .sum()
         });
-        self.submitted_scale_views()
-            .filter_map(move |(slot, _, _, view)| {
-                let a = view.atoms.as_ref()?;
-                Some((slot, a.positioned, a.rows.len() as u64 * 6, bytes))
+        self.spatial
+            .scale
+            .views
+            .iter()
+            .filter_map(move |(&slot, entry)| {
+                let a = entry.submitted.as_ref()?.atoms.as_ref()?;
+                Some((slot, a.positioned, entry.submitted_atom_indices, bytes))
             })
     }
 
@@ -273,10 +414,13 @@ impl<H: Host> Stage<H> {
         timing: Option<Arc<ScaleDeadline>>,
     ) {
         let size = view.size;
+        let replay = timing.as_ref().and_then(|t| t.run.as_ref());
+        let valid = replay.is_some_and(|c| Run::valid(c, &view));
         if !(slots::SURFACE..slots::SURFACE_END).contains(&slot)
             || size.iter().any(|&x| !(1..=4096).contains(&x))
             || view.instances.len() > CAP[2] as usize
             || !(view.metres_per_unit.is_finite() && view.metres_per_unit > 0.)
+            || (!valid && replay.is_some_and(|c| c.orbit.is_some()))
         {
             self.counters.requests_ignored += 1;
             return;
@@ -302,6 +446,8 @@ impl<H: Host> Stage<H> {
             wait: None,
             target: view.clone(),
             submitted: None,
+            submitted_atom_indices: 0,
+            recorded_atom_indices: 0,
             timing: None,
             run: None,
             recording: None,
@@ -314,13 +460,12 @@ impl<H: Host> Stage<H> {
         }
         e.target = view;
         layers.run_count -= usize::from(e.run.is_some());
-        e.run = timing.as_ref().and_then(|t| {
-            let counters = t.run.clone()?;
-            (counters.frames > 0 && !e.target.instances.is_empty()).then(|| {
-                Box::new(Run {
-                    counters,
-                    ..Run::default()
-                })
+        e.run = replay.filter(|_| valid).map(|counters| {
+            Box::new(Run {
+                counters: counters.clone(),
+                gpu: Vec::with_capacity(1),
+                pending: Vec::with_capacity(1),
+                ..Run::default()
             })
         });
         layers.run_count += usize::from(e.run.is_some());
@@ -388,6 +533,7 @@ impl<H: Host> Stage<H> {
 
 #[derive(Default)]
 struct Batch {
+    atom_layout: Option<AtomLayout>,
     vertices: Vec<Vertex>,
     packed: Vec<u32>,
     short: Vec<u16>,
@@ -399,7 +545,153 @@ struct Batch {
     index_offsets: HashMap<usize, (u32, u32)>,
 }
 
+const ATOM_TAG: u32 = 1 << 29;
+const ATOM_QUAD: [u16; 6] = [0, 1, 2, 0, 2, 3];
+
+struct AtomLayout {
+    rows: Weak<[[u32; 2]]>,
+    // Cache a failed scan too. Camera and extent checks remain per view.
+    bands: Option<AtomBands>,
+}
+
+struct AtomBands {
+    width: usize,
+    complete: usize,
+    min_gap: u32,
+    max_radius: f32,
+}
+
+impl AtomBands {
+    /// Each complete block may transpose its rows into lanes of one draw
+    /// instance. Only rows within that block can change their relative order.
+    fn scan(rows: &[[u32; 2]]) -> Option<Self> {
+        let y0 = rows.first()?[0] >> 16;
+        let width = rows.iter().position(|r| r[0] >> 16 != y0)?;
+        let block = width * ATOMS_PER_INSTANCE as usize;
+        if width < 2 || rows.len() < block {
+            return None;
+        }
+        let complete = rows.len() / block * block;
+        let mut min_gap = u32::MAX;
+        let mut max_radius = 0_f32;
+        for sites in rows[..complete].chunks_exact(block) {
+            let mut ys = [0; ATOMS_PER_INSTANCE as usize];
+            for (y, band) in ys.iter_mut().zip(sites.chunks_exact(width)) {
+                *y = band[0][0] >> 16;
+                for &[xy, data] in band {
+                    if xy >> 16 != *y {
+                        return None;
+                    }
+                    max_radius = max_radius.max(atom_radius((data >> 16) as u8));
+                }
+            }
+            ys.sort_unstable();
+            for pair in ys.windows(2) {
+                min_gap = min_gap.min(pair[1] - pair[0]);
+            }
+            if min_gap == 0 {
+                return None;
+            }
+        }
+        Some(Self {
+            width,
+            complete,
+            min_gap,
+            max_radius,
+        })
+    }
+
+    /// In an orthographic view with no X/Z contribution to screen Y, bands
+    /// with disjoint projected quads cannot compete for a depth sample.
+    fn disjoint(&self, view: &ScaleView, atoms: &AtomCloud, cell_y: i32, origin_y: f32) -> bool {
+        let m = &view.projection;
+        let sy = m[1][1].abs();
+        if [m[0][3], m[1][3], m[2][3], m[3][3]] != [0., 0., 0., 1.]
+            || m[0][1] != 0.
+            || m[2][1] != 0.
+            || !(sy * sy).is_normal()
+            || !m
+                .iter()
+                .flatten()
+                .chain(&atoms.origin)
+                .chain(&atoms.extent)
+                .chain(&view.off)
+                .all(|v| v.abs() <= f32::EPSILON.recip())
+        {
+            return false;
+        }
+        let Some(delta) = cell_y.checked_sub(view.cell[1]) else {
+            return false;
+        };
+        let extent = f64::from(atoms.extent[1]);
+        let half_height = 0.5 * f64::from(view.size[1]);
+        let gap = extent * f64::from(self.min_gap) / 65535. - 2. * f64::from(self.max_radius);
+        // Bound roundoff on both edges through UNORM decoding, cell-relative
+        // coordinates, projection, radius scale and viewport. Reserve another
+        // quarter pixel for raster snapping (at least four subpixel bits).
+        let magnitude = f64::from(delta).abs() * lince_world::coords::CELL
+            + f64::from(origin_y.abs())
+            + extent
+            + f64::from(view.off[1].abs())
+            + f64::from(self.max_radius);
+        let clip_bound = 1. + f64::from(m[3][1].abs()) + f64::from(sy) * magnitude;
+        let rounding = 32. * f64::from(f32::EPSILON) * clip_bound * half_height;
+        gap * f64::from(sy) * half_height > 0.25 + rounding
+    }
+}
+
 impl Batch {
+    /// One shared index prefix, reused by each complete group and the tail.
+    /// The shader combines the instance and vertex indices to recover the
+    /// original row. Only provably disjoint bands may be interleaved.
+    fn atom_quads(&mut self, rows: u32) {
+        const { assert!(ATOMS_PER_INSTANCE > 0 && ATOMS_PER_INSTANCE <= 65536 / 4) };
+        for i in 0..rows.min(ATOMS_PER_INSTANCE) {
+            self.short
+                .extend(ATOM_QUAD.map(|corner| (4 * i) as u16 + corner));
+        }
+        let groups = rows / ATOMS_PER_INSTANCE;
+        let tail = rows % ATOMS_PER_INSTANCE;
+        for (quads, instances, first) in [(ATOMS_PER_INSTANCE, groups, 0), (tail, 1, groups)] {
+            if instances != 0 && quads != 0 {
+                self.commands.push(DrawIndexed {
+                    index_count: 6 * quads,
+                    instance_count: instances,
+                    first_index: 0,
+                    vertex_offset: 0,
+                    first_instance: ATOM_TAG + first,
+                });
+            }
+        }
+        self.opaque = self.commands.len() as u32;
+    }
+
+    /// Count only a contiguous run of complete quads beginning at row zero.
+    /// A repeated partial group would skip rows at each instance boundary.
+    fn drawn_atoms(&self) -> usize {
+        let mut rows = 0usize;
+        for cmd in &self.commands {
+            let quads = cmd.index_count / 6;
+            let Some(first) = cmd.first_instance.checked_sub(ATOM_TAG) else {
+                return 0;
+            };
+            if cmd.first_index != 0
+                || cmd.vertex_offset != 0
+                || cmd.index_count as usize > self.short.len()
+                || cmd.index_count % 6 != 0
+                || quads == 0
+                || quads > ATOMS_PER_INSTANCE
+                || cmd.instance_count == 0
+                || (quads < ATOMS_PER_INSTANCE && cmd.instance_count != 1)
+                || first as usize * ATOMS_PER_INSTANCE as usize != rows
+            {
+                return 0;
+            }
+            rows += quads as usize * cmd.instance_count as usize;
+        }
+        rows
+    }
+
     /// Check a mesh once per unique allocation. Meshes of recurring occurrences
     /// and the index grid for ellipsoid patches are uploaded only once per batch.
     fn prepare(&mut self, view: &ScaleView) -> bool {
@@ -419,15 +711,31 @@ impl Batch {
             let (cell, [x, y, z]) =
                 lince_world::coords::split3(Vec3::from_array(a.origin).as_dvec3());
             let [w, h, d] = a.extent;
+            if self
+                .atom_layout
+                .as_ref()
+                .is_none_or(|old| !std::ptr::eq(old.rows.as_ptr(), Arc::as_ptr(&a.rows)))
+            {
+                self.atom_layout = Some(AtomLayout {
+                    rows: Arc::downgrade(&a.rows),
+                    bands: AtomBands::scan(&a.rows),
+                });
+            }
+            let (width, complete) = self
+                .atom_layout
+                .as_ref()
+                .and_then(|layout| layout.bands.as_ref())
+                .filter(|bands| bands.disjoint(view, a, cell[1], y))
+                .map_or((1., 0.), |b| (b.width as f32, b.complete as f32));
             self.objects.push(ObjectGpu {
                 model: [
                     w,
                     a.selected.start as f32,
                     a.selected.end as f32,
                     x,
-                    0.,
+                    width,
                     h,
-                    0.,
+                    complete,
                     y,
                     0.,
                     0.,
@@ -439,15 +747,7 @@ impl Batch {
                 lights: 0xffffff00,
                 tint: u32::MAX,
             });
-            self.indices.extend_from_slice(&[0, 1, 2, 0, 2, 3]);
-            self.commands.push(DrawIndexed {
-                index_count: 6,
-                instance_count: a.rows.len() as u32,
-                first_index: 0,
-                vertex_offset: 0,
-                first_instance: 1 << 29,
-            });
-            self.opaque = 1;
+            self.atom_quads(a.rows.len() as u32);
             return true;
         }
         if !view.tiles.is_empty() {
@@ -603,6 +903,12 @@ pub(crate) fn record(
         let Some(layer) = &mut entry.layer else {
             continue;
         };
+        if let Some(run) = &mut entry.run
+            && run.counters.orbit.is_some()
+            && !run.prepare(&mut entry.target, enc.serial(), Instant::now())
+        {
+            continue;
+        }
         let view = &entry.target;
         if !b.prepare(view) {
             eprintln!("lince-stage: invalid mesh or scale layer capacity exceeded");
@@ -634,11 +940,15 @@ pub(crate) fn record(
             bytemuck::cast_slice(&b.packed)
         };
         let [w, h] = layer.size;
-        let mut world = World::new();
-        world.set_light(
-            0,
-            Some(Light::directional(Vec3::new(0.3, 0.4, -0.85), [1.; 3], 1.8)),
-        );
+        // The light and default material tables do not vary with the camera.
+        let world = layers.lighting.get_or_insert_with(|| {
+            let mut world = Box::new(World::new());
+            world.set_light(
+                0,
+                Some(Light::directional(Vec3::new(0.3, 0.4, -0.85), [1.; 3], 1.8)),
+            );
+            world
+        });
         let camera =
             Camera::from_yaw_pitch(DVec3::ZERO, 0., 0., 1., view.near, w as f32 / h as f32);
         let mut params = ViewParams::new(camera, [0., 0., w as f32, h as f32]);
@@ -678,6 +988,15 @@ pub(crate) fn record(
             let rec = enc.world_recorder()?;
             crate::gpu::world::shadow_maps_init(&rec, wb);
         }
+        // fs_scale_opaque relies on the single plain lit material, light 0,
+        // disabled ground and shadows above. Atom layers are always exclusive.
+        let pass = if view.atoms.is_some() {
+            OpaquePass::Atoms
+        } else if b.opaque as usize == b.commands.len() {
+            OpaquePass::Scale
+        } else {
+            OpaquePass::World
+        };
         enc.world_pass_with_overlay(
             wb,
             layer,
@@ -687,6 +1006,7 @@ pub(crate) fn record(
             b.opaque,
             !b.short.is_empty(),
             [w, h],
+            pass,
         )?;
         // A deferred upload or rejected mesh leaves the target uninitialised.
         // Publish only once the pass transitions it to shader-read layout.
@@ -697,18 +1017,289 @@ pub(crate) fn record(
             );
         }
         if let Some(run) = &mut entry.run {
-            // The mesh batch emits one command per object. Count only complete
-            // draws with distinct, consecutive object references.
-            run.drawn = b
+            run.drawn = if view.atoms.is_some() {
+                b.drawn_atoms()
+            } else {
+                // The mesh batch emits one command per object. Count only complete
+                // draws with distinct, consecutive object references.
+                b.commands
+                    .iter()
+                    .enumerate()
+                    .filter(|(i, c)| {
+                        c.index_count > 0
+                            && c.instance_count == 1
+                            && c.first_instance as usize == *i
+                    })
+                    .count()
+            };
+        }
+        if view.atoms.is_some() {
+            entry.recorded_atom_indices = b
                 .commands
                 .iter()
-                .enumerate()
-                .filter(|(i, c)| {
-                    c.index_count > 0 && c.instance_count == 1 && c.first_instance as usize == *i
-                })
-                .count();
+                .map(|c| u64::from(c.index_count) * u64::from(c.instance_count))
+                .sum();
         }
         entry.recording = Some(enc.serial());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_wire::scale::ScaleOrbit;
+
+    fn band_view(width: u32) -> ScaleView {
+        // Two complete blocks, wrapping around the Y range between rows, and
+        // an incomplete tail. Match the pitch of a 100 x 100 x 100 carbon grid.
+        let positioned = (2 * ATOMS_PER_INSTANCE + 5) * width;
+        let rows = (0..positioned)
+            .map(|i| {
+                let y = ((i / width) % 100) * 65535 / 99;
+                [y << 16, 6 << 16]
+            })
+            .collect();
+        ScaleView {
+            atoms: Some(AtomCloud {
+                rows,
+                positioned,
+                origin: [0.; 3],
+                extent: [99.; 3],
+                selected: 62..69,
+                submitted: Arc::default(),
+            }),
+            tiles: Arc::default(),
+            instances: Arc::default(),
+            root: 0,
+            metres_per_unit: 1e-10,
+            cell: [0, 0, 3],
+            off: [49.5, 49.5, 0.],
+            projection: [
+                [0., 0., 0.003, 0.],
+                [0., 1. / 86., 0., 0.],
+                [-0.006, 0., 0., 0.],
+                [0., 0., 1., 1.],
+            ],
+            near: 0.05,
+            size: [960, 480],
+        }
+    }
+
+    fn bands(batch: &mut Batch, view: &ScaleView) -> (u32, u32) {
+        assert!(batch.prepare(view));
+        let m = batch.objects[0].model;
+        assert_eq!([m[1], m[2]], [62., 69.]);
+        assert_eq!(batch.drawn_atoms(), view.atoms.as_ref().unwrap().rows.len());
+        (m[4] as u32, m[6] as u32)
+    }
+
+    #[test]
+    fn interleaving_preserves_order_within_each_band_and_the_entire_tail() {
+        let mut batch = Batch::default();
+        let view = band_view(100);
+        let (width, complete) = bands(&mut batch, &view);
+        assert_eq!((width, complete), (100, 12_800));
+        let cloud = view.atoms.as_ref().unwrap();
+        let mut next = [0; 100];
+        for site in 0..cloud.positioned {
+            let group = site / ATOMS_PER_INSTANCE;
+            let lane = site % ATOMS_PER_INSTANCE;
+            let row = if site < complete {
+                let column = group % width;
+                (group - column) * ATOMS_PER_INSTANCE + lane * width + column
+            } else {
+                site
+            };
+            let y = (row / width % 100) as usize;
+            assert_eq!(
+                row,
+                (next[y] / width * 100 + y as u32) * width + next[y] % width
+            );
+            next[y] += 1;
+        }
+    }
+
+    #[test]
+    fn cached_bands_recheck_each_camera_scale_and_reject_overlapping_rows() {
+        let mut batch = Batch::default();
+        let view = band_view(3);
+        let enabled = (3, 384);
+        assert_eq!(bands(&mut batch, &view), enabled);
+        let mut camera = view.clone();
+        camera.projection[2][1] = 0.00001;
+        assert_eq!(bands(&mut batch, &camera), (1, 0));
+        camera = view.clone();
+        camera.projection[0][3] = 0.01;
+        assert_eq!(bands(&mut batch, &camera), (1, 0));
+        camera = view.clone();
+        camera.size[1] = 100;
+        assert_eq!(bands(&mut batch, &camera), (1, 0));
+        camera = view.clone();
+        camera.cell[1] = i32::MAX;
+        assert_eq!(bands(&mut batch, &camera), (1, 0));
+        camera = view.clone();
+        camera.atoms.as_mut().unwrap().extent[1] = 70.;
+        assert_eq!(bands(&mut batch, &camera), (1, 0));
+        assert_eq!(bands(&mut batch, &view), enabled);
+        for n in 0..3 {
+            let mut changed = view.clone();
+            let rows = Arc::make_mut(&mut changed.atoms.as_mut().unwrap().rows);
+            match n {
+                0 => rows[200][0] = 0,                // a broken run in block two
+                1 => rows.copy_within(192..195, 195), // duplicate band
+                _ => rows[200][1] = 0,                // larger radius consumes the margin
+            }
+            assert_eq!(bands(&mut batch, &changed), (1, 0));
+        }
+        assert_eq!(bands(&mut batch, &band_view(1)), (1, 0));
+    }
+
+    #[test]
+    fn atom_batches_keep_every_ordered_quad_including_the_tail() {
+        let n = ATOMS_PER_INSTANCE;
+        for rows in [0, 1, n - 1, n, n + 1, 2 * n - 1, 2 * n, 999_999, 1_000_000] {
+            let mut b = Batch::default();
+            b.atom_quads(rows);
+            assert_eq!(b.drawn_atoms(), rows as usize);
+            assert_eq!(b.opaque as usize, b.commands.len());
+            assert_eq!(b.short.len(), 6 * rows.min(n) as usize);
+            assert!(b.indices.is_empty());
+            let mut next = 0;
+            for cmd in &b.commands {
+                assert_eq!((cmd.first_index, cmd.vertex_offset), (0, 0));
+                assert_eq!((cmd.first_instance - ATOM_TAG) * n, next);
+                let indices = &b.short[..cmd.index_count as usize];
+                let (quads, remainder) = indices.as_chunks::<6>();
+                assert!(remainder.is_empty());
+                for (i, quad) in quads.iter().enumerate() {
+                    assert_eq!(quad.map(|v| v & 3), [0, 1, 2, 0, 2, 3]);
+                    assert_eq!(quad.map(|v| v >> 2), [i as u16; 6]);
+                }
+                if cmd.instance_count > 1 {
+                    assert_eq!(quads.len(), n as usize);
+                }
+                next += cmd.instance_count * quads.len() as u32;
+            }
+            assert_eq!(next, rows);
+        }
+    }
+
+    #[test]
+    fn incomplete_or_repeated_atom_batches_cannot_score_a_camera() {
+        let mut b = Batch::default();
+        b.atom_quads(ATOMS_PER_INSTANCE + 1);
+        let tail = b.commands[1];
+        for bad in [
+            DrawIndexed {
+                first_instance: tail.first_instance - 1,
+                ..tail
+            },
+            DrawIndexed {
+                first_instance: tail.first_instance + 1,
+                ..tail
+            },
+            DrawIndexed {
+                index_count: 5,
+                ..tail
+            },
+            DrawIndexed {
+                instance_count: 2,
+                ..tail
+            },
+            DrawIndexed {
+                vertex_offset: 1,
+                ..tail
+            },
+        ] {
+            b.commands[1] = bad;
+            assert_eq!(b.drawn_atoms(), 0);
+        }
+    }
+
+    #[test]
+    fn orbit_scores_submitted_slots_once_without_retiming_missed_frames() {
+        let start = Instant::now();
+        let period = Duration::from_nanos(16_666_667);
+        let rows: Arc<[[u32; 2]]> = Arc::from([[0, 0]]);
+        let cameras = (0..360)
+            .map(|n| {
+                Arc::new(ScaleView {
+                    atoms: Some(AtomCloud {
+                        submitted: Arc::default(),
+                        rows: rows.clone(),
+                        origin: [0.; 3],
+                        extent: [1.; 3],
+                        selected: 0..0,
+                        positioned: 1,
+                    }),
+                    tiles: Arc::default(),
+                    root: 0,
+                    metres_per_unit: 1e-10,
+                    cell: [n, 0, 0],
+                    off: [0.; 3],
+                    projection: [[0.; 4]; 4],
+                    near: 0.05,
+                    size: [960, 480],
+                    instances: Arc::default(),
+                })
+            })
+            .collect();
+        let counters = Arc::new(ScaleRun {
+            frames: 360,
+            budget_ns: period.as_nanos() as u64,
+            orbit: Some(ScaleOrbit {
+                start,
+                cameras,
+                current: Default::default(),
+                cancelled: Default::default(),
+            }),
+            ..Default::default()
+        });
+        let orbit = counters.orbit.as_ref().unwrap();
+        let mut target = orbit.cameras[0].clone();
+        assert!(Run::valid(&counters, &target));
+        let mut run = Run {
+            counters: counters.clone(),
+            ..Default::default()
+        };
+        assert!(run.orbit_due(0) && run.orbit_due(1));
+        run.output = Some(1);
+        assert!(run.orbit_due(1) && !run.orbit_due(0));
+        let timing = ScaleDeadline {
+            run: Some(counters.clone()),
+            deadline: start + period,
+            on_time: Default::default(),
+            counted: Default::default(),
+        };
+        orbit.cancelled.store(true, Ordering::Release);
+        assert!(!run.more());
+        assert!(!run.orbit_due(1));
+        assert!(!run.prepare(&mut target, 1, start));
+        orbit.cancelled.store(false, Ordering::Release);
+        assert!(run.prepare(&mut target, 1, start));
+        run.score(&timing, start + period / 2);
+        run.score(&timing, start + period / 2);
+        assert!(!run.prepare(&mut target, 2, start + period / 2));
+        assert_eq!(run.held, Some(2));
+        // One expired camera, one recorded but never submitted, one late.
+        assert!(run.prepare(&mut target, 3, start + period * 2));
+        assert_eq!(target.cell[0], 2);
+        assert!(run.prepare(&mut target, 4, start + period * 3));
+        run.score(&timing, start + period * 4 + Duration::from_nanos(1));
+        assert_eq!(orbit.current.load(Ordering::Acquire), 4);
+        assert_eq!(timing.on_time.load(Ordering::Acquire), 1);
+        for n in 5u32..=360 {
+            assert!(run.prepare(
+                &mut target,
+                u64::from(n),
+                start + period * (n - 1) + period / 2
+            ));
+            assert!(Arc::ptr_eq(&target, &orbit.cameras[n as usize - 1]));
+            run.score(&timing, start + period * n);
+        }
+        assert!(!run.more());
+        assert!(!run.orbit_due(1));
+        assert_eq!(timing.on_time.load(Ordering::Acquire), 357);
+    }
 }

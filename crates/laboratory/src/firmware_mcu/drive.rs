@@ -296,3 +296,81 @@ pub fn drive_plan(
         cancel,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Mode::{Authored, Functional, Wired};
+
+    #[test]
+    fn one_boot_and_one_load_through_three_port_changes() {
+        let image = controller();
+        let run = |plan| -> ControlLoop {
+            serde_json::from_slice(&switched(&image, plan).unwrap()).unwrap()
+        };
+        let mut plan = DrivePlan {
+            authored: SignalNets {
+                source: 2,
+                adc: 2,
+                revision: 1,
+            },
+            wired: SignalNets {
+                source: 7,
+                adc: 7,
+                revision: 2,
+            },
+            initial_volts: 1.,
+            modes: [Authored, Functional, Wired, Authored],
+        };
+        let live = run(plan);
+        assert_eq!((live.steps.len(), live.switches.len()), (32, 3));
+        for mode in [Authored, Functional, Wired] {
+            let fixed = run(DrivePlan {
+                modes: [mode; 4],
+                ..plan
+            });
+            assert!(fixed.switches.is_empty());
+            assert_eq!(live.flash, fixed.flash);
+            assert_eq!(live.steps, fixed.steps, "{mode:?}");
+        }
+        let mut retired = 3;
+        let mut angle = 0.;
+        let mut old = 0;
+        for (k, step) in live.steps.iter().enumerate() {
+            let start = k as u64 * 5_120_000;
+            if [8, 16, 24].contains(&k) {
+                let e = &live.switches[k / 8 - 1];
+                assert_eq!((e.from, e.to), (plan.modes[k / 8 - 1], plan.modes[k / 8]));
+                assert_eq!(
+                    (e.ns, e.pc, e.x2, e.retired),
+                    (start, 0x42000028, old, retired)
+                );
+            }
+            let voltage = if k < 16 { 100. / 101. } else { 200. / 101. };
+            assert!((live.volts[k] - voltage).abs() < 1e-8);
+            assert_eq!(step.adc[0], (voltage * 4095. / 3.3).round() as u32);
+            assert_eq!(step.x2, step.adc[0].saturating_sub(step.adc[1]));
+            let before_store = 5 + usize::from(k > 0) + usize::from(step.adc[0] < step.adc[1]);
+            retired += before_store + 1;
+            assert_eq!(step.compare_ns, start + before_store as u64 * 25);
+            assert_eq!(step.ns, start + 5_120_000);
+            // The PWM carrier starts three ticks before the controller loop.
+            let high = |compare: u32| compare.saturating_sub(3).min(before_store as u32);
+            let ticks = 50 * step.x2 + high(old) - high(step.x2);
+            assert_eq!(step.duty, f64::from(ticks) / 204_800.);
+            old = step.x2;
+            angle += step.speed * 0.00512;
+            assert!((step.angle - angle).abs() < 1e-10);
+        }
+        assert_eq!(live.retired, retired);
+        assert!(angle > 0. && live.steps[0].amps > 0.);
+        assert!(live.max_speed_error <= 1e-4);
+        // Reopen the recorded plan without live board state. Ignore only
+        // runtime counters; every tick and handoff must be identical.
+        let offline = run(serde_json::from_slice(&serde_json::to_vec(&plan).unwrap()).unwrap());
+        assert_eq!(offline.switches, live.switches);
+        assert_eq!(offline.steps, live.steps);
+        plan.wired.adc = 8;
+        assert!(switched(&image, plan).unwrap_err().contains("jumper"));
+    }
+}

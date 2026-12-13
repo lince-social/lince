@@ -1,7 +1,8 @@
 //! The device's local time zone for Content (`World::set_local_time`): Content has no time-zone
 //! database, so what shows a clock time (the Command Castle's runs) reads the offset the Program
 //! gives. Given at start, and again when the zone may have changed — the device's zone set anew,
-//! or its offset now changed (a daylight saving change) —, looked at once a minute.
+//! or its offset now changed (a daylight saving change) —, checked once a minute while a
+//! computation reads the offset. A one-off read always uses the system zone directly.
 
 use std::rc::Rc;
 
@@ -35,7 +36,7 @@ pub fn install(w: &mut World) {
 }
 
 fn keep(w: &mut World, last: (Option<String>, i32)) {
-    w.after(CHECK_NS, move |w| {
+    w.check_local_time_after(CHECK_NS, move |w| {
         let now = mark();
         if now != last {
             w.set_local_time(Rc::new(offset_at));
@@ -47,6 +48,71 @@ fn keep(w: &mut World, last: (Option<String>, i32)) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    use lince_content::harness::headless_content;
+    use lince_content::reactive::RtExt;
+    use std::cell::Cell;
+
+    #[test]
+    fn only_a_tracked_clock_keeps_the_zone_check_awake() {
+        let (mut c, _block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let w = &mut c.w;
+        install(w);
+        let _ = w.local_offset_s(0);
+        assert_eq!(w.next_timer(), None);
+        assert!(!w.run_timers(u64::MAX));
+
+        let shown = w.signal(true);
+        let (scope, _) = w.scope(|w| {
+            w.effect(move |w| {
+                if w.get(shown) {
+                    let _ = w.local_offset_s(0);
+                }
+            });
+        });
+        w.flush();
+        let at = w.next_timer().expect("the first reader");
+        w.set(shown, false);
+        w.flush();
+        assert_eq!(w.next_timer(), None);
+        let unrelated = Rc::new(Cell::new(false));
+        let fired = unrelated.clone();
+        w.after(0, move |_| fired.set(true));
+        assert!(w.run_timers(u64::MAX));
+        assert!(unrelated.get());
+        assert!(!w.run_timers(u64::MAX));
+
+        w.set(shown, true);
+        w.flush();
+        assert_eq!(w.next_timer(), Some(at));
+        assert!(w.run_timers(at));
+        assert!(w.next_timer().is_some(), "one minute checks continue");
+        w.dispose(scope);
+        assert_eq!(w.next_timer(), None);
+        assert!(!w.run_timers(u64::MAX));
+    }
+
+    #[test]
+    fn a_changed_zone_refreshes_a_clock_when_the_reader_returns() {
+        let (mut c, _block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let w = &mut c.w;
+        // Force a stale offset without changing the process time zone.
+        w.set_local_time(Rc::new(|_| i32::MAX));
+        keep(w, (None, i32::MAX));
+        assert!(!w.run_timers(u64::MAX));
+
+        let seen = Rc::new(Cell::new(0));
+        let clock = seen.clone();
+        w.effect(move |w| clock.set(w.local_offset_s(0)));
+        w.flush();
+        assert_eq!(seen.get(), i32::MAX);
+        assert!(w.run_timers(u64::MAX));
+        w.flush();
+        assert_eq!(seen.get(), offset_at(0));
+        assert!(w.next_timer().is_some());
+    }
 
     #[test]
     fn the_offset_is_the_systems_at_each_instant() {

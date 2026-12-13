@@ -189,12 +189,34 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         Arc::new(Progress::default()),
     )
     .await?;
-    let fetched = second.progress(&tiles).completed;
+    // Count alone cannot distinguish a refetched good checkpoint from a
+    // missing tile that was skipped. Compare the individual source reads.
+    let mut resumed = Vec::new();
+    for t in &tiles {
+        let key = format!("{}-{}-{}.tile", t.z, t.x, t.y);
+        let intact = checkpoints
+            .iter()
+            .any(|p| p != damaged && p.ends_with(&key));
+        let loaded = second.progress(std::slice::from_ref(t)).completed == 1;
+        if loaded == intact {
+            return Err(format!(
+                "Unexpected regional retry for {key} (loaded {loaded})"
+            ));
+        }
+        if loaded {
+            resumed.push(format!("{}/{}/{}", t.z, t.x, t.y));
+        }
+    }
+    let fetched = resumed.len();
     let unknown = tiles.iter().filter(|t| buildings_only(**t)).count();
     lines.push(format!(
         "Resumed with the same choices · {fetched} tiles fetched again ({} without a checkpoint, 1 damaged) · {} files published",
         fetched.saturating_sub(1),
         manifest.files.len()
+    ));
+    lines.push(format!(
+        "Local source reads on retry · {}",
+        resumed.join(", ")
     ));
     lines.push(format!(
         "Published and pinned {NAME} outside the cache: {} · cost {}",
@@ -217,13 +239,18 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         "Coverage · cube-face cells at level {} in {ranges} ranges · {missing} source tiles of unknown detail · pinned {}",
         evidence["cube_cover"]["level"], evidence["pinned"]
     ));
+    drop(second);
+    // Reopen with neither the local source nor its evictable cache present.
+    std::fs::remove_dir_all(&cache).map_err(|e| e.to_string())?;
     let opened = lince_map::pack::manifest(&destination)?;
     let mut verified = 0;
     let mut absent = 0;
     for t in &tiles {
-        match lince_map::pack::read_tile(&destination, &format!("{}/{}/{}.pbf", t.z, t.x, t.y))? {
-            Some(_) => verified += 1,
-            None => absent += 1,
+        let path = format!("{}/{}/{}.pbf", t.z, t.x, t.y);
+        match lince_map::pack::read_tile(&destination, &path)? {
+            Some(_) if !buildings_only(*t) => verified += 1,
+            None if buildings_only(*t) => absent += 1,
+            _ => return Err(format!("Unexpected offline coverage at {path}")),
         }
     }
     lines.push(format!(
@@ -234,4 +261,43 @@ async fn run(lines: &mut Vec<String>) -> Result<String, String> {
         "{BENCH}: interrupted after {done} of {} tiles, resumed fetching {fetched}, published and pinned with {unknown} tiles of unknown detail",
         tiles.len()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn regional_resume_reads_only_missing_and_damaged_ids_then_opens_without_source() {
+        let (status, lines) = showcase();
+        assert!(
+            status.contains("interrupted after 6 of 21 tiles, resumed fetching 16"),
+            "{status}"
+        );
+        let report = lines.join("\n");
+        assert!(report.contains("6 verified checkpoints kept · nothing published: true"));
+        assert!(report.contains("18 tiles verified · 3 without a tile, shown as unknown"));
+        let cost = report
+            .split_once("· cost ")
+            .unwrap()
+            .1
+            .lines()
+            .next()
+            .unwrap();
+        let levels = cost.split("; ").collect::<Vec<_>>();
+        assert_eq!(levels.len(), 15);
+        let area_km2 = cover(area(), 14).unwrap().area_km2;
+        for (z, level) in levels.into_iter().enumerate() {
+            let count = definition()
+                .tiles()
+                .unwrap()
+                .into_iter()
+                .filter(|t| t.z as usize == z && !buildings_only(*t))
+                .count();
+            let bytes = count * tile_bytes("roads").len();
+            assert_eq!(
+                level,
+                format!("z{z}: {bytes} bytes, {:.1} B/km²", bytes as f64 / area_km2)
+            );
+        }
+    }
 }

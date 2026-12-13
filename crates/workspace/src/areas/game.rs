@@ -2,7 +2,11 @@
 use super::{Areas, Entry};
 use crate::kamalie_room::{GOAL, Room, call_panel, draw};
 use lince_content::{
-    reactive::RtExt, rows::NodeIdx, style::LayoutStyle, vocab::ItemId, world::World,
+    reactive::RtExt,
+    rows::NodeIdx,
+    style::LayoutStyle,
+    vocab::ItemId,
+    world::{ShellEvent, World},
 };
 use lince_controls::look;
 use std::{collections::BTreeMap, rc::Rc, sync::Arc};
@@ -54,7 +58,7 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
     let area = e.item;
     let workspace = e.workspace;
     let spec = e.spec;
-    let previous = Rc::new(std::cell::Cell::new(None::<(ItemId, NodeIdx)>));
+    let previous = Rc::new(std::cell::Cell::new(None::<(ItemId, NodeIdx, u32)>));
     let restore = previous.clone();
     // The scope's signals are already gone at cleanup. Preserve the HUD lease
     // separately, including runs entered while there was no previous focus.
@@ -68,8 +72,11 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
         if w.peek(run).is_some() {
             w.set(run, None);
         }
-        w.set_focus(restore.take().and_then(|(item, n)| {
-            (w.rows.is_live(n) && w.rows.item[n as usize] == item).then_some(n)
+        w.set_focus(restore.take().and_then(|(item, n, version)| {
+            (w.rows.is_live(n)
+                && w.rows.item[n as usize] == item
+                && w.rows.ver[n as usize] == version)
+                .then_some(n)
         }));
     });
     let end = leave.clone();
@@ -80,6 +87,18 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             w.untrack(|w| end(w));
         }
     });
+    // A window can be unmounted and remounted between two keys. Clear its
+    // proxy in event order so the board and collision test agree immediately.
+    w.on_shell(Rc::new(move |w, event| {
+        if let ShellEvent::WindowUnmounted { window } = event
+            && let Some(mut trial) = w.peek(run).flatten()
+            && trial.application.is_some_and(|(_, id)| id == *window)
+        {
+            trial.application = None;
+            trial.reaction = format!("Application #{window} left the room.");
+            w.set(run, Some(trial));
+        }
+    }));
     let a = areas.clone();
     // A member: an element the Dynamics reports inside the Area's drawn shape. Membership is
     // kept by the Area's physics id, not by the item that draws it.
@@ -138,9 +157,10 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             exit(w);
             return true;
         }
-        t.application = t
-            .application
-            .filter(|(_, window)| w.mounted_windows.get(window) == Some(&workspace));
+        if t.live_call.is_some() && t.live_call != call_panel(w, workspace) {
+            w.trial_hud(area, None);
+            t.live_call = None;
+        }
         let (dx, dy) = match key {
             0x52 | 0x72 => {
                 t.room = Room::generate(27);
@@ -159,14 +179,22 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
         true
     });
     let row = look::row(w, parent, 4.);
-    look::button(w, row, "Enter Area run", move |w| {
+    let entered = active.clone();
+    let enter = look::button(w, row, "Enter Area run", move |w| {
         if w.peek(spec).is_some_and(|s| s.enabled) {
-            if !active.replace(true) {
-                previous.set(w.focus);
-            }
+            entered.set(true);
             w.trial_hud(area, None);
             w.set(run, Some(Trial::new()));
             w.set_focus(Some(board));
+        }
+    });
+    // A pointer press focuses Enter before its click runs. Keep the preceding
+    // control while idle, including its binding generation in case a row is reused.
+    // Tabbing to Enter, in contrast, makes Enter the keyboard's return target.
+    w.effect(move |w| {
+        let focus = w.focus_tracked();
+        if !active.get() && (focus != Some(enter) || w.focus_by_keyboard) {
+            previous.set(w.focus.map(|(item, n)| (item, n, w.rows.ver[n as usize])));
         }
     });
     let end = leave.clone();

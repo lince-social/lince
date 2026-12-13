@@ -450,3 +450,125 @@ pub fn adapter_method(
     }
     serde_json::to_vec(&record).map_err(|e| e.to_string())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::bracket::history::{Build, Patch};
+
+    // Exercise only the comparison protocol. No installed adapter is invoked.
+    struct ProtocolProbe {
+        driver: &'static str,
+        operations: Vec<Operation>,
+    }
+
+    impl KernelAdapter for ProtocolProbe {
+        fn identity(&self) -> (&'static str, &str) {
+            (self.driver, "protocol fixture")
+        }
+        fn tolerance_mm(&self) -> f64 {
+            TOL_MM
+        }
+        fn ifc_limits(&self) -> String {
+            "unavailable".into()
+        }
+        fn evaluate(
+            &mut self,
+            op: Operation,
+            trial: &Trial,
+            _: &[u8],
+        ) -> Result<OperationResult, String> {
+            self.operations.push(op);
+            let mut result = OperationResult {
+                outcome: ResultKind::Supported,
+                detail: "synthetic protocol check".into(),
+                history: None,
+                mass: None,
+                selected: None,
+                rim: None,
+            };
+            match op {
+                Operation::NearTolerance => {
+                    result.outcome = ResultKind::Refused("below tolerance".into())
+                }
+                Operation::BoreBoolean => {
+                    let solid = Build::first(trial.bracket)?.solid;
+                    result.mass = Some((solid.exact_mm3, 1e-8));
+                }
+                Operation::Resize | Operation::SplitTop => {
+                    let base = Build::first(trial.bracket)?;
+                    let wide = base.apply(format!("width={}", trial.resize_mm).as_bytes())?;
+                    if op == Operation::Resize {
+                        result.selected = Some((base.id(Patch::Bore), base.id(Patch::Top)));
+                        result.history = Some(wide.history);
+                    } else {
+                        let split = wide.apply(format!("shell={}", trial.shell_mm).as_bytes())?;
+                        result.rim = Some(split.id(Patch::Top));
+                        result.history = Some(split.history);
+                    }
+                }
+                Operation::Section => return Err("fixture failure".into()),
+                _ => result.outcome = ResultKind::Unavailable("no adapter".into()),
+            }
+            Ok(result)
+        }
+    }
+
+    #[test]
+    fn each_driver_checks_its_trial_before_evaluating_any_operation() {
+        let step = b"ISO-10303-21;synthetic protocol input";
+        for (driver, _) in DRIVERS {
+            let mut probe = ProtocolProbe {
+                driver,
+                operations: Vec::new(),
+            };
+            for tamper in ["digest", "operations", "dimensions", "tolerance"] {
+                let mut trial = fixed_trial(driver, step);
+                match tamper {
+                    "digest" => trial.source[0] ^= 1,
+                    "operations" => trial.operations.swap(0, 1),
+                    "dimensions" => trial.bracket.width += 1.,
+                    _ => trial.tolerance_mm *= 2.,
+                }
+                assert!(
+                    adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).is_err()
+                );
+                assert!(probe.operations.is_empty());
+            }
+            let trial = fixed_trial(driver, step);
+            let bytes =
+                adapter_method(&mut probe, step, &serde_json::to_vec(&trial).unwrap()).unwrap();
+            assert_eq!(probe.operations, OPERATIONS);
+            let mut evidence: Evidence = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(evidence.source, trial.source);
+            assert_eq!(evidence.version, "protocol fixture");
+            let lines = evidence.lines(None).join("\n");
+            for expected in [
+                "NearTolerance · refused",
+                "Section · failed",
+                "CrashRecovery · unavailable",
+                "within estimate",
+            ] {
+                assert!(lines.contains(expected), "{lines}");
+            }
+            let choice = evidence.choose_rim().unwrap();
+            assert_eq!(Some(choice.rim), evidence.rim);
+            evidence.rim = Some(u64::MAX);
+            assert!(evidence.choose_rim().is_err());
+            evidence.rim = Some(choice.rim);
+            let resize = evidence
+                .results
+                .get_mut(&Operation::Resize)
+                .unwrap()
+                .history
+                .as_mut()
+                .unwrap();
+            resize
+                .map
+                .get_mut(&evidence.bore.unwrap())
+                .unwrap()
+                .insert(u64::MAX);
+            assert!(evidence.choose_rim().is_err());
+        }
+    }
+}

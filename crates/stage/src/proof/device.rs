@@ -1,10 +1,11 @@
-//! A Stage on a real device and the headless host, on its own thread, for tests that play
+//! A Stage on a real device, on its own thread, for tests that play
 //! Content themselves: the GPU counterpart of [`crate::harness::spawn_null`].
 //!
 //! The caller makes the rings (`lince_wire::channels()`), keeps Content's end, and receives the
 //! grants Content writes its prims with. Images are read back with [`DeviceStage::snapshot`].
 
-use crate::gpu::{DeviceConfig, Gpu};
+use crate::gpu::{DeviceConfig, Gpu, GpuResult};
+use crate::host::Host;
 use crate::host::headless::{HeadlessHost, HeadlessOutput};
 use crate::stage::proto::StageCtl;
 use crate::stage::{Stage, StageConfig, StageLinks, StageReport, StageStatus};
@@ -37,6 +38,9 @@ impl DeviceStage {
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
+            if super::check_stage(&self.status).is_err() {
+                return false;
+            }
             if pred(&self.status) {
                 return true;
             }
@@ -69,7 +73,7 @@ impl DeviceStage {
                 .iter()
                 .map(|f| f.load(Ordering::Relaxed))
                 .sum();
-            if before == after && idle(&self.status) {
+            if before == after && idle(&self.status) && super::check_stage(&self.status).is_ok() {
                 return true;
             }
             if Instant::now() >= deadline {
@@ -101,6 +105,8 @@ impl DeviceStage {
         if let Some(r) = self.raster_join.take() {
             let _ = r.join();
         }
+        // The thread can return a partial report after its Wayland parent disappears.
+        super::check_stage(&self.status)?;
         Ok(report)
     }
 }
@@ -130,6 +136,26 @@ where
     R: Send + 'static,
     F: FnOnce(&mut Stage<HeadlessHost>) -> R + Send + 'static,
 {
+    spawn_device(
+        DeviceConfig::default(),
+        move |gpu| HeadlessHost::new(gpu, &outputs),
+        cfg,
+        ends,
+        Duration::from_secs(60),
+        setup,
+    )
+}
+
+/// Construct the host on the Stage thread, where the nested event loop must live.
+/// The timeout applies only until setup publishes the grants and scene.
+pub(super) fn spawn_device<H: Host, R: Send + 'static>(
+    device: DeviceConfig,
+    make_host: impl FnOnce(&Gpu) -> GpuResult<H> + Send + 'static,
+    cfg: StageConfig,
+    ends: StageEnds,
+    setup_timeout: Duration,
+    setup: impl FnOnce(&mut Stage<H>) -> R + Send + 'static,
+) -> Result<(DeviceStage, ContentGrants, R), String> {
     let io = |e: std::io::Error| e.to_string();
     let fonts = crate::text::font::ui_font_db()?;
     let status = Arc::new(StageStatus::default());
@@ -155,16 +181,15 @@ where
             )
         })
         .map_err(io)?;
-    let (ready_tx, ready_rx) = mpsc::channel::<Result<(ContentGrants, R), String>>();
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(ContentGrants, usize, R), String>>();
     let st = status.clone();
-    let count = outputs.len();
     let join = std::thread::Builder::new()
         .name("stage".into())
         .spawn(move || -> Result<StageReport, String> {
-            let built = Gpu::new(DeviceConfig::default())
+            let built = Gpu::new(device)
                 .map_err(|e| format!("Vulkan: {e}"))
                 .and_then(|gpu| {
-                    HeadlessHost::new(&gpu, &outputs)
+                    make_host(&gpu)
                         .map_err(|e| e.to_string())
                         .map(|host| (gpu, host))
                 })
@@ -179,7 +204,10 @@ where
                 }
             };
             let r = setup(&mut stage);
-            if ready_tx.send(Ok((grants, r))).is_err() {
+            if ready_tx
+                .send(Ok((grants, stage.output_count(), r)))
+                .is_err()
+            {
                 return Err("the caller went away".into());
             }
             let report = stage.run();
@@ -187,14 +215,22 @@ where
             Ok(report)
         })
         .map_err(io)?;
-    let (grants, r) = match ready_rx.recv_timeout(Duration::from_secs(60)) {
+    let (grants, count, r) = match ready_rx.recv_timeout(setup_timeout) {
         Ok(Ok(v)) => v,
         Ok(Err(e)) => {
             let _ = join.join();
             drop(raster_join);
             return Err(e);
         }
-        Err(_) => return Err("the stage thread did not start".into()),
+        Err(mpsc::RecvTimeoutError::Timeout) => {
+            return Err(format!(
+                "Stage setup did not finish within {} s",
+                setup_timeout.as_secs()
+            ));
+        }
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            return Err("the Stage thread stopped during setup".into());
+        }
     };
     Ok((
         DeviceStage {
@@ -207,4 +243,42 @@ where
         grants,
         r,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Exercise the actual join and report path without a GPU or a desktop.
+    fn finished_device() -> DeviceStage {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) =
+            crate::harness::spawn_null(Default::default(), ends, |_| ()).unwrap();
+        let report = stage.stop().unwrap();
+        let (ctl, _rx) = mailbox(4, None);
+        DeviceStage {
+            ctl,
+            outputs: 1,
+            status: Arc::new(StageStatus::default()),
+            join: Some(std::thread::spawn(move || Ok(report))),
+            raster_join: None,
+        }
+    }
+
+    #[test]
+    fn interrupted_device_samples_cannot_pass_as_completed_reports() {
+        let complete = finished_device();
+        assert!(complete.wait_until(Duration::ZERO, |_| true));
+        complete.stop().unwrap();
+
+        let failed = finished_device();
+        failed.status.fatal.store(true, Ordering::Relaxed);
+        assert!(!failed.wait_until(Duration::ZERO, |_| true));
+        assert!(failed.stop().unwrap_err().contains("fatal host"));
+
+        let closed = finished_device();
+        closed.status.close_requested.store(true, Ordering::Relaxed);
+        assert!(!closed.wait_until(Duration::ZERO, |_| true));
+        assert!(closed.stop().unwrap_err().contains("closed"));
+    }
 }

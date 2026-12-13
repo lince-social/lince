@@ -22,6 +22,7 @@ use crate::gpu::bindings::TableId;
 use crate::gpu::{CopyRegion, GpuResult, StagingSlice};
 use bytemuck::Pod;
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 
 /// At most this many disjoint dirty ranges per table.
 pub const MAX_DIRTY_RANGES: usize = 8;
@@ -77,6 +78,19 @@ impl DirtyRanges {
             }
         }
         self.add_range(slot, slot + 1);
+    }
+
+    /// A sequence of single writes in ascending order. At capacity the
+    /// first slot can force an early merge, so preserve that decision before
+    /// coalescing the rest. Extending an existing range cannot force a ninth.
+    #[inline]
+    fn add_sequence(&mut self, start: u32, end: u32) {
+        if start < end {
+            if self.n == MAX_DIRTY_RANGES {
+                self.add(start);
+            }
+            self.add_range(start, end);
+        }
     }
 
     /// Marks `[a, b)`.
@@ -285,6 +299,39 @@ impl<T: Pod> Table<T> {
         self.dirty.add(slot);
     }
 
+    /// Update a contiguous run in place. The callback writes a slot only when
+    /// returning Continue(true). Skips keep their previous contents and dirty
+    /// state. Stop before the first break or absent slot.
+    /// Returns the number of consumed slots and the number actually written.
+    #[inline(always)]
+    pub(crate) fn update_run(
+        &mut self,
+        first: u32,
+        count: usize,
+        mut update: impl FnMut(u32, &mut T) -> ControlFlow<(), bool>,
+    ) -> (usize, u32) {
+        let Some(slots) = self.shadow.get_mut(first as usize..) else {
+            return (0, 0);
+        };
+        let len = slots.len().min(count);
+        let mut start = first;
+        let mut at = first;
+        let mut changed = 0;
+        for slot in &mut slots[..len] {
+            match update(at, slot) {
+                ControlFlow::Break(()) => break,
+                ControlFlow::Continue(false) => {
+                    self.dirty.add_sequence(start, at);
+                    start = at + 1;
+                }
+                ControlFlow::Continue(true) => changed += 1,
+            }
+            at += 1;
+        }
+        self.dirty.add_sequence(start, at);
+        ((at - first) as usize, changed)
+    }
+
     /// Takes a free slot from the Stage's region.
     pub fn alloc(&mut self) -> Option<u32> {
         if let Some(s) = self.free.pop() {
@@ -411,6 +458,50 @@ mod tests {
             "too short: nothing written"
         );
         assert!(!t.dirty().is_empty(), "still dirty");
+    }
+
+    #[test]
+    fn contiguous_updates_match_single_writes_with_gaps_breaks_and_full_ranges() {
+        fn initial() -> Table<u32> {
+            let mut t = Table::new(TableId::Curves, 3, 0, 0);
+            t.write(2000, 4);
+            t.dirty.clear();
+            for k in 0..8 {
+                t.write(k * 250, 20);
+            }
+            t
+        }
+        for (first, stop) in [
+            (0u32, 0u32),
+            (1, 500),
+            (100, 999),
+            (1700, 2100),
+            (2300, 2400),
+        ] {
+            let mut expected = initial();
+            let mut grouped = initial();
+            let end = stop.min(expected.len()).max(first);
+            let mut changed = 0;
+            for k in first..end {
+                if k % 400 < 300 {
+                    expected.write(k, expected.get(k) + 1);
+                    changed += 1;
+                }
+            }
+            let actual = grouped.update_run(first, 2500, |k, slot| {
+                if k == stop {
+                    ControlFlow::Break(())
+                } else if k % 400 < 300 {
+                    *slot += 1;
+                    ControlFlow::Continue(true)
+                } else {
+                    ControlFlow::Continue(false)
+                }
+            });
+            assert_eq!(actual, ((end - first) as usize, changed));
+            assert_eq!(grouped.shadow, expected.shadow);
+            assert_eq!(grouped.dirty.ranges(), expected.dirty.ranges());
+        }
     }
 
     #[test]

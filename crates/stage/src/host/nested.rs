@@ -19,6 +19,8 @@
 //!
 //! While frames follow each other, a frame composed for the host's vblank V is taken by the
 //! host compositor at V and shown one host period later: `present_latency_ns` is that period.
+//! Without a usable presentation clock the frame callback is the only observation and
+//! counts as presentation, with zero additional latency.
 //! Only the display-plane host shows a frame at the vblank it was composed for. A host
 //! compositor with nothing pending, however, repaints as soon as a commit arrives, so the
 //! first frame after idle is composed at once (`shows_at_once_when_idle`, DECISIONS.md D-48)
@@ -55,7 +57,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::platform::pump_events::EventLoopExtPumpEvents;
+use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::platform::wayland::EventLoopBuilderExtWayland;
 use winit::window::{Fullscreen, Window, WindowId};
 
@@ -70,6 +72,27 @@ const LATCH_TIMEOUT_NS: u64 = NS_PER_SEC;
 /// instead: each is followed by a pump, and a parent sends that configure within one turn of its
 /// own loop (niri, wlroots and KWin from an idle or zero timer of the turn that read the commit).
 const REMAP_ROUND_TRIPS: u8 = 3;
+
+fn window_output(
+    index: usize,
+    size: [u32; 2],
+    period_ns: Ns,
+    scale: f32,
+    reports_presentation: bool,
+) -> OutputDesc {
+    OutputDesc {
+        name: format!("window{index}"),
+        width: size[0],
+        height: size[1],
+        period_ns,
+        scale,
+        phase: None,
+        present_latency_ns: if reports_presentation { period_ns } else { 0 },
+        needs_present_wait: true,
+        reports_presentation,
+        shows_at_once_when_idle: true,
+    }
+}
 
 /// Window `i`'s new scale from the parent compositor: its description takes it, and the Stage is
 /// told the output changed (it reads the description again, rescales its views and tells the
@@ -389,6 +412,8 @@ pub struct NestedHost {
     activation: Option<String>,
     /// A present thread reported its surface gone: nothing can be hidden or shown any more.
     lost: bool,
+    /// A dead parent socket stays readable forever. Leave the Stage loop on this turn.
+    disconnected: bool,
 }
 
 impl std::fmt::Debug for NestedHost {
@@ -402,6 +427,15 @@ impl std::fmt::Debug for NestedHost {
 
 fn platform(e: impl std::fmt::Display) -> GpuError {
     GpuError::Platform(e.to_string())
+}
+
+fn pump_parent(event_loop: &mut EventLoop<()>, app: &mut App) -> GpuResult<()> {
+    match event_loop.pump_app_events(None, app) {
+        PumpStatus::Continue => Ok(()),
+        PumpStatus::Exit(code) => Err(platform(format!(
+            "nested Wayland event loop exited ({code})"
+        ))),
+    }
 }
 
 impl NestedHost {
@@ -425,7 +459,7 @@ impl NestedHost {
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 std::time::Instant::now() + Duration::from_millis(20),
             ));
-            let _ = event_loop.pump_app_events(None, &mut app);
+            pump_parent(&mut event_loop, &mut app)?;
         }
         if let Some(e) = app.error.take() {
             return Err(platform(e));
@@ -437,7 +471,7 @@ impl NestedHost {
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 std::time::Instant::now() + Duration::from_millis(20),
             ));
-            let _ = event_loop.pump_app_events(None, &mut app);
+            pump_parent(&mut event_loop, &mut app)?;
         }
         event_loop.set_control_flow(ControlFlow::Poll);
         app.events.clear();
@@ -481,18 +515,13 @@ impl NestedHost {
                 .and_then(|m| m.refresh_rate_millihertz())
                 .filter(|&mhz| mhz > 0)
                 .map_or(16_666_667, |mhz| 1_000_000_000_000u64 / mhz as u64);
-            descs.push(OutputDesc {
-                name: format!("window{i}"),
-                width: sc.width,
-                height: sc.height,
+            descs.push(window_output(
+                i,
+                [sc.width, sc.height],
                 period_ns,
-                scale: window.scale_factor() as f32,
-                phase: None,
-                present_latency_ns: period_ns,
-                needs_present_wait: true,
-                reports_presentation: has_presentation,
-                shows_at_once_when_idle: true,
-            });
+                window.scale_factor() as f32,
+                has_presentation,
+            ));
             let surface_tap = tap.surface(&ww, i)?;
             surface_taps.push(surface_tap.clone());
             let stats = ThreadStats::new();
@@ -583,7 +612,21 @@ impl NestedHost {
             queued: Vec::new(),
             activation: None,
             lost: false,
+            disconnected: false,
         })
+    }
+
+    fn dispatch_parent(&mut self) -> (usize, usize) {
+        if self.disconnected {
+            return (0, 0);
+        }
+        let seat = self
+            .seat
+            .as_mut()
+            .map_or(0, |s| s.dispatch(&mut self.seat_events));
+        let tap = self.tap.dispatch(&mut self.wl_events);
+        self.disconnected = self.tap.disconnected();
+        (seat, tap)
     }
 
     /// The present thread's events for output `o` (sent without a wake, DR-59): an acquired image
@@ -780,11 +823,8 @@ impl Host for NestedHost {
             || (self.shown == Visibility::Hiding
                 && self.hide_told
                 && !self.outs.iter().any(|o| o.in_present));
-        if let Some(seat) = self.seat.as_mut() {
-            queued |= seat.dispatch(&mut self.seat_events) > 0;
-        }
-        queued |= self.tap.dispatch(&mut self.wl_events) > 0;
-        if queued {
+        let (seat, tap) = self.dispatch_parent();
+        if self.disconnected || queued || seat > 0 || tap > 0 {
             return true;
         }
         match self.tap.prepare_read() {
@@ -804,12 +844,10 @@ impl Host for NestedHost {
             return;
         };
         if ready & 1 != 0 {
+            self.parent.reads += 1;
             match guard.read() {
-                Ok(n) => {
-                    self.parent.reads += 1;
-                    self.parent.events += n as u64;
-                }
-                Err(_) => self.parent.reads += 1,
+                Ok(n) => self.parent.events += n as u64,
+                Err(_) => self.disconnected = self.tap.disconnected(),
             }
         }
     }
@@ -1012,12 +1050,18 @@ impl Host for NestedHost {
         serde_json::json!({ "outputs": outputs, "parent_noise_hz": self.app.opts.parent_noise_hz, "parent": self.parent })
     }
 
+    fn disconnected(&self) -> bool {
+        self.disconnected
+    }
+
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
-        if let Some(seat) = self.seat.as_mut() {
-            self.parent.seat_events += seat.dispatch(&mut self.seat_events) as u64;
+        let (seat, tap) = self.dispatch_parent();
+        self.parent.seat_events += seat as u64;
+        self.parent.tap_events += tap as u64;
+        if self.disconnected || pump_parent(&mut self.event_loop, &mut self.app).is_err() {
+            self.disconnected = true;
+            return;
         }
-        self.parent.tap_events += self.tap.dispatch(&mut self.wl_events) as u64;
-        let _ = self.event_loop.pump_app_events(None, &mut self.app);
         let told_before = self.hide_told;
         events.append(&mut self.queued);
         self.hide_told = self.shown == Visibility::Hiding;
@@ -1253,20 +1297,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn only_separate_presentation_feedback_adds_a_period_after_flip() {
+        let period = 16_666_667;
+        let feedback = window_output(0, [1920, 1080], period, 1., true);
+        assert!(feedback.reports_presentation);
+        assert_eq!(feedback.present_latency_ns, period);
+        let callback = window_output(0, [1920, 1080], period, 1., false);
+        assert!(!callback.reports_presentation);
+        assert_eq!(callback.present_latency_ns, 0);
+    }
+
+    #[test]
     fn a_new_scale_from_the_parent_tells_the_stage_its_output_changed() {
-        let desc = |name: &str| OutputDesc {
-            name: name.into(),
-            width: 1_920,
-            height: 1_080,
-            period_ns: 16_666_667,
-            scale: 1.0,
-            phase: None,
-            present_latency_ns: 16_666_667,
-            needs_present_wait: true,
-            reports_presentation: true,
-            shows_at_once_when_idle: true,
-        };
-        let mut descs = vec![desc("window0"), desc("window1")];
+        let desc = |i| window_output(i, [1920, 1080], 16_666_667, 1., true);
+        let mut descs = vec![desc(0), desc(1)];
         assert!(matches!(
             rescale(&mut descs, 1, 1.5),
             Some(HostEvent::OutputChanged { output: 1 })

@@ -221,6 +221,55 @@ fn start() -> (Rig, [ItemId; 3], [u8; 3], [Pid; 3]) {
 }
 
 #[test]
+fn moving_a_mounted_window_updates_its_room_before_the_next_key() {
+    use lince_world::{camera::Camera, math::DVec3, mesh::Meshes, world::World};
+
+    let (mut r, _, [a, b, _], _) = start();
+    let window = r.call(move |s| {
+        let world = s.add_world(World::new(), Meshes::default());
+        let camera = Camera::from_yaw_pitch(DVec3::new(0., 150., 150.), 0., 0., 1.05, 0.5, 1.5);
+        s.set_workspace_spatial(a, Some((world, camera)));
+        let window = s
+            .map_window(b, Pose::flat(0., 0.), [448., 336.], &[])
+            .expect("program");
+        // The initial flat move must not make the window available as an
+        // obstacle. Only the explicit mount and subsequent moves are heard.
+        let transfer = |s: &mut Stage<NullHost>, to| {
+            assert!(s.ask_window_move(command::move_to_workspace(0), window, to));
+            let request = s.take_workspace_moves().pop().expect("queued move");
+            s.carry_out_workspace_move(&request);
+        };
+        transfer(s, a);
+        s.mount_window(window, Some(3));
+        transfer(s, b);
+        transfer(s, a);
+        s.unmap_window(window);
+        window
+    });
+    let mut rooms = Vec::new();
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        while let Some(event) = r.content.ui_rx.recv() {
+            if let UiEvent::MountedWindow {
+                window: id,
+                workspace,
+            } = event
+                && id == window
+            {
+                rooms.push(workspace);
+            }
+        }
+        if rooms.last() == Some(&None) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "mount receipts {rooms:?}");
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert_eq!(rooms, [Some(a), Some(b), Some(a), None]);
+    r.stage.stop().expect("clean stop");
+}
+
+#[test]
 fn the_selection_moves_to_workspace_n_once_the_program_saved_it_or_hears_why_not() {
     let (mut r, [e1, e2, e3], [a, b, c], [b_pid, e1_pid, e3_pid]) = start();
     let to_b = command::move_to_workspace(1);

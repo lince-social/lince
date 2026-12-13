@@ -596,6 +596,12 @@ pub trait Host {
     /// Collects pending events. Never blocks.
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>);
 
+    /// The connection backing all outputs is permanently gone. The Stage must end its
+    /// loop. Ordinary window closes and temporarily unavailable outputs remain events.
+    fn disconnected(&self) -> bool {
+        false
+    }
+
     /// The Stage is about to block in its `epoll_wait` (render's DR-59, under main's one-off). A
     /// host whose sources hold events another thread has already read returns `true`: the Stage
     /// does not block and polls it. Otherwise the host may hold, for the wait alone, what must be

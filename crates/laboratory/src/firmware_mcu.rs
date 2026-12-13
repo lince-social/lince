@@ -569,8 +569,36 @@ mod tests {
                 serde_json::from_slice(&run(&elf, &serde_json::to_vec(&q).unwrap()).unwrap())
                     .unwrap();
             assert!(a.halted);
+            assert_eq!((a.pc, a.retired), (0x42000024, 10));
+            assert_eq!(a.registers[5], u32::from(expected));
             assert_eq!(a.uart, [expected]);
+            let retirements: &[u64] = if input { &[3, 6] } else { &[3] };
+            assert_eq!(a.edges.len(), retirements.len());
+            for (edge, &n) in a.edges.iter().zip(retirements) {
+                assert_eq!(edge.ns, n * 25);
+                assert!(edge.circuit_ns.abs_diff(edge.ns) <= QUANTUM_NS);
+            }
             assert_eq!(a.edges.last().unwrap().volts > 2., input);
+        }
+    }
+
+    #[test]
+    fn timer_pwm_and_adc_share_the_retirement_clock() {
+        let mut cpu = Cpu::boot(&elf(&[0x10500073, 0x10500073]), false, 122).unwrap();
+        cpu.sample([1.1, 2.2]).unwrap();
+        assert_eq!(cpu.read(LAB_IO, 4, false).unwrap(), 1365);
+        assert_eq!(cpu.read(LAB_IO + 4, 4, false).unwrap(), 2730);
+        cpu.write(LAB_IO + 8, 4, 2048).unwrap();
+        cpu.write(LAB_IO + 16, 4, 2048).unwrap();
+        for (tick, level) in [(2048, 0), (4096, 1)] {
+            assert!(!cpu.retire().unwrap());
+            assert_eq!(cpu.ns, u64::from(tick) * 25);
+            assert_eq!(cpu.read(LAB_IO + 12, 4, false).unwrap(), tick);
+            assert_eq!(cpu.read(LAB_IO + 20, 4, false).unwrap(), level);
+            cpu.write(GPIO + 0x20, 4, 4).unwrap();
+            cpu.write(GPIO + 4, 4, level << 2).unwrap();
+            assert_eq!(cpu.pin.time_ns(), cpu.ns);
+            assert_eq!(cpu.read(GPIO + 0x3c, 4, false).unwrap(), level << 2);
         }
     }
 }

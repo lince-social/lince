@@ -397,7 +397,9 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
             };
             *running.borrow_mut() = Some(cancel.clone());
             let filename = look::field_text(w, path).to_string();
-            let mut current = rebuild.borrow_mut().take();
+            // Keep the accepted generation until the reply reaches Content.
+            // Only the checkpoint table is copied, never the solid meshes.
+            let mut current = rebuild.borrow().clone();
             let study = study.clone();
             let running = running.clone();
             let rebuild = rebuild.clone();
@@ -447,13 +449,19 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
                     (current, report, evidence)
                 },
                 move |w, (current, report, evidence)| {
-                    if let Some(c) = evidence {
-                        study.install(w, c);
-                    }
-                    *running.borrow_mut() = None;
+                    let Some(token) = running.borrow_mut().take() else {
+                        return;
+                    };
+                    let report = review::publish(&token, report, || {
+                        if let Some(c) = evidence {
+                            study.install(w, c);
+                        } else {
+                            *rebuild.borrow_mut() = current;
+                        }
+                    });
                     let status = match report {
                         Ok(s) => s,
-                        Err(e) => current.as_ref().map_or_else(
+                        Err(e) => rebuild.borrow().as_ref().map_or_else(
                             || e.clone(),
                             |r| {
                                 format!(
@@ -464,7 +472,6 @@ fn kernel_controls(w: &mut World, body: lince_content::rows::NodeIdx) {
                             },
                         ),
                     };
-                    *rebuild.borrow_mut() = current;
                     if w.peek(result).is_some() {
                         w.set(page, 0);
                         w.set(result, Arc::from(status));

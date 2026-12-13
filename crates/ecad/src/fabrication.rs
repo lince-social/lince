@@ -120,7 +120,7 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
             let p = s.board_at;
             let diam = micron(t.diameter)?;
             let drill = micron(t.drill)?;
-            if !(1..=9999).contains(&diam) || !(0..=9999).contains(&drill) {
+            if !(1..=9999).contains(&diam) || !(0..diam).contains(&drill) {
                 return Err("unsupported IPC pad dimensions".into());
             }
             if drill > 0 {
@@ -185,6 +185,9 @@ pub fn export(doc: &Document, revision: u64) -> Result<Files> {
                 }
             }
             Shape::Via { diameter, drill } => {
+                if drill >= diameter {
+                    return Err("plated via has no annulus".into());
+                }
                 micron(*drill)?;
                 micron(*diameter)?;
                 holes.entry(*drill).or_default().insert(c.at);

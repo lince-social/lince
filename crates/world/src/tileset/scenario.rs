@@ -44,6 +44,8 @@ const HEIGHT_PX: f32 = 1080.0;
 pub enum Pace {
     /// One frame each 16.7 ms, as the desktop would.
     RealTime,
+    /// Keep the same cadence from a scheduled start, including any work already done.
+    RealTimeFrom(Instant),
     /// Each frame waits for the pool to finish what it asked: repeatable.
     Settled,
 }
@@ -133,6 +135,9 @@ pub struct Step {
     pub deepest: [u8; 2],
     /// The view thread's refinement time per frame, nanoseconds: median, 95th percentile, most.
     pub work_ns: [u64; 3],
+    /// Both layers' refinement times summed per frame, in playback order.
+    #[cfg(feature = "measure")]
+    pub refinement_ns: Vec<u64>,
     /// Frames whose refinement passed [`WORK_BUDGET_NS`].
     pub over_budget: u32,
     /// Real-time frames whose work ended after their deadline.
@@ -347,7 +352,10 @@ impl Scene {
         let from = self.distance.max(1e-3);
         let to = distance.max(1e-3);
         let mut acc = Acc::default();
-        let start = Instant::now();
+        let start = match pace {
+            Pace::RealTimeFrom(start) => start,
+            Pace::RealTime | Pace::Settled => Instant::now(),
+        };
         let mut n = 0u32;
         let mut quiet = 0u64;
         loop {
@@ -401,7 +409,7 @@ impl Scene {
 
     fn wait(&self, pace: Pace, start: Instant, n: u32, pool: &Workers, acc: &mut Acc) {
         match pace {
-            Pace::RealTime => {
+            Pace::RealTime | Pace::RealTimeFrom(_) => {
                 let deadline = start + FRAME * n;
                 let now = Instant::now();
                 if now > deadline {
@@ -505,6 +513,8 @@ impl Acc {
     }
 
     fn finish(mut self, name: &str, frames: u32, scene: &Scene) -> Step {
+        #[cfg(feature = "measure")]
+        let refinement_ns = self.work.clone();
         self.work.sort_unstable();
         let at = |q: f64| -> u64 {
             if self.work.is_empty() {
@@ -528,6 +538,8 @@ impl Acc {
             stale: self.stale,
             deepest: [g.selection().deepest, s.selection().deepest],
             work_ns,
+            #[cfg(feature = "measure")]
+            refinement_ns,
             over_budget: over,
             late: self.late,
             settled: scene.settled(),
@@ -539,6 +551,69 @@ impl Acc {
 mod tests {
     use super::*;
     use crate::tileset::pool::Limits;
+
+    #[test]
+    fn overdue_frames_keep_their_original_deadlines() {
+        let pool = Workers::start(Limits::default());
+        let mut scene = Scene::open().unwrap();
+        let start = Instant::now() - FRAME * 3;
+        let mut deadlines = Vec::new();
+        let step = scene.fly(
+            "overdue",
+            FAR,
+            2,
+            Pace::RealTimeFrom(start),
+            &pool,
+            &mut |_, deadline| {
+                deadlines.push(deadline);
+                deadlines.len() < 2
+            },
+        );
+        assert_eq!(deadlines, [start + FRAME, start + FRAME * 2]);
+        // The second callback interrupts the flight before its wait.
+        assert_eq!(step.late, 1);
+    }
+
+    fn check_stage_coverage(scene: &Scene) {
+        let view = scene.stage_view();
+        let mut tiles = view.tiles.iter();
+        for refinement in &scene.views {
+            for draw in &refinement.selection().draws {
+                let submitted = tiles.next().expect("each selected tile reaches Stage");
+                let product = &refinement.products.get(draw.tile).unwrap().product;
+                assert_eq!(
+                    (submitted.layer, submitted.tile, submitted.revision),
+                    (product.layer, draw.tile.bits(), product.revision)
+                );
+                assert_eq!(submitted.ranges, product.ranges_masked(draw.mask));
+                let geometry = &submitted.geometry;
+                assert_eq!(&*geometry.indices, product.indices.as_slice());
+                assert_eq!(geometry.vertices as usize, product.vertices.len());
+                let texture_words = if refinement.layer == scene.ground {
+                    512
+                } else {
+                    0
+                };
+                assert_eq!(
+                    geometry.words.len(),
+                    product.vertices.len() * 3 + texture_words
+                );
+                let bytes = geometry.words.iter().flat_map(|word| word.to_le_bytes());
+                let vertices = bytemuck::cast_slice::<_, u8>(&product.vertices)
+                    .iter()
+                    .copied();
+                let maps = product
+                    .textures
+                    .iter()
+                    .flat_map(|t| t.blocks.iter().copied());
+                assert!(
+                    bytes.eq(vertices.chain(maps)),
+                    "staged bytes match this revision"
+                );
+            }
+        }
+        assert!(tiles.next().is_none());
+    }
 
     /// The completion check: open coarse, zoom in, reverse, and see what becomes resident and
     /// obsolete; then the payload sizes.
@@ -560,6 +635,7 @@ mod tests {
         // Only the covering roots are needed from far away.
         assert_eq!(open.resident[0], vec![1], "{}", open.line());
         assert_eq!(open.resident[1], vec![1], "{}", open.line());
+        check_stage_coverage(&scene);
 
         let zoom = scene.move_to("Zoomed in", NEAR, MOVE_FRAMES, Pace::Settled, &pool);
         assert!(zoom.settled, "{}", zoom.line());
@@ -579,6 +655,7 @@ mod tests {
             );
         }
         assert!(zoom.frames < MOVE_FRAMES + SETTLE_LIMIT, "{}", zoom.line());
+        check_stage_coverage(&scene);
 
         let back = scene.move_to("Reversed direction", FAR, MOVE_FRAMES, Pace::Settled, &pool);
         assert!(back.settled, "{}", back.line());
@@ -586,6 +663,7 @@ mod tests {
         assert!(back.obsolete_by_level.len() >= 3, "{}", back.line());
         assert_eq!(back.resident[0], vec![1], "{}", back.line());
         assert_eq!(back.deepest, [0, 0]);
+        check_stage_coverage(&scene);
 
         // An edit seen from close up: the touched tiles are made again at edit priority and the
         // old products stay drawn until then.
@@ -593,6 +671,7 @@ mod tests {
         let edit = scene.edit("Edited the ground", Pace::Settled, &pool);
         assert!(edit.settled, "{}", edit.line());
         assert!(edit.became_resident > 0, "{}", edit.line());
+        check_stage_coverage(&scene);
         assert!(pool.stats().by_class[Class::Edit as usize] > 0);
         let layer = scene.sources.layer(scene.ground).unwrap();
         for t in scene.views[0].products.tiles() {
@@ -611,5 +690,9 @@ mod tests {
         // Building and decoding ran on the pool's threads, not the view's.
         assert!(pool.busy_ns() > 0);
         assert!(pool.stats().admitted > 0);
+        let stats = pool.stats();
+        assert!(stats.pool_decodes > 0 && stats.pool_uploads > 0);
+        assert!(stats.peak_running <= pool.limits().workers);
+        assert!((1..=pool.limits().upload_bytes_per_frame).contains(&stats.peak_upload_bytes));
     }
 }

@@ -23,6 +23,7 @@ const DONE: u8 = 5;
 
 #[derive(Default)]
 struct Gate {
+    thread: String,
     phase: AtomicU8,
     notice: Notify,
     approval: Notify,
@@ -45,11 +46,38 @@ impl Gate {
             self.notice.notify_one();
         }
     }
+    fn approve(&self, thread: &str) -> bool {
+        if thread != self.thread {
+            self.revoke();
+            return false;
+        }
+        if self.advance(READY, APPROVED) {
+            self.approval.notify_one();
+            return true;
+        }
+        false
+    }
+    fn dispatch(&self, now: Instant, until: Instant) -> Result<(), String> {
+        if now >= until {
+            return Err("The thumbnail grant expired".into());
+        }
+        self.advance(APPROVED, SENT)
+            .then_some(())
+            .ok_or_else(|| "Revoked before inference".into())
+    }
+    // A queued completion can arrive after the operator has clicked Revoke.
+    // Resolve it once on the UI thread before accepting another selection.
+    fn finish(&self, message: String) -> Option<String> {
+        match self.phase.swap(DONE, Ordering::AcqRel) {
+            DONE => None,
+            REVOKED => Some("Inspection revoked. Sent data cannot be recalled.".into()),
+            _ => Some(message),
+        }
+    }
 }
 
 pub(super) struct Request {
     backend: Backend,
-    thread: String,
     poster: Poster,
     status: Signal<Arc<str>>,
     image: ImageKey,
@@ -63,9 +91,14 @@ impl Request {
             if w.peek(status).is_none() {
                 return;
             }
-            if preview.is_some() && !gate.advance(WAITING, READY) {
-                return;
-            }
+            let message = match preview {
+                Some(_) if gate.advance(WAITING, READY) => message,
+                Some(_) => return,
+                None => match gate.finish(message) {
+                    Some(message) => message,
+                    None => return,
+                },
+            };
             let pixels: Vec<u8> = preview
                 .unwrap_or_else(|| vec![0; (THUMB[0] * THUMB[1]) as usize])
                 .into_iter()
@@ -73,9 +106,6 @@ impl Request {
                 .collect();
             w.set_image_pixels(image, THUMB, pixels.into());
             w.set(status, message.into());
-            if gate.phase.load(Ordering::Acquire) == REVOKED {
-                gate.phase.store(DONE, Ordering::Release);
-            }
         });
     }
 
@@ -114,7 +144,7 @@ impl Request {
         samples: Vec<u8>,
     ) -> Result<String, String> {
         let (_, host) = self.backend.provider()?;
-        let model = host.workspace_model(&self.thread).await?;
+        let model = host.workspace_model(&self.gate.thread).await?;
         let png = thumbnail(&samples)?;
         self.post(
             format!(
@@ -136,12 +166,7 @@ impl Request {
                 if !Arc::ptr_eq(channel, &current) || channel.is_closed() {
                     return Err("Camera authorization changed".into());
                 }
-                if Instant::now() >= self.until {
-                    return Err("The thumbnail grant expired".into());
-                }
-                if !self.gate.advance(APPROVED, SENT) { return Err("Revoked before inference".into()); }
-
-                Ok(())
+                self.gate.dispatch(Instant::now(), self.until)
             }).await?;
         Ok(format!(
             "{} · frame {} · generation {} · 64 × 48 grayscale PNG\n{}",
@@ -173,15 +198,7 @@ impl Request {
     }
 
     fn finish(self, message: String) {
-        let was = self.gate.phase.swap(REVOKED, Ordering::AcqRel);
-        self.post(
-            if was == REVOKED {
-                "Inspection revoked. Sent data cannot be recalled.".into()
-            } else {
-                message
-            },
-            None,
-        );
+        self.post(message, None);
     }
 }
 
@@ -290,10 +307,12 @@ pub(super) fn show(
         {
             return;
         }
-        let gate = Arc::new(Gate::default());
+        let gate = Arc::new(Gate {
+            thread: look::field_text(w, thread),
+            ..Gate::default()
+        });
         let request = Request {
             backend: backend.clone(),
-            thread: look::field_text(w, thread),
             poster: w.poster(),
             status,
             image,
@@ -315,9 +334,8 @@ pub(super) fn show(
     let grant = controls.clone();
     look::button(w, page, "Send this thumbnail once", move |w| {
         if let Some(g) = grant.gate.borrow().as_ref()
-            && g.advance(READY, APPROVED)
+            && g.approve(&look::field_text(w, thread))
         {
-            g.approval.notify_one();
             w.set(status, "Checking camera access before inference…".into());
         }
     });
@@ -337,4 +355,78 @@ pub(super) fn show(
         move |w| w.get(status),
     );
     controls
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use base64::{Engine as _, prelude::BASE64_STANDARD};
+
+    fn preview() -> Arc<Gate> {
+        let gate = Arc::new(Gate {
+            thread: "selected".into(),
+            ..Gate::default()
+        });
+        assert!(!gate.approve("selected"));
+        assert!(gate.advance(WAITING, READY));
+        gate
+    }
+
+    #[test]
+    fn thumbnail_is_one_grayscale_png_without_frame_metadata() {
+        assert_eq!(THUMB, [64, 48]);
+        let pixels: Vec<_> = (0..64 * 48).map(|v| (v % 256) as u8).collect();
+        let nucleus::message::MessagePart::Attachment {
+            name,
+            mime_type,
+            data,
+        } = thumbnail(&pixels).unwrap()
+        else {
+            panic!("expected a thumbnail")
+        };
+        assert_eq!(name, "thumbnail.png");
+        assert_eq!(mime_type, "image/png");
+        let image = image::load_from_memory(&BASE64_STANDARD.decode(data).unwrap()).unwrap();
+        assert_eq!(image.color(), image::ColorType::L8);
+        assert_eq!([image.width(), image.height()], THUMB);
+        assert_eq!(image.as_bytes(), pixels.as_slice());
+        assert!(thumbnail(&pixels[1..]).is_err());
+    }
+
+    #[test]
+    fn only_one_confirmation_for_the_same_receiver_can_dispatch_before_expiry() {
+        let now = Instant::now();
+        let until = now + Duration::from_nanos(REF_TTL_NS);
+        assert_eq!(until.duration_since(now), Duration::from_secs(2));
+        let gate = preview();
+        assert!(!gate.approve("other-thread"));
+        assert!(gate.dispatch(now, until).is_err());
+        let gate = preview();
+        assert!(gate.approve("selected"));
+        assert!(gate.dispatch(until, until).is_err());
+        let gate = preview();
+        assert!(gate.approve("selected"));
+        gate.revoke();
+        assert!(gate.dispatch(now, until).is_err());
+        let gate = preview();
+        assert!(gate.approve("selected"));
+        assert!(!gate.approve("selected"));
+        gate.dispatch(now, until).unwrap();
+        assert!(gate.dispatch(now, until).is_err());
+        gate.revoke();
+        let observed = gate.finish("late answer".into()).unwrap();
+        assert!(observed.contains("revoked") && !observed.contains("late answer"));
+        assert!(gate.finish("duplicate".into()).is_none());
+    }
+
+    #[test]
+    fn closing_the_session_withdraws_approval_before_dispatch() {
+        let (_tx, rx) = mpsc::channel(1);
+        let mut session = Session::new(rx);
+        let gate = preview();
+        assert!(gate.approve("selected"));
+        session.active = Some((1, gate.clone()));
+        drop(session);
+        assert_eq!(gate.phase.load(Ordering::Acquire), REVOKED);
+    }
 }

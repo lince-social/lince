@@ -19,6 +19,19 @@ impl Wire {
         let engine = Arc::downgrade(&self.engine);
         tokio::spawn(async move {
             loop {
+                let idle = {
+                    let Some(engine) = engine.upgrade() else {
+                        break;
+                    };
+                    let mut calls = engine.calls.lock().await;
+                    calls.wait_if_idle()
+                };
+                if let Some(started) = idle {
+                    if started.await.is_err() {
+                        break;
+                    }
+                    continue;
+                }
                 tokio::time::sleep(std::time::Duration::from_secs(2)).await;
                 let Some(engine) = engine.upgrade() else {
                     break;

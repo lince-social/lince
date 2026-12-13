@@ -16,8 +16,9 @@
 //! timer. Its one deadline is the output's two seconds of silence.
 
 use super::device::{Backend, CaptureFn, FailFn, Null, RenderFn, Stream};
-use super::mixer::{AudioError, Mixer, Renderer, Signal};
+use super::mixer::{AudioError, Mixer, Monitor, Renderer, Signal, VoiceWriter};
 use super::{Clip, MAX_TAKE_SECONDS};
+use lince_wire::media::MediaClock;
 use lince_wire::sync::Wake;
 use lince_wire::time::{Ns, now_ns};
 use rustix::event::{PollFd, PollFlags, poll};
@@ -295,6 +296,7 @@ impl Drop for Take {
 }
 
 enum Command {
+    Monitor(Monitor),
     SetOutput(Option<String>),
     List(Box<dyn FnOnce(Devices) + Send>),
     Listen {
@@ -379,6 +381,8 @@ impl Audio {
                     queue: service_queue,
                     out: None,
                     out_name: None,
+                    monitors: Vec::new(),
+                    fallback_active: false,
                     out_failed: Arc::default(),
                     idle_since: None,
                     inputs: Vec::new(),
@@ -398,6 +402,21 @@ impl Audio {
     /// The mixer: voices for sources, clips for cues ([`Mixer::voice`], [`Mixer::play`]).
     pub fn mixer(&self) -> &Mixer {
         &self.mixer
+    }
+
+    /// Reserve the selected output for one live monitoring grant. Wait for
+    /// [`VoiceWriter::output_ready`] before opening the microphone. Dropping
+    /// the writer releases the reservation. Loss or replacement of the stream
+    /// permanently silences the monitor, even if the new device has the same name.
+    pub fn monitor_voice(
+        &self,
+        clock: Arc<MediaClock>,
+        wake: Arc<Wake>,
+    ) -> Result<VoiceWriter, AudioError> {
+        let monitor = Monitor::default();
+        let writer = self.mixer.stream(clock, wake, Some(monitor.clone()))?;
+        self.queue.send(Command::Monitor(monitor));
+        Ok(writer)
     }
 
     /// The output device by name (`None`: the system's default). An open output moves to it at
@@ -577,6 +596,8 @@ struct Service {
     queue: Queue,
     out: Option<Box<dyn Stream>>,
     out_name: Option<String>,
+    monitors: Vec<Monitor>,
+    fallback_active: bool,
     out_failed: Arc<Mutex<Option<String>>>,
     /// Since when nothing has needed the open output.
     idle_since: Option<Ns>,
@@ -617,6 +638,7 @@ impl Service {
             wake.disarm();
             wake.drain();
         }
+        self.revoke_monitors();
         self.out = None;
         self.inputs.clear();
     }
@@ -647,6 +669,12 @@ impl Service {
         })
     }
 
+    fn revoke_monitors(&mut self) {
+        for monitor in self.monitors.drain(..) {
+            monitor.revoke();
+        }
+    }
+
     fn open_output(&mut self) {
         let (render, failed) = (
             self.render_fn(),
@@ -657,6 +685,7 @@ impl Service {
             .open_output(self.out_name.as_deref(), render, failed)
         {
             Ok(stream) => {
+                self.fallback_active = false;
                 (self.events)(AudioEvent::OutputOpened {
                     name: stream.name().to_owned(),
                 });
@@ -664,6 +693,11 @@ impl Service {
             }
             Err(e) => {
                 (self.events)(AudioEvent::OutputFailed(e.to_string()));
+                self.revoke_monitors();
+                if !self.mixer.wanted() {
+                    return;
+                }
+                self.fallback_active = true;
                 self.out = self
                     .fallback
                     .open_output(None, self.render_fn(), Box::new(|_| {}))
@@ -688,8 +722,10 @@ impl Service {
                 Command::Close => return false,
                 Command::Settle(reply) => self.settling.push(reply),
                 Command::Look => {}
+                Command::Monitor(monitor) => self.monitors.push(monitor),
                 Command::SetOutput(name) => {
                     if name != self.out_name {
+                        self.revoke_monitors();
                         self.out_name = name;
                         if self.out.take().is_some() {
                             (self.events)(AudioEvent::OutputClosed);
@@ -745,11 +781,26 @@ impl Service {
             (self.events)(AudioEvent::OutputFailed(
                 AudioError::Device(why).to_string(),
             ));
+            // Drop monitoring demand before deciding whether to reopen for
+            // other sounds. A replacement can call render inside open_output.
+            self.revoke_monitors();
         }
-        if self.mixer.wanted() {
+        self.monitors.retain(|monitor| !monitor.revoked());
+        if self.out.is_some() && self.fallback_active {
+            self.revoke_monitors();
+        }
+        if self.mixer.wanted() || !self.monitors.is_empty() {
             self.idle_since = None;
             if self.out.is_none() {
                 self.open_output();
+            }
+            // A backend can signal failure during open, before returning its stream.
+            if !self.monitors.is_empty()
+                && self.out_failed.lock().is_ok_and(|failure| failure.is_none())
+            {
+                for monitor in &self.monitors {
+                    monitor.admit();
+                }
             }
         } else if self.out.is_some() {
             match self.idle_since {
@@ -1040,6 +1091,110 @@ mod tests {
         );
         assert_eq!(pump.render(4), vec![0.5; 8]);
         handle.stop();
+    }
+
+    fn monitor(audio: &Audio) -> VoiceWriter {
+        audio
+            .monitor_voice(Arc::new(MediaClock::new()), Wake::eventfd().unwrap())
+            .unwrap()
+    }
+
+    #[test]
+    fn monitor_does_not_follow_ordinary_audio_to_a_reopened_output() {
+        let (audio, pump, events) = service(RATE);
+        let mut live = monitor(&audio);
+        assert!(audio.settle(WAIT));
+        assert!(live.output_ready().unwrap());
+        let mut ordinary = audio
+            .mixer()
+            .voice(Arc::new(MediaClock::new()), Wake::eventfd().unwrap())
+            .unwrap();
+        assert_eq!(ordinary.write(&[0.125; 32]), 16);
+        ordinary.set_playing(true);
+        assert_eq!(live.write(&[0.5; 32]), 16);
+        live.set_playing(true);
+        assert_eq!(pump.render(2), vec![0.625; 4]);
+        assert_eq!(live.buffered(), 14);
+        taken(&events);
+
+        // Keep both writers alive. Even the first buffer on the new stream
+        // must contain only ordinary playback, before the monitor polls again.
+        pump.fail_output("unplugged");
+        assert!(audio.settle(WAIT));
+        assert_eq!(pump.render(4), vec![0.125; 8]);
+        assert_eq!(live.buffered(), 14);
+        assert_eq!(
+            taken(&events),
+            vec![
+                AudioEvent::OutputFailed("The audio device stopped: unplugged".into()),
+                AudioEvent::OutputOpened {
+                    name: "Null device".into()
+                }
+            ]
+        );
+        assert!(live.output_ready().is_err());
+        assert_eq!(live.write(&[0.5; 4]), 0);
+        live.set_playing(false);
+        live.set_playing(true);
+        assert!(!live.playing());
+        assert_eq!(pump.render(2), vec![0.125; 4]);
+    }
+
+    #[test]
+    fn monitor_alone_cannot_reopen_the_default_or_move_on_user_selection() {
+        let (audio, pump, events) = service(RATE);
+        let mut old = monitor(&audio);
+        assert!(audio.settle(WAIT));
+        assert!(old.output_ready().unwrap());
+        assert_eq!(old.write(&[0.25; 16]), 8);
+        old.set_playing(true);
+        taken(&events);
+        pump.fail_output("removed");
+        assert!(audio.settle(WAIT));
+        assert_eq!(pump.outputs(), 0);
+        assert!(matches!(taken(&events).as_slice(), [AudioEvent::OutputFailed(_)]));
+        assert!(old.output_ready().is_err());
+
+        let mut fresh = monitor(&audio);
+        assert!(audio.settle(WAIT));
+        assert!(fresh.output_ready().unwrap());
+        assert_eq!(pump.render(2), vec![0.; 4]);
+        assert_eq!(fresh.write(&[0.5; 16]), 8);
+        fresh.set_playing(true);
+        assert_eq!(pump.render(2), vec![0.5; 4]);
+        audio.set_output(Some("Different output".into()));
+        assert!(audio.settle(WAIT));
+        assert!(fresh.output_ready().is_err());
+        assert_eq!(pump.outputs(), 0);
+    }
+
+    #[test]
+    fn monitor_waits_for_open_and_refuses_failure_during_startup() {
+        let (backend, pump) = Null::manual(RATE);
+        let fail = pump.clone();
+        let (opened, opening) = mpsc::channel();
+        let (release, resume) = mpsc::channel();
+        let audio = Audio::start(
+            Box::new(backend),
+            Box::new(move |event| {
+                if matches!(event, AudioEvent::OutputOpened { .. }) {
+                    opened.send(()).unwrap();
+                    resume.recv_timeout(WAIT).unwrap();
+                    fail.fail_output("removed during startup");
+                }
+            }),
+        )
+        .unwrap();
+        let mut live = monitor(&audio);
+        opening.recv_timeout(WAIT).unwrap();
+        assert!(!live.output_ready().unwrap());
+        assert_eq!(live.write(&[0.5; 8]), 0);
+        live.set_playing(true);
+        assert_eq!(pump.render(2), vec![0.; 4]);
+        release.send(()).unwrap();
+        assert!(audio.settle(WAIT));
+        assert!(live.output_ready().is_err());
+        assert_eq!(pump.outputs(), 0);
     }
 
     #[test]

@@ -166,7 +166,9 @@ rustix = { version = "=1.1.6", features = ["process", "thread", "fs", "event"] }
 libc = "=0.2.191"
 # The platform side of Content's accessibility tree (AT-SPI over D-Bus), on its own thread.
 accesskit = "=0.24.1"
-accesskit_unix = "=0.22.1"
+# Let AccessKit run its private D-Bus connection on Tokio, as the rest of the
+# interface does. An async-io connection leaves a polling blocking pool idle.
+accesskit_unix = { version = "=0.22.1", default-features = false, features = ["tokio"] }
 # Rows as Content's store takes them.
 smallvec = { version = "=1.16.6", features = ["union", "const_generics"] }
 # Wait-free rings between the program's threads.

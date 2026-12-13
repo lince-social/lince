@@ -7,6 +7,9 @@ use std::sync::{Arc, Mutex};
 use crate::storage::{Fsync, Listing, SnapshotWriter, Storage};
 pub use lince_scene::testkit::{Rng, random_batch, random_op, seed_scene};
 
+#[cfg(feature = "measure")]
+pub mod measure;
+
 #[derive(Clone, Debug, Default)]
 struct MemFile {
     data: Vec<u8>,
@@ -74,6 +77,10 @@ impl MemDisk {
         let at = rng.below(file.durable as u64) as usize;
         file.data[at] ^= 1 << rng.below(8);
         Some(name)
+    }
+
+    pub fn durable_bytes(&self) -> usize {
+        self.files.values().map(|f| f.durable).sum()
     }
 
     pub fn total_bytes(&self) -> usize {

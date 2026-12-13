@@ -35,6 +35,8 @@ pub(crate) struct Runtime {
     /// Signalled when a session, source request or invitation is added: the Cell's location
     /// worker waits for it while there is none, instead of ticking.
     activity: tokio::sync::Notify,
+    /// Independent of the Cell worker's single activity permit.
+    device_ready: tokio::sync::Notify,
 }
 
 #[derive(Default)]
@@ -60,7 +62,33 @@ struct Source {
     renewed: Instant,
 }
 
+impl Runtime {
+    fn renew_source(
+        &self,
+        source: &mut Source,
+        lease: SourceLease,
+        started: Instant,
+        explicit_approval: bool,
+    ) -> Result<(), EngineError> {
+        source.renew(lease, started, explicit_approval)?;
+        // A reply can arrive after the previous lease fell out of the live set.
+        if source.device_ready() {
+            self.device_ready.notify_waiters();
+        }
+        Ok(())
+    }
+}
+
 impl Source {
+    fn active(&self) -> bool {
+        self.lease.approved
+            && self.renewed.elapsed() < Duration::from_millis(u64::from(self.lease.lease_millis))
+    }
+
+    fn device_ready(&self) -> bool {
+        self.lease.settings.source_kind == SourceKind::Device && self.active()
+    }
+
     fn renew(
         &mut self,
         lease: SourceLease,
@@ -656,7 +684,7 @@ impl Engine {
                     .sources
                     .get_mut(&record_uid)
                     .ok_or_else(|| denied("Location source request ended before approval"))?;
-                source.renew(next, started, true)?;
+                self.location.renew_source(source, next, started, true)?;
                 Ok(data)
             }
             Command::View { person, record_uid } => Ok(serde_json::to_value(
@@ -1471,7 +1499,11 @@ impl Engine {
                     continue;
                 }
                 if let Some(renewed) = renewed {
-                    if source.renew(renewed, started, false).is_err() {
+                    if self
+                        .location
+                        .renew_source(source, renewed, started, false)
+                        .is_err()
+                    {
                         state.sources.remove(&lease.settings.record_uid);
                     }
                 } else {
@@ -1482,6 +1514,28 @@ impl Engine {
         Ok(())
     }
 
+    /// Wait for an approved device source. Recheck live leases before capture,
+    /// since a stop or handover may follow the wake.
+    pub async fn wait_for_device_location(&self) {
+        loop {
+            // notify_waiters reaches every future created before the broadcast,
+            // including one still waiting for the lock or yet to be polled.
+            let ready = self.location.device_ready.notified();
+            if self
+                .location
+                .state
+                .lock()
+                .await
+                .sources
+                .values()
+                .any(Source::device_ready)
+            {
+                return;
+            }
+            ready.await;
+        }
+    }
+
     pub async fn location_sources(&self) -> Vec<SourceLease> {
         self.location
             .state
@@ -1489,11 +1543,7 @@ impl Engine {
             .await
             .sources
             .values()
-            .filter(|source| {
-                source.lease.approved
-                    && source.renewed.elapsed()
-                        < Duration::from_millis(u64::from(source.lease.lease_millis))
-            })
+            .filter(|source| source.active())
             .map(|source| {
                 let mut lease = source.lease.clone();
                 lease.lease_millis = lease.lease_millis.saturating_sub(
@@ -1558,7 +1608,7 @@ impl Engine {
             .sources
             .get_mut(&source.settings.record_uid)
             .ok_or_else(|| denied("Location source ended before acknowledgment"))?;
-        active.renew(renewed, started, false)?;
+        self.location.renew_source(active, renewed, started, false)?;
         Ok(())
     }
 

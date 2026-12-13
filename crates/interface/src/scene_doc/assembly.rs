@@ -767,3 +767,140 @@ mod tests {
         std::fs::remove_dir_all(&dir).expect("removed");
     }
 }
+
+#[cfg(test)]
+mod journal_tests {
+    use super::*;
+    use lince_journal::{Journal, Options, Sender};
+    use lince_scene::{
+        Batch, Content, NewPlacement, NewWorkspace, Placement as Row, PlacementValue, Room,
+        RoomMember, RoomRole, SceneOp, Workspace, WorldPos, ZAt,
+    };
+    use std::time::Duration;
+
+    #[test]
+    fn linked_bracket_drags_read_only_the_member_and_room_on_the_stage_lane() {
+        let temp = tempfile::tempdir().unwrap();
+        let model = temp.path().join("model");
+        let (journal, _, mut lanes) = Journal::open(temp.path(), Options::default()).unwrap();
+        let (stage, other) = lanes.split_at_mut(1);
+        let stage = &mut stage[0];
+        let (ws, room, item) = (Pid::generate(), Pid::generate(), Pid::generate());
+        let mut ops = vec![
+            SceneOp::AddWorkspace(Box::new(NewWorkspace {
+                workspace: Workspace::new(ws, "Showoff", 0),
+                settings: vec![],
+            })),
+            SceneOp::AddRoom {
+                room: Box::new(Room {
+                    pid: room,
+                    workspace: ws,
+                    name: crate::driver::showoff::ROOM.into(),
+                    home: WorldPos::from_units([100., 0., 0.]),
+                    home_orient: lince_scene::IDENTITY,
+                    ambient: [1.; 4],
+                    parent: None,
+                }),
+                settings: vec![],
+            },
+        ];
+        for pid in [item, Pid::generate()] {
+            let mut placement = Row::new(
+                pid,
+                ws,
+                Content::Native {
+                    kind: "square".into(),
+                },
+                WorldPos::from_units([350., 0., 0.]),
+                [100.; 2],
+            );
+            placement.room = Some(RoomMember {
+                room,
+                role: RoomRole::Content,
+            });
+            if pid == item {
+                placement.summary.title = crate::driver::showoff::BRACKET_TITLE.into();
+            }
+            ops.push(SceneOp::AddPlacement(Box::new(NewPlacement {
+                placement,
+                at: ZAt::Top,
+                area: None,
+                settings: vec![(
+                    "unrelated".into(),
+                    Value::Text("stay in the journal".into()),
+                )],
+            })));
+        }
+        stage.push(Batch { group: 0, ops });
+        let timeout = Duration::from_secs(5);
+        let canvas = |sender: &mut Sender, wanted: Vec<Pid>, showoff| {
+            let rows = bridge::ask_rows(sender, wanted, showoff)
+                .unwrap()
+                .recv_timeout(timeout)
+                .unwrap();
+            assert_eq!(rows.placements.keys().copied().collect::<Vec<_>>(), [item]);
+            assert_eq!(rows.rooms.keys().copied().collect::<Vec<_>>(), [room]);
+            assert!(!rows.settings.contains_key(&(item, "unrelated".into())));
+            bridge::Canvas {
+                active: Some(ws),
+                selected: vec![Some(item)],
+                scene: Some(rows),
+                attached: Vec::new(),
+                copies: Some(sender.scene_copies()),
+            }
+        };
+        let mut s = State::default();
+        open_example(&mut s, &model).unwrap();
+        let initial = canvas(stage, vec![], Some(ws));
+        let mut fx = Effects::default();
+        run(
+            &mut s,
+            &view::Action::Link,
+            &model,
+            Some(&initial),
+            &mut vec![],
+            &mut fx,
+        )
+        .unwrap();
+        let (pid, mark) = fx.mark.unwrap();
+        assert_eq!(pid, item);
+        stage.push(Batch::one(SceneOp::Setting {
+            pid,
+            key: bridge::OCCURRENCE_KEY.into(),
+            value: Some(mark.clone()),
+        }));
+        let slot = document(&s).unwrap().canvas.unwrap().slot;
+        // A different sender is allowed to request a complete scene.
+        assert_eq!(
+            other[0]
+                .read_scene()
+                .recv_timeout(timeout)
+                .unwrap()
+                .placements
+                .len(),
+            2
+        );
+        assert_eq!(other[0].scene_copies(), 1);
+        for n in 1..=32 {
+            let x = 350. + 25. * f64::from(n);
+            stage.push(Batch::one(SceneOp::SetPlacement {
+                pid: item,
+                value: PlacementValue::Pos(WorldPos::from_units([x, 0., 0.])),
+            }));
+            let live = canvas(stage, vec![item], None);
+            assert_eq!(
+                live.scene.as_ref().unwrap().settings[&(item, bridge::OCCURRENCE_KEY.into())],
+                mark
+            );
+            assert!(dragged(&mut s, &live).unwrap());
+            assert!(!dragged(&mut s, &live).unwrap());
+            let moved = document(&s).unwrap().placements[&slot].pose;
+            assert_eq!(moved.metres(), [(x - 100.) / 100., 0., 0.]);
+            assert_eq!(view(&s).copies, Some(0));
+        }
+        assert_eq!(stage.scene_copies(), 0);
+        assert_eq!(s.store.as_ref().unwrap().seen(), 33);
+        drop(lanes);
+        journal.close();
+    }
+}

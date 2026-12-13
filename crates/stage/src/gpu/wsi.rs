@@ -13,9 +13,10 @@
 //! when it wakes); `WaylandTap::dispatch` then delivers what arrived for this queue.
 
 use super::{Gpu, GpuError, GpuResult, VkCtx};
-use crate::time::{NS_PER_SEC, Ns, now_ns};
+use crate::time::{NS_PER_SEC, Ns, now_ns, real_ns};
 use ash::vk;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, RawWindowHandle};
+use rustix::time::{ClockId, clock_gettime};
 use std::ffi::c_void;
 use std::ptr::NonNull;
 use std::sync::Arc;
@@ -125,11 +126,45 @@ pub enum WlEvent {
 pub struct WlState {
     pub events: Vec<WlEvent>,
     presentation: Option<wp_presentation::WpPresentation>,
-    /// Clock of presentation timestamps (`clockid_t`); 1 is `CLOCK_MONOTONIC`.
+    /// Clock of presentation timestamps (`clockid_t`).
     pub clock_id: Option<u32>,
     /// The parent's activation global, where it has one: a token the desktop gave with the user's
     /// click brings a window to the user (the nested host's `set_shown`, shell's DS-124).
     activation: Option<xdg_activation_v1::XdgActivationV1>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PresentationClock {
+    Monotonic,
+    Raw,
+}
+
+impl PresentationClock {
+    fn from_id(id: Option<u32>) -> Option<Self> {
+        match id? {
+            id if id == ClockId::Monotonic as u32 => Some(Self::Monotonic),
+            id if id == ClockId::MonotonicRaw as u32 => Some(Self::Raw),
+            _ => None,
+        }
+    }
+
+    fn timestamp(self, ts: Ns, sample: impl FnOnce() -> (Ns, Ns)) -> Ns {
+        match self {
+            Self::Monotonic => ts,
+            Self::Raw => {
+                // Transfer the event's age, including any dispatch delay.
+                // RAW and MONOTONIC can drift, so sample afresh per report.
+                let (raw, monotonic) = sample();
+                monotonic.saturating_sub(raw.saturating_sub(ts))
+            }
+        }
+    }
+}
+
+fn raw_and_monotonic() -> (Ns, Ns) {
+    let raw = clock_gettime(ClockId::MonotonicRaw);
+    let monotonic = real_ns();
+    (raw.tv_sec as Ns * NS_PER_SEC + raw.tv_nsec as Ns, monotonic)
 }
 
 impl Dispatch<wl_registry::WlRegistry, ()> for WlState {
@@ -227,11 +262,14 @@ impl Dispatch<wp_presentation_feedback::WpPresentationFeedback, FrameTag> for Wl
                 flags,
             } => {
                 let secs = ((tv_sec_hi as u64) << 32) | tv_sec_lo as u64;
-                let ts = if state.clock_id == Some(1) {
-                    secs * NS_PER_SEC + tv_nsec as u64
-                } else {
-                    now_ns()
+                let Some(clock) = PresentationClock::from_id(state.clock_id) else {
+                    return;
                 };
+                let ts = clock.timestamp(
+                    secs.saturating_mul(NS_PER_SEC)
+                        .saturating_add(tv_nsec as u64),
+                    raw_and_monotonic,
+                );
                 let vsync = matches!(flags, wayland_client::WEnum::Value(k) if k.contains(wp_presentation_feedback::Kind::Vsync));
                 let seq = vsync.then_some(((seq_hi as u64) << 32) | seq_lo as u64);
                 state.events.push(WlEvent::Presented {
@@ -310,9 +348,14 @@ impl WaylandTap {
         Ok(WaylandTap { conn, queue, state })
     }
 
-    /// Whether the host compositor reports presentation times on `CLOCK_MONOTONIC`.
+    fn presentation(&self) -> Option<&wp_presentation::WpPresentation> {
+        PresentationClock::from_id(self.state.clock_id)?;
+        self.state.presentation.as_ref()
+    }
+
+    /// Whether the host reports presentation times usable on the Stage's clock.
     pub fn has_presentation_clock(&self) -> bool {
-        self.state.presentation.is_some() && self.state.clock_id == Some(1)
+        self.presentation().is_some()
     }
 
     /// The tap for one window's surface, for its present thread.
@@ -331,7 +374,9 @@ impl WaylandTap {
         Ok(SurfaceTap {
             conn: self.conn.clone(),
             surface,
-            presentation: self.state.presentation.clone(),
+            // Without a usable clock Stage already reports presentation at
+            // the frame callback. Never request a second report in that case.
+            presentation: self.presentation().cloned(),
             qh: self.queue.handle(),
             output,
         })
@@ -375,6 +420,12 @@ impl WaylandTap {
     /// on an event queue of the nested host's), so that reaching the foreign display stays here.
     pub fn connection(&self) -> Connection {
         self.conn.clone()
+    }
+
+    /// `dispatch_pending` drains buffered events even after an inner dispatch failed.
+    /// The backend remembers a fatal error on the shared connection, but not WouldBlock.
+    pub(crate) fn disconnected(&self) -> bool {
+        self.conn.backend().last_error().is_some()
     }
 
     /// Dispatches what was read for this queue (by the Stage's read, or any other reader of the
@@ -459,5 +510,48 @@ impl SurfaceTap {
     pub fn remap(&self) {
         self.surface.commit();
         let _ = self.conn.flush();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_empty_queue_after_parent_eof_is_not_an_idle_connection() {
+        let (socket, parent) = std::os::unix::net::UnixStream::pair().unwrap();
+        let conn = Connection::from_socket(socket).unwrap();
+        let mut tap = WaylandTap {
+            queue: conn.new_event_queue(),
+            conn,
+            state: WlState::default(),
+        };
+        let mut events = Vec::new();
+        assert_eq!(tap.dispatch(&mut events), 0);
+        assert!(!tap.disconnected());
+        let guard = tap.prepare_read().unwrap();
+        drop(parent);
+        assert!(guard.read().is_err());
+        assert!(tap.disconnected());
+        assert_eq!(tap.dispatch(&mut events), 0);
+        assert!(tap.disconnected());
+    }
+
+    #[test]
+    fn presentation_feedback_requires_a_supported_clock() {
+        assert_eq!(PresentationClock::from_id(None), None);
+        assert_eq!(PresentationClock::from_id(Some(0)), None);
+        assert_eq!(PresentationClock::from_id(Some(u32::MAX)), None);
+        let clock = PresentationClock::from_id(Some(1)).unwrap();
+        assert_eq!(clock.timestamp(123, || panic!("no conversion needed")), 123);
+    }
+
+    #[test]
+    fn raw_presentation_keeps_its_age_across_offsets_and_drift() {
+        let clock = PresentationClock::from_id(Some(4)).unwrap();
+        assert_eq!(clock.timestamp(970, || (1_000, 1_500)), 1_470);
+        assert_eq!(clock.timestamp(1_970, || (2_000, 1_900)), 1_870);
+        assert_eq!(clock.timestamp(1_001, || (1_000, 500)), 500);
+        assert_eq!(clock.timestamp(1, || (1_000, 500)), 0);
     }
 }

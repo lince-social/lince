@@ -372,6 +372,93 @@ impl DrawList {
         true
     }
 
+    /// The visibility cache extends beyond the view so that a pan can reuse it.
+    /// A full redraw of a dense view need not run every offscreen label through
+    /// the vertex shader. Only edit the staged copy. Streams span multiple
+    /// owners, and the cache, command indices and pipeline runs must stay intact.
+    pub(crate) fn clip_pan_summaries(
+        &self,
+        view: &View,
+        pl: &Placements,
+        items: &[ItemContent],
+        tables: &super::Tables,
+        tails: Option<&super::summary::SummaryTails>,
+        staged: &mut [DrawCmd],
+    ) {
+        use super::chunk::chunk_flags;
+        use crate::geom::CELL;
+        // Leave room for root and label snapping, antialiasing and rounding.
+        // Keep both cell indices in half range so GPU subtraction cannot wrap.
+        const LIMIT: f64 = (i32::MAX / 2) as f64 * CELL;
+        let ppu = view.px_per_unit();
+        if view.camera.rot != 0.0
+            || !(ppu > 0.0 && ppu.is_finite())
+            || !view.camera.centre.iter().all(|c| c.abs() <= LIMIT)
+        {
+            return;
+        }
+        let visible = view.world_rect();
+        let pad = 4.0 / ppu;
+        let padded = DRect {
+            x0: visible.x0 - pad,
+            y0: visible.y0 - pad,
+            x1: visible.x1 + pad,
+            y1: visible.y1 + pad,
+        };
+        for (i, cmd) in staged.iter_mut().enumerate() {
+            let row = self.owner[i];
+            if row == OWNER_MANY || cmd.instance_count < 32 {
+                continue;
+            }
+            let k = row as usize;
+            let pose = &pl.resolved[k];
+            if pl.motion_flags[k] != 0
+                || pose.scale != 1.0
+                || pose.is_rotated()
+                || pose.pos[2] != 0.0
+            {
+                continue;
+            }
+            let ContentRef::Native(item) = pl.content[k] else {
+                continue;
+            };
+            let Some(summary) = items
+                .get(item as usize)
+                .filter(|it| it.row == row)
+                .and_then(|it| it.summary_chunk.as_ref())
+            else {
+                continue;
+            };
+            let range = summary.range;
+            if summary.flags & (chunk_flags::HAS_TEXT | chunk_flags::OVER_EFFECT)
+                != chunk_flags::HAS_TEXT
+                || summary.bounds.is_empty()
+                || summary.bounds != self.bounds[i]
+                || *cmd != DrawCmd::quads(range.block, range.first, range.count)
+            {
+                continue;
+            }
+            // As in partial damage, include the entire chunk's overhang.
+            let world = owner_world_rect(pl, row, &summary.bounds);
+            // Avoid cancelling very large opposing offsets at device precision.
+            let extent = (world.x1 - world.x0).max(world.y1 - world.y0);
+            if world.x0 >= -LIMIT
+                && extent * ppu <= 1_048_576.0
+                && world.y0 >= -LIMIT
+                && world.x1 <= LIMIT
+                && world.y1 <= LIMIT
+            {
+                if !padded.intersects(&world) {
+                    cmd.instance_count = 0;
+                } else if let Some(tails) = tails
+                    && extent * ppu <= 65536.0
+                {
+                    cmd.instance_count = tails.kept(item, row, range, tables, view);
+                }
+            }
+        }
+    }
+
     /// The damage-filtered subset (C4 step 9): commands whose device bounds meet the damage,
     /// in list order. Stream commands are always kept; the scissor bounds their fill.
     /// O(commands). Returns the number of commands written to `out`.
@@ -727,6 +814,64 @@ mod tests {
             dirty: false,
         };
         (shell, items, visible)
+    }
+
+    #[test]
+    fn full_pan_clips_only_offscreen_summary_ranges_in_the_staged_copy() {
+        use super::super::chunk::chunk_flags;
+        use super::super::types::root_flags;
+        use Lod::*;
+        let (mut shell, mut items, visible) = fixture(&[
+            Summary, Summary, Summary, Summary, Summary, Live, Proxy, Summary,
+        ]);
+        for item in &mut items {
+            let summary = item.summary_chunk.as_mut().unwrap();
+            summary.range.count = 48;
+            summary.flags = chunk_flags::HAS_TEXT;
+        }
+        // The box at x = 600 lies outside, but its shadow reaches x = 150.
+        items[2].summary_chunk.as_mut().unwrap().bounds.x0 = -310.0;
+        shell.placements.motion_flags[4] = root_flags::SPACE_VIEW_FRACTION;
+        let mut list = DrawList::default();
+        list.build(
+            0,
+            &visible,
+            &shell.placements,
+            &shell.workspaces[0],
+            &mut items,
+            &|_| None,
+            &|_| None,
+            &mut |_| None,
+        );
+        // Treat a replaced range conservatively until the cached command matches.
+        items[3].summary_chunk.as_mut().unwrap().range.first += 1;
+        let view = &mut shell.views[0];
+        view.target = IRect::from_size(310, 180);
+        view.camera.zoom = 1.0;
+        let original = list.cmds.clone();
+        let tables = super::super::Tables::new();
+        let staged = |view: &View| {
+            let mut copy = list.cmds.clone();
+            list.clip_pan_summaries(view, &shell.placements, &items, &tables, None, &mut copy);
+            copy
+        };
+        view.camera.centre = [0.0, 0.0];
+        let mut expected = original.clone();
+        // Preserve the edge stream, overhang, replaced range, viewport-relative
+        // row, both Live commands, and the proxy run in their exact positions.
+        assert_eq!(list.owner, [OWNER_MANY, 0, 1, 2, 3, 4, 5, 5, OWNER_MANY, 7]);
+        expected[2].instance_count = 0;
+        expected[9].instance_count = 0;
+        assert_eq!(staged(view), expected);
+        view.camera.centre[0] = 1.0;
+        expected[2] = original[2]; // exactly on the four-pixel guard
+        assert_eq!(staged(view), expected);
+        view.camera.centre[0] = 300.0;
+        expected[1].instance_count = 0;
+        assert_eq!(staged(view), expected);
+        view.camera.rot = 0.2;
+        assert_eq!(staged(view), original);
+        assert_eq!(list.cmds, original);
     }
 
     #[test]

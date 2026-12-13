@@ -577,10 +577,13 @@ impl Content {
                 .w
                 .shell_event(&crate::world::ShellEvent::DeleteRequest { items, windows }),
             UiEvent::MountedWindow { window, workspace } => {
-                if let Some(ws) = workspace {
-                    self.w.mounted_windows.insert(window, ws);
-                } else {
-                    self.w.mounted_windows.remove(&window);
+                let previous = match workspace {
+                    Some(ws) => self.w.mounted_windows.insert(window, ws),
+                    None => self.w.mounted_windows.remove(&window),
+                };
+                if previous.is_some() && previous != workspace {
+                    self.w
+                        .shell_event(&crate::world::ShellEvent::WindowUnmounted { window });
                 }
             }
             UiEvent::Selection { items, windows } => self

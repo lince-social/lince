@@ -7,7 +7,7 @@ use std::time::Duration;
 use super::*;
 use crate::recover::recover;
 use crate::storage::DirStorage;
-use crate::testkit::{Rng, random_batch};
+use crate::testkit::{MemDisk, MemStorage, Rng, random_batch};
 use lince_scene::model::{Scene, Value};
 use lince_scene::op::{SceneOp, WorkspaceValue};
 use lince_scene::pid::Pid;
@@ -59,6 +59,241 @@ fn the_thread_saves_what_it_is_given() {
     drop(senders);
     journal.close();
     assert_eq!(recover_dir(dir.path()).scene, live);
+}
+
+fn journal_with_edit() -> JournalCore<MemStorage> {
+    let storage = MemStorage::new(MemDisk::default());
+    let (mut core, _) = JournalCore::open(storage, Config::default(), 0).expect("open");
+    let batch = Batch::one(SceneOp::Setting {
+        pid: Pid(1),
+        key: "k".into(),
+        value: Some(Value::Int(1)),
+    });
+    core.push(0, 0, &batch).1.expect("append");
+    core
+}
+
+/// Supply the completion left in the channel after the helper exits. The in-memory
+/// disk accepts the retry, so only the drained result can report the failure.
+fn failed_sync_at_shutdown() -> (Shared, Stats) {
+    let mut core = journal_with_edit();
+    let task = core.begin_sync().expect("prepare").expect("pending sync");
+    let (tx, rx) = mpsc::channel();
+    tx.send(Synced {
+        id: task.id,
+        result: Err(io::Error::other("last sync failed")),
+        took: Duration::from_nanos(1),
+        ended: 1,
+    })
+    .expect("completion");
+    drop(tx);
+
+    let shared = Shared::default();
+    let (mut events, mut received) = rtrb::RingBuffer::new(1);
+    drain_syncs(&mut core, rx, &|| 2, &shared, &mut events);
+    assert!(core.is_synced());
+    assert_eq!(core.stats().syncs, 1);
+    let disk = core.storage().snapshot_of_disk();
+    assert_eq!(disk.durable_bytes(), disk.total_bytes());
+    assert!(matches!(
+        received.pop(),
+        Ok(Event::SaveFailed(message)) if message == "last sync failed"
+    ));
+    (shared, core.stats().clone())
+}
+
+#[test]
+fn shutdown_reports_a_failed_sync_even_when_the_retry_succeeds() {
+    let (shared, _) = failed_sync_at_shutdown();
+    assert!(shared.failed.load(Ordering::Acquire));
+}
+
+#[cfg(feature = "measure")]
+#[test]
+#[should_panic(expected = "journal I/O failed")]
+fn a_failed_shutdown_sync_invalidates_the_durability_measurement() {
+    let (shared, stats) = failed_sync_at_shutdown();
+    assert_durability(&shared, &stats, Config::default().durable_within);
+}
+
+#[test]
+fn shutdown_reports_both_cleanup_and_snapshot_failures() {
+    let mut core = journal_with_edit();
+    core.sync_now(&|| 1).expect("sync");
+    let (_, job) = core.start_snapshot(2, 0).expect("prepare");
+    let (tx, rx) = mpsc::channel();
+    tx.send(Written::Removed(Err(io::Error::other("cleanup failed"))))
+        .expect("cleanup result");
+    tx.send(Written::Snapshot {
+        seq: job.expect("snapshot").seq,
+        bytes: 0,
+        #[cfg(feature = "measure")]
+        encode: Duration::ZERO,
+        #[cfg(feature = "measure")]
+        write: Duration::ZERO,
+        result: Err(io::Error::other("snapshot failed")),
+    })
+    .expect("snapshot result");
+    drop(tx);
+
+    let shared = Shared::default();
+    let (mut events, mut received) = rtrb::RingBuffer::new(2);
+    drain_writes(&mut core, rx, &|| 3, &shared, &mut events);
+    assert!(shared.failed.load(Ordering::Acquire));
+    assert!(!core.snapshot_pending());
+    assert_eq!(core.stats().snapshots, 0);
+    for expected in ["cleanup failed", "snapshot failed"] {
+        assert!(matches!(
+            received.pop(),
+            Ok(Event::SaveFailed(message)) if message == expected
+        ));
+    }
+}
+
+/// A query runs on the journal thread. A due sync must already be running on its helper.
+#[test]
+fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
+    check_sync_before_blocking_work(BlockingWork::Query);
+}
+
+#[test]
+fn a_due_sync_reaches_disk_before_a_later_edit_checks_its_authority() {
+    check_sync_before_blocking_work(BlockingWork::Authority);
+}
+
+#[test]
+fn a_flush_starts_before_a_later_authority_check_in_the_same_drain() {
+    check_sync_before_blocking_work(BlockingWork::FlushThenAuthority);
+}
+
+#[test]
+fn a_sync_due_during_one_query_starts_before_the_next_query() {
+    check_sync_before_blocking_work(BlockingWork::SecondQuery);
+}
+
+#[test]
+fn a_due_sync_reaches_disk_while_the_undo_labels_are_locked() {
+    let storage = MemStorage::new(MemDisk::default());
+    let mut options = Options::default();
+    options.config.commit_delay = Duration::ZERO;
+    let (journal, _, mut senders) = Journal::open_with(storage.clone(), options).expect("open");
+    let header = storage.snapshot_of_disk().total_bytes();
+    let mut edit = Batch::one(SceneOp::Setting {
+        pid: Pid(1),
+        key: "k".into(),
+        value: Some(Value::Int(1)),
+    });
+    edit.group = 1;
+
+    let labels = journal.shared.labels.lock().expect("undo labels");
+    senders[0].push(edit);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut disk = storage.snapshot_of_disk();
+    while disk.durable_bytes() <= header && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+        disk = storage.snapshot_of_disk();
+    }
+    drop(labels);
+    let stats = journal.close();
+
+    assert_eq!(stats.entries, 1);
+    assert!(disk.total_bytes() > header, "the edit was never appended");
+    assert_eq!(
+        disk.durable_bytes(),
+        disk.total_bytes(),
+        "sync waited for undo labels"
+    );
+}
+
+enum BlockingWork {
+    Query,
+    Authority,
+    FlushThenAuthority,
+    SecondQuery,
+}
+
+fn check_sync_before_blocking_work(work: BlockingWork) {
+    let storage = MemStorage::new(MemDisk::default());
+    let mut options = Options::default();
+    let delay = match work {
+        BlockingWork::Query | BlockingWork::Authority => Duration::ZERO,
+        BlockingWork::FlushThenAuthority => Duration::from_secs(60),
+        BlockingWork::SecondQuery => Duration::from_millis(20),
+    };
+    options.config.commit_delay = delay;
+    options.config.durable_within = Duration::from_secs(60);
+    let (journal, opened, mut senders) =
+        Journal::open_with(storage.clone(), options).expect("open");
+    let timeout = Duration::from_secs(5);
+    // Keep the first edit and the blocking callback together in the next drain.
+    let (entered, ready) = mpsc::channel();
+    let (release, gate) = mpsc::channel();
+    senders[0].query(Box::new(move |_| {
+        let _ = entered.send(());
+        let _ = gate.recv_timeout(timeout);
+    }));
+    ready.recv_timeout(timeout).expect("first query");
+    senders[0].push(Batch::one(SceneOp::Setting {
+        pid: Pid(1),
+        key: "k".into(),
+        value: Some(Value::Int(1)),
+    }));
+    let (tx, rx) = mpsc::channel();
+    let check = move || {
+        let start = Instant::now();
+        while storage.snapshot_of_disk().durable_bytes() == 0 && start.elapsed() < timeout {
+            thread::sleep(Duration::from_millis(1));
+        }
+        let disk = storage.snapshot_of_disk();
+        let _ = tx.send((disk.durable_bytes(), disk.total_bytes()));
+    };
+    let flush = match work {
+        BlockingWork::FlushThenAuthority => Some(senders[0].flush()),
+        BlockingWork::SecondQuery => {
+            senders[0].query(Box::new(move |_| thread::sleep(delay)));
+            None
+        }
+        _ => None,
+    };
+    let reply = if matches!(
+        work,
+        BlockingWork::Authority | BlockingWork::FlushThenAuthority
+    ) {
+        let next = Batch::one(SceneOp::Setting {
+            pid: Pid(1),
+            key: "k".into(),
+            value: Some(Value::Int(2)),
+        });
+        Some(senders[0].commit(
+            opened.next_seq + 1,
+            Box::new(move || {
+                check();
+                false
+            }),
+            next,
+        ))
+    } else {
+        senders[0].query(Box::new(move |_| check()));
+        None
+    };
+    release.send(()).expect("release");
+    let (durable, total) = rx.recv_timeout(timeout * 2).expect("blocking callback");
+    if let Some(reply) = reply {
+        assert!(
+            reply
+                .recv_timeout(timeout)
+                .expect("authority check")
+                .is_err()
+        );
+    }
+    let stats = journal.close();
+    if let Some(token) = flush {
+        assert!(senders[0].is_flushed(token));
+    }
+    assert_eq!(stats.entries, 1);
+    assert_eq!(stats.syncs, 1);
+    assert!(total > 0);
+    assert_eq!(durable, total);
 }
 
 #[test]
@@ -383,9 +618,13 @@ fn camera_moves_are_coalesced_but_lifetimes_are_respected() {
 #[test]
 #[ignore = "measurement; build with --features measure and run explicitly"]
 fn measure_time_to_durable() {
-    let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR"))
-        .expect("temp dir on the repository's disk");
-    let (journal, _, mut senders) = Journal::open(dir.path(), Options::default()).expect("open");
+    // An artifact built on CI has a different manifest path from the reference SSD.
+    let disk = std::env::var_os("LINCE_JOURNAL_MEASURE_DIR")
+        .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into());
+    let dir = tempfile::tempdir_in(disk).expect("temp dir on the measured disk");
+    let options = Options::default();
+    let deadline = options.config.durable_within;
+    let (journal, _, mut senders) = Journal::open(dir.path(), options).expect("open");
     let mut rng = Rng::new(6);
     let mut live = Scene::new();
     let t0 = Instant::now();
@@ -394,6 +633,7 @@ fn measure_time_to_durable() {
         std::thread::sleep(Duration::from_micros(rng.below(15_000)));
     }
     let elapsed = t0.elapsed();
+    let shared = Arc::clone(&journal.shared);
     let stats = journal.close();
     let mean_sync = stats.sync_ns_total as f64 / stats.syncs.max(1) as f64 / 1e6;
     println!(
@@ -407,10 +647,31 @@ fn measure_time_to_durable() {
         stats.durable_hist_10ms,
         stats.bytes
     );
-    let over = stats.durable_hist_10ms[5..].iter().sum::<u64>();
+    let worst = &stats.worst_durability;
+    println!(
+        "longest durable wait · job {} · before handoff {:.2} ms · helper queue {:.2} ms · sync {:.2} ms · previous sync overlapped the wait before sync by {:.2} ms",
+        worst.id,
+        worst.before_send as f64 / 1e6,
+        worst.queued as f64 / 1e6,
+        worst.sync as f64 / 1e6,
+        worst.previous_overlap as f64 / 1e6,
+    );
+    assert_eq!(stats.rejected, 0, "a measured batch was rejected");
+    let expected = blake3::hash(&crate::snapshot::encode(&live, stats.entries, 0));
+    crate::testkit::measure::check_reopen(dir.path(), "scene", expected);
+    assert_durability(&shared, &stats, deadline);
+}
+
+#[cfg(feature = "measure")]
+fn assert_durability(shared: &Shared, stats: &Stats, deadline: Duration) {
+    // The bucket starting at 50 ms includes waits exactly on the deadline.
+    // Check every sync against the budget using the unrounded maximum.
+    assert!(!shared.failed.load(Ordering::Acquire), "journal I/O failed");
+    assert!(stats.syncs > 0, "no durable writes were observed");
+    let longest = Duration::from_nanos(stats.durable_ns_max);
     assert!(
-        over * 100 <= stats.syncs,
-        "{over} of {} syncs ended later than 50 ms",
+        longest <= deadline,
+        "longest durable wait {longest:?} exceeded {deadline:?} across {} syncs",
         stats.syncs
     );
 }

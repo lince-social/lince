@@ -5,6 +5,7 @@ use lince_content::{
     reactive::RtExt,
     rows::NodeKind,
     style::{LayoutStyle, Sizing, Visual},
+    world::World,
 };
 use lince_controls::look;
 use lince_scene::{Text, Value};
@@ -104,16 +105,42 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     2048,
                 );
                 let contract = look::field(w, body, "Contract and expected observations", "", 2048);
-                // A running or stopped interval survives the Castle's view being rebuilt.
-                let status = w.signal(match active.borrow().as_ref() {
-                    Some(interval) => interval.description(),
+                let read_scope = move |w: &World, rows: &[Row], phase: &str| {
+                    let spec = [profile, owner, id, scale, memory, slowdown, inputs, contract]
+                        .map(|f| look::field_text(w, f));
+                    Scope::parse(spec, rows, phase)
+                };
+                let restore = move |w: &mut World, s: &Scope| {
+                    w.set_field_text(profile, &s.profile);
+                    w.set_field_text(owner, &s.owner);
+                    w.set_field_text(id, &s.id.to_string());
+                    w.set_field_text(scale, &s.scale.to_string());
+                    w.set_field_text(memory, &s.memory_mib.to_string());
+                    w.set_field_text(slowdown, &s.max_slowdown.to_string());
+                    w.set_field_text(inputs, &s.inputs);
+                    w.set_field_text(contract, &s.contract);
+                };
+                // A pending interval survives a view rebuild, even before its first Cold
+                // row is in the history. Keep the form on that interval until it ends.
+                let initial = match active.borrow().as_ref() {
+                    Some(interval) => {
+                        restore(w, interval.scope());
+                        interval.description()
+                    }
                     None => Text::from(
                         "Start a phase, perform the workflow, then stop and record observations.",
                     ),
-                });
+                };
+                let status = w.signal(initial);
                 let bar = look::wrap_row(w, body);
                 let history = rows.clone();
+                let pending = active.clone();
                 look::button(w, bar, "Restore workflow settings", move |w| {
+                    if let Some(interval) = pending.borrow().as_ref() {
+                        restore(w, interval.scope());
+                        w.set(status, interval.description());
+                        return;
+                    }
                     let key = (
                         look::field_text(w, id).parse::<u8>().ok(),
                         look::field_text(w, scale).parse::<u8>().ok(),
@@ -127,14 +154,40 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                         w.set(status, "No history for this workflow and scale.".into());
                         return;
                     };
-                    w.set_field_text(profile, &s.profile);
-                    w.set_field_text(owner, &s.owner);
-                    w.set_field_text(memory, &s.memory_mib.to_string());
-                    w.set_field_text(slowdown, &s.max_slowdown.to_string());
-                    w.set_field_text(inputs, &s.inputs);
-                    w.set_field_text(contract, &s.contract);
+                    restore(w, s);
                     w.set(status, "Restored the original inputs and limits.".into());
                 });
+                look::paragraph(w, body, look::SMALL, look::INK, "60 Hz · ≥99% on time · median Stage CPU ≤1 ms · press to flip p95 ≤33 ms · no continuous wake source at rest");
+                let line = look::wrap_row(w, body);
+                let metrics = ["Refresh Hz", "Stage CPU p50 ms", "Input p95 ms", "Continuous rest sources"]
+                    .map(|name| look::field(w, line, name, "", 16));
+                let observations =
+                    look::field(w, body, "Observed values and concurrent activity", "", 2048);
+                let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
+                let evidence = move || metrics.into_iter().chain([observations, failed]);
+                // Keep unfinished text only with its stopped interval. Cleanup runs
+                // before these fields are released, so even partial numbers survive
+                // a rebuild without ever entering the saved or exported history.
+                if let Some(Interval::Stopped { draft, .. }) = active.borrow_mut().as_mut() {
+                    for (field, value) in evidence().zip(draft.drain(..)) {
+                        w.set_field_text(field, &value);
+                    }
+                }
+                let pending = active.clone();
+                w.on_cleanup(move |w| {
+                    if let Some(Interval::Stopped { draft, .. }) = pending.borrow_mut().as_mut() {
+                        *draft = evidence()
+                            .map(|f| w.field_text(f).unwrap_or_default().to_owned())
+                            .collect();
+                    }
+                });
+                // Readings belong to a single attempt. The fields are editable even
+                // while idle, so a successful start also drops any unassigned input.
+                let clear_observations = move |w: &mut World| {
+                    for field in evidence() {
+                        w.set_field_text(field, "");
+                    }
+                };
                 for phase in ["Cold", "Warm", "Mixed"] {
                     let (active, rows) = (active.clone(), rows.clone());
                     look::button(w, bar, phase, move |w| {
@@ -142,12 +195,9 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                             w.set(status, "Stop and record the active phase first.".into());
                             return;
                         }
-                        let spec = [
-                            profile, owner, id, scale, memory, slowdown, inputs, contract,
-                        ]
-                        .map(|f| look::field_text(w, f));
-                        match Scope::parse(spec, &rows.borrow(), phase) {
+                        match read_scope(w, &rows.borrow(), phase) {
                             Ok(scope) => {
+                                clear_observations(w);
                                 let interval = Interval::start(scope, phase);
                                 w.set(status, interval.description());
                                 *active.borrow_mut() = Some(interval);
@@ -160,7 +210,10 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                 look::button(w, bar, "Stop interval", move |w| {
                     let mut state = clock.borrow_mut();
                     if let Some(Interval::Running(start)) = state.as_ref() {
-                        let interval = Interval::Stopped(start.stop());
+                        let interval = Interval::Stopped {
+                            sample: start.stop(),
+                            draft: Vec::new(),
+                        };
                         w.set(status, interval.description());
                         *state = Some(interval);
                     }
@@ -168,23 +221,26 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                 let cancel = active.clone();
                 look::button(w, bar, "Discard interval", move |w| {
                     cancel.borrow_mut().take();
+                    clear_observations(w);
                     w.set(status, "Interval discarded.".into());
                 });
-                look::paragraph(w, body, look::SMALL, look::INK, "60 Hz · ≥99% on time · median Stage CPU ≤1 ms · press to flip p95 ≤33 ms · no continuous wake source at rest");
-                let line = look::wrap_row(w, body);
-                let metrics = ["Refresh Hz", "Stage CPU p50 ms", "Input p95 ms", "Continuous rest sources"]
-                    .map(|name| look::field(w, line, name, "", 16));
-                let observations =
-                    look::field(w, body, "Observed values and concurrent activity", "", 2048);
-                let failed = look::field(w, body, "Failed assertions, or none", "", 2048);
                 let clock = active.clone();
                 let record = rows.clone();
                 look::button(w, body, "Record observations", move |w| {
                     let mut state = clock.borrow_mut();
-                    let Some(Interval::Stopped(sample)) = state.as_mut() else {
+                    let Some(Interval::Stopped { sample, .. }) = state.as_mut() else {
                         w.set(status, "Stop the interval first.".into());
                         return;
                     };
+                    if !read_scope(w, &record.borrow(), &sample.phase)
+                        .is_ok_and(|s| s == sample.scope)
+                    {
+                        w.set(
+                            status,
+                            "Settings changed. Restore workflow settings or discard this interval.".into(),
+                        );
+                        return;
+                    }
                     sample.observed_limits = match Observed::read(metrics.map(|f| look::field_text(w, f))) {
                         Ok(readings) => readings,
                         Err(e) => {
@@ -218,9 +274,7 @@ pub const COMPONENTS: ComponentKinds = ComponentKinds {
                     drop(rows);
                     w.set(saved, Some(data.into()));
                     w.set(status, message.into());
-                    for field in metrics { w.set_field_text(field,""); }
-                    w.set_field_text(observations, "");
-                    w.set_field_text(failed, "");
+                    clear_observations(w);
                 });
                 let output = look::field(w, body, "New report file", "", 4096);
                 look::button(w, body, "Export measurements", move |w| {
@@ -356,9 +410,16 @@ struct Start {
 }
 enum Interval {
     Running(Start),
-    Stopped(Row),
+    Stopped { sample: Row, draft: Vec<String> },
 }
 impl Interval {
+    fn scope(&self) -> &Scope {
+        match self {
+            Self::Running(start) => &start.scope,
+            Self::Stopped { sample, .. } => &sample.scope,
+        }
+    }
+
     fn description(&self) -> Text {
         match self {
             Self::Running(start) => format!(
@@ -366,7 +427,7 @@ impl Interval {
                 start.scope.id, start.phase, start.scope.scale
             )
             .into(),
-            Self::Stopped(row) => {
+            Self::Stopped { sample: row, .. } => {
                 let peak = row
                     .session_peak_kib
                     .map_or_else(|| "unmeasured".into(), |n| format!("{n} KiB"));
@@ -548,4 +609,284 @@ fn summary(rows: &[Row]) -> String {
         last.late,
         last.unknown
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_content::{
+        harness::{StageDouble, headless_content},
+        rows::Role,
+        vocab::Lod,
+    };
+    use lince_scene::Pid;
+
+    const PROFILE: &str = "Park profile, hardware, build and revision";
+    const ID: &str = "Workflow 1–10";
+    const SCALE: &str = "Scale 1, 10 or 100";
+    const INPUTS: &str = "Input revision list, posting and occurrence counts";
+    const CONTRACT: &str = "Contract and expected observations";
+    const EVIDENCE: [&str; 6] = [
+        "Refresh Hz",
+        "Stage CPU p50 ms",
+        "Input p95 ms",
+        "Continuous rest sources",
+        "Observed values and concurrent activity",
+        "Failed assertions, or none",
+    ];
+
+    fn recorder(settings: &[(Text, Value)]) -> StageDouble {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1400., 1600.]);
+        assert!((COMPONENTS.declare)(
+            stage.w(),
+            1,
+            ENTRY.kind,
+            ENTRY.name,
+            settings,
+            Pid::generate(),
+            0
+        ));
+        stage.place(1, [0., 0.], [1300., 1500.], Lod::Live);
+        stage.attach();
+        stage
+    }
+
+    fn set(stage: &mut StageDouble, name: &str, value: &str) {
+        let field = stage.find(Role::TextInput, name).expect(name);
+        stage.w().set_field_text(field, value);
+    }
+
+    fn fill(stage: &mut StageDouble, readings: [&str; 6]) {
+        for (name, value) in EVIDENCE.into_iter().zip(readings) {
+            set(stage, name, value);
+        }
+    }
+
+    fn assert_readings(stage: &StageDouble, expected: [&str; 6]) {
+        for (name, value) in EVIDENCE.into_iter().zip(expected) {
+            let field = stage.find(Role::TextInput, name).expect(name);
+            assert_eq!(stage.c.w.field_text(field), Some(value), "{name}");
+        }
+    }
+
+    fn assert_empty(stage: &StageDouble) {
+        assert_readings(stage, [""; 6]);
+    }
+
+    fn rebuild(stage: &mut StageDouble) {
+        stage.w().release_item(1);
+        stage.w().build_item(1);
+        stage.pump();
+    }
+
+    fn click(stage: &mut StageDouble, button: &str) {
+        stage.pump();
+        stage.click(Role::Button, button).unwrap();
+    }
+
+    fn status(stage: &StageDouble) -> &str {
+        let label = stage.find(Role::Label, "Workflow status").unwrap();
+        &stage.c.w.rows.text[&label].text
+    }
+
+    fn export(stage: &mut StageDouble) -> Vec<u8> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("measurements.json");
+        set(stage, "New report file", path.to_str().unwrap());
+        click(stage, "Export measurements");
+        assert_eq!(status(stage), "Exported measurements.");
+        std::fs::read(path).unwrap()
+    }
+
+    fn configure(stage: &mut StageDouble) {
+        set(stage, PROFILE, "fixture");
+        set(stage, "Workflow owner", "Ada");
+        set(stage, INPUTS, "revision A");
+        set(stage, CONTRACT, "same selection");
+    }
+
+    #[test]
+    fn a_pending_interval_keeps_its_settings_until_recorded_or_discarded() {
+        let mut stage = recorder(&[]);
+        configure(&mut stage);
+        set(&mut stage, ID, "7");
+        set(&mut stage, SCALE, "10");
+        set(&mut stage, "Maximum mixed / warm", "1.5");
+        click(&mut stage, "Cold");
+        let draft = ["60", "1e", "20", "0", "selection retained ", "none"];
+        for state in ["running", "Record observations."] {
+            rebuild(&mut stage);
+            assert!(status(&stage).ends_with(state));
+            for (name, expected) in [
+                (ID, "7"),
+                (SCALE, "10"),
+                ("Maximum mixed / warm", "1.5"),
+                (INPUTS, "revision A"),
+            ] {
+                let field = stage.find(Role::TextInput, name).unwrap();
+                assert_eq!(stage.c.w.field_text(field), Some(expected), "{name}");
+            }
+            if state == "running" {
+                click(&mut stage, "Stop interval");
+                fill(&mut stage, draft);
+            }
+        }
+        assert_readings(&stage, draft);
+        click(&mut stage, "Export measurements");
+        assert_eq!(status(&stage), "No intervals recorded.");
+        click(&mut stage, "Record observations");
+        assert!(status(&stage).starts_with("Use numeric measurements"));
+        set(&mut stage, "Stage CPU p50 ms", "1");
+        set(&mut stage, ID, "8");
+        click(&mut stage, "Record observations");
+        assert!(status(&stage).starts_with("Settings changed."));
+        click(&mut stage, "Restore workflow settings");
+        set(&mut stage, INPUTS, "revision B");
+        click(&mut stage, "Record observations");
+        assert!(status(&stage).starts_with("Settings changed."));
+        click(&mut stage, "Restore workflow settings");
+        click(&mut stage, "Record observations");
+        rebuild(&mut stage);
+        assert_empty(&stage);
+        let rows: Vec<Row> = serde_json::from_slice(&export(&mut stage)).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!((rows[0].scope.id, rows[0].scope.scale), (7, 10));
+        assert_eq!(rows[0].scope.inputs, "revision A");
+        assert_eq!(rows[0].observations, "selection retained");
+    }
+
+    #[test]
+    fn all_workflows_restore_their_own_inputs_and_limits_after_each_phase() {
+        let mut stage = recorder(&[]);
+        for (phase_index, phase) in ["Cold", "Warm", "Mixed"].into_iter().enumerate() {
+            for id in 1..=10 {
+                for scale in [1, 10, 100] {
+                    set(&mut stage, ID, &id.to_string());
+                    set(&mut stage, SCALE, &scale.to_string());
+                    if phase == "Cold" {
+                        configure(&mut stage);
+                        set(&mut stage, "Workflow owner", &format!("owner {id}"));
+                        set(&mut stage, INPUTS, &format!("revision {id}-{scale}"));
+                        set(&mut stage, CONTRACT, &format!("contract {id}"));
+                        set(
+                            &mut stage,
+                            "Session limit in MiB",
+                            &(4096 + scale).to_string(),
+                        );
+                        set(&mut stage, "Maximum mixed / warm", &format!("1.{id:02}"));
+                    } else {
+                        click(&mut stage, "Restore workflow settings");
+                    }
+                    click(&mut stage, phase);
+                    assert_eq!(
+                        status(&stage),
+                        format!("15.W{id:02} · {phase} · {scale}× running")
+                    );
+                    click(&mut stage, "Stop interval");
+                    // One missing reading must stay visible for its own comparison
+                    // and must not contaminate the other scales or workflows.
+                    let incomplete = id == 7 && scale == 10;
+                    let cpu = if incomplete && phase == "Cold" {
+                        ""
+                    } else {
+                        "1"
+                    };
+                    fill(&mut stage, ["60", cpu, "33", "0", "fixture", "none"]);
+                    click(&mut stage, "Record observations");
+                    assert_eq!(
+                        status(&stage).contains("Cold · Stage CPU p50 unmeasured"),
+                        incomplete
+                    );
+                }
+            }
+            let saved = export(&mut stage);
+            let rows: Vec<Row> = serde_json::from_slice(&saved).unwrap();
+            assert_eq!(rows.len(), (phase_index + 1) * 30);
+            for (i, row) in rows[phase_index * 30..].iter().enumerate() {
+                let id = (i / 3 + 1) as u8;
+                let scale = [1_u8, 10, 100][i % 3];
+                assert_eq!(row.phase, phase);
+                assert_eq!((row.scope.id, row.scope.scale), (id, scale));
+                assert_eq!(row.scope.owner, format!("owner {id}"));
+                assert_eq!(row.scope.inputs, format!("revision {id}-{scale}"));
+                assert_eq!(row.scope.contract, format!("contract {id}"));
+                assert_eq!(row.scope.memory_mib, 4096 + u64::from(scale));
+                assert_eq!(
+                    row.scope.max_slowdown,
+                    format!("1.{id:02}").parse::<f64>().unwrap()
+                );
+                assert!(row.scope == rows[i].scope);
+            }
+            drop(stage);
+            stage = recorder(&[(KEY.into(), Value::Bytes(saved.as_slice().into()))]);
+            assert_eq!(export(&mut stage), saved);
+        }
+    }
+
+    #[test]
+    fn discarded_readings_cannot_follow_a_warm_retry_into_the_mixed_comparison() {
+        let mut stage = recorder(&[]);
+        configure(&mut stage);
+        click(&mut stage, "Cold");
+        click(&mut stage, "Stop interval");
+        fill(&mut stage, ["60", "1", "20", "0", "initial", "none"]);
+        click(&mut stage, "Record observations");
+        let saved = export(&mut stage);
+        drop(stage);
+
+        // Recreate the Castle from its saved bytes, including its scope and phase order.
+        let mut stage = recorder(&[(KEY.into(), Value::Bytes(saved.as_slice().into()))]);
+        click(&mut stage, "Restore workflow settings");
+        click(&mut stage, "Warm");
+        click(&mut stage, "Stop interval");
+        let draft = ["60", "3", "50", "2", "abandoned", "failed"];
+        fill(&mut stage, draft);
+        rebuild(&mut stage);
+        assert_readings(&stage, draft);
+        assert_eq!(export(&mut stage), saved);
+        click(&mut stage, "Discard interval");
+        assert_empty(&stage);
+
+        set(&mut stage, INPUTS, "revision B");
+        fill(&mut stage, ["75", "4", "80", "1", "idle", "none"]);
+        click(&mut stage, "Warm");
+        assert!(status(&stage).contains("inputs, contract or limits changed"));
+        click(&mut stage, "Restore workflow settings");
+        click(&mut stage, "Warm");
+        click(&mut stage, "Stop interval");
+        assert_empty(&stage);
+        click(&mut stage, "Record observations");
+        assert_eq!(status(&stage), "Record the observations and any failures.");
+
+        fill(&mut stage, ["60", "0.5", "21", "0", "retry", "none"]);
+        click(&mut stage, "Record observations");
+        assert_empty(&stage);
+        click(&mut stage, "Mixed");
+        click(&mut stage, "Stop interval");
+        fill(&mut stage, ["60", "0.7", "23", "0", "concurrent", "none"]);
+        click(&mut stage, "Record observations");
+        let message = status(&stage).to_owned();
+        let rows: Vec<Row> = serde_json::from_slice(&export(&mut stage)).unwrap();
+        let [cold, warm, mixed] = rows.as_slice() else {
+            panic!("expected three recorded phases, found {}", rows.len());
+        };
+        assert_eq!(cold.phase, "Cold");
+        assert_eq!(warm.phase, "Warm");
+        assert_eq!(mixed.phase, "Mixed");
+        assert!(cold.scope == warm.scope && warm.scope == mixed.scope);
+        assert_eq!(warm.scope.inputs, "revision A");
+        assert_eq!(warm.observations, "retry");
+        assert_eq!(warm.failures, "none");
+        assert_eq!(warm.observed_limits.input_p95_ms, Some(21.));
+        assert_eq!(mixed.observations, "concurrent");
+        assert!(warm.ms > 0.);
+        let ratio = mixed.ms / warm.ms;
+        assert!(
+            message.contains(&format!("mixed / warm {ratio:.3}×")),
+            "{message}"
+        );
+        assert_eq!(message.contains("Slowdown limit exceeded"), ratio > 1.25);
+    }
 }

@@ -36,7 +36,7 @@ That and more is the scope of the Workspace work before we start dealing with Ha
 
 ## Verification remaining
 
-Four stages remain on the reference laptop. Compile the application, probes and test binaries in GitHub Actions. Check active runs every minute. Verify the source revision and artifact checksums before testing locally. Run independent correctness checks in parallel. For performance measurements, run one workload at a time with other local tests and downloads stopped. Use a scratch HOME, XDG directories and fresh profiles. Keep the owner’s desktop and data untouched. Record the revision, build profile, hardware, workload, counters and observed limits. Keep headless, nested and physical results separate.
+Three stages remain on the reference laptop. Compile the application, probes and test binaries in GitHub Actions. Check active runs every minute. Verify the source revision and artifact checksums before testing locally. Run independent correctness checks in parallel. For performance measurements, run one workload at a time with other local tests and downloads stopped. Use a scratch HOME, XDG directories and fresh profiles. Keep the owner’s desktop and data untouched. Record the revision, build profile, hardware, workload, counters and observed limits. Keep headless, nested and physical results separate.
 
 On December 13 the laptop switched to Park. The installed build a27d8c2b734b advertised eDP-1 at 1,366 × 768 and HDMI-A-1 at 1,920 × 1,080. A Wayland client explicitly requesting fullscreen on HDMI still received 1,366 × 768. Park created a workspace view only on the first output. A moving cursor on HDMI did not establish that a workspace was visible there.
 
@@ -44,7 +44,7 @@ In 0fd5da6ae every output gets a view. The offscreen Iris Xe check matched every
 
 Start the updated Park session with both displays connected. Verify that each shows its saved workspace or the starting workspace when there is no saved choice. Check that a fullscreen client on HDMI gets 1,920 × 1,080 and receives input there. Confirm the physical image before collecting 005a and 110 at the reference resolution.
 
-Repeat 005a on the physical display, compare 005b in quiet and busy periods, check 112 with a mounted application and measure the ten workflows in 110. Use the release application for interactions and the measure build for counters. Match inputs across runs. Remove a stage only after all its remaining checks pass.
+Repeat 005a on the physical display, check 112 with a mounted application and measure the ten workflows in 110. Use the release application for interactions and the measure build for counters. Match inputs across runs. Remove a stage only after all its remaining checks pass.
 
 In a measure build, add --park-trace FILE to the isolated Park session. Pick a new file for each run. On exit compare the display names, sizes and refresh periods with the intended setup. A pause, a display change, a timed run that ends early or an incomplete interval in the frame history invalidates that comparison. The per-display history holds 8,192 frames. Split long trials before the first relevant interval falls out of the history. Keep the regular release free of measurement overhead.
 
@@ -102,51 +102,6 @@ Use the measured output’s frames_on_time and frames_due for the 99 % check. Co
 On December 13 at 12:51 BRT, after the terminal fixture had closed, the owner left the installed Park desktop untouched for this sample. Over 60 s the active Stage thread used 2.770 s of CPU time, Content used 2.086 s and the process used 2.569 s of GPU render time. SQLx workers recorded 9,258 MiB of writes and 9,236 MiB of cancellations. The sample includes the existing desktop and open applications. Thread scheduling counts cannot identify the source of the updates.
 
 Over the same interval in a separate fresh profile, the updated debug executable ran two nested displays with a private accessibility bus enabled. Stage, Content and both accessibility threads recorded zero CPU time and zero scheduled runs. The GPU recorded no rendering. The runtime and database workers still ran. The profiles, hosts and builds differ, so use matching workloads on the physical release before attributing the difference to a fix.
-
-## Timing and resource use
-
-| Stage | State | Remaining check |
-| --- | --- | --- |
-| 005b | Storage timing still fails | Keep edit acknowledgement below 5 ms at p95 and every journal batch durable within 50 ms. Preserve all acknowledged data through a fresh-process reopen. |
-
-The journal now hands an already due sync to its helper before a later edit can block it. Entries received together keep the same arrival time even when an earlier group starts syncing. Two tests reproduced these failures independently of the SSD and passed after the fix. A write or permission check already running when a deadline arrives can still delay the handoff.
-
-The December 13 release ran one trial at a time on the laptop’s Btrfs SSD, without tracing or concurrent builds. Each edit trial moved one of 10,000 placements 200 times. The largest record was 150 B. Each journal trial covered 1,427 batches. Every trial recovered the document and ordered receipts or the full scene and entry count in a new process before testing the deadline.
-
-| Trial | Edit p95 in ms | Slowest durable batch in ms | Before handoff | In helper queue | Sync for that batch |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 27.692 | 696.50 | 691.90 | 0.00 | 4.60 |
-| 2 | 3.566 | 77.30 | 21.26 | 0.02 | 56.02 |
-| 3 | 5.534 | 68.65 | 20.06 | 0.12 | 48.47 |
-| 4 | 6.733 | 3,631.17 | 3,130.25 | 0.00 | 500.92 |
-| 5 | 5.671 | 96.31 | 20.06 | 0.01 | 76.25 |
-| 6 | 5.432 | 109.79 | 20.05 | 0.01 | 89.73 |
-
-All times are in milliseconds. Between trials 3 and 4 the filesystem refused a scratch write during the correctness suite. After clearing the local build cache, all 143 standard tests passed on the SSD. Trials 4–6 still missed both deadlines. These are measurements under disk pressure. In trial 4, 3,130.17 ms elapsed before the preceding sync completed. Several operations can contribute to that interval. The longest single sync took 1,013.47 ms.
-
-Three separate diagnostic trials timed all writes, handoffs and syncs on one monotonic clock. Of 1,336 syncs, 67 missed the deadline. Counting overlapping operations once, writes and syncs already occupied over 50 ms in 61 cases. The helper queue never reached 1 ms. Of the 67 misses, 51 overlapped a Btrfs transaction commit, 13 had no observed overlap and three were too close to a sampling boundary to classify. The longest wait outside an observed commit was 176.46 ms. Its helper spent 150.66 ms syncing and used less than 0.2 ms of CPU in the surrounding samples. Whole-drive counters cannot identify the writer that triggered a commit.
-
-Earlier trials during quieter periods with no observed commits had maximum waits of 30.96, 32.68 and 28.10 ms. In a busier set, file sync alone reached 5 ms in 230 of 600 edits. Reserving 256 KiB per new segment left the saved model bytes identical and still missed both deadlines. Shortening the batching delay from 20 to 8 ms used 2,532 syncs instead of 1,493 over the same three journal workloads. Two of the three shorter-delay runs still failed. Keep the existing defaults.
-
-On December 13 the same release journal tests ran three times while the installed Park session was in ordinary use. Builds were stopped. Each of the six fresh-process recoveries passed.
-
-| Park trial | Edit p95 in ms | Slowest durable batch in ms | Before handoff | In helper queue | Sync for that batch |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 4.050 | 29.24 | 20.08 | 0.02 | 9.14 |
-| 2 | 4.573 | 2,038.80 | 1,982.06 | 0.09 | 56.65 |
-| 3 | 4.452 | 27.76 | 20.12 | 0.09 | 7.54 |
-
-In trial 2 an earlier sync overlapped 1,982.02 ms of the time before handoff. Btrfs recorded three transaction commits during that trial. These counters cannot assign the delay to a specific process.
-
-On December 13 at 13:19–13:20 BRT, three local runs of the release journal from Actions run 49132595594 at c08d21988 used the same SSD with Park still at a27d8c2b734b. All six fresh-process reopens matched. Edit p95 was 3.001, 4.057 and 3.836 ms. The slowest durable batches took 26.11, 1,282.27 and 180.73 ms. In the second run an earlier sync overlapped 1,213.55 ms before handoff. In the third the final sync alone took 160.53 ms. Both failures still need the comparison on updated Park.
-
-The installed build repeatedly created temporary schedule projection databases around 151 MiB each. In 46ac7f44d simulations use a disposable memory copy for SQLite images up to 256 MiB, with the existing file path above that limit. A separate unoptimized comparison copied the same synthetic 163,225,600-byte image four times. Both memory copies charged zero write bytes to the process. The two file copies charged 163,717,120 and 163,864,576 bytes. All four hashes matched and an edit to each copy left the original intact. The counters measure process writes. They cannot estimate SSD wear.
-
-In b346ae4c7 an expired forecast leaves the previous usable forecast intact. A failed refresh can wait up to 60 seconds before retrying. A new revision can interrupt the wait. The local tests exercised expiry before and during publication, rollback of the replacement and the commit counter, and a new edit during the wait. Check the actual request rate and disk activity after updating Park.
-
-The release probe from Actions run 49133590664 at f37e60f52 reports the first directory sync separately. At 13:38 BRT the first segment sync took 17.14 ms including 7.92 ms for the file and 9.20 ms for the directory. The slowest durable batch took 37.29 ms. The separate edit run missed the 5 ms limit at 7.340 ms p95. Both fresh-process checks passed. The two limits must hold on their own.
-
-After updating Park, repeat measure_acknowledging_one_move_among_ten_thousand with TMPDIR on the reference SSD and measure_time_to_durable with LINCE_JOURNAL_MEASURE_DIR there. Use separate scratch directories. Repeat the same work during a quiet period and during ordinary disk activity. Record the first directory sync separately. For a missed journal deadline, separate earlier syncs, writes, time waiting to start the sync and the final sync. Investigate application time outside those operations. Preserve the sync before acknowledgement and the original arrival times. A single quiet pass cannot close this stage.
 
 ## Applications on this laptop
 

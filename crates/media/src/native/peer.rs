@@ -142,26 +142,61 @@ pub enum Received {
 // Raw images can be replaced freely. An encoded delta depends on earlier
 // images, including any that were skipped in the single-slot queues.
 #[derive(Default)]
+struct VideoSync {
+    ready: bool,
+    requested: Option<Instant>,
+}
+
+impl VideoSync {
+    fn accepts(&mut self, keyframe: bool, consecutive: bool) -> bool {
+        self.ready = keyframe || (consecutive && self.ready);
+        if self.ready {
+            self.requested = None;
+        }
+        self.ready
+    }
+
+    // Keyframe requests can themselves be lost. Retry while frames arrive,
+    // without requesting a full picture on every skipped delta.
+    fn missing(&mut self, now: Instant) -> bool {
+        self.ready = false;
+        if self
+            .requested
+            .is_some_and(|t| now.saturating_duration_since(t) < Duration::from_millis(500))
+        {
+            return false;
+        }
+        self.requested = Some(now);
+        true
+    }
+}
+
+#[derive(Default)]
 struct VideoInput {
-    packet: Option<Arc<[u8]>>,
-    synced: bool,
-    requested: bool,
+    packet: Option<(Arc<[u8]>, bool)>,
+    sync: VideoSync,
 }
 
 impl VideoInput {
-    /// Returns true once per gap to request an independent picture.
-    fn push(&mut self, data: Arc<[u8]>, keyframe: bool, contiguous: bool) -> bool {
+    fn push(&mut self, data: Arc<[u8]>, keyframe: bool, contiguous: bool, now: Instant) -> bool {
         if data.len() > MAX_PACKET
             || data.is_empty()
-            || (!keyframe && (!self.synced || !contiguous || self.packet.is_some()))
+            || !self
+                .sync
+                .accepts(keyframe, contiguous && self.packet.is_none())
         {
-            self.synced = false;
-            return !std::mem::replace(&mut self.requested, true);
+            return self.sync.missing(now);
         }
-        self.synced = true;
-        self.requested = false;
-        self.packet = Some(data);
+        self.packet = Some((data, keyframe));
         false
+    }
+
+    fn decode_failed(&mut self) {
+        // A replacement keyframe can arrive while the worker decodes the old packet.
+        if !matches!(self.packet, Some((_, true))) {
+            self.packet = None;
+            self.sync.ready = false;
+        }
     }
 }
 
@@ -188,7 +223,7 @@ impl VideoReceiver {
                         let packet = pending.lock().unwrap_or_else(|e| e.into_inner())[index]
                             .packet
                             .take();
-                        let Some(packet) = packet else { continue };
+                        let Some((packet, _)) = packet else { continue };
                         if decoders[index].is_none() {
                             decoders[index] = VideoDecoder::new().ok();
                         }
@@ -197,8 +232,8 @@ impl VideoReceiver {
                             Some(Ok(None)) => {}
                             _ => {
                                 decoders[index] = None;
-                                pending.lock().unwrap_or_else(|e| e.into_inner())[index] =
-                                    VideoInput::default();
+                                pending.lock().unwrap_or_else(|e| e.into_inner())[index]
+                                    .decode_failed();
                             }
                         }
                     }
@@ -234,7 +269,7 @@ pub struct Peer {
     local_candidates: Vec<Candidate>,
     restarting: bool,
     sent: [u64; 4],
-    video_synced: [bool; 2],
+    video_sync: [VideoSync; 2],
     audio: [OpusDecoder; 2],
     received: [VecDeque<AudioFrame>; 2],
     video: Option<VideoReceiver>,
@@ -272,7 +307,7 @@ impl Peer {
             local_candidates,
             restarting: false,
             sent: [0; 4],
-            video_synced: [false; 2],
+            video_sync: Default::default(),
             audio: [
                 OpusDecoder::new(48_000, 1).map_err(error)?,
                 OpusDecoder::new(48_000, 1).map_err(error)?,
@@ -456,30 +491,27 @@ impl Peer {
                 for packet in self.sources.packets(source, self.sent[index]) {
                     let consecutive = packet.sequence == self.sent[index] + 1;
                     self.sent[index] = packet.sequence;
-                    // One slow peer may miss an encoded picture before RTP even
-                    // assigns sequence numbers. Its receiver cannot see that gap.
+                    let age = Duration::from_millis(if source.audio() { 100 } else { 500 });
+                    let route = self
+                        .rtc
+                        .writer(mid)
+                        .filter(|_| packet.at.elapsed() <= age)
+                        .and_then(|writer| {
+                            let pt = writer.payload_params().next()?.pt();
+                            Some((writer, pt))
+                        });
+                    // A local skip happens before RTP assigns sequence numbers.
+                    // Only this peer can tell that its receiver needs a new key.
                     if !source.audio() {
-                        let synced = &mut self.video_synced[index - 2];
-                        if !packet.keyframe && (!consecutive || !*synced) {
-                            if !consecutive {
+                        let sync = &mut self.video_sync[index - 2];
+                        if route.is_none() || !sync.accepts(packet.keyframe, consecutive) {
+                            if sync.missing(now) {
                                 self.sources.keyframe(source);
                             }
-                            *synced = false;
                             continue;
                         }
-                        *synced = false;
                     }
-                    if packet.at.elapsed()
-                        > Duration::from_millis(if source.audio() { 100 } else { 500 })
-                    {
-                        continue;
-                    }
-                    let Some(writer) = self.rtc.writer(mid) else {
-                        continue;
-                    };
-                    let Some(pt) = writer.payload_params().next().map(|params| params.pt()) else {
-                        continue;
-                    };
+                    let Some((writer, pt)) = route else { continue };
                     let time = if source.audio() {
                         MediaTime::from_micros(packet.timestamp * 1_000_000 / 48_000)
                     } else {
@@ -488,9 +520,6 @@ impl Peer {
                     writer
                         .write(pt, packet.at, time, packet.data)
                         .map_err(error)?;
-                    if !source.audio() {
-                        self.video_synced[index - 2] = true;
-                    }
                 }
             }
         }
@@ -548,6 +577,7 @@ impl Peer {
                             data.data,
                             keyframe,
                             data.contiguous,
+                            now,
                         );
                         if request && let Some(mut writer) = self.rtc.writer(data.mid) {
                             let _ = writer.request_keyframe(data.rid, KeyframeRequestKind::Pli);
@@ -612,28 +642,77 @@ mod tests {
     use super::*;
 
     #[test]
-    fn video_waits_for_a_keyframe_at_join_and_after_network_or_queue_loss() {
+    fn dropped_video_requests_a_keyframe_and_preserves_one_already_in_flight() {
         let mut input = VideoInput::default();
         let frame = || Arc::<[u8]>::from([1, 2, 3]);
-        assert!(input.push(frame(), false, true));
-        assert!(!input.push(frame(), false, true));
-        assert!(input.packet.is_none());
-
-        assert!(!input.push(frame(), true, false));
-        assert!(input.packet.take().is_some());
-        assert!(!input.push(frame(), false, true));
-        assert!(input.packet.take().is_some());
-        assert!(input.push(frame(), false, false));
+        let now = Instant::now();
+        assert!(input.push(frame(), false, true, now));
+        assert!(!input.push(frame(), false, true, now));
+        assert!(input.push(frame(), false, true, now + Duration::from_millis(500)));
         assert!(input.packet.is_none());
 
         let key = frame();
-        assert!(!input.push(key.clone(), true, true));
-        assert!(input.push(frame(), false, true));
-        assert!(Arc::ptr_eq(&key, &input.packet.take().unwrap()));
-        assert!(!input.push(frame(), false, true));
+        assert!(!input.push(key.clone(), true, false, now));
+        input.decode_failed();
+        assert!(input.push(frame(), false, true, now));
+        assert!(Arc::ptr_eq(&key, &input.packet.take().unwrap().0));
+        assert!(!input.push(frame(), false, true, now));
         assert!(input.packet.is_none());
-        assert!(!input.push(frame(), true, true));
-        assert!(input.packet.is_some());
+
+        assert!(!input.push(frame(), true, true, now));
+        assert!(input.packet.take().is_some());
+        assert!(!input.push(frame(), false, true, now));
+        input.decode_failed();
+        assert!(input.packet.is_none());
+        assert!(input.push(frame(), false, true, now));
+    }
+
+    #[test]
+    fn joining_late_and_losing_a_delta_recovers_changing_video() {
+        use crate::native::codec::VideoEncoder;
+        let mut encoder = VideoEncoder::new(160, 90, 1_000_000).unwrap();
+        let mut decoder = VideoDecoder::new().unwrap();
+        let mut input = VideoInput::default();
+        let start = Instant::now();
+        let mut keys = 0;
+        let mut lost = false;
+        let mut contiguous = true;
+        let mut red = false;
+        let mut blue = false;
+        let mut recovered = 0;
+        for i in 0..72 {
+            let color = if i < 36 {
+                [228, 20, 31, 255]
+            } else {
+                [20, 31, 228, 255]
+            };
+            let frame = VideoFrame::new(160, 90, color.repeat(160 * 90)).unwrap();
+            let Some(packet) = encoder.encode(&frame, i % 16 == 0).unwrap() else {
+                continue;
+            };
+            if packet.keyframe {
+                keys += 1;
+                if keys == 1 {
+                    continue;
+                }
+            } else if red && !lost {
+                lost = true;
+                contiguous = false;
+                continue;
+            }
+            let now = start + Duration::from_millis(100 * i);
+            input.push(packet.data.into(), packet.keyframe, contiguous, now);
+            contiguous = true;
+            if let Some((bytes, key)) = input.packet.take() {
+                let picture = decoder.decode(&bytes).unwrap().expect("displayed picture");
+                red |= picture.rgba()[0] > 140;
+                blue |= picture.rgba()[2] > 140;
+                if lost && !key {
+                    recovered += 1;
+                }
+            }
+        }
+        assert!(lost && red && blue && recovered > 0);
     }
 
     #[test]

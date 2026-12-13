@@ -35,7 +35,15 @@ for line in Path(sys.argv[1]).read_text().splitlines():
                                   "profile": obj["profile"], "features": obj.get("features", [])}
     shutil.copy2(path,root / name)
 
-for expected in ("test-laboratory-geist_plan","lingua","particle","lince","lince-laboratory-worker","test-laboratory-geist","test-cell-geist","test-engine-karma_geist"):
+required = {"lince-laboratory-worker", "test-laboratory-geist", "test-laboratory-geist_learning"}
+if "--measurements" in sys.argv:
+    required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations"})
+else:
+    required.update({"test-laboratory-geist_plan", "lingua", "particle", "lince",
+                     "test-cell-geist", "test-engine-karma_geist", "test-cell-geist_karma",
+                     "test-karma-karma_occurrence", "test-simulation-karma_preview",
+                     "test-store-workspace_definition_import"})
+for expected in sorted(required):
     if expected not in manifest["programs"]:
         raise SystemExit(f"Missing program {expected}")
 

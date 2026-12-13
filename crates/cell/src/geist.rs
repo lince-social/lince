@@ -309,6 +309,7 @@ impl engine::geist::Host for Host {
     ) -> Result<Value, String> {
         use Request::*;
         let ctx = self.context(engine, actor)?;
+        training::check_arguments(&request)?;
         #[cfg(target_os = "linux")]
         if let Some(result) = bridge::authorize(&ctx, &request).await? {
             return Ok(result);

@@ -1,7 +1,7 @@
 //! Resolve named Areas once. Membership follows parent order and force
 //! accumulation follows name order, independent of JSON object order.
 use super::super::{Channel, Field};
-use super::{Area, Body, Plant, Stats, bound, doc, finite, membership, nonnegative};
+use super::{Area, Body, Plant, Stats, bound, bound_factor, doc, finite, membership, nonnegative};
 
 type Interval = Option<[f64; 2]>;
 
@@ -90,7 +90,7 @@ pub(in crate::geist::control::scene::motion) struct Layers {
 impl Layers {
     pub(in crate::geist::control::scene::motion) fn new(p: &Plant) -> Result<Self, String> {
         let fields = &p.settings.fields;
-        if fields.is_empty() {
+        if p.settings.force_sources() == 0 {
             return Ok(Self::default());
         }
         if fields.len() > 32 || fields.len() * p.roles.len() > 1024 {
@@ -157,6 +157,8 @@ impl Layers {
         let mut subjects = Vec::with_capacity(p.roles.len());
         for r in &p.roles {
             let body = p.body(r);
+            let root = p.settings.area.as_ref();
+            let mut spatial = root.is_some_and(Area::has_load);
             let mut members = Vec::with_capacity(layers.len());
             for layer in &layers {
                 let f = &layer.spec;
@@ -165,24 +167,25 @@ impl Layers {
                     .as_ref()
                     .map_or(body.listed, |set| set.contains(&r.selection));
                 let excluded = body.excluded || f.excluded.contains(&r.selection);
-                if !r.free
-                    && p.rig.is_none()
-                    && f.area.selection().matches(listed, true, excluded)
-                    && (f.force_n != [0.; 3]
-                        || f.area.wave_force_n != 0.
-                        || f.area.drag_ns_per_m != 0.
-                        || f.area.density_kg_m3 != 0.)
-                {
-                    return Err(
-                        "Use a coupled mechanism for spatial loads on a joint or exclude the role"
-                            .into(),
-                    );
-                }
+                spatial |= f.area.selection().matches(listed, true, excluded)
+                    && (f.force_n != [0.; 3] || f.area.has_load());
                 members.push(Member {
                     listed,
                     excluded,
                     ..Member::default()
                 });
+            }
+            if !r.free
+                && p.rig.is_none()
+                && spatial
+                && root.map_or(body.listed && !body.excluded, |a| {
+                    a.selection().matches(body.listed, true, body.excluded)
+                })
+            {
+                return Err(
+                    "Use a coupled mechanism for spatial loads on a joint or exclude the role"
+                        .into(),
+                );
             }
             subjects.push(Subject {
                 members,
@@ -261,7 +264,7 @@ impl Layers {
         point: [f64; 3],
         active: bool,
     ) -> Result<(), String> {
-        if self.layers.is_empty() {
+        if self.subjects.is_empty() {
             return Ok(());
         }
         let subject = &mut self.subjects[index];
@@ -389,11 +392,11 @@ impl Layers {
         stats: &mut Stats,
     ) -> Result<([f64; 3], [f64; 3]), String> {
         let mut field = [0.; 3];
+        if self.subjects.is_empty() {
+            return Ok((drive, field));
+        }
         if active && let Some(area) = &p.settings.area {
             field = sample.force(area, 1., p.settings.gravity_m_s2)?;
-        }
-        if self.layers.is_empty() {
-            return Ok((drive, field));
         }
         let subject = &mut self.subjects[index];
         for (layer, m) in self.layers.iter_mut().zip(&subject.members) {
@@ -421,14 +424,9 @@ impl Layers {
         }
         let world = doc::rotate(p.roles[index].parent_q, drive);
         let sum = std::array::from_fn(|i| world[i] + field[i]);
+        let factor = bound_factor(sum, p.settings.max_force_n, stats)?;
         subject.sum = sum;
-        subject.resultant = bound(sum, p.settings.max_force_n, stats)?;
-        let n = sum[0].hypot(sum[1]).hypot(sum[2]);
-        let factor = if n > p.settings.max_force_n {
-            p.settings.max_force_n / n
-        } else {
-            1.
-        };
+        subject.resultant = sum.map(|v| v * factor);
         Ok((drive.map(|x| x * factor), field.map(|x| x * factor)))
     }
 }

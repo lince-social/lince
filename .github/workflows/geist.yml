@@ -59,9 +59,11 @@ jobs:
                     -p lince-cell -p engine -p lince-laboratory -p nucleus
                     -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics
                     -p lince-kernel -p lince-journal -p lince-workspace -p lince-content
-                    -p lince-karma -p store)
+                    -p lince-karma -p store -p lince-simulation -p lince-ecad
+                    -p lince-controls -p lince-worker -p lince-wire)
           targets=(--lib --test geist --test geist_plan --test geist_project --test geist_control --test geist_learning
-                   --test karma_geist --test geist_karma)
+                   --test karma_geist --test geist_karma --test karma_preview
+                   --test karma_occurrence --test workspace_definition_import)
           # Check the joined product and tests before the cost of linking.
           # Include independently runnable owners even when another owner fails.
           assemble check "${packages[@]}" "${targets[@]}" --bin lince --bin lince-laboratory-worker
@@ -105,3 +107,53 @@ jobs:
           path: target/geist-actions
           retention-days: 5
           if-no-files-found: ignore
+      - name: Exercise the desktop with software rendering
+        if: ${{ !cancelled() && hashFiles('target/geist-suite/lince') != '' }}
+        run: bash .github/test-desktop.sh target/geist-suite/lince
+
+  # An integration push marked [measure] can supply a separate optimized
+  # worker and long studies without delaying the ordinary prebuilt suite.
+  # The manual measurement option above retains the single-bundle workflow.
+  measurements:
+    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      CARGO_PROFILE_RELEASE_LTO: thin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: geist-release
+      - name: Compile the optimized worker, integration studies and separate meters
+        shell: bash
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y --no-install-recommends patchelf
+          mkdir -p target
+          cargo test --locked --release --no-run -p lince-laboratory \
+            --test geist --test geist_learning --test geist_timing --test geist_allocations \
+            --message-format=json-render-diagnostics | tee target/release.jsonl \
+            | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
+          python3 -IB .github/scripts/geist_bundle.py target/release.jsonl --measurements
+          tar -C target -cf - geist-suite | pigz -1 > target/geist-release.tar.gz
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geist-release-${{ github.sha }}
+          path: target/geist-release.tar.gz
+          retention-days: 5
+          if-no-files-found: error
+          compression-level: 0
+      - name: Preserve optimized inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}

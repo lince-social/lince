@@ -75,7 +75,7 @@ impl Plant {
             }
         }
         let end = start;
-        if !self.settings.fields.is_empty() {
+        if self.settings.force_sources() != 0 {
             let width = 2 * self.settings.fields.len() + 6;
             let start = end - self.roles.len() * width;
             for (r, values) in self.roles.iter().zip(state[start..end].chunks_exact(width)) {

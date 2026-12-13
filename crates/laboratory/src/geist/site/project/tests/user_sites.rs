@@ -534,8 +534,11 @@ fn experiment_uses_site_material_and_only_keeps_authorized_commands() {
             ("load".into(), "kg".into(), 0., 100., 0.),
             ("deck".into(), "m".into(), 0., 10., 0.),
         ],
-        actions: vec![("height".into(), "m".into(), 0., 8., 0.)],
-        dynamics: "x0+1,x2+0.5".into(),
+        actions: vec![
+            ("height".into(), "m".into(), 0., 8., 0.),
+            ("added load".into(), "kg".into(), 0., 2., 0.),
+        ],
+        dynamics: "x0+x3,x2+0.5".into(),
         step_ms: 10,
         horizon: 2,
         release: Some(1),
@@ -543,13 +546,24 @@ fn experiment_uses_site_material_and_only_keeps_authorized_commands() {
         targets: vec![("deck".into(), 1, 2, [3., 4.])],
         variants: BTreeMap::from([(
             "adjust".into(),
-            vec![portable::Rule {
-                actor: "caretaker".into(),
-                read: vec!["load".into()],
-                change: vec!["height".into()],
-                text: "x0/10+0.5".into(),
-                gate: false,
-            }],
+            // The solver visits assessor first. Both actors command their
+            // own port zero, but only the caretaker has a site write grant.
+            vec![
+                portable::Rule {
+                    actor: "caretaker".into(),
+                    read: vec!["load".into()],
+                    change: vec!["height".into()],
+                    text: "x0/10+0.5".into(),
+                    gate: false,
+                },
+                portable::Rule {
+                    actor: "assessor".into(),
+                    read: vec!["deck".into()],
+                    change: vec!["added load".into()],
+                    text: "1".into(),
+                    gate: false,
+                },
+            ],
         )]),
     };
     let mut study = SiteExperiment {
@@ -583,6 +597,8 @@ fn experiment_uses_site_material_and_only_keeps_authorized_commands() {
     let changed = execute_ok(&opening.next(vec![compare(&study)]));
     assert_eq!(changed.world.ledger, opening.world.ledger);
     let frame = result.report.comparisons[0].frames.last().unwrap();
+    assert_eq!(frame.actions[0].actor, "assessor");
+    assert_eq!(frame.levels[1], 1.);
     assert_eq!(changed.world.parts[&93].centre_m[2], frame.levels[0]);
     assert_ne!(changed.world.parts[&93].centre_m[2], frame.after[1]);
     assert!(execute(changed.next(vec![compare(&study)]), || false).is_err());

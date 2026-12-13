@@ -139,6 +139,19 @@ impl Default for Area {
     }
 }
 
+impl Area {
+    fn has_load(&self) -> bool {
+        self.wave_force_n != 0. || self.density_kg_m3 != 0. || self.drag_ns_per_m != 0.
+    }
+}
+
+impl Settings {
+    /// A membership-only root needs no force channels or field evaluation.
+    fn force_sources(&self) -> usize {
+        self.fields.len() + usize::from(self.area.as_ref().is_some_and(Area::has_load))
+    }
+}
+
 /// The box is in world coordinates. A parent clips membership but does
 /// not change the child's coordinate system. Explicit exclusions win.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -388,7 +401,7 @@ impl Plant {
         if let Some(setup) = &self.rig {
             setup.sensors(&mut inputs, &mut values);
         }
-        if !s.fields.is_empty() {
+        if s.force_sources() != 0 {
             solver::Layers::new(self)?.channels(self, &mut inputs, &mut outputs, &mut values)?;
         }
         if self.body_width() != 0 {
@@ -442,7 +455,8 @@ impl Plant {
             .collect::<Vec<_>>();
         let base = (self.revision, keys, &inputs, &outputs, limits, &s.mechanism);
         let hash =
-            if s.fields.is_empty() && s.redesigns.is_empty() && s.solid_density_kg_m3.is_empty() {
+            if s.force_sources() == 0 && s.redesigns.is_empty() && s.solid_density_kg_m3.is_empty()
+            {
                 fingerprint(&base, 4 << 20)?
             } else {
                 fingerprint(

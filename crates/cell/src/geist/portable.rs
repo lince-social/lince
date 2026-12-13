@@ -147,7 +147,8 @@ fn command(call: &Call) -> Result<Request, String> {
 }
 
 pub(super) fn check(call: &Call) -> Result<bool, String> {
-    command(call).map(|_| true)
+    super::training::check_arguments(&command(call)?)?;
+    Ok(true)
 }
 pub(super) async fn read(
     engine: &Engine,

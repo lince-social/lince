@@ -12,6 +12,69 @@ fn settings(value: serde_json::Value) -> motion::Settings {
 }
 
 #[test]
+fn root_area_and_drive_share_the_same_bound_with_or_without_named_fields() {
+    let (_dir, _store, scene, rig) = contact_scene(&[[5., 0., 0.], [0.; 3]]);
+    for mechanism in [None, Some(rig)] {
+        for fields in [json!({}), json!({"inert":{}})] {
+            let mut spec = settings(json!({
+                "max_force_n":2.,
+                "area":{"wave_force_n":1.5},
+                "fields":fields
+            }));
+            spec.mechanism = mechanism.clone();
+            let plant = scene.physical(spec).unwrap();
+            let p = plant.project(1_000_000, 1).unwrap();
+            let run =
+                trial::constant(&p.problem, &[Command { port: 1, value: 2. }], || false).unwrap();
+            let last = run.frames.last().unwrap();
+            // The orthogonal wave and drive have norm 2.5 N. The shared
+            // limit scales both by 0.8 and preserves the drive's attribution.
+            assert!((last.state[6] - 0.0012).abs() < 1e-7);
+            assert!((last.state[7] - 0.0016).abs() < 1e-7);
+            assert!((last.ordinary[6] - 0.0015).abs() < 1e-7);
+            assert!((last.action[1] - 1.6).abs() < 1e-12);
+            assert_eq!(run.motion.unwrap().bounded, 1);
+            let readback = scene
+                .clone()
+                .settle_motion_with_evidence(&plant, &last.state)
+                .unwrap();
+            let force = &readback.forces[0];
+            assert_eq!(force.sum_n, [1.5, 2., 0.]);
+            assert!((force.resultant_n[0] - 1.2).abs() < 1e-12);
+            assert!((force.resultant_n[1] - 1.6).abs() < 1e-12);
+        }
+    }
+}
+
+#[test]
+fn root_spatial_loads_require_a_coupled_joint_unless_excluded() {
+    let (doc, ids) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(
+        &store,
+        &[
+            Selection::control(Occurrence::top(ids.arm)),
+            Selection::observe(Occurrence::top(ids.base)),
+        ],
+    )
+    .unwrap();
+    let mut spec = settings(json!({"area":{"scope":"Listed","drag_ns_per_m":1.}}));
+    assert!(scene.physical(spec.clone()).is_err());
+    spec.body.excluded = true;
+    scene.physical(spec.clone()).unwrap();
+    spec.body.excluded = false;
+    spec.mechanism = Some(motion::Mechanism {
+        boxes: [
+            (0, motion::Collider::default()),
+            (1, motion::Collider::default()),
+        ]
+        .into(),
+        ..Default::default()
+    });
+    scene.physical(spec).unwrap().snapshot().unwrap();
+}
+
+#[test]
 fn nested_area_controls_share_limits_and_real_body_readback_across_solvers() {
     let (_dir, _store, scene, rig) = contact_scene(&[[5., 0., 0.], [0.; 3]]);
     let mut spec = settings(json!({

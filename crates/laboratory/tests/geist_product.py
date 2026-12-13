@@ -35,17 +35,23 @@ JOINS = {
            "unrelated_extension_rechecks_target_and_handles_lost_acknowledgement"),
     "02": ("occupied_room_reopens_during_the_greeting",),
     "03": ("nested_area_controls_share_limits_and_real_body_readback_across_solvers",
+           "root_area_and_drive_share_the_same_bound_with_or_without_named_fields",
+           "root_spatial_loads_require_a_coupled_joint_unless_excluded",
            "swept_nested_areas_need_simultaneous_occupancy_and_a_fresh_decision"),
     "04": ("coupled_redesign_keeps_the_offset_hinge_zero_and_publishes_projected_rates",
            "rejected_contact_growth_preserves_the_running_world_and_pending_boundary"),
     "05": ("editable_native_board_round_trips_as_a_worker_candidate",
            "extraction_reports_both_reference_match_and_disagreement",
            "fastener_maps_a_numeric_face_through_the_tagged_request"),
-    "06": ("local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision",),
+    "06": ("local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision",
+           "preparing_examples_requires_the_recording_grant_of_the_current_conversation"),
     "07": ("correcting_a_declined_action_keeps_the_receipt_and_original_owner",
            "supervised_checkpoint_survives_a_private_branch_round_trip",
            "reinforcement_checkpoint_survives_a_private_branch_round_trip"),
     "08": ("a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop",
+           "pinned_binding_round_trips_and_has_no_implicit_defaults",
+           "typed_events_have_stable_identity_and_match_only_their_declared_sources",
+           "geist_preview_requires_a_recorded_reply_and_never_changes_live_state",
            "karma_is_a_self_contained_wind_product_after_reopening"),
     "09": ("a_headless_rule_transfers_a_structured_provider_to_independent_new_owners",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
@@ -54,13 +60,15 @@ JOINS = {
            "bell_predictions_never_replace_owner_contact_measurements"),
     "11": ("ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta",
            "a_context_continuation_cannot_cross_equal_epoch_branches"),
-    "12": ("split_merge_and_reconnect_keep_the_selected_override",),
+    "12": ("split_merge_and_reconnect_keep_the_selected_override",
+           "desktop_shares_the_native_candidate_and_rechecks_generation_and_release"),
     "13": ("measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit",
            "native_model_weighing_recovery_and_undo_share_one_publication"),
     "14": ("hillside_inventory_and_occupied_room_publish_at_one_generation",),
     "15": ("experiment_uses_site_material_and_only_keeps_authorized_commands",
            "breakaway_and_coasting_match_the_closed_form_sliding_block"),
-    "16": ("integrated_studies_one_worker_binary",),
+    "16": ("integrated_studies_one_worker_binary",
+           "guard_tracks_one_setting_and_uses_the_native_domain"),
 }
 
 
@@ -105,6 +113,7 @@ def collect_tests(status, output, report, selected):
         ("passed", "failed", "ignored", "measured", "filtered"), map(int, counts.groups())))
     if status["exit_code"]:
         return
+    require(status["tests"]["passed"], f"{program} selected no passing tests")
     require(len({k for k, v in outcomes if v == "ok"}) == status["tests"]["passed"],
             "Missing or ambiguous case results")
     if program == PLAN:
@@ -431,10 +440,15 @@ def main():
     build = json.loads((bundle / "suite.json").read_text())
     if args.performance:
         require(MEASURE.issubset(build["programs"]), "Request the measurement programs when assembling the suite")
+        for name in MEASURE:
+            profile = build["programs"][name]["profile"]
+            require(not profile["debug_assertions"] and profile["opt_level"] == "3",
+                    f"Expected an optimized release meter for {name}")
     require(not args.revision or args.revision == build["revision"], "Wrong suite revision")
     prepare(build, bundle, args.relocate)
     report = {"revision":build["revision"], "machine":platform.platform(),
-              "hardware_budgets":"unmeasured", "full":args.full, "runs":[]}
+              "hardware_budgets":"unmeasured", "full":args.full, "runs":[],
+              "suite_sha256":digest(bundle / "suite.json")}
     def stage(name, argv=None):
         if args.only and name not in args.only:
             return
@@ -510,14 +524,24 @@ def main():
             filters = {
                 "geist": [], "plan": [], "dynamics": ["areas", "articulation", "jointed"],
                 "journal": ["delegation", "query", "context"], "kernel": ["master", "activity"],
-                "karma": ["occurrence", "geist"], "store": ["karma"],
-                "content": ["behavior"], "workspace": ["scene", "behavior", "areas"],
+                "store": ["karma"], "nucleus": ["geist", "karma::rule_field"],
+                "workspace": ["scene", "behavior", "areas", "model::"],
+                "interface": ["geist", "driver::action_binding", "driver::bench_castle",
+                              "driver::joint", "driver::observed_layer", "driver::sensor_lamp",
+                              "driver::structure"],
             }
+            # Several libraries expose their Geist entry points through an
+            # integration target, without a namesake unit-test module.
+            package = Path(meta["source"]).parts[1]
+            if package in {"engine", "transport", "facade", "wire", "worker", "simulation",
+                           "controls", "ecad", "content", "karma"} and not args.full:
+                continue
             if args.full:
-                for package in ("engine", "content", "karma", "transport", "facade"):
-                    filters[package] = []
+                for owner in ("engine", "content", "karma", "transport", "facade", "simulation",
+                              "wire", "worker", "controls", "ecad", "nucleus"):
+                    filters[owner] = []
                 filters["workspace"].append("geist")
-            flags += filters.get(Path(meta["source"]).parts[1], ["geist"])
+            flags += filters.get(package, ["geist"])
         if args.full and name.startswith(("test-laboratory-", "test-interface-")):
             flags += ["--include-ignored", "--show-output"]
         stage(name, [bundle / name, *flags])
@@ -527,6 +551,9 @@ def main():
     drive("geist", "geist")
     if args.full:
         drive("interface", "all")
+    measured = {r["case"] for r in report["runs"] if r["outcome"] == "pass"}
+    if MEASURE.issubset(measured):
+        report["hardware_budgets"] = "passed on recorded host"
     gaps = join_report(output, report)
     failed = [r["case"] for r in report["runs"] if r["outcome"] != "pass"]
     unknown = set(args.only).difference(r["case"] for r in report["runs"])

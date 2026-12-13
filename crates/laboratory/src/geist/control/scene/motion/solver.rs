@@ -78,16 +78,20 @@ fn inverse([x, y, z, w]: doc::Rotation) -> doc::Rotation {
 fn triple(x: &[f64]) -> [f64; 3] {
     [x[0], x[1], x[2]]
 }
-fn bound(x: [f64; 3], limit: f64, stats: &mut Stats) -> Result<[f64; 3], String> {
+fn bound_factor(x: [f64; 3], limit: f64, stats: &mut Stats) -> Result<f64, String> {
     let n = x[0].hypot(x[1]).hypot(x[2]);
     if !n.is_finite() {
         return Err("Unbounded wrench".into());
     }
     if n <= limit {
-        return Ok(x);
+        return Ok(1.);
     }
     stats.bounded += 1;
-    Ok(x.map(|v| v * (limit / n)))
+    Ok(limit / n)
+}
+fn bound(x: [f64; 3], limit: f64, stats: &mut Stats) -> Result<[f64; 3], String> {
+    let factor = bound_factor(x, limit, stats)?;
+    Ok(x.map(|v| v * factor))
 }
 
 impl Role {

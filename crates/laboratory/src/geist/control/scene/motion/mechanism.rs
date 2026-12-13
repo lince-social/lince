@@ -321,7 +321,7 @@ impl Plant {
     }
     pub(in crate::geist::control) fn work_units(&self) -> usize {
         let mut work = self.dimensions()
-            + 4 * self.roles.len() * self.settings.fields.len()
+            + 4 * self.roles.len() * self.settings.force_sources()
             + self.settings.redesigns.len();
         if let (Some(setup), Some(spec)) = (&self.rig, &self.settings.mechanism) {
             let n = setup.links.len();

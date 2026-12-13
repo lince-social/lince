@@ -3,6 +3,40 @@
 use super::*;
 use serde::Deserialize;
 
+/// Fiote authorization, worker redaction and action slots address named
+/// fields. Serde also accepts positional sequences for structs. Keep these
+/// inputs in the same form from the initial offer through worker dispatch.
+pub(super) fn check_arguments(request: &Request) -> Result<(), String> {
+    match request {
+        Request::Train { operation, .. } => {
+            if operation.as_object().is_some_and(|fields| fields.len() != 1) {
+                return Err("Choose one training operation".into());
+            }
+            if operation.get("Prepare").is_some_and(|p| !p.is_object()) {
+                return Err("Supply named Prepare fields for training examples".into());
+            }
+            if let Some(args) = operation
+                .get("Create")
+                .or_else(|| operation.get("TrainInForecast"))
+            {
+                let project = &args["project"];
+                if !project.is_object()
+                    || project
+                        .get("teacher")
+                        .is_some_and(|t| !t.is_null() && !t.is_object())
+                {
+                    return Err("Supply named project and teacher fields for training".into());
+                }
+            }
+        }
+        Request::Model { task } if task.get("study").is_some_and(|s| !s.is_object()) => {
+            return Err("Supply named study fields for the method and worker enforcement".into());
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 #[derive(Clone, serde::Serialize, Deserialize)]
 pub(super) struct Grant {
     pub(super) binding: Revision,
@@ -99,5 +133,80 @@ impl Grant {
             }
             tokio::time::sleep(std::time::Duration::from_millis(25)).await;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn offers_require_named_project_and_study_parameters() {
+        let study = json!(["laboratory.geist.engineering/1", "", "", true, false]);
+        for (member, args) in [
+            ("study", study.clone()),
+            ("model", json!({"study":study})),
+            ("train", json!({"Create":{"project":[]}})),
+            ("train", json!({"TrainInForecast":{"project":{"teacher":[]}}})),
+            ("train", json!({"Prepare":{},"List":null})),
+        ] {
+            let call = Call {
+                owner: "laboratory".into(),
+                member: member.into(),
+                args,
+                subject: String::new(),
+                part: vec![],
+                version: 1,
+            };
+            assert!(lab::check(&call).is_err(), "{call:?}");
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn preparing_examples_requires_the_recording_grant_of_the_current_conversation() {
+        use engine::operation_origin::fiote;
+
+        let root = tempfile::tempdir().unwrap();
+        let engine = Arc::new(Engine::open_memory().await.unwrap());
+        let host = prepare(&engine, "cell".into(), root.path().to_owned()).unwrap();
+        let ctx = host.context(&engine, None).unwrap();
+        let draft = serde_json::from_value(json!({
+            "name":"Sensor", "runtime":"rule", "budget_ms":30000, "reads":{},
+            "fiotes":["first"], "result":{"literal":0.5}
+        }))
+        .unwrap();
+        let saved = ctx.install(draft, None).await.unwrap();
+        let id: Revision = serde_json::from_value(saved["binding"].clone()).unwrap();
+        ctx.change(id.clone(), Change::Enable).await.unwrap();
+        ctx.invoke(id.clone(), "reading".into(), json!({"x":0.25}), false, None)
+            .await
+            .unwrap();
+
+        let channel = |name: &str| json!({"name":name,"unit":"1","kind":"Real","min":-1,"max":1});
+        let snapshot = json!({"schema":{"identity":"sensor","revision":1,
+            "inputs":[channel("x")],"outputs":[channel("y")]},"values":[0.25]});
+        let examples = json!([{"binding":id,"ticket":"reading","episode":1,
+            "inputs":[{"read":"/event/event/x"}],"targets":[{"read":"/event/result"}]}]);
+        let request = |args: Value| Request::Train {
+            operation: json!({"Prepare":args}),
+            provider: None,
+        };
+        let named = request(json!({"snapshot":snapshot,"period_ns":1000000,
+            "demonstrations":examples}));
+        let project = fiote("assistant", "first", engine.geist(None, named.clone()))
+            .await
+            .unwrap();
+        assert_eq!(project["rows"][0]["input"], json!([0.25]));
+        assert_eq!(project["rows"][0]["target"], json!([0.5]));
+        let denied = fiote("assistant", "second", engine.geist(None, named))
+            .await
+            .unwrap_err();
+        assert!(denied.to_string().contains("operator"));
+        let positional = request(json!([snapshot, 1000000, [], examples, null]));
+        let denied = fiote("assistant", "second", engine.geist(None, positional))
+            .await
+            .unwrap_err();
+        assert!(denied.to_string().contains("named Prepare"));
     }
 }

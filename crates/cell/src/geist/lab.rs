@@ -275,6 +275,7 @@ fn command(call: &Call) -> Result<Request, String> {
 
 pub(super) fn check(call: &Call) -> Result<bool, String> {
     let request = command(call)?;
+    super::training::check_arguments(&request)?;
     Ok(match request {
         Request::Train { ref operation, .. }
             if operation.get("Prepare").is_some() || operation.get("Wait").is_some() =>

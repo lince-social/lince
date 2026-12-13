@@ -115,6 +115,20 @@ impl World {
                 .iter()
                 .find(|v| v.name == result.name)
                 .ok_or("missing branch definition")?;
+            // The solver orders actions by actor name, independently of
+            // declaration order. Resolve role-local ports once per branch.
+            let roles: BTreeMap<_, _> = variant
+                .roles
+                .iter()
+                .map(|role| {
+                    let ports = role
+                        .control
+                        .iter()
+                        .map(|name| writes.get(name.as_str()).copied())
+                        .collect::<Vec<_>>();
+                    (role.name.as_str(), ports)
+                })
+                .collect();
             let mut commands = Vec::new();
             let mut scenario = surface.clone();
             for frame in &result.frames {
@@ -122,16 +136,10 @@ impl World {
                     return Err("scenario replay cancelled".into());
                 }
                 commands.clear();
-                // Commands use role-local port numbers. Resolve names before
-                // projecting to the owner's grant order, including after a
-                // policy releases its lease or withdraws entirely.
-                for (actor, role) in frame.actions.iter().zip(&variant.roles) {
-                    if actor.actor != role.name {
-                        return Err("changed actor order".into());
-                    }
+                for actor in &frame.actions {
+                    let ports = roles.get(actor.actor.as_str()).ok_or("unknown actor")?;
                     for c in &actor.commands {
-                        let name = role.control.get(c.port).ok_or("unknown actor action")?;
-                        if let Some(&port) = writes.get(name.as_str()) {
+                        if let Some(port) = *ports.get(c.port).ok_or("unknown actor action")? {
                             commands.push(Command {
                                 port,
                                 value: c.value,

@@ -1,5 +1,6 @@
 //! Owner-specific edit and verification adapters. The evidence names the approximation.
 //! A schematic can never act as a die layout and an animation cannot certify a load.
+pub mod insertion;
 pub mod layout;
 use lince_ecad::{self as ecad, routing, rules};
 use lince_scene::doc::{self, Coordinate, Pose, relation};
@@ -7,7 +8,11 @@ use lince_world::cad_history::{self, Face, Match};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::runtime::Motion;
+use super::runtime::{Motion, Pendulum, SwingClock};
+
+/// The moving pin trial and two independent shoulder payloads each run
+/// 100 one-millisecond integration steps.
+pub(super) const STEPS: u64 = 300;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Fidelity {
@@ -190,6 +195,8 @@ pub struct TwoLink {
     pub imported_kg: f64,
     pub angular_momentum_in: f64,
     pub kinetic_in_j: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limits_rad: Option<[f64; 2]>,
 }
 
 impl TwoLink {
@@ -205,6 +212,7 @@ impl TwoLink {
             imported_kg,
             angular_momentum_in: imported_kg * 0.25 * state.rate,
             kinetic_in_j: 0.125 * imported_kg * state.rate.powi(2),
+            limits_rad: None,
         })
     }
 
@@ -266,6 +274,15 @@ impl TwoLink {
             if !(link.angle.is_finite() && link.rate.is_finite()) {
                 return Err("unstable two-link step".into());
             }
+        }
+        if let Some([lo, hi]) = self.limits_rad
+            && (!lo.is_finite()
+                || !hi.is_finite()
+                || lo >= hi
+                || !(lo..=hi).contains(&(b.angle - a.angle))
+                || !(lo..=hi).contains(&(next[1].angle - next[0].angle)))
+        {
+            return Err("pin would cross a joint stop".into());
         }
         Self::observe(next)?;
         self.links = next;
@@ -522,6 +539,8 @@ pub struct Inspection {
     pub jaw_residual: f64,
     pub bolt_kg: f64,
     pub links: TwoLink,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pin_transfer: Option<insertion::Transfer>,
     pub original_bob: Motion,
     pub capabilities: Vec<Capability>,
 }
@@ -535,6 +554,9 @@ pub struct Reach {
     pub acceleration_rad_s2: f64,
     pub limit_nm: f64,
     pub required_nm: f64,
+    /// Measured shoulder state after 100 ms with a torque-limited actuator.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub observed: Option<Motion>,
     pub feasible: bool,
 }
 
@@ -554,13 +576,27 @@ pub fn reach(
     if !required_nm.is_finite() {
         return Err("invalid acceleration".into());
     }
+    // The rotation axis is parallel to gravity. The payload's vertical
+    // reaction is supported by the rail and exerts no moment about it.
+    let model = Pendulum {
+        mass_kg: payload_kg,
+        length_m: radius_m,
+        damping: 0.,
+        gravity: 0.,
+    };
+    let mut clock = SwingClock::new(model, Motion::default(), 1_000_000)?;
+    clock.advance(required_nm.clamp(-limit_nm, limit_nm), 100_000_000)?;
+    let observed = clock.motion();
+    let reached = (observed.angle - 0.005 * acceleration_rad_s2).abs() < 1e-9
+        && (observed.rate - 0.1 * acceleration_rad_s2).abs() < 1e-9;
     Ok(Reach {
         radius_m,
         payload_kg,
         acceleration_rad_s2,
         limit_nm,
         required_nm,
-        feasible: required_nm.abs() <= limit_nm,
+        observed: Some(observed),
+        feasible: required_nm.abs() <= limit_nm && reached,
     })
 }
 
@@ -606,7 +642,19 @@ pub fn inspect() -> Result<Inspection, String> {
 }
 
 pub fn inspect_assembly(request: &Assembly) -> Result<Inspection, String> {
+    inspect_trial(request, None, &|| false)
+}
+
+pub(super) fn inspect_trial(
+    request: &Assembly,
+    experiment: Option<super::Digest>,
+    stop: &impl Fn() -> bool,
+) -> Result<Inspection, String> {
     request.validate()?;
+    if stop() {
+        return Err("assembly cancelled".into());
+    }
+    let source = super::fingerprint(request, 64 * 1024)?.0;
     let mut error = 0_f64;
     for i in 0..3 {
         for sign in [-1., 1.] {
@@ -689,15 +737,15 @@ pub fn inspect_assembly(request: &Assembly) -> Result<Inspection, String> {
         cantilever_deflection(0., 10., 1., 0.04, 0.06)?,
         cantilever_deflection(std::f64::consts::FRAC_PI_2, 10., 1., 0.04, 0.06)?,
     ];
-    let mut links = TwoLink::insert(
-        Motion {
-            angle: 0.2,
-            rate: 0.5,
-        },
-        0.25,
-    )?;
-    for _ in 0..100 {
-        links.advance_ms()?;
+    // Anonymous previews are private to this exact assembly. The worker
+    // carries the resolved experiment, including its delegated permissions.
+    let (links, transfer) = insertion::exercise(source, experiment.unwrap_or(source), stop)?;
+    let shoulder_load = [
+        reach(relation::CARRIAGE_STOP, 1., 5., 0.5)?,
+        reach(relation::CARRIAGE_STOP, 4., 5., 0.5)?,
+    ];
+    if stop() {
+        return Err("assembly cancelled".into());
     }
     Ok(Inspection {
         shoulder_residual,
@@ -711,10 +759,11 @@ pub fn inspect_assembly(request: &Assembly) -> Result<Inspection, String> {
         board: b,
         bolts: [repaired, sibling],
         grain_deflection_m,
-        shoulder_load: [reach(0.2, 1., 5., 0.5)?, reach(0.2, 4., 5., 0.5)?],
+        shoulder_load,
         bolt_kg,
         original_bob: links.observed()?,
         links,
+        pin_transfer: Some(transfer),
         capabilities: coverage(),
     })
 }
@@ -786,8 +835,114 @@ mod tests {
             density_kg_m3: 7850.,
         };
         let map = BTreeMap::from([(2, BTreeSet::from([3, 4]))]);
-        assert!(bolt.rebuild(&[map], None, 45., 42., 48.).is_err());
+        assert!(
+            bolt.rebuild(std::slice::from_ref(&map), None, 45., 42., 48.)
+                .is_err()
+        );
+        let removed = BTreeMap::from([(3, BTreeSet::new()), (4, BTreeSet::from([7]))]);
+        let history = [map, removed];
+        assert!(bolt.rebuild(&history, Some(3), 45., 42., 48.).is_err());
+        let (fixed, mass) = bolt.rebuild(&history, Some(7), 45., 42., 48.).unwrap();
+        assert_eq!((fixed.face, fixed.occurrence), (7, bolt.occurrence));
+        assert_eq!(bolt.face, 2);
+        assert!((mass - 7850. * std::f64::consts::PI * 0.003_f64.powi(2) * 0.045).abs() < 1e-12);
         let bend = |a| cantilever_deflection(a, 10., 1., 0.04, 0.06).unwrap();
         assert!(bend(0.) < bend(std::f64::consts::FRAC_PI_2));
+    }
+
+    #[test]
+    fn signed_tool_motion_goes_through_the_selected_scene_owner() {
+        use crate::geist::control::{
+            Command, Feature,
+            scene::{Scene, Selection},
+        };
+        use lince_journal::model::ModelStore;
+        let (doc, ids) = doc::sensor_devices();
+        let dir = tempfile::tempdir().unwrap();
+        let store = ModelStore::create_dir(dir.path(), doc.clone()).unwrap();
+        let selection = Selection::control(doc::Occurrence::top(ids.first));
+        let mut scene = Scene::new(&store, &[selection]).unwrap();
+        for (i, axis) in ["x", "y", "z"].into_iter().enumerate() {
+            let channel = |kind: &str| {
+                let suffix = format!(".{kind}.{axis}");
+                scene
+                    .channels()
+                    .outputs
+                    .iter()
+                    .position(|c| c.name.ends_with(&suffix))
+                    .unwrap()
+            };
+            let translation = channel("local");
+            let turn = channel("rotation_vector");
+            for sign in [-1., 1.] {
+                let drive = |scene: &mut Scene, factor| {
+                    scene
+                        .apply(&[
+                            Command {
+                                port: translation,
+                                value: factor * 0.01,
+                            },
+                            Command {
+                                port: turn,
+                                value: factor * std::f64::consts::FRAC_PI_2,
+                            },
+                        ])
+                        .unwrap()
+                };
+                drive(&mut scene, sign);
+                let pose = &scene.preview().placements[&ids.first].pose;
+                let mut expected = [0.; 3];
+                expected[i] = sign * 0.01;
+                for (x, goal) in pose.metres().into_iter().zip(expected) {
+                    assert!((x - goal).abs() <= 1e-9);
+                }
+                let dot =
+                    (pose.rotation[3] + sign * pose.rotation[i]) * std::f64::consts::FRAC_1_SQRT_2;
+                assert!(2. * dot.abs().min(1.).acos() <= 1e-7);
+                drive(&mut scene, 0.);
+                let home = &scene.preview().placements[&ids.first].pose;
+                assert!(home.metres().into_iter().all(|x| x.abs() <= 1e-9));
+                assert!(2. * home.rotation[3].abs().min(1.).acos() <= 1e-7);
+            }
+        }
+        assert_eq!(
+            scene.preview().placements[&ids.second],
+            doc.placements[&ids.second]
+        );
+        assert_eq!(store.document(), &doc);
+    }
+
+    #[test]
+    fn reachable_pose_cannot_certify_a_loaded_motion_or_an_unavailable_process() {
+        let evidence = inspect().unwrap();
+        let (doc, ids) = relation::arm_mechanism();
+        // At 5 rad/s² the unloaded target at 100 ms is 0.025 rad.
+        let pose =
+            relation::pose(&doc, ids.arm, "Shoulder", 0.025, relation::Writer::Author).unwrap();
+        assert!(!pose.is_empty());
+        let [light, heavy] = evidence.shoulder_load;
+        assert!((light.observed.unwrap().angle - 0.025).abs() < 1e-9);
+        assert!((heavy.observed.unwrap().angle - 0.015625).abs() < 1e-9);
+        assert_eq!(evidence.pin_transfer.unwrap().at_ns, 20_000_000);
+        assert!(evidence.capabilities.iter().any(|c| c.subject == "die"
+            && c.operation == "process qualification"
+            && c.fidelity == Fidelity::Unavailable));
+        let original = ecad::Document::reopen(&evidence.board.original).unwrap();
+        let changed = ecad::Document::reopen(&evidence.board.bytes).unwrap();
+        assert_eq!(
+            changed.design().instances[&5].board_at[0]
+                - original.design().instances[&5].board_at[0],
+            1_000_000
+        );
+        let path = |doc: &ecad::Document| {
+            routing::inspect(doc.design(), 2, &routing::Stackup::FR4)
+                .unwrap()
+                .resistance
+        };
+        assert!(path(&changed) > path(&original));
+        assert_eq!(
+            changed.design().nets[&2].pins,
+            original.design().nets[&2].pins
+        );
     }
 }

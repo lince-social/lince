@@ -302,14 +302,59 @@ pub struct Page {
     pub omitted: u64,
     pub revision: Digest,
     pub next: Option<Continuation>,
+    /// Finest positive separation of two delivered selected coordinates
+    /// along a local axis, converted to metres. This is neither an estimate
+    /// of object dimensions nor the resolution of omitted geometry.
+    pub smallest_axis_gap_m: Option<f64>,
     task: Digest,
     principal: String,
     stamp: (u64, u64),
     identity: ProjectionIdentity,
     request: Option<String>,
+    selection: Option<Digest>,
     source: Option<Revision>,
     header: Digest,
     wire: Digest,
+}
+
+fn smallest_axis_gap(served: &Served) -> Option<f64> {
+    let (members, frame) = match served {
+        Served::Whole(context) => (&context.members, context.frame.as_ref()?),
+        Served::Delta(delta) => (&delta.changed, delta.frame.as_ref()?),
+    };
+    let mut coordinates = Vec::with_capacity(members.len());
+    let mut best = f64::INFINITY;
+    for axis in 0..3 {
+        coordinates.clear();
+        coordinates.extend(members.iter().filter_map(|m| m.placed.map(|p| p.at[axis])));
+        coordinates.sort_unstable_by(f64::total_cmp);
+        for pair in coordinates.windows(2) {
+            if pair[1] > pair[0] {
+                best = best.min((pair[1] - pair[0]) * frame.scale);
+            }
+        }
+    }
+    (best.is_finite() && best > 0.).then_some(best)
+}
+
+// Bind retries to the exact ordered request without retaining another copy
+// of every selected slot and its path in the host's pending queue.
+fn selection_key(selection: &[Occurrence]) -> Result<Digest, String> {
+    if selection.len() > MAX_SELECTION {
+        return Err("selection capacity".into());
+    }
+    let mut hash = blake3::Hasher::new();
+    for key in selection {
+        if key.path.len() > lince_scene::doc::MAX_DEPTH {
+            return Err("selection depth".into());
+        }
+        hash.update(&key.placement.pid().0.to_le_bytes());
+        hash.update(&(key.path.len() as u64).to_le_bytes());
+        for slot in &key.path {
+            hash.update(&slot.pid().0.to_le_bytes());
+        }
+    }
+    Ok(*hash.finalize().as_bytes())
 }
 
 impl Page {
@@ -495,6 +540,7 @@ impl Host {
             total: served.total(),
             omitted: served.omitted().members,
             revision: served.revision(),
+            smallest_axis_gap_m: smallest_axis_gap(&served),
             next,
             task: question.task,
             stamp,
@@ -507,6 +553,7 @@ impl Host {
             encoded,
             tokens,
             request,
+            selection: None,
             principal: self.principal.clone(),
         })
     }
@@ -578,6 +625,7 @@ impl Host {
         count: impl FnOnce(&[u8]) -> Option<usize>,
     ) -> Result<Page, String> {
         self.refresh(server, question.task, Some(delegation))?;
+        let selection_id = selection_key(selection)?;
         let d = desk
             .delegation(delegation)
             .filter(|d| !d.revoked && &*d.delegator == self.principal.as_str())
@@ -607,8 +655,55 @@ impl Host {
             // Ask.source is the revision at *delegation*. This exact request
             // may be the second or later operation under that grant.
             page.source = Some(store.revision());
+            page.selection = Some(selection_id);
             page
         })
+    }
+
+    /// Replace a lost Fiote conversation while the journal owner is still
+    /// running. Retire the old request before generating fresh aliases and
+    /// current evidence. The existing delegation and its remaining edit
+    /// budget stay with the Desk. A changed grant needs a new request.
+    pub fn restart<S: Storage, C: Chunks>(
+        &mut self,
+        desk: &mut Desk,
+        store: &ModelStore<S, C>,
+        server: &Server,
+        previous: &Page,
+        selection: &[Occurrence],
+        question: Question<'_>,
+        count: impl FnOnce(&[u8]) -> Option<usize>,
+    ) -> Result<Page, String> {
+        let request = previous.request.as_deref().ok_or("unavailable")?;
+        if previous.principal != self.principal
+            || previous.task != question.task
+            || previous.header != crate::geist::digest(&question.prefix()?)
+            || previous.selection != Some(selection_key(selection)?)
+        {
+            return Err("unavailable".into());
+        }
+        let delegation = desk
+            .pending()
+            .iter()
+            .find(|ask| {
+                &*ask.request == request
+                    && &*ask.delegator == self.principal.as_str()
+                    && ask
+                        .context
+                        .as_ref()
+                        .is_some_and(|c| c.revision() == previous.revision)
+            })
+            .ok_or("unavailable")?
+            .delegation
+            .clone();
+        desk.cancel(request).map_err(|e| e.to_string())?;
+        self.session = Session::new(&self.principal);
+        if server.projection_identity(&self.principal).as_ref() != Some(&previous.identity)
+            || server.epoch(&self.principal) != Some(previous.stamp.0)
+        {
+            return Err("unavailable".into());
+        }
+        self.queue(desk, store, server, &delegation, selection, question, count)
     }
 
     pub fn answer<S: Storage, C: Chunks>(
@@ -621,6 +716,9 @@ impl Host {
         action: &Operation,
     ) -> Result<Done, String> {
         let request = page.request.as_deref().ok_or("not a delegated page")?;
+        if self.principal != page.principal || page.task != task {
+            return Err("unavailable".into());
+        }
         if !page.current(server, &self.principal, task)
             || self.task != Some(task)
             || page.source != Some(store.revision())

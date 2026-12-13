@@ -340,6 +340,66 @@ impl Calibration {
     }
 }
 
+/// A diagnostic for the information lost at the observation boundary. Learn
+/// one transition by exact lookup on (observation, action), then ask for a
+/// continuation on the opposite side of the owner's contact threshold. This
+/// probe is separate from the fitted ranking and its held-out statistics.
+fn contact_probe(model: &Model) -> Result<(serde_json::Value, u64), String> {
+    let plan = BellPlan {
+        id: 0,
+        pushes: [0; 3],
+    };
+    let start = |angle| Bell {
+        motion: Motion {
+            angle,
+            rate: -0.125,
+        },
+        tick: DEADLINE - 1,
+        first_strike_ms: Some(500),
+        strikes: 1,
+        ..Default::default()
+    };
+    // Bracket a grazing contact over the last 20 ms. Both continuations
+    // start clear of the neighbour and use the same pulse history.
+    let (mut hit, mut clear) = (NEIGHBOR + 0.0001, NEIGHBOR + 0.005);
+    const REFINEMENTS: u64 = 48;
+    for _ in 0..REFINEMENTS {
+        let mid = (hit + clear) * 0.5;
+        if simulate(start(mid), plan)?.contact {
+            hit = mid;
+        } else {
+            clear = mid;
+        }
+    }
+    let continuation = |angle| -> Result<_, String> {
+        let mut state = start(angle);
+        let mut clearance = angle - NEIGHBOR;
+        let row = state.step(0, &mut clearance)?;
+        Ok((row, state.score(plan, clearance)))
+    };
+    let (stored, predicted) = continuation(clear)?;
+    let (query, owner) = continuation(hit)?;
+    if stored.observation != query.observation
+        || stored.action != query.action
+        || !predicted.feasible()
+        || !owner.contact
+    {
+        return Err("could not isolate a contact at the observation boundary".into());
+    }
+    let encode = |row: Row| {
+        model
+            .target(&row.next_observation)
+            .map_err(|e| e.to_string())
+    };
+    let latent_mse = super::mse(encode(stored)?, encode(query)?);
+    let evidence = serde_json::json!({
+        "predictor": "exact transition lookup", "reference": start(clear),
+        "query": start(hit), "observation": query.observation, "action": query.action,
+        "predicted": predicted, "owner": owner, "latent_mse": latent_mse,
+    });
+    Ok((evidence, (REFINEMENTS + 2) * 20))
+}
+
 pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     let plans = plans();
     let (shadow, mut steps) = Shadow::train(&plans, stop)?;
@@ -360,6 +420,8 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     }
     let mut live = Bell::default();
     let calibration = validation.evaluate(&held);
+    let (probe, probe_steps) = contact_probe(&shadow.model)?;
+    steps += probe_steps;
     let worst = if let Some((start, prediction, owner)) = held.worst {
         // Replay only after validation and evaluation have both been frozen.
         let mut trace = Vec::with_capacity(DEADLINE as usize);
@@ -463,6 +525,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
             "passive": passive, "owner":live, "applied":applied,
             "calibration":validation, "held_out":held, "predicted_and_checked":comparisons,
             "event_calibration":calibration,"worst_false_safe":worst,
+            "contact_probe":probe,
             "owner_search_steps":owner_search_steps, "shortlist_verification_steps":shortlist_verification_steps,
             "full_searches":full_searches, "shortlist_missed":lost, "shortlist_regret_ms":regret_ms,
             "authority":"exhaustive simulator", "learned":"shadow only",
@@ -470,4 +533,14 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
         artifact: None,
         checkpoint: None,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn identical_latent_targets_can_disagree_on_a_bell_contact() {
+    let model = Model::new(Config::default(), super::MODEL_SEED).unwrap();
+    let (probe, _) = contact_probe(&model).unwrap();
+    assert_eq!(probe["latent_mse"], 0.);
+    assert_eq!(probe["predicted"]["contact"], false);
+    assert_eq!(probe["owner"]["contact"], true);
 }

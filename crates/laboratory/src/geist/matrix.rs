@@ -501,6 +501,58 @@ impl Rows {
                 "Area"
             }
             (Subject::Engineering | Subject::Assembly(_), Evidence::Engineering(e)) => {
+                // Older captures predate the moving insertion. Retain their
+                // original rows when validating their stored measurements.
+                if let Some(transfer) = e.pin_transfer {
+                    self.measure(
+                        4,
+                        "moving link insertion time",
+                        "ns",
+                        Equal,
+                        20_000_000.,
+                        transfer.at_ns as f64,
+                    );
+                    self.measure(
+                        4,
+                        "carried bob displacement",
+                        "m",
+                        AtMost,
+                        1e-12,
+                        transfer.endpoint_error_m,
+                    );
+                    self.measure(
+                        4,
+                        "carried bob speed error",
+                        "rad/s",
+                        AtMost,
+                        1e-12 * transfer.original.rate.abs().max(1.),
+                        transfer.speed_error_rad_s,
+                    );
+                    let [light, heavy] = e.shoulder_load;
+                    // Independent horizontal rail references at 100 ms,
+                    // including saturation at 0.5 N m on the heavier load.
+                    self.measure(
+                        5,
+                        "one kilogram shoulder angle error",
+                        "rad",
+                        Below,
+                        1e-9,
+                        light.observed.map(|m| (m.angle - 0.025).abs()),
+                    );
+                    self.measure(
+                        5,
+                        "four kilogram shoulder angle error",
+                        "rad",
+                        Below,
+                        1e-9,
+                        heavy.observed.map(|m| (m.angle - 0.015625).abs()),
+                    );
+                    self.flag(
+                        5,
+                        "loaded motion distinguished from reach",
+                        light.feasible && !heavy.feasible,
+                    );
+                }
                 self.measure(
                     5,
                     "shoulder residual",

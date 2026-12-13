@@ -102,6 +102,10 @@ pub enum Phase {
     Intent,
     Stored(Product),
     Prepared,
+    #[cfg(test)]
+    BeforeJournal,
+    #[cfg(test)]
+    AfterJournal,
     Head,
     Published,
     Acknowledged,
@@ -111,6 +115,8 @@ pub struct Branch<'a> {
     dir: &'a Path,
     // Drop releases all volatile reservations even when preparation unwinds.
     _lock: File,
+    #[cfg(test)]
+    interrupt: Option<Phase>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -124,6 +130,12 @@ struct Pending {
 }
 
 impl<'a> Branch<'a> {
+    /// The fault belongs to this scratch branch, never to other running jobs.
+    #[cfg(test)]
+    pub(crate) fn interrupt_at(&mut self, phase: Phase) {
+        self.interrupt = Some(phase);
+    }
+
     /// Open in a host-owned directory. Never wait behind another writer on a UI thread.
     pub fn open(dir: &'a Path) -> Result<Self, String> {
         Self::recover(dir, |_| Err("reopen with the bound scene journal".into()))
@@ -165,7 +177,12 @@ impl<'a> Branch<'a> {
             .open(dir.join("lease"))
             .map_err(io_error)?;
         lock.try_lock().map_err(|e| format!("branch busy: {e}"))?;
-        let branch = Self { dir, _lock: lock };
+        let branch = Self {
+            dir,
+            _lock: lock,
+            #[cfg(test)]
+            interrupt: None,
+        };
         match read(&dir.join("awaiting-scene"), INDEX_LIMIT) {
             Ok(bytes) => {
                 let pending: Pending = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
@@ -391,6 +408,10 @@ impl<'a> Branch<'a> {
                     branch.retire_join()?;
                     return Err(error);
                 }
+                #[cfg(test)]
+                if branch.interrupt == Some(Phase::BeforeJournal) {
+                    return Err("interrupted before journal decision".into());
+                }
                 store
                     .accept_detailed(
                         edit,
@@ -398,6 +419,10 @@ impl<'a> Branch<'a> {
                         Some(journal_detail(root).into()),
                     )
                     .map_err(|e| e.to_string())?;
+                #[cfg(test)]
+                if branch.interrupt == Some(Phase::AfterJournal) {
+                    return Err("interrupted after journal decision".into());
+                }
                 Ok(())
             },
             |_| Ok(()),

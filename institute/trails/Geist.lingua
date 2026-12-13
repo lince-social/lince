@@ -21,7 +21,7 @@ The unit of coverage is an **operation, observation or event on a particular kin
 
 Implement the full scope below, including every partial or missing path. Reuse the work already written and inspect its actual wiring. An isolated implementation, a fixed example, a mock, a registration with no handler or a permanent refusal leaves the corresponding work open. If an owner lacks a required operation, implement it there and connect it in the same goal. If a real constraint prevents completion, name the precise blocked operation and continue the independent work. Keep every original example, acceptance condition and performance budget.
 
-**Only the execution of the complete end-to-end verification is deferred.** Deliver the production connections, migrations, recovery paths, instrumentation, cases and combined runner in the implementation goal. Keep the final run and its evidence as a distinct assignment in [16](geist/16-verification.lingua). During the coding-only pass write the cases alongside the code, integrate all parts and report source coverage. Leave builds, execution and measurements to the verification pass. No unrun case counts as a pass.
+**Build and verification belong to this assignment.** Code and integrate all parts before building. Build on GitHub Actions on the separate integration branch. Run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](geist/16-verification.lingua), fix failures and repeat on the corrected revision. Each point stays open until its implementation, build and required observations agree.
 
 ## Ways in
 
@@ -73,13 +73,15 @@ Freeze the identities, operation descriptors, model and owner interfaces, activa
 | C · Learning | 07, 08, 09, 10 | A | Train and import against the same binding. Run an offline rule without its teacher and compare prediction with the simulator. |
 | D · A changing site | 12 and 13, independently | B | Register a grove, promote one tree, reserve it, process it and recover geometry and accounts together. |
 | E · Applications | 14 and 15, independently | 14 needs D. 15 needs B and C for its core comparisons. | Complete two site alternatives where feasible, the room, the bridge and the chair. Use D for the regional variants of 15. |
-| F · One system | 01–16 in the product | A–E and all owner families | Finish every production connection, including headless startup, adoption, reopening, undo and replay across scales. Reconcile the complete inventory. Register the combined journeys, faults and performance runs for separate execution. |
+| F · One system | 01–16 in the product | A–E and all owner families | Finish every production connection, including headless startup, adoption, reopening, undo and replay across scales. Reconcile the complete inventory. Run the combined journeys, fault cases and performance measurements on the integrated revision. |
 
 B and C can integrate concurrently. For cross-checks between them use the frozen wind trace until both are ready. D can proceed while C develops. The harness in 16 starts with the first agreement. Replace every stand-in on a production path before closing F's implementation. Keep separate results for each stage in isolation, joined to its neighbors and in the complete application. Until executed, mark each result unmeasured.
 
 For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
 
-## Stage index
+## Open work
+
+**16 stages remain.** The index lists the stages that still have work or evidence outstanding. Each stage ends with the observations required for completion. Move a verified point out of that list into the [verification record](../../crates/cell/GEIST-ACCEPTANCE.md) with its revision, fixture, case and result. Retain its specification, examples and regression tests. Remove a stage from this index once its last point, including required integrations, passes. If behavior regresses, reopen the affected point. A passing example alone closes only the example.
 
 ### What a decision can change
 
@@ -110,7 +112,7 @@ For a first conversation about the experience, read 06, 14 and 15. For backend a
 
 Lince already has model documents with guarded edits, delegated operation offers, bounded selection context, private overlays, kernel timing and typed ports, domain solvers, and a small action-conditioned predictive model in crates/geist. Some examples today are limited demonstrations. The stages distinguish these from the proposed general access, training, reconstruction and design workflows. The missing connections matter as much as the individual algorithms.
 
-At the start of implementation reconcile the Geist changes with the current Workspace sources. Locate the work on `codex/geist`, including any uncommitted files, before assuming it is in the product. Reuse the numerical `Feature`, bindings, ports, policies, model tools, workers, learning sessions, services, scene adapters, studies and case sources where present. Preserve saved data and existing manual behavior. Trace each path to its actual caller. The five design benches, two lamp controls and live shoulder are starting references. The coverage denominator comes from Lince's owners, independently of the examples and of what Geist already lists.
+Reconcile the Geist changes on `codex/geist-integration` with the current Workspace sources before merging. The earlier `codex/geist` work is included in this line of development. Reuse the numerical `Feature`, bindings, ports, policies, model tools, workers, learning sessions, services, scene adapters, studies and case sources where present. Preserve saved data and existing manual behavior. Trace each path to its actual caller. The five design benches, two lamp controls and live shoulder are starting references. The coverage denominator comes from Lince's owners, independently of the examples and of what Geist already lists.
 
 Keep the technical detail in the stage Records under geist/. Use [16](geist/16-verification.lingua) for test commands, performance budgets and the final acceptance run. Use this Record to navigate the work and preserve the purpose. Success is a person being able to point at anything from a hinge to a hillside, describe what they want to happen, choose how much freedom to give it and inspect exactly how the outcome came about.
 }

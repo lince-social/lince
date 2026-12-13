@@ -564,6 +564,17 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
     assert!(report.feasible && report.artifact.is_none());
     let comparisons = report.evidence["predicted_and_checked"].as_array().unwrap();
     let calibration = &report.evidence["event_calibration"];
+    let probe = &report.evidence["contact_probe"];
+    assert_eq!(probe["latent_mse"], 0.);
+    for (start, outcome) in [("reference", "predicted"), ("query", "owner")] {
+        let initial = serde_json::from_value(probe[start].clone()).unwrap();
+        let plan = serde_json::from_value(probe[outcome]["plan"].clone()).unwrap();
+        let replay = predict::simulate(initial, plan).unwrap();
+        assert_eq!(replay.contact, outcome == "owner");
+        assert_eq!(replay.feasible(), outcome == "predicted");
+    }
+    assert_eq!(report.evidence["passive"]["strikes"], 0);
+    assert_eq!(report.evidence["full_searches"], 100);
     assert!((0.0..=1.0).contains(&calibration["held_brier_score"].as_f64().unwrap()));
     assert!(
         report.evidence["owner_search_steps"].as_u64().unwrap()

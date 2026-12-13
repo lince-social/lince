@@ -42,6 +42,12 @@ pub enum Domain {
         min: crate::DecimalValue,
         max: crate::DecimalValue,
     },
+    /// Native Record operations use decimal strings. Keep their grant
+    /// distinct from an object carrying an explicit scale and value.
+    DecimalText {
+        min: crate::DecimalValue,
+        max: crate::DecimalValue,
+    },
     Boolean,
     Text {
         bytes: u32,
@@ -74,6 +80,9 @@ pub enum Expr {
     Div(Box<Self>, Box<Self>),
     SumExact(Box<Self>, Box<Self>),
     DifferenceExact(Box<Self>, Box<Self>),
+    Exact(Box<Self>),
+    ExactText(Box<Self>),
+    EqualExact(Box<Self>, Box<Self>),
     Round(Box<Self>),
     Clamp(Box<Self>, f64, f64),
     Choose(Box<Self>, Vec<Value>),

@@ -406,7 +406,7 @@ impl Subject {
             Self::Rule { .. } => 45_000,
             Self::Wind | Self::WindTrial(_) => wind::Campaign::maximum_steps(),
             Self::Tank => 12,
-            Self::Engineering | Self::Assembly(_) => 100,
+            Self::Engineering | Self::Assembly(_) => engineering::STEPS,
             Self::Clock => 76_000,
             Self::Site(s) => s.brief.max_nodes.clamp(1, 500_000) as u64,
             Self::Household(_) | Self::Chair | Self::Bridge => 20_000_000,
@@ -573,18 +573,20 @@ fn run_from(
             )
         }
         Subject::Engineering | Subject::Assembly(_) => {
-            let e = if let Subject::Assembly(a) = &input.subject {
-                engineering::inspect_assembly(a)?
+            let default = engineering::Assembly::default();
+            let assembly = if let Subject::Assembly(a) = &input.subject {
+                a.as_ref()
             } else {
-                engineering::inspect()?
+                &default
             };
+            let e = engineering::inspect_trial(assembly, Some(input.ticket.task), &stop)?;
             (
                 e.shoulder_residual < 1e-7 && e.return_error_m <= 1e-9 && e.copper_delta_ohm > 0.,
                 format!(
                     "Arm residual {:.3e} · copper change {:.6} Ω · strip {:.2} Ω",
                     e.shoulder_residual, e.copper_delta_ohm, e.strip_ohm
                 ),
-                100,
+                engineering::STEPS,
                 Evidence::Engineering(e),
             )
         }

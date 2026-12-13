@@ -2,6 +2,9 @@
 //! determines which per-member hosts can accept work. The board controller
 //! remains subject to the current grant, even on re-entry.
 
+mod lift;
+pub use lift::LiftGroup;
+
 use super::{
     Access, Board, Command, Decision, Effect, Host, Limits, MS, Reason, Receipt, Rights, Window,
     membership,
@@ -9,13 +12,12 @@ use super::{
 use crate::geist::digest;
 use lince_dynamics::geom::Frame;
 use lince_kernel::{
-    Advanced, Clock, Dim, Master, Port, PortId, SECOND, Snapshot, StepError, Stepping, Time, Ty,
-    Value,
+    Advanced, Clock, Dim, Port, PortId, SECOND, Snapshot, StepError, Stepping, Time, Ty, Value,
 };
 use lince_wire::stepping::StateHasher;
 use membership::{
-    Arbiter, Candidate, Change, Channel, Claim, Group, Permission, Revisions, Selection, Subject,
-    Tracker, Transition, Volume, Wave,
+    Candidate, Change, Claim, Permission, Revisions, Selection, Subject, Tracker, Transition,
+    Volume, Wave,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -406,7 +408,7 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
         membership: 1,
         actor: 1,
         delegator: 2,
-        reads: digest(b"board/v1:height,speed"),
+        reads: digest(b"board/v2:mass,height,speed"),
         rights: Rights::READ.with(Rights::LIFT),
     };
     let b = boards[1].subject;
@@ -441,143 +443,47 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
         .answer(old, 1, host.access(), 40 * MS, 0, |_| Ok(Effect::default()))
         .is_err();
 
-    let mut clock = Master::at(40 * MS);
-    let id = clock.add(Box::new(Vertical::new(Board {
-        mass_kg: 0.2,
-        height_m: 0.9,
-        speed_m_s: 0.0,
-    })));
-    let read = |m: &Master, port| {
-        m.domain(id)
-            .and_then(|d| d.output(port))
-            .and_then(Value::as_real)
-            .ok_or("missing body")
-    };
-    let mut simulated_steps = 0;
-    let mut arbiter = Arbiter::default();
-    let mut lift_actions = Vec::with_capacity(100);
-    let mut remaining = 100;
-    let channel = Channel {
-        subject: b,
-        port: 0,
-    };
-    for event in 1..=100_u64 {
-        let now = clock.now();
-        let state = Board {
+    let mut group = LiftGroup::new(cohort, 40 * MS, 100);
+    group.attach(
+        b,
+        Board {
             mass_kg: 0.2,
-            height_m: read(&clock, 1)?,
-            speed_m_s: read(&clock, 2)?,
-        };
-        // Resolve the live centre, including the previous force interval's
-        // displacement, before offering the next hold. A stale grant cannot
-        // keep lifting a body which has left the active volume.
-        let mut current = boards;
-        current[1].point_m[2] = state.height_m;
-        cohort.update(
-            now,
-            rev(event + 3),
-            volume(0.0),
-            Selection::Inside,
-            &current,
-        )?;
-        let host = cohort.host(b).ok_or("board left its authorized volume")?;
-        let mut observation = blake3::Hasher::new();
-        observation.update(&now.to_le_bytes());
-        observation.update(&state.height_m.to_le_bytes());
-        observation.update(&state.speed_m_s.to_le_bytes());
-        let r = host
-            .ask(
-                event,
-                *observation.finalize().as_bytes(),
-                Window::local(now).map_err(|_| "clock")?,
-                host.access(),
-            )
+            height_m: 0.9,
+            speed_m_s: 0.0,
+        },
+    )?;
+    let mut simulated_steps = 0;
+    let mut lift_actions = Vec::with_capacity(100);
+    for event in 1..=100_u64 {
+        let now = group.now();
+        group.update(rev(event + 3), volume(0.0), Selection::Inside, &boards)?;
+        let (request, state) = group
+            .ask(b, event, Window::local(now).map_err(|_| "clock")?)
             .map_err(|_| "offer")?;
-        let request = Command::Lift {
+        let lift = Command::Lift {
             newtons: state.hover(1.0),
             duration_ns: 20 * MS,
         };
-        let owner = host.access();
-        let result = host
-            .answer(
-                r.reply(Decision::Apply(request)),
-                1,
-                host.access(),
-                now,
-                0,
-                |choice| {
-                    let Decision::Apply(Command::Lift {
-                        newtons,
-                        duration_ns,
-                    }) = choice
-                    else {
-                        return Err(Reason::Forbidden);
-                    };
-                    let claim = Claim {
-                        binding: owner.binding,
-                        generation: owner.membership,
-                        priority: 1,
-                        until_ns: now + duration_ns,
-                        preemptible: true,
-                    };
-                    // Commit the exclusive lease, charge and owner input
-                    // together. A rejected batch leaves no partial claim.
-                    let mut leases = arbiter.clone();
-                    let mut left = remaining;
-                    let mut groups = [Group {
-                        claim,
-                        channels: vec![channel],
-                    }];
-                    let won = leases
-                        .resolve(
-                            now,
-                            |receiver, old| {
-                                receiver == channel
-                                    && old.binding == owner.binding
-                                    && old.generation == owner.membership
-                            },
-                            &mut groups,
-                            &mut left,
-                        )
-                        .map_err(|_| Reason::Conflict)?;
-                    if won != [(owner.binding, true)] || leases.owner(channel) != Some(claim) {
-                        return Err(Reason::Busy);
-                    }
-                    let natural = read(&clock, 3).map_err(|_| Reason::Missing)?;
-                    clock
-                        .batch(&[lince_kernel::master::Input {
-                            domain: id,
-                            port: channel.port,
-                            value: Value::Real(newtons),
-                        }])
-                        .map_err(|_| Reason::Rejected)?;
-                    let effective = read(&clock, 3).map_err(|_| Reason::Missing)?;
-                    arbiter = leases;
-                    remaining = left;
-                    Ok(Effect {
-                        natural,
-                        effective,
-                        measurement: Some(effective),
-                        ..Effect::default()
-                    })
-                },
-            )
+        let result = group
+            .answer(b, access.actor, request.reply(Decision::Apply(lift)), 0)
             .map_err(|_| "controller failed")?;
         if !result.accepted {
             return Err("lift refused");
         }
         lift_actions.push(result);
-        simulated_steps += u64::from(clock.advance_to(now + 20 * MS).work);
-        if read(&clock, 3)? != 0.0 {
+        simulated_steps += group.advance_to(now + 20 * MS)?;
+        if group.measure(b)?.1 != 0.0 {
             return Err("expired lift still active");
         }
     }
-    let hover_error_m = (1.0 - read(&clock, 1)?).abs();
-    let owner = cohort.host(b).ok_or("missing board grant")?;
-    owner.release(clock.now());
-    arbiter.release(owner.access().binding);
-    let released_force_n = read(&clock, 3)?;
-    let first_visitor = cohort.first_visitor().ok_or("missing first entry")?.id;
+    let hover_error_m = (1.0 - group.measure(b)?.0.height_m).abs();
+    group.release(b)?;
+    let released_force_n = group.measure(b)?.1;
+    let first_visitor = group
+        .cohort()
+        .first_visitor()
+        .ok_or("missing first entry")?
+        .id;
     let mut field = volume(0.0);
     field.frame = Frame::new([0.0; 2], std::f64::consts::FRAC_PI_2);
     let wave = |magnitude_n| Wave {
@@ -602,14 +508,14 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
     let (mut density, mut reservoir) = (1000.0, 1.0);
     let transferred_kg = membership::exchange_mass(0.005, &mut density, 1200.0, &mut reservoir)?;
     let brake_distance_m = stop_distance(2.0, 4.0, 0).ok_or("braking model")?;
-    let room_entries = cohort.entries();
+    let room_entries = group.cohort().entries();
     let feasible = order_independent
         && members == [vec![1], vec![2], vec![], vec![1, 2]]
         && member_visits == 2
         && room_entries == 3
         && first_visitor == b.id
-        && remaining == 0
-        && arbiter.owner(channel).is_none()
+        && group.remaining() == 0
+        && !group.holding(b)
         && released_force_n == 0.0
         && lift_actions
             .iter()

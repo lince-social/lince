@@ -1,11 +1,11 @@
 Geist 16 Integration and evidence (@geist-16: 0) {
 Keep the plan honest as it grows. Every stage should leave behind a usable example, a way to inspect why it worked, an example that fails for a known reason and a record of which capabilities actually exist.
 
-## Separate implementation from the final run
+## Build after integration and verify the integrated revision
 
-**Implementation assignment.** Deliver all production code in [the build order](../Geist.lingua), including integration F. Implement the coverage inventory, migrations, case data, runner, fault injection, metrics, result retention and real owner registrations. Write positive and negative cases while developing each part. Complete the connections before reporting. Keep build, test, benchmark and capture commands below as instructions for the subsequent verification pass. Report the actual source paths and every unexecuted check.
+**Implementation assignment.** Deliver all production code in [the build order](../Geist.lingua), including integration F. Implement the coverage inventory, migrations, case data, runner, fault injection, metrics, result retention and real owner registrations. Write positive and negative cases while developing each part. Complete the connections before reporting. Complete coding and integration before starting the verification pass. Report the actual source paths and every unexecuted check.
 
-**Separate verification assignment.** Execute the cases on the integrated revision, collect traces and timings, investigate failures and report measured coverage. The complete end-to-end acceptance run is deferred. This deferral moves no feature, product wiring or harness implementation out of the coding assignment. Use independent states for code present, source integration reviewed, executed and verified. A missing implementation is a development gap. An unexecuted case is unmeasured.
+**Verification assignment.** Build on Actions and execute the prebuilt programs locally. Collect traces and timings, fix failures and repeat on the corrected revision. Move completed points into the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Include the complete end-to-end acceptance run. Use independent states for code present, source integration reviewed, executed and verified. A missing implementation is a development gap. An unexecuted case is unmeasured.
 
 ## Start before the first implementation
 
@@ -32,7 +32,7 @@ Include subject aliases mapped to native IDs at setup, initial snapshot, experim
 
 ### Work that can start together
 
-Paths below are relative to `crates/`. Reconcile existing implementations before adding files. Give each case a stable fixture ID. Keep shared types, integration decisions and version changes under one coordinator. Distribute ownership by subsystem so each native handler has one implementer. Land the descriptor, actual handler, ordinary caller, Geist caller, history and case together. The later verification pass can run the corresponding crate's tests with `cargo test --locked -p PACKAGE --lib` and focused integration cases at each boundary.
+Paths below are relative to `crates/`. Reconcile existing implementations before adding files. Give each case a stable fixture ID. Keep shared types, integration decisions and version changes under one coordinator. Distribute ownership by subsystem so each native handler has one implementer. Land the descriptor, actual handler, ordinary caller, Geist caller, history and case together. Actions builds the corresponding crate tests and the focused integration cases at each boundary.
 
 | Stage | First change and test location | Handoff |
 | --- | --- | --- |
@@ -55,71 +55,23 @@ Paths below are relative to `crates/`. Reconcile existing implementations before
 
 ### Rust examples for the verification pass
 
-Run this block from the repository root with Python 3 and the workspace Rust toolchain. It builds the existing libraries, checks Lingua, then compiles the Rust blocks of each stage as one module in document order. Set `GEIST_STAGE=02` in the environment to run just that stage. Stage 16 links examples from other stages and runs the whole set. Unset the variable for the same combined run. The test binary is a build output. The program receives its Rust source on standard input. To run the block directly from a reviewed checkout, use this command.
+The [integration workflow](../../../.github/workflows/geist.yml) builds the product, mobile preview checks, headless configuration, worker and tests. The [example collector](../../../.github/scripts/geist_examples.py) extracts each numbered Record's Rust blocks in document order. It creates one module per stage in the disposable Actions checkout. Cargo compiles the joined test with Laboratory's own versions of Geist, Journal, Scene, Kernel and Karma. Keep the compiler's warnings enabled. The runner rejects a missing module, a stage without an executed case, a different revision or a changed binary.
+
+From the repository root, use a fresh directory under `target/` and the bundle from the exact run. The following commands use Bash, Python 3.11 or newer and the GitHub CLI. The private loader flag is for a Linux host without the runner's system loader. Omit it on a matching distribution.
 
 ```bash
-awk '/^python3 - / { show=1 } show { print } /^PY$/ { exit }' institute/trails/geist/16-verification.lingua | bash
+set -eu
+revision=$(git rev-parse codex/geist-integration)
+run=$(gh run list --commit "$revision" --json databaseId,workflowName --jq 'map(select(.workflowName == "Geist integration"))[0].databaseId')
+mkdir -p target
+out=$(mktemp -d "$PWD/target/geist-XXXXXXXX")
+gh run download "$run" -n "geist-suite-$revision" -D "$out"
+tar -xzf "$out/geist-suite.tar.gz" -C "$out"
+python3 -IB crates/laboratory/tests/geist_product.py "$out/geist-suite" \
+  --revision "$revision" --output "$out/evidence" --relocate --full
 ```
 
-```sh
-python3 - <<'PY'
-import json, os, re, subprocess, tempfile
-from pathlib import Path
-
-def run(*args, **kwargs):
-    return subprocess.run(args, check=True, text=True, **kwargs)
-
-root = Path.cwd()
-target = root / "target" / "plan-geist"
-os.environ["CARGO_TARGET_DIR"] = str(target)
-os.environ.setdefault("CARGO_HOME", str(Path.home() / ".cargo"))
-os.environ.setdefault("RUSTUP_HOME", str(Path.home() / ".rustup"))
-with tempfile.TemporaryDirectory() as tmp:
-    for key in ("HOME", "TMPDIR", "XDG_DATA_HOME", "XDG_STATE_HOME",
-                "XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"):
-        path = Path(tmp) / key
-        path.mkdir(mode=0o700)
-        os.environ[key] = str(path)
-    libs = ("geist", "lince-journal", "lince-scene", "lince-kernel", "lince-karma")
-    packages = [arg for name in (*libs, "lingua") for arg in ("-p", name)]
-    build = run("cargo", "build", "--locked", "--message-format=json-render-diagnostics",
-                *packages, stdout=subprocess.PIPE)
-    artifacts, paths = {}, set()
-    for line in build.stdout.splitlines():
-        msg = json.loads(line)
-        if msg["reason"] == "compiler-artifact":
-            for file in msg["filenames"]:
-                paths.add(str(Path(file).parent))
-                if file.endswith(".rlib"):
-                    artifacts[msg["target"]["name"]] = file
-    trails = root / "institute/trails"
-    for path in (trails / "Geist.lingua", trails / "geist"):
-        for action in ("check", "fmt"):
-            run(target / "debug/lingua", action, path)
-    sources = sorted((trails / "geist").glob("[0-9][0-9]-*.lingua"))
-    assert [p.name[:2] for p in sources] == [f"{i:02}" for i in range(1, 17)]
-    modules = []
-    for path in sources:
-        stage = path.name[:2]
-        if os.getenv("GEIST_STAGE", "16") not in (stage, "16"):
-            continue
-        blocks = re.findall(r"^`{3}rust\n(.*?)^`{3}$", path.read_text(), re.M | re.S)
-        code = "\n".join(blocks)
-        assert "#[test]" in code, path
-        modules.append("mod g" + stage + " {\n" + code + "\n}")
-    assert modules, "unknown stage"
-    args = ["-Ldependency=" + p for p in sorted(paths)]
-    for name in libs:
-        lib = name.replace("-", "_")
-        args.extend(["--extern", lib + "=" + artifacts[lib]])
-    exe = target / ("examples-" + os.getenv("GEIST_STAGE", "all"))
-    run("rustc", "--edition=2024", "--test", "-Dwarnings", "--crate-name", "examples",
-        *args, "-o", exe, "-", input="\n".join(modules))
-    run(exe)
-PY
-```
-
-The examples are small reference checks. Existing code can also be tested with `cargo test --locked -p geist`, `cargo test --locked -p lince-journal --lib model::`, `cargo test --locked -p lince-kernel --lib`, `cargo test --locked -p lince-karma --lib` and `cargo run --locked -p geist --example particle` in the same isolated environment. Record which tests actually ran. These commands cannot establish whole-scene behavior or GPU timing.
+For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. Use a fresh extraction before repeating relocation. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
 
 ### Check the joins between examples
 
@@ -228,7 +180,7 @@ Use a release build for native timing and the corresponding `measure` build for 
 2. Run the passive branch, a human or reference controller, an authored rule and each candidate that fits. Record support level by operation and distinguish a missing adapter from an infeasible goal. Repeat under relevant perturbations and withheld cases.
 3. Compare proposals with accepted actions and actual effects. Measure constraint violations, tracking error, intervention work, model calls, decision latency, missed deadlines, context and memory use, invalid proposals, material residuals and time to produce a result. Choose budgets per workload before declaring success.
 4. Try no provider, stale context, rejected permissions, incompatible units, deleted targets, saturation, interrupted adoption, cancellation, duplicate events and out-of-order observations. Test two simultaneous policies on one subject. The previous valid state remains available.
-5. Exercise native controls from selection through preview and keep. Run `cargo xtask test-interface all` in isolation. Keep `protein_area_filter_visible_and_selectable` first on every fast interface run. Verify the Lince requirements below against the native driver and a nested release run.
+5. Exercise native controls from selection through preview and keep. Use the prebuilt equivalent of the complete native run, `lince drive --suite all --host null`, in isolation. Keep `protein_area_filter_visible_and_selectable` first on every fast interface run. Verify the Lince requirements below against the native driver and a nested release run.
 6. Save midway, reopen in a fresh process and replay. Compare state hashes when supported and stated tolerances otherwise. Distinguish replaying a recorded action sequence from rerunning an imported model. Keep latent predictions, measured outcomes and rendered previews separate.
 7. Verify that an exported result contains only the dependencies declared in its description. An offline rule must run without weights. A passive redesign must work after every controller is removed. A scenario must retain its design source, measurement provenance and resource ledger after import.
 
@@ -241,7 +193,7 @@ Keep the mappings in `crates/interface/src/driver/requirements.rs`. Check the bu
 
 ## F · One system from first observation to reopening
 
-Connect every path here in the implementation assignment. The instructions below describe the deferred execution of that combined run. Include a journey composed after installation, absent from the shipped studies. Enter it through a newly registered control and repeat it from a headless Rule with no Workspace process. Keep UI-only actions on a live client and compare shared owner effects independently.
+Connect every path here in the implementation assignment. Execute the combined run after integration. Include a journey composed after installation, absent from the shipped studies. Enter it through a newly registered control and repeat it from a headless Rule with no Workspace process. Keep UI-only actions on a live client and compare shared owner effects independently.
 
 Run this on one revision with the same installed adapters, manifests and product entry points. Start once from the small examples and once from a captured site for which access has been granted. Use scripted answers for repeatable provider faults. Record separate evidence for an authorized real provider or device if claiming that capability. No live account, provider, physical command or publication is needed for the simulated suite.
 
@@ -308,7 +260,7 @@ Use existing vocabulary wherever people already understand it. Decide whether an
 
 Keep fixtures isolated, with scratch HOME and XDG directories for runs, and build outputs and test results under the repository target directory. No scenario needs the owner's live Park state. Physical devices, publication and external services require their own ordinary permissions.
 
-## Evidence for completion of the later verification pass
+## Evidence for completion
 
 Publish a matrix for all preceding stages with an actual trace or an explicit gap for every capability. Include stage, fixture, operation version, implementation revision, authority, run mode, reference, expected and observed values, tolerance, cost, verdict and trace digest. An explicit gap keeps that row open. Reproduce the clock, the stone bridge and the hillside from their saved experiments. Have one user reach a finished result through Fiote and another through direct controls, then compare the recorded tasks, authority, quality and final artifacts.
 }

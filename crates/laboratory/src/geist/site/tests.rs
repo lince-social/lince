@@ -487,6 +487,150 @@ fn desk_accepts_only_the_current_scoped_page() {
 }
 
 #[test]
+fn restarted_fiote_refreshes_only_its_selection_and_retires_the_old_answer() {
+    use lince_journal::model::{
+        Edit,
+        context::Served,
+        query::{Fields, Grant, Server, Source},
+    };
+    use lince_scene::doc::{DocOp, Pose, grid};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let mut store = ModelStore::create_dir(tmp.path(), grid(10_000, 16)).unwrap();
+    let mut server = Server::new(1.);
+    let grant = Grant::new([Source::Local], Fields::ALL);
+    server.grant(store.document(), HOST, grant.clone());
+    let mut desk = Desk::default();
+    let slot = *store.document().placements.keys().next().unwrap();
+    let selected = [Occurrence::top(slot)];
+    let d = desk.delegate(&store, HOST, "Fiote", vec![slot], 2).unwrap();
+    let count = |bytes: &[u8]| Some(bytes.len());
+    let old = Host::new(HOST)
+        .queue(
+            &mut desk,
+            &store,
+            &server,
+            &d.id,
+            &selected,
+            question(),
+            count,
+        )
+        .unwrap();
+    let op = DocOp::Move {
+        slot,
+        from: store.document().placements[&slot].pose,
+        to: Pose::at([1.125, 0., 2.].map(Coordinate::binary)),
+    };
+    store
+        .accept(&Edit {
+            request: "manual-correction".into(),
+            actor: None,
+            ops: vec![op.clone()],
+        })
+        .unwrap();
+    server.note(store.document(), &[op]);
+    assert!(!old.current(&server, HOST, question().task));
+
+    let mut fresh = Host::new(HOST);
+    assert!(
+        Host::new(VISITOR)
+            .restart(
+                &mut desk,
+                &store,
+                &server,
+                &old,
+                &selected,
+                question(),
+                count
+            )
+            .is_err()
+    );
+    assert!(
+        fresh
+            .restart(&mut desk, &store, &server, &old, &[], question(), count)
+            .is_err()
+    );
+    assert_eq!(desk.pending().len(), 1);
+    let current = fresh
+        .restart(
+            &mut desk,
+            &store,
+            &server,
+            &old,
+            &selected,
+            question(),
+            count,
+        )
+        .unwrap();
+    assert_eq!(current.total, 1);
+    assert!(current.encoded.len() <= question().cap);
+    assert_ne!(current.revision, old.revision);
+    assert!(current.current(&server, HOST, question().task));
+    let [pending] = desk.pending() else {
+        panic!("one fresh request required")
+    };
+    let Some(Served::Whole(page)) = &pending.context else {
+        panic!("fresh aliases required")
+    };
+    assert!(page.identities.iter().any(|(_, key)| key == &selected[0]));
+    assert_eq!(pending.offer.targets.len(), 1);
+    let action = Operation::Move {
+        target: slot,
+        to: [4., 1., 3.].map(Coordinate::binary),
+    };
+    assert!(
+        fresh
+            .answer(
+                &mut desk,
+                &mut store,
+                &mut server,
+                &old,
+                question().task,
+                &action
+            )
+            .is_err()
+    );
+    fresh
+        .answer(
+            &mut desk,
+            &mut store,
+            &mut server,
+            &current,
+            question().task,
+            &action,
+        )
+        .unwrap();
+    assert_eq!(desk.delegation(&d.id).unwrap().left(), 1);
+    let waiting = fresh
+        .queue(
+            &mut desk,
+            &store,
+            &server,
+            &d.id,
+            &selected,
+            question(),
+            count,
+        )
+        .unwrap();
+    server.grant(store.document(), HOST, grant);
+    assert!(
+        fresh
+            .restart(
+                &mut desk,
+                &store,
+                &server,
+                &waiting,
+                &selected,
+                question(),
+                count
+            )
+            .is_err()
+    );
+    assert!(desk.pending().is_empty());
+    assert_eq!(desk.history().len(), 1);
+}
+
+#[test]
 fn full_grove_is_replayable_and_independent_alternatives_share_no_stock() {
     let study = Study::default();
     assert_eq!(study.trees.len(), 12);
@@ -625,6 +769,7 @@ fn measure_context_cold_warm_and_one_visible_delta() {
         let original = host
             .page(&server, &doc, &selected, q, |b| Some(b.len()))
             .unwrap();
+        assert_eq!(original.smallest_axis_gap_m, Some(0.5));
         let encode = t.elapsed();
         let mut warm = Vec::new();
         for _ in 0..100 {
@@ -672,6 +817,7 @@ fn measure_context_cold_warm_and_one_visible_delta() {
                 "cells":cells, "candidates":candidates, "hits":host.stats.cache_hits,
                 "first_bytes":original.encoded.len(), "delta_bytes":delta.encoded.len(),
                 "first_tokens":original.tokens, "delta_tokens":delta.tokens,
+                "smallest_delivered_axis_gap_m":original.smallest_axis_gap_m,
                 "omitted":original.omitted
             })
         );

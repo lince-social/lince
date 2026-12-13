@@ -4,7 +4,7 @@
 use super::{Digest, World, digest, label};
 use lince_world::site::Water;
 use serde::{Deserialize, Serialize};
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 
 pub struct DrainageIndex {
     terrain: Digest,
@@ -38,6 +38,34 @@ pub struct Catchment {
     pub complete: bool,
     pub area_m2: Option<f64>,
     pub assumptions: String,
+}
+
+impl Catchment {
+    /// Explain a contributing edit using only the delivered edges. This is
+    /// a witness for this terrain revision, never permission to change it.
+    pub fn route(&self, from: usize) -> Result<Vec<usize>, String> {
+        if !self.complete || self.area_m2.is_none() || self.contributors.len() > 32 * 256 {
+            return Err("incomplete or unavailable catchment".into());
+        }
+        let links: BTreeMap<_, _> = self
+            .contributors
+            .iter()
+            .map(|edge| (edge.cell, edge.drains_to))
+            .collect();
+        if links.len() != self.contributors.len() || links.get(&self.outlet) != Some(&None) {
+            return Err("invalid catchment links".into());
+        }
+        let mut path = Vec::new();
+        let mut cell = from;
+        while path.len() < links.len() {
+            path.push(cell);
+            if cell == self.outlet {
+                return Ok(path);
+            }
+            cell = links.get(&cell).copied().flatten().ok_or("unavailable")?;
+        }
+        Err("cyclic catchment links".into())
+    }
 }
 
 impl World {

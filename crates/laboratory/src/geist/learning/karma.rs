@@ -218,8 +218,12 @@ impl Rule {
     pub fn prepare(&self) -> Result<Controller, String> {
         let controller =
             Controller::new(self.k_nm_per_rad, self.c_nm_s_per_rad, self.reads_wind_nm)?;
-        if self.period_ns != super::swing::PERIOD_NS || controller.rule.program != self.program {
-            return Err("unexpected rule program or decision interval".into());
+        if self.period_ns != super::swing::PERIOD_NS
+            || controller.rule.program != self.program
+            || controller.rule.k_nm_per_rad.to_bits() != self.k_nm_per_rad.to_bits()
+            || controller.rule.c_nm_s_per_rad.to_bits() != self.c_nm_s_per_rad.to_bits()
+        {
+            return Err("unexpected rule program, gain precision or decision interval".into());
         }
         Ok(controller)
     }
@@ -299,6 +303,30 @@ impl Controller {
 
     pub fn rule(&self) -> &Rule {
         &self.rule
+    }
+
+    /// Only describe dependencies after preparing the exact executable.
+    /// A teacher, its weights and demonstrations stay in study history.
+    pub fn dependencies(&self) -> serde_json::Value {
+        let mut inputs = serde_json::json!({"theta":"rad","omega":"rad/s","active":"boolean"});
+        if self.rule.reads_wind_nm {
+            inputs["wind"] = serde_json::json!("N·m");
+        }
+        serde_json::json!({
+            "schema":self.rule.program.schema,
+            "runtime":"lince-karma",
+            "inputs":inputs,
+            "decimal_places":SCALE,
+            "max_absolute_input":100,
+            "rounding":"half-even",
+            "period_ns":self.rule.period_ns,
+            "max_sample_age_exclusive_ns":self.rule.period_ns,
+            "invalid_or_inactive":"pass",
+            "proposal":{"template":"geist.hinge-torque","limit_nm":LIMIT as f64 / UNITS,
+                "duration_ns":self.rule.period_ns,"requires":"simulated hinge torque grant"},
+            "external_resources":[],
+            "required_capabilities":self.rule.program.required_capabilities,
+        })
     }
 
     /// Offline proof evaluator. Candidates remain local recommendations.
@@ -568,7 +596,7 @@ fn assess(controller: &Controller, stop: &impl Fn() -> bool) -> Result<Report, S
         ),
         feasible,
         simulated_steps: 45_000,
-        evidence: serde_json::json!({"rule":rule, "reference_reversed_shifted":tests,
+        evidence: serde_json::json!({"rule":rule, "dependencies":controller.dependencies(), "reference_reversed_shifted":tests,
             "checked_karma_decisions": 1_500, "teacher_required":false}),
         artifact: Some(package::export_rule(rule)?),
         checkpoint: None,
@@ -610,6 +638,83 @@ mod edit_tests {
     use super::*;
 
     #[test]
+    fn a_valid_teacher_with_conflicting_choices_has_no_compact_rule() {
+        let sample = |theta, omega, teacher_nm| Example {
+            theta,
+            omega,
+            wind_nm: Some(0.),
+            teacher_nm: Some(teacher_nm),
+        };
+        let examples = [
+            sample(0.1, 0., -0.16),
+            sample(0., 0.1, -0.04),
+            sample(0.1, 0., 0.16),
+        ];
+        assert!(distill(&examples[..2], true, 0.005).unwrap().is_some());
+        assert!(distill(&examples, true, 0.005).unwrap().is_none());
+    }
+
+    #[test]
+    fn brace_checks_both_deadband_edges_quiet_interval_and_restart() {
+        for sign in [-1., 1.] {
+            let mut brace = Brace::default();
+            assert!(!brace.update(0, sign * 0.009999).unwrap());
+            assert!(!brace.update(20_000_000, sign * 0.01).unwrap());
+            assert!(!brace.update(39_999_999, sign * 0.010001).unwrap());
+            assert!(brace.update(40_000_000, sign * 0.01).unwrap());
+            assert!(brace.update(41_000_000, sign * 0.003).unwrap());
+            assert!(brace.update(140_999_999, sign * 0.003001).unwrap());
+            assert!(brace.update(141_000_000, sign * 0.002999).unwrap());
+            let mut saved: Brace =
+                serde_json::from_slice(&serde_json::to_vec(&brace).unwrap()).unwrap();
+            assert!(saved.update(240_999_999, sign * 0.003).unwrap());
+            assert!(!saved.update(241_000_000, sign * 0.003).unwrap());
+            assert!(!saved.update(440_999_999, sign * 0.01).unwrap());
+            assert!(!saved.update(441_000_000, sign * 0.01).unwrap());
+            assert!(saved.update(461_000_000, sign * 0.01).unwrap());
+        }
+    }
+
+    #[test]
+    fn offline_rule_lists_its_verified_dependencies_and_refuses_altered_precision() {
+        for wind in [false, true] {
+            let controller = Controller::new(1.6, 0.4, wind).unwrap();
+            let bytes = package::export_rule(controller.rule()).unwrap();
+            let loaded = package::offline_rule(&bytes).unwrap();
+            let dependencies = loaded.dependencies();
+            assert_eq!(dependencies, controller.dependencies());
+            let inputs = dependencies["inputs"].as_object().unwrap();
+            assert_eq!(inputs.len(), loaded.rule().program.parameters.len());
+            assert!(
+                inputs
+                    .keys()
+                    .all(|k| loaded.rule().program.parameters.contains_key(&id(k)))
+            );
+            assert_eq!(inputs.contains_key("wind"), wind);
+            assert_eq!(dependencies["external_resources"], serde_json::json!([]));
+            assert!(loaded.rule().program.required_capabilities.is_empty());
+            let mut reading = Sample {
+                motion: Motion {
+                    angle: 0.1,
+                    rate: 0.2,
+                },
+                wind_nm: Some(0.05),
+                age_ns: loaded.rule().period_ns - 1,
+                active: true,
+            };
+            assert_eq!(
+                loaded.decide(&reading, &mut ()).unwrap(),
+                Decision::Apply(Torque(if wind { -0.29 } else { -0.24 }))
+            );
+            reading.age_ns += 1;
+            assert_eq!(loaded.decide(&reading, &mut ()).unwrap(), Decision::Pass);
+            let mut mutating = loaded.rule().clone();
+            mutating.c_nm_s_per_rad += 1e-9;
+            assert!(package::export_rule(&mutating).is_err());
+        }
+    }
+
+    #[test]
     fn edits_are_bounded_and_reopen_as_independent_rules() {
         for bad in [-0.0000001, 20.0000001, f64::NAN, f64::INFINITY] {
             assert!(edit(bad, 0.0, true).is_err());
@@ -621,6 +726,7 @@ mod edit_tests {
         assert_eq!(report.evidence["edit"]["requested_k_nm_per_rad"], 1.6000001);
         assert_eq!(report.evidence["rule"]["k_nm_per_rad"], 1.6);
         let rule = package::offline_rule(report.artifact.as_deref().unwrap()).unwrap();
+        assert_eq!(report.evidence["dependencies"], rule.dependencies());
         assert_eq!(rule.torque(0.1, 0.2, None), None);
         assert_eq!(rule.torque(0.1, 0.2, Some(0.05)), Some(-0.29));
         let repeated = replay(rule.rule(), &|| false).unwrap();

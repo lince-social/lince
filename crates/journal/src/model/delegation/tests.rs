@@ -384,6 +384,45 @@ fn a_delayed_answer_lands_only_when_what_it_read_is_unchanged() {
     ));
 }
 
+#[test]
+fn deleting_a_delegated_occurrence_retires_its_delayed_move_without_spending_an_edit() {
+    let mut f = fixture(3);
+    let create = Operation::PlaceCopy {
+        source: f.ids.first,
+        at: along(&f.store, f.ids.first, 250),
+    };
+    let request = f.desk.ask(&f.store, &f.delegation).unwrap().request;
+    let made = f.desk.answer(&mut f.store, &request, &create).unwrap();
+    let target = made.created[0];
+    let waiting = f.desk.ask(&f.store, &f.delegation).unwrap();
+    let late = moving(&f.store, target, 100);
+    assert!(waiting.offer.available.contains(&Available::of(&late)));
+
+    // The operator removes the copy through the same journal, then edits
+    // another placement while the old actor still holds its original offer.
+    f.desk
+        .native(&mut f.store, &Operation::Undo { request })
+        .unwrap();
+    assert!(!f.store.document().placements.contains_key(&target));
+    let edit = moving(&f.store, f.ids.second, 30);
+    f.desk.native(&mut f.store, &edit).unwrap();
+    let kept = f.store.document().clone();
+    let seen = f.store.seen();
+    assert!(matches!(
+        f.desk.answer(&mut f.store, &waiting.request, &late),
+        Err(Refused::OutOfScope(slot)) if slot == target
+    ));
+    assert!(matches!(
+        f.desk.answer(&mut f.store, &waiting.request, &late),
+        Err(Refused::Expired)
+    ));
+    assert_eq!(f.store.seen(), seen);
+    assert_eq!(f.store.document(), &kept);
+    assert!(f.store.receipt(&waiting.request).is_none());
+    assert_eq!(f.desk.delegation(&f.delegation).unwrap().used, 1);
+    assert!(f.desk.pending().is_empty());
+}
+
 /// Native and delegated effects compared through the same validation boundary: the same move
 /// from the same document gives the same document and revision, whoever asks.
 #[test]

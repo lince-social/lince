@@ -361,6 +361,9 @@ impl World {
 pub enum Operation {
     Observe(Box<Observation>),
     Promote(Promotion),
+    InspectPart {
+        part: u64,
+    },
     SurveyInventory(Box<Inventory>),
     Revert {
         camera: String,
@@ -411,6 +414,7 @@ pub fn operations() -> &'static [&'static str] {
     &[
         "Observe",
         "Promote",
+        "InspectPart",
         "SurveyInventory",
         "Revert",
         "Edit",
@@ -523,6 +527,7 @@ impl Request {
 #[serde(deny_unknown_fields)]
 pub enum Outcome {
     Observed(Review),
+    Inspected(Inspection),
     Geometry {
         parts: Vec<u64>,
     },
@@ -597,6 +602,7 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
             .map_err(|e| format!("step {} · {e}", step.id))?;
         let changed = match &outcome {
             Outcome::Audit(_)
+            | Outcome::Inspected(_)
             | Outcome::Upstream(_)
             | Outcome::Compared(_)
             | Outcome::Offered(_)
@@ -636,6 +642,9 @@ impl World {
     fn apply(&mut self, op: Operation, stop: &dyn Fn() -> bool) -> Result<Outcome, String> {
         let transaction = match op {
             Operation::Observe(obs) => return self.observe(*obs, stop).map(Outcome::Observed),
+            Operation::InspectPart { part } => {
+                return self.inspect_part(part).map(Outcome::Inspected);
+            }
             Operation::Promote(p) => {
                 let id = self.promote(p)?;
                 return Ok(Outcome::Geometry { parts: vec![id] });
@@ -729,5 +738,7 @@ impl World {
     }
 }
 
+#[cfg(test)]
+mod reconstruction;
 #[cfg(test)]
 mod tests;

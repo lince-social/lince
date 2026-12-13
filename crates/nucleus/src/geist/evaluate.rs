@@ -18,6 +18,19 @@ pub struct Frame {
 }
 
 fn exact(value: Value) -> Result<DecimalValue, String> {
+    if let Value::String(s) = &value {
+        let x = DecimalValue::parse_inferred(s).map_err(|e| e.to_string())?;
+        if x.to_string() != *s {
+            return Err("Use canonical decimal text".into());
+        }
+        return Ok(x);
+    }
+    if let Some(n) = value.as_i64() {
+        return Ok(DecimalValue::from_integer(i128::from(n)));
+    }
+    if let Some(n) = value.as_u64() {
+        return Ok(DecimalValue::from_integer(i128::from(n)));
+    }
     serde_json::from_value(value).map_err(|e| format!("Expected an exact decimal: {e}"))
 }
 
@@ -64,7 +77,9 @@ impl Domain {
                 min.is_finite() && max.is_finite() && min <= max && key(unit)
             }
             Self::Integer { min, max } => min <= max,
-            Self::Decimal { min, max } => !min.exact_numeric_cmp(*max).is_gt(),
+            Self::Decimal { min, max } | Self::DecimalText { min, max } => {
+                !min.exact_numeric_cmp(*max).is_gt()
+            }
             Self::Boolean => true,
             Self::Choice(set) => !set.is_empty() && set.len() <= 65536,
             Self::Text { bytes } => *bytes <= 4 << 20,
@@ -87,9 +102,17 @@ impl Domain {
             Self::Integer { min, max } => {
                 value.as_i64().is_some_and(|n| (*min..=*max).contains(&n))
             }
-            Self::Decimal { min, max } => exact(value.clone()).is_ok_and(|d| {
-                !min.exact_numeric_cmp(d).is_gt() && !max.exact_numeric_cmp(d).is_lt()
-            }),
+            Self::Decimal { min, max } | Self::DecimalText { min, max } => {
+                let shape = if matches!(self, Self::DecimalText { .. }) {
+                    value.is_string()
+                } else {
+                    value.is_object()
+                };
+                shape
+                    && exact(value.clone()).is_ok_and(|d| {
+                        !min.exact_numeric_cmp(d).is_gt() && !max.exact_numeric_cmp(d).is_lt()
+                    })
+            }
             Self::Boolean => value.is_boolean(),
             Self::Text { bytes } => value.as_str().is_some_and(|s| s.len() <= *bytes as usize),
             Self::Choice(set) => set.contains(value),
@@ -267,6 +290,10 @@ impl Frame {
                 }
             }
             Equal(a, b) => Ok(Value::Bool(self.eval(a)? == self.eval(b)?)),
+            EqualExact(a, b) => {
+                let (x, y) = (exact(self.eval(a)?)?, exact(self.eval(b)?)?);
+                Ok(Value::Bool(x.exact_numeric_cmp(y).is_eq()))
+            }
             Less(a, b) => {
                 let (a, b) = (self.eval(a)?, self.eval(b)?);
                 let less = if a.is_object() || b.is_object() {
@@ -294,6 +321,8 @@ impl Frame {
             Sub(a, b) => real(self.number(a)? - self.number(b)?),
             Mul(a, b) => real(self.number(a)? * self.number(b)?),
             Div(a, b) => real(self.number(a)? / self.number(b)?),
+            Exact(a) => Ok(json!(exact(self.eval(a)?)?)),
+            ExactText(a) => Ok(Value::String(exact(self.eval(a)?)?.to_string())),
             SumExact(a, b) | DifferenceExact(a, b) => {
                 let (a, b) = (exact(self.eval(a)?)?, exact(self.eval(b)?)?);
                 let result = if matches!(expr, SumExact(..)) {
@@ -329,7 +358,7 @@ impl Frame {
                 if let Some(x) = v.as_bool() {
                     return real(if x { 1.0 } else { 0.0 });
                 }
-                if v.is_object() {
+                if v.is_object() || v.is_string() {
                     return real(exact(v)?.to_f64());
                 }
                 real(numeric(&v)?)
@@ -412,6 +441,51 @@ mod tests {
         );
         assert!(numeric(&json!(9007199254740993u64)).is_err());
         assert!(Domain::Integer { min: 3, max: 2 }.validate().is_err());
+    }
+
+    #[test]
+    fn protein_decimal_strings_keep_their_scale_and_require_an_explicit_real_projection() {
+        let mut frame = Frame::new(
+            Fields::from([("part".into(), json!([{"quantity":"9007199254740993.125"}]))]),
+            json!({"small":"0.25"}),
+            Fields::new(),
+        );
+        let expression = |value| serde_json::from_value::<Expr>(value).unwrap();
+        let amount = frame
+            .eval(&expression(json!({"exact-text":{"sum-exact":[
+                {"read":"/reads/part/0/quantity"}, {"literal":"0.875"}
+            ]}})))
+            .unwrap();
+        assert_eq!(amount, "9007199254740994.000");
+        let min = DecimalValue::from_integer(9007199254740993);
+        let max = DecimalValue::from_integer(9007199254740994);
+        let grant = Domain::DecimalText { min, max };
+        assert!(grant.accepts(&amount));
+        assert!(!grant.accepts(&json!("9007199254740994.001")));
+        assert!(!grant.accepts(&json!(max)));
+        assert!(!(Domain::Decimal { min, max }).accepts(&amount));
+        assert!(numeric(&amount).is_err());
+        assert_eq!(
+            frame
+                .eval(&expression(json!({"equal-exact":[
+                    {"literal":amount},{"literal":max}
+                ]})))
+                .unwrap(),
+            true
+        );
+        assert_eq!(
+            frame
+                .eval(&expression(json!({"to-real":{"read":"/event/small"}})))
+                .unwrap(),
+            0.25
+        );
+        for text in ["NaN", "2.0kg", "1e18", "--0", " 2"] {
+            assert!(
+                frame
+                    .eval(&expression(json!({"exact":{"literal":text}})))
+                    .is_err()
+            );
+        }
     }
 
     #[test]

@@ -3,6 +3,14 @@
 #[path = "../../engine/tests/support/karma.rs"]
 mod karma;
 
+#[cfg(unix)]
+#[path = "geist/transfer.rs"]
+mod transfer;
+
+#[cfg(target_os = "linux")]
+#[path = "geist/room.rs"]
+mod room;
+
 use engine::{Engine, actions::Action};
 use nucleus::{DecimalValue, geist::Request, karma::rule_field::RuleFieldInput};
 use serde_json::{Value, json};

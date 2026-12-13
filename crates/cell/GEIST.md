@@ -8,6 +8,8 @@ The **Operation** field accepts a native call. An operation identifies an owner,
 
 Choose a rule, an artifact or a provider. Map expressions from `/reads`, `/event`, `/memory` or `/model`. Only a declared slot can replace a value inside an action's arguments. A slot combines a JSON pointer, a value expression and a bounded domain. Supply a condition on the action to omit it. An empty action list can still return a decision or record a demonstration.
 
+Protein returns a Record's quantity as decimal text. Use `{"to-real":{"read":"/reads/current/0/quantity"}}` when a numerical model needs the value. For an exact change, keep the original reading and use `sum-exact` or `difference-exact`. The expression `{"exact-text":{"sum-exact":[{"read":"/reads/current/0/quantity"},{"literal":"0.125"}]}}` adds one eighth and formats the result for `set-quantity-exact`. Restrict `/amount` with a `decimal-text` domain whose bounds carry `scale` and `value`. Use `equal-exact` to compare values across scales. The [Record journey](../laboratory/tests/geist_product.py) uses a trained model to choose a correction and checks the Record before and after approval.
+
 **Validate** resolves authority and reads. **Preview** can disclose the selected inputs to a configured provider. It never applies the proposed actions. **Save new** creates an inert revision. **Enable** binds that revision to current grants. **Run** returns the decision or a pending proposal. Approve the exact proposal or decline it. **Pause** keeps memory. **Release** ends influence and resets controller state. It does not undo prior effects. Restore or undo at the owning feature.
 
 ## Use the same host without a view
@@ -39,6 +41,28 @@ To save the example replace `preview` with `install` and omit `event`. Copy the 
 
 Replay evaluates recorded observations and outputs offline. If an acknowledgement is lost, inspect the actual owner and use `reconcile` with evidence. Several independent owners cannot commit as a single transaction. An uncertain dispatch is never silently sent twice.
 
+## Make the binding respond to a backend event
+
+Choose an existing Rule or Program. Its stable UID and the binding's UID identify different objects. Give the draft the source UID in its `karma` list. In Laboratory, open **Karma activation**, enter **Karma Program UID** and choose **Allow Program in draft**. On mobile, sign in and choose **Geist → Karma → Allow source in draft**. Save the draft, enable it and keep the new binding UID and revision.
+
+For a Rule, put the pinned binding in the consequence. For example, a Rule watching `@inventory` with condition `>=2` can offer a decision for the existing `@plan` Record. Replace `BINDING_UID` and the revision below with the enabled pair.
+
+```text
+@plan: geist({"uid":"BINDING_UID","revision":1,"operation":"decide","budget_ms":30000,"review":true})
+```
+
+On mobile **Set draft consequence** fills this field on the open Rule. Save the Rule. The decision receives the Rule's input at `/event/inputs/result/value`. Review a proposed change using the resulting ticket. A Signal additionally pins its numeric producer, lifetime and minimum confidence. The [joined Rule and Signal case](tests/geist_karma.rs) includes both the producer definition and a second Rule consuming the result.
+
+For an active Program, supply its Act template slug and destination Record instead. Choose a Program with a Manual trigger to use **Connect**, then **Trigger**, or send the following requests through the same local stream. Replace the example identifiers with the current ones. Keep the responsible Cell running for scheduled work.
+
+```json
+{"do":"connect","program":"PROGRAM_UID","template":"ACT_TEMPLATE","target":"RECORD_UID","binding":{"uid":"BINDING_UID","revision":1,"operation":"decide","budget_ms":5000,"review":true}}
+{"do":"trigger","program":"PROGRAM_UID","ticket":"manual-1"}
+{"do":"connect","program":"PROGRAM_UID","template":"ACT_TEMPLATE","target":"RECORD_UID","binding":null}
+```
+
+The last request disconnects the route. Release the binding separately to stop other activations. Replacing the binding creates a new revision that requires a new grant and connection.
+
 ## Connect another feature or policy
 
 - Ask for `{"do":"describe","owner":"native"}` to list declaration families. Add a `member` with a family name to see the source fields. Use `offer` with a concrete call and `write:true` to resolve its review requirement. Native engine calls use the action name as the member. Protein calls use the query source.
@@ -60,4 +84,4 @@ python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite \
   --output target/geist-evidence
 ```
 
-Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings.
+Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. Use `--plan-stage 02` in place of `--full` to exercise just stage 02's reference examples. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.

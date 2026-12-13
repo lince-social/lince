@@ -268,6 +268,88 @@ fn world_with_stock(component: Component, grams: u64) -> World {
 }
 
 #[test]
+fn an_upstream_fill_outside_the_crop_increases_the_outlet_load() {
+    let mut world = world_with_stock(Component::Mineral, 32_400_000);
+    let ground = world.terrain.as_mut().unwrap();
+    for (cell, height) in ground.heights_m.iter_mut().enumerate() {
+        *height = (cell % 10 + cell / 10) as f64;
+    }
+    // The visible crop covers only the drain and its immediate neighbours.
+    // The opposite corner initially drains off the far edge of the plot.
+    ground.heights_m[99] = 0.;
+    ground.drainage.insert(0);
+    let grade = |t: &Terrain| {
+        Operation::Terrain(Box::new(Grade {
+            to_m: BTreeMap::from([(99, 18.)]),
+            expected_terrain: digest(t).unwrap(),
+            material: Component::Mineral,
+            density: Densities::default(),
+            bank: 42,
+            supplemental: Some(42),
+            fill_location: 2,
+            pile_location: 3,
+            pile_capacity_m3: 0.,
+            holder: 7,
+            expected_ledger: 0,
+            transaction: 1,
+            at_s: 1,
+        }))
+    };
+    let denied = Request::new(world.clone(), vec![grade(world.terrain.as_ref().unwrap())]);
+    assert!(
+        execute(denied, || false)
+            .unwrap_err()
+            .contains("drainage load exceeded at 0")
+    );
+
+    // Compare in a permissive private branch, leaving the constrained site intact.
+    world.terrain.as_mut().unwrap().max_extra_drain_cells = 100;
+    let before = world.drainage_index().unwrap();
+    let mut walk = before.start("planner", [8; 32], 0).unwrap();
+    let first = before
+        .page(&mut walk, "planner", [8; 32], |_, _| true, |_| true)
+        .unwrap();
+    assert!(first.route(0).is_err());
+    let query = Operation::Upstream {
+        outlet: 0,
+        slices: 4,
+    };
+    let operations = vec![query.clone(), grade(world.terrain.as_ref().unwrap()), query];
+    let result = execute_ok(&Request::new(world, operations));
+    let Outcome::Upstream(old) = &result.receipts[0].outcome else {
+        unreachable!()
+    };
+    let Outcome::Terrain(edit) = &result.receipts[1].outcome else {
+        unreachable!()
+    };
+    let Outcome::Upstream(new) = &result.receipts[2].outcome else {
+        unreachable!()
+    };
+    assert!(old.complete && old.route(99).is_err());
+    assert!(edit.affected_cells.contains(&0));
+    assert_eq!(new.terrain, edit.terrain);
+    assert_ne!(new.terrain, old.terrain);
+    assert!(
+        before
+            .page(
+                &mut walk,
+                "planner",
+                [8; 32],
+                |_, pin| pin == new.terrain,
+                |_| true
+            )
+            .is_err()
+    );
+    assert_eq!(new.area_m2, Some(100.));
+    assert!(new.area_m2 > old.area_m2);
+    assert_eq!(
+        new.route(99).unwrap(),
+        vec![99, 88, 77, 66, 55, 44, 33, 22, 11, 0]
+    );
+    result.world.ledger.as_ref().unwrap().audit().unwrap();
+}
+
+#[test]
 fn arbitrary_terrain_update_preserves_components_and_flow_state() {
     let mut world = world_with_stock(Component::Mineral, 19_200_000);
     let ground = world.terrain.as_mut().unwrap();
@@ -364,8 +446,7 @@ fn frame_brief(world: &World) -> Brief {
     }
 }
 
-#[test]
-fn choose_cut_schedule_and_publish_stock_with_native_model() {
+fn measured_billet() -> World {
     let mut world = world_with_stock(Component::Custom(17), 22_500);
     world.materials.insert(
         17,
@@ -376,6 +457,104 @@ fn choose_cut_schedule_and_publish_stock_with_native_model() {
             tolerance_g: 0,
         },
     );
+    world
+}
+
+#[test]
+fn interrupted_cut_recovers_one_native_edit_and_one_inventory_posting() {
+    use crate::geist::adoption::Phase;
+
+    let initial = Request::new(
+        measured_billet(),
+        vec![Operation::Edit(Geometry::place(Part::proxy(
+            22,
+            "bench",
+            [9., 9., 1.],
+            [0.5; 3],
+        )))],
+    );
+    let old = execute_ok(&initial);
+    let mut brief = frame_brief(&old.world);
+    let preview = execute_ok(&old.next(vec![Operation::Plan(Box::new(brief.clone()))]));
+    let Outcome::Plan(options) = &preview.receipts[0].outcome else {
+        unreachable!()
+    };
+    brief.select = Some(options.candidates[0].choice);
+    let input = old.next(vec![Operation::Plan(Box::new(brief)), Operation::Audit]);
+    let next = execute_ok(&input);
+    let beam = next.world.parts[&14].stock.unwrap().lot;
+    let actor = [8; 32];
+    let cut = [9; 32];
+    for phase in [Phase::BeforeJournal, Phase::AfterJournal] {
+        let committed = phase == Phase::AfterJournal;
+        let site = tempfile::tempdir().unwrap();
+        let model = tempfile::tempdir().unwrap();
+        let mut store = ModelStore::create_dir(model.path(), Document::new()).unwrap();
+        let mut branch = Branch::open_model(site.path(), &store).unwrap();
+        let parent = old
+            .review_model(&initial, &branch, &store, None, actor, [1; 32])
+            .unwrap()
+            .keep(&mut branch, &mut store, |_, _| Ok(()))
+            .unwrap();
+        let before = store.seen();
+        let review = next
+            .review_model(&input, &branch, &store, Some(parent), actor, cut)
+            .unwrap();
+        branch.interrupt_at(phase);
+        let failure = review
+            .keep(&mut branch, &mut store, |manifest, ops| {
+                assert!(manifest.products.contains_key(&Product::Ledger));
+                assert!(manifest.products.contains_key(&Product::Journal));
+                assert!(!ops.is_empty());
+                Ok(())
+            })
+            .unwrap_err();
+        assert!(failure.starts_with("interrupted"), "{failure}");
+        assert!(branch.head().is_err());
+        drop(branch);
+        drop(store);
+        assert!(Branch::open(site.path()).is_err());
+        let mut store = ModelStore::open_dir(model.path()).unwrap().0;
+        let mut branch = Branch::open_model(site.path(), &store).unwrap();
+        let head = branch.head().unwrap().unwrap();
+        let current = Reply::load(&branch, head).unwrap();
+        let expected = if committed { &next } else { &old };
+        assert_eq!(digest(&current).unwrap(), digest(expected).unwrap());
+        assert_eq!(
+            store.document().placements.len(),
+            expected.world.parts.len()
+        );
+        assert_eq!(
+            branch.published(actor, cut).unwrap(),
+            committed.then_some(head)
+        );
+        assert_eq!(store.seen(), before + u64::from(committed));
+        // Retry the exact operation twice even when its first acknowledgement
+        // was lost. The native and scenario receipts must stay in agreement.
+        let root = review.keep(&mut branch, &mut store, |_, _| Ok(())).unwrap();
+        assert_eq!(
+            review
+                .keep(&mut branch, &mut store, |_, _| panic!("duplicate"))
+                .unwrap(),
+            root
+        );
+        assert_eq!(store.seen(), before + 1);
+        assert_eq!(store.document().placements.len(), 2);
+        assert_eq!(branch.published(actor, cut).unwrap(), Some(root));
+        let final_state = Reply::load(&branch, root).unwrap();
+        let ledger = final_state.world.ledger.unwrap();
+        assert_eq!(ledger.postings().len(), 1);
+        assert!(ledger.pending().next().is_none());
+        assert_eq!(ledger.origins(beam), [42]);
+        assert!(ledger.lot(42).is_none());
+        assert_eq!(ledger.lot(beam).unwrap().mass().unwrap(), 21_000);
+        ledger.audit().unwrap();
+    }
+}
+
+#[test]
+fn choose_cut_schedule_and_publish_stock_with_native_model() {
+    let world = measured_billet();
     let mut brief = frame_brief(&world);
     let preview = execute_ok(&Request::new(
         world.clone(),

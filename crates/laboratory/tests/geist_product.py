@@ -25,6 +25,52 @@ def digest(path):
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+PLAN = "test-laboratory-geist_plan"
+STAGES = [f"{n:02}" for n in range(1, 17)]
+
+
+def collect_tests(status, output, report, selected):
+    """Keep the exact named verdicts alongside the unmodified harness log."""
+    program = status["case"]
+    path = output / (program + ".log")
+    content = path.read_text(errors="replace")
+    status["log_sha256"] = digest(path)
+    outcomes = re.findall(r"^test (\S+) \.\.\. (ok|FAILED|ignored)\b", content, re.M)
+    status["cases"] = dict(outcomes)
+    counts = re.search(
+        r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; "
+        r"(\d+) ignored; (\d+) measured; (\d+) filtered out", content)
+    if not counts:
+        require(status["exit_code"] != 0, "Test harness produced no summary")
+        return
+    status["tests"] = dict(zip(
+        ("passed", "failed", "ignored", "measured", "filtered"), map(int, counts.groups())))
+    if status["exit_code"]:
+        return
+    require(len({k for k, v in outcomes if v == "ok"}) == status["tests"]["passed"],
+            "Missing or ambiguous case results")
+    if program == PLAN:
+        for stage in ([selected] if selected and selected != "16" else STAGES):
+            require(any(k.startswith("g" + stage + "::") and v == "ok" for k, v in outcomes),
+                    "No passing reference case for stage " + stage)
+    if program == "test-laboratory-geist" and report["full"]:
+        require(status["cases"].get("integrated_studies_one_worker_binary") == "ok",
+                "No joined trial sweep")
+        # The worker matrix contains the measured values and explicit gaps.
+        # Preserve its original bytes so that Matrix::reopen can validate it.
+        rows = [line for line in content.splitlines()
+                if line.startswith("{") and '"implementation_revision":' in line]
+        require(len(rows) == 1, "Expected the retained worker matrix")
+        matrix = json.loads(rows[0])
+        require(matrix["implementation_revision"] == report["revision"], "Stale matrix")
+        require([r["stage"] for r in matrix["coverage"]] == list(range(1, 17)),
+                "Incomplete matrix")
+        path = output / "matrix.json"
+        path.write_text(rows[0])
+        report["measurements"] = dict(path=path.name, sha256=digest(path),
+                                     trials=len(matrix["trials"]), coverage=matrix["coverage"])
+
+
 def require(condition, detail):
     if not condition:
         raise AssertionError(str(detail))
@@ -58,6 +104,58 @@ def scratch(directory):
         env[name] = str(path)
     env.update(RUST_MIN_STACK="33554432", RUST_BACKTRACE="1", WGPU_BACKEND="vulkan")
     return env
+
+
+def control_record(send, artifact):
+    """Reuse a newly trained policy against a native Record created in this run."""
+    def enable(draft):
+        ref = send("install", draft=draft)["binding"]
+        send("change", binding=ref, change="enable")
+        return ref
+
+    def readback(call):
+        rows = send("read", call=call)
+        require(len(rows) == 1 and rows[0]["uid"] == call["subject"], rows)
+        return rows[0]["quantity"]
+
+    create = dict(owner="engine", member="create-record", version=1,
+                  args=dict(kind="plain", head="Unseen test fixture", slug=None, quantity=0.25))
+    source = enable(dict(name="Create a target", budget_ms=30000, runtime="rule",
+                         reads={}, actions=[dict(call=create)]))
+    origin = send("invoke", binding=source, ticket="new")
+    require(origin["status"] == "committed", origin)
+    uid = origin["effects"][0]["created"]
+    send("change", binding=source, change="release")
+    observation = dict(owner="protein", member="record", version=1, subject=uid,
+                       args={"fields": ["uid", "quantity"]})
+    before = readback(observation)
+    require(float(before) == 0.25, before)
+    actual = {"read": "/reads/current/0/quantity"}
+    model = dict(artifact=artifact, inputs=[{"to-real": actual}], outputs=["choice"])
+    score = {"read": "/model/choice"}
+    # The model selects a correction. Exact arithmetic stays in the Rule.
+    difference = {"if": [{"less": [score, {"literal": 0}]},
+                         {"literal": "0.125"}, {"literal": "0.375"}]}
+    value = {"exact-text": {"sum-exact": [actual, difference]}}
+    limits = {"decimal-text": dict(min=dict(value="0", scale=0), max=dict(value="1", scale=0))}
+    write = dict(owner="engine", member="set-quantity-exact", version=1, subject=uid,
+                 args=dict(amount="0"))
+    action = dict(call=write, review=True, slots={"/amount":dict(domain=limits, value=value)})
+    draft = dict(name="New link", budget_ms=60000, reads={"current":observation},
+                 runtime=dict(model=model), actions=[action], result=score)
+    ref = enable(draft)
+    ticket = dict(binding=ref, ticket="correct")
+    pending = send("invoke", **ticket)
+    require(pending["status"] == "proposed" and readback(observation) == before, pending)
+    expected = "0.375" if pending["decision"]["result"] < 0 else "0.625"
+    accepted = send("review", accept=True, **ticket)
+    require(accepted["status"] == "committed" and readback(observation) == expected, accepted)
+    require(send("invoke", **ticket) == accepted, "Retry changed the accepted action")
+    send("change", binding=ref, change="release")
+    offline = send("replay", **ticket)
+    require(offline["matches"] and not offline["external_calls"], offline)
+    require(readback(observation) == expected, "Release or replay changed the native owner")
+    return dict(before=before, after=expected, receipt=accepted)
 
 
 def journey(lince, env, directory, output):
@@ -144,6 +242,8 @@ def journey(lince, env, directory, output):
                 send("change", binding=key, change="release")
                 (output / "job.json").write_text(json.dumps({"artifact":artifact,"head":end,
                                                            "ticket":result,"timings_ns":elapsed}))
+                correction = control_record(send, artifact)
+                (output / "record.json").write_text(json.dumps(correction, indent=2))
             finally:
                 process.stdin.close()
                 process.wait(timeout=60)
@@ -163,7 +263,11 @@ def main():
     parser.add_argument("--relocate", action="store_true")
     parser.add_argument("--revision")
     parser.add_argument("--only", action="append", default=[])
+    parser.add_argument("--plan-stage", choices=STAGES,
+                        help="Run the designated examples only. Stage 16 joins all stages.")
     args = parser.parse_args()
+    if args.plan_stage:
+        args.only.append(PLAN)
     bundle = args.bundle.resolve()
     output = args.output.resolve()
     require(output.is_relative_to(Path("target").resolve()), "Write evidence under target/")
@@ -192,16 +296,7 @@ def main():
                                                 timeout=7200 if args.full else 1800)
                     status["exit_code"] = result.returncode
                     if name.startswith("test-"):
-                        counts = re.search(
-                            r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; "
-                            r"(\d+) ignored; (\d+) measured; (\d+) filtered out",
-                            (output / (name + ".log")).read_text(errors="replace"),
-                        )
-                        if counts:
-                            status["tests"] = dict(zip(
-                                ("passed", "failed", "ignored", "measured", "filtered"),
-                                map(int, counts.groups()),
-                            ))
+                        collect_tests(status, output, report, args.plan_stage)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
                 else:
                     journey(bundle / "lince", env, root, output)
@@ -232,6 +327,8 @@ def main():
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
+        if name == PLAN and args.plan_stage and args.plan_stage != "16":
+            flags.append("g" + args.plan_stage + "::")
         if meta["kind"] != "test":
             filters = {
                 "geist": [], "plan": [], "dynamics": ["areas", "articulation", "jointed"],
@@ -241,7 +338,7 @@ def main():
             }
             flags += filters.get(Path(meta["source"]).parts[1], ["geist"])
         if args.full and name.startswith("test-laboratory-"):
-            flags += ["--include-ignored"]
+            flags += ["--include-ignored", "--show-output"]
         stage(name, [bundle / name, *flags])
     stage("upgrade", [sys.executable, "-IB", Path("crates/store/tests/geist_upgrade.py")])
     stage("provider", [sys.executable, "-IB", Path(__file__).with_name("geist_provider.py")])
@@ -250,6 +347,8 @@ def main():
     if args.full:
         drive("interface", "all")
     failed = [r["case"] for r in report["runs"] if r["outcome"] != "pass"]
+    unknown = set(args.only).difference(r["case"] for r in report["runs"])
+    require(not unknown, f"Unknown or unavailable cases {sorted(unknown)}")
     require(report["runs"] and not failed, f"Failed cases {failed}")
     print("Evidence", output / "report.json")
 

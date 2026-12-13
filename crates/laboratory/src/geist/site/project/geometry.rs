@@ -45,7 +45,59 @@ pub struct Hypothesis {
     pub label: String,
     pub model: Digest,
     pub distinguishing_measurement: String,
+    /// Reference to evidence. An untrusted scenario cannot verify itself
+    /// by supplying a digest. Its owner resolves the referenced receipt.
     pub verified_by: Option<Digest>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceEvidence {
+    pub camera: String,
+    pub subject: u64,
+    pub capture: Digest,
+    pub last_seen: Digest,
+    pub calibration: u64,
+    pub fidelity: super::Fidelity,
+    pub visible: bool,
+    pub masked: bool,
+    /// A moved proxy does not reveal what was behind the original shell.
+    pub background_unknown: bool,
+}
+
+/// Only the observed shell and counted mass are available to the worker.
+/// Possible mechanisms stay separate from those measurements.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Inspection {
+    pub part: u64,
+    pub revision: u64,
+    pub source: Option<SourceEvidence>,
+    pub inertia_kg_m2: Option<[f64; 3]>,
+    pub hypotheses: Vec<Hypothesis>,
+    pub questions: Vec<String>,
+}
+
+impl Inspection {
+    /// A caller with access to independent measurements can resolve a
+    /// unique mechanism for the selected revision. A label is never proof.
+    pub fn verified_model(
+        &self,
+        verify: impl Fn(&Self, Digest, Digest) -> bool,
+    ) -> Result<Option<Digest>, String> {
+        let mut accepted = None;
+        for h in &self.hypotheses {
+            if h.verified_by
+                .is_some_and(|proof| verify(self, h.model, proof))
+            {
+                if accepted.is_some_and(|model| model != h.model) {
+                    return Err("conflicting interior evidence".into());
+                }
+                accepted = Some(h.model);
+            }
+        }
+        Ok(accepted)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -248,6 +300,44 @@ impl SceneCapture {
 }
 
 impl World {
+    pub fn inspect_part(&self, id: u64) -> Result<Inspection, String> {
+        let part = self.parts.get(&id).ok_or("missing selected part")?;
+        let source = if let Origin::Observation { camera, subject } = &part.origin {
+            let layer = self.observations.get(camera).ok_or("missing observation")?;
+            let track = layer.tracks.get(subject).ok_or("missing subject")?;
+            Some(SourceEvidence {
+                camera: camera.clone(),
+                subject: *subject,
+                capture: layer.pin.digest,
+                last_seen: track.last_seen,
+                calibration: layer.pin.calibration,
+                fidelity: track.fidelity,
+                visible: track.visible,
+                masked: track.visible && track.promoted,
+                background_unknown: !track.visible
+                    || part.centre_m != track.at_m
+                    || part.extent_m != track.extent_m,
+            })
+        } else {
+            None
+        };
+        let questions = part
+            .hypotheses
+            .iter()
+            .map(|h| h.distinguishing_measurement.clone())
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .collect();
+        Ok(Inspection {
+            part: id,
+            revision: part.revision,
+            source,
+            inertia_kg_m2: part.inertia(self)?,
+            hypotheses: part.hypotheses.clone(),
+            questions,
+        })
+    }
+
     pub(super) fn validate_parts(&self) -> Result<(), String> {
         let mut installed = BTreeSet::new();
         let mut observed = BTreeSet::new();

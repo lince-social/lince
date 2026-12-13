@@ -13,7 +13,7 @@ use opus_rs::OpusDecoder;
 use str0m::{
     Candidate, Event, IceConnectionState, Input, Output, Rtc,
     change::{SdpAnswer, SdpOffer, SdpPendingOffer},
-    media::{Direction, MediaKind, MediaTime, Mid},
+    media::{Direction, KeyframeRequestKind, MediaKind, MediaTime, Mid},
     net::{Protocol, Receive},
 };
 
@@ -139,15 +139,41 @@ pub enum Received {
     Video(VideoFrame),
 }
 
+// Raw images can be replaced freely. An encoded delta depends on earlier
+// images, including any that were skipped in the single-slot queues.
+#[derive(Default)]
+struct VideoInput {
+    packet: Option<Arc<[u8]>>,
+    synced: bool,
+    requested: bool,
+}
+
+impl VideoInput {
+    /// Returns true once per gap to request an independent picture.
+    fn push(&mut self, data: Arc<[u8]>, keyframe: bool, contiguous: bool) -> bool {
+        if data.len() > MAX_PACKET
+            || data.is_empty()
+            || (!keyframe && (!self.synced || !contiguous || self.packet.is_some()))
+        {
+            self.synced = false;
+            return !std::mem::replace(&mut self.requested, true);
+        }
+        self.synced = true;
+        self.requested = false;
+        self.packet = Some(data);
+        false
+    }
+}
+
 struct VideoReceiver {
-    input: Arc<Mutex<[Option<Vec<u8>>; 2]>>,
+    input: Arc<Mutex<[VideoInput; 2]>>,
     output: [LatestVideo; 2],
     active: Arc<AtomicBool>,
 }
 
 impl VideoReceiver {
     fn new() -> Result<Self> {
-        let input = Arc::new(Mutex::new([None::<Vec<u8>>, None]));
+        let input = Arc::new(Mutex::new([VideoInput::default(), VideoInput::default()]));
         let output = [LatestVideo::default(), LatestVideo::default()];
         let active = Arc::new(AtomicBool::new(true));
         let pending = input.clone();
@@ -159,17 +185,20 @@ impl VideoReceiver {
                 let mut decoders = [None, None];
                 while running.load(Ordering::Acquire) {
                     for index in 0..2 {
-                        let packet =
-                            pending.lock().unwrap_or_else(|e| e.into_inner())[index].take();
+                        let packet = pending.lock().unwrap_or_else(|e| e.into_inner())[index]
+                            .packet
+                            .take();
                         let Some(packet) = packet else { continue };
                         if decoders[index].is_none() {
                             decoders[index] = VideoDecoder::new().ok();
                         }
-                        if let Some(decoder) = &mut decoders[index] {
-                            match decoder.decode(&packet) {
-                                Ok(Some(frame)) => frames[index].publish(frame),
-                                Ok(None) => {}
-                                Err(_) => decoders[index] = None,
+                        match decoders[index].as_mut().map(|d| d.decode(&packet)) {
+                            Some(Ok(Some(frame))) => frames[index].publish(frame),
+                            Some(Ok(None)) => {}
+                            _ => {
+                                decoders[index] = None;
+                                pending.lock().unwrap_or_else(|e| e.into_inner())[index] =
+                                    VideoInput::default();
                             }
                         }
                     }
@@ -205,6 +234,7 @@ pub struct Peer {
     local_candidates: Vec<Candidate>,
     restarting: bool,
     sent: [u64; 4],
+    video_synced: [bool; 2],
     audio: [OpusDecoder; 2],
     received: [VecDeque<AudioFrame>; 2],
     video: Option<VideoReceiver>,
@@ -242,6 +272,7 @@ impl Peer {
             local_candidates,
             restarting: false,
             sent: [0; 4],
+            video_synced: [false; 2],
             audio: [
                 OpusDecoder::new(48_000, 1).map_err(error)?,
                 OpusDecoder::new(48_000, 1).map_err(error)?,
@@ -423,7 +454,21 @@ impl Peer {
                     continue;
                 };
                 for packet in self.sources.packets(source, self.sent[index]) {
+                    let consecutive = packet.sequence == self.sent[index] + 1;
                     self.sent[index] = packet.sequence;
+                    // One slow peer may miss an encoded picture before RTP even
+                    // assigns sequence numbers. Its receiver cannot see that gap.
+                    if !source.audio() {
+                        let synced = &mut self.video_synced[index - 2];
+                        if !packet.keyframe && (!consecutive || !*synced) {
+                            if !consecutive {
+                                self.sources.keyframe(source);
+                            }
+                            *synced = false;
+                            continue;
+                        }
+                        *synced = false;
+                    }
                     if packet.at.elapsed()
                         > Duration::from_millis(if source.audio() { 100 } else { 500 })
                     {
@@ -443,6 +488,9 @@ impl Peer {
                     writer
                         .write(pt, packet.at, time, packet.data)
                         .map_err(error)?;
+                    if !source.audio() {
+                        self.video_synced[index - 2] = true;
+                    }
                 }
             }
         }
@@ -490,12 +538,20 @@ impl Peer {
                             self.received[index].pop_front();
                         }
                         self.received[index].push_back(frame);
-                    } else if data.data.len() <= MAX_PACKET {
+                    } else {
                         let receiver = match &mut self.video {
                             Some(receiver) => receiver,
                             slot @ None => slot.insert(VideoReceiver::new()?),
                         };
-                        receiver.input.lock().map_err(error)?[index - 2] = Some(data.data.to_vec());
+                        let keyframe = data.is_keyframe();
+                        let request = receiver.input.lock().map_err(error)?[index - 2].push(
+                            data.data,
+                            keyframe,
+                            data.contiguous,
+                        );
+                        if request && let Some(mut writer) = self.rtc.writer(data.mid) {
+                            let _ = writer.request_keyframe(data.rid, KeyframeRequestKind::Pli);
+                        }
                     }
                 }
                 Output::Event(_) => {}
@@ -554,6 +610,31 @@ fn description(sdp: &str) -> Result<Vec<Mid>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn video_waits_for_a_keyframe_at_join_and_after_network_or_queue_loss() {
+        let mut input = VideoInput::default();
+        let frame = || Arc::<[u8]>::from([1, 2, 3]);
+        assert!(input.push(frame(), false, true));
+        assert!(!input.push(frame(), false, true));
+        assert!(input.packet.is_none());
+
+        assert!(!input.push(frame(), true, false));
+        assert!(input.packet.take().is_some());
+        assert!(!input.push(frame(), false, true));
+        assert!(input.packet.take().is_some());
+        assert!(input.push(frame(), false, false));
+        assert!(input.packet.is_none());
+
+        let key = frame();
+        assert!(!input.push(key.clone(), true, true));
+        assert!(input.push(frame(), false, true));
+        assert!(Arc::ptr_eq(&key, &input.packet.take().unwrap()));
+        assert!(!input.push(frame(), false, true));
+        assert!(input.packet.is_none());
+        assert!(!input.push(frame(), true, true));
+        assert!(input.packet.is_some());
+    }
 
     #[test]
     fn offline_defaults_do_not_contact_discovery_or_relay_servers() {

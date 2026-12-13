@@ -11,11 +11,16 @@ use std::{
 
 use opus_rs::{Application, OpusEncoder};
 
-use super::{codec::VideoEncoder, error, peer::Source};
+use super::{
+    codec::{EncodedFrame, VideoEncoder},
+    error,
+    peer::Source,
+};
 use crate::{MediaError, Result, audio::FRAME_SAMPLES, video::VideoFrame};
 
 #[derive(Clone)]
 pub(crate) struct Packet {
+    pub keyframe: bool,
     pub sequence: u64,
     pub timestamp: u64,
     pub at: Instant,
@@ -122,6 +127,7 @@ impl Sources {
         track.sequence += 1;
         track.audio_time = track.audio_time.max(clock);
         let packet = Packet {
+            keyframe: false,
             sequence: track.sequence,
             timestamp: track.audio_time,
             at: Instant::now(),
@@ -188,7 +194,7 @@ impl Sources {
                             let ratio = (maximum as f64 / input.width() as f64).min(1.0);
                             let width = ((input.width() as f64 * ratio) as usize / 2 * 2).max(16);
                             let height = ((input.height() as f64 * ratio) as usize / 2 * 2).max(16);
-                            let result = (|| -> Result<Option<Vec<u8>>> {
+                            let result = (|| -> Result<Option<EncodedFrame>> {
                                 if encoders[index - 2]
                                     .as_ref()
                                     .is_none_or(|e| e.dimensions() != (width, height))
@@ -213,13 +219,14 @@ impl Sources {
                                 continue;
                             }
                             match result {
-                                Ok(Some(data)) => {
+                                Ok(Some(encoded)) => {
                                     track.sequence += 1;
                                     let packet = Packet {
+                                        keyframe: encoded.keyframe,
                                         sequence: track.sequence,
                                         timestamp: started.elapsed().as_micros() as u64 * 90 / 1000,
                                         at: Instant::now(),
-                                        data: data.into(),
+                                        data: encoded.data.into(),
                                     };
                                     track.packets.clear();
                                     track.packets.push_back(packet);

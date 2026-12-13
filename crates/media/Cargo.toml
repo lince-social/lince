@@ -9,7 +9,7 @@ description = "Native desktop capture and peer media for Lince."
 
 [features]
 default = []
-native = ["dep:str0m", "dep:opus-rs", "dep:sonora", "dep:rav1e", "dep:rav1d", "dep:scrcap", "dep:if-addrs", "dep:turn-client-proto", "dep:turn-client-rustls", "dep:rustls", "dep:webpki-roots", "dep:flexaudio", "dep:cpal", "dep:nokhwa", "dep:tokio", "dep:x11rb", "dep:windows-sys"]
+native = ["dep:str0m", "dep:opus-rs", "dep:sonora", "dep:rav1e", "dep:rav1d", "dep:libc", "dep:scrcap", "dep:if-addrs", "dep:turn-client-proto", "dep:turn-client-rustls", "dep:rustls", "dep:webpki-roots", "dep:flexaudio", "dep:cpal", "dep:nokhwa", "dep:tokio", "dep:x11rb", "dep:windows-sys"]
 
 [dependencies]
 str0m = { version = "=0.23.1", default-features = false, features = ["rust-crypto"], optional = true }
@@ -17,6 +17,7 @@ opus-rs = { version = "=0.1.42", optional = true }
 sonora = { version = "=0.2.0", optional = true }
 rav1e = { version = "=0.8.1", default-features = false, features = ["threading"], optional = true }
 rav1d = { version = "=1.1.0", default-features = false, features = ["bitdepth_8"], optional = true }
+libc = { version = "=0.2.191", optional = true }
 scrcap = { version = "=0.1.0-alpha.2", optional = true }
 if-addrs = { version = "=0.15.0", optional = true }
 turn-client-proto = { version = "=0.7.3", default-features = false, features = ["std"], optional = true }

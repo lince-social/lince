@@ -331,6 +331,50 @@ mod tests {
     }
 
     #[test]
+    fn area_returns_focus_across_a_split_pointer_transfer_but_not_a_blur() {
+        use lince_wire::UiEvent;
+
+        for (end, blur) in [
+            ("Exit run", false),
+            ("Discard Area run", false),
+            ("Exit run", true),
+        ] {
+            let mut d = area_and_castle();
+            click(&mut d, 4, "Outside control");
+            let outside = Some((4, node(&d, 4, "Outside control")));
+            assert_eq!(d.c.w.focus, outside);
+            d.send(UiEvent::KeyboardHeld { on: true });
+            d.send(UiEvent::Focus {
+                item: 4,
+                gained: false,
+                by_keyboard: false,
+            });
+            d.pump();
+            assert!(d.c.w.focus.is_none());
+            if blur {
+                d.send(UiEvent::KeyboardHeld { on: false });
+                d.pump();
+                d.send(UiEvent::KeyboardHeld { on: true });
+            }
+            d.send(UiEvent::Focus {
+                item: 2,
+                gained: true,
+                by_keyboard: false,
+            });
+            d.pump();
+            click(&mut d, 2, "Enter Area run");
+            click(&mut d, 2, "Bind next mounted application");
+            d.press(RIGHT);
+            assert!(value(&d, 2, "Area run").contains("Bumped mounted application"));
+            click(&mut d, 2, end);
+            assert_eq!(d.c.w.focus, if blur { None } else { outside });
+            if !blur {
+                assert_eq!(d.focus, Some(4));
+            }
+        }
+    }
+
+    #[test]
     fn remounting_a_window_does_not_rebind_the_area_obstacle() {
         use lince_wire::UiEvent;
 

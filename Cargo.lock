@@ -7691,6 +7691,7 @@ dependencies = [
  "cpal",
  "flexaudio",
  "if-addrs",
+ "libc",
  "nokhwa",
  "opus-rs",
  "rav1d",

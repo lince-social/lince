@@ -188,14 +188,23 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             w.set_focus(Some(board));
         }
     });
-    // A pointer press focuses Enter before its click runs. Keep the preceding
-    // control while idle, including its binding generation in case a row is reused.
-    // Tabbing to Enter, in contrast, makes Enter the keyboard's return target.
+    // Stage can report the old item's focus loss a turn before the pointer
+    // press on Enter. Keep its return target across that handoff. A real blur,
+    // an explicit clear within the item, or keyboard navigation supersedes it.
     w.effect(move |w| {
         let focus = w.focus_tracked();
-        if !active.get() && (focus != Some(enter) || w.focus_by_keyboard) {
-            previous.set(w.focus.map(|(item, n)| (item, n, w.rows.ver[n as usize])));
+        if active.get() || (focus == Some(enter) && !w.focus_by_keyboard) {
+            return;
         }
+        if focus.is_none()
+            && w.keyboard_held()
+            && previous
+                .get()
+                .is_some_and(|(item, ..)| w.stage_focus != Some(item))
+        {
+            return;
+        }
+        previous.set(w.focus.map(|(item, n)| (item, n, w.rows.ver[n as usize])));
     });
     let end = leave.clone();
     look::button(w, row, "Exit run", move |w| end(w));

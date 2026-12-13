@@ -21,6 +21,11 @@ use crate::{MediaError, Result, video::VideoFrame};
 
 pub const MAX_PACKET: usize = 1_048_576;
 
+pub struct EncodedFrame {
+    pub data: Vec<u8>,
+    pub keyframe: bool,
+}
+
 pub struct VideoEncoder {
     context: Context<u8>,
     width: usize,
@@ -58,7 +63,7 @@ impl VideoEncoder {
         (self.width, self.height)
     }
 
-    pub fn encode(&mut self, input: &VideoFrame, keyframe: bool) -> Result<Option<Vec<u8>>> {
+    pub fn encode(&mut self, input: &VideoFrame, keyframe: bool) -> Result<Option<EncodedFrame>> {
         let mut frame = self.context.new_frame();
         // rav1e pads each plane above and to the left, with different origins
         // for luma and chroma. Keep the padded stride between visible rows.
@@ -93,7 +98,14 @@ impl VideoEncoder {
         self.context.send_frame((frame, params)).map_err(error)?;
         loop {
             match self.context.receive_packet() {
-                Ok(packet) if packet.data.len() <= MAX_PACKET => return Ok(Some(packet.data)),
+                // The encoder has lookahead. A forced keyframe may be emitted several
+                // calls after the request, so use the type of the actual output.
+                Ok(packet) if packet.data.len() <= MAX_PACKET => {
+                    return Ok(Some(EncodedFrame {
+                        data: packet.data,
+                        keyframe: packet.frame_type == FrameType::KEY,
+                    }));
+                }
                 Ok(_) => return Err(MediaError("Encoded video exceeded the frame limit".into())),
                 Err(EncoderStatus::Encoded) => continue,
                 Err(EncoderStatus::NeedMoreData) => return Ok(None),
@@ -114,8 +126,10 @@ impl VideoDecoder {
         }
         // SAFETY: dav1d_default_settings initializes the entire settings value.
         let mut settings = unsafe { settings.assume_init() };
-        settings.n_threads = 1;
-        settings.max_frame_delay = 1;
+        // In rav1d 1.1.0 the synchronous error path can release the frame header
+        // twice and abort the process. Frame workers report errors via get_picture.
+        settings.n_threads = 2;
+        settings.max_frame_delay = 2;
         settings.apply_grain = 0;
         settings.frame_size_limit = 1920 * 1080;
         let mut context = None;
@@ -157,9 +171,18 @@ impl VideoDecoder {
         }
         let mut picture = Dav1dPicture::default();
         // SAFETY: The decoder is open and `picture` is writable output storage.
-        let got = unsafe { dav1d_get_picture(self.0, Some(NonNull::from(&mut picture))) };
-        if got.0 < 0 {
+        let mut got = unsafe { dav1d_get_picture(self.0, Some(NonNull::from(&mut picture))) };
+        if got.0 == -libc::EAGAIN {
+            // Each call packet is a complete temporal unit. Drain the worker now so
+            // the last picture of a stationary share never waits for another packet.
+            // SAFETY: No picture reference was returned and the decoder is still open.
+            got = unsafe { dav1d_get_picture(self.0, Some(NonNull::from(&mut picture))) };
+        }
+        if got.0 == -libc::EAGAIN {
             return Ok(None);
+        }
+        if got.0 < 0 {
+            return Err(MediaError("AV1 picture decoding failed".into()));
         }
         let result = Self::frame(&picture);
         // SAFETY: The successful get gave us an owned picture reference, and all reads are done.
@@ -250,11 +273,38 @@ mod tests {
         let mut packets = 0;
         for i in 0..64 {
             if let Some(packet) = encoder.encode(&frame, i == 0).unwrap() {
-                assert!(!packet.is_empty());
+                assert!(!packet.data.is_empty());
                 packets += 1;
             }
         }
         assert!(packets >= 56, "only {packets} packets from 64 frames");
+    }
+
+    #[test]
+    fn a_late_join_can_display_each_independent_picture_without_a_followup_packet() {
+        let mut encoder = VideoEncoder::new(160, 90, 1_000_000).unwrap();
+        let mut keys = 0;
+        let mut deltas = 0;
+        for i in 0..64 {
+            let color = if i % 2 == 0 || i < 12 {
+                [228, 20, 31, 255]
+            } else {
+                [20, 31, 228, 255]
+            };
+            let frame = VideoFrame::new(160, 90, color.repeat(160 * 90)).unwrap();
+            let Some(packet) = encoder.encode(&frame, i % 17 == 0).unwrap() else {
+                continue;
+            };
+            if !packet.keyframe {
+                deltas += 1;
+                continue;
+            }
+            let mut decoder = VideoDecoder::new().unwrap();
+            let decoded = decoder.decode(&packet.data).unwrap().expect("keyframe");
+            assert_eq!((decoded.width(), decoded.height()), (160, 90));
+            keys += 1;
+        }
+        assert!(keys >= 3 && deltas > 0, "keys {keys}, deltas {deltas}");
     }
 
     #[test]
@@ -276,7 +326,7 @@ mod tests {
             let Some(packet) = encoder.encode(&source, i == 0).unwrap() else {
                 continue;
             };
-            let Some(frame) = decoder.decode(&packet).unwrap() else {
+            let Some(frame) = decoder.decode(&packet.data).unwrap() else {
                 continue;
             };
             assert_eq!(

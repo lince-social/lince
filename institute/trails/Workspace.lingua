@@ -87,26 +87,28 @@ For physical Park use the same input counts and release settings. Record CPU and
 
 | Stage | State | Remaining check |
 | --- | --- | --- |
-| 005b | Both deadlines fail intermittently | Five of six untraced journal runs exceeded 50 ms. The last three edit runs met 5 ms at p95 after two earlier misses. Identify which delays coincide with filesystem commits and which originate in the application. |
+| 005b | Storage timing still fails | Keep edit acknowledgement below 5 ms at p95 and every journal batch durable within 50 ms. Preserve all acknowledged data through a fresh-process reopen. |
 
-On December 13 the local release ran one trial at a time on the laptop’s Btrfs SSD, with compilation stopped. Each edit trial moved one of 10,000 placements 200 times. The largest edit was 150 B. Each journal trial covered 1,427 batches. The following measurements used no syscall tracing.
+The journal now hands an already due sync to its helper before a later edit can block it. Entries received together keep the same arrival time even when an earlier group starts syncing. Two tests reproduced these failures independently of the SSD and passed after the fix. A write or permission check already running when a deadline arrives can still delay the handoff.
 
-| Measurement | Limit | Trial 1 | Trial 2 | Trial 3 |
-| --- | --- | --- | --- | --- |
-| Edit acknowledgement at p95 | 5 ms | 11.607 ms | 5.186 ms | 4.328 ms |
-| Longest wait for a durable batch | 50 ms | 220.53 ms | 323.88 ms | 93.19 ms |
-| Disk sync during that wait | | 200.45 ms | 303.72 ms | 72.99 ms |
-| Helper queue during that wait | | 0.01 ms | 0.11 ms | 0.11 ms |
+The December 13 release ran one trial at a time on the laptop’s Btrfs SSD, without tracing or concurrent builds. Each edit trial moved one of 10,000 placements 200 times. The largest record was 150 B. Each journal trial covered 1,427 batches. Every trial recovered the document and ordered receipts or the full scene and entry count in a new process before testing the deadline.
 
-In a fresh process, each run recovered the corresponding document and 200 ordered receipts or the full scene and entry count. Recovery checks run before the deadline assertions. A slow save can preserve every edit and still fail the timing requirement. After the interface build finished, three further untraced edit trials met 5 ms at p95 (3.836, 4.848 and 3.450 ms). The journal took 35.15, 98.73 and 142.71 ms at worst. Two of those waits still exceeded 50 ms. All 26 timed or diagnostic trials passed recovery.
+| Trial | Edit p95 in ms | Slowest durable batch in ms | Before handoff | In helper queue | Sync for that batch |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 27.692 | 696.50 | 691.90 | 0.00 | 4.60 |
+| 2 | 3.566 | 77.30 | 21.26 | 0.02 | 56.02 |
+| 3 | 5.534 | 68.65 | 20.06 | 0.12 | 48.47 |
+| 4 | 6.733 | 3,631.17 | 3,130.25 | 0.00 | 500.92 |
+| 5 | 5.671 | 96.31 | 20.06 | 0.01 | 76.25 |
+| 6 | 5.432 | 109.79 | 20.05 | 0.01 | 89.73 |
 
-In three diagnostic runs with no Btrfs transaction commits, the longest waits for durability were 30.96, 32.68 and 28.10 ms. In the fourth, two syncs took 203.21 and 176.44 ms while Btrfs finished two commits. These were the only syncs above 50 ms out of 1,762. The helper spent about 5 ms and 3 ms on the CPU in the surrounding samples. It waited in the filesystem log and the block I/O queue. The journal thread also spent 113.74 and 112.01 ms in individual writes during those syncs. Even removing the entire 20 ms batching delay would miss the limit in both cases.
+All times are in milliseconds. Between trials 3 and 4 the filesystem refused a scratch write during the correctness suite. After clearing the local build cache, all 143 standard tests passed on the SSD. Trials 4–6 still missed both deadlines. These are measurements under disk pressure. In trial 4, 3,130.17 ms elapsed before the preceding sync completed. Several operations can contribute to that interval. The longest single sync took 1,013.47 ms.
 
-The earlier lookup change reduced median CPU time preparing one edit from 0.206–0.248 ms to 0.064–0.070 ms. The paired comparison matched 1,200 receipts and the stored bytes. All 800 file syncs in the four traced edit trials took less than 5 ms. A separate diagnostic then sampled wall and thread CPU time around each write, file sync and first directory sync. It collected timings in memory and printed them after reopening the data.
+Three separate diagnostic trials timed all writes, handoffs and syncs on one monotonic clock. Of 1,336 syncs, 67 missed the deadline. Counting overlapping operations once, writes and syncs already occupied over 50 ms in 61 cases. The helper queue never reached 1 ms. Of the 67 misses, 51 overlapped a Btrfs transaction commit, 13 had no observed overlap and three were too close to a sampling boundary to classify. The longest wait outside an observed commit was 176.46 ms. Its helper spent 150.66 ms syncing and used less than 0.2 ms of CPU in the surrounding samples. Whole-drive counters cannot identify the writer that triggered a commit.
 
-Five of six diagnostic runs met the edit target. In the sixth, 12 of 200 acknowledgements took at least 5 ms. Eleven slow edits after the first spent 4.966–5.319 ms in file sync alone. The p95 edit took 5.030 ms, including 4.979 ms of sync, 0.044 ms of preparation and 0.004 ms of writing. The first edit in every run also synchronized the directory so the new file would survive a restart. The diagnostics establish where those delays happened. They cannot account for the earlier uninstrumented 11.607 ms result.
+Earlier trials during quieter periods with no observed commits had maximum waits of 30.96, 32.68 and 28.10 ms. In a busier set, file sync alone reached 5 ms in 230 of 600 edits. Reserving 256 KiB per new segment left the saved model bytes identical and still missed both deadlines. Shortening the batching delay from 20 to 8 ms used 2,532 syncs instead of 1,493 over the same three journal workloads. Two of the three shorter-delay runs still failed. Keep the existing defaults.
 
-Run measure_acknowledging_one_move_among_ten_thousand with TMPDIR on the reference SSD and measure_time_to_durable with LINCE_JOURNAL_MEASURE_DIR there. Use separate scratch directories. Compare the same 200 moves and journal sequence in quiet and busy intervals. For each missed deadline, match the write, sync and helper queue times to Btrfs commit intervals. Report misses outside those intervals separately. Whole-drive counters mix all writers and cannot identify which writer triggered a commit. Verify recovery after reopening. Keep the sync before acknowledging an edit.
+When the reference SSD is quiet again, run measure_acknowledging_one_move_among_ten_thousand with TMPDIR on the reference SSD and measure_time_to_durable with LINCE_JOURNAL_MEASURE_DIR there. Use separate scratch directories. Repeat the same work during a quiet period and during ordinary disk activity. Record the first directory sync separately. For a missed journal deadline, separate earlier syncs, writes, time waiting to start the sync and the final sync. Investigate application time outside those operations. Preserve the sync before acknowledgement and the original arrival times. A single quiet pass cannot close this stage.
 
 ## Applications on this laptop
 

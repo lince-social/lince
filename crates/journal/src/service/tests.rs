@@ -153,12 +153,22 @@ fn shutdown_reports_both_cleanup_and_snapshot_failures() {
 /// A query runs on the journal thread. A due sync must already be running on its helper.
 #[test]
 fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
+    check_sync_before_blocking_work(false);
+}
+
+#[test]
+fn a_due_sync_reaches_disk_before_a_later_edit_checks_its_authority() {
+    check_sync_before_blocking_work(true);
+}
+
+fn check_sync_before_blocking_work(conditional: bool) {
     let storage = MemStorage::new(MemDisk::default());
     let mut options = Options::default();
     options.config.commit_delay = Duration::ZERO;
-    let (journal, _, mut senders) = Journal::open_with(storage.clone(), options).expect("open");
+    let (journal, opened, mut senders) =
+        Journal::open_with(storage.clone(), options).expect("open");
     let timeout = Duration::from_secs(5);
-    // Hold the first drain until the edit and the second query are both in the next one.
+    // Keep the first edit and the blocking callback together in the next drain.
     let (entered, ready) = mpsc::channel();
     let (release, gate) = mpsc::channel();
     senders[0].query(Box::new(move |_| {
@@ -172,16 +182,42 @@ fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
         value: Some(Value::Int(1)),
     }));
     let (tx, rx) = mpsc::channel();
-    senders[0].query(Box::new(move |_| {
+    let check = move || {
         let start = Instant::now();
         while storage.snapshot_of_disk().durable_bytes() == 0 && start.elapsed() < timeout {
             thread::sleep(Duration::from_millis(1));
         }
         let disk = storage.snapshot_of_disk();
         let _ = tx.send((disk.durable_bytes(), disk.total_bytes()));
-    }));
+    };
+    let reply = if conditional {
+        let next = Batch::one(SceneOp::Setting {
+            pid: Pid(1),
+            key: "k".into(),
+            value: Some(Value::Int(2)),
+        });
+        Some(senders[0].commit(
+            opened.next_seq + 1,
+            Box::new(move || {
+                check();
+                false
+            }),
+            next,
+        ))
+    } else {
+        senders[0].query(Box::new(move |_| check()));
+        None
+    };
     release.send(()).expect("release");
-    let (durable, total) = rx.recv_timeout(timeout * 2).expect("second query");
+    let (durable, total) = rx.recv_timeout(timeout * 2).expect("blocking callback");
+    if let Some(reply) = reply {
+        assert!(
+            reply
+                .recv_timeout(timeout)
+                .expect("authority check")
+                .is_err()
+        );
+    }
     let stats = journal.close();
     assert_eq!(stats.entries, 1);
     assert_eq!(stats.syncs, 1);

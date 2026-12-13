@@ -521,6 +521,27 @@ fn appends_go_on_while_a_sync_runs() {
     );
 }
 
+#[test]
+fn handing_off_a_due_sync_preserves_the_age_of_the_rest_of_the_drain() {
+    let (mut sim, _) = Sim::open(MemDisk::default(), config(), 0, 1);
+    let mut live = Scene::new();
+    let drain = 4 * MS;
+    sim.core
+        .push(drain, 0, &first_batch(&mut live))
+        .1
+        .expect("first");
+    let first = sim.core.begin_due_sync(25 * MS).unwrap().unwrap();
+    // Both batches arrived together. Preparing the first took the full delay.
+    sim.core
+        .push(drain, 0, &first_batch(&mut live))
+        .1
+        .expect("second");
+    sim.core
+        .finish_sync(first.id, first.run.run(), Duration::from_millis(3), 28 * MS)
+        .expect("sync");
+    assert!(sim.core.begin_due_sync(28 * MS).unwrap().is_some());
+}
+
 /// The slowest sync and the longest durability wait can be different jobs.
 #[test]
 fn a_batch_waiting_for_a_slow_sync_is_handed_off_as_soon_as_it_ends() {

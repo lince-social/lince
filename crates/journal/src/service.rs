@@ -735,6 +735,14 @@ fn run<S: Storage>(
             }
         };
         for (lane, msg) in drained.drain(..) {
+            // A later edit can block in its write or its authority check.
+            // Let the helper sync an already due prefix before that work.
+            if !core.is_synced()
+                && matches!(&msg, Msg::Batch(_) | Msg::Commit { .. } | Msg::Undo { .. })
+            {
+                collect(&mut core, &lanes, &mut events, &mut waiting);
+                handoff_due(&mut core, &mut events);
+            }
             match msg {
                 Msg::Batch(batch) => {
                     let (pushed, result) = core.push(t, wall, &batch);

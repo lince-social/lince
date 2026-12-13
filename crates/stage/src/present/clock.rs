@@ -23,6 +23,8 @@ pub enum FrameClass {
 }
 
 const WINDOW: usize = 60;
+const PARENT_EXTRA_MAX_NS: Ns = 2 * NS_PER_MS;
+const PARENT_RECOVERY_FRAMES: u32 = 2 * WINDOW as u32;
 const SAFETY_DECAY_FRAMES: u32 = 600;
 pub const SAFETY_MIN_NS: u32 = NS_PER_MS as u32;
 pub const SAFETY_MAX_NS: u32 = 3 * NS_PER_MS as u32;
@@ -340,6 +342,10 @@ pub struct FrameClock {
     // host snaps its callback. Learn that handoff interval independently of GPU work.
     parent_advance: Window,
     parent_advance_p95: u32,
+    // Slack for an occasional missed handoff even when presentation was
+    // on time. Shift only the child latch, never its target or GPU budget.
+    parent_extra_ns: Ns,
+    parent_recovery: u32,
     /// The host shows a frame as soon as it is given one while the output is idle (a window in
     /// another compositor, which repaints on a commit when it has nothing pending). The first
     /// frame after idle is then composed at once instead of at `target − lead`: waiting would
@@ -368,6 +374,8 @@ impl FrameClock {
             present_latency_ns: 0,
             parent_advance: Window::new(),
             parent_advance_p95: 0,
+            parent_extra_ns: 0,
+            parent_recovery: 0,
             at_once_when_idle: false,
             unphased_target: None,
             unpaced: false,
@@ -441,6 +449,35 @@ impl FrameClock {
         (target - lead, target)
     }
 
+    /// A nested parent may take a frame one refresh after its target and
+    /// still present it within the allowed latency. That callback costs the
+    /// child its next slot. Reserve some of the existing slack on flat frames.
+    /// Ignore initial calibration and longer gaps such as hidden windows.
+    fn parent_callback(&mut self, ts: Ns) {
+        let ClockState::FlipPending { target, class } = self.state else {
+            return;
+        };
+        if self.unpaced || !self.phase_known || class == FrameClass::Spatial {
+            return;
+        }
+        let delay = ts.saturating_sub(target);
+        if delay > self.period_ns + self.period_ns / 2 {
+            return;
+        }
+        if delay > self.period_ns / 2 {
+            self.parent_extra_ns = (self.parent_extra_ns + NS_PER_MS / 2)
+                .min(PARENT_EXTRA_MAX_NS)
+                .min(self.period_ns / 8);
+            self.parent_recovery = 0;
+        } else if self.parent_extra_ns != 0 {
+            self.parent_recovery += 1;
+            if self.parent_recovery >= PARENT_RECOVERY_FRAMES {
+                self.parent_extra_ns = self.parent_extra_ns.saturating_sub(NS_PER_MS / 8);
+                self.parent_recovery = 0;
+            }
+        }
+    }
+
     fn arm(&mut self, ctx: &ArmCtx, not_before: Ns) -> TimerAction {
         if !self.phase_known {
             let target = ctx.now + self.lead_for(ctx);
@@ -470,6 +507,19 @@ impl FrameClock {
             } else {
                 early
             }
+        } else if self.present_latency_ns > 0
+            && self.parent_extra_ns > 0
+            && ctx.class != FrameClass::Spatial
+            && !self.unpaced
+        {
+            // pick() already chose this target. Do not force a later target
+            // when little time remains or the normal lead is at its cap.
+            let available = self
+                .period_ns
+                .saturating_sub(NS_PER_MS)
+                .saturating_sub(target.saturating_sub(latch))
+                .min(latch.saturating_sub(ctx.now));
+            latch - self.parent_extra_ns.min(self.period_ns / 8).min(available)
         } else {
             latch
         };
@@ -640,6 +690,7 @@ impl FrameClock {
     /// the phase and re-arms if a frame is wanted, else goes idle.
     pub fn on_flip(&mut self, ts: Ns, ctx: &ArmCtx) -> TimerAction {
         if self.present_latency_ns > 0 {
+            self.parent_callback(ts);
             self.parent_advance
                 .push(ts.saturating_sub(ctx.now).min(self.period_ns / 2) as u32);
             self.parent_advance_p95 = self.parent_advance.p95().unwrap_or(0);
@@ -1107,6 +1158,81 @@ mod tests {
         c.present_latency_ns = 0;
         assert_eq!(c.lead_for(&input), 11_400_000);
         assert_eq!(c.finish_margin_ns(), MS);
+    }
+
+    #[test]
+    fn a_delayed_parent_callback_spends_only_existing_latch_slack() {
+        let mut c = clock(400, 2_600);
+        c.present_latency_ns = P;
+        let class = FrameClass::FullFlat;
+        c.on_damage(&ctx(c.last_vblank, class));
+        for n in 1..=6 {
+            let target = c.target().unwrap();
+            c.frame_submitted(true);
+            let ts = target + P;
+            let input = ctx(ts - 4 * MS, class);
+            let action = c.on_flip(ts, &input);
+            let extra = (n * MS / 2).min(2 * MS);
+            assert_eq!(c.parent_extra_ns, extra);
+            assert_eq!(c.last_vblank, ts);
+            assert_eq!(c.target(), Some(ts + P));
+            assert_eq!(c.lead_for(&input), 8 * MS);
+            assert_eq!(action, TimerAction::Set(ts + P - 8 * MS - extra));
+            assert!(!c.on_presented(target, ts));
+            assert_eq!(c.missed, 0);
+            assert_eq!(c.lead.safety_ns, SAFETY_MIN_NS);
+        }
+        for _ in 0..PARENT_RECOVERY_FRAMES {
+            let target = c.target().unwrap();
+            c.frame_submitted(true);
+            c.on_flip(target, &ctx(target - 4 * MS, class));
+        }
+        assert_eq!(c.parent_extra_ns, 2 * MS - MS / 8);
+    }
+
+    #[test]
+    fn callback_slack_preserves_the_target_near_now_and_at_the_lead_cap() {
+        let mut c = clock(400, 2_600);
+        let target = c.last_vblank + P;
+        let class = FrameClass::Partial;
+        let input = ctx(target - 4 * MS - 100_000, class);
+        c.parent_extra_ns = 2 * MS;
+        assert_eq!(c.arm(&input, 0), TimerAction::Set(target - 4 * MS));
+        c.present_latency_ns = P;
+        assert_eq!(c.arm(&input, 0), TimerAction::Set(input.now));
+        assert_eq!(c.target(), Some(target));
+        let now = c.last_vblank;
+        let spatial = ctx(now, FrameClass::Spatial);
+        let usual = target - c.lead_for(&spatial);
+        assert_eq!(c.arm(&spatial, 0), TimerAction::Set(usual));
+        c.lead.gpu_p95[class as usize] = 18_000_000;
+        assert_eq!(c.arm(&ctx(now, class), 0), TimerAction::Set(now + MS));
+        assert_eq!(c.target(), Some(target));
+    }
+
+    #[test]
+    fn ignore_parent_clock_calibration_large_gaps_and_unpaced_runs() {
+        let mut c = FrameClock::new(P, None);
+        c.present_latency_ns = P;
+        let class = FrameClass::FullFlat;
+        let input = ctx(100 * P, class);
+        c.on_damage(&input);
+        c.frame_submitted(false);
+        c.on_flip(c.target().unwrap() + P, &input);
+        assert_eq!(c.parent_extra_ns, 0);
+        for (delay, unpaced) in [(P / 2, false), (2 * P, false), (P, true)] {
+            let target = c.last_vblank + P;
+            c.state = ClockState::FlipPending { target, class };
+            c.unpaced = unpaced;
+            c.on_flip(target + delay, &ctx(target + delay, class));
+            assert_eq!(c.parent_extra_ns, 0);
+        }
+        c.unpaced = false;
+        c.period_ns = 3 * MS;
+        let target = c.last_vblank + c.period_ns;
+        c.state = ClockState::FlipPending { target, class };
+        c.on_flip(target + 3 * MS, &ctx(target + 3 * MS, class));
+        assert_eq!(c.parent_extra_ns, 3 * MS / 8);
     }
 
     #[test]

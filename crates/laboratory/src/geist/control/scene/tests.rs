@@ -1,0 +1,265 @@
+use super::*;
+use crate::geist::control::{Controller, Decision, Deployment, Mode, model::Model};
+use doc::{relation, wall};
+use lince_world::exact_finish;
+
+fn store(doc: Document) -> (tempfile::TempDir, ModelStore) {
+    let tmp = tempfile::tempdir().unwrap();
+    let store = ModelStore::create_dir(tmp.path(), doc).unwrap();
+    (tmp, store)
+}
+
+fn port(scene: &Scene, suffix: &str) -> usize {
+    scene
+        .channels()
+        .outputs
+        .iter()
+        .position(|p| p.name.ends_with(suffix))
+        .unwrap()
+}
+
+#[test]
+fn shadow_live_lease_renewal_durable_inverse_and_stale_preview() {
+    let (doc, parts) = relation::arm_mechanism();
+    let (dir, mut store) = store(doc.clone());
+    let targets = [
+        Selection::control(Occurrence::top(parts.arm)),
+        Selection::observe(Occurrence::top(parts.base)),
+    ];
+    let mut selection = Scene::new(&store, &targets).unwrap();
+    let schema = selection.schema().unwrap();
+    assert_eq!(schema.outputs.len(), 1);
+    let model = Model::rule("x0 + 0.125", schema.inputs.len(), 1).unwrap();
+    let policy = Deployment::direct(schema.clone(), model, 10_000_000).unwrap();
+    let mut shadow = Controller::new(&policy, &selection, Mode::Shadow).unwrap();
+    assert_eq!(shadow.tick(&mut selection, 0).unwrap(), Decision::Proposed);
+    assert_eq!(selection.preview(), &doc);
+    let mut live = Controller::new(&policy, &selection, Mode::Live).unwrap();
+    for i in 0..2 {
+        assert_eq!(
+            live.tick(&mut selection, i * 10_000_000).unwrap(),
+            Decision::Applied
+        );
+    }
+    live.release(&mut selection).unwrap();
+    assert_eq!(selection.read(0), Some(0.25));
+    let hash = policy.digest().unwrap();
+    assert!(
+        selection
+            .keep(&mut store, dir.path(), hash, 2, || false)
+            .is_err()
+    );
+    assert_eq!(store.document(), &doc);
+    selection
+        .keep(&mut store, dir.path(), hash, 2, || true)
+        .unwrap();
+    assert_eq!(store.document(), selection.preview());
+    assert_eq!(
+        Scene::new(&store, &targets).unwrap().schema().unwrap(),
+        schema
+    );
+    assert_eq!(store.seen(), 1);
+    drop(store);
+    let mut store = ModelStore::open_dir(dir.path()).unwrap().0;
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+    assert!(undo(&mut store, dir.path(), || true).is_err());
+    assert!(
+        selection
+            .keep(&mut store, dir.path(), hash, 2, || true)
+            .is_err()
+    );
+}
+
+#[test]
+fn inadmissible_exact_geometry_cannot_partially_move_the_arm() {
+    let (doc, parts) = exact_finish::finished_mechanism();
+    let (dir, mut store) = store(doc.clone());
+    let mut scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.arm))]).unwrap();
+    let radius = port(&scene, "radius");
+    let mut changes = [
+        Command {
+            port: 0,
+            value: 0.1,
+        },
+        Command {
+            port: radius,
+            value: 0.03,
+        },
+    ];
+    assert!(scene.apply(&changes).is_err());
+    assert_eq!(scene.preview(), &doc);
+    changes[1].value = 0.008;
+    scene.apply(&changes).unwrap();
+    assert_eq!(scene.targets()[radius], 0.008);
+    scene
+        .keep(&mut store, dir.path(), [8; 32], 1, || true)
+        .unwrap();
+    assert_eq!(store.document(), scene.preview());
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+}
+
+#[test]
+fn child_overrides_and_hiding_do_not_change_the_sibling_or_definition() {
+    let (doc, parts) = doc::bracket_assembly();
+    let (dir, mut store) = store(doc.clone());
+    let child = Occurrence::top(parts.first).child(parts.bolt);
+    let other = Occurrence::top(parts.second).child(parts.bolt);
+    let mut scene = Scene::new(
+        &store,
+        &[
+            Selection::control(child.clone()),
+            Selection::observe(other.clone()),
+        ],
+    )
+    .unwrap();
+    let hidden = port(&scene, ".hidden");
+    let pos = port(&scene, ".local.z");
+    scene
+        .apply(&[
+            Command {
+                port: hidden,
+                value: 1.,
+            },
+            Command {
+                port: pos,
+                value: 0.08,
+            },
+        ])
+        .unwrap();
+    scene
+        .keep(&mut store, dir.path(), [1; 32], 1, || true)
+        .unwrap();
+    assert!(store.document().hidden(&child));
+    assert_eq!(store.document().resolve(&other), doc.resolve(&other));
+    assert_eq!(store.document().definitions, doc.definitions);
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+}
+
+#[test]
+fn coupled_rotation_bounds_and_sensor_parameters() {
+    let (doc, parts) = doc::sensor_devices();
+    let (dir, mut store) = store(doc.clone());
+    let mut scene =
+        Scene::new(&store, &[Selection::control(Occurrence::top(parts.first))]).unwrap();
+    let x = port(&scene, "rotation_vector.x");
+    let y = port(&scene, "rotation_vector.y");
+    let range = port(&scene, ".range");
+    let mut cmd = [
+        Command {
+            port: range,
+            value: 3.5,
+        },
+        Command { port: x, value: 3. },
+        Command { port: y, value: 3. },
+    ];
+    assert!(scene.apply(&cmd).is_err());
+    assert_eq!(scene.preview(), &doc);
+    cmd[1].value = 0.;
+    scene.apply(&cmd).unwrap();
+    assert_eq!(scene.targets()[range], 3.5);
+    scene
+        .keep(&mut store, dir.path(), [2; 32], 1, || true)
+        .unwrap();
+    assert_eq!(
+        store.document().placements[&parts.second],
+        doc.placements[&parts.second]
+    );
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+}
+
+#[test]
+fn wall_opening_limits_and_colour_are_one_owner_edit() {
+    let (mut doc, ids) = wall::room_wall();
+    let original = doc.placements.get_mut(&ids.wall).unwrap();
+    let mm = wall::Length::mm;
+    original.wall = Some(
+        original
+            .wall
+            .as_ref()
+            .unwrap()
+            .with_opening(mm(100), mm(100), mm(500), mm(600))
+            .unwrap()
+            .0,
+    );
+    let (dir, mut store) = store(doc.clone());
+    let mut scene = Scene::new(&store, &[Selection::control(Occurrence::top(ids.wall))]).unwrap();
+    let width = port(&scene, ".width");
+    let red = port(&scene, ".red");
+    let mut cmd = [
+        Command {
+            port: width,
+            value: 3.4,
+        },
+        Command {
+            port: red,
+            value: 42.,
+        },
+    ];
+    assert!(scene.apply(&cmd).is_err());
+    assert_eq!(scene.preview(), &doc);
+    cmd[0].value = 0.35000034;
+    scene.apply(&cmd).unwrap();
+    assert_eq!(scene.targets()[width], 0.35);
+    assert_eq!(scene.targets()[red], 42.);
+    scene
+        .keep(&mut store, dir.path(), [3; 32], 1, || true)
+        .unwrap();
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+}
+
+#[test]
+fn mounted_offsets_are_native_and_the_final_foot_must_still_be_on_the_wall() {
+    use doc::{Coordinate, Placement, Pose, surface};
+    let (mut doc, ids) = wall::room_wall();
+    let panel = lince_scene::ids::SlotId::generate();
+    let local = Pose::at([0.8, 1.1, 0.2].map(Coordinate::binary));
+    let pose = doc.frame(ids.wall).unwrap().compose(&local);
+    let mesh = doc.placements[&ids.wall]
+        .wall
+        .as_ref()
+        .unwrap()
+        .surface(1)
+        .unwrap();
+    let mount = doc::mount_at(&doc, &pose, ids.wall, &mesh, surface::FRONT).unwrap();
+    doc.placements.insert(
+        panel,
+        Placement {
+            mount: Some(mount),
+            ..Placement::new(ids.part, pose)
+        },
+    );
+    let (dir, mut store) = store(doc.clone());
+    let targets = [
+        Selection::control(Occurrence::top(panel)),
+        Selection::control(Occurrence::top(ids.wall)),
+    ];
+    let mut scene = Scene::new(&store, &targets).unwrap();
+    let command = |p: &str, value| Command {
+        port: port(&scene, p),
+        value,
+    };
+    let invalid = command("mount.u", 300.);
+    let valid = [
+        command("mount.offset", 0.02),
+        command("mount.turn", 45.),
+        command("wall.length", 4.),
+    ];
+    assert!(scene.apply(&[invalid]).is_err());
+    assert_eq!(scene.preview(), &doc);
+    scene.apply(&valid).unwrap();
+    let m = scene.preview().placements[&panel].mount.unwrap();
+    assert_eq!(m.offset, 0.02);
+    assert_eq!(m.turn, 45.);
+    assert_eq!(m.last, scene.preview().mounted_pose(&m).unwrap());
+    scene
+        .keep(&mut store, dir.path(), [5; 32], 1, || true)
+        .unwrap();
+    assert_eq!(store.document(), scene.preview());
+    undo(&mut store, dir.path(), || true).unwrap();
+    assert_eq!(store.document(), &doc);
+}

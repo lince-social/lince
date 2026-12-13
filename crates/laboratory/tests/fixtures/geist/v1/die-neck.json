@@ -1,0 +1,15 @@
+{
+  "Assembly": {
+    "shoulder_rad": 0.15,
+    "jaw_m": 0.025,
+    "bolt_mm": 44.0,
+    "board_dx_nm": 1000000,
+    "layout": {
+      "resistor": {
+        "grid_nm": 10, "layer": 1, "strip": [0,0,50,10], "contact_layer": 2,
+        "contacts": [[0,5],[50,5]], "sheet_ohm": 100.0, "contact_ohm": 2.0
+      },
+      "cuts": [[20,0,30,5]]
+    }
+  }
+}

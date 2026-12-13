@@ -9,7 +9,8 @@
 //! is not accepted stays in its field, marked, and nothing is changed.
 
 use super::{
-    Anchor, Areas, Entry, FOLLOWS, IMMUNITIES, NewArea, Outline, Pull, Reach, Sorting, Spec, Tool,
+    Anchor, Areas, Entry, FOLLOWS, IMMUNITIES, NewArea, Outline, PreviewScope, Pull, Reach,
+    Sorting, Spec, Tool,
 };
 use crate::accordion::accordion;
 use lince_content::reactive::RtExt;
@@ -799,6 +800,118 @@ fn matching(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
     let status = e.status;
     look::status(w, col, "Area filter status", move |w| w.get(status));
     selected_objects(w, col, areas, e);
+    preview(w, col, areas, e);
+}
+
+const PREVIEW_LIMIT: usize = 8;
+
+/// Selected objects come first, then named members and immune objects.
+/// Inspecting a few items never scans every placement in the workspace.
+fn preview_items(w: &mut World, areas: &Areas, entry: &Entry) -> Vec<ItemId> {
+    let spec = w.get(entry.spec);
+    w.get(areas.membership_revision);
+    let mut items = w.with(areas.selection, |selected| {
+        let mut items = Vec::with_capacity(PREVIEW_LIMIT);
+        for &item in selected
+            .iter()
+            .chain(spec.members.iter())
+            .chain(spec.immune.iter())
+        {
+            if item != entry.item && areas.entry(item).is_none() && !items.contains(&item) {
+                items.push(item);
+                if items.len() == PREVIEW_LIMIT {
+                    break;
+                }
+            }
+        }
+        items
+    });
+    if items.len() < PREVIEW_LIMIT
+        && let Some(id) = w.area_id(entry.item, 0)
+        && let Some(occupants) = areas.occupants.borrow().get(&id)
+    {
+        for &item in occupants.iter().take(2 * PREVIEW_LIMIT) {
+            if item != entry.item
+                && !items.contains(&item)
+                && areas.entry(item).is_none()
+                && w.items
+                    .get(&item)
+                    .is_some_and(|object| !object.presentational)
+            {
+                items.push(item);
+                if items.len() == PREVIEW_LIMIT {
+                    break;
+                }
+            }
+        }
+    }
+    items
+}
+
+fn preview(w: &mut World, col: NodeIdx, areas: &Rc<Areas>, e: &Entry) {
+    subheading(w, col, "Behavior preview");
+    look::paragraph(
+        w,
+        col,
+        SMALL,
+        MUTED,
+        "Inspect up to eight selected, named or inside objects. Scope uses the drawn boundary. Reach and permission to act are separate.",
+    );
+    let scope = e.preview;
+    dropdown::dropdown(
+        w,
+        col,
+        dropdown::DropdownDef {
+            name: "Behavior scope",
+            placeholder: "Choose a scope",
+        },
+        |_| {
+            PreviewScope::ALL
+                .iter()
+                .map(|mode| Arc::from(mode.label()))
+                .collect()
+        },
+        move |w| {
+            let selected = w.get(scope);
+            PreviewScope::ALL.iter().position(|mode| *mode == selected)
+        },
+        move |w, index| {
+            if let Some(&mode) = PreviewScope::ALL.get(index) {
+                w.set(scope, mode);
+            }
+        },
+    );
+    let (a, entry) = (areas.clone(), e.clone());
+    let refresh = w.signal(0_u32);
+    look::button(w, col, "Refresh influence", move |w| {
+        let next = w.peek(refresh).unwrap_or(0).wrapping_add(1);
+        w.set(refresh, next);
+    });
+    w.effect(move |w| {
+        w.get(refresh);
+        let _ = w.get(entry.selector);
+        let named = w.placed_signal();
+        w.track_signal(named);
+        let items = preview_items(w, &a, &entry);
+        w.untrack(|w| {
+            for item in items {
+                if w.items.contains_key(&item) {
+                    w.explain(item);
+                }
+            }
+        });
+    });
+    let (a, entry) = (areas.clone(), e.clone());
+    look::status(w, col, "Behavior members", move |w| {
+        let items = preview_items(w, &a, &entry);
+        if items.is_empty() {
+            return Arc::from("Select an object to inspect its membership.");
+        }
+        let Some(host) = a.host.borrow().clone() else {
+            return Arc::from("Membership preview is unavailable here.");
+        };
+        host.membership_preview(w, &a, &entry, &items)
+    });
 }
 
 /// "Selected objects" (Workspace stage 021): how many objects the Area names, and the selected

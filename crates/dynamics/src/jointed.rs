@@ -183,7 +183,7 @@ pub fn check(fixture: &Fixture) -> Result<(), Refused> {
         let limits = h
             .limits
             .is_none_or(|[lo, hi]| lo.is_finite() && hi.is_finite() && lo <= hi);
-        if !named || axis.is_nan() || axis <= 0.0 || !finite(&h.anchors.concat()) || !limits {
+        if !named || !axis.is_finite() || axis <= 0.0 || !finite(&h.anchors.concat()) || !limits {
             return Err(Refused::Invalid(format!(
                 "{}: a hinge joins two bodies about a non-zero axis within ordered limits",
                 h.name
@@ -343,6 +343,57 @@ impl Rig {
         }
     }
 
+    /// An external angular impulse about a fixed hinge. Return the applied
+    /// root-frame linear impulse, N·s. The resulting motion must be measured
+    /// after constraint resolution. Floating bases require a distinct couple
+    /// or actuator model.
+    pub fn hinge_impulse(
+        &mut self,
+        hinge: usize,
+        source: u128,
+        point: [f64; 3],
+        j_nm_s: f64,
+        limit_n_s: f64,
+    ) -> Result<[f64; 3], Refused> {
+        let h = self
+            .fixture
+            .hinges
+            .get(hinge)
+            .ok_or_else(|| Refused::Invalid("unavailable hinge".into()))?;
+        let [base, body] = h.bodies;
+        let fixed = &self.fixture.bodies[base];
+        let load = &self.fixture.bodies[body];
+        if fixed.mode != Mode::Fixed
+            || load.mode != Mode::Dynamic
+            || load.source != source
+            || !finite(&point)
+            || !j_nm_s.is_finite()
+            || !limit_n_s.is_finite()
+            || limit_n_s < 0.0
+        {
+            return Err(Refused::Invalid(
+                "hinge mode, identity, point or impulse".into(),
+            ));
+        }
+        let (s, c) = fixed.turn.sin_cos();
+        let rotate = |[x, y, z]: [f64; 3]| [x * c - y * s, x * s + y * c, z];
+        let anchor = rotate(h.anchors[0]);
+        let [x, y, z] = std::array::from_fn(|i| point[i] - fixed.at[i] - anchor[i]);
+        let norm = h.axis[0].hypot(h.axis[1]).hypot(h.axis[2]);
+        let [a, b, d] = rotate(h.axis.map(|v| v / norm));
+        let t = [b * z - d * y, d * x - a * z, a * y - b * x];
+        let radius = t[0].hypot(t[1]).hypot(t[2]);
+        if !radius.is_finite() || radius <= 1e-9 || j_nm_s.abs() / radius > limit_n_s {
+            return Err(Refused::Invalid("lever arm or linear impulse limit".into()));
+        }
+        let p = t.map(|u| (j_nm_s / radius) * (u / radius));
+        if point.into_iter().chain(p).any(|v| !r(v).is_finite()) {
+            return Err(Refused::Invalid("outside solver precision".into()));
+        }
+        self.impulse(body, p, point);
+        Ok(p)
+    }
+
     /// Body `body`'s state.
     pub fn state(&self, body: usize) -> Option<BodyState> {
         let rb = self.world.bodies.get(*self.handles.get(body)?)?;
@@ -481,6 +532,24 @@ mod tests {
 
     fn rig(limits: Option<[f64; 2]>) -> Rig {
         Rig::new(hinged_arms(1, &steel(), limits, [1, 2])).expect("a rig")
+    }
+
+    #[test]
+    fn signed_angular_impulse_resolves_at_the_selected_lever() {
+        let mut rig = rig(None);
+        let initial = rig.hash();
+        assert!(rig.hinge_impulse(0, 2, [0.0; 3], 0.2, 100.0).is_err());
+        assert!(rig.hinge_impulse(0, 3, ARM, 0.2, 100.0).is_err());
+        assert!(rig.hinge_impulse(0, 2, ARM, 0.2, 0.0).is_err());
+        assert_eq!(initial, rig.hash());
+        let p = rig
+            .hinge_impulse(0, 2, [ARM[0], 0.0, 0.0], -0.2, 100.0)
+            .unwrap();
+        assert!((p[1] * ARM[0] + 0.2).abs() < 1e-12);
+        rig.step();
+        let expected = -0.2 / pivot_inertia(&steel());
+        let measured = rig.state(1).unwrap().spin[2];
+        assert!((measured - expected).abs() < 0.04 * expected.abs());
     }
 
     /// Completion check 1: the fixture load (1 N·s at the arm's tip) turns the arm at the

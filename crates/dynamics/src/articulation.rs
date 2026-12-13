@@ -241,6 +241,31 @@ impl Chain {
         Ok(())
     }
 
+    fn physical_key(&self) -> u64 {
+        let mut hash = StateHasher::new();
+        hash.f64(self.floor);
+        hash.u64(self.links.len() as u64);
+        for l in &self.links {
+            hash.u64(l.name.len() as u64);
+            hash.bytes(l.name.as_bytes());
+            hash.bytes(&[l.mass_from as u8, l.inertia_from as u8]);
+            for v in [
+                l.length,
+                l.mass,
+                l.com,
+                l.inertia,
+                l.limits[0],
+                l.limits[1],
+                l.motor.stiffness,
+                l.motor.damping,
+                l.motor.max_torque,
+            ] {
+                hash.f64(v);
+            }
+        }
+        hash.finish()
+    }
+
     fn len(&self) -> usize {
         self.links.len()
     }
@@ -689,6 +714,27 @@ pub fn link_port(link: usize, kind: LinkPort) -> PortId {
     PortId::try_from(FIXED_PORTS + link * LINK_PORTS + k).unwrap_or(PortId::MAX)
 }
 
+/// Influence ports follow the legacy target and measurement ports so that a
+/// stored capture keeps all of its original port numbers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Influence {
+    Torque,
+    AngularImpulse,
+}
+
+const MOMENT: Dim = Dim::MASS
+    .times(Dim::LENGTH)
+    .times(Dim::LENGTH)
+    .per(Dim::TIME.times(Dim::TIME));
+
+/// Signed work in joules, accumulated separately for motors and external
+/// actions. Passive damping is not motor work.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Work {
+    pub motor_j: f64,
+    pub external_j: f64,
+}
+
 /// The mutable part of an articulation, as a snapshot holds it.
 #[derive(Clone, Debug, PartialEq)]
 struct Live {
@@ -697,6 +743,8 @@ struct Live {
     pending: Option<Controller>,
     targets: Vec<f64>,
     target_rates: Vec<f64>,
+    external_nm: Vec<f64>,
+    work: Work,
     state: State,
     last_valid: (Time, State),
     blend: Option<Blend>,
@@ -748,6 +796,13 @@ impl Articulation {
             ports.push(Port::output(&format!("{}.angle", l.name), angle));
             ports.push(Port::output(&format!("{}.rate", l.name), rate));
         }
+        for l in &chain.links {
+            ports.push(Port::input(&format!("{}.torque", l.name), Ty::real(MOMENT)));
+            ports.push(Port::input(
+                &format!("{}.angular_impulse", l.name),
+                Ty::real(MOMENT.times(Dim::TIME)),
+            ));
+        }
         let state = State {
             q: q.clone(),
             qd: vec![0.0; n],
@@ -762,6 +817,8 @@ impl Articulation {
                 pending: None,
                 targets: q,
                 target_rates: vec![0.0; n],
+                external_nm: vec![0.0; n],
+                work: Work::default(),
                 state: state.clone(),
                 last_valid: (0, state),
                 blend: None,
@@ -772,6 +829,55 @@ impl Articulation {
                 steps: 0,
             },
         })
+    }
+
+    pub fn influence_port(&self, link: usize, kind: Influence) -> Option<PortId> {
+        if link >= self.chain.len() {
+            return None;
+        }
+        let offset = usize::from(kind == Influence::AngularImpulse);
+        PortId::try_from(FIXED_PORTS + self.chain.len() * LINK_PORTS + 2 * link + offset).ok()
+    }
+
+    pub fn work(&self) -> Work {
+        self.live.work
+    }
+
+    /// Apply an instantaneous generalized impulse at the current boundary.
+    /// The coupled velocity jump solves M(q) Δv = J, including the finite
+    /// inertia of every affected link. It changes no pose or target.
+    pub fn angular_impulse(&mut self, link: usize, j_nm_s: f64) -> Result<f64, &'static str> {
+        if link >= self.chain.len() || !self.live.controller.physical() || !j_nm_s.is_finite() {
+            return Err("impulse requires an active physical hinge and a finite value");
+        }
+        let s = &self.live.state;
+        let mut applied = vec![0.0; self.chain.len()];
+        applied[link] = j_nm_s;
+        let delta = solve(self.chain.mass_matrix(&s.q), applied);
+        let added = j_nm_s * (s.qd[link] + 0.5 * delta[link]);
+        if !(self.live.work.external_j + added).is_finite()
+            || delta.iter().zip(&s.qd).any(|(a, b)| !(a + b).is_finite())
+        {
+            return Err("non-finite hinge response");
+        }
+        for (rate, dv) in self.live.state.qd.iter_mut().zip(delta) {
+            *rate += dv;
+        }
+        self.live.work.external_j += added;
+        Ok(added)
+    }
+
+    /// Set a generalized external load until the owner expires or releases
+    /// the hold. Writing zero at release is allowed during handoff.
+    pub fn external_torque(&mut self, link: usize, nm: f64) -> Result<(), &'static str> {
+        if link >= self.chain.len()
+            || !nm.is_finite()
+            || nm != 0.0 && !self.live.controller.physical()
+        {
+            return Err("torque requires an active physical hinge and a finite value");
+        }
+        self.live.external_nm[link] = nm;
+        Ok(())
     }
 
     pub fn chain(&self) -> &Chain {
@@ -851,6 +957,7 @@ impl Articulation {
         });
         match result {
             Ok((mapping, q)) => {
+                self.live.external_nm.fill(0.0);
                 self.live.mapping = mapping;
                 self.live.state.q = q;
                 self.live.targets = self.live.state.q.clone();
@@ -866,6 +973,7 @@ impl Articulation {
 
     /// Returns to the last valid pose, at rest.
     fn recover(&mut self) {
+        self.live.external_nm.fill(0.0);
         self.live.state = self.live.last_valid.1.clone();
         self.live.state.qd.iter_mut().for_each(|r| *r = 0.0);
         self.live.blend = None;
@@ -876,6 +984,15 @@ impl Articulation {
     /// link order, through the ports.
     pub fn set_rig_targets(&mut self, bends: &[f64], rates: &[f64]) -> Result<(), StepError> {
         let q = self.live.mapping.to_physical(bends);
+        for (k, a) in q.iter().enumerate() {
+            Self::real_input(link_port(k, LinkPort::Target), Value::Real(*a), Dim::NONE)?;
+            let rate = rates.get(k).copied().unwrap_or_default().to_radians();
+            Self::real_input(
+                link_port(k, LinkPort::TargetRate),
+                Value::Real(rate),
+                Dim::NONE.per(Dim::TIME),
+            )?;
+        }
         for (k, a) in q.iter().enumerate() {
             self.set_input(link_port(k, LinkPort::Target), Value::Real(*a))?;
             let r = rates.get(k).copied().unwrap_or(0.0).to_radians();
@@ -935,20 +1052,30 @@ impl Articulation {
                 let dt = DT / f64::from(SUBSTEPS);
                 let mut contact = Contact::default();
                 let mut s = self.live.state.clone();
+                let mut work = self.live.work;
                 for _ in 0..SUBSTEPS {
-                    let tau: Vec<f64> = (0..n)
-                        .map(|k| {
-                            let l = &self.chain.links[k];
-                            if self.live.controller == Controller::Motors {
+                    let mut before = [0.0; MAX_LINKS];
+                    before[..n].copy_from_slice(&s.q);
+                    let mut tau = [0.0; MAX_LINKS];
+                    for (k, effort) in tau[..n].iter_mut().enumerate() {
+                        let l = &self.chain.links[k];
+                        *effort = self.live.external_nm[k]
+                            + if self.live.controller == Controller::Motors {
                                 let raw = l.motor.stiffness * (self.live.targets[k] - s.q[k])
                                     + l.motor.damping * (self.live.target_rates[k] - s.qd[k]);
                                 raw.clamp(-l.motor.max_torque, l.motor.max_torque)
                             } else {
                                 -PASSIVE_DAMPING * s.qd[k]
-                            }
-                        })
-                        .collect();
-                    let (force, depth) = self.chain.substep(&mut s, &tau, dt);
+                            };
+                    }
+                    let (force, depth) = self.chain.substep(&mut s, &tau[..n], dt);
+                    for k in 0..n {
+                        let dq = s.q[k] - before[k];
+                        work.external_j += self.live.external_nm[k] * dq;
+                        if self.live.controller == Controller::Motors {
+                            work.motor_j += (tau[k] - self.live.external_nm[k]) * dq;
+                        }
+                    }
                     if depth > 0.0 {
                         contact = Contact {
                             touching: true,
@@ -957,7 +1084,12 @@ impl Articulation {
                         };
                     }
                 }
-                if self.chain.admits(&s.q) && s.qd.iter().all(|r| r.is_finite()) {
+                if self.chain.admits(&s.q)
+                    && s.qd.iter().all(|r| r.is_finite())
+                    && work.external_j.is_finite()
+                    && work.motor_j.is_finite()
+                {
+                    self.live.work = work;
                     self.live.state = s;
                 } else {
                     self.recover();
@@ -981,6 +1113,7 @@ impl Articulation {
         let before = self.live.state.clone();
         match (from.physical(), to.physical()) {
             (true, false) => {
+                self.live.external_nm.fill(0.0);
                 let offset = before
                     .q
                     .iter()
@@ -1054,7 +1187,15 @@ impl Stepping for Articulation {
     }
 
     fn feedthrough(&self) -> Vec<(PortId, PortId)> {
-        Vec::new()
+        let mut pairs = Vec::new();
+        for k in 0..self.chain.len() {
+            if let Some(p) = self.influence_port(k, Influence::AngularImpulse) {
+                for i in 0..self.chain.len() {
+                    pairs.push((p, link_port(i, LinkPort::Rate)));
+                }
+            }
+        }
+        pairs
     }
 
     fn now(&self) -> Time {
@@ -1062,7 +1203,7 @@ impl Stepping for Articulation {
     }
 
     fn next_due(&self) -> Option<Time> {
-        Some(self.live.now.saturating_add(TICK_NS))
+        self.live.now.checked_add(TICK_NS)
     }
 
     fn set_input(&mut self, port: PortId, value: Value) -> Result<(), StepError> {
@@ -1084,6 +1225,19 @@ impl Stepping for Articulation {
         }
         if index < FIXED_PORTS {
             return Err(StepError::NotAnInput(port));
+        }
+        let external = FIXED_PORTS + LINK_PORTS * self.chain.len();
+        if index >= external {
+            let offset = index - external;
+            let expected = self.ports[index].ty;
+            let invalid = StepError::WrongType { port, expected };
+            let v = value.as_real().ok_or_else(|| invalid.clone())?;
+            if offset.is_multiple_of(2) {
+                self.external_torque(offset / 2, v).map_err(|_| invalid)?;
+            } else {
+                self.angular_impulse(offset / 2, v).map_err(|_| invalid)?;
+            }
+            return Ok(());
         }
         let link = (index - FIXED_PORTS) / LINK_PORTS;
         match (index - FIXED_PORTS) % LINK_PORTS {
@@ -1120,7 +1274,13 @@ impl Stepping for Articulation {
 
     fn advance_to(&mut self, t: Time) -> Advanced {
         let mut work = 0u32;
-        while work < MAX_STEPS && self.live.now.saturating_add(TICK_NS) <= t {
+        while work < MAX_STEPS
+            && self
+                .live
+                .now
+                .checked_add(TICK_NS)
+                .is_some_and(|next| next <= t)
+        {
             self.step_once();
             work = work.saturating_add(1);
         }
@@ -1135,7 +1295,7 @@ impl Stepping for Articulation {
             time: self.live.now,
             hash: self.state_hash(),
             state: Box::new(Saved {
-                links: self.chain.len(),
+                physical_key: self.chain.physical_key(),
                 live: self.live.clone(),
             }),
         }
@@ -1146,7 +1306,7 @@ impl Stepping for Articulation {
             .state
             .downcast_ref::<Saved>()
             .ok_or(StepError::ForeignSnapshot)?;
-        if saved.links != self.chain.len() {
+        if saved.physical_key != self.chain.physical_key() {
             return Err(StepError::ForeignSnapshot);
         }
         self.live = saved.live.clone();
@@ -1189,12 +1349,21 @@ impl Stepping for Articulation {
             }
         }
         h.u32(l.recoveries);
+        if l.work != Work::default() || l.external_nm.iter().any(|&t| t != 0.0) {
+            h.bytes(b"influence-v1");
+            for &t in &l.external_nm {
+                h.f64(t);
+            }
+            h.f64(l.work.external_j);
+            h.f64(l.work.motor_j);
+        }
         h.finish()
     }
 }
 
 /// The tag a state's bytes begin with.
-const STATE_MAGIC: &[u8; 5] = b"LART1";
+const STATE_MAGIC: &[u8; 5] = b"LART2";
+const LEGACY_STATE: &[u8; 5] = b"LART1";
 /// The longest joint name a state's bytes carry.
 const MAX_STATE_NAME: usize = 256;
 
@@ -1329,12 +1498,18 @@ impl StateBytes for Articulation {
         w.u32(l.recoveries);
         w.u64(l.now);
         w.u64(l.steps);
+        w.reals(&l.external_nm);
+        w.f64(l.work.external_j);
+        w.f64(l.work.motor_j);
+        w.u64(self.chain.physical_key());
         w.0
     }
 
     fn set_state_bytes(&mut self, bytes: &[u8]) -> Result<(), StepError> {
         let mut r = Reader { bytes, at: 0 };
-        if r.take(STATE_MAGIC.len())? != STATE_MAGIC {
+        let magic = r.take(STATE_MAGIC.len())?;
+        let legacy = magic == LEGACY_STATE;
+        if !legacy && magic != STATE_MAGIC {
             return Err(StepError::ForeignSnapshot);
         }
         let n = self.chain.len();
@@ -1375,7 +1550,11 @@ impl StateBytes for Articulation {
             }
             _ => return Err(StepError::ForeignSnapshot),
         };
-        let touching = r.u8()? != 0;
+        let touching = match r.u8()? {
+            0 => false,
+            1 => true,
+            _ => return Err(StepError::ForeignSnapshot),
+        };
         let normal = r.f64()?;
         let depth = r.f64()?;
         let count = r.len()?;
@@ -1400,7 +1579,53 @@ impl StateBytes for Articulation {
         let recoveries = r.u32()?;
         let now = r.u64()?;
         let steps = r.u64()?;
-        if r.at != bytes.len() {
+        let (external_nm, work) = if legacy {
+            (vec![0.0; n], Work::default())
+        } else {
+            (
+                r.reals(n)?,
+                Work {
+                    external_j: r.f64()?,
+                    motor_j: r.f64()?,
+                },
+            )
+        };
+        if !legacy && r.u64()? != self.chain.physical_key() {
+            return Err(StepError::ForeignSnapshot);
+        }
+        if r.at != bytes.len()
+            || steps.checked_mul(TICK_NS) != Some(now)
+            || valid_at > now
+            || !valid_at.is_multiple_of(TICK_NS)
+            || !self.chain.admits(&q)
+            || !self.chain.admits(&valid_q)
+            || offsets
+                .iter()
+                .chain(&qd)
+                .chain(&valid_qd)
+                .chain(&targets)
+                .chain(&target_rates)
+                .any(|v| !v.is_finite())
+            || joints
+                .iter()
+                .enumerate()
+                .any(|(i, name)| joints[..i].contains(name))
+            || blend.as_ref().is_some_and(|b| {
+                controller.physical() || b.start > now || b.offset.iter().any(|v| !v.is_finite())
+            })
+            || handoffs
+                .iter()
+                .any(|h| h.at > now || !h.pose_jump.is_finite() || !h.rate_jump.is_finite())
+            || !normal.is_finite()
+            || !depth.is_finite()
+            || normal < 0.0
+            || depth < 0.0
+            || !work.external_j.is_finite()
+            || !work.motor_j.is_finite()
+            || external_nm
+                .iter()
+                .any(|t| !t.is_finite() || !controller.physical() && *t != 0.0)
+        {
             return Err(StepError::ForeignSnapshot);
         }
         self.live = Live {
@@ -1409,6 +1634,8 @@ impl StateBytes for Articulation {
             pending,
             targets,
             target_rates,
+            external_nm,
+            work,
             state: State { q, qd },
             last_valid: (
                 valid_at,
@@ -1435,7 +1662,7 @@ impl StateBytes for Articulation {
 /// An articulation's state inside a [`Snapshot`].
 #[derive(Clone, Debug)]
 struct Saved {
-    links: usize,
+    physical_key: u64,
     live: Live,
 }
 

@@ -1,0 +1,11 @@
+{
+  "WindTrial": {
+    "mode": "Open",
+    "design": {
+      "model": {"mass_kg": 1.5, "length_m": 1.0, "damping": 0.05, "gravity": 9.81},
+      "area_m2": 0.002, "drag": 1.0, "pivot_m": [0.0, 0.0], "screen_loss": 0.0
+    },
+    "gains": [5.0, 3.0],
+    "change_ns": 4000000000
+  }
+}

@@ -9000,18 +9000,27 @@ name = "lince-laboratory"
 version = "0.8.0"
 dependencies = [
  "blake3",
+ "flate2",
+ "geist",
  "lince-dynamics",
  "lince-ecad",
+ "lince-journal",
+ "lince-karma",
+ "lince-kernel",
  "lince-mixed-signal",
  "lince-network-solver",
+ "lince-scene",
  "lince-specimen",
  "lince-wire",
  "lince-worker",
  "lince-world",
+ "prost 0.14.4",
+ "rustix 1.1.6",
  "serde",
  "serde_json",
  "sha2 0.11.1",
  "tempfile",
+ "tract-onnx",
 ]
 
 [[package]]

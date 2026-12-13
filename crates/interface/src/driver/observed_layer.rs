@@ -12,6 +12,9 @@
 //! proxy moved by hand, and the store, the desk and the attribution reopened. Every file left is
 //! searched for a frame's pixels. Nothing is kept: the scratch directory goes with the run.
 
+mod promotion;
+pub use promotion::controls;
+
 use std::path::{Path, PathBuf};
 
 use lince_journal::model::ModelStore;
@@ -231,6 +234,17 @@ fn run(dir: &Path, lines: &mut Vec<String>) -> Result<String, String> {
         }
     }
     let o = &read.observed;
+    let survey =
+        lince_laboratory::geist::site::survey::GroundSurvey::from_layer(&read, &camera, [0.; 3])?;
+    for p in &survey.proxies {
+        lines.push(format!(
+            "Geist · observed {} · east, north, up {} m · 1σ ellipse {:.3} × {:.3} m",
+            p.slot,
+            metres(p.at_m),
+            p.ellipse_m[0],
+            p.ellipse_m[1]
+        ));
+    }
     lines.push(format!(
         "Reopened · {} {} · {} · window {} to {} µs · generation {} · {} proxy · {} of {} files hold a frame",
         o.model.name,

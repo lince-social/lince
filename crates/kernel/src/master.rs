@@ -23,6 +23,9 @@ use lince_wire::stepping::{
 use crate::activity::{compatible, cycle_through, strongly_connected};
 use crate::refusal::Refusal;
 
+mod transaction;
+pub use transaction::{Checkpoint, Input, SettleError};
+
 /// A domain of the master, by index.
 pub type DomainId = u32;
 
@@ -346,8 +349,14 @@ impl Master {
             return Err(StepError::ForeignSnapshot);
         }
         let now = self.now;
-        for (e, s) in self.entries.iter_mut().zip(snapshots) {
-            e.domain.set_state(s)?;
+        let before = self.checkpoint();
+        for (i, s) in snapshots.iter().enumerate() {
+            let e = &mut self.entries[i];
+            if let Err(error) = e.domain.set_state(s) {
+                self.rewind(&before)
+                    .map_err(|_| StepError::ForeignSnapshot)?;
+                return Err(error);
+            }
             e.offset = now.saturating_sub(e.domain.now());
         }
         for (w, d) in self.wires.iter().zip(self.delivered.iter_mut()) {

@@ -20,6 +20,7 @@ pub(super) fn controls(
     serial: &Rc<Cell<u64>>,
     send: Invoke,
     status: Signal<Arc<str>>,
+    controls: Rc<controller::Panel>,
 ) {
     let thread = look::input(
         w,
@@ -39,10 +40,14 @@ pub(super) fn controls(
     );
     let reply = w.signal(None::<(u64, Result<f64, String>)>);
     let current = serial.clone();
+    let pending = Rc::new(Cell::new(None));
+    let active = pending.clone();
     w.effect(move |w| {
         if let Some((id, result)) = w.get(reply)
             && id == current.get()
+            && active.get() == Some(id)
         {
+            active.set(None);
             match result {
                 Ok(level) => w.untrack(|w| send(w, level)),
                 Err(reason) => w.set(status, reason.into()),
@@ -50,6 +55,7 @@ pub(super) fn controls(
         }
     });
     let request_serial = serial.clone();
+    let latest = pending.clone();
     look::button(w, p, "Delegate lamp action to Fiote", move |w| {
         let thread = look::field_text(w, thread);
         let instruction = look::field_text(w, instruction);
@@ -64,8 +70,10 @@ pub(super) fn controls(
             w.set(status, Arc::from("Fiote is unavailable in this session."));
             return;
         };
+        controls.manual(w);
         let generation = request_serial.get().wrapping_add(1);
         request_serial.set(generation);
+        latest.set(Some(generation));
         let poster = w.poster();
         let request = format!("lamp-{}-{}", pid.ulid(), Pid::generate().ulid());
         let prompt = format!(
@@ -112,7 +120,10 @@ pub(super) fn controls(
     });
     let serial = serial.clone();
     look::button(w, p, "Cancel delegated lamp action", move |w| {
-        serial.set(serial.get().wrapping_add(1));
-        w.set(status, "Delegated action canceled.".into());
+        // Cancel this delegate only. A controller may already be using a
+        // newer generation and still needs its independent expiry timer.
+        if pending.take() == Some(serial.get()) {
+            w.set(status, "Delegated action canceled.".into());
+        }
     });
 }

@@ -308,6 +308,16 @@ impl Articulated {
 }
 
 impl Bench for Articulated {
+    const SELECTION: &'static str = "Upper arm, Forearm";
+
+    fn model(&mut self) -> Option<&mut ModelStore> {
+        self.store.as_mut()
+    }
+
+    fn model_changed(&mut self) {
+        self.undo.clear();
+    }
+
     fn open(dir: &Path) -> Result<Articulated, String> {
         let store = match ModelStore::open_dir(dir) {
             Ok((store, _)) => store,

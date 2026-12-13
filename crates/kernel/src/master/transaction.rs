@@ -1,0 +1,555 @@
+//! Communication-point transactions for coordinated domain inputs. Snapshots stay on
+//! the owner thread. Long captures keep domain bytes plus the external event log.
+
+use super::{DomainId, Master, Mode, Wire};
+use lince_wire::stepping::{
+    Advanced, Causality, Clock, Port, PortId, Snapshot, Stamp, StepError, Time, Value,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Input {
+    pub domain: DomainId,
+    pub port: PortId,
+    pub value: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SettleError {
+    Past,
+    TooManyInputs,
+    DuplicateWriter(DomainId, PortId),
+    Delivery(DomainId, StepError),
+    Stalled {
+        domain: DomainId,
+        at: Time,
+    },
+    Rounds {
+        at: Time,
+        last: Option<Wire>,
+    },
+    Guard {
+        domain: DomainId,
+        at: Time,
+        path: Vec<Stamp>,
+    },
+    MissingOutput(DomainId, PortId),
+    Incompatible,
+    Restore(DomainId),
+}
+
+#[derive(Debug)]
+struct Frozen {
+    name: String,
+    clock: Clock,
+    ports: Vec<Port>,
+    initial_hash: u64,
+    mode: Mode,
+    offset: Time,
+    state: Snapshot,
+}
+
+/// Synchronized fork point. Carries the actual last deliveries, including those
+/// whose source changed while a domain was paused.
+#[derive(Debug)]
+pub struct Checkpoint {
+    now: Time,
+    wakes: u64,
+    entries: Vec<Frozen>,
+    wires: Vec<Wire>,
+    delivered: Vec<Option<Value>>,
+}
+
+impl Checkpoint {
+    pub fn now(&self) -> Time {
+        self.now
+    }
+}
+
+impl Master {
+    /// For a fresh master whose domains have already been decoded at this time.
+    pub fn at(now: Time) -> Self {
+        Self { now, ..Self::new() }
+    }
+
+    pub fn checkpoint(&self) -> Checkpoint {
+        Checkpoint {
+            now: self.now,
+            wakes: self.wakes,
+            entries: self
+                .entries
+                .iter()
+                .map(|e| Frozen {
+                    name: e.domain.name().to_owned(),
+                    clock: e.domain.clock(),
+                    ports: e.domain.ports().to_vec(),
+                    initial_hash: e.initial.hash,
+                    mode: e.mode,
+                    offset: e.offset,
+                    state: e.domain.get_state(),
+                })
+                .collect(),
+            wires: self.wires.clone(),
+            delivered: self.delivered.clone(),
+        }
+    }
+
+    fn load_point(&mut self, checkpoint: &Checkpoint) -> Result<(), SettleError> {
+        for (i, (e, saved)) in self.entries.iter_mut().zip(&checkpoint.entries).enumerate() {
+            e.domain
+                .set_state(&saved.state)
+                .map_err(|_| SettleError::Restore(i as DomainId))?;
+            if e.domain.now() != saved.state.time || e.domain.state_hash() != saved.state.hash {
+                return Err(SettleError::Restore(i as DomainId));
+            }
+            e.mode = saved.mode;
+            e.offset = saved.offset;
+        }
+        self.delivered.clone_from(&checkpoint.delivered);
+        self.now = checkpoint.now;
+        self.wakes = checkpoint.wakes;
+        Ok(())
+    }
+
+    /// Restore time as well as state. For cross-world forks, call this on a
+    /// scratch master rebuilt from the same source and swap it in only on success.
+    pub fn rewind(&mut self, checkpoint: &Checkpoint) -> Result<(), SettleError> {
+        if self.entries.len() != checkpoint.entries.len()
+            || self.wires != checkpoint.wires
+            || self
+                .entries
+                .iter()
+                .zip(&checkpoint.entries)
+                .any(|(e, saved)| {
+                    e.domain.name() != saved.name
+                        || e.domain.clock() != saved.clock
+                        || e.domain.ports() != saved.ports
+                        || e.initial.hash != saved.initial_hash
+                })
+        {
+            return Err(SettleError::Incompatible);
+        }
+        let before = self.checkpoint();
+        if let Err(error) = self.load_point(checkpoint) {
+            self.load_point(&before)?;
+            return Err(error);
+        }
+        Ok(())
+    }
+
+    fn validate_input(&self, input: Input) -> Result<(), SettleError> {
+        let Input {
+            domain,
+            port,
+            value,
+        } = input;
+        let endpoint = self
+            .entries
+            .get(domain as usize)
+            .and_then(|e| e.domain.ports().get(port as usize))
+            .ok_or(SettleError::Delivery(domain, StepError::NoSuchPort(port)))?;
+        if endpoint.causality != Causality::Input {
+            return Err(SettleError::Delivery(domain, StepError::NotAnInput(port)));
+        }
+        if !value.fits(endpoint.ty) || value.as_real().is_some_and(|v| !v.is_finite()) {
+            return Err(SettleError::Delivery(
+                domain,
+                StepError::WrongType {
+                    port,
+                    expected: endpoint.ty,
+                },
+            ));
+        }
+        Ok(())
+    }
+
+    /// A single owner per receiver. Direct inputs are events, so even identical
+    /// values in consecutive batches reach the domain. A wire carries levels.
+    pub fn batch(&mut self, inputs: &[Input]) -> Result<Advanced, SettleError> {
+        if inputs.len() > 4096 {
+            return Err(SettleError::TooManyInputs);
+        }
+        self.one_writer(inputs)?;
+        for input in inputs {
+            self.validate_input(*input)?;
+        }
+        self.transaction(self.now, inputs)
+    }
+
+    fn one_writer(&self, inputs: &[Input]) -> Result<(), SettleError> {
+        let mut writers = std::collections::BTreeSet::new();
+        for to in self
+            .wires
+            .iter()
+            .map(|wire| wire.to)
+            .chain(inputs.iter().map(|i| (i.domain, i.port)))
+        {
+            if !writers.insert(to) {
+                return Err(SettleError::DuplicateWriter(to.0, to.1));
+            }
+        }
+        Ok(())
+    }
+
+    /// Resolve to the last complete communication point on failure. This path
+    /// pays for rollback support. A closed, infallible hot solver can still use
+    /// the allocation-free advance_to after validating a step.
+    pub fn try_advance_to(&mut self, t: Time) -> Result<Advanced, SettleError> {
+        if t < self.now {
+            return Err(SettleError::Past);
+        }
+        self.one_writer(&[])?;
+        let mut work = 0_u32;
+        loop {
+            let due = self.next_due().filter(|&at| at <= t);
+            let point = due.unwrap_or(t).max(self.now);
+            let result = self.transaction(point, &[])?;
+            if due.is_some() {
+                self.wakes = self.wakes.saturating_add(1);
+            }
+            work = work.saturating_add(result.work);
+            if point == t {
+                return Ok(Advanced {
+                    reached: point,
+                    work,
+                });
+            }
+        }
+    }
+
+    fn transaction(&mut self, point: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
+        let before = self.checkpoint();
+        match self.settle(point, inputs) {
+            Ok(done) => {
+                self.now = point;
+                Ok(done)
+            }
+            Err(error) => {
+                self.load_point(&before)?;
+                Err(error)
+            }
+        }
+    }
+
+    fn defer_feedthrough(&self, staged: &mut Vec<(usize, Input)>) {
+        use std::collections::{BTreeMap, BTreeSet};
+        let mut downstream: BTreeMap<_, Vec<_>> = BTreeMap::new();
+        for wire in &self.wires {
+            downstream.entry(wire.from).or_default().push(wire.to);
+        }
+        let mut blocked = BTreeSet::new();
+        let mut pending: Vec<_> = staged.iter().map(|&(i, _)| self.wires[i].to).collect();
+        let mut dependencies = BTreeMap::new();
+        while let Some((domain, port)) = pending.pop() {
+            if !blocked.insert((domain, port)) {
+                continue;
+            }
+            let entry = &self.entries[domain as usize];
+            let feedthrough = dependencies
+                .entry(domain)
+                .or_insert_with(|| entry.domain.feedthrough());
+            for &(input, output) in feedthrough.iter() {
+                if input == port
+                    && blocked.insert((domain, output))
+                    && let Some(edges) = downstream.get(&(domain, output))
+                {
+                    pending.extend(edges.iter().copied());
+                }
+            }
+        }
+        staged.retain(|&(i, _)| !blocked.contains(&self.wires[i].from));
+    }
+
+    fn settle(&mut self, point: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
+        for input in inputs {
+            self.entries[input.domain as usize]
+                .domain
+                .set_input(input.port, input.value)
+                .map_err(|err| SettleError::Delivery(input.domain, err))?;
+        }
+        let mut work = 0_u32;
+        let mut last = None;
+        let mut staged = Vec::with_capacity(self.wires.len());
+        for _ in 0..self.max_rounds {
+            for (id, e) in self.entries.iter_mut().enumerate() {
+                if e.mode != Mode::Running {
+                    continue;
+                }
+                let time = point.saturating_sub(e.offset);
+                let trips = e.domain.guard_trips();
+                let done = e.domain.advance_to(time);
+                if e.domain.guard_trips() != trips {
+                    return Err(SettleError::Guard {
+                        domain: id as DomainId,
+                        at: point,
+                        path: e.domain.guard_path(),
+                    });
+                }
+                if done.reached < time
+                    && done.work == 0
+                    && e.domain.next_due().is_some_and(|due| due <= time)
+                {
+                    return Err(SettleError::Stalled {
+                        domain: id as DomainId,
+                        at: point,
+                    });
+                }
+                work = work.saturating_add(done.work);
+            }
+            // Complete local zero-delay work before freezing outputs.
+            if self.next_due().is_some_and(|due| due <= point) {
+                continue;
+            }
+            // Freeze every output before writing any receiver in this round.
+            staged.clear();
+            for (index, wire) in self.wires.iter().enumerate() {
+                let Some(value) = self.entries[wire.from.0 as usize]
+                    .domain
+                    .output(wire.from.1)
+                else {
+                    return Err(SettleError::MissingOutput(wire.from.0, wire.from.1));
+                };
+                if self.delivered[index] != Some(value) {
+                    let input = Input {
+                        domain: wire.to.0,
+                        port: wire.to.1,
+                        value,
+                    };
+                    self.validate_input(input)?;
+                    staged.push((index, input));
+                }
+            }
+            if staged.is_empty() {
+                return Ok(Advanced {
+                    reached: point,
+                    work,
+                });
+            }
+            // If a selector changed locally but an upstream wire can also
+            // change it now, withhold that output until both inputs settle.
+            // Include transitive dependencies through unchanged intermediates.
+            if staged.len() > 1 {
+                self.defer_feedthrough(&mut staged);
+            }
+            for &(index, input) in &staged {
+                self.entries[input.domain as usize]
+                    .domain
+                    .set_input(input.port, input.value)
+                    .map_err(|err| SettleError::Delivery(input.domain, err))?;
+                self.delivered[index] = Some(input.value);
+                last = Some(self.wires[index]);
+            }
+        }
+        Err(SettleError::Rounds { at: point, last })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Activity, Quantity, SECOND, devices};
+
+    #[test]
+    fn a_rejected_second_owner_rolls_back_the_first_and_repeated_impulses_are_events() {
+        use lince_dynamics::articulation::{
+            Articulation, Controller, Influence, LinkPort, MECHANISM_MAP, link_port,
+            mechanism_chain, mechanism_rig,
+        };
+        let make = |name| {
+            Articulation::new(name, mechanism_chain(), &mechanism_rig(), &MECHANISM_MAP).unwrap()
+        };
+        let mut a = make("left");
+        let b = make("right");
+        let port = a.influence_port(0, Influence::AngularImpulse).unwrap();
+        a.switch(Controller::Passive);
+        let mut master = Master::new();
+        let left = master.add(Box::new(a));
+        let right = master.add(Box::new(b));
+        master.try_advance_to(lince_wire::TICK_NS).unwrap();
+        let initial = master.state_hashes();
+        let event = Input {
+            domain: left,
+            port,
+            value: Value::Real(0.01),
+        };
+        assert!(
+            master
+                .batch(&[
+                    event,
+                    Input {
+                        domain: right,
+                        ..event
+                    }
+                ])
+                .is_err()
+        );
+        assert_eq!(initial, master.state_hashes());
+        assert_eq!(
+            master.batch(&[event, event]),
+            Err(SettleError::DuplicateWriter(left, port))
+        );
+        let read = |m: &Master| {
+            m.domain(left)
+                .unwrap()
+                .output(link_port(0, LinkPort::Rate))
+                .unwrap()
+                .as_real()
+                .unwrap()
+        };
+        let before = read(&master);
+        master.batch(&[event]).unwrap();
+        let first = read(&master);
+        master.batch(&[event]).unwrap();
+        let second = read(&master);
+        assert!(first > before);
+        assert!((second - first - (first - before)).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_guard_returns_the_path_and_retries_from_the_same_instant() {
+        let mut activity = Activity::new("guarded", 8);
+        activity.set_budget(crate::Budget {
+            per_instant: 4,
+            per_advance: 100,
+        });
+        let zero = Quantity::seconds(0.0);
+        let timer = devices::timer(zero, Some(zero)).unwrap();
+        activity.add("spinner", 1, timer.into()).unwrap();
+        let mut master = Master::new();
+        let spinner = master.add(Box::new(activity));
+        let before = master.state_hashes();
+        for _ in 0..2 {
+            let SettleError::Guard { domain, at, path } =
+                master.try_advance_to(SECOND).unwrap_err()
+            else {
+                panic!("missing guard");
+            };
+            assert_eq!((domain, at), (spinner, 0));
+            assert_eq!(path.last().unwrap().micro, 5);
+            assert_eq!(master.state_hashes(), before);
+            assert_eq!(master.now(), 0);
+            assert_eq!(master.next_due(), Some(0));
+        }
+    }
+
+    #[test]
+    fn no_transient_during_simultaneous_producer_and_selector_changes() {
+        use crate::form::{Effect, Op, Trigger};
+        use lince_wire::stepping::Ty;
+        let counter = || {
+            let mut a = Activity::new("counter", 16);
+            let id = a
+                .add("node", 1, devices::counter().unwrap().into())
+                .unwrap();
+            a.expose(a.end(id, "count").unwrap(), "in").unwrap();
+            a.expose(a.end(id, "value").unwrap(), "out").unwrap();
+            a
+        };
+        let mut form = crate::Form::new("selector");
+        let input = form.port(Port::input("local", Ty::Int));
+        let upstream = form.port(Port::input("mask", Ty::Int));
+        let out = form.port(Port::output("out", Ty::Int));
+        for (trigger, level) in [(input, 1), (upstream, 0)] {
+            let value = form.push(Op::Const(Value::Int(level), Ty::Int));
+            form.react(
+                Trigger::Input(trigger),
+                None,
+                vec![Effect::Emit {
+                    port: out,
+                    value,
+                    delay: 0,
+                }],
+            );
+        }
+        let mut selector = Activity::new("selector", 16);
+        let node = selector
+            .add("selector", 1, crate::check(form).unwrap().into())
+            .unwrap();
+        for name in ["local", "mask", "out"] {
+            selector
+                .expose(selector.end(node, name).unwrap(), name)
+                .unwrap();
+        }
+        let mut master = Master::new();
+        let producer = master.add(Box::new(counter()));
+        let selector = master.add(Box::new(selector));
+        let receiver = master.add(Box::new(counter()));
+        master.connect((selector, 2), (receiver, 0)).unwrap();
+        master.connect((producer, 1), (selector, 1)).unwrap();
+        let event = |domain| Input {
+            domain,
+            port: 0,
+            value: Value::Int(1),
+        };
+        master.batch(&[event(selector), event(producer)]).unwrap();
+        assert_eq!(
+            master.domain(receiver).unwrap().output(1),
+            Some(Value::Int(0))
+        );
+    }
+
+    #[test]
+    fn equal_counts_do_not_make_different_timer_programs_compatible() {
+        let make = |period| {
+            let mut m = Master::new();
+            let mut a = Activity::new("one", 8);
+            a.add(
+                "timer",
+                1,
+                devices::timer(Quantity::seconds(period), None)
+                    .unwrap()
+                    .into(),
+            )
+            .unwrap();
+            m.add(Box::new(a));
+            m
+        };
+        let a = make(1.0);
+        let mut b = make(2.0);
+        let before = b.state_hashes();
+        assert!(b.rewind(&a.checkpoint()).is_err());
+        assert_eq!(b.state_hashes(), before);
+    }
+
+    #[test]
+    fn synchronized_fork_restores_three_edges_and_paused_offsets() {
+        let mut timers = Activity::new("greeting", 64);
+        for i in 0..8 {
+            let timer = devices::timer(Quantity::seconds(f64::from(27 + i) / 10.0), None).unwrap();
+            timers.add("edge", i + 1, timer.into()).unwrap();
+        }
+        let mut master = Master::new();
+        let domain = master.add(Box::new(timers));
+        master.try_advance_to(3_150_000_000).unwrap();
+        let checkpoint = master.checkpoint();
+        assert_eq!(master.next_due(), Some(3_200_000_000));
+        master.try_advance_to(4 * SECOND).unwrap();
+        let finished = master.state_hashes();
+        assert_eq!(master.next_due(), None);
+        master.rewind(&checkpoint).unwrap();
+        assert_eq!(master.now(), 3_150_000_000);
+        assert_eq!(master.next_due(), Some(3_200_000_000));
+        master.try_advance_to(4 * SECOND).unwrap();
+        assert_eq!(finished, master.state_hashes());
+        master.pause(domain);
+        let paused = master.checkpoint();
+        master.run(domain);
+        master.rewind(&paused).unwrap();
+        assert_eq!(master.mode(domain), Some(Mode::Paused));
+    }
+
+    #[test]
+    fn thousand_sleeping_greetings_need_no_early_evaluation() {
+        let mut timers = Activity::new("later", 16);
+        let timer = std::sync::Arc::new(devices::timer(Quantity::seconds(60.0), None).unwrap());
+        for source in 1..=1000 {
+            timers.add("start", source, timer.clone()).unwrap();
+        }
+        let mut master = Master::new();
+        master.add(Box::new(timers));
+        master.advance_to(0);
+        let wakes = master.wakes();
+        master.advance_to(60 * SECOND - 1);
+        assert_eq!(master.wakes(), wakes);
+        assert_eq!(master.next_due(), Some(60 * SECOND));
+    }
+}

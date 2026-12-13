@@ -253,6 +253,16 @@ impl Finish {
 }
 
 impl Bench for Finish {
+    const SELECTION: &'static str = "Arm";
+
+    fn model(&mut self) -> Option<&mut ModelStore> {
+        self.store.as_mut()
+    }
+
+    fn model_changed(&mut self) {
+        self.interference = "Design changed. Check the new finish.".into();
+    }
+
     fn open(dir: &Path) -> Result<Finish, String> {
         let store = match ModelStore::open_dir(dir) {
             Ok((store, _)) => store,

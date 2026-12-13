@@ -38,6 +38,8 @@
 //! their interest.
 
 pub mod fixture;
+mod region;
+pub use region::{ProjectionIdentity, RegionCursor, RegionPage};
 mod grid;
 #[cfg(test)]
 mod tests;
@@ -446,8 +448,11 @@ struct Entry {
 /// A principal's projection at one epoch.
 #[derive(Clone, Debug)]
 struct Projection {
+    document: DocumentId,
+    root: lince_scene::ids::OccurrenceId,
     grant: Grant,
     epoch: u64,
+    visible_revision: u64,
     entries: BTreeMap<Occurrence, Entry>,
     /// Over the entries' points; empty unless the grant gives poses.
     grid: Grid,
@@ -461,8 +466,11 @@ struct Projection {
 impl Projection {
     fn build(doc: &Document, grant: Grant, epoch: u64, edge: f64) -> Projection {
         let mut p = Projection {
+            document: doc.id,
+            root: doc.root,
             grant,
             epoch,
+            visible_revision: 0,
             entries: BTreeMap::new(),
             grid: Grid::new(edge),
             by_definition: BTreeMap::new(),
@@ -529,9 +537,18 @@ impl Projection {
     }
 }
 
+// Document::frame resolves a mounted placement through its support while
+// attached. A detached placement instead stands at its last world pose.
+fn frame_parent(p: &lince_scene::doc::Placement) -> Option<SlotId> {
+    match &p.mount {
+        Some(m) => m.attached.then_some(m.support),
+        None => p.parent,
+    }
+}
+
 /// Whether every frame parent of placement `slot` is granted.
 fn frames_granted(doc: &Document, grant: &Grant, slot: SlotId) -> bool {
-    let mut at = doc.placements.get(&slot).and_then(|p| p.parent);
+    let mut at = doc.placements.get(&slot).and_then(frame_parent);
     for _ in 0..=MAX_DEPTH {
         let Some(parent) = at else {
             return true;
@@ -540,7 +557,7 @@ fn frames_granted(doc: &Document, grant: &Grant, slot: SlotId) -> bool {
             return false;
         };
         match doc.definitions.get(&p.definition) {
-            Some(d) if grant.allows(d) => at = p.parent,
+            Some(d) if grant.allows(d) => at = frame_parent(p),
             _ => return false,
         }
     }
@@ -604,39 +621,73 @@ fn entries(doc: &Document, grant: &Grant, slot: SlotId) -> Vec<Entry> {
     out
 }
 
-/// The placements `ops` touch: each op's placement, and every frame descendant of one moved or
-/// given another parent (its pose in the root frame changes with it).
-fn touched(doc: &Document, ops: &[DocOp]) -> BTreeSet<SlotId> {
-    let mut out = BTreeSet::new();
-    let mut frames = Vec::new();
-    for op in ops {
-        let Some(slot) = op.slot() else {
-            continue;
-        };
-        out.insert(slot);
-        if matches!(op, DocOp::Move { .. } | DocOp::Reparent { .. }) {
-            frames.push(slot);
-        }
-    }
-    if frames.is_empty() {
-        return out;
-    }
-    let mut children: HashMap<SlotId, Vec<SlotId>> = HashMap::new();
-    for (slot, p) in &doc.placements {
-        if let Some(parent) = p.parent {
-            children.entry(parent).or_default().push(*slot);
-        }
-    }
-    let mut walked: BTreeSet<SlotId> = frames.iter().copied().collect();
-    while let Some(slot) = frames.pop() {
-        for child in children.get(&slot).into_iter().flatten() {
-            if walked.insert(*child) {
-                out.insert(*child);
-                frames.push(*child);
+/// The frame tree is maintained on accepted changes. Moving one leaf must
+/// not scan a million unrelated placements to discover it has no children.
+#[derive(Clone, Debug, Default)]
+struct Frames {
+    parents: HashMap<SlotId, SlotId>,
+    children: HashMap<SlotId, BTreeSet<SlotId>>,
+}
+
+impl Frames {
+    fn reset(&mut self, doc: &Document) {
+        self.parents.clear();
+        self.children.clear();
+        for (&slot, placement) in &doc.placements {
+            if let Some(parent) = frame_parent(placement) {
+                self.parents.insert(slot, parent);
+                self.children.entry(parent).or_default().insert(slot);
             }
         }
     }
-    out
+
+    fn touched(&mut self, doc: &Document, ops: &[DocOp]) -> BTreeSet<SlotId> {
+        let mut out = BTreeSet::new();
+        let mut moved = Vec::new();
+        for op in ops {
+            let Some(slot) = op.slot() else { continue };
+            out.insert(slot);
+            if matches!(
+                op,
+                DocOp::Move { .. }
+                    | DocOp::Reparent { .. }
+                    | DocOp::Declare { .. }
+                    | DocOp::Mount { .. }
+            ) {
+                moved.push(slot);
+            }
+        }
+        for &slot in &out {
+            let prior = self.parents.get(&slot).copied();
+            let now = doc.placements.get(&slot).and_then(frame_parent);
+            if prior == now {
+                continue;
+            }
+            if let Some(parent) = prior {
+                self.parents.remove(&slot);
+                if let Some(set) = self.children.get_mut(&parent) {
+                    set.remove(&slot);
+                    if set.is_empty() {
+                        self.children.remove(&parent);
+                    }
+                }
+            }
+            if let Some(parent) = now {
+                self.parents.insert(slot, parent);
+                self.children.entry(parent).or_default().insert(slot);
+            }
+        }
+        let mut walked = BTreeSet::new();
+        while let Some(slot) = moved.pop() {
+            if walked.insert(slot)
+                && let Some(children) = self.children.get(&slot)
+            {
+                out.extend(children);
+                moved.extend(children);
+            }
+        }
+        out
+    }
 }
 
 /// Whether two lists of entries deliver differently.
@@ -645,20 +696,38 @@ fn differs(old: &[Entry], new: &[Entry]) -> bool {
 }
 
 /// The serving side: each principal's grant and projection.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct Server {
+    identity: ProjectionIdentity,
     edge: f64,
+    frames: Frames,
     projections: BTreeMap<Principal, Projection>,
     /// The last epoch of each principal ever granted, kept after a revoke so that a new grant
     /// takes a newer one.
     epochs: BTreeMap<Principal, u64>,
 }
 
+// Branches may perform different edits under the same epoch and reach the
+// same revision counter. Never reuse a host cursor across these branches.
+impl Clone for Server {
+    fn clone(&self) -> Self {
+        Self {
+            identity: ProjectionIdentity::default(),
+            edge: self.edge,
+            frames: self.frames.clone(),
+            projections: self.projections.clone(),
+            epochs: self.epochs.clone(),
+        }
+    }
+}
+
 impl Server {
     /// A server whose spatial indexes have cells `edge` metres wide.
     pub fn new(edge: f64) -> Server {
         Server {
+            identity: ProjectionIdentity::default(),
             edge: Grid::new(edge).edge(),
+            frames: Frames::default(),
             projections: BTreeMap::new(),
             epochs: BTreeMap::new(),
         }
@@ -668,6 +737,11 @@ impl Server {
     /// builds its projection. Returns the epoch.
     pub fn grant(&mut self, doc: &Document, principal: &str, grant: Grant) -> u64 {
         let epoch = self.next_epoch(principal);
+        // This server has one reverse frame index. Changing documents must
+        // never carry subscriptions or source grants to the new model.
+        self.projections
+            .retain(|_, p| p.document == doc.id && p.root == doc.root);
+        self.frames.reset(doc);
         let mut projection = Projection::build(doc, grant, epoch, self.edge);
         if let Some(old) = self.projections.get(principal) {
             projection.interest = old
@@ -742,7 +816,15 @@ impl Server {
     /// they touched alone. Returns the principals whose subscription heard a change: one they
     /// may see, inside their interest.
     pub fn note(&mut self, doc: &Document, ops: &[DocOp]) -> Vec<Principal> {
-        let touched = touched(doc, ops);
+        if self
+            .projections
+            .values()
+            .next()
+            .is_none_or(|p| p.document != doc.id || p.root != doc.root)
+        {
+            return Vec::new();
+        }
+        let touched = self.frames.touched(doc, ops);
         let mut told = Vec::new();
         if touched.is_empty() {
             return told;
@@ -752,8 +834,9 @@ impl Server {
             for slot in &touched {
                 let old = p.remove_placement(*slot);
                 let new = entries(doc, &p.grant, *slot);
-                if !heard && differs(&old, &new) {
-                    heard = old.iter().chain(new.iter()).any(|e| p.hears(e.point));
+                if differs(&old, &new) {
+                    p.visible_revision = p.visible_revision.saturating_add(1);
+                    heard |= old.iter().chain(new.iter()).any(|e| p.hears(e.point));
                 }
                 for e in new {
                     p.insert(e);

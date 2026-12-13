@@ -94,6 +94,7 @@ const MAGIC: [u8; 8] = *b"LINCEDLG";
 const FORMAT: u8 = 2;
 const FORMAT_1: u8 = 1;
 
+pub mod design;
 pub mod room;
 
 pub use room::{Furnishing, Room, RoomFixture, furnished_room};
@@ -191,6 +192,65 @@ pub enum Operation {
 }
 
 impl Operation {
+    // Hash the submitted intent before generating IDs or resolving an inverse. The receipt's
+    // edit digest alone cannot tell which source a copy was made from.
+    fn fingerprint(&self) -> Text {
+        let mut bytes = b"desk/1".to_vec();
+        let mut w = Writer { buf: &mut bytes };
+        match self {
+            Self::Move { target, to } => {
+                w.u8(1);
+                w.put(target);
+                for c in to {
+                    w.put(c);
+                }
+            }
+            Self::PlaceCopy { source, at } => {
+                w.u8(2);
+                w.put(source);
+                for c in at {
+                    w.put(c);
+                }
+            }
+            Self::Place { asset, parent, at } => {
+                w.u8(3);
+                w.put(asset);
+                w.put(parent);
+                for c in at {
+                    w.put(c);
+                }
+            }
+            Self::Undo { request } => {
+                w.u8(4);
+                w.text(request);
+            }
+        }
+        Text::from(format!("desk/1/{}", blake3::hash(&bytes)))
+    }
+
+    fn matches_receipt(&self, done: &Done) -> bool {
+        if let Some(detail) = &done.receipt.detail {
+            return detail == &self.fingerprint();
+        }
+        // Legacy logs predate intent fingerprints. Preserve read-only retries
+        // when every argument can still be recovered from their operation.
+        // The source of PlaceCopy was never encoded in the resulting Place.
+        match (self, done.ops.as_slice()) {
+            (
+                Self::Move { target, to },
+                [
+                    DocOp::Move {
+                        slot,
+                        from,
+                        to: applied,
+                    },
+                ],
+            ) => done.undoes.is_none() && slot == target && from.moved_to(*to) == *applied,
+            (Self::Undo { request }, _) => done.undoes.as_ref() == Some(request),
+            _ => false,
+        }
+    }
+
     /// The placement it names, if it names one: for a new placement, the frame it goes in.
     pub fn target(&self) -> Option<SlotId> {
         match self {
@@ -925,6 +985,14 @@ impl Desk {
         operation: &Operation,
     ) -> Result<Done, Refused> {
         if let Some(done) = self.history.iter().find(|d| &*d.receipt.request == request) {
+            if done.delegation.is_none()
+                || !operation.matches_receipt(done)
+                || store.receipt(request) != Some(&done.receipt)
+            {
+                return Err(Refused::Invalid(
+                    "this request was answered with another operation",
+                ));
+            }
             return Ok(done.clone());
         }
         let Some(at) = self.pending.iter().position(|a| &*a.request == request) else {
@@ -946,7 +1014,13 @@ impl Desk {
         if self.delegations[i].left() == 0 {
             return Err(Refused::Spent);
         }
-        self.command(store, Some(i), ask.request, operation, ask.offer.seen)
+        self.command(
+            store,
+            Some((i, &ask.offer)),
+            ask.request,
+            operation,
+            ask.offer.seen,
+        )
     }
 
     /// Asks the Actor of delegation `id` through `provider` and applies its answer at once;
@@ -980,26 +1054,28 @@ impl Desk {
     }
 
     /// The one command path: checks `operation` is available to the client (the Actor of
-    /// delegation `agent`, or the local operator), plans its ops and submits them as one edit
+    /// delegation `grant`, or the local operator), plans its ops and submits them as one edit
     /// through the store's field-level acceptance, reading at log position `seen`.
     fn command<S: Storage, C: Chunks>(
         &mut self,
         store: &mut ModelStore<S, C>,
-        agent: Option<usize>,
+        grant: Option<(usize, &Offer)>,
         request: Text,
         operation: &Operation,
         seen: u64,
     ) -> Result<Done, Refused> {
+        let agent = grant.map(|(index, _)| index);
         let scope = agent.and_then(|i| self.delegations.get(i));
         if let (Some(d), Some(slot)) = (scope, operation.target())
             && !d.covers(store.document(), slot)
         {
             return Err(Refused::OutOfScope(slot));
         }
-        if !self
-            .offer(&*store, scope)
-            .available
-            .contains(&Available::of(operation))
+        // An operator may have brought a new placement into scope while the Actor
+        // was working. The action must have been available at both boundaries.
+        let action = Available::of(operation);
+        if grant.is_some_and(|(_, frozen)| !frozen.available.contains(&action))
+            || !self.offer(store, scope).available.contains(&action)
         {
             return Err(Refused::Unavailable);
         }
@@ -1045,7 +1121,13 @@ impl Desk {
                     actor,
                     ops: vec![DocOp::Place { slot, placement }],
                 };
-                let guard = Guard::of(&edit, seen);
+                let mut guard = Guard::of(&edit, seen);
+                // The copy also reads the complete source including its
+                // variable-length overrides and the absence of hidden paths.
+                // A generated Place does not describe those negative reads.
+                if let Some((_, offer)) = grant {
+                    guard.revision = Some(offer.revision);
+                }
                 (edit, guard)
             }
             Operation::Move { target, to } => {
@@ -1060,7 +1142,19 @@ impl Desk {
                         to: from.moved_to(*to),
                     }],
                 };
-                let guard = Guard::of(&edit, seen);
+                let mut guard = Guard::of(&edit, seen);
+                if grant.is_some() {
+                    use lince_scene::doc::Field;
+                    // A local coordinate also reads its frame and any
+                    // constraints that can be installed while an actor waits.
+                    let mut read = |field| guard.reads.push(super::Read { field, seen });
+                    read(Field::Parent(*target));
+                    read(Field::Relations(*target));
+                    read(Field::Mount(*target));
+                    if let Some(parent) = doc.placements[target].parent {
+                        read(Field::Unit(parent));
+                    }
+                }
                 (edit, guard)
             }
             Operation::Undo { request: undone } => {
@@ -1069,6 +1163,15 @@ impl Desk {
                     .iter()
                     .find(|d| &d.receipt.request == undone)
                     .ok_or(Refused::Unavailable)?;
+                if let Some(d) = scope {
+                    for slot in done.ops.iter().filter_map(DocOp::slot) {
+                        if !d.covers(doc, slot)
+                            && !(d.scope.contains(&slot) && !doc.placements.contains_key(&slot))
+                        {
+                            return Err(Refused::OutOfScope(slot));
+                        }
+                    }
+                }
                 undoes = Some(undone.clone());
                 let ops = doc::inverses(&done.ops);
                 for op in &ops {
@@ -1106,7 +1209,7 @@ impl Desk {
         };
         let started = Instant::now();
         let accepted = store
-            .accept_guarded(&edit, &guard)
+            .accept_detailed(&edit, &guard, agent.map(|_| operation.fingerprint()))
             .map_err(Refused::Store)?;
         let commit_us = u64::try_from(started.elapsed().as_micros()).unwrap_or(u64::MAX);
         let done = Done {
@@ -1119,6 +1222,10 @@ impl Desk {
             undoes,
             commit_us,
         };
+        self.record(agent, done)
+    }
+
+    fn record(&mut self, agent: Option<usize>, done: Done) -> Result<Done, Refused> {
         if let Some(undone) = &done.undoes
             && let Some(d) = self
                 .history

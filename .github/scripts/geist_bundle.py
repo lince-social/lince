@@ -2,7 +2,6 @@
 import hashlib
 import json
 import os
-import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,15 +12,10 @@ root.mkdir(exist_ok=True)
 lib = root / "lib"
 lib.mkdir(exist_ok=True)
 manifest = {"revision": os.environ["GITHUB_SHA"], "programs": {}, "sha256": {}}
-rlibs = {}
 for line in Path(sys.argv[1]).read_text().splitlines():
     if not line.startswith("{"):
         continue
     obj = json.loads(line)
-    if obj.get("reason") == "compiler-artifact":
-        for file in obj["filenames"]:
-            if file.endswith(".rlib"):
-                rlibs[obj["target"]["name"]] = file
     if not obj.get("executable") or obj.get("reason") != "compiler-artifact":
         continue
     target = obj["target"]
@@ -40,28 +34,7 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     manifest["programs"][name] = {"source": str(relative), "kind": kind}
     shutil.copy2(path,root / name)
 
-# Compile the same joined Rust examples as stage 16 directly from stdin.
-# rustc and cargo are restricted to the Actions job, never the local runner.
-if os.environ.get("GITHUB_ACTIONS") != "true":
-    raise SystemExit("Build the bundle on Actions")
-sources = sorted(Path("institute/trails/geist").glob("[0-9][0-9]-*.lingua"))
-if [p.name[:2] for p in sources] != [f"{n:02}" for n in range(1, 17)]:
-    raise SystemExit("Incomplete Geist plan")
-modules = []
-for path in sources:
-    code = "\n".join(re.findall(r"^`{3}rust\n(.*?)^`{3}$", path.read_text(), re.M | re.S))
-    if "#[test]" not in code:
-        raise SystemExit(f"Missing reference test in {path}")
-    modules.append("mod g" + path.name[:2] + " {\n" + code + "\n}")
-arguments = ["-Ldependency=" + path for path in sorted({str(Path(f).parent) for f in rlibs.values()})]
-for name in ("geist", "lince_journal", "lince_scene", "lince_kernel", "lince_karma"):
-    arguments.extend(["--extern", name + "=" + rlibs[name]])
-subprocess.run(["rustc", "--edition=2024", "--test", "-Dwarnings", "--crate-name", "examples",
-                *arguments, "-o", root / "test-plan-examples", "-"],
-               input="\n".join(modules), check=True, text=True)
-manifest["programs"]["test-plan-examples"] = {"source":"institute/trails/Geist.lingua","kind":"test"}
-
-for expected in ("lingua","particle","lince","lince-laboratory-worker","test-laboratory-geist","test-cell-geist","test-engine-karma_geist"):
+for expected in ("test-laboratory-geist_plan","lingua","particle","lince","lince-laboratory-worker","test-laboratory-geist","test-cell-geist","test-engine-karma_geist"):
     if expected not in manifest["programs"]:
         raise SystemExit(f"Missing program {expected}")
 

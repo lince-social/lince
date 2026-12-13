@@ -548,6 +548,9 @@ fn measure_time_to_durable() {
         worst.sync as f64 / 1e6,
         worst.previous_overlap as f64 / 1e6,
     );
+    assert_eq!(stats.rejected, 0, "a measured batch was rejected");
+    let expected = blake3::hash(&crate::snapshot::encode(&live, stats.entries, 0));
+    crate::testkit::measure::check_reopen(dir.path(), "scene", expected);
     assert_durability(&shared, &stats, deadline);
 }
 

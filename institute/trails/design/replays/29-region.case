@@ -1,0 +1,25 @@
+case region
+output 728x648
+timeout 3
+place "Replace a place region"
+settle 0.6
+click button "Preview region"
+settle 0.6
+tree
+snapshot "preview"
+click button "Cancel preview"
+settle 0.6
+tree
+snapshot "cancel"
+click button "Preview region"
+settle 0.6
+tree
+snapshot "again"
+click button "Commit region"
+settle 0.6
+tree
+snapshot "commit"
+click button "Undo replacement"
+settle 0.6
+tree
+snapshot "undo"

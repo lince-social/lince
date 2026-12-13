@@ -1,0 +1,66 @@
+case lookup
+output 674x830
+timeout 3
+edit on
+wait for group "Edit panel"
+click button "Sand store"
+click field "Filter Sand store"
+key Ctrl+A
+type "contact"
+settle 0.6
+tree
+snapshot "contact"
+click field "Filter Sand store"
+key Ctrl+A
+type "pair"
+settle 0.6
+tree
+snapshot "pair"
+click field "Filter Sand store"
+key Ctrl+A
+type "organ"
+settle 0.6
+tree
+snapshot "organ"
+click field "Filter Sand store"
+key Ctrl+A
+type "draw"
+settle 0.6
+tree
+snapshot "draw"
+click field "Filter Sand store"
+key Ctrl+A
+type "protein"
+settle 0.6
+tree
+snapshot "protein"
+click field "Filter Sand store"
+key Ctrl+A
+type "note"
+settle 0.6
+tree
+snapshot "note"
+click field "Filter Sand store"
+key Ctrl+A
+type "task"
+settle 0.6
+tree
+snapshot "task"
+click field "Filter Sand store"
+key Ctrl+A
+type "timer"
+settle 0.6
+tree
+snapshot "timer"
+click field "Filter Sand store"
+key Ctrl+A
+type "message"
+settle 0.6
+tree
+snapshot "message"
+click field "Filter Sand store"
+key Ctrl+A
+type "lamp"
+settle 0.6
+tree
+snapshot "lamp"

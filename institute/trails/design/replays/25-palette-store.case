@@ -1,0 +1,17 @@
+case palette-store
+output 720x788
+timeout 3
+key Ctrl+K
+wait for field "Operation: enter @slug or /command"
+settle 0.5
+type "/store"
+settle 0.6
+tree
+snapshot "palette"
+key Enter
+wait for field "Filter Sand store"
+click field "Filter Sand store"
+type "pair"
+settle 0.6
+tree
+snapshot "pair"

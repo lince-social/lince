@@ -1,0 +1,17 @@
+case repeat-hinge
+output 768x668
+timeout 3
+place "Constrained joint"
+settle 0.6
+click button "Pose shoulder to its upper limit"
+settle 0.6
+tree
+snapshot "limit"
+click button "Reopen assembly"
+settle 0.6
+tree
+snapshot "open"
+click button "Pose shoulder"
+settle 0.6
+tree
+snapshot "moved"

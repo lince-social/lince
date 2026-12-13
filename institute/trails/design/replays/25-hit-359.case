@@ -1,0 +1,11 @@
+case hit-359
+output 740x850
+timeout 3
+record plain "Night shift" "Inspect the tracking camera"
+place "Record Castle"
+settle 0.6
+drag field "Title" from 359 17 to 360 17
+type "Night"
+settle 0.6
+tree
+snapshot "end"

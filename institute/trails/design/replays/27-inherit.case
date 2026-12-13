@@ -1,0 +1,49 @@
+case inherit
+output 1320x834
+timeout 3
+camera -150 0
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand"
+key Ctrl+A
+type "Evening shift"
+camera 150 0
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand"
+key Ctrl+A
+type "Morning shift"
+camera 0 0
+settle 0.6
+tree
+snapshot "start"
+edit on
+wait for group "Edit panel"
+click button "Customization"
+click button "Workspace, canvas and interface"
+settle 0.5
+choose combo "Overrides" "Editable text 1"
+settle 0.6
+tree
+snapshot "one"
+click field "Sand text color, hex value"
+key Ctrl+A
+type "#FACC15"
+key Enter
+settle 0.6
+tree
+snapshot "yellow"
+choose combo "Overrides" "Editable text"
+settle 0.6
+click field "Sand text color, hex value"
+key Ctrl+A
+type "#F87171"
+key Enter
+settle 0.7
+tree
+snapshot "two"
+edit off
+wait gone group "Edit panel"
+settle 0.6
+tree
+snapshot "ending"

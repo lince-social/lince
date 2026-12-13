@@ -1,0 +1,23 @@
+case revision
+output 728x648
+timeout 3
+place "Review model refresh"
+settle 0.6
+click button "Review refresh"
+settle 0.6
+tree
+snapshot "preview"
+click button "Adopt reviewed revision"
+settle 0.6
+tree
+snapshot "adopt"
+click field "Maximum normal deviation (degrees)"
+key Ctrl+A
+type "-20"
+settle 0.6
+tree
+snapshot "edited"
+click button "Review refresh"
+settle 0.6
+tree
+snapshot "error"

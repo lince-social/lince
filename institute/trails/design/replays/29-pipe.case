@@ -1,0 +1,26 @@
+case pipe
+output 728x448
+timeout 3
+place "Laminar channel flow"
+settle 0.6
+click button "Run study"
+settle 0.6
+tree
+snapshot "first"
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "3"
+settle 0.6
+tree
+snapshot "three"
+click button "Run study"
+settle 0.6
+tree
+snapshot "reject"
+click field "Subdivisions (4–128)"
+key Ctrl+A
+type "16"
+click button "Run study"
+settle 0.6
+tree
+snapshot "return"

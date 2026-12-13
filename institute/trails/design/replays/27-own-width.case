@@ -1,0 +1,35 @@
+case own-width
+output 1230x800
+timeout 3
+place "Editable text"
+settle 0.6
+click field "Editable text in Sand"
+key Ctrl+A
+type "Relief shift"
+edit on
+wait for group "Edit panel"
+click group "Editable text"
+hover button "Place freely"
+settle 0.6
+tree
+snapshot "props"
+click button "Place freely"
+settle 0.6
+tree
+snapshot "free"
+hover field "Width"
+settle 0.5
+tree
+snapshot "dimensions"
+click field "Width"
+key Ctrl+A
+type "128"
+key Enter
+settle 0.8
+tree
+snapshot "changed"
+edit off
+wait gone group "Edit panel"
+settle 0.6
+tree
+snapshot "note"

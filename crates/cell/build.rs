@@ -268,6 +268,16 @@ fn main() {
             "Method",
         ),
         ("model", "laboratory/src/geist/control/worker.rs", "Task"),
+        (
+            "engineering",
+            "laboratory/src/geist/engineering/document.rs",
+            "Request",
+        ),
+        (
+            "engineering-edits",
+            "laboratory/src/geist/engineering/document.rs",
+            "Edit",
+        ),
         ("site", "laboratory/src/geist/site/project.rs", "Operation"),
         ("site-edits", "cell/src/geist/lab/sites.rs", "Edit"),
     ];
@@ -456,6 +466,43 @@ fn handlers(sources: &mut Sources) -> Value {
             "validate run page",
         ),
         (
+            "laboratory",
+            "laboratory/src/geist/engineering/document.rs",
+            "describe apply evaluate measure",
+        ),
+        (
+            "laboratory",
+            "cell/src/geist/lab/library.rs",
+            "register page compatibility",
+        ),
+        (
+            "laboratory",
+            "cell/src/geist/lab/remote_jobs.rs",
+            "remote_block execute",
+        ),
+        (
+            "laboratory",
+            "cell/src/geist/remote/client.rs",
+            "recover retire",
+        ),
+        ("shared", "cell/src/geist/coverage/index.rs", "page route"),
+        ("shared", "cell/src/geist/lifecycle.rs", "performs result"),
+        (
+            "cases",
+            "cell/tests/geist/teaching.rs",
+            "correcting_a_declined_action_keeps_the_receipt_and_original_owner studies_can_expose_dimensions_without_delegating_worker_enforcement",
+        ),
+        (
+            "cases",
+            "cell/src/geist/activation_rules.rs",
+            "a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop",
+        ),
+        (
+            "cases",
+            "cell/src/geist/remote/client_tests.rs",
+            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block a_revoked_episode_drops_the_live_exchange_and_pauses_only_its_instance",
+        ),
+        (
             "design",
             "interface/src/geist/design.rs",
             "describe discover handle perform read_project verified",
@@ -490,7 +537,7 @@ fn handlers(sources: &mut Sources) -> Value {
         (
             "cases",
             "cell/tests/geist.rs",
-            "native_query_to_exact_change_is_reviewable_replayable_and_idempotent unrelated_extension_rechecks_target_and_handles_lost_acknowledgement source_slots_reject_substitutions_duplicates_and_incompatible_clients",
+            "native_query_to_exact_change_is_reviewable_replayable_and_idempotent unrelated_extension_rechecks_target_and_handles_lost_acknowledgement source_slots_reject_substitutions_duplicates_and_incompatible_clients native_index_pages_declared_operations_without_mounting_the_owner",
         ),
         (
             "cases",

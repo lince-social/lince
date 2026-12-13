@@ -263,7 +263,14 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
             Set { .. } | Hover { .. } | Focus | Wheel { .. } | Insert { .. } | Replace { .. }
         ) && !h.navigates;
     if !apply {
-        return Ok(json!({"guard":p.stamp,"review":review}));
+        // A field can change without rebuilding its row. Include its current
+        // value as well as the incarnation. Focus can move to the review UI.
+        let mut state = describe(w, &p, w.has_live_modal());
+        if let Some(fields) = state.as_object_mut() {
+            fields.remove("focused");
+        }
+        let guard = nucleus::json::sha256_hex(&(&p.stamp, state)).map_err(|e| e.to_string())?;
+        return Ok(json!({"guard":guard,"review":review}));
     }
     let version = w.rows.ver[n as usize];
     let live = |w: &World| w.rows.is_live(n) && w.rows.ver[n as usize] == version;

@@ -1,5 +1,7 @@
 //! Synthetic lateral chair study. The reduced model has horizontal dry
-//! friction and compliant roll capped by the contact support interval.
+//! friction on a translating base and compliant roll capped by the contact
+//! support interval. Base acceleration loads the roll mode, while elastic
+//! roll does not move the base. Floor coefficients are synthetic assumptions.
 //! It cannot certify a real chair, a caster, or a flexible floor.
 
 use crate::geist::learning::karma::Brace;
@@ -18,6 +20,11 @@ const START: u64 = SECOND / 10;
 const END: u64 = 3 * SECOND / 10;
 const HORIZON: u64 = 3 * SECOND;
 const STEP: u64 = SECOND / 1000;
+const NOMINAL_FORCE_N: f64 = 20.0;
+const HELD_FORCE_N: f64 = 30.0;
+const TILT_LIMIT_DEG: f64 = 5.0;
+const SLIP_LIMIT_M: f64 = 0.020;
+const FINAL_LIMIT_DEG: f64 = 1.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Design {
@@ -49,11 +56,29 @@ pub enum Floor {
     Tile,
 }
 
+/// Frozen before comparing any designs. The two static coefficients are
+/// those of the fixture. The sliding coefficients assume a 20% reduction
+/// after breakaway on each synthetic floor. Feet scale both coefficients.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FloorContact {
+    pub floor: Floor,
+    pub static_friction: f64,
+    pub kinetic_friction: f64,
+}
+
 impl Floor {
     pub fn friction(self) -> f64 {
         match self {
             Self::Timber => 0.4,
             Self::Tile => 0.12,
+        }
+    }
+
+    pub fn contact(self) -> FloorContact {
+        FloorContact {
+            floor: self,
+            static_friction: self.friction(),
+            kinetic_friction: self.friction() * 0.8,
         }
     }
 }
@@ -90,10 +115,17 @@ pub struct Score {
 
 impl Score {
     pub fn stable(&self) -> bool {
-        self.max_tilt_deg <= 5.0
-            && self.max_slip_m <= 0.020
-            && self.final_tilt_deg.abs() <= 1.0
+        self.max_tilt_deg <= TILT_LIMIT_DEG
+            && self.max_slip_m <= SLIP_LIMIT_M
+            && self.final_tilt_deg.abs() <= FINAL_LIMIT_DEG
             && self.steps > 0
+    }
+
+    /// Fraction of the tightest task limit used by this continuous trace.
+    fn utilization(&self) -> f64 {
+        (self.max_tilt_deg / TILT_LIMIT_DEG)
+            .max(self.max_slip_m / SLIP_LIMIT_M)
+            .max(self.final_tilt_deg.abs() / FINAL_LIMIT_DEG)
     }
 
     fn observe(&mut self, p: Point) -> Result<(), String> {
@@ -108,7 +140,7 @@ impl Score {
         self.max_ballast_m = self.max_ballast_m.max(p.ballast_m.abs());
         self.final_tilt_deg = p.tilt_deg;
         if p.at_ns >= END {
-            if p.tilt_deg.abs() <= 1.0 && p.lateral_speed_m_s.abs() < 0.005 {
+            if p.tilt_deg.abs() <= FINAL_LIMIT_DEG && p.lateral_speed_m_s.abs() < 0.005 {
                 self.recovery_ns.get_or_insert(p.at_ns - END);
             } else {
                 self.recovery_ns = None;
@@ -172,7 +204,8 @@ impl State {
 }
 
 struct Contact {
-    friction: f64,
+    breakaway_n: f64,
+    sliding_n: f64,
     damper: f64,
     support_limit: f64,
     design: Design,
@@ -182,11 +215,13 @@ impl Contact {
     // Solve the current friction mode first. At a stop the remaining
     // duration is re-solved under static contact or reversed slip.
     fn horizontal(&self, speed: f64, force: f64) -> (f64, f64) {
-        let reaction = if speed == 0.0 {
-            -force.clamp(-self.friction, self.friction)
-        } else {
-            -speed.signum() * self.friction
-        };
+        if speed == 0.0 && force.abs() <= self.breakaway_n {
+            return (-force, 0.0);
+        }
+        // As soon as static contact fails, use the sliding law for the
+        // entire moving interval, including the first step from rest.
+        let direction = if speed == 0.0 { force } else { speed };
+        let reaction = -direction.signum() * self.sliding_n;
         (reaction, (force + reaction) / MASS)
     }
 
@@ -230,7 +265,7 @@ impl State {
         if self.rate * next_rate < 0.0 {
             let turn = self.roll - 0.5 * self.rate * self.rate / alpha;
             score.max_tilt_deg = score.max_tilt_deg.max(turn.to_degrees().abs());
-            if turn.to_degrees().abs() > 1.0 {
+            if turn.to_degrees().abs() > FINAL_LIMIT_DEG {
                 score.recovery_ns = None;
             }
         }
@@ -285,9 +320,10 @@ fn simulate(
     let stiffness = design.stiffness_nm_rad;
     let damper = 1.4 * (stiffness * INERTIA).sqrt();
     let bearing_limit = WEIGHT * design.half_spread_m;
-    let friction = WEIGHT * push.floor.friction() * design.friction_factor;
+    let floor = push.floor.contact();
     let contact = Contact {
-        friction,
+        breakaway_n: WEIGHT * floor.static_friction * design.friction_factor,
+        sliding_n: WEIGHT * floor.kinetic_friction * design.friction_factor,
         damper,
         support_limit: bearing_limit,
         design,
@@ -391,6 +427,9 @@ pub struct Comparison {
     pub summary: String,
     pub feasible: bool,
     pub simulated_steps: u64,
+    /// Older captures used a single coefficient and have no separate law.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub floor_contacts: Vec<FloorContact>,
     pub branches: Vec<Branch>,
     pub used: Spares,
     pub remaining: Spares,
@@ -452,9 +491,9 @@ fn run(
         if slip_error < 0.00025
             && tilt_error < 0.05
             && recovery_error < 0.05
-            && (fine.max_slip_m - 0.020).abs() > slip_error
-            && (fine.max_tilt_deg - 5.0).abs() > tilt_error
-            && (fine.final_tilt_deg.abs() - 1.0).abs() > recovery_error
+            && (fine.max_slip_m - SLIP_LIMIT_M).abs() > slip_error
+            && (fine.max_tilt_deg - TILT_LIMIT_DEG).abs() > tilt_error
+            && (fine.final_tilt_deg.abs() - FINAL_LIMIT_DEG).abs() > recovery_error
             && last.stable() == fine.stable()
         {
             return Ok((fine, step == STEP / 4, true));
@@ -477,8 +516,8 @@ fn evaluate(d: Design, response: Response, steps: &mut u64) -> Result<Branch, St
     };
     let mut plot = Vec::with_capacity(151);
     let mut free = Vec::with_capacity(151);
-    for push in cases(20.0).chain(cases(30.0)) {
-        let held_out = push.force_n.abs() > 20.0;
+    for push in cases(NOMINAL_FORCE_N).chain(cases(HELD_FORCE_N)) {
+        let held_out = push.force_n.abs() > NOMINAL_FORCE_N;
         let (assisted, a_refined, a_ok) = run(d, push, response, steps, &mut plot)?;
         let (withdrawn, w_refined, w_ok) = if response == Response::Passive {
             // There is no active controller to withdraw in this branch.
@@ -513,18 +552,21 @@ fn evaluate(d: Design, response: Response, steps: &mut u64) -> Result<Branch, St
     Ok(branch)
 }
 
-/// Search uses the nominal trials only. The 30 N pushes are withheld until
-/// after the selected hardware has been frozen.
-pub fn with_stock(stock: Spares) -> Result<Comparison, String> {
-    let mut steps = 0;
-    let mut branches = Vec::new();
-    for response in [
-        Response::Passive,
-        Response::CounterForce,
-        Response::MovingMass,
-    ] {
-        branches.push(evaluate(Design::default(), response, &mut steps)?);
-    }
+struct Repair {
+    design: Design,
+    used: Spares,
+    remaining: Spares,
+    utilization: f64,
+    candidates: usize,
+}
+
+// Minimize failed or unresolved nominal trials first. Among equal results,
+// maximize reserve against the tightest continuous limit, then prefer lower
+// material cost and lower peak acceleration. All rank components are nonnegative.
+fn choose_repair(
+    stock: Spares,
+    mut measure: impl FnMut(Design, Push) -> Result<(Score, bool), String>,
+) -> Result<Repair, String> {
     let mut best = None;
     let mut candidates = 0;
     for mask in 0..8 {
@@ -535,26 +577,65 @@ pub fn with_stock(stock: Spares) -> Result<Comparison, String> {
         candidates += 1;
         let mut failures = 0;
         let mut peak = 0.0_f64;
-        let mut plot = Vec::with_capacity(151);
-        for push in cases(20.0) {
-            let (score, _, resolved) = run(d, push, Response::Passive, &mut steps, &mut plot)?;
+        let mut utilization = 0.0_f64;
+        for push in cases(NOMINAL_FORCE_N) {
+            let (score, resolved) = measure(d, push)?;
             peak = peak.max(score.max_seat_acceleration);
+            utilization = utilization.max(score.utilization());
             if !resolved || !score.stable() {
                 failures += 1;
             }
         }
-        let rank = (failures, used.cost(), peak.to_bits(), mask);
-        if best.as_ref().is_none_or(|(old, _, _, _)| rank < *old) {
-            best = Some((rank, d, used, remaining));
+        let rank = (
+            failures,
+            utilization.to_bits(),
+            used.cost(),
+            peak.to_bits(),
+            mask,
+        );
+        if best.as_ref().is_none_or(|(old, _, _, _, _)| rank < *old) {
+            best = Some((rank, d, used, remaining, utilization));
         }
     }
-    let (_, repaired, used, remaining) = best.ok_or("no chair configuration")?;
+    let (_, design, used, remaining, utilization) = best.ok_or("no chair configuration")?;
+    Ok(Repair {
+        design,
+        used,
+        remaining,
+        utilization,
+        candidates,
+    })
+}
+
+/// Freeze the selected hardware before running any of the 30 N pushes.
+pub fn with_stock(stock: Spares) -> Result<Comparison, String> {
+    let mut steps = 0;
+    let mut plot = Vec::with_capacity(151);
+    let Repair {
+        design: repaired,
+        used,
+        remaining,
+        utilization,
+        candidates,
+    } = choose_repair(stock, |d, push| {
+        let (score, _, resolved) = run(d, push, Response::Passive, &mut steps, &mut plot)?;
+        Ok((score, resolved))
+    })?;
+    let mut branches = Vec::new();
+    for response in [
+        Response::Passive,
+        Response::CounterForce,
+        Response::MovingMass,
+    ] {
+        branches.push(evaluate(Design::default(), response, &mut steps)?);
+    }
     let passive = evaluate(repaired, Response::Passive, &mut steps)?;
     let feasible = passive.passes_after_withdrawal == 8;
     let summary = format!(
-        "Chair repair passed {}/8 pushes after withdrawal and {}/8 stronger pushes. {} spare parts used.",
+        "Chair repair passed {}/8 pushes after withdrawal and {}/8 stronger pushes. The tightest nominal limit reached {:.1}%. {} spare parts used.",
         passive.passes_after_withdrawal,
         passive.held_out_passes,
+        utilization * 100.,
         used.cost(),
     );
     branches.push(passive);
@@ -562,6 +643,7 @@ pub fn with_stock(stock: Spares) -> Result<Comparison, String> {
         summary,
         feasible,
         simulated_steps: steps,
+        floor_contacts: vec![Floor::Timber.contact(), Floor::Tile.contact()],
         branches,
         used,
         remaining,
@@ -585,10 +667,26 @@ mod tests {
     fn continuous_evidence_and_withdrawal() {
         let result = compare().unwrap();
         assert_eq!(result.candidates, 8);
+        assert_eq!(
+            result.floor_contacts,
+            [Floor::Timber.contact(), Floor::Tile.contact()]
+        );
         assert_eq!(result.branches[1].passes, 8);
         assert!(result.branches[1].passes_after_withdrawal < 8);
+        for trial in &result.branches[1].trials {
+            let baseline = result.branches[0]
+                .trials
+                .iter()
+                .find(|base| base.push == trial.push)
+                .unwrap();
+            assert_eq!(trial.withdrawn, baseline.assisted);
+            if !trial.held_out {
+                assert_eq!(trial.withdrawn.stable(), trial.push.floor == Floor::Timber);
+            }
+        }
         assert!(result.feasible);
         assert_eq!(result.branches[3].passes_after_withdrawal, 8);
+        assert_eq!(result.branches[3].held_out_passes, 8);
         assert!(result.used.rubber_feet > 0);
         let limited = with_stock(Spares::default()).unwrap();
         assert_eq!(limited.candidates, 1);
@@ -596,9 +694,78 @@ mod tests {
     }
 
     #[test]
+    fn breakaway_and_coasting_match_the_closed_form_sliding_block() {
+        let tile = Floor::Tile.contact();
+        let contact = Contact {
+            breakaway_n: WEIGHT * tile.static_friction,
+            sliding_n: WEIGHT * tile.kinetic_friction,
+            damper: 0.,
+            support_limit: 0.,
+            design: Design::default(),
+        };
+        for sign in [-1., 1.] {
+            let threshold = sign * contact.breakaway_n;
+            assert_eq!(contact.horizontal(0., threshold), (-threshold, 0.));
+            let reaction = contact.horizontal(0., sign * 20.).0;
+            assert!((reaction + sign * 0.096 * WEIGHT).abs() < 1e-12);
+            assert_eq!(contact.horizontal(sign, 0.).0, reaction);
+        }
+        // A free block accelerates through the 200 ms push. After release
+        // all its remaining kinetic energy is dissipated by sliding friction.
+        let drag = 0.096 * 12. * 9.81;
+        let speed = (20. - drag) / 12. * 0.2;
+        let expected = 0.5 * speed * 0.2 + 0.5 * 12. * speed * speed / drag;
+        assert!(expected > SLIP_LIMIT_M);
+        for push in cases(20.) {
+            let travel = if push.floor == Floor::Tile {
+                expected
+            } else {
+                0.
+            };
+            for step in [STEP, STEP / 2, STEP / 4] {
+                let mut final_point = Point::default();
+                let score = simulate(Design::default(), push, Response::Passive, step, |p| {
+                    final_point = p
+                })
+                .unwrap();
+                assert!((score.max_slip_m - travel).abs() < 1e-12);
+                assert!((final_point.slip_m - push.force_n.signum() * travel).abs() < 1e-12);
+            }
+        }
+    }
+
+    #[test]
+    fn repair_search_sees_only_nominal_pushes_and_prefers_stability_reserve() {
+        let mut calls = 0;
+        let mut steps = 0;
+        let mut plot = Vec::new();
+        let stock = design(7).1;
+        let repair = choose_repair(stock, |candidate, push| {
+            assert_eq!(push.force_n.abs(), 20.);
+            calls += 1;
+            let (score, _, resolved) =
+                run(candidate, push, Response::Passive, &mut steps, &mut plot)?;
+            Ok((score, resolved))
+        })
+        .unwrap();
+        assert_eq!(calls, 8 * 8);
+        assert!(repair.utilization < 1.);
+        let feet_only = design(2).0;
+        let mut worst = 0.0_f64;
+        for push in cases(20.) {
+            let (score, _, resolved) =
+                run(feet_only, push, Response::Passive, &mut steps, &mut plot).unwrap();
+            assert!(resolved && score.stable());
+            worst = worst.max(score.utilization());
+        }
+        assert!(repair.utilization < worst);
+    }
+
+    #[test]
     fn contact_reversal_measures_the_hidden_maximum_and_opposing_work() {
         let contact = Contact {
-            friction: 12.0,
+            breakaway_n: 12.0,
+            sliding_n: 12.0,
             damper: 0.0,
             support_limit: 20.0,
             design: Design::default(),

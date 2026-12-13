@@ -31,7 +31,8 @@ for line in Path(sys.argv[1]).read_text().splitlines():
         name = target["name"]
     else:
         continue
-    manifest["programs"][name] = {"source": str(relative), "kind": kind}
+    manifest["programs"][name] = {"source": str(relative), "kind": kind,
+                                  "profile": obj["profile"], "features": obj.get("features", [])}
     shutil.copy2(path,root / name)
 
 for expected in ("test-laboratory-geist_plan","lingua","particle","lince","lince-laboratory-worker","test-laboratory-geist","test-cell-geist","test-engine-karma_geist"):
@@ -55,6 +56,9 @@ for exe in root.iterdir():
             if not dest.exists():
                 shutil.copyfile(path,dest)
                 dest.chmod(0o755)
+# libxkbcommon loads rules as data, outside ldd's dependency graph.
+# Materialize links as files so relocation never follows an absolute host path.
+shutil.copytree("/usr/share/X11/xkb", root / "xkb", dirs_exist_ok=True)
 for p in sorted(root.rglob("*")):
     if p.is_file() and p.name != "suite.json":
         with p.open("rb") as f:

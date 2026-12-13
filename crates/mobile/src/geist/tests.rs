@@ -247,3 +247,40 @@ fn karma_panel_sets_a_valid_typed_consequence_without_saving() {
     );
     assert!(world.resource::<Mobile>().pending_request().is_none());
 }
+
+#[test]
+fn duplicate_buttons_cannot_retarget_a_saved_subject() {
+    let mut world = ready();
+    let a = world.spawn(ButtonIntent(Intent::ColumnSettings)).id();
+    let b = world.spawn(ButtonIntent(Intent::ColumnSettings)).id();
+    let old = control(&mut world, "column-settings");
+    assert!(old.subject.starts_with("live/"));
+    let proposal = action(&mut world, old.clone(), "button");
+    world.despawn(a);
+    world.despawn(b);
+    world.spawn(ButtonIntent(Intent::ColumnSettings));
+    world.spawn(ButtonIntent(Intent::ColumnSettings));
+    assert_ne!(control(&mut world, "column-settings").subject, old.subject);
+    assert!(ask(&mut world, proposal).is_err());
+    assert!(!world.resource::<Mobile>().column_settings);
+}
+
+#[test]
+fn append_a_foreign_reading_without_replacing_the_selected_screen_action() {
+    let mut world = ready();
+    let current = control(&mut world, "open");
+    editor::apply(&mut world, Editor::Open).unwrap();
+    editor::apply(&mut world, Editor::Choose(current.clone())).unwrap();
+    world.resource_mut::<Mobile>().drafts.insert(
+        "geist/call".into(),
+        json!({"owner":"meter","member":"height","version":7,"subject":"pillar","part":["top"]})
+            .to_string(),
+    );
+    editor::apply(&mut world, Editor::AddReading).unwrap();
+    let draft: Draft =
+        serde_json::from_str(&world.resource::<Mobile>().draft("geist", "draft", "")).unwrap();
+    assert_eq!(draft.reads["input"].version, 7);
+    assert_eq!(draft.reads["input"].part, ["top"]);
+    assert_eq!(draft.actions[0].call, current);
+    assert!(world.resource::<Mobile>().pending_request().is_none());
+}

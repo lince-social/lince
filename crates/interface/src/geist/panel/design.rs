@@ -69,7 +69,17 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
                     return;
                 };
                 if let Some(id) = reply["candidate"].as_str() {
-                    put(w, args, &json!({"candidate":id}));
+                    let Ok(current) = parse(w, args) else {
+                        editor.say(w, "Check the current Workspace projection.");
+                        return;
+                    };
+                    let mut next = json!({"candidate":id});
+                    for field in ["workspace", "bounds", "proxy_m", "revision"] {
+                        if let Some(value) = current.get(field) {
+                            next[field] = value.clone();
+                        }
+                    }
+                    put(w, args, &next);
                 } else {
                     editor.say(w, "Try a plan in Design alternatives first.");
                 }
@@ -379,7 +389,7 @@ fn experiments(w: &mut World, p: NodeIdx, e: Editor) {
         p,
         look::SMALL,
         look::MUTED,
-        "After preparing, create a job in Train and compare. Verify the job artifact there and return to compare it on new cases. Role outputs stay in the declared range. A final positive output activates the commands.",
+        "After preparing, choose Create from collected examples in Train and compare. Verify the job artifact there and return to compare it on new cases. Role outputs stay in the declared range. A final positive output activates the commands.",
     );
 }
 
@@ -568,6 +578,7 @@ impl Fields {
                         }
                         w.set(editor.page, 0);
                         w.set(editor.formatted, text);
+                        w.set_always(editor.catalogue, Arc::new(Catalogue::default()));
                         w.set(editor.reply, value);
                     }
                     Err(message) => editor.say(w, message),

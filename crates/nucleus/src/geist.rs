@@ -5,6 +5,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+mod catalogue;
+pub use catalogue::Catalogue;
 mod evaluate;
 pub use evaluate::{Frame, Resolved, numeric};
 
@@ -142,6 +144,10 @@ pub struct Wake {
     pub limit: u32,
     #[serde(default)]
     pub review: bool,
+    /// Keep an enabled schedule dormant until an authorized Karma Start.
+    /// Omission preserves the signature of existing automatic schedules.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_start: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]

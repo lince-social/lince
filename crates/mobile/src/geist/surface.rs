@@ -29,6 +29,12 @@ const MAX_RECEIPTS: usize = 512;
 #[derive(Component)]
 pub(crate) struct Context(pub String);
 
+// A view can contain the same command several times, or expose a button
+// without an intent. Never promote a display label or list position to a
+// saved identity. Keep the opaque handle only for this mounted incarnation.
+#[derive(Resource, Default)]
+struct Incarnations(BTreeMap<Entity, String>);
+
 #[derive(Resource, Default)]
 struct State {
     epoch: String,
@@ -92,6 +98,7 @@ pub(crate) fn change(world: &mut World) {
 }
 
 pub(crate) fn reset(world: &mut World) {
+    world.remove_resource::<Incarnations>();
     if let Some(state) = world.get_resource::<State>() {
         let mut owners: Vec<_> = state
             .fields
@@ -351,6 +358,7 @@ pub(super) fn controls(world: &mut World) -> Result<Vec<Control>, String> {
         }
     }
     let mut seen = BTreeMap::<String, usize>::new();
+    let mut candidates = Vec::new();
     for entity in world
         .query_filtered::<Entity, Or<(
             With<ButtonIntent>,
@@ -425,10 +433,29 @@ pub(super) fn controls(world: &mut World) -> Result<Vec<Control>, String> {
             } else {
                 continue;
             };
-        let key = digest(&(&page, &context, &member, key))?;
-        let ordinal = seen.entry(key.clone()).or_default();
-        let subject = format!("{key}-{}", *ordinal);
-        *ordinal += 1;
+        let anonymous = match kind {
+            Kind::Field(_) => world.get::<Input>(entity).is_none(),
+            Kind::Shared(_) | Kind::Scroll(_) => true,
+            _ => false,
+        };
+        let key = digest(&(&page, &context, &member, (!anonymous).then_some(key)))?;
+        *seen.entry(key.clone()).or_default() += 1;
+        candidates.push((entity, member, key, title, kind, args, anonymous));
+    }
+    let mut existing = world.remove_resource::<Incarnations>().unwrap_or_default();
+    let mut mounted = Incarnations::default();
+    for (entity, member, key, title, kind, args, anonymous) in candidates {
+        let subject = if anonymous || seen[&key] > 1 {
+            let stamp = existing
+                .0
+                .remove(&entity)
+                .unwrap_or_else(|| nucleus::new_uid("part"));
+            let handle = format!("live/{stamp}/{key}");
+            mounted.0.insert(entity, stamp);
+            handle
+        } else {
+            key
+        };
         if matches!(kind, Kind::Field(_)) {
             rows.push(Control {
                 call: address("focus", &subject, Value::Null),
@@ -442,6 +469,7 @@ pub(super) fn controls(world: &mut World) -> Result<Vec<Control>, String> {
             kind,
         });
     }
+    world.insert_resource(mounted);
     if let Some(camera) = crate::map::geist_camera(world, modal) {
         for (member, title, args) in [
             ("map.pan", "Pan the map", json!({"delta":[0.0,64.0]})),
@@ -498,7 +526,7 @@ fn discover(world: &mut World, options: Value) -> ResultValue {
         .filter(|control| filter.is_none_or(|member| control.call.member == member))
         .skip(start);
     let items:Vec<_>=matches.by_ref().take(MAX_PAGE).map(|control|{
-        json!({"title":control.title,"call":control.call,
+        json!({"title":control.title,"call":control.call,"persistent":!control.call.subject.starts_with("live/"),
                "manual":catalog::operator_only(&control.call.member), "review":catalog::review(&control.call.member)})
     }).collect();
     Ok(

@@ -39,9 +39,7 @@ mod tests;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt;
 
-use lince_scene::doc::{
-    Document, MAX_DEPTH, NO_ROTATION, Occurrence, Rotation, multiply, normalized, rotate,
-};
+use lince_scene::doc::{Document, NO_ROTATION, Occurrence, Rotation, multiply, normalized, rotate};
 use lince_scene::ids::{ObjectId, RecordId, RevisionId, SlotId};
 use lince_scene::model::Text;
 
@@ -313,9 +311,12 @@ struct Kept {
 #[derive(Clone, Debug)]
 pub struct Session {
     principal: Principal,
+    scope: Option<(query::ProjectionIdentity, u64)>,
+    retired_aliases: Alias,
+    revision: Option<u64>,
     aliases: BTreeMap<Occurrence, Alias>,
-    /// By alias, from 1: the occurrence, and whether its identity was told.
-    by_alias: Vec<(Occurrence, bool)>,
+    /// Indexed after the retired aliases, with a flag for identities already told.
+    by_alias: Vec<(Occurrence, bool, u64)>,
     snapshots: VecDeque<(Hash, Snapshot)>,
     handles: VecDeque<Kept>,
     next_handle: u32,
@@ -327,6 +328,9 @@ impl Session {
     pub fn new(principal: &str) -> Session {
         Session {
             principal: Principal::from(principal),
+            scope: None,
+            retired_aliases: 0,
+            revision: None,
             aliases: BTreeMap::new(),
             by_alias: Vec::new(),
             snapshots: VecDeque::new(),
@@ -343,8 +347,8 @@ impl Session {
 
     /// The occurrence an alias names.
     pub fn occurrence(&self, alias: Alias) -> Option<&Occurrence> {
-        let at = usize::try_from(alias).ok()?.checked_sub(1)?;
-        self.by_alias.get(at).map(|(o, _)| o)
+        let key = &self.by_alias.get(self.slot(alias)?)?.0;
+        (self.alias_of(key) == Some(alias)).then_some(key)
     }
 
     /// The alias of `occurrence`, if the session gave it one.
@@ -357,17 +361,32 @@ impl Session {
         self.latest
     }
 
-    fn alias(&mut self, key: &Occurrence) -> Result<Alias, Refused> {
-        if let Some(a) = self.aliases.get(key) {
+    fn alias(&mut self, server: &Server, key: &Occurrence) -> Result<Alias, Refused> {
+        let arrival = server
+            .arrival(&self.principal, key)
+            .ok_or(Refused::Expired)?;
+        if let Some(a) = self.aliases.get(key)
+            && let Some(i) = self.slot(*a)
+            && self.by_alias[i].2 == arrival
+        {
             return Ok(*a);
+        }
+        if self.aliases.contains_key(key) {
+            // Same visible bytes can now refer to a replacement occurrence.
+            // Send the identity table again instead of an empty delta.
+            self.snapshots.clear();
+            self.latest = None;
         }
         if self.by_alias.len() >= MAX_ALIASES {
             return Err(Refused::Aliases);
         }
         let next = self.by_alias.len().checked_add(1).ok_or(Refused::Aliases)?;
-        let alias = Alias::try_from(next).map_err(|_| Refused::Aliases)?;
+        let alias = self
+            .retired_aliases
+            .checked_add(Alias::try_from(next).map_err(|_| Refused::Aliases)?)
+            .ok_or(Refused::Aliases)?;
         self.aliases.insert(key.clone(), alias);
-        self.by_alias.push((key.clone(), false));
+        self.by_alias.push((key.clone(), false, arrival));
         Ok(alias)
     }
 
@@ -376,7 +395,9 @@ impl Session {
     }
 
     fn slot(&self, alias: Alias) -> Option<usize> {
-        let at = usize::try_from(alias).ok()?.checked_sub(1)?;
+        let at = usize::try_from(alias.checked_sub(self.retired_aliases)?)
+            .ok()?
+            .checked_sub(1)?;
         (at < self.by_alias.len()).then_some(at)
     }
 
@@ -400,6 +421,49 @@ impl Session {
         self.occurrence(alias).map(|o| (alias, o.clone()))
     }
 
+    /// Never resolve an old short identity against a replacement projection.
+    /// Keep handle numbers and aliases monotonic across grant changes.
+    fn bind(&mut self, server: &Server, doc: &Document) -> Result<(), Refused> {
+        let scope = server
+            .projection_identity(&self.principal)
+            .zip(server.epoch(&self.principal));
+        if self.scope != scope {
+            self.retired_aliases = self
+                .retired_aliases
+                .saturating_add(self.by_alias.len() as u32);
+            self.aliases.clear();
+            self.by_alias.clear();
+            self.snapshots.clear();
+            self.handles.clear();
+            self.latest = None;
+            self.scope = scope;
+        }
+        let revision = server.projection_revision(&self.principal).map(|(_, n)| n);
+        if self.revision != revision {
+            self.handles.clear();
+            self.revision = revision;
+        }
+        if !server.serves_document(&self.principal, doc) {
+            return Err(Refused::Query(query::Refused::NoGrant));
+        }
+        Ok(())
+    }
+
+    /// Resolve only in the current authority and after a fresh availability check.
+    pub fn projected_item<'a>(&self, server: &'a Server, alias: Alias) -> Option<&'a Item> {
+        let scope = server
+            .projection_identity(&self.principal)
+            .zip(server.epoch(&self.principal));
+        if self.scope != scope || !self.told(alias) {
+            return None;
+        }
+        let key = self.occurrence(alias)?;
+        if server.arrival(&self.principal, key)? != self.by_alias[self.slot(alias)?].2 {
+            return None;
+        }
+        server.item(&self.principal, key).ok()?
+    }
+
     /// The context of `request.selection` for this session's principal: a delta from
     /// `request.since` when the session remembers it, the grant is unchanged and the delta fits
     /// the cap; else the first page of the whole context.
@@ -412,7 +476,8 @@ impl Session {
         if !(MIN_CAP..=CAP).contains(&request.cap) {
             return Err(Refused::Cap);
         }
-        let b = self.build(server, doc, request.selection, request.outside)?;
+        self.bind(server, doc)?;
+        let b = self.build(server, request.selection, request.outside)?;
         let delta = request.since.and_then(|since| {
             let (from, old) = self.snapshots.iter().find(|(r, _)| *r == since)?;
             (old.epoch == b.epoch && old.fields == b.fields).then(|| self.delta(*from, old, &b))
@@ -446,13 +511,14 @@ impl Session {
         doc: &Document,
         continuation: &Continuation,
     ) -> Result<Context, Refused> {
+        self.bind(server, doc)?;
         let at = self
             .handles
             .iter()
             .position(|k| k.handle == continuation.handle && k.revision == continuation.revision)
             .ok_or(Refused::Expired)?;
         let kept = self.handles[at].clone();
-        let b = self.build(server, doc, &kept.selection, kept.outside)?;
+        let b = self.build(server, &kept.selection, kept.outside)?;
         if b.revision != kept.revision {
             let _ = self.handles.remove(at);
             return Err(Refused::Expired);
@@ -471,7 +537,6 @@ impl Session {
     fn build(
         &mut self,
         server: &Server,
-        doc: &Document,
         selection: &[Occurrence],
         outside: u64,
     ) -> Result<Built, Refused> {
@@ -493,18 +558,19 @@ impl Session {
         let missing = u64::try_from(keys.len().saturating_sub(items.len())).unwrap_or(u64::MAX);
         let unavailable = missing.saturating_add(outside);
         let posed = fields.has(query::Fields::POSE) && !items.is_empty();
-        let anchor = if posed {
-            common_frame(doc, items.iter().map(|i| &i.key))
+        let projected = if posed {
+            server.common_frame(&principal, items.iter().map(|i| &i.key))
         } else {
             None
         };
+        let anchor = projected.map(|(slot, _)| slot);
         let frame = if posed {
-            let (origin, rotation, scale) = match anchor.map(|slot| doc.frame(slot)) {
-                Some(Ok(pose)) => (pose.metres(), pose.rotation, pose.scale),
-                _ => ([0.0; 3], NO_ROTATION, 1.0),
+            let (origin, rotation, scale) = match projected {
+                Some((_, pose)) => (pose.at, pose.rotation, pose.scale),
+                None => ([0.0; 3], NO_ROTATION, 1.0),
             };
             let anchor = match anchor {
-                Some(slot) => Some(self.alias(&Occurrence::top(slot))?),
+                Some(slot) => Some(self.alias(server, &Occurrence::top(slot))?),
                 None => None,
             };
             Some(Frame {
@@ -520,7 +586,7 @@ impl Session {
         let mut root: Option<Bounds> = None;
         let mut bounds: Option<Bounds> = None;
         for item in &items {
-            let entry = self.entry(item, frame.as_ref())?;
+            let entry = self.entry(server, item, frame.as_ref())?;
             if let (Some(at), Some(local)) = (item.placed.map(|p| p.at), entry.member.placed) {
                 grow(&mut root, at);
                 grow(&mut bounds, local.at);
@@ -539,7 +605,7 @@ impl Session {
                 .map_err(Refused::Query)?;
             nearby_total = total;
             for item in found {
-                nearby.push(self.entry(item, frame.as_ref())?);
+                nearby.push(self.entry(server, item, frame.as_ref())?);
             }
         }
         let captured = |list: &[Entry]| Captured {
@@ -586,8 +652,13 @@ impl Session {
     }
 
     /// `item` as a member, posed in `frame`.
-    fn entry(&mut self, item: &Item, frame: Option<&Frame>) -> Result<Entry, Refused> {
-        let alias = self.alias(&item.key)?;
+    fn entry(
+        &mut self,
+        server: &Server,
+        item: &Item,
+        frame: Option<&Frame>,
+    ) -> Result<Entry, Refused> {
+        let alias = self.alias(server, &item.key)?;
         Ok(Entry {
             key: item.key.clone(),
             revision: item.revision(),
@@ -787,41 +858,6 @@ fn grow(b: &mut Option<Bounds>, p: [f64; 3]) {
         None => *b = Some(Bounds::around(p)),
         Some(b) => b.grow(p),
     }
-}
-
-/// The frames `key`'s pose is written in, nearest first: its placement's frame parents, and the
-/// placement itself before them for an occurrence inside an assembly.
-fn frames_of(doc: &Document, key: &Occurrence) -> Vec<SlotId> {
-    let mut out = Vec::new();
-    let mut at = if key.path.is_empty() {
-        doc.placements.get(&key.placement).and_then(|p| p.parent)
-    } else {
-        Some(key.placement)
-    };
-    for _ in 0..=MAX_DEPTH {
-        let Some(slot) = at else {
-            break;
-        };
-        out.push(slot);
-        at = doc.placements.get(&slot).and_then(|p| p.parent);
-    }
-    out
-}
-
-/// The nearest frame every occurrence of `keys` is written in; `None`: the root frame.
-fn common_frame<'a>(doc: &Document, keys: impl Iterator<Item = &'a Occurrence>) -> Option<SlotId> {
-    let mut candidates: Option<Vec<SlotId>> = None;
-    for key in keys {
-        let frames = frames_of(doc, key);
-        match &mut candidates {
-            None => candidates = Some(frames),
-            Some(c) => c.retain(|s| frames.contains(s)),
-        }
-        if candidates.as_ref().is_some_and(Vec::is_empty) {
-            return None;
-        }
-    }
-    candidates.and_then(|c| c.first().copied())
 }
 
 /// `p`, given in the root frame, in `frame`.

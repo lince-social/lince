@@ -67,12 +67,32 @@ impl Session {
     }
 }
 
+/// A reference to the private owner receipt. These annotations stay with
+/// the project and are excluded from the deployable Package and fit data.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExampleSource {
+    pub row: usize,
+    pub binding: String,
+    pub revision: u64,
+    pub ticket: String,
+    pub sequence: u64,
+    pub issued_at_ms: i64,
+    pub receipt: String,
+    pub disposition: String,
+    pub corrected: bool,
+    pub note: String,
+    pub row_digest: Digest,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Project {
     pub problem: Problem,
     pub config: Config,
     pub rows: Vec<Example>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<ExampleSource>,
     pub model: Option<Model>,
     pub session: Option<Session>,
     pub notes: String,
@@ -267,6 +287,7 @@ impl Project {
             },
             config: Config::default(),
             rows: Vec::new(),
+            sources: Vec::new(),
             model: None,
             session: None,
             notes: String::new(),
@@ -333,6 +354,10 @@ impl Project {
         fingerprint(&rows, 64 << 20)?;
         Ok(())
     }
+    pub fn row_digest(&self, index: usize) -> Result<Digest, String> {
+        let row = self.rows.get(index).ok_or("No such training row")?;
+        Ok(fingerprint(row, 1 << 20)?.0)
+    }
     pub fn set_rows(&mut self, rows: Vec<Example>) -> Result<(), String> {
         if self.teacher.is_some() {
             self.validate_transitions(&rows)?;
@@ -340,6 +365,7 @@ impl Project {
             Self::validate_rows(self.binding(), &rows)?;
         }
         self.rows = rows;
+        self.sources.clear();
         self.session = None;
         self.config.masks.clear();
         self.config.splits.clear();
@@ -504,6 +530,17 @@ impl Project {
         Ok(project)
     }
     pub(super) fn validate_session(&self) -> Result<(), String> {
+        let mut last = None;
+        for origin in &self.sources {
+            if origin.note.len() > 4096
+                || origin.receipt.len() != 64
+                || last.is_some_and(|row| row >= origin.row)
+                || origin.row_digest != self.row_digest(origin.row)?
+            {
+                return Err("Training row changed after recording its source".into());
+            }
+            last = Some(origin.row);
+        }
         self.binding().validate(&self.snapshot()?.schema)?;
         if self.teacher.is_none() {
             Self::validate_rows(self.binding(), &self.rows)?;

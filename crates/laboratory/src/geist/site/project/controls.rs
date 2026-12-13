@@ -56,6 +56,7 @@ pub struct Trial {
 /// A sparse editable copy. Only selected values cross the feature boundary.
 /// Effects persist in this design copy after release. A host must call
 /// review() against the same source to turn the result into an Edit.
+#[derive(Clone)]
 pub struct Surface {
     fields: Vec<Field>,
     writable: Vec<usize>,
@@ -245,7 +246,17 @@ impl Feature for Surface {
 
 impl Surface {
     pub fn review(&self, world: &World) -> Result<Option<Geometry>, String> {
-        if self.source != digest(world)? {
+        self.review_pinned(world, digest(world)?)
+    }
+
+    /// A comparison can evaluate many controllers on the same immutable
+    /// snapshot. Hash the source once for that group.
+    pub(super) fn review_pinned(
+        &self,
+        world: &World,
+        source: Digest,
+    ) -> Result<Option<Geometry>, String> {
+        if self.source != source {
             return Err("scenario changed while the policy was active".into());
         }
         let mut changed = BTreeMap::new();

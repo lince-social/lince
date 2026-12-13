@@ -198,6 +198,43 @@ pub enum Setting {
     RetentionDays(u32),
 }
 
+impl Setting {
+    /// The Program's accepted domain, shared by manual and delegated commands.
+    pub fn valid(&self) -> bool {
+        match self {
+            Self::ShadowRadius(r) | Self::BlurRadius(r) => r.is_finite() && *r >= 0.,
+            Self::FadeMs(ms) => *ms <= 10_000,
+            Self::RetentionDays(days) => (1..=365).contains(days),
+            _ => true,
+        }
+    }
+
+    /// Read just this setting, including the chosen inspection overlay.
+    pub fn current(&self, settings: &Settings) -> Self {
+        use Setting::*;
+        match self {
+            AlwaysControls(_) => AlwaysControls(settings.always_controls),
+            Physics(_) => Physics(settings.physics),
+            Tiling(_) => Tiling(settings.tiling),
+            Inspect(kind, _) => {
+                let slot = crate::model::Inspect::ALL
+                    .iter()
+                    .position(|k| k == kind)
+                    .expect("inspection overlay index");
+                Inspect(*kind, settings.inspect[slot])
+            }
+            ShaderEffects(_) => ShaderEffects(settings.shader_effects),
+            ReducedMotion(_) => ReducedMotion(settings.reduced_motion),
+            ShadowRadius(_) => ShadowRadius(settings.shadow_radius),
+            BlurRadius(_) => BlurRadius(settings.blur_radius),
+            FadeMs(_) => FadeMs(settings.fade_ms),
+            ConfirmItems(_) => ConfirmItems(settings.confirm_items),
+            ConfirmRecords(_) => ConfirmRecords(settings.confirm_records),
+            RetentionDays(_) => RetentionDays(settings.retention_days),
+        }
+    }
+}
+
 /// What the user asked of the workspace, for the Program to carry out.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
 #[serde(
@@ -393,6 +430,19 @@ impl Model {
         }
     }
 
+    /// The queued value is not visible through the settings signals until the
+    /// Program commits. Do not accept a second writer against the old value.
+    pub fn setting_pending(&self, target: &Setting) -> bool {
+        self.ops.borrow().iter().any(|op| match op {
+            Op::Set(other) => match (other, target) {
+                (Setting::Inspect(a, _), Setting::Inspect(b, _)) => a == b,
+                _ => std::mem::discriminant(other) == std::mem::discriminant(target),
+            },
+            Op::SwitchWorkspace(_) | Op::OpenWorkspace { .. } | Op::ReloadWorkspaceSettings => true,
+            _ => false,
+        })
+    }
+
     /// The operations queued since the last call, oldest first.
     pub fn take_ops(&self) -> Vec<Op> {
         std::mem::take(&mut *self.ops.borrow_mut())
@@ -483,5 +533,24 @@ impl Model {
                 .map(|(_, t)| t.clone())
         })
         .unwrap_or_else(|| format!("Window {window}").into())
+    }
+}
+
+#[cfg(test)]
+mod geist_settings {
+    use super::*;
+    #[test]
+    fn guard_tracks_one_setting_and_uses_the_native_domain() {
+        let mut settings = Settings::default();
+        let edit = Setting::Inspect(Inspect::Groups, true);
+        let before = edit.current(&settings);
+        settings.inspect[0] = true;
+        settings.fade_ms = 250;
+        assert_eq!(edit.current(&settings), before);
+        settings.inspect[2] = true;
+        assert_ne!(edit.current(&settings), before);
+        assert!(!Setting::BlurRadius(f32::INFINITY).valid());
+        assert!(!Setting::RetentionDays(366).valid());
+        assert!(Setting::RetentionDays(365).valid());
     }
 }

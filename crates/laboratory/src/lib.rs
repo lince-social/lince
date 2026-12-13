@@ -79,6 +79,7 @@ pub mod elasticity;
 
 pub const METHODS: &[lince_worker::Method] = &[
     geist::worker::METHOD,
+    geist::engineering::document::METHOD,
     geist::control::worker::METHOD,
     geist::site::project::METHOD,
     lj_minimum::PROFILE.worker,

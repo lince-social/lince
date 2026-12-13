@@ -73,6 +73,10 @@ pub struct Inspection {
     pub part: u64,
     pub revision: u64,
     pub source: Option<SourceEvidence>,
+    /// Use the same lot identity with InspectLot for both source and
+    /// destination history, including when the original shell is gone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stock: Option<StockRef>,
     pub inertia_kg_m2: Option<[f64; 3]>,
     pub hypotheses: Vec<Hypothesis>,
     pub questions: Vec<String>,
@@ -332,6 +336,7 @@ impl World {
             part: id,
             revision: part.revision,
             source,
+            stock: part.stock,
             inertia_kg_m2: part.inertia(self)?,
             hypotheses: part.hypotheses.clone(),
             questions,

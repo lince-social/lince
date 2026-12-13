@@ -4,16 +4,84 @@ use std::time::Duration;
 
 #[derive(Serialize, Deserialize)]
 struct Attachment {
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identity: Option<[u64; 4]>,
     nonce: String,
     socket: String,
 }
 
+// A listener reopened at the same filesystem path is a new deployment.
+// A provider's display name is public to its own operator. Never return its
+// local socket or secret endpoint nonce as library metadata.
+#[cfg(unix)]
+fn identity(socket: &str) -> Result<Option<[u64; 4]>, String> {
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    let meta = std::fs::symlink_metadata(socket).map_err(error)?;
+    if !meta.file_type().is_socket() {
+        return Err("Select a listening provider socket".into());
+    }
+    Ok(Some([
+        meta.dev(),
+        meta.ino(),
+        meta.ctime() as u64,
+        meta.ctime_nsec() as u64,
+    ]))
+}
+#[cfg(not(unix))]
+fn identity(_: &str) -> Result<Option<[u64; 4]>, String> {
+    Ok(None)
+}
+
 impl Private {
     fn attachment(&self, name: &str) -> Result<Attachment, String> {
-        archive::load(&self.provider(name))?
-            .ok_or_else(|| format!("Provider {name} is not attached"))
+        let candidate: Attachment = archive::load(&self.provider(name))?
+            .ok_or_else(|| format!("Provider {name} is not attached"))?;
+        if name != candidate.name {
+            return Err("Reconnect this provider to pin its current deployment".into());
+        }
+        let endpoint = identity(&candidate.socket)?;
+        if candidate.identity != endpoint {
+            return Err(
+                "Provider listener was replaced. Reconnect and review this revision".into(),
+            );
+        }
+        Ok(candidate)
     }
     #[cfg(target_os = "linux")]
+    pub(super) fn provider_library(&self) -> Result<Vec<Value>, String> {
+        let mut registered = Fields::new();
+        let directory = self.0.join("providers");
+        if !directory.try_exists().map_err(error)? {
+            return Ok(vec![]);
+        }
+        for (i, path) in std::fs::read_dir(&directory).map_err(error)?.enumerate() {
+            if i >= 4096 {
+                return Err("Provider index exceeds 4096 entries".into());
+            }
+            let path = path.map_err(error)?;
+            if !path.file_type().map_err(error)?.is_file() || path.file_name().len() != 64 {
+                continue;
+            }
+            let Some(attachment): Option<Attachment> = archive::load(&path.path())? else {
+                continue;
+            };
+            if attachment.name.is_empty() {
+                registered.insert(String::new(),json!({"registered":false,"listener_matches":false,"reason":"Reconnect providers saved before operation identities were pinned"}));
+                continue;
+            }
+            if self.provider(&attachment.name) != path.path() {
+                return Err("Inconsistent provider registration".into());
+            }
+            let connected = self.attachment(&attachment.name).is_ok();
+            registered.insert(
+                attachment.name.clone(),
+                json!({"provider":attachment.name,"registered":true,"listener_matches":connected}),
+            );
+        }
+        Ok(registered.into_values().collect())
+    }
     pub(super) fn provider_key(&self, name: &str) -> Result<String, String> {
         digest(&self.attachment(name)?)
     }
@@ -27,6 +95,26 @@ impl Private {
         }
         Ok(self.0.join("artifacts").join(id))
     }
+    // Version-one files were written by archive::write in struct field order.
+    // Site candidates share the artifact directory and begin with "parent".
+    // Read a fixed prefix even for very large scans. Actual deployment still
+    // decodes the entire model and verifies its digest in Private::open_model.
+    #[cfg(target_os = "linux")]
+    pub(super) fn model_envelope(&self, id: &str) -> Result<bool, String> {
+        use std::io::Read;
+        let mut file = match std::fs::File::open(self.artifact(id)?) {
+            Ok(file) => file,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(e) => return Err(error(e)),
+        };
+        const PREFIX: &[u8] = b"{\"version\":";
+        let mut header = [0u8; PREFIX.len()];
+        match file.read_exact(&mut header) {
+            Ok(()) => Ok(header.as_slice() == PREFIX),
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => Ok(false),
+            Err(e) => Err(error(e)),
+        }
+    }
     pub(super) fn runtime_key(&self, runtime: &Runtime) -> Result<String, String> {
         match runtime {
             Runtime::Rule => Ok("rule/1".to_owned()),
@@ -38,7 +126,7 @@ impl Private {
             }
             #[cfg(target_os = "linux")]
             Runtime::Model { artifact, .. } => {
-                if !self.artifact(artifact)?.is_file() {
+                if !self.model_envelope(artifact)? {
                     return Err("Missing model artifact".into());
                 }
                 Ok(artifact.clone())
@@ -84,7 +172,16 @@ impl Context<'_> {
                 return Err("Choose an absolute local provider socket".into());
             }
             let nonce = nucleus::new_uid("provider");
-            archive::write(&path, &Attachment { nonce, socket })?;
+            let pinned = identity(&socket)?;
+            archive::write(
+                &path,
+                &Attachment {
+                    name: name.clone(),
+                    identity: pinned,
+                    nonce,
+                    socket,
+                },
+            )?;
             Ok(json!({"provider":name,"person":person,"attached":true}))
         } else {
             if path.try_exists().map_err(error)? {

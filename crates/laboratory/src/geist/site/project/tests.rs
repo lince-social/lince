@@ -12,6 +12,8 @@ use crate::geist::{
 use lince_journal::model::ModelStore;
 use lince_scene::doc::Document;
 
+mod user_sites;
+
 fn execute_ok(r: &Request) -> Reply {
     execute(r.clone(), || false).unwrap()
 }

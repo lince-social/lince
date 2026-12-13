@@ -1,8 +1,9 @@
 //! The selected contacts and constraints form one Rapier island graph. Only
 //! the private numerical state crosses the solver boundary. The final pose
 //! still has to satisfy the authoring owner's independent native checks.
+mod revision;
 use super::super::mechanism::{Setup, inverse, minus, norm, plus};
-use super::{Plant, Stats, bound, doc, fields, moment, triple};
+use super::{Layers, Plant, Sample, Stats, Sweep, bound, doc, fields, moment, triple};
 use lince_dynamics::jointed::{
     BodyDef, BodyState, Contact, Fixture, HingeDef, Mass, Mode,
     driven::{Driven, Initial, Load},
@@ -57,7 +58,7 @@ struct Joint {
     pulse: f64,
 }
 #[derive(Clone)]
-pub(super) struct Runtime {
+pub(in crate::geist::control::scene::motion) struct Runtime {
     world: Driven,
     origin: [f64; 3],
     moving: Vec<Participant>,
@@ -260,7 +261,7 @@ impl Runtime {
     // Linearized hinge equation: both anchor velocities must agree and
     // relative angular velocity must be parallel to the hinge axis. Fixed
     // supports contribute no columns. Rank also handles redundant loop rows.
-    fn freedom(&self, setup: &Setup) -> Result<usize, String> {
+    fn jacobian(&self, setup: &Setup) -> Result<lsq::Matrix, String> {
         let width = self.moving.len() * 6;
         let mut m = lsq::Matrix::zeros(self.pins.len() * 6, width);
         for (i, pin) in self.pins.iter().enumerate() {
@@ -293,7 +294,12 @@ impl Runtime {
                 }
             }
         }
-        Ok(width.saturating_sub(lsq::rank(&m, lsq::RANK_TOLERANCE)))
+        Ok(m)
+    }
+
+    fn freedom(&self, setup: &Setup) -> Result<usize, String> {
+        let m = self.jacobian(setup)?;
+        Ok(m.cols().saturating_sub(lsq::rank(&m, lsq::RANK_TOLERANCE)))
     }
 
     pub(super) fn finish(&self, setup: &Setup, report: &mut Response) -> Result<(), String> {
@@ -313,6 +319,8 @@ impl Runtime {
         positions: &mut [f64],
         rates: &mut [f64],
         sensors: &mut [f64],
+        layers: &mut Layers,
+        schedule: &super::Schedule,
         held: &mut [f64],
         levels: &mut [f64],
         now: u64,
@@ -332,9 +340,28 @@ impl Runtime {
             let old = self.world.state(moving.index).ok_or("Missing rigid body")?;
             moving.last = old;
             let r = &p.roles[moving.role];
-            let body = p.body(r);
+            let body = schedule.body(p, moving.role);
             let is_active = members[moving.role * 2] != 0.;
             let mut load = Load::default();
+            let direct = if r.free && is_active {
+                bound(triple(&forces[moving.offset..]), s.max_force_n, stats)?
+            } else {
+                [0.; 3]
+            };
+            let (force, field) = layers.resolve(
+                p,
+                moving.role,
+                Sample {
+                    point: plus(self.origin, old.at),
+                    velocity: old.velocity,
+                    body,
+                    now,
+                },
+                direct,
+                is_active,
+                stats,
+            )?;
+            moving.field = field;
             if r.free {
                 let offset = moving.offset;
                 let drive = &mut forces[offset..offset + 6];
@@ -346,7 +373,6 @@ impl Runtime {
                     drive.fill(0.);
                     pulse.fill(0.);
                 }
-                let force = bound(triple(drive), s.max_force_n, stats)?;
                 let impulse = bound(triple(pulse), s.max_impulse_ns, stats)?;
                 let lever = doc::rotate(
                     doc::multiply(inverse(r.parent_q), old.rotation),
@@ -376,17 +402,6 @@ impl Runtime {
                 }
                 pulse.fill(0.);
             }
-            moving.field = if is_active {
-                let force = p.field(
-                    r,
-                    plus(self.origin, old.at),
-                    doc::rotate(inverse(r.parent_q), old.velocity),
-                    now,
-                )?;
-                doc::rotate(r.parent_q, force)
-            } else {
-                [0.; 3]
-            };
             moving.load = load;
             load.force = plus(load.force, moving.field);
             self.world
@@ -411,7 +426,7 @@ impl Runtime {
             pin.before_rate = before.rate;
             pin.effort = forces[j];
             pin.pulse = kicks[j];
-            let bias = pin.authored.map_or(0., |k| p.body(&p.roles[k]).joint_load);
+            let bias = pin.authored.map_or(0., |k| schedule.body(p, k).joint_load);
             self.world
                 .motor(i, pin.effort + bias, pin.pulse)
                 .map_err(|e| e.to_string())?;
@@ -454,8 +469,14 @@ impl Runtime {
             let crossing = !active
                 && !was
                 && s.area.as_ref().is_some_and(|area| {
-                    area.selection().matches(body.listed, true, body.excluded)
-                        && area.crossed(start, next, now, now + step)
+                    Sweep {
+                        before: start,
+                        after: next,
+                        start: now,
+                        end: now + step,
+                    }
+                    .window(area, body.listed, body.excluded, false)
+                    .is_some()
                 });
             if was != active || crossing {
                 stats.last_change_ns = Some(now + step);
@@ -477,6 +498,18 @@ impl Runtime {
                 }
             }
             members[k] = f64::from(u8::from(active));
+            layers.update(
+                p,
+                m.role,
+                Sweep {
+                    before: start,
+                    after: next,
+                    start: now,
+                    end: now + step,
+                },
+                was,
+                active,
+            )?;
             if r.free {
                 let frame = inverse(r.parent_q);
                 let delta = doc::rotate(frame, minus(next, r.origin));

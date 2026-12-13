@@ -46,6 +46,7 @@ impl Selection {
     }
 }
 
+#[derive(Clone)]
 struct Target {
     selection: Selection,
     /// Columns refer to this immutable schema only. Outputs have the same
@@ -58,6 +59,7 @@ struct Target {
 /// invalidates previews even if undo has returned to an identical root hash.
 /// Channel revisions describe structure so a deployment survives ordinary
 /// coordinate changes on the same placements.
+#[derive(Clone)]
 pub struct Scene {
     base: Revision,
     seen: u64,

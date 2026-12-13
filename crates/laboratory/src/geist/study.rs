@@ -12,17 +12,28 @@ use std::{
 };
 
 #[derive(Deserialize)]
-#[serde(untagged)]
+#[serde(untagged, deny_unknown_fields)]
 enum Data {
     Text(String),
     Bytes(Vec<u8>),
+    // Leave typed fields addressable by action slots until the final call.
+    // Keep the existing text and byte formats byte-for-byte unchanged.
+    Structured {
+        #[serde(deserialize_with = "encode_json")]
+        json: Vec<u8>,
+    },
+}
+
+fn encode_json<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
+    let value = Value::deserialize(d)?;
+    serde_json::to_vec(&value).map_err(serde::de::Error::custom)
 }
 
 impl Data {
     fn bytes(&self) -> &[u8] {
         match self {
             Self::Text(s) => s.as_bytes(),
-            Self::Bytes(b) => b,
+            Self::Bytes(b) | Self::Structured { json: b } => b,
         }
     }
 }
@@ -35,6 +46,8 @@ pub struct Study {
     parameters: Data,
     #[serde(default)]
     trust_local: bool,
+    #[serde(default)]
+    inline_json: bool,
 }
 
 impl Study {
@@ -99,10 +112,24 @@ impl Study {
         if file.name != "answer" || bytes.as_slice() != file.hash.as_bytes() {
             return Err("Malformed study receipt".into());
         }
-        Ok(
-            json!({"method":self.method,"input":source,"parameters":parameters,
-            "output":file.hash.to_hex().to_string(),"bytes":file.len,"usage":usage,"enforcement":enforcement}),
-        )
+        let output = file.hash.to_hex().to_string();
+        let mut receipt = json!({"method":self.method,"input":source,"parameters":parameters,
+            "output":output,"bytes":file.len,"usage":usage,"enforcement":enforcement});
+        if self.inline_json {
+            if file.len <= 262144 {
+                let raw = std::fs::read(store.path_of(&file.hash)).map_err(|e| e.to_string())?;
+                if raw.len() as u64 != file.len || blake3::hash(&raw) != file.hash {
+                    return Err("Study output changed".into());
+                }
+                match serde_json::from_slice::<Value>(&raw) {
+                    Ok(data) => receipt["result"] = data,
+                    Err(_) => receipt["readback"] = json!("Use output to read the native bytes"),
+                }
+            } else {
+                receipt["readback"] = json!("Use output to page the result")
+            }
+        }
+        Ok(receipt)
     }
 }
 

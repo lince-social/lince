@@ -5,22 +5,28 @@ mod capture;
 mod catchment;
 mod controls;
 mod geometry;
+mod ground;
 mod homestead;
+mod inventory;
 mod measured;
 mod photos;
 mod planning;
 mod publication;
+mod scenario;
 mod terrain;
 mod worker;
 pub use capture::*;
 pub use catchment::*;
 pub use controls::*;
 pub use geometry::*;
+pub use ground::*;
 pub use homestead::*;
+pub use inventory::*;
 pub use measured::*;
 pub use photos::*;
 pub use planning::*;
 pub use publication::{DesignCommand, Finish, NativeReview, Verified};
+pub use scenario::*;
 pub use terrain::*;
 pub use worker::{METHOD, run};
 
@@ -83,8 +89,13 @@ pub struct World {
     /// Original mass observations survive cutting, moving and consumption.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub measured: BTreeMap<u64, Weighing>,
+    /// Independent scale readings for authored or imported occurrences.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub weighed_models: BTreeMap<u64, ModelWeighing>,
     pub ledger: Option<Ledger>,
     pub terrain: Option<Terrain>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_source: Option<SiteSource>,
     pub reservations: BTreeMap<u64, Digest>,
     pub retired: BTreeSet<u64>,
 }
@@ -126,8 +137,10 @@ impl World {
             observations: BTreeMap::new(),
             materials: BTreeMap::new(),
             measured: BTreeMap::new(),
+            weighed_models: BTreeMap::new(),
             ledger: None,
             terrain: None,
+            site_source: None,
             reservations: BTreeMap::new(),
             retired: BTreeSet::new(),
         }
@@ -155,9 +168,13 @@ impl World {
         if let Some(terrain) = &self.terrain {
             terrain.validate()?;
         }
+        if let Some(source) = &self.site_source {
+            source.validate(self)?;
+        }
         self.validate_layers()?;
         self.validate_parts()?;
         self.validate_measurements()?;
+        self.validate_model_weighings()?;
         match &self.ledger {
             Some(ledger) => {
                 ledger.audit()?;
@@ -221,10 +238,14 @@ impl World {
         // A cut, move or reassembly can outlive the original proxy. Bind
         // every contributing weighing, including those behind loose stock.
         let mut measurements = BTreeMap::new();
-        if !self.measured.is_empty() {
+        let mut model_measurements = BTreeMap::new();
+        if !self.measured.is_empty() || !self.weighed_models.is_empty() {
             for lot in stock.origins_of(inputs.iter().copied()) {
                 if let Some(weighing) = self.measured.get(&lot) {
                     measurements.insert(lot, weighing);
+                }
+                if let Some(reading) = self.weighed_models.get(&lot) {
+                    model_measurements.insert(lot, reading);
                 }
             }
         }
@@ -250,7 +271,7 @@ impl World {
                 at = part.parent;
             }
         }
-        digest(&(
+        let base = digest(&(
             &self.owner,
             &self.frame,
             self.grant_epoch,
@@ -262,7 +283,11 @@ impl World {
             measurements,
             places,
             materials,
-        ))
+        ))?;
+        if model_measurements.is_empty() {
+            return Ok(base);
+        }
+        digest(&(base, model_measurements))
     }
 
     /// A changed source or support invalidates the private holds that read
@@ -359,12 +384,19 @@ impl World {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Operation {
+    IdentifySource(Box<Source>),
     Observe(Box<Observation>),
+    ReconcileCapture(Box<Reconciliation>),
     Promote(Promotion),
     InspectPart {
         part: u64,
     },
     SurveyInventory(Box<Inventory>),
+    Reweigh(Box<MeasuredItem>),
+    StockModel(Box<ModelInventory>),
+    InspectLot {
+        lot: u64,
+    },
     Revert {
         camera: String,
         subject: u64,
@@ -390,12 +422,14 @@ pub enum Operation {
         change: Change,
         edit: Geometry,
     },
+    SurveyTerrain(Box<SiteSurvey>),
     Terrain(Box<Grade>),
     Upstream {
         outlet: usize,
         slices: u16,
     },
     Plan(Box<Brief>),
+    PlanFromParts(Box<PartBrief>),
     Build {
         study: Box<super::Study>,
         select: Option<Digest>,
@@ -406,31 +440,40 @@ pub enum Operation {
     Drawings,
     Simulate(Box<portable::Drawing>),
     Compare(Box<portable::Experiment>),
+    CompareSite(Box<SiteExperiment>),
     Audit,
 }
 
 /// Public operation names match the externally tagged wire representation.
 pub fn operations() -> &'static [&'static str] {
     &[
+        "IdentifySource",
         "Observe",
+        "ReconcileCapture",
         "Promote",
         "InspectPart",
         "SurveyInventory",
+        "Reweigh",
+        "StockModel",
+        "InspectLot",
         "Revert",
         "Edit",
         "Reserve",
         "Release",
         "Expire",
         "Post",
+        "SurveyTerrain",
         "Terrain",
         "Upstream",
         "Plan",
+        "PlanFromParts",
         "Build",
         "Offer",
         "Drive",
         "Drawings",
         "Simulate",
         "Compare",
+        "CompareSite",
         "Audit",
     ]
 }
@@ -526,8 +569,10 @@ impl Request {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Outcome {
+    Identified(Digest),
     Observed(Review),
     Inspected(Inspection),
+    Traced(LotHistory),
     Geometry {
         parts: Vec<u64>,
     },
@@ -535,6 +580,7 @@ pub enum Outcome {
         revision: u64,
         transaction: Option<u64>,
     },
+    Surveyed(SiteSource),
     Terrain(Grading),
     Upstream(Catchment),
     Plan(Alternatives),
@@ -543,6 +589,7 @@ pub enum Outcome {
     Driven(Trial),
     Drawings(Vec<portable::Drawing>),
     Compared(portable::Report),
+    ComparedSite(SiteComparison),
     Audit(BTreeMap<Component, Balance>),
 }
 
@@ -602,12 +649,15 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
             .map_err(|e| format!("step {} · {e}", step.id))?;
         let changed = match &outcome {
             Outcome::Audit(_)
+            | Outcome::Identified(_)
+            | Outcome::Traced(_)
             | Outcome::Inspected(_)
             | Outcome::Upstream(_)
             | Outcome::Compared(_)
             | Outcome::Offered(_)
             | Outcome::Drawings(_) => false,
             Outcome::Driven(t) => !t.changed.is_empty(),
+            Outcome::ComparedSite(t) => !t.changed.is_empty(),
             Outcome::Plan(p) => p.installed.is_some(),
             Outcome::Construction(p) => p.selected.is_some(),
             Outcome::Observed(r) => r.accepted,
@@ -641,7 +691,15 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
 impl World {
     fn apply(&mut self, op: Operation, stop: &dyn Fn() -> bool) -> Result<Outcome, String> {
         let transaction = match op {
+            Operation::IdentifySource(source) => {
+                return source.fingerprint().map(Outcome::Identified);
+            }
             Operation::Observe(obs) => return self.observe(*obs, stop).map(Outcome::Observed),
+            Operation::ReconcileCapture(resolution) => {
+                return self
+                    .reconcile_capture(*resolution, stop)
+                    .map(Outcome::Observed);
+            }
             Operation::InspectPart { part } => {
                 return self.inspect_part(part).map(Outcome::Inspected);
             }
@@ -652,6 +710,17 @@ impl World {
             Operation::SurveyInventory(inventory) => {
                 self.measure_inventory(*inventory)?;
                 None
+            }
+            Operation::Reweigh(item) => {
+                self.reweigh(*item)?;
+                None
+            }
+            Operation::StockModel(inventory) => {
+                self.stock_model(*inventory)?;
+                None
+            }
+            Operation::InspectLot { lot } => {
+                return self.inspect_lot(lot, stop).map(Outcome::Traced);
             }
             Operation::Revert { camera, subject } => {
                 self.revert(&camera, subject)?;
@@ -700,6 +769,9 @@ impl World {
                 self.post(at_s, &change, edit)?;
                 Some(change.transaction)
             }
+            Operation::SurveyTerrain(survey) => {
+                return self.survey_terrain(*survey, stop).map(Outcome::Surveyed);
+            }
             Operation::Terrain(edit) => return self.grade(*edit).map(Outcome::Terrain),
             Operation::Upstream { outlet, slices } => {
                 return self
@@ -707,6 +779,9 @@ impl World {
                     .map(Outcome::Upstream);
             }
             Operation::Plan(brief) => return self.plan(*brief, stop).map(Outcome::Plan),
+            Operation::PlanFromParts(brief) => {
+                return self.plan_from_parts(*brief, stop).map(Outcome::Plan);
+            }
             Operation::Build { study, select } => {
                 return self.build(&study, select, stop).map(Outcome::Construction);
             }
@@ -720,6 +795,11 @@ impl World {
             }
             Operation::Compare(experiment) => {
                 return portable::run(&experiment, stop).map(Outcome::Compared);
+            }
+            Operation::CompareSite(experiment) => {
+                return self
+                    .compare_site(*experiment, stop)
+                    .map(Outcome::ComparedSite);
             }
             Operation::Audit => {
                 return Ok(Outcome::Audit(

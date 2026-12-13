@@ -26,7 +26,65 @@ def digest(path):
 
 
 PLAN = "test-laboratory-geist_plan"
+MEASURE = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
 STAGES = [f"{n:02}" for n in range(1, 17)]
+# Require real owner and integration cases independently of the extracted
+# reference examples. Each name must resolve to one retained Rust verdict.
+JOINS = {
+    "01": ("native_index_pages_declared_operations_without_mounting_the_owner",
+           "unrelated_extension_rechecks_target_and_handles_lost_acknowledgement"),
+    "02": ("occupied_room_reopens_during_the_greeting",),
+    "03": ("nested_area_controls_share_limits_and_real_body_readback_across_solvers",
+           "swept_nested_areas_need_simultaneous_occupancy_and_a_fresh_decision"),
+    "04": ("coupled_redesign_keeps_the_offset_hinge_zero_and_publishes_projected_rates",
+           "rejected_contact_growth_preserves_the_running_world_and_pending_boundary"),
+    "05": ("editable_native_board_round_trips_as_a_worker_candidate",
+           "extraction_reports_both_reference_match_and_disagreement",
+           "fastener_maps_a_numeric_face_through_the_tagged_request"),
+    "06": ("local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision",),
+    "07": ("correcting_a_declined_action_keeps_the_receipt_and_original_owner",
+           "supervised_checkpoint_survives_a_private_branch_round_trip",
+           "reinforcement_checkpoint_survives_a_private_branch_round_trip"),
+    "08": ("a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop",
+           "karma_is_a_self_contained_wind_product_after_reopening"),
+    "09": ("a_headless_rule_transfers_a_structured_provider_to_independent_new_owners",
+           "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
+           "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
+    "10": ("particle_forecast_matches_the_full_reference",
+           "bell_predictions_never_replace_owner_contact_measurements"),
+    "11": ("ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta",
+           "a_context_continuation_cannot_cross_equal_epoch_branches"),
+    "12": ("split_merge_and_reconnect_keep_the_selected_override",),
+    "13": ("measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit",
+           "native_model_weighing_recovery_and_undo_share_one_publication"),
+    "14": ("hillside_inventory_and_occupied_room_publish_at_one_generation",),
+    "15": ("experiment_uses_site_material_and_only_keeps_authorized_commands",
+           "breakaway_and_coasting_match_the_closed_form_sliding_block"),
+    "16": ("integrated_studies_one_worker_binary",),
+}
+
+
+def join_report(output, report):
+    attempts = {}
+    for run in report["runs"]:
+        for case, verdict in run.get("cases", {}).items():
+            attempts.setdefault(case.split("::")[-1], []).append(dict(
+                program=run["case"], case=case, verdict=verdict, log_sha256=run["log_sha256"]))
+    gaps = []
+    joins = {}
+    for stage in STAGES:
+        joins[stage] = {}
+        for required in JOINS[stage]:
+            matches = attempts.get(required, [])
+            joins[stage][required] = matches
+            if len(matches) != 1 or matches[0]["verdict"] != "ok":
+                gaps.append(required)
+    report["stage_cases"] = joins
+    report["unconfirmed_cases"] = gaps
+    report["artifacts"] = {path.name: digest(path) for path in sorted(output.iterdir())
+                           if path.suffix in {".json", ".jsonl"} and path.name != "report.json"}
+    (output / "report.json").write_text(json.dumps(report, indent=2))
+    return gaps
 
 
 def collect_tests(status, output, report, selected):
@@ -74,6 +132,24 @@ def collect_tests(status, output, report, selected):
 def require(condition, detail):
     if not condition:
         raise AssertionError(str(detail))
+
+
+def host_counters():
+    """Optional host facts for a release measurement. Missing data stays unknown."""
+    def lines(path):
+        try:
+            return Path(path).read_text(errors="replace").splitlines()
+        except OSError:
+            return []
+    cpu = next((line.partition(":")[2].strip() for line in lines("/proc/cpuinfo")
+                if line.startswith("model name")), None)
+    stats = {}
+    for line in lines("/sys/fs/cgroup/cpu.stat"):
+        pair = line.split()
+        if len(pair) == 2 and pair[1].isdecimal():
+            stats[pair[0]] = int(pair[1])
+    return {"cpu": cpu, "logical_cores": os.cpu_count(), "cgroup_cpu": stats or None,
+            "gpu": "unused in the headless decision loop", "clock": "monotonic"}
 
 
 def prepare(programs, bundle, relocate):
@@ -158,6 +234,60 @@ def control_record(send, artifact):
     return dict(before=before, after=expected, receipt=accepted)
 
 
+def engineering(send, lab, output):
+    """Select a native occurrence in this run and reopen the worker's new document."""
+    board = json.loads(Path("crates/ecad/tests/fixtures/b43.json").read_text())
+    instances = board["design"]["instances"]
+    occurrence = sorted(instances, key=int)[0]
+    revised = dict(instances[occurrence], label="Private trial")
+    request = dict(operation="board", revision=board["revision"], source=board,
+                   limits=dict(clearance=200000, min_width=200000, min_drill=250000,
+                               min_ring=100000, edge=300000),
+                   edits=[dict(op="instance", id=int(occurrence), value=revised)])
+    def study():
+        spec = dict(method=lab["engineering"]["method"], parameters="", trust_local=True,
+                    input={"json": request}, inline_json=True)
+        return send("model", task={"study": spec})
+    first = study()
+    result = first["result"]
+    require(result["document"]["design"]["instances"][occurrence] == revised, result)
+    require(result["source_digest"] != result["digest"], result)
+    request.update(source=result["document"], revision=result["revision"], edits=[])
+    reopened = study()
+    require(reopened["result"]["source_digest"] == result["digest"], reopened)
+    (output / "engineering.json").write_text(json.dumps([first, reopened], indent=2))
+
+
+def native_index(send, coverage, output):
+    """Reconcile the source pages independently of live client availability."""
+    query = dict(inventory=coverage["inventory"], limit=128)
+    identities = set()
+    counts = {}
+    routes = {}
+    with (output / "native-operations.jsonl").open("x") as rows:
+        while query:
+            page = send("discover", owner="native", query=query)
+            require(page["inventory"] == coverage["inventory"], "Inventory changed during paging")
+            require(page["entries"], "Empty inventory page")
+            for entry in page["entries"]:
+                owner, family = entry["owner"], entry["family"]
+                require(entry["key"] not in identities, "Duplicate source operation")
+                require(coverage["families"][family]["owner"] == owner, "Operation changed owner")
+                route = page["routes"][family]
+                require(route["handlers"] and route["source"], "Missing implementation route")
+                require(routes.setdefault(family, route) == route, "Route changed while paging")
+                identities.add(entry["key"])
+                counts[owner] = counts.get(owner, 0) + 1
+                rows.write(json.dumps(entry) + "\n")
+            query = page.get("next_query")
+            require(not query or query["offset"] == len(identities), "Discontinuous inventory")
+            require(len(identities) <= coverage["declared"], "Extra native operations")
+    require(counts == {k: v["declared"] for k, v in coverage["by_owner"].items()},
+            "Owner counts disagree with inventory")
+    require(routes.keys() == coverage["families"].keys(), "Unaccounted operation family")
+    (output / "native-routes.json").write_text(json.dumps(routes, indent=2))
+
+
 def journey(lince, env, directory, output):
     (directory / "cell").mkdir(mode=0o700)
     argv = [str(lince), "geist", "--directory", str(directory / "cell")]
@@ -179,9 +309,12 @@ def journey(lince, env, directory, output):
             try:
                 report = send("coverage")
                 (output / "coverage.json").write_text(json.dumps(report, indent=2))
+                native_index(send, report, output)
                 require(report["missing"] == 0, report["families"])
+                require(report["status"] != "inconsistent", report["totals"])
                 require(report["unavailable"] > 0, "Disconnected clients must be visible")
                 lab = send("describe", owner="laboratory")
+                engineering(send, lab, output)
                 spec = dict(method="study.thermistor/1", trust_local=True,
                             input="B44 teaching load in the one-node stage 148 thermal ladder",
                             parameters=json.dumps(["5", "10", "0.004", "5", "128"]))
@@ -209,6 +342,9 @@ def journey(lince, env, directory, output):
                 require(end["status"] == "Completed", end)
                 def external(path):
                     send("provider", name="teacher", socket=str(path))
+                    providers = send("model", task={"library": {}})["providers"]
+                    require(any(p["provider"] == "teacher" and p["listener_matches"]
+                                for p in providers) and str(path) not in json.dumps(providers), providers)
                     description = send("train", provider="teacher", operation="DescribeProvider")
                     job = send("train", provider="teacher", operation={"Create": dict(
                         project=project, method={"Provider": description}, lifetime="Persistent")})
@@ -227,6 +363,13 @@ def journey(lince, env, directory, output):
                 runpy.run_path(str(Path(__file__).with_name("geist_provider.py")))["serve"](external, env)
                 artifact = send("model", task={"job": created["id"]})["artifact"]
                 require(artifact and len(artifact) == 64, artifact)
+                def library(period):
+                    call = dict(owner="laboratory", member="library", version=1,
+                                args=dict(artifact=artifact, schema=snap["schema"], period_ns=period))
+                    page = send("read", call=call)
+                    return next(row for row in page["policies"] if row["job"] == created["id"])
+                require(library(1000000)["compatibility"] == "same-interface", artifact)
+                require(library(2000000)["compatibility"] == "incompatible", artifact)
                 draft = dict(name="independent observation", reads={}, budget_ms=60000,
                              runtime={"model": dict(artifact=artifact, inputs=[{"read":"/event/x"}],
                                                     outputs=["y"])}, result={"read":"/model/y"})
@@ -239,6 +382,16 @@ def journey(lince, env, directory, output):
                 require(math.isfinite(result["decision"]["result"]), "Invalid inference")
                 require(send("invoke", binding=key, ticket="first", event=event) == result,
                         "A retry changed the decision")
+                source = dict(binding=key, ticket="first", episode=12, split="Train",
+                              inputs=[{"read":"/event/event/x"}], correction=[-0.125],
+                              note="Operator correction")
+                sample = train({"Prepare": dict(snapshot=snap, period_ns=1000000,
+                                                demonstrations=[source])})
+                require(sample["rows"][0]["input"] == [event["x"]] and
+                        sample["rows"][0]["target"] == source["correction"] and
+                        sample["sources"][0]["corrected"] and
+                        sample["sources"][0]["note"] == source["note"], sample)
+                (output / "correction.json").write_text(json.dumps(sample["sources"], indent=2))
                 send("change", binding=key, change="release")
                 (output / "job.json").write_text(json.dumps({"artifact":artifact,"head":end,
                                                            "ticket":result,"timings_ns":elapsed}))
@@ -260,6 +413,8 @@ def main():
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--full", action="store_true")
+    parser.add_argument("--performance", action="store_true",
+                        help="Include the release clock and allocation programs from a measurement bundle")
     parser.add_argument("--relocate", action="store_true")
     parser.add_argument("--revision")
     parser.add_argument("--only", action="append", default=[])
@@ -272,7 +427,10 @@ def main():
     output = args.output.resolve()
     require(output.is_relative_to(Path("target").resolve()), "Write evidence under target/")
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
+    require(not any(output.iterdir()), "Use a fresh evidence directory for each run")
     build = json.loads((bundle / "suite.json").read_text())
+    if args.performance:
+        require(MEASURE.issubset(build["programs"]), "Request the measurement programs when assembling the suite")
     require(not args.revision or args.revision == build["revision"], "Wrong suite revision")
     prepare(build, bundle, args.relocate)
     report = {"revision":build["revision"], "machine":platform.platform(),
@@ -289,15 +447,28 @@ def main():
             with tempfile.TemporaryDirectory(prefix="geist-", dir="/tmp") as raw:
                 root = Path(raw)
                 env = scratch(root)
+                if name in MEASURE:
+                    measurement = output / (name + ".json")
+                    env["LINCE_GEIST_MEASUREMENT"] = str(measurement)
+                    status["before"] = host_counters()
+                    status["build"] = build["programs"][name]
+                if (bundle / "xkb").is_dir():
+                    env["XKB_CONFIG_ROOT"] = str(bundle / "xkb")
                 env["LINCE_GEIST_TEST_WORKER"] = str(bundle / "lince-laboratory-worker")
                 if argv:
                     with (output / (name + ".log")).open("w") as log:
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                                timeout=7200 if args.full else 1800)
+                                                timeout=7200 if args.full or name in MEASURE else 1800)
                     status["exit_code"] = result.returncode
+                    if name in MEASURE and measurement.exists():
+                        status["measurement"] = measurement.name
+                        status["measurement_sha256"] = digest(measurement)
                     if name.startswith("test-"):
                         collect_tests(status, output, report, args.plan_stage)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
+                    if name in MEASURE:
+                        require("measurement" in status and status["tests"]["passed"] == 1,
+                                "Missing measurement or test verdict")
                 else:
                     journey(bundle / "lince", env, root, output)
             status["outcome"] = "pass"
@@ -305,6 +476,8 @@ def main():
             status.update(outcome="fail", exception=traceback.format_exc())
             print(status["exception"], file=sys.stderr, flush=True)
         status["elapsed_ns"] = time.monotonic_ns() - started
+        if name in MEASURE:
+            status["after"] = host_counters()
         report["runs"].append(status)
         (output / "report.json").write_text(json.dumps(report, indent=2))
 
@@ -327,17 +500,25 @@ def main():
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
+        if name in MEASURE:
+            if args.performance:
+                stage(name, [bundle / name, *flags, "--ignored"])
+            continue
         if name == PLAN and args.plan_stage and args.plan_stage != "16":
             flags.append("g" + args.plan_stage + "::")
         if meta["kind"] != "test":
             filters = {
                 "geist": [], "plan": [], "dynamics": ["areas", "articulation", "jointed"],
-                "journal": ["delegation", "query"], "kernel": ["master", "activity"],
+                "journal": ["delegation", "query", "context"], "kernel": ["master", "activity"],
                 "karma": ["occurrence", "geist"], "store": ["karma"],
                 "content": ["behavior"], "workspace": ["scene", "behavior", "areas"],
             }
+            if args.full:
+                for package in ("engine", "content", "karma", "transport", "facade"):
+                    filters[package] = []
+                filters["workspace"].append("geist")
             flags += filters.get(Path(meta["source"]).parts[1], ["geist"])
-        if args.full and name.startswith("test-laboratory-"):
+        if args.full and name.startswith(("test-laboratory-", "test-interface-")):
             flags += ["--include-ignored", "--show-output"]
         stage(name, [bundle / name, *flags])
     stage("upgrade", [sys.executable, "-IB", Path("crates/store/tests/geist_upgrade.py")])
@@ -346,10 +527,13 @@ def main():
     drive("geist", "geist")
     if args.full:
         drive("interface", "all")
+    gaps = join_report(output, report)
     failed = [r["case"] for r in report["runs"] if r["outcome"] != "pass"]
     unknown = set(args.only).difference(r["case"] for r in report["runs"])
     require(not unknown, f"Unknown or unavailable cases {sorted(unknown)}")
     require(report["runs"] and not failed, f"Failed cases {failed}")
+    if args.full and not args.only:
+        require(not gaps, f"Missing or unsuccessful integration cases {gaps}")
     print("Evidence", output / "report.json")
 
 

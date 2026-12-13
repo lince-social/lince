@@ -13,13 +13,15 @@ use lince_laboratory::geist::{
 };
 use lince_worker::{Cancel, Launcher};
 use std::sync::{Mutex, Weak};
+mod library;
+mod remote_jobs;
 mod sites;
 mod training;
 pub(super) use training::recover_jobs;
 
 pub(super) struct Resources {
     engine: Weak<Engine>,
-    active: Arc<Mutex<Fields<Arc<Cancel>>>>,
+    active: Arc<Mutex<Fields<training::Running>>>,
 }
 
 impl Resources {
@@ -39,7 +41,7 @@ impl Drop for Resources {
             .unwrap_or_else(|p| p.into_inner())
             .values()
         {
-            cancel.cancel();
+            cancel.token.cancel();
         }
     }
 }
@@ -96,6 +98,14 @@ impl Context<'_> {
         state: &[f64],
         ms: u32,
     ) -> Result<(Vec<f64>, Vec<f64>), String> {
+        // Resolve the authorized endpoint before dispatch to the blocking pool.
+        let endpoint = match runtime {
+            Runtime::Service { provider, .. } => Some(Endpoint::new(
+                self.store.endpoint(provider)?,
+                u64::from(ms),
+            )?),
+            _ => None,
+        };
         let runtime = runtime.clone();
         let state = state.to_vec();
         self.store
@@ -116,10 +126,8 @@ impl Context<'_> {
                     };
                     Ok((output, state))
                 }
-                Runtime::Service {
-                    provider, outputs, ..
-                } => {
-                    let service = Endpoint::new(storage.endpoint(&provider)?, u64::from(ms))?;
+                Runtime::Service { outputs, .. } => {
+                    let service = endpoint.ok_or("Missing provider attachment")?;
                     let example = Example {
                         input,
                         episode: 0,
@@ -138,6 +146,16 @@ impl Context<'_> {
     }
 
     pub(super) async fn model(&self, task: Value) -> Result<Value, String> {
+        if let Some(query) = task.get("library") {
+            if task.as_object().is_none_or(|fields| fields.len() != 1) {
+                return Err("Use one library request".into());
+            }
+            let query = serde_json::from_value(query.clone()).map_err(error)?;
+            let store = self.store.clone();
+            return tokio::task::spawn_blocking(move || library::page(&store, query))
+                .await
+                .map_err(error)?;
+        }
         self.engine
             .require_permission(self.actor, "record:update")
             .await
@@ -156,7 +174,9 @@ impl Context<'_> {
             .map_err(error)?
             .map(|v| json!(v));
         }
-        let local = self.actor.is_none() && engine::operation_origin::current_fiote().is_none();
+        let local = self.actor.is_none()
+            && !bridge::connected()
+            && engine::operation_origin::current_fiote().is_none();
         self.store.run(move |storage,launcher,cancel|{
             if let Some(spec)=task.get("study"){
                 let study:study::Study=serde_json::from_value(spec.clone()).map_err(error)?;
@@ -180,8 +200,11 @@ impl Context<'_> {
                 archive::write(&storage.0.join("experiments").join(&id),&capture)?;
                 return Ok(json!({"experiment":id,"capture":capture}));
             }
+            let mut mapping = None;
             let task=if let Some(id)=task.get("job").and_then(Value::as_str){
-                Task::Verify(storage.queue()?.project(id)?.model()?.clone())
+                let project=storage.queue()?.project(id)?;
+                mapping=Some(library::Mapping::new(id, &project)?);
+                Task::Verify(project.model()?.clone())
             }else if let Some(rule)=task.get("rule").and_then(Value::as_str){
                 let inputs=serde_json::from_value(task["inputs"].clone()).map_err(error)?;
                 let outputs=serde_json::from_value(task["outputs"].clone()).map_err(error)?;
@@ -197,7 +220,11 @@ impl Context<'_> {
                 ResultData::Training(r)=>Some(&r.model),
                 _=>None,
             };
-            let artifact=candidate.map(|m|storage.save_model(m)).transpose()?;
+            let artifact=if let Some(model)=candidate {
+                let artifact=storage.save_model(model)?;
+                library::register(&storage,&artifact,model,mapping)?;
+                Some(artifact)
+            } else { None };
             Ok(json!({"artifact":artifact,"source":answer.source,"enforcement":answer.enforcement,"result":answer.result}))
         }).await
     }
@@ -206,8 +233,9 @@ impl Context<'_> {
 pub(super) fn describe(member: Option<String>) -> Result<Value, String> {
     let methods: Vec<_> = lince_laboratory::METHODS.iter().map(|m| m.name).collect();
     Ok(
-        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect","study","output"],
-        "workers":methods,"study":{"method":"registered name","input":"text or byte array","parameters":"text or byte array","trust_local":false},"commands":training::commands(),"site":sites::commands()}),
+        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect","study","output","library"],
+        "engineering":lince_laboratory::geist::engineering::document::describe(),
+        "workers":methods,"study":{"method":"registered name","input":"text, byte array or {json: value}","parameters":"text, byte array or {json: value}","inline_json":"optional for JSON results up to 256 KiB","trust_local":false},"commands":training::commands(),"site":sites::commands()}),
     )
 }
 
@@ -216,10 +244,10 @@ fn command(call: &Call) -> Result<Request, String> {
         return Err("Invalid Laboratory member".into());
     }
     match call.member.as_str() {
-        "train" => Ok(Request::Train {
-            operation: call.args.clone(),
-            provider: None,
+        "library" => Ok(Request::Model {
+            task: json!({"library":if call.args.is_null(){json!({})}else{call.args.clone()}}),
         }),
+        "train" => owners::training(call),
         "study" => Ok(Request::Model {
             task: json!({"study":call.args}),
         }),
@@ -248,6 +276,11 @@ fn command(call: &Call) -> Result<Request, String> {
 pub(super) fn check(call: &Call) -> Result<bool, String> {
     let request = command(call)?;
     Ok(match request {
+        Request::Train { ref operation, .. }
+            if operation.get("Prepare").is_some() || operation.get("Wait").is_some() =>
+        {
+            false
+        }
         Request::Train { operation, .. } => matches!(
             serde_json::from_value::<Operation>(operation).map_err(error)?,
             Operation::Delete { .. }
@@ -291,8 +324,10 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
-    if !matches!(call.member.as_str(), "jobs" | "inspect" | "output")
-        && !(call.member == "site" && sites::is_read(&call.args))
+    if !matches!(
+        call.member.as_str(),
+        "jobs" | "inspect" | "output" | "library"
+    ) && !(call.member == "site" && sites::is_read(&call.args))
     {
         return Err("Select a Laboratory reading".into());
     }

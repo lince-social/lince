@@ -366,3 +366,100 @@ fn a_delegated_actor_is_asked_with_the_context_of_its_selection() {
         "the newer ask superseded the first"
     );
 }
+
+#[test]
+fn context_uses_the_projected_frame_and_never_retargets_an_alias_after_replacement() {
+    let mut doc = grid(4, 1);
+    let mut server = Server::new(1.);
+    server.grant(&doc, "reader", Grant::new([Source::Local], Fields::POSE));
+    let mut session = Session::new("reader");
+    let slots: Vec<_> = doc.placements.keys().copied().collect();
+    let slot = slots[0];
+    let selection = [Occurrence::top(slot)];
+    let mut altered = doc.clone();
+    altered.placements.get_mut(&slot).unwrap().parent = Some(slots[1]);
+    let first = whole(
+        session
+            .serve(&server, &altered, &ask(&selection, CAP, None))
+            .unwrap(),
+    );
+    assert_eq!(first.frame.unwrap().anchor, None);
+    let old = first.members[0].alias;
+    assert!(session.projected_item(&server, old).unwrap().name.is_none());
+    assert!(session.projected_item(&server.clone(), old).is_none());
+    let was = doc.placements[&slot].clone();
+    let ops = [
+        DocOp::Remove {
+            slot,
+            was: was.clone(),
+        },
+        DocOp::Place {
+            slot,
+            placement: was,
+        },
+    ];
+    for op in &ops {
+        op.apply(&mut doc).unwrap();
+    }
+    server.note(&doc, &ops);
+    assert!(session.projected_item(&server, old).is_none());
+    let next = whole(
+        session
+            .serve(&server, &doc, &ask(&selection, CAP, None))
+            .unwrap(),
+    );
+    assert_ne!(old, next.members[0].alias);
+    assert!(session.occurrence(old).is_none());
+    assert!(
+        session
+            .projected_item(&server, next.members[0].alias)
+            .is_some()
+    );
+    assert!(
+        session
+            .serve(&server, &grid(1, 1), &ask(&selection, CAP, None))
+            .is_err()
+    );
+    assert_eq!(server.revoke("reader"), Some(1));
+    assert!(
+        session
+            .projected_item(&server, next.members[0].alias)
+            .is_none()
+    );
+    assert!(
+        session
+            .serve(&server, &doc, &ask(&selection, CAP, None))
+            .is_err()
+    );
+    assert!(session.occurrence(next.members[0].alias).is_none());
+}
+
+#[test]
+fn a_context_continuation_cannot_cross_equal_epoch_branches() {
+    let f = fixture::b34();
+    let server = fixture::server(&f, &f.doc);
+    let mut session = Session::new(HOST);
+    let selection = display_corner(&f);
+    let first = whole(
+        session
+            .serve(&server, &f.doc, &ask(&selection, SMALL, None))
+            .unwrap(),
+    );
+    let old = first.members[0].alias;
+    let other = server.clone();
+    assert_eq!(
+        session.resume(&other, &f.doc, &first.next.unwrap()),
+        Err(Refused::Expired)
+    );
+    let again = whole(
+        session
+            .serve(
+                &other,
+                &f.doc,
+                &ask(&selection, SMALL, Some(first.revision)),
+            )
+            .unwrap(),
+    );
+    assert_ne!(again.members[0].alias, old);
+    assert!(session.occurrence(old).is_none());
+}

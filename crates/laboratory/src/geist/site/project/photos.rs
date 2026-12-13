@@ -207,7 +207,9 @@ impl Photos {
             voxel_m: self.voxel_m,
             sigma_m: self.sigma_m,
         }
-        .extract(review, stop)?;
+        // These points are still in the camera frame. Coverage is checked
+        // after applying the registered transform below.
+        .extract(review, stop, None)?;
         for r in &mut regions {
             r.primitives = r.primitives.iter().map(|&n| ids[n as usize - 1]).collect();
             let at = r.at_m;

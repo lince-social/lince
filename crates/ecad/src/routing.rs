@@ -76,7 +76,7 @@ pub fn place(design: &mut Design, instance: Id, at: Point, quarter_turns: u8) ->
 }
 
 /// One step of a route.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Step {
     /// A straight track on `side` (top or bottom) to `to`.
     Track { to: Point, side: Side, width: i64 },
@@ -85,7 +85,7 @@ pub enum Step {
 }
 
 /// A route of `net` from `from`, a land of that net, through `steps`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Route {
     pub net: Id,
     pub from: Point,
@@ -233,7 +233,7 @@ fn net_lands(design: &Design, net: Id) -> Result<Vec<Land>> {
 
 /// A net's connected copper: each island its pads and copper, the islands in the order of
 /// their first land (pins first, then copper by id).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Connectivity {
     pub net: Id,
     pub islands: Vec<Vec<Object>>,
@@ -356,7 +356,7 @@ fn gap(a: Point, b: Point) -> f64 {
 
 /// A terminal seen in every view: the identity chain (symbol pin, logical terminal, footprint
 /// pad, package occurrence, model pin), its net, its places and the copper on its island.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct CrossSelection {
     pub pin: Pin,
     /// The package occurrence's label.
@@ -411,7 +411,7 @@ pub fn cross_select(design: &Design, pin: Pin) -> Result<CrossSelection> {
 }
 
 /// The copper and board the closed forms assume.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stackup {
     /// Copper foil thickness, nanometres (35 µm: one ounce).
     pub copper_nm: i64,
@@ -473,7 +473,7 @@ pub fn microstrip_impedance(width_m: f64, height_m: f64, copper_m: f64, er: f64)
 }
 
 /// One track of a net, as the inspector shows it.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct TrackForm {
     pub id: Id,
     pub top: bool,
@@ -485,7 +485,7 @@ pub struct TrackForm {
 }
 
 /// One via of a net.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct ViaForm {
     pub id: Id,
     pub resistance: f64,
@@ -494,7 +494,7 @@ pub struct ViaForm {
 
 /// A routed net's closed forms: each track and via, the resistance of them all in series and
 /// the capacity of the weakest.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct NetForms {
     pub net: Id,
     pub tracks: Vec<TrackForm>,

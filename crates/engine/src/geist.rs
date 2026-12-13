@@ -42,7 +42,12 @@ pub trait Owner: Send + Sync {
     async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String>;
 }
 
-type Owners = RwLock<BTreeMap<String, Arc<dyn Owner>>>;
+struct Attachment {
+    instance: String,
+    client: Arc<dyn Owner>,
+}
+
+type Owners = RwLock<BTreeMap<String, Attachment>>;
 
 #[derive(Default)]
 pub struct Registry {
@@ -55,7 +60,7 @@ pub struct Registry {
 pub struct Lease {
     owners: Weak<Owners>,
     key: String,
-    current: Weak<dyn Owner>,
+    instance: String,
 }
 
 impl Drop for Lease {
@@ -64,7 +69,7 @@ impl Drop for Lease {
             let mut guard = owners.write().unwrap_or_else(|p| p.into_inner());
             if guard
                 .get(&self.key)
-                .is_some_and(|owner| Weak::ptr_eq(&Arc::downgrade(owner), &self.current))
+                .is_some_and(|owner| owner.instance == self.instance)
             {
                 guard.remove(&self.key);
             }
@@ -77,7 +82,10 @@ impl Registry {
         if name.len() > 200
             || name.trim().is_empty()
             || name.contains(char::is_control)
-            || matches!(name.as_str(), "engine" | "protein" | "laboratory" | "geist")
+            || matches!(
+                name.as_str(),
+                "engine" | "protein" | "laboratory" | "geist" | "native"
+            )
         {
             return Err("Invalid or reserved owner name".into());
         }
@@ -88,9 +96,15 @@ impl Registry {
         let lease = Lease {
             owners: Arc::downgrade(&self.owners),
             key: name.clone(),
-            current: Arc::downgrade(&owner),
+            instance: nucleus::new_uid("owner"),
         };
-        owners.insert(name, owner);
+        owners.insert(
+            name,
+            Attachment {
+                instance: lease.instance.clone(),
+                client: owner,
+            },
+        );
         Ok(lease)
     }
 
@@ -108,7 +122,18 @@ impl Registry {
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .get(key)
-            .cloned()
+            .map(|a| a.client.clone())
+            .ok_or_else(|| format!("Unavailable owner {key}"))
+    }
+
+    /// Snapshot a live identity and its handler under the same lock. Even a
+    /// reattached copy of the very same Arc must not inherit pending work.
+    pub fn attachment(&self, key: &str) -> Result<(String, Arc<dyn Owner>), String> {
+        self.owners
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .get(key)
+            .map(|a| (a.instance.clone(), a.client.clone()))
             .ok_or_else(|| format!("Unavailable owner {key}"))
     }
 }

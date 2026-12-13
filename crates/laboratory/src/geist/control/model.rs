@@ -138,6 +138,44 @@ impl Model {
         Ok(model)
     }
 
+    pub fn runtime_family(&self) -> &'static str {
+        match &self.body {
+            Body::Rule { .. } => "rule",
+            Body::Dense(_) => "dense",
+            Body::Onnx { .. } => "onnx",
+            Body::Legacy(_) => "legacy",
+            Body::Chain(_) => "chain",
+            Body::Parallel(_) => "parallel",
+            Body::Select { .. } => "select",
+        }
+    }
+
+    /// Metadata only for a worker-verified artifact. Do not instantiate ONNX
+    /// or open a legacy package just to display the library.
+    pub fn declared_shape(&self) -> Option<(usize, usize)> {
+        match &self.body {
+            Body::Rule {
+                inputs, outputs, ..
+            }
+            | Body::Onnx {
+                inputs, outputs, ..
+            } => Some((*inputs, *outputs)),
+            Body::Dense(network) => Some((*network.widths.first()?, *network.widths.last()?)),
+            Body::Chain(models) => Some((
+                models.first()?.declared_shape()?.0,
+                models.last()?.declared_shape()?.1,
+            )),
+            Body::Parallel(models) => Some((
+                models.first()?.declared_shape()?.0,
+                models
+                    .iter()
+                    .try_fold(0usize, |out, m| out.checked_add(m.declared_shape()?.1))?,
+            )),
+            Body::Select { yes, .. } => yes.declared_shape(),
+            Body::Legacy(_) => None,
+        }
+    }
+
     /// Inputs x0, x1, ... and initially zero registers m0..m255 are numerical.
     /// Assignments run in order before the comma-separated result expressions.
     /// Comparisons and short-circuit Boolean operators feed if(condition,a,b).

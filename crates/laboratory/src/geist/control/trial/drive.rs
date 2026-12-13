@@ -90,7 +90,7 @@ pub fn installed(
 
 struct Constant<'a> {
     commands: &'a [Command],
-    efforts: usize,
+    held: Vec<Command>,
 }
 
 impl Driver for Constant<'_> {
@@ -100,12 +100,7 @@ impl Driver for Constant<'_> {
         now: u64,
         _: &dyn Fn() -> bool,
     ) -> Result<Decision, String> {
-        let n = if now == 0 {
-            self.commands.len()
-        } else {
-            self.efforts
-        };
-        sim.apply(&self.commands[..n])?;
+        sim.apply(if now == 0 { self.commands } else { &self.held })?;
         Ok(Decision::Applied)
     }
     fn seen(&self) -> &[f64] {
@@ -131,9 +126,14 @@ pub fn constant(
     };
     p.charge(2)?;
     let mut sim = Simulation::new(p, None)?;
+    let impulses = plant.drives()..2 * plant.drives();
     let mut manual = Constant {
         commands,
-        efforts: commands.partition_point(|c| c.port < plant.drives()),
+        held: commands
+            .iter()
+            .copied()
+            .filter(|c| !impulses.contains(&c.port))
+            .collect(),
     };
     run_episode(
         p,

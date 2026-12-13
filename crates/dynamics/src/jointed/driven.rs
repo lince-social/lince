@@ -41,6 +41,7 @@ pub struct Reaction {
 pub struct Driven {
     rig: Rig,
     pins: Vec<ImpulseJointHandle>,
+    initial: Vec<Initial>,
 }
 
 impl Clone for Driven {
@@ -70,12 +71,20 @@ impl Clone for Driven {
         Self {
             rig,
             pins: self.pins.clone(),
+            initial: self.initial.clone(),
         }
     }
 }
 
 fn invalid() -> Refused {
     Refused::Invalid("Invalid driven body, port, limit or activation".into())
+}
+
+/// The joint's local X is a direction. Rapier 0.36's local_axis helpers
+/// apply the full joint pose to X, adding the anchor offset to that direction.
+/// Compose only rotations, for both actuation and feedback.
+fn hinge_axis(body: Rotation, joint: Rotation) -> Vector {
+    ((body * joint) * Vector::X).normalize()
 }
 
 impl Driven {
@@ -147,11 +156,66 @@ impl Driven {
         if pins.len() != rig.fixture.hinges.len() {
             return Err(invalid());
         }
-        Ok(Self { rig, pins })
+        Ok(Self {
+            rig,
+            pins,
+            initial: initial.to_vec(),
+        })
     }
 
     pub fn state(&self, body: usize) -> Option<BodyState> {
         self.rig.state(body)
+    }
+
+    pub fn properties(&self, body: usize) -> Option<&super::BodyDef> {
+        self.rig.fixture.bodies.get(body)
+    }
+
+    /// Prepare a replacement without mutating the current world. Positions
+    /// and joint zeroes survive. Contact manifolds and warm-start impulses
+    /// belong to the previous geometry and mass matrix and are rebuilt.
+    /// Velocities are in the root frame, including angular rates.
+    pub fn revised(
+        &self,
+        index: usize,
+        mass: super::Mass,
+        half: [f64; 3],
+        damping: f64,
+        rates: &[[f64; 6]],
+    ) -> Result<Self, Refused> {
+        let mut fixture = self.rig.fixture.clone();
+        let mut initial = self.initial.clone();
+        let body = fixture.bodies.get_mut(index).ok_or_else(invalid)?;
+        if body.mode != Mode::Dynamic || rates.len() != initial.len() {
+            return Err(invalid());
+        }
+        body.mass = mass;
+        body.half = half;
+        initial[index].damping = damping;
+        for (i, start) in initial.iter_mut().enumerate() {
+            let state = self.state(i).ok_or_else(invalid)?;
+            fixture.bodies[i].at = state.at;
+            let length = state.rotation.iter().map(|v| v * v).sum::<f64>().sqrt();
+            start.rotation = state.rotation.map(|v| v / length);
+            start.velocity = std::array::from_fn(|j| rates[i][j]);
+            start.spin = std::array::from_fn(|j| rates[i][j + 3]);
+        }
+        let iterations = self.rig.world.integration_parameters.num_solver_iterations;
+        let mut next = Self::new(fixture, &initial, iterations)?;
+        for ((_, joint), &old) in next.rig.world.impulse_joints.iter_mut().zip(&self.pins) {
+            let reference = &self
+                .rig
+                .world
+                .impulse_joints
+                .get(old)
+                .ok_or_else(invalid)?
+                .data;
+            joint.data.local_frame1.rotation = reference.local_frame1.rotation;
+            joint.data.local_frame2.rotation = reference.local_frame2.rotation;
+        }
+        next.rig.tick = self.rig.tick;
+        next.rig.paused = self.rig.paused;
+        Ok(next)
     }
 
     /// Replace a body's previous continuous wrench and deliver pulses once.
@@ -182,7 +246,10 @@ impl Driven {
             .get(*self.pins.get(pin).ok_or_else(invalid)?)
             .ok_or_else(invalid)?;
         let [a, b] = [j.body1(), j.body2()];
-        let axis = *self.rig.world.bodies[a].rotation() * j.data.local_axis1();
+        let axis = hinge_axis(
+            *self.rig.world.bodies[a].rotation(),
+            j.data.local_frame1.rotation,
+        );
         if !r(torque).is_finite() || !r(impulse).is_finite() {
             return Err(invalid());
         }
@@ -210,8 +277,8 @@ impl Driven {
         let a = &w.bodies[pin.body1()];
         let b = &w.bodies[pin.body2()];
         let j = &pin.data;
-        let axis = *a.rotation() * j.local_axis1();
-        let other = *b.rotation() * j.local_axis2();
+        let axis = hinge_axis(*a.rotation(), j.local_frame1.rotation);
+        let other = hinge_axis(*b.rotation(), j.local_frame2.rotation);
         let delta = *a.position() * j.local_anchor1() - *b.position() * j.local_anchor2();
         let angle = j.as_revolute()?.angle(a.rotation(), b.rotation());
         let spin = b.angvel() - a.angvel();
@@ -241,5 +308,73 @@ impl Driven {
                 [pair.collider1, pair.collider2].map(|c| world.colliders[c].user_data as usize);
             visit(ids[0], ids[1], f(pair.total_impulse_magnitude()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::jointed::{BodyDef, Contact, HingeDef, Mass, Real};
+
+    #[test]
+    fn offset_rotated_hinges_measure_and_drive_the_same_world_axis() {
+        // Each body's local Z points from its centre to the origin. The
+        // different moment arms must affect neither motor direction nor gain.
+        let mass = Mass::solid_box([0.2; 3], 125., "uniform cube".into());
+        let body = |source, at| BodyDef {
+            source,
+            name: "rotor".into(),
+            mode: Mode::Dynamic,
+            half: [0.1; 3],
+            at,
+            turn: 0.,
+            mass: mass.clone(),
+            contact: Contact {
+                friction: 0.,
+                restitution: 0.,
+            },
+        };
+        let fixture = Fixture {
+            bodies: vec![body(1, [-0.5, 0., 0.]), body(2, [0., 0.25, 0.])],
+            hinges: vec![HingeDef {
+                name: "coupler".into(),
+                bodies: [0, 1],
+                anchors: [[0., 0., 0.5], [0., 0., 0.25]],
+                axis: [0., 0., 1.],
+                limits: None,
+            }],
+            gravity: [0.; 3],
+            step: 0.001,
+        };
+        let initial = |rotation| Initial {
+            rotation,
+            velocity: [0.; 3],
+            spin: [0.; 3],
+            damping: 0.,
+            memberships: 1,
+            filter: 1,
+        };
+        let s = std::f64::consts::FRAC_1_SQRT_2;
+        let mut world = Driven::new(
+            fixture,
+            &[initial([0., s, 0., s]), initial([s, 0., 0., s])],
+            8,
+        )
+        .unwrap();
+        let tol = 128. * f(Real::EPSILON);
+        let pin = world.reaction(0).unwrap();
+        assert!(pin.closure_m < tol && pin.axis_error_rad < tol);
+        for (measured, expected) in pin.axis.into_iter().zip([0., 0., 1.]) {
+            assert!((measured - expected).abs() < tol);
+        }
+        // Read back the applied impulse before the solver redistributes
+        // momentum to enforce the shared anchor on the next step.
+        world.motor(0, 0., 0.2 * mass.inertia[2]).unwrap();
+        for (index, sign) in [(0, -1.), (1, 1.)] {
+            let [x, y, z] = world.state(index).unwrap().spin;
+            assert!(x.abs() < tol && y.abs() < tol);
+            assert!((z - sign * 0.2).abs() < tol);
+        }
+        assert!((world.reaction(0).unwrap().rate - 0.4).abs() < tol);
     }
 }

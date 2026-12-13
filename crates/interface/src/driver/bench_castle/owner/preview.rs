@@ -214,7 +214,7 @@ pub(super) fn prepare<B: Bench>(
             trial::constant(&project.problem, &input.drive, stop)?
         };
         let last = comparison.frames.last().ok_or("Missing final state")?;
-        scene.settle_motion(&plant, &last.state)?;
+        let readback = scene.settle_motion_with_evidence(&plant, &last.state)?;
         let stats = comparison
             .motion
             .as_ref()
@@ -245,10 +245,62 @@ pub(super) fn prepare<B: Bench>(
                 ));
             }
         }
-        result = Some(
-            json!({"motion":stats,"ordinary_motion":comparison.ordinary_motion,
-            "score":comparison.score,"ordinary":comparison.ordinary,"last":last,"applied":comparison.applied}),
-        );
+        let mut trace = json!({"motion":stats,"ordinary_motion":comparison.ordinary_motion,
+            "score":comparison.score,"ordinary":comparison.ordinary,"last":last,"applied":comparison.applied});
+        if !readback.fields.is_empty() || !readback.bodies.is_empty() {
+            for change in readback.redesigns.iter().take(4) {
+                let outcome = if change.applied {
+                    "applied"
+                } else {
+                    "not applied"
+                };
+                text.push_str(&format!(
+                    " · role {} redesign at {} ns {} · {:.6} J exchanged",
+                    change.selection, change.at_ns, outcome, change.exchange_j
+                ));
+            }
+            for body in readback.bodies.iter().take(4) {
+                text.push_str(&format!(
+                    " · role {} mass {:.6} kg",
+                    body.selection, body.mass_kg
+                ));
+                if let Some(inertia) = body.inertia_kg_m2 {
+                    text.push_str(&format!(" · inertia {inertia:.6} kg·m²"));
+                }
+                if let Some(inertia) = body.principal_inertia_kg_m2 {
+                    text.push_str(&format!(" · principal moments {inertia:.6?} kg·m²"));
+                }
+                if let Some(half) = body.contact_half_m {
+                    text.push_str(&format!(" · contact half lengths {half:.6?} m"));
+                }
+            }
+            for field in readback.fields.iter().take(4) {
+                let active = if field.active {
+                    "active in"
+                } else {
+                    "inactive in"
+                };
+                text.push_str(&format!(
+                    " · role {} {} {} · {} entries",
+                    field.selection, active, field.field, field.generation
+                ));
+            }
+            for force in readback.forces.iter().take(4) {
+                text.push_str(&format!(
+                    " · role {} final force sum {:.4?} N · applied {:.4?} N",
+                    force.selection, force.sum_n, force.resultant_n
+                ));
+            }
+            if readback.redesigns.len() > 4
+                || readback.bodies.len() > 4
+                || readback.fields.len() > 4
+                || readback.forces.len() > 4
+            {
+                text.push_str(" · Showing the first four readings per group");
+            }
+            trace["readback"] = json!(readback);
+        }
+        result = Some(trace);
         stats.steps
     } else {
         1
@@ -267,6 +319,12 @@ pub(super) fn prepare<B: Bench>(
             w.unit,
             if w.accepted { "passed" } else { "failed" }
         ));
+        if let Some(observed) = w.loaded_motion.and_then(|motion| motion.observed) {
+            text.push_str(&format!(
+                " · loaded shoulder at 100 ms {:.6} rad · {:.6} rad/s",
+                observed.angle, observed.rate
+            ));
+        }
     }
     if !verification.accepted() {
         text.push_str(" · Outside the required limits. Keeping is blocked.");

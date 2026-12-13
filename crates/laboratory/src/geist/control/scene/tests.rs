@@ -540,3 +540,5 @@ fn authored_revolute_uses_its_real_parent_as_a_contact_support() {
         .unwrap();
     assert!(scene.targets()[0] > 0.);
 }
+
+mod dynamic_motion;

@@ -84,6 +84,10 @@ pub(super) struct Head {
     pub model: Vec<f64>,
     pub grant: Option<String>,
     pub pending: Option<String>,
+    #[serde(default, skip_serializing_if = "owners::Endpoints::empty")]
+    pub endpoints: owners::Endpoints,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -106,6 +110,8 @@ pub(super) struct Trace {
     pub status: String,
     pub effects: Vec<Value>,
     pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<nucleus::karma::GeistOperation>,
 }
 
 impl Head {
@@ -117,6 +123,26 @@ impl Head {
         self.epoch = self.epoch.checked_add(1).ok_or("Generation exhausted")?;
         self.status = status;
         self.grant = None;
+        self.pending = None;
+        self.started_by = None;
+        Ok(())
+    }
+
+    /// The receipt is committed before the new head. Reconstruct precisely
+    /// the same generation when reopening after an interruption.
+    pub(super) fn accept(&mut self, t: &Trace) -> Result<(), String> {
+        use nucleus::karma::GeistOperation;
+        if let Some(op) = t.control {
+            self.epoch = t.epoch.checked_add(1).ok_or("Generation exhausted")?;
+            self.started_by = match op {
+                GeistOperation::Start => Some(t.ticket.clone()),
+                GeistOperation::Stop => None,
+                _ => return Err("Unexpected activation receipt".into()),
+            };
+        } else {
+            self.memory.clone_from(&t.decision.memory);
+            self.model.clone_from(&t.next_state);
+        }
         self.pending = None;
         Ok(())
     }
@@ -161,15 +187,11 @@ impl Private {
         }
         if let Some(ticket) = &head.pending
             && let Some(t) = self.trace(id, ticket)?
-            && t.epoch == head.epoch
         {
             match t.status.as_str() {
-                "committed" | "passed" => {
-                    head.memory = t.decision.memory;
-                    head.model = t.next_state;
-                    head.pending = None;
-                }
-                "rejected" | "declined" | "partial" => head.pending = None,
+                "committed" | "passed" if t.epoch == head.epoch => head.accept(&t)?,
+                "committed" | "passed" if head.status != Status::Enabled => head.pending = None,
+                "rejected" | "declined" | "partial" | "withdrawn" => head.pending = None,
                 _ => {}
             }
         }
@@ -208,7 +230,25 @@ impl Private {
             .join(file_key(ticket))
     }
     pub fn trace(&self, id: &Revision, ticket: &str) -> Result<Option<Trace>, String> {
-        load(&self.event(id, ticket))
+        let path = self.event(id, ticket);
+        let captured: Option<Trace> = load(&path)?;
+        // No effect can precede a prepared decision. If the evaluator died
+        // or its future was dropped, close that ticket without contacting
+        // the provider again. Re-read after taking its cross-process lease.
+        if captured.as_ref().is_some_and(|t| t.status == "evaluating")
+            && let Ok(_lease) = self.lock(&format!("evaluation/{}", id.uid))
+        {
+            let Some(mut t) = load::<Trace>(&path)? else {
+                return Ok(None);
+            };
+            if t.status == "evaluating" {
+                t.status = "withdrawn".into();
+                t.reason = Some("Evaluation interrupted before adoption".into());
+                self.record(&t)?;
+            }
+            return Ok(Some(t));
+        }
+        Ok(captured)
     }
     pub fn reserve(&self, t: &Trace) -> Result<(), String> {
         let path = self
@@ -220,6 +260,27 @@ impl Private {
     }
     pub fn record(&self, t: &Trace) -> Result<(), String> {
         write(&self.event(&t.binding, &t.ticket), t)
+    }
+
+    /// Retiring the grant must also retire outstanding proposals. An effect
+    /// whose acknowledgement is missing remains inspectable and reconcilable.
+    pub fn withdraw(&self, h: &mut Head) -> Result<(), String> {
+        let Some(ticket) = h.pending.as_deref() else {
+            return Ok(());
+        };
+        let mut trace = self
+            .trace(&h.binding, ticket)?
+            .ok_or("Pending decision missing")?;
+        if matches!(
+            trace.status.as_str(),
+            "proposed" | "evaluating" | "prepared"
+        ) {
+            trace.status = "withdrawn".into();
+            trace.reason = Some("The activation ended before adoption".into());
+            self.record(&trace)?;
+            h.pending = None;
+        }
+        Ok(())
     }
     pub fn history(&self, head: &Head, after: u64) -> Result<Value, String> {
         let scoped = engine::operation_origin::current_fiote().is_some();

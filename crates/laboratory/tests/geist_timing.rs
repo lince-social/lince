@@ -1,0 +1,39 @@
+//! Run only on the reference host with prebuilt release binaries.
+mod measurement;
+use lince_laboratory::geist::learning::{Study, performance};
+use serde_json::json;
+use std::time::Duration;
+#[test]
+#[ignore = "requires the release timing suite and a stable reference host"]
+fn sustained_decisions_and_work_rates() {
+    assert!(!cfg!(debug_assertions), "timing needs a release binary");
+    let policy = measurement::policy();
+    let schedule = performance::Schedule::default();
+    let batches = performance::batches(&policy, schedule, || None, || false).unwrap();
+    let rates = performance::throughput(&policy, || false).unwrap();
+    let stops = (0..100)
+        .map(|i| {
+            performance::stop_latency(
+                Study::Swing {
+                    seed: measurement::SEED + i,
+                    epochs: 2,
+                    reinforcement: false,
+                },
+                Duration::from_millis(1),
+            )
+            .unwrap()
+        })
+        .collect::<Vec<_>>();
+    let within = batches
+        .iter()
+        .all(|b| b.decisions.p99_ns <= 1_000_000 && b.deadline_misses == 0 && b.refusals == 0);
+    measurement::record(
+        &json!({"profile":"release","policy":"frozen-angle-rate-target",
+        "seed":measurement::SEED,"schedule":schedule,"batches":batches,"rate_bell":rates[0],
+        "rate_swing":rates[1],"stop_samples":stops,"decision_budget_met":within}),
+    );
+    assert!(
+        within,
+        "see batch percentiles, refusals and deadline misses"
+    );
+}

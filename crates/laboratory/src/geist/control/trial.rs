@@ -278,9 +278,18 @@ impl Problem {
         let steps = episodes
             .checked_mul(self.goal.horizon as u64)
             .and_then(|n| n.checked_mul(substeps))
+            // A prepared boundary can split one integration step per episode.
+            .and_then(|n| match &self.world {
+                World::Physical(plant) => n.checked_add(episodes.checked_mul(plant.splits())?),
+                _ => Some(n),
+            })
             .filter(|&n| (1..=100_000_000).contains(&n))
             .ok_or("Reserve 1 to 100 million simulation steps per dispatch")?;
-        if matches!(&self.world, World::Physical(plant) if steps.saturating_mul(plant.work_units() as u64)>100_000_000)
+        if let World::Physical(plant) = &self.world
+            && steps
+                .saturating_mul(plant.work_units() as u64)
+                .saturating_add(episodes.saturating_mul(plant.transfer_work()))
+                > 100_000_000
         {
             return Err("Use smaller blocks for this many motion axes".into());
         }
@@ -335,8 +344,8 @@ impl Simulation {
             World::Hinge { body, .. } => (System::Swing(*body), vec![0.]),
             World::Hover { board, .. } => (System::Float(board.mass_kg), vec![0.]),
             World::Physical(plant) => (
-                System::Physical(Box::new(motion::Solver::new(plant))),
-                vec![0.; plant.drives() * 2],
+                System::Physical(Box::new(motion::Solver::new(plant)?)),
+                vec![0.; plant.actions()],
             ),
             World::Prediction { ordinary, .. } => (
                 System::Model(Box::new(predictor.ok_or("Missing transition model")?)),
@@ -468,7 +477,14 @@ impl Simulation {
             }
             System::Physical(solver) => {
                 let applied = &mut self.scratch[n..];
-                solver.advance(&mut self.next, applied, self.at, end, stop)?;
+                solver.advance(
+                    &mut self.next,
+                    applied,
+                    self.at,
+                    end,
+                    &self.schema.inputs,
+                    stop,
+                )?;
                 // An average of bounded levels can round just outside the interval.
                 for (x, limit) in applied.iter_mut().zip(&self.schema.outputs) {
                     *x = x.clamp(limit.min, limit.max);
@@ -525,7 +541,7 @@ impl Feature for Simulation {
             self.scratch[self.state.len() + c.port] = c.value;
         }
         if let System::Physical(solver) = &mut self.system {
-            solver.write(&self.scratch[self.state.len()..]);
+            solver.write(&self.scratch[self.state.len()..], &self.state);
         }
         Ok(())
     }

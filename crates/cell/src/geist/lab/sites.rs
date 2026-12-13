@@ -8,6 +8,17 @@ use serde::{Deserialize, Serialize};
 
 use project::Candidate as Trial;
 
+// The internally tagged command buffers JSON keys as strings. Decode its
+// project payload with serde_json's map-key handling so native u64 identities
+// survive the round trip through the Cell, including nested ledger entries.
+fn project_payload<'de, D, T>(reader: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    serde_json::from_value(Value::deserialize(reader)?).map_err(serde::de::Error::custom)
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 enum Edit {
@@ -16,10 +27,12 @@ enum Edit {
         head: Option<Digest>,
     },
     Preview {
+        #[serde(deserialize_with = "project_payload")]
         input: Box<project::Request>,
     },
     Continue {
         head: Digest,
+        #[serde(deserialize_with = "project_payload")]
         operations: Vec<project::Operation>,
     },
     Keep {
@@ -149,5 +162,40 @@ impl Context<'_> {
                 Ok(json!({"candidate":candidate,"parent":parent,"state":trial.reply}))
             })
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn site_commands_keep_numeric_part_and_revision_keys() {
+        let id = (1u64 << 53) + 1;
+        let mut world = project::World::empty("studio", "east north up", 1);
+        let part = project::Part::proxy(id, "Column", [1., 2., 3.], [1., 1., 6.]);
+        let change = project::Geometry::revise(&part, |p| p.centre_m[0] = 4.).unwrap();
+        world.parts.insert(id, part);
+        let input =
+            project::Request::new(world, vec![project::Operation::InspectPart { part: id }]);
+        let preview = json!({"do":"preview","input":input});
+        assert!(!review(&preview).unwrap());
+        let Edit::Preview { input } = serde_json::from_value(preview).unwrap() else {
+            panic!("Expected a preview");
+        };
+        let initial = project::execute(*input, || false).unwrap();
+        let head: Digest = [7; 32];
+        let mut resume = json!({"do":"continue","head":head,
+            "operations":[project::Operation::Edit(change)]});
+        assert!(!review(&resume).unwrap());
+        let Edit::Continue { operations, .. } = serde_json::from_value(resume.clone()).unwrap() else {
+            panic!("Expected a continuation");
+        };
+        let updated = project::execute(initial.next(operations), || false).unwrap();
+        assert_eq!(initial.world.parts[&id].revision, 1);
+        assert_eq!(updated.world.parts[&id].revision, 2);
+        assert_eq!(updated.world.parts[&id].centre_m[0], 4.);
+        resume["operations"][0]["Edit"]["remove"] = json!({"unknown":1});
+        assert!(review(&resume).is_err());
     }
 }

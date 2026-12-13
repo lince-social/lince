@@ -212,26 +212,38 @@ impl Grid {
         self.cells.get(&cell)
     }
 
-    fn probe(&self, region: &Bounds) -> Option<Interest> {
-        if self.points.len() < LINEAR_BELOW {
+    /// Choose the same scan as `within` without materializing a potentially
+    /// large row list just to find that the planning slice cannot afford it.
+    fn probe_size(&self, region: &Bounds) -> Option<u64> {
+        if self.points.len() < LINEAR_BELOW || !region.valid() {
             return None;
         }
-        let entries = u64::try_from(self.points.len()).unwrap_or(u64::MAX);
-        Interest::of(region, self.edge).filter(|i| i.cells() <= entries)
+        let lo = cell_of(region.min, self.edge);
+        let hi = cell_of(region.max, self.edge);
+        let width =
+            |axis: usize| u64::try_from(i128::from(hi[axis]) - i128::from(lo[axis]) + 1).ok();
+        let rows = width(1)?.checked_mul(width(2)?)?;
+        let cells = rows.checked_mul(width(0)?)?;
+        (rows <= MAX_RANGES as u64 && cells <= self.points.len() as u64).then_some(cells)
+    }
+
+    fn probe(&self, region: &Bounds) -> Option<Interest> {
+        self.probe_size(region)?;
+        Interest::of(region, self.edge)
     }
 
     pub(super) fn bounded_work(&self, region: &Bounds) -> Option<Work> {
-        let Some(interest) = self.probe(region) else {
+        let Some(cells) = self.probe_size(region) else {
             return (self.points.len() <= 4096).then_some(Work {
                 linear: true,
                 cells: 0,
                 candidates: self.points.len() as u64,
             });
         };
-        let cells = interest.cells();
         if cells > 256 {
             return None;
         }
+        let interest = Interest::of(region, self.edge)?;
         let mut candidates = 0u64;
         for row in interest.ranges() {
             for x in row.x[0]..=row.x[1] {

@@ -23,6 +23,27 @@ pub struct Billet {
     pub grade: u16,
 }
 
+/// Permission to dismantle a specific, weighed occurrence for this drawing.
+/// The solver reads its dimensions and stock identity from the live design.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartBillet {
+    pub part: u64,
+    pub revision: u64,
+    pub axis: usize,
+    pub allowance_mm: u32,
+    pub defects_mm: Vec<[u32; 2]>,
+    pub grade: u16,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartBrief {
+    /// The ordinary stock list may still offer loose, weighed alternatives.
+    pub brief: Brief,
+    pub donors: Vec<PartBillet>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Element {
@@ -157,7 +178,12 @@ pub struct Alternatives {
 }
 
 impl Brief {
-    fn validate(&self, world: &World, terrain: &Terrain) -> Result<(), String> {
+    fn validate(
+        &self,
+        world: &World,
+        terrain: &Terrain,
+        donors: &BTreeMap<u64, (u64, u64)>,
+    ) -> Result<(), String> {
         if !label(&self.name)
             || self.footprint.contains(&0)
             || self.footprint.iter().any(|n| *n > 4096)
@@ -187,6 +213,11 @@ impl Brief {
             if self.kerf_mm == 0 || self.at_s < ledger.time_s() {
                 return Err("invalid cut sequence or clock".into());
             }
+            let installed: BTreeSet<_> = world
+                .parts
+                .values()
+                .filter_map(|p| p.stock.map(|s| s.lot))
+                .collect();
             for b in &self.stock {
                 let lot = ledger.lot(b.lot).ok_or("stock has been spent")?;
                 if !seen.insert(b.lot)
@@ -197,10 +228,7 @@ impl Brief {
                     || b.allowance_mm > b.length_mm
                     || b.defects_mm.len() > 64
                     || b.defects_mm.iter().any(|[a, z]| a >= z || *z > b.length_mm)
-                    || world
-                        .parts
-                        .values()
-                        .any(|p| p.stock.is_some_and(|r| r.lot == b.lot))
+                    || (installed.contains(&b.lot) && !donors.contains_key(&b.lot))
                 {
                     return Err(format!("unavailable or stale stock {}", b.lot));
                 }
@@ -292,26 +320,33 @@ fn stock(
         let e = &brief.elements[i];
         (std::cmp::Reverse(e.size_mm[e.axis]), e.id)
     });
-    let mut eligible = Vec::new();
-    for e in &brief.elements {
-        let mut list = Vec::new();
-        for (i, b) in brief.stock.iter().enumerate() {
-            let lot = ledger.lot(b.lot).ok_or("missing stock")?;
-            let Some(&g) = lot.grams.get(&e.component) else {
-                continue;
-            };
-            if ledger.available(b.lot, e.component) == g
-                && ledger
-                    .location(lot.at)
-                    .is_some_and(|l| l.custodian == brief.holder)
-                && brief.carry_g.is_none_or(|v| v >= g)
-            {
-                list.push(i);
-            }
+    // Each billet is consumed in full. Any live hold excludes it, so read
+    // outstanding reservations once, independent of drawing size.
+    let held: BTreeSet<_> = ledger
+        .pending()
+        .flat_map(|c| c.inputs.iter().map(|p| p.lot))
+        .collect();
+    let mut by_material = BTreeMap::<Component, Vec<usize>>::new();
+    for (i, b) in brief.stock.iter().enumerate() {
+        let lot = ledger.lot(b.lot).ok_or("missing stock")?;
+        let (&component, &g) = lot.grams.first_key_value().ok_or("empty stock")?;
+        if !held.contains(&b.lot)
+            && ledger
+                .location(lot.at)
+                .is_some_and(|l| l.custodian == brief.holder)
+            && brief.carry_g.is_none_or(|v| v >= g)
+        {
+            by_material.entry(component).or_default().push(i);
         }
-        list.sort_by_key(|&i| (brief.stock[i].length_mm, brief.stock[i].lot));
-        eligible.push(list);
     }
+    for list in by_material.values_mut() {
+        list.sort_by_key(|&i| (brief.stock[i].length_mm, brief.stock[i].lot));
+    }
+    let eligible = brief
+        .elements
+        .iter()
+        .map(|e| by_material.get(&e.component).cloned().unwrap_or_default())
+        .collect();
     let mut search = Search {
         brief,
         order,
@@ -445,6 +480,7 @@ struct Plot<'a> {
     drawing: Digest,
     cuts: &'a [Cut],
     change: Option<&'a Change>,
+    remove: BTreeMap<u64, u64>,
     world: &'a World,
 }
 
@@ -556,7 +592,10 @@ impl Plot<'_> {
         let access = self.route(cell, end, budget)?;
         let scale = self.terrain.cell_m;
         let origin = [0, 1].map(|i| self.terrain.origin_m[i] + cell[i] as f64 * scale);
-        let mut edit = Geometry::default();
+        let mut edit = Geometry {
+            remove: self.remove.clone(),
+            put: vec![],
+        };
         let mut residue_g = 0u64;
         let mut haul_g_m = 0.;
         if let Some(c) = self.change {
@@ -651,23 +690,160 @@ impl Plot<'_> {
             edit.put.push(part);
         }
         let choice = digest(&(self.source, self.drawing, cell, rotated, &edit, &self.cuts))?;
-        Ok(Layout{choice,cell,rotated,access,rise_m,ponding_m,hours,cuts:self.cuts.to_vec(),edit,
-            change:self.change.cloned(),residue_g,haul_g_m,assumptions:vec![
+        let mut assumptions = vec![
                 Water::ASSUMPTIONS.into(),
                 "Cell-average terrain, rasterized roofs for direct sunlight, axis-aligned elements, uniform mass along each measured billet. Haul is a lower bound.".into(),
                 "Contact and order checked. Structural response, settlement and connection capacities require specialist review.".into(),
-            ]})
+            ];
+        if !edit.remove.is_empty() {
+            assumptions.push("Only the listed donors are dismantled. Sections use rectangular proxies rounded to millimetres. Grade and defects are supplied by the operator. Measured lengths reserve at least three standard deviations at each end.".into());
+        }
+        Ok(Layout {
+            choice,
+            cell,
+            rotated,
+            access,
+            rise_m,
+            ponding_m,
+            hours,
+            cuts: self.cuts.to_vec(),
+            edit,
+            change: self.change.cloned(),
+            residue_g,
+            haul_g_m,
+            assumptions,
+        })
     }
 }
 
 impl World {
     pub(super) fn plan(
         &mut self,
-        mut brief: Brief,
+        brief: Brief,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Alternatives, String> {
+        self.plan_stock(brief, BTreeMap::new(), stop)
+    }
+
+    pub(super) fn plan_from_parts(
+        &mut self,
+        request: PartBrief,
         stop: &dyn Fn() -> bool,
     ) -> Result<Alternatives, String> {
         let terrain = self.terrain.as_ref().ok_or("select terrain first")?;
-        brief.validate(self, terrain)?;
+        let ledger = self
+            .ledger
+            .as_ref()
+            .ok_or("weigh the selected parts first")?;
+        let mut brief = request.brief;
+        if request.donors.is_empty()
+            || brief.elements.is_empty()
+            || brief.stock.len().saturating_add(request.donors.len()) > 512
+        {
+            return Err("select donors and an assembly within the stock budget".into());
+        }
+        let parents: BTreeSet<_> = self.parts.values().filter_map(|p| p.parent).collect();
+        let mut donors = BTreeMap::new();
+        let mut inspected = 0usize;
+        for d in request.donors {
+            if stop() {
+                return Err("planning cancelled".into());
+            }
+            let part = self
+                .parts
+                .get(&d.part)
+                .filter(|p| p.revision == d.revision && d.axis < 3)
+                .ok_or("missing or changed donor, or invalid cutting axis")?;
+            if parents.contains(&part.id) || part.parent.is_some() {
+                return Err("detach a donor from its assembly before cutting".into());
+            }
+            let lot = part
+                .stock
+                .and_then(|r| ledger.lot(r.lot))
+                .ok_or("weigh the donor first")?;
+            let mut centres = vec![part.centre_m];
+            let sigma = if let Origin::Observation { camera, subject } = &part.origin {
+                let layer = self.observations.get(camera).ok_or("missing survey")?;
+                let track = layer.tracks.get(subject).ok_or("missing donor")?;
+                let weighing = self.measured.get(&lot.id).ok_or("missing donor weighing")?;
+                let (pin, centre, extent, sigma) = weighing.latest();
+                if !track.visible
+                    || !track.promoted
+                    || track.last_seen != pin.digest
+                    || &layer.pin != pin
+                    || track.extent_m != extent
+                    || track.at_m != centre
+                    || track.sigma_m != sigma
+                    || part.extent_m != weighing.extent_m
+                {
+                    return Err("reconcile the recaptured donor before cutting".into());
+                }
+                // A private translation cannot release a protected source.
+                for at in [weighing.centre_m, centre] {
+                    if !centres.contains(&at) {
+                        centres.push(at);
+                    }
+                }
+                // The proxy retains its original dimensions. Account for
+                // any smaller reconfirmed length in the cutting allowance.
+                let loss = (part.extent_m[d.axis] - extent[d.axis]).max(0.);
+                sigma.max(weighing.sigma_m) + loss / 6.
+            } else {
+                0.
+            };
+            let mut envelope = Part::proxy(
+                part.id,
+                &part.name,
+                part.centre_m,
+                part.extent_m.map(|v| v + 6. * sigma),
+            );
+            for at in centres {
+                envelope.centre_m = at;
+                let Some((low, high)) = bounds(terrain, &envelope) else {
+                    continue;
+                };
+                inspected += (high[0] - low[0]) * (high[1] - low[1]);
+                if inspected > 1_048_576 {
+                    return Err("donor footprint budget exhausted".into());
+                }
+                for y in low[1]..high[1] {
+                    for x in low[0]..high[0] {
+                        let i = terrain.index([x, y]);
+                        if terrain.protected.contains(&i) || terrain.drainage.contains(&i) {
+                            return Err(format!("donor {} intersects a protected cell", part.id));
+                        }
+                    }
+                }
+            }
+            let dims = part.extent_m.map(|n| (n * 1000.).round());
+            if dims.iter().any(|v| !(1.0..=u32::MAX as f64).contains(v)) {
+                return Err("use millimetre-scale rectangular stock".into());
+            }
+            let dims = dims.map(|v| v as u32);
+            if donors.insert(lot.id, (part.id, part.revision)).is_some() {
+                return Err("a donor can be offered only once".into());
+            }
+            brief.stock.push(Billet {
+                lot: lot.id,
+                revision: digest(lot)?,
+                section_mm: [dims[(d.axis + 1) % 3], dims[(d.axis + 2) % 3]],
+                length_mm: dims[d.axis],
+                allowance_mm: d.allowance_mm.max((6000. * sigma).ceil() as u32),
+                defects_mm: d.defects_mm,
+                grade: d.grade,
+            });
+        }
+        self.plan_stock(brief, donors, stop)
+    }
+
+    fn plan_stock(
+        &mut self,
+        mut brief: Brief,
+        donors: BTreeMap<u64, (u64, u64)>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Alternatives, String> {
+        let terrain = self.terrain.as_ref().ok_or("select terrain first")?;
+        brief.validate(self, terrain, &donors)?;
         let selected = brief.select.take();
         let mut result = Alternatives {
             candidates: vec![],
@@ -684,6 +860,12 @@ impl World {
             }
             return Ok(result);
         }
+        // Only dismantle accepted donors. An unused offer remains visible
+        // to both collision and shading, including when loose stock wins.
+        let remove: BTreeMap<_, _> = cuts
+            .iter()
+            .filter_map(|c| donors.get(&c.from).copied())
+            .collect();
         let mut occupied = terrain.protected.clone();
         occupied.extend(&terrain.drainage);
         // Rasterize the roof envelope once. Receivers on a roof are already
@@ -713,7 +895,7 @@ impl World {
             }
             Ok(())
         };
-        for part in self.parts.values() {
+        for part in self.parts.values().filter(|p| !remove.contains_key(&p.id)) {
             occupy(part)?;
         }
         for track in self
@@ -754,6 +936,7 @@ impl World {
             drawing: digest(&brief)?,
             cuts: &cuts,
             change: change.as_ref(),
+            remove,
         };
         let sites = if brief.candidate_sites.is_empty() {
             terrain.heights_m.len()

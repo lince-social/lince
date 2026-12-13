@@ -495,7 +495,28 @@ impl Reply {
         let parent = proposal.parent;
         let document = store.document();
         let mut ops = match selection {
-            Some(s) => s.moves(store, &original.world, &self.world)?,
+            Some(s) => {
+                // Only an accepted cutting schedule can retire a native
+                // donor. An ordinary edit or a preview has no such grant.
+                let mut donors = BTreeMap::new();
+                for receipt in &self.receipts {
+                    let super::Outcome::Plan(options) = &receipt.outcome else {
+                        continue;
+                    };
+                    let Some(id) = options.installed else {
+                        continue;
+                    };
+                    let layout = options
+                        .candidates
+                        .iter()
+                        .find(|c| c.choice == id)
+                        .ok_or("missing accepted cut plan")?;
+                    for &part in layout.edit.remove.keys() {
+                        donors.insert(part, &layout.cuts[..]);
+                    }
+                }
+                s.changes(store, &original.world, &self.world, &donors)?
+            }
             None => vec![],
         };
         let mut remove = Vec::new();
@@ -644,6 +665,16 @@ impl Selection {
         old: &World,
         new: &World,
     ) -> Result<Vec<DocOp>, String> {
+        self.changes(store, old, new, &BTreeMap::new())
+    }
+
+    fn changes<S: Storage, C: Chunks>(
+        &self,
+        store: &ModelStore<S, C>,
+        old: &World,
+        new: &World,
+        donors: &BTreeMap<u64, &[super::Cut]>,
+    ) -> Result<Vec<DocOp>, String> {
         if self.seen != store.seen()
             || self.world.grant_epoch != old.grant_epoch
             || self.world.owner != old.owner
@@ -653,6 +684,7 @@ impl Selection {
         }
         let doc = store.document();
         let mut targets = Vec::new();
+        let mut retire = Vec::new();
         for part in old.parts.values() {
             let Origin::Document { occurrence, .. } = &part.origin else {
                 continue;
@@ -680,13 +712,72 @@ impl Selection {
             {
                 return Err("selected occurrence changed or unavailable".into());
             }
-            let next = new
-                .parts
-                .get(&part.id)
-                .ok_or("use the native owner to remove an existing occurrence")?;
+            let Some(next) = new.parts.get(&part.id) else {
+                let cuts = donors
+                    .get(&part.id)
+                    .ok_or("use the native owner to remove an existing occurrence")?;
+                let ledger = new.ledger.as_ref().ok_or("missing donor accounting")?;
+                if !same_point(source.extent_m, part.extent_m)
+                    || !new.retired.contains(&part.id)
+                    || !cuts.iter().any(|c| {
+                        ledger.lot(c.from).is_none()
+                            && new.weighed_models.get(&c.from).is_some_and(|w| {
+                                w.reading.part == part.id && same_point(source.extent_m, w.extent_m)
+                            })
+                    })
+                {
+                    return Err("native donor has no matching completed lot transfer".into());
+                }
+                let definition = doc.resolve(key).map_err(|e| e.to_string())?.definition;
+                let shape = doc
+                    .definitions
+                    .get(&definition)
+                    .ok_or("missing donor definition")?;
+                let top = &doc.placements[&key.placement];
+                if !shape.slots.is_empty()
+                    || !matches!(shape.kind, DefinitionKind::Part)
+                    || top.mount.is_some()
+                    || !top.relations.is_empty()
+                    || !top.behaviors.is_empty()
+                    || top.record.is_some()
+                    || top.support.is_some()
+                    || top.wall.is_some()
+                {
+                    return Err(
+                        "Detach the donor from its constraints and bindings before cutting".into(),
+                    );
+                }
+                // The inverse journal edit restores this placement and all
+                // its authoring history. Never delete a shared definition.
+                retire.push(if key.path.is_empty() {
+                    DocOp::Remove {
+                        slot: key.placement,
+                        was: top.clone(),
+                    }
+                } else {
+                    DocOp::Hide {
+                        slot: key.placement,
+                        path: key.path.clone(),
+                        from: false,
+                        to: true,
+                    }
+                });
+                continue;
+            };
             let mut allowed = part.clone();
             allowed.centre_m = next.centre_m;
             allowed.revision = next.revision;
+            if allowed.stock.is_none()
+                && let Some(reference) = next.stock
+                && new
+                    .weighed_models
+                    .get(&reference.lot)
+                    .is_some_and(|w| w.reading.part == part.id)
+            {
+                // An independent weighing attaches to the project ledger.
+                // The selected document's shape and history stay native.
+                allowed.stock = Some(reference);
+            }
             if digest(&allowed)? != digest(next)? {
                 return Err(
                     "use the native shape or relation owner for non-translation edits".into(),
@@ -768,6 +859,7 @@ impl Selection {
             }
             ops.push(op);
         }
+        ops.extend(retire);
         Ok(ops)
     }
 }

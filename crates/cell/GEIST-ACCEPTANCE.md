@@ -1,6 +1,6 @@
 # Geist verification record
 
-The [active plan](../../institute/trails/Geist.lingua) lists the remaining work. Each entry below describes what was observed and the limits of that evidence. Keep the original fixtures, assertions and versioned examples runnable after a point leaves the plan.
+The [active plan](../../institute/trails/Geist.lingua) lists the remaining work. Each entry below describes what was observed and the limits of that evidence. Retain all points in the plan with their original fixtures, assertions and versioned examples. The current coding pass has no build, test or timing verdict. Entries below belong only to the revisions shown.
 
 ## Completed checks
 

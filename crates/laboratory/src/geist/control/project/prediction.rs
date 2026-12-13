@@ -15,6 +15,8 @@ pub(super) struct Teacher {
     problem: Problem,
     config: Config,
     rows: Vec<Example>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    sources: Vec<super::ExampleSource>,
     model: Option<Model>,
     // Only real observations need explicit ordinary values. Existing
     // simulation sessions derive them from the original world as before.
@@ -30,6 +32,7 @@ impl Teacher {
             problem: self.problem,
             config: self.config,
             rows: self.rows,
+            sources: self.sources,
             model: self.model,
             session: self.session,
             notes: self.notes,
@@ -41,7 +44,7 @@ impl Teacher {
 fn ordinary(world: &World, observed: Option<&[f64]>) -> Result<Vec<f64>, String> {
     match world {
         World::Hinge { .. } | World::Hover { .. } => Ok(vec![0.]),
-        World::Physical(plant) => Ok(vec![0.; plant.drives() * 2]),
+        World::Physical(plant) => Ok(vec![0.; plant.actions()]),
         World::Prediction { ordinary, .. } => Ok(ordinary.clone()),
         World::Selection(snapshot) => {
             let values = observed.ok_or("Enter ordinary action values for this feature")?;
@@ -235,6 +238,7 @@ impl Project {
             problem: std::mem::replace(&mut self.problem, problem),
             config,
             rows: std::mem::replace(&mut self.rows, rows),
+            sources: std::mem::take(&mut self.sources),
             model,
             observed,
             session: self.session.take(),

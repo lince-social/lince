@@ -103,20 +103,24 @@ impl Capture {
             (Evidence::Household(h), Subject::Household(study)) => {
                 let scene = h.site.prepare(study, h.index)?;
                 let plan = &h.site.alternatives[h.index];
-                let (ledger, items) = super::scenarios::furnished_stock(study, plan)?;
-                if ledger != h.ledger
-                    || encode(&items)? != encode(&h.inventory)?
-                    || !h.visit.checkpoint_equal
-                    || !h.visit.replay_equal
-                    || !h.visit.actual.goal_met()
-                    || !h.feasible
+                h.verify_occupancy(study)?;
+                let material = h
+                    .site
+                    .alternatives
+                    .iter()
+                    .try_fold(h.ledger.drawn_g()?, |peak, p| {
+                        p.ledger.drawn_g().map(|g| peak.max(g))
+                    })?;
+                if !self.report.feasible
+                    || h.steps != self.report.steps
+                    || self.report.material_g != material
                 {
-                    return Err("furniture, stock or replay changed".into());
+                    return Err("Occupied-site feasibility or resource evidence changed".into());
                 }
                 reservations = plan.reservations.clone();
                 products.insert(Product::Scene, scene);
-                products.insert(Product::Ledger, encode(&ledger)?);
-                products.insert(Product::Binding, encode(&items)?);
+                products.insert(Product::Ledger, encode(&h.ledger)?);
+                products.insert(Product::Binding, encode(&h.inventory)?);
                 products.insert(Product::State, encode(&h.visit.actual.visit)?);
             }
             (

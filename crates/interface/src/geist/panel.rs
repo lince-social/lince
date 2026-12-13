@@ -8,9 +8,11 @@ use lince_content::{
 };
 use lince_controls::{DropdownDef, dropdown, look};
 use lince_workspace::accordion::accordion;
-use nucleus::geist::Request;
+use nucleus::geist::{Catalogue, Request};
 mod design;
+mod engineering;
 mod learning;
+mod site;
 
 pub(super) fn selection(w: &mut World, page: NodeIdx, target: Placed) {
     composer(w, page, Some(target));
@@ -52,6 +54,7 @@ struct Editor {
     generation: Signal<u64>,
     status: Signal<Arc<str>>,
     reply: Signal<Arc<Value>>,
+    catalogue: Signal<Arc<Catalogue>>,
     formatted: Signal<Arc<str>>,
     draft: NodeIdx,
     event: NodeIdx,
@@ -59,7 +62,7 @@ struct Editor {
     ticket: NodeIdx,
     model: NodeIdx,
     job: NodeIdx,
-    project: Signal<Arc<Value>>,
+    project: Signal<Option<(Arc<Value>, Arc<Value>)>>,
     response: NodeIdx,
     page: Signal<usize>,
 }
@@ -96,14 +99,34 @@ impl Editor {
             .wrapping_add(1);
         w.set(self.generation, generation);
         self.say(w, "Working…");
-        let prepare =
-            matches!(&req,Request::Train{operation,..} if operation.get("Prepare").is_some());
+        let prepare = match &req {
+            Request::Train { operation, .. } => operation.get("Prepare").cloned().map(Arc::new),
+            _ => None,
+        };
+        if prepare.is_some() {
+            w.set(self.project, None);
+        }
         let inspect = matches!(&req, Request::Inspect { .. });
+        let job_result = matches!(&req, Request::Train{operation,..}
+            if operation != "DescribeProvider" && operation.get("Prepare").is_none());
+        let coverage = matches!(&req, Request::Coverage);
+        let browse = Catalogue::tracks(&req).then(|| req.clone());
+        let list = matches!(&req, Request::List | Request::History { .. })
+            || matches!(&req, Request::Train{operation, ..} if operation == "List");
         handle.spawn(async move {
             let result = engine
                 .geist(None, req)
                 .await
-                .map(pages)
+                .map(|value| {
+                    let mut catalogue = browse
+                        .as_ref()
+                        .map(|r| Catalogue::from_reply(r, &value))
+                        .unwrap_or_default();
+                    if list {
+                        catalogue.choices.extend(saved_choices(&value));
+                    }
+                    (pages(value), Arc::new(catalogue))
+                })
                 .map_err(|e| e.to_string());
             poster.post(move |w| {
                 if w.peek(self.generation) != Some(generation) {
@@ -111,9 +134,10 @@ impl Editor {
                 }
                 match result {
                     Err(e) => self.say(w, e),
-                    Ok((value, text)) => {
-                        if prepare {
-                            w.set(self.project, value.clone());
+                    Ok(((value, text), catalogue)) => {
+                        w.set_always(self.catalogue, catalogue);
+                        if let Some(inputs) = prepare {
+                            w.set(self.project, Some((inputs, value.clone())));
                         }
                         if inspect && value["draft"].is_object() {
                             put(w, self.draft, &value["draft"]);
@@ -130,12 +154,12 @@ impl Editor {
                         if let Some(artifact) = value["artifact"].as_str() {
                             w.set_field_text(self.model, artifact);
                         }
-                        if let Some(id) = value["id"].as_str() {
+                        if job_result && let Some(id) = value["id"].as_str() {
                             w.set_field_text(self.job, id);
                         }
                         self.say(
                             w,
-                            value["status"]
+                            value[if coverage { "summary" } else { "status" }]
                                 .as_str()
                                 .unwrap_or("Ready. Inspect the response below."),
                         );
@@ -267,6 +291,7 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
         status,
         generation: w.signal(0),
         reply: w.signal(Arc::new(Value::Null)),
+        catalogue: w.signal(Arc::new(Catalogue::default())),
         formatted: w.signal(Arc::<str>::from("")),
         draft: behavior,
         event,
@@ -274,7 +299,7 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
         ticket,
         model,
         job,
-        project: w.signal(Arc::new(Value::Null)),
+        project: w.signal(None),
         response,
         page: w.signal(0),
     };
@@ -297,6 +322,7 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
     policy_controls(w, policy, editor);
     manage(w, lifecycle, editor);
     learning::controls(w, tools, editor);
+    engineering::controls(w, tools, editor);
     design::controls(w, tools, editor);
     accordion(w, tools, "geist-custom", "All operations", move |w, p| {
         let request = input(w, p, "Geist request", r#"{"do":"describe"}"#);
@@ -306,6 +332,22 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
             Ok(json!({"do":"describe","owner":"geist"}))
         });
         editor.command(w, row, "Coverage", |_| Ok(json!({"do":"coverage"})));
+        let family = input(w, p, "Operation family", "");
+        let row = look::wrap_row(w, p);
+        editor.command(w, row, "List families", |_| {
+            Ok(json!({"do":"describe","owner":"native"}))
+        });
+        editor.command(w,row,"Inspect family",move |w|{
+            let family=look::field_text(w,family);
+            Ok(json!({"do":"discover","owner":"native","query":{"family":(!family.is_empty()).then_some(family)}}))
+        });
+        editor.command(w, row, "Next operations", move |w| {
+            let page = w.peek(editor.reply).ok_or("Inspect a family first")?;
+            if page["owner"] != "native" || !page["next_query"].is_object() {
+                return Err("No further operations on this page".into());
+            }
+            Ok(json!({"do":"discover","owner":"native","query":page["next_query"]}))
+        });
     });
     editor.response(w, p);
 }
@@ -336,10 +378,42 @@ fn browse(w: &mut World, p: NodeIdx, e: Editor, uid: Option<&str>) {
     e.command(w, row, "Read", move |w| {
         Ok(json!({"do":"read","call":parse(w,call)?}))
     });
-    let options = w.memo(move |w| selections(w.get(e.reply).as_ref()));
+    let filters = input(w, p, "Discovery query", "null");
+    let row = look::wrap_row(w, p);
+    e.command(w, row, "Browse with query", move |w| {
+        Ok(json!({"do":"discover","owner":parse(w,call)?["owner"],"query":parse(w,filters)?}))
+    });
+    e.command(w, row, "More results", move |w| {
+        let c = w.peek(e.catalogue).ok_or("Editor closed")?;
+        let req = c
+            .next
+            .as_ref()
+            .ok_or("No further results from this owner")?;
+        serde_json::to_value(req).map_err(|err| err.to_string())
+    });
+    e.command(w, row, "Mount and browse", move |w| {
+        let operation = parse(w,call)?;
+        if operation["owner"] != "desktop" || operation["subject"].as_str().is_none_or(str::is_empty) {
+            return Err("Choose a desktop placement first".into());
+        }
+        Ok(json!({"do":"discover","owner":"desktop","query":{"subject":operation["subject"],"mount":true}}))
+    });
+    const PAGE: usize = 32;
+    let offset = w.signal(0usize);
+    let options = w.memo(move |w| {
+        let menu = w.get(e.catalogue);
+        let start = w.get(offset);
+        menu.choices
+            .iter()
+            .skip(start)
+            .take(PAGE)
+            .cloned()
+            .collect::<Vec<_>>()
+    });
     let selected = w.signal(None::<usize>);
     w.effect(move |w| {
-        let _ = w.get(e.reply);
+        let _ = w.get(e.catalogue);
+        w.set(offset, 0);
         w.set(selected, None);
     });
     dropdown(
@@ -360,18 +434,66 @@ fn browse(w: &mut World, p: NodeIdx, e: Editor, uid: Option<&str>) {
             if let Some((_, v)) = w.read(options).get(i) {
                 if v["binding"].is_object() {
                     put(w, e.binding, &v["binding"]);
-                    w.set_field_text(e.ticket, v["pending"].as_str().unwrap_or_default());
+                    w.set_field_text(
+                        e.ticket,
+                        v["ticket"]
+                            .as_str()
+                            .or(v["pending"].as_str())
+                            .unwrap_or_default(),
+                    );
+                } else if let Some(id) = v["artifact"].as_str().or(v["provider"].as_str()) {
+                    w.set_field_text(e.model, id);
+                    e.say(w,"Selected. Check the input expressions, output names and action domains before preview.");
                 } else if let Some(id) = v["job"].as_str() {
                     w.set_field_text(e.job, id);
                 } else if let Some(ticket) = v["ticket"].as_str() {
                     w.set_field_text(e.ticket, ticket);
                 } else {
-                    put(w, call, v);
+                    let chosen = Catalogue::select_subject(&look::field_text(w, call), v);
+                    put(w, call, &chosen);
                 }
                 w.set(selected, Some(i));
             }
         },
     );
+    let row = look::wrap_row(w, p);
+    for (label, forward) in [("Earlier choices", false), ("Later choices", true)] {
+        look::button(w, row, label, move |w| {
+            let start = w.peek(offset).unwrap_or_default();
+            let count = w.peek(e.catalogue).map_or(0, |m| m.choices.len());
+            if forward && start + PAGE >= count {
+                return;
+            }
+            w.set(
+                offset,
+                if forward {
+                    start + PAGE
+                } else {
+                    start.saturating_sub(PAGE)
+                },
+            );
+            w.set(selected, None);
+        });
+    }
+    look::status(w, p, "Available choices", move |w| {
+        let menu = w.get(e.catalogue);
+        let count = menu.choices.len();
+        let start = w.get(offset).min(count);
+        let more = if menu.next.is_some() {
+            " · More results available"
+        } else {
+            ""
+        };
+        Arc::<str>::from(if count == 0 {
+            "No choices on this page".to_owned()
+        } else {
+            format!(
+                "{}–{} of {count}{more}",
+                start + 1,
+                (start + PAGE).min(count)
+            )
+        })
+    });
     let name = input(w, p, "Reading name", "input");
     let row = look::wrap_row(w, p);
     look::button(w, row, "Add reading", move |w| {
@@ -437,76 +559,18 @@ fn browse(w: &mut World, p: NodeIdx, e: Editor, uid: Option<&str>) {
     );
 }
 
-fn selections(v: &Value) -> Vec<(String, Value)> {
+fn saved_choices(v: &Value) -> Vec<(String, Value)> {
     let mut options = Vec::new();
-    let each = |name: &str| v[name].as_array().into_iter().flatten();
-    for name in each("owners").filter_map(Value::as_str) {
-        options.push((name.to_owned(), json!({"owner":name,"version":1})));
-    }
-    for member in each("members").filter_map(Value::as_str) {
-        options.push((
-            member.to_owned(),
-            json!({"owner":v["owner"],"member":member,"version":1,"args":{}}),
-        ));
-    }
-    for worker in each("workers").filter_map(Value::as_str) {
-        options.push((format!("Study · {worker}"), json!({"owner":"laboratory","version":1,
-            "member":"study","args":{"method":worker,"input":"","parameters":"","trust_local":false}})));
-    }
-    for entry in each("items").filter(|i| i["create"].is_object()) {
-        options.push((
-            format!("Add · {}", entry["name"].as_str().unwrap_or_default()),
-            entry["create"].clone(),
-        ));
-    }
-    for entry in each("commands").filter(|i| i["member"].is_string()) {
-        options.push((
-            format!("Command · {}", entry["name"].as_str().unwrap_or_default()),
-            json!({"owner":"desktop","member":entry["member"],"version":1}),
-        ));
-    }
-    for window in each("windows") {
-        options.push((
-            format!("Window · {}", window["title"]),
-            json!({"owner":"desktop","member":"window","subject":window["uid"],"version":1}),
-        ));
-    }
-    for item in each("items").filter(|i| i["uid"].is_string()) {
-        options.push((
-            format!("{} · {}", item["title"], item["uid"]),
-            json!({"owner":"desktop","member":"item","subject":item["uid"],"version":1}),
-        ));
-    }
-    for c in each("controls") {
-        let name = c["name"]
-            .as_str()
-            .or_else(|| c["role"].as_str())
-            .unwrap_or("Control");
-        for member in std::iter::once("control").chain(
-            c["members"]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str),
-        ) {
-            let args = match member {
-                "set" => json!({"fraction":[0.5,0.5]}),
-                "replace" | "insert" | "text" => json!({"text":""}),
-                "key" => json!({"symbol":0}),
-                "press" => json!({"point":[0,0]}),
-                "wheel" => json!({"steps":[0,1]}),
-                "hover" => json!({"inside":true}),
-                "hold" => json!({"point":[0,0],"travel":[0,0]}),
-                "drop" => json!({"target":null,"world":[0,0],"output":0}),
-                "paste" => json!({"mime":c["paste_types"][0],"bytes":[]}),
-                _ => Value::Null,
-            };
-            options.push((format!("{name} · {member}"),json!({"owner":"desktop","member":member,"subject":v["uid"],"version":1,"part":c["part"],"args":args})));
-        }
-    }
     for row in v.as_array().into_iter().flatten() {
         if let Some(t) = row["ticket"].as_str() {
-            options.push((t.to_owned(), json!({"ticket":t})));
+            options.push((
+                format!(
+                    "{} · {} · {t}",
+                    row["sequence"],
+                    row["status"].as_str().unwrap_or("Decision")
+                ),
+                json!({"ticket":t,"binding":row["binding"]}),
+            ));
         } else if row["binding"].is_object() {
             options.push((format!("{} · {}", row["name"], row["status"]), row.clone()));
         } else if let Some(id) = row["id"].as_str() {
@@ -518,6 +582,15 @@ fn selections(v: &Value) -> Vec<(String, Value)> {
 
 fn policy_controls(w: &mut World, p: NodeIdx, e: Editor) {
     accordion(w, p, "geist-policy", "Rule or model", move |w, p| {
+        let query = input(w, p, "Library filter and feature mapping", "{}");
+        e.command(w,p,"Browse models and providers",move|w|Ok(json!({"do":"read","call":{"owner":"laboratory","member":"library","version":1,"args":parse(w,query)?}})));
+        look::paragraph(
+            w,
+            p,
+            look::SMALL,
+            look::MUTED,
+            "Pick an artifact or provider under Discovered features. A channel match still requires a review of the selected feature and its permissions.",
+        );
         let choice = w.signal(0usize);
         lince_controls::select(
             w,
@@ -588,12 +661,22 @@ fn manage(w: &mut World, p: NodeIdx, e: Editor) {
         });
     }
     let row = look::wrap_row(w, p);
+    e.command(w, row, "More history", move |w| {
+        let receipts = w.peek(e.reply).ok_or("Open the history first")?;
+        let after = receipts
+            .as_array()
+            .and_then(|rows| rows.last())
+            .and_then(|row| row["sequence"].as_u64())
+            .ok_or("No more decisions on this page")?;
+        Ok(json!({"do":"history","binding":parse(w,e.binding)?,"after":after}))
+    });
     for (name, change) in [
         ("Enable", "enable"),
         ("Pause", "pause"),
         ("Resume", "resume"),
         ("Release", "release"),
         ("Disable", "disable"),
+        ("Remove", "remove"),
     ] {
         e.command(w, row, name, move |w| {
             Ok(json!({"do":"change","change":change,"binding":parse(w,e.binding)?}))
@@ -623,10 +706,22 @@ fn manage(w: &mut World, p: NodeIdx, e: Editor) {
         let changes = input(w, p, "Readings to watch", r#"["input"]"#);
         let period = input(w, p, "Sampling period in milliseconds", "1000");
         let limit = input(w, p, "Maximum decisions", "100");
+        let start = w.signal(0usize);
+        lince_controls::select(
+            w,
+            p,
+            "Begin sampling",
+            ["When enabled", "Wait for Karma Start"]
+                .into_iter()
+                .map(Arc::from)
+                .collect(),
+            start,
+        );
         let row = look::wrap_row(w, p);
         look::button(w, row, "Add activation", move |w| {
             e.update(w,|w,d|{
-            d["wake"]=json!({"changes":parse(w,changes)?,"period_ms":parse(w,period)?,"limit":parse(w,limit)?});
+            d["wake"]=json!({"changes":parse(w,changes)?,"period_ms":parse(w,period)?,"limit":parse(w,limit)?,
+                "on_start":w.peek(start)==Some(1)});
             Ok(())
         })
         });
@@ -657,6 +752,39 @@ fn manage(w: &mut World, p: NodeIdx, e: Editor) {
             }
         },
     );
+    accordion(w, p, "geist-fiote", "Fiote access", move |w, p| {
+        let fiote = input(w, p, "Fiote or conversation UID", "");
+        look::paragraph(
+            w,
+            p,
+            look::SMALL,
+            look::MUTED,
+            "A conversation can use an enabled revision. Use a Fiote UID to allow all its conversations. Replace the saved revision for changes to take effect.",
+        );
+        let row = look::wrap_row(w, p);
+        for (label, grant) in [("Allow in draft", true), ("Remove from draft", false)] {
+            look::button(w, row, label, move |w| {
+                e.update(w, |w, d| {
+                    let id = look::field_text(w, fiote);
+                    let uid = id.trim();
+                    if uid.is_empty() {
+                        return Err("Choose a Fiote or conversation UID".into());
+                    }
+                    if d["fiotes"].is_null() {
+                        d["fiotes"] = json!([]);
+                    }
+                    let ids = d["fiotes"]
+                        .as_array_mut()
+                        .ok_or("Use a list of Fiote identifiers")?;
+                    ids.retain(|current| current != uid);
+                    if grant {
+                        ids.push(json!(uid));
+                    }
+                    Ok(())
+                })
+            });
+        }
+    });
     accordion(w, p, "geist-karma", "Karma activation", move |w, p| {
         let program = input(w, p, "Karma Program UID", "");
         let template = input(w, p, "Event template", "");

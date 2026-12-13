@@ -70,6 +70,8 @@ pub struct Witness {
     pub lower: f64,
     pub upper: f64,
     pub accepted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub loaded_motion: Option<engineering::Reach>,
 }
 #[derive(Debug, Serialize)]
 pub struct Report {
@@ -80,6 +82,37 @@ impl Report {
     pub fn accepted(&self) -> bool {
         self.checks.iter().all(|r| r.accepted)
     }
+}
+
+pub(super) fn solid(shape: &super::doc::finish::Shape, unit: f64) -> Result<Solid, String> {
+    let evaluated = exact_finish::evaluate(&shape.features).map_err(|e| e.to_string())?;
+    let anchors = evaluated
+        .anchors(&shape.anchors)
+        .into_iter()
+        .map(|(name, mapping)| {
+            let ids = match mapping {
+                Match::Exact(id) => vec![id],
+                Match::Split(ids) => ids.into_iter().collect(),
+                Match::Removed | Match::Unknown => Vec::new(),
+            };
+            (name, ids)
+        })
+        .collect();
+    let report = Solid {
+        size_m: evaluated.size.map(|x| x * unit),
+        area_m2: evaluated.area() * unit.powi(2),
+        volume_m3: evaluated.volume() * unit.powi(3),
+        centroid_z_m: evaluated.centroid_height() * unit,
+        anchors,
+    };
+    if !(report.volume_m3 > 0.
+        && report.volume_m3.is_finite()
+        && report.area_m2.is_finite()
+        && report.centroid_z_m.is_finite())
+    {
+        return Err("Invalid evaluated solid".into());
+    }
+    Ok(report)
 }
 
 impl Scene {
@@ -96,36 +129,7 @@ impl Scene {
             let p = &self.document.placements[&at.placement];
             let top = at.path.is_empty();
             let solid = if let Some(shape) = p.shape.as_ref().filter(|_| top) {
-                let evaluated =
-                    exact_finish::evaluate(&shape.features).map_err(|e| e.to_string())?;
-                let unit = p.frame_unit().to_metres() * pose.scale;
-                let anchors = evaluated
-                    .anchors(&shape.anchors)
-                    .into_iter()
-                    .map(|(name, mapping)| {
-                        let ids = match mapping {
-                            Match::Exact(id) => vec![id],
-                            Match::Split(ids) => ids.into_iter().collect(),
-                            Match::Removed | Match::Unknown => Vec::new(),
-                        };
-                        (name, ids)
-                    })
-                    .collect();
-                let report = Solid {
-                    size_m: evaluated.size.map(|x| x * unit),
-                    area_m2: evaluated.area() * unit.powi(2),
-                    volume_m3: evaluated.volume() * unit.powi(3),
-                    centroid_z_m: evaluated.centroid_height() * unit,
-                    anchors,
-                };
-                if !(report.volume_m3 > 0.
-                    && report.volume_m3.is_finite()
-                    && report.area_m2.is_finite()
-                    && report.centroid_z_m.is_finite())
-                {
-                    return Err("Invalid evaluated solid".into());
-                }
-                Some(report)
+                Some(solid(shape, p.frame_unit().to_metres() * pose.scale)?)
             } else {
                 None
             };
@@ -148,6 +152,7 @@ impl Scene {
         let mut checks = Vec::with_capacity(requirements.len());
         for r in requirements {
             use Requirement::*;
+            let mut loaded_motion = None;
             let (value, unit, lower, upper) = match *r {
                 Reading {
                     port,
@@ -189,6 +194,7 @@ impl Scene {
                         acceleration_rad_s2,
                         limit_nm,
                     )?;
+                    loaded_motion = Some(load);
                     (load.required_nm.abs(), "N·m", 0., limit_nm)
                 }
                 Beam {
@@ -238,7 +244,9 @@ impl Scene {
                 unit: unit.into(),
                 lower,
                 upper,
-                accepted: (lower..=upper).contains(&value),
+                accepted: (lower..=upper).contains(&value)
+                    && loaded_motion.is_none_or(|r| r.feasible),
+                loaded_motion,
             });
         }
         Ok(Report { parts, checks })

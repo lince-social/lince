@@ -1,14 +1,18 @@
 //! SI integration over a private selection. Use exact communication points
-//! and at most 1 ms between field and membership evaluations. No allocations,
+//! and at most 1 ms between field and membership evaluations. Between design changes there are no allocations,
 //! device calls or document access inside the independent solver. Coupled
 //! trials additionally use the native rigid world's contact workspace.
-mod coupled;
+pub(super) mod coupled;
+mod layers;
+use super::redesign::{self, Schedule};
 use super::{Area, Body, Plant, Role, Scope, doc, fields, finite, nonnegative};
 use crate::geist::{
     engineering::moment,
     runtime::membership::{self, Volume},
 };
 pub use coupled::{JointReading, Response};
+pub(super) use layers::Layers;
+use layers::{Sample, Sweep};
 use lince_dynamics::geom::Frame;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -66,29 +70,6 @@ impl Area {
             Scope::Either => membership::Selection::Either,
         }
     }
-
-    /// Continuous intersection with the entry box when both sampled ends
-    /// are outside. Such a visit never grants a force retroactively.
-    fn crossed(&self, before: [f64; 3], after: [f64; 3], from: u64, to: u64) -> bool {
-        let a = self.volume(from).local(before);
-        let b = self.volume(to).local(after);
-        let (mut low, mut high) = (0_f64, 1_f64);
-        for ((x, y), half) in a.into_iter().zip(b).zip(self.half_m) {
-            let h = half - self.margin_m;
-            let d = y - x;
-            if d == 0. {
-                if x.abs() > h {
-                    return false;
-                }
-            } else {
-                let left = (-h - x) / d;
-                let right = (h - x) / d;
-                low = low.max(left.min(right));
-                high = high.min(left.max(right));
-            }
-        }
-        low <= high
-    }
 }
 
 fn inverse([x, y, z, w]: doc::Rotation) -> doc::Rotation {
@@ -110,7 +91,7 @@ fn bound(x: [f64; 3], limit: f64, stats: &mut Stats) -> Result<[f64; 3], String>
 }
 
 impl Role {
-    fn point(&self, position: &[f64]) -> [f64; 3] {
+    pub(super) fn point(&self, position: &[f64]) -> [f64; 3] {
         if !self.free {
             return self.origin;
         }
@@ -130,42 +111,6 @@ impl Plant {
             b.listed && !b.excluded
         }
     }
-
-    fn field(
-        &self,
-        r: &Role,
-        point: [f64; 3],
-        speed: [f64; 3],
-        now: u64,
-    ) -> Result<[f64; 3], String> {
-        let Some(a) = &self.settings.area else {
-            return Ok([0.; 3]);
-        };
-        let b = self.body(r);
-        let mut force = a.volume(now).field(
-            point,
-            now,
-            membership::Wave {
-                width_m: a.wave_width_m,
-                metres_per_s: a.wave_speed_m_s,
-                magnitude_n: a.wave_force_n,
-            },
-        )?;
-        let world_speed = doc::rotate(r.parent_q, speed);
-        for (i, f) in force.iter_mut().enumerate() {
-            // Prescribed field only. There is no model of a reaction on a
-            // surrounding body of liquid or a finite reservoir here.
-            *f += membership::drag(
-                a.drag_ns_per_m,
-                1.,
-                world_speed[i] - a.velocity_m_s[i],
-                false,
-                None,
-            )?;
-            *f -= a.density_kg_m3 * b.displaced_m3 * self.settings.gravity_m_s2[i];
-        }
-        Ok(doc::rotate(inverse(r.parent_q), force))
-    }
 }
 
 #[derive(Clone)]
@@ -173,25 +118,31 @@ pub(in crate::geist::control) struct Solver {
     plant: Arc<Plant>,
     held: Vec<f64>,
     n: usize,
+    layers: Layers,
+    schedule: Schedule,
     pub stats: Stats,
     coupled: Option<Box<coupled::Runtime>>,
 }
 
 impl Solver {
-    pub fn new(plant: &Plant) -> Self {
+    pub fn new(plant: &Plant) -> Result<Self, String> {
         let n = plant.dimensions();
-        Self {
+        Ok(Self {
             plant: Arc::new(plant.clone()),
             n,
+            layers: Layers::new(plant)?,
+            schedule: Schedule::new(plant)?,
             held: vec![0.; 2 * plant.drives()],
             coupled: None,
             stats: Stats::default(),
-        }
+        })
     }
 
     pub fn reset(&mut self, state: &mut [f64]) -> Result<(), String> {
         self.stats = Stats::default();
         self.held.fill(0.);
+        self.schedule.reset(&self.plant);
+        self.layers.release();
         let mut cursor = 0;
         for (index, r) in self.plant.roles.iter().enumerate() {
             let point = r.point(&state[cursor..]);
@@ -200,8 +151,13 @@ impl Solver {
             state[k] = f64::from(u8::from(active));
             state[k + 1] = state[k];
             self.stats.entries += u64::from(active);
+            self.layers.reset_role(&self.plant, index, point, active)?;
             cursor += r.axes.len();
         }
+        let mut end = state.len() - 2 * self.plant.settings.redesigns.len();
+        state[end..].fill(0.);
+        end -= self.plant.body_width() * self.plant.roles.len();
+        self.layers.read(&mut state[end - self.layers.width()..end]);
         self.coupled = if let Some(setup) = &self.plant.rig {
             let (runtime, report) = coupled::Runtime::new(&self.plant, setup, state)?;
             self.stats.linkage = Some(report);
@@ -222,16 +178,48 @@ impl Solver {
         Ok(report)
     }
 
-    pub fn write(&mut self, levels: &[f64]) {
-        self.held.copy_from_slice(levels);
+    pub fn write(&mut self, levels: &[f64], state: &[f64]) {
+        let (loads, auxiliary) = levels.split_at(self.held.len());
+        let (fields, changes) = auxiliary.split_at(self.layers.drives);
+        self.held.copy_from_slice(loads);
+        self.layers.write(fields);
+        self.schedule.write(&state[2 * self.n..], changes);
     }
     pub fn release(&mut self) {
         self.held.fill(0.);
+        self.layers.release();
+        self.schedule.release();
     }
 
     /// Replace commands by time-averaged effective effort and the single
     /// impulse actually delivered. Held actions survive only while included.
     pub fn advance(
+        &mut self,
+        x: &mut [f64],
+        levels: &mut [f64],
+        start: u64,
+        end: u64,
+        inputs: &[super::Channel],
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), String> {
+        if !self.schedule.due(&self.plant, end) {
+            return self.integrate(x, levels, start, end, stop);
+        }
+        // Changes are rare. Branch only their enclosing decision interval.
+        // The caller already supplies a private next-state buffer. On a
+        // refused rebuild retain the live world, controls and schedule.
+        let mut candidate = self.clone();
+        let mut applied = levels.to_vec();
+        candidate.integrate(x, &mut applied, start, end, stop)?;
+        if x.len() != inputs.len() || !x.iter().zip(inputs).all(|(&v, c)| c.accepts(v)) {
+            return Err("The revised state exceeds its channel limits".into());
+        }
+        *self = candidate;
+        levels.copy_from_slice(&applied);
+        Ok(())
+    }
+
+    fn integrate(
         &mut self,
         x: &mut [f64],
         levels: &mut [f64],
@@ -244,7 +232,13 @@ impl Solver {
         let mut now = start;
         levels.fill(0.);
         let (positions, rest) = x.split_at_mut(n);
-        let (rates, members) = rest.split_at_mut(n);
+        let (rates, sensors) = rest.split_at_mut(n);
+        let (base, outcomes) = sensors.split_at_mut(sensors.len() - 2 * s.redesigns.len());
+        let width = self.plant.body_width();
+        let (base, properties) = base.split_at_mut(base.len() - width * self.plant.roles.len());
+        let (members, layer_readings) = base.split_at_mut(base.len() - self.layers.width());
+        let (levels, auxiliary) = levels.split_at_mut(self.held.len());
+        let (gains, applied) = auxiliary.split_at_mut(self.layers.drives);
         if let Some(setup) = &self.plant.rig {
             let start = 2 * self.plant.roles.len();
             members[start..start + setup.links.len()].fill(0.);
@@ -253,7 +247,9 @@ impl Solver {
             if self.stats.steps.is_multiple_of(8) && stop() {
                 return Err("Physical preview cancelled".into());
             }
-            let step = (end - now).min(1_000_000);
+            let step = self
+                .schedule
+                .limit(&self.plant, now, (end - now).min(1_000_000))?;
             let dt = step as f64 * 1e-9;
             let part = step as f64 / (end - start) as f64;
             if let Some(runtime) = &mut self.coupled {
@@ -262,6 +258,8 @@ impl Solver {
                     positions,
                     rates,
                     members,
+                    &mut self.layers,
+                    &self.schedule,
                     &mut self.held,
                     levels,
                     now,
@@ -269,143 +267,195 @@ impl Solver {
                     part,
                     &mut self.stats,
                 )?;
-                now += step;
-                self.stats.steps += 1;
-                continue;
-            }
-            let mut cursor = 0;
-            for (index, r) in self.plant.roles.iter().enumerate() {
-                let body = self.plant.body(r);
-                let k = 2 * index;
-                let count = r.axes.len();
-                let range = cursor..cursor + count;
-                let pos = &mut positions[range.clone()];
-                let rate = &mut rates[range.clone()];
-                let point = r.point(pos);
-                let in_scope = members[k] != 0.;
-                let stats = &mut self.stats;
-                let (efforts, impulses) = self.held.split_at_mut(n);
-                let drive = &mut efforts[range.clone()];
-                let pulse = &mut impulses[range];
-                if !in_scope {
-                    if drive.iter().chain(pulse.iter()).any(|&v| v != 0.) {
-                        stats.masked += 1;
-                    }
-                    drive.fill(0.);
-                    pulse.fill(0.);
-                }
-                if r.free {
-                    let q = fields::quaternion(triple(&pos[3..]))?;
-                    let lever = doc::rotate(q, body.lever_m);
-                    let force = bound(triple(drive), s.max_force_n, stats)?;
-                    let impulse = bound(triple(pulse), s.max_impulse_ns, stats)?;
-                    let moment_nm = moment(lever, force)?;
-                    let turn = moment(lever, impulse)?;
-                    let torque = bound(
-                        std::array::from_fn(|i| drive[3 + i] + moment_nm[i]),
-                        s.max_torque_nm,
-                        stats,
-                    )?;
-                    let angular = bound(
-                        std::array::from_fn(|i| pulse[3 + i] + turn[i]),
-                        s.max_angular_impulse_nms,
-                        stats,
-                    )?;
-                    let field = if in_scope {
-                        self.plant.field(r, point, triple(rate), now)?
-                    } else {
-                        [0.; 3]
-                    };
-                    let gravity = doc::rotate(inverse(r.parent_q), s.gravity_m_s2);
-                    let mut angle = [0.; 3];
-                    for i in 0..3 {
-                        let j = cursor + i;
-                        let (distance, work) = step_axis(
-                            &mut rate[i],
-                            body,
-                            body.mass_kg,
-                            impulse[i],
-                            force[i],
-                            field[i] + gravity[i] * body.mass_kg,
-                            dt,
-                        )?;
-                        pos[i] += distance / r.parent_scale;
-                        stats.absolute_work_j += work;
-                        stats.field_work_j += field[i] * distance;
-                        let (rotation, work) = step_axis(
-                            &mut rate[3 + i],
-                            body,
-                            body.inertia_kg_m2,
-                            angular[i],
-                            torque[i],
-                            0.,
-                            dt,
-                        )?;
-                        angle[i] = rotation;
-                        stats.absolute_work_j += work;
-                        levels[j] += part * force[i];
-                        levels[j + 3] += part * torque[i];
-                        levels[n + j] += impulse[i];
-                        levels[n + j + 3] += angular[i];
-                    }
-                    let next = doc::multiply(fields::quaternion(angle)?, q);
-                    pos[3..].copy_from_slice(&fields::rotation_vector(next));
-                } else {
-                    for (i, axis) in r.axes.iter().enumerate() {
-                        let j = cursor + i;
-                        let mass = if axis.channel.unit == "rad" {
-                            body.inertia_kg_m2
-                        } else {
-                            body.mass_kg
-                        };
-                        let (distance, work) = step_axis(
-                            &mut rate[i],
-                            body,
-                            mass,
-                            pulse[i],
-                            drive[i],
-                            body.joint_load,
-                            dt,
-                        )?;
-                        let proposed = pos[i] + distance;
-                        pos[i] = proposed.clamp(axis.channel.min, axis.channel.max);
-                        if pos[i] != proposed {
-                            rate[i] = 0.;
-                            stats.bounded += 1;
+            } else {
+                let mut cursor = 0;
+                for (index, r) in self.plant.roles.iter().enumerate() {
+                    let body = self.schedule.body(&self.plant, index);
+                    let k = 2 * index;
+                    let count = r.axes.len();
+                    let range = cursor..cursor + count;
+                    let pos = &mut positions[range.clone()];
+                    let rate = &mut rates[range.clone()];
+                    let point = r.point(pos);
+                    let in_scope = members[k] != 0.;
+                    let stats = &mut self.stats;
+                    let (efforts, impulses) = self.held.split_at_mut(n);
+                    let drive = &mut efforts[range.clone()];
+                    let pulse = &mut impulses[range];
+                    if !in_scope {
+                        if drive.iter().chain(pulse.iter()).any(|&v| v != 0.) {
+                            stats.masked += 1;
                         }
-                        stats.absolute_work_j += work;
-                        levels[j] += part * drive[i];
-                        levels[n + j] += pulse[i];
+                        drive.fill(0.);
+                        pulse.fill(0.);
                     }
+                    if r.free {
+                        let q = fields::quaternion(triple(&pos[3..]))?;
+                        let lever = doc::rotate(q, body.lever_m);
+                        let force = bound(triple(drive), s.max_force_n, stats)?;
+                        let (force, field) = self.layers.resolve(
+                            &self.plant,
+                            index,
+                            Sample {
+                                point,
+                                velocity: doc::rotate(r.parent_q, triple(rate)),
+                                body,
+                                now,
+                            },
+                            force,
+                            in_scope,
+                            stats,
+                        )?;
+                        let field = doc::rotate(inverse(r.parent_q), field);
+                        let impulse = bound(triple(pulse), s.max_impulse_ns, stats)?;
+                        let moment_nm = moment(lever, force)?;
+                        let turn = moment(lever, impulse)?;
+                        let torque = bound(
+                            std::array::from_fn(|i| drive[3 + i] + moment_nm[i]),
+                            s.max_torque_nm,
+                            stats,
+                        )?;
+                        let angular = bound(
+                            std::array::from_fn(|i| pulse[3 + i] + turn[i]),
+                            s.max_angular_impulse_nms,
+                            stats,
+                        )?;
+                        let gravity = doc::rotate(inverse(r.parent_q), s.gravity_m_s2);
+                        let mut angle = [0.; 3];
+                        for i in 0..3 {
+                            let j = cursor + i;
+                            let (distance, work) = step_axis(
+                                &mut rate[i],
+                                body,
+                                body.mass_kg,
+                                impulse[i],
+                                force[i],
+                                field[i] + gravity[i] * body.mass_kg,
+                                dt,
+                            )?;
+                            pos[i] += distance / r.parent_scale;
+                            stats.absolute_work_j += work;
+                            stats.field_work_j += field[i] * distance;
+                            let (rotation, work) = step_axis(
+                                &mut rate[3 + i],
+                                body,
+                                body.inertia_kg_m2,
+                                angular[i],
+                                torque[i],
+                                0.,
+                                dt,
+                            )?;
+                            angle[i] = rotation;
+                            stats.absolute_work_j += work;
+                            levels[j] += part * force[i];
+                            levels[j + 3] += part * torque[i];
+                            levels[n + j] += impulse[i];
+                            levels[n + j + 3] += angular[i];
+                        }
+                        let next = doc::multiply(fields::quaternion(angle)?, q);
+                        pos[3..].copy_from_slice(&fields::rotation_vector(next));
+                    } else {
+                        for (i, axis) in r.axes.iter().enumerate() {
+                            let j = cursor + i;
+                            let mass = if axis.channel.unit == "rad" {
+                                body.inertia_kg_m2
+                            } else {
+                                body.mass_kg
+                            };
+                            let (distance, work) = step_axis(
+                                &mut rate[i],
+                                body,
+                                mass,
+                                pulse[i],
+                                drive[i],
+                                body.joint_load,
+                                dt,
+                            )?;
+                            let proposed = pos[i] + distance;
+                            pos[i] = proposed.clamp(axis.channel.min, axis.channel.max);
+                            if pos[i] != proposed {
+                                rate[i] = 0.;
+                                stats.bounded += 1;
+                            }
+                            stats.absolute_work_j += work;
+                            levels[j] += part * drive[i];
+                            levels[n + j] += pulse[i];
+                        }
+                    }
+                    pulse.fill(0.);
+                    let next = r.point(pos);
+                    let active = self.plant.included(r, next, now + step, in_scope);
+                    let crossing = !active
+                        && !in_scope
+                        && self.plant.settings.area.as_ref().is_some_and(|a| {
+                            Sweep {
+                                before: point,
+                                after: next,
+                                start: now,
+                                end: now + step,
+                            }
+                            .window(a, body.listed, body.excluded, false)
+                            .is_some()
+                        });
+                    if active != in_scope || crossing {
+                        stats.last_change_ns = Some(now + step);
+                    }
+                    if crossing {
+                        stats.swept_visits += 1;
+                    }
+                    if (active && !in_scope) || crossing {
+                        members[k + 1] += 1.;
+                        stats.entries += 1;
+                    }
+                    if (!active && in_scope) || crossing {
+                        stats.exits += 1;
+                        drive.fill(0.);
+                    }
+                    members[k] = f64::from(u8::from(active));
+                    self.layers.update(
+                        &self.plant,
+                        index,
+                        Sweep {
+                            before: point,
+                            after: next,
+                            start: now,
+                            end: now + step,
+                        },
+                        in_scope,
+                        active,
+                    )?;
+                    cursor += count;
                 }
-                pulse.fill(0.);
-                let next = r.point(pos);
-                let active = self.plant.included(r, next, now + step, in_scope);
-                let crossing = !active
-                    && !in_scope
-                    && self.plant.settings.area.as_ref().is_some_and(|a| {
-                        a.selection().matches(body.listed, true, body.excluded)
-                            && a.crossed(point, next, now, now + step)
-                    });
-                if active != in_scope || crossing {
-                    stats.last_change_ns = Some(now + step);
-                }
-                if crossing {
-                    stats.swept_visits += 1;
-                }
-                if (active && !in_scope) || crossing {
-                    members[k + 1] += 1.;
-                    stats.entries += 1;
-                }
-                if (!active && in_scope) || crossing {
-                    stats.exits += 1;
-                    drive.fill(0.);
-                }
-                members[k] = f64::from(u8::from(active));
-                cursor += count;
             }
+            self.layers.collect(gains, part);
             now += step;
+            self.schedule.settle(
+                &self.plant,
+                now,
+                redesign::Frame {
+                    positions,
+                    rates,
+                    members,
+                    held: &mut self.held,
+                    layers: &mut self.layers,
+                    outcomes,
+                    applied,
+                    stats: &mut self.stats,
+                },
+                self.coupled.as_deref_mut(),
+            )?;
             self.stats.steps += 1;
+        }
+        self.layers.read(layer_readings);
+        if width != 0 {
+            for (i, pair) in properties.chunks_exact_mut(width).enumerate() {
+                let body = self.schedule.body(&self.plant, i);
+                if let Some(runtime) = &self.coupled {
+                    pair.copy_from_slice(&runtime.properties(i)?);
+                } else {
+                    pair.copy_from_slice(&[body.mass_kg, body.inertia_kg_m2]);
+                }
+            }
         }
         if !self.stats.absolute_work_j.is_finite() || !self.stats.field_work_j.is_finite() {
             return Err("Non-finite physical work".into());

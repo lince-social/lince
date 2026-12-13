@@ -21,7 +21,9 @@ The unit of coverage is an **operation, observation or event on a particular kin
 
 Implement the full scope below, including every partial or missing path. Reuse the work already written and inspect its actual wiring. An isolated implementation, a fixed example, a mock, a registration with no handler or a permanent refusal leaves the corresponding work open. If an owner lacks a required operation, implement it there and connect it in the same goal. If a real constraint prevents completion, name the precise blocked operation and continue the independent work. Keep every original example, acceptance condition and performance budget.
 
-**Build and verification belong to this assignment.** Code and integrate all parts before building. Build on GitHub Actions on the separate integration branch. Run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](geist/16-verification.lingua), fix failures and repeat on the corrected revision. Each point stays open until its implementation, build and required observations agree.
+**Current phase · coding and integration only.** Write the implementations, joining code, positive and negative cases, measurement programs and reporting paths. Mark the code status beside each point and keep every point in this plan. Preserve the separate integration branch. Leave builds and tests stopped, including automatic Actions runs on push.
+
+**Later phase · build, test and fix.** Once authorized, build on GitHub Actions on that branch and run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](geist/16-verification.lingua), fix failures and repeat on the corrected revision. Only the observations from that revision can establish correctness or performance.
 
 ## Ways in
 
@@ -79,9 +81,40 @@ B and C can integrate concurrently. For cross-checks between them use the frozen
 
 For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
 
-## Open work
+## Implementation register
 
-**16 stages remain.** The index lists the stages that still have work or evidence outstanding. Each stage ends with the observations required for completion. Move a verified point out of that list into the [verification record](../../crates/cell/GEIST-ACCEPTANCE.md) with its revision, fixture, case and result. Retain its specification, examples and regression tests. Remove a stage from this index once its last point, including required integrations, passes. If behavior regresses, reopen the affected point. A passing example alone closes only the example.
+**16 stage paths coded, 0 left in this coding pass. All 16 await verification on this revision.** “Coded” identifies the source path for the point in the table. A stage can have that path and still require changes when exercised on the target. Keep the original evidence criteria at the end of every stage. Add observations to the [verification record](../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. Keep failed attempts, unresolved operations and unmeasured cases visible. A passing example closes only that example.
+
+Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
+
+| Stage | Code status | Point and implementation |
+| --- | --- | --- |
+| 01 | Coded | Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop and mobile Geist modules. |
+| 02 | Coded | Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
+| 03 | Coded | Combine named fields, group membership and per-member decisions. Keep gains, generations and forces inspectable. See `dynamics/src/areas.rs` and `control/scene/motion/solver/layers.rs`. |
+| 04 | Coded | Prepare a timed change, transfer state, measure exchange and check the owner again at Keep. See `control/scene/motion/redesign.rs`, `engineering/insertion.rs` and `interface/src/geist/design/`. |
+| 05 | Coded | Drive part and joint coordinates, inspect loaded reach, rebuild a fastener and edit board and die candidates. See `engineering/`, `ecad/src/`, `study.rs` and `interface/src/geist/panel/engineering.rs`. |
+| 06 | Coded | Compose a goal through the editor, Fiote or the host API, reserve work and retain or discard outcomes. See `goals.rs`, `worker/`, `interface/src/geist/panel/` and `cell/src/geist/decisions.rs`. |
+| 07 | Coded | Prepare recorded and corrected examples, select a local or external trainer, pause, resume, compare and export. See `control/project.rs`, `control/train/`, `control/jobs/` and `cell/src/geist/lab/training.rs`. |
+| 08 | Coded | Invoke a binding from a Rule or Program, read a Signal, start bounded work on Cell startup and retain offline rules. See `engine/src/karma_geist.rs`, `cell/src/geist/activation.rs`, `learning/karma/` and migration `0053_karma_events_and_geist.sql`. |
+| 09 | Coded | Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
+| 10 | Coded | Learn transitions, evaluate forecasts and compare a learned ranking with a simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
+| 11 | Coded | Page through scoped world observations and dependencies, revalidate grants and invalidate changed evidence. See `journal/src/model/query/`, `journal/src/model/context/` and `interface/src/scene_doc/fiote_context.rs`. |
+| 12 | Coded | Register and reconcile captures, partition masks and promote or restore editable proxies. See `site/project/capture.rs`, `site/project/photos.rs`, `site/project/measured.rs` and `world/src/registration.rs`. |
+| 13 | Coded | Survey terrain, reweigh and reserve stock, inspect a lot and reconcile material and geometry on adoption. See `site/project/ground.rs`, `site/project/inventory.rs` and `site/project/publication.rs`. |
+| 14 | Coded | Plan from selected terrain and parts, compare alternatives and retain a replayable branch. See `site/project/planning.rs`, `interface/src/geist/panel/site.rs` and `interface/src/geist/design.rs`. |
+| 15 | Coded | Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
+| 16 | Coded | Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
+
+### Scope of this pass
+
+The six integrations above have source paths. The cross-owner case in `cell/tests/geist/transfer.rs` connects independently supplied features to a structured provider through a headless Rule. The operator and Fiote join is in `cell/tests/geist/room.rs`. The occupied visit in `laboratory/tests/geist/occupied_visit.rs` joins inventory, clock, chair and both visit branches, including a restart at 3.15 s. The complete runner keeps a named case list for all sixteen stages. Its inventory pages, owner routes, private rehearsal, trial matrix and timing reports remain separate evidence.
+
+A declaration can be discovered without its client. Invocation needs a live owner, current subject, matching revision, required authority and any operator review. Identity proof, secret entry and approvals stay with a person. A new model format needs a compatible runtime or an attached provider. A new owner supplies real read and action handlers through the shared contract. Do not infer exhaustive coverage of all clients from a single registry or run.
+
+Timed coupled changes retain joint frames and topology. They admit one prepared change per role and use declared contact boxes. The insertion experiment has its own topology transfer. The occupied room samples an independent clock at shared times. The chair fixture assumes sliding friction at 80% of the static coefficient. These are modeling assumptions. The die solver reports DC extraction against a supplied reference. Keep physical qualification and target hardware budgets unmeasured until independent observations are available.
+
+## Detailed stages
 
 ### What a decision can change
 

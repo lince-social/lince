@@ -7,6 +7,113 @@ use engine::{
 use protein::Protein;
 use std::sync::OnceLock;
 
+/// Keep native training operations usable directly, with an optional explicit
+/// provider envelope for fitting outside this Cell.
+pub(super) fn training(call: &Call) -> Result<Request, String> {
+    if call.args.get("operation").is_some() {
+        if call
+            .args
+            .as_object()
+            .is_none_or(|args| args.keys().any(|k| k != "provider" && k != "operation"))
+        {
+            return Err("Choose a training operation and an optional provider".into());
+        }
+        let provider: Option<String> =
+            serde_json::from_value(call.args["provider"].clone()).map_err(error)?;
+        if provider
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty() || p.len() > 256 || p.contains(char::is_control))
+        {
+            return Err("Invalid training provider".into());
+        }
+        return Ok(Request::Train {
+            operation: call.args["operation"].clone(),
+            provider,
+        });
+    }
+    Ok(Request::Train {
+        operation: call.args.clone(),
+        provider: None,
+    })
+}
+
+/// Persistent contracts can survive a process restart. Live tickets cannot.
+/// Resolve each client once per activation and refresh its declarations only
+/// on an attachment change. Native reads and checks still run per decision.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Endpoints {
+    instances: Fields<String>,
+    contract: Option<String>,
+}
+
+impl Endpoints {
+    pub(super) fn empty(&self) -> bool {
+        self.instances.is_empty()
+    }
+
+    pub(super) fn current(&self, engine: &Engine) -> Result<(), String> {
+        for (name, instance) in &self.instances {
+            if engine.behaviors.attachment(name)?.0 != *instance {
+                return Err(format!(
+                    "The {name} owner was replaced. Request a fresh decision"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn resolve(
+        engine: &Engine,
+        actor: Option<&str>,
+        draft: &Draft,
+        previous: Option<&Self>,
+    ) -> Result<Self, String> {
+        let mut instances = Fields::new();
+        let mut clients = Fields::new();
+        for call in draft
+            .reads
+            .values()
+            .chain(draft.actions.iter().map(|a| &a.call))
+        {
+            let name = &call.owner;
+            if matches!(name.as_str(), "engine" | "protein" | "laboratory" | "geist")
+                || instances.contains_key(name)
+            {
+                continue;
+            }
+            let (instance, client) = engine.behaviors.attachment(name)?;
+            instances.insert(name.clone(), instance);
+            clients.insert(name.clone(), client);
+        }
+        if let Some(old) = previous
+            && old.instances == instances
+        {
+            return Ok(old.clone());
+        }
+        if instances.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut signatures = Fields::new();
+        for (name, client) in clients {
+            let offer = client.handle(actor, Intent::Describe(None)).await?;
+            if nucleus::json::encoded_len(&offer).map_err(error)? > 4 << 20 {
+                return Err("Select a bounded owner declaration".into());
+            }
+            signatures.insert(name, digest(&offer)?);
+        }
+        let contract = Some(digest(&signatures)?);
+        if previous.is_some_and(|old| old.contract != contract) {
+            return Err("Owner contract changed. Reauthorize the behavior".into());
+        }
+        let endpoints = Self {
+            instances,
+            contract,
+        };
+        endpoints.current(engine)?;
+        Ok(endpoints)
+    }
+}
+
 fn unpack(call: &Call, tag: &str) -> Result<Value, String> {
     call.validate()?;
     if call.version != 1 || !call.part.is_empty() {
@@ -149,7 +256,7 @@ pub(super) async fn sample(
 
 pub(super) enum Prepared {
     Native(Box<Action>),
-    Client(Arc<dyn Owner>, Value),
+    Client(String, Arc<dyn Owner>, Value),
     Laboratory,
     Behavior(Value),
 }
@@ -157,7 +264,7 @@ pub(super) enum Prepared {
 impl Prepared {
     pub(super) fn guard(&self) -> Value {
         match self {
-            Self::Client(_, g) | Self::Behavior(g) => g.clone(),
+            Self::Client(_, _, g) | Self::Behavior(g) => g.clone(),
             _ => Value::Null,
         }
     }
@@ -185,10 +292,10 @@ pub(super) async fn check(
         }
         "laboratory" => Ok((Prepared::Laboratory, lab::check(call)?)),
         name => {
-            let client = engine.behaviors.owner(name)?;
+            let (instance, client) = engine.behaviors.attachment(name)?;
             let offer = client.handle(actor, Intent::Check(call.clone())).await?;
             Ok((
-                Prepared::Client(client, offer["guard"].clone()),
+                Prepared::Client(instance, client, offer["guard"].clone()),
                 offer.get("review").and_then(Value::as_bool).unwrap_or(true),
             ))
         }
@@ -206,8 +313,8 @@ pub(super) async fn apply(
     let ticket = digest(&(&t.binding, &t.ticket, index))?;
     match prepared {
         Prepared::Native(a) => act(engine, actor, *a).await,
-        Prepared::Client(client, guard) => {
-            if !Arc::ptr_eq(&client, &engine.behaviors.owner(&call.owner)?) {
+        Prepared::Client(instance, client, guard) => {
+            if engine.behaviors.attachment(&call.owner)?.0 != instance {
                 return Err("Client replaced".into());
             }
             client
@@ -224,7 +331,7 @@ pub(super) async fn apply(
                 .await
         }
         Prepared::Behavior(g) => composition::apply(engine, actor, call, g, t, &ticket).await,
-        Prepared::Laboratory => lab::apply(engine, actor, call, &ticket).await,
+        Prepared::Laboratory => training::bound_laboratory(engine, actor, call, &ticket, t).await,
     }
 }
 
@@ -233,20 +340,35 @@ pub(super) async fn release(
     actor: Option<&str>,
     head: &Head,
 ) -> Result<(), String> {
-    let names = head
-        .draft
-        .actions
-        .iter()
-        .map(|a| &a.call.owner)
-        .collect::<std::collections::BTreeSet<_>>();
-    for name in names {
-        if let Ok(owner) = engine.behaviors.owner(name) {
-            owner
-                .handle(actor, Intent::Release(head.binding.clone()))
-                .await?;
+    let mut work = tokio::task::JoinSet::new();
+    for (name, expected) in &head.endpoints.instances {
+        if let Ok((instance, owner)) = engine.behaviors.attachment(name)
+            && instance == *expected
+        {
+            let binding = head.binding.clone();
+            let actor = actor.map(str::to_owned);
+            work.spawn(async move {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(15),
+                    owner.handle(actor.as_deref(), Intent::Release(binding)),
+                )
+                .await
+                .map_err(|_| "Owner release timed out".to_owned())??;
+                Ok::<_, String>(())
+            });
         }
     }
-    Ok(())
+    let mut errors = Vec::new();
+    while let Some(result) = work.join_next().await {
+        if let Err(e) = result.map_err(error).and_then(|x| x) {
+            errors.push(e);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(", "))
+    }
 }
 
 pub(super) fn schema(name: &str) -> Result<&'static Value, String> {
@@ -401,6 +523,7 @@ pub(super) async fn discover(
     args: Value,
 ) -> Result<Value, String> {
     match name.as_str() {
+        "native" => coverage::page(args),
         "engine" if args.is_null() => act(engine, actor, Action::InspectCanvases).await,
         "protein" | "engine" => {
             let member = args

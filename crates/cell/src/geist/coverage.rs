@@ -3,6 +3,8 @@
 use super::*;
 use engine::geist::Intent;
 use std::{collections::BTreeSet, sync::OnceLock};
+mod index;
+pub(super) use index::page;
 
 pub(super) fn inventory() -> &'static Value {
     static SOURCE: OnceLock<Value> = OnceLock::new();
@@ -87,7 +89,8 @@ fn client(name: &str) -> Result<&'static str, String> {
         "design" => "design",
         "protein" | "orders" | "predicates" => "protein",
         "geist" | "runtimes" | "expressions" | "domains" => "geist",
-        "jobs" | "methods" | "model" | "site" | "site-edits" | "studies" => "laboratory",
+        "jobs" | "methods" | "model" | "site" | "site-edits" | "studies" | "engineering"
+        | "engineering-edits" => "laboratory",
         "services" | "replies" => "services",
         n if n.starts_with("mobile/") => "mobile",
         "engine" | "canvas" | "mutation" | "scene" | "canvas-settings" | "canvas-components"
@@ -108,6 +111,19 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         "jobs" | "methods" | "model" => return Some(json!({"enum":owner["commands"][name]})),
         "site" => return Some(json!({"enum":owner["site"]["operations"]})),
         "site-edits" => return Some(json!({"enum":owner["site"]["commands"]})),
+        "engineering" | "engineering-edits" => {
+            let spec = &owner["engineering"];
+            let method = spec.get("method")?.as_str()?;
+            if !owner["workers"].as_array()?.iter().any(|v| v == method) {
+                return None;
+            }
+            let key = if name == "engineering" {
+                "operations"
+            } else {
+                "edits"
+            };
+            return Some(json!({"enum":spec[key]}));
+        }
         "design" => return Some(json!({"enum":owner["members"]})),
         "bench" => {
             return Some(
@@ -239,9 +255,8 @@ fn extension(name: &str, catalog: &Value) -> Value {
         .unwrap_or_default();
     let names = entries
         .iter()
-        .filter_map(|v| v.as_str().or_else(|| v["member"].as_str()))
-        .filter(|s| !s.trim().is_empty() && s.len() <= 256 && !s.contains(char::is_control))
-        .map(str::to_owned)
+        .filter_map(|member| nucleus::geist::Catalogue::address(name, version?, member))
+        .map(|call| call.member)
         .collect::<Vec<_>>();
     let duplicate = repeated(&names);
     let valid = version.is_some()
@@ -376,6 +391,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
             }
         }
         let mut family = json!({"owner":owner,"source":row["declaration"],"version":1,
+            "index":{"do":"discover","owner":"native","query":{"family":name}},
             "declared":required,"unmatched":missing,"status":status,"additional":additional,
             "duplicate":duplicate,"native_duplicate":native_duplicate,"invalid":invalid});
         if registry {
@@ -431,8 +447,20 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
     } else {
         "described"
     };
+    let summary = format!(
+        "{} of {} source operations described. {} missing, {} unavailable, {} duplicate, {} invalid, {} stale, {} additional. {} unclassified extensions. Runtime behavior is unmeasured.",
+        totals.described,
+        totals.declared,
+        totals.missing,
+        totals.unavailable,
+        totals.duplicate,
+        totals.invalid,
+        totals.stale,
+        totals.additional,
+        unclassified.len()
+    );
     Ok(
-        json!({"version":1,"status":status,"declared":totals.declared,"described":totals.described,"missing":totals.missing,
+        json!({"version":1,"status":status,"summary":summary,"inventory":index::revision(),"declared":totals.declared,"described":totals.described,"missing":totals.missing,
         "unavailable":totals.unavailable,"execution":"unmeasured","deployments":deployments,
         "by_owner":by_owner,"totals":totals,"families":families,"attached":attached,"handlers":handlers(),
         "extensions":extensions,"unclassified":unclassified}),

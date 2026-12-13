@@ -1,5 +1,6 @@
 //! Owner-specific edit and verification adapters. The evidence names the approximation.
 //! A schematic can never act as a die layout and an animation cannot certify a load.
+pub mod document;
 pub mod insertion;
 pub mod layout;
 use lince_ecad::{self as ecad, routing, rules};

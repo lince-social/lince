@@ -9,6 +9,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 mod mechanism;
 pub use mechanism::{Collider, Mechanism, Pin};
+mod readback;
+pub use readback::{BodyReading, FieldReading, ForceReading, Readback, RevisionReading};
+mod redesign;
+pub use redesign::Redesign;
 mod solver;
 pub(in crate::geist::control) use solver::Solver;
 pub use solver::{JointReading, Response, Stats};
@@ -19,8 +23,18 @@ pub struct Settings {
     /// Shared defaults and overrides by zero-based selection position.
     pub body: Body,
     pub overrides: BTreeMap<usize, Body>,
+    /// Derive translational mass from the exact owner solid, including
+    /// occurrence scale and prepared edits. Rotational inertia stays explicit.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub solid_density_kg_m3: BTreeMap<usize, f64>,
     pub gravity_m_s2: [f64; 3],
     pub area: Option<Area>,
+    /// Named, independently controlled fields inside the root grant.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, Field>,
+    /// Prepared changes in ascending (time, selection) order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub redesigns: Vec<Redesign>,
     pub mechanism: Option<Mechanism>,
     pub max_force_n: f64,
     pub max_torque_nm: f64,
@@ -33,8 +47,11 @@ impl Default for Settings {
         Self {
             body: Body::default(),
             overrides: BTreeMap::new(),
+            solid_density_kg_m3: BTreeMap::new(),
             gravity_m_s2: [0.; 3],
             area: None,
+            fields: BTreeMap::new(),
+            redesigns: Vec::new(),
             mechanism: None,
             max_force_n: 10.,
             max_torque_nm: 1.,
@@ -122,6 +139,40 @@ impl Default for Area {
     }
 }
 
+/// The box is in world coordinates. A parent clips membership but does
+/// not change the child's coordinate system. Explicit exclusions win.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Field {
+    pub area: Area,
+    pub within: Option<String>,
+    /// Omitted uses each body's listed flag. Empty means no listed roles.
+    pub listed: Option<BTreeSet<usize>>,
+    pub excluded: BTreeSet<usize>,
+    /// A constant vector in the Area's local frame in addition to its wave.
+    pub force_n: [f64; 3],
+    pub max_force_n: f64,
+    /// Fraction of each active body's volume in this prescribed medium.
+    pub immersion: f64,
+    /// A commanded gain in [0,1]. Passive fields run at full strength.
+    pub driven: bool,
+}
+
+impl Default for Field {
+    fn default() -> Self {
+        Self {
+            area: Area::default(),
+            within: None,
+            listed: None,
+            excluded: BTreeSet::new(),
+            force_n: [0.; 3],
+            max_force_n: 10.,
+            immersion: 1.,
+            driven: false,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Axis {
@@ -153,6 +204,8 @@ pub struct Plant {
     roles: Vec<Role>,
     #[serde(default)]
     rig: Option<mechanism::Setup>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    design_base: Option<Digest>,
 }
 
 fn finite(v: [f64; 3]) -> bool {
@@ -254,6 +307,21 @@ impl Plant {
         if s.overrides.keys().any(|k| !roles.contains(k)) {
             return Err("A body override needs a writable motion role".into());
         }
+        for (id, &density) in &s.solid_density_kg_m3 {
+            if !s.overrides.contains_key(id)
+                || !(1e-9..=1e12).contains(&density)
+                || !self.roles.iter().any(|role| {
+                    role.selection == *id
+                        && (role.free
+                            || self.rig.is_some()
+                            || role.axes.iter().any(|axis| axis.channel.unit == "m"))
+                })
+            {
+                return Err("Solid mass needs a positive density and a movable body".into());
+            }
+        }
+        self.validate_redesigns()?;
+        solver::Layers::new(self)?;
         Ok(())
     }
 
@@ -320,6 +388,47 @@ impl Plant {
         if let Some(setup) = &self.rig {
             setup.sensors(&mut inputs, &mut values);
         }
+        if !s.fields.is_empty() {
+            solver::Layers::new(self)?.channels(self, &mut inputs, &mut outputs, &mut values)?;
+        }
+        if self.body_width() != 0 {
+            for r in &self.roles {
+                let label = format!("role{}", r.selection);
+                inputs.push(Channel::real(format!("{label}.mass"), "kg", 1e-9, 1e12));
+                if self.rig.is_none() {
+                    inputs.push(Channel::real(
+                        format!("{label}.inertia"),
+                        "kg·m²",
+                        1e-12,
+                        1e12,
+                    ));
+                } else {
+                    for axis in ["x", "y", "z"] {
+                        inputs.push(Channel::real(
+                            format!("{label}.inertia.{axis}"),
+                            "kg·m²",
+                            1e-12,
+                            1e12,
+                        ));
+                    }
+                    for axis in ["x", "y", "z"] {
+                        inputs.push(Channel::real(
+                            format!("{label}.contact_half.{axis}"),
+                            "m",
+                            1e-6,
+                            1e6,
+                        ));
+                    }
+                }
+                values.extend(
+                    self.properties(r, None)
+                        .into_iter()
+                        .take(self.body_width())
+                        .map(Some),
+                );
+            }
+        }
+        self.redesign_channels(&mut inputs, &mut outputs, &mut values);
         let limits = (
             s.max_force_n,
             s.max_torque_nm,
@@ -331,11 +440,23 @@ impl Plant {
             .iter()
             .map(|r| (r.selection, r.free))
             .collect::<Vec<_>>();
-        let hash = fingerprint(
-            &(self.revision, keys, &inputs, &outputs, limits, &s.mechanism),
-            4 << 20,
-        )?
-        .0;
+        let base = (self.revision, keys, &inputs, &outputs, limits, &s.mechanism);
+        let hash =
+            if s.fields.is_empty() && s.redesigns.is_empty() && s.solid_density_kg_m3.is_empty() {
+                fingerprint(&base, 4 << 20)?
+            } else {
+                fingerprint(
+                    &(
+                        base,
+                        &s.area,
+                        &s.fields,
+                        &s.redesigns,
+                        &s.solid_density_kg_m3,
+                    ),
+                    4 << 20,
+                )?
+            }
+            .0;
         let schema = Schema {
             identity: format!("physics.{}", self.identity),
             revision: u64::from_le_bytes(hash[..8].try_into().map_err(|_| "Missing revision")?)
@@ -368,7 +489,7 @@ impl Scene {
     /// Resolve authored axes once, withdrawing all unsupported coordinates.
     /// Constrained placements use their declared joint limits. Mounted
     /// surfaces, hidden targets and observation-only roles supply no drives.
-    pub fn physical(&self, settings: Settings) -> Result<Plant, String> {
+    pub fn physical(&self, mut settings: Settings) -> Result<Plant, String> {
         let mut roles = Vec::new();
         for (selection, t) in self.targets.iter().enumerate() {
             if !t.selection.writable || self.document.hidden(&t.selection.occurrence) {
@@ -408,21 +529,38 @@ impl Scene {
                 parent_scale: pose.pose.scale / pose.own.scale,
             });
         }
+        self.resolve_solids(&roles, &mut settings)?;
         let rig = mechanism::Setup::resolve(self, &roles, &settings)?;
-        let plant = Plant {
+        let design_base = if settings.redesigns.is_empty() {
+            None
+        } else {
+            Some(fingerprint(&self.values, 4 << 20)?.0)
+        };
+        let mut plant = Plant {
             rig,
+            design_base,
             identity: self.schema.identity.clone(),
             revision: self.schema.revision,
             settings,
             roles,
         };
         plant.validate()?;
+        self.prepare_redesigns(&mut plant)?;
         Ok(plant)
     }
 
     /// Re-resolve the original projection before using even one value from a
     /// simulation. The only writable fields are the original owner's ports.
     pub fn settle_motion(&mut self, plant: &Plant, state: &[f64]) -> Result<(), String> {
+        self.settle_motion_with_evidence(plant, state).map(drop)
+    }
+
+    /// Decode named readings only after validating the owner's schema.
+    pub fn settle_motion_with_evidence(
+        &mut self,
+        plant: &Plant,
+        state: &[f64],
+    ) -> Result<Readback, String> {
         let fresh = self.physical(plant.settings.clone())?;
         let snap = fresh.snapshot()?;
         if fresh.digest()? != plant.digest()?
@@ -446,7 +584,10 @@ impl Scene {
                 value,
             })
             .collect::<Vec<_>>();
+        self.settle_redesigns(&fresh, state, &mut commands)?;
         commands.sort_unstable_by_key(|x| x.port);
-        self.apply(&commands)
+        let evidence = fresh.readback(state);
+        self.apply(&commands)?;
+        Ok(evidence)
     }
 }

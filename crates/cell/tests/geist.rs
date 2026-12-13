@@ -1,5 +1,11 @@
 //! Public Cell entry points only. Exercise two native owners and one owner
 //! unknown to the Cell at compile time. No fixtures share the operator's data.
+#[path = "geist/lifecycle.rs"]
+mod lifecycle;
+#[cfg(target_os = "linux")]
+#[path = "geist/teaching.rs"]
+mod teaching;
+
 use engine::{
     Engine,
     actions::Action,
@@ -237,6 +243,9 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         ("jobs", "Wait"),
         ("model", "infer_artifact"),
         ("model", "study_output"),
+        ("model", "library"),
+        ("engineering", "replace-body"),
+        ("engineering-edits", "route"),
     ] {
         let row = &result["families"][family];
         assert!(row["declared"].as_array().unwrap().iter().any(|s| s == key));
@@ -451,5 +460,36 @@ async fn another_behavior_is_an_owner_but_approval_never_is() {
         )
         .await
         .is_err()
+    );
+}
+
+#[tokio::test]
+async fn native_index_pages_declared_operations_without_mounting_the_owner() {
+    let (engine, _root) = host().await;
+    let lookup = |query: Value| json!({"do":"discover","owner":"native","query":query});
+    let page = call(&engine, lookup(json!({"owner":"desktop","limit":1})))
+        .await
+        .unwrap();
+    assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+    assert_eq!(page["entries"][0]["owner"], "desktop");
+    let mut next = page["next_query"].clone();
+    assert_eq!(next["inventory"], page["inventory"]);
+    let second = call(&engine, lookup(next.clone())).await.unwrap();
+    assert_ne!(page["entries"][0]["key"], second["entries"][0]["key"]);
+    next["inventory"] = json!("obsolete");
+    assert!(call(&engine, lookup(next)).await.is_err());
+    let detail = call(
+        &engine,
+        lookup(json!({"family":"engineering-edits","member":"place"})),
+    )
+    .await
+    .unwrap();
+    assert_eq!(detail["routes"]["engineering-edits"]["owner"], "laboratory");
+    assert!(detail["entries"][0]["fields"]["quarter_turns"].is_string());
+    assert!(
+        engine
+            .behaviors
+            .attach("native".into(), Arc::new(NewFeature::default()))
+            .is_err()
     );
 }

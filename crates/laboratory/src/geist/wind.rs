@@ -331,6 +331,12 @@ fn crossings(samples: &[f64]) -> Vec<f64> {
 /// Calibrated escapement cancels viscous loss. The frame is suspended separately, with a
 /// 50 mm offset from its pivot to the clock suspension. The clock measures relative angle.
 pub fn clock(locked: bool) -> Result<Clock, String> {
+    clock_at(locked, None)
+}
+
+/// Add an exact, already integrated observation for a synchronized study.
+/// Sampling must never perturb calibration, forces or step count.
+pub(super) fn clock_at(locked: bool, marker_ns: Option<u64>) -> Result<Clock, String> {
     let pendulum = Pendulum {
         damping: 0.,
         ..Pendulum::default()
@@ -364,8 +370,11 @@ pub fn clock(locked: bool) -> Result<Clock, String> {
     let mut baseline = start;
     let mut trace = Vec::with_capacity(224);
     let end = 2000 + (period_s * 10. / DT).ceil() as u64;
+    if marker_ns.is_some_and(|t| !t.is_multiple_of(MS) || t > end * MS) {
+        return Err("Clock marker is outside the integration grid".into());
+    }
     for i in 0..=end {
-        if i % 100 == 0 || i == end {
+        if i % 100 == 0 || i == end || marker_ns == Some(i * MS) {
             trace.push((i * MS, frame.angle, bob.angle, baseline.angle));
         }
         if i >= 2000 {

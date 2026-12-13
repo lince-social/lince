@@ -3,6 +3,11 @@ on:
   push:
     branches: [codex/geist-integration]
   workflow_dispatch:
+    inputs:
+      measurement:
+        description: Include the release timing and allocation programs for a later local run
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -69,6 +74,9 @@ jobs:
           assemble check -p lince-mobile --features preview --bin lince-mobile-preview || failed=1
           assemble build -p geist --example particle || failed=1
           assemble build -p lingua || failed=1
+          if [[ "${{ inputs.measurement }}" == "true" ]]; then
+            assemble test --release --no-run -p lince-laboratory --test geist_timing --test geist_allocations || failed=1
+          fi
           exit "$failed"
       - name: Preserve compatible inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}

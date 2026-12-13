@@ -42,6 +42,15 @@ pub struct Sample {
     pub at_m: [f64; 3],
 }
 
+/// Disjoint visible memberships selected in a registered cloud or depth
+/// image. Shape, scale, visibility and fidelity still come from the source.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Membership {
+    pub name: String,
+    pub primitives: BTreeSet<u64>,
+}
+
 /// Pixel-centred depth map, in metres along the optical axis. An optional
 /// segmentation mask is indexed exactly like the depth array. A missing
 /// image or all-invalid depth map is not evidence for an empty room.
@@ -70,6 +79,7 @@ impl DepthFrame {
                 .as_ref()
                 .is_some_and(|m| m.len() != self.depth_mm.len())
             || !(1.0..=1e6).contains(&self.focal_px)
+            || !self.centre_m.iter().all(|v| (-1e9..=1e9).contains(v))
             || !self.principal_px.iter().all(|v| (-1e7..=1e7).contains(v))
             || ![x.norm(), y.norm(), z.norm(), x.cross(&y).dot(&z)]
                 .iter()
@@ -108,6 +118,10 @@ pub enum Source {
         views: Vec<View>,
     },
     Regions(Vec<Region>),
+    Masked {
+        source: Box<Source>,
+        masks: Vec<Membership>,
+    },
     Cloud {
         samples: Vec<Sample>,
         voxel_m: f64,
@@ -132,6 +146,21 @@ pub enum Source {
 }
 
 impl Source {
+    /// The caller supplies a registered selection of ground returns.
+    /// A semantic proxy or a visible Gaussian is not a ground measurement.
+    pub(super) fn ground_samples(self) -> Result<(Vec<Sample>, f64), String> {
+        match self {
+            Self::Cloud {
+                samples,
+                sigma_m,
+                appearance_only: false,
+                ..
+            } => Ok((samples, sigma_m)),
+            Self::Depth { frame, sigma_m, .. } => Ok((frame.samples()?, sigma_m)),
+            _ => Err("Select registered metric depth or ground points".into()),
+        }
+    }
+
     pub fn fingerprint(&self) -> Result<Digest, String> {
         match self {
             Self::Views { views, .. } => survey::fingerprint_views(views),
@@ -192,9 +221,27 @@ impl Source {
         self,
         review: &mut Review,
         stop: &dyn Fn() -> bool,
+        coverage: Option<&Capture>,
     ) -> Result<Vec<Region>, String> {
         match self {
             Self::Regions(regions) => Ok(regions),
+            Self::Masked { source, masks } => {
+                let (samples, voxel_m, sigma_m, appearance) = match *source {
+                    Self::Cloud {
+                        samples,
+                        voxel_m,
+                        sigma_m,
+                        appearance_only,
+                    } => (samples, voxel_m, sigma_m, appearance_only),
+                    Self::Depth {
+                        frame,
+                        voxel_m,
+                        sigma_m,
+                    } => (frame.samples()?, voxel_m, sigma_m, false),
+                    _ => return Err("select visible members of a cloud or depth frame".into()),
+                };
+                masked(samples, voxel_m, sigma_m, appearance, masks, coverage, stop)
+            }
             Self::Photos(pair) => pair.extract(review, stop),
             Self::Views {
                 registration,
@@ -243,12 +290,12 @@ impl Source {
                 voxel_m,
                 sigma_m,
                 appearance_only,
-            } => cluster(samples, voxel_m, sigma_m, appearance_only, stop),
+            } => cluster(samples, voxel_m, sigma_m, appearance_only, coverage, stop),
             Self::Depth {
                 frame,
                 voxel_m,
                 sigma_m,
-            } => cluster(frame.samples()?, voxel_m, sigma_m, false, stop),
+            } => cluster(frame.samples()?, voxel_m, sigma_m, false, coverage, stop),
             Self::Stereo {
                 matches,
                 baseline_m,
@@ -304,10 +351,78 @@ impl Source {
                         });
                     }
                 }
-                cluster(samples, voxel_m, sigma_m, false, stop)
+                cluster(samples, voxel_m, sigma_m, false, coverage, stop)
             }
         }
     }
+}
+
+fn covered(sample: &Sample, pin: Option<&Capture>) -> bool {
+    sample.primitive != 0
+        && sample.at_m.iter().all(|n| (-1e9..=1e9).contains(n))
+        && pin.is_none_or(|p| {
+            (0..2).all(|axis| {
+                let mm = sample.at_m[axis] * 1000.;
+                mm >= p.coverage_mm[0][axis] as f64 && mm <= p.coverage_mm[1][axis] as f64
+            })
+        })
+}
+
+fn masked(
+    samples: Vec<Sample>,
+    voxel: f64,
+    sigma: f64,
+    appearance: bool,
+    masks: Vec<Membership>,
+    pin: Option<&Capture>,
+    stop: &dyn Fn() -> bool,
+) -> Result<Vec<Region>, String> {
+    if !(1..=1024).contains(&masks.len())
+        || !(1..=131072).contains(&samples.len())
+        || !(1e-5..=1e4).contains(&voxel)
+        || !(0.0..=1e5).contains(&sigma)
+    {
+        return Err("invalid capture, scale or selection count".into());
+    }
+    let mut points = BTreeMap::new();
+    for s in samples {
+        if !covered(&s, pin) || points.insert(s.primitive, s.at_m).is_some() {
+            return Err("invalid, repeated or unpermitted point".into());
+        }
+    }
+    let mut out = Vec::with_capacity(masks.len());
+    for Membership { name, primitives } in masks {
+        if stop() {
+            return Err("mask extraction cancelled".into());
+        }
+        if !label(&name) || !(1..=32768).contains(&primitives.len()) {
+            return Err("choose a named selection of visible points".into());
+        }
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for id in &primitives {
+            let p = points
+                .remove(id)
+                .ok_or("missing or overlapping mask membership")?;
+            for axis in 0..3 {
+                lo[axis] = lo[axis].min(p[axis]);
+                hi[axis] = hi[axis].max(p[axis]);
+            }
+        }
+        out.push(Region {
+            name,
+            primitives,
+            at_m: [0, 1, 2].map(|i| (lo[i] + hi[i]) * 0.5),
+            extent_m: [0, 1, 2].map(|i| (hi[i] - lo[i]).max(voxel)),
+            sigma_m: sigma + 0.5 * voxel,
+            fidelity: if appearance {
+                Fidelity::Appearance
+            } else {
+                Fidelity::Inferred
+            },
+        });
+    }
+    Ok(out)
 }
 
 /// Six-connected occupied cells provide candidate segments with measured
@@ -317,6 +432,7 @@ fn cluster(
     voxel: f64,
     sigma: f64,
     appearance: bool,
+    coverage: Option<&Capture>,
     stop: &dyn Fn() -> bool,
 ) -> Result<Vec<Region>, String> {
     if !(1..=131072).contains(&samples.len())
@@ -328,11 +444,8 @@ fn cluster(
     let mut cells = BTreeMap::<[i64; 3], Vec<Sample>>::new();
     let mut ids = BTreeSet::new();
     for s in samples {
-        if s.primitive == 0
-            || !ids.insert(s.primitive)
-            || !s.at_m.iter().all(|n| (-1e9..=1e9).contains(n))
-        {
-            return Err("invalid cloud location or duplicate source identity".into());
+        if !covered(&s, coverage) || !ids.insert(s.primitive) {
+            return Err("invalid, unpermitted or duplicate cloud point".into());
         }
         cells
             .entry(s.at_m.map(|v| (v / voxel).floor() as i64))
@@ -398,6 +511,19 @@ pub struct Observation {
     pub source: Source,
 }
 
+/// Explicit one-to-one associations after an ambiguous frame. Supply the
+/// lowest primitive ID of each incoming region and the prior subject, or
+/// None for a new identity. A split keeps one subject and creates another.
+/// A merge keeps one subject and leaves the other unseen with its overrides
+/// untouched. No decision here combines or splits measured material.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Reconciliation {
+    pub previous: Capture,
+    pub incoming: Observation,
+    pub by_primitive: BTreeMap<u64, Option<u64>>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Track {
@@ -429,6 +555,8 @@ pub struct Review {
     pub unseen: Vec<u64>,
     pub unknown_height: usize,
     pub questions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unresolved: Vec<Region>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -483,6 +611,31 @@ impl World {
         obs: Observation,
         stop: &dyn Fn() -> bool,
     ) -> Result<Review, String> {
+        self.associate(obs, None, stop)
+    }
+
+    pub(super) fn reconcile_capture(
+        &mut self,
+        resolution: Reconciliation,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Review, String> {
+        if self
+            .observations
+            .get(&resolution.incoming.pin.camera)
+            .map(|l| &l.pin)
+            != Some(&resolution.previous)
+        {
+            return Err("the source changed after correspondence review".into());
+        }
+        self.associate(resolution.incoming, Some(resolution.by_primitive), stop)
+    }
+
+    fn associate(
+        &mut self,
+        obs: Observation,
+        mut resolution: Option<BTreeMap<u64, Option<u64>>>,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<Review, String> {
         let pin = obs.pin;
         let prior = self.observations.get(&pin.camera);
         if !pin.current(
@@ -505,7 +658,7 @@ impl World {
             return Err("historical or duplicate observation".into());
         }
         let mut review = Review::default();
-        let regions = obs.source.extract(&mut review, stop)?;
+        let regions = obs.source.extract(&mut review, stop, Some(&pin))?;
         if regions.len() > 1024 || regions.iter().any(|r| !r.valid()) {
             return Err("invalid observed region".into());
         }
@@ -514,13 +667,9 @@ impl World {
                 .questions
                 .push("No visible samples. Check coverage and occlusion.".into());
         }
-        let mut tracks = prior.map(|p| p.tracks.clone()).unwrap_or_default();
-        for t in tracks.values_mut() {
-            t.visible = false;
-            t.primitives.clear();
-        }
         let mut claimed = BTreeSet::new();
-        for region in regions {
+        let mut ambiguous = false;
+        for region in &regions {
             if stop() {
                 return Err("camera job cancelled".into());
             }
@@ -535,13 +684,30 @@ impl World {
                 t.name == region.name
                     && x.hypot(y).hypot(z) <= obs.match_radius_m + 3. * (t.sigma_m + region.sigma_m)
             });
-            let id = if let Some((&key, _)) = matches.next() {
+            let matched = if let Some(decisions) = &mut resolution {
+                let primitive = region.primitives.first().ok_or("missing region mask")?;
+                let mapped = decisions
+                    .remove(primitive)
+                    .ok_or("review every incoming region")?;
+                if let Some(key) = mapped
+                    && (prior.is_none_or(|p| !p.tracks.contains_key(&key)) || !claimed.insert(key))
+                {
+                    return Err("missing or multiply assigned prior subject".into());
+                }
+                mapped
+            } else if let Some((&key, _)) = matches.next() {
                 if matches.next().is_some() || !claimed.insert(key) {
+                    ambiguous = true;
                     review
                         .questions
                         .push(format!("Review split or merge for {}", region.name));
                     continue;
                 }
+                Some(key)
+            } else {
+                None
+            };
+            let id = if let Some(key) = matched {
                 key
             } else {
                 let key = identity(&(
@@ -551,11 +717,40 @@ impl World {
                     pin.digest,
                     &region.primitives,
                 ))?;
-                if tracks.contains_key(&key) {
+                if prior.is_some_and(|p| p.tracks.contains_key(&key)) || !claimed.insert(key) {
                     return Err("new track identity collision".into());
                 }
                 key
             };
+            review.subjects.push(id);
+        }
+        if resolution.is_some_and(|m| !m.is_empty()) {
+            return Err("assignment refers to an absent region".into());
+        }
+        if !review.questions.is_empty() {
+            // A half-matched frame must not restore a removed tree or erase
+            // an existing mask. Hold the old observable layer for review.
+            if ambiguous {
+                review.unresolved = regions;
+            }
+            return Ok(review);
+        }
+        self.release_affected(|part| {
+            matches!(&part.origin, Origin::Observation { camera, .. } if camera == &pin.camera)
+        })?;
+        // This private copy is discarded on failure. Reuse the old track
+        // table and move accepted masks without duplicating point sets.
+        let mut tracks = self
+            .observations
+            .remove(&pin.camera)
+            .map(|p| p.tracks)
+            .unwrap_or_default();
+        for t in tracks.values_mut() {
+            t.visible = false;
+            t.primitives.clear();
+        }
+        for (&id, region) in review.subjects.iter().zip(regions) {
+            let promoted = tracks.get(&id).is_some_and(|t| t.promoted);
             tracks.insert(
                 id,
                 Track {
@@ -567,26 +762,15 @@ impl World {
                     primitives: region.primitives,
                     last_seen: pin.digest,
                     visible: true,
-                    promoted: prior
-                        .and_then(|p| p.tracks.get(&id))
-                        .is_some_and(|t| t.promoted),
+                    promoted,
                 },
             );
-            review.subjects.push(id);
-        }
-        if !review.questions.is_empty() {
-            // A half-matched frame must not restore a removed tree or erase
-            // an existing mask. Hold the old observable layer for review.
-            return Ok(review);
         }
         review.unseen = tracks
             .iter()
             .filter_map(|(&id, t)| (!t.visible).then_some(id))
             .collect();
         review.accepted = true;
-        self.release_affected(|part| {
-            matches!(&part.origin, Origin::Observation { camera, .. } if camera == &pin.camera)
-        })?;
         self.observations
             .insert(pin.camera.clone(), Layer { pin, tracks });
         self.validate_layers()?;

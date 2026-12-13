@@ -320,7 +320,9 @@ impl Plant {
                 .map_or(0, |m| m.hinges.len())
     }
     pub(in crate::geist::control) fn work_units(&self) -> usize {
-        let mut work = self.dimensions();
+        let mut work = self.dimensions()
+            + 4 * self.roles.len() * self.settings.fields.len()
+            + self.settings.redesigns.len();
         if let (Some(setup), Some(spec)) = (&self.rig, &self.settings.mechanism) {
             let n = setup.links.len();
             work += spec.iterations * (n + n * (n - 1) / 2 + setup.pins.len());

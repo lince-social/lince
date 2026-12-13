@@ -63,6 +63,8 @@ For an active Program, supply its Act template slug and destination Record inste
 
 The last request disconnects the route. Release the binding separately to stop other activations. Replacing the binding creates a new revision that requires a new grant and connection.
 
+In **Watch and record**, choose **Wait for Karma Start** for a finite schedule that should stay dormant after Enable. Set `"wake":{"period_ms":1000,"limit":10,"on_start":true}` and allow both source Rules in the draft's `karma` list. Use the same binding revision in their consequences, with `"operation":"start"` on arrival and `"operation":"stop"` on departure. A supervisor must be running. An approved Start pins the source Rule and the Cell checks it again before every scheduled decision. A manual invocation has its own ticket. Stopping a schedule leaves earlier owner changes intact.
+
 ## Connect another feature or policy
 
 - Ask for `{"do":"describe","owner":"native"}` to list declaration families. Add a `member` with a family name to see the source fields. Use `offer` with a concrete call and `write:true` to resolve its review requirement. Native engine calls use the action name as the member. Protein calls use the query source.
@@ -74,7 +76,54 @@ The last request disconnects the route. Release the binding separately to stop o
 - Other registered Laboratory methods use member `study` with `method`, `input` and `parameters` in the native encoding. Use UTF-8 or byte arrays. The input and output digests belong to the study receipt. Read `output` with the digest as subject and optional `offset` and `limit`. Reduced enforcement requires explicit local trust.
 - **Scenario experiments** prepares editable examples and training observations. **Design alternatives** works on independent site branches. **Editable scene** can fork a saved Workspace scene. Preview a candidate against the current head, review the owner changes, then keep or undo. Check the fidelity and units of each study before interpreting its result.
 
+## Inspect coverage and find a deployment
+
+**All operations → Coverage** lists declaration counts and the active deployments. Choose **List families**, enter a family such as `engineering-edits`, then use **Inspect family** and **Next operations**. For the same source details on the stream send the following requests.
+
+```json
+{"do":"coverage"}
+{"do":"discover","owner":"native","query":{"family":"engineering-edits","limit":16}}
+{"do":"read","call":{"owner":"laboratory","member":"library","version":1,"args":{"limit":16,"detail":true}}}
+```
+
+Pass the whole returned `next_query` to the next discovery. Its inventory digest prevents paging across different source inventories. For the library, pass `next` as `args.after` and keep the original filters. Entries for the same weights can have distinct mappings. **Find models for these channels** compares input and output order, units, bounds, conversions and cadence. Review a transfer when the subject or revision changes. A matching interface establishes no permission or behavioral quality. Unprofiled weights still need a verified mapping. Local provider labels describe saved attachments. Reconnect a replaced Unix socket and review affected grants. A matching socket identity alone cannot establish a working service.
+
+For a new owner, **Operations** supplies the templates. **Browse** supplies subjects. A returned call can specify its own version, subject, part path and arguments. Choose a member before a separate subject ID. **Mount and browse** asks the desktop to expose a placement's current controls. An anonymous mobile control uses a live identity to prevent two controls with identical labels from exchanging grants. Rebind it after removal.
+
+## Teach from decisions
+
+1. Use **History** on the chosen revision. In **Train and compare** set the feature schema, period and recorded input and target expressions. A demonstration frame includes `/reads`, `/model`, `/event/event`, `/event/requested`, `/event/effects`, `/event/result` and `/event/status`.
+2. Choose **Add history page** for accepted decisions in one episode. To correct one row, set the ticket, enter the complete numeric target vector and choose **Add recorded decision**. A rejected or declined decision requires a correction. A cross-entropy label can include a Boolean mask over classes. Assign every episode to one cohort or leave the split automatic.
+3. **Prepare project** preserves private source references, corrections and notes separately from weights. An edited form requires fresh preparation. For a scenario use **Collect examples → Prepare collected training**, then **Create from collected examples**. For the normal form choose **Create job**.
+4. For an outside trainer, connect the provider, enter its name, use **Inspect trainer** and **Choose inspected trainer**, and review what it will receive. Estimate, enqueue, start and inspect the job. Compare only jobs with compatible tasks. Export the selected artifact, return to the behavior and check its output routing before enabling it.
+
+A client using a separate Linux worker needs bridge version 2 on both ends and a private worker directory for each principal. Keep the original client state to resume a channel. The client resolves local demonstrations and sends the selected numerical rows, masks and episode assignments. It revalidates authority between training blocks. An interrupted exchange is reconciled with the worker cursor. Look for a paused job before resuming.
+
+## Review a private engineering change
+
+**Engineering studies** offers a blank board, die layout, fastener, body, beam and loaded reach. Use a saved board as `source`, copy its `revision`, and supply `edits`, selected pins, net IDs, limits and an optional stackup. **Use revised board** loads an inspected small result into the next private request. It leaves the original untouched. **Add study action** allows the same worker operation in a rule. Keep its method and enforcement fixed. Map a dimension such as `/input/json/length_m` to a bounded model output.
+
+```json
+{"do":"model","task":{"study":{"method":"laboratory.geist.engineering/1","input":{"json":{"operation":"beam","grain_rad":0,"load_n":100,"length_m":1,"width_m":0.05,"depth_m":0.1}},"parameters":"","inline_json":true}}}
+```
+
+The worker returns hashes, resource usage and enforcement. Inline JSON is limited to 256 KiB. Page larger native results through `output`. The board solver reports two-layer checks and trace and via forms. Die extraction compares a DC sheet model with a supplied reference. Neither qualifies a manufacturing process.
+
+## Change a moving scene or an entire site
+
+In Bench, supply **Motion settings JSON** for the current selection. This example targets role zero. The program provides a field gain and authorizes the timed change through its Boolean channel.
+
+```json
+{"fields":{"draft":{"listed":[0],"force_n":[1,0,0],"driven":true}},"redesigns":[{"at_ns":1500000,"selection":0,"driven":true,"mass_kg":2,"inertia_kg_m2":2}]}
+```
+
+Inspect `field.draft.gain`, `role0.field.draft.active`, `role0.force.resultant.x`, `redesign.0.apply` and `redesign.0.exchange` in the resolved schema. Use `solid_density_kg_m3` by selection index for mass from a solid's evaluated volume. Inertia remains explicit. The timed scene path admits one prepared change per role at fixed topology and joint frames. Coupled trials use declared collision boxes and refuse expansion into another enabled box. The link-insertion experiment uses its dedicated state transfer.
+
+Under **Design alternatives**, start a private branch from a selected scene or surveyed site. Register sources and resolve masks, inspect terrain, reweigh parts, reserve stock and follow a lot through its transfers. Preview alternatives and compare rules or an exported model on that site. **Keep** records the branch choice. To publish, use **Editable scene → Use site trial** with that branch, review the owner diff, then keep or undo. Fields for structured data accept up to 1 MiB each. Use the typed API for larger supported payloads.
+
 ## Verification
+
+This is a later phase. The coding branch is pushed with automatic builds and tests skipped. When authorized, dispatch **Geist integration** at the pinned revision. Choose **measurement** to include both release measurement programs and add `--performance` to run them on the reference machine. Use a fresh evidence directory per run. The full report links each stage to named integration cases, retains failed budgets and records unconfirmed cases separately.
 
 The integration workflow publishes a revision-specific bundle of linked executables and their libraries. From the repository root, after extracting it under `target/`, run the following once on a fresh copy. On a host with the matching system loader omit `--relocate`.
 

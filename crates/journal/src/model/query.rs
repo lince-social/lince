@@ -235,7 +235,7 @@ pub struct Cursor {
 }
 
 /// One page of a reply.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 pub struct Reply {
     pub schema: u16,
     /// The epoch of the grant it was made under.
@@ -251,6 +251,30 @@ pub struct Reply {
     pub bounds: Option<Bounds>,
     pub items: Vec<Item>,
     pub next: Option<Cursor>,
+    /// Process-local authority, deliberately absent from reply bytes.
+    attachment: Attachment,
+}
+
+#[derive(Clone, Debug)]
+struct Attachment {
+    identity: ProjectionIdentity,
+    principal: Principal,
+    revision: u64,
+    digest: Hash,
+}
+
+// Equality of delivered pages stays independent of the serving process.
+impl PartialEq for Reply {
+    fn eq(&self, other: &Self) -> bool {
+        self.schema == other.schema
+            && self.epoch == other.epoch
+            && self.fields == other.fields
+            && self.regranted == other.regranted
+            && self.total == other.total
+            && self.bounds == other.bounds
+            && self.items == other.items
+            && self.next == other.next
+    }
 }
 
 impl Reply {
@@ -423,7 +447,11 @@ impl fmt::Display for Refused {
                 "a query needs a finite region and a page of 1 to {MAX_PAGE}"
             ),
             Refused::Stale { made, now } => {
-                write!(f, "made under grant epoch {made}, which is now epoch {now}")
+                if made == now {
+                    write!(f, "the reply or cursor is not current for this projection")
+                } else {
+                    write!(f, "made under grant epoch {made}, which is now epoch {now}")
+                }
             }
             Refused::Selection(t) => write!(
                 f,
@@ -453,6 +481,9 @@ struct Projection {
     grant: Grant,
     epoch: u64,
     visible_revision: u64,
+    /// Existing placements start at zero. A newly projected placement
+    /// receives the revision at which it arrived, even for a reused slot.
+    arrivals: BTreeMap<SlotId, u64>,
     entries: BTreeMap<Occurrence, Entry>,
     /// Over the entries' points; empty unless the grant gives poses.
     grid: Grid,
@@ -471,6 +502,7 @@ impl Projection {
             grant,
             epoch,
             visible_revision: 0,
+            arrivals: BTreeMap::new(),
             entries: BTreeMap::new(),
             grid: Grid::new(edge),
             by_definition: BTreeMap::new(),
@@ -650,6 +682,8 @@ impl Frames {
             if matches!(
                 op,
                 DocOp::Move { .. }
+                    | DocOp::Place { .. }
+                    | DocOp::Remove { .. }
                     | DocOp::Reparent { .. }
                     | DocOp::Declare { .. }
                     | DocOp::Mount { .. }
@@ -824,18 +858,45 @@ impl Server {
         {
             return Vec::new();
         }
+        let relinked: BTreeSet<_> = ops
+            .iter()
+            .filter_map(|op| match op {
+                DocOp::Reparent { slot, .. } | DocOp::Mount { slot, .. }
+                    if self.frames.parents.get(slot).copied()
+                        != doc.placements.get(slot).and_then(frame_parent) =>
+                {
+                    Some(*slot)
+                }
+                _ => None,
+            })
+            .collect();
         let touched = self.frames.touched(doc, ops);
         let mut told = Vec::new();
         if touched.is_empty() {
             return told;
         }
+        let replaced: BTreeSet<_> = ops
+            .iter()
+            .filter_map(|op| match op {
+                DocOp::Place { slot, .. } => Some(*slot),
+                _ => None,
+            })
+            .collect();
         for (principal, p) in &mut self.projections {
             let mut heard = false;
             for slot in &touched {
                 let old = p.remove_placement(*slot);
                 let new = entries(doc, &p.grant, *slot);
-                if differs(&old, &new) {
+                let arrived = !new.is_empty() && (old.is_empty() || replaced.contains(slot));
+                let frame_changed =
+                    !old.is_empty() && p.grant.fields.has(Fields::POSE) && relinked.contains(slot);
+                if arrived || frame_changed || differs(&old, &new) {
                     p.visible_revision = p.visible_revision.saturating_add(1);
+                    if arrived {
+                        p.arrivals.insert(*slot, p.visible_revision);
+                    } else if new.is_empty() {
+                        p.arrivals.remove(slot);
+                    }
                     heard |= old.iter().chain(new.iter()).any(|e| p.hears(e.point));
                 }
                 for e in new {
@@ -939,19 +1000,24 @@ impl Server {
             }),
             _ => None,
         };
-        Ok(Answer {
-            reply: Reply {
-                schema: SCHEMA,
-                epoch: p.epoch,
-                fields,
-                regranted,
-                total: u64::try_from(matched.len()).unwrap_or(u64::MAX),
-                bounds,
-                items,
-                next,
+        let mut reply = Reply {
+            schema: SCHEMA,
+            epoch: p.epoch,
+            fields,
+            regranted,
+            total: u64::try_from(matched.len()).unwrap_or(u64::MAX),
+            bounds,
+            items,
+            next,
+            attachment: Attachment {
+                identity: self.identity.clone(),
+                principal: Principal::from(principal),
+                revision: p.visible_revision,
+                digest: [0; 32],
             },
-            work,
-        })
+        };
+        reply.attachment.digest = reply.digest();
+        Ok(Answer { reply, work })
     }
 
     /// What `principal` is delivered of the occurrence `key`; `None` when it may not see it
@@ -959,6 +1025,57 @@ impl Server {
     pub fn item(&self, principal: &str, key: &Occurrence) -> Result<Option<&Item>, Refused> {
         let p = self.projections.get(principal).ok_or(Refused::NoGrant)?;
         Ok(p.entries.get(key).map(|e| &e.item))
+    }
+
+    pub(super) fn arrival(&self, principal: &str, key: &Occurrence) -> Option<u64> {
+        let p = self.projections.get(principal)?;
+        if p.visible_revision == u64::MAX || !p.entries.contains_key(key) {
+            return None;
+        }
+        Some(p.arrivals.get(&key.placement).copied().unwrap_or_default())
+    }
+
+    /// Resolve the nearest shared placement using the same projected poses
+    /// as the selected members. A detached mount has no frame parent.
+    pub(super) fn common_frame<'a>(
+        &self,
+        principal: &str,
+        keys: impl Iterator<Item = &'a Occurrence>,
+    ) -> Option<(SlotId, Placed)> {
+        let p = self.projections.get(principal)?;
+        let mut shared = Vec::new();
+        let mut chain = Vec::with_capacity(MAX_DEPTH + 1);
+        for (i, key) in keys.enumerate() {
+            chain.clear();
+            let mut frame = if key.path.is_empty() {
+                self.frames.parents.get(&key.placement).copied()
+            } else {
+                Some(key.placement)
+            };
+            while let Some(slot) = frame {
+                if chain.len() > MAX_DEPTH {
+                    return None;
+                }
+                chain.push(slot);
+                frame = self.frames.parents.get(&slot).copied();
+            }
+            if i == 0 {
+                shared.extend(chain.iter().rev().copied());
+            } else {
+                let common = shared
+                    .iter()
+                    .zip(chain.iter().rev())
+                    .take_while(|(a, b)| a == b)
+                    .count();
+                shared.truncate(common);
+            }
+            if shared.is_empty() {
+                return None;
+            }
+        }
+        let anchor = *shared.last()?;
+        let pose = p.entries.get(&Occurrence::top(anchor))?.item.placed?;
+        Some((anchor, pose))
     }
 
     /// The occurrences `principal` may see in `region`, those of `skip` left out, nearest to the
@@ -995,11 +1112,16 @@ impl Server {
             .filter_map(|k| p.entries.get(k))
             .map(|e| (gap(e.point), e))
             .collect();
-        found.sort_unstable_by(|a, b| {
+        let order = |a: &(f64, &Entry), b: &(f64, &Entry)| {
             a.0.total_cmp(&b.0)
                 .then_with(|| a.1.item.key.cmp(&b.1.item.key))
-        });
+        };
         let total = u64::try_from(found.len()).unwrap_or(u64::MAX);
+        if found.len() > limit {
+            found.select_nth_unstable_by(limit, order);
+            found.truncate(limit);
+        }
+        found.sort_unstable_by(order);
         Ok((
             found
                 .into_iter()
@@ -1010,16 +1132,24 @@ impl Server {
         ))
     }
 
-    /// Whether `reply`, made earlier for `principal`, may still be attached: only while the
-    /// grant it was made under holds.
+    /// Admit the exact delivered page only in the issuing projection. Two
+    /// principals or branches can have the same numeric epoch and revision.
     pub fn attach(&self, principal: &str, reply: &Reply) -> Result<(), Refused> {
-        let now = self.epoch(principal).ok_or(Refused::NoGrant)?;
-        if reply.epoch == now {
+        let p = self.projections.get(principal).ok_or(Refused::NoGrant)?;
+        let proof = &reply.attachment;
+        if reply.epoch == p.epoch
+            && proof.identity == self.identity
+            && &*proof.principal == principal
+            && proof.revision == p.visible_revision
+            && p.visible_revision != u64::MAX
+            && reply.items.len() <= MAX_PAGE
+            && reply.digest() == proof.digest
+        {
             Ok(())
         } else {
             Err(Refused::Stale {
                 made: reply.epoch,
-                now,
+                now: p.epoch,
             })
         }
     }

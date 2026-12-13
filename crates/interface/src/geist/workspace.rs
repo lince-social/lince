@@ -203,17 +203,89 @@ pub(super) fn invoke(
     apply: bool,
 ) -> Result<Value, String> {
     let m = model(w)?;
-    if w.gated() || w.rows.semantics.values().any(|s| s.modal) {
+    if w.gated() || w.has_live_modal() {
         return Err("Finish the current modal or guided interaction".into());
     }
+    let active = crate::workspace::active(w).map(Pid::ulid);
+    let selection = |w: &World| {
+        let items = w
+            .peek(m.selection)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| subject(w, id))
+            .collect::<Vec<_>>();
+        let windows = w
+            .peek(m.selection_windows)
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|id| presentation::uid(w, id))
+            .collect::<Vec<_>>();
+        json!([items, windows])
+    };
     if call.member == "select" {
         let ids = targets(w, &call.args)?;
+        let guard = json!([active, selection(w)]);
         if apply {
             w.select(ids);
         }
-        return Ok(json!({"review":false,"queued":apply}));
+        return Ok(json!({"review":false,"queued":apply,"guard":guard}));
     }
     let op = resolve(w, call)?;
+    // Hash only the relevant owner state. An unrelated field edit should
+    // neither cancel a review nor get overwritten by a stale proposal.
+    let incarnation = |id: &ItemId| {
+        w.items.get(id).map(|it| {
+            let pid = Pid(*it.live_identity.get_or_init(|| Pid::generate().0));
+            (pid.ulid(), it.title.clone(), it.size)
+        })
+    };
+    let dependency = match &op {
+        Op::Set(s) => {
+            if !s.valid() {
+                return Err("Setting is outside its native limits".into());
+            }
+            if m.setting_pending(s) {
+                return Err("A change to this setting is still pending".into());
+            }
+            json!(s.current(&m.settings_now(w)))
+        }
+        Op::RunCommand(_) => selection(w),
+        Op::SaveBindings(_) => json!(w.peek(m.bindings)),
+        Op::EditText(id) | Op::EditComponent(id) | Op::SurfaceEffect(id) | Op::RemoveItem(id) => {
+            json!(incarnation(id))
+        }
+        Op::DeleteItems(ids) => json!(ids.iter().map(incarnation).collect::<Vec<_>>()),
+        Op::SetSpatial { workspace, .. } => {
+            json!(w.peek(m.spatial).and_then(|v| v.get(workspace).copied()))
+        }
+        Op::RenameWorkspace { id, .. }
+        | Op::TrashWorkspace(id)
+        | Op::SwitchWorkspace(id)
+        | Op::OpenWorkspace { workspace: id, .. } => {
+            let row = w
+                .peek(m.workspaces)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|row| row.id == *id)
+                .ok_or("Choose an available workspace")?;
+            json!([row.name, row.active])
+        }
+        Op::RestoreWorkspace(id) => json!(
+            w.peek(m.trash)
+                .unwrap_or_default()
+                .into_iter()
+                .find(|row| row.id == *id)
+                .ok_or("Choose a trashed workspace")?
+                .name
+        ),
+        Op::FolderChosen { requester, .. } => json!(
+            w.peek(m.last_folders)
+                .and_then(|v| v.get(requester).cloned())
+        ),
+        Op::ReloadWorkspaceSettings => json!(m.settings_now(w)),
+        Op::CreateWorkspace | Op::OpenGallery | Op::AddItem { .. } | Op::Tutorial(_) => Value::Null,
+    };
+    let guard = nucleus::json::sha256_hex(&(active, dependency)).map_err(|e| e.to_string())?;
     let review = match &op {
         Op::RunCommand(path) => {
             let id = commands::id_of(path).ok_or("Choose a registered command")?;
@@ -266,5 +338,5 @@ pub(super) fn invoke(
     if apply {
         m.push(op);
     }
-    Ok(json!({"review":review,"queued":apply,"readback":"workspace"}))
+    Ok(json!({"review":review,"queued":apply,"readback":"workspace","guard":guard}))
 }

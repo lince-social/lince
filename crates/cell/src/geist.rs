@@ -12,9 +12,12 @@ mod lab;
 #[cfg(not(target_os = "linux"))]
 #[path = "geist/portable.rs"]
 mod lab;
+mod lifecycle;
 mod owners;
 mod providers;
+mod remote;
 pub(crate) mod services;
+mod training;
 
 use archive::{Head, Private, Status, Trace, digest};
 use engine::{
@@ -34,6 +37,7 @@ fn now() -> i64 {
 
 pub(crate) struct Host {
     changed: tokio::sync::Notify,
+    retired: tokio::sync::watch::Sender<()>,
     root: PathBuf,
     cell: String,
     resources: lab::Resources,
@@ -53,6 +57,7 @@ pub(crate) fn prepare(
         cell: cell_uid,
         resources: lab::Resources::new(engine),
         changed: Default::default(),
+        retired: tokio::sync::watch::channel(()).0,
     });
     engine.install_geist(host.clone())?;
     engine.set_karma_geist_host(host.clone());
@@ -82,6 +87,11 @@ impl Host {
 }
 
 impl Context<'_> {
+    fn retire(&self, binding: &Revision) {
+        self.host.retired.send_replace(());
+        self.host.resources.retire(self.actor, binding);
+    }
+
     async fn validate(&self, draft: &Draft) -> Result<String, String> {
         draft.validate()?;
         if nucleus::json::encoded_len(draft).map_err(error)? > 4 << 20 {
@@ -105,10 +115,81 @@ impl Context<'_> {
             {
                 return Err("A model may not rewrite a pinned operation or subject".into());
             }
+            if a.call.owner == "laboratory"
+                && a.slots.keys().any(|path| {
+                    let fixed = |p: &str| {
+                        path == p
+                            || path
+                                .strip_prefix(p)
+                                .is_some_and(|tail| tail.starts_with('/'))
+                    };
+                    match a.call.member.as_str() {
+                        "train" => fixed("/provider"),
+                        "model" => {
+                            fixed("/provider")
+                                || fixed("/infer_artifact")
+                                || path == "/study"
+                                || fixed("/study/method")
+                                || fixed("/study/trust_local")
+                        }
+                        "study" => fixed("/method") || fixed("/trust_local"),
+                        _ => false,
+                    }
+                })
+            {
+                return Err(
+                    "Choose the Laboratory deployment, provider, method and enforcement before granting access".into(),
+                );
+            }
             owners::check(self.engine, self.actor, &a.call).await?;
         }
+        self.grant_key(draft)
+    }
+
+    fn grant_key(&self, draft: &Draft) -> Result<String, String> {
         let dependency = self.store.runtime_key(&draft.runtime)?;
-        digest(&(&self.host.cell, self.actor, draft, dependency))
+        let grant = digest(&(&self.host.cell, self.actor, draft, dependency))?;
+        let mut attachments = Fields::new();
+        for call in draft
+            .reads
+            .values()
+            .chain(draft.actions.iter().map(|a| &a.call))
+            .filter(|c| c.owner == "laboratory")
+        {
+            #[cfg(target_os = "linux")]
+            match call.member.as_str() {
+                "train" => {
+                    if let Some(name) = call.args["provider"].as_str() {
+                        attachments
+                            .insert(format!("trainer/{name}"), self.store.provider_key(name)?);
+                    }
+                }
+                "model" => {
+                    if let Some(runtime) = call.args.get("infer_artifact") {
+                        let runtime: Runtime =
+                            serde_json::from_value(runtime.clone()).map_err(error)?;
+                        attachments.insert(
+                            format!("inference/{}", digest(&runtime)?),
+                            self.store.runtime_key(&runtime)?,
+                        );
+                    }
+                }
+                _ => {}
+            }
+            #[cfg(not(target_os = "linux"))]
+            {
+                let _ = call;
+                attachments.insert(
+                    "laboratory".to_owned(),
+                    self.store.provider_key("laboratory")?,
+                );
+            }
+        }
+        if attachments.is_empty() {
+            Ok(grant)
+        } else {
+            digest(&(grant, attachments))
+        }
     }
 
     async fn install(&self, draft: Draft, replace: Option<Revision>) -> Result<Value, String> {
@@ -120,8 +201,13 @@ impl Context<'_> {
         let _lock = self.store.lock(&uid)?;
         let (revision, sequence) = if let Some(ref previous) = replace {
             let mut old = self.store.get(previous)?;
+            self.store.withdraw(&mut old)?;
+            if old.pending.is_some() {
+                return Err("Reconcile the previous owner effect before replacing it".into());
+            }
             old.invalidate(Status::Released)?;
             self.store.save(&old)?;
+            self.retire(&old.binding);
             self.host.changed.notify_one();
             owners::release(self.engine, self.actor, &old).await?;
             (
@@ -145,6 +231,8 @@ impl Context<'_> {
             model: vec![],
             grant: None,
             pending: None,
+            endpoints: Default::default(),
+            started_by: None,
         };
         archive::write(
             &self
@@ -168,8 +256,14 @@ impl Context<'_> {
                 if h.status == Status::Enabled {
                     return Err("Already enabled".into());
                 }
+                if h.pending.is_some() {
+                    return Err("Reconcile the previous owner effect before enabling".into());
+                }
+                h.endpoints =
+                    owners::Endpoints::resolve(self.engine, self.actor, &h.draft, None).await?;
                 let grant = self.validate(&h.draft).await?;
                 let reads = owners::sample(self.engine, self.actor, &h.draft).await?;
+                h.endpoints.current(self.engine)?;
                 h.invalidate(Status::Enabled)?;
                 h.grant = Some(grant);
                 self.arm(&h, &reads)?;
@@ -183,12 +277,19 @@ impl Context<'_> {
                     Change::Remove => Status::Removed,
                     _ => return Err("Only an enabled behavior can be paused".into()),
                 };
+                self.store.withdraw(&mut h)?;
+                let interrupted = h.pending.take();
+                if interrupted.is_some() && status == Status::Removed {
+                    return Err("Reconcile the previous owner effect before removing it".into());
+                }
                 h.invalidate(status)?;
+                h.pending = interrupted;
                 if status != Status::Paused {
                     h.model.clear();
                     h.memory.clone_from(&h.draft.initial);
                 }
                 self.store.save(&h)?;
+                self.retire(&h.binding);
                 self.host.changed.notify_one();
                 owners::release(self.engine, self.actor, &h).await?;
             }
@@ -208,6 +309,10 @@ impl engine::geist::Host for Host {
     ) -> Result<Value, String> {
         use Request::*;
         let ctx = self.context(engine, actor)?;
+        #[cfg(target_os = "linux")]
+        if let Some(result) = bridge::authorize(&ctx, &request).await? {
+            return Ok(result);
+        }
         if let Some((agent, thread)) = engine::operation_origin::current_fiote() {
             ctx.permit_assistant(&agent, &thread, &request)?;
         }
@@ -353,25 +458,16 @@ impl karma_geist::Host for Host {
         }
         let ticket = format!("karma:{}", request.id);
         match request.binding.operation {
-            GeistOperation::Stop => {
-                if request.binding.review {
-                    return Err(fail(
-                        "Use the operator's Pause control for a reviewed stop".into(),
-                    ));
-                }
-                if h.status == Status::Enabled {
-                    ctx.change(id, Change::Pause).await.map_err(fail)?;
-                }
-                return Ok(karma_geist::Reply {
-                    receipt: ticket,
-                    value: None,
-                    confidence_ppm: None,
-                });
-            }
             GeistOperation::Experiment | GeistOperation::Train
-                if !h.draft.actions.iter().any(|a| a.call.owner == "laboratory") =>
+                if !h
+                    .draft
+                    .actions
+                    .iter()
+                    .any(|a| lifecycle::performs(&a.call, request.binding.operation)) =>
             {
-                return Err(fail("Choose a binding with a Laboratory job".into()));
+                return Err(fail(
+                    "Choose a binding offering the requested Laboratory operation".into(),
+                ));
             }
             _ => {}
         }
@@ -380,10 +476,16 @@ impl karma_geist::Host for Host {
         }
         let event = json!({"inputs":request.inputs,"target":request.target,"rule":request.rule,
             "generation":request.generation,"occurrence":request.occurrence,"operation":request.binding.operation});
-        let t = ctx
-            .invoke(id, ticket, event, request.binding.review, Some(request))
-            .await
-            .map_err(fail)?;
+        let t = if matches!(
+            request.binding.operation,
+            GeistOperation::Start | GeistOperation::Stop
+        ) {
+            ctx.control(id, ticket, event, request).await
+        } else {
+            ctx.invoke(id, ticket, event, request.binding.review, Some(request))
+                .await
+        }
+        .map_err(fail)?;
         let value = if request.binding.signal.is_some() {
             Some(decisions::decimal(&t.decision.result).map_err(fail)?)
         } else {

@@ -4,7 +4,7 @@ mod author;
 mod view;
 
 use bevy::{input_focus::InputFocus, prelude::*};
-use nucleus::geist::{Call, Change, Request, Revision};
+use nucleus::geist::{Call, Catalogue, Change, Request, Revision};
 use serde_json::{Value, json};
 
 use super::{catalog, error};
@@ -21,6 +21,11 @@ pub enum Editor {
     Close,
     Targets(usize),
     Choose(Call),
+    Options(usize),
+    Pick(usize),
+    More,
+    AddReading,
+    AddAction,
     Draft,
     Library,
     Laboratory,
@@ -48,6 +53,7 @@ pub enum Editor {
     History,
     Replay,
     Jobs,
+    Policies,
     Job(String),
     Publish,
     Train,
@@ -92,6 +98,9 @@ struct Panel {
     confirm: Option<Request>,
     message: String,
     targets: usize,
+    browsing: Option<Request>,
+    catalogue: Catalogue,
+    options: usize,
     page: usize,
     response: String,
     bindings: Vec<(String, Revision, Option<String>)>,
@@ -214,6 +223,16 @@ fn request(state: &Mobile, action: Editor) -> Result<Request, String> {
             binding: binding(state)?,
             ticket: ticket(),
         },
+        Editor::Policies => Request::Read {
+            call: Call {
+                owner: "laboratory".into(),
+                member: "library".into(),
+                version: 1,
+                part: Vec::new(),
+                subject: String::new(),
+                args: serde_json::from_str(&read(state, "library", "{}")).map_err(error)?,
+            },
+        },
         Editor::Jobs => Request::Train {
             provider: None,
             operation: json!("List"),
@@ -246,12 +265,16 @@ fn send(world: &mut World, request: Request) -> Result<(), String> {
         Request::Invoke { .. } | Request::Review { accept: true, .. }
     );
     let trigger = matches!(request, Request::Trigger { .. });
+    let browsing = Catalogue::tracks(&request).then(|| request.clone());
     world
         .get_non_send::<Connection>()
         .ok_or("The Cell is offline")?
         .geist(id.clone(), identity, request)?;
     let mut panel = world.resource_mut::<Panel>();
     panel.load = load;
+    panel.browsing = browsing;
+    panel.catalogue = Catalogue::default();
+    panel.options = 0;
     panel.pending = Some(id);
     panel.reopen = reopen;
     panel.open = !reopen && !trigger;
@@ -302,7 +325,11 @@ fn dispatch(world: &mut World, action: Editor) -> Result<(), String> {
         Editor::Library => panel.tab = Tab::Library,
         Editor::Laboratory => panel.tab = Tab::Laboratory,
         Editor::Karma => panel.tab = Tab::Karma,
-        Editor::Grant | Editor::Runtime | Editor::Fiote(_) => {
+        Editor::Grant
+        | Editor::Runtime
+        | Editor::Fiote(_)
+        | Editor::AddReading
+        | Editor::AddAction => {
             panel.tab = Tab::Draft;
             author::edit(world, action)?;
         }
@@ -314,6 +341,55 @@ fn dispatch(world: &mut World, action: Editor) -> Result<(), String> {
         Editor::Response(page) => {
             panel.tab = Tab::Response;
             panel.page = page;
+        }
+        Editor::Options(first) => {
+            panel.options = first.min(panel.catalogue.choices.len().saturating_sub(1));
+            panel.tab = Tab::Response;
+        }
+        Editor::Pick(index) => {
+            let (_, choice) = panel
+                .catalogue
+                .choices
+                .get(index)
+                .ok_or("Rediscover this feature")?;
+            if let Some(artifact) = choice["artifact"].as_str() {
+                let runtime = json!({"model":{"artifact":artifact,"inputs":[],"outputs":[]}});
+                panel.tab = Tab::Draft;
+                panel.message = "Map inputs and outputs before setting the draft runtime.".into();
+                put(
+                    world,
+                    "runtime",
+                    serde_json::to_string_pretty(&runtime).map_err(error)?,
+                );
+                return Ok(());
+            }
+            if let Some(provider) = choice["provider"].as_str() {
+                let runtime = json!({"service":{"provider":provider,"inputs":[],"outputs":[]}});
+                let name = provider.to_owned();
+                panel.tab = Tab::Draft;
+                panel.message = "Choose service or structured, then map inputs and outputs.".into();
+                put(world, "provider", name);
+                put(
+                    world,
+                    "runtime",
+                    serde_json::to_string_pretty(&runtime).map_err(error)?,
+                );
+                return Ok(());
+            }
+            let choice = choice.clone();
+            panel.tab = Tab::Requests;
+            let previous = read(world.resource::<Mobile>(), "call", "");
+            let choice = Catalogue::select_subject(&previous, &choice);
+            let owner = choice["owner"].as_str().ok_or("Missing owner")?.to_owned();
+            let member = choice["member"].as_str().unwrap_or_default().to_owned();
+            let call = serde_json::to_string_pretty(&choice).map_err(error)?;
+            put(world, "owner", owner);
+            put(world, "member", member);
+            put(world, "call", call);
+        }
+        Editor::More => {
+            let request = panel.catalogue.next.clone().ok_or("No more results")?;
+            return send(world, request);
         }
         Editor::Choose(call) => {
             if catalog::operator_only(&call.member) {
@@ -407,6 +483,9 @@ pub(crate) fn handle_response(world: &mut World, id: String, answer: Result<Valu
             return;
         }
     };
+    if let Some(request) = panel.browsing.take() {
+        panel.catalogue = Catalogue::from_reply(&request, &value);
+    }
     if let Some(items) = value.as_array() {
         panel.bindings = items
             .iter()

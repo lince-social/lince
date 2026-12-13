@@ -179,6 +179,19 @@ fn library(world: &mut World, parent: Entity, panel: &Panel) {
 }
 
 fn laboratory(world: &mut World, parent: Entity) {
+    source(
+        world,
+        parent,
+        "library",
+        "Library filter and feature mapping",
+        "{}",
+    );
+    control(
+        world,
+        parent,
+        "Browse models and providers",
+        Editor::Policies,
+    );
     control(world, parent, "List training jobs", Editor::Jobs);
     field(
         world,
@@ -306,6 +319,15 @@ fn requests(world: &mut World, parent: Entity) {
             ("Action offer", Editor::Offer(true)),
         ],
     );
+    field(world, parent, "reading", "Reading name", "input");
+    group(
+        world,
+        parent,
+        [
+            ("Add reading", Editor::AddReading),
+            ("Add reviewed action", Editor::AddAction),
+        ],
+    );
     source(
         world,
         parent,
@@ -324,6 +346,35 @@ fn response(world: &mut World, parent: Entity, panel: &Panel) {
             "Review the exact request before sending it to this Cell.",
             17.,
         );
+    }
+    if panel.confirm.is_none() {
+        let start = panel.options;
+        let choices = &panel.catalogue.choices;
+        for (i, (name, _)) in choices.iter().enumerate().skip(start).take(PER_PAGE) {
+            control(world, parent, name, Editor::Pick(i));
+        }
+        if !choices.is_empty() || panel.catalogue.next.is_some() {
+            let nav = row(world, parent);
+            if start > 0 {
+                control(
+                    world,
+                    nav,
+                    "Earlier choices",
+                    Editor::Options(start.saturating_sub(PER_PAGE)),
+                );
+            }
+            if start + PER_PAGE < choices.len() {
+                control(
+                    world,
+                    nav,
+                    "Later choices",
+                    Editor::Options(start + PER_PAGE),
+                );
+            }
+            if panel.catalogue.next.is_some() {
+                control(world, nav, "More results", Editor::More);
+            }
+        }
     }
     let mut chars = panel
         .response

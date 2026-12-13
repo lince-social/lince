@@ -138,6 +138,8 @@ impl Comparison {
     }
 }
 
+const GREETING_CHECKPOINT_NS: u64 = 3_150_000_000;
+
 pub fn compare(will: Will, plan: VisitPlan) -> Result<Comparison, String> {
     compare_from(will, plan, None)
 }
@@ -148,7 +150,7 @@ pub(super) fn compare_from(
     restart: Option<&[u8]>,
 ) -> Result<Comparison, String> {
     let mut fork = VisitTrial::with_plan(will, plan.clone())?;
-    fork.advance_to(plan.end_ns.min(3_150_000_000))?;
+    fork.advance_to(plan.end_ns.min(GREETING_CHECKPOINT_NS))?;
     let checkpoint = fork.save()?;
     let snapshot = restart.unwrap_or(&checkpoint);
     if snapshot != checkpoint.as_slice() {
@@ -218,6 +220,8 @@ pub struct Household {
     pub visit: Comparison,
     pub chair: chair::Comparison,
     pub clock: super::wind::Clock,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub timeline: Vec<OccupiedSample>,
     pub steps: u64,
     pub feasible: bool,
 }
@@ -312,6 +316,89 @@ pub(super) fn household_from(
     if ledger.drawn_g()? > material_limit {
         return Err("furnishing exceeds material reservation".into());
     }
+    let occupied = rehearse(&inventory, site.expanded, restart, stop)?;
+    Ok(Household {
+        site,
+        index,
+        inventory,
+        ledger,
+        visit: occupied.visit,
+        chair: occupied.chair,
+        clock: occupied.clock,
+        timeline: occupied.timeline,
+        steps: occupied.steps,
+        feasible: occupied.feasible,
+    })
+}
+
+/// One time coordinate for the clock and the two receiver branches.
+/// Only actual solver observations are joined. There is no interpolation.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq)]
+pub struct OccupiedSample {
+    pub at_ns: u64,
+    pub clock_frame_rad: f64,
+    pub clock_bob_rad: f64,
+    pub clock_reference_rad: f64,
+    pub actual: runtime::Sample,
+    pub ordinary: runtime::Sample,
+}
+
+struct Occupied {
+    visit: Comparison,
+    chair: chair::Comparison,
+    clock: super::wind::Clock,
+    timeline: Vec<OccupiedSample>,
+    steps: u64,
+    feasible: bool,
+}
+
+fn synchronize(
+    visit: &Comparison,
+    clock: &super::wind::Clock,
+) -> Result<Vec<OccupiedSample>, String> {
+    let actual = &visit.actual.visit;
+    let ordinary = &visit.ordinary.visit;
+    let mut timeline = Vec::new();
+    for &(at_ns, clock_frame_rad, clock_bob_rad, clock_reference_rad) in &clock.trace {
+        if at_ns > actual.plan.end_ns {
+            break;
+        }
+        let sample = |trace: &runtime::Visit| {
+            trace
+                .samples
+                .binary_search_by_key(&at_ns, |s| s.at_ns)
+                .map(|i| trace.samples[i])
+                .map_err(|_| "A clock reading has no matching receiver observation")
+        };
+        timeline.push(OccupiedSample {
+            at_ns,
+            clock_frame_rad,
+            clock_bob_rad,
+            clock_reference_rad,
+            actual: sample(actual)?,
+            ordinary: sample(ordinary)?,
+        });
+    }
+    if !timeline.iter().any(|s| {
+        s.at_ns == GREETING_CHECKPOINT_NS
+            && s.actual.delivered
+            && s.actual.visible
+            && !s.actual.firmware
+            && !s.ordinary.delivered
+    }) || !timeline.iter().any(|s| {
+        s.at_ns == 4_000_000_000 && s.actual.firmware && s.actual.delivered && s.ordinary.delivered
+    }) {
+        return Err("The active greeting or ordinary firmware handoff is missing".into());
+    }
+    Ok(timeline)
+}
+
+fn rehearse(
+    inventory: &[Furnishing],
+    expanded: usize,
+    restart: Option<&[u8]>,
+    stop: impl Fn() -> bool,
+) -> Result<Occupied, String> {
     if stop() {
         return Err("Arrivals cancelled".into());
     }
@@ -323,14 +410,17 @@ pub(super) fn household_from(
             .map(|f| f.grams)
             .ok_or("Missing fixture")
     };
-    if mass("Left pendulum")? != mass("Right pendulum")?
+    if mass("Clock")? != 2_000
+        || mass("Lamp and controller")? != 500
+        || mass("Left pendulum")? != mass("Right pendulum")?
         || mass("Chair frame")? + mass("Seat ballast")? != 8000
     {
         return Err("The room requires different mass properties".into());
     }
     input.model.mass_kg = mass("Left pendulum")? as f64 / 1_000.;
     let visit = compare_from(Will::Welcome, input, restart)?;
-    let clock = super::wind::clock(false)?;
+    let clock = super::wind::clock_at(false, Some(GREETING_CHECKPOINT_NS))?;
+    let timeline = synchronize(&visit, &clock)?;
     if stop() {
         return Err("Chair trial cancelled".into());
     }
@@ -347,25 +437,89 @@ pub(super) fn household_from(
             .try_into()
             .map_err(|_| "stiffener count")?,
     })?;
-    let steps = site.expanded as u64
-        + chair.simulated_steps
-        + 8 * (visit.actual.visit.plan.end_ns / 1_000_000)
-        + clock.simulated_steps;
+    let steps = (expanded as u64)
+        .checked_add(chair.simulated_steps)
+        .and_then(|n| n.checked_add(8 * (visit.actual.visit.plan.end_ns / 1_000_000)))
+        .and_then(|n| n.checked_add(clock.simulated_steps))
+        .ok_or("Occupied trial step count overflow")?;
+    let active = &visit.actual.visit;
+    let ordinary = &visit.ordinary.visit;
     let feasible = visit.replay_equal
         && visit.checkpoint_equal
         && visit.actual.goal_met()
-        && visit.ordinary.visit.impulses == 0
+        && visit.difference_ns == Some(2_700_000_000)
+        && active.impulses == 1
+        && active.override_edges.len() == 8
+        && ordinary.impulses == 0
+        && ordinary.evaluations == 0
+        && ordinary.log.is_empty()
+        && ordinary.override_edges.is_empty()
+        && active.samples.len() == ordinary.samples.len()
+        && active
+            .samples
+            .iter()
+            .zip(&ordinary.samples)
+            .all(|(on, off)| on.at_ns == off.at_ns && on.right == off.right)
         && clock.working
         && chair.feasible;
-    Ok(Household {
-        site,
-        index,
-        inventory,
-        ledger,
+    Ok(Occupied {
         visit,
         chair,
         clock,
+        timeline,
         steps,
         feasible,
     })
+}
+
+impl Household {
+    /// Check the occupied portion against the selected site and its actual
+    /// imported lots. Site geometry is checked by the site owner separately.
+    pub fn verify_occupancy(&self, study: &super::site::Study) -> Result<(), String> {
+        if self.site.frontier.first() != Some(&self.index) || !self.feasible {
+            return Err("Occupied room is not the selected feasible plan".into());
+        }
+        let plan = self
+            .site
+            .alternatives
+            .get(self.index)
+            .ok_or("Missing occupied site")?;
+        let (ledger, items) = furnished_stock(study, plan)?;
+        if ledger != self.ledger || super::encode(&items)? != super::encode(&self.inventory)? {
+            return Err("Furnishing identity or stock changed".into());
+        }
+        let fresh = rehearse(
+            &items,
+            self.site.expanded,
+            Some(&self.visit.checkpoint),
+            || false,
+        )?;
+        let expected = (&fresh.visit, &fresh.clock, &fresh.chair, &fresh.timeline);
+        let offered = (&self.visit, &self.clock, &self.chair, &self.timeline);
+        if !fresh.feasible
+            || self.steps != fresh.steps
+            || super::fingerprint(&expected, 32 << 20)? != super::fingerprint(&offered, 32 << 20)?
+        {
+            return Err(
+                "Clock, chair, paired visit or checkpoint differs from owner replay".into(),
+            );
+        }
+        // Fork before the first entry, remove only the controller and
+        // continue the original external event stream. A restart in the
+        // middle of a greeting would retain an already delivered impulse.
+        let trace = &fresh.visit.actual.visit;
+        let mut before = VisitTrial::with_plan(Will::Welcome, trace.plan.clone())?;
+        before.advance_to(2_699_000_000)?;
+        let mut passive = VisitTrial::reopen(&before.save()?)?;
+        passive.release();
+        let off = passive.finish()?;
+        if off.visit.samples != fresh.visit.ordinary.visit.samples
+            || !off.visit.log.is_empty()
+            || off.visit.energy_j != fresh.visit.ordinary.visit.energy_j
+            || trace.first_difference(&off.visit) != fresh.visit.difference_ns
+        {
+            return Err("Pre-entry counterfactual disagrees with ordinary receiver replay".into());
+        }
+        Ok(())
+    }
 }

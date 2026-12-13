@@ -1,11 +1,11 @@
 Geist 16 Integration and evidence (@geist-16: 0) {
 Keep the plan honest as it grows. Every stage should leave behind a usable example, a way to inspect why it worked, an example that fails for a known reason and a record of which capabilities actually exist.
 
-## Build after integration and verify the integrated revision
+## Finish coding before verification
 
 **Implementation assignment.** Deliver all production code in [the build order](../Geist.lingua), including integration F. Implement the coverage inventory, migrations, case data, runner, fault injection, metrics, result retention and real owner registrations. Write positive and negative cases while developing each part. Complete the connections before reporting. Complete coding and integration before starting the verification pass. Report the actual source paths and every unexecuted check.
 
-**Verification assignment.** Build on Actions and execute the prebuilt programs locally. Collect traces and timings, fix failures and repeat on the corrected revision. Move completed points into the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Include the complete end-to-end acceptance run. Use independent states for code present, source integration reviewed, executed and verified. A missing implementation is a development gap. An unexecuted case is unmeasured.
+**Later verification assignment.** Builds and tests are deferred until the owner authorizes that phase. Then build on Actions and execute the prebuilt programs locally. Collect traces and timings, fix failures and repeat on the corrected revision. Retain each point in the plan and add its result to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Include the complete end-to-end acceptance run. Use independent states for code present, source integration reviewed, executed and verified. A missing implementation is a development gap. An unexecuted case is unmeasured.
 
 ## Start before the first implementation
 
@@ -72,6 +72,10 @@ python3 -IB crates/laboratory/tests/geist_product.py "$out/geist-suite" \
 ```
 
 For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. Use a fresh extraction before repeating relocation. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
+
+For the later timing run, select the **measurement** option when dispatching the workflow and add `--performance` to the local runner. This requires both release executables. The timing process runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The second process counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
+
+The [product runner](../../../crates/laboratory/tests/geist_product.py) records the programs, cases and checksums in `report.json`. A full run requires a unique passing verdict for every entry in `JOINS`. The retained `stage_cases` and `unconfirmed_cases` distinguish missing cases from failed cases and skipped cases. `coverage.json` counts declarations by owner, including disconnected deployments. `native-operations.jsonl` and `native-routes.json` retain the exact paged inventory and its handler links. A missing family, duplicate identity, switched inventory or inconsistent count interrupts the journey. A successful comparison of those files establishes the declared scope only. Inspect actual effects and the remaining gaps in `matrix.json` before closing acceptance.
 
 ### Check the joins between examples
 

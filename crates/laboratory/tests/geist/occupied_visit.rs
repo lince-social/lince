@@ -68,16 +68,44 @@ fn reopen(store: &Path) {
     let task = input.subject.resolve(input.draft.clone()).unwrap();
     let mut session = Session::new(task).unwrap();
     let cancel = Cancel::new().unwrap();
-    let resumed = capture
+    let mut resumed = capture
         .redispatch(&launcher, &mut session, &cancel)
         .unwrap();
     assert_eq!(
         digest(&serde_json::to_vec(&resumed.report).unwrap()),
         digest(&serde_json::to_vec(&capture.report).unwrap())
     );
-    let Evidence::Household(house) = &resumed.report.evidence else {
+    let Evidence::Household(house) = &mut resumed.report.evidence else {
         panic!("lost the furnished room")
     };
+    let Subject::Household(study) = &input.subject else {
+        panic!("lost the site")
+    };
+    house.verify_occupancy(study).unwrap();
+    let midway = decimal(&fixture()["visit"]["arrivals_ns"][1]);
+    let joined = house.timeline.iter().find(|s| s.at_ns == midway).unwrap();
+    assert!(joined.actual.delivered && joined.actual.visible && !joined.ordinary.delivered);
+    assert_eq!(joined.actual.right, joined.ordinary.right);
+    let clock = house
+        .clock
+        .trace
+        .iter()
+        .position(|row| row.0 == midway)
+        .unwrap();
+    assert_eq!(joined.clock_bob_rad, house.clock.trace[clock].2);
+    // Keep every pass flag true. Reopening must independently reject
+    // substituted measurements, even if their summaries still look valid.
+    let original = house.clock.trace[clock];
+    house.clock.trace[clock].2 = 0.75;
+    assert!(house.verify_occupancy(study).is_err());
+    house.clock.trace[clock] = original;
+    house.chair.simulated_steps += 1;
+    assert!(house.verify_occupancy(study).is_err());
+    house.chair.simulated_steps -= 1;
+    let first = house.visit.ordinary.visit.samples[0];
+    house.visit.ordinary.visit.samples[0].right.angle = 0.2;
+    assert!(house.verify_occupancy(study).is_err());
+    house.visit.ordinary.visit.samples[0] = first;
     // The worker has finished computing. Hold its result at the owner
     // boundary while the two new trials take the available permits.
     let late = delayed_result(&house.visit);

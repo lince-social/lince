@@ -110,6 +110,74 @@ impl Engine {
         revision: u64,
         ticket: &str,
     ) -> Result<Invocation, EngineError> {
+        self.completed_karma_geist(actor, uid, revision, ticket, true)
+            .await
+    }
+
+    /// Later ticks may legitimately observe different values from those
+    /// which triggered Start. They still require the original live Rule or
+    /// Program, actor, target, local device, binding and activation receipt.
+    pub async fn revalidate_karma_geist_start(
+        &self,
+        actor: Option<&str>,
+        uid: &str,
+        revision: u64,
+        ticket: &str,
+    ) -> Result<Invocation, EngineError> {
+        let source = self
+            .completed_karma_geist(actor, uid, revision, ticket, false)
+            .await?;
+        if source.binding.operation != nucleus::karma::GeistOperation::Start {
+            return Err(invalid(
+                "Only a Start receipt can authorize a scheduled instance",
+            ));
+        }
+        Ok(source)
+    }
+
+    /// A first training block can finish before the effect worker records
+    /// the dispatch. Do not start a second block on an uncommitted receipt.
+    pub async fn karma_geist_job_ready(
+        &self,
+        actor: Option<&str>,
+        uid: &str,
+        revision: u64,
+        ticket: &str,
+    ) -> Result<bool, EngineError> {
+        let id = ticket
+            .strip_prefix("karma:")
+            .ok_or_else(|| invalid("Invalid Karma ticket"))?;
+        let pending: bool = store::sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM karma_geist_delivery d
+             JOIN effect_queue q ON q.uid = d.effect_uid
+             WHERE d.invocation_id = ? AND q.kind = 'geist' AND q.status = 'running')",
+        )
+        .bind(id)
+        .fetch_one(&self.store.pool)
+        .await?;
+        if pending {
+            return Ok(false);
+        }
+        let source = self
+            .completed_karma_geist(actor, uid, revision, ticket, false)
+            .await?;
+        if matches!(
+            source.binding.operation,
+            nucleus::karma::GeistOperation::Start | nucleus::karma::GeistOperation::Stop
+        ) {
+            return Err(invalid("A schedule receipt is not a direct training grant"));
+        }
+        Ok(true)
+    }
+
+    async fn completed_karma_geist(
+        &self,
+        actor: Option<&str>,
+        uid: &str,
+        revision: u64,
+        ticket: &str,
+        compare_values: bool,
+    ) -> Result<Invocation, EngineError> {
         let id = ticket
             .strip_prefix("karma:")
             .ok_or_else(|| invalid("Invalid Karma ticket"))?;
@@ -133,7 +201,7 @@ impl Engine {
         {
             return Err(invalid("Review does not belong to this actor and binding"));
         }
-        self.validate_karma_delivery(&request, true, Some(ticket))
+        self.validate_karma_delivery(&request, compare_values, Some(ticket))
             .await?;
         Ok(request)
     }

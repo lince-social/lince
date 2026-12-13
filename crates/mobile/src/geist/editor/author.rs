@@ -2,7 +2,7 @@
 //! never installs or enables it, even when a job returned a new artifact.
 use bevy::prelude::World;
 use nucleus::{
-    geist::{Draft, Request},
+    geist::{Action, Call, Draft, Request},
     karma::{Consequence, GeistBinding, rule_field::RuleConsequence},
 };
 use serde_json::json;
@@ -46,8 +46,37 @@ pub(super) fn consequence(world: &mut World) -> Result<(), String> {
 
 pub(super) fn edit(world: &mut World, action: Editor) -> Result<(), String> {
     let state = world.resource::<Mobile>();
-    let mut draft: Draft = serde_json::from_str(&read(state, "draft", "")).map_err(error)?;
+    let source = read(state, "draft", "");
+    let mut draft: Draft = if source.trim().is_empty()
+        && matches!(&action, Editor::AddReading | Editor::AddAction)
+    {
+        serde_json::from_value(json!({"name":"Behavior","reads":{},"runtime":"rule","budget_ms":10000,"result":{"read":"/reads"}})).map_err(error)?
+    } else {
+        serde_json::from_str(&source).map_err(error)?
+    };
     match action {
+        Editor::AddReading | Editor::AddAction => {
+            let call: Call =
+                serde_json::from_str(&read(state, "call", super::DEFAULT_CALL)).map_err(error)?;
+            call.validate()?;
+            if call.owner == "mobile" && super::catalog::operator_only(&call.member) {
+                return Err("Choose a delegable control".into());
+            }
+            if matches!(action, Editor::AddReading) {
+                let key = read(state, "reading", "input");
+                if draft.reads.contains_key(&key) {
+                    return Err("Choose a new reading name".into());
+                }
+                draft.reads.insert(key, call);
+            } else {
+                draft.actions.push(Action {
+                    call,
+                    when: None,
+                    slots: Default::default(),
+                    review: true,
+                });
+            }
+        }
         Editor::Grant => {
             let program = read(state, "program", "");
             if !draft.karma.contains(&program) {

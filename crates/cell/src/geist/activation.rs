@@ -6,6 +6,10 @@ use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use tokio::task::JoinSet;
 
+#[cfg(test)]
+#[path = "activation_rules.rs"]
+mod rules;
+
 #[derive(Clone, Serialize, Deserialize)]
 struct Scheduled {
     actor: Option<String>,
@@ -39,6 +43,9 @@ impl Context<'_> {
         let Some(wake) = h.draft.wake.clone() else {
             return Ok(());
         };
+        if wake.on_start && h.started_by.is_none() {
+            return Ok(());
+        }
         let s = Scheduled {
             actor: self.actor.map(String::from),
             binding: h.binding.clone(),
@@ -80,6 +87,7 @@ fn read(root: &std::path::Path) -> Result<Fields<Scheduled>, String> {
             if let Ok(h) = account.get(&s.binding)
                 && h.status == Status::Enabled
                 && h.epoch == s.epoch
+                && (!s.wake.on_start || h.started_by.is_some())
                 && h.draft.wake.as_ref() == Some(&s.wake)
             {
                 items.insert(digest(&(&s.actor, &s.binding, s.epoch))?, s);
@@ -97,7 +105,6 @@ impl Host {
     ) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut tasks = JoinSet::new();
-            #[cfg(target_os = "linux")]
             if services {
                 let host = self.clone();
                 let session = engine.clone();
@@ -211,6 +218,7 @@ impl Host {
         if s.binding != entry.binding
             || h.epoch != s.epoch
             || h.status != Status::Enabled
+            || s.wake.on_start && h.started_by.is_none()
             || s.epoch != entry.epoch
             || s.consumed >= s.wake.limit
             || s.next > now()
@@ -247,6 +255,7 @@ impl Host {
                 s.consumed += 1;
                 return Ok(());
             }
+            ctx.scheduled_source(&h, &ticket).await?;
             let mut reads = Fields::new();
             for name in &s.wake.changes {
                 let call = h.draft.reads.get(name).ok_or("Missing reading")?;

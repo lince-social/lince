@@ -61,8 +61,42 @@ impl fmt::Display for AudioError {
 
 impl std::error::Error for AudioError {}
 
+/// A live monitor reserves one output from admission until it is dropped or
+/// revoked. The audio thread alone can admit it. Revocation is permanent.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Monitor(Arc<AtomicU8>);
+
+impl Monitor {
+    const OPENING: u8 = 0;
+    const READY: u8 = 1;
+    const REVOKED: u8 = 2;
+
+    pub(super) fn admit(&self) {
+        // A writer dropped during open must never be reactivated.
+        let _ = self.0.compare_exchange(
+            Self::OPENING,
+            Self::READY,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+    }
+
+    pub(super) fn revoke(&self) {
+        self.0.store(Self::REVOKED, Ordering::Release);
+    }
+
+    pub(super) fn revoked(&self) -> bool {
+        self.0.load(Ordering::Acquire) == Self::REVOKED
+    }
+
+    fn ready(&self) -> bool {
+        self.0.load(Ordering::Acquire) == Self::READY
+    }
+}
+
 /// What a streamed voice's two sides share.
 struct StreamCtl {
+    monitor: Option<Monitor>,
     clock: Arc<MediaClock>,
     /// f32 bits; 0 mutes (the clock runs on).
     gain: AtomicU32,
@@ -288,8 +322,18 @@ impl Mixer {
         clock: Arc<MediaClock>,
         wake: Arc<Wake>,
     ) -> Result<VoiceWriter, AudioError> {
+        self.stream(clock, wake, None)
+    }
+
+    pub(super) fn stream(
+        &self,
+        clock: Arc<MediaClock>,
+        wake: Arc<Wake>,
+        monitor: Option<Monitor>,
+    ) -> Result<VoiceWriter, AudioError> {
         let (tx, rx) = rtrb::RingBuffer::new(VOICE_FRAMES * CHANNELS);
         let ctl = Arc::new(StreamCtl {
+            monitor,
             clock,
             gain: AtomicU32::new(1.0f32.to_bits()),
             playing: AtomicBool::new(false),
@@ -461,6 +505,21 @@ impl fmt::Debug for VoiceWriter {
 }
 
 impl VoiceWriter {
+    /// A monitor must wait for the output before acquiring microphone samples.
+    /// A failed or changed output needs a new grant. Ordinary voices can move.
+    pub fn output_ready(&self) -> Result<bool, AudioError> {
+        match &self.ctl.monitor {
+            None => Ok(true),
+            Some(monitor) => match monitor.0.load(Ordering::Acquire) {
+                Monitor::OPENING => Ok(false),
+                Monitor::READY => Ok(true),
+                _ => Err(AudioError::Unavailable(
+                    "Monitored output changed or disconnected".into(),
+                )),
+            },
+        }
+    }
+
     /// Frames there is room for.
     pub fn room(&self) -> usize {
         self.ring.slots() / CHANNELS
@@ -480,6 +539,9 @@ impl VoiceWriter {
     /// Writes interleaved stereo samples at [`RATE`]; returns the frames taken (whole frames
     /// only, as many as there is room for).
     pub fn write(&mut self, samples: &[f32]) -> usize {
+        if self.ctl.monitor.as_ref().is_some_and(|m| !m.ready()) {
+            return 0;
+        }
         let frames = (samples.len() / CHANNELS).min(self.room());
         if frames == 0 {
             return 0;
@@ -536,10 +598,16 @@ impl VoiceWriter {
     /// writer's to set; playing, the Renderer starts the clock with the first buffer it takes
     /// and keeps it from then on.
     pub fn set_playing(&mut self, on: bool) {
+        if on && self.ctl.monitor.as_ref().is_some_and(|m| !m.ready()) {
+            return;
+        }
         if self.ctl.playing.swap(on, Ordering::AcqRel) == on {
             return;
         }
-        self.shared.want(on);
+        // Monitors hold their own reservation even before the first samples.
+        if self.ctl.monitor.is_none() {
+            self.shared.want(on);
+        }
         if !on {
             let at = self.ctl.clock.at(now_ns());
             self.ctl.clock.pause(at);
@@ -548,6 +616,7 @@ impl VoiceWriter {
 
     pub fn playing(&self) -> bool {
         self.ctl.playing.load(Ordering::Acquire)
+            && self.ctl.monitor.as_ref().is_none_or(Monitor::ready)
     }
 
     /// 0 mutes: the sound is still taken and the clock runs.
@@ -574,7 +643,10 @@ impl VoiceWriter {
 
 impl Drop for VoiceWriter {
     fn drop(&mut self) {
-        if self.ctl.playing.swap(false, Ordering::AcqRel) {
+        let playing = self.ctl.playing.swap(false, Ordering::AcqRel);
+        if let Some(monitor) = &self.ctl.monitor {
+            monitor.revoke();
+        } else if playing {
             self.shared.want(false);
         }
         self.ctl.closed.store(true, Ordering::Release);
@@ -720,6 +792,11 @@ impl Voice {
             } => {
                 if ctl.closed.load(Ordering::Acquire) {
                     return false;
+                }
+                // Guard the consumer too. A queued microphone buffer (or a write
+                // racing a device failure) must never cross to another output.
+                if ctl.monitor.as_ref().is_some_and(|m| !m.ready()) {
+                    return true;
                 }
                 let now = ctl.epoch.load(Ordering::Acquire);
                 if now & 1 == 1 {

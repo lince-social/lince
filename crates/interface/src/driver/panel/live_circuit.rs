@@ -83,13 +83,31 @@ fn stream(rate: u32, mut filter: Filter, cancel: &AtomicBool) -> Result<Vec<Stri
     let output = devices::watch_output();
     let faults = output.borrow().failures;
     let audio = devices::audio()?;
-    let mut capture = audio.listen(None, 0.05, None);
     let wake = lince_wire::Wake::eventfd_always().map_err(|e| e.to_string())?;
     let mut playback = audio
-        .mixer()
-        .voice(Arc::new(lince_wire::media::MediaClock::new()), wake)
+        .monitor_voice(Arc::new(lince_wire::media::MediaClock::new()), wake)
         .map_err(|e| e.to_string())?;
     let started = Instant::now();
+    let ready = |voice: &lince_av::audio::VoiceWriter| -> Result<bool, String> {
+        let admitted = voice.output_ready();
+        // Preserve the device's original failure, even if ordinary sound recovered.
+        let open = output_open(&output.borrow(), faults)?;
+        Ok(admitted.map_err(|e| e.to_string())? && open)
+    };
+    // Never acquire the microphone while the default output is still being opened.
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            return Err("Live capture cancelled".into());
+        }
+        if started.elapsed() >= Duration::from_secs(5) {
+            return Err("No live output confirmed during the grant".into());
+        }
+        if ready(&playback)? {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    let mut capture = audio.listen(None, 0.05, None);
     let mut used = 0;
     let mut dropped = 0;
     let mut peak = 0;
@@ -98,7 +116,9 @@ fn stream(rate: u32, mut filter: Filter, cancel: &AtomicBool) -> Result<Vec<Stri
     let mut filtered = [0.; 256];
     let mut stereo = [0f32; 512];
     while started.elapsed() < Duration::from_secs(5) && !cancel.load(Ordering::Acquire) {
-        output_open(&output.borrow(), faults)?;
+        if !ready(&playback)? {
+            return Err("Monitored output closed".into());
+        }
         match capture.state() {
             ListenerState::Failed(reason) => return Err(reason),
             ListenerState::Live { rate: actual } if actual != rate => {
@@ -139,7 +159,7 @@ fn stream(rate: u32, mut filter: Filter, cancel: &AtomicBool) -> Result<Vec<Stri
     if cancel.load(Ordering::Acquire) {
         return Err("Live capture cancelled".into());
     }
-    if !output_open(&output.borrow(), faults)? || used == 0 {
+    if !ready(&playback)? || used == 0 {
         return Err("No live output confirmed during the grant".into());
     }
     Ok(vec![

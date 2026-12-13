@@ -87,7 +87,9 @@ The one and two output repeats at similar frequencies differed by less than 0.00
 
 At 10×, panning over dense text in private Niri met 1,201 of 1,201 targets at 0.564 ms. After the edge check changed, the same pan and the 16,384-card motion run each met 1,200 of 1,200 targets in private Niri. Their medians were 0.302 and 0.896 ms at sampled clocks of 2.37 and 2.74 GHz. Both matched the raw frame records. All 100 synthetic clicks reached the parent compositor, with 4.92 ms p95. This interval excludes the physical device and final scan-out.
 
-With the c08d21988 release probe from Actions run 49132592632, four 20 s trials on one headless 1,920 × 1,080 output on Iris Xe matched their raw frame records. Moving 1,000, 10,000 and 16,384 cards took 0.255, 0.640 and 0.915 ms of Stage CPU at the median. The 10,000-card run met 1,198 of 1,200 deadlines with one skipped target. The other two runs and a pan over 10,000 six-line cards each met all 1,200. The pan median was 0.334 ms. Repeat these inputs through the physical display path.
+With the c08d21988 release probe from Actions run 49132592632, six 20 s trials on one headless 1,920 × 1,080 output on Iris Xe matched their raw frame records. At 1,000, 10,000 and 16,384 cards, moving the cards took 0.255, 0.640 and 0.915 ms of Stage CPU at the median. Panning over six-line cards took 0.313, 0.334 and 0.359 ms respectively. Every pan draw list included two edges per card. Motion at 10,000 and pan at 16,384 each met 1,198 of 1,200 deadlines with one skipped target. The other four met all 1,200.
+
+In private Niri the same probe traced all 100 scripted presses at each card count. The p95 times to the parent compositor were 1.59, 2.53 and 2.69 ms respectively. These omit physical input and final display time. Repeat all three sizes on physical Park.
 
 On the same headless probe the 1× terrain flight met 1,198 of 1,200 deadlines with one skipped target and one late GPU frame. The 10× flight met all 1,200 deadlines and spent eight frames at the lowest quality. Stage CPU medians were 0.283 and 0.338 ms. With one and ten live synthetic programs on an idle canvas, both runs met all 1,201 deadlines at medians of 0.130 and 0.264 ms. Each program showed 1,201 frames with zero discarded commits and the scene settled after each run.
 
@@ -101,7 +103,9 @@ Use the measured output’s frames_on_time and frames_due for the 99 % check. Co
 
 On December 13 at 12:51 BRT, after the terminal fixture had closed, the owner left the installed Park desktop untouched for this sample. Over 60 s the active Stage thread used 2.770 s of CPU time, Content used 2.086 s and the process used 2.569 s of GPU render time. SQLx workers recorded 9,258 MiB of writes and 9,236 MiB of cancellations. The sample includes the existing desktop and open applications. Thread scheduling counts cannot identify the source of the updates.
 
-Over the same interval in a separate fresh profile, the updated debug executable ran two nested displays with a private accessibility bus enabled. Stage, Content and both accessibility threads recorded zero CPU time and zero scheduled runs. The GPU recorded no rendering. The runtime and database workers still ran. The profiles, hosts and builds differ, so use matching workloads on the physical release before attributing the difference to a fix.
+On December 13 the release and measure builds of c08d21988 ran in separate fresh profiles on one nested Park output at 1,920 × 1,080 and 60 Hz on Iris Xe. Accessibility was enabled. After 15 s to settle, both empty workspaces recorded zero scheduled runs for Stage, Content and accessibility and zero GPU rendering over 60 s. Runtime and database workers still ran.
+
+With one visible Time Castle, the clock advanced in both builds and Content ran 60 times in 60 s. The release used 265 ms of Stage CPU and 172 ms of GPU render time. The measure trace recorded 699 frames, each updating only a 424 × 424 region around the clock. Compare the empty, clock and active call cases again on the physical release. The installed desktop above had other applications open.
 
 ## Applications on this laptop
 

@@ -11,6 +11,7 @@ use nucleus::karma::{ReferenceKind, TypedUid};
 use nucleus::projection::{Context, Incomplete, MAX_SPANS, MAX_STEPS, Scheduled, Span};
 use nucleus::simulation::{Cause, Quantity, RuleOccurrence};
 use sha2::{Digest, Sha256};
+use store::projection::{PublishOutcome, SchedulePublication};
 use store::sqlx::Row;
 
 use crate::{Engine, EngineError};
@@ -40,7 +41,7 @@ struct Queue {
 
 fn finish_request(
     queue: &Mutex<Queue>,
-    superseded: bool,
+    unpublished: bool,
     changed: &tokio::sync::watch::Sender<crate::QueryChanges>,
 ) -> Option<(Request, crate::karma_runtime::KarmaDeadlineDirectorConfig)> {
     let next = {
@@ -49,7 +50,7 @@ fn finish_request(
         queue.active = next.as_ref().map(|(request, _)| request.clone());
         next
     };
-    if superseded && next.is_some() {
+    if unpublished && next.is_some() {
         crate::performance::add("schedule-projection-notifications-coalesced", 1);
     } else {
         crate::performance::add("schedule-projection-notifications", 1);
@@ -68,6 +69,7 @@ pub struct Metrics {
 #[derive(Default)]
 pub struct Controller {
     queue: Arc<Mutex<Queue>>,
+    revision_changed: Arc<tokio::sync::Notify>,
     task: Mutex<Option<tokio::task::JoinHandle<()>>>,
     expiry: Arc<Mutex<Option<(i64, tokio::task::JoinHandle<()>)>>>,
     context: Mutex<Option<Context>>,
@@ -169,11 +171,12 @@ impl Engine {
         {
             return Ok(());
         }
-        if queue.active.is_some() {
-            for previous in queue
-                .active
-                .iter()
-                .chain(queue.pending.iter().map(|(pending, _)| pending))
+        if let Some(active) = &queue.active {
+            if active.revision != request.revision {
+                self.projection.revision_changed.notify_waiters();
+            }
+            for previous in
+                std::iter::once(active).chain(queue.pending.iter().map(|(pending, _)| pending))
             {
                 if previous.revision == request.revision
                     && previous.context.actor == request.context.actor
@@ -191,6 +194,7 @@ impl Engine {
         }
         queue.active = Some(request.clone());
         let queue = self.projection.queue.clone();
+        let revision_changed = self.projection.revision_changed.clone();
         let store = self.store.clone();
         let changed = self.query_changed.clone();
         let metrics = self.projection.metrics.clone();
@@ -210,69 +214,21 @@ impl Engine {
                         &metrics,
                     )
                     .await;
-                    let mut superseded = false;
-                    match computed {
-                        Ok(calculated) => {
-                            if calculated.source_revision == request.revision {
-                                match store::projection::publish_schedule(
-                                    &store,
-                                    &request.context,
-                                    calculated.source_revision,
-                                    base,
-                                    calculated.expires_ms,
-                                    calculated.incomplete.as_ref(),
-                                    &calculated.spans,
-                                    &calculated.schedule,
-                                )
-                                .await
-                                {
-                                    Ok(true) => {
-                                        crate::performance::add(
-                                            "schedule-projection-publications",
-                                            1,
-                                        );
-                                        arm_expiry(&expiry, calculated.expires_ms, changed.clone())
-                                    }
-                                    Ok(false) => {
-                                        crate::performance::add(
-                                            "schedule-projection-superseded",
-                                            1,
-                                        );
-                                        crate::performance::add(
-                                            "schedule-projection-publication-superseded",
-                                            1,
-                                        );
-                                        superseded = true;
-                                    }
-                                    Err(error) => {
-                                        tracing::warn!(%error, "projection publication failed")
-                                    }
-                                }
-                            } else {
-                                crate::performance::add("schedule-projection-superseded", 1);
-                                crate::performance::add(
-                                    "schedule-projection-snapshot-superseded",
-                                    1,
-                                );
-                                superseded = true;
-                            }
+                    let publication = publish_result(&store, &request, base, computed).await;
+                    match publication {
+                        Publication::Current(deadline) => {
+                            arm_expiry(&expiry, deadline, changed.clone())
                         }
-                        Err(error) => {
-                            tracing::warn!(%error, "projection calculation failed");
-                            let _ = store::projection::publish(
-                                &store,
-                                &request.context,
-                                request.revision,
-                                base,
-                                base + 60_000,
-                                Some(&Incomplete::UnavailableRuntime {}),
-                                &[],
-                            )
-                            .await;
-                            arm_expiry(&expiry, base + 60_000, changed.clone());
+                        Publication::Superseded => {}
+                        Publication::Retry => {
+                            defer_retry(&queue, &revision_changed, request.revision).await;
                         }
                     }
-                    let next = finish_request(&queue, superseded, &changed);
+                    let next = finish_request(
+                        &queue,
+                        !matches!(publication, Publication::Current(_)),
+                        &changed,
+                    );
                     match next {
                         Some((next, next_config)) => {
                             request = next;
@@ -290,6 +246,92 @@ impl Engine {
         });
         *self.projection.task.lock().expect("projection task") = Some(task);
         Ok(())
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Publication {
+    Current(i64),
+    Superseded,
+    Retry,
+}
+
+async fn publish_result(
+    store: &store::Store,
+    request: &Request,
+    base: i64,
+    computed: Result<Calculated, EngineError>,
+) -> Publication {
+    let calculated = computed.unwrap_or_else(|error| {
+        tracing::warn!(%error, "projection calculation failed");
+        Calculated {
+            source_revision: request.revision,
+            expires_ms: base.saturating_add(60_000),
+            incomplete: Some(Incomplete::UnavailableRuntime {}),
+            spans: Vec::new(),
+            schedule: Vec::new(),
+        }
+    });
+    let expired = calculated.expires_ms <= nucleus::execution::now().timestamp_millis();
+    if calculated.source_revision != request.revision
+        || (expired
+            && store::projection::revision(&store.pool)
+                .await
+                .is_ok_and(|r| r != request.revision))
+    {
+        crate::performance::add("schedule-projection-superseded", 1);
+        crate::performance::add("schedule-projection-snapshot-superseded", 1);
+        return Publication::Superseded;
+    }
+    // The Store has a single projection slot. A result already stale at completion
+    // cannot serve any reader and would evict a still usable window.
+    if expired {
+        return Publication::Retry;
+    }
+    let publication = SchedulePublication {
+        context: &request.context,
+        source: calculated.source_revision,
+        base_ms: base,
+        expires_ms: calculated.expires_ms,
+        incomplete: calculated.incomplete.as_ref(),
+        spans: &calculated.spans,
+        schedule: &calculated.schedule,
+    };
+    match publication.publish_current(store).await {
+        Ok(PublishOutcome::Expired) => Publication::Retry,
+        Ok(PublishOutcome::Published)
+            if calculated.expires_ms <= nucleus::execution::now().timestamp_millis() =>
+        {
+            Publication::Retry
+        }
+        Ok(PublishOutcome::Published) => {
+            crate::performance::add("schedule-projection-publications", 1);
+            Publication::Current(calculated.expires_ms)
+        }
+        Ok(PublishOutcome::Superseded) => {
+            crate::performance::add("schedule-projection-superseded", 1);
+            crate::performance::add("schedule-projection-publication-superseded", 1);
+            Publication::Superseded
+        }
+        Err(error) => {
+            tracing::warn!(%error, "projection publication failed");
+            Publication::Retry
+        }
+    }
+}
+
+async fn defer_retry(queue: &Mutex<Queue>, revision_changed: &tokio::sync::Notify, revision: i64) {
+    // Keep this request active while waiting. Otherwise a refresh from any
+    // subscriber can restart the same unusable calculation immediately.
+    let changed = revision_changed.notified();
+    let superseded = queue
+        .lock()
+        .expect("projection queue")
+        .pending
+        .as_ref()
+        .is_some_and(|(pending, _)| pending.revision != revision);
+    if !superseded {
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(60), changed).await;
     }
 }
 
@@ -721,6 +763,113 @@ mod tests {
                 },
             },
         }
+    }
+
+    fn forecast(request: &Request, expires_ms: i64) -> Calculated {
+        Calculated {
+            source_revision: request.revision,
+            expires_ms,
+            incomplete: None,
+            spans: Vec::new(),
+            schedule: Vec::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn expired_calculations_preserve_a_current_window_and_respect_supersession() {
+        let engine = Engine::open_memory().await.unwrap();
+        let store = &engine.store;
+        let request = request(store::projection::revision(&store.pool).await.unwrap());
+        let base = request.context.window.from_ms;
+        let clock = Execution::new([4; 32], base).unwrap();
+        let publish =
+            |expires| publish_result(store, &request, base, Ok(forecast(&request, expires)));
+        assert_eq!(
+            clock.scope(publish(base + 60_000)).await,
+            Publication::Current(base + 60_000)
+        );
+        // Hold the single memory connection until the replacement has passed the
+        // engine's initial expiry check and is waiting to start the transaction.
+        let writer = store.pool.acquire().await.unwrap();
+        let waiting = clock.scope(publish(base + 1_000));
+        tokio::pin!(waiting);
+        assert!(futures::poll!(&mut waiting).is_pending());
+        clock.set_time(base + 1_000).unwrap();
+        drop(writer);
+        assert_eq!(waiting.await, Publication::Retry);
+        clock.set_time(base + 2_000).unwrap();
+        assert_eq!(clock.scope(publish(base + 1_000)).await, Publication::Retry);
+        assert_eq!(
+            store::projection::cached_until(store, &request.context, base + 2_000)
+                .await
+                .unwrap(),
+            Some(base + 60_000)
+        );
+        store::sqlx::query("UPDATE projection_source SET revision = revision + 1 WHERE id = 1")
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            clock.scope(publish(base + 1_000)).await,
+            Publication::Superseded
+        );
+    }
+
+    #[tokio::test]
+    async fn publication_failure_coalesces_refreshes_until_the_source_changes() {
+        let engine = Engine::open_memory().await.unwrap();
+        let store = &engine.store;
+        let config =
+            crate::karma_runtime::KarmaDeadlineDirectorConfig::for_host("projection".into())
+                .unwrap();
+        store::projection::set_runtime(&store.pool, config.projection_identity().unwrap().as_str())
+            .await
+            .unwrap();
+        let request = request(store::projection::revision(&store.pool).await.unwrap());
+        let base = request.context.window.from_ms;
+        let clock = Execution::new([5; 32], base).unwrap();
+        store::sqlx::query(
+            "CREATE TRIGGER block_forecast BEFORE INSERT ON projection_window
+            BEGIN SELECT RAISE(ABORT, 'publication denied'); END",
+        )
+        .execute(&store.pool)
+        .await
+        .unwrap();
+        let computed = Ok(forecast(&request, base + 60_000));
+        assert_eq!(
+            clock
+                .scope(publish_result(store, &request, base, computed))
+                .await,
+            Publication::Retry
+        );
+        assert!(
+            store::projection::cached_until(store, &request.context, base)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        let queue = &engine.projection.queue;
+        queue.lock().unwrap().active = Some(request.clone());
+        let retry = defer_retry(queue, &engine.projection.revision_changed, request.revision);
+        tokio::pin!(retry);
+        assert!(futures::poll!(&mut retry).is_pending());
+        let mut wider = request.context.clone();
+        wider.window.until_ms += 1_000;
+        clock.scope(engine.request_projection(wider)).await.unwrap();
+        assert!(futures::poll!(&mut retry).is_pending());
+        store::sqlx::query("UPDATE projection_source SET revision = revision + 1 WHERE id = 1")
+            .execute(&store.pool)
+            .await
+            .unwrap();
+        clock
+            .scope(engine.request_projection(request.context.clone()))
+            .await
+            .unwrap();
+        assert!(futures::poll!(&mut retry).is_ready());
+        assert_eq!(
+            queue.lock().unwrap().pending.as_ref().unwrap().0.revision,
+            request.revision + 1
+        );
     }
 
     #[test]

@@ -6,7 +6,7 @@ mod read;
 mod triggers;
 
 pub use inputs::{ManualInputs, manual_inputs, revision, set_runtime};
-pub use publication::{publish, publish_schedule};
+pub use publication::{PublishOutcome, SchedulePublication, publish, publish_schedule};
 pub use read::{
     Cached, cached_until, covered_window, previous_schedule, read, read_calendar, read_schedule,
 };

@@ -355,8 +355,11 @@ pub fn cantilever_deflection(
     {
         return Err("nonpositive section".into());
     }
-    let compliance = grain_rad.cos().powi(2) / 11e9 + grain_rad.sin().powi(2) / 0.6e9;
-    let result = 4.0 * load_n * length_m.powi(3) * compliance / (width_m * depth_m.powi(3));
+    let cos = grain_rad.cos();
+    let sin = grain_rad.sin();
+    let compliance = cos * cos / 11e9 + sin * sin / 0.6e9;
+    let result =
+        4.0 * load_n * super::cube(length_m) * compliance / (width_m * super::cube(depth_m));
     if !result.is_finite() {
         return Err("invalid grain or load".into());
     }

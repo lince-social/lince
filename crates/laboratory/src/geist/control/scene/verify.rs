@@ -101,7 +101,7 @@ pub(super) fn solid(shape: &super::doc::finish::Shape, unit: f64) -> Result<Soli
     let report = Solid {
         size_m: evaluated.size.map(|x| x * unit),
         area_m2: evaluated.area() * unit.powi(2),
-        volume_m3: evaluated.volume() * unit.powi(3),
+        volume_m3: evaluated.volume() * crate::geist::cube(unit),
         centroid_z_m: evaluated.centroid_height() * unit,
         anchors,
     };

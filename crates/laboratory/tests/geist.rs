@@ -17,6 +17,21 @@ use sha2::{Digest as _, Sha256};
 const FIXTURE: &[u8] = include_bytes!("fixtures/geist/v1/manifest.json");
 const FIXTURE_SHA256: &str = "a84d01a02dbaeb0bd0d0a989b78cfd0d178a36c916c0c074b05c0bd085e46a08";
 
+// Exercise the same resolved JSON features in the standalone optimized
+// harness and the desktop dependency graph. A reordered nested map or a
+// differently rounded section property changes the stored evidence digest.
+#[test]
+fn standalone_and_desktop_workers_share_the_evidence_encoding() {
+    use lince_laboratory::geist::engineering::cantilever_deflection;
+
+    let beam = cantilever_deflection(0.0, 10.0, 1.0, 0.04, 0.06).unwrap();
+    let sample = serde_json::json!({"stage": 5, "evidence": {"unit": "m", "deflection": beam}});
+    assert_eq!(
+        serde_json::to_string(&sample).unwrap(),
+        r#"{"stage":5,"evidence":{"unit":"m","deflection":0.00042087542087542086}}"#
+    );
+}
+
 fn fixture() -> Value {
     assert!(FIXTURE.len() < 16_384);
     let expected: [u8; 32] =

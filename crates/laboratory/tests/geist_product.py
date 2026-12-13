@@ -149,6 +149,24 @@ def collect_tests(status, output, report, selected):
         print("Worker measurements", verdicts, flush=True)
 
 
+def compare_matrices(first, second):
+    """A different binary may take longer. The pinned evidence must be identical."""
+    left, right = (json.loads(path.read_text()) for path in (first, second))
+    require(left["implementation_revision"] == right["implementation_revision"],
+            "Cannot compare matrices from different revisions")
+    trials = left["trials"]
+    require(len(trials) == len(right["trials"]) > 0, "Different or empty trial lists")
+    fields = ("fixture", "operation", "authority", "seed", "input_digest", "trace_digest",
+              "trace_bytes", "steps", "reported_feasible", "measurements", "repeated_trace")
+    differences = []
+    for index, (a, b) in enumerate(zip(trials, right["trials"])):
+        changed = [key for key in fields if a[key] != b[key]]
+        if changed:
+            differences.append({"trial": index, "fixture": a["fixture"], "fields": changed})
+    return {"reference_sha256": digest(first), "actual_sha256": digest(second),
+            "trials": len(trials), "differences": differences}
+
+
 def require(condition, detail):
     if not condition:
         raise AssertionError(str(detail))
@@ -436,6 +454,10 @@ def main():
     parser.add_argument("--performance", action="store_true",
                         help="Run the optimized training comparison and release meters from a measurement bundle")
     parser.add_argument("--relocate", action="store_true")
+    parser.add_argument("--worker", type=Path,
+                        help="Use another prebuilt Lince executable as the bounded study worker")
+    parser.add_argument("--compare-matrix", type=Path,
+                        help="Require the full trial traces to match another build of this revision")
     parser.add_argument("--revision")
     parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--plan-stage", choices=STAGES,
@@ -457,9 +479,12 @@ def main():
                     f"Expected an optimized release meter for {name}")
     require(not args.revision or args.revision == build["revision"], "Wrong suite revision")
     prepare(build, bundle, args.relocate)
+    worker = args.worker.resolve() if args.worker else bundle / "lince-laboratory-worker"
     report = {"revision":build["revision"], "machine":platform.platform(),
               "hardware_budgets":"unmeasured", "full":args.full, "runs":[],
               "suite_sha256":digest(bundle / "suite.json")}
+    if args.worker:
+        report["worker_sha256"] = digest(worker)
     def stage(name, argv=None):
         if args.only and name not in args.only:
             return
@@ -479,7 +504,9 @@ def main():
                     status["build"] = build["programs"][name]
                 if (bundle / "xkb").is_dir():
                     env["XKB_CONFIG_ROOT"] = str(bundle / "xkb")
-                env["LINCE_GEIST_TEST_WORKER"] = str(bundle / "lince-laboratory-worker")
+                env["LINCE_GEIST_TEST_WORKER"] = str(worker)
+                if "lince" in build["programs"]:
+                    env["LINCE_MCP_TEST_BIN"] = str(bundle / "lince")
                 if argv:
                     with (output / (name + ".log")).open("w") as log:
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
@@ -537,7 +564,7 @@ def main():
                 "journal": ["delegation", "query", "context"], "kernel": ["master", "activity"],
                 "store": ["karma"], "nucleus": ["geist", "karma::rule_field"],
                 "workspace": ["scene", "behavior", "areas", "model::"],
-                "interface": ["geist", "driver::action_binding", "driver::bench_castle",
+                "interface": ["geist", "driver::suite", "driver::action_binding", "driver::bench_castle",
                               "driver::joint", "driver::observed_layer", "driver::sensor_lamp",
                               "driver::structure"],
             }
@@ -555,6 +582,8 @@ def main():
             flags += filters.get(package, ["geist"])
         if args.full and name.startswith(("test-laboratory-", "test-interface-")):
             flags += ["--include-ignored", "--show-output"]
+        if args.full and name == "test-transport-transport":
+            flags.append("--include-ignored")
         stage(name, [bundle / name, *flags])
     stage("upgrade", [sys.executable, "-IB", Path("crates/store/tests/geist_upgrade.py")])
     stage("provider", [sys.executable, "-IB", Path(__file__).with_name("geist_provider.py")])
@@ -565,16 +594,24 @@ def main():
     drive("geist", "geist")
     if args.full:
         drive("interface", "all")
+        if "lince" in build["programs"]:
+            stage("study-restarts", [sys.executable, "-IB", Path(__file__).with_name("geist_studies.py"),
+                                     bundle / "lince", "--output", output / "study-restarts.json"])
     measured = {r["case"] for r in report["runs"] if r["outcome"] == "pass"}
     if METERS.issubset(measured):
         report["hardware_budgets"] = "passed on recorded host"
     elif args.performance and any(r["case"] in METERS and r["outcome"] == "fail" for r in report["runs"]):
         report["hardware_budgets"] = "not confirmed on recorded host"
+    if args.compare_matrix and (output / "matrix.json").is_file():
+        report["comparison"] = compare_matrices(args.compare_matrix, output / "matrix.json")
     gaps = join_report(output, report)
     failed = [r["case"] for r in report["runs"] if r["outcome"] != "pass"]
     unknown = set(args.only).difference(r["case"] for r in report["runs"])
     require(not unknown, f"Unknown or unavailable cases {sorted(unknown)}")
     require(report["runs"] and not failed, f"Failed cases {failed}")
+    if args.compare_matrix:
+        require("comparison" in report, "Comparing matrices needs --full and test-laboratory-geist")
+        require(not report["comparison"]["differences"], report["comparison"]["differences"])
     if args.full and not args.only:
         require(not gaps, f"Missing or unsuccessful integration cases {gaps}")
     print("Evidence", output / "report.json")

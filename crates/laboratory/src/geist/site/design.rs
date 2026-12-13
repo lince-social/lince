@@ -1702,8 +1702,8 @@ fn support(b: &Brief, members: &[Member], ledger: &Ledger) -> Result<Support, St
         return Err("ridge lacks bearing, contact or connections".into());
     }
     let load = b.roof_n_per_m;
-    let inertia = 0.1f64.powi(4) / 12.;
-    let deflection = 1000. * 5. * load * span.powi(4) / (384. * 11e9 * inertia);
+    let inertia = crate::geist::fourth_power(0.1) / 12.;
+    let deflection = 1000. * 5. * load * crate::geist::fourth_power(span) / (384. * 11e9 * inertia);
     let weak = deflection * 1.25;
     let mass_kg = ledger
         .stock()

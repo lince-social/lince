@@ -40,8 +40,9 @@ lince-worker = { path = "../worker" }
 # The source's identity and the retained answer's hash.
 blake3 = "=1.8.7"
 serde.workspace = true
-# Parameters and results; exact floating-point round trips for a reopened result.
-serde_json = { workspace = true, features = ["float_roundtrip"] }
+# The standalone worker must encode nested evidence maps in the same order
+# as the desktop and server, even when built without their other dependencies.
+serde_json = { workspace = true, features = ["float_roundtrip", "preserve_order"] }
 
 tempfile = "=3.27.0"
 

@@ -18,6 +18,18 @@ pub mod worker;
 
 pub type Digest = [u8; 32];
 
+// Trace bytes cross process and build-profile boundaries. A folded powi
+// can round differently from its runtime implementation. Keep the same
+// multiplication order for section properties and volume conversions.
+fn cube(x: f64) -> f64 {
+    (x * x) * x
+}
+
+fn fourth_power(x: f64) -> f64 {
+    let square = x * x;
+    square * square
+}
+
 pub fn digest(bytes: &[u8]) -> Digest {
     *blake3::hash(bytes).as_bytes()
 }

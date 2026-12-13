@@ -105,7 +105,9 @@ On December 13 at 12:51 BRT, after the terminal fixture had closed, the owner le
 
 On December 13 the release and measure builds of c08d21988 ran in separate fresh profiles on one nested Park output at 1,920 × 1,080 and 60 Hz on Iris Xe. Accessibility was enabled. After 15 s to settle, both empty workspaces recorded zero scheduled runs for Stage, Content and accessibility and zero GPU rendering over 60 s. Runtime and database workers still ran.
 
-With one visible Time Castle, the clock advanced in both builds and Content ran 60 times in 60 s. The release used 265 ms of Stage CPU and 172 ms of GPU render time. The measure trace recorded 699 frames, each updating only a 424 × 424 region around the clock. Compare the empty, clock and active call cases again on the physical release. The installed desktop above had other applications open.
+With one visible Time Castle, the clock advanced in both builds and Content ran 60 times in 60 s. The release used 265 ms of Stage CPU and 172 ms of GPU render time. The measure trace recorded 699 frames, each updating only a 424 × 424 region around the clock.
+
+In a separate 1,920 × 1,080 private Weston session on Iris Xe, the release test build of 97aaeb6a9 ran a two-person call with generated AV1 video and accessibility enabled. Decoded colors and displayed frames advanced at every 10 s check. After 15 s to settle, Stage used 236 ms of CPU and the process used 379 ms of GPU render time in 60 s. Content and accessibility stayed asleep. Repeat all three cases on the same physical Park release with the same output and profile settings.
 
 ## Applications on this laptop
 

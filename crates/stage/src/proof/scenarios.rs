@@ -572,6 +572,11 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
     let intervals: Vec<u64> = shown.windows(2).map(|w| w[1] - w[0]).collect();
     let window_s = (t1 - t0) as f64 * 1e-9;
     let full = f.iter().filter(|r| r.class == 1).count();
+    // A median just above the Workspace limit can round to 1.0000 ms.
+    // Retain the exact nearest rank for comparisons, with no value for missing data.
+    let mut cpu_ns: Vec<_> = f.iter().map(|r| u64::from(r.cpu_ns)).collect();
+    let cpu_p50_ns =
+        (!cpu_ns.is_empty() && !cpu_ns.contains(&0)).then(|| quantile(&mut cpu_ns, 0.5));
     let mean = |g: &dyn Fn(&FrameRec) -> u64| {
         if f.is_empty() {
             0.0
@@ -599,7 +604,8 @@ pub(crate) fn frame_stats(frames: &[FrameRec], t0: Ns, t1: Ns, period: u64) -> V
         "full_frames": full,
         "partial_frames": f.len() - full,
         "stage_compose_wall_ms": ms_summary(f.iter().map(|r| r.t_committed - r.t_latch).collect()),
-        "stage_compose_cpu_ms": ms_summary(f.iter().map(|r| r.cpu_ns as u64).collect()),
+        "stage_compose_cpu_ms": ms_summary(cpu_ns),
+        "stage_compose_cpu_p50_ns": cpu_p50_ns,
         "stage_compose_parts_mean_ms": {
             "build": round(mean(&|r| r.t_built - r.t_latch) / 1e6, 4),
             "stage_and_record": round(mean(&|r| r.t_recorded - r.t_built) / 1e6, 4),
@@ -846,12 +852,24 @@ pub fn idle(opts: &Options) -> Result<Value, String> {
 /// output. A failed arena allocation can leave it out of an otherwise valid
 /// frame. Check the list itself before accepting a timing sample.
 fn check_edges(frames: &[FrameRec], t0: Ns, t1: Ns, expected: u32) -> Result<(), String> {
-    if let Some(r) = frames.iter().find(|r| {
-        r.t_latch >= t0 && r.t_latch < t1 && r.class == 1 && r.n.list_edges != expected
-    }) {
+    // Stage counts the complete list before damage filtering, even for a
+    // partial redraw. Cursor-only and direct scan-out frames have no pass.
+    let mut saw_draw = false;
+    for r in frames.iter().filter(|r| (t0..t1).contains(&r.t_latch)) {
+        if r.n.passes == 0 && r.class != 1 {
+            continue;
+        }
+        saw_draw = true;
+        if r.n.list_edges != expected {
+            return Err(format!(
+                "incomplete scene at frame {}: expected {expected} edges, draw list contains {}",
+                r.serial, r.n.list_edges
+            ));
+        }
+    }
+    if !saw_draw && expected != 0 {
         return Err(format!(
-            "incomplete scene at frame {}: expected {expected} edges, draw list contains {}",
-            r.serial, r.n.list_edges
+            "incomplete scene: no draw in the measured window to verify {expected} edges"
         ));
     }
     Ok(())
@@ -2420,6 +2438,56 @@ mod deadline_tests {
         assert!(check_edges(&frames, 75, 175, 32_708).is_ok());
         assert!(check_edges(&frames, 75, 176, 32_708).is_err());
         assert!(check_edges(&frames, 175, 176, 0).is_ok());
+    }
+
+    #[test]
+    fn edge_evidence_must_come_from_a_draw_in_the_measured_window() {
+        let mut before = frame(100);
+        before.class = 1;
+        before.n.list_edges = 2_000;
+        let mut after = before;
+        after.t_latch = 175;
+        let cursor_only = frame(150);
+        assert!(check_edges(&[], 100, 175, 2_000).is_err());
+        assert!(check_edges(&[before, cursor_only, after], 100, 175, 2_000).is_err());
+        assert!(check_edges(&[cursor_only], 100, 175, 0).is_ok());
+    }
+
+    #[test]
+    fn partial_draws_count_the_edge_list_before_damage_filtering() {
+        let mut partial = frame(125);
+        partial.n.passes = 1;
+        partial.n.commands = 1;
+        partial.n.list_edges = 2_000;
+        let cursor_only = frame(150);
+        assert!(check_edges(&[partial, cursor_only], 100, 175, 2_000).is_ok());
+        let mut missing = partial;
+        missing.n.list_edges = 0;
+        assert!(check_edges(&[partial, missing], 100, 175, 2_000).is_err());
+    }
+
+    #[test]
+    fn cpu_budget_uses_the_unrounded_median_of_latched_frames() {
+        let timed = |t, cpu_ns| FrameRec {
+            t_built: t,
+            t_recorded: t,
+            t_submitted: t,
+            t_committed: t,
+            cpu_ns,
+            ..frame(t)
+        };
+        let frames = [
+            timed(100, 1),
+            timed(125, 1_000_001),
+            timed(150, 2_000_000),
+            timed(200, 1),
+        ];
+        let stats = frame_stats(&frames, 100, 175, 25);
+        assert_eq!(stats["stage_compose_cpu_ms"]["p50_ms"], 1.0);
+        assert_eq!(stats["stage_compose_cpu_p50_ns"], 1_000_001);
+        for missing in [vec![], vec![timed(125, 0)]] {
+            assert!(frame_stats(&missing, 100, 175, 25)["stage_compose_cpu_p50_ns"].is_null());
+        }
     }
 
     #[test]

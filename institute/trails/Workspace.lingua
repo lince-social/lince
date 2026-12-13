@@ -59,7 +59,7 @@ The reference setup is Linux on the i7-1165G7 laptop with 16 GiB, SSD and Iris X
 
 ## Reference measurements
 
-005a · On physical Park, measure the CPU time used to move dense scenes, deadlines, input latency and idle activity. The 1 ms CPU limit still fails at the placement cap. At 10,000 cards it depends on the run. Keep exact interpolation, transformed bounds and all visible edges including endpoints offscreen.
+005a · On physical Park, measure the CPU time used to move dense scenes, deadlines, input latency and idle activity. Both 10,000 cards and the placement cap have passed the 1 ms median in some runs and missed it in others. Keep exact interpolation, transformed bounds and all visible edges including endpoints offscreen.
 
 The December 13 local release ran one 20 s trial at a time at 1920 × 1080 and 60 Hz on Iris Xe. Each card had two edges. Every full frame contained the requested edge count. Each deadline counted once, including when two attempts targeted it. The CPU column is the median time Stage spent composing a frame. The frequency is a separate median sampled on the core most recently used by the Stage thread. It estimates clock conditions during a run.
 
@@ -75,9 +75,15 @@ The December 13 local release ran one 20 s trial at a time at 1920 × 1080 and 6
 | 16,384 · one headless output | 1,194 / 1,200 | 1.333 | 1.25 |
 | 16,384 · private Niri window inside Weston | 1,200 / 1,200 | 1.311 | 1.25 |
 
-The one and two output repeats at similar frequencies differed by less than 0.005 ms. An idle output accounts for 30 of the 16,384 placement slots. The release rejected 16,355 busy cards with a second output, 16,385 with a single output and the requested 100,000. Each rejection reported a full placement table and left no timing record. At the cap the two-output trial rebuilt the draw list on 556 frames. Neither single-output trial rebuilt it during motion. A faster rebuild alone cannot close the gap. At 10×, panning over dense text in private Niri met 1,201 of 1,201 targets at 0.564 ms. All 100 synthetic clicks reached the parent compositor, with 4.92 ms p95. This interval excludes the physical device and final scan-out.
+Five more runs in the same private Niri setup with the identical release binary met all 6,002 deadlines. The two 10,000-card medians were 0.563 and 0.642 ms at sampled clocks of 2.93 and 2.65 GHz. At 16,384 cards the medians were 0.877, 0.772 and 0.942 ms at 3.19, 3.03 and 3.21 GHz. Each frame sampled every card and its draw list contained all the requested edges. The trials did not isolate clock speed as the cause of the difference.
+
+The one and two output repeats at similar frequencies differed by less than 0.005 ms. An idle output accounts for 30 of the 16,384 placement slots. The release rejected 16,355 busy cards with a second output, 16,385 with a single output and the requested 100,000. Each rejection reported a full placement table and left no timing record. At the cap the two-output trial rebuilt the draw list on 556 frames. None of the single-output trials at the cap rebuilt it during motion. A faster rebuild alone cannot close the gap.
+
+At 10×, panning over dense text in private Niri met 1,201 of 1,201 targets at 0.564 ms. After the edge check changed, the same pan and the 16,384-card motion run each met 1,200 of 1,200 targets in private Niri. Their medians were 0.302 and 0.896 ms at sampled clocks of 2.37 and 2.74 GHz. Both matched the raw frame records. All 100 synthetic clicks reached the parent compositor, with 4.92 ms p95. This interval excludes the physical device and final scan-out.
 
 For physical Park use the same input counts and release settings. Record CPU and GPU frequencies, actual refresh, skipped targets and frame times. Compare the same single-output runs. Trace each miss to the responsible pass. A lost display or closed benchmark window invalidates the run.
+
+Use the measured output’s frames_on_time and frames_due for the 99 % check. Compare stage_compose_cpu_p50_ns directly with 1,000,000. Missing CPU data or zero due frames leave the result open. The older 97 % and 0.6 ms checks in stage-proof use different limits and the latter measures elapsed time. For motion and pan compare the reported scene counts with the requested counts. Every draw list must contain all the edges, even on a partial redraw. A cursor update alone gives no evidence about the list.
 
 - For motion and pan, use stage-proof with h1-synthetic and pan. Start at 1,000 cards and 2,000 edges, repeat at 10× and at the cap. Include six body lines for pan. Repeat one and ten live windows. Measure real press to flip against 33 ms p95.
 - For terrain, use h2 with --seconds 20 and --h2-scale 1 then 10. Keep setup outside the flight. The earlier 10× release once missed 74 targets, presented six frames late on the GPU and stayed at the lowest quality for 1,125 of 1,126 frames. Another release spent 76 frames there. Compare GPU residency, quality tiers, late frames and skipped targets on the same route. Check World rendering and occupied submission slots if the burst returns.

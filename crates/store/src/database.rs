@@ -133,7 +133,7 @@ enum FileMode {
     ReopenDurable,
 }
 
-fn single_connection_pool() -> SqlitePoolOptions {
+pub(crate) fn single_connection_pool() -> SqlitePoolOptions {
     SqlitePoolOptions::new()
         .max_connections(1)
         .idle_timeout(None)

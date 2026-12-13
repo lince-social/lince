@@ -62,6 +62,49 @@ async fn file_snapshot_preserves_sparse_rowids_schema_and_independent_contents()
 }
 
 #[tokio::test]
+async fn disposable_copy_includes_wal_pages_and_obeys_the_image_limit() {
+    let directory = tempfile::tempdir().unwrap();
+    let source = Store::open(&url(&directory.path().join("source.sqlite")))
+        .await
+        .unwrap();
+    sqlx::raw_sql("CREATE TABLE probe(data BLOB); INSERT INTO probe VALUES(zeroblob(65536))")
+        .execute(&source.pool)
+        .await
+        .unwrap();
+    let expected = source.state_hash().await.unwrap();
+    let bytes: i64 = sqlx::query_scalar(
+        "SELECT page_size * page_count FROM pragma_page_size, pragma_page_count",
+    )
+    .fetch_one(&source.pool)
+    .await
+    .unwrap();
+    let bytes = u64::try_from(bytes).unwrap();
+    assert!(
+        source
+            .snapshot_in_memory(bytes - 1)
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let copy = source.snapshot_in_memory(bytes).await.unwrap().unwrap();
+    assert_eq!(copy.state_hash().await.unwrap(), expected);
+    let file: String =
+        sqlx::query_scalar("SELECT file FROM pragma_database_list WHERE name='main'")
+            .fetch_one(&copy.pool)
+            .await
+            .unwrap();
+    assert!(file.is_empty());
+    sqlx::query("DELETE FROM probe")
+        .execute(&copy.pool)
+        .await
+        .unwrap();
+    assert_ne!(copy.state_hash().await.unwrap(), expected);
+    assert_eq!(source.state_hash().await.unwrap(), expected);
+    copy.pool.close().await;
+    source.pool.close().await;
+}
+
+#[tokio::test]
 async fn concurrent_wal_writes_leave_a_single_consistent_snapshot() {
     tokio::time::timeout(std::time::Duration::from_secs(30), async {
         let directory = tempfile::tempdir().unwrap();

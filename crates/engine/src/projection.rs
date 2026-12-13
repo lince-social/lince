@@ -349,6 +349,27 @@ fn arm_expiry(
     *expiry = Some((deadline, task));
 }
 
+// Forecasts discard their simulation database after one calculation. Keep small images
+// off the journal's disk and use the file-backed path for larger stores.
+const MEMORY_IMAGE_LIMIT: u64 = 256 * 1024 * 1024;
+
+async fn private_snapshot(
+    source: &store::Store,
+    max_bytes: u64,
+) -> Result<(store::Store, Option<tempfile::TempDir>), EngineError> {
+    let snapshot = crate::performance::Span::new("schedule-projection-snapshot-await");
+    if let Some(copy) = source.snapshot_in_memory(max_bytes).await? {
+        return Ok((copy, None));
+    }
+    let directory = tempfile::tempdir()?;
+    let path = directory.path().join("projection.sqlite");
+    source.snapshot_into(&path).await?;
+    drop(snapshot);
+    let _open = crate::performance::Span::new("schedule-projection-open-snapshot-await");
+    let copy = store::Store::open_existing_durable(&format!("sqlite://{}", path.display())).await?;
+    Ok((copy, Some(directory)))
+}
+
 pub async fn calculate(
     source: &store::Store,
     context: &Context,
@@ -411,17 +432,9 @@ pub async fn calculate(
         crate::performance::add("schedule-projection-manual-reads", 1);
         return finish_calculation(result);
     }
-    let directory = tempfile::tempdir()?;
-    let path = directory.path().join("projection.sqlite");
     metrics.snapshots.fetch_add(1, Ordering::Relaxed);
     crate::performance::add("schedule-projection-snapshots", 1);
-    let snapshot = crate::performance::Span::new("schedule-projection-snapshot-await");
-    source.snapshot_into(&path).await?;
-    drop(snapshot);
-    let open = crate::performance::Span::new("schedule-projection-open-snapshot-await");
-    let private =
-        store::Store::open_existing_durable(&format!("sqlite://{}", path.display())).await?;
-    drop(open);
+    let (private, _directory) = private_snapshot(source, MEMORY_IMAGE_LIMIT).await?;
     result.source_revision = store::projection::revision(&private.pool).await?;
     let key = context
         .key(execution_identity())
@@ -620,6 +633,24 @@ fn retain_payload_budget<T: serde::Serialize>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn simulation_copies_match_across_the_memory_cutoff() {
+        let source = store::Store::open_memory().await.unwrap();
+        let original = source.state_hash().await.unwrap();
+        let (memory, scratch) = private_snapshot(&source, MEMORY_IMAGE_LIMIT).await.unwrap();
+        assert!(scratch.is_none());
+        let (file, directory) = private_snapshot(&source, 0).await.unwrap();
+        let path = directory.as_ref().unwrap().path().join("projection.sqlite");
+        assert!(path.is_file());
+        for copy in [memory, file] {
+            assert_eq!(copy.state_hash().await.unwrap(), original);
+            copy.pool.close().await;
+        }
+        drop(directory);
+        assert!(!path.exists());
+        source.pool.close().await;
+    }
 
     #[tokio::test]
     async fn changing_sources_eventually_publish_a_current_reusable_forecast() {

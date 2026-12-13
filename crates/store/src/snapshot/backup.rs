@@ -3,6 +3,7 @@
 use std::{
     path::Path,
     ptr::NonNull,
+    str::FromStr,
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
@@ -18,7 +19,7 @@ use sqlx::{
     sqlite::{LockedSqliteHandle, SqliteConnectOptions, SqliteJournalMode, SqliteSynchronous},
 };
 
-use crate::StoreError;
+use crate::{Store, StoreError};
 
 struct Cancellation(Arc<AtomicBool>);
 
@@ -92,6 +93,54 @@ fn copy_pages(
     }
     nucleus::performance::add("store-snapshot-pages", pages.max(0) as u64);
     Ok(())
+}
+
+impl Store {
+    /// Makes a disposable, independently writable copy for simulation. Returns `None` when
+    /// the database image exceeds `max_bytes`. No durability is promised for this copy.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if SQLite cannot read or copy the snapshot.
+    pub async fn snapshot_in_memory(&self, max_bytes: u64) -> Result<Option<Store>, StoreError> {
+        // Measure and copy the same read transaction, including committed WAL pages.
+        let mut source = self.pool.begin().await?;
+        let (size, pages): (u32, u32) =
+            sqlx::query_as("SELECT page_size, page_count FROM pragma_page_size, pragma_page_count")
+                .fetch_one(&mut *source)
+                .await?;
+        if u64::from(size) * u64::from(pages) > max_bytes {
+            source.rollback().await?;
+            return Ok(None);
+        }
+        let options = SqliteConnectOptions::from_str("sqlite::memory:")?
+            .page_size(size)
+            .foreign_keys(true);
+        let pool = crate::database::single_connection_pool()
+            .connect_with(options)
+            .await?;
+        let mut destination = pool.acquire().await?;
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let _cancellation = Cancellation(cancelled.clone());
+        let runtime = tokio::runtime::Handle::current();
+        tokio::task::spawn_blocking(move || {
+            runtime.block_on(async move {
+                let _work = nucleus::performance::Span::new("store-snapshot-copy-worker-await");
+                let copied = {
+                    let mut from = source.lock_handle().await?;
+                    let mut to = destination.lock_handle().await?;
+                    copy_pages(&mut from, &mut to, &cancelled)
+                };
+                source.rollback().await?;
+                copied
+            })
+        })
+        .await
+        .map_err(|error| {
+            StoreError::Protocol(format!("database snapshot worker failed: {error}"))
+        })??;
+        Ok(Some(Store::from_pool(pool)))
+    }
 }
 
 pub(super) async fn snapshot(pool: &SqlitePool, path: &Path) -> Result<(), StoreError> {

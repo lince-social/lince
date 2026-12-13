@@ -354,7 +354,18 @@ mod tests {
     async fn dormant_owner_keys_retire_after_delivery_windows_without_deleting_authority_or_history()
      {
         let (engine, _directory, context) = fixture().await;
-        let now = nucleus::execution::now().timestamp();
+        let saved = store::records::get_extension(
+            &engine.store.pool,
+            &context,
+            SESSION_AUTHORITY_NAMESPACE,
+        )
+        .await
+        .unwrap();
+        let control: OwnerControl =
+            serde_json::from_value(saved.as_ref().unwrap()["control"].clone()).unwrap();
+        assert_eq!(control.expires_at, control.issued_at + AUTHORITY_LIFETIME);
+        // Maintenance can start in a later second than the signed grant.
+        let now = control.issued_at + 1;
         let account = format!("account:{context}");
         store::sqlx::query("INSERT INTO social_publication_job(hash,destination,kind,body,expires_at,state) VALUES('empty-receipt','host','snippet','',?,'accepted')")
             .bind(now + DELIVERY_WINDOW).execute(&engine.store.pool).await.unwrap();
@@ -363,13 +374,6 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        let saved = store::records::get_extension(
-            &engine.store.pool,
-            &context,
-            SESSION_AUTHORITY_NAMESPACE,
-        )
-        .await
-        .unwrap();
         assert!(!engine.social_maintain_context(&context, now).await.unwrap());
         assert_eq!(
             engine.social_reply_key_status(&context).await.unwrap()["reply_keys"],
@@ -392,7 +396,7 @@ mod tests {
         let deadline = engine.social_reply_key_status(&context).await.unwrap()["retire_after"]
             .as_i64()
             .unwrap();
-        assert!(deadline >= now + AUTHORITY_LIFETIME + DELIVERY_WINDOW);
+        assert_eq!(deadline, control.expires_at + DELIVERY_WINDOW);
         assert!(
             !engine
                 .social_maintain_context(&context, deadline - 1)

@@ -1147,7 +1147,10 @@ fn builder(lab: Rc<Lab>) -> Builder {
             look::text(look::BODY, look::ACCENT),
             "Remove",
         );
-        look::make_button(w, remove, Some(REMOVE.into()), move |w| w.remove(&[item]));
+        look::make_button(w, remove, Some(REMOVE.into()), move |w| {
+            w.remove(&[item]);
+            crate::store::forget(w, &[item]);
+        });
         look::paragraph(w, frame, look::SMALL, look::MUTED, NOTE);
 
         // The shelf: the selections, the places and every bench, in lines that wrap at the
@@ -2590,6 +2593,26 @@ fn builder(lab: Rc<Lab>) -> Builder {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_the_laboratory_from_its_header_releases_the_open_panel() {
+        use lince_content::{
+            harness::{StageDouble, headless_content},
+            vocab::Lod,
+        };
+
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1000., 900.]);
+        let state = lab(stage.w());
+        assert!(declare(stage.w(), 1, KIND, TITLE, &[], Pid::generate(), 0));
+        stage.place(1, [16., 16.], SIZE, Lod::Live);
+        stage.attach();
+        assert_eq!(state.items.borrow().as_slice(), &[1]);
+        stage.click(Role::Button, REMOVE).unwrap();
+        assert!(!stage.w().items.contains_key(&1));
+        assert!(state.items.borrow().is_empty(), "the panel must open again");
+    }
 
     #[test]
     fn the_runs_lines_are_read_as_progress() {

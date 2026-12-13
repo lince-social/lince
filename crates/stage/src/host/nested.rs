@@ -57,7 +57,7 @@ use winit::application::ApplicationHandler;
 use winit::dpi::PhysicalSize;
 use winit::event::{ElementState, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
-use winit::platform::pump_events::EventLoopExtPumpEvents;
+use winit::platform::pump_events::{EventLoopExtPumpEvents, PumpStatus};
 use winit::platform::wayland::EventLoopBuilderExtWayland;
 use winit::window::{Fullscreen, Window, WindowId};
 
@@ -412,6 +412,8 @@ pub struct NestedHost {
     activation: Option<String>,
     /// A present thread reported its surface gone: nothing can be hidden or shown any more.
     lost: bool,
+    /// A dead parent socket stays readable forever. Leave the Stage loop on this turn.
+    disconnected: bool,
 }
 
 impl std::fmt::Debug for NestedHost {
@@ -425,6 +427,15 @@ impl std::fmt::Debug for NestedHost {
 
 fn platform(e: impl std::fmt::Display) -> GpuError {
     GpuError::Platform(e.to_string())
+}
+
+fn pump_parent(event_loop: &mut EventLoop<()>, app: &mut App) -> GpuResult<()> {
+    match event_loop.pump_app_events(None, app) {
+        PumpStatus::Continue => Ok(()),
+        PumpStatus::Exit(code) => Err(platform(format!(
+            "nested Wayland event loop exited ({code})"
+        ))),
+    }
 }
 
 impl NestedHost {
@@ -448,7 +459,7 @@ impl NestedHost {
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 std::time::Instant::now() + Duration::from_millis(20),
             ));
-            let _ = event_loop.pump_app_events(None, &mut app);
+            pump_parent(&mut event_loop, &mut app)?;
         }
         if let Some(e) = app.error.take() {
             return Err(platform(e));
@@ -460,7 +471,7 @@ impl NestedHost {
             event_loop.set_control_flow(ControlFlow::WaitUntil(
                 std::time::Instant::now() + Duration::from_millis(20),
             ));
-            let _ = event_loop.pump_app_events(None, &mut app);
+            pump_parent(&mut event_loop, &mut app)?;
         }
         event_loop.set_control_flow(ControlFlow::Poll);
         app.events.clear();
@@ -601,7 +612,21 @@ impl NestedHost {
             queued: Vec::new(),
             activation: None,
             lost: false,
+            disconnected: false,
         })
+    }
+
+    fn dispatch_parent(&mut self) -> (usize, usize) {
+        if self.disconnected {
+            return (0, 0);
+        }
+        let seat = self
+            .seat
+            .as_mut()
+            .map_or(0, |s| s.dispatch(&mut self.seat_events));
+        let tap = self.tap.dispatch(&mut self.wl_events);
+        self.disconnected = self.tap.disconnected();
+        (seat, tap)
     }
 
     /// The present thread's events for output `o` (sent without a wake, DR-59): an acquired image
@@ -798,11 +823,8 @@ impl Host for NestedHost {
             || (self.shown == Visibility::Hiding
                 && self.hide_told
                 && !self.outs.iter().any(|o| o.in_present));
-        if let Some(seat) = self.seat.as_mut() {
-            queued |= seat.dispatch(&mut self.seat_events) > 0;
-        }
-        queued |= self.tap.dispatch(&mut self.wl_events) > 0;
-        if queued {
+        let (seat, tap) = self.dispatch_parent();
+        if self.disconnected || queued || seat > 0 || tap > 0 {
             return true;
         }
         match self.tap.prepare_read() {
@@ -822,12 +844,10 @@ impl Host for NestedHost {
             return;
         };
         if ready & 1 != 0 {
+            self.parent.reads += 1;
             match guard.read() {
-                Ok(n) => {
-                    self.parent.reads += 1;
-                    self.parent.events += n as u64;
-                }
-                Err(_) => self.parent.reads += 1,
+                Ok(n) => self.parent.events += n as u64,
+                Err(_) => self.disconnected = self.tap.disconnected(),
             }
         }
     }
@@ -1030,12 +1050,18 @@ impl Host for NestedHost {
         serde_json::json!({ "outputs": outputs, "parent_noise_hz": self.app.opts.parent_noise_hz, "parent": self.parent })
     }
 
+    fn disconnected(&self) -> bool {
+        self.disconnected
+    }
+
     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
-        if let Some(seat) = self.seat.as_mut() {
-            self.parent.seat_events += seat.dispatch(&mut self.seat_events) as u64;
+        let (seat, tap) = self.dispatch_parent();
+        self.parent.seat_events += seat as u64;
+        self.parent.tap_events += tap as u64;
+        if self.disconnected || pump_parent(&mut self.event_loop, &mut self.app).is_err() {
+            self.disconnected = true;
+            return;
         }
-        self.parent.tap_events += self.tap.dispatch(&mut self.wl_events) as u64;
-        let _ = self.event_loop.pump_app_events(None, &mut self.app);
         let told_before = self.hide_told;
         events.append(&mut self.queued);
         self.hide_told = self.shown == Visibility::Hiding;

@@ -491,6 +491,13 @@ fn stage_main<H: Host>(
     Ok(report)
 }
 
+fn check_stage(status: &StageStatus) -> Result<(), String> {
+    if status.fatal.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err("Stage stopped after a fatal host or event-loop error".into());
+    }
+    Ok(())
+}
+
 impl Rig {
     /// Starts the Stage thread, the stand-in threads and builds the scene.
     pub fn start(cfg: RigConfig) -> Result<Rig, String> {
@@ -707,6 +714,9 @@ impl Rig {
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
+            if self.status.fatal.load(std::sync::atomic::Ordering::Relaxed) {
+                return false;
+            }
             if pred(&self.status) {
                 return true;
             }
@@ -736,6 +746,7 @@ impl Rig {
             .raster_join
             .join()
             .map_err(|_| "raster thread panicked".to_string())?;
+        check_stage(&self.status)?;
         Ok(RigReport {
             stage,
             content,

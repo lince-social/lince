@@ -1,7 +1,7 @@
 //! Waiting for a rig's Stage: brought up, settled, its late pipelines made, its frames shown.
 //! Shared by the proof's scenarios and the tests that drive a rig.
 
-use super::Rig;
+use super::{Rig, check_stage};
 use crate::stage::StageStatus;
 use crate::stage::proto::StageCtl;
 use std::sync::atomic::Ordering;
@@ -74,6 +74,7 @@ fn bring_up_inner(rig: &Rig, t0: std::time::Instant, outputs: usize) -> Result<f
             && s.text_quiet.load(Ordering::Relaxed)
     };
     if !rig.wait_until(Duration::from_secs(60), arrived) {
+        check_stage(&rig.status)?;
         return Err(format!(
             "content did not arrive: {} summaries for {} demanded",
             rig.status.summaries.load(Ordering::Relaxed),
@@ -100,6 +101,7 @@ pub fn wait_pipelines(rig: &Rig) {
     }
     let deadline = std::time::Instant::now() + Duration::from_secs(120);
     while crate::gpu::cache::STARTUP.late_ns.load(Ordering::Relaxed) == 0
+        && !rig.status.fatal.load(Ordering::Relaxed)
         && std::time::Instant::now() < deadline
     {
         sleep(0.01);
@@ -115,6 +117,7 @@ pub fn wait_shown(rig: &mut Rig) -> Result<(), String> {
     let outputs = rig.info.outputs.len();
     let mut good = 0;
     while good < 3 {
+        check_stage(&rig.status)?;
         if std::time::Instant::now() > deadline {
             return Err(
                 "the host does not show the busy output's frames (is its window visible?)".into(),
@@ -140,6 +143,7 @@ pub fn settle(rig: &Rig, outputs: usize) -> Result<(), String> {
         if !rig.wait_until(Duration::from_secs(20), |s| {
             all_idle(s, outputs) && s.text_quiet.load(Ordering::Relaxed)
         }) {
+            check_stage(&rig.status)?;
             let s = &rig.status;
             let per: Vec<String> = (0..outputs)
                 .map(|o| {

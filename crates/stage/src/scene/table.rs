@@ -299,31 +299,32 @@ impl<T: Pod> Table<T> {
         self.dirty.add(slot);
     }
 
-    /// Change the existing part of a contiguous run. A skipped slot keeps
-    /// its previous contents and dirty state. Stop before the first break or
-    /// absent slot, so callers can handle growth with ordinary single writes.
+    /// Update a contiguous run in place. The callback writes a slot only when
+    /// returning Continue(true). Skips keep their previous contents and dirty
+    /// state. Stop before the first break or absent slot.
     /// Returns the number of consumed slots and the number actually written.
     #[inline(always)]
     pub(crate) fn update_run(
         &mut self,
         first: u32,
         count: usize,
-        mut update: impl FnMut(u32, &T) -> ControlFlow<(), Option<T>>,
+        mut update: impl FnMut(u32, &mut T) -> ControlFlow<(), bool>,
     ) -> (usize, u32) {
+        let Some(slots) = self.shadow.get_mut(first as usize..) else {
+            return (0, 0);
+        };
+        let len = slots.len().min(count);
         let mut start = first;
         let mut at = first;
         let mut changed = 0;
-        for slot in self.shadow.iter_mut().skip(first as usize).take(count) {
+        for slot in &mut slots[..len] {
             match update(at, slot) {
                 ControlFlow::Break(()) => break,
-                ControlFlow::Continue(None) => {
+                ControlFlow::Continue(false) => {
                     self.dirty.add_sequence(start, at);
                     start = at + 1;
                 }
-                ControlFlow::Continue(Some(value)) => {
-                    *slot = value;
-                    changed += 1;
-                }
+                ControlFlow::Continue(true) => changed += 1,
             }
             at += 1;
         }
@@ -487,11 +488,14 @@ mod tests {
                     changed += 1;
                 }
             }
-            let actual = grouped.update_run(first, 2500, |k, prev| {
+            let actual = grouped.update_run(first, 2500, |k, slot| {
                 if k == stop {
                     ControlFlow::Break(())
+                } else if k % 400 < 300 {
+                    *slot += 1;
+                    ControlFlow::Continue(true)
                 } else {
-                    ControlFlow::Continue((k % 400 < 300).then_some(*prev + 1))
+                    ControlFlow::Continue(false)
                 }
             });
             assert_eq!(actual, ((end - first) as usize, changed));

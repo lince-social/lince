@@ -249,7 +249,7 @@ fn resolve_full_run(
     };
     use std::ops::ControlFlow::{Break, Continue};
     let limit = (pl.len().saturating_sub(first) as usize).min(next.poses.len());
-    roots.update_run(first, limit, |row, old| {
+    roots.update_run(first, limit, |row, root| {
         let k = (row - first) as usize;
         let i = row as usize;
         if next.poses[k].0 != row || pl.workspace[i] != workspace {
@@ -263,14 +263,15 @@ fn resolve_full_run(
             return Break(());
         }
         if authority == Authority::Held {
-            return Continue(None);
+            return Continue(false);
         }
         let pose = sampled_pose(previous, next, k, sampler);
         if pose == pl.resolved[i] {
-            return Continue(None);
+            return Continue(false);
         }
         pl.last_move_ns[i] = now;
-        Continue(Some(pl.resolve_motion_near(row, pose, Some(old.cell))))
+        pl.resolve_motion_into(row, pose, Some(root.cell), root);
+        Continue(true)
     })
 }
 

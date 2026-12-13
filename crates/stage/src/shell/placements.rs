@@ -223,16 +223,20 @@ impl Placements {
     /// deltas into old bounds or reuse a previous root's axes, clip or visibility.
     #[inline(always)]
     pub(crate) fn resolve_motion(&mut self, row: Row, pose: Pose) -> RootGpu {
-        self.resolve_motion_near(row, pose, None)
+        let mut root = RootGpu::default();
+        self.resolve_motion_into(row, pose, None, &mut root);
+        root
     }
 
+    /// Fill the table slot directly. The previous cell is only a split hint.
     #[inline(always)]
-    pub(crate) fn resolve_motion_near(
+    pub(crate) fn resolve_motion_into(
         &mut self,
         row: Row,
         pose: Pose,
         hint: Option<[i32; 3]>,
-    ) -> RootGpu {
+        root: &mut RootGpu,
+    ) {
         let i = row as usize;
         self.resolved[i] = pose;
         let h = self.half_ext[i];
@@ -243,7 +247,8 @@ impl Placements {
             || !h[0].is_finite()
             || !h[1].is_finite()
         {
-            return self.resolve_transformed_root(row);
+            self.resolve_transformed_root(row, root);
+            return;
         }
         let (hx, hy) = (f64::from(h[0]), f64::from(h[1]));
         let x = pose.pos[0] - hx;
@@ -255,7 +260,7 @@ impl Placements {
         self.sphere_r[i] = (h[0] * h[0] + h[1] * h[1] + h[2] * h[2]).sqrt();
         let (cx, fx) = motion_cell(x, hint.map(|c| c[0]));
         let (cy, fy) = motion_cell(y, hint.map(|c| c[1]));
-        RootGpu {
+        *root = RootGpu {
             cell: [cx, cy, 0],
             flags: self.base_root_flags(i),
             off: [fx, fy, 0.0],
@@ -263,14 +268,14 @@ impl Placements {
             m0: [1.0, 0.0, 0.0, f32::from_bits(self.clip[i])],
             m1: [0.0, 1.0, 0.0, 1.0],
             m2: [0.0, 0.0, 1.0, 0.0],
-        }
+        };
     }
 
     // Keep quaternion and general scale work out of the flat pose loop.
     #[inline(never)]
-    fn resolve_transformed_root(&mut self, row: Row) -> RootGpu {
+    fn resolve_transformed_root(&mut self, row: Row, root: &mut RootGpu) {
         self.refresh_bounds(row);
-        self.root(row)
+        *root = self.root(row);
     }
 
     /// The root record of a row: where its box's top-left corner is and how item-local units
@@ -544,6 +549,7 @@ mod tests {
     #[test]
     fn sampled_motion_matches_fresh_bounds_and_root_across_transitions() {
         let mut pl = Placements::default();
+        let mut slot = RootGpu::default();
         let row = pl
             .push(0, Pose::flat(0., 0.), [3.1, 5.2, 1.], 0, Authority::Physics)
             .unwrap();
@@ -577,6 +583,14 @@ mod tests {
             let radius = pl.sphere_r[0];
             pl.refresh_bounds(row);
             assert_eq!(radius, pl.sphere_r[0]);
+            // Carry the entire previous slot across every transition, including
+            // changes of clip, scale, rotation and depth followed by flat motion.
+            pl.resolve_motion_into(row, pose, Some(slot.cell), &mut slot);
+            assert_eq!(
+                bytemuck::bytes_of(&slot),
+                bytemuck::bytes_of(&root),
+                "step {k}"
+            );
         }
     }
 

@@ -1595,6 +1595,10 @@ impl<H: Host> Stage<H> {
             if block {
                 self.host.after_wake(host_bits);
             }
+            if host_ready && self.host.disconnected() {
+                self.status.fatal.store(true, Ordering::Relaxed);
+                break;
+            }
             if block && n > 0 {
                 let c = &mut self.counters;
                 c.turns_woken += 1;
@@ -1638,6 +1642,10 @@ impl<H: Host> Stage<H> {
             if host_ready || self.host_wants_poll() {
                 beat!(self, host);
                 self.on_host();
+                if self.host.disconnected() {
+                    self.status.fatal.store(true, Ordering::Relaxed);
+                    break;
+                }
                 self.compose_due();
             }
             if timers != 0 {

@@ -59,6 +59,13 @@ pub enum Job {
         input: u32,
         parameters: Vec<u8>,
     },
+    /// Return a potentially large method result only through verified staging.
+    /// The frame carries a 32-byte digest instead of a second copy of the file.
+    StoredMethod {
+        name: String,
+        input: u32,
+        parameters: Vec<u8>,
+    },
 }
 
 /// The hostile jobs of B53.
@@ -102,8 +109,9 @@ pub enum JobResult {
     },
     Guest(GuestOutcome),
     Probe(ProbeResult),
-    /// A registered method's answer, in its own encoding; also written to staging as
-    /// [`METHOD_ANSWER`] and adopted by hash.
+    /// The method writes its answer to [`METHOD_ANSWER`] for adoption by hash.
+    /// `answer` is the inline result for [`Job::Method`] or the BLAKE3 digest
+    /// of the staged result for [`Job::StoredMethod`].
     Method {
         name: String,
         answer: Vec<u8>,
@@ -128,8 +136,16 @@ impl JobResult {
             JobResult::Guest(outcome) => outcome.words(),
             JobResult::Probe(ProbeResult::Denied(why)) => format!("denied: {why}"),
             JobResult::Probe(ProbeResult::Escaped(what)) => format!("escaped its limits: {what}"),
-            JobResult::Method { name, answer, .. } => {
-                format!("{name} answered with {} bytes", answer.len())
+            JobResult::Method {
+                name,
+                answer,
+                outputs,
+            } => {
+                let len = outputs
+                    .iter()
+                    .find(|o| o.name == METHOD_ANSWER)
+                    .map_or(answer.len() as u64, |o| o.len);
+                format!("{name} answered with {len} bytes")
             }
             JobResult::Failed(why) => format!("failed: {why}"),
         }

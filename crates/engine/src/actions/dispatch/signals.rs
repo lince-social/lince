@@ -29,15 +29,25 @@ impl Engine {
             } => {
                 self.require_permission(actor.as_deref(), "organ:update")
                     .await?;
-                if source_kind != "command"
-                    || nucleus::parse_duration(&schedule).is_none_or(|seconds| seconds <= 0)
+                let unit = match source_kind.as_str() {
+                    "geist" => {
+                        crate::karma_geist::require_operator()?;
+                        crate::karma_geist::Producer::parse(&source)?.unit
+                    }
+                    "command" => None,
+                    _ => return Err(EngineError::Consequence("Unknown Signal producer".into())),
+                };
+                if !(source_kind == "geist" && schedule.is_empty())
+                    && nucleus::parse_duration(&schedule)
+                        .is_none_or(|seconds| seconds <= 0 || u32::try_from(seconds).is_err())
                 {
                     return Err(EngineError::Consequence(
-                        "Signal needs a command and a positive sampling period".into(),
+                        "Use a positive Signal sampling period or an event-driven Geist Signal"
+                            .into(),
                     ));
                 }
                 outcome.created = Some(
-                    store::misc::create_signal(
+                    store::misc::create_signal_for(
                         &self.store.pool,
                         store::misc::NewSignal {
                             slug: &slug,
@@ -46,14 +56,11 @@ impl Engine {
                             source: &source,
                             schedule: &schedule,
                         },
+                        actor.as_deref(),
+                        unit.as_deref(),
                     )
                     .await?,
                 );
-                store::sqlx::query("UPDATE signal SET actor_uid = ? WHERE record_uid = ?")
-                    .bind(actor.as_deref())
-                    .bind(outcome.created.as_deref())
-                    .execute(&self.store.pool)
-                    .await?;
             }
             _ => return Err(invalid_dispatch()),
         }

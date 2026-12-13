@@ -38,6 +38,11 @@ impl Kind {
                 "Discover Lince's native API. With no action, returns the Record fields, action names and usage. With an action name, returns its exact JSON schema, including referenced types. Protein and Actions are the same API the interface uses.",
                 json!({"type":"object","properties":{"action":{"type":"string"}},"additionalProperties":false}),
             ),
+            Kind::Geist => (
+                "lince_geist",
+                "Compose, train and preview a behavior. Start with a describe request. Supply owner and member for their exact schema. Install a proposed draft for the operator to enable. Invoke only a binding delegated to this Fiote. Keep each invocation ticket for retries. For a paged reply, pass next as the JSON request until null, then concatenate json_chunk strings and parse once. Finish paging within two minutes before opening another large reply.",
+                json!({"type":"object","properties":{"request":{"type":"string","description":"A JSON request for the running Cell, beginning with a do field. Use describe for the draft format, engine for native operations, protein for readings and laboratory for experiments."}},"required":["request"],"additionalProperties":false}),
+            ),
             Kind::Query => (
                 "lince_query",
                 "Run a Protein query with this session's access. Read saved Proteins, Records, assertions, people, threads, facts and other sources. Results are bounded; narrow the query or select fewer fields if too large. Use lince_read_record before editing. Use lince_describe for the Protein schema.",

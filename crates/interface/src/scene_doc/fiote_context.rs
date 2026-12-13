@@ -25,7 +25,7 @@ use lince_journal::model::context::{
 use lince_journal::model::delegation::Operation;
 use lince_journal::model::query::{Bounds, Fields, Server, fixture};
 use lince_journal::model::{Desk, Edit, ModelStore};
-use lince_scene::doc::{Coordinate, DocOp, Document, Occurrence};
+use lince_scene::doc::{Coordinate, DocOp, Occurrence};
 use lince_scene::ids::SlotId;
 use lince_scene::model::Text;
 use lince_workspace::scene::fiote_context as view;
@@ -117,17 +117,16 @@ fn frame_of(served: &Served) -> Option<context::Frame> {
 fn frame_name(
     frame: Option<&context::Frame>,
     session: &Session,
-    doc: &Document,
+    server: &Server,
 ) -> Option<Arc<str>> {
     let f = frame?;
     let Some(alias) = f.anchor else {
         return Some(Arc::from("root"));
     };
     let name = session
-        .occurrence(alias)
-        .and_then(|o| doc.placements.get(&o.placement))
-        .and_then(|p| doc.definitions.get(&p.definition))
-        .map_or_else(|| "a placement".to_string(), |d| d.name.to_string());
+        .projected_item(server, alias)
+        .and_then(|item| item.name.as_ref())
+        .map_or_else(|| "a placement".to_string(), |name| name.to_string());
     Some(Arc::from(name))
 }
 
@@ -268,7 +267,7 @@ fn ask(s: &mut State, since: bool) -> Result<String, String> {
             },
         )
         .map_err(|e| e.to_string())?;
-    let frame = frame_name(frame_of(&served).as_ref(), session, store.document());
+    let frame = frame_name(frame_of(&served).as_ref(), session, server);
     let shown = shown_of(&served, cap, frame);
     s.continuation = match &served {
         Served::Whole(c) => c.next.clone(),
@@ -290,7 +289,7 @@ fn next(s: &mut State) -> Result<String, String> {
     match session.resume(server, store.document(), &continuation) {
         Ok(page) => {
             let served = Served::Whole(page);
-            let frame = frame_name(frame_of(&served).as_ref(), session, store.document());
+            let frame = frame_name(frame_of(&served).as_ref(), session, server);
             s.continuation = match &served {
                 Served::Whole(c) => c.next.clone(),
                 Served::Delta(_) => None,

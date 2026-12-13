@@ -1,0 +1,19 @@
+# A real bounded study in the drive case's private data directory. No provider.
+case geist_visit_replay_and_keep
+tags geist
+output 1600x1000
+timeout 60
+
+place "Laboratory"
+wait for button "Geist" in "Laboratory"
+click button "Geist" in "Laboratory"
+wait for button "Run experiment" in "Laboratory"
+click button "Run experiment" in "Laboratory"
+wait for label "Laboratory status" in "Laboratory" value "Welcome · 1 push*"
+click button "Keep result" in "Laboratory"
+wait for label "Laboratory status" in "Laboratory" value "Kept *"
+click button "Reopen result" in "Laboratory"
+wait for label "Laboratory status" in "Laboratory" value "Reopened *"
+click button "Replay result" in "Laboratory"
+wait for label "Laboratory status" in "Laboratory" value "Replayed offline*"
+tree

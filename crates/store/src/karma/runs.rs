@@ -18,6 +18,8 @@ use sqlx::{Row, Sqlite, SqlitePool, Transaction};
 use super::occurrences::{self, KarmaOccurrenceRow};
 use crate::StoreError;
 
+mod inputs;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OccurrenceProgramEpochRow {
     pub epoch_hash: CanonicalHash,
@@ -61,6 +63,21 @@ struct PreparedStateMutation {
 #[async_trait::async_trait]
 pub trait ExternalInputResolver: Send + Sync {
     async fn saved_protein(&self, view_uid: &str) -> Result<Option<LiteralValue>, StoreError>;
+
+    async fn saved_protein_for(
+        &self,
+        actor: Option<&str>,
+        view_uid: &str,
+    ) -> Result<Option<LiteralValue>, StoreError> {
+        if actor.is_some() {
+            return Ok(None);
+        }
+        self.saved_protein(view_uid).await
+    }
+
+    async fn permits_reads(&self, actor: Option<&str>, _records: &[String]) -> bool {
+        actor.is_none()
+    }
 }
 
 pub async fn process_next_occurrence(
@@ -71,6 +88,7 @@ pub async fn process_next_occurrence(
     resolver: Option<&dyn ExternalInputResolver>,
 ) -> Result<Option<ProgramProcessingTurn>, StoreError> {
     let now = canonical_time(now)?;
+    super::events::ingest_page(pool, now).await?;
     let Some((occurrence, mut epoch)) = freeze_next_epoch(pool, now).await? else {
         return Ok(None);
     };
@@ -86,7 +104,8 @@ pub async fn process_next_occurrence(
             .members
             .get(ordinal)
             .ok_or_else(|| protocol("Program epoch cursor is outside its frozen member set"))?;
-        let prepared = evaluate_member(pool, &occurrence, &epoch, member, limits, resolver).await?;
+        let prepared =
+            evaluate_member(pool, &occurrence, &epoch, member, limits, resolver, now).await?;
         let (stored, advanced) = persist_run(pool, &epoch, prepared, now).await?;
         runs.push(stored);
         epoch = advanced;
@@ -107,7 +126,7 @@ pub async fn has_pending_occurrences(pool: &SqlitePool) -> Result<bool, StoreErr
             JOIN karma_occurrence_processing_state state
               ON state.singleton = 1
              AND occurrence.cell_sequence = state.next_cell_sequence
-         )",
+         ) OR EXISTS (SELECT 1 FROM karma_event_inbox)",
     )
     .fetch_one(pool)
     .await
@@ -143,6 +162,44 @@ pub async fn list_runs(pool: &SqlitePool) -> Result<Vec<KarmaRunRow>, StoreError
         .into_iter()
         .map(map_run)
         .collect()
+}
+
+/// Compare a routed run's sampled operands against the present authorized
+/// values. This checks expiry and revocation without evaluating the Program a
+/// second time or advancing state.
+pub async fn current_inputs(
+    pool: &SqlitePool,
+    occurrence: &KarmaOccurrenceRow,
+    member: &ProgramEpochMember,
+    resolver: &dyn ExternalInputResolver,
+    now: DateTime<Utc>,
+) -> Result<bool, StoreError> {
+    let run = sqlx::query("SELECT * FROM karma_run WHERE occurrence_hash = ? AND program_uid = ? AND program_revision_hash = ?")
+        .bind(occurrence.occurrence_hash.as_str())
+        .bind(&member.program_uid)
+        .bind(member.revision_hash.as_str())
+        .fetch_optional(pool)
+        .await?
+        .map(map_run)
+        .transpose()?;
+    let Some(KarmaRunOutcome::Succeeded { replay }) = run.map(|row| row.run.outcome) else {
+        return Ok(false);
+    };
+    let mut values = BTreeMap::new();
+    let blocked = inputs::freeze(
+        pool,
+        occurrence,
+        member,
+        &replay.capsule.program,
+        Some(resolver),
+        now,
+        &mut values,
+    )
+    .await?;
+    Ok(blocked.is_none()
+        && values
+            .iter()
+            .all(|(node, value)| replay.capsule.context.boundary_values.get(node) == Some(value)))
 }
 
 async fn freeze_next_epoch(
@@ -194,12 +251,17 @@ async fn freeze_next_epoch(
            AND program.active_revision_hash IS NOT NULL
            AND record.deleted_at IS NULL
            AND execution.executes IS NOT 0
+           AND (NOT EXISTS (SELECT 1 FROM karma_event_scope WHERE occurrence_hash = ?2)
+                OR EXISTS (SELECT 1 FROM karma_event_scope s, json_each(s.members) member
+                           WHERE s.occurrence_hash = ?2 AND member.key = program.record_uid
+                             AND member.value = program.handle_revision))
            AND (executor.fds IS NULL
                 OR json_extract(executor.fds, '$.cell') IS NULL
-                OR json_extract(executor.fds, '$.cell') = ?)
+                OR json_extract(executor.fds, '$.cell') = ?1)
          ORDER BY program.record_uid, program.active_revision_hash",
     )
     .bind(this_cell.as_deref())
+    .bind(occurrence.occurrence_hash.as_str())
     .fetch_all(&mut *tx)
     .await?;
     let members = rows
@@ -261,6 +323,7 @@ async fn evaluate_member(
     member: &ProgramEpochMember,
     limits: EvaluationLimits,
     resolver: Option<&dyn ExternalInputResolver>,
+    now: DateTime<Utc>,
 ) -> Result<PreparedRun, StoreError> {
     let revision = super::programs::get_revision(pool, &member.revision_hash)
         .await?
@@ -278,8 +341,11 @@ async fn evaluate_member(
         let NodeOperation::Trigger { source, .. } = &node.operation else {
             continue;
         };
-        let node_matched = matches!(source, TriggerSource::Frequency { frequency }
-            if frequency_uid.as_deref() == Some(frequency.target.as_str()));
+        let node_matched = match &occurrence.envelope.source {
+            KarmaOccurrenceSource::Event { event } => event.matches(&member.program_uid, source),
+            _ => matches!(source, TriggerSource::Frequency { frequency }
+                if frequency_uid.as_deref() == Some(frequency.target.as_str())),
+        };
         matched |= node_matched;
         boundary_values.insert(
             node_id.clone(),
@@ -289,35 +355,20 @@ async fn evaluate_member(
         );
     }
 
-    let mut blocked_input = None;
-    for (node_id, node) in &revision.program.nodes {
-        let NodeOperation::Input { source, .. } = &node.operation else {
-            continue;
-        };
-        match source {
-            InputSource::Parameter { .. } => {}
-            InputSource::RecordQuantity { record } => {
-                match record_quantity_value(pool, record.target.as_str()).await? {
-                    Ok(value) => {
-                        boundary_values.insert(node_id.clone(), value);
-                    }
-                    Err(code) => blocked_input = Some(code),
-                }
-            }
-            InputSource::SavedProtein { view } => match resolver {
-                Some(resolver) => match resolver.saved_protein(view.target.as_str()).await? {
-                    Some(value) => {
-                        boundary_values.insert(node_id.clone(), value);
-                    }
-                    None => blocked_input = Some(ProgramRunBlockCode::InputSourceUnresolved),
-                },
-                None => blocked_input = Some(ProgramRunBlockCode::InputSourceUnresolved),
-            },
-            InputSource::Signal { .. } | InputSource::CapturedFact { .. } => {
-                blocked_input = Some(ProgramRunBlockCode::InputSourceUnresolved);
-            }
-        }
-    }
+    let blocked_input = if matched {
+        inputs::freeze(
+            pool,
+            occurrence,
+            member,
+            &revision.program,
+            resolver,
+            now,
+            &mut boundary_values,
+        )
+        .await?
+    } else {
+        None
+    };
 
     let mut state_mutations = Vec::new();
     let outcome = if !matched {
@@ -631,6 +682,7 @@ async fn occurrence_frequency_uid(
     occurrence: &KarmaOccurrenceRow,
 ) -> Result<Option<String>, StoreError> {
     let activation_hash = match &occurrence.envelope.source {
+        KarmaOccurrenceSource::Event { .. } => return Ok(None),
         KarmaOccurrenceSource::ScheduleTick { tick, .. } => &tick.activation_hash,
         KarmaOccurrenceSource::ScheduleCoalesced { batch, .. } => &batch.activation_hash,
         KarmaOccurrenceSource::CalendarTick { tick, .. } => &tick.activation_hash,
@@ -728,8 +780,19 @@ async fn persist_run(
         super::states::apply_event_tx(&mut tx, &event, mutation.expected_event_hash.as_ref(), &at)
             .await?;
     }
-    for proposal in candidate_proposals(&run_hash, &run)? {
+    for (position, proposal) in candidate_proposals(&run_hash, &run)?
+        .into_iter()
+        .enumerate()
+    {
         super::candidates::insert_tx(&mut tx, &proposal, &at).await?;
+        super::geist::route(
+            &mut tx,
+            &proposal,
+            frozen_member.activation_handle_revision,
+            position,
+            now,
+        )
+        .await?;
     }
 
     let next_ordinal = run

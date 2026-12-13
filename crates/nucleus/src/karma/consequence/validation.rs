@@ -7,6 +7,9 @@ use super::{
 
 impl Consequence {
     fn validate(&self) -> Result<(), NucleusError> {
+        if let Self::InvokeGeist { binding } = self {
+            binding.validate().map_err(NucleusError::Parse)?;
+        }
         if let Self::ReopenTransferNeed {
             target: Some(target),
             ..

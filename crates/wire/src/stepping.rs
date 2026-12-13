@@ -421,6 +421,16 @@ pub trait Stepping {
     /// Processes everything due up to and including `t`. A time before [`Stepping::now`] does
     /// nothing.
     fn advance_to(&mut self, t: Time) -> Advanced;
+    /// Count of guarded instants in the current state. Checked coordinators
+    /// compare before and after each advance, including a retried boundary.
+    fn guard_trips(&self) -> u64 {
+        0
+    }
+    /// Causal prefix retained for the most recent guard. Read on failure
+    /// before the coordinator restores the previous domain state.
+    fn guard_path(&self) -> Vec<Stamp> {
+        Vec::new()
+    }
     fn get_state(&self) -> Snapshot;
     fn set_state(&mut self, snapshot: &Snapshot) -> Result<(), StepError>;
     /// A hash of the whole state, the same on every run for the same state.

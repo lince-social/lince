@@ -17,6 +17,8 @@ required-features = ["measure"]
 measure = ["lince-content/measure", "lince-stage/measure"]
 
 [dependencies]
+serde = { workspace = true, features = ["rc"] }
+schemars.workspace = true
 lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
 # The keys of the parts other component crates build inside the edit panel (its Information page):

@@ -2,6 +2,7 @@
 
 pub mod condition;
 pub mod consequence;
+mod geist;
 pub mod rule_field;
 pub mod scheduled_change;
 mod timezone_builtin;
@@ -9,6 +10,7 @@ pub mod transfer_consequence;
 
 pub use condition::{Carry, Condition, ConditionError, ExactResolver, Gate, decide};
 pub use consequence::{Consequence, Consequences};
+pub use geist::{GeistBinding, GeistOperation, GeistSignal};
 pub use lince_karma::{
     ArmWindow, ArmedDeadline, ArtifactTimeZoneProvider, BinaryOperator,
     CALENDAR_COALESCED_BATCH_HASH_DOMAIN, CALENDAR_SCHEDULE_OCCURRENCE_HASH_DOMAIN, Cadence,

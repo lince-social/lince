@@ -57,7 +57,7 @@ pub fn reopened(occurrences: usize) -> String {
 }
 
 /// The devices' store.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
     /// Twelve digits of its revision.
@@ -65,7 +65,7 @@ pub struct Store {
 }
 
 /// One occurrence of a device, as the list shows it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
     /// "Presence sensor 1".
     pub name: Arc<str>,
@@ -77,7 +77,7 @@ pub struct Row {
 }
 
 /// A model the selected occurrence may choose.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Choice {
     pub name: Arc<str>,
     /// The revision it would select: its key.
@@ -91,7 +91,7 @@ pub struct Choice {
 }
 
 /// One parameter of the selected model.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Parameter {
     pub name: Arc<str>,
     pub unit: Arc<str>,
@@ -102,7 +102,7 @@ pub struct Parameter {
 }
 
 /// The selected occurrence.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Selected {
     pub name: Arc<str>,
     pub key: Arc<str>,
@@ -124,7 +124,7 @@ pub struct Selected {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub rows: Vec<Row>,
@@ -136,7 +136,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// A new store holding the sensor devices, in place of the one there.
     Open,

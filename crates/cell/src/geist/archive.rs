@@ -1,0 +1,325 @@
+//! Private, durable binding heads. Decisions are separate from the head so
+//! reopening a binding does not load its entire observation history.
+use super::*;
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::{
+    fs,
+    io::{Read, Write},
+    path::Path,
+};
+
+const MAX_BYTES: u64 = 64 << 20;
+
+pub(super) fn digest(data: &impl Serialize) -> Result<String, String> {
+    nucleus::json::sha256_hex(data).map_err(error)
+}
+
+fn file_key(s: &str) -> String {
+    nucleus::fact::sha256_hex(s.as_bytes())
+}
+
+pub(super) fn private(dir: &Path) -> Result<(), String> {
+    let mut create = fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        create.mode(0o700);
+    }
+    create.recursive(true).create(dir).map_err(error)
+}
+
+pub(super) fn write<T: Serialize>(path: &Path, data: &T) -> Result<(), String> {
+    let parent = path.parent().ok_or("Missing store root")?;
+    private(parent)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(error)?;
+    {
+        let mut out = std::io::BufWriter::new(tmp.as_file_mut());
+        serde_json::to_writer(&mut out, data).map_err(error)?;
+        out.flush().map_err(error)?;
+    }
+    if tmp.as_file().metadata().map_err(error)?.len() > MAX_BYTES {
+        return Err("Behavior data exceeds 64 MiB".into());
+    }
+    tmp.as_file().sync_all().map_err(error)?;
+    tmp.persist(path).map_err(error)?;
+    #[cfg(unix)]
+    fs::File::open(parent)
+        .and_then(|f| f.sync_all())
+        .map_err(error)?;
+    Ok(())
+}
+
+pub(super) fn load<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {
+    let file = match fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(error(e)),
+    };
+    if file.metadata().map_err(error)?.len() > MAX_BYTES {
+        return Err("Oversized behavior data".into());
+    }
+    serde_json::from_reader(std::io::BufReader::new(file.take(MAX_BYTES + 1)))
+        .map(Some)
+        .map_err(error)
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(super) enum Status {
+    Inert,
+    Enabled,
+    Paused,
+    Released,
+    Removed,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Head {
+    pub binding: Revision,
+    pub draft: Draft,
+    pub status: Status,
+    pub epoch: u64,
+    pub sequence: u64,
+    pub memory: Fields<Value>,
+    pub model: Vec<f64>,
+    pub grant: Option<String>,
+    pub pending: Option<String>,
+    #[serde(default, skip_serializing_if = "owners::Endpoints::empty")]
+    pub endpoints: owners::Endpoints,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_by: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Trace {
+    pub binding: Revision,
+    pub ticket: String,
+    pub sequence: u64,
+    pub fingerprint: String,
+    pub epoch: u64,
+    pub issued_at_ms: i64,
+    pub expires_at_ms: i64,
+    pub reads: Fields<Value>,
+    pub event: Value,
+    pub memory: Fields<Value>,
+    pub outputs: Fields<Value>,
+    pub next_state: Vec<f64>,
+    pub decision: Resolved,
+    #[serde(default)]
+    pub guards: Vec<Value>,
+    pub status: String,
+    pub effects: Vec<Value>,
+    pub reason: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control: Option<nucleus::karma::GeistOperation>,
+}
+
+impl Head {
+    pub fn summary(&self) -> Value {
+        json!({"binding":self.binding, "name":self.draft.name, "status":self.status,
+            "epoch":self.epoch,"sequence":self.sequence,"pending":self.pending})
+    }
+    pub fn invalidate(&mut self, status: Status) -> Result<(), String> {
+        self.epoch = self.epoch.checked_add(1).ok_or("Generation exhausted")?;
+        self.status = status;
+        self.grant = None;
+        self.pending = None;
+        self.started_by = None;
+        Ok(())
+    }
+
+    /// The receipt is committed before the new head. Reconstruct precisely
+    /// the same generation when reopening after an interruption.
+    pub(super) fn accept(&mut self, t: &Trace) -> Result<(), String> {
+        use nucleus::karma::GeistOperation;
+        if let Some(op) = t.control {
+            self.epoch = t.epoch.checked_add(1).ok_or("Generation exhausted")?;
+            self.started_by = match op {
+                GeistOperation::Start => Some(t.ticket.clone()),
+                GeistOperation::Stop => None,
+                _ => return Err("Unexpected activation receipt".into()),
+            };
+        } else {
+            self.memory.clone_from(&t.decision.memory);
+            self.model.clone_from(&t.next_state);
+        }
+        self.pending = None;
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+pub(super) struct Private(pub PathBuf);
+
+impl Private {
+    pub fn new(root: &Path, actor: Option<&str>) -> Result<Self, String> {
+        Ok(Self(root.join(digest(&actor)?)))
+    }
+    pub fn folder(&self, id: &str) -> PathBuf {
+        self.0.join("bindings").join(file_key(id))
+    }
+    pub fn provider(&self, name: &str) -> PathBuf {
+        self.0.join("providers").join(file_key(name))
+    }
+    fn head(&self, id: &str) -> PathBuf {
+        self.folder(id).join("current.json")
+    }
+    pub fn get(&self, id: &Revision) -> Result<Head, String> {
+        let mut head: Head = load(&self.head(&id.uid))?.ok_or("Unknown binding")?;
+        if &head.binding != id || head.status == Status::Removed {
+            return Err("Stale or removed binding".into());
+        }
+        // The sequence index is reserved before the first immutable decision.
+        // Recover the two possible interruptions around the head replacement
+        // without reissuing a write to an owner.
+        if head.pending.is_none()
+            && let Some(n) = head.sequence.checked_add(1)
+            && let Some((revision, ticket)) = load::<(Revision, String)>(
+                &self.folder(&id.uid).join("sequence").join(n.to_string()),
+            )?
+            && revision == *id
+            && let Some(t) = self.trace(id, &ticket)?
+            && t.epoch == head.epoch
+            && t.sequence == n
+        {
+            head.sequence = n;
+            head.pending = Some(ticket);
+        }
+        if let Some(ticket) = &head.pending
+            && let Some(t) = self.trace(id, ticket)?
+        {
+            match t.status.as_str() {
+                "committed" | "passed" if t.epoch == head.epoch => head.accept(&t)?,
+                "committed" | "passed" if head.status != Status::Enabled => head.pending = None,
+                "rejected" | "declined" | "partial" | "withdrawn" => head.pending = None,
+                _ => {}
+            }
+        }
+        Ok(head)
+    }
+    pub fn save(&self, head: &Head) -> Result<(), String> {
+        write(&self.head(&head.binding.uid), head)
+    }
+    pub fn list(&self) -> Result<Value, String> {
+        let mut result = Vec::new();
+        let origin = engine::operation_origin::current_fiote();
+        let dir = self.0.join("bindings");
+        if dir.try_exists().map_err(error)? {
+            for path in fs::read_dir(dir).map_err(error)? {
+                if let Some(h) = load::<Head>(&path.map_err(error)?.path().join("current.json"))?
+                    && h.status != Status::Removed
+                    && origin.as_ref().is_none_or(|(agent, thread)| {
+                        h.draft.fiotes.iter().any(|f| f == agent || f == thread)
+                    })
+                {
+                    result.push(h.summary());
+                }
+            }
+        }
+        result.sort_by(|a, b| {
+            a["binding"]["uid"]
+                .as_str()
+                .cmp(&b["binding"]["uid"].as_str())
+        });
+        Ok(Value::Array(result))
+    }
+    fn event(&self, id: &Revision, ticket: &str) -> PathBuf {
+        self.folder(&id.uid)
+            .join("history")
+            .join(id.revision.to_string())
+            .join(file_key(ticket))
+    }
+    pub fn trace(&self, id: &Revision, ticket: &str) -> Result<Option<Trace>, String> {
+        let path = self.event(id, ticket);
+        let captured: Option<Trace> = load(&path)?;
+        // No effect can precede a prepared decision. If the evaluator died
+        // or its future was dropped, close that ticket without contacting
+        // the provider again. Re-read after taking its cross-process lease.
+        if captured.as_ref().is_some_and(|t| t.status == "evaluating")
+            && let Ok(_lease) = self.lock(&format!("evaluation/{}", id.uid))
+        {
+            let Some(mut t) = load::<Trace>(&path)? else {
+                return Ok(None);
+            };
+            if t.status == "evaluating" {
+                t.status = "withdrawn".into();
+                t.reason = Some("Evaluation interrupted before adoption".into());
+                self.record(&t)?;
+            }
+            return Ok(Some(t));
+        }
+        Ok(captured)
+    }
+    pub fn reserve(&self, t: &Trace) -> Result<(), String> {
+        let path = self
+            .folder(&t.binding.uid)
+            .join("sequence")
+            .join(t.sequence.to_string());
+        write(&path, &(&t.binding, &t.ticket))?;
+        self.record(t)
+    }
+    pub fn record(&self, t: &Trace) -> Result<(), String> {
+        write(&self.event(&t.binding, &t.ticket), t)
+    }
+
+    /// Retiring the grant must also retire outstanding proposals. An effect
+    /// whose acknowledgement is missing remains inspectable and reconcilable.
+    pub fn withdraw(&self, h: &mut Head) -> Result<(), String> {
+        let Some(ticket) = h.pending.as_deref() else {
+            return Ok(());
+        };
+        let mut trace = self
+            .trace(&h.binding, ticket)?
+            .ok_or("Pending decision missing")?;
+        if matches!(
+            trace.status.as_str(),
+            "proposed" | "evaluating" | "prepared"
+        ) {
+            trace.status = "withdrawn".into();
+            trace.reason = Some("The activation ended before adoption".into());
+            self.record(&trace)?;
+            h.pending = None;
+        }
+        Ok(())
+    }
+    pub fn history(&self, head: &Head, after: u64) -> Result<Value, String> {
+        let scoped = engine::operation_origin::current_fiote().is_some();
+        let mut records = Vec::new();
+        for n in after.saturating_add(1)..=head.sequence.min(after.saturating_add(128)) {
+            let path = self
+                .folder(&head.binding.uid)
+                .join("sequence")
+                .join(n.to_string());
+            if let Some((id, ticket)) = load::<(Revision, String)>(&path)?
+                && (!scoped || id == head.binding)
+                && let Some(t) = self.trace(&id, &ticket)?
+            {
+                records.push(
+                    json!({"binding":id,"ticket":ticket,"sequence":n,"status":t.status,
+                    "reason":t.reason,"issued_at_ms":t.issued_at_ms,"effects":t.effects.len()}),
+                );
+            }
+        }
+        Ok(Value::Array(records))
+    }
+}
+
+impl Private {
+    /// Serializes adoption across the live Cell and one-shot command clients.
+    /// Model evaluation takes place without this lock.
+    pub fn lock(&self, id: &str) -> Result<fs::File, String> {
+        let dir = self.folder(id);
+        private(&dir)?;
+        let handle = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("lock"))
+            .map_err(error)?;
+        handle
+            .try_lock()
+            .map_err(|_| "A change to this binding is in progress")?;
+        Ok(handle)
+    }
+}

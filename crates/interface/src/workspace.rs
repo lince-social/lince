@@ -542,6 +542,9 @@ impl Feed {
 
     /// A setting's new value: the settings and the scene operation that saves it.
     fn set(&mut self, s: &Setting) -> Option<Vec<SceneOp>> {
+        if !s.valid() {
+            return None;
+        }
         let global = |k: &str, v: Value| {
             vec![SceneOp::Setting {
                 pid: Pid::NIL,
@@ -610,15 +613,15 @@ impl Feed {
                 st.reduced_motion = b;
                 global(key::REDUCED_MOTION, Value::Bool(b))
             }
-            Setting::ShadowRadius(r) if r.is_finite() && r >= 0.0 => {
+            Setting::ShadowRadius(r) => {
                 st.shadow_radius = r;
                 global(key::SHADOW_RADIUS, Value::Float(f64::from(r)))
             }
-            Setting::BlurRadius(r) if r.is_finite() && r >= 0.0 => {
+            Setting::BlurRadius(r) => {
                 st.blur_radius = r;
                 global(key::BLUR_RADIUS, Value::Float(f64::from(r)))
             }
-            Setting::FadeMs(ms) if ms <= 10_000 => {
+            Setting::FadeMs(ms) => {
                 st.fade_ms = ms;
                 global(key::FADE_MS, Value::Int(i64::from(ms)))
             }
@@ -630,14 +633,10 @@ impl Feed {
                 st.confirm_records = b;
                 global(key::CONFIRM_RECORDS, Value::Bool(b))
             }
-            Setting::RetentionDays(d) if (1..=365).contains(&d) => {
+            Setting::RetentionDays(d) => {
                 st.retention_days = d;
                 global(key::RETENTION_DAYS, Value::Int(i64::from(d)))
             }
-            Setting::ShadowRadius(_)
-            | Setting::BlurRadius(_)
-            | Setting::FadeMs(_)
-            | Setting::RetentionDays(_) => return None,
         })
     }
 }

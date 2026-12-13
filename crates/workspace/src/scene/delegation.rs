@@ -53,7 +53,10 @@ pub const NO_EXAMPLE: &str = "Open the delegation example first.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// What the operator asks Fiote to do.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
 pub enum Intent {
     /// A copy of the delegated placement.
     PlaceCopy,
@@ -125,7 +128,7 @@ pub fn reopened(receipts: usize) -> String {
 }
 
 /// The delegation as the section shows it.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Grant {
     pub delegator: Arc<str>,
     pub agent: Arc<str>,
@@ -139,7 +142,7 @@ pub struct Grant {
 }
 
 /// A placement of the document.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Row {
     pub name: Arc<str>,
     /// Its X in metres.
@@ -149,7 +152,7 @@ pub struct Row {
 }
 
 /// An edit made through the command path.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Receipt {
     /// Its log position.
     pub entry: u64,
@@ -161,7 +164,7 @@ pub struct Receipt {
 }
 
 /// The example's store and its delegation.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Store {
     /// Twelve digits of its revision.
     pub revision: Arc<str>,
@@ -183,13 +186,19 @@ pub struct Store {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// A new store of the bracket assembly, its first placement delegated to Fiote.
     Open,
@@ -295,8 +304,16 @@ pub fn controls(w: &mut World, page: NodeIdx, cx: &Cx, v: &View, open: bool) {
     if !open {
         return;
     }
-    if let Some(live) = w.ext::<Live>() { (live.0)(w,page); }
-    look::label(w,page,SMALL,MUTED,"Local exercise with scripted answers");
+    if let Some(live) = w.ext::<Live>() {
+        (live.0)(w, page);
+    }
+    look::label(
+        w,
+        page,
+        SMALL,
+        MUTED,
+        "Local exercise with scripted answers",
+    );
     cx.button(w, page, START, Command::Delegation(Action::Open));
     let Some(store) = &v.store else { return };
     look::paragraph(w, page, BODY, INK, &store_line(store));

@@ -87,7 +87,7 @@ pub fn ended(ms: u64) -> String {
 }
 
 /// What one participant shares.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Shared {
     /// "pointer" or "avatar".
     pub what: &'static str,
@@ -103,7 +103,7 @@ pub struct Shared {
 }
 
 /// Another participant as one participant sees it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Apparent {
     /// "editor", "visitor".
     pub who: &'static str,
@@ -114,7 +114,7 @@ pub struct Apparent {
 }
 
 /// One participant, as the section shows it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Participant {
     pub connected: bool,
     pub shared: Option<Shared>,
@@ -124,7 +124,7 @@ pub struct Participant {
 }
 
 /// The host, as the section shows it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Host {
     pub entries: u64,
     pub sessions: usize,
@@ -135,7 +135,7 @@ pub struct Host {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub host: Option<Host>,
     pub editor: Option<Participant>,
@@ -143,7 +143,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// Hosts a new store of the bracket assembly; the editor and a visitor join.
     Host,

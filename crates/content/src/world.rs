@@ -190,6 +190,9 @@ pub enum BodyHit {
 
 /// An item's presentation (`02b` §4.2 "Activation by demand").
 pub struct Item {
+    /// Lazily identified by a local owner when no permanent placement exists.
+    /// Never saved in a scene or reused when this item is replaced.
+    pub live_identity: std::cell::OnceCell<u128>,
     pub id: ItemId,
     pub root: NodeIdx,
     pub scope: Option<ScopeId>,
@@ -241,6 +244,7 @@ impl Item {
     pub fn new(id: ItemId, title: &str) -> Self {
         Item {
             id,
+            live_identity: Default::default(),
             root: NIL,
             scope: None,
             size: [0.0, 0.0],
@@ -1606,6 +1610,7 @@ impl World {
 
     /// An editable field. Bound to a cell, its text is the cell's (through the field's text
     /// session); a change made elsewhere reaches it in the same turn.
+    #[track_caller]
     pub fn field(
         &mut self,
         parent: NodeIdx,
@@ -1616,13 +1621,21 @@ impl World {
         multiline: bool,
     ) -> NodeIdx {
         let n = self.owner_node(parent, NodeKind::Editable, l, v);
+        self.rows
+            .declarations
+            .insert(n, std::panic::Location::caller());
         self.init_field(n, style, binding, multiline);
         n
     }
 
     /// Makes a node clickable.
+    #[track_caller]
     pub fn on_click(&mut self, n: NodeIdx, action: Action) {
         let h = self.rows.handlers.entry(n).or_default();
+        self.rows
+            .declarations
+            .entry(n)
+            .or_insert(std::panic::Location::caller());
         h.click = Some(action);
         if h.cursor == CursorShape::Default {
             h.cursor = CursorShape::Pointer;
@@ -1632,7 +1645,12 @@ impl World {
     }
 
     /// Sets a node's semantics.
+    #[track_caller]
     pub fn semantics(&mut self, n: NodeIdx, s: Semantics) {
+        self.rows
+            .declarations
+            .entry(n)
+            .or_insert(std::panic::Location::caller());
         self.rows.semantics.insert(n, s);
         self.sem_dirty.insert(n);
     }

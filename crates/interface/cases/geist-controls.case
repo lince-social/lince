@@ -1,0 +1,39 @@
+# Share one live document selection, author a model in Laboratory, then
+# validate it at the owner and keep it as one reversible design change.
+case geist_scene_author_install_and_undo
+tags geist
+output 1920x1200
+timeout 60
+
+place "Constrained joint"
+wait for label "Constrained joint coordinates" value "Shoulder · revolute*"
+click button "Send selection to Geist"
+wait for label "Scene controller status" value "Sent selection to Geist*"
+place "Laboratory"
+wait for button "Geist" in "Laboratory"
+click button "Geist" in "Laboratory"
+click button "Use selection" in "Laboratory"
+wait for label "Laboratory status" value "Selection · *"
+click field "Rule or equations" in "Laboratory"
+key Ctrl+A
+type "x0 + 0.25"
+click button "Compile rule" in "Laboratory"
+wait for label "Laboratory status" value "Rule · *"
+click button "Preview controller" in "Laboratory"
+wait for label "Laboratory status" value "Preview · *"
+click button "Keep controller" in "Laboratory"
+wait for label "Laboratory status" value "Kept controller · *"
+click button "Remove this Castle from the workspace" in "Laboratory"
+wait gone button "Geist" in "Laboratory"
+click button "Review scene controller"
+wait for label "Scene controller status" value "Reviewed scene controller*"
+click button "Run scene controller"
+wait for label "Scene controller status" value "Ran scene controller*"
+expect label "Constrained joint coordinates" value "Shoulder · revolute: turns about the port's z axis by its coordinate · at 0°*"
+click button "Keep scene result"
+wait for label "Scene controller status" value "Kept scene result*"
+click button "Reopen assembly"
+wait for label "Constrained joint check" value "Reopened from the store*"
+click button "Undo scene result"
+wait for label "Scene controller status" value "Undid scene result*"
+expect label "Constrained joint coordinates" value "Shoulder · revolute: turns about the port's z axis by its coordinate · at 0°*"

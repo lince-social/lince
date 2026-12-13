@@ -69,7 +69,7 @@ pub fn reopened(count: usize, replayed: u64, dropped: usize) -> String {
 }
 
 /// The store that is open.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
     /// Twelve digits of its revision.
@@ -77,7 +77,7 @@ pub struct Store {
 }
 
 /// The last acknowledged save.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize)]
 pub struct Write {
     /// Bytes appended to the log, with the frame.
     pub bytes: usize,
@@ -86,7 +86,7 @@ pub struct Write {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
     pub store: Option<Store>,
     pub last_write: Option<Write>,
@@ -95,7 +95,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// Asks for an empty folder and starts a new store there of a document of 10,000 placements.
     Fill,

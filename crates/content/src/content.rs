@@ -827,17 +827,7 @@ impl Content {
     }
 
     fn run_action(&mut self, a: &Action, n: NodeIdx) {
-        match a {
-            Action::Id(id, args) => {
-                if let Some(f) = self.w.actions.get(*id as usize).cloned() {
-                    f(&mut self.w, n, *args);
-                }
-            }
-            Action::Fn(f) => {
-                let f = f.clone();
-                f(&mut self.w, n);
-            }
-        }
+        self.w.perform_action(a, n);
     }
 
     /// A key, delivered to Content's own focus inside native content (C12.2).

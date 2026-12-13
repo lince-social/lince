@@ -1,6 +1,7 @@
 mod actions;
 mod assistant;
 mod catalog;
+mod geist;
 mod messages;
 mod reads;
 mod receipts;
@@ -58,6 +59,7 @@ struct State {
     reads: Reads,
     receipts: Receipts,
     messages: BTreeMap<String, messages::Stream>,
+    geist_reply: Option<geist::Reply>,
     closed: bool,
 }
 
@@ -73,6 +75,7 @@ pub struct NativeTools {
     )]
     instructions: Option<Arc<String>>,
     closed: Arc<AtomicBool>,
+    geist_closed: Arc<tokio::sync::Notify>,
     source_message: Arc<RwLock<Option<Arc<str>>>>,
     assistant: Option<Arc<dyn crate::fiote::Service>>,
 }
@@ -94,11 +97,13 @@ impl NativeTools {
                 reads: Reads::default(),
                 receipts: Receipts::default(),
                 messages: BTreeMap::new(),
+                geist_reply: None,
                 closed: false,
             })),
             context,
             instructions: None,
             closed: Arc::new(AtomicBool::new(false)),
+            geist_closed: Arc::default(),
             source_message: Default::default(),
             assistant: None,
         }
@@ -144,6 +149,7 @@ impl NativeTools {
         for kind in [
             Kind::Instructions,
             Kind::Describe,
+            Kind::Geist,
             Kind::Query,
             Kind::Read,
             Kind::Edit,
@@ -170,6 +176,7 @@ impl NativeTools {
     /// Revokes this connection's tools and interrupts messages still being written.
     pub async fn close(&self) {
         self.closed.store(true, Ordering::Release);
+        self.geist_closed.notify_waiters();
         self.engine
             .revoke_canvas_requests(&self.context.agent, &self.context.thread);
         let result = fiote_origin(
@@ -178,6 +185,7 @@ impl NativeTools {
             self.engine.access_scope(true, async {
                 let mut state = self.state.lock().await;
                 state.closed = true;
+                state.geist_reply = None;
                 state.interrupt_messages().await.map_err(Consequence)
             }),
         )
@@ -216,6 +224,7 @@ enum Kind {
     Instructions,
     Describe,
     Query,
+    Geist,
     Read,
     Edit,
     Action,
@@ -242,6 +251,9 @@ impl Tool for NativeTool {
         }
         if matches!(self.kind, Kind::Fiotes | Kind::Delegate | Kind::Handoffs) {
             return bounded(self.native.origin(self.run_assistant(arguments)).await?);
+        }
+        if matches!(self.kind, Kind::Geist) {
+            return bounded(self.native.origin(self.run_geist(arguments)).await?);
         }
         if matches!(self.kind, Kind::Action)
             && let Ok(args) = ActionArguments::deserialize(&arguments)
@@ -295,7 +307,7 @@ impl Tool for NativeTool {
                         ),
                         Err(err) => Err(error(err)),
                     },
-                    Kind::Fiotes | Kind::Delegate | Kind::Handoffs => {
+                    Kind::Geist | Kind::Fiotes | Kind::Delegate | Kind::Handoffs => {
                         Err("Assistant tools require their dedicated dispatch path.".into())
                     }
                 };

@@ -1,0 +1,112 @@
+Geist 09 Using existing models and skills (@geist-09: 0) {
+The person who wants a prepared behavior and the person who wants to teach one should arrive at the same selection and comparison view. An imported model is usable to the extent that its input and output meanings can be connected to the desired task.
+
+## Build and test independently
+
+In A deliver discovery, binding and the runner interface with a scripted skill, a tiny independent affine model and a recorded 01 binding under a 06 experiment. In C finish the compatibility report, immutable package and prepared runtime with isolated instance state. Substitute the exports from 07 and 08. Provide the same skill contract to 10, 11 and 15. The first path runs without a network or a trainer.
+
+## Use a policy
+
+This is the shortest path from a prepared behavior to a living scene. A person can browse policies by what fits the selected binding, see a recorded demonstration and try the behavior on a copy. The compatibility view should say which inputs and actions fit, what will be converted, what is missing and which freedoms the person would have to grant.
+
+Keep four things separate when saving the work.
+
+- The **feature interface** describes named senses and actions, units, timing, limits, missing-data behavior and the version of those meanings.
+- The **policy** holds the rule, model or composition, its preprocessing, its expected inputs and outputs, any skills it calls, its version and its tested operating conditions.
+- The **binding** maps the roles to actual occurrences, Areas and ports. It records permissions, limits, priorities and the selected policy revision for this scene.
+- The **running instance** holds memory, pending events, random state, cooldowns and current influences. Two instances can share expensive weights while keeping different memories.
+
+A fifth resource, the experiment, preserves how a result was obtained. A policy can be distributed without its entire training dataset. Its description should still say what it learned from and where it failed.
+
+## Add a model once for every compatible feature
+
+Keep the owner and model registries independent. One additional feature implements its side of the contract once. One additional runtime implements its side once. Resolve the pair from their declared meanings and the conversions chosen in the binding. An owner never branches on a model name. A runtime never branches on a Castle, fixture or study name.
+
+| Interface to implement | Required behavior |
+| --- | --- |
+| Runtime description | List stable runtime ID and version, accepted artifacts or service protocol, roles, input and output types, batching, state and reset support, available training operations, device requirements, determinism, resource bounds and data disclosure. |
+| Inspection and preparation | Read a bounded inert manifest. Return compatibility and conversion options, rejected fields and reasons, cost and examples. Verify the approved plan in a worker, then share immutable artifacts by digest. |
+| Instance | Create private state, infer locally or submit a correlated request, receive or cancel, reset, fork, checkpoint where supported, release and dispose. Make provider failure and missing state explicit. A failed action cannot advance an owner-side success counter. |
+| Trainer | Use the job contract in [07](07-training.lingua). Advertise supported methods, trainable parameters, checkpoint compatibility and artifact type. Allow an independently trained external model to be used directly even if its trainer is unavailable. |
+| Conversion and composition | Supply versioned typed preprocessing, encoders, history, readouts, output decoding, guards, routing, sequences, parallel branches, skill calls and fallback. Check dimensions, units, clocks, information flow, cycles, total memory and work before activation. |
+
+Ship native paths for bounded rules, Karma programs, dense networks and portable model packages, plus the ONNX profile below. Add a versioned provider interface for arbitrary other architectures and rule engines, including externally hosted, stateful, generative, vision, audio, graph and multimodal systems. A model outside the embedded profile must be usable through a compatible registered runner with its own dependencies. Support a local service and an authorized remote provider, with capability negotiation, bounded transfers, cancellation and streamed progress or results. Supply an independent example runner and trainer. No packaged script executes on import.
+
+Extend the numerical request and reply path to carry schema-tagged values and operation choices. Include events with no numeric arguments, exact decimals, enums, nested fields, sequences, text, tensors and scoped media references. A model can name only an offered operation and authorized target handles. Assemble a proposed command from its validated arguments. A vision encoder can feed a rule, a language model can select a planner, and a planner can delegate a fast loop. Reject a missing conversion with the exact field and a route to supply a decoder, estimator or compatible runtime.
+
+Provide a library indexed by role and interface. A user must be able to choose an external service, preview its real response, save a mapping without local weights and later reconnect it. Store a logical dependency and its expected identity and revision. Resolve the actual endpoint, credentials, data grant and live authority locally. A headless installation may use an explicitly provisioned service under its own grant. Replacing the endpoint or a model behind it requires rechecking identity, examples and approval.
+
+## Bring a model from elsewhere
+
+A binding is a semantic agreement. Matching the number of inputs and outputs is the easiest part. A model trained with zero angle at the top, clockwise motion positive and one action every 50 ms can behave disastrously on a hinge with zero at the bottom, the opposite sign and a 5 ms interval.
+
+Inspect an imported artifact before activation. Identify its role, supported runtime, model version, content digest, input names, shapes, units, order, normalization, history, expected decision interval, output decoding and reset behavior. Include a small example with expected results. Separate the numerical model from any executable code a package asks to run. Loading a model grants no access to arbitrary files, devices, network calls or Workspace mutations.
+
+| Fit | What Lince can offer |
+| --- | --- |
+| Same meanings and timing | Run a known example, observe a trial and bind |
+| Known differences | Preview a unit conversion, axis reversal, offset, resampling rule or output mapping |
+| Missing information | Add an authorized sensor, train an estimator and validate it, or decline the binding |
+| Different task or dynamics | Test a specialized controller, adapt with demonstrations or retrain |
+| Output is a representation | Attach a trained readout, policy or planner before offering actions |
+
+For the first numerical import use a tested ONNX subset. The loaders in `crates/hand-input/src/lib.rs` and `crates/fiote/src/communication/speech/wake/features.rs` already use `tract-onnx` for specific tasks. Validate the proposed subset separately in a bounded worker. Show unsupported operators and memory requirements before enabling it. A format alone does not describe what a tensor means. A policy made in Lince should carry the same descriptive information as an imported one.
+
+For a language model, offer a compact account of permitted observations and a small vocabulary of skills such as wait, greet, follow the other swing and hover at a selected height. Validate the returned skill and arguments. An unknown skill, stale reply or unavailable target produces no new action. Never interpret free text as a command to the machine. Keep remote inference optional and show exactly what information would leave the scene.
+
+Let a slow model choose a purpose when something interesting happens. A local controller can act many times during one language-model response. A timer can finish a greeting while the model is unavailable. An imported model can work with little tuning when the meanings already line up. A general model with no knowledge of a particular hinge's dynamics needs support from a skill, examples or a planner.
+
+## Compatibility is testable
+
+A common mismatch is top zero versus bottom zero, and clockwise versus counterclockwise. Suppose the trained policy reads degrees clockwise from the top. The local domain supplies radians counterclockwise from the bottom. A positive local quarter turn gives +90° in the model convention. Near the bottom the wrapped value can jump, so obey the training convention at the boundary.
+
+```rust
+fn model_angle_deg(local_rad: f64) -> Option<f64> {
+    let deg = local_rad.to_degrees();
+    if !deg.is_finite() {
+        return None;
+    }
+    let a = 180.0 - deg.rem_euclid(360.0);
+    Some(if a >= 180.0 { -180.0 } else { a })
+}
+
+#[test]
+fn clockwise_from_top_in_half_open_degrees() {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    for (rad, expected) in [(0.0, -180.0), (FRAC_PI_2, 90.0), (PI, 0.0), (-FRAC_PI_2, -90.0)] {
+        assert!((model_angle_deg(rad).unwrap() - expected).abs() < 1e-10);
+    }
+    assert!(model_angle_deg(f64::INFINITY).is_none());
+}
+```
+
+The matching speed is the negative local speed converted to degrees per second. A commanded clockwise torque also changes sign when mapped back. Map the time interval, missing samples and action hold behavior explicitly. Never feed a raw quaternion into an Euler-angle input because both happen to fit in a small array.
+
+### Import and activation protocol
+
+1. Read an inert manifest before building a session. Require a format version, payload length and digest, runtime and operator versions, ordered tensor descriptors, controller or encoder role, unit and frame conventions, preprocessing, missing-data handling, output classes, tested interval, reset behavior and test vectors. Check shape products and byte sums with checked arithmetic before allocation. Include peak intermediates, per-instance state and workspace in admission.
+2. Start with fixed f32 batches of one, embedded constants, MatMul, Add and Tanh for a feedforward policy. Verify each operator version, broadcasts and shapes against the selected runtime. Refuse unknown operators, external files, dynamic dimensions and extra outputs in this profile. Keep other profiles possible. Parse, optimize and warm up away from the frame loop, under the worker cap.
+3. The independent test graph maps [x, y] to logits [0, x − y, y − x] in 07 order. Try [1, 0], [0, 1] and [1, 1]. Require negative torque, positive torque and Pass respectively before any axis reversal. Compare preprocessed inputs and raw outputs within 10⁻⁶ on this graph, and require the exact decoded choice. Test masks and non-finite values.
+4. Require a saved conversion for each semantic difference. For a 50 ms policy on a 5 ms domain, sample every tenth step, hold continuous commands for ten steps and deliver one-shot events only once. Refuse an unsupported rate or a latency exceeding the validated contract. Report warm and cold timings separately. Load immutable weights once per compatible worker. Keep recurrent state, pending tickets and reset generations per instance.
+5. Activate from observation-only after a branch comparison. On replacement release old holds and invalidate pending replies before switching generations at a boundary. Transfer state only through a declared migration. Open saved and imported bindings inert until local activation and fresh grants. On restart, resume only those automations explicitly enabled here whose grants and dependencies still resolve under [08](08-karma.lingua). Disabling the provider must leave a named fallback or an explicit lack of control.
+
+For nested skills, cap depth at four in the fixture, reject recursive calls, and debit one shared budget. Record parent request, skill version, child grants and cancellation. A callee can return measurements and proposed edits. Its caller cannot promote these to a wider scope. Test queue saturation, cancellation of the parent and a late child response.
+
+## A common entry point for different kinds of intelligence
+
+- A numerical policy consumes a fixed feature vector or structured batch. Bind it locally, validate a golden example and profile deadlines on the intended device.
+- A language model such as one used by Fiote chooses operations or composes skills. Its harness owns the offer, budget, local memory, retrieval, tool-call validation, cancellation and receipts. A model cannot turn a string naming an unavailable action into a permission.
+- A vision or multimodal encoder supplies observations. A predictive model supplies possible futures. An output embedding requires a tested readout or downstream policy. For a new family or a provider labeled JEV, request its actual input and output contract before assuming what it predicts or controls.
+- A specialist can itself be an action offered to a more general controller. “Steady the chair” calls a local policy. “Move these six timbers” can call a constrained planner. Trace each invocation and limit nesting, time and cost. The callee receives at most the caller's authority.
+- A composite can select a fallback when the preferred model is absent. Disclose fallback use in the trace. A remote adviser can be optional while a deterministic stabilization loop continues locally.
+
+Keep training and inference dependencies separate. A payload may be a rule AST, numerical weights and architecture, an external service reference, a planner with a predictor, a procedure or a combination. Share resource digests and descriptions. Keep private keys, runtime state and private training frames outside the portable package. A new artifact revision remains a candidate until the binding is rechecked.
+
+## Transfer across features
+
+Register a new runtime outside the embedded ONNX profile after the host is built. Use it on two independently declared owners, one with a structured action. Add a new owner after the runtime exists and bind both that runtime and a local rule to it without changing either. Include a resource with no writable fields serving as the observation source, an action with no payload, a required approval, a disconnected provider, a schema upgrade and a changed unit with the same tensor shape. Repeat from a headless Rule.
+
+## Evidence for completion
+
+Round-trip an internally trained policy and import one independently produced model. Demonstrate the angle conversion at the top, bottom and both quarter turns. Refuse an incompatible tensor, unsupported operator, missing observation and late response. Compare two model instances with independent memory. Run the same scene with a local rule and with a high-level language model calling that rule.
+}

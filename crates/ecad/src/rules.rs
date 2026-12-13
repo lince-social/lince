@@ -45,7 +45,7 @@ pub struct Waiver {
     pub objects: Vec<Object>,
     pub reason: String,
 }
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize)]
 pub struct Finding {
     pub rule: Rule,
     pub objects: Vec<Object>,
@@ -54,7 +54,7 @@ pub struct Finding {
     pub limit_nm: Option<i64>,
     pub waiver: Option<String>,
 }
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
 pub struct Report {
     pub document: Id,
     pub revision: u64,

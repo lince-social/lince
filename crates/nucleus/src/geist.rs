@@ -1,0 +1,304 @@
+//! Portable, authority-free behavior descriptions. A saved draft never contains
+//! handles, credentials, an actor identity or consent to run.
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::BTreeMap;
+
+mod catalogue;
+pub use catalogue::Catalogue;
+mod evaluate;
+pub use evaluate::{Frame, Resolved, numeric};
+
+pub type Fields<T> = BTreeMap<String, T>;
+
+/// Arguments retain the owner's native wire format. Only the paths explicitly
+/// named by a slot can change after a user has accepted the draft.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Call {
+    pub owner: String,
+    pub member: String,
+    pub version: u32,
+    #[serde(default)]
+    pub subject: String,
+    #[serde(default)]
+    pub part: Vec<String>,
+    #[serde(default)]
+    pub args: Value,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Domain {
+    Number {
+        min: f64,
+        max: f64,
+        unit: String,
+    },
+    Integer {
+        min: i64,
+        max: i64,
+    },
+    Decimal {
+        min: crate::DecimalValue,
+        max: crate::DecimalValue,
+    },
+    /// Native Record operations use decimal strings. Keep their grant
+    /// distinct from an object carrying an explicit scale and value.
+    DecimalText {
+        min: crate::DecimalValue,
+        max: crate::DecimalValue,
+    },
+    Boolean,
+    Text {
+        bytes: u32,
+    },
+    Choice(Vec<Value>),
+    List {
+        max: u32,
+        element: Box<Self>,
+    },
+    Object(Fields<Self>),
+}
+
+/// JSON pointers are relative to an immutable observation frame. Arithmetic
+/// on real channels is explicit. Exact values can go through unchanged.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Expr {
+    Literal(Value),
+    Read(String),
+    Exists(String),
+    If(Box<Self>, Box<Self>, Box<Self>),
+    Equal(Box<Self>, Box<Self>),
+    Less(Box<Self>, Box<Self>),
+    All(Vec<Self>),
+    Any(Vec<Self>),
+    Not(Box<Self>),
+    Add(Box<Self>, Box<Self>),
+    Sub(Box<Self>, Box<Self>),
+    Mul(Box<Self>, Box<Self>),
+    Div(Box<Self>, Box<Self>),
+    SumExact(Box<Self>, Box<Self>),
+    DifferenceExact(Box<Self>, Box<Self>),
+    Exact(Box<Self>),
+    ExactText(Box<Self>),
+    EqualExact(Box<Self>, Box<Self>),
+    Round(Box<Self>),
+    Clamp(Box<Self>, f64, f64),
+    Choose(Box<Self>, Vec<Value>),
+    ToReal(Box<Self>),
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Slot {
+    pub value: Expr,
+    pub domain: Domain,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Action {
+    pub call: Call,
+    #[serde(default)]
+    pub when: Option<Expr>,
+    #[serde(default)]
+    pub slots: Fields<Slot>,
+    #[serde(default)]
+    pub review: bool,
+}
+
+/// A provider name resolves only in the local authenticated principal's
+/// registry. Neither an executable nor a socket path crosses this boundary.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Runtime {
+    Rule,
+    Model {
+        artifact: String,
+        inputs: Vec<Expr>,
+        outputs: Vec<String>,
+    },
+    Service {
+        provider: String,
+        inputs: Vec<Expr>,
+        outputs: Vec<String>,
+    },
+    Structured {
+        provider: String,
+        inputs: Fields<Expr>,
+        outputs: Fields<Domain>,
+    },
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Wake {
+    /// Watch only these named inputs. An empty set means run on each tick.
+    #[serde(default)]
+    pub changes: Vec<String>,
+    pub period_ms: u32,
+    /// A finite run count also bounds a feedback loop across owners.
+    pub limit: u32,
+    #[serde(default)]
+    pub review: bool,
+    /// Keep an enabled schedule dormant until an authorized Karma Start.
+    /// Omission preserves the signature of existing automatic schedules.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub on_start: bool,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Draft {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wake: Option<Wake>,
+    pub name: String,
+    pub reads: Fields<Call>,
+    pub runtime: Runtime,
+    #[serde(default)]
+    pub memory: Fields<Expr>,
+    #[serde(default)]
+    pub initial: Fields<Value>,
+    #[serde(default)]
+    pub actions: Vec<Action>,
+    #[serde(default)]
+    pub result: Option<Expr>,
+    #[serde(default)]
+    pub confidence_ppm: Option<Expr>,
+    pub budget_ms: u32,
+    #[serde(default)]
+    pub karma: Vec<String>,
+    #[serde(default)]
+    pub fiotes: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct Revision {
+    pub uid: String,
+    pub revision: u64,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, JsonSchema, PartialEq, Eq)]
+#[serde(rename_all = "kebab-case")]
+pub enum Change {
+    Enable,
+    Pause,
+    Resume,
+    Release,
+    Disable,
+    Remove,
+}
+
+/// A direct operator and an automation use the same draft. Management
+/// operations are kept outside the model's decision language.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum Request {
+    Describe {
+        #[serde(default)]
+        owner: Option<String>,
+        #[serde(default)]
+        member: Option<String>,
+    },
+    Discover {
+        owner: String,
+        #[serde(default)]
+        query: Value,
+    },
+    Coverage,
+    Read {
+        call: Call,
+    },
+    Offer {
+        call: Call,
+        #[serde(default)]
+        write: bool,
+    },
+    Validate {
+        draft: Box<Draft>,
+    },
+    Preview {
+        draft: Box<Draft>,
+        #[serde(default)]
+        event: Value,
+    },
+    Install {
+        draft: Box<Draft>,
+        #[serde(default)]
+        replace: Option<Revision>,
+    },
+    Change {
+        binding: Revision,
+        change: Change,
+    },
+    Invoke {
+        binding: Revision,
+        ticket: String,
+        #[serde(default)]
+        event: Value,
+        #[serde(default)]
+        review: bool,
+    },
+    Review {
+        binding: Revision,
+        ticket: String,
+        accept: bool,
+    },
+    Reconcile {
+        binding: Revision,
+        ticket: String,
+        applied: bool,
+        evidence: String,
+    },
+    Inspect {
+        binding: Revision,
+    },
+    History {
+        binding: Revision,
+        #[serde(default)]
+        after: u64,
+    },
+    Replay {
+        binding: Revision,
+        ticket: String,
+    },
+    List,
+    Provider {
+        name: String,
+        #[serde(default)]
+        socket: Option<String>,
+    },
+    /// The local operator provisions a private endpoint for a named user.
+    ProviderFor {
+        person: String,
+        name: String,
+        #[serde(default)]
+        socket: Option<String>,
+    },
+    Train {
+        operation: Value,
+        #[serde(default)]
+        provider: Option<String>,
+    },
+    Model {
+        task: Value,
+    },
+    Site {
+        branch: String,
+        operation: Value,
+    },
+    Connect {
+        program: String,
+        template: String,
+        target: String,
+        binding: Option<crate::karma::GeistBinding>,
+    },
+    Trigger {
+        program: String,
+        ticket: String,
+    },
+}

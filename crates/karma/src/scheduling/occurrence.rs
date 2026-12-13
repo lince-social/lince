@@ -8,6 +8,9 @@ use crate::{
 };
 
 mod calendar;
+mod event;
+
+pub use event::{Event, EventKind};
 
 pub use calendar::{
     CALENDAR_COALESCED_BATCH_HASH_DOMAIN, CalendarCoalescedBatch, CalendarCoalescedBatchSchema,
@@ -20,11 +23,16 @@ pub const KARMA_OCCURRENCE_HASH_DOMAIN: &str = "karma.occurrence.v1";
 pub enum KarmaOccurrenceSchema {
     #[serde(rename = "karma.occurrence.v1")]
     V1,
+    #[serde(rename = "karma.occurrence.v2")]
+    V2,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum KarmaOccurrenceSource {
+    Event {
+        event: Event,
+    },
     ScheduleTick {
         schedule_occurrence_hash: CanonicalHash,
         tick: SemanticScheduleTick,
@@ -46,6 +54,7 @@ pub enum KarmaOccurrenceSource {
 impl KarmaOccurrenceSource {
     pub const fn kind_name(&self) -> &'static str {
         match self {
+            Self::Event { event } => event.kind.name(),
             Self::ScheduleTick { .. } => "schedule-tick",
             Self::ScheduleCoalesced { .. } => "schedule-coalesced",
             Self::CalendarTick { .. } => "calendar-tick",
@@ -55,6 +64,7 @@ impl KarmaOccurrenceSource {
 
     pub fn source_identity(&self) -> Result<CanonicalHash, KarmaBoundaryError> {
         match self {
+            Self::Event { event } => event.identity(),
             Self::ScheduleTick { tick, .. } => tick.tick_hash(),
             Self::ScheduleCoalesced { batch, .. } => batch.batch_hash(),
             Self::CalendarTick { tick, .. } => tick.tick_hash(),
@@ -64,6 +74,10 @@ impl KarmaOccurrenceSource {
 
     fn validated_logical_at(&self) -> Result<TimestampMs, KarmaBoundaryError> {
         match self {
+            Self::Event { event } => {
+                event.validate()?;
+                Ok(event.at)
+            }
             Self::ScheduleTick { tick, .. } => Ok(tick.intended_at),
             Self::ScheduleCoalesced { batch, .. } => {
                 if batch.emission != OccurrenceBatchEmission::Coalesced {
@@ -98,6 +112,10 @@ struct KarmaOccurrenceEnvelopeWire {
 }
 
 impl KarmaOccurrenceEnvelope {
+    pub fn event(event: Event, parent: Option<CanonicalHash>) -> Result<Self, KarmaBoundaryError> {
+        Self::new(KarmaOccurrenceSource::Event { event }, parent)
+    }
+
     pub fn schedule_tick(
         schedule_occurrence_hash: CanonicalHash,
         tick: SemanticScheduleTick,
@@ -160,7 +178,7 @@ impl KarmaOccurrenceEnvelope {
     ) -> Result<Self, KarmaBoundaryError> {
         let logical_at = source.validated_logical_at()?;
         Ok(Self {
-            schema: KarmaOccurrenceSchema::V1,
+            schema: source.schema(),
             source,
             logical_at,
             parent_occurrence_hash,
@@ -168,7 +186,11 @@ impl KarmaOccurrenceEnvelope {
     }
 
     pub fn occurrence_hash(&self) -> Result<CanonicalHash, KarmaBoundaryError> {
-        canonical_hash(KARMA_OCCURRENCE_HASH_DOMAIN, self)
+        let domain = match self.schema {
+            KarmaOccurrenceSchema::V1 => KARMA_OCCURRENCE_HASH_DOMAIN,
+            KarmaOccurrenceSchema::V2 => "karma.occurrence.v2",
+        };
+        canonical_hash(domain, self)
     }
 
     pub fn source_identity(&self) -> Result<CanonicalHash, KarmaBoundaryError> {
@@ -176,7 +198,7 @@ impl KarmaOccurrenceEnvelope {
     }
 
     fn validate(&self) -> Result<(), KarmaBoundaryError> {
-        if self.schema != KarmaOccurrenceSchema::V1 {
+        if self.schema != self.source.schema() {
             return Err(KarmaBoundaryError::invalid_input(
                 "unsupported Karma occurrence schema",
             ));
@@ -194,6 +216,15 @@ impl KarmaOccurrenceEnvelope {
             ));
         }
         Ok(())
+    }
+}
+
+impl KarmaOccurrenceSource {
+    const fn schema(&self) -> KarmaOccurrenceSchema {
+        match self {
+            Self::Event { .. } => KarmaOccurrenceSchema::V2,
+            _ => KarmaOccurrenceSchema::V1,
+        }
     }
 }
 

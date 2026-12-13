@@ -20,4 +20,4 @@ pub use promises::{
     list_promises, promise_party, promise_projections, promise_state, promises_for_record,
     promises_for_records, set_promise_delta, set_promise_state,
 };
-pub use signals::{NewSignal, SignalRow, create_signal, list_signals};
+pub use signals::{NewSignal, SignalRow, create_signal, create_signal_for, list_signals};

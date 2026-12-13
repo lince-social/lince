@@ -74,7 +74,13 @@ pub struct Part {
 }
 
 /// A property of a part ("Part properties").
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Property {
     /// Its children flow in a row (`true`) or a column.
     Row(bool),
@@ -95,7 +101,13 @@ pub enum Property {
 }
 
 /// An edit of the inspected element, for the canvas host; a part is named by its name.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Command {
     /// The chosen part's text as edited.
     Apply {

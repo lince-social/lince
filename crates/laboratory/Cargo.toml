@@ -16,6 +16,16 @@ name = "lince-laboratory-worker"
 path = "src/bin/lince-laboratory-worker.rs"
 
 [dependencies]
+# Geist runs inside the same confined method registry as the other studies.
+flate2 = "=1.1.11"
+geist = { path = "../geist" }
+lince-journal = { path = "../journal" }
+lince-kernel = { path = "../kernel" }
+lince-scene = { path = "../scene" }
+lince-karma = { path = "../karma" }
+tract-onnx = { version = "=0.23.10", default-features = false }
+prost = "=0.14.4"
+rustix = { version = "=1.1.6", features = ["net", "process", "rand"] }
 lince-dynamics = { path = "../dynamics" }
 lince-wire = { path = "../wire" }
 lince-network-solver = { path = "../network-solver" }

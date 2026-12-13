@@ -64,6 +64,8 @@ pub enum EffectLane {
     Commands,
     /// Saved commands explicitly exempt from the command limit.
     UnlimitedCommands,
+    /// Bounded model dispatches cannot occupy the ordinary action lane.
+    Geist,
 }
 
 /// Reads due effects for a lane, deferring later effects of the same occurrence.
@@ -103,6 +105,7 @@ async fn due_effect_rows(
         EffectLane::Actions => 0,
         EffectLane::Commands => 1,
         EffectLane::UnlimitedCommands => 2,
+        EffectLane::Geist => 3,
     });
     let rows = query(
         "SELECT effect.uid, effect.kind, effect.payload, effect.origin_uid
@@ -112,6 +115,7 @@ async fn due_effect_rows(
                WHEN kind = 'saved-command' AND COALESCE(json_extract(payload, '$.unlimited'),
                    json_extract(payload, '$.command_snapshot.unlimited'), 0) = 1 THEN 2
                WHEN kind IN ('command', 'signal', 'saved-command') THEN 1
+               WHEN kind = 'geist' THEN 3
                ELSE 0 END)
            AND (?1 IS NULL OR NOT EXISTS (
                SELECT 1 FROM effect_queue earlier

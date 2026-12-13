@@ -867,3 +867,36 @@ fn measure_query_latency_with_ten_thousand_hidden_objects() {
         );
     }
 }
+
+#[test]
+fn a_delayed_page_is_bound_to_its_authority_revision_and_delivered_bytes() {
+    let f = fixture::b34();
+    let mut doc = f.doc.clone();
+    let mut server = fixture::server(&f, &doc);
+    let reply = server.query(EDITOR, &region(8)).unwrap().reply;
+    assert_eq!(server.epoch(EDITOR), server.epoch(VISITOR));
+    assert!(server.attach(VISITOR, &reply).is_err());
+    let branch = server.clone();
+    assert_eq!(branch.query(EDITOR, &region(8)).unwrap().reply, reply);
+    assert!(branch.attach(EDITOR, &reply).is_err());
+    let mut modified = reply.clone();
+    modified.items.clear();
+    assert!(server.attach(EDITOR, &modified).is_err());
+    let hidden = fixture::hidden(&doc, 3).unwrap();
+    accept(&mut server, &mut doc, &hidden);
+    server.attach(EDITOR, &reply).unwrap();
+    let slot = reply.items[0].key.placement;
+    let from = doc.placements[&slot].pose;
+    let mut to = from.coordinates();
+    to[0] = lince_scene::doc::Coordinate::binary(to[0].metres + 0.25);
+    accept(
+        &mut server,
+        &mut doc,
+        &[DocOp::Move {
+            slot,
+            from,
+            to: from.moved_to(to),
+        }],
+    );
+    assert!(server.attach(EDITOR, &reply).is_err());
+}

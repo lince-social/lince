@@ -11,7 +11,7 @@
 //! Either way the work depends only on what the index holds, which for a projection is what its
 //! principal may see.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use lince_scene::doc::Occurrence;
 
@@ -145,7 +145,7 @@ impl Interest {
 #[derive(Clone, Debug)]
 pub struct Grid {
     edge: f64,
-    cells: HashMap<Cell, Vec<Occurrence>>,
+    cells: HashMap<Cell, BTreeSet<Occurrence>>,
     points: HashMap<Occurrence, [f64; 3]>,
 }
 
@@ -183,7 +183,7 @@ impl Grid {
         self.cells
             .entry(cell_of(p, self.edge))
             .or_default()
-            .push(key.clone());
+            .insert(key.clone());
         self.points.insert(key, p);
     }
 
@@ -195,7 +195,7 @@ impl Grid {
         let cell = cell_of(p, self.edge);
         let emptied = match self.cells.get_mut(&cell) {
             Some(list) => {
-                list.retain(|k| k != key);
+                list.remove(key);
                 list.is_empty()
             }
             None => false,
@@ -206,17 +206,67 @@ impl Grid {
         true
     }
 
+    /// Ordered by occurrence so dense cells can continue with a logarithmic
+    /// seek. A continuation never walks the prefix a second time.
+    pub(super) fn occupants(&self, cell: Cell) -> Option<&BTreeSet<Occurrence>> {
+        self.cells.get(&cell)
+    }
+
+    /// Choose the same scan as `within` without materializing a potentially
+    /// large row list just to find that the planning slice cannot afford it.
+    fn probe_size(&self, region: &Bounds) -> Option<u64> {
+        if self.points.len() < LINEAR_BELOW || !region.valid() {
+            return None;
+        }
+        let lo = cell_of(region.min, self.edge);
+        let hi = cell_of(region.max, self.edge);
+        let width =
+            |axis: usize| u64::try_from(i128::from(hi[axis]) - i128::from(lo[axis]) + 1).ok();
+        let rows = width(1)?.checked_mul(width(2)?)?;
+        let cells = rows.checked_mul(width(0)?)?;
+        (rows <= MAX_RANGES as u64 && cells <= self.points.len() as u64).then_some(cells)
+    }
+
+    fn probe(&self, region: &Bounds) -> Option<Interest> {
+        self.probe_size(region)?;
+        Interest::of(region, self.edge)
+    }
+
+    pub(super) fn bounded_work(&self, region: &Bounds) -> Option<Work> {
+        let Some(cells) = self.probe_size(region) else {
+            return (self.points.len() <= 4096).then_some(Work {
+                linear: true,
+                cells: 0,
+                candidates: self.points.len() as u64,
+            });
+        };
+        if cells > 256 {
+            return None;
+        }
+        let interest = Interest::of(region, self.edge)?;
+        let mut candidates = 0u64;
+        for row in interest.ranges() {
+            for x in row.x[0]..=row.x[1] {
+                if let Some(list) = self.occupants([x, row.y, row.z]) {
+                    candidates = candidates.saturating_add(list.len() as u64);
+                    if candidates > 4096 {
+                        return None;
+                    }
+                }
+            }
+        }
+        Some(Work {
+            linear: false,
+            cells,
+            candidates,
+        })
+    }
+
     /// The keys whose points lie in `region`, in no particular order; `work` counts the cells
     /// probed and the candidates tested.
     pub fn within(&self, region: &Bounds, work: &mut Work) -> Vec<Occurrence> {
         let mut out = Vec::new();
-        let entries = u64::try_from(self.points.len()).unwrap_or(u64::MAX);
-        let probe = if self.points.len() < LINEAR_BELOW {
-            None
-        } else {
-            Interest::of(region, self.edge).filter(|i| i.cells() <= entries)
-        };
-        match probe {
+        match self.probe(region) {
             None => {
                 work.linear = true;
                 for (key, p) in &self.points {

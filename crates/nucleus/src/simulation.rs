@@ -387,6 +387,7 @@ pub enum Witness {
 #[serde(rename_all = "kebab-case")]
 pub enum DatabaseEffectKind {
     Command,
+    Geist,
     Action,
     Consequence,
     Notify,

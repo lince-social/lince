@@ -79,7 +79,7 @@ impl Default for Budget {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Node {
     form: Arc<Checked>,
     name: String,
@@ -107,7 +107,21 @@ struct Run {
 #[derive(Clone, Debug)]
 struct Saved {
     run: Run,
-    shape: (usize, usize, usize),
+    trace: TraceRing,
+    topology: Arc<Topology>,
+}
+
+/// Equal vector lengths alone cannot establish that two activities have
+/// compatible reactions, wiring or exposed ports. Share the immutable layout
+/// across all snapshots until the next structural edit.
+#[derive(Debug, PartialEq)]
+struct Topology {
+    nodes: Vec<Node>,
+    links: Vec<Link>,
+    exposed: Vec<Port>,
+    behind: Vec<End>,
+    trace_capacity: usize,
+    budget: Budget,
 }
 
 #[derive(Debug)]
@@ -124,6 +138,7 @@ pub struct Activity {
     trace: TraceRing,
     budget: Budget,
     scratch: Vec<Value>,
+    topology: std::sync::OnceLock<Arc<Topology>>,
 }
 
 impl Activity {
@@ -140,10 +155,12 @@ impl Activity {
             trace: TraceRing::new(trace),
             budget: Budget::default(),
             scratch: Vec::new(),
+            topology: std::sync::OnceLock::new(),
         }
     }
 
     pub fn set_budget(&mut self, budget: Budget) {
+        let _ = self.topology.take();
         self.budget = budget;
     }
 
@@ -180,6 +197,7 @@ impl Activity {
             .extend(std::iter::repeat_n(0, f.timers as usize));
         self.fanout.extend(f.ports.iter().map(|_| Vec::new()));
         let id = self.nodes.len() as NodeId;
+        let _ = self.topology.take();
         self.nodes.push(node);
         self.schedule_start(id);
         Ok(id)
@@ -285,12 +303,14 @@ impl Activity {
         }
         let g = self.global(from);
         self.fanout[g].push(self.links.len() as u32);
+        let _ = self.topology.take();
         self.links.push(link);
         Ok(())
     }
 
     /// Removes the connections from `from` to `to`; whether there were any.
     pub fn disconnect(&mut self, from: End, to: End) -> bool {
+        let _ = self.topology.take();
         let before = self.links.len();
         self.links.retain(|l| !(l.from == from && l.to == to));
         for f in &mut self.fanout {
@@ -362,6 +382,7 @@ impl Activity {
     /// Shows port `end` to the activity's master as port `name`, of the same type and causality.
     pub fn expose(&mut self, end: End, name: &str) -> Result<PortId, Refusal> {
         let port = self.port_of(end)?.clone();
+        let _ = self.topology.take();
         self.exposed.push(Port {
             name: name.to_string(),
             ..port
@@ -613,12 +634,17 @@ impl Activity {
         true
     }
 
-    fn shape(&self) -> (usize, usize, usize) {
-        (
-            self.run.state.len(),
-            self.run.ports.len(),
-            self.run.generations.len(),
-        )
+    fn topology(&self) -> &Arc<Topology> {
+        self.topology.get_or_init(|| {
+            Arc::new(Topology {
+                nodes: self.nodes.clone(),
+                links: self.links.clone(),
+                exposed: self.exposed.clone(),
+                behind: self.behind.clone(),
+                trace_capacity: self.trace.capacity(),
+                budget: self.budget,
+            })
+        })
     }
 
     fn hash(&self) -> u64 {
@@ -863,13 +889,33 @@ impl Stepping for Activity {
         self.run_to(t)
     }
 
+    fn guard_trips(&self) -> u64 {
+        Activity::guard_trips(self)
+    }
+
+    fn guard_path(&self) -> Vec<Stamp> {
+        let mut path = Vec::new();
+        let mut next = self.trace.iter().filter(|e| e.what == What::Guard).last();
+        while let Some(entry) = next {
+            path.push(entry.stamp);
+            // Keep diagnostic work bounded even on a very long runaway.
+            if path.len() == 64 {
+                break;
+            }
+            next = entry.cause.and_then(|id| self.trace.find(id));
+        }
+        path.reverse();
+        path
+    }
+
     fn get_state(&self) -> Snapshot {
         Snapshot {
             time: self.run.now,
             hash: self.hash(),
             state: Box::new(Saved {
                 run: self.run.clone(),
-                shape: self.shape(),
+                trace: self.trace.clone(),
+                topology: self.topology().clone(),
             }),
         }
     }
@@ -879,10 +925,11 @@ impl Stepping for Activity {
             .state
             .downcast_ref::<Saved>()
             .ok_or(StepError::ForeignSnapshot)?;
-        if saved.shape != self.shape() {
+        if !Arc::ptr_eq(&saved.topology, self.topology()) && &saved.topology != self.topology() {
             return Err(StepError::ForeignSnapshot);
         }
-        self.run = saved.run.clone();
+        self.run.clone_from(&saved.run);
+        self.trace.clone_from(&saved.trace);
         Ok(())
     }
 

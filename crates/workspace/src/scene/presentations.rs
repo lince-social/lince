@@ -53,7 +53,10 @@ pub const NOT_A_NUMBER: &str = "Type the coordinate as a decimal number.";
 pub const SHOWOFF_ONLY: &str = "Open the Showoff workspace.";
 
 /// A presentation of the board.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize, schemars::JsonSchema,
+)]
+#[serde(rename_all = "kebab-case")]
 pub enum Which {
     /// Anchored to Part 1 in the model.
     Surface,
@@ -148,7 +151,7 @@ fn capital(text: &str) -> String {
 }
 
 /// The board's store.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Store {
     pub placements: usize,
     /// The log position of the revision read.
@@ -158,7 +161,7 @@ pub struct Store {
 }
 
 /// A part the presentations select.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Occurrence {
     /// "Part 2".
     pub name: Arc<str>,
@@ -167,7 +170,7 @@ pub struct Occurrence {
 }
 
 /// One presentation, as the section shows it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Presented {
     pub anchor: Option<[f64; 3]>,
     pub readout: Vec<Arc<str>>,
@@ -179,7 +182,7 @@ pub struct Presented {
 }
 
 /// Where typed input goes: the presentation, its focus, the focus's x in metres.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Target {
     pub which: Which,
     pub name: Arc<str>,
@@ -187,8 +190,9 @@ pub struct Target {
 }
 
 /// What the section shows.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct View {
+    #[serde(skip)]
     pub pictures: Vec<Arc<lince_content::media::ScaleView>>,
     pub store: Option<Store>,
     pub occurrences: Vec<Occurrence>,
@@ -204,7 +208,13 @@ pub struct View {
 }
 
 /// What the user asked of the section.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(
+    tag = "op",
+    content = "args",
+    rename_all = "kebab-case",
+    deny_unknown_fields
+)]
 pub enum Action {
     /// A new store holding the board, presented on the surface, in place of the one there.
     Open,

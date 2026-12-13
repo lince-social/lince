@@ -27,6 +27,8 @@ pub mod execution;
 pub mod expr;
 /// Facts, their causes, and exact quantities.
 pub mod fact;
+/// Shared behavior descriptions and typed decision evaluation.
+pub mod geist;
 /// Dependency graphs and quantity propagation.
 pub mod graph;
 /// Hybrid logical clock encoding and advancement.

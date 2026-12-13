@@ -71,6 +71,7 @@ impl Index {
             .into(),
         RuleFieldKind::Consequence => [
             ": activate-fiote",
+            r#": geist({"uid":"binding","revision":1,"operation":"decide","budget_ms":5000,"review":true})"#,
             ": command(\"\")",
             ": run(@command)",
             ": show({\"kind\":\"record\",\"mode\":\"full\"})",

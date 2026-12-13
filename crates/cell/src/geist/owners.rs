@@ -1,0 +1,602 @@
+//! Resolve against the native owner before inference and again at commit.
+use super::*;
+use engine::{
+    actions::Action,
+    geist::{Intent, Owner},
+};
+use protein::Protein;
+use std::sync::OnceLock;
+
+/// Keep native training operations usable directly, with an optional explicit
+/// provider envelope for fitting outside this Cell.
+pub(super) fn training(call: &Call) -> Result<Request, String> {
+    if call.args.get("operation").is_some() {
+        if call
+            .args
+            .as_object()
+            .is_none_or(|args| args.keys().any(|k| k != "provider" && k != "operation"))
+        {
+            return Err("Choose a training operation and an optional provider".into());
+        }
+        let provider: Option<String> =
+            serde_json::from_value(call.args["provider"].clone()).map_err(error)?;
+        if provider
+            .as_deref()
+            .is_some_and(|p| p.trim().is_empty() || p.len() > 256 || p.contains(char::is_control))
+        {
+            return Err("Invalid training provider".into());
+        }
+        return Ok(Request::Train {
+            operation: call.args["operation"].clone(),
+            provider,
+        });
+    }
+    Ok(Request::Train {
+        operation: call.args.clone(),
+        provider: None,
+    })
+}
+
+/// Persistent contracts can survive a process restart. Live tickets cannot.
+/// Resolve each client once per activation and refresh its declarations only
+/// on an attachment change. Native reads and checks still run per decision.
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+pub(super) struct Endpoints {
+    instances: Fields<String>,
+    contract: Option<String>,
+}
+
+impl Endpoints {
+    pub(super) fn empty(&self) -> bool {
+        self.instances.is_empty()
+    }
+
+    pub(super) fn current(&self, engine: &Engine) -> Result<(), String> {
+        for (name, instance) in &self.instances {
+            if engine.behaviors.attachment(name)?.0 != *instance {
+                return Err(format!(
+                    "The {name} owner was replaced. Request a fresh decision"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) async fn resolve(
+        engine: &Engine,
+        actor: Option<&str>,
+        draft: &Draft,
+        previous: Option<&Self>,
+    ) -> Result<Self, String> {
+        let mut instances = Fields::new();
+        let mut clients = Fields::new();
+        for call in draft
+            .reads
+            .values()
+            .chain(draft.actions.iter().map(|a| &a.call))
+        {
+            let name = &call.owner;
+            if matches!(name.as_str(), "engine" | "protein" | "laboratory" | "geist")
+                || instances.contains_key(name)
+            {
+                continue;
+            }
+            let (instance, client) = engine.behaviors.attachment(name)?;
+            instances.insert(name.clone(), instance);
+            clients.insert(name.clone(), client);
+        }
+        if let Some(old) = previous
+            && old.instances == instances
+        {
+            return Ok(old.clone());
+        }
+        if instances.is_empty() {
+            return Ok(Self::default());
+        }
+        let mut signatures = Fields::new();
+        for (name, client) in clients {
+            let offer = client.handle(actor, Intent::Describe(None)).await?;
+            if nucleus::json::encoded_len(&offer).map_err(error)? > 4 << 20 {
+                return Err("Select a bounded owner declaration".into());
+            }
+            signatures.insert(name, digest(&offer)?);
+        }
+        let contract = Some(digest(&signatures)?);
+        if previous.is_some_and(|old| old.contract != contract) {
+            return Err("Owner contract changed. Reauthorize the behavior".into());
+        }
+        let endpoints = Self {
+            instances,
+            contract,
+        };
+        endpoints.current(engine)?;
+        Ok(endpoints)
+    }
+}
+
+fn unpack(call: &Call, tag: &str) -> Result<Value, String> {
+    call.validate()?;
+    if call.version != 1 || !call.part.is_empty() {
+        return Err("Unknown native operation revision or part".into());
+    }
+    let mut args = if call.args.is_null() {
+        json!({})
+    } else {
+        call.args.clone()
+    };
+    let obj = args.as_object_mut().ok_or("Use a native argument object")?;
+    if let Some(v) = obj.get(tag)
+        && v.as_str() != Some(call.member.as_str())
+    {
+        return Err("Operation does not match the offer".into());
+    }
+    obj.insert(tag.into(), Value::String(call.member.clone()));
+    if !call.subject.is_empty() {
+        match tag {
+            "action" => {
+                let properties = &coverage::inventory()["engine"]["fields"][&call.member];
+                let key = ["target", "subject", "record", "uid"]
+                    .into_iter()
+                    .find(|k| properties[*k].as_str() == Some("String"))
+                    .ok_or("Use the owner's native argument fields for this subject")?;
+                if obj
+                    .get(key)
+                    .is_some_and(|x| x.as_str() != Some(call.subject.as_str()))
+                {
+                    return Err("Subject changed".into());
+                }
+                obj.insert(key.into(), json!(call.subject));
+            }
+            "source" if call.member == "record" => {
+                let filter = obj
+                    .entry("where")
+                    .or_insert_with(|| json!([]))
+                    .as_array_mut()
+                    .ok_or("Invalid query predicates")?;
+                filter.push(
+                    serde_json::to_value(protein::Predicate::UidEq(call.subject.clone()))
+                        .map_err(error)?,
+                );
+            }
+            _ => return Err("Use an explicit predicate for this source".into()),
+        }
+    }
+    Ok(args)
+}
+
+fn query(call: &Call) -> Result<Protein, String> {
+    let mut p: Protein = serde_json::from_value(unpack(call, "source")?).map_err(error)?;
+    if *p.limit.get_or_insert(128) > 4096 {
+        return Err("Page large queries".into());
+    }
+    protein::validate(&p).map_err(error)?;
+    Ok(p)
+}
+
+fn action(call: &Call) -> Result<Action, String> {
+    serde_json::from_value(unpack(call, "action")?).map_err(error)
+}
+
+fn observation(a: &Action) -> bool {
+    a.observes_state() || matches!(a,Action::Canvas{request,..} if !request.is_mutation())
+}
+
+async fn act(engine: &Engine, actor: Option<&str>, action: Action) -> Result<Value, String> {
+    let outcome = engine
+        .act(action, actor.map(String::from))
+        .await
+        .map_err(error)?;
+    Ok(
+        json!({"data":outcome.data,"created":outcome.created,"facts":outcome.facts,"warnings":outcome.warnings}),
+    )
+}
+
+pub(super) async fn read(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &Call,
+) -> Result<Value, String> {
+    call.validate()?;
+    let value = match call.owner.as_str() {
+        "protein" => Value::Array(
+            protein::execute_for(&engine.store, &query(call)?, actor)
+                .await
+                .map_err(error)?,
+        ),
+        "engine" => {
+            let a = action(call)?;
+            if !observation(&a) {
+                return Err("A write cannot supply an observation".into());
+            }
+            engine.authorize_action(&a, actor).await.map_err(error)?;
+            act(engine, actor, a).await?
+        }
+        "geist" => composition::read(engine, actor, call).await?,
+        "laboratory" => lab::read(engine, actor, call).await?,
+        name => {
+            engine
+                .behaviors
+                .owner(name)?
+                .handle(actor, Intent::Read(call.clone()))
+                .await?
+        }
+    };
+    if nucleus::json::encoded_len(&value).map_err(error)? > (4 << 20) {
+        return Err("Page large observations or use an artifact reference".into());
+    }
+    Ok(value)
+}
+
+pub(super) async fn sample(
+    engine: &Engine,
+    actor: Option<&str>,
+    draft: &Draft,
+) -> Result<Fields<Value>, String> {
+    let mut result = Fields::<Value>::new();
+    let mut sampled = Fields::<String>::new();
+    let mut total = 0usize;
+    for (key, call) in &draft.reads {
+        let hash = digest(call)?;
+        let value = match sampled.get(&hash) {
+            Some(name) => result.get(name).cloned().ok_or("Stale sample")?,
+            None => {
+                let v = read(engine, actor, call).await?;
+                sampled.insert(hash, key.clone());
+                v
+            }
+        };
+        total += nucleus::json::encoded_len(&value).map_err(error)?;
+        if total > 8 << 20 {
+            return Err("Select fewer observations".into());
+        }
+        result.insert(key.clone(), value);
+    }
+    Ok(result)
+}
+
+pub(super) enum Prepared {
+    Native(Box<Action>),
+    Client(String, Arc<dyn Owner>, Value),
+    Laboratory,
+    Behavior(Value),
+}
+
+impl Prepared {
+    pub(super) fn guard(&self) -> Value {
+        match self {
+            Self::Client(_, _, g) | Self::Behavior(g) => g.clone(),
+            _ => Value::Null,
+        }
+    }
+}
+
+pub(super) async fn check(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &Call,
+) -> Result<(Prepared, bool), String> {
+    call.validate()?;
+    match call.owner.as_str() {
+        "engine" => {
+            let a = action(call)?;
+            engine.authorize_action(&a, actor).await.map_err(error)?;
+            let review = a.requires_behavior_review();
+            Ok((Prepared::Native(Box::new(a)), review))
+        }
+        "protein" => {
+            Err("Protein is a query. Choose the corresponding operation at its owner".into())
+        }
+        "geist" => {
+            let (g, review) = composition::check(engine, actor, call).await?;
+            Ok((Prepared::Behavior(g), review))
+        }
+        "laboratory" => Ok((Prepared::Laboratory, lab::check(call)?)),
+        name => {
+            let (instance, client) = engine.behaviors.attachment(name)?;
+            let offer = client.handle(actor, Intent::Check(call.clone())).await?;
+            Ok((
+                Prepared::Client(instance, client, offer["guard"].clone()),
+                offer.get("review").and_then(Value::as_bool).unwrap_or(true),
+            ))
+        }
+    }
+}
+
+pub(super) async fn apply(
+    engine: &Engine,
+    actor: Option<&str>,
+    prepared: Prepared,
+    call: &Call,
+    t: &Trace,
+    index: usize,
+) -> Result<Value, String> {
+    let ticket = digest(&(&t.binding, &t.ticket, index))?;
+    match prepared {
+        Prepared::Native(a) => act(engine, actor, *a).await,
+        Prepared::Client(instance, client, guard) => {
+            if engine.behaviors.attachment(&call.owner)?.0 != instance {
+                return Err("Client replaced".into());
+            }
+            client
+                .handle(
+                    actor,
+                    Intent::Apply {
+                        guard,
+                        call: call.clone(),
+                        binding: t.binding.clone(),
+                        ticket,
+                        expires_at_ms: t.expires_at_ms,
+                    },
+                )
+                .await
+        }
+        Prepared::Behavior(g) => composition::apply(engine, actor, call, g, t, &ticket).await,
+        Prepared::Laboratory => training::bound_laboratory(engine, actor, call, &ticket, t).await,
+    }
+}
+
+pub(super) async fn release(
+    engine: &Engine,
+    actor: Option<&str>,
+    head: &Head,
+) -> Result<(), String> {
+    let mut work = tokio::task::JoinSet::new();
+    for (name, expected) in &head.endpoints.instances {
+        if let Ok((instance, owner)) = engine.behaviors.attachment(name)
+            && instance == *expected
+        {
+            let binding = head.binding.clone();
+            let actor = actor.map(str::to_owned);
+            work.spawn(async move {
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(15),
+                    owner.handle(actor.as_deref(), Intent::Release(binding)),
+                )
+                .await
+                .map_err(|_| "Owner release timed out".to_owned())??;
+                Ok::<_, String>(())
+            });
+        }
+    }
+    let mut errors = Vec::new();
+    while let Some(result) = work.join_next().await {
+        if let Err(e) = result.map_err(error).and_then(|x| x) {
+            errors.push(e);
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(errors.join(", "))
+    }
+}
+
+pub(super) fn schema(name: &str) -> Result<&'static Value, String> {
+    static ACTIONS: OnceLock<Value> = OnceLock::new();
+    static QUERY: OnceLock<Value> = OnceLock::new();
+    static GEIST: OnceLock<Value> = OnceLock::new();
+    match name {
+        "engine" => Ok(ACTIONS.get_or_init(|| json!(schemars::schema_for!(Action)))),
+        "protein" => Ok(QUERY.get_or_init(|| json!(schemars::schema_for!(Protein)))),
+        "geist" => Ok(GEIST.get_or_init(|| json!(schemars::schema_for!(Request)))),
+        _ => Err("External owner".into()),
+    }
+}
+
+pub(super) fn cases(schema: &Value, tag: &str) -> Fields<Value> {
+    schema
+        .get("oneOf")
+        .or_else(|| schema.get("anyOf"))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|v| {
+            let field = &v["properties"][tag];
+            let key = field
+                .get("const")
+                .or_else(|| field.get("enum").and_then(|a| a.get(0)))?
+                .as_str()?;
+            Some((key.to_owned(), v.clone()))
+        })
+        .collect()
+}
+
+/// Ask a session-bound client before disclosing its name. Different clients
+/// may belong to different people even inside one Cell.
+pub(super) async fn visible_owners(engine: &Engine, actor: Option<&str>) -> Vec<String> {
+    let mut visible = Vec::new();
+    for name in engine.behaviors.names() {
+        if actor.is_none() {
+            visible.push(name);
+        } else if let Ok(owner) = engine.behaviors.owner(&name)
+            && matches!(
+                tokio::time::timeout(
+                    std::time::Duration::from_secs(2),
+                    owner.handle(actor, Intent::Describe(None))
+                )
+                .await,
+                Ok(Ok(_))
+            )
+        {
+            visible.push(name);
+        }
+    }
+    visible
+}
+
+pub(super) async fn describe(
+    engine: &Engine,
+    actor: Option<&str>,
+    name: Option<String>,
+    member: Option<String>,
+) -> Result<Value, String> {
+    let Some(name) = name else {
+        let mut names = vec![
+            "engine".to_owned(),
+            "protein".into(),
+            "geist".into(),
+            "laboratory".into(),
+        ];
+        names.extend(visible_owners(engine, actor).await);
+        return Ok(json!({"version":1,"owners":names,"contract":schemars::schema_for!(Draft)}));
+    };
+    if name == "laboratory" {
+        return lab::describe(member);
+    }
+    if name == "native" {
+        return match member {
+            Some(family) => coverage::inventory()
+                .get(&family)
+                .cloned()
+                .ok_or("Unknown native family".into()),
+            None => Ok(
+                json!({"families":coverage::inventory().as_object().map(|v|v.keys().collect::<Vec<_>>())}),
+            ),
+        };
+    }
+    if let Ok(s) = schema(&name) {
+        let tag = match name.as_str() {
+            "engine" => "action",
+            "geist" => "do",
+            _ => "source",
+        };
+        if name == "protein" {
+            return Ok(
+                json!({"version":1,"owner":name,"schema":s,"members":s["$defs"]["Source"]["enum"],"mode":"read"}),
+            );
+        }
+        static REGISTERED: OnceLock<Fields<Value>> = OnceLock::new();
+        static MANAGEMENT: OnceLock<Fields<Value>> = OnceLock::new();
+        let entries = (if name == "engine" {
+            &REGISTERED
+        } else {
+            &MANAGEMENT
+        })
+        .get_or_init(|| cases(s, tag));
+        let Some(member) = member else {
+            return Ok(
+                json!({"version":1,"owner":name,"members":entries.keys().collect::<Vec<_>>()}),
+            );
+        };
+        let definition = entries.get(&member).ok_or("Unknown operation")?;
+        let mut defs = Fields::new();
+        gather(s, definition, &mut defs);
+        return Ok(json!({"version":1,"member":member,"schema":definition,"$defs":defs}));
+    }
+    engine
+        .behaviors
+        .owner(&name)?
+        .handle(actor, Intent::Describe(member))
+        .await
+}
+
+fn gather(root: &Value, v: &Value, defs: &mut Fields<Value>) {
+    match v {
+        Value::Object(o) => {
+            if let Some(key) = o
+                .get("$ref")
+                .and_then(Value::as_str)
+                .and_then(|s| s.strip_prefix("#/$defs/"))
+                && !defs.contains_key(key)
+                && let Some(def) = root["$defs"].get(key)
+            {
+                defs.insert(key.to_owned(), def.clone());
+                gather(root, def, defs);
+            }
+            for child in o.values() {
+                gather(root, child, defs);
+            }
+        }
+        Value::Array(items) => {
+            for child in items {
+                gather(root, child, defs);
+            }
+        }
+        _ => {}
+    }
+}
+
+pub(super) async fn discover(
+    engine: &Engine,
+    actor: Option<&str>,
+    name: String,
+    args: Value,
+) -> Result<Value, String> {
+    match name.as_str() {
+        "native" => coverage::page(args),
+        "engine" if args.is_null() => act(engine, actor, Action::InspectCanvases).await,
+        "protein" | "engine" => {
+            let member = args
+                .get("source")
+                .and_then(Value::as_str)
+                .unwrap_or("record")
+                .to_string();
+            read(
+                engine,
+                actor,
+                &Call {
+                    owner: "protein".into(),
+                    member,
+                    version: 1,
+                    subject: String::new(),
+                    part: vec![],
+                    args,
+                },
+            )
+            .await
+        }
+        "geist" => describe(engine, actor, Some(name), None).await,
+        "laboratory" => lab::discover(engine, actor).await,
+        _ => {
+            engine
+                .behaviors
+                .owner(&name)?
+                .handle(actor, Intent::Discover(args))
+                .await
+        }
+    }
+}
+
+pub(super) async fn offer(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: Call,
+    write: bool,
+) -> Result<Value, String> {
+    call.validate()?;
+    let id = digest(&(
+        &call.owner,
+        &call.subject,
+        &call.member,
+        call.version,
+        &call.part,
+    ))?;
+    let permission = match call.owner.as_str() {
+        "engine" => action(&call)?.behavior_permission(),
+        "protein" => Some("record:read"),
+        "laboratory" if write => Some("record:update"),
+        _ => None,
+    };
+    let (review, guard, reading) = if write {
+        let (prepared, review) = check(engine, actor, &call).await?;
+        (review, prepared.guard(), None)
+    } else {
+        let value = read(engine, actor, &call).await?;
+        (false, Value::Null, Some(value))
+    };
+    let schema = describe(
+        engine,
+        actor,
+        Some(call.owner.clone()),
+        Some(call.member.clone()),
+    )
+    .await?;
+    Ok(
+        json!({"id":id,"call":call,"version":call.version,"schema":schema,
+        "mode":if write{"action"}else{"observation"},"required_permission":permission,"subject_check":true,
+        "review":review,"guard":guard,"reading":reading,"clock":"cell","issued_at_ms":now(),
+        "activation":["manual","change","interval","karma","fiote"],"lifetime":"until release, revocation or expiry",
+        "recovery":["history","replay","reconcile"],"concurrency":"one pending decision per binding",
+        "limits":{"deadline_ms":300000,"read_bytes":4<<20,"frame_bytes":8<<20,"actions":256}}),
+    )
+}

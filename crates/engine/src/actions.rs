@@ -1431,6 +1431,45 @@ pub enum Action {
 }
 
 impl Action {
+    /// Shared classification for the native dispatcher and behavior observations.
+    pub fn observes_state(&self) -> bool {
+        self.is_read_only()
+            || matches!(
+                self,
+                Action::PreviewInstinct
+                    | Action::PendingOffers
+                    | Action::PreviewRecordMove { .. }
+                    | Action::PreviewKarmaReading { .. }
+                    | Action::InspectTransferKarma { .. }
+                    | Action::InspectKarmaSchedules { .. }
+                    | Action::PreviewKarmaScheduleDates { .. }
+                    | Action::PreviewKarmaHabit { .. }
+            )
+            || matches!(
+                self,
+                Action::SandPackage {
+                    request: nucleus::sand_package::Command::List { .. }
+                        | nucleus::sand_package::Command::Inspect { .. }
+                }
+            )
+            || matches!(self, Action::Workspace { request } if matches!(request.command,
+                crate::workspace_sync::Command::List | crate::workspace_sync::Command::Capabilities
+                | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. }
+                | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
+                | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
+                | crate::workspace_sync::Command::PreviewPolicy { .. }))
+            || matches!(
+                self,
+                Action::SavedLocation {
+                    request: nucleus::vocabulary::SavedLocationCommand::Page { .. }
+                        | nucleus::vocabulary::SavedLocationCommand::Inspect { .. }
+                }
+            )
+            || matches!(self,Action::Identity {request} if !request.is_mutation())
+            || matches!(self,Action::TrustAnalysis {request,..} if !request.is_mutation())
+            || matches!(self,Action::Vocabulary {request} if !request.is_mutation())
+    }
+
     pub fn is_read_only(&self) -> bool {
         matches!(
             self,
@@ -2117,6 +2156,11 @@ impl Engine {
         Box<dyn std::future::Future<Output = Result<ActionOutcome, EngineError>> + Send + '_>,
     > {
         Box::pin(async move {
+            if crate::operation_origin::is_fiote() && action.changes_operator_grants() {
+                return Err(EngineError::Forbidden(
+                    "Only the operator can change login, automation and execution grants".into(),
+                ));
+            }
             if let Action::Plugins { request } = action {
                 return self.plugin_command(request, actor.as_deref()).await;
             }
@@ -2172,41 +2216,7 @@ impl Engine {
                 | Action::DesignateKarmaExecutor { .. }
                 | Action::ImportKarmaHabit { .. }
         );
-        let reading = action.is_read_only()
-            || matches!(
-                &action,
-                Action::PreviewInstinct
-                    | Action::PendingOffers
-                    | Action::PreviewRecordMove { .. }
-                    | Action::PreviewKarmaReading { .. }
-                    | Action::InspectTransferKarma { .. }
-                    | Action::InspectKarmaSchedules { .. }
-                    | Action::PreviewKarmaScheduleDates { .. }
-                    | Action::PreviewKarmaHabit { .. }
-            )
-            || matches!(
-                &action,
-                Action::SandPackage {
-                    request: nucleus::sand_package::Command::List { .. }
-                        | nucleus::sand_package::Command::Inspect { .. }
-                }
-            )
-            || matches!(&action, Action::Workspace { request } if matches!(request.command,
-                crate::workspace_sync::Command::List | crate::workspace_sync::Command::Capabilities
-                | crate::workspace_sync::Command::ValidateImport { .. } | crate::workspace_sync::Command::Inspect { .. }
-                | crate::workspace_sync::Command::History { .. } | crate::workspace_sync::Command::Drafts
-                | crate::workspace_sync::Command::Preview { .. } | crate::workspace_sync::Command::PreviewProposal { .. }
-                | crate::workspace_sync::Command::PreviewPolicy { .. }))
-            || matches!(
-                &action,
-                Action::SavedLocation {
-                    request: nucleus::vocabulary::SavedLocationCommand::Page { .. }
-                        | nucleus::vocabulary::SavedLocationCommand::Inspect { .. }
-                }
-            )
-            || matches!(&action,Action::Identity {request} if !request.is_mutation())
-            || matches!(&action,Action::TrustAnalysis {request,..} if !request.is_mutation())
-            || matches!(&action,Action::Vocabulary {request} if !request.is_mutation());
+        let reading = action.observes_state();
         let _rule_guard = if matches!(
             &action,
             Action::SaveKarmaRule { .. }
@@ -4874,7 +4884,7 @@ impl Engine {
         Ok(carried)
     }
 
-    async fn read_for_condition(
+    pub(crate) async fn read_for_condition(
         &self,
         func: &str,
         slug: &str,

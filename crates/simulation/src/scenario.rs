@@ -98,6 +98,9 @@ pub struct Input {
 #[derive(Debug, Clone, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Event {
+    GeistReply {
+        response: engine::karma_geist::RecordedReply,
+    },
     CommandResponse {
         response: nucleus::command::CommandResponse,
     },
@@ -341,6 +344,11 @@ impl Scenario {
                     }) {
                         return Err(invalid("clock offset"));
                     }
+                }
+                Event::GeistReply { response } => {
+                    response
+                        .validate()
+                        .map_err(|_| invalid("recorded Geist reply"))?;
                 }
                 Event::CommandResponse { response } => {
                     if response.command.len() > 256

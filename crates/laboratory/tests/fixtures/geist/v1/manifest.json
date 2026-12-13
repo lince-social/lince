@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "encoder": "geist-json-1",
+  "seed": "7",
+  "bracket": {"role":"first", "parent_dx_mm":120, "receipts":1},
+  "visit": {
+    "arrivals_ns":["2700000000","3150000000"],
+    "rises_ns":["0","1000000000","2000000000","2700000000","2900000000","3100000000","3300000000","4000000000"],
+    "impulses":1, "energy_j":0.02, "absolute_j":1e-12, "override_edges":8
+  },
+  "swing": {"dt_ns":"1000000", "period_ns":"20000000", "steps":20000, "decisions":1000, "targets_deg":[10,20,30], "tolerance_deg":2},
+  "wind": {"starts_ns":["0","4000000000","6000000000"], "speeds_m_s":[8,10,6], "force_n":[0.384,0.600,0.216], "angle_deg":3, "rate_rad_s":0.12, "torque_nm":0.5},
+  "particle": {"trajectories":24, "train":16, "horizon":8, "held_windows":72},
+  "bell": {"alternatives":19, "strikes":1, "neighbor_contact":false},
+  "grove": {"trees":12, "protected":[1,2], "unknown":3, "ridge_tree":4, "log_mm":4500, "member_mm":4200, "trim_mm":100, "kerf_mm":4, "cuts":2, "offcut_mm":192, "soil_g":"19200000", "fill_g":"14400000", "pile_g":"4800000"},
+  "bridge": {"stones":30, "slabs":3, "slab_m":[2.4,0.4,0.16], "block_m":[0.5,0.3,0.2], "density":2600, "friction":0.6, "channel_m":2, "bed_m":-0.8, "depth_m":0.5, "slope":0.001, "manning":0.03, "bearing_m":0.2, "cart_kg":240, "track_m":0.6, "wheelbase_m":0.8, "offset_m":0.15, "speed_m_s":0.25, "remove":3, "message_bytes":16, "interval_ns":"100000000", "neighbors":4, "radius_m":3},
+  "chair": {"mass_kg":12, "occupied_kg":4, "ballast_kg":2, "center_m":0.56, "seat_m":0.45, "inertia":4.2, "friction":[0.4,0.12], "half_spread_m":0.14, "joint_nm_rad":180, "push_n":20, "held_n":30, "heights_m":[0.6,0.9], "start_ns":"100000000", "through_ns":"300000000", "peak_deg":5, "slip_m":0.02, "final_deg":1, "required":8},
+  "waiting": {"capacity_l":10, "initial_l":4, "at_60_l":3, "pump_l":2, "target_l":6, "deadline_ns":"90000000000"},
+  "negative": ["changed-retry", "stale-grant", "parked-bob", "clock-stopped", "wrong-frame", "expired-visit", "missing-T04", "lost-soil", "removed-slab", "hidden-chair-reset", "missing-rain", "unknown-version", "over-budget"]
+}

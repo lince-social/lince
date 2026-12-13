@@ -129,6 +129,11 @@ impl Structure {
     }
 
     fn accept(&mut self, ops: Vec<DocOp>) -> Result<(), String> {
+        // An earlier controller edit may have changed a wall or opening's
+        // size since the joint limits were authored.
+        let mut preview = self.doc().clone();
+        lince_scene::doc::apply_all(&mut preview, &ops).map_err(|(_, e)| e.to_string())?;
+        Self::validate_model(&preview)?;
         self.requests = self.requests.saturating_add(1);
         let request = Text::from(format!(
             "structure-{}-{}",
@@ -177,6 +182,39 @@ impl Structure {
 }
 
 impl Bench for Structure {
+    const SELECTION: &'static str = "Door";
+
+    fn model(&mut self) -> Option<&mut ModelStore> {
+        self.store.as_mut()
+    }
+
+    fn validate_model(doc: &Document) -> Result<(), String> {
+        const EPS: f64 = 1e-9;
+        for wall in building::walls(doc) {
+            for (i, opening) in wall.openings.iter().enumerate() {
+                if opening.from < -EPS
+                    || opening.to > wall.length + EPS
+                    || opening.sill < -EPS
+                    || opening.head > wall.height + EPS
+                {
+                    return Err(format!(
+                        "{} would extend beyond {}",
+                        opening.name, wall.name
+                    ));
+                }
+                for other in &wall.openings[..i] {
+                    if opening.from + EPS < other.to
+                        && opening.sill + EPS < other.head
+                        && other.sill + EPS < opening.head
+                    {
+                        return Err(format!("{} would overlap {}", opening.name, other.name));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     fn open(dir: &Path) -> Result<Structure, String> {
         let store = match ModelStore::open_dir(dir) {
             Ok((store, _)) => store,
@@ -263,6 +301,44 @@ impl Bench for Structure {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn opening_and_joint_respond_to_the_final_dimensions() {
+        use lince_laboratory::geist::control::{
+            Command, Feature,
+            scene::{Scene, Selection},
+        };
+        use lince_scene::doc::Occurrence;
+        let dir = tempfile::tempdir().unwrap();
+        let mut owner = Structure::open(dir.path()).unwrap();
+        let selection = Selection::control(Occurrence::top(owner.door));
+        let mut trial = Scene::new(owner.model().unwrap(), &[selection])
+            .unwrap()
+            .constrained(Structure::validate_model);
+        let before = trial.preview().clone();
+        let width = trial
+            .channels()
+            .outputs
+            .iter()
+            .position(|c| c.name.ends_with(".length"))
+            .unwrap();
+        let mut commands = [
+            Command { port: 0, value: 1. },
+            Command {
+                port: width,
+                value: 2.5,
+            },
+        ];
+        assert!(trial.apply(&commands).is_err());
+        assert_eq!(trial.preview(), &before);
+        commands[0].value = 0.5;
+        trial.apply(&commands).unwrap();
+        trial
+            .keep(owner.model().unwrap(), dir.path(), [1; 32], 1, || true)
+            .unwrap();
+        assert!(owner.move_door(-1.).contains("extend beyond"));
+        assert!(owner.move_door(0.).starts_with("Moved"));
+    }
 
     /// Completion check: the door moved shows at its new position in plan and section; saved
     /// and reopened, the source dimensions and materials are intact.

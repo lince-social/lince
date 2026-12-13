@@ -1,0 +1,42 @@
+# Exercise real model preparation, labelled rollouts, epoch boundaries and
+# private restart through the native Laboratory coordinator.
+case geist_train_reopen_compare
+tags geist
+output 1920x1200
+timeout 120
+
+place "Laboratory"
+wait for button "Geist" in "Laboratory"
+click button "Geist" in "Laboratory"
+click button "Model tools" in "Laboratory"
+wait for button "Example controller" in "Laboratory"
+click button "Example controller" in "Laboratory"
+wait for label "Laboratory status" value "Rule · *"
+click button "Record teacher" in "Laboratory"
+wait for label "Laboratory status" value "Teacher · *"
+click button "Fit one epoch" in "Laboratory"
+wait for label "Laboratory status" value "Training · *"
+click button "Save session" in "Laboratory"
+wait for label "Laboratory status" value "Saved private session · *"
+click button "Clear examples" in "Laboratory"
+wait for label "Laboratory status" value "Cleared project examples*"
+click button "Restore session" in "Laboratory"
+wait for label "Laboratory status" value "Restored session · *"
+click button "Next epoch" in "Laboratory"
+wait for label "Laboratory status" value "Training · *"
+click button "Assess examples" in "Laboratory"
+wait for label "Laboratory status" value "Assessment · *"
+click button "Compare controller" in "Laboratory"
+wait for label "Laboratory status" value "Controller comparison · *"
+wait for label "Geist scene view" value "Controller"
+click button "Replay controller" in "Laboratory"
+wait for label "Laboratory status" value "Replayed controller · *"
+click button "Preview controller" in "Laboratory"
+wait for label "Laboratory status" value "Preview · *"
+click button "Keep controller" in "Laboratory"
+wait for label "Laboratory status" value "Kept controller · *"
+click button "Reopen controller" in "Laboratory"
+wait for label "Laboratory status" value "Reopened controller · *"
+click button "Undo controller" in "Laboratory"
+wait for label "Laboratory status" value "Restored previous controllers · *"
+tree

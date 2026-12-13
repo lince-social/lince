@@ -340,6 +340,37 @@ impl Engine {
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
     ) -> Result<(), EngineError> {
+        if crate::operation_origin::is_fiote() {
+            for effect in consequences.iter() {
+                match effect {
+                    nucleus::karma::Consequence::InvokeGeist { .. } => {
+                        crate::karma_geist::require_operator()?;
+                    }
+                    nucleus::karma::Consequence::RunAction { action } => {
+                        // Deferred actions run under the Rule owner. An
+                        // assistant cannot queue a privileged operation or a
+                        // second rule to outlive its own authorization.
+                        let action: crate::actions::Action = serde_json::from_str(action)?;
+                        if action.requires_behavior_review() {
+                            crate::karma_geist::require_operator()?;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.validate_saved_rule(consequences, condition, actor)
+            .await
+    }
+
+    // Runtime reactions keep the operator's original grant, including when
+    // a normal, permitted Fiote edit caused the observed change.
+    pub(crate) async fn validate_saved_rule(
+        &self,
+        consequences: &nucleus::karma::Consequences,
+        condition: Option<&store::recurrence::RuleCondition>,
+        actor: Option<&str>,
+    ) -> Result<(), EngineError> {
         let audience_only = consequences
             .iter()
             .all(|effect| matches!(effect, nucleus::karma::Consequence::AdvanceAudience { .. }));
@@ -370,6 +401,9 @@ impl Engine {
             .await?;
         }
         for consequence in consequences.iter() {
+            if let nucleus::karma::Consequence::InvokeGeist { binding } = consequence {
+                self.authorize_geist_signal(actor, binding).await?;
+            }
             if let nucleus::karma::Consequence::RunAction { action } = consequence {
                 let action: crate::actions::Action = serde_json::from_str(action)?;
                 if matches!(
@@ -534,6 +568,13 @@ impl Engine {
                 break;
             };
             let (activation_hash, schedule_occurrence_hash) = match &occurrence.envelope.source {
+                // Native Rule reactions have already been handled at commit.
+                // Only Programs consume these rows through their own cursor.
+                KarmaOccurrenceSource::Event { .. } => {
+                    store::sqlx::query("UPDATE karma_rule_progress SET next_sequence = ? WHERE singleton = 1 AND next_sequence = ?")
+                        .bind(sequence + 1).bind(sequence).execute(&self.store.pool).await?;
+                    continue;
+                }
                 KarmaOccurrenceSource::ScheduleTick {
                     tick,
                     schedule_occurrence_hash,
@@ -609,18 +650,45 @@ impl Engine {
                         }
                     }
                 }
-                for signal in index.signals.get(uid).into_iter().flatten() {
-                    let row = store::misc::list_signals(&self.store.pool)
-                        .await?
+                if let Some(readers) = index.signals.get(uid) {
+                    // The whole due set and its cursor share one commit. The
+                    // worker cannot observe a half-queued sampling boundary.
+                    let signals = store::misc::list_signals(&self.store.pool).await?;
+                    let mut tx = store::write_tx(&self.store.pool).await?;
+                    for row in signals
                         .into_iter()
-                        .find(|row| &row.record_uid == signal);
-                    if let Some(row) = row {
-                        let mut tx = store::write_tx(&self.store.pool).await?;
-                        queue_effect_tx(&mut tx, &format!("signal:{}:{}", signal, event.id), "signal", serde_json::json!({"command": row.source, "signal": signal, "actor": row.actor_uid}), signal, now).await?;
-                        tx.commit().await?;
-                        self.effects_changed
-                            .send_modify(|revision| *revision = revision.wrapping_add(1));
+                        .filter(|row| readers.contains(&row.record_uid))
+                    {
+                        let signal = &row.record_uid;
+                        if row.source_kind == "geist" {
+                            let producer = crate::karma_geist::Producer::parse(&row.source)?;
+                            let dispatch = store::karma::geist::Dispatch {
+                                origin: store::karma::geist::Origin::Signal {
+                                    schedule: row.schedule,
+                                },
+                                actor: row.actor_uid,
+                                rule: signal.clone(),
+                                generation: producer.revision,
+                                target: signal.clone(),
+                                occurrence: event.id.clone(),
+                                binding: producer.bind(signal),
+                                inputs: BTreeMap::new(),
+                                ancestry: Vec::new(),
+                            };
+                            store::karma::geist::enqueue(&mut tx, dispatch, None, now).await?;
+                        } else if row.source_kind == "command" {
+                            queue_effect_tx(&mut tx, &format!("signal:{}:{}", signal, event.id), "signal", serde_json::json!({"command": row.source, "signal": signal, "actor": row.actor_uid}), signal, now).await?;
+                        }
                     }
+                    let advanced = store::sqlx::query("UPDATE karma_rule_progress SET next_sequence = ? WHERE singleton = 1 AND next_sequence = ?")
+                        .bind(sequence + 1).bind(sequence).execute(&mut *tx).await?;
+                    if advanced.rows_affected() != 1 {
+                        return Err(invalid("Signal schedule cursor changed during delivery"));
+                    }
+                    tx.commit().await?;
+                    self.effects_changed
+                        .send_modify(|revision| *revision = revision.wrapping_add(1));
+                    continue;
                 }
             }
             store::sqlx::query("UPDATE karma_rule_progress SET next_sequence = ? WHERE singleton = 1 AND next_sequence = ?")
@@ -809,7 +877,7 @@ impl Engine {
             control.link_effect(cell, &event.id, &origin.occurrence);
         }
         execution_checkpoint(true).await?;
-        Box::pin(self.validate_automatic_rule(
+        Box::pin(self.validate_saved_rule(
             &rule.consequences,
             rule.condition.as_ref(),
             rule.actor_uid.as_deref(),
@@ -1000,6 +1068,29 @@ impl Engine {
                 }
                 Consequence::InvokeCommand { command } => {
                     queue_effect_tx(&mut tx, &format!("{}:{}:{}:{position}", event.id, rule.uid, rule.revision), "saved-command", serde_json::json!({"saved_command": command, "command_snapshot": command_snapshots[position], "actor": rule.actor_uid, "rule": rule.uid, "revision": rule.revision, "occurrence": occurrence}), &rule.record_uid, now).await?;
+                    None
+                }
+                Consequence::InvokeGeist { binding } => {
+                    let dispatch = store::karma::geist::Dispatch {
+                        origin: store::karma::geist::Origin::Rule { position },
+                        actor: rule.actor_uid.clone(),
+                        rule: rule.uid.clone(),
+                        generation: occurrence.revision,
+                        target: rule.record_uid.clone(),
+                        occurrence: event.id.clone(),
+                        binding: binding.clone(),
+                        inputs: carried
+                            .into_iter()
+                            .map(|value| {
+                                (
+                                    "result".into(),
+                                    nucleus::karma::LiteralValue::Decimal { value },
+                                )
+                            })
+                            .collect(),
+                        ancestry: store::karma::geist::ancestry(),
+                    };
+                    store::karma::geist::enqueue(&mut tx, dispatch, Some(&occurrence), now).await?;
                     None
                 }
                 Consequence::RunCommand { command } => {
@@ -1277,18 +1368,6 @@ impl Engine {
                 }
             }
         }
-        for signal in store::misc::list_signals(&self.store.pool).await? {
-            if signal.schedule.is_empty() || !index.records.contains_key(&signal.record_uid) {
-                continue;
-            }
-            let frequency = self.bind_signal_frequency(&signal).await?;
-            index
-                .signals
-                .entry(frequency.clone())
-                .or_default()
-                .insert(signal.record_uid);
-            index.used.insert(frequency);
-        }
         for (concept, rules) in &index.concepts {
             for member in store::ledger::records_with_concept(&self.store.pool, concept).await? {
                 index
@@ -1319,6 +1398,20 @@ impl Engine {
             };
             for node in revision.program.nodes.values() {
                 if let NodeOperation::Trigger {
+                    source: TriggerSource::Signal { signal },
+                    ..
+                }
+                | NodeOperation::Input {
+                    source: nucleus::karma::InputSource::Signal { signal },
+                    ..
+                } = &node.operation
+                {
+                    index
+                        .records
+                        .entry(signal.target.as_str().to_string())
+                        .or_default();
+                }
+                if let NodeOperation::Trigger {
                     source: TriggerSource::Frequency { frequency },
                     ..
                 } = &node.operation
@@ -1326,6 +1419,18 @@ impl Engine {
                     index.used.insert(frequency.target.as_str().to_string());
                 }
             }
+        }
+        for signal in store::misc::list_signals(&self.store.pool).await? {
+            if signal.schedule.is_empty() || !index.records.contains_key(&signal.record_uid) {
+                continue;
+            }
+            let frequency = self.bind_signal_frequency(&signal).await?;
+            index
+                .signals
+                .entry(frequency.clone())
+                .or_default()
+                .insert(signal.record_uid);
+            index.used.insert(frequency);
         }
         let index = Arc::new(index);
         *cached = Some((revision, index.clone()));
@@ -1531,10 +1636,14 @@ pub(crate) async fn queue_effect_tx(
     tx: &mut store::sqlx::Transaction<'_, store::sqlx::Sqlite>,
     request: &str,
     kind: &str,
-    payload: serde_json::Value,
+    mut payload: serde_json::Value,
     origin: &str,
     now: DateTime<Utc>,
 ) -> Result<(), EngineError> {
+    let ancestry = store::karma::geist::ancestry();
+    if !ancestry.is_empty() {
+        payload["karma_ancestry"] = serde_json::to_value(&ancestry)?;
+    }
     store::sqlx::query("INSERT OR IGNORE INTO effect_queue (uid, kind, payload, origin_uid, created_at, request_id) VALUES (?, ?, ?, ?, ?, ?)")
         .bind(nucleus::new_uid("e")).bind(kind).bind(payload.to_string()).bind(origin).bind(now.to_rfc3339()).bind(request).execute(&mut **tx).await?;
     Ok(())

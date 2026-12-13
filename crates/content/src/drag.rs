@@ -210,6 +210,39 @@ impl World {
         self.hit_dirty.insert(self.rows.item[node as usize]);
     }
 
+    /// A reviewed native drop uses the normal lazy offer and the normal
+    /// receiver. Never synthesize a program's acknowledgement or a move.
+    pub fn drop_control(&mut self, n: NodeIdx, at: DropAt) -> Result<(), String> {
+        if !self.control_permitted(n)
+            || self.pressed.is_some()
+            || self.drags.active.is_some()
+            || self.drags.preview.is_some()
+            || self.drags.press.is_some()
+        {
+            return Err("Finish the active interaction first".into());
+        }
+        if !at.world.iter().all(|x| x.is_finite())
+            || at.over_item.is_some_and(|target| {
+                !self.items.get(&target).is_some_and(|it| it.is_live()) || self.is_inert(target)
+            })
+        {
+            return Err("Choose a live drop target".into());
+        }
+        let item = self.rows.item[n as usize];
+        let build = self
+            .rows
+            .handlers
+            .get(&n)
+            .and_then(|h| h.drag_out.clone())
+            .ok_or("No drag offer")?;
+        let offer = build(self, n)
+            .filter(|o| !o.data.is_empty())
+            .ok_or("Drag unavailable")?;
+        self.drags.active = Some((item, n, offer.data, offer.actions));
+        self.drag_out_ended(item, Some(at));
+        Ok(())
+    }
+
     /// A press on `n` of `item` at `local` (in its region's space): the travel to a drag out is
     /// counted from it.
     pub(crate) fn drag_press(&mut self, item: ItemId, n: NodeIdx, local: [f32; 2]) {

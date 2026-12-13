@@ -104,6 +104,12 @@ async fn readable_rule(
             .map(str::to_owned)
             .unwrap_or(rule.record_uid),
     ];
+    records.extend(
+        rule.consequences
+            .iter()
+            .filter_map(nucleus::karma::Consequence::geist_signal)
+            .map(str::to_owned),
+    );
     if let Some(condition) = rule.condition {
         records.extend(
             copied
@@ -263,6 +269,17 @@ pub async fn run(
             continue;
         }
         let action = match input {
+            Input::GeistReply { response, .. } => {
+                inputs.push(scenario::Input {
+                    id: format!("geist-reply-{index}"),
+                    at_ms,
+                    cell: "current".into(),
+                    event: scenario::Event::GeistReply {
+                        response: response.clone(),
+                    },
+                });
+                continue;
+            }
             Input::CommandResponse { .. } => unreachable!("handled above"),
             Input::Quantity { record, value, .. } => Action::SetQuantityExact {
                 target: bind_record(engine, actor, record).await?,

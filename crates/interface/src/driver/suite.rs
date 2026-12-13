@@ -207,6 +207,23 @@ pub const BUNDLED: &[(&str, &str)] = &[
     ("showoff.case", include_str!("../../cases/showoff.case")),
     ("stress.case", include_str!("../../cases/stress.case")),
     ("resources.case", include_str!("../../cases/resources.case")),
+    ("geist.case", include_str!("../../cases/geist.case")),
+    (
+        "geist-binding.case",
+        include_str!("../../cases/geist-binding.case"),
+    ),
+    (
+        "geist-controls.case",
+        include_str!("../../cases/geist-controls.case"),
+    ),
+    (
+        "geist-models.case",
+        include_str!("../../cases/geist-models.case"),
+    ),
+    (
+        "geist-joint.case",
+        include_str!("../../cases/geist-joint.case"),
+    ),
     (
         "fiote-request.case",
         include_str!("../../cases/fiote-request.case"),
@@ -842,6 +859,7 @@ mod tests {
             "showoff",
             "stress",
             "resources",
+            "geist",
             "fiote",
         ] {
             assert!(

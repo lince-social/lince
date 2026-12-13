@@ -6,6 +6,7 @@
 mod admin;
 mod build_info;
 mod fiote_laboratory;
+mod geist;
 mod lingua;
 mod radio;
 
@@ -43,11 +44,18 @@ fn bounded_worker() -> Result<(), Error> {
     }
 }
 
-#[cfg(not(all(target_os = "linux", any(feature = "ui", feature = "park"))))]
+#[cfg(all(target_os = "linux", not(any(feature = "ui", feature = "park"))))]
 fn bounded_worker() -> Result<(), Error> {
-    Err(Error::other(
-        "Bounded workers require a Lince executable with the interface included.",
-    ))
+    if cell::geist::bounded_worker() == std::process::ExitCode::SUCCESS {
+        Ok(())
+    } else {
+        std::process::exit(70)
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn bounded_worker() -> Result<(), Error> {
+    Err(Error::other("Bounded workers require a Linux host."))
 }
 
 fn main() -> Result<(), Error> {
@@ -78,6 +86,9 @@ fn main() -> Result<(), Error> {
     } else {
         None
     };
+    if args.get(1).is_some_and(|argument| argument == "geist") {
+        return geist::run(&args[2..]);
+    }
     if has_arg(&args, "--build-info") {
         return build_info::print();
     }
@@ -482,6 +493,7 @@ fn print_help() {
     println!("endpoint. Without --server it also opens the interface's window (Linux);");
     println!("closing the window keeps the Cell running (recover it from the tray).");
     println!();
+    println!("  lince geist [--directory PATH] [--stream]   Read behavior requests from stdin");
     println!("Options:");
     println!("  lan --help            Prepare an independent LAN with local DNS and DHCP");
     println!("  radio --help          Exchange small private notes over Meshtastic");

@@ -1,5 +1,6 @@
 //! Wire a proximity sensor to a lamp and compare the driven and constant lenses.
 mod housing;
+use super::action_binding::controller;
 use crate::store::{ComponentKinds, Entry};
 pub(crate) use housing::ENTRY as HOUSING;
 use lince_content::{
@@ -10,6 +11,7 @@ use lince_content::{
     world::World,
 };
 use lince_controls::look;
+use lince_laboratory::geist::control::Channel;
 use lince_scene::{Pid, Text, Value};
 use lince_workspace::model::StoreGroup;
 use serde::{Deserialize, Serialize};
@@ -79,7 +81,7 @@ fn declare(
         item,
         title,
         Rc::new(move |w, item, parent| {
-            let panel = look::column(w, parent, 6.);
+            let panel = controller::scroll(w, parent);
             let row = look::row(w, panel, 5.);
             let h = w.label(
                 row,
@@ -108,7 +110,8 @@ fn declare(
                         w.notices.push(reason.into());
                     }
                 });
-                controls(w, panel, cfg, emitted, gate);
+                let local = w.cell_source(item).is_none().then_some(pid);
+                controls(w, panel, cfg, emitted, gate, local);
             }
         }),
     );
@@ -226,33 +229,77 @@ fn controls(
     cfg: Signal<Config>,
     emitted: Signal<f64>,
     gate: Signal<bool>,
+    local: Option<Pid>,
 ) {
     let c = w.get(cfg);
     let bench = Rc::new(std::cell::RefCell::new(Bench::new(&c)));
     let status = w.signal(Arc::<str>::from("Trigger or clear the sensor."));
+    let serial = Rc::new(std::cell::Cell::new(0u64));
+    let occupied = Rc::new(std::cell::Cell::new(w.peek(gate).unwrap_or(false)));
+    let invoke: controller::Invoke = {
+        let bench = bench.clone();
+        let level = occupied.clone();
+        Rc::new(move |w, value| {
+            if value != 0. && value != 1. {
+                return Err("Use 0 or 1 for the proximity input".into());
+            }
+            let state = value == 1.;
+            let c = w.peek(cfg).ok_or("Closed sensor source")?;
+            let mut owner = bench.borrow_mut();
+            let b = owner.as_mut().map_err(|e| e.to_string())?;
+            let description = b.update(state, c.constant)?;
+            let Some(Reading::Real(lm)) = b.engine.value(b.flux) else {
+                return Err("Lamp output unavailable".into());
+            };
+            level.set(state);
+            w.set(emitted, lm);
+            w.set(gate, state && c.wired);
+            if w.rt.signal_alive(status.id) {
+                w.set(status, description.into());
+            }
+            Ok(())
+        })
+    };
+    let policy = local.map(|pid| {
+        let level = occupied.clone();
+        controller::Panel::new(
+            w,
+            serial.clone(),
+            Rc::new(move |w| {
+                let c = w.peek(cfg).ok_or("Closed sensor source")?;
+                sense(
+                    pid,
+                    &c,
+                    level.get(),
+                    w.peek(emitted).ok_or("No lamp output")?,
+                )
+            }),
+            invoke.clone(),
+        )
+    });
     let row = look::row(w, p, 5.);
     for (title, state) in [("Trigger sensor", true), ("Clear sensor", false)] {
-        let bench = bench.clone();
+        let invoke = invoke.clone();
+        let panel = policy.clone();
+        let serial = serial.clone();
         look::button(w, row, title, move |w| {
-            let msg = match bench.borrow_mut().as_mut() {
-                Ok(b) => match b.update(state, w.get(cfg).constant) {
-                    Ok(description) => {
-                        if let Some(Reading::Real(lm)) = b.engine.value(b.flux) {
-                            w.set(emitted, lm);
-                            let triggered = state && w.get(cfg).wired;
-                            w.set(gate, triggered);
-                        }
-                        description
-                    }
-                    Err(e) => e,
-                },
-                Err(e) => e.to_string(),
-            };
-            w.set(status, msg.into());
+            if let Some(panel) = &panel {
+                panel.manual(w);
+            }
+            serial.set(serial.get().wrapping_add(1));
+            if let Err(e) = invoke(w, u8::from(state).into()) {
+                w.set(status, e.into());
+            }
         });
     }
+    let wiring = policy.clone();
     let b = bench.clone();
     look::button(w, p, "Connect or disconnect sensor", move |w| {
+        if let Some(panel) = &wiring {
+            panel.manual(w);
+        }
+        serial.set(serial.get().wrapping_add(1));
+        occupied.set(false);
         let mut c = w.get(cfg);
         c.wired = !c.wired;
         *b.borrow_mut() = Bench::new(&c);
@@ -277,6 +324,36 @@ fn controls(
         "Sensor and lamp status",
         move |w| w.get(status),
     );
+    if let Some(panel) = policy {
+        panel.build(w, p);
+    }
+}
+
+fn sense(
+    pid: Pid,
+    c: &Config,
+    occupied: bool,
+    flux: f64,
+) -> Result<lince_laboratory::geist::control::store::Snapshot, String> {
+    controller::observation(
+        format!("lince.lamp.sensor.{pid}"),
+        c.flux.to_bits() ^ (u64::from(c.wired) << 63),
+        Channel::boolean("occupied"),
+        u8::from(occupied).into(),
+        [
+            (Channel::real("driven lens", "lm", 0., f64::MAX), flux),
+            (
+                Channel::real("illuminance at 1 m", "lx", 0., f64::MAX),
+                flux / (4. * std::f64::consts::PI),
+            ),
+            (Channel::boolean("connected"), u8::from(c.wired).into()),
+            (Channel::real("maximum", "lm", 0., f64::MAX), c.flux),
+            (
+                Channel::real("constant lens", "lm", 0., f64::MAX),
+                c.constant,
+            ),
+        ],
+    )
 }
 /// Run the same event forms as the placed item. Check the ECAD movement
 /// signal at the chosen time and the Schmitt receiver on both sides of its band.
@@ -335,6 +412,28 @@ pub(super) fn sample(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_boolean_attachment_obeys_the_live_wiring() {
+        use lince_laboratory::geist::control::{Deployment, model::Model, store::Preview};
+        let pid = Pid::generate();
+        let mut config = Config::default();
+        let source = sense(pid, &config, false, 0.).unwrap();
+        let d = Deployment::direct(
+            source.schema.clone(),
+            Model::rule("1 - x0", source.values.len(), 1).unwrap(),
+            100_000_000,
+        )
+        .unwrap();
+        let answer = Preview::run(&d, &source).unwrap();
+        let mut actual = Bench::new(&config).unwrap();
+        actual
+            .update(answer.commands[0].value == 1., config.constant)
+            .unwrap();
+        assert_eq!(actual.engine.value(actual.flux), Some(Reading::Real(800.)));
+        config.wired = false;
+        assert!(Preview::run(&d, &sense(pid, &config, false, 0.).unwrap()).is_err());
+    }
+
     #[test]
     fn trigger_clear_and_quiesce() {
         let c = Config::default();

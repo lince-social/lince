@@ -144,6 +144,53 @@ async fn preview(engine: &Engine, request: Request) -> Report {
 }
 
 #[test]
+fn geist_preview_requires_a_recorded_reply_and_never_changes_live_state() {
+    run(async {
+        let engine = engine().await;
+        let before = engine.store.state_hash().await.unwrap();
+        let binding = nucleus::karma::GeistBinding {
+            uid: "inventory.predict".into(),
+            revision: 7,
+            operation: nucleus::karma::GeistOperation::Decide,
+            budget_ms: 5000,
+            review: true,
+            signal: None,
+        };
+        let field = format!(
+            "@stock: geist({})",
+            serde_json::to_string(&binding).unwrap()
+        );
+        let mut query = request(vec![proposal("1", &field)]);
+        let report = preview(&engine, query.clone()).await;
+        assert!(report.incomplete);
+        assert_eq!(
+            report.stop,
+            Stop::UnsupportedEffect {
+                cell: "current".into()
+            }
+        );
+        query.inputs.insert(
+            0,
+            Input::GeistReply {
+                after_ms: 0,
+                response: engine::karma_geist::RecordedReply {
+                    binding,
+                    input_digest: None,
+                    reply: engine::karma_geist::Reply {
+                        receipt: "simulated".into(),
+                        value: None,
+                        confidence_ppm: None,
+                    },
+                },
+            },
+        );
+        let report = preview(&engine, query).await;
+        assert!(!report.incomplete, "{:?}", report.unsupported);
+        assert_eq!(engine.store.state_hash().await.unwrap(), before);
+    });
+}
+
+#[test]
 fn command_queries_and_consequences_use_controlled_responses_in_a_private_copy() {
     run(async {
         let engine = engine().await;

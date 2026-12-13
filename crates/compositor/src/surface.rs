@@ -791,7 +791,10 @@ impl CompositorHandler for State {
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
-        let Some(id) = State::id_of(surface) else {
+        // After a disconnect the backend can report the surface as dead before
+        // invoking this callback. Its object ID still identifies the original
+        // surface, even if another client uses the same protocol number.
+        let Some(id) = self.surface_by_object.remove(&surface.id()) else {
             return;
         };
         self.x11_surface_destroyed(id);
@@ -808,7 +811,7 @@ impl CompositorHandler for State {
                 }
             }
         }
-        self.surface_by_object.remove(&surface.id());
+        self.window_trees.remove(&id);
         self.trees.remove(&id);
         self.dirty_trees.remove(&id);
         self.window_popups.remove(&id);

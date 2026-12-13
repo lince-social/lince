@@ -480,6 +480,68 @@ fn a_ping_timeout_reports_a_hung_program_on_the_compositors_own_timer() {
     assert!(sent.elapsed() >= timeout, "not before its deadline");
 }
 
+#[test]
+fn abrupt_client_disconnect_retires_its_mapped_toplevel_once() {
+    fn mapped(h: &mut Harness) -> (Client, SurfaceId) {
+        let mut c = h.client(ClientCaps::none());
+        let (surface, xdg, _tl) = c.toplevel();
+        surface.commit();
+        h.roundtrip(&mut [&mut c]);
+        let id = newest_surface(&h.take(), c.id).expect("surface");
+        let serial = h
+            .comp
+            .configure_toplevel(id, &ToplevelConfigure::default())
+            .expect("configure");
+        h.deliver(&mut [&mut c]);
+        xdg.ack_configure(serial.0);
+        let buffer = c.shm_buffer(80, 60, 0xff00_0000, 1);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.commit();
+        h.roundtrip(&mut [&mut c]);
+        assert!(h.take().iter().any(
+            |e| matches!(e, Event::Mapped { surface, role: Role::Toplevel } if *surface == id)
+        ));
+        assert_eq!(h.comp.window_root(id), Some(id));
+        (c, id)
+    }
+
+    let mut h = Harness::new();
+    let (gone, id) = mapped(&mut h);
+    let (mut other, survivor) = mapped(&mut h);
+    let owner = gone.id;
+    // Lose the socket without sending any Wayland destructor requests.
+    rustix::net::shutdown(&gone.conn, rustix::net::Shutdown::Both).expect("disconnect");
+    drop(gone);
+    assert!(pump_when_ready(&mut h, Duration::from_secs(5)));
+    assert_eq!(h.comp.surface_client(id), None);
+    assert_eq!(h.comp.surface_role(id), None);
+    assert_eq!(h.comp.window_root(id), None);
+    assert!(h.comp.tree(id).is_none());
+    assert!(h.comp.window_tree(id).is_empty());
+
+    // Another client still receives events. Include this extra dispatch in
+    // the counts so a delayed duplicate teardown cannot pass unnoticed.
+    assert_eq!(h.comp.surface_client(survivor), Some(other.id));
+    assert_eq!(h.comp.window_root(survivor), Some(survivor));
+    h.comp.close_toplevel(survivor);
+    h.deliver(&mut [&mut other]);
+    assert_eq!(other.state.closed, 1);
+    let events = h.take();
+    let count = |matches: &dyn Fn(&Event) -> bool| events.iter().filter(|e| matches(e)).count();
+    assert_eq!(
+        count(&|e| matches!(e, Event::ClientDisconnected { client } if *client == owner)),
+        1
+    );
+    assert_eq!(
+        count(&|e| matches!(e, Event::ToplevelDestroyed { surface } if *surface == id)),
+        1
+    );
+    assert_eq!(
+        count(&|e| matches!(e, Event::SurfaceDestroyed { surface } if *surface == id)),
+        1
+    );
+}
+
 /// Ending a program that stopped answering (W-09): its connection is closed, and the kill never
 /// reaches the compositor's own process — here the test's, which holds both ends.
 #[test]

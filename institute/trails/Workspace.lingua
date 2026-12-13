@@ -38,9 +38,13 @@ That and more is the scope of the Workspace work before we start dealing with Ha
 
 Five stages remain on the reference laptop. Build and test locally. Run independent correctness checks in parallel. For performance measurements, stop other builds and tests and run one workload at a time. Use a scratch HOME, XDG directories and fresh profiles. Keep the owner’s desktop and data untouched. Record the revision, build profile, hardware, workload, counters and observed limits. Keep headless, nested and physical results separate.
 
-Under Niri, 005b remains open for intermittent storage delays. Compare the same edits and journal batches across quiet and busy periods on the reference SSD. Keep the recovery checks and both timing limits.
+On December 13 the laptop switched to Park. The installed build a27d8c2b734b advertised eDP-1 at 1,366 × 768 and HDMI-A-1 at 1,920 × 1,080. A Wayland client explicitly requesting fullscreen on HDMI still received 1,366 × 768. Park created a workspace view only on the first output. A moving cursor on HDMI did not establish that a workspace was visible there.
 
-After the owner switches to Park and calls us back, repeat 005a on the physical display, check 026 and 112 with a mounted application and measure the ten workflows in 110. Use the release application for interactions and the measure build for counters. Match inputs across runs. Remove a stage only after all its remaining checks pass.
+In 0fd5da6ae every output gets a view. The offscreen Iris Xe check matched every pixel at both native sizes, including after switching just the second view. The same Wayland client in a private debug build of Park received 1,280 × 720 and 1,366 × 768, matching the two nested outputs. A separate interface test checked the 1,920 × 1,080 request and pointer delivery on the second output.
+
+Start the updated Park session with both displays connected. Verify that each shows its saved workspace or the starting workspace when there is no saved choice. Check that a fullscreen client on HDMI gets 1,920 × 1,080 and receives input there. Confirm the physical image before collecting 005a and 110 at the reference resolution.
+
+Repeat 005a on the physical display, compare 005b in quiet and busy periods, check 026 and 112 with a mounted application and measure the ten workflows in 110. Use the release application for interactions and the measure build for counters. Match inputs across runs. Remove a stage only after all its remaining checks pass.
 
 ## Budgets
 
@@ -87,7 +91,11 @@ Use the measured output’s frames_on_time and frames_due for the 99 % check. Co
 
 - For motion and pan, use stage-proof with h1-synthetic and pan. Start at 1,000 cards and 2,000 edges, repeat at 10× and at the cap. Include six body lines for pan. Repeat one and ten live windows. Measure real press to flip against 33 ms p95.
 - For terrain, use h2 with --seconds 20 and --h2-scale 1 then 10. Keep setup outside the flight. The earlier 10× release once missed 74 targets, presented six frames late on the GPU and stayed at the lowest quality for 1,125 of 1,126 frames. Another release spent 76 frames there. Compare GPU residency, quality tiers, late frames and skipped targets on the same route. Check World rendering and occupied submission slots if the burst returns.
-- For rest, allow 15 s to settle and sample 60 s with accessibility enabled. Check Content and Stage separately from background network and cache timers. A private Niri sample showed zero wakes, frames and GPU submissions in 20 s. The earlier 60 s nested runs also recorded no Content or Stage wakes with or without a private accessibility bus. Verify on physical Park. Confirm a visible clock and an active local call still update.
+- For rest, allow 15 s to settle and sample 60 s with accessibility enabled. Check Content and Stage separately from background network and cache timers. Repeat with an empty workspace under the updated physical Park release, then separately with a visible clock and an active local call. Verify that both active views still update.
+
+On December 13 at 12:51 BRT, after the terminal fixture had closed, the owner left the installed Park desktop untouched for this sample. Over 60 s the active Stage thread used 2.770 s of CPU time, Content used 2.086 s and the process used 2.569 s of GPU render time. SQLx workers recorded 9,258 MiB of writes and 9,236 MiB of cancellations. The sample includes the existing desktop and open applications. Thread scheduling counts cannot identify the source of the updates.
+
+Over the same interval in a separate fresh profile, the updated debug executable ran two nested displays with a private accessibility bus enabled. Stage, Content and both accessibility threads recorded zero CPU time and zero scheduled runs. The GPU recorded no rendering. The runtime and database workers still ran. The profiles, hosts and builds differ, so use matching workloads on the physical release before attributing the difference to a fix.
 
 ## Timing and resource use
 
@@ -114,22 +122,42 @@ Three separate diagnostic trials timed all writes, handoffs and syncs on one mon
 
 Earlier trials during quieter periods with no observed commits had maximum waits of 30.96, 32.68 and 28.10 ms. In a busier set, file sync alone reached 5 ms in 230 of 600 edits. Reserving 256 KiB per new segment left the saved model bytes identical and still missed both deadlines. Shortening the batching delay from 20 to 8 ms used 2,532 syncs instead of 1,493 over the same three journal workloads. Two of the three shorter-delay runs still failed. Keep the existing defaults.
 
-When the reference SSD is quiet again, run measure_acknowledging_one_move_among_ten_thousand with TMPDIR on the reference SSD and measure_time_to_durable with LINCE_JOURNAL_MEASURE_DIR there. Use separate scratch directories. Repeat the same work during a quiet period and during ordinary disk activity. Record the first directory sync separately. For a missed journal deadline, separate earlier syncs, writes, time waiting to start the sync and the final sync. Investigate application time outside those operations. Preserve the sync before acknowledgement and the original arrival times. A single quiet pass cannot close this stage.
+On December 13 the same release journal tests ran three times while the installed Park session was in ordinary use. Builds were stopped. Each of the six fresh-process recoveries passed.
+
+| Park trial | Edit p95 in ms | Slowest durable batch in ms | Before handoff | In helper queue | Sync for that batch |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 4.050 | 29.24 | 20.08 | 0.02 | 9.14 |
+| 2 | 4.573 | 2,038.80 | 1,982.06 | 0.09 | 56.65 |
+| 3 | 4.452 | 27.76 | 20.12 | 0.09 | 7.54 |
+
+In trial 2 an earlier sync overlapped 1,982.02 ms of the time before handoff. Btrfs recorded three transaction commits during that trial. These counters cannot assign the delay to a specific process.
+
+The installed build repeatedly created temporary schedule projection databases around 151 MiB each. In 46ac7f44d simulations use a disposable memory copy for SQLite images up to 256 MiB, with the existing file path above that limit. A separate unoptimized comparison copied the same synthetic 163,225,600-byte image four times. Both memory copies charged zero write bytes to the process. The two file copies charged 163,717,120 and 163,864,576 bytes. All four hashes matched and an edit to each copy left the original intact. The counters measure process writes. They cannot estimate SSD wear. The rate of forecast requests and the physical session's disk activity still need checking on the updated build.
+
+After updating Park, repeat measure_acknowledging_one_move_among_ten_thousand with TMPDIR on the reference SSD and measure_time_to_durable with LINCE_JOURNAL_MEASURE_DIR there. Use separate scratch directories. Repeat the same work during a quiet period and during ordinary disk activity. Record the first directory sync separately. For a missed journal deadline, separate earlier syncs, writes, time waiting to start the sync and the final sync. Investigate application time outside those operations. Preserve the sync before acknowledgement and the original arrival times. A single quiet pass cannot close this stage.
 
 ## Applications on this laptop
 
-| Stage | Local checks under Niri with a private headless Stage | On physical Park |
+| Stage | Local evidence | Remaining check on physical Park |
 | --- | --- | --- |
-| 026 · Mount | A real foot terminal on a private Wayland socket received and drew at all 49 scale steps from ⅛× to 8×. It received 2× on approach, 1.3× at an angle and 1× at the centre. Turning away held one callback until return. During one second out of sight, Stage and all nine terminal threads recorded zero CPU time. Stage recorded no wakeups or redraws. | Approach the mounted application head-on and laterally. Repeat the scale sweep. Turn away and return. Compare scale offers, held and resumed callbacks, redraws and idle CPU for Stage and the whole client. Confirm local input stays with the intended window. |
+| 026 · Mount | A real foot terminal passed the scale, geometry, callback and input checks in a private Stage window presented by the installed Park session. | Mount directly in the updated Park release. Compare the same head-on and lateral scales, hidden interval, return and input with the nested results below. |
 | 112 · Canvas | At seed 27 the Area and Castle matched with 26 accepted moves and two collisions. A real foot terminal blocked movement without receiving the key. Unmount, immediate remount and abrupt client exit cleared the old obstacle before the next key. Exit and discard restored focus, placements, the prior pin and terminal input. The pinned group controls worked without live media. | Repeat the collision with a mounted application. Pin a call between two local test participants on this laptop. Confirm it keeps playing and responds to input. After exit and discard compare desktop placements, an outside object, focus and application input with the starting state. Repeat unmount and client exit. Measure frame times and input response. |
 
-For 112, first compare placements at a constant 1× as in the three passing local runs. The terminal was 1,260 × 944 on a 1,800 × 1,600 output. At fractional scale, foot itself requested a change from 448 × 336 to 472 × 319. During the separate 026 sweep, compare the size the client requested with the placement after presentation. A change in the client’s size alone does not establish that the workspace moved it.
+On December 13 the 900 × 600 GPU test ran under private Weston, in a nested build of the updated Park, and as a visible client of the installed physical Park session. In the last run at 12:51 BRT, all 49 live steps from ⅛× to 8× drew after each scale offer. The placement size matched foot’s own request at every step. Offers were 2× on approach, 1.3× at an angle and 1× at centre. Clicks and keys reached the terminal before turning away and after returning. The back-facing second recorded zero CPU time for the test Stage and all nine terminal threads, with zero Stage wakes or redraws. The same held callback resumed on return. The window ran its own test compositor, so these counts describe the nested client.
+
+For the direct repeat, measure the size the compositor grants. Below a projected short side of 60 logical pixels Stage displays a snapshot and holds the callback by design. Begin with the short side above 480 pixels at 1× and adjust distance for the measured size. Check the snapshot and back-facing holds separately from the 49 live offers.
+
+For 112, first compare placements at a constant 1×. The terminal was 1,260 × 944 on a private 1,800 × 1,600 output. Once pinned, wait for the panel’s new position to appear on screen before clicking. At 900 × 600 the original layout overlapped the outside control. Verify all controls are visible and unobstructed before comparing focus.
+
+The December 13 two-peer check found a video encoder overflow during the second pin cycle. With 64e8c942f the still and alternating-color tests each decoded 116 pictures from 120 input frames. In a private GPU window two local peers exchanged generated AV1 video through the real call panel. The pinned panel stopped the return stream and kept receiving video. Exit and discard restored focus, placement and terminal input. Unmount, remount and client exit cleared the collision. Leave ended the peers. The fixture supplied signaling and command dispatch. Verify the full call path and physical frame and input timings in Park.
 
 ## Mixed workflows for 110
 
 Open Workspace measurements in the store. Set the workflow number, scale, profile, owner, input revisions, contract and limits before starting Cold. Stop each phase before typing observations and failures. After reopening, restore settings by workflow and scale. Warm and Mixed must match the recorded inputs. Export the JSON for comparison. The digests cover the supplied text. Deadlines span all outputs and Linux memory high water covers the process lifetime.
 
 The local tests covered all 90 workflow, scale and phase combinations with fixture readings. Reopening preserved each workflow’s owner, inputs, contract and limits. Rebuilding the view kept the pending workflow selected and preserved unfinished fields after Stop. A changed scope blocked submission. Drafts stayed out of exports and discard cleared them. These checks cover the recorder. The ten workflows still require measured runs on physical Park.
+
+The December 13 scratch inventory accepted 500,000 receipts in batches of 5,000. Reopening confirmed 1,000,000 postings, the two opposite balances of 500,000 and the earlier balances of 499,901 at the inclusive 499,900 µs cutoff. A nested Park session opened a copy of that profile and retained all 1,000,000 postings. A separate 20 s headless h2 run at 1,920 × 1,080 and 60 Hz submitted and retained 100,000 distinct occurrences with a stable row range and zero visible drops after settling. For the mixed runs keep both loads in the same measured session, outside setup time. Verify the counts again in that session.
 
 The earlier release left six readings in the form after discard. The corrected recorder passed 444 steps in four separate application processes using one scratch profile. It restored the original settings, rejected a changed input and a duplicate phase, and excluded unfinished, discarded and unassigned readings. The final export matched byte for byte after reopening. The trial used synthetic readings for workflow 7 at 10× with a null display. It exercised persistence across separate application processes.
 

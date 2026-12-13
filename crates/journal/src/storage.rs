@@ -17,7 +17,11 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(all(test, feature = "measure"))]
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(all(test, feature = "measure"))]
+use std::time::{Duration, Instant};
 
 /// The files present, by number, ascending.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -65,6 +69,14 @@ pub trait Fsync: Send + 'static {
     fn run(self: Box<Self>) -> io::Result<()>;
 }
 
+#[cfg(all(test, feature = "measure"))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct FirstSegmentSync {
+    pub total: Duration,
+    pub file: Duration,
+    pub directory: Duration,
+}
+
 /// The journal's files in a directory.
 #[derive(Debug)]
 pub struct DirStorage {
@@ -72,6 +84,8 @@ pub struct DirStorage {
     current: Option<Arc<File>>,
     /// Whether the current segment's name in the directory is durable yet.
     named: Arc<AtomicBool>,
+    #[cfg(all(test, feature = "measure"))]
+    first_sync: Option<Arc<OnceLock<FirstSegmentSync>>>,
     _lock: File,
 }
 
@@ -88,10 +102,6 @@ fn number(name: &str, prefix: &str, suffix: &str) -> Option<u64> {
         .strip_suffix(suffix)?
         .parse()
         .ok()
-}
-
-fn sync_dir(dir: &Path) -> io::Result<()> {
-    File::open(dir)?.sync_all()
 }
 
 impl DirStorage {
@@ -124,8 +134,17 @@ impl DirStorage {
             dir: dir.to_path_buf(),
             current: None,
             named: Arc::new(AtomicBool::new(false)),
+            #[cfg(all(test, feature = "measure"))]
+            first_sync: None,
             _lock: lock,
         })
+    }
+
+    #[cfg(all(test, feature = "measure"))]
+    pub(crate) fn measure_first_sync(&mut self) -> Arc<OnceLock<FirstSegmentSync>> {
+        let report = Arc::new(OnceLock::new());
+        self.first_sync = Some(Arc::clone(&report));
+        report
     }
 
     /// The directory.
@@ -185,6 +204,8 @@ impl Storage for DirStorage {
                 file: Arc::clone(file),
                 named: Arc::clone(&self.named),
                 dir: self.dir.clone(),
+                #[cfg(all(test, feature = "measure"))]
+                first_sync: self.first_sync.take(),
             })),
             None => Err(io::Error::other("no journal segment is open")),
         }
@@ -209,13 +230,35 @@ struct DirSync {
     file: Arc<File>,
     named: Arc<AtomicBool>,
     dir: PathBuf,
+    #[cfg(all(test, feature = "measure"))]
+    first_sync: Option<Arc<OnceLock<FirstSegmentSync>>>,
 }
 
 impl Fsync for DirSync {
     fn run(self: Box<Self>) -> io::Result<()> {
+        #[cfg(all(test, feature = "measure"))]
+        let first = self
+            .first_sync
+            .as_ref()
+            .map(|report| (report, Instant::now()));
         self.file.sync_data()?;
+        #[cfg(all(test, feature = "measure"))]
+        let first = first.map(|(report, start)| (report, start, start.elapsed()));
         if !self.named.load(Ordering::Acquire) {
-            sync_dir(&self.dir)?;
+            let directory = File::open(&self.dir)?;
+            #[cfg(all(test, feature = "measure"))]
+            let first = first.map(|timing| (timing, Instant::now()));
+            directory.sync_all()?;
+            #[cfg(all(test, feature = "measure"))]
+            if let Some(((report, start, file), directory_start)) = first {
+                let end = Instant::now();
+                let _ = report.set(FirstSegmentSync {
+                    total: end - start,
+                    file,
+                    directory: end - directory_start,
+                });
+            }
+            drop(directory);
             self.named.store(true, Ordering::Release);
         }
         Ok(())
@@ -238,7 +281,7 @@ impl SnapshotWriter for DirSnapshotWriter {
         file.sync_all()?;
         drop(file);
         fs::rename(&temp, self.dir.join(snapshot_name(seq)))?;
-        sync_dir(&self.dir)
+        File::open(&self.dir)?.sync_all()
     }
 
     fn remove(&mut self, snapshots: &[u64], segments: &[u64]) -> io::Result<()> {
@@ -259,6 +302,27 @@ impl SnapshotWriter for DirSnapshotWriter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "measure")]
+    #[test]
+    fn first_sync_timing_follows_the_first_job_across_rotation() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut storage = DirStorage::open(dir.path()).unwrap();
+        let report = storage.measure_first_sync();
+        storage.begin_segment(1, b"first").unwrap();
+        let first = storage.sync_job().unwrap();
+        storage.begin_segment(2, b"second").unwrap();
+        storage.sync().unwrap();
+        assert!(report.get().is_none());
+        first.run().unwrap();
+        let timing = *report
+            .get()
+            .expect("first segment file and directory synced");
+        assert!(timing.total >= timing.file + timing.directory);
+        storage.append(b"tail").unwrap();
+        storage.sync().unwrap();
+        assert_eq!(report.get(), Some(&timing));
+    }
 
     #[test]
     fn files_and_the_lock() {

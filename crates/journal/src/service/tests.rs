@@ -624,7 +624,9 @@ fn measure_time_to_durable() {
     let dir = tempfile::tempdir_in(disk).expect("temp dir on the measured disk");
     let options = Options::default();
     let deadline = options.config.durable_within;
-    let (journal, _, mut senders) = Journal::open(dir.path(), options).expect("open");
+    let mut storage = DirStorage::open(dir.path()).expect("open directory");
+    let first_sync = storage.measure_first_sync();
+    let (journal, _, mut senders) = Journal::open_with(storage, options).expect("open");
     let mut rng = Rng::new(6);
     let mut live = Scene::new();
     let t0 = Instant::now();
@@ -659,6 +661,13 @@ fn measure_time_to_durable() {
     assert_eq!(stats.rejected, 0, "a measured batch was rejected");
     let expected = blake3::hash(&crate::snapshot::encode(&live, stats.entries, 0));
     crate::testkit::measure::check_reopen(dir.path(), "scene", expected);
+    let first = first_sync.get().expect("missing first segment sync timing");
+    println!(
+        "first segment sync · total {:.6} ms · file sync_data {:.6} ms · directory sync_all {:.6} ms",
+        first.total.as_nanos() as f64 / 1e6,
+        first.file.as_nanos() as f64 / 1e6,
+        first.directory.as_nanos() as f64 / 1e6,
+    );
     assert_durability(&shared, &stats, deadline);
 }
 

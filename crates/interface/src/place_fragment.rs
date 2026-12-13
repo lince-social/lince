@@ -9,7 +9,8 @@ use lince_scene::{
 };
 use lince_world::package::manifest::{Format, Purpose};
 use lince_world::package::{
-    export::{Catalogue, Profile, SourcePayload, export, reachable},
+    Rights,
+    export::{Catalogue, Profile, SourceDocument, SourcePayload, export, reachable},
     fixture::supplied,
     short,
 };
@@ -138,17 +139,25 @@ fn bundled() -> (Catalogue, Profile) {
 }
 /// An empty world under the bracket scene's grant: no documents but its own scene, no payloads.
 fn fictional_world() -> (Catalogue, Profile) {
-    let (mut cat, mut profile) = bundled();
-    let scene = profile.scene;
-    cat.payloads.clear();
-    cat.documents.retain(|&id, _| id == scene);
-    if let Some(world) = cat.documents.get_mut(&scene) {
-        world.document.placements.clear();
-        world.document.definitions.clear();
-        world.name = "Fictional world".into();
-    }
-    profile.name = "Fictional world".into();
-    profile.purposes.push(Purpose::Collide);
+    // Avoid generating the bundled terrain, meshes and scan for an empty destination.
+    let document = Document::new();
+    let profile = Profile {
+        name: "Fictional world".into(),
+        scene: document.id,
+        grant: Rights::Shared,
+        max_level: 1,
+        purposes: vec![Purpose::Draw, Purpose::Collide],
+    };
+    let mut cat = Catalogue::default();
+    cat.documents.insert(
+        profile.scene,
+        SourceDocument {
+            name: profile.name.clone(),
+            document,
+            rights: profile.grant,
+            credit: None,
+        },
+    );
     (cat, profile)
 }
 fn package(
@@ -548,6 +557,33 @@ fn apply(action: &str, v: &[String]) -> Result<(Vec<String>, String), String> {
 mod tests {
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn blank_destination_preserves_the_bracket_grant_and_scene_metadata() {
+        let (cat, profile) = package(" ", fictional_world).unwrap();
+        let (reference, mut expected) = bundled();
+        let original = &reference.documents[&expected.scene];
+        assert_eq!(cat.documents.len(), 1);
+        assert!(cat.payloads.is_empty());
+        let world = &cat.documents[&profile.scene];
+        assert_eq!(world.name, "Fictional world");
+        assert_eq!(world.rights, original.rights);
+        assert_eq!(world.credit, original.credit);
+        assert_eq!(world.document.id, profile.scene);
+        assert_eq!(world.document.canvas, original.document.canvas);
+        assert_eq!(world.document.calibration, original.document.calibration);
+        assert!(world.document.placements.is_empty());
+        assert!(world.document.definitions.is_empty());
+        expected.scene = world.document.id;
+        expected.name = world.name.clone();
+        expected.purposes.push(Purpose::Collide);
+        assert_eq!(profile, expected);
+
+        let (next, p) = fictional_world();
+        assert_ne!(p.scene, profile.scene);
+        assert_ne!(next.documents[&p.scene].document.root, world.document.root);
+    }
+
     #[test]
     fn two_sources_keep_credits_and_collision_after_offline_placement_and_edit() {
         let dir = tempfile::tempdir().unwrap();

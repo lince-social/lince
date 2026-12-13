@@ -34,70 +34,20 @@ For that a system that allows for maximum control of the scenes, is needed, the 
 
 That and more is the scope of the Workspace work before we start dealing with Hardware in Ailuros, all of the crazy ideas of Dynamicware are not to be thought of in the plan of Workspace, they are some natural conclusion to Lince meeting Needs, with the least amount of moving parts, for now it should be focused on software of the tasks above. Later features of robotics will redefine the capabilities of the workspace, having even more integration with reality with projectors and cameras to sync actions in the real world with actions in Lince. For now we whould focus on having the best software experience we can with our Workspace integrating everything the user uses in a computer.
 
+## Accepted performance exceptions
+
+The owner closed both stages on December 13, 2026. These exceptions apply only to the measurements below. The limits for 110 remain unchanged.
+
+- 112 · The mounted terminal, collisions, pinned call, playback, input, focus, exit, discard, remount and client exit passed on the 1,366 × 768 laptop display. In Actions build 49158780689, all 29 scripted presses reached the display at 30.75 ms p95. One slow frame at call startup left 81 of 82 targets on time, below 99 %. The owner accepted that startup miss. The later short-list draw fix in 30eaef914 passed pixel comparisons on Iris Xe. The timing above predates that fix.
+- 005a · At the 16,384-card limit, the physical 1,920 × 1,080 trials at 60 Hz delivered 1,199–1,200 of 1,200 frames on time. The owner accepted 1.10–1.15 ms median Stage CPU against 1 ms. The portable release in Actions run 49168694232 measured 1.125 ms and the laptop-specific build measured 1.104 ms. Dense replay in 67e33844d preserved every pixel across 16 redraws on Iris Xe, including movement, panning and restoration.
+
 ## Verification remaining
 
-Three stages remain on the reference laptop. Compile the application, probes and test binaries in GitHub Actions. Check active runs every minute. Verify the source revision and artifact checksums before testing locally. Run independent correctness checks in parallel. For performance measurements, run one workload at a time with other local tests and downloads stopped. Use a scratch HOME, XDG directories and fresh profiles. Keep the owner’s desktop and data untouched. Record the revision, build profile, hardware, workload, counters and observed limits. Keep headless, nested and physical results separate.
+Only stage 110 remains. Measure ten workflows at 1×, 10× and 100× under Cold, Warm and Mixed conditions. This gives 90 intervals. Use the Linux reference laptop with an i7-1165G7, 16 GiB of memory, Iris Xe and the 1,920 × 1,080 Park display at 60 Hz.
 
-Repeat 005a on the physical display, check 112 with a mounted application and measure the ten workflows in 110. Use the release application for interactions and the measure build for counters. Match inputs across runs. Remove a stage only after all its remaining checks pass.
+Compile all applications, probes and test helpers in GitHub Actions. Run hardware-independent checks there in parallel. Check active runs every minute and verify revisions and checksums before using downloaded artifacts. Run local performance tests one at a time with other local tests and downloads stopped. Use a scratch HOME, private XDG folders and copies of the seeded test profile. Keep the owner’s applications open and personal data untouched.
 
-In a measure build, add --park-trace FILE to the isolated Park session. Pick a new file for each run. On exit compare the display names, sizes and refresh periods with the intended setup. A pause, a display change, a timed run that ends early or an incomplete interval in the frame history invalidates that comparison. The normal per-display history holds 8,192 frames. The isolated 110 measurement driver reserves 524,288 frames for longer trials. Check the total against the retained count and reject any lost samples. Keep the regular release free of measurement overhead.
-
-## Budgets
-
-| Budget | Target |
-| --- | --- |
-| Frames | A stage's showcase holds at least 99 % of frames on time at 60 Hz and adds at most 1 ms of Stage CPU a frame at the median |
-| Input | Press to flip at most 33 ms at p95 |
-| Commit | Acknowledged within 5 ms at p95, durable within the journal's 50 ms window |
-| Rest | No frontend wake-ups. No stage adds a continuous source at rest |
-| Memory | Resident at most four times the decoded source of the fixture. Pools of fixed capacity |
-| Workers | A cap per cluster sized to its fixture |
-| Scale | Each showcase also runs at 10 and 100 times its fixture's counts |
-| Geometry | About 400,000 triangles in a 60 Hz frame on the reference GPU, from the engine's calibration of 43,700 triangles per millisecond |
-
-The reference setup is Linux on the i7-1165G7 laptop with 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Record headless, nested and physical results separately. Apply scale factors to the workload counts. Where a study has a hard input bound, check refusal beyond that bound and report the largest admitted workload.
-
-## Reference measurements
-
-005a · Reduce the median Stage CPU time for 16,384 moving cards to 1 ms or less. Keep exact interpolation, transformed bounds and edges whose endpoints lie outside the view.
-
-On December 13, three consecutive versions of the release probe ran fullscreen on the physical 1,920 × 1,080 Park output at 60 Hz on Iris Xe. The original client missed nearly every other frame in most moving scenes. At 17:40 BRT, 25ff2f4e8 reserved time for the GPU and the parent compositor in sequence. All 128 skipped targets followed delayed callbacks. At 18:02 BRT, 3a2ca536c used spare time before a flat frame to start earlier after a delayed callback. The target stayed fixed. The last five columns give the results for that build in 20 s trials. Every drawing frame retained both edges per card.
-
-| Park client | 17:40 on time | 18:02 on time | Skipped | Median CPU ms | CPU GHz | Active GPU MHz |
-| --- | --- | --- | --- | --- | --- | --- |
-| Move 1,000 cards | 1,182 / 1,200 | 1,198 / 1,200 | 2 | 0.440 | 1.08 | 400 |
-| Move 10,000 cards | 1,183 / 1,200 | 1,198 / 1,200 | 2 | 0.907 | 1.25 | 450 |
-| Move 16,384 cards | 1,195 / 1,200 | 1,198 / 1,200 | 2 | 1.212 | 1.23 | 450 |
-| Pan 1,000 cards | 1,191 / 1,200 | 1,199 / 1,201 | 2 | 0.508 | 1.02 | 450 |
-| Pan 10,000 cards | 1,187 / 1,200 | 1,196 / 1,200 | 4 | 0.551 | 1.12 | 450 |
-| Pan 16,384 cards | 1,181 / 1,200 | 1,198 / 1,200 | 2 | 0.553 | 1.09 | 450 |
-| One live program | 1,182 / 1,200 | 1,198 / 1,200 | 2 | 0.149 | 1.07 | 400 |
-| Ten live programs | 1,187 / 1,201 | 1,198 / 1,201 | 3 | 0.315 | 1.17 | 700 |
-
-One output accepts at most 16,384 cards. The release rejected 16,385 and 100,000 without producing timing data. Do not report either count as measured. At 17:57 BRT the instrumented df8a32465 build on the same output sampled movement in 0.581 ms and updated the view in 0.172 ms at the cap. Grouping 32 translations raised the movement cost to 0.641 ms at the same 1.28 GHz. Checking placement ranges in advance also increased costs in private Park. Both changes were discarded. Storing all four bounds together reached 1.200 ms at 1.30 GHz against 1.216 ms at 1.29 GHz. Neither met 1 ms. The 16,384-card scene recorded 1,521 drawing commands per full frame and never reused a command buffer.
-
-At 18:38 BRT on December 13, two 20 s trials of 4155e4fa0 on the same display met all 1,200 deadlines each. With four bounded slots for dense command lists, Stage replayed cached commands 1,316 times including setup. Median CPU fell from 1.242 ms at 1.255 GHz to 1.137 ms at 1.264 GHz. GPU time was 3.31 ms in both runs. Check pixel equality and command changes on Iris Xe. The software Vulkan device in Actions lacks the exportable fences that Stage requires. Profile motion, visibility, table uploads and submission separately before choosing the next change.
-
-At 17:39 BRT all 34 real clicks on the central card reached the display. The p95 from the Wayland button timestamp to presentation feedback was 21.20 ms. This includes the window system's timing precision and excludes any delay before the button event. At 18:12 BRT the 3a2ca536c probe matched all 300 scripted presses. Its p95 times to the parent callback were 22.04, 25.14 and 25.05 ms at 1,000, 10,000 and 16,384 cards. The scheduling change is in bd7babdb4.
-
-Repeat the affected scenes with the same inputs and release settings. Record CPU and GPU frequencies, actual refresh, skipped targets and frame times. Trace each miss to the responsible pass. A lost display or closed benchmark window invalidates the run.
-
-Use the measured output’s frames_on_time and frames_due for the 99 % check. Compare stage_compose_cpu_p50_ns directly with 1,000,000. Missing CPU data or zero due frames leave the result open. The older 97 % and 0.6 ms checks in stage-proof use different limits and the latter measures elapsed time. For motion and pan compare the reported scene counts with the requested counts. Every draw list must contain all the edges, even on a partial redraw. A cursor update alone gives no evidence about the list.
-
-- For motion and pan, use stage-proof with h1-synthetic and pan. Start at 1,000 cards and 2,000 edges, repeat at 10× and at the cap. Include six body lines for pan. Repeat one and ten live windows. Recheck input if a fix changes the press or presentation path.
-- At 17:40 BRT 25ff2f4e8 met 1,193 of 1,200 terrain targets at 1× and 1,192 at 10×. Median Stage CPU was 0.396 and 0.595 ms. The 10× flight used the lowest quality tier for three frames. For any timing change affecting terrain, allow 240 s for setup before measuring the 20 s flight.
-
-## Applications on this laptop
-
-| Stage | Local evidence | Remaining check on physical Park |
-| --- | --- | --- |
-| 112 · Canvas | At seed 27 the Area and Castle matched with 26 accepted moves and two collisions. A real foot terminal blocked movement without receiving the key. Unmount, immediate remount and abrupt client exit cleared the old obstacle before the next key. Exit and discard restored focus, placements, the prior pin and terminal input. The pinned group controls worked without live media. | Repeat the collision with a mounted application. Pin a call between two local test participants on this laptop. Confirm it keeps playing and responds to input. After exit and discard compare desktop placements, an outside object, focus and application input with the starting state. Repeat unmount and client exit. Measure frame times and input response. |
-
-On December 13 at 16:21 BRT two local peers exchanged generated AV1 video on the laptop through the call panel. Actions run 49147295279 passed the mounted terminal, collision, pin, focus, exit, discard, remount and client exit checks. Five terminal input checks and ten playback checks passed. The instrumented build met 106 of 107 targets at 0.233 ms median Stage CPU. All 29 scripted presses matched frames, but p95 from Stage to flip was 36.51 ms. Keep the 33 ms limit. The old fixture forced redraws.
-
-At 18:11 BRT on the 1,366 × 768 laptop output, Actions run 49158780689 passed the same checks without forced redraws. All 29 presses matched frames at 30.75 ms p95, and median Stage CPU was 0.233 ms. Only 81 of 82 targets were on time. The third frame took 21.19 ms of Stage CPU before submission. Keep this first call frame in the total.
-
-In two fresh private profiles with the same diagnostic build, direct drawing for short, uncached lists reduced the third frame from 17.70 to 4.74 ms of Stage CPU. Check readback equality, cached commands and the full physical run in both optimized builds. Keep the same unobstructed 1× layout. Wait for a new presentation by serial number. A discarded frame makes cumulative submission and presentation counts diverge. Do not infer missing press times from later frames.
+Use release builds for interaction checks and measure builds for counters with matching inputs. Keep headless, nested and physical results separate. Retain the application and Park traces for the measured output. Check display identity, size and refresh rate. A pause, output change, early exit or incomplete interval invalidates that comparison. The normal per-display history holds 8,192 frames. The isolated long-run driver reserves 524,288 frames. Compare totals with retained counts and reject missing samples.
 
 ## Mixed workflows for 110
 
@@ -105,21 +55,15 @@ Open Workspace measurements in the store. Set the workflow number, scale, profil
 
 Match the accepted row to the trace by workflow, scale, phase, both digests and the monotonic start and end times. Check each active display separately. The form counts presentation callbacks across displays. A repeated target earns one credit, and a gap during continuous motion can contain lost deadlines. Use the known motion interval to check both ends of the run. Leave idle gaps out. For input, count the deliberate presses on a visibly changing native control and reconcile them with the traced and shown counts. Record a missing interval, a lost sample or an absent CPU reading as unmeasured.
 
-The local tests covered all 90 workflow, scale and phase combinations with fixture readings. Reopening preserved each workflow’s owner, inputs, contract and limits. Rebuilding the view kept the pending workflow selected and preserved unfinished fields after Stop. A changed scope blocked submission. Drafts stayed out of exports and discard cleared them. These checks cover the recorder. The ten workflows still require measured runs on physical Park.
+The recorder already passed all 90 combinations with fixture readings, including duplicate refusal, reopening and discard. Those checks establish persistence. The remaining work is to measure actual interactions on physical Park.
 
-The December 13 scratch inventory accepted 500,000 receipts in batches of 5,000. Reopening confirmed 1,000,000 postings, the two opposite balances of 500,000 and the earlier balances of 499,901 at the inclusive 499,900 µs cutoff. A nested Park session opened a copy of that profile and retained all 1,000,000 postings. A separate 20 s headless h2 run at 1,920 × 1,080 and 60 Hz submitted and retained 100,000 distinct occurrences with a stable row range and zero visible drops after settling.
+Use the scratch inventory with 500,000 receipts and 1,000,000 postings. Confirm the opposite balances of 500,000 before and after each trial. In the edit panel choose Workspaces, Shared geometry and Show 100,000 occurrences. Wait for both views, then edit one source and verify that only one occurrence changes. Repeat the edit after the measured work to check that the same table stayed resident. Showing it again rebuilds the fixture.
 
-In a headless debug run of c08d21988 with a test driver, the same process kept the million-posting database open while editing the retained table of 100,000 occurrences. A read-only count and the two balances matched during the edit. One accepted interval matched eight distinct frame targets. A private two-display restart emitted no old intervals. This verified the setup and the CPU work on the table. It did not measure GPU population drawing or a real workflow.
-
-Keep the application trace alongside Park’s trace. In separate 20 s trials of c08d21988 on Iris Xe at 1,920 × 1,080 and 60 Hz, the same h2 client drew from 100,000 occurrences. Under private Weston it met 1,157 of 1,200 deadlines. Adding nested Park with an empty inventory gave 430 of 1,200. With a million postings the client met 462 of 1,201, ran late on 321 and skipped 418, while Park met all 784 targets it observed. At 18:05 BRT on December 13, the 25ff2f4e8 release client ran directly on the physical Park 6b62be13b output for 20 s. All 100,000 rows were submitted and retained with zero visible drops after settling. It met 771 of 1,200 targets at 1.713 ms median Stage CPU. All 429 missed slots followed frames shown one refresh after their target. The client had no seeded inventory. This separates a rendering slowdown from inventory work. It does not measure a workflow.
-
-For the mixed runs open a copy of the seeded profile. In the edit panel choose Workspaces, Shared geometry and Show 100,000 occurrences. Wait for the two-view step to finish before starting the interval. Edit one source reuses the table. Showing it again rebuilds the fixture. Verify the counts in the measured session and distinguish the retained table from active rendering.
-
-The earlier release left six readings in the form after discard. The corrected recorder passed 444 steps in four separate application processes using one scratch profile. It restored the original settings, rejected a changed input and a duplicate phase, and excluded unfinished, discarded and unassigned readings. The final export matched byte for byte after reopening. The trial used synthetic readings for workflow 7 at 10× with a null display. It exercised persistence across separate application processes.
+Distinguish a retained table from active GPU drawing. The separate 20 s flight on physical Park at 18:05 BRT kept all 100,000 rows but met only 771 of 1,200 deadlines with an empty inventory. All 429 missed slots followed frames shown a refresh late. Keep this as a rendering baseline. Only matched workflow intervals count toward 110.
 
 The December 13 fixes release the Laboratory registration and forget removed lamp and hatch controls. A private unoptimized Iris Xe run of 722d42761 completed 3,359 steps in one profile at 1×. All 30 intervals agreed with the exports, 754 presses matched distinct frames and all 30 rest probes settled. During Mixed a read-only audit checked 934 batches of 1,000 receipts at a target interval of 50 ms. The largest slowdown was 6.5 %. Check overlap from timestamps and repeat on physical Park in the optimized builds.
 
-In W10, Place shared instance generated the sample world and immediately discarded it. Directly creating the empty destination in 393e15ce7 reduced the time to answer from 71–76 to 9–12 ms across the three phases in private debug runs. The scene metadata and permissions checks passed. In W07 the first possession still took 27–30 ms to answer. Compare these actions in the optimized builds and measure the full interval through presentation.
+In W10, Place shared instance generated the sample world and immediately discarded it. Directly creating the empty destination in 393e15ce7 reduced the time to answer from 71–76 to 9–12 ms across the three phases in private debug runs. The scene metadata and permissions checks passed. In W07 the first possession took 26.6–27.9 ms to answer in the optimized private build of efc125dce. Opening the bracket store creates a durable snapshot. Measure both the first displayed response and the time to usable controls. Keep the entire setup inside the interval, including the wait for the ready status.
 
 The ten workflows below come from the former core acceptance contracts. Run them together in a reference Park session to find interference between features. Use one profile, a named owner per row and the same input revisions for isolated and mixed measurements. Record input and contract digests, the actual observations, cold, warm and mixed times, peak memory and each failed assertion. Use the 8,192 MiB session ceiling and 1.25× mixed/warm ceiling at each scale. Preserve any declared override across all three phases. Record the measured refresh rate, Stage CPU median, press-to-flip p95 and continuous rest sources from matching traces. Require 99 % on time at 60 Hz, at most 1 ms median Stage CPU, at most 33 ms p95 input and zero continuous rest sources. The recorder counts presentation callbacks. Check distinct targets in the trace, including skipped frames during motion. Exclude idle periods where no frame was due. Unknown deadlines or missing readings leave evidence incomplete.
 

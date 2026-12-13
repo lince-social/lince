@@ -37,17 +37,40 @@ const QUERIES_PER_FRAME: u32 = 3;
 
 /// Recorded command buffers the fast path keeps (render's DR-58): enough for every pairing of a
 /// host's targets (a swapchain's 3 or 4 images) with one program's buffers (3 or 4).
-const FAST_ENTRIES: usize = 16;
-/// Bytes of an entry's fixed staging region: its view block, then its commands.
-const FAST_ENTRY_BYTES: usize = 1024;
+const WINDOW_ENTRIES: usize = 16;
+/// Four separate entries cover a swapchain's images without evicting window frames.
+const FAST_ENTRIES: usize = WINDOW_ENTRIES + 4;
+/// Bytes of each fixed staging region: its view block, then its commands.
+const WINDOW_BYTES: usize = 1024;
+const DENSE_BYTES: usize = 32 << 10;
 /// Where an entry's commands begin in its region.
 const FAST_CMDS_AT: usize = 256;
 /// Most commands, runs of one pipeline and program buffers a frame of the fast path has.
-const MAX_FAST_CMDS: usize = (FAST_ENTRY_BYTES - FAST_CMDS_AT) / size_of::<DrawCmd>();
+const MAX_WINDOW_CMDS: usize = (WINDOW_BYTES - FAST_CMDS_AT) / size_of::<DrawCmd>();
+const MAX_DENSE_CMDS: usize = (DENSE_BYTES - FAST_CMDS_AT) / size_of::<DrawCmd>();
 const MAX_FAST_RUNS: usize = 8;
 const MAX_FAST_TEXTURES: usize = 4;
 const _: () = assert!(size_of::<crate::scene::types::ViewGpu>() <= FAST_CMDS_AT);
-const _: () = assert!(FAST_ENTRIES * FAST_ENTRY_BYTES <= super::staging::FIXED_BYTES as usize);
+const _: () = assert!(MAX_DENSE_CMDS <= u16::MAX as usize);
+const _: () = assert!(fast_base(FAST_ENTRIES) == super::staging::FIXED_BYTES as usize);
+
+const fn fast_base(entry: usize) -> usize {
+    if entry < WINDOW_ENTRIES {
+        entry * WINDOW_BYTES
+    } else {
+        WINDOW_ENTRIES * WINDOW_BYTES + (entry - WINDOW_ENTRIES) * DENSE_BYTES
+    }
+}
+
+fn fast_entries(grid: bool, draws: usize) -> Option<std::ops::Range<usize>> {
+    match (grid, draws) {
+        (false, 1..=MAX_WINDOW_CMDS) => Some(0..WINDOW_ENTRIES),
+        (true, n) if n > MAX_WINDOW_CMDS && n <= MAX_DENSE_CMDS => {
+            Some(WINDOW_ENTRIES..FAST_ENTRIES)
+        }
+        _ => None,
+    }
+}
 
 /// Parameters of the procedural background; mirrors `GridParams` in `shaders/grid.wgsl`.
 #[repr(C)]
@@ -240,8 +263,10 @@ struct FastKey {
     viewport: IRect,
     set_generation: u64,
     targets_gone: u64,
+    /// The grid draw embeds these push constants. Compare every bit, including signed zero.
+    grid: Option<(vk::Pipeline, [u32; 16])>,
     /// The draws: runs of one pipeline and their lengths.
-    runs: [(vk::Pipeline, u8); MAX_FAST_RUNS],
+    runs: [(vk::Pipeline, u16); MAX_FAST_RUNS],
     run_count: u8,
 }
 
@@ -257,8 +282,8 @@ struct FastEntry {
     used: u64,
 }
 
-/// A frame of the fast path (render's DR-58): one program window's change, drawn by one flat view
-/// under one scissor with nothing else in the frame.
+/// A frame of the fast path (render's DR-58): one flat view under one scissor.
+/// A dense canvas draws the grid once under the whole list.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct FastFrame<'f> {
     pub(crate) target: &'f TargetImage,
@@ -269,6 +294,31 @@ pub(crate) struct FastFrame<'f> {
     pub(crate) viewport: IRect,
     pub(crate) view: &'f crate::scene::types::ViewGpu,
     pub(crate) cmds: &'f [DrawCmd],
+    pub(crate) grid: Option<&'f GridParams>,
+}
+
+/// Commands themselves are rewritten in staging, but the pipeline order and
+/// number of draws in each indirect call are baked into the command buffer.
+fn fast_runs(
+    cmds: &[DrawCmd],
+    fmt: &FormatPipelines,
+) -> Option<([(vk::Pipeline, u16); MAX_FAST_RUNS], u8)> {
+    let mut runs = [(vk::Pipeline::null(), 0u16); MAX_FAST_RUNS];
+    let mut count = 0usize;
+    for c in cmds {
+        let p = fmt.for_class(c.class());
+        if count > 0 && runs[count - 1].0 == p {
+            runs[count - 1].1 += 1;
+        } else {
+            *runs.get_mut(count)? = (p, 1);
+            count += 1;
+        }
+    }
+    Some((runs, count as u8))
+}
+
+fn fast_grid(grid: &GridParams, pipeline: vk::Pipeline) -> (vk::Pipeline, [u32; 16]) {
+    (pipeline, bytemuck::cast(*grid))
 }
 
 /// How a frame uses a fast entry.
@@ -2810,7 +2860,7 @@ impl<'a> FrameEncoder<'a> {
         }
     }
 
-    /// The one-surface fast path (render's DR-58): when this frame has recorded nothing yet and is
+    /// The single-view fast path (render's DR-58): when this frame has recorded nothing yet and is
     /// `f` alone — one flat view's commands under one scissor, the program buffers they sample
     /// taken and given back around the pass — it is submitted through a command buffer recorded
     /// for an equal frame before, with only this frame's view block and commands written into
@@ -2818,30 +2868,18 @@ impl<'a> FrameEncoder<'a> {
     /// Returns whether the fast path took the frame: then nothing more may be recorded, and
     /// [`FrameEncoder::submit`] submits it. `Ok(false)`: record the frame as usual.
     pub(crate) fn fast(&mut self, f: &FastFrame<'_>) -> GpuResult<bool> {
-        if self.begun
-            || self.sealed
-            || f.cmds.is_empty()
-            || f.cmds.len() > MAX_FAST_CMDS
-            || f.textures.len() > MAX_FAST_TEXTURES
-        {
+        if self.begun || self.sealed || f.textures.len() > MAX_FAST_TEXTURES {
             return Ok(false);
         }
+        let Some(entries) = fast_entries(f.grid.is_some(), f.cmds.len()) else {
+            return Ok(false);
+        };
         let Some(fmt) = self.pipelines.for_format(f.target.format) else {
             return Ok(false);
         };
-        let mut runs = [(vk::Pipeline::null(), 0u8); MAX_FAST_RUNS];
-        let mut run_count = 0usize;
-        for c in f.cmds {
-            let p = fmt.for_class(c.class());
-            if run_count > 0 && runs[run_count - 1].0 == p {
-                runs[run_count - 1].1 += 1;
-            } else if run_count < MAX_FAST_RUNS {
-                runs[run_count] = (p, 1);
-                run_count += 1;
-            } else {
-                return Ok(false);
-            }
-        }
+        let Some((runs, run_count)) = fast_runs(f.cmds, &fmt) else {
+            return Ok(false);
+        };
         let mut textures = [0u32; MAX_FAST_TEXTURES];
         for (slot, &t) in textures.iter_mut().zip(f.textures) {
             if !matches!(
@@ -2870,25 +2908,23 @@ impl<'a> FrameEncoder<'a> {
                 .shared
                 .targets_gone
                 .load(std::sync::atomic::Ordering::Relaxed),
+            grid: f.grid.map(|g| fast_grid(g, fmt.grid)),
             runs,
-            run_count: run_count as u8,
+            run_count,
         };
         let pool = &mut *self.pool;
-        let (entry, replay) = match pool.fast.iter().position(|e| e.key == Some(key)) {
+        let (entry, replay) = match entries.clone().find(|&i| pool.fast[i].key == Some(key)) {
             Some(e) if pool.fast[e].pending.is_none() => (e, true),
             Some(_) => return Ok(false),
-            None => match pool
-                .fast
-                .iter()
-                .enumerate()
-                .filter(|(_, e)| e.pending.is_none())
-                .min_by_key(|(_, e)| e.used)
+            None => match entries
+                .filter(|&i| pool.fast[i].pending.is_none())
+                .min_by_key(|&i| pool.fast[i].used)
             {
-                Some((e, _)) => (e, false),
+                Some(i) => (i, false),
                 None => return Ok(false),
             },
         };
-        let base = entry * FAST_ENTRY_BYTES;
+        let base = fast_base(entry);
         let (view_off, bytes) = pool.staging.fixed(
             base as u32,
             size_of::<crate::scene::types::ViewGpu>() as u32,
@@ -2908,6 +2944,9 @@ impl<'a> FrameEncoder<'a> {
             self.begin_pass(f.target, f.load)?;
             self.set_scissor(f.scissor);
             self.set_view(view_off, f.viewport);
+            if let Some(grid) = f.grid {
+                self.draw_grid(grid);
+            }
             self.draw_prims_classed(cmds_off, f.cmds);
             self.end_pass();
             self.release_foreign(f.textures)?;
@@ -3103,6 +3142,70 @@ mod tests {
     use super::*;
     use crate::gpu::ledger::Owner;
     use crate::gpu::memory::{Buffer, MemoryKind};
+
+    #[test]
+    fn recorded_windows_and_dense_views_have_disjoint_aligned_regions() {
+        let windows = fast_entries(false, MAX_WINDOW_CMDS).unwrap();
+        let dense = fast_entries(true, MAX_DENSE_CMDS).unwrap();
+        assert_eq!(windows, 0..16);
+        assert_eq!(dense, 16..20);
+        assert!(fast_entries(false, 0).is_none());
+        assert!(fast_entries(false, MAX_WINDOW_CMDS + 1).is_none());
+        assert!(fast_entries(true, MAX_WINDOW_CMDS).is_none());
+        assert!(fast_entries(true, MAX_DENSE_CMDS + 1).is_none());
+        for i in windows.chain(dense) {
+            let n = if i < WINDOW_ENTRIES {
+                MAX_WINDOW_CMDS
+            } else {
+                MAX_DENSE_CMDS
+            };
+            assert_eq!(fast_base(i) % 256, 0);
+            let end = fast_base(i) + FAST_CMDS_AT + n * size_of::<DrawCmd>();
+            assert_eq!(end, fast_base(i + 1));
+            assert!(end <= super::super::staging::FIXED_BYTES as usize);
+        }
+    }
+
+    #[test]
+    fn replay_keys_distinguish_long_runs_new_pipelines_and_grid_bits() {
+        use ash::vk::Handle;
+        let prims = vk::Pipeline::from_raw(1);
+        let edges = vk::Pipeline::from_raw(2);
+        let mut fmt = FormatPipelines {
+            format: vk::Format::UNDEFINED,
+            prims,
+            grid: vk::Pipeline::null(),
+            spatial: vk::Pipeline::null(),
+            blit: vk::Pipeline::null(),
+            edges,
+            rects: vk::Pipeline::null(),
+        };
+        let mut cmds = vec![DrawCmd::quads(1, 0, 1); MAX_DENSE_CMDS];
+        cmds[0] = DrawCmd::edges(0, 0, 32_768);
+        let key = fast_runs(&cmds, &fmt).unwrap();
+        assert_eq!(key.1, 2);
+        assert_eq!(key.0[0], (edges, 1));
+        assert_eq!(key.0[1], (prims, (MAX_DENSE_CMDS - 1) as u16));
+        cmds[1].instance_count = 99;
+        assert_eq!(key, fast_runs(&cmds, &fmt).unwrap());
+        assert_ne!(key, fast_runs(&cmds[1..], &fmt).unwrap());
+        fmt.edges = vk::Pipeline::null();
+        assert_ne!(key, fast_runs(&cmds, &fmt).unwrap());
+        fmt.edges = edges;
+        for i in (2..=MAX_FAST_RUNS).step_by(2) {
+            cmds[i] = cmds[0];
+        }
+        assert!(fast_runs(&cmds, &fmt).is_none());
+
+        let mut grid = GridParams::default();
+        let initial = fast_grid(&grid, prims);
+        grid.phase[0] = -0.0;
+        assert_ne!(initial, fast_grid(&grid, prims));
+        grid.phase[0] = 0.0;
+        grid.bg[2] = 0.5;
+        assert_ne!(initial, fast_grid(&grid, prims));
+        assert_ne!(fast_grid(&grid, prims), fast_grid(&grid, edges));
+    }
 
     /// Effect slices (render's DR-80) on a device: each is its own submission in the frames'
     /// sequence, in a frame slot, with its timestamps; answered once; an abandoned one gives its slot

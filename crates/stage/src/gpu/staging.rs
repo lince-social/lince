@@ -24,8 +24,8 @@ pub const MAX_STAGING_BYTES: u64 = 64 << 20;
 const SHRINK_AFTER_NS: u64 = 10_000_000_000;
 /// The buffer's tail, which the ring never hands out: the fixed regions of the fast path's
 /// recorded command buffers (render's DR-58), each rewritten only while its command buffer is not
-/// pending.
-pub const FIXED_BYTES: u64 = 16 << 10;
+/// pending. Sixteen 1 KiB entries for program windows and four 32 KiB entries for dense views.
+pub const FIXED_BYTES: u64 = (16 + 4 * 32) << 10;
 
 /// Ring arithmetic, separate from the memory so it can be tested without a device.
 ///

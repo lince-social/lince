@@ -373,7 +373,7 @@ fn arm_simulated_fence(fd: &std::os::fd::OwnedFd, at: Ns) -> bool {
     .is_ok()
 }
 
-/// Whether one-surface frames go through recorded command buffers (render's DR-58).
+/// Whether single-view frames go through recorded command buffers (render's DR-58).
 /// `LINCE_STAGE_FAST_PATH=off` records every frame (before-and-after runs, tests).
 fn fast_path() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
@@ -3456,9 +3456,19 @@ impl<H: Host> Stage<H> {
                 }
                 _ => Some(all),
             };
+            // A full canvas with no holes draws the grid once over this exact
+            // scissor. Keep panning, partial damage and split lists on their usual path.
+            let dense_grid = region.is_full()
+                && hole_count[k] == 0
+                && filtered_at[k].is_none()
+                && skip_rows.is_empty()
+                && foreign.is_empty()
+                && !shell.views[vf.id as usize].is_hole()
+                && vf.gpu.flags & (view_flags::MOVING | view_flags::SCALING | view_flags::CAPTURE)
+                    == 0;
             if let Some(cmds) = draws
                 && !clip.is_empty()
-                && pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces) == 0
+                && (dense_grid || pieces_around(clip, &holes[k][..hole_count[k]], &mut pieces) == 0)
             {
                 let frame = FastFrame {
                     target: &target,
@@ -3472,6 +3482,7 @@ impl<H: Host> Stage<H> {
                     viewport: vf.target,
                     view: &vf.gpu,
                     cmds,
+                    grid: dense_grid.then_some(&vf.grid),
                 };
                 let took = enc.fast(&frame);
                 if !matches!(took, Ok(false)) {

@@ -59,59 +59,31 @@ The reference setup is Linux on the i7-1165G7 laptop with 16 GiB, SSD and Iris X
 
 ## Reference measurements
 
-005a · Close the remaining frame and CPU misses on physical Park and verify rest activity. Real button latency and both terrain flights passed on December 13. Keep exact interpolation, transformed bounds and all visible edges including endpoints offscreen.
+005a · Reduce the median Stage CPU time for 16,384 moving cards to 1 ms or less. Verify empty, clock and call activity in separate 60 s samples. Keep exact interpolation, transformed bounds and edges whose endpoints lie outside the view.
 
-The December 13 local release ran one 20 s trial at a time at 1920 × 1080 and 60 Hz on Iris Xe. Each card had two edges. Every full frame contained the requested edge count. Each deadline counted once, including when two attempts targeted it. The CPU column is the median time Stage spent composing a frame. The frequency is a separate median sampled on the core most recently used by the Stage thread. It estimates clock conditions during a run.
+On December 13, three consecutive versions of the release probe ran fullscreen on the physical 1,920 × 1,080 Park output at 60 Hz on Iris Xe. The original client missed nearly every other frame in most moving scenes. At 17:40 BRT, 25ff2f4e8 reserved time for the GPU and the parent compositor in sequence. All 128 skipped targets followed delayed callbacks. At 18:02 BRT, 3a2ca536c used spare time before a flat frame to start earlier after a delayed callback. The target stayed fixed. The last five columns describe that 20 s trial for each workload. Every drawing frame retained both edges per card.
 
-| Moving cards and display host | On time / due | Stage CPU in ms | Sampled GHz |
-| --- | --- | --- | --- |
-| 10,000 · one headless output | 1,196 / 1,200 | 0.427 | 3.12 |
-| 10,000 · private Weston window | 1,201 / 1,201 | 0.607 | 1.29 |
-| 10,000 · private Niri window inside Weston | 1,201 / 1,201 | 0.895 | 1.25 |
-| 10,000 · second idle output | 1,196 / 1,200 | 1.044 | 1.13 |
-| 10,000 · second idle output, repeated | 1,192 / 1,200 | 1.019 | 1.22 |
-| 10,000 · one headless output, repeated | 1,192 / 1,200 | 1.023 | 1.22 |
-| 16,354 · second idle output | 1,196 / 1,200 | 1.551 | 1.21 |
-| 16,384 · one headless output | 1,194 / 1,200 | 1.333 | 1.25 |
-| 16,384 · private Niri window inside Weston | 1,200 / 1,200 | 1.311 | 1.25 |
-
-Five more runs in the same private Niri setup with the identical release binary met all 6,002 deadlines. The two 10,000-card medians were 0.563 and 0.642 ms at sampled clocks of 2.93 and 2.65 GHz. At 16,384 cards the medians were 0.877, 0.772 and 0.942 ms at 3.19, 3.03 and 3.21 GHz. Each frame sampled every card and its draw list contained all the requested edges. The trials did not isolate clock speed as the cause of the difference.
-
-The one and two output repeats at similar frequencies differed by less than 0.005 ms. An idle output accounts for 30 of the 16,384 placement slots. The release rejected 16,355 busy cards with a second output, 16,385 with a single output and the requested 100,000. Each rejection reported a full placement table and left no timing record. At the cap the two-output trial rebuilt the draw list on 556 frames. None of the single-output trials at the cap rebuilt it during motion. A faster rebuild alone cannot close the gap.
-
-At 10×, panning over dense text in private Niri met 1,201 of 1,201 targets at 0.564 ms. After the edge check changed, the same pan and the 16,384-card motion run each met 1,200 of 1,200 targets in private Niri. Their medians were 0.302 and 0.896 ms at sampled clocks of 2.37 and 2.74 GHz. Both matched the raw frame records. All 100 synthetic clicks reached the parent compositor, with 4.92 ms p95. This interval excludes the physical device and final scan-out.
-
-With the c08d21988 release probe from Actions run 49132592632, six 20 s trials on one headless 1,920 × 1,080 output on Iris Xe matched their raw frame records. At 1,000, 10,000 and 16,384 cards, moving the cards took 0.255, 0.640 and 0.915 ms of Stage CPU at the median. Panning over six-line cards took 0.313, 0.334 and 0.359 ms respectively. Every pan draw list included two edges per card. Motion at 10,000 and pan at 16,384 each met 1,198 of 1,200 deadlines with one skipped target. The other four met all 1,200.
-
-In private Niri the same probe traced all 100 scripted presses at each card count. The p95 times to the parent compositor were 1.59, 2.53 and 2.69 ms respectively. These omit physical input and final display time.
-
-On the same headless probe the 1× terrain flight met 1,198 of 1,200 deadlines with one skipped target and one late GPU frame. The 10× flight met all 1,200 deadlines and spent eight frames at the lowest quality. Stage CPU medians were 0.283 and 0.338 ms. With one and ten live synthetic programs on an idle canvas, both runs met all 1,201 deadlines at medians of 0.130 and 0.264 ms. Each program showed 1,201 frames with zero discarded commits and the scene settled after each run.
-
-On December 13 the same probe ran fullscreen as a client of Park 6b62be13b on the physical 1,920 × 1,080 output at 60 Hz. Each row covers 20 s. At 17:09 BRT the client often missed every other target. At 17:40 BRT the 25ff2f4e8 probe reserved time for both the GPU and Park to take the completed buffer. The Stage source matches 9dcf81170. The columns after the baseline describe this second run. Every drawing frame retained all the edges.
-
-| Park client | Baseline on time | After scheduling change | Skipped | CPU median in ms | CPU GHz | Active GPU MHz |
+| Park client | 17:40 on time | 18:02 on time | Skipped | Median CPU ms | CPU GHz | Active GPU MHz |
 | --- | --- | --- | --- | --- | --- | --- |
-| Move 1,000 cards | 629 / 1,200 | 1,182 / 1,200 | 18 | 0.449 | 0.99 | 450 |
-| Move 10,000 cards | 624 / 1,200 | 1,183 / 1,200 | 17 | 0.955 | 1.25 | 450 |
-| Move 16,384 cards | 713 / 1,200 | 1,195 / 1,200 | 5 | 1.206 | 1.30 | 450 |
-| Pan 1,000 cards | 674 / 1,200 | 1,191 / 1,200 | 9 | 0.493 | 1.08 | 450 |
-| Pan 10,000 cards | 615 / 1,200 | 1,187 / 1,200 | 13 | 0.556 | 1.13 | 450 |
-| Pan 16,384 cards | 667 / 1,200 | 1,181 / 1,200 | 19 | 0.552 | 1.10 | 450 |
-| One live program | 1,126 / 1,200 | 1,182 / 1,200 | 18 | 0.154 | 1.20 | 400 |
-| Ten live programs | 623 / 1,201 | 1,187 / 1,201 | 14 | 0.324 | 1.04 | 800 |
-| Terrain 1× | 1,161 / 1,200 | 1,193 / 1,200 | 7 | 0.396 | 0.98 | 550 |
-| Terrain 10× | Setup timed out | 1,192 / 1,200 | 8 | 0.595 | 1.01 | 550 |
+| Move 1,000 cards | 1,182 / 1,200 | 1,198 / 1,200 | 2 | 0.440 | 1.08 | 400 |
+| Move 10,000 cards | 1,183 / 1,200 | 1,198 / 1,200 | 2 | 0.907 | 1.25 | 450 |
+| Move 16,384 cards | 1,195 / 1,200 | 1,198 / 1,200 | 2 | 1.212 | 1.23 | 450 |
+| Pan 1,000 cards | 1,191 / 1,200 | 1,199 / 1,201 | 2 | 0.508 | 1.02 | 450 |
+| Pan 10,000 cards | 1,187 / 1,200 | 1,196 / 1,200 | 4 | 0.551 | 1.12 | 450 |
+| Pan 16,384 cards | 1,181 / 1,200 | 1,198 / 1,200 | 2 | 0.553 | 1.09 | 450 |
+| One live program | 1,182 / 1,200 | 1,198 / 1,200 | 2 | 0.149 | 1.07 | 400 |
+| Ten live programs | 1,187 / 1,201 | 1,198 / 1,201 | 3 | 0.315 | 1.17 | 700 |
+
+One output accepts at most 16,384 cards. The release rejected 16,385 and 100,000 without producing timing data. Do not report either count as measured. At 17:57 BRT the instrumented df8a32465 build on the same output sampled movement in 0.581 ms and updated the view in 0.172 ms at the cap. Grouping 32 translations raised the movement cost to 0.641 ms at the same 1.28 GHz. Checking placement ranges in advance also increased costs in private Park. Both changes were discarded. Check avoidable memory writes when updating the exact bounds.
 
 At 17:39 BRT all 34 real clicks on the central card reached the display. The p95 from the Wayland button timestamp to presentation feedback was 21.20 ms. This includes the window system's timing precision and excludes any delay before the button event. The three separate 100-press scripts showed every press with p95 to the parent callback of 21.23, 22.95 and 24.10 ms.
 
-All 128 skipped targets in the second run followed delayed callbacks. Before 112 of the 113 gaps in flat scenes the time from submission to fence completion exceeded GPU execution time by over 1 ms. Investigate waiting for the GPU and the parent separately. At the card cap, measure motion sampling and visibility separately from drawing. An earlier attempt to check placement ranges once per run increased the median from 1.29 to 1.57 ms under private Park. It was discarded.
-
-Repeat on the same physical Park output with the same input counts and release settings. Record CPU and GPU frequencies, actual refresh, skipped targets and frame times. Trace each miss to the responsible pass. A lost display or closed benchmark window invalidates the run.
+Repeat the affected scenes with the same inputs and release settings. Record CPU and GPU frequencies, actual refresh, skipped targets and frame times. Trace each miss to the responsible pass. A lost display or closed benchmark window invalidates the run.
 
 Use the measured output’s frames_on_time and frames_due for the 99 % check. Compare stage_compose_cpu_p50_ns directly with 1,000,000. Missing CPU data or zero due frames leave the result open. The older 97 % and 0.6 ms checks in stage-proof use different limits and the latter measures elapsed time. For motion and pan compare the reported scene counts with the requested counts. Every draw list must contain all the edges, even on a partial redraw. A cursor update alone gives no evidence about the list.
 
 - For motion and pan, use stage-proof with h1-synthetic and pan. Start at 1,000 cards and 2,000 edges, repeat at 10× and at the cap. Include six body lines for pan. Repeat one and ten live windows. Recheck input if a fix changes the press or presentation path.
-- Both terrain flights passed. The 10× flight used the lowest quality tier for three frames. For any timing change affecting terrain, allow 240 s for setup before measuring the 20 s flight.
+- At 17:40 BRT 25ff2f4e8 met 1,193 of 1,200 terrain targets at 1× and 1,192 at 10×. Median Stage CPU was 0.396 and 0.595 ms. The 10× flight used the lowest quality tier for three frames. For any timing change affecting terrain, allow 240 s for setup before measuring the 20 s flight.
 - For rest, allow 15 s to settle and sample 60 s with accessibility enabled. Check Content and Stage separately from background network and cache timers. Repeat with an empty workspace under the physical Park release, then separately with a visible clock and an active local call. Verify that both active views still update.
 
 On December 13 at 12:51 BRT, after the terminal fixture had closed, the owner left the installed Park desktop untouched for this sample. Over 60 s the active Stage thread used 2.770 s of CPU time, Content used 2.086 s and the process used 2.569 s of GPU render time. SQLx workers recorded 9,258 MiB of writes and 9,236 MiB of cancellations. The sample includes the existing desktop and open applications. Thread scheduling counts cannot identify the source of the updates.
@@ -128,9 +100,9 @@ In a separate 1,920 × 1,080 private Weston session on Iris Xe, the release test
 | --- | --- | --- |
 | 112 · Canvas | At seed 27 the Area and Castle matched with 26 accepted moves and two collisions. A real foot terminal blocked movement without receiving the key. Unmount, immediate remount and abrupt client exit cleared the old obstacle before the next key. Exit and discard restored focus, placements, the prior pin and terminal input. The pinned group controls worked without live media. | Repeat the collision with a mounted application. Pin a call between two local test participants on this laptop. Confirm it keeps playing and responds to input. After exit and discard compare desktop placements, an outside object, focus and application input with the starting state. Repeat unmount and client exit. Measure frame times and input response. |
 
-For 112, first compare placements at a constant 1×. The terminal was 1,260 × 944 on a private 1,800 × 1,600 output. Once pinned, wait for the panel’s new position to appear on screen before clicking. At 900 × 600 the original layout overlapped the outside control. Verify all controls are visible and unobstructed before comparing focus.
+On December 13 at 16:21 BRT two local peers exchanged generated AV1 video on the laptop through the call panel. Actions run 49147295279 passed the mounted terminal, collision, pin, focus, exit, discard, remount and client exit checks. Five terminal input checks and ten playback checks passed. The instrumented build met 106 of 107 targets at 0.233 ms median Stage CPU. All 29 scripted presses matched frames, but p95 from Stage to flip was 36.51 ms. Keep the 33 ms limit. The old fixture forced redraws.
 
-The December 13 two-peer check found a video encoder overflow during the second pin cycle. With 64e8c942f the still and alternating-color tests each decoded 116 pictures from 120 input frames. In a private GPU window two local peers exchanged generated AV1 video through the real call panel. The pinned panel stopped the return stream and kept receiving video. Exit and discard restored focus, placement and terminal input. Unmount, remount and client exit cleared the collision. Leave ended the peers. The fixture supplied signaling and command dispatch. Verify the full call path and physical frame and input timings in Park.
+Use the same 1× layout. Confirm that each control is unobstructed before clicking. Wait for a newly displayed frame by its submission serial. One discarded buffer can make cumulative submission and presentation counts diverge permanently. Keep the missing sample visible. In a private Park rehearsal on 6b62be13b the volume command reached the call but lacked a matching presentation. The following toggle reached the display within 20.52 ms. Check the first call frame separately while retaining it in the total. A private trace put 14.53 ms of Stage CPU into the first expensive graphics pass.
 
 ## Mixed workflows for 110
 
@@ -144,11 +116,13 @@ The December 13 scratch inventory accepted 500,000 receipts in batches of 5,000.
 
 In a headless debug run of c08d21988 with a test driver, the same process kept the million-posting database open while editing the retained table of 100,000 occurrences. A read-only count and the two balances matched during the edit. One accepted interval matched eight distinct frame targets. A private two-display restart emitted no old intervals. This verified the setup and the CPU work on the table. It did not measure GPU population drawing or a real workflow.
 
-Keep the application trace alongside Park’s trace. In separate 20 s trials of c08d21988 on Iris Xe at 1,920 × 1,080 and 60 Hz, the same h2 client drew from 100,000 occurrences. Under private Weston it met 1,157 of 1,200 deadlines. Adding nested Park with an empty inventory gave 430 of 1,200. With a million postings the client met 462 of 1,201, ran late on 321 and skipped 418, while Park met all 784 targets it observed. Check the physical session before attributing the slowdown to inventory size or counting the workflow as measured.
+Keep the application trace alongside Park’s trace. In separate 20 s trials of c08d21988 on Iris Xe at 1,920 × 1,080 and 60 Hz, the same h2 client drew from 100,000 occurrences. Under private Weston it met 1,157 of 1,200 deadlines. Adding nested Park with an empty inventory gave 430 of 1,200. With a million postings the client met 462 of 1,201, ran late on 321 and skipped 418, while Park met all 784 targets it observed. At 18:05 BRT on December 13, the 25ff2f4e8 release client ran directly on the physical Park 6b62be13b output for 20 s. All 100,000 rows were submitted and retained with zero visible drops after settling. It met 771 of 1,200 targets at 1.713 ms median Stage CPU. All 429 missed slots followed frames shown one refresh after their target. The client had no seeded inventory. This separates a rendering slowdown from inventory work. It does not measure a workflow.
 
 For the mixed runs open a copy of the seeded profile. In the edit panel choose Workspaces, Shared geometry and Show 100,000 occurrences. Wait for the two-view step to finish before starting the interval. Edit one source reuses the table. Showing it again rebuilds the fixture. Verify the counts in the measured session and distinguish the retained table from active rendering.
 
 The earlier release left six readings in the form after discard. The corrected recorder passed 444 steps in four separate application processes using one scratch profile. It restored the original settings, rejected a changed input and a duplicate phase, and excluded unfinished, discarded and unassigned readings. The final export matched byte for byte after reopening. The trial used synthetic readings for workflow 7 at 10× with a null display. It exercised persistence across separate application processes.
+
+On December 13 all ten workflows passed individual 1× control checks in Actions. In a three-phase rehearsal, five workflows could not reopen Laboratory after removing its panel. Verify that the panel leaves both the world and the registry. Repeat the actual remove and reopen sequence in W03, W05, W06, W07 and W09 before running the longer measurements. The 37 targeted unit checks on c1eb1ee57 passed. They do not cover the later panel fix.
 
 The ten workflows below come from the former core acceptance contracts. Run them together in a reference Park session to find interference between features. Use one profile, a named owner per row and the same input revisions for isolated and mixed measurements. Record input and contract digests, the actual observations, cold, warm and mixed times, peak memory and each failed assertion. Use the 8,192 MiB session ceiling and 1.25× mixed/warm ceiling at each scale. Preserve any declared override across all three phases. Record the measured refresh rate, Stage CPU median, press-to-flip p95 and continuous rest sources from matching traces. Require 99 % on time at 60 Hz, at most 1 ms median Stage CPU, at most 33 ms p95 input and zero continuous rest sources. The recorder counts presentation callbacks. Check distinct targets in the trace, including skipped frames during motion. Exclude idle periods where no frame was due. Unknown deadlines or missing readings leave evidence incomplete.
 

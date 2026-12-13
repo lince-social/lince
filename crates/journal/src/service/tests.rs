@@ -153,18 +153,75 @@ fn shutdown_reports_both_cleanup_and_snapshot_failures() {
 /// A query runs on the journal thread. A due sync must already be running on its helper.
 #[test]
 fn a_due_sync_reaches_disk_while_a_query_in_the_same_drain_is_blocked() {
-    check_sync_before_blocking_work(false);
+    check_sync_before_blocking_work(BlockingWork::Query);
 }
 
 #[test]
 fn a_due_sync_reaches_disk_before_a_later_edit_checks_its_authority() {
-    check_sync_before_blocking_work(true);
+    check_sync_before_blocking_work(BlockingWork::Authority);
 }
 
-fn check_sync_before_blocking_work(conditional: bool) {
+#[test]
+fn a_flush_starts_before_a_later_authority_check_in_the_same_drain() {
+    check_sync_before_blocking_work(BlockingWork::FlushThenAuthority);
+}
+
+#[test]
+fn a_sync_due_during_one_query_starts_before_the_next_query() {
+    check_sync_before_blocking_work(BlockingWork::SecondQuery);
+}
+
+#[test]
+fn a_due_sync_reaches_disk_while_the_undo_labels_are_locked() {
     let storage = MemStorage::new(MemDisk::default());
     let mut options = Options::default();
     options.config.commit_delay = Duration::ZERO;
+    let (journal, _, mut senders) = Journal::open_with(storage.clone(), options).expect("open");
+    let header = storage.snapshot_of_disk().total_bytes();
+    let mut edit = Batch::one(SceneOp::Setting {
+        pid: Pid(1),
+        key: "k".into(),
+        value: Some(Value::Int(1)),
+    });
+    edit.group = 1;
+
+    let labels = journal.shared.labels.lock().expect("undo labels");
+    senders[0].push(edit);
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mut disk = storage.snapshot_of_disk();
+    while disk.durable_bytes() <= header && Instant::now() < deadline {
+        thread::sleep(Duration::from_millis(1));
+        disk = storage.snapshot_of_disk();
+    }
+    drop(labels);
+    let stats = journal.close();
+
+    assert_eq!(stats.entries, 1);
+    assert!(disk.total_bytes() > header, "the edit was never appended");
+    assert_eq!(
+        disk.durable_bytes(),
+        disk.total_bytes(),
+        "sync waited for undo labels"
+    );
+}
+
+enum BlockingWork {
+    Query,
+    Authority,
+    FlushThenAuthority,
+    SecondQuery,
+}
+
+fn check_sync_before_blocking_work(work: BlockingWork) {
+    let storage = MemStorage::new(MemDisk::default());
+    let mut options = Options::default();
+    let delay = match work {
+        BlockingWork::Query | BlockingWork::Authority => Duration::ZERO,
+        BlockingWork::FlushThenAuthority => Duration::from_secs(60),
+        BlockingWork::SecondQuery => Duration::from_millis(20),
+    };
+    options.config.commit_delay = delay;
+    options.config.durable_within = Duration::from_secs(60);
     let (journal, opened, mut senders) =
         Journal::open_with(storage.clone(), options).expect("open");
     let timeout = Duration::from_secs(5);
@@ -190,7 +247,18 @@ fn check_sync_before_blocking_work(conditional: bool) {
         let disk = storage.snapshot_of_disk();
         let _ = tx.send((disk.durable_bytes(), disk.total_bytes()));
     };
-    let reply = if conditional {
+    let flush = match work {
+        BlockingWork::FlushThenAuthority => Some(senders[0].flush()),
+        BlockingWork::SecondQuery => {
+            senders[0].query(Box::new(move |_| thread::sleep(delay)));
+            None
+        }
+        _ => None,
+    };
+    let reply = if matches!(
+        work,
+        BlockingWork::Authority | BlockingWork::FlushThenAuthority
+    ) {
         let next = Batch::one(SceneOp::Setting {
             pid: Pid(1),
             key: "k".into(),
@@ -219,8 +287,12 @@ fn check_sync_before_blocking_work(conditional: bool) {
         );
     }
     let stats = journal.close();
+    if let Some(token) = flush {
+        assert!(senders[0].is_flushed(token));
+    }
     assert_eq!(stats.entries, 1);
     assert_eq!(stats.syncs, 1);
+    assert!(total > 0);
     assert_eq!(durable, total);
 }
 

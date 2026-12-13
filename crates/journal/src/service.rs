@@ -684,7 +684,7 @@ fn run<S: Storage>(
     };
     let mut drained: Vec<(usize, Msg)> = Vec::new();
     type Waiter = (u64, usize, u64, Option<Thread>);
-    let mut waiting: Vec<Waiter> = Vec::new();
+    let mut waiting: VecDeque<Waiter> = VecDeque::new();
     let mut want_snapshot = false;
     let ack = |lanes: &[Lane], lane: usize, token: u64, waiter: Option<Thread>| {
         lanes[lane].acked.fetch_max(token, Ordering::AcqRel);
@@ -695,18 +695,16 @@ fn run<S: Storage>(
     let collect = |core: &mut JournalCore<S>,
                    lanes: &[Lane],
                    events: &mut rtrb::Producer<Event>,
-                   waiting: &mut Vec<Waiter>| {
+                   waiting: &mut VecDeque<Waiter>| {
         while let Ok(done) = sync_rx.try_recv() {
             if let Err(e) = core.finish_sync(done.id, done.result, done.took, done.ended) {
                 shared.fail(events, &e);
             }
-            waiting.retain(|(id, lane, token, waiter)| {
-                let done_now = *id <= done.id;
-                if done_now {
-                    ack(lanes, *lane, *token, waiter.clone());
-                }
-                !done_now
-            });
+            // The helper completes jobs in order. A flush either starts a new
+            // job or joins the newest one, so its waiters are ordered too.
+            while let Some((_, lane, token, waiter)) = waiting.pop_front_if(|w| w.0 <= done.id) {
+                ack(lanes, lane, token, waiter);
+            }
         }
     };
     loop {
@@ -724,30 +722,33 @@ fn run<S: Storage>(
         }
         coalesce(&mut drained);
         let (t, wall) = (now(), wall_ms());
-        let mut flushes = Vec::new();
         let mut reads = Vec::new();
         let mut queries: Vec<Query> = Vec::new();
         let mut retirements = Vec::new();
         let mut versions = Vec::new();
-        let relabel = |core: &JournalCore<S>| {
+        // A write, scene copy or callback can take us past the deadline.
+        // Recheck between them, including before waiting for the labels lock.
+        let before_work = |core: &mut JournalCore<S>, events: &mut _, waiting: &mut _| {
+            if !core.is_synced() {
+                collect(core, &lanes, events, waiting);
+                handoff_due(core, events);
+            }
+        };
+        let relabel = |core: &mut JournalCore<S>, events: &mut _, waiting: &mut _| {
+            before_work(core, events, waiting);
             if let Ok(mut labels) = shared.labels.lock() {
                 *labels = core.undo_labels();
             }
         };
         for (lane, msg) in drained.drain(..) {
-            // A later edit can block in its write or its authority check.
-            // Let the helper sync an already due prefix before that work.
-            if !core.is_synced()
-                && matches!(&msg, Msg::Batch(_) | Msg::Commit { .. } | Msg::Undo { .. })
-            {
-                collect(&mut core, &lanes, &mut events, &mut waiting);
-                handoff_due(&mut core, &mut events);
+            if matches!(&msg, Msg::Batch(_) | Msg::Commit { .. } | Msg::Undo { .. }) {
+                before_work(&mut core, &mut events, &mut waiting);
             }
             match msg {
                 Msg::Batch(batch) => {
                     let (pushed, result) = core.push(t, wall, &batch);
                     if batch.group != 0 && pushed.written > 0 {
-                        relabel(&core);
+                        relabel(&mut core, &mut events, &mut waiting);
                     }
                     for (_, error) in pushed.rejected {
                         emit(
@@ -762,7 +763,26 @@ fn run<S: Storage>(
                         shared.fail(&mut events, &e);
                     }
                 }
-                Msg::Flush { token, waiter } => flushes.push((lane, token, waiter)),
+                Msg::Flush { token, waiter } => {
+                    // Submit this sender's prefix now. A later edit in the
+                    // same drain may block before we can service the next one.
+                    let covering = match core.begin_sync() {
+                        Ok(Some(task)) => {
+                            let id = task.id;
+                            send_sync(&mut core, task);
+                            Some(id)
+                        }
+                        Ok(None) => core.last_sync_in_flight(),
+                        Err(e) => {
+                            shared.fail(&mut events, &e);
+                            None
+                        }
+                    };
+                    match covering {
+                        Some(id) => waiting.push_back((id, lane, token, waiter)),
+                        None => ack(&lanes, lane, token, waiter),
+                    }
+                }
                 Msg::Snapshot => want_snapshot = true,
                 Msg::Read(tx) => reads.push((lane, tx)),
                 Msg::Query(query) => queries.push(query),
@@ -788,6 +808,7 @@ fn run<S: Storage>(
                         for op in &batch.ops {
                             trial.apply(op).map_err(|error| error.to_string())?;
                         }
+                        before_work(&mut core, &mut events, &mut waiting);
                         if !live() {
                             return Err("The scene request was cancelled.".into());
                         }
@@ -795,14 +816,14 @@ fn run<S: Storage>(
                         if let Err(e) = disk {
                             shared.fail(&mut events, &e);
                         }
-                        relabel(&core);
+                        relabel(&mut core, &mut events, &mut waiting);
                         Ok(())
                     })();
                     let _ = reply.send(result);
                 }
                 Msg::Undo { redo, reply } => {
                     let (undone, result) = core.undo(t, wall, redo);
-                    relabel(&core);
+                    relabel(&mut core, &mut events, &mut waiting);
                     let _ = reply.send(undone);
                     if let Err(e) = result {
                         shared.fail(&mut events, &e);
@@ -810,19 +831,10 @@ fn run<S: Storage>(
                 }
             }
         }
-        // Applying a drain can cross the deadline. Scene copies and caller callbacks
-        // can be slow, so let the sync run concurrently with them.
-        if !(retirements.is_empty()
-            && versions.is_empty()
-            && reads.is_empty()
-            && queries.is_empty())
-        {
-            collect(&mut core, &lanes, &mut events, &mut waiting);
-            handoff_due(&mut core, &mut events);
-        }
         // Another sender in the same drain may have restored a reference.
         // Decide after every lane's edits and only against a durable scene.
         for (mut candidates, retire) in retirements {
+            before_work(&mut core, &mut events, &mut waiting);
             // A refill deferred to the next turn might restore one of the candidates.
             if !core.is_synced()
                 || shared.failed.load(Ordering::Acquire)
@@ -838,35 +850,18 @@ fn run<S: Storage>(
         }
         SCENE_COPIES.fetch_add((versions.len() + reads.len()) as u64, Ordering::Relaxed);
         for (lane, reply) in versions {
+            before_work(&mut core, &mut events, &mut waiting);
             lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
             let _ = reply.send((core.next_seq(), core.scene().clone()));
         }
         for (lane, tx) in reads {
+            before_work(&mut core, &mut events, &mut waiting);
             lanes[lane].copies.fetch_add(1, Ordering::Relaxed);
             let _ = tx.send(core.scene().clone());
         }
         for query in queries {
+            before_work(&mut core, &mut events, &mut waiting);
             query(core.scene());
-        }
-        if !flushes.is_empty() {
-            let covering = match core.begin_sync() {
-                Ok(Some(task)) => {
-                    let id = task.id;
-                    send_sync(&mut core, task);
-                    Some(id)
-                }
-                Ok(None) => core.last_sync_in_flight(),
-                Err(e) => {
-                    shared.fail(&mut events, &e);
-                    None
-                }
-            };
-            for (lane, token, waiter) in flushes {
-                match covering {
-                    Some(id) => waiting.push((id, lane, token, waiter)),
-                    None => ack(&lanes, lane, token, waiter),
-                }
-            }
         }
         match core.tick(now(), wall) {
             Ok(tick) => {

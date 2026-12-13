@@ -2,7 +2,7 @@
 //! of the bracket assembly's two placements of one shared definition, possessed for placement
 //! (`crate::possession`).
 //!
-//! The first press makes a store of `lince_scene::doc::bracket_assembly` in a temporary folder.
+//! On first use a Content worker creates the bracket assembly store in a temporary folder.
 //! "Forward", "Turn left" and "Turn right" are the profile's intents, each held half a second
 //! and released; the lines show the accepted pose beside the proposed one and the other copy.
 //! "Cancel possession" drops the preview; "Commit placement" publishes the final pose as one
@@ -100,32 +100,70 @@ impl Session {
     }
 }
 
-type Shared = Rc<RefCell<Option<Session>>>;
+enum State {
+    New,
+    Opening,
+    Ready(Box<Session>),
+}
 
-/// Runs `action` on the session (made on first use) and shows its outcome.
-fn act(w: &mut World, s: &Shared, show: &Show, action: fn(&mut Session) -> Result<String, String>) {
-    let shown = {
-        let mut held = s.borrow_mut();
-        if held.is_none() {
-            match Session::open() {
-                Ok(new) => *held = Some(new),
-                Err(why) => {
-                    drop(held);
-                    show(w, &format!("{POSSESS}: {why}"), Vec::new());
-                    return;
+impl State {
+    fn active(&self) -> bool {
+        matches!(self, Self::Ready(session) if session.possession.is_some())
+    }
+}
+
+type Shared = Rc<RefCell<State>>;
+type Action = fn(&mut Session) -> Result<String, String>;
+
+const OPENING: &str = "Opening the bracket store… Placement controls are unavailable until ready.";
+
+/// Only the first action waits for the durable snapshot. An input received
+/// during opening must never be replayed against a later placement.
+fn act(w: &mut World, s: &Shared, show: &Show, action: Action) {
+    act_with(w, s, show, action, Session::open);
+}
+
+fn act_with(
+    w: &mut World,
+    s: &Shared,
+    show: &Show,
+    action: Action,
+    open: impl FnOnce() -> Result<Session, String> + Send + 'static,
+) {
+    let mut state = s.borrow_mut();
+    match &mut *state {
+        State::Ready(session) => {
+            let status = action(session).unwrap_or_else(|why| why);
+            let lines = session.lines();
+            drop(state);
+            show(w, &status, lines);
+        }
+        State::Opening => {
+            drop(state);
+            show(w, OPENING, Vec::new());
+        }
+        State::New => {
+            *state = State::Opening;
+            drop(state);
+            show(w, OPENING, Vec::new());
+            // A removed Laboratory must neither retain its store nor publish a late result.
+            let owner = Rc::downgrade(s);
+            let show = show.clone();
+            w.job(open, move |w, result| {
+                let Some(s) = owner.upgrade() else { return };
+                match result {
+                    Ok(session) => {
+                        *s.borrow_mut() = State::Ready(Box::new(session));
+                        act(w, &s, &show, action);
+                    }
+                    Err(why) => {
+                        *s.borrow_mut() = State::New;
+                        let status = format!("Bracket store unavailable ({why}). Try again.");
+                        show(w, &status, Vec::new());
+                    }
                 }
-            }
+            });
         }
-        match held.as_mut() {
-            Some(session) => {
-                let said = action(session).unwrap_or_else(|why| why);
-                Some((said, session.lines()))
-            }
-            None => None,
-        }
-    };
-    if let Some((status, lines)) = shown {
-        show(w, &status, lines);
     }
 }
 
@@ -200,11 +238,11 @@ fn reopen_store(s: &mut Session) -> Result<String, String> {
 
 /// The possession controls, in a row of their own in `frame`.
 pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
-    let session: Shared = Rc::new(RefCell::new(None));
+    let session: Shared = Rc::new(RefCell::new(State::New));
     let row = look::wrap_row(w, frame);
     let (s, sh) = (session.clone(), show.clone());
     let entry = look::button(w, row, POSSESS, move |w| act(w, &s, &sh, possess));
-    let actions: [(&str, fn(&mut Session) -> Result<String, String>); 7] = [
+    let actions: [(&str, Action); 7] = [
         ("Forward", |s| press(s, 1.0, 0.0)),
         ("Turn left", |s| press(s, 0.0, 1.0)),
         ("Turn right", |s| press(s, 0.0, -1.0)),
@@ -216,7 +254,7 @@ pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     for (name, action) in actions {
         let (s, sh) = (session.clone(), show.clone());
         look::button(w, row, name, move |w| {
-            let active = || s.borrow().as_ref().is_some_and(|v| v.possession.is_some());
+            let active = || s.borrow().active();
             let was_active = active();
             act(w, &s, &sh, action);
             if was_active && !active() {
@@ -234,6 +272,64 @@ mod tests {
         rows::Role,
         vocab::Lod,
     };
+
+    #[test]
+    fn opening_runs_on_a_worker_and_failure_permits_a_single_retry() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 500.]);
+        stage.w().jobs.start_workers(&lince_wire::Wake::parked());
+        let owner = Rc::new(RefCell::new(State::New));
+        let status = Rc::new(RefCell::new(String::new()));
+        let shown = status.clone();
+        let show: Show = Rc::new(move |_, text, _| *shown.borrow_mut() = text.into());
+        let content_thread = std::thread::current().id();
+        let started = stage.w().jobs.stats.started;
+        act_with(stage.w(), &owner, &show, possess, move || {
+            if std::thread::current().id() == content_thread {
+                return Err("synchronous open".into());
+            }
+            Err("storage unavailable".into())
+        });
+        assert_eq!(&*status.borrow(), OPENING);
+        act(stage.w(), &owner, &show, possess);
+        assert_eq!(stage.w().jobs.stats.started, started + 1);
+        let wait = |stage: &mut StageDouble| {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            while matches!(*owner.borrow(), State::Opening) {
+                assert!(std::time::Instant::now() < deadline);
+                stage.pump();
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+        };
+        wait(&mut stage);
+        assert!(matches!(*owner.borrow(), State::New));
+        assert!(status.borrow().contains("storage unavailable"));
+        act(stage.w(), &owner, &show, possess);
+        act(stage.w(), &owner, &show, cancel);
+        assert_eq!(&*status.borrow(), OPENING);
+        wait(&mut stage);
+        assert!(owner.borrow().active());
+        assert!(status.borrow().starts_with("Possessing Bracket assembly 1"));
+        assert_eq!(stage.w().jobs.stats.started, started + 2);
+        act(stage.w(), &owner, &show, cancel);
+        act(stage.w(), &owner, &show, reopen_store);
+        assert!(status.borrow().starts_with("Reopened the store"));
+        assert_eq!(stage.w().jobs.stats.started, started + 2);
+    }
+
+    #[test]
+    fn a_removed_panel_cannot_publish_a_late_open() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 500.]);
+        let owner = Rc::new(RefCell::new(State::New));
+        let show: Show = Rc::new(|_, status, _| assert_eq!(status, OPENING));
+        act(stage.w(), &owner, &show, possess);
+        drop(owner);
+        stage.pump();
+        assert_eq!(stage.w().jobs.in_flight(), 0);
+    }
 
     #[test]
     fn leaving_placement_returns_focus_to_the_entry_control() {

@@ -401,6 +401,24 @@ impl ProgramStats {
     }
 }
 
+#[derive(Clone, Copy, Debug)]
+struct Fullscreen {
+    output: usize,
+    size: [i32; 2],
+}
+
+impl Fullscreen {
+    fn on<H: Host>(stage: &Stage<H>, output: usize) -> Option<Self> {
+        let descs = stage.output_descs();
+        let o = descs.get(output)?;
+        let scale = o.scale.max(1e-3);
+        Some(Self {
+            output,
+            size: [o.width, o.height].map(|px| (px as f32 / scale).round() as i32),
+        })
+    }
+}
+
 #[derive(Debug)]
 struct Window {
     /// The Stage's window, while mapped.
@@ -419,8 +437,8 @@ struct Window {
     geometry: Option<comp::Rect>,
     /// Every visible surface, as the Compositor last reported.
     entries: Vec<comp::WindowSurface>,
-    /// The output's size (logical px) while the program is fullscreen.
-    fullscreen: Option<[i32; 2]>,
+    /// The requested output and its size in logical px while the program is fullscreen.
+    fullscreen: Option<Fullscreen>,
     /// The surface whose pointer constraint (lock or confinement) the Stage holds for this
     /// window.
     constrained: Option<SurfaceId>,
@@ -478,7 +496,7 @@ pub struct Programs {
     keymap_serial: u64,
     /// Toplevels that asked for fullscreen before their first configure (a game does it first
     /// thing): they are configured fullscreen from the start.
-    fullscreen_first: HashSet<SurfaceId>,
+    fullscreen_first: HashMap<SurfaceId, usize>,
     /// Toplevels that asked to be maximised before they were shown (a program that starts
     /// maximised asks first thing): maximised when they map.
     maximised_first: HashSet<SurfaceId>,
@@ -538,6 +556,7 @@ type SelectionRead = (u64, Option<Arc<[u8]>>);
 fn toplevel_configure(w: &Window, bounds: Option<[i32; 2]>) -> comp::ToplevelConfigure {
     let size = w
         .fullscreen
+        .map(|f| f.size)
         .unwrap_or([w.size[0].round() as i32, w.size[1].round() as i32]);
     let t = w.states.tiled;
     let states = comp::ToplevelStates {
@@ -948,7 +967,7 @@ impl Programs {
             drops: mpsc::channel(),
             wake,
             keymap_serial: 0,
-            fullscreen_first: HashSet::new(),
+            fullscreen_first: HashMap::new(),
             maximised_first: HashSet::new(),
             canvas_offer: None,
             file_grants: FileGrantsSlot::default(),
@@ -1318,18 +1337,29 @@ impl Programs {
         size: [f32; 2],
         states: lince_stage::shell::sizing::WindowStates,
     ) {
-        let bounds = self
-            .outputs
-            .first()
-            .and_then(|o| self.comp.usable_area(*o))
-            .map(|r| [r.w, r.h]);
         let Some(w) = self.windows.get_mut(&root) else {
             if self.lock.is_surface(root) {
                 stage.window_configured(window, serial);
             }
             return;
         };
-        if w.fullscreen.is_none() {
+        let preferred = w
+            .fullscreen
+            .map_or_else(|| stage.pointer_output(), |f| f.output);
+        let output = stage
+            .window_row(window)
+            .and_then(|row| stage.output_for_row(row, Some(preferred)))
+            .unwrap_or(preferred);
+        let bounds = self
+            .outputs
+            .get(output)
+            .and_then(|o| self.comp.usable_area(*o))
+            .map(|r| [r.w, r.h]);
+        if let Some(full) = &mut w.fullscreen {
+            if let Some(current) = Fullscreen::on(stage, output) {
+                full.size = current.size;
+            }
+        } else {
             w.size = size;
         }
         w.states = states;
@@ -1593,27 +1623,37 @@ impl Programs {
     /// fills the output in [`FULLSCREEN_LAYER`], configured at the output's size; leaving, it goes
     /// back to the canvas where it shows, at its own size. Not saved: fullscreen is the program's
     /// state, asked again when it starts.
-    fn fullscreen<H: Host>(&mut self, stage: &mut Stage<H>, surface: SurfaceId, on: bool) {
-        let output = stage.output_descs().first().map(|o| {
-            let s = o.scale.max(1e-3);
-            [
-                (o.width as f32 / s).round() as i32,
-                (o.height as f32 / s).round() as i32,
-            ]
-        });
+    fn fullscreen<H: Host>(
+        &mut self,
+        stage: &mut Stage<H>,
+        surface: SurfaceId,
+        on: bool,
+        requested: Option<OutputId>,
+    ) {
+        let preferred = requested
+            .and_then(|id| self.outputs.iter().position(|&o| o == id))
+            .unwrap_or_else(|| stage.pointer_output());
         let Some(w) = self.windows.get_mut(&surface) else {
             if on {
-                self.fullscreen_first.insert(surface);
+                self.fullscreen_first.insert(surface, preferred);
             } else {
                 self.fullscreen_first.remove(&surface);
             }
             return;
         };
-        w.fullscreen = if on { output } else { None };
+        let row = w.stage.and_then(|id| stage.window_row(id));
+        let output = row
+            .and_then(|row| stage.output_for_row(row, Some(preferred)))
+            .unwrap_or(preferred);
+        w.fullscreen = if on {
+            Fullscreen::on(stage, output)
+        } else {
+            None
+        };
         let cfg = toplevel_configure(
             w,
             self.outputs
-                .first()
+                .get(output)
                 .and_then(|o| self.comp.usable_area(*o))
                 .map(|r| [r.w, r.h]),
         );
@@ -1621,11 +1661,13 @@ impl Programs {
             w.configured = Some(c);
         }
         self.stats.fullscreen_requests += 1;
-        if let Some(id) = w.stage
-            && let Some(row) = stage.window_row(id)
-        {
-            if w.fullscreen.is_some() {
-                stage.fill_row(row, Some(lince_wire::screen::CoverRect::Output));
+        if let (Some(id), Some(row)) = (w.stage, row) {
+            if let Some(full) = w.fullscreen {
+                stage.fill_row_on(
+                    row,
+                    Some(lince_wire::screen::CoverRect::Output),
+                    Some(full.output),
+                );
                 stage.set_window_layer(id, FULLSCREEN_LAYER);
             } else {
                 stage.fill_row(row, None);
@@ -1722,9 +1764,11 @@ impl Programs {
                 parent,
                 ..
             } => {
+                let first = self.fullscreen_first.remove(&surface);
+                let output = first.unwrap_or_else(|| stage.pointer_output());
                 if !self.windows.contains_key(&surface) {
                     self.stats.toplevels += 1;
-                    let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
+                    let ws = stage.shown_workspace(output).unwrap_or(self.workspace);
                     let saved = if parent.is_some() {
                         None
                     } else {
@@ -1761,26 +1805,19 @@ impl Programs {
                         },
                     );
                 }
-                let first = self.fullscreen_first.remove(&surface).then(|| {
-                    stage.output_descs().first().map(|o| {
-                        let s = o.scale.max(1e-3);
-                        [
-                            (o.width as f32 / s).round() as i32,
-                            (o.height as f32 / s).round() as i32,
-                        ]
-                    })
-                });
                 self.comp.set_surface_outputs(surface, &self.outputs);
                 let bounds = self
                     .outputs
-                    .first()
+                    .get(output)
                     .and_then(|o| self.comp.usable_area(*o))
                     .map(|r| [r.w, r.h]);
                 let Some(w) = self.windows.get_mut(&surface) else {
                     return;
                 };
                 w.parent = parent;
-                w.fullscreen = w.fullscreen.or(first.flatten());
+                w.fullscreen = w
+                    .fullscreen
+                    .or_else(|| first.and_then(|o| Fullscreen::on(stage, o)));
                 let cfg = toplevel_configure(w, bounds);
                 let sent = self.comp.configure_toplevel(surface, &cfg);
                 if let (Some(c), Some(w)) = (sent, self.windows.get_mut(&surface)) {
@@ -1792,9 +1829,15 @@ impl Programs {
                 role: comp::Role::Toplevel,
             } => {
                 let entries = self.comp.window_tree(surface);
-                let ws = stage.shown_workspace(0).unwrap_or(self.workspace);
+                // The pointer can move to a different monitor between configure and map.
+                let output = self
+                    .windows
+                    .get(&surface)
+                    .and_then(|w| w.fullscreen)
+                    .map_or_else(|| stage.pointer_output(), |f| f.output);
+                let ws = stage.shown_workspace(output).unwrap_or(self.workspace);
                 let view_centre = stage
-                    .canvas_view(0)
+                    .canvas_view(output)
                     .and_then(|v| stage.view_camera(v))
                     .map_or([0.0, 0.0], |(c, _)| c);
                 let opened = self.opening_take(surface);
@@ -1836,10 +1879,14 @@ impl Programs {
                     self.stats.mapped += u64::from(w.stage.is_some());
                     if let Some(id) = w.stage {
                         self.by_stage.insert(id, surface);
-                        if w.fullscreen.is_some()
+                        if let Some(full) = w.fullscreen
                             && let Some(row) = stage.window_row(id)
                         {
-                            stage.fill_row(row, Some(lince_wire::screen::CoverRect::Output));
+                            stage.fill_row_on(
+                                row,
+                                Some(lince_wire::screen::CoverRect::Output),
+                                Some(full.output),
+                            );
                             stage.set_window_layer(id, FULLSCREEN_LAYER);
                         }
                     }
@@ -1897,6 +1944,7 @@ impl Programs {
                 }
                 self.titles.remove(&surface);
                 self.opening_forget(surface);
+                self.fullscreen_first.remove(&surface);
                 self.maximised_first.remove(&surface);
                 self.pinged.remove(&surface);
                 self.unresponsive_x11.remove(&surface);
@@ -1959,8 +2007,8 @@ impl Programs {
             Event::FullscreenRequested {
                 surface,
                 fullscreen,
-                ..
-            } => self.fullscreen(stage, surface, fullscreen),
+                output,
+            } => self.fullscreen(stage, surface, fullscreen, output),
             Event::ParentChanged { surface, parent } => {
                 if let Some(w) = self.windows.get_mut(&surface) {
                     w.parent = parent;
@@ -2954,8 +3002,8 @@ mod tests {
         use std::time::{Duration, Instant};
         use wayland_client::protocol::{
             wl_buffer, wl_compositor, wl_data_device, wl_data_device_manager, wl_data_offer,
-            wl_data_source, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm, wl_shm_pool,
-            wl_surface,
+            wl_data_source, wl_output, wl_pointer, wl_region, wl_registry, wl_seat, wl_shm,
+            wl_shm_pool, wl_surface,
         };
         use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle, WEnum, delegate_noop};
         use wayland_protocols::wp::pointer_constraints::zv1::client::{
@@ -2973,6 +3021,7 @@ mod tests {
         #[derive(Default)]
         struct Program {
             compositor: Option<wl_compositor::WlCompositor>,
+            outputs: Vec<wl_output::WlOutput>,
             shm: Option<wl_shm::WlShm>,
             wm_base: Option<xdg_wm_base::XdgWmBase>,
             seat: Option<wl_seat::WlSeat>,
@@ -3066,6 +3115,7 @@ mod tests {
                             p.compositor = Some(registry.bind(name, version.min(4), qh, ()))
                         }
                         "wl_shm" => p.shm = Some(registry.bind(name, 1, qh, ())),
+                        "wl_output" => p.outputs.push(registry.bind(name, 1, qh, ())),
                         "xdg_wm_base" => {
                             p.wm_base = Some(registry.bind(name, version.min(2), qh, ()))
                         }
@@ -3163,6 +3213,7 @@ mod tests {
         }
 
         delegate_noop!(Program: ignore wl_compositor::WlCompositor);
+        delegate_noop!(Program: ignore wl_output::WlOutput);
         delegate_noop!(Program: ignore wl_shm::WlShm);
         delegate_noop!(Program: ignore wl_shm_pool::WlShmPool);
         delegate_noop!(Program: ignore wl_buffer::WlBuffer);
@@ -4025,7 +4076,8 @@ mod tests {
         /// window without a saved placement opens at the shown view's centre, configured 900 ×
         /// 600: a press on pixel (290, 110) reaches its surface's (126, 73). Once Notes is shown,
         /// a window of `lince.places` opens at that saved placement, configured to its size: pixel
-        /// (590, 210) is its box's (100, 50); Graph's window is not on Notes.
+        /// (590, 210) is its box's (100, 50); Graph's window is not on Notes. After moving the
+        /// pointer to the external monitor, the next window opens there on a separate canvas.
         #[test]
         fn a_new_window_opens_at_the_shown_view_or_its_saved_place() {
             use lince_stage::shell::workspaces::WorkspacesCtl;
@@ -4045,15 +4097,16 @@ mod tests {
                 phase_offset_ns: 0,
             };
             let cfg = NullStageConfig {
-                outputs: vec![output],
+                outputs: vec![output, HeadlessOutput::reference_e()],
                 ..NullStageConfig::default()
             };
             let pid = lince_scene::Pid::generate();
             let (mut stage, _grants, (socket, notes)) =
                 spawn_null_with(cfg, stage_ends, move |stage| {
-                    let graph = stage.add_workspace();
-                    let view = stage.add_view(0, graph);
-                    stage.set_camera(view, [3_000.0, 2_000.0], 1.0);
+                    let graph = crate::window::start_canvas(stage, [3_000.0, 2_000.0], 1.0);
+                    let external = stage.add_workspace();
+                    stage.set_workspace_camera(external, [-2_000.0, 500.0], 1.0);
+                    assert!(stage.set_view_workspace(stage.canvas_view(1).unwrap(), external));
                     let notes = stage.add_workspace();
                     stage.set_workspace_camera(notes, [0.0, 0.0], 1.0);
                     let mut places = Places::new([900.0, 600.0]);
@@ -4099,7 +4152,7 @@ mod tests {
                         p: &mut Program,
                         stage: &mut StageHandle,
                         app_id: Option<&str>,
-                        shown: usize| {
+                        view: u32| {
                 let surface = compositor.create_surface(&qh, ());
                 let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
                 let toplevel = xdg.get_toplevel(&qh, ());
@@ -4120,7 +4173,7 @@ mod tests {
                 surface.damage_buffer(0, 0, w, h);
                 surface.commit();
                 let deadline = Instant::now() + Duration::from_secs(10);
-                while stage.probe(0).is_none_or(|v| v.visible.len() < shown)
+                while stage.probe(view).is_none_or(|v| v.visible.is_empty())
                     && Instant::now() < deadline
                 {
                     let _ = queue.roundtrip(p);
@@ -4131,13 +4184,14 @@ mod tests {
             let press = |queue: &mut EventQueue<Program>,
                          p: &mut Program,
                          stage: &mut StageHandle,
+                         output: u8,
                          at: [f64; 2]| {
                 let n = p.pressed.len();
                 let deadline = Instant::now() + Duration::from_secs(10);
                 p.at = None;
                 while p.at.is_none() && Instant::now() < deadline {
                     stage.send(StageCtl::Pointer {
-                        output: 0,
+                        output,
                         pos: at,
                         kind: PointerCtl::Motion,
                     });
@@ -4146,14 +4200,14 @@ mod tests {
                     let _ = queue.roundtrip(p);
                 }
                 stage.send(StageCtl::Pointer {
-                    output: 0,
+                    output,
                     pos: at,
                     kind: PointerCtl::Press {
                         button: lince_wire::button::LEFT,
                     },
                 });
                 stage.send(StageCtl::Pointer {
-                    output: 0,
+                    output,
                     pos: at,
                     kind: PointerCtl::Release {
                         button: lince_wire::button::LEFT,
@@ -4165,15 +4219,28 @@ mod tests {
                 );
                 p.pressed[n]
             };
-            let _first = open(&mut queue, &mut p, &mut stage, None, 1);
+            // Ask for the external monitor before mapping, with the pointer still on N.
+            assert_eq!(p.outputs.len(), 2);
+            let surface = compositor.create_surface(&qh, ());
+            let xdg = wm_base.get_xdg_surface(&surface, &qh, ());
+            let top = xdg.get_toplevel(&qh, ());
+            top.set_fullscreen(Some(&p.outputs[1]));
+            surface.commit();
+            assert!(until(&mut queue, &mut p, |p| p.configure.is_some()));
+            assert_eq!(p.sizes.last(), Some(&(1920, 1080)));
+            top.destroy();
+            xdg.destroy();
+            surface.destroy();
+
+            let _first = open(&mut queue, &mut p, &mut stage, None, 0);
             let _pointer = seat.get_pointer(&qh, ());
             assert_eq!(
-                p.sizes.first(),
+                p.sizes.last(),
                 Some(&(900, 600)),
                 "the size of a window without a saved placement"
             );
             assert_eq!(
-                press(&mut queue, &mut p, &mut stage, [290.0, 110.0]),
+                press(&mut queue, &mut p, &mut stage, 0, [290.0, 110.0]),
                 (lince_wire::button::LEFT, (126.0, 73.0)),
                 "centred on the view"
             );
@@ -4205,17 +4272,30 @@ mod tests {
             );
             assert_eq!(p.sizes.last(), Some(&(900, 600)), "with the size it has");
             let sizes = p.sizes.len();
-            let _second = open(&mut queue, &mut p, &mut stage, Some("lince.places"), 1);
+            let _second = open(&mut queue, &mut p, &mut stage, Some("lince.places"), 0);
             assert_eq!(
                 p.sizes.get(sizes),
                 Some(&(400, 300)),
                 "configured to its saved size"
             );
             assert_eq!(
-                press(&mut queue, &mut p, &mut stage, [590.0, 210.0]),
+                press(&mut queue, &mut p, &mut stage, 0, [590.0, 210.0]),
                 (lince_wire::button::LEFT, (126.0, 73.0)),
                 "at its saved placement"
             );
+            stage.send(StageCtl::Pointer {
+                output: 1,
+                pos: [960.0, 540.0],
+                kind: PointerCtl::Motion,
+            });
+            assert_eq!(stage.probe(1).map(|v| v.centre), Some([-2_000.0, 500.0]));
+            let _third = open(&mut queue, &mut p, &mut stage, None, 1);
+            assert_eq!(
+                press(&mut queue, &mut p, &mut stage, 1, [610.0, 290.0]),
+                (lince_wire::button::LEFT, (126.0, 73.0)),
+                "centred on the external display, receiving its input"
+            );
+            assert_eq!(stage.probe(0).map(|v| v.visible.len()), Some(1));
             drop(queue);
             let _ = stage.stop();
         }

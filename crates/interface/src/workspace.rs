@@ -2253,12 +2253,13 @@ mod tests {
     /// Each output starts on its saved workspace and keeps its record (P-45), on the null Stage
     /// with Content: the output (`N`) last showed Old, now in the trash, after Daily and Graph. At
     /// start its canvas shows Daily — the latest of its earlier ones the Stage holds — with Daily's
-    /// camera, and its record says so; the panel's Switch to Graph saves the record again. Both are
-    /// no user action (group 0).
+    /// camera, and its record says so. The external display has no record and starts on Graph.
+    /// The panel's Switch to Graph saves N's record again. Both saves are group 0.
     #[test]
     fn each_output_starts_on_its_saved_workspace_and_keeps_its_record() {
         use crate::adding::{Ext, SharedSink};
         use lince_scene::{Batch, BatchSink, Cameras, FlatCamera, Output, WorldPos};
+        use lince_stage::host::headless::HeadlessOutput;
         use std::sync::mpsc;
         use std::time::Duration;
         const PATIENCE: Duration = Duration::from_secs(30);
@@ -2312,6 +2313,13 @@ mod tests {
         let fonts = lince_stage::text::font::ui_font_db().expect("fonts");
         let (stage_ends, content_ends, _dynamics) = lince_wire::channels().expect("rings");
         let cfg = lince_stage::harness::NullStageConfig {
+            outputs: vec![
+                HeadlessOutput {
+                    name: "N".into(),
+                    ..HeadlessOutput::reference_l()
+                },
+                HeadlessOutput::reference_e(),
+            ],
             fonts: Some(fonts.clone()),
             ..Default::default()
         };
@@ -2321,9 +2329,7 @@ mod tests {
         let outputs = scene.outputs.clone();
         let (mut stage, grants, (adder, canvas, graph_placed, placed, shown)) =
             lince_stage::harness::spawn_null_with(cfg, stage_ends, move |s| {
-                let canvas = s.add_workspace();
-                let v = s.add_view(0, canvas);
-                s.set_camera(v, [0.0, 0.0], 1.0);
+                let canvas = crate::window::start_canvas(s, [0.0, 0.0], 1.0);
                 s.set_workspace_pid(canvas, graph);
                 let sink = SharedSink::new(Box::new(ToTest(tx)));
                 s.set_batch_sink(Box::new(sink.clone()));
@@ -2344,13 +2350,21 @@ mod tests {
         let daily_ws = placed[0].stage;
         assert_eq!(
             shown,
-            [(Text::from("N"), Some(daily_ws))],
-            "the latest of its earlier workspaces the Stage holds"
+            [
+                (Text::from("N"), Some(daily_ws)),
+                (Text::from("E"), Some(canvas))
+            ],
+            "N restores Daily from history, E keeps the start workspace"
         );
         assert_eq!(
             stage.probe(0).map(|p| (p.centre, p.zoom)),
             Some(([1000.0, 0.0], 0.5)),
             "with Daily's camera"
+        );
+        assert_eq!(
+            stage.probe(1).map(|p| (p.output, p.centre, p.zoom)),
+            Some((1, [0.0, 0.0], 1.0)),
+            "the external display has its own view of Graph"
         );
 
         let (go_tx, go_rx) = mpsc::channel::<Box<dyn FnOnce(&mut World) + Send>>();

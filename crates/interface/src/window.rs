@@ -411,6 +411,21 @@ fn place_relation<H: lince_stage::host::Host>(
     Some(area)
 }
 
+/// Give every output a canvas before restoring workspaces by connector name. Outputs without
+/// a saved workspace keep the start workspace, with their own camera and viewport.
+pub(crate) fn start_canvas<H: lince_stage::host::Host>(
+    stage: &mut Stage<H>,
+    centre: [f64; 2],
+    zoom: f64,
+) -> u8 {
+    let ws = stage.add_workspace();
+    for output in 0..stage.output_count() {
+        let view = stage.add_view(output, ws);
+        stage.set_camera(view, centre, zoom);
+    }
+    ws
+}
+
 /// The Stage thread's body: the workspace, the camera, the relation Area and its saved members,
 /// the echo card, the journal's sink, the Compositor when asked for; then the loop until stopped.
 fn run_stage<H: lince_stage::host::Host>(
@@ -424,9 +439,7 @@ fn run_stage<H: lince_stage::host::Host>(
     ),
     String,
 > {
-    let ws = stage.add_workspace();
-    let view = stage.add_view(0, ws);
-    stage.set_camera(view, s.centre, s.zoom);
+    let ws = start_canvas(&mut stage, s.centre, s.zoom);
     let mut placed: HashMap<Pid, u32> = HashMap::new();
     let area = s
         .area
@@ -1228,6 +1241,7 @@ pub fn run_on(
         .and_then(|(_, w)| *w)
         .unwrap_or(canvas);
     let start_shown = first_shown == canvas;
+    let start_visible = start_outputs.iter().any(|(_, ws)| *ws == Some(canvas));
     let castles_dir = config.data_dir.clone();
     let lesson_dir = config.data_dir.clone();
     let term_env: Vec<(String, String)> = started
@@ -1378,7 +1392,7 @@ pub fn run_on(
                 crate::effect_text::install(&mut c.w);
                 let workspace_elements = crate::elements::declare(
                     &mut c.w,
-                    if start_shown { &placed_elements } else { &[] },
+                    if start_visible { &placed_elements } else { &[] },
                     canvas,
                 );
                 crate::notice::install(&mut c.w, &workspace_elements);
@@ -1386,7 +1400,7 @@ pub fn run_on(
                     c.w.notices.push(line);
                 }
                 let model = workspace_elements.model();
-                let components = if start_shown {
+                let components = if start_visible {
                     if let (Some(item), Some(def)) = (area_item, &def) {
                         crate::spaces::components::surface::register(
                             &mut c.w,
@@ -1510,7 +1524,7 @@ pub fn run_on(
                         });
                     }));
                 }
-                if start_shown {
+                if start_visible {
                     for (n, id) in restored_items.iter().zip(&restored_ids) {
                         if let Some(item) = *id {
                             crate::store::declare(&mut c.w, item, n);

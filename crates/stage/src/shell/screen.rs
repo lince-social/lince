@@ -100,7 +100,7 @@ pub(crate) struct Screen {
     canvas_of: HashMap<u8, u8>,
     pins: HashMap<Row, ScreenPin>,
     trial_huds: HashMap<ItemId, (ItemId, Row, ScreenPin)>,
-    fills: HashMap<Row, CoverRect>,
+    fills: HashMap<Row, (CoverRect, Option<usize>)>,
     layers: HashMap<Row, u8>,
     visible: HashMap<Row, Visible>,
     reveals: HashMap<Row, RevealRec>,
@@ -267,14 +267,27 @@ impl<H: Host> Stage<H> {
         self.follows_moved();
     }
 
-    /// The first output with a view of `workspace` (a preview of it does not count, DS-76).
-    pub(crate) fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
-        self.outputs.iter().position(|out| {
+    fn output_shows_workspace(&self, output: usize, workspace: u8) -> bool {
+        self.outputs.get(output).is_some_and(|out| {
             out.views.iter().any(|&v| {
-                self.shell.views[v as usize].workspace == workspace
-                    && !self.shell.views[v as usize].preview
+                let view = &self.shell.views[v as usize];
+                view.workspace == workspace && !view.preview
             })
         })
+    }
+
+    /// The first output with a view of `workspace` (a preview of it does not count, DS-76).
+    pub(crate) fn output_of_workspace(&self, workspace: u8) -> Option<usize> {
+        (0..self.outputs.len()).find(|&o| self.output_shows_workspace(o, workspace))
+    }
+
+    /// The preferred output when it shows this row's workspace, otherwise a display that
+    /// still shows it. Two displays can share a workspace at different sizes.
+    pub fn output_for_row(&self, row: Row, preferred: Option<usize>) -> Option<usize> {
+        let ws = *self.shell.placements.workspace.get(row as usize)?;
+        preferred
+            .filter(|&o| self.output_shows_workspace(o, ws))
+            .or_else(|| self.output_of_workspace(ws))
     }
 
     /// Whether `workspace` holds pinned elements (a screen workspace).
@@ -445,8 +458,10 @@ impl<H: Host> Stage<H> {
     /// size comes back when there is room for it again.
     pub(crate) fn place_pinned(&mut self, row: Row) {
         let ws = self.shell.placements.workspace[row as usize];
-        if let Some(&rect) = self.screen.fills.get(&row) {
-            if let Some(r) = self.screen_area(ws, rect) {
+        if let Some(&(rect, preferred)) = self.screen.fills.get(&row) {
+            if let Some(o) = self.output_for_row(row, preferred)
+                && let Some(r) = self.screen_rect(o, rect)
+            {
                 self.set_row_box(row, r);
             }
             return;
@@ -512,9 +527,8 @@ impl<H: Host> Stage<H> {
         rows.sort_unstable();
         rows.dedup();
         for row in rows {
-            if self.output_of_workspace(self.shell.placements.workspace[row as usize])
-                == Some(output)
-            {
+            let preferred = self.screen.fills.get(&row).and_then(|f| f.1);
+            if preferred == Some(output) || self.output_for_row(row, preferred) == Some(output) {
                 self.place_pinned(row);
             }
         }
@@ -629,6 +643,11 @@ impl<H: Host> Stage<H> {
     /// The element's box fills the usable rectangle or the output of its screen (`Some`: pinned
     /// first if it is not), or is its own again, pinned where it is.
     pub fn fill_row(&mut self, row: Row, fill: Option<CoverRect>) {
+        self.fill_row_on(row, fill, None);
+    }
+
+    /// Like `fill_row`, using the requested display's rectangle while it shows this workspace.
+    pub fn fill_row_on(&mut self, row: Row, fill: Option<CoverRect>, output: Option<usize>) {
         if row as usize >= self.shell.placements.workspace.len() {
             return;
         }
@@ -639,7 +658,7 @@ impl<H: Host> Stage<H> {
                 if !self.is_screen_workspace(ws) {
                     self.pin_row(row, Some(ScreenPin::at([0.0, 0.0])));
                 }
-                self.screen.fills.insert(row, rect);
+                self.screen.fills.insert(row, (rect, output));
                 self.place_pinned(row);
             }
             None => {

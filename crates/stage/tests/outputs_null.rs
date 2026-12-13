@@ -21,6 +21,51 @@ use std::time::{Duration, Instant};
 
 const PATIENCE: Duration = Duration::from_secs(30);
 
+#[test]
+fn a_shared_workspace_fills_the_requested_display_while_it_shows_there() {
+    use lince_stage::shell::placements::Authority;
+    use lince_wire::screen::CoverRect;
+
+    let cfg = NullStageConfig {
+        outputs: vec![HeadlessOutput::reference_l(), HeadlessOutput::reference_e()],
+        ..Default::default()
+    };
+    let (ends, _content, _dynamics) = lince_wire::channels().expect("channels");
+    let (stage, _grants, ()) = spawn_null(cfg, ends, |s| {
+        let ws = s.add_workspace();
+        let other = s.add_workspace();
+        s.add_view(0, ws);
+        let external = s.add_view(1, ws);
+        let item = s
+            .add_item(
+                ws,
+                Pose::flat(0., 0.),
+                [20., 20., 0.],
+                0,
+                Authority::Authored,
+            )
+            .expect("item");
+        let row = s.item_row(item).expect("row");
+        s.fill_row_on(row, Some(CoverRect::Output), Some(1));
+        assert_eq!(
+            s.shell().placements.half_ext[row as usize],
+            [960., 540., 0.]
+        );
+        assert!(s.set_view_workspace(external, other));
+        assert_eq!(
+            s.shell().placements.half_ext[row as usize],
+            [683., 384., 0.]
+        );
+        assert!(s.set_view_workspace(external, ws));
+        assert_eq!(
+            s.shell().placements.half_ext[row as usize],
+            [960., 540., 0.]
+        );
+    })
+    .expect("stage");
+    stage.stop().expect("clean stop");
+}
+
 /// Two outputs of 800 × 480 at scales 1 and 1.5, both showing workspace 0 (views 0 and 1).
 fn start() -> StageHandle {
     let output = |name: &str, scale: f32| HeadlessOutput {

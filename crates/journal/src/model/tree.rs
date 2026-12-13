@@ -288,7 +288,11 @@ impl Rows for Placement {
 
     fn put_leaf(keys: &[Pid], table: &BTreeMap<SlotId, Self>, out: &mut Vec<u8>) {
         let mut w = Writer { buf: &mut *out };
-        let placed = rows(keys, table);
+        // The column encoders scan the same placements many times. Resolve each
+        // key once, keeping the canonical key order and borrowing the original rows.
+        let mut resolved = Vec::with_capacity(keys.len());
+        resolved.extend(rows(keys, table));
+        let placed = resolved.iter().copied();
         let selecting = placed.clone().any(|p| !p.behaviors.is_empty());
         let declaring = placed.clone().any(|p| p.unit.is_some());
         let mounting = placed.clone().any(|p| p.mount.is_some());

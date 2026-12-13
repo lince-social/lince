@@ -563,6 +563,9 @@ pub type ShellFn = Rc<dyn Fn(&mut World, &ShellEvent)>;
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
 pub enum ShellEvent {
+    /// A window left its mount. A later mount of the same window is a new
+    /// placement and does not inherit bindings to the previous one.
+    WindowUnmounted { window: lince_wire::WindowId },
     AreaCrossing {
         item: ItemId,
         change: lince_wire::dynamics::AreaChange,

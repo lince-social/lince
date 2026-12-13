@@ -331,6 +331,53 @@ mod tests {
     }
 
     #[test]
+    fn remounting_a_window_does_not_rebind_the_area_obstacle() {
+        use lince_wire::UiEvent;
+
+        let mut d = area_and_castle();
+        let area = |d: &StageDouble| value(d, 2, "Area run");
+        click(&mut d, 2, "Enter Area run");
+        click(&mut d, 2, "Bind next mounted application");
+        // Losing a different window and turning the bound window in place
+        // leave this mount intact.
+        for (window, workspace) in [(7, None), (9, Some(0))] {
+            d.send(UiEvent::MountedWindow { window, workspace });
+        }
+        d.pump();
+        d.press(RIGHT);
+        assert!(area(&d).contains("Bumped mounted application #9."));
+
+        // Both receipts arrive before the next key. The window is available
+        // again, but binding it to the trial requires an explicit choice.
+        for workspace in [None, Some(0)] {
+            d.send(UiEvent::MountedWindow {
+                window: 9,
+                workspace,
+            });
+        }
+        d.pump();
+        assert!(area(&d).contains("Application #9 left the room."));
+        d.press(RIGHT);
+        assert!(area(&d).starts_with("1 moves"));
+        d.press('r' as u32);
+        click(&mut d, 2, "Bind next mounted application");
+        d.press(RIGHT);
+        assert!(area(&d).contains("Bumped mounted application #9."));
+
+        // Moving the still-mounted window to another workspace and back
+        // also ends its old binding.
+        for workspace in [1, 0] {
+            d.send(UiEvent::MountedWindow {
+                window: 9,
+                workspace: Some(workspace),
+            });
+        }
+        d.pump();
+        d.press(RIGHT);
+        assert!(area(&d).starts_with("1 moves"));
+    }
+
+    #[test]
     fn seed_27_area_and_castle_keep_matching_obstacles_through_the_exit() {
         const UP: u32 = 0xff52;
         let mut d = area_and_castle();
@@ -380,7 +427,11 @@ mod tests {
             let (entities, accepted, trace) = room.signature();
             let expected = format!("{accepted} moves · {entities:016x} · {trace:016x}");
             assert_eq!(replay, expected, "Castle after key {i}");
-            assert_eq!(trial.lines().next(), Some(replay.as_str()), "Area after key {i}");
+            assert_eq!(
+                trial.lines().next(),
+                Some(replay.as_str()),
+                "Area after key {i}"
+            );
         }
         assert_eq!(room.actor(), GOAL);
         assert_eq!(room.signature().1, 26);

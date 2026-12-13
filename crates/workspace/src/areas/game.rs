@@ -2,7 +2,11 @@
 use super::{Areas, Entry};
 use crate::kamalie_room::{GOAL, Room, call_panel, draw};
 use lince_content::{
-    reactive::RtExt, rows::NodeIdx, style::LayoutStyle, vocab::ItemId, world::World,
+    reactive::RtExt,
+    rows::NodeIdx,
+    style::LayoutStyle,
+    vocab::ItemId,
+    world::{ShellEvent, World},
 };
 use lince_controls::look;
 use std::{collections::BTreeMap, rc::Rc, sync::Arc};
@@ -83,6 +87,18 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             w.untrack(|w| end(w));
         }
     });
+    // A window can be unmounted and remounted between two keys. Clear its
+    // proxy in event order so the board and collision test agree immediately.
+    w.on_shell(Rc::new(move |w, event| {
+        if let ShellEvent::WindowUnmounted { window } = event
+            && let Some(mut trial) = w.peek(run).flatten()
+            && trial.application.is_some_and(|(_, id)| id == *window)
+        {
+            trial.application = None;
+            trial.reaction = format!("Application #{window} left the room.");
+            w.set(run, Some(trial));
+        }
+    }));
     let a = areas.clone();
     // A member: an element the Dynamics reports inside the Area's drawn shape. Membership is
     // kept by the Area's physics id, not by the item that draws it.
@@ -141,9 +157,6 @@ pub(super) fn section(w: &mut World, parent: NodeIdx, areas: &Rc<Areas>, e: &Ent
             exit(w);
             return true;
         }
-        t.application = t
-            .application
-            .filter(|(_, window)| w.mounted_windows.get(window) == Some(&workspace));
         if t.live_call.is_some() && t.live_call != call_panel(w, workspace) {
             w.trial_hud(area, None);
             t.live_call = None;

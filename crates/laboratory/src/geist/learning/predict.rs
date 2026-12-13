@@ -8,7 +8,7 @@ use crate::geist::{Digest, digest};
 use ::geist::{Config, Transition, WorldModel};
 use serde::{Deserialize, Serialize};
 
-mod bell;
+pub(super) mod bell;
 pub use bell::{Bell, BellPlan, BellScore, bell, plans, simulate};
 
 type Model = WorldModel<2, 8, 1>;
@@ -311,6 +311,7 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
     )?;
     let mut latent = [0.0; 8];
     let mut physical = [[0.0; 2]; 8];
+    let mut reconstruction = [[0.0; 2]; 8];
     let mut persistence = [0.0; 8];
     let mut linear_error = [0.0; 8];
     let mut simulation_error = [0.0; 8];
@@ -326,11 +327,24 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
                 current = model.predict(&current, &row.action).map_err(err)?;
                 let actual = model.target(&row.next_observation).map_err(err)?;
                 let decoded = readout.state(current);
+                // This diagnostic gives the same frozen decoder the true target
+                // embedding. Neither prediction path receives the held state.
+                let decoded_target = readout.state(actual);
                 estimate = autoregressive.state(linear(estimate, row.action[0]));
                 simulator = advance(simulator, row.action[0]);
+                if !decoded
+                    .into_iter()
+                    .chain(decoded_target)
+                    .chain(estimate)
+                    .all(f32::is_finite)
+                {
+                    return Err("Particle readout left its finite range".into());
+                }
                 latent[i] += mse(current, actual);
                 for (j, &x) in decoded.iter().enumerate() {
                     physical[i][j] += f64::from(x - row.next_observation[j]).powi(2);
+                    reconstruction[i][j] +=
+                        f64::from(decoded_target[j] - row.next_observation[j]).powi(2);
                 }
                 persistence[i] += mse(base, actual);
                 linear_error[i] += mse(estimate, row.next_observation);
@@ -359,6 +373,10 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
             "updates":updates, "held_one_step":metrics.prediction_loss, "std":metrics.latent_std,
             "variance_penalty":metrics.variance_loss, "latent_mse":latent.map(average),
             "position_velocity_mse":physical.map(|e|e.map(average)),
+            "target_reconstruction_mse":reconstruction.map(|e|e.map(average)),
+            "training_trajectories":(0..16).collect::<Vec<_>>(),
+            "held_trajectories":(16..24).collect::<Vec<_>>(), "held_windows":count as usize,
+            "target_readout":readout, "linear_readout":autoregressive,
             "persistence_latent_mse":persistence.map(average), "linear_mse":linear_error.map(average),
             "owner_mse":simulation_error.map(average), "example_probe":probe, "held_probe":held_probe,
             "held_start":held[0].observation, "actions":held[..8].iter().map(|t|t.action).collect::<Vec<_>>(),

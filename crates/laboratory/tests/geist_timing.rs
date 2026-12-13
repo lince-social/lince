@@ -11,6 +11,7 @@ fn sustained_decisions_and_work_rates() {
     let schedule = performance::Schedule::default();
     let batches = performance::batches(&policy, schedule, || None, || false).unwrap();
     let rates = performance::throughput(&policy, || false).unwrap();
+    let planning = performance::bell_planning(|| false).unwrap();
     let stops = (0..100)
         .map(|i| {
             performance::stop_latency(
@@ -30,7 +31,14 @@ fn sustained_decisions_and_work_rates() {
     measurement::record(
         &json!({"profile":"release","policy":"frozen-angle-rate-target",
         "seed":measurement::SEED,"schedule":schedule,"batches":batches,"rate_bell":rates[0],
-        "rate_swing":rates[1],"stop_samples":stops,"decision_budget_met":within}),
+        "rate_swing":rates[1],"bell_planning":planning,
+        "stop_samples":stops,"decision_budget_met":within}),
+    );
+    assert_eq!(planning.snapshots, 100);
+    assert!(planning.owner_steps > planning.verification_steps);
+    assert_eq!(
+        planning.ranking_and_verification.total_ns,
+        planning.ranking.total_ns + planning.verification.total_ns
     );
     assert!(
         within,

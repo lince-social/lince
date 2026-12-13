@@ -541,6 +541,108 @@ fn check_forecast(updates: u16) {
     let owner = report.evidence["owner_mse"].as_array().unwrap();
     assert_eq!(owner.len() as u64, horizon);
     assert!(owner.iter().all(|e| e.as_f64() == Some(0.0)));
+    check_particle_windows(&report.evidence, &model, &rows, spec);
+}
+
+fn close(value: &Value, expected: f64) {
+    let actual = value.as_f64().unwrap();
+    assert!(
+        (actual - expected).abs() < 1e-10 * expected.abs().max(1.),
+        "{actual} vs {expected}"
+    );
+}
+
+fn check_particle_windows(
+    evidence: &Value,
+    model: &WorldModel<2, 8, 1>,
+    training: &[Transition<2, 1>],
+    spec: &Value,
+) {
+    type Weights = [[f64; 2]; 9];
+    let target: Weights = serde_json::from_value(evidence["target_readout"].clone()).unwrap();
+    let linear: Weights = serde_json::from_value(evidence["linear_readout"].clone()).unwrap();
+    let features = |[x, v]: [f32; 2], force: f32| [x, v, force, 0., 0., 0., 0., 0.];
+    let decode = |w: &Weights, z: [f32; 8], j: usize| {
+        w[8][j] + (0..8).map(|k| w[k][j] * f64::from(z[k])).sum::<f64>()
+    };
+    // Check both ridge normal equations directly on the independent training
+    // rows. This does not reuse the worker's linear solver or its observations.
+    for (w, latent) in [(&target, true), (&linear, false)] {
+        for j in 0..2 {
+            let mut residual = (*w).map(|pair| 1e-6 * pair[j]);
+            for t in training {
+                let z = if latent {
+                    model.target(&t.next_observation).unwrap()
+                } else {
+                    features(t.observation, t.action[0])
+                };
+                let error = decode(w, z, j) - f64::from(t.next_observation[j]);
+                for (g, x) in residual.iter_mut().zip(z.into_iter().chain([1.])) {
+                    *g += error * f64::from(x);
+                }
+            }
+            assert!(residual.iter().all(|g| g.abs() < 1e-8));
+        }
+    }
+    let first = spec["train"].as_u64().unwrap();
+    let end = spec["trajectories"].as_u64().unwrap();
+    assert_eq!(spec["horizon"], 8);
+    assert_eq!(
+        evidence["training_trajectories"],
+        serde_json::json!((0..first).collect::<Vec<_>>())
+    );
+    assert_eq!(
+        evidence["held_trajectories"],
+        serde_json::json!((first..end).collect::<Vec<_>>())
+    );
+    let mse =
+        |a: [f32; 8], b: [f32; 8]| (0..8).map(|k| f64::from(a[k] - b[k]).powi(2)).sum::<f64>() / 8.;
+    let mut errors = [[0.; 7]; 8];
+    let mut windows = 0_u32;
+    for id in first..end {
+        let phase = id as f32 * 0.73;
+        let mut states = vec![[phase.sin() * 0.7, phase.cos() * 0.3]];
+        let forces: [[f32; 1]; 16] =
+            std::array::from_fn(|i| [(phase + i as f32 * 0.31).sin() * 0.5]);
+        for [force] in forces {
+            let [x, v] = *states.last().unwrap();
+            let next_v = 0.95 * v - 0.1 * x + 0.1 * force;
+            states.push([x + 0.1 * next_v, next_v]);
+        }
+        for (start, actions) in forces.windows(8).enumerate() {
+            let mut estimate = states[start];
+            let base = model.encode(&estimate).unwrap();
+            let rollout = model.rollout(&estimate, actions).unwrap();
+            for (k, &prediction) in rollout.iter().enumerate() {
+                let truth = states[start + k + 1];
+                let actual = model.target(&truth).unwrap();
+                let f = features(estimate, actions[k][0]);
+                estimate = std::array::from_fn(|j| decode(&linear, f, j) as f32);
+                let row = &mut errors[k];
+                row[0] += mse(prediction, actual);
+                row[1] += mse(base, actual);
+                for j in 0..2 {
+                    row[2] += f64::from(estimate[j] - truth[j]).powi(2) * 0.5;
+                    row[3 + j] +=
+                        f64::from(decode(&target, prediction, j) as f32 - truth[j]).powi(2);
+                    row[5 + j] += f64::from(decode(&target, actual, j) as f32 - truth[j]).powi(2);
+                }
+            }
+            windows += 1;
+        }
+    }
+    assert_eq!(spec["held_windows"], windows);
+    assert_eq!(evidence["held_windows"], windows);
+    for (k, row) in errors.into_iter().enumerate() {
+        let avg = row.map(|s| s / f64::from(windows));
+        close(&evidence["latent_mse"][k], avg[0]);
+        close(&evidence["persistence_latent_mse"][k], avg[1]);
+        close(&evidence["linear_mse"][k], avg[2]);
+        for j in 0..2 {
+            close(&evidence["position_velocity_mse"][k][j], avg[3 + j]);
+            close(&evidence["target_reconstruction_mse"][k][j], avg[5 + j]);
+        }
+    }
 }
 
 #[test]
@@ -554,6 +656,118 @@ fn particle_forecast_matches_the_full_reference() {
     check_forecast(2_000);
 }
 
+/// Reconstruct the unseen starts and all 19 action sequences directly with
+/// the pendulum. The reference samples every millisecond, including extrema
+/// hidden between the ranker's decision boundaries.
+fn check_bell_calibration(data: &Value) {
+    let stats = &data["event_calibration"];
+    let mut radius = 0.0_f64;
+    let mut probabilities = [0.; 2];
+    let mut covered = 0;
+    let mut brier = 0.;
+    let mut total_error = 0.;
+    let mut bad_contact = 0;
+    let mut bad_count = 0;
+    let mut both = 0;
+    let plans = predict::plans();
+    for (label, ids) in [("calibration", 6..10), ("held_out", 10..14)] {
+        let validation = label == "calibration";
+        let mut seen = std::collections::BTreeSet::new();
+        let mut bins = [0_u32; 2];
+        let mut successes = [0_u32; 2];
+        let rows = data[label]["cases"].as_array().unwrap();
+        assert_eq!(rows.len(), 76);
+        for row in rows {
+            let id = row["fixture"].as_u64().unwrap();
+            let predicted: predict::BellScore =
+                serde_json::from_value(row["predicted"].clone()).unwrap();
+            let plan = predicted.plan;
+            assert!(ids.contains(&id) && seen.insert((id, plan.id)));
+            assert_eq!(plans[plan.id], plan);
+            let phase = id as f64 * 1.37;
+            let mut motion = Motion {
+                angle: phase.sin() * 0.018,
+                rate: phase.cos() * 0.027,
+            };
+            let model = Pendulum::default();
+            let mut clearance = motion.angle + 0.08;
+            let mut strikes = 0;
+            let mut first = None;
+            for ms in 0..2_000 {
+                let sign = match ms {
+                    0 => plan.pushes[0],
+                    200 => plan.pushes[1],
+                    500 => plan.pushes[2],
+                    _ => 0,
+                };
+                if sign != 0 {
+                    model.impulse(&mut motion, f64::from(sign) * 0.2).unwrap();
+                }
+                let before = motion.angle;
+                model.step(&mut motion, 0., 1_000_000).unwrap();
+                clearance = clearance.min(motion.angle + 0.08);
+                if before < 0.05 && motion.angle >= 0.05 {
+                    first.get_or_insert(ms + 1);
+                    strikes += 1;
+                }
+            }
+            let actual = &row["owner"];
+            assert_eq!(actual["plan"], row["predicted"]["plan"]);
+            assert_eq!(actual["strikes"], strikes);
+            assert_eq!(actual["first_strike_ms"], serde_json::json!(first));
+            assert_eq!(actual["contact"], clearance <= 0.);
+            close(&actual["clearance_rad"], clearance);
+            let eligible = strikes == 1 && clearance > 0.;
+            let bin = usize::from(predicted.feasible());
+            bins[bin] += 1;
+            successes[bin] += u32::from(eligible);
+            let residual = (predicted.clearance_rad - clearance).abs();
+            if validation {
+                radius = radius.max(residual);
+            } else {
+                total_error += residual;
+                covered += u32::from(residual <= radius);
+                brier += (probabilities[bin] - f64::from(u8::from(eligible))).powi(2);
+                if predicted.feasible() && !eligible {
+                    bad_contact += u32::from(clearance <= 0.);
+                    bad_count += u32::from(strikes != 1);
+                    both += u32::from(clearance <= 0. && strikes != 1);
+                }
+            }
+        }
+        assert_eq!(data[label]["counts"], serde_json::json!(bins));
+        assert_eq!(data[label]["actual_success"], serde_json::json!(successes));
+        assert_eq!(data[label]["false_safe"], bins[1] - successes[1]);
+        assert_eq!(data[label]["missed"], successes[0]);
+        if validation {
+            for i in 0..2 {
+                probabilities[i] = f64::from(successes[i] + 1) / f64::from(bins[i] + 2);
+                close(
+                    &stats["validation_success_probabilities"][i],
+                    probabilities[i],
+                );
+            }
+            close(&stats["validation_max_clearance_error_rad"], radius);
+        } else {
+            close(
+                &stats["held_recall"],
+                f64::from(successes[1]) / f64::from(successes[0] + successes[1]),
+            );
+        }
+    }
+    close(&stats["held_brier_score"], brier / 76.);
+    close(&stats["held_clearance_mae_rad"], total_error / 76.);
+    assert_eq!(stats["held_clearance_covered"], covered);
+    close(&stats["held_clearance_coverage"], f64::from(covered) / 76.);
+    assert_eq!(stats["held_false_safe_contact"], bad_contact);
+    assert_eq!(stats["held_false_safe_wrong_strikes"], bad_count);
+    assert_eq!(stats["held_false_safe_both"], both);
+    assert_eq!(
+        data["held_out"]["false_safe"],
+        bad_contact + bad_count - both
+    );
+}
+
 #[test]
 #[ignore = "Complete JEPA shadow fit and 100 exhaustive replans"]
 fn bell_predictions_never_replace_owner_contact_measurements() {
@@ -562,6 +776,7 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
     let capture = run(Subject::Learn(Study::Bell));
     let report = result(&capture);
     assert!(report.feasible && report.artifact.is_none());
+    check_bell_calibration(&report.evidence);
     let comparisons = report.evidence["predicted_and_checked"].as_array().unwrap();
     let calibration = &report.evidence["event_calibration"];
     let probe = &report.evidence["contact_probe"];
@@ -600,12 +815,36 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
     assert!(rejected_contact);
     let actions: Vec<i8> = serde_json::from_value(report.evidence["applied"].clone()).unwrap();
     assert_eq!(actions.len(), 100);
+    let replans = report.evidence["replans"].as_array().unwrap();
+    assert_eq!(replans.len(), actions.len());
+    let mut cumulative_delay = 0_u64;
+    let mut verified_steps = 0_u64;
+    let mut missed = 0_u64;
     let mut motion = Motion::default();
     let mut strikes = 0;
     let mut contact = false;
     let mut last_push = None;
     let model = Pendulum::default();
     for (tick, sign) in actions.into_iter().enumerate() {
+        let row = &replans[tick];
+        assert_eq!(row["tick"], tick);
+        assert!(row["unavailable"].is_null());
+        let ids = row["verified_ids"].as_array().unwrap();
+        assert!((1..=4).contains(&ids.len()) && ids.contains(&Value::from(0)));
+        assert!(ids.windows(2).all(|p| p[0].as_u64() < p[1].as_u64()));
+        verified_steps += ids.len() as u64 * (100 - tick as u64) * 20;
+        let winner = &row["owner"];
+        assert_eq!(winner["plan"]["pushes"][0], sign);
+        if row["shortlist"].is_null() {
+            missed += 1;
+            assert!(row["delay_ms"].is_null());
+        } else {
+            let full_ms = winner["first_strike_ms"].as_u64().unwrap();
+            let short_ms = row["shortlist"]["first_strike_ms"].as_u64().unwrap();
+            let delay = short_ms.saturating_sub(full_ms);
+            assert_eq!(row["delay_ms"], delay);
+            cumulative_delay += delay;
+        }
         assert!((-1..=1).contains(&sign));
         if sign != 0 {
             if let Some(previous) = last_push {
@@ -625,6 +864,12 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
     assert_eq!(spec["neighbor_contact"], contact);
     assert_eq!(report.evidence["owner"]["strikes"], strikes);
     assert_eq!(report.evidence["owner"]["contact"], contact);
+    assert_eq!(report.evidence["shortlist_regret_ms"], cumulative_delay);
+    assert_eq!(
+        report.evidence["shortlist_verification_steps"],
+        verified_steps
+    );
+    assert_eq!(report.evidence["shortlist_missed"], missed);
 }
 
 fn compare_checkpoint(reinforcement: bool) {

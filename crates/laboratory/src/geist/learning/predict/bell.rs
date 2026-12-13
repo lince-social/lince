@@ -6,6 +6,9 @@ use crate::geist::runtime::{Motion, Pendulum};
 use ::geist::Config;
 use serde::{Deserialize, Serialize};
 
+mod search;
+pub(in crate::geist::learning) mod timing;
+
 const DEADLINE: u8 = 100;
 const INDICES: [u8; 3] = [0, 10, 25];
 const STRIKE: f64 = 0.05;
@@ -269,6 +272,9 @@ impl Shadow {
                     .predict(&latent, &[f32::from(sign)])
                     .map_err(|e| e.to_string())?;
                 let [angle, rate] = self.readout.state(latent);
+                if !angle.is_finite() || !rate.is_finite() {
+                    return Err("non-finite bell readout".into());
+                }
                 let old = state.motion.angle;
                 state.motion = Motion {
                     angle: f64::from(angle) * 0.1,
@@ -293,6 +299,20 @@ struct Calibration {
     false_safe: u32,
     missed: u32,
     worst: Option<(Bell, BellScore, BellScore)>,
+    cases: Vec<Observation>,
+}
+
+#[derive(Serialize)]
+struct Observation {
+    fixture: u8,
+    predicted: BellScore,
+    owner: BellScore,
+}
+
+impl Observation {
+    fn clearance_error(&self) -> f64 {
+        (self.predicted.clearance_rad - self.owner.clearance_rad).abs()
+    }
 }
 
 impl Calibration {
@@ -312,15 +332,50 @@ impl Calibration {
                     + f64::from(held.counts[i] - held.actual_success[i]) * p.powi(2)
             })
             .sum::<f64>();
+        // Fit a conservative empirical envelope using the validation starts
+        // alone. All plans sharing a start are correlated. This is an observed
+        // radius, with no claim about coverage on an unknown mechanism.
+        let radius = self
+            .cases
+            .iter()
+            .map(Observation::clearance_error)
+            .fold(0., f64::max);
+        let covered = held
+            .cases
+            .iter()
+            .filter(|c| c.clearance_error() <= radius)
+            .count();
+        let false_positives = || {
+            held.cases
+                .iter()
+                .filter(|c| c.predicted.feasible() && !c.owner.feasible())
+        };
+        let contact = false_positives().filter(|c| c.owner.contact).count();
+        let wrong_strikes = false_positives().filter(|c| c.owner.strikes != 1).count();
+        let both = false_positives()
+            .filter(|c| c.owner.contact && c.owner.strikes != 1)
+            .count();
         serde_json::json!({
             "validation_success_probabilities": probabilities,
             "held_brier_score":(total>0.0).then(||loss/total),
             "held_clearance_mae_rad":(total>0.0).then(||held.clearance_error/total),
             "held_recall":(possible>0).then(||f64::from(held.actual_success[1])/f64::from(possible)),
+            "event":"exactly one strike and no contact",
+            "validation_max_clearance_error_rad":radius,
+            "held_clearance_covered":covered,
+            "held_clearance_coverage":(total>0.0).then(||covered as f64/total),
+            "held_false_safe_contact":contact, "held_false_safe_wrong_strikes":wrong_strikes,
+            "held_false_safe_both":both,
+            "owner_sample_ms":1, "prediction_sample_ms":20,
         })
     }
 
-    fn record(&mut self, start: Bell, predicted: BellScore, actual: BellScore) {
+    fn record(&mut self, fixture: u8, start: Bell, predicted: BellScore, actual: BellScore) {
+        self.cases.push(Observation {
+            fixture,
+            predicted,
+            owner: actual,
+        });
         let bin = usize::from(predicted.feasible());
         self.counts[bin] += 1;
         self.actual_success[bin] += u32::from(actual.feasible());
@@ -409,12 +464,13 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     for id in 6..14 {
         let start = fixture(id);
         shadow.rank(start, &plans, &mut ranked)?;
+        search::shortlist(start, &plans, &ranked)?;
         let report = if id < 10 { &mut validation } else { &mut held };
         for &prediction in &ranked {
             if stop() {
                 return Err("bell comparison cancelled".into());
             }
-            report.record(start, prediction, simulate(start, prediction.plan)?);
+            report.record(id, start, prediction, simulate(start, prediction.plan)?);
             steps += 2_000;
         }
     }
@@ -461,6 +517,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     let mut clearance = live.motion.angle - NEIGHBOR;
     let mut applied = Vec::with_capacity(DEADLINE as usize);
     let mut comparisons = Vec::new();
+    let mut replans = Vec::with_capacity(DEADLINE as usize);
     let mut full_searches = 0;
     let mut regret_ms = 0;
     let mut lost = 0;
@@ -470,50 +527,37 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
         if stop() {
             return Err("bell comparison cancelled".into());
         }
-        // The shortlist is measured in shadow. Keep exhaustive control
-        // until a speedup and the required event recall are established.
-        shadow.rank(live, &plans, &mut ranked)?;
-        let mut full: Option<BellScore> = None;
-        let mut short: Option<BellScore> = None;
-        for (rank, prediction) in ranked.iter().enumerate() {
-            let checked = simulate(live, prediction.plan)?;
-            let cost = u64::from(DEADLINE - live.tick) * 20;
-            steps += cost;
-            owner_search_steps += cost;
-            if rank < 3 || checked.plan.id == 0 {
-                shortlist_verification_steps += cost;
+        let (full, replan) = search::advance(
+            &mut live,
+            &mut clearance,
+            &plans,
+            &mut ranked,
+            |snapshot, predictions| shadow.rank(snapshot, &plans, predictions),
+            stop,
+        )?;
+        steps += full.steps;
+        owner_search_steps += full.steps;
+        if replan.unavailable.is_none() {
+            if replan.tick == 0 {
+                for prediction in &ranked {
+                    let checked = full.checked[prediction.plan.id].ok_or("missing owner result")?;
+                    comparisons.push((*prediction, checked));
+                }
             }
-            if live.tick == 0 {
-                comparisons.push((*prediction, checked));
+            shortlist_verification_steps +=
+                replan.verified_ids.len() as u64 * u64::from(DEADLINE - replan.tick) * 20;
+            if full.best.is_some() && replan.shortlist.is_none() {
+                lost += 1;
             }
-            if !checked.feasible() {
-                continue;
-            }
-            if full.is_none_or(|old| checked.rank() < old.rank()) {
-                full = Some(checked);
-            }
-            if (rank < 3 || checked.plan.id == 0)
-                && short.is_none_or(|old| checked.rank() < old.rank())
-            {
-                short = Some(checked);
-            }
+            regret_ms += u32::from(replan.delay_ms.unwrap_or_default());
         }
-        if full.is_some() && short.is_none() {
-            lost += 1;
-        }
-        if let (Some(a), Some(b)) = (full, short) {
-            regret_ms += u32::from(
-                b.first_strike_ms
-                    .unwrap_or_default()
-                    .saturating_sub(a.first_strike_ms.unwrap_or_default()),
-            );
-        }
+        replans.push(replan);
         full_searches += 1;
-        let sign = full.map_or(0, |s| s.plan.at(0));
-        applied.push(sign);
-        live.step(sign, &mut clearance)?;
+        applied.push(full.command());
         steps += 20;
     }
+    // Missing predictions cannot earn zero-regret or cost-savings credit.
+    let complete = replans.iter().all(|r| r.unavailable.is_none());
     Ok(Report {
         summary: format!(
             "Bell rang {} times, minimum clearance {:.4} rad",
@@ -526,8 +570,11 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
             "calibration":validation, "held_out":held, "predicted_and_checked":comparisons,
             "event_calibration":calibration,"worst_false_safe":worst,
             "contact_probe":probe,
-            "owner_search_steps":owner_search_steps, "shortlist_verification_steps":shortlist_verification_steps,
-            "full_searches":full_searches, "shortlist_missed":lost, "shortlist_regret_ms":regret_ms,
+            "owner_search_steps":owner_search_steps,
+            "shortlist_verification_steps":complete.then_some(shortlist_verification_steps),
+            "full_searches":full_searches, "shortlist_missed":complete.then_some(lost),
+            "shortlist_regret_ms":complete.then_some(regret_ms),
+            "replans":replans, "regret_measure":"sum of positive strike delays on shared snapshots",
             "authority":"exhaustive simulator", "learned":"shadow only",
         }),
         artifact: None,

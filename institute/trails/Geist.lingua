@@ -89,7 +89,7 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 
 | Stage | Code status | Point and implementation |
 | --- | --- | --- |
-| 01 | Coded | Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop and mobile Geist modules. |
+| 01 | Coded | Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
 | 02 | Coded | Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
 | 03 | Coded | Combine named fields, group membership and per-member decisions. Keep gains, generations and forces inspectable. See `dynamics/src/areas.rs` and `control/scene/motion/solver/layers.rs`. |
 | 04 | Coded | Prepare a timed change, transfer state, measure exchange and check the owner again at Keep. See `control/scene/motion/redesign.rs`, `engineering/insertion.rs` and `interface/src/geist/design/`. |

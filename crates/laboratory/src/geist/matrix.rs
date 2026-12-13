@@ -1217,6 +1217,62 @@ impl Rows {
             );
         }
 
+        // An infeasible controller can reproduce its actions exactly. Check
+        // completion, the physical result and solver agreement independently.
+        fn half_step(rows: &mut Rows, original: &Value, replay: &Value) {
+            for (name, key, expected) in [
+                ("half-step integration steps", "steps", 40_000.),
+                ("half-step fixed decisions", "decisions", 1_000.),
+                ("half-step refused actions", "rejected", 0.),
+            ] {
+                rows.measure(7, name, "count", Equal, expected, replay[key].as_f64());
+            }
+            let physical = replay["feasible"].as_bool();
+            rows.measure(
+                7,
+                "half-step physical swing goal",
+                "boolean",
+                Equal,
+                1.,
+                physical.map(bit),
+            );
+            rows.measure(
+                7,
+                "same physical verdict at both resolutions",
+                "boolean",
+                Equal,
+                1.,
+                original["feasible"]
+                    .as_bool()
+                    .zip(physical)
+                    .map(|(a, b)| bit(a == b)),
+            );
+            let peaks = original["peaks"].as_array().zip(replay["peaks"].as_array());
+            rows.measure(
+                7,
+                "same reversal count at both resolutions",
+                "boolean",
+                Equal,
+                1.,
+                peaks.map(|(a, b)| bit(a.len() == b.len())),
+            );
+            // Track signed peaks at matching indices. A missing extremum
+            // provides no displacement or timing measurement.
+            for (name, key, unit) in [
+                ("largest half-step peak change", "angle_deg", "deg"),
+                ("largest half-step reversal time change", "at_s", "s"),
+            ] {
+                let largest = peaks
+                    .filter(|(a, b)| !a.is_empty() && a.len() == b.len())
+                    .and_then(|(a, b)| {
+                        a.iter().zip(b).try_fold(0_f64, |worst, (p, q)| {
+                            Some(worst.max((p[key].as_f64()? - q[key].as_f64()?).abs()))
+                        })
+                    });
+                rows.measure(7, name, unit, AtMost, 0.001, largest);
+            }
+        }
+
         let data = &report.evidence;
         let number = |path: &str| data.pointer(path).and_then(Value::as_f64);
         let text_is = |path: &str, expected: &str| {
@@ -1258,14 +1314,7 @@ impl Rows {
                     1000.,
                     count("/actions"),
                 );
-                self.measure(
-                    7,
-                    "refined integration steps",
-                    "count",
-                    Equal,
-                    40_000.,
-                    number("/half_step_replay/steps"),
-                );
+                half_step(self, &data["reference"], &data["half_step_replay"]);
                 self.measure(
                     7,
                     "reference integration steps",
@@ -1282,17 +1331,31 @@ impl Rows {
                     1000.,
                     number("/reference/decisions"),
                 );
-                self.measure(
-                    7,
-                    "reference accepted at half step",
-                    "boolean",
-                    Equal,
-                    1.,
-                    boolean("/half_step_replay/feasible"),
-                );
                 "Demonstration"
             }
             Study::Swing { .. } | Study::Resume { .. } => {
+                let settings = match study {
+                    Study::Swing {
+                        epochs,
+                        reinforcement,
+                        ..
+                    } => Some((*epochs, *reinforcement)),
+                    Study::Resume { checkpoint } => training::Trainer::resume(checkpoint)
+                        .ok()
+                        .map(|t| t.settings()),
+                    _ => None,
+                };
+                let reinforcement = settings.map(|(_, ppo)| ppo);
+                self.measure(
+                    7,
+                    "training method matches request",
+                    "boolean",
+                    Equal,
+                    1.,
+                    reinforcement
+                        .zip(data["reinforcement"].as_bool())
+                        .map(|(requested, actual)| bit(requested == actual)),
+                );
                 self.flag(
                     7,
                     "checkpoint retained",
@@ -1351,9 +1414,36 @@ impl Rows {
                         0.,
                         boolean("/block_cost/complete"),
                     );
-                    return "Partial swing training";
+                    return match reinforcement {
+                        Some(true) => "Partial swing reinforcement (PPO)",
+                        Some(false) => "Partial swing supervised",
+                        None => "Partial swing training",
+                    };
                 }
                 self.flag(9, "selected policy exported", artifact);
+                if let Some((epochs, ppo)) = settings {
+                    self.measure(
+                        7,
+                        "completed training epochs",
+                        "epochs",
+                        Equal,
+                        f64::from(epochs),
+                        completed.map(|n| n as f64),
+                    );
+                    if ppo {
+                        self.measure(
+                            7,
+                            "retained stochastic training episode",
+                            "boolean",
+                            Equal,
+                            1.,
+                            data.get("rollout").map(|v| {
+                                bit(training::RolloutEvidence::deserialize(v)
+                                    .is_ok_and(|trace| trace.validate().is_ok()))
+                            }),
+                        );
+                    }
+                }
                 self.measure(
                     7,
                     "all training epochs finished",
@@ -1380,11 +1470,7 @@ impl Rows {
                 // Reconstruct the cohort independently. A count alone cannot catch a
                 // training or validation case copied into a 48-entry final report.
                 let cohort = data["final_starts"].as_array();
-                let epoch_count = match study {
-                    Study::Swing { epochs, .. } => Some(*epochs),
-                    _ => completed.and_then(|n| u8::try_from(n).ok()),
-                };
-                let frozen = epoch_count.and_then(|n| training::final_starts(n).ok());
+                let frozen = settings.and_then(|(n, _)| training::final_starts(n).ok());
                 let matches = cohort.zip(frozen.as_ref()).and_then(|(actual, expected)| {
                     if actual.len() != expected.len() {
                         return Some(0.);
@@ -1462,14 +1548,7 @@ impl Rows {
                     1000.,
                     count("/actions"),
                 );
-                self.measure(
-                    7,
-                    "fixed actions accepted at half step",
-                    "boolean",
-                    Equal,
-                    1.,
-                    boolean("/half_step_replay/feasible"),
-                );
+                half_step(self, &data["regression"][1][1], &data["half_step_replay"]);
                 score(self, 7, &data["regression"][1][1], 20);
                 self.measure(7, "stress variants", "count", Equal, 4., count("/stress"));
                 for (i, name) in ["Delayed", "Heavy", "Gust", "Damped"]
@@ -1489,7 +1568,11 @@ impl Rows {
                             .map(|(kind, n)| if kind == name { n } else { 0. }),
                     );
                 }
-                "Swing training"
+                match reinforcement {
+                    Some(true) => "Swing reinforcement (PPO)",
+                    Some(false) => "Swing supervised",
+                    None => "Swing training",
+                }
             }
             Study::Replay {
                 artifact: input,
@@ -2219,6 +2302,74 @@ mod learning_rows {
         let leaked = observe(&study, &paused);
         assert_eq!(row(&leaked, label).verdict, Verdict::Fail);
         assert_eq!(row(&leaked, "no early export").verdict, Verdict::Fail);
+    }
+
+    #[test]
+    fn an_infeasible_swing_can_replay_all_actions_at_both_resolutions() {
+        let score = json!({
+            "steps": 20_000, "decisions": 1_000, "rejected": 0, "feasible": false,
+            "peaks": [{"angle_deg": 4., "at_s": 13.5}]
+        });
+        let mut run = report(json!({
+            "regression": [[10, null], [20, score], [30, null]],
+            "half_step_replay": score, "reinforcement": true,
+        }));
+        run.evidence["half_step_replay"]["steps"] = json!(40_000);
+        let study = Study::Swing {
+            seed: 7,
+            epochs: 4,
+            reinforcement: true,
+        };
+        let mut rows = Rows::default();
+        assert_eq!(rows.learn(&study, &run), "Swing reinforcement (PPO)");
+        for label in [
+            "half-step fixed decisions",
+            "half-step integration steps",
+            "half-step refused actions",
+            "same physical verdict at both resolutions",
+            "largest half-step peak change",
+            "largest half-step reversal time change",
+        ] {
+            assert_eq!(row(&rows, label).verdict, Verdict::Pass);
+        }
+        assert_eq!(
+            row(&rows, "half-step physical swing goal").verdict,
+            Verdict::Fail
+        );
+        assert_eq!(row(&rows, "maximum late peak error").verdict, Verdict::Fail);
+        run.evidence["half_step_replay"]["peaks"][0]["angle_deg"] = json!(-4.);
+        run.evidence["half_step_replay"]["decisions"] = json!(999);
+        let changed = observe(&study, &run);
+        assert_eq!(
+            row(&changed, "largest half-step peak change").verdict,
+            Verdict::Fail
+        );
+        assert_eq!(
+            row(&changed, "half-step fixed decisions").verdict,
+            Verdict::Fail
+        );
+    }
+
+    #[test]
+    fn resumed_swing_method_comes_from_the_checkpoint() {
+        for (reinforcement, expected) in [
+            (true, "Partial swing reinforcement (PPO)"),
+            (false, "Partial swing supervised"),
+        ] {
+            let mut run = training::Trainer::new(7, 4, reinforcement)
+                .unwrap()
+                .run(&|| true)
+                .unwrap();
+            let study = Study::Resume {
+                checkpoint: run.checkpoint.clone().unwrap(),
+            };
+            let mut rows = Rows::default();
+            assert_eq!(rows.learn(&study, &run), expected);
+            let label = "training method matches request";
+            assert_eq!(row(&rows, label).verdict, Verdict::Pass);
+            run.evidence["reinforcement"] = json!(!reinforcement);
+            assert_eq!(row(&observe(&study, &run), label).verdict, Verdict::Fail);
+        }
     }
 
     #[test]

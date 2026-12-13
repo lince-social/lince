@@ -9,10 +9,16 @@ use crate::geist::{Digest, digest};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
+mod checkpoint;
+mod trace;
+use trace::Batch;
+pub use trace::RolloutEvidence;
+
 const BATCH: usize = 128;
 const RUNS: usize = 8;
 const TRAIN: usize = 64 * 3;
-const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/splits-2";
+const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/splits-2/checkpoint-2";
+const CHECKPOINT_LIMIT: usize = 2_000_000;
 const DATA_SEED: u64 = 0x6d92_c7b1_f973_c15a;
 
 const SOLVER_STEPS: u64 = swing::DECISIONS as u64 * (swing::PERIOD_NS / 1_000_000);
@@ -150,6 +156,13 @@ impl Comparison {
         self.passed() > other.passed()
             || (self.passed() == other.passed()
                 && (self.active_ms, self.work_j) < (other.active_ms, other.work_j))
+    }
+
+    fn replaces(&self, prior: &Self) -> bool {
+        self.better_than(prior)
+            || (self.passed() == 0
+                && prior.passed() == 0
+                && self.peak_error_deg < prior.peak_error_deg)
     }
 
     fn add(&mut self, episode: Episode) {
@@ -309,10 +322,14 @@ pub fn fine_tune(
     Ok((policy, histogram))
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Rollout {
     pub version: u32,
+    /// Seed used to construct the starting motion.
     pub seed: u64,
+    /// Independent stream for the sampled actions of this episode.
+    pub sampling_seed: u64,
     pub at_ns: u64,
     pub x: [f32; 6],
     pub mask: [bool; 3],
@@ -361,6 +378,7 @@ pub fn rollout(
         rows.push(Rollout {
             version,
             seed: start.seed,
+            sampling_seed: seed,
             at_ns: rows.len() as u64 * swing::PERIOD_NS,
             x,
             mask: o.mask,
@@ -403,6 +421,7 @@ pub struct Epoch {
     pub objective: f64,
     pub updates: u32,
     pub steps: u64,
+    pub policy: Digest,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -422,6 +441,8 @@ pub struct Trainer {
     objective: f64,
     seen: u64,
     histogram: [u32; 3],
+    batches: Vec<Batch>,
+    rollout: Option<RolloutEvidence>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -448,6 +469,14 @@ impl Trainer {
         self.seed
     }
 
+    pub(crate) fn settings(&self) -> (u8, bool) {
+        (self.epochs, self.reinforcement)
+    }
+
+    fn epoch_seed(&self, index: usize) -> u64 {
+        self.seed ^ ((index as u64 + 1) << 48)
+    }
+
     pub fn new(seed: u64, epochs: u8, reinforcement: bool) -> Result<Self, String> {
         if !(1..=20).contains(&epochs) {
             return Err("choose 1 to 20 epochs".into());
@@ -468,88 +497,26 @@ impl Trainer {
             objective: 0.0,
             seen: 0,
             histogram: [0; 3],
+            batches: Vec::new(),
+            rollout: None,
         })
     }
 
     pub fn resume(bytes: &[u8]) -> Result<Self, String> {
-        if bytes.len() > 2_000_000 {
+        if bytes.len() > CHECKPOINT_LIMIT {
             return Err("checkpoint too large".into());
         }
-        let snapshot: Snapshot<Self> = serde_json::from_slice(bytes).map_err(|e| e.to_string())?;
+        let snapshot: Snapshot<Self> = serde_json::from_slice(bytes)
+            .map_err(|e| format!("Expected a swing checkpoint for {ENGINE}. {e}"))?;
         let state = snapshot.state;
+        if state.engine != ENGINE {
+            return Err(format!("Incompatible swing checkpoint. Expected {ENGINE}."));
+        }
         if snapshot.digest != state.digest()? {
             return Err("damaged optimizer checkpoint".into());
         }
         state.validate()?;
         Ok(state)
-    }
-
-    fn validate(&self) -> Result<(), String> {
-        let state = self;
-        state.actor.validate()?;
-        if let Some((best, epoch)) = &state.best {
-            best.validate()?;
-            if *epoch >= state.history.len() || best.schema() != state.actor.schema() {
-                return Err("invalid saved selection".into());
-            }
-        }
-        let (chunk, count) = if state.reinforcement {
-            (RUNS, TRAIN)
-        } else {
-            (BATCH, TRAIN * swing::DECISIONS)
-        };
-        if state.cursor > count || state.history.len() > 20 {
-            return Err("checkpoint cursor or history outside training bounds".into());
-        }
-        let previous = state.history.last();
-        let last_steps = previous.map_or(0, |h| h.steps);
-        let last_updates = previous.map_or(0, |h| h.updates);
-        let labels = state.histogram.iter().map(|&n| u64::from(n)).sum::<u64>();
-        let optimizer_ok = if state.reinforcement {
-            let episodes = (state.history.len() * TRAIN + state.cursor.min(count)) as u64;
-            let min_batches = state.cursor / RUNS;
-            let max_batches = min_batches * (RUNS * swing::DECISIONS).div_ceil(BATCH);
-            let updates = state.adam.updates.saturating_sub(last_updates) as usize;
-            (2 * min_batches..=2 * max_batches).contains(&updates)
-                && updates.is_multiple_of(2)
-                && (episodes..=episodes * swing::DECISIONS as u64).contains(&labels)
-                && state.seen.is_multiple_of(2)
-                && (state.cursor as u64..=state.cursor as u64 * swing::DECISIONS as u64)
-                    .contains(&(state.seen / 2))
-        } else {
-            let expected = state.history.len() * (count / BATCH) + state.cursor / BATCH;
-            state.adam.updates as usize == expected
-                && state.seen == state.cursor as u64
-                && ((labels == 0 && expected == 0 && state.steps == 0)
-                    || (labels == count as u64 && state.steps >= count as u64 * 20))
-        };
-        if state.engine != ENGINE
-            || !(1..=20).contains(&state.epochs)
-            || state.history.len() > state.epochs as usize
-            || state.history.is_empty() != state.best.is_none()
-            || (state.history.len() == state.epochs as usize && state.cursor != 0)
-            || !optimizer_ok
-            || state.steps < last_steps
-            || state.adam.updates < last_updates
-            || !state.critic.iter().all(|v| v.is_finite())
-            || !state.objective.is_finite()
-            || state
-                .history
-                .windows(2)
-                .any(|p| p[1].steps <= p[0].steps || p[1].updates <= p[0].updates)
-            || !state.cursor.is_multiple_of(chunk)
-            || !state.adam.valid(state.actor.schema())
-            || state.actor.schema() != Schema::AngleRateTarget
-            || state.steps > 200_000_000
-            || state.seen > 10_000_000
-            || state.histogram.iter().any(|&x| x > 10_000_000)
-            || state.history.iter().any(|h| {
-                h.validation.trials != 48 || h.validation.successes.iter().any(|&c| c > 16)
-            })
-        {
-            return Err("checkpoint solver, schema, cursor or budget mismatch".into());
-        }
-        Ok(())
     }
 
     fn digest(&self) -> Result<Digest, String> {
@@ -559,11 +526,16 @@ impl Trainer {
     }
 
     fn checkpoint(&self) -> Result<Vec<u8>, String> {
-        serde_json::to_vec(&Snapshot {
+        self.validate()?;
+        let bytes = serde_json::to_vec(&Snapshot {
             digest: self.digest()?,
             state: self,
         })
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+        if bytes.len() > CHECKPOINT_LIMIT {
+            return Err("checkpoint too large".into());
+        }
+        Ok(bytes)
     }
 
     /// A PPO batch is transactional. A stop during collection or an update
@@ -578,21 +550,36 @@ impl Trainer {
     ) -> Result<bool, String> {
         let mut rng = Random(seed);
         let mut data = Vec::with_capacity(RUNS * swing::DECISIONS);
-        let mut steps = 0;
+        let mut batch = Batch::default();
+        let mut retained = None;
         for &start in starts {
             if stop() {
                 return Ok(false);
             }
+            let sampling_seed = rng.next();
             let (rows, count) = rollout(
                 &self.actor,
                 &self.critic,
                 self.adam.updates,
                 start,
-                rng.next(),
+                sampling_seed,
             )?;
+            // Save one chronological trajectory before optimization shuffles the
+            // rows. Publish it only if the entire transaction below commits.
+            if retained.is_none() {
+                retained = Some(RolloutEvidence {
+                    start,
+                    sampling_seed,
+                    version: self.adam.updates,
+                    actor: self.actor.clone(),
+                    critic: self.critic,
+                    steps: count,
+                    rows: rows.clone(),
+                });
+            }
+            batch.add(&rows, count);
             data.extend(rows);
             block.simulated_steps += u64::from(count);
-            steps += u64::from(count);
         }
         let mut actor = self.actor.clone();
         let mut adam = self.adam.clone();
@@ -633,12 +620,14 @@ impl Trainer {
         self.actor = actor;
         self.critic = critic;
         self.adam = adam;
-        self.steps += steps;
+        self.steps += u64::from(batch.steps);
         self.objective += cost;
         self.seen += 2 * data.len() as u64;
-        for r in data {
-            self.histogram[r.chosen as usize] += 1;
+        for (count, n) in self.histogram.iter_mut().zip(batch.histogram) {
+            *count += u32::from(n);
         }
+        self.batches.push(batch);
+        self.rollout = retained;
         Ok(true)
     }
 
@@ -647,7 +636,11 @@ impl Trainer {
             summary: format!("Training stopped after {} updates", self.adam.updates),
             feasible: false,
             simulated_steps: self.steps,
-            evidence: serde_json::json!({"epochs":self.history, "cursor":self.cursor, "stopped": true}),
+            evidence: serde_json::json!({
+                "epochs":self.history, "cursor":self.cursor, "stopped": true,
+                "seed":self.seed, "reinforcement":self.reinforcement,
+                "rollout":self.rollout,
+            }),
             artifact: None,
             checkpoint: Some(self.checkpoint()?),
         })
@@ -719,7 +712,7 @@ impl Trainer {
         let mut grad = vec![0.0; self.actor.schema().parameters()];
         let validation_starts = starts(Split::Validation);
         while self.history.len() < end_epoch {
-            let epoch_seed = self.seed ^ ((self.history.len() as u64 + 1) << 48);
+            let epoch_seed = self.epoch_seed(self.history.len());
             let mut rng = Random(epoch_seed);
             if self.reinforcement {
                 let mut order = train.clone();
@@ -767,13 +760,11 @@ impl Trainer {
                 return self.paused();
             };
             self.steps += validation.steps;
-            if self.best.as_ref().is_none_or(|(_, i)| {
-                let prior = &self.history[*i].validation;
-                validation.better_than(prior)
-                    || (validation.passed() == 0
-                        && prior.passed() == 0
-                        && validation.peak_error_deg < prior.peak_error_deg)
-            }) {
+            if self
+                .best
+                .as_ref()
+                .is_none_or(|(_, i)| validation.replaces(&self.history[*i].validation))
+            {
                 self.best = Some((self.actor.clone(), self.history.len()));
             }
             self.history.push(Epoch {
@@ -781,6 +772,7 @@ impl Trainer {
                 objective: self.objective / self.seen.max(1) as f64,
                 updates: self.adam.updates,
                 steps: self.steps,
+                policy: checkpoint::policy_digest(&self.actor)?,
             });
             self.cursor = 0;
             self.objective = 0.0;
@@ -899,6 +891,7 @@ impl Trainer {
             evidence: serde_json::json!({
                 "engine": ENGINE, "seed": self.seed, "split_seed": DATA_SEED, "epochs":self.history,
                 "selected_epoch": *index + 1, "histogram":self.histogram, "reinforcement":self.reinforcement,
+                "rollout":self.rollout,
                 "passive":passive, "reference":reference, "learned":learned, "stress":stress,
                 "final_starts":final_cases, "regression":regression, "half_step_replay":refined,
                 "trace_start":Start::rest(20), "actions":actions, "samples":samples,
@@ -915,16 +908,48 @@ impl Trainer {
 mod tests {
     use super::*;
 
+    fn rejects_before_and_after_serialization(state: &Trainer) {
+        assert!(state.checkpoint().is_err());
+        // A valid checksum over malformed input must not bypass validation.
+        let bytes = serde_json::to_vec(&Snapshot {
+            digest: state.digest().unwrap(),
+            state,
+        })
+        .unwrap();
+        assert!(Trainer::resume(&bytes).is_err());
+    }
+
     #[test]
     fn epoch_pause_and_manual_stop_at_the_same_boundary_have_identical_checkpoints() {
-        // Begin at the validation boundary to isolate epoch accounting from
-        // the cost of collecting and fitting a full set of PPO batches.
+        // Skip the first 23 batches, then collect and commit the last one
+        // for real. Its stochastic episode must survive both kinds of stop.
         let mut start = Trainer::new(17, 2, true).unwrap();
-        start.cursor = TRAIN;
-        start.histogram[0] = (TRAIN * swing::DECISIONS) as u32;
+        let prior = Batch {
+            steps: (RUNS as u64 * SOLVER_STEPS) as u32,
+            histogram: [(RUNS * swing::DECISIONS) as u16, 0, 0],
+        };
+        start.cursor = TRAIN - RUNS;
+        start.histogram[0] = (start.cursor * swing::DECISIONS) as u32;
         start.seen = 2 * u64::from(start.histogram[0]);
-        start.adam.updates = (2 * TRAIN / RUNS * (RUNS * swing::DECISIONS).div_ceil(BATCH)) as u32;
+        start.adam.updates = (start.cursor / RUNS) as u32 * prior.updates();
+        start.batches = vec![prior; start.cursor / RUNS];
         start.steps = u64::from(start.histogram[0]) * 20;
+        let seed = start.epoch_seed(0);
+        let mut order = starts(Split::Train);
+        Random(seed).shuffle(&mut order);
+        let mut gradient = vec![0.; start.actor.schema().parameters()];
+        assert!(
+            start
+                .reinforce(
+                    &order[start.cursor..],
+                    seed ^ start.cursor as u64,
+                    &mut gradient,
+                    &|| false,
+                    &mut BlockCost::default(),
+                )
+                .unwrap()
+        );
+        start.cursor += RUNS;
         let prior_steps = start.steps;
         let bounded = start.clone().run_epochs(1, &|| false).unwrap();
         assert!(bounded.artifact.is_none());
@@ -951,6 +976,23 @@ mod tests {
         let resumed = Trainer::resume(bounded.checkpoint.as_deref().unwrap()).unwrap();
         assert_eq!(resumed.cursor, 0);
         assert_eq!(resumed.history.len(), 1);
+        let trace = resumed.rollout.as_ref().unwrap();
+        assert_eq!(trace.replay().unwrap(), trace.steps);
+        assert!(
+            trace
+                .rows
+                .iter()
+                .all(|r| { r.seed == trace.start.seed && r.sampling_seed == trace.sampling_seed })
+        );
+        let mut changed = resumed.clone();
+        changed.rollout.as_mut().unwrap().sampling_seed ^= 1;
+        rejects_before_and_after_serialization(&changed);
+        let mut changed = resumed.clone();
+        changed.batches[0].steps -= 1;
+        rejects_before_and_after_serialization(&changed);
+        let mut changed = resumed.clone();
+        changed.best.as_mut().unwrap().0 = Network::new(Schema::AngleRateTarget, 3);
+        rejects_before_and_after_serialization(&changed);
         let cancelled = resumed.run_epochs(1, &|| true).unwrap();
         assert_eq!(cancelled.checkpoint, bounded.checkpoint);
         assert_eq!(cancelled.simulated_steps, 0);
@@ -1021,6 +1063,8 @@ mod tests {
             restored.paused().unwrap().checkpoint
         );
         restored.cursor += 1;
-        assert!(Trainer::resume(&restored.paused().unwrap().checkpoint.unwrap()).is_err());
+        rejects_before_and_after_serialization(&restored);
+        restored.cursor += BATCH - 1;
+        rejects_before_and_after_serialization(&restored);
     }
 }

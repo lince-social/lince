@@ -134,7 +134,3 @@ python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite \
 ```
 
 Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. Use `--plan-stage 02` in place of `--full` to exercise just stage 02's reference examples. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.
-
-## Compatibility
-
-Lince retired the mobile client in commit `76d5c7bd2`. The mobile Geist panel, Karma draft shortcuts and native control tests remain available on `codex/geist-mobile-compat` for the earlier client. Current desktop and headless builds report only the owners shipped with them.

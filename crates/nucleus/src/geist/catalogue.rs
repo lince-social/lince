@@ -132,7 +132,7 @@ impl Catalogue {
                     Some(reply["next_query"].clone())
                 } else if !reply["next"].is_null() && (query.is_null() || query.is_object()) {
                     let mut page = query.clone();
-                    let key = if owner == "mobile" || query.get("after").is_some() {
+                    let key = if reply["next"].is_string() || query.get("after").is_some() {
                         "after"
                     } else {
                         "offset"

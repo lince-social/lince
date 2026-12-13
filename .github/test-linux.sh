@@ -13,6 +13,7 @@ export RUST_MIN_STACK=33554432
 
 if (( $# )); then
     "$1" drive --suite all --host headless
+    "$1" drive --suite geist --host headless --limit 600
     "$1" drive --suite health --host null
     python3 crates/radio/tests/serial.py "$1"
     exit

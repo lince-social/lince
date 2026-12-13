@@ -14,6 +14,8 @@ use tokio_tungstenite::{
 
 use crate::{Facade, State, auth, records};
 
+mod geist;
+
 pub(crate) async fn fixture() -> State {
     let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
     let permissions: Vec<_> = utils::auth::ALL_PERMISSIONS

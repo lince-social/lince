@@ -29,6 +29,11 @@ for line in Path(sys.argv[1]).read_text().splitlines():
             continue
     elif target["name"] in {"lince", "lince-laboratory-worker", "lingua", "particle"}:
         name = target["name"]
+        if name == "lince":
+            if "ui" in obj["features"]:
+                path = root.parent / "lince-desktop"
+            else:
+                name = "lince-headless"
     else:
         continue
     manifest["programs"][name] = {"source": str(relative), "kind": kind,
@@ -37,9 +42,10 @@ for line in Path(sys.argv[1]).read_text().splitlines():
 
 required = {"lince-laboratory-worker", "test-laboratory-geist", "test-laboratory-geist_learning"}
 if "--measurements" in sys.argv:
-    required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations"})
+    required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations",
+                     "test-laboratory-geist_seeds"})
 else:
-    required.update({"test-laboratory-geist_plan", "lingua", "particle", "lince",
+    required.update({"test-laboratory-geist_plan", "lingua", "particle", "lince", "lince-headless",
                      "test-cell-geist", "test-engine-karma_geist", "test-cell-geist_karma",
                      "test-karma-karma_occurrence", "test-simulation-karma_preview",
                      "test-store-workspace_definition_import"})

@@ -41,7 +41,7 @@ Paths below are relative to `crates/`. Reconcile existing implementations before
 | 03 | Test the resolver beside `dynamics/src/areas.rs`. Use `workspace/src/areas/page.rs` for the inspector. | Membership generations and per-channel arbitration |
 | 04 | Exercise guards and recovery under `journal/src/model/`, transfer beside `dynamics/src/material_transition.rs`. | Prepared change, transaction and recovery records |
 | 05 | Test each operation in `scene/src/doc/`, `world/src/cad_history.rs`, `ecad/src/` or the relevant solver. | Validated edits and rebuild evidence |
-| 06 | Connect desktop, mobile, Laboratory, Fiote and programmatic clients to the same experiment service and inspector. | Canonical editable experiment, evaluator, permissions and budget |
+| 06 | Connect desktop, Laboratory, Fiote and programmatic clients to the same experiment service and inspector. | Canonical editable experiment, evaluator, permissions and budget |
 | 07 | Connect recording, training methods, job controls and external fitting to bounded Laboratory workers. | Versioned data, restartable jobs, evaluation and inference packages |
 | 08 | Extend Rule authoring, Program execution, store, effects and Cell startup. Cover lowering in `karma/tests/karma_evaluate.rs` and `kernel/src/form.rs`. | Headless activation, Signal, receipt, restart, offline rule and parity vectors |
 | 09 | Register model runners, codecs, trainers, packages and worker adapters. Exercise provider cancellation at the Fiote boundary. | Semantic mapping, service protocol and prepared instances |
@@ -55,7 +55,7 @@ Paths below are relative to `crates/`. Reconcile existing implementations before
 
 ### Rust examples for the verification pass
 
-The [integration workflow](../../../.github/workflows/geist.yml) builds the product, mobile preview checks, headless configuration, worker and tests. The [example collector](../../../.github/scripts/geist_examples.py) extracts each numbered Record's Rust blocks in document order. It creates one module per stage in the disposable Actions checkout. Cargo compiles the joined test with Laboratory's own versions of Geist, Journal, Scene, Kernel and Karma. Keep the compiler's warnings enabled. The runner rejects a missing module, a stage without an executed case, a different revision or a changed binary.
+The [integration workflow](../../../.github/workflows/geist.yml) builds the desktop and headless executables, worker and tests. The [example collector](../../../.github/scripts/geist_examples.py) extracts each numbered Record's Rust blocks in document order. It creates one module per stage in the disposable Actions checkout. Cargo compiles the joined test with Laboratory's own versions of Geist, Journal, Scene, Kernel and Karma. Keep the compiler's warnings enabled. The runner rejects a missing module, a stage without an executed case, a different revision or a changed binary.
 
 From the repository root, use a fresh directory under `target/` and the bundle from the exact run. The following commands use Bash, Python 3.11 or newer and the GitHub CLI. The private loader flag is for a Linux host without the runner's system loader. Omit it on a matching distribution.
 
@@ -73,7 +73,7 @@ python3 -IB crates/laboratory/tests/geist_product.py "$out/geist-suite" \
 
 For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. Use a fresh extraction before repeating relocation. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
 
-For the later timing run, select the **measurement** option when dispatching the workflow and add `--performance` to the local runner. This requires both release executables. The timing process runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The second process counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
+For the later timing run, select the **measurement** option when dispatching the workflow and add `--performance` to the local runner. This requires all three release test executables. The timing process runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The second process counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. The third process compares the supervised and reinforcement runs on seeds 7, 17 and 27. Preserve losses against the reference controller. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
 
 The [product runner](../../../crates/laboratory/tests/geist_product.py) records the programs, cases and checksums in `report.json`. A full run requires a unique passing verdict for every entry in `JOINS`. The retained `stage_cases` and `unconfirmed_cases` distinguish missing cases from failed cases and skipped cases. `coverage.json` counts declarations by owner, including disconnected deployments. `native-operations.jsonl` and `native-routes.json` retain the exact paged inventory and its handler links. A missing family, duplicate identity, switched inventory or inconsistent count interrupts the journey. A successful comparison of those files establishes the declared scope only. Inspect actual effects and the remaining gaps in `matrix.json` before closing acceptance.
 
@@ -218,7 +218,7 @@ For each entry record the native source and owning maintainer or subsystem, subj
 
 Compare required entries against implemented routes and report missing, duplicate, stale, unreachable, wrongly typed and unreviewed entries by owner. Require a positive path under appropriate authority and a negative path for each. Refuse an empty inventory. A blanket catch-all, a handler that always declines, or only a label in a menu leaves an implementation gap. Keep generated inventory and case references current as features change. A new unclassified owner or operation must make the coverage check fail. Verify that adding a conforming owner and a conforming model requires no edits to each other.
 
-Group native routes that perform the same operation by their semantic key before comparing the two independently supplied lists. Retain every original route and require a handler link for each so a working menu entry cannot hide a missing shortcut or mobile action. The following reference check compares the unique keys. The complete check also follows the code links, reconciles deployments and validates the declared recovery and permission paths.
+Group native routes that perform the same operation by their semantic key before comparing the two independently supplied lists. Retain every original route and require a handler link for each so a working menu entry cannot hide a missing shortcut or command. The following reference check compares the unique keys. The complete check also follows the code links, reconciles deployments and validates the declared recovery and permission paths.
 
 ```rust
 #[test]
@@ -238,7 +238,7 @@ fn missing_owner_cannot_disappear_from_the_denominator() {
 
     let read = ("records", "record", "read.quantity", 1, "cell");
     let change = ("records", "record", "change.quantity", 1, "cell");
-    let edit = ("components", "field", "set.text", 1, "mobile");
+    let edit = ("components", "field", "set.text", 1, "desktop");
     let all = [read, change, edit];
     assert!(covered(&all, &[edit, read, change]));
     assert!(!covered(&[], &[]));

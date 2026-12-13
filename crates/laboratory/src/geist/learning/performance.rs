@@ -2,6 +2,7 @@
 //! outside replay hashes. A missing allocation meter is reported as unknown.
 //! The native harness can supply its thread-local monotonic allocation count.
 use super::package::{Binding, Instance, Prepared};
+pub use super::predict::bell::timing::{BellTiming, Cost as BellCost, bell_planning};
 use super::predict::{Bell, plans, simulate};
 use super::swing::{self, Conditions, Observation, PERIOD_NS, Split};
 use super::{Study, run, training};
@@ -41,7 +42,7 @@ pub struct Distribution {
     pub worst_ns: u64,
 }
 
-fn distribution(values: &mut [u64]) -> Distribution {
+pub(super) fn distribution(values: &mut [u64]) -> Distribution {
     values.sort_unstable();
     let rank = |percent: usize| values[(values.len() * percent).div_ceil(100) - 1];
     Distribution {
@@ -202,7 +203,7 @@ impl Slot {
     }
 }
 
-fn nanos(d: Duration) -> u64 {
+pub(super) fn nanos(d: Duration) -> u64 {
     u64::try_from(d.as_nanos()).unwrap_or(u64::MAX)
 }
 

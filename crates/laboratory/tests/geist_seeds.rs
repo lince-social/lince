@@ -1,0 +1,198 @@
+//! A predeclared comparison, independent of the interactive matrix capacity.
+//! One checkpointed block per epoch gives both methods the same simulation
+//! ceiling. Charge actual steps, including regenerated demonstrations.
+mod measurement;
+
+use lince_laboratory::geist::{
+    digest,
+    learning::{
+        package::Prepared,
+        swing::{self, Conditions, Split, Start},
+        training::{self, RolloutEvidence, Trainer},
+    },
+};
+use serde_json::{Value, json};
+use std::time::Instant;
+
+const SEEDS: [u64; 3] = [7, 17, 27];
+const EPOCHS: u8 = 4;
+const BUDGET: u64 = 26_020_000;
+
+fn successes(result: &Value) -> u64 {
+    let counts = result["successes"].as_array().unwrap();
+    assert_eq!(counts.len(), 3);
+    counts.iter().map(|v| v.as_u64().unwrap()).sum()
+}
+
+fn candidate(seed: u64, reinforcement: bool, cohort: &Value) -> Value {
+    let mut trainer = Trainer::new(seed, EPOCHS, reinforcement).unwrap();
+    let mut blocks = Vec::new();
+    let (mut reserved, mut actual, mut regenerated) = (0_u64, 0_u64, 0_u64);
+    let started = Instant::now();
+    let report = loop {
+        let limit = trainer.reservation_steps(true);
+        let start = Instant::now();
+        let report = trainer.run_epochs(1, &|| false).unwrap();
+        let checkpoint = report.checkpoint.as_deref().unwrap();
+        trainer = Trainer::resume(checkpoint).unwrap();
+        let cost = &report.evidence["block_cost"];
+        let epoch = blocks.len() + 1;
+        assert_eq!(cost["completed_epochs"], epoch as u64);
+        assert_eq!(report.evidence["epochs"].as_array().unwrap().len(), epoch);
+        assert!(report.simulated_steps <= limit);
+        reserved += limit;
+        actual += report.simulated_steps;
+        regenerated += cost["regenerated_steps"].as_u64().unwrap();
+        assert_eq!(
+            cost["cumulative_steps"].as_u64().unwrap() + regenerated,
+            actual
+        );
+        blocks.push(json!({
+            "epoch":epoch, "step_limit":limit, "solver_steps":report.simulated_steps,
+            "elapsed_ms":start.elapsed().as_millis(), "checkpoint_digest":digest(checkpoint),
+            "cost":cost,
+        }));
+        if epoch == usize::from(EPOCHS) {
+            assert_eq!(cost["complete"], true);
+            break report;
+        }
+        assert_eq!(cost["complete"], false);
+        assert!(report.artifact.is_none());
+        for key in [
+            "final_starts",
+            "learned",
+            "reference",
+            "passive",
+            "stress",
+            "recommended",
+        ] {
+            assert!(
+                report.evidence.get(key).is_none(),
+                "early exposure of {key}"
+            );
+        }
+    };
+    let elapsed_ms = started.elapsed().as_millis();
+    assert_eq!(reserved, BUDGET);
+    let evidence = &report.evidence;
+    assert_eq!(evidence["seed"], seed);
+    assert_eq!(evidence["reinforcement"], reinforcement);
+    assert_eq!(&evidence["final_starts"], cohort);
+    assert_eq!(evidence["learned"]["trials"], 48);
+    assert_eq!(evidence["passive"]["successes"], json!([0, 0, 0]));
+    assert_eq!(evidence["reference"]["successes"], json!([16, 16, 16]));
+    let passed = successes(&evidence["learned"]);
+    let regression_ok = evidence["regression"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|run| run[1]["feasible"] == true)
+        && evidence["half_step_replay"]["feasible"] == true;
+    assert_eq!(report.feasible, passed == 48 && regression_ok);
+    if !report.feasible {
+        assert_eq!(evidence["recommended"], "energy");
+    }
+    let artifact = report.artifact.as_deref().unwrap();
+    Prepared::open(artifact).unwrap();
+    let replay_steps = if reinforcement {
+        let trace: RolloutEvidence = serde_json::from_value(evidence["rollout"].clone()).unwrap();
+        assert_eq!(trace.start.split, Split::Train);
+        trace.replay().unwrap()
+    } else {
+        assert!(evidence["rollout"].is_null());
+        0
+    };
+    json!({
+        "method":if reinforcement { "PPO" } else { "supervised" },
+        "seed":seed, "elapsed_ms":elapsed_ms, "reserved_steps":reserved,
+        "solver_steps":actual, "regenerated_steps":regenerated, "blocks":blocks,
+        "passed":passed, "feasible":report.feasible, "recommended":evidence["recommended"],
+        "selected_epoch":evidence["selected_epoch"], "epochs":evidence["epochs"],
+        "histogram":evidence["histogram"], "policy_digest":digest(artifact),
+        "passive":evidence["passive"], "reference":evidence["reference"],
+        "learned":evidence["learned"], "regression":evidence["regression"],
+        "stress":evidence["stress"], "half_step_replay":evidence["half_step_replay"],
+        "rollout":evidence["rollout"], "stochastic_replay_steps":replay_steps,
+    })
+}
+
+fn distribution(counts: Vec<u64>) -> Value {
+    assert_eq!(counts.len(), SEEDS.len());
+    let mean = counts.iter().sum::<u64>() as f64 / counts.len() as f64;
+    let variance = counts
+        .iter()
+        .map(|&n| (n as f64 - mean).powi(2))
+        .sum::<f64>()
+        / counts.len() as f64;
+    json!({"by_seed":counts, "mean":mean, "population_stddev":variance.sqrt()})
+}
+
+fn across_seeds(runs: &[Value]) -> Value {
+    let curve = (0..usize::from(EPOCHS))
+        .map(|epoch| {
+            distribution(
+                runs.iter()
+                    .map(|run| successes(&run["epochs"][epoch]["validation"]))
+                    .collect(),
+            )
+        })
+        .collect::<Vec<_>>();
+    json!({
+        "method":runs[0]["method"], "seeds":SEEDS,
+        "validation_passes_by_epoch":curve,
+        "held_out_passes":distribution(runs.iter().map(|run| run["passed"].as_u64().unwrap()).collect()),
+    })
+}
+
+// Score the same frozen, untrained model used by the release timing and
+// allocation meters. This reference never participates in model selection.
+fn untrained(cohort: &[Start]) -> Value {
+    let policy = measurement::policy();
+    let mut per_target = [0_u32; 3];
+    let mut steps = 0_u64;
+    let begin = Instant::now();
+    for &start in cohort {
+        let episode = swing::trial(start, Conditions::Nominal, 1_000_000, false, |o| {
+            policy.choose(o).map_err(String::from)
+        })
+        .unwrap();
+        steps += u64::from(episode.score.steps);
+        if episode.score.feasible {
+            per_target[usize::from(start.target_degrees / 10 - 1)] += 1;
+        }
+    }
+    json!({
+        "policy":"frozen-angle-rate-target", "seed":measurement::SEED, "trials":cohort.len(),
+        "successes":per_target, "solver_steps":steps, "elapsed_ms":begin.elapsed().as_millis(),
+    })
+}
+
+#[test]
+#[ignore = "requires the release measurement suite for six checkpointed four-epoch fits"]
+fn matched_swing_policies_across_seeds() {
+    assert!(!cfg!(debug_assertions), "use the release comparison binary");
+    let starts = training::final_starts(EPOCHS).unwrap();
+    assert_eq!(starts.len(), 48);
+    let cohort = json!(starts);
+    let mut runs = Vec::new();
+    let mut comparisons = Vec::new();
+    for reinforcement in [false, true] {
+        let first = runs.len();
+        for seed in SEEDS {
+            runs.push(candidate(seed, reinforcement, &cohort));
+        }
+        comparisons.push(across_seeds(&runs[first..]));
+    }
+    for run in &runs {
+        assert_eq!(run["reference"], runs[0]["reference"]);
+        assert_eq!(run["passive"], runs[0]["passive"]);
+    }
+    // A failed physical target is an experimental result. Preserve each
+    // verdict, including the individual regressions and stress cohorts.
+    measurement::record(&json!({
+        "schema":1, "profile":"release", "fixture":"swing", "seeds":SEEDS, "epochs":EPOCHS,
+        "targets_deg":swing::TARGETS, "period_ns":swing::PERIOD_NS, "solver_step_ns":1_000_000,
+        "step_budget_per_candidate":BUDGET, "final_starts":cohort, "untrained":untrained(&starts),
+        "comparisons":comparisons, "runs":runs,
+    }));
+}

@@ -26,7 +26,8 @@ def digest(path):
 
 
 PLAN = "test-laboratory-geist_plan"
-MEASURE = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
+METERS = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
+MEASURE = METERS | {"test-laboratory-geist_seeds"}
 STAGES = [f"{n:02}" for n in range(1, 17)]
 # Require real owner and integration cases independently of the extracted
 # reference examples. Each name must resolve to one retained Rust verdict.
@@ -54,6 +55,8 @@ JOINS = {
            "geist_preview_requires_a_recorded_reply_and_never_changes_live_state",
            "karma_is_a_self_contained_wind_product_after_reopening"),
     "09": ("a_headless_rule_transfers_a_structured_provider_to_independent_new_owners",
+           "private_bindings_follow_the_authenticated_person_across_browser_sessions",
+           "review_rechecks_record_permission_after_the_writer_loses_access",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
     "10": ("particle_forecast_matches_the_full_reference",
@@ -134,8 +137,16 @@ def collect_tests(status, output, report, selected):
                 "Incomplete matrix")
         path = output / "matrix.json"
         path.write_text(rows[0])
+        trials = matrix["trials"]
+        checks = [m for trial in trials for m in trial["measurements"]]
+        verdicts = {label: sum(m["verdict"] == label for m in checks)
+                    for label in sorted({m["verdict"] for m in checks})}
         report["measurements"] = dict(path=path.name, sha256=digest(path),
-                                     trials=len(matrix["trials"]), coverage=matrix["coverage"])
+                                     trials=len(trials), coverage=matrix["coverage"],
+                                     feasible=sum(t["reported_feasible"] for t in trials),
+                                     matching_replays=sum(t["repeated_trace"] is True for t in trials),
+                                     comparisons=verdicts)
+        print("Worker measurements", verdicts, flush=True)
 
 
 def require(condition, detail):
@@ -423,7 +434,7 @@ def main():
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--full", action="store_true")
     parser.add_argument("--performance", action="store_true",
-                        help="Include the release clock and allocation programs from a measurement bundle")
+                        help="Run the optimized training comparison and release meters from a measurement bundle")
     parser.add_argument("--relocate", action="store_true")
     parser.add_argument("--revision")
     parser.add_argument("--only", action="append", default=[])
@@ -484,7 +495,7 @@ def main():
                         require("measurement" in status and status["tests"]["passed"] == 1,
                                 "Missing measurement or test verdict")
                 else:
-                    journey(bundle / "lince", env, root, output)
+                    journey(bundle / "lince-headless", env, root, output)
             status["outcome"] = "pass"
         except Exception:
             status.update(outcome="fail", exception=traceback.format_exc())
@@ -533,7 +544,7 @@ def main():
             # Several libraries expose their Geist entry points through an
             # integration target, without a namesake unit-test module.
             package = Path(meta["source"]).parts[1]
-            if package in {"engine", "transport", "facade", "wire", "worker", "simulation",
+            if package in {"engine", "transport", "wire", "worker", "simulation",
                            "controls", "ecad", "content", "karma"} and not args.full:
                 continue
             if args.full:
@@ -547,13 +558,18 @@ def main():
         stage(name, [bundle / name, *flags])
     stage("upgrade", [sys.executable, "-IB", Path("crates/store/tests/geist_upgrade.py")])
     stage("provider", [sys.executable, "-IB", Path(__file__).with_name("geist_provider.py")])
+    stage("worker", [sys.executable, "-IB", Path(__file__).with_name("geist_worker.py"), bundle / "lince"])
+    stage("scheduler", [sys.executable, "-IB", Path(__file__).with_name("geist_worker.py"),
+                        bundle / "lince-headless", "--scheduler"])
     stage("headless")
     drive("geist", "geist")
     if args.full:
         drive("interface", "all")
     measured = {r["case"] for r in report["runs"] if r["outcome"] == "pass"}
-    if MEASURE.issubset(measured):
+    if METERS.issubset(measured):
         report["hardware_budgets"] = "passed on recorded host"
+    elif args.performance and any(r["case"] in METERS and r["outcome"] == "fail" for r in report["runs"]):
+        report["hardware_budgets"] = "not confirmed on recorded host"
     gaps = join_report(output, report)
     failed = [r["case"] for r in report["runs"] if r["outcome"] != "pass"]
     unknown = set(args.only).difference(r["case"] for r in report["runs"])

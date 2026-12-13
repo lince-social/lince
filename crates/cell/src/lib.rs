@@ -151,13 +151,14 @@ impl Cell {
         Self::open_with_services(options, Mode::Command).await
     }
 
+    /// Wire fixtures and simulations retain explicit owner calls but have no
+    /// background Karma, training recovery or scheduled Geist work.
     pub async fn open_without_services(options: CellOptions) -> Result<Cell, IoError> {
         Self::open_with_services(options, Mode::WithoutServices).await
     }
 
     async fn open_with_services(options: CellOptions, mode: Mode) -> Result<Cell, IoError> {
         let services = mode == Mode::Services;
-        let automation = mode != Mode::Command;
         if let Some(directory) = options.data_dir.clone() {
             utils::config::set_lince_data_dir_override(directory)?;
         }
@@ -232,7 +233,7 @@ impl Cell {
 
         let mut tasks = Vec::new();
         let lanes = Arc::new(LaneHub::new());
-        let wire = if automation {
+        let wire = if mode != Mode::Command {
             bind_wire(&engine, &store, &local_organ, &key_dir, &lanes, &mut tasks).await
         } else {
             None
@@ -268,18 +269,16 @@ impl Cell {
             fiote,
         };
 
-        if automation {
-            tasks.push(geist.supervise(engine.clone(), automation));
-        }
         tasks.push(geist::services::attach(&runtime).map_err(IoError::other)?);
-        if !automation {
+        if mode == Mode::Command {
             return Ok(Cell {
                 runtime,
                 supervisors,
                 tasks,
             });
         }
-        if automation {
+        if services {
+            tasks.push(geist.supervise(engine.clone(), services));
             match start_karma(&engine, &this_cell.uid) {
                 Ok(handle) => supervisors.push(handle),
                 Err(error) => tracing::warn!(%error, "Karma schedules will not fire on this Cell"),
@@ -304,15 +303,14 @@ impl Cell {
 
         if services {
             supervisors.push(engine::file_sync::spawn_supervisor(engine.clone()));
-
+            supervisors.push(engine.clone().run(HEARTBEAT_PERIOD_SECS));
+            supervisors.push(engine.clone().start_effect_worker());
             supervisors.push(engine.clone().start_plugin_sync());
         }
         if let Some(fiote) = &runtime.fiote {
             tasks.push(fiote.spawn_assignments());
         }
-        if automation {
-            supervisors.push(engine.clone().run(HEARTBEAT_PERIOD_SECS));
-            supervisors.push(engine.clone().start_effect_worker());
+        if services {
             match startup_identity() {
                 Ok(identity) => {
                     let engine = engine.clone();

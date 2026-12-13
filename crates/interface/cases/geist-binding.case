@@ -28,3 +28,14 @@ click button "Resume" in "Laboratory"
 wait for label "Behavior status" in "Laboratory" value "enabled"
 click button "Release" in "Laboratory"
 wait for label "Behavior status" in "Laboratory" value "released"
+
+# With the desktop and design clients attached, every source family must
+# reconcile. A successful headless discovery alone cannot establish this.
+click button "All operations" in "Laboratory"
+wait for button "Coverage" in "Laboratory"
+click button "Coverage" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "* source operations described. 0 missing, 0 unavailable, 0 duplicate, 0 invalid, 0 stale, 0 additional. 0 unclassified extensions.*"
+click button "Inspect family" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "Ready*"
+click button "Next operations" in "Laboratory"
+wait for label "Behavior status" in "Laboratory" value "Ready*"

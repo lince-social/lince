@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       measurement:
-        description: Include the release timing and allocation programs for a later local run
+        description: Include optimized training comparisons, timing and allocation programs
         type: boolean
         default: false
 
@@ -72,11 +72,14 @@ jobs:
           # product and harness builds. Reuse the linked owners and workers.
           assemble build "${packages[@]}" "${targets[@]}" --bin lince --bin lince-laboratory-worker || failed=1
           assemble test --no-run "${packages[@]}" "${targets[@]}" || failed=1
-          assemble check -p lince --no-default-features || failed=1
+          # Cargo uses the same path for these two configurations. Keep the
+          # desktop executable before linking the independent server build.
+          cp target/debug/lince target/lince-desktop
+          assemble build -p lince --no-default-features || failed=1
           assemble build -p geist --example particle || failed=1
           assemble build -p lingua || failed=1
           if [[ "${{ inputs.measurement }}" == "true" ]]; then
-            assemble test --release --no-run -p lince-laboratory --test geist_timing --test geist_allocations || failed=1
+            assemble test --release --no-run -p lince-laboratory --test geist_timing --test geist_allocations --test geist_seeds || failed=1
           fi
           exit "$failed"
       - name: Preserve compatible inputs
@@ -139,7 +142,7 @@ jobs:
           sudo apt-get install -y --no-install-recommends patchelf
           mkdir -p target
           cargo test --locked --release --no-run -p lince-laboratory \
-            --test geist --test geist_learning --test geist_timing --test geist_allocations \
+            --test geist --test geist_learning --test geist_timing --test geist_allocations --test geist_seeds \
             --message-format=json-render-diagnostics | tee target/release.jsonl \
             | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
           python3 -IB .github/scripts/geist_bundle.py target/release.jsonl --measurements

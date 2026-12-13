@@ -83,11 +83,27 @@ At 10×, panning over dense text in private Niri met 1,201 of 1,201 targets at 0
 
 With the c08d21988 release probe from Actions run 49132592632, six 20 s trials on one headless 1,920 × 1,080 output on Iris Xe matched their raw frame records. At 1,000, 10,000 and 16,384 cards, moving the cards took 0.255, 0.640 and 0.915 ms of Stage CPU at the median. Panning over six-line cards took 0.313, 0.334 and 0.359 ms respectively. Every pan draw list included two edges per card. Motion at 10,000 and pan at 16,384 each met 1,198 of 1,200 deadlines with one skipped target. The other four met all 1,200.
 
-In private Niri the same probe traced all 100 scripted presses at each card count. The p95 times to the parent compositor were 1.59, 2.53 and 2.69 ms respectively. These omit physical input and final display time. Repeat all three sizes on physical Park.
+In private Niri the same probe traced all 100 scripted presses at each card count. The p95 times to the parent compositor were 1.59, 2.53 and 2.69 ms respectively. These omit physical input and final display time.
 
 On the same headless probe the 1× terrain flight met 1,198 of 1,200 deadlines with one skipped target and one late GPU frame. The 10× flight met all 1,200 deadlines and spent eight frames at the lowest quality. Stage CPU medians were 0.283 and 0.338 ms. With one and ten live synthetic programs on an idle canvas, both runs met all 1,201 deadlines at medians of 0.130 and 0.264 ms. Each program showed 1,201 frames with zero discarded commits and the scene settled after each run.
 
-For physical Park use the same input counts and release settings. Record CPU and GPU frequencies, actual refresh, skipped targets and frame times. Compare the same single-output runs. Trace each miss to the responsible pass. A lost display or closed benchmark window invalidates the run.
+On December 13 at 17:09 BRT the same release probe ran fullscreen as a client of Park 6b62be13b on the physical 1,920 × 1,080 output at 60 Hz. Each row covers 20 s of motion. All drawing frames kept the requested edges. All 100 scripted presses at each card count reached displayed frames. Their p95 times from Stage receipt to the parent callback were 20.90, 22.53 and 24.50 ms. Physical press to scanout remains unmeasured.
+
+| Park client | On time / due | Skipped | Stage CPU median in ms | Sampled CPU GHz | Active GPU MHz |
+| --- | --- | --- | --- | --- | --- |
+| Move 1,000 cards | 629 / 1,200 | 571 | 0.458 | 1.09 | 1,250 |
+| Move 10,000 cards | 624 / 1,200 | 576 | 0.980 | 1.16 | 1,250 |
+| Move 16,384 cards | 713 / 1,200 | 487 | 1.329 | 1.24 | 1,250 |
+| Pan 1,000 cards | 674 / 1,200 | 526 | 0.531 | 1.07 | 1,250 |
+| Pan 10,000 cards | 615 / 1,200 | 585 | 0.579 | 1.02 | 1,250 |
+| Pan 16,384 cards | 667 / 1,200 | 533 | 0.583 | 1.07 | 1,250 |
+| Terrain 1× | 1,161 / 1,200 | 39 | 0.404 | 0.87 | 550 |
+| One live program | 1,126 / 1,200 | 74 | 0.156 | 1.16 | 400 |
+| Ten live programs | 623 / 1,201 | 578 | 0.347 | 0.94 | 1,200 |
+
+Of the 3,969 skipped deadlines, 3,961 fell inside the runs and each followed a callback delayed by over half a refresh period. The other eight fell at the interval boundaries. Compare when the client finishes drawing with when Park takes a ready buffer. Keep skipped targets in the denominator. At the card cap, preparing the scene alone took 0.850 ms of wall time at the median. Check that cost separately. The 10× terrain setup exceeded the external 53 s timeout before the flight began. Allow the full 240 s setup budget before timing its 20 s flight.
+
+Repeat on the same physical Park output with the same input counts and release settings. Record CPU and GPU frequencies, actual refresh, skipped targets and frame times. Trace each miss to the responsible pass. A lost display or closed benchmark window invalidates the run.
 
 Use the measured output’s frames_on_time and frames_due for the 99 % check. Compare stage_compose_cpu_p50_ns directly with 1,000,000. Missing CPU data or zero due frames leave the result open. The older 97 % and 0.6 ms checks in stage-proof use different limits and the latter measures elapsed time. For motion and pan compare the reported scene counts with the requested counts. Every draw list must contain all the edges, even on a partial redraw. A cursor update alone gives no evidence about the list.
 

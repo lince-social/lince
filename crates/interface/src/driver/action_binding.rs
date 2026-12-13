@@ -85,7 +85,10 @@ fn declare(
                 "Lamp action binding",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            look::button(w, row, "Remove", move |w| {
+                w.remove(&[item]);
+                crate::store::forget(w, &[item]);
+            });
             if !w.is_inert(item) {
                 let local = w.cell_source(item).is_none();
                 controls(w, panel, cfg, pid, local);

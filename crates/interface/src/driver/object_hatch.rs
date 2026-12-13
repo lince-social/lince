@@ -84,7 +84,10 @@ fn declare(
                 "Editable hatch",
             );
             w.rows.handlers.entry(h).or_default().drag = true;
-            look::button(w, row, "Remove", move |w| w.remove(&[item]));
+            look::button(w, row, "Remove", move |w| {
+                w.remove(&[item]);
+                crate::store::forget(w, &[item]);
+            });
             controls(w, panel, cfg);
         }),
     );

@@ -1736,10 +1736,20 @@ pub(crate) mod tests {
     use super::*;
     use lince_wire::PlainTable;
 
-    pub const LATO: &[u8] = include_bytes!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../institute/assets/fonts/Lato/Lato-Regular.ttf"
-    ));
+    // The prebuilt harness may run on another host. Keep every face
+    // with the tests, including the fonts used for styled runs.
+    macro_rules! lato {
+        ($face:literal) => {
+            include_bytes!(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../institute/assets/fonts/Lato/Lato-",
+                $face,
+                ".ttf"
+            ))
+        };
+    }
+
+    pub const LATO: &[u8] = lato!("Regular");
 
     pub fn text_sys() -> TextSys {
         let mut db = FontDb::default();
@@ -1760,20 +1770,9 @@ pub(crate) mod tests {
 
     /// Lato's regular, bold, italic and bold italic faces, as faces 0–3.
     fn family_sys() -> TextSys {
-        let dir = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../institute/assets/fonts/Lato/"
-        );
         let mut db = FontDb::default();
-        for f in [
-            "Lato-Regular.ttf",
-            "Lato-Bold.ttf",
-            "Lato-Italic.ttf",
-            "Lato-BoldItalic.ttf",
-        ] {
-            db.push(
-                face_from_bytes(Arc::new(std::fs::read(format!("{dir}{f}")).unwrap()), 0).unwrap(),
-            );
+        for face in [LATO, lato!("Bold"), lato!("Italic"), lato!("BoldItalic")] {
+            db.push(face_from_bytes(Arc::new(face.to_vec()), 0).unwrap());
         }
         let (_, fonts) = PlainTable::new::<FontInstGpu>(256);
         let (_, glyphs) = PlainTable::new::<GlyphInfo>(16384);

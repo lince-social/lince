@@ -46,8 +46,8 @@ pub struct RolloutEvidence {
     pub start: Start,
     pub sampling_seed: u64,
     pub version: u32,
-    actor: Network,
-    critic: [f32; 5],
+    pub(super) actor: Network,
+    pub(super) critic: [f32; 5],
     pub steps: u32,
     pub rows: Vec<Rollout>,
 }

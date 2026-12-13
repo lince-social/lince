@@ -38,6 +38,9 @@ impl DeviceStage {
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
+            if super::check_stage(&self.status).is_err() {
+                return false;
+            }
             if pred(&self.status) {
                 return true;
             }
@@ -70,7 +73,7 @@ impl DeviceStage {
                 .iter()
                 .map(|f| f.load(Ordering::Relaxed))
                 .sum();
-            if before == after && idle(&self.status) {
+            if before == after && idle(&self.status) && super::check_stage(&self.status).is_ok() {
                 return true;
             }
             if Instant::now() >= deadline {
@@ -102,6 +105,8 @@ impl DeviceStage {
         if let Some(r) = self.raster_join.take() {
             let _ = r.join();
         }
+        // The thread can return a partial report after its Wayland parent disappears.
+        super::check_stage(&self.status)?;
         Ok(report)
     }
 }
@@ -238,4 +243,42 @@ pub(super) fn spawn_device<H: Host, R: Send + 'static>(
         grants,
         r,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Exercise the actual join and report path without a GPU or a desktop.
+    fn finished_device() -> DeviceStage {
+        let (ends, _content, _dynamics) = lince_wire::channels().unwrap();
+        let (stage, _grants, ()) =
+            crate::harness::spawn_null(Default::default(), ends, |_| ()).unwrap();
+        let report = stage.stop().unwrap();
+        let (ctl, _rx) = mailbox(4, None);
+        DeviceStage {
+            ctl,
+            outputs: 1,
+            status: Arc::new(StageStatus::default()),
+            join: Some(std::thread::spawn(move || Ok(report))),
+            raster_join: None,
+        }
+    }
+
+    #[test]
+    fn interrupted_device_samples_cannot_pass_as_completed_reports() {
+        let complete = finished_device();
+        assert!(complete.wait_until(Duration::ZERO, |_| true));
+        complete.stop().unwrap();
+
+        let failed = finished_device();
+        failed.status.fatal.store(true, Ordering::Relaxed);
+        assert!(!failed.wait_until(Duration::ZERO, |_| true));
+        assert!(failed.stop().unwrap_err().contains("fatal host"));
+
+        let closed = finished_device();
+        closed.status.close_requested.store(true, Ordering::Relaxed);
+        assert!(!closed.wait_until(Duration::ZERO, |_| true));
+        assert!(closed.stop().unwrap_err().contains("closed"));
+    }
 }

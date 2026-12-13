@@ -495,6 +495,9 @@ fn check_stage(status: &StageStatus) -> Result<(), String> {
     if status.fatal.load(std::sync::atomic::Ordering::Relaxed) {
         return Err("Stage stopped after a fatal host or event-loop error".into());
     }
+    if status.close_requested.load(std::sync::atomic::Ordering::Relaxed) {
+        return Err("The host closed the benchmark window during measurement".into());
+    }
     Ok(())
 }
 
@@ -714,7 +717,7 @@ impl Rig {
     pub fn wait_until(&self, timeout: Duration, pred: impl Fn(&StageStatus) -> bool) -> bool {
         let deadline = Instant::now() + timeout;
         loop {
-            if self.status.fatal.load(std::sync::atomic::Ordering::Relaxed) {
+            if check_stage(&self.status).is_err() {
                 return false;
             }
             if pred(&self.status) {

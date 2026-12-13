@@ -101,7 +101,7 @@ pub fn wait_pipelines(rig: &Rig) {
     }
     let deadline = std::time::Instant::now() + Duration::from_secs(120);
     while crate::gpu::cache::STARTUP.late_ns.load(Ordering::Relaxed) == 0
-        && !rig.status.fatal.load(Ordering::Relaxed)
+        && check_stage(&rig.status).is_ok()
         && std::time::Instant::now() < deadline
     {
         sleep(0.01);

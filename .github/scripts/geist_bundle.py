@@ -35,7 +35,8 @@ for line in Path(sys.argv[1]).read_text().splitlines():
                                   "profile": obj["profile"], "features": obj.get("features", [])}
     shutil.copy2(path,root / name)
 
-for expected in ("test-laboratory-geist_plan","lingua","particle","lince","lince-laboratory-worker","test-laboratory-geist","test-cell-geist","test-engine-karma_geist"):
+required = ("test-mobile-lince_mobile",) if "--mobile-only" in sys.argv[2:] else ("test-laboratory-geist_plan","lingua","particle","lince","lince-laboratory-worker","test-laboratory-geist","test-cell-geist","test-engine-karma_geist")
+for expected in required:
     if expected not in manifest["programs"]:
         raise SystemExit(f"Missing program {expected}")
 

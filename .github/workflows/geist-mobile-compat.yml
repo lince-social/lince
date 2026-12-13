@@ -1,0 +1,66 @@
+name: Geist mobile compatibility
+on:
+  push:
+    branches: [codex/geist-mobile-compat]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  CARGO_TERM_COLOR: never
+  RUST_MIN_STACK: "33554432"
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: "1"
+  LINCE_REVISION: ${{ github.sha }}
+  GIT_REVISION: ${{ github.sha }}
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  assemble:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 210
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: geist-mobile
+          fallback-scope: stage-checks
+      - name: Compile the mobile library tests
+        shell: bash
+        run: |
+          set -eo pipefail
+          sudo apt-get install -y --no-install-recommends patchelf
+          mkdir -p target
+          cargo test --locked --no-run --lib -p lince-mobile --message-format=json-render-diagnostics \
+            | tee target/messages.jsonl | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
+      - name: Prepare the local test suite
+        run: |
+          python3 -I -B .github/scripts/geist_bundle.py target/messages.jsonl --mobile-only
+          tar -C target -cf - geist-suite | pigz -1 > target/geist-suite.tar.gz
+      - name: Publish prebuilt programs
+        uses: actions/upload-artifact@v4
+        with:
+          name: geist-mobile-${{ github.sha }}
+          path: target/geist-suite.tar.gz
+          retention-days: 5
+          if-no-files-found: error
+          compression-level: 0
+      - name: Check the mobile preview
+        run: cargo check --locked -p lince-mobile --features preview --bin lince-mobile-preview
+      - name: Preserve compatible inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}

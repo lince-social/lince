@@ -37,6 +37,29 @@ See `crates/engine/src/commands.rs`, `crates/engine/src/commands/runner.rs`, `cr
 3. **Attach.** A joint, Square and Rule can reuse the same behavior definition. Resolve each installation to its own subject, grants and memory. A Rule targeting an existing running instance uses its identity and generation. Starting it again on a retry must never create a second controller. A separately created instance gets independent state.
 4. **Observe.** For a continuous controller, let Karma choose activation, limits and stop conditions. Publish only requested summaries, changes or terminal events back to Rules. Keep high-rate samples in the bounded live path. Use the existing memory-only Signal support where its scalar and freshness rules fit. Keep durable Command samples separate. Use causes and explicit delays to prevent an output from immediately retriggering itself.
 
+## Use any suitable observation in an equation
+
+Let a person pick a reading at any operand in the existing Condition editor. Browse the same sources offered to a Geist, including properties of the interface, object parts, live Signals, events and outputs of other behaviors. Show the native value, selected field, conversion and resulting number alongside a sample. Give the saved expression a stable reference to that mapping. Keep it usable with Frequencies, Record quantities, functions, arithmetic, comparisons, Threshold and Carry.
+
+| Available input | Meaningful operand | When to refuse it |
+| --- | --- | --- |
+| Quantity, switch or event | Exact quantity in a chosen unit, explicit true or false as 1 or 0, or count in a defined interval | Wrong dimension, ambiguous state, missed events or overflow |
+| Position, pose, vector or list | Height in a named frame, distance from a selected object, speed magnitude or count of authorized members | Changed reference frame, missing axis, unknown membership or invalid transform |
+| Text, structured output or tensor | A decimal parsed under a declared format, named field, class score or approved reduction | Ambiguous text, malformed structure, incompatible shape, non-finite value or unspecified rounding |
+| Audio, photo or video | Loudness over a window, number of visible objects or confidence in a spoken request | Missing window, unavailable processor, withheld access, stale sample or incompatible calibration |
+
+Reuse the exact decimal evaluator in `crates/nucleus/src/karma/condition.rs`. Preserve short-circuiting. Check dimensions and conversions before enabling the Rule. At execution freeze the required readings with their source revisions, sample times and validity. Respect the configured maximum age and skew. A missing or invalid required operand stops that evaluation before the Threshold, even if the Threshold accepts any number. Make the reason inspectable. A valid zero remains usable. An explicit test for availability can handle missing data.
+
+Parsing a number, measuring sound and recognizing a request are different operations. Show what runs, where, how often and with what uncertainty. Perform decoding and inference outside the arithmetic evaluator. Reuse a fresh result from a producer already feeding another consumer when the mapping, identity and permissions match. Preserve the existing distinction between requesting work and reading a Signal.
+
+## Every delegable operation as a Consequence
+
+Offer a direct feature action beside invoking a behavior. Use the shared owner request for both. A single Condition result can gate a many-argument operation. Map constants, the carried decimal, event payloads, authorized observations, typed processor outputs and explicit expressions independently to its slots. Bind the target by stable identity or an approved selection. Revalidate the inputs and the target before applying the operation. Keep typed values intact when they bypass arithmetic.
+
+For example, `freq(@lap) && signal(@clearance) >= 2` with a nonzero Threshold can start the [chair’s path](15-scenarios.lingua) when the named clearance is in metres. The coordinates, rotation and durations belong to the Consequence. The same check could start a selected video on a Square. The video goes directly to the presentation. Only the clearance enters the comparison.
+
+Apply the same mapping to the rest of Lince. A Rule can show a panel or zoom a view on an attached client, change an authorized Record or start a bounded backend job. Resolve presentation actions through the desktop owner in `crates/interface/src/geist/presentation.rs` and durable changes through their ordinary backend owners. A headless Rule must see when a presentation is unavailable. Never replay an old interface action on whichever window happens to be open later.
+
 ## Position on either side of a Rule
 
 In the Rule editor choose a selected occurrence and **Position along rail** as an input. Choose **Set drive target** on that occurrence as the Consequence. Show the axis, metres, permitted travel, duration and the distinction between a requested target and measured position. The same editor can choose a saved placement edit when the person explicitly wants a persistent change.

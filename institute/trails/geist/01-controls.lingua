@@ -57,6 +57,18 @@ For example, a decoder can publish an image, a caption and a score from one inpu
 
 **Data and effects have separate meanings.** Returning a number grants no control. To use it as torque, map it to the authorized argument of a specific hinge operation with a lifetime. To draw the same number, bind it to a presentation. The host owns targets, allowed argument slots and limits. A provider may propose an offered choice. Only the receiving feature can validate and commit it. Preserve the existing Pass, Apply and Release meanings for actions even when a reply also carries data.
 
+### Publish once and check every way in
+
+Generate the Karma reading picker, Consequence editor, interface event and action pickers, direct call and model offer from the same owner declarations. Expose the common operation with its native arguments even when a Rule or button can supply them all without inference. Give a newly installed feature the same treatment. Keep feature-specific validation and execution in the owner.
+
+| Owner declaration | What follows automatically once the shared editors and host are in place |
+| --- | --- |
+| Observation or result | Offer the field as a typed source, including its valid [numeric projections](08-karma.lingua) for equations. List missing adapters explicitly. |
+| Event | Offer a trigger with a stable source, occurrence identity, time and typed payload. Distinct presses remain distinct even when their values match. |
+| Writable operation | Offer the same versioned target, arguments, bounds, lifetime, confirmation and recovery from each permitted caller. Support operations that take no arguments. |
+
+Compare callers under equivalent grants. A disabled control, private reading, local-only presentation or action requiring personal confirmation retains those constraints. Show the reason where permitted. A model that may return text has permission to propose text. Displaying it, using it as a Record edit and treating it as an input to another decision each require an appropriate destination. Never infer executable instructions from the text itself.
+
 ### Migrate through the existing owners
 
 At `e29466e33`, `crates/nucleus/src/geist.rs` has named reads, expressions, runtime selection, action slots and a result. `crates/cell/src/geist/providers.rs` handles numerical vectors and structured JSON. Laboratory’s `control/mod.rs` and `control/binding.rs` already map numerical channels, decisions and durations. None of those contracts alone describes the lifetime of a video frame travelling through a processor to a presentation.

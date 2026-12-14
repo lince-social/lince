@@ -27,6 +27,16 @@ Give the existing inspector one editable list of connections. Each row shows **F
 
 Build this into the existing inspector and Square. Reuse the image and text presentation facilities in `crates/sands/src/` and the live media surface from [09](09-deployment.lingua). Keep saved styling, layout, ordinary editing and removal intact. A transient result must never overwrite the underlying Record or save the last frame in the scene by accident.
 
+### Interface Behaviors
+
+Select a button and choose **When activated → Move object**. Pick the chair in the scene, mark its destination, choose a rotation and duration, then preview the path. A second button can apply one impulse. Let a slider supply the magnitude and the activation supply the time. Also offer a direct link to an existing Rule or saved behavior. Keep a simple direct action usable without creating a Rule, model, script or Command.
+
+Use the selection editor connected by `crates/interface/src/geist.rs` to the item’s Behaviors section. Extend the existing named events in `crates/sands/src/sand.rs` with an authenticated source identity and typed payload. Preserve existing names, toggles and handlers. The displayed name alone cannot identify or authorize a source. Keep the Operation Sand and ordinary keyboard commands working through their original owners.
+
+Show **When**, optional **Condition**, **Action**, **Target** and **Arguments**. Allow multiple explicit destinations and show their order. Offer activation, press, release, value change and Area entry only where the owner emits those events. Default a button to a single activation across pointer, keyboard and accessible input. Prevent a press and its resulting click from applying two impulses. Distinguish a deliberate second activation from a retry.
+
+Use the ordinary disabled, focus, modality and confirmation rules. Retire pending deliveries when the source is replaced or the mapping is revoked. A held effect needs a release path for lost focus or removal. Display the accepted action and actual result. A newly mounted object with the same label cannot inherit a pending event. Reject immediate cycles such as a button activating itself through a Rule.
+
 ### Reuse a saved behavior in Karma
 
 From an object's Behavior inspector, show which Rules use it and offer to create one. In a Rule, choose a saved behavior from the Condition or Consequence. Show the same mapping, the selected occurrence, whether the result is already available or needs a new call, and the cost of that choice. Allow a person to bind a constant, the carried value, a Signal or an authorized object field to each input. Show where each result goes. Let them change a mapping for this use without editing other uses.

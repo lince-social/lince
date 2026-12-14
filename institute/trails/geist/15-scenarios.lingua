@@ -36,6 +36,22 @@ For a reproducible bridge control use a 2 m clear channel with level banks and t
 
 For the local branch give each stone at most four nearest neighbors in a declared radius with ID tie breaks and one 16-byte signal per neighbor every 100 ms, delivered on the next interval. Repeat with delayed or missing messages and permuted storage order. Record messages, work, unresolved placements and planning time. Report passive, actively supported and incomplete crossings separately.
 
+## A chair that listens, jumps and follows a triangle
+
+Build the chair with the ordinary editor. Use the [motion operations](02-time.lingua) on the same selected occurrence in three independent trials. Keep this experiment separate from the stability test below. A permitted floating path can be delightful here and would invalidate a test of passive stability.
+
+**A predictable Rule.** Define a local frame with two horizontal axes and up, in metres. Start at A = (0, 0, 1). At each permitted 12 s Frequency occurrence, run A → B = (2, 0, 1) → C = (0, 2, 1) → A. Take 4 s per straight leg. Turn +120° around up on each leg. Keep accumulated yaw so a full rotation is visible. The author explicitly chooses a kinematic path above the floor. The ordinary Rule, three moves and interpolation suffice. No model, shell or per-frame Rule is needed.
+
+Use a common timeline for the reference trial. Align the Frequency occurrence with the start boundary once. Finish the previous path before accepting the next. If the simulation is paused or a prior path still owns the chair, report a skipped start and avoid a burst on resume. Check position and yaw halfway along each leg and at the corners. Repeat at different display rates. At 2 s the chair is at (1, 0, 1) facing +60°. At 12 s it is back at A after one complete turn.
+
+**A button.** In a separate physical trial put the chair at rest on a floor, release the path and enable gravity. Bind a Square’s activation to a bounded upward impulse at the centre of mass. Check the owner’s impulse receipt, lift and landing. A second control starts the same triangle as the Rule in the kinematic trial. Removing either control must leave the chair and separately installed Rule intact.
+
+**A voice and a personality.** Give a model a permitted audio window, the chair’s current state, nearby obstacles and a short history of the player’s requests. Use audio directly where supported or an explicit speech recognizer followed by a language model. Let a playful chair hesitate, turn toward the speaker and hop on “jump”, or choose a smaller hop under a low ceiling. Give a cautious chair the same inputs and different preferences. Expose only the movements the player selected, with bounds on impulse, duration, travel and repetition. A model may decline or ask for clarification. The motion owner checks each proposal against the current scene and performs the timed movement.
+
+Also try a predictable response to speech. Supply a validated jump request score to a Condition and let a Rule apply the same impulse as the button once per utterance. Ignore interim transcripts and duplicate deliveries. Treat uncertain, late or revoked input as unavailable. Keep microphone access, external disclosure and recording separate. Use generated audio for the repeatable case. Record permitted decisions for replay and judge new model responses by their allowed effects and fit to the situation. Wording and exact trajectories may vary.
+
+Retarget the same behaviors to a second compatible object. A missing motion capability must appear in the editor before activation. Keep all scenario-specific choices in the saved binding and Rule. No feature handler should need to recognize a chair, a particular sentence or a model.
+
 ## A chair that resists a push
 
 Apply an identical family of pushes at measured heights. Compare three responses. An invisible force counters the push. A feedback policy shifts a movable mass under the seat. A design search changes leg spread, foot material and joint stiffness. Measure slip, tipping angle, peak reaction, seating comfort proxy, intervention work and recovery. Test on a different floor. Remove the controller and show which improvements are inherent in the chair.

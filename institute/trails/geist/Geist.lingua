@@ -24,10 +24,14 @@ The person building a feature describes its readings and operations once. The pe
 ```mermaid
 flowchart LR
     A[Observations and events] --> B[Select and convert inputs]
-    B --> C[Rule, function or model]
-    C --> D[Validate and map results]
+    B -->|Numeric readings| R[Karma Rule]
+    B --> C[Function or model]
+    B -->|Direct event| D[Bind typed arguments]
+    R -->|Consequence| D
+    C -->|Validated results| D
     D --> E[Show or play]
     D --> F[Signal or next processor]
+    F -->|Next reading| A
     D --> G[Propose a change]
     G --> H[Feature checks and applies]
     H -->|Next observation| A
@@ -41,6 +45,16 @@ flowchart LR
 | Act on a result | A score from that same processor → a dated Karma Signal → a Rule, or a second controller | Which observation led to a change and which other results were only displayed |
 
 An output can be useful on its own. A transformation can turn sound into text, a number into a plot, or a clip into another clip. One result may feed several destinations and one decision may depend on several sources. A Rule, ordinary function, numerical solver, planner, learned policy, language model or external service can participate wherever its declared inputs, outputs and timing fit. Keep the feature, the callable and any conversion between them independently replaceable.
+
+### The same controls for a Rule, a button and a model
+
+Register a feature’s readings, events and operations once. Use that description in the [Karma editor](08-karma.lingua), [interface Behaviors](06-goals.lingua) and the model’s offer. A person can go straight from a button to an operation, add a Rule when a decision depends on an equation, or give a model room to choose among operations. The target and its limits can stay the same through all three changes.
+
+- **Into a Condition.** Make every authorized observation available for selection. Use a number directly or derive a named numeric reading. Offer height from a pose, the count of objects in an image or a jump request score from speech. Explain any missing conversion. Preserve the original data for destinations that understand it.
+- **Out of a Consequence.** Offer every delegable operation at the same level of detail available to a model. Each argument can come from a different source. A Rule can pass a video to a Square even though its Condition only checked a number. A fixed action needs no model.
+- **From the interface.** An activation, value change or Area entry can use the same action picker. Choose whether to run the action directly, evaluate a Rule or ask a policy. The event identifies what happened. The chosen binding determines what is allowed to follow.
+
+Build [one chair](15-scenarios.lingua) that can follow a predictable triangular path, jump on a button press or respond playfully to the player’s voice. Change who decides and keep the motion controls reusable on another object. Prove the same reuse on a presentation and a backend Record.
 
 ### One behavior, several ways to use it
 
@@ -117,37 +131,37 @@ Freeze the identities, operation descriptors, model and owner interfaces, activa
 ### Refactor and verification order after the signal
 
 1. **Start 01 and 16 together.** Pin a baseline on `main`. Freeze the shared [connection contract](01-controls.lingua), migration examples and [acceptance cases](16-verification.lingua) before extending the runtimes. Reconcile native operations with their client or headless handlers. Repeat the cross-profile comparisons after `3c6ba4010` with the same fixtures and seeds.
-2. **Build A in parallel.** Connect motion and Karma in [02](02-time.lingua) and [08](08-karma.lingua), authoring in [06](06-goals.lingua), and callable adapters and media in [09](09-deployment.lingua). Prove the carriage, Command-backed calculation and video-to-Square paths through the same host. Reuse one behavior from an object and from a Rule. Keep the unfamiliar control, headless Rule, direct and Fiote comparisons, revocation and replay.
+2. **Build A in parallel.** Connect motion and Karma in [02](02-time.lingua) and [08](08-karma.lingua), authoring in [06](06-goals.lingua), and callable adapters and media in [09](09-deployment.lingua). Prove the carriage, Command-backed calculation and video-to-Square paths through the same host. Compare direct, button, Rule and model access to one new operation. Reuse one behavior from an object and from a Rule. Keep the unfamiliar control, headless Rule, direct and Fiote comparisons, revocation and replay.
 3. **Split B and C.** Use the same wind trace for redesign and learning. In C, train the [return-to-rest controller](07-training.lingua) and separately reproduce the three failed swing training seeds against the reference controller. Separate infeasible designs, learning failures and missing measurements in the trial matrix.
 4. **Start D after B.** Run capture and material accounting independently while C continues. Open [Workspace 110](08a-workspace.lingua) alongside 08–09. It can use separate CI jobs and the next free hardware slot. No Geist stage depends on it.
-5. **Bring E into F.** Start 14 after D and the core of 15 after B and C. Finish the regional comparisons after D. Repeat the joined journeys, recovery, authority checks and isolated measurements from [16](16-verification.lingua) on the same corrected revision. Record isolated, paired and full results separately.
+5. **Bring E into F.** Start 14 after D and the core of 15 after B and C. In 15, compare the [same chair](15-scenarios.lingua) under a Frequency, a button and a voice-driven model. Finish the regional comparisons after D. Repeat the joined journeys, recovery, authority checks and isolated measurements from [16](16-verification.lingua) on the same corrected revision. Record isolated, paired and full results separately.
 
 For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
 
 ## Implementation register
 
-**All 16 stages have a first implementation. Seven have explicit follow-up work for multimodal behavior and Karma integration. All 16 require integrated verification.** The register describes the baseline at `e29466e33`. “Extend” identifies required changes to that baseline. Reuse the common contract throughout the other stages, including prediction, reconstruction and design. Keep every original acceptance condition. Add observations to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. A passing example closes only that example.
+**All 16 stages have a first implementation. Eight have explicit follow-up work for shared controls, multimodal behavior and Karma integration. All 16 require integrated verification.** The register describes the baseline at `e29466e33`. “Extend” identifies required changes to that baseline. Reuse the common contract throughout the other stages, including prediction, reconstruction and design. Keep every original acceptance condition. Add observations to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. A passing example closes only that example.
 
 Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
 
 | Stage | Code status | Point and implementation |
 | --- | --- | --- |
-| 01 | Extend | **Unify named values, events, streams and effect permissions.** Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
-| 02 | Extend | **Separate placement, motion targets and bounded forces on user assemblies.** Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
+| 01 | Extend | **Generate the model offer, Karma choices and interface Behaviors from the same readings, events and operations.** Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
+| 02 | Extend | **Separate placement, timed motion, targets and impulses on user assemblies.** Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
 | 03 | Coded | Combine named fields, group membership and per-member decisions. Keep gains, generations and forces inspectable. See `dynamics/src/areas.rs` and `control/scene/motion/solver/layers.rs`. |
 | 04 | Coded | Prepare a timed change, transfer state, measure exchange and check the owner again at Keep. See `control/scene/motion/redesign.rs`, `engineering/insertion.rs` and `interface/src/geist/design/`. |
 | 05 | Coded | Drive part and joint coordinates, inspect loaded reach, rebuild a fastener and edit board and die candidates. See `engineering/`, `ecad/src/`, `study.rs` and `interface/src/geist/panel/engineering.rs`. |
-| 06 | Extend | **Edit the same connections from a selection, Square, Rule or saved Command.** Compose a goal through the editor, Fiote or the host API, reserve work and retain or discard outcomes. See `goals.rs`, `worker/`, `interface/src/geist/panel/` and `cell/src/geist/decisions.rs`. |
+| 06 | Extend | **Bind interface events directly to actions. Edit connections from a selection, Square, Rule or saved Command.** Compose a goal through the editor, Fiote or the host API, reserve work and retain or discard outcomes. See `goals.rs`, `worker/`, `interface/src/geist/panel/` and `cell/src/geist/decisions.rs`. |
 | 07 | Extend | **Train and evaluate a torque-only return to rest through the deployed mapping.** Prepare recorded and corrected examples, select a local or external trainer, pause, resume, compare and export. See `control/project.rs`, `control/train/`, `control/jobs/` and `cell/src/geist/lab/training.rs`. |
-| 08 | Extend | **Read position or a calculated result in a Condition. Bind a Consequence to an operation or controller.** Invoke a binding from a Rule or Program, read a Signal, start bounded work on Cell startup and retain offline rules. See `engine/src/karma_geist.rs`, `cell/src/geist/activation.rs`, `learning/karma/` and migration `0053_karma_events_and_geist.sql`. |
+| 08 | Extend | **Use any suitable reading in a Condition. Map typed arguments to every delegable operation in a Consequence.** Invoke a binding from a Rule or Program, read a Signal, start bounded work on Cell startup and retain offline rules. See `engine/src/karma_geist.rs`, `cell/src/geist/activation.rs`, `learning/karma/` and migration `0053_karma_events_and_geist.sql`. |
 | 09 | Extend | **Use the same typed inputs, outputs and conversions with a Command, service or prepared model.** Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
 | 10 | Coded | Learn transitions, evaluate forecasts and compare a learned ranking with a simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
 | 11 | Coded | Page through scoped world observations and dependencies, revalidate grants and invalidate changed evidence. See `journal/src/model/query/`, `journal/src/model/context/` and `interface/src/scene_doc/fiote_context.rs`. |
 | 12 | Coded | Register and reconcile captures, partition masks and promote or restore editable proxies. See `site/project/capture.rs`, `site/project/photos.rs`, `site/project/measured.rs` and `world/src/registration.rs`. |
 | 13 | Coded | Survey terrain, reweigh and reserve stock, inspect a lot and reconcile material and geometry on adoption. See `site/project/ground.rs`, `site/project/inventory.rs` and `site/project/publication.rs`. |
 | 14 | Coded | Plan from selected terrain and parts, compare alternatives and retain a replayable branch. See `site/project/planning.rs`, `interface/src/geist/panel/site.rs` and `interface/src/geist/design.rs`. |
-| 15 | Coded | Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
-| 16 | Extend | **Verify migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
+| 15 | Extend | **Make one chair follow a triangle, jump on activation and respond to speech through reusable controls.** Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
+| 16 | Extend | **Check access and effects across callers, migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
 
 ### Scope of this pass
 

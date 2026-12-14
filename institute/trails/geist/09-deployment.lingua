@@ -44,6 +44,26 @@ For each edge show a direct match, an explicit conversion or a precise incompati
 
 Version the complete chain including field selection, encoders, model, decoders and routing. Test conversions with paired examples and boundary failures. Require explicit choices for rounding, loss, clipping, coordinate transforms and ambiguous matches. Changing a schema, time base or model revision invalidates the affected prepared routes. Recheck them before resuming. A slow planner may update a target for a fast local loop. Admit the planner into the loop itself only if its measured timing fits.
 
+### Choose how the calculation runs
+
+Keep a single input and result contract as the implementation changes. A Command is one way to provide a result. A Rule can also use a prepared controller or a service directly. Record which implementation ran, with its revision, data access, state and cost.
+
+| Execution choice | Good fit | Work to reuse |
+| --- | --- | --- |
+| Saved Command | Occasional checks and existing scripts or tools | A new process runs for a fresh request. A client calling an already running service can still reuse the service's loaded model. Prefer a direct program when a shell adds nothing. |
+| Persistent worker or service | Repeated calls, external dependencies, large models or streams | Prepare the model once per compatible session. Reuse the connection where supported. Bound outstanding work and define readiness, idle expiry, cancellation and restart. |
+| Prepared local controller | A supported model or formula on a tight simulation deadline | Validate mappings and allocate buffers on activation. Reuse the executable plan and immutable weights, with independent state for each instance. |
+
+For example, a Command can use a local [Ollama service](https://docs.ollama.com/faq) that keeps its model loaded. A tool reading an ONNX file can instead keep an [inference session](https://onnxruntime.ai/docs/api/python/api_summary.html) alive in a worker. Both can expose the same field to Karma if their declared meaning and validation agree.
+
+**Add an opt-in Command adapter.** Pin the saved definition and the authorized execution host. Supply a bounded, versioned request on standard input to a program that supports it. Decode one declared result from standard output, with diagnostics on standard error. Keep the script, program and arguments fixed. Never splice observations or model output into shell code. Leave ordinary Commands and the existing single-decimal query unchanged. A wrapper can translate the request for an existing tool. Use the scoped media transport for large buffers.
+
+Running a program grants it its normal operating-system access. Show that distinction before enabling a Command. Preserve host, actor, execution and revision checks. Enforce the binding deadline and size limits, including for a Command that normally allows an unlimited run. Keep private payloads out of persistent history unless retention was explicitly granted. Reject a route that cannot meet that policy. A timeout or malformed reply supplies no new control. Reconcile uncertain external effects before retrying.
+
+Reuse the prepared controller in `crates/laboratory/src/geist/control/binding.rs` and its supported ONNX subset in `crates/laboratory/src/geist/control/model/onnx.rs`. Check `crates/cell/src/geist/lab.rs` and `crates/cell/src/geist/providers.rs` separately. The Cell model path opens an artifact for inference and the structured exchange opens a connection per request. Confirm actual reuse before promising a fast loop. Keep large or slow models on a schedule they can meet. They may choose a goal while a local controller tracks it.
+
+Share immutable preparation only across compatible revisions and authorized contexts. Keeping weights loaded does not justify reusing an old answer or sharing conversation, recurrent or controller state. Never replace a script with another implementation, change its side effects or move data to a new provider without explicit selection and revalidation.
+
 ### Multimodal input and output
 
 Accept and produce photos, video frames and clips, live streams, audio blocks, text and structured fields in the same invocation. Each result may have its own cadence. A streaming processor can consume many frames before returning one answer, emit several results per input or produce a continuous feed. Distinguish partial text, a final result, stream end, cancellation and failure. Commit an action only on a declared complete decision.

@@ -27,6 +27,12 @@ Give the existing inspector one editable list of connections. Each row shows **F
 
 Build this into the existing inspector and Square. Reuse the image and text presentation facilities in `crates/sands/src/` and the live media surface from [09](09-deployment.lingua). Keep saved styling, layout, ordinary editing and removal intact. A transient result must never overwrite the underlying Record or save the last frame in the scene by accident.
 
+### Reuse a saved behavior in Karma
+
+From an object's Behavior inspector, show which Rules use it and offer to create one. In a Rule, choose a saved behavior from the Condition or Consequence. Show the same mapping, the selected occurrence, whether the result is already available or needs a new call, and the cost of that choice. Allow a person to bind a constant, the carried value, a Signal or an authorized object field to each input. Show where each result goes. Let them change a mapping for this use without editing other uses.
+
+From a saved Command, offer to describe its inputs and outputs for use as a processor. Show the exact program, execution host, data disclosed and retained, and one sample result. Opening or inspecting the mapping never launches it. Keep ordinary Run and command history available. Link the Rule occurrence, behavior revision, Command invocation when present and feature receipt so a person can follow one decision from any of those views.
+
 ## Compose an experiment from operations
 
 Replace routing by a closed list of studies with a versioned description of named roles, observations, transforms, event sources, policies, owner operations, constraints, measures, methods, budgets and desired products. A template supplies values for these fields. Give every node typed inputs, result channels, version and cost. Validate edges, required fields, time bases, units, eligibility, feedback delays and total resource bounds before creating a job. Resolve native functions by registered ID. Compile the description once into subscriptions, prepared local steps, worker jobs, action routes and independent evaluation.

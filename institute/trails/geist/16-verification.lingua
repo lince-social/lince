@@ -15,6 +15,7 @@ Put the proposed fixture files under `crates/laboratory/tests/fixtures/geist/v1/
 
 | Fixture | Fixed input and expected result | Negative control | Producers and consumers |
 | --- | --- | --- | --- |
+| Command and Karma | A saved Command supplies a decimal to a fresh Rule query. Read it back as a Signal. Use the same calculation with named inputs from a Rule and a selected joint. | Repeat a reference, edit the Command while pending, deny execution, return malformed output and revoke the target. Require no duplicate or stale action. | 01, 06, 08, 09 |
 | user-built carriage | Run the [two crossings](08-karma.lingua) on a rail assembled in the editor. Compare direct, Rule and provider control on the same drive. | Block travel, remove the motor and replace the joint in separate trials. No fallback placement edit. | 01, 02, 06, 08, 09 |
 | settle | Train the [torque-only controller](07-training.lingua) in Lince. Check typed and text inputs on identical initial states, including after reload. | Supply stale speed, a wrong axis, non-finite output and excess torque. No unauthorized motion or excess applied torque. | 01, 02, 07–09 |
 | processed feed | Combine generated video, a photo, text and audio. Bind the returned video and caption to a Square, the returned audio to a private consumer and a score to Karma. | Revoke only the display, then the source. Check remaining consumers and the last frame after each revocation. | 01, 06, 08, 09, 12 |
@@ -45,6 +46,12 @@ For the media case generate numbered asymmetric frames, a coloured reference pat
 Repeat with a separately registered callable whose output fields and units require an explicit adapter. Replace the Square with another authorized consumer and repeat headlessly. Change no feature or provider code to make these substitutions. Save and reopen with new live handles. Compare source, conversion and output revisions and use recorded outcomes for replay. When retention is forbidden, report the unavailable evidence and use generated media for reproducibility.
 
 Inject missing and reordered frames, audio gaps, delayed replies, a format change, a slow consumer, denial of external disclosure and cancellation with full queues. Measure capture-to-result and result-to-display time, skew, gaps, peak in-flight bytes, queue depth and dropped or rejected samples against the binding’s declared limits. Confirm no expired control, duplicate action, retained private frame or activity after the final release. Use software rendering and a private audio buffer in CI. Measure actual presentation on the isolated reference PC.
+
+### Check reuse from the object and from Karma
+
+Extend `crates/engine/tests/command_queries.rs` and `crates/cell/tests/geist_karma.rs`. Count process launches as well as Rule outcomes. Two references to one fresh Command in a single attempt must use one calculation. Reading its valid Signal or opening the editor must launch none. An ordinary Command Consequence keeps its existing history semantics. Confirm that text resembling shell syntax travels unchanged as data. Check that raw inputs and responses stay out of history when retention is denied.
+
+Bind the same controller to two occurrences. Invoke one through a Rule with the Condition value and selected object fields. Retry Start, read a score, then Stop while a result is pending. Require one activation, no actuation from reading the score and no late torque. The other occurrence must keep its own state. Replay with recorded responses and verify that no process or service is contacted.
 
 ### Work that can start together
 
@@ -206,6 +213,14 @@ Start with 64 queued local events per active controller, one pending numerical i
 Use `crates/worker/src/limits.rs`. Laboratory ceilings are 1 GiB, 2 cores, 8 tasks and 600 s per job. Reconstruction ceilings are 2 GiB, 2 cores, 8 tasks and 1,800 s. Choose smaller measured limits for each workload. Reserve aggregate memory and CPU before parallel dispatch. Under pressure queue, downshift optional preview detail or refuse a job with its reason. Never change physics resolution, decision cadence or evaluation budget silently. Register new bounded study methods with `lince_laboratory::METHODS` and exercise cancellation through the same launcher as the product.
 
 Use a release build for native timing and the corresponding `measure` build for counters. Alternate passive and enabled runs with identical fixtures, inputs and camera paths. For sustained work use 10 s warm-up then five 60 s runs per scale. For one-shot latency record at least 100 samples and report cold starts separately. Use nearest-rank percentiles and worst-run results. Record CPU/GPU, build flags, throttling, seeds, frame deadlines, allocation counts, queue peaks, bytes read and retained, refusals, skipped samples and trace gaps. Repeat every showcase at 1×, 10× and 100× counts. For a hard semantic limit use independent copies or measure the largest admitted case and explicit refusal above it. Increasing the number of sleeping objects must not cause one evaluation per sleeping object.
+
+### Measure the cost of calling a model
+
+Start with a small deterministic calculation and a supported model. Fix the inputs, output tolerance, revisions, machine, cadence and number of calls. Compare a saved Command that starts a runner each time, a Command client calling a warm service, a direct binding to that same service and a prepared local controller. Use the same model, preprocessing, initial state and output conversion where supported. Include the ordinary Cell invocation of the same artifact to check whether loading and dispatch repeat. Report incompatible routes separately. Check equal results, action limits and release behavior before comparing speed.
+
+Measure cold startup and warm calls separately. Include a trivial echo to expose the cost of dispatch. Count process launches, model loads, connections, bytes copied and durable writes. Record queue, startup, conversion, inference, validation and application times, end-to-end p50, p95 and p99, missed deadlines, CPU use and retained memory at rest. Compare the Command client and direct client with the same server already warm. Verify the server’s model load count before attributing a difference to the client. Avoid attributing differences between distinct runtimes to shell overhead.
+
+Use the existing 50 Hz targets for controllers. Compare single calls and sustained runs separately. Never put a process launch or blocking service request on a solver tick. An occasional Rule can use the simplest authorized route that meets its own deadline. Record the measured reason for changing routes. Run equivalence checks in CI and measure performance exclusively on the reference machine, one run at a time.
 
 ## A repeatable acceptance run
 

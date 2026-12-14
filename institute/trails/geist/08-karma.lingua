@@ -17,6 +17,26 @@ Keep the existing Rule sentence **Condition → Threshold → Consequence**. Mak
 
 For example, a committed inventory quantity wakes a Rule. Its threshold allows a forecast for that item. The forecast produces a dated shortage Signal. A second Rule may propose updating a planning Record. The target owner checks the current value and records one Fact if the update is authorized. Removing the presentation has no effect on this installed automation. A revoked grant between forecast and update must leave the proposed change unapplied. A stale forecast supplies no new value.
 
+## What a Command already provides
+
+A saved Command can run a fixed shell script or a program with fixed arguments. A local wrapper can call an installed model service or load a model with a compatible runner. It can already supply a number to a Rule if it knows how to obtain the input. Preserve these distinctions in the editor and in saved Rules.
+
+| Existing choice | What actually runs |
+| --- | --- |
+| `query_command(@reader)` in a Condition | Request a fresh calculation. The worker runs the Command and resumes the occurrence. Repeated references in the same attempt share the result. Successful numeric output must be one decimal number on standard output. |
+| `signal(@reader)` in a Condition | Read the latest valid sample. No new process starts. Missing, failed and expired readings must remain distinguishable from zero. |
+| Run a saved Command as a Consequence | Execute the saved definition on its authorized host. Ordinary execution records the outcome. Printing a number here does not automatically publish a numeric Signal. |
+| Invoke a Geist as a Consequence | Dispatch a pinned binding. The ordinary Rule can already carry its decimal result into the decision at `/event/inputs/result/value`. A binding can also start or stop bounded work. |
+
+See `crates/engine/src/commands.rs`, `crates/engine/src/commands/runner.rs`, `crates/engine/src/rule_runtime.rs` and `crates/nucleus/src/karma/geist.rs`. The existing Command runner does not automatically receive the selected object's state. Its numeric path records the sample and a Fact. Preserve the difference between requesting new work and consuming what has already been measured.
+
+### Make the same behavior available to ordinary Rules
+
+1. **Read.** Choose a named result and its numeric projection, unit, maximum age and validity conditions. For a fresh prediction, request one evaluation on the chosen event and evaluate the dependent Condition on its correlated result. Keep waiting outside the evaluator. A request for a fresh sample cannot silently reuse the last one. The new behavior picker may offer as a Condition only an observation or calculation approved for that purpose. An arbitrary Command can have side effects. Keep its execution permission explicit. Reading a stabilizer’s score cannot also apply its torque.
+2. **Invoke.** As a Consequence, choose decide once, start or stop. Extend the existing carried value with named inputs validated against the binding. Freeze readings and occurrence identity together. Give each Rule only its declared inputs, output routes and allowed operations. A processor may supply information without owning the following action.
+3. **Attach.** A joint, Square and Rule can reuse the same behavior definition. Resolve each installation to its own subject, grants and memory. A Rule targeting an existing running instance uses its identity and generation. Starting it again on a retry must never create a second controller. A separately created instance gets independent state.
+4. **Observe.** For a continuous controller, let Karma choose activation, limits and stop conditions. Publish only requested summaries, changes or terminal events back to Rules. Keep high-rate samples in the bounded live path. Use the existing memory-only Signal support where its scalar and freshness rules fit. Keep durable Command samples separate. Use causes and explicit delays to prevent an output from immediately retriggering itself.
+
 ## Position on either side of a Rule
 
 In the Rule editor choose a selected occurrence and **Position along rail** as an input. Choose **Set drive target** on that occurrence as the Consequence. Show the axis, metres, permitted travel, duration and the distinction between a requested target and measured position. The same editor can choose a saved placement edit when the person explicitly wants a persistent change.

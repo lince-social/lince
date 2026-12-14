@@ -13,7 +13,7 @@ Keep four things separate when saving the work.
 
 - The **feature interface** describes named senses and actions, units, timing, limits, missing-data behavior and the version of those meanings.
 - The **policy** holds the rule, model or composition, its preprocessing, its expected inputs and outputs, any skills it calls, its version and its tested operating conditions.
-- The **binding** maps the roles to actual occurrences, Areas and ports. It records permissions, limits, priorities and the selected policy revision for this scene.
+- The **binding** maps the roles to actual occurrences, Areas and ports. It records required permissions, limits, priorities and the selected policy revision for this scene. Each installation resolves the actual grants locally.
 - The **running instance** holds memory, pending events, random state, cooldowns and current influences. Two instances can share expensive weights while keeping different memories.
 
 A fifth resource, the experiment, preserves how a result was obtained. A policy can be distributed without its entire training dataset. Its description should still say what it learned from and where it failed.
@@ -32,9 +32,32 @@ Keep the owner and model registries independent. One additional feature implemen
 
 Ship native paths for bounded rules, Karma programs, dense networks and portable model packages, plus the ONNX profile below. Add a versioned provider interface for arbitrary other architectures and rule engines, including externally hosted, stateful, generative, vision, audio, graph and multimodal systems. A model outside the embedded profile must be usable through a compatible registered runner with its own dependencies. Support a local service and an authorized remote provider, with capability negotiation, bounded transfers, cancellation and streamed progress or results. Supply an independent example runner and trainer. No packaged script executes on import.
 
-Extend the numerical request and reply path to carry schema-tagged values and operation choices. Include events with no numeric arguments, exact decimals, enums, nested fields, sequences, text, tensors and scoped media references. A model can name only an offered operation and authorized target handles. Assemble a proposed command from its validated arguments. A vision encoder can feed a rule, a language model can select a planner, and a planner can delegate a fast loop. Reject a missing conversion with the exact field and a route to supply a decoder, estimator or compatible runtime.
+Use the [shared binding](01-controls.lingua) for every request and result. Include events with no numeric arguments, exact decimals, enums, nested fields, sequences, text, tensors and scoped media references. A model can name only an offered operation and authorized target handles. Assemble a proposed command from its validated arguments. A vision encoder can feed a rule, a language model can select a planner, and a planner can delegate a fast loop. Reject a missing conversion with the exact field and a route to supply a decoder, estimator or compatible runtime.
 
 Provide a library indexed by role and interface. A user must be able to choose an external service, preview its real response, save a mapping without local weights and later reconnect it. Store a logical dependency and its expected identity and revision. Resolve the actual endpoint, credentials, data grant and live authority locally. A headless installation may use an explicitly provisioned service under its own grant. Replacing the endpoint or a model behind it requires rechecking identity, examples and approval.
+
+## Connect any callable by what it accepts and returns
+
+Support an ordinary local function, a stateful algorithm, an executable behind a registered worker and a service behind an authorized provider. A compatible callable needs no weights, training interface or knowledge of Lince. Its adapter describes named inputs, outputs, timing, resource limits, cancellation and state. Keep endpoint configuration and access local. A person can supply an adapter for an existing protocol without changing the producer or destination.
+
+For each edge show a direct match, an explicit conversion or a precise incompatibility. Bind both directions. For instance, serialize typed state for a text service, parse its reply to named quantities, validate them and bind only the selected field to a drive. A free-form answer can be displayed immediately as text. To drive a feature it needs an approved decoder and an independently valid result. Never execute returned text. A pose estimate from pixels is an inference with calibration, uncertainty and cost. Changing millimetres to metres is an exact scale conversion. Show the difference.
+
+Version the complete chain including field selection, encoders, model, decoders and routing. Test conversions with paired examples and boundary failures. Require explicit choices for rounding, loss, clipping, coordinate transforms and ambiguous matches. Changing a schema, time base or model revision invalidates the affected prepared routes. Recheck them before resuming. A slow planner may update a target for a fast local loop. Admit the planner into the loop itself only if its measured timing fits.
+
+### Multimodal input and output
+
+Accept and produce photos, video frames and clips, live streams, audio blocks, text and structured fields in the same invocation. Each result may have its own cadence. A streaming processor can consume many frames before returning one answer, emit several results per input or produce a continuous feed. Distinguish partial text, a final result, stream end, cancellation and failure. Commit an action only on a declared complete decision.
+
+| Boundary | Required behavior |
+| --- | --- |
+| Acquire | Subscribe to a permitted source on demand. Carry source, generation, sequence, capture interval, clock and validity. For images and video specify size, orientation, pixel format and colour space. For audio specify sample type, rate, channels and duration. Check bounds before decoding or allocating. |
+| Align | Declare the driving event and allowable skew. For a video frame combine the selected static photo and instruction revisions with the audio window ending at that frame. Convert clocks explicitly. Missing or late inputs follow the declared fallback. A live decision cannot see future samples. |
+| Transfer | Keep small control messages in the provider protocol. Pass large values through bounded, expiring buffer references inside the host. A worker or remote service receives only the authorized view through a negotiated transport. Validate returned media under the same bounds. A reference cannot grant access to other buffers, host paths or another session. |
+| Schedule | Bound queues, in-flight bytes, processing rate and wait time per consumer. A preview may take the latest frame and count skipped samples. Ordered audio needs gap handling. Durable effects, impulses and releases may never disappear behind a newer frame. Keep inference off the renderer and audio callback. Only bounded local work admitted for the decision deadline may run synchronously with the solver. |
+| Deliver | Correlate outputs to the input sequence or window and current activation. Present an image or video on the selected Square, text in its text area and sound on a permitted audio route. Discard late output after a seek, replacement, release or revocation. Prevent an instantaneous feedback loop, including capturing the Square’s own output. |
+| Retire | Detach consumers independently, cancel pending work and release buffers. Close acquisition when the last authorized consumer leaves. On revocation clear affected previews and stop delivery immediately. Persist the mapping and permitted provenance. Recording raw content, training on it or sending it elsewhere each requires its own authorization. |
+
+Reuse the existing frame leases and source grants in `crates/av/src/feed.rs`, the camera and audio services in `crates/av/src/` and the Stage exchange in `crates/wire/src/media.rs`. The existing one-frame inspection in `crates/av/src/feed/vision.rs` is one consumer. Keep the provider’s structured message bound in `crates/cell/src/geist/providers.rs`. Do not embed live frames in JSON or give a provider a renderer handle. The same processor must also work on an authorized file or generated stream without a display.
 
 ## Bring a model from elsewhere
 

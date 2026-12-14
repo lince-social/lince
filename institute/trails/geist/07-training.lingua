@@ -74,6 +74,21 @@ Before tuning, reserve complete trials for validation and an untouched set for f
 
 Save the initial snapshots, scenario generator, seeds, model and solver versions, observation mappings, action limits, training settings, score definition, checkpoints and evaluation traces. Show elapsed time, simulated time, trials, failures and a Stop control. A person can compare versions and promote one deliberately. Running a trained policy should leave its weights unchanged unless learning during use was explicitly selected. Keep experimental updates separate and reversible.
 
+### Return a moving pendulum to rest
+
+Keep this separate from the swing experiment. Use the [one-metre pendulum](02-time.lingua) with zero damping. Start away from the downward vertical or with angular velocity. A person trains a policy inside Lince to settle it at the bottom. Grant only a signed torque about the hinge, bounded to ±0.5 N·m for one 20 ms interval. Gravity, inertia and the 1 ms physics step stay under the solver’s control. Withdrawing the policy removes its torque.
+
+These are two ways to supply the same observation to the same trained policy.
+
+| Source | Mapping into the policy |
+| --- | --- |
+| Typed joint readings | Select angle from downward vertical and angular speed about the declared positive axis. Convert to rad and rad/s. |
+| A text message such as `{"angle_deg":10,"speed_deg_s":-30}` | Parse the declared fields, convert degrees to radians and validate the same axis, origin, time and ranges. Reject a missing speed, ambiguous unit or stale sample. |
+
+The binding pins the axis and origin. The host stamps the observation at its source. A text parser cannot invent missing context. Pin the encoder, input order and normalization used for training. For this example supply sine and cosine of the angle and signed angular speed. The network produces one signed torque request. Apply the declared output scale and limit, retain the raw request and any saturation, and have the hinge enforce the cap independently. Reject invalid output. No policy in this comparison may lock the joint, write a pose, alter damping or reset time.
+
+As a first acceptance fixture, use 10 s trials from every combination of ±10° and ±0.5 rad/s. Reserve separate starts and disturbance times for evaluation. Require angle within 2° of the downward vertical and speed at most 0.05 rad/s in magnitude throughout the last second. Report settlement time, worst excursion, absolute work and every limit violation. Compare passive motion, an authored damping rule and the policy trained in Lince. Feed identical samples through the typed and text paths and compare the decoded observations, requested torques and resulting trajectories at a declared tolerance. Repeat after exporting and reloading the policy.
+
 ## What actually leaves the network
 
 For a first supervised baseline use four inputs for the swing experiment, two hidden layers, three action scores and cross-entropy on the demonstrated choice. For the six-input availability-aware version add elapsed time and the availability flag as described above. Keep the two input schemas distinct. Evaluate control success in a closed loop, even if classification accuracy looks excellent. On a dataset with 99 percent pass steps, always passing gives 99 percent accuracy.

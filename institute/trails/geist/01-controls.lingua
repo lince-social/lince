@@ -42,6 +42,29 @@ These are places to start the audit. Reconcile them against the workspace packag
 
 For example, select a text Sand, bind its displayed format, then bind the underlying Record's quantity separately. Changing the formatting affects that presentation. Changing the quantity produces a Fact and refreshes every authorized presentation of the Record. Removing the Sand retires the presentation binding. An independently installed Karma Rule on the Record continues according to its own grant.
 
+## One binding for values, streams and decisions
+
+Model the saved binding as a graph of named connections. The feature declares its observations, events and operations. A callable declares what it takes and produces. Each mapping selects a source field, any ordered conversions and a destination field. Either side can have many inputs and outputs of different kinds. Resolve names to local indices or handles only after checking the entire graph.
+
+| Part of a connection | What the editor and host must agree on |
+| --- | --- |
+| Meaning | Stable role and field, direction, schema version, units, quantity kind, coordinate frame and valid range. Give each field an explicit required, optional or default policy. |
+| Representation | Exact values and records, text, lists, vectors, poses, tensors, images, video and audio. Preserve shapes, sample formats and bounds. Allow a new versioned format through a registered description and validator. |
+| Delivery | A value on demand, a distinct event, a time window or a running stream. Declare clock, sampling rule, maximum age, deadline, ordering, capacity, overflow policy and end of stream. |
+| Authority | Distinguish reading, disclosing to a provider, retaining for training, presenting and changing a particular subject. Resolve the grants for each route when it runs. |
+
+For example, a decoder can publish an image, a caption and a score from one input. Connect the image to a Square, the caption to a second processor and the score to a Rule. Evaluate the shared request once. Authorize each delivery separately. Refusing a display must leave an independent permitted calculation usable. A group that requires all effects together needs an owner-supported atomic operation. Reject an impossible grouping before activation.
+
+**Data and effects have separate meanings.** Returning a number grants no control. To use it as torque, map it to the authorized argument of a specific hinge operation with a lifetime. To draw the same number, bind it to a presentation. The host owns targets, allowed argument slots and limits. A provider may propose an offered choice. Only the receiving feature can validate and commit it. Preserve the existing Pass, Apply and Release meanings for actions even when a reply also carries data.
+
+### Migrate through the existing owners
+
+At `e29466e33`, `crates/nucleus/src/geist.rs` has named reads, expressions, runtime selection, action slots and a result. `crates/cell/src/geist/providers.rs` handles numerical vectors and structured JSON. Laboratory’s `control/mod.rs` and `control/binding.rs` already map numerical channels, decisions and durations. None of those contracts alone describes the lifetime of a video frame travelling through a processor to a presentation.
+
+1. Evolve the Nucleus draft and field descriptions into the shared versioned binding. Give old Rules, numeric deployments and structured calls explicit equivalent mappings. Keep old readers, signatures and replay inputs intact. Refuse migration when a missing unit, source or lifetime would require guessing. Show the field that needs a decision.
+2. Resolve the binding once in the host. Compile numerical edges to the existing preallocated `Feature` path and media edges to bounded buffers owned by the relevant media service. Keep one set of validation, scheduling, revocation and receipt rules across these execution paths. A solver tick needs no JSON round trip.
+3. Reuse those mappings in training, inference, preview, prediction, reconstruction and deployment. Save the requested permissions and operating limits. Keep live grants, credentials and runtime handles outside the portable description. Compare old and migrated behavior before retiring any duplicate route. A new callable or feature must work without adding a branch for its name to the other side.
+
 ## First agreement for all stages
 
 Freeze these logical fields with 16 before implementing either side. Use the owner's native identifiers locally. Resolve a compact trial handle back to a document, `Occurrence { placement, path }`, definition revision and named joint, face or port. Include an incarnation for reused runtime slots. Reject a changed path or ambiguous correspondence. A handle is valid only in its issuing session. Keep the authorized mapping with the trial. Use stable identities in saves, never runtime row indices. Rebuild the map on reopen under fresh authority.
@@ -52,7 +75,7 @@ Freeze these logical fields with 16 before implementing either side. Use the own
 | Binding | 01 and 09 | Feature and policy digests, role to target map, read and action schemas, frames, clock, missing-data policy, limits, conflict and release rules. Re-resolve on activation. Include a quantity kind alongside dimensions. Torque and energy have the same SI dimensions and different meanings. |
 | Observation | 02, 03, 11 and 12 | Trial and branch, reset generation, stamp, event ID, membership generation, authorized readings with validity, units, age and source, field reads and dependency digests. Missing is distinct from zero. |
 | Request | Host | Unique ticket below, actor and delegator, observation reference, admissible actions, remaining budget, intended application boundary, expiry and fallback. Keep the authoritative copy locally. |
-| Reply | Policy | Echo ticket and observation reference with Pass, Release of owned influences or Apply of a typed operation and lifetime. No rights, costs or reads supplied by a responder can replace those held by the host. |
+| Reply | Policy | Echo the ticket and observation reference. Return the declared named results, including bounded streams where offered. For each action decision carry Pass, Release of owned influences or Apply of a typed operation and lifetime. A result-only call needs no action. The host retains authority over rights, cost and reads. |
 | Receipt | Owner | Request ID and payload digest, decision and reason, actual boundary, natural value, requested and accepted value, effective input, expiry, resulting measurement or pending measurement ID, budget delta and source links. Link durable actions to the journal receipt. |
 | Capture and scenario | 02, 04 and 13 | Ordered external events, decisions, effects and checkpoints for playback. A scenario adds a parent, design root, evidence and ledger roots, pending reservations and adoption status. See 16 for the fixtures. |
 
@@ -164,6 +187,8 @@ The host writes the application time into the cooldown only on the first success
 Use typed Rust calls within the process. At a worker boundary use a versioned bounded message containing operation identity, target handle, arguments, units, expected reads, grant generation, trial identity and sequence. Reject unknown versions. No Rust trait object, memory address or untrusted executable crosses this boundary. Keep model dependencies out of the low-level scene and solver crates.
 
 ## Resolve exactly one pending decision
+
+A stream has an activation and ordered samples. A decision has its own ticket. Several partial results may describe one sample or window. Only a complete, validated decision may consume its ticket. Acknowledging delivery of a frame never acknowledges a change to the simulated world.
 
 One slot per binding and role suffices for the first interactive controller. Superseding an observation retires its slot. Use separate slots for independent outstanding requests. Serialize acceptance on the owner thread. Here `binding` identifies a unique activation of a resolved binding and role. Rotate it on any mapping or policy change. Scope Release to that activation’s owned effects. A group activation has one ticket for the group and a captured member list. This example checks correlation and an exclusive simulated deadline. An unmatched old answer must leave the newer request pending.
 

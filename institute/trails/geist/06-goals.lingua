@@ -16,6 +16,17 @@ Use one editor and one saved task description. Separate the editable draft, reso
 
 Keep the shared inspector reachable in narrow views. Show active controllers, affected subjects, pending work, memory scope, latest refusal and an immediate manual override or release beside the native feature. Provide a searchable list of running and suspended bindings across views. Closing the inspector cannot silently change the selected lifetime.
 
+## Connect a behavior from either end
+
+Give the existing inspector one editable list of connections. Each row shows **From**, **Convert**, **To** and **When**. Start by picking a reading, a callable, an operation or a place to show the answer. Offer compatible choices and explain unavailable ones in terms of the missing field, format, clock or permission. Show a real sample before and after each conversion, with its unit and age. Expose the complete mapping to an expert. A simple connection should take only the choices that affect it.
+
+1. Add an empty Square. Choose its picture as a destination. Pick a processor with video output, then select a feed, a reference photo and a text instruction for its inputs. Offer a generated feed for a private trial. Preview the original and processed images alongside each other.
+2. Map the processor’s caption to the Square’s text area. Send a score to a Rule. Route audio to a separately chosen output or another processor. A picture has no implied permission to play sound, record a source or move anything.
+3. Let the person pick any connection to inspect the latest value, conversion, dropped or expired sample, provider cost, refusal and destination receipt. Show a missing or paused feed distinctly from a black result. Let them pause one route, take over a mechanical control or release the whole behavior.
+4. Replace the processor with another compatible one. Preserve the selected Square, controls and limits. Review changed meanings, disclosures and costs before reactivation. Save and reopen the same mapping from Laboratory, Karma, Fiote or the headless API. A disconnected presentation can wait for its client while independent authorized work continues.
+
+Build this into the existing inspector and Square. Reuse the image and text presentation facilities in `crates/sands/src/` and the live media surface from [09](09-deployment.lingua). Keep saved styling, layout, ordinary editing and removal intact. A transient result must never overwrite the underlying Record or save the last frame in the scene by accident.
+
 ## Compose an experiment from operations
 
 Replace routing by a closed list of studies with a versioned description of named roles, observations, transforms, event sources, policies, owner operations, constraints, measures, methods, budgets and desired products. A template supplies values for these fields. Give every node typed inputs, result channels, version and cost. Validate edges, required fields, time bases, units, eligibility, feedback delays and total resource bounds before creating a job. Resolve native functions by registered ID. Compile the description once into subscriptions, prepared local steps, worker jobs, action routes and independent evaluation.

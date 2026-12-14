@@ -3,7 +3,7 @@ Keep the plan honest as it grows. Every stage should leave behind a usable examp
 
 ## Verify the integrated revision
 
-**Current state.** All sixteen stage paths are present on `main`. Wait for the owner’s signal before dispatching Geist. Follow the [integration order](Geist.lingua). Keep code present, source reviewed, executed and verified as separate states. Record a missing implementation as a development gap and an unexecuted case as unmeasured.
+**Current state.** The first pass has source paths for all sixteen stages. The [implementation register](Geist.lingua) identifies the open work for the shared binding. Wait for the owner’s signal before implementing or dispatching Geist. Define the fixtures with 01 and keep code present, source reviewed, executed and verified as separate states. Record a missing implementation as a development gap and an unexecuted case as unmeasured.
 
 **After the signal.** Build only in Actions. Run hardware-independent checks there, including full integration, software rendering, replay and regression comparisons. Reserve the laptop for verified artifacts and measurements that require its hardware. Use scratch HOME and XDG folders. Allow only one performance run on the machine and stop other local work and downloads for its duration. Add results to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Repeat failed checks on the corrected revision and complete the combined acceptance run.
 
@@ -15,6 +15,10 @@ Put the proposed fixture files under `crates/laboratory/tests/fixtures/geist/v1/
 
 | Fixture | Fixed input and expected result | Negative control | Producers and consumers |
 | --- | --- | --- | --- |
+| user-built carriage | Run the [two crossings](08-karma.lingua) on a rail assembled in the editor. Compare direct, Rule and provider control on the same drive. | Block travel, remove the motor and replace the joint in separate trials. No fallback placement edit. | 01, 02, 06, 08, 09 |
+| settle | Train the [torque-only controller](07-training.lingua) in Lince. Check typed and text inputs on identical initial states, including after reload. | Supply stale speed, a wrong axis, non-finite output and excess torque. No unauthorized motion or excess applied torque. | 01, 02, 07–09 |
+| processed feed | Combine generated video, a photo, text and audio. Bind the returned video and caption to a Square, the returned audio to a private consumer and a score to Karma. | Revoke only the display, then the source. Check remaining consumers and the last frame after each revocation. | 01, 06, 08, 09, 12 |
+| compatibility | Load saved numeric, structured and Karma bindings from before the refactor. Compare mappings, receipts, time, limits and decisions before and after migration. | An ambiguous unit or changed meaning with the same shape must stop activation and identify the field. | 01, 07–09, 16 |
 | new control | A component registered after the original studies has a nested control, a text field and a typed action. Bind, demonstrate, remount, change locale and re-resolve the same part. | Recycle its row for a different subject. The late local action must expire. | 01, 06, 09, 11 |
 | headless Rule | Close every view. An authorized Fact wakes a Rule, an external or local model supplies a Signal and a consequence changes a second Record once. | Replay the event after restart and revoke access before an independent second reply. No duplicate or unauthorized Fact. | 01, 02, 08, 09 |
 | new combination | Bind a saved Protein selection, a user-created control and a backend job. Teach a new model, replace it with an independent runtime, change membership and release. | Disconnect the service and delete a role while work is pending. No fallback outside the saved scope. | 01, 03, 06–11 |
@@ -29,6 +33,18 @@ Put the proposed fixture files under `crates/laboratory/tests/fixtures/geist/v1/
 Start with versioned, length-bounded data for each row. Use a small UTF-8 JSON manifest with ordered arrays, explicit kinds, integer nanoseconds and minor units written as decimal strings, finite round-tripping floats, and BLAKE3 digests of exact immutable bytes for bulk data. Pin the encoder revision and field order. Reject duplicate keys, unknown required versions, out-of-range integers, non-finite numbers, bad hashes and dangling references before activation. Keep volatile timings outside deterministic comparisons. Do not turn the fixture encoding into the real-time transport.
 
 Include subject aliases mapped to native IDs at setup, initial snapshot, experiment, read and action schemas, event stream, expected ordered receipts, measurements with tolerances, final state and permitted omissions. Fixed aliases allow independently generated document IDs. Compare actual identities within a run. Include malformed, stale and over-budget variants. Change incompatible meanings by creating a new version with migration tests. Keep the previous reader or give a precise refusal.
+
+### Prove the same connections work in different combinations
+
+Use the production editor to assemble the carriage without a named study. With a working drive, verify it reaches 0.20 m within the declared time and tolerance. A successful command receipt alone is insufficient. Create a second instance and verify it stays put. Rotate the parent to expose an incorrect world-axis conversion. Check the Consequence receipt, the drive input and the measured trajectory separately. With a blocked drive expect a valid request and a tracking error. Retake control by hand during a pending reply. Its arrival must leave manual control intact.
+
+For the pendulum, freeze one series of samples before comparing encoders. Then run the full feedback loop on independent copies. Report all starts, including unsuccessful ones. Confirm that a display-only route receives the motion plot without gaining a torque grant. Swap the learned policy for a local formula while preserving the hinge identity, limits, expiry and release behavior.
+
+For the media case generate numbered asymmetric frames, a coloured reference patch and a synchronized pulse track. Use a deterministic processor that obeys the text instruction to mirror the picture, inserts the patch, returns the frame number as a caption, halves the audio samples and reports a pulse score. Map each rising pulse to one Rule invocation. Independently check the displayed pixels, caption, audio values, score and resulting Rule deliveries. Change each input separately. A raw camera preview, static placeholder or unconsumed provider reply fails this case.
+
+Repeat with a separately registered callable whose output fields and units require an explicit adapter. Replace the Square with another authorized consumer and repeat headlessly. Change no feature or provider code to make these substitutions. Save and reopen with new live handles. Compare source, conversion and output revisions and use recorded outcomes for replay. When retention is forbidden, report the unavailable evidence and use generated media for reproducibility.
+
+Inject missing and reordered frames, audio gaps, delayed replies, a format change, a slow consumer, denial of external disclosure and cancellation with full queues. Measure capture-to-result and result-to-display time, skew, gaps, peak in-flight bytes, queue depth and dropped or rejected samples against the binding’s declared limits. Confirm no expired control, duplicate action, retained private frame or activity after the final release. Use software rendering and a private audio buffer in CI. Measure actual presentation on the isolated reference PC.
 
 ### Work that can start together
 
@@ -224,6 +240,8 @@ Run this on one revision with the same installed adapters, manifests and product
 For each join compare the substitute trace with the owner trace using the same fixture. Require exact identities, counts, integer times and lot arithmetic where specified. Use a recorded absolute and relative tolerance per physical observable and report the largest discrepancy. Separate same-build deterministic replay from cross-backend agreement. Keep failure, missing grant, unavailable hardware, unsupported operation, incomplete measurement and budget exhaustion distinct. Only a run with all required owner paths exercised and every required check passing closes verification of F.
 
 ## A capability coverage report
+
+For every field include its input or output direction, allowed delivery modes, supported conversions, permission boundaries and tested destinations. Distinguish a value that was produced, converted, delivered, displayed or applied and measured. Include processors with no action and operations with no return data. Cross-check the same callable against unrelated features and the same feature against unrelated callables.
 
 Deliver a machine-readable inventory with a human-readable summary in Laboratory and through the headless API. Generate the required set from the product sources in [01](01-controls.lingua), independently of the registered Geist routes. Include all clients, optional features and services. Use exhaustive matching on typed operation families and validate declarations at dynamic registration. Inventory stable operation kinds once per supported deployment, then check instance discovery separately. A million identical components must not require a million static descriptors.
 

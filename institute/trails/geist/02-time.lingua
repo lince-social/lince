@@ -24,6 +24,21 @@ An author who wants a miracle should be able to ask for one directly. For each a
 
 An effect belongs at the boundary whose consequences the author wants. A glowing picture of an LED, a commanded digital high, an imposed terminal voltage and a change to firmware are four different things. Giving a policy the first freedom grants none of the other three.
 
+### Moving something a person built
+
+Select one occurrence of a carriage in a user-built assembly. Show its parent, rail axis, origin, joint limits and available drive. Measure position along the rail in metres. A world-space point requires the transform for the same observation time. A different occurrence of the same design must stay untouched.
+
+| Requested change | What the owner does | What to read back |
+| --- | --- | --- |
+| Move the saved placement | Validate a document edit in the parent frame and record undo. | New placement and revision |
+| Set a pose or follow a path during simulation | Apply an explicitly permitted state change or kinematic constraint. Declare how velocity, contacts and release work. | Pose, discontinuities and reactions |
+| Reach a position or speed | Supply a target to a real drive in the model or a separately chosen feedback controller. | Target, tracking error, saturation and measured motion |
+| Push or turn | Apply a bounded force, torque or single impulse at the named part and axis. Let the solver determine motion. | Effective input, work, velocity and trajectory |
+
+An unconstrained visual asset may expose only placement. A rail without a motor may expose position and a force input. Show what is missing for target control and let the person add a drive or bind an explicit feedback controller. Never substitute a pose edit for a failed motor request. A presentation-only animation has its own destination and leaves physical readings unchanged.
+
+Use the axes, rates, forces, torques and impulses in `crates/laboratory/src/geist/control/scene/motion.rs` for the numerical mapping. Apply the same offer to hand control, a Karma Rule and a learned controller. Respect manual takeover, resolve competing writers through [03](03-areas.lingua) and invalidate stale commands if a joint changes during a run. Preserve normal mechanics when an influence ends.
+
 ### How long an action lasts
 
 - **Pass** proposes nothing at this decision. Existing finite actions keep their declared expiry. A continuous command that requires renewal lapses at the end of its interval.

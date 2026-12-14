@@ -1417,8 +1417,21 @@ impl<H: Host> Stage<H> {
             }
             self.rephase_idle_clock(o);
             let ctx = self.arm_ctx(o, now);
+            // A local repaint can be armed at several points in a turn, including
+            // input dispatch before Content has replied. Classify it per output
+            // using what actually flipped, independently of which timer woke us.
+            let out = &self.outputs[o];
+            let repeat = out.clock.state == ClockState::Idle
+                && out.clock.present_latency_ns != 0
+                && out.flipped_turn != 0
+                && out.flipped_turn == self.covers_turn
+                && !cursor
+                && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
+                && self.surfaces.to_latch.is_empty()
+                && !self.surfaces_want_frame(o)
+                && !self.continuous(o);
             let out = &mut self.outputs[o];
-            let action = out.clock.on_damage(&ctx);
+            let action = out.clock.on_turn_damage(&ctx, repeat);
             set_timer(&out.timer, action);
             self.status.idle[o].store(false, Ordering::Relaxed);
             if action != TimerAction::Keep {

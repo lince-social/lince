@@ -1,0 +1,96 @@
+name: Workspace 110
+on:
+  workflow_dispatch:
+    inputs:
+      replay:
+        description: Null host replay (focus covers W01, W07 and W10 at 1× and 10×)
+        type: choice
+        options: [focus, all]
+        default: all
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_RELEASE_LTO: thin
+  LINCE_BUILD_ENVIRONMENT: '1'
+  LINCE_REVISION: ${{ github.sha }}
+  LINCE_CI_LINKER: mold
+  RUSTFLAGS: '-D warnings'
+  RUST_MIN_STACK: '33554432'
+
+jobs:
+  workspace:
+    runs-on: ubuntu-24.04
+    name: Workspace ${{ matrix.suite }}
+    timeout-minutes: ${{ matrix.suite == 'wf-quick' && 340 || 180 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [wf-check, wf-quick, wf-release, wf-measure]
+    env:
+      SUITE: ${{ matrix.suite }}
+      FIXTURES: ${{ github.workspace }}/.github/park-fixtures/ws110
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust-version
+        id: rust
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        with:
+          scope: park-laptop-${{ matrix.suite }}
+          fallback-scope: park-laptop-workflow
+      - name: Run Stage clock and Workspace regression tests without instrumentation patches
+        if: matrix.suite == 'wf-check'
+        run: bash "$FIXTURES/regress.sh"
+      - name: Build isolated Park driver and record its revision and hashes
+        if: matrix.suite != 'wf-check'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$LINCE_REVISION"
+          git apply "$FIXTURES/bridge.patch"
+          case "$SUITE" in
+            wf-quick) opts=(--features measure,instinct,park); dir=debug ;;
+            wf-measure) opts=(--release --features measure,instinct,park); dir=release ;;
+            wf-release) opts=(--release --features instinct,park); dir=release ;;
+            *) exit 2 ;;
+          esac
+          cargo build --locked -p lince --bin lince "${opts[@]}"
+          install -Dm755 "target/$dir/lince" target/park-results/lince
+          cd target/park-results
+          printf '%s\n' "$LINCE_REVISION" > revision
+          sha256sum lince revision > SHA256SUMS
+          tar -cf - SHA256SUMS lince revision | pigz -1 > "../$SUITE.tar.gz"
+          cd ..
+          sha256sum "$SUITE.tar.gz" > "$SUITE.tar.gz.sha256"
+      - uses: actions/upload-artifact@v4
+        if: matrix.suite != 'wf-check'
+        with:
+          name: park-${{ matrix.suite }}
+          path: target/${{ matrix.suite }}.tar.gz*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - name: Rehearse native controls and reconcile all recorder exports in one private profile
+        if: matrix.suite == 'wf-quick'
+        env:
+          REPLAY: ${{ inputs.replay }}
+        run: |
+          sudo apt-get install --yes b3sum
+          bash "$FIXTURES/replay.sh"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.suite == 'wf-quick'
+        with:
+          name: workspace-110-null-${{ inputs.replay }}
+          path: target/workspace-110-null
+          if-no-files-found: warn
+          retention-days: 7

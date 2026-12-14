@@ -1,0 +1,313 @@
+--- a/crates/interface/src/place_fragment.rs
++++ b/crates/interface/src/place_fragment.rs
+@@ -727,3 +727,66 @@
+     "Move a place fragment",
+     "Extract permitted content from a workspace package and place shared or independently editable copies."
+ );
++
++pub(crate) fn ws110_seed(home: &std::path::Path) {
++    use std::path::Path;
++    if home.join("East").exists() && home.join("West").exists() { return }
++    let at=|name:&str| home.join(name).to_string_lossy().into_owned();
++        for name in ["East", "West"] {
++            let (mut cat, mut p) = bundled();
++            p.purposes.push(Purpose::Collide);
++            let scene = cat.documents.get_mut(&p.scene).unwrap();
++            scene.name = name.into();
++            scene.credit = Some((name.into(), "CC0-1.0".into()));
++            cat.payloads.retain(|q| q.name == "Bracket surface");
++            let mut support = cat.payloads[0].clone();
++            support.purpose = Purpose::Collide;
++            cat.payloads.push(support);
++            write_new(Path::new(&at(name)), &export(&cat, &p, &OneStore).unwrap()).unwrap();
++        }
++
++}
++pub(crate) fn ws110_verify(home: &std::path::Path, prefix: &str) {
++    assert!(prefix.starts_with("ws110-") && prefix.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'));
++    for name in ["East","West"] {
++        let src=home.join(name);
++        assert!(src.exists());
++        std::fs::rename(&src,home.join(format!("hidden-{name}"))).unwrap();
++    }
++    let (src, fp) = catalogue(&home.join(format!("{prefix}-fragment"))).unwrap();
++    let original = &src.documents[&fp.scene].document;
++    assert_eq!(original.placements.len(),2);
++    let (edited, p) = catalogue(&home.join(format!("{prefix}-edited"))).unwrap();
++    assert_eq!(edited.documents[&p.scene].document.placements.len(),4);
++        let scene = &edited.documents[&p.scene].document;
++        for (id, def) in &original.definitions {
++            assert_eq!(&scene.definitions[id], def);
++        }
++        for placement in scene.placements.values() {
++            let name = &scene.definitions[&placement.definition].name;
++            assert_eq!(
++                name.ends_with("(edited copy)"),
++                placement.pose.metres()[0] == 5.
++            );
++        }
++        for source in ["East", "West"] {
++            for purpose in [Purpose::Draw, Purpose::Collide] {
++                assert_eq!(
++                    edited
++                        .payloads
++                        .iter()
++                        .filter(|q| q.purpose == purpose
++                            && q.credit
++                                .as_ref()
++                                .is_some_and(|(by, licence)| by == source && licence == "CC0-1.0"))
++                        .count(),
++                    2
++                );
++            }
++        }
++
++    for name in ["East","West"] {
++        std::fs::rename(home.join(format!("hidden-{name}")),home.join(name)).unwrap();
++    }
++    eprintln!("WS110_FRAGMENT_OK {prefix}");
++}
+--- a/crates/interface/src/driver/suite.rs
++++ b/crates/interface/src/driver/suite.rs
+@@ -437,7 +437,25 @@
+     }
+     let program = data_config(config, &case)?;
+     prepare(&program, &case)?;
+-    let picture = o.host == DriveHost::Headless;
++    let experiment = case.name.starts_with("ws110_");
++    let requested = std::env::var_os("LINCE_WS110_PARK").is_some();
++    let native = requested && experiment && o.host == DriveHost::Headless;
++    let home = std::env::var_os("HOME").map(PathBuf::from).ok_or("need HOME")?;
++    if experiment || requested {
++        if !experiment || case.data.as_deref()!=Some("shared-scene") || case.size != [1920,1080] || case.scale != 1.0
++            || home != std::env::temp_dir().join("lince-drive-110/home") || home.canonicalize().ok().as_ref()!=Some(&home)
++            || !made_here(&program.data_dir) || program.data_dir.canonicalize().ok().as_ref()!=Some(&program.data_dir) {
++            return Err("expected isolated Workspace fixture".into());
++        }
++        if requested && (!native || !home.join("allow-test-window").is_file()
++            || std::env::var("LINCE_WS110_PARK").as_deref()!=Ok("private-1080")) {
++            return Err("missing native trial confirmation".into());
++        }
++        if std::env::var_os("LINCE_WS110_SEED").is_some() {
++            crate::place_fragment::ws110_seed(&home);
++        }
++    }
++    let picture = o.host == DriveHost::Headless && !native;
+     let out_dir = o.pictures.as_deref().map_or_else(
+         || config.data_dir.join("report"),
+         |dir| pictures_dir(dir, &case.name),
+@@ -452,7 +470,15 @@
+     let options = WindowOptions {
+         #[cfg(feature = "measure")]
+         script: false,
+-        priorities: false,
++        #[cfg(feature="measure")]
++        park_trace: experiment && (picture || native),
++        opens: crate::config::Opens {
++            showoff: experiment && std::env::var_os("LINCE_WS110_SHOWOFF").is_some(),
++            ..Default::default()
++        },
++        compositor: native,
++        fullscreen: native,
++        priorities: native,
+         access: false,
+         width: case.size[0],
+         height: case.size[1],
+@@ -460,6 +486,24 @@
+         ..WindowOptions::default()
+     };
+     let ran = crate::window::run(&program, &options);
++    let ran = ran.map(|mut record| {
++        if experiment && record["drive"].is_object() {
++            if record["drive"]["passed"].as_bool()==Some(true)
++                && let Ok(prefix)=std::env::var("LINCE_WS110_VERIFY") {
++                for group in prefix.split(',') {crate::place_fragment::ws110_verify(&home,group);}
++                record["drive"]["verified_fragment"] = json!(prefix);
++            }
++            record["drive"]["ws110_host"] = json!(if native {"nested"} else if picture {"headless"} else {"null"});
++            #[cfg(feature="measure")]
++            if options.park_trace {
++                for key in ["workflow_intervals", "output_traces", "physical_input", "scripted_press", "host", "startup", "frames_total", "adapter"] {
++                    let value = record[key].take();
++                    record["drive"][key]=value;
++                }
++            }
++        }
++        record
++    });
+     let result = match ran {
+         Ok(mut record) => record.get_mut("drive").map(serde_json::Value::take).filter(|d| !d.is_null()).unwrap_or_else(|| json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": "the window run gave no record of the case" } })),
+         Err(e) => json!({ "case": case.name, "file": case.path, "passed": false, "failure": { "file": case.path, "reason": format!("the program did not run: {e}") } }),
+--- a/crates/interface/src/window.rs
++++ b/crates/interface/src/window.rs
+@@ -1110,6 +1110,7 @@
+     let driven = opts
+         .drive
+         .as_ref()
++        .filter(|d| !(opts.fullscreen && opts.compositor && d.case.name.starts_with("ws110_")))
+         .map(|d| (d.picture, d.case.size, d.case.scale));
+     let on_displays = opts.host == crate::config::Host::Drm;
+     let (desktop_settings, desktop_problem) = crate::desktop::Settings::read(&config.data_dir);
+@@ -3098,6 +3099,7 @@
+         "frames_total": report.frame_totals.first(),
+         "workflow_intervals": workflow_intervals,
+         "output_traces": tracing_outputs.then(|| output_trace::record(&report, &traced_phases, on_displays && !headless, interrupted)),
++        "scripted_press": (opts.park_trace && opts.drive.is_some()).then(||presses.ws110(&report)),
+         "physical_input": presses.record(&report, &traced_phases, physical_input),
+         "phases": phases.iter().map(|p| phase_record(frames, &report.overruns, p, period_ns)).collect::<Vec<_>>(),
+         "void_phases": phases.iter().filter(|p| hidden_frames(frames, p) > 0).map(|p| p.name).collect::<Vec<_>>(),
+--- a/crates/interface/src/window/measure/press.rs
++++ b/crates/interface/src/window/measure/press.rs
+@@ -19,6 +19,28 @@
+ impl PressTraces {
+     pub(in crate::window) fn capture<H: Host>(&self, stage: &Stage<H>) {
+         self.0.get_or_init(|| stage.input_latency());
++    }
++
++    pub(in crate::window) fn ws110(&self, report: &StageReport) -> Value {
++        let Some(traces) = self.0.get() else {return Value::Null};
++        let mut samples = Vec::new();
++        for (press, split) in traces {
++            if press.class!=InputClass::Button || press.stage_only {continue}
++            let o=usize::from(press.output);
++            let frames=report.frames.get(o).map_or(&[][..], Vec::as_slice);
++            let shown=split.as_ref().and_then(|s|frames.binary_search_by_key(&s.frame, |f| f.serial).ok())
++                .map(|i| &frames[i]).filter(|f| f.output==press.output && f.n.passes>0 && f.covers_input>=press.seq
++                && press.t_stage>0 && press.t_stage<=press.t_routed && press.t_routed<=press.t_answered
++                && press.t_answered<=f.t_submitted && f.t_submitted<=f.t_flip && f.t_presented!=0);
++            samples.push(json!({"output":o,"seq":press.seq,"stage_ns":press.t_stage,"answered_ns":press.t_answered,
++                "frame":shown.map(|f|f.serial),"flip_ns":shown.map(|f|f.t_flip),"presented_ns":shown.map(|f|f.t_presented)}));
++        }
++        let outputs:Vec<_>=report.frames.iter().enumerate().map(|(o,frames)|{
++            let data:Vec<_>=frames.iter().map(|f|json!([f.serial,f.target_vblank,f.t_latch,f.t_submitted,f.t_flip,f.t_presented,
++                f.cpu_ns,f.late,f.continuous,f.n.passes,f.covers_input,f.t_gpu_done])).collect();
++            json!({"period_ns":report.outputs[o].period_ns,"total":report.frame_totals[o],"data":data})
++        }).collect();
++        json!({"synthetic":true, "traces":traces.len(),"capacity":TRACES, "samples":samples,"outputs":outputs})
+     }
+ 
+     pub(in crate::window) fn record(
+--- a/crates/stage/src/stage/mod.rs
++++ b/crates/stage/src/stage/mod.rs
+@@ -934,7 +934,7 @@
+                 governor: FlatGovernor::new(desc.period_ns, 1.0),
+                 recent: RecentFrames::default(),
+                 #[cfg(feature = "measure")]
+-                recs: Ring::new(8192),
++                recs: Ring::new(524288),
+                 dirty: true,
+                 last_class: FrameClass::FullFlat,
+                 flipped_turn: 0,
+@@ -1002,7 +1002,7 @@
+             #[cfg(feature = "measure")]
+             pending_inputs: VecDeque::with_capacity(64),
+             #[cfg(feature = "measure")]
+-            inputs: Ring::new(8192),
++            inputs: Ring::new(524288),
+             covers_input: 0,
+             covers_turn: 0,
+             focus: None,
+--- a/crates/stage/src/input/latency.rs
++++ b/crates/stage/src/input/latency.rs
+@@ -86,7 +86,7 @@
+ }
+ 
+ /// Traces kept, newest last.
+-pub const TRACES: usize = 8192;
++pub const TRACES: usize = 262144;
+ 
+ /// Every traced input with its split, once a frame that shows it has flipped.
+ pub type Traced = Vec<(InputTrace, Option<LatencySplit>)>;
+--- a/crates/stage/src/host/nested.rs
++++ b/crates/stage/src/host/nested.rs
+@@ -263,6 +263,8 @@
+                 .with_decorations(false);
+             if self.opts.fullscreen && (i == 0 || i < monitors.len()) {
+                 let mut sorted = monitors.clone();
++                sorted.retain(|m|m.size().width==w && m.size().height==h);
++                assert_eq!(sorted.len(),1,"need one matching display for the private test window");
+                 sorted.sort_by_key(|m| {
+                     std::cmp::Reverse(m.size().width as u64 * m.size().height as u64)
+                 });
+@@ -1055,6 +1057,7 @@
+     }
+ 
+     fn poll(&mut self, now: Ns, events: &mut Vec<HostEvent>) {
++        let first = events.len();
+         let (seat, tap) = self.dispatch_parent();
+         self.parent.seat_events += seat as u64;
+         self.parent.tap_events += tap as u64;
+@@ -1269,6 +1272,13 @@
+             self.unmap_when_drained();
+         }
+         self.await_targets();
++        let mut i = 0;
++        events.retain(|ev| {
++            i+=1;
++            i<=first || matches!(ev, HostEvent::Flip { .. } | HostEvent::Presented { .. } |
++                 HostEvent::Discarded { .. } | HostEvent::TargetReady { .. } | HostEvent::Resized { .. } |
++                 HostEvent::Close | HostEvent::Presentable { .. } | HostEvent::OutputChanged { .. } | HostEvent::Session { .. })
++        });
+     }
+ }
+ 
+--- a/crates/stage/src/stage/proto.rs
++++ b/crates/stage/src/stage/proto.rs
+@@ -382,6 +382,10 @@
+     ProbeScale {
+         reply: mpsc::Sender<ScaleProbe>,
+     },
++    /// The test driver asks once after a rest check, outside the timed interval.
++    WorkflowRest {
++        reply: std::sync::mpsc::Sender<Vec<(u32, u32, u64, bool)>>,
++    },
+     /// Answer with what a view draws.
+     Probe {
+         view: u32,
+--- a/crates/stage/src/stage/mod.rs
++++ b/crates/stage/src/stage/mod.rs
+@@ -2280,6 +2280,12 @@
+                 StageCtl::StepClock { ns, reply } => self.start_clock_step(ns, reply),
+                 StageCtl::Probe { view, reply } => {
+                     let _ = reply.send(self.probe(view));
++                }
++                StageCtl::WorkflowRest { reply } => {
++                    let samples = self.outputs.iter().enumerate().map(|(o, out)| {
++                        (out.desc.width, out.desc.height, out.desc.period_ns, self.continuous(o))
++                    }).collect();
++                    let _ = reply.send(samples);
+                 }
+                 StageCtl::Stop => self.stop = true,
+             }
+--- a/crates/interface/src/driver/run.rs
++++ b/crates/interface/src/driver/run.rs
+@@ -839,7 +839,14 @@
+     fn settle(&mut self, seconds: f64) -> Told {
+         Ok(Some(
+             match self.rest_within(Duration::from_secs_f64(seconds)) {
+-                Ok(_) => json!({ "rest": true }),
++                Ok(_) => {
++                    let t = lince_wire::now_ns();
++                    let (reply, rx) = std::sync::mpsc::channel();
++                    self.send(StageCtl::WorkflowRest { reply });
++                    let outputs = rx.recv_timeout(Duration::from_secs(5))
++                        .map_err(|_| "Stage rest probe did not reply".to_owned())?;
++                    json!({ "rest": true, "quiet_at_ns":t, "after_probe_ns":lince_wire::now_ns(), "outputs":outputs })
++                },
+                 Err(e) => json!({ "rest": false, "why": e }),
+             },
+         ))
+@@ -1724,9 +1731,13 @@
+         let frames = self.frames();
+         self.awaited.clone_from(&line.text);
+         self.case_deadline = deadline;
++        let ws110_start = lince_wire::now_ns();
+         let told = self.step(&line.step);
++        let ws110_end = lince_wire::now_ns();
+         #[allow(unused_mut)]
+         let mut record = json!({ "line": line.line, "step": line.text, "frames": self.frames().saturating_sub(frames) });
++        record["t_start_ns"] = json!(ws110_start);
++        record["t_end_ns"] = json!(ws110_end);
+         #[cfg(feature = "measure")]
+         {
+             record["ms"] = json!(t.elapsed().as_secs_f64() * 1e3);

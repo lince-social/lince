@@ -533,24 +533,49 @@ impl FrameClock {
 
     /// Arms an idle output: at the late latch, or at once on a host that shows a frame as
     /// soon as it gets one (the target is still the vblank the frame is expected at).
-    fn arm_from_idle(&mut self, ctx: &ArmCtx) -> TimerAction {
+    fn arm_from_idle(&mut self, ctx: &ArmCtx, repeat: bool) -> TimerAction {
         if self.at_once_when_idle && self.phase_known && ctx.now >= ctx.paced_until {
-            let (_, target) = self.pick(ctx, 0);
+            let (latest, target) = self.pick(ctx, 0);
+            // A nested window can have only one commit awaiting its parent's callback.
+            // A repaint of the turn already on screen, just across a refresh boundary,
+            // can take that slot for a whole period while a button reply is in flight.
+            // Let the reply join that repaint. Keep at least three quarters of the
+            // period for submission (more when the normal lead requires it), never
+            // change the target and never wait on Content or restart an armed timer.
+            let latch = if repeat
+                && !self.unpaced
+                && self.present_latency_ns != 0
+                && ctx.class != FrameClass::Spatial
+                && ctx.orbit_phase.is_none()
+                && ctx.now.saturating_sub(self.last_vblank) <= self.period_ns * 2
+            {
+                target
+                    .saturating_sub(self.period_ns - self.period_ns / 4)
+                    .min(latest)
+                    .max(ctx.now)
+            } else {
+                ctx.now
+            };
             self.state = ClockState::Armed {
-                latch: ctx.now,
+                latch,
                 target,
                 class: ctx.class,
             };
-            return TimerAction::Set(ctx.now);
+            return TimerAction::Set(latch);
         }
         self.arm(ctx, 0)
     }
 
     /// `on_damage(o)`: damage was recorded for this output (or its class changed).
     pub fn on_damage(&mut self, ctx: &ArmCtx) -> TimerAction {
+        self.on_turn_damage(ctx, false)
+    }
+
+    /// `repeat` applies only to a local repaint of the already displayed Content turn.
+    pub(crate) fn on_turn_damage(&mut self, ctx: &ArmCtx, repeat: bool) -> TimerAction {
         self.needs_frame = true;
         match self.state {
-            ClockState::Idle => self.arm_from_idle(ctx),
+            ClockState::Idle => self.arm_from_idle(ctx, repeat),
             ClockState::Armed {
                 latch,
                 target,
@@ -1287,6 +1312,58 @@ mod tests {
         assert!(c.phase_known);
         let lead = c.lead_for(&ctx(0, FrameClass::FullFlat));
         assert_eq!(act, TimerAction::Set(ts + P - lead));
+    }
+
+    #[test]
+    fn a_nested_repaint_can_include_the_button_reply_without_moving_its_target() {
+        let mut c = clock(400, 2_500);
+        c.at_once_when_idle = true;
+        c.present_latency_ns = P;
+        c.last_vblank = 100 * P;
+        for now in [101 * P - 2 * MS, 101 * P + 100_000] {
+            let mut c = c.clone();
+            let paint = ctx(now, FrameClass::FullFlat);
+            let (latest, target) = c.pick(&paint, 0);
+            assert_eq!(target, 102 * P);
+            let TimerAction::Set(latch) = c.on_turn_damage(&paint, true) else {
+                panic!("the repaint needs a timer");
+            };
+            assert!(latch > now && latch <= latest);
+            assert_eq!(latch, 101 * P + P / 4);
+            let reply = ctx(101 * P + MS, FrameClass::FullFlat);
+            assert!(!c.on_timer(reply.now));
+            assert_eq!(c.on_damage(&reply), TimerAction::Keep);
+            assert_eq!(c.target(), Some(target));
+            assert!(c.on_timer(latch));
+            c.frame_submitted(false);
+            assert_eq!(
+                c.on_flip(target, &ctx(target, FrameClass::FullFlat)),
+                TimerAction::Clear
+            );
+        }
+    }
+
+    #[test]
+    fn an_idle_or_new_turn_is_immediate_and_a_repeat_never_waits_past_the_lead() {
+        let mut c = clock(600, 12_000);
+        c.at_once_when_idle = true;
+        c.present_latency_ns = P;
+        c.last_vblank = 100 * P;
+        let paint = ctx(101 * P + MS, FrameClass::FullFlat);
+        let (latest, target) = c.pick(&paint, 0);
+        let TimerAction::Set(latch) = c.on_turn_damage(&paint, true) else {
+            panic!("the repaint needs a timer");
+        };
+        assert!(latch >= paint.now && latch <= latest);
+        assert_eq!(c.target(), Some(target));
+        c.compose_idle();
+        assert_eq!(c.on_damage(&paint), TimerAction::Set(paint.now));
+        c.compose_idle();
+        let idle = ctx(104 * P, FrameClass::FullFlat);
+        assert_eq!(c.on_turn_damage(&idle, true), TimerAction::Set(idle.now));
+        c.compose_idle();
+        c.present_latency_ns = 0;
+        assert_eq!(c.on_turn_damage(&paint, true), TimerAction::Set(paint.now));
     }
 
     #[test]

@@ -23,7 +23,7 @@ Starting from zero knowledge, one needs to play with ideas and the real world le
 - [/] Projector. Calibrated output windows are implemented.
 - [/] Compute. ESP32-S3 firmware runs on the device.
 - [/] Persistence. Device identities and Wi-Fi settings survive restarts.
-- [ ] Geist: World Model (Geist.md). Being able to generate instantly a representation of something you want in any part of the Space, using Fiote (JEPA model?).  A world model learns how an environment changes. A joint embedding predictive architecture, or JEPA, predicts a representation of an observation rather than reconstructing every detail of that observation. A representation is a vector of learned numbers, also called a latent or embedding.
+- [ ] Geist: [World Model](geist/Geist.lingua). Being able to generate instantly a representation of something you want in any part of the Space, using Fiote (JEPA model?).  A world model learns how an environment changes. A joint embedding predictive architecture, or JEPA, predicts a representation of an observation rather than reconstructing every detail of that observation. A representation is a vector of learned numbers, also called a latent or embedding.
 
 ## Ultimate
 - [ ] Reproduceable: being able to built from scratch, be able to use it to build more of it.
@@ -58,7 +58,7 @@ Currently, agentic development is the way the Contribution of the Lince tool is 
 The [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D) is where the Institute organizes and shares this knowledge.
 } r_1A5CDYZBF8DSXHMFNQWEY0F2HA
 
-Lince, the tool (@tool: -1, is #chapter, #instinct: 2, #done, #part-of @philosophy, #contains "Workspace.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ", #learning-lince @installation, #learning-lince @record) { r_YJQ36ETAKE8J7F8Y65DG7V43MB
+Lince, the tool (@tool: -1, is #chapter, #instinct: 2, #done, #part-of @philosophy, #contains @workspace, #learning-lince @installation, #learning-lince @record) { r_YJQ36ETAKE8J7F8Y65DG7V43MB
 > **Everything is a Record. Every change is a Fact. Every intended change is a Promise.**
 
 Lince models everything with a Record, it has title and description as text columns and a quantity, the quantity is thought to be the most changed field, representing state that can be affected by math in automations and Transfers. Lince thinks by default that when a quantity of a record is negative, it means an Actor Needs that much of the Record in question, so '-1 Apple' is the Need of 1 apple, if it is positive it's a possible Contribution, to oneself or others, if it's zero, its neither a resource we can use nor a Need.
@@ -117,7 +117,7 @@ We want to minimize the time spent managing the meeting of Needs and Contributio
 
 Lince documentation, Instinct material, habits with simulation examples, and shared examples live here. Their Records can be reused by any subject through ordinary links.
 
-Continue through [Instinct](Lince.lingua#r_0SMVW3VGREZ6TYYQ5PQVKD268A), [Workspace](Workspace.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ), [Park](Park.md), the [daily routine](ergon/habits/simple/Daily-routine.lingua), the [Supply example](ergon/habits/simple/Supply.lingua), [circular tool sharing](ergon/habits/simple/Circular Tool Sharing.lingua), [grocery shopping](ergon/habits/simple/Grocery Shopping.lingua), [reservations and tickets](ergon/habits/simple/Reservations and Tickets.lingua), [ride sharing](ergon/habits/simple/Ride Sharing.lingua), and the [Karma toggle](ergon/habits/automation/karma-toggle.lingua). The optional [development](Lince.lingua#r_00000000000000000000004001), [checklist](Lince.lingua#r_00000000000000000000005001) and [assessment](Lince.lingua#r_00000000000000000000006001) schemes, part of [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D), remain ordinary reusable Records that no Trail depends on.
+Continue through [Instinct](Lince.lingua#r_0SMVW3VGREZ6TYYQ5PQVKD268A), [Workspace](Lince.lingua#r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ), [Park](Park.md), the [daily routine](ergon/habits/simple/Daily-routine.lingua), the [Supply example](ergon/habits/simple/Supply.lingua), [circular tool sharing](ergon/habits/simple/Circular Tool Sharing.lingua), [grocery shopping](ergon/habits/simple/Grocery Shopping.lingua), [reservations and tickets](ergon/habits/simple/Reservations and Tickets.lingua), [ride sharing](ergon/habits/simple/Ride Sharing.lingua), and the [Karma toggle](ergon/habits/automation/karma-toggle.lingua). The optional [development](Lince.lingua#r_00000000000000000000004001), [checklist](Lince.lingua#r_00000000000000000000005001) and [assessment](Lince.lingua#r_00000000000000000000006001) schemes, part of [Trail](Lince.lingua#r_Q46Z5FZHZFACPNSNPJP2GEDC1D), remain ordinary reusable Records that no Trail depends on.
 } r_YJQ36ETAKE8J7F8Y65DG7V43MB
 
 Installation (@installation: 0, #instinct, #part-of @tool) { r_24NHB5PRJN2SQ2CVTW0H048547
@@ -725,7 +725,11 @@ Argument question points (@assessment-points: 0, #for @assessment-response) { r_
 The authored condition sets this Record's quantity to five or zero. Repeated answers recompute the same quantity.
 } r_00000000000000000000006004
 
-Workspace (@workspace: 0) {
+Workspace (@workspace: 0) { r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
+Workspace brings native tools and ordinary windows into the same editable space. A person can pin a control to the screen or place it in a room, move from a flat layout to a world at real scale and compare proposed changes with what exists. Keep the same objects, permissions and history across these views.
+
+Native parametric CAD should support reusable, connectable parts with dimensions, tolerances, materials and build instructions linked to Records. The long-term aim is to make physical form as editable as software. [Geist](geist/Geist.lingua) covers how to observe, control and redesign those objects.
+
 - [ ] The way tiling is made should change, i want every window/castle/sand to have the bounds of it, the space it takes individually if let be in space without other things constraining it be noted. Then when in tiling mode the size of the tile is the maximum space that canvas item is allowed to take, this should be tied to resize. There are three things that set a mode of interaction and camera in canvas, 3d, tiling and focus that need to be thought of well in this refactor:
     - 2d focused tiling
     - 2d focused untiled
@@ -736,7 +740,7 @@ Workspace (@workspace: 0) {
     - 3d unfocused tiling
     - 3d unfocused untiled
     - 3d unfocused should make 3d mode have mouse movement control camera.
-}
+} r_GNVCVJB3R7NY0ZXW6QHSZTYFSQ
 
 Instinct handbook (@instinct-handbook: 0, is #chapter, #instinct, #learning-lince @instinct-areas, #learning-lince @instinct-automation, #learning-lince @instinct-creative, #learning-lince @instinct-disk, #learning-lince @instinct-files, #learning-lince @instinct-interface, #learning-lince @instinct-maintaining, #learning-lince @instinct-protein, #learning-lince @instinct-records, #learning-lince @instinct-sharing, #learning-lince @instinct-transfers, #learning-lince @instinct-welcome, #learning-lince @instinct-work, #part-of @tool) { r_0SMVW3VGREZ6TYYQ5PQVKD268A
 Begin with Welcome, Interface and Areas, then Records and Protein. Later chapters are optional. Every page is accessible directly. Suggested earlier ideas are links, never locks. Practice is disposable, and reading needs no database import.

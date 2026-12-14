@@ -123,14 +123,13 @@ Under **Design alternatives**, start a private branch from a selected scene or s
 
 ## Verification
 
-This is a later phase. The coding branch is pushed with automatic builds and tests skipped. When authorized, dispatch **Geist integration** at the pinned revision. Choose **measurement** to include both release measurement programs and add `--performance` to run them on the reference machine. Use a fresh evidence directory per run. The full report links each stage to named integration cases, retains failed budgets and records unconfirmed cases separately.
-
-The integration workflow publishes a revision-specific bundle of linked executables and their libraries. From the repository root, after extracting it under `target/`, run the following once on a fresh copy. On a host with the matching system loader omit `--relocate`.
+After the owner resumes verification, dispatch **Geist integration** from `main`. Record the run ID and commit. The workflow publishes revision-specific executables and libraries. Keep builds and hardware-independent checks in Actions. For a full pass in the Actions checkout after assembly, use a fresh evidence directory.
 
 ```sh
 python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite \
-  --revision "$(git rev-parse codex/geist-integration)" --relocate --full \
-  --output target/geist-evidence
+  --revision "$GITHUB_SHA" --full --output target/geist-evidence
 ```
+
+For reference hardware, choose **measurement** and follow the [download and timing instructions](../../institute/trails/geist/16-verification.lingua). Check the revision and hashes before use. Reserve the PC for one performance measurement at a time.
 
 Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. Use `--plan-stage 02` in place of `--full` to exercise just stage 02's reference examples. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.

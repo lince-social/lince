@@ -1,15 +1,15 @@
 Geist 16 Integration and evidence (@geist-16: 0) {
 Keep the plan honest as it grows. Every stage should leave behind a usable example, a way to inspect why it worked, an example that fails for a known reason and a record of which capabilities actually exist.
 
-## Finish coding before verification
+## Verify the integrated revision
 
-**Implementation assignment.** Deliver all production code in [the build order](Geist.lingua), including integration F. Implement the coverage inventory, migrations, case data, runner, fault injection, metrics, result retention and real owner registrations. Write positive and negative cases while developing each part. Complete the connections before reporting. Complete coding and integration before starting the verification pass. Report the actual source paths and every unexecuted check.
+**Current state.** All sixteen stage paths are present on `main`. Wait for the owner’s signal before dispatching Geist. Follow the [integration order](Geist.lingua). Keep code present, source reviewed, executed and verified as separate states. Record a missing implementation as a development gap and an unexecuted case as unmeasured.
 
-**Later verification assignment.** Builds and tests are deferred until the owner authorizes that phase. Then build on Actions and execute the prebuilt programs locally. Collect traces and timings, fix failures and repeat on the corrected revision. Retain each point in the plan and add its result to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Include the complete end-to-end acceptance run. Use independent states for code present, source integration reviewed, executed and verified. A missing implementation is a development gap. An unexecuted case is unmeasured.
+**After the signal.** Build only in Actions. Run hardware-independent checks there, including full integration, software rendering, replay and regression comparisons. Reserve the laptop for verified artifacts and measurements that require its hardware. Use scratch HOME and XDG folders. Allow only one performance run on the machine and stop other local work and downloads for its duration. Add results to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Repeat failed checks on the corrected revision and complete the combined acceptance run.
 
-## Start before the first implementation
+## Confirm the shared fixtures first
 
-Build the runner and freeze examples with 01 first. The runner accepts a fixture, an implementation of the boundary under test, a seed and a budget. Give the same inputs to a deterministic substitute and to the real owner. Store expected values independently of the function being tested. An implementation that always refuses must fail the positive case.
+Reconcile the runner and examples with 01 first. The runner accepts a fixture, an implementation of the boundary under test, a seed and a budget. Give the same inputs to a deterministic substitute and to the real owner. Store expected values independently of the function being tested. An implementation that always refuses must fail the positive case.
 
 Put the proposed fixture files under `crates/laboratory/tests/fixtures/geist/v1/`. Keep the coordinator and scripted host under `crates/interface/tests/` or the native driver. Numerical tests live with their implementing crates. Put only data in the fixture directory. Share golden files across crates at test time without adding production dependencies on the interface. One integrator owns the schema, registrations, fixture index and version changes. Separate each stage's tests and adapters so they can land independently.
 
@@ -57,23 +57,36 @@ Paths below are relative to `crates/`. Reconcile existing implementations before
 
 The [integration workflow](../../../.github/workflows/geist.yml) builds the desktop and headless executables, worker and tests. The [example collector](../../../.github/scripts/geist_examples.py) extracts each numbered Record's Rust blocks in document order. It creates one module per stage in the disposable Actions checkout. Cargo compiles the joined test with Laboratory's own versions of Geist, Journal, Scene, Kernel and Karma. Keep the compiler's warnings enabled. The runner rejects a missing module, a stage without an executed case, a different revision or a changed binary.
 
-From the repository root, use a fresh directory under `target/` and the bundle from the exact run. The following commands use Bash, Python 3.11 or newer and the GitHub CLI. The private loader flag is for a Linux host without the runner's system loader. Omit it on a matching distribution.
+Dispatch **Geist integration** from `main` and record the exact run ID and commit. For the complete hardware-independent pass, run the following in the Actions checkout after the assembly step, using a fresh output directory.
+
+```bash
+python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
+  --revision "$GITHUB_SHA" --output target/geist-full --full
+```
+
+For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
+
+For a later reference measurement select **measurement** on the manual run. Use its exact ID as `run` and check out its revision on the laptop. Download before the exclusive timing slot. Check the revision, artifact digest and program hashes before using a fresh extraction under `target/`. Use Bash, Python 3.11 or newer and the GitHub CLI. Omit `--relocate` on a matching distribution.
 
 ```bash
 set -eu
-revision=$(git rev-parse codex/geist-integration)
-run=$(gh run list --commit "$revision" --json databaseId,workflowName --jq 'map(select(.workflowName == "Geist integration"))[0].databaseId')
+revision=$(git rev-parse HEAD)
+test "$(gh run view "$run" --json headSha --jq .headSha)" = "$revision"
 mkdir -p target
 out=$(mktemp -d "$PWD/target/geist-XXXXXXXX")
 gh run download "$run" -n "geist-suite-$revision" -D "$out"
 tar -xzf "$out/geist-suite.tar.gz" -C "$out"
-python3 -IB crates/laboratory/tests/geist_product.py "$out/geist-suite" \
-  --revision "$revision" --output "$out/evidence" --relocate --full
 ```
 
-For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. Use a fresh extraction before repeating relocation. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
+When the PC is idle, run only the optimized timing and allocation programs in isolation.
 
-For the later timing run, select the **measurement** option when dispatching the workflow and add `--performance` to the local runner. This requires all three release test executables. The timing process runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The second process counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. The third process compares the supervised and reinforcement runs on seeds 7, 17 and 27. Preserve losses against the reference controller. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
+```bash
+python3 -IB crates/laboratory/tests/geist_product.py "$out/geist-suite" \
+  --revision "$revision" --output "$out/evidence" --relocate --performance \
+  --only test-laboratory-geist_timing --only test-laboratory-geist_allocations
+```
+
+The bundle must contain all three release test executables. Run the seed comparison in CI with `--performance --only test-laboratory-geist_seeds`. The timing process runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The second process counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. The third process compares the supervised and reinforcement runs on seeds 7, 17 and 27. Preserve losses against the reference controller. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
 
 The [product runner](../../../crates/laboratory/tests/geist_product.py) records the programs, cases and checksums in `report.json`. A full run requires a unique passing verdict for every entry in `JOINS`. The retained `stage_cases` and `unconfirmed_cases` distinguish missing cases from failed cases and skipped cases. `coverage.json` counts declarations by owner, including disconnected deployments. `native-operations.jsonl` and `native-routes.json` retain the exact paged inventory and its handler links. A missing family, duplicate identity, switched inventory or inconsistent count interrupts the journey. A successful comparison of those files establishes the declared scope only. Inspect actual effects and the remaining gaps in `matrix.json` before closing acceptance.
 
@@ -160,7 +173,7 @@ These milestones organize demonstrations by subject. Follow the A–F integratio
 
 ## Performance is part of each integration
 
-Use the [Workspace budgets](../Workspace.lingua) on Linux, i7-1165G7, 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Keep headless, nested and physical evidence separate. The Workspace limits apply to a showcase with Geist enabled. The narrower targets below are proposed first test budgets for the specified fixtures. Record misses and measured capacity before changing a target.
+Use the [Workspace budgets](08a-workspace.lingua) on Linux, i7-1165G7, 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Keep headless, nested and physical evidence separate. The Workspace limits apply to a showcase with Geist enabled. The narrower targets below are proposed first test budgets for the specified fixtures. Record misses and measured capacity before changing a target.
 
 | Workload | Test and target | What prevents excess work |
 | --- | --- | --- |

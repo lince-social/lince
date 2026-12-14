@@ -22,11 +22,11 @@ Use the [integration workflow](../../.github/workflows/geist.yml) and the [downl
 
 The regular bundle includes the desktop executable with Facade, a separate server executable built without interface features, the bounded worker, native tests and reference programs. The full run exercises the desktop and server independently. The `worker` case submits a training block over a private socket, restarts the server, then verifies retry, isolation and completion. The `scheduler` case enables a finite schedule from a command, checks both ticks under `--serve`, reopens the Cell and replays both tickets. The software-rendered desktop run in Actions checks the pixels skipped by the null host.
 
-For independent release measurements, include `[measure]` in an integration push. Extract the matching `geist-release-REVISION` artifact in its own directory. Use the same runner with `--performance --only test-laboratory-geist_allocations --only test-laboratory-geist_timing --only test-laboratory-geist_seeds` on that bundle. The manual workflow's measurement option also supports one combined bundle. Compare elapsed times only with the host, build profile, sample counts, deadlines and scheduler conditions recorded.
+For a separate optimized build, select `separate_measurements` when dispatching the integration workflow from `main`. Extract the matching `geist-release-REVISION` artifact in its own directory. Use the same runner with `--performance --only test-laboratory-geist_seeds` in CI. Save the reference PC for isolated `--performance --only test-laboratory-geist_allocations --only test-laboratory-geist_timing` runs. The manual workflow's measurement option also supports one combined bundle. Compare elapsed times only with the host, build profile, sample counts, deadlines and scheduler conditions recorded.
 
 ### Compare the actual executables
 
-Use a full run's `matrix.json` as the reference. Run the optimized programs against the desktop executable as well as their own worker. The reference and the executable must come from the same revision. For a local machine that needs relocation, use a fresh extraction of the optimized bundle and pass `--relocate` once. Supply the path to a runnable desktop program.
+In Actions, use a full run's `matrix.json` as the reference. Run the optimized programs against the desktop executable as well as their own worker. The reference and the executable must come from the same revision. For a local machine that needs relocation, use a fresh extraction of the optimized bundle and pass `--relocate` once. Supply the path to a runnable desktop program.
 
 ```sh
 python3 -IB crates/laboratory/tests/geist_product.py "$optimized_bundle" \

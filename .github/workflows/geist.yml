@@ -1,11 +1,13 @@
 name: Geist integration
 on:
-  push:
-    branches: [codex/geist-integration]
   workflow_dispatch:
     inputs:
       measurement:
         description: Include optimized training comparisons, timing and allocation programs
+        type: boolean
+        default: false
+      separate_measurements:
+        description: Build an independent optimized comparison bundle in parallel
         type: boolean
         default: false
 
@@ -114,11 +116,9 @@ jobs:
         if: ${{ !cancelled() && hashFiles('target/geist-suite/lince') != '' }}
         run: bash .github/test-desktop.sh target/geist-suite/lince
 
-  # An integration push marked [measure] can supply a separate optimized
-  # worker and long studies without delaying the ordinary prebuilt suite.
-  # The manual measurement option above retains the single-bundle workflow.
+  # Keep the separate release build available from main after retiring the integration branch.
   measurements:
-    if: github.event_name == 'push' && contains(github.event.head_commit.message, '[measure]')
+    if: inputs.separate_measurements
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:

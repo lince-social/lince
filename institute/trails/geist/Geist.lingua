@@ -21,9 +21,9 @@ The unit of coverage is an **operation, observation or event on a particular kin
 
 Implement the full scope below, including every partial or missing path. Reuse the work already written and inspect its actual wiring. An isolated implementation, a fixed example, a mock, a registration with no handler or a permanent refusal leaves the corresponding work open. If an owner lacks a required operation, implement it there and connect it in the same goal. If a real constraint prevents completion, name the precise blocked operation and continue the independent work. Keep every original example, acceptance condition and performance budget.
 
-**Current phase · coding and integration only.** Write the implementations, joining code, positive and negative cases, measurement programs and reporting paths. Mark the code status beside each point and keep every point in this plan. Preserve the separate integration branch. Leave builds and tests stopped, including automatic Actions runs on push.
+**Current phase · waiting for the owner’s signal.** All sixteen stage paths are on `main`. The next pass verifies them together and fixes demonstrated failures. Keep the [earlier observations](../../../crates/cell/GEIST-ACCEPTANCE.md) tied to their revisions. A successful build alone does not close a stage.
 
-**Later phase · build, test and fix.** Once authorized, build on GitHub Actions on that branch and run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](16-verification.lingua), fix failures and repeat on the corrected revision. Only the observations from that revision can establish correctness or performance.
+**Where work runs.** Build every application, helper and probe in GitHub Actions. Run hardware-independent tests there in parallel. Download and verify the matching artifacts for checks that require the laptop. Use scratch HOME and XDG directories. Give each performance measurement exclusive use of the machine, including setup and cooldown. Pause other local work, agents, tests and downloads until the recording ends. This applies across Geist and Workspace.
 
 ## Ways in
 
@@ -77,7 +77,13 @@ Freeze the identities, operation descriptors, model and owner interfaces, activa
 | E · Applications | 14 and 15, independently | 14 needs D. 15 needs B and C for its core comparisons. | Complete two site alternatives where feasible, the room, the bridge and the chair. Use D for the regional variants of 15. |
 | F · One system | 01–16 in the product | A–E and all owner families | Finish every production connection, including headless startup, adoption, reopening, undo and replay across scales. Reconcile the complete inventory. Run the combined journeys, fault cases and performance measurements on the integrated revision. |
 
-B and C can integrate concurrently. For cross-checks between them use the frozen wind trace until both are ready. D can proceed while C develops. The harness in 16 starts with the first agreement. Replace every stand-in on a production path before closing F's implementation. Keep separate results for each stage in isolation, joined to its neighbors and in the complete application. Until executed, mark each result unmeasured.
+### Verification order after the signal
+
+1. **Start 01 and 16 together.** Pin one revision of `main`, build the suites and reconcile every native operation with its available client or headless handler. Freeze the fixtures and seeds. Repeat the cross-profile comparisons after the trace changes in `3c6ba4010`. Keep the original mismatches until the same trials agree.
+2. **Prove A.** Use one unfamiliar control and one headless Rule. Follow the decision from the grant to the actual effect and receipt, then revoke access and replay it. Compare the direct and Fiote paths.
+3. **Split B and C.** Use the same wind trace for redesign and learning. In C, reproduce the three failed reinforcement learning seeds against the reference controller. Separate infeasible designs, learning failures and missing measurements in the trial matrix.
+4. **Start D after B.** Run capture and material accounting independently while C continues. Open [Workspace 110](08a-workspace.lingua) alongside 08–09. It can use separate CI jobs and the next free hardware slot. No Geist stage depends on it.
+5. **Bring E into F.** Start 14 after D and the core of 15 after B and C. Finish the regional comparisons after D. Repeat the joined journeys, recovery, authority checks and isolated measurements from [16](16-verification.lingua) on the same corrected revision. Record isolated, paired and full results separately.
 
 For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
 
@@ -129,6 +135,7 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 - [06 From a request to an experiment](06-goals.lingua) follows a request through Fiote and the equivalent direct controls.
 - [07 Teaching policies in Laboratory](07-training.lingua) covers demonstrations, neural outputs, reinforcement learning and human or model feedback.
 - [08 Karma and backend activation](08-karma.lingua) connects model Signals and consequences to the Cell and develops formulas and state machines that can run after the teacher is gone.
+- [Workspace 110 alongside 08 and 09](08a-workspace.lingua) follows up on travel latency and the combined workload. The sixteen Geist stages keep their numbering.
 - [09 Using existing models and skills](09-deployment.lingua) connects external and specialized models, validates their meanings and separates training from deployment.
 - [10 Predicting and choosing futures](10-prediction.lingua) connects the existing action-conditioned Geist predictor to experiments and planning.
 
@@ -145,7 +152,7 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 
 Lince already has model documents with guarded edits, delegated operation offers, bounded selection context, private overlays, kernel timing and typed ports, domain solvers, and a small action-conditioned predictive model in crates/geist. Some examples today are limited demonstrations. The stages distinguish these from the proposed general access, training, reconstruction and design workflows. The missing connections matter as much as the individual algorithms.
 
-Reconcile the Geist changes on `codex/geist-integration` with the current Workspace sources before merging. The earlier `codex/geist` work is included in this line of development. Reuse the numerical `Feature`, bindings, ports, policies, model tools, workers, learning sessions, services, scene adapters, studies and case sources where present. Preserve saved data and existing manual behavior. Trace each path to its actual caller. The five design benches, two lamp controls and live shoulder are starting references. The coverage denominator comes from Lince's owners, independently of the examples and of what Geist already lists.
+The Geist and Workspace changes now share one history on `main`. Reuse the numerical `Feature`, bindings, ports, policies, model tools, workers, learning sessions, services, scene adapters, studies and case sources where present. Preserve saved data and existing manual behavior. Trace each path to its actual caller. The five design benches, two lamp controls and live shoulder are starting references. The coverage denominator comes from Lince's owners, independently of the examples and of what Geist already lists.
 
 Keep the technical detail in the stage Records under geist/. Use [16](16-verification.lingua) for test commands, performance budgets and the final acceptance run. Use this Record to navigate the work and preserve the purpose. Success is a person being able to point at anything from a hinge to a hillside, describe what they want to happen, choose how much freedom to give it and inspect exactly how the outcome came about.
 }

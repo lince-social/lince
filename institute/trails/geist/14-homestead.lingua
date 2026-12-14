@@ -3,7 +3,7 @@ Geist 14 From a hillside to a house and garden (@geist-14: 0) {
 
 ## Build and test independently
 
-Start from a recorded site survey, cut list, stock ledger, budget and solver reports. Make a planner that returns an editable scenario, dependency graph, chronological receipts and unresolved constraints. Provide cases that isolate its choices from cameras and trained models. Integration E replaces the recorded inputs with 05–06 and 10–13 and uses 04 for Keep. Deliver paths from both a synthetic site and a real selected region before F.
+Start from a recorded site survey, cut list, stock ledger, budget and solver reports. Make a planner that returns an editable scenario, dependency graph, chronological receipts and unresolved constraints. Provide cases that isolate its choices from cameras and trained models. Start E with 05–06, 11–13 and 04 for Keep. Add the learned ranking from 10 after C, retaining an independent deterministic search for comparison. Deliver paths from both a synthetic site and a real selected region before F.
 
 ## What the person sees
 
@@ -30,6 +30,12 @@ Register planning operations for selecting a region, extracting constraints and 
 Use an editable dependency graph from clearing through furnishing and operation. Each step names its subjects, required readings, available choices, invariants, material reservations, result references and recovery action. Permit a model or rule at the whole-plan level, at one step or at an individual part. Accept a person's edit midway, invalidate its dependents and continue independent jobs. A model may choose among feasible actions while the owner controls publication and physical validity.
 
 Connect the selected result to normal terrain, assembly, garden, inventory and behavior editors. A person must be able to move a wall, replace a member, change a material condition or open the installed clock, see the affected tasks and accounts, then revise, reopen and undo through ordinary history. Use the same machinery to make a different structure or change only an existing garden without introducing another study kind.
+
+### Replan only what changed
+
+Use the dependency graph to index steps by read key, evidence revision, solver configuration and input products. Reuse an immutable result only while its whole read set and access remain valid. Share terrain and unmodified geometry across candidates. Keep branch changes, costs, reservations, controller memory and scores separate. Do not cache an approval, a live lease or a committed effect as a reusable calculation.
+
+For the small fixture invalidate T04 first, then change a drainage outlet in a separate run. Compare incremental and clean solutions on the same revised inputs, seed and work budget. Require equal feasible choices, lot balances and dependencies under deterministic search. Count rebuilt steps and reused bytes. A change in the only available long member must reach the roof checks. A purely visual edit must leave the stock calculation untouched.
 
 ## A small fixture for the first run
 

@@ -1,5 +1,5 @@
 Geist 06 From a request to an experiment (@geist-06: 0) {
-Fiote should be able to turn a sentence into an editable experiment in Laboratory. It can also help run the search. A person can achieve the same result by selecting things, drawing a target and choosing controls directly.
+Fiote should be able to turn a sentence into an editable experiment in Laboratory. It can also help run the search. A person can achieve the same result by selecting things, drawing a target and choosing controls directly. A direct binding can also run without an experiment.
 
 ## Build and test independently
 
@@ -18,12 +18,12 @@ Keep the shared inspector reachable in narrow views. Show active controllers, af
 
 ## Connect a behavior from either end
 
-Give the existing inspector one editable list of connections. Each row shows **From**, **Convert**, **To** and **When**. Start by picking a reading, a callable, an operation or a place to show the answer. Offer compatible choices and explain unavailable ones in terms of the missing field, format, clock or permission. Show a real sample before and after each conversion, with its unit and age. Expose the complete mapping to an expert. A simple connection should take only the choices that affect it.
+Give the existing inspector one editable list of connections. Each row shows **From**, **Convert**, **To** and **When**. Start by picking a reading, a callable, an operation or a place to show the answer. Offer compatible choices and explain unavailable ones in terms of the missing field, format, clock or permission. Show the latest permitted sample before and after each conversion, with its unit and age. If none is available, offer an explicit trial. Expose the complete mapping to an expert. A simple connection should take only the choices that affect it.
 
 1. Add an empty Square. Choose its picture as a destination. Pick a processor with video output, then select a feed, a reference photo and a text instruction for its inputs. Offer a generated feed for a private trial. Preview the original and processed images alongside each other.
 2. Map the processor’s caption to the Square’s text area. Send a score to a Rule. Route audio to a separately chosen output or another processor. A picture has no implied permission to play sound, record a source or move anything.
 3. Let the person pick any connection to inspect the latest value, conversion, dropped or expired sample, provider cost, refusal and destination receipt. Show a missing or paused feed distinctly from a black result. Let them pause one route, take over a mechanical control or release the whole behavior.
-4. Replace the processor with another compatible one. Preserve the selected Square, controls and limits. Review changed meanings, disclosures and costs before reactivation. Save and reopen the same mapping from Laboratory, Karma, Fiote or the headless API. A disconnected presentation can wait for its client while independent authorized work continues.
+4. Replace the processor with another compatible one. Preserve the selected Square, controls and limits. Review changed meanings, disclosures and costs before reactivation. Save and reopen the same mapping from Laboratory, Karma, Fiote or the headless API. An unavailable client leaves its saved route dormant. Expire queued deliveries to the old view. On reconnection resolve the intended subject again and present fresh input while independent authorized work continues.
 
 Build this into the existing inspector and Square. Reuse the image and text presentation facilities in `crates/sands/src/` and the live media surface from [09](09-deployment.lingua). Keep saved styling, layout, ordinary editing and removal intact. A transient result must never overwrite the underlying Record or save the last frame in the scene by accident.
 
@@ -36,6 +36,12 @@ Use the selection editor connected by `crates/interface/src/geist.rs` to the ite
 Show **When**, optional **Condition**, **Action**, **Target** and **Arguments**. Allow multiple explicit destinations and show their order. Offer activation, press, release, value change and Area entry only where the owner emits those events. Default a button to a single activation across pointer, keyboard and accessible input. Prevent a press and its resulting click from applying two impulses. Distinguish a deliberate second activation from a retry.
 
 Use the ordinary disabled, focus, modality and confirmation rules. Retire pending deliveries when the source is replaced or the mapping is revoked. A held effect needs a release path for lost focus or removal. Display the accepted action and actual result. A newly mounted object with the same label cannot inherit a pending event. Reject immediate cycles such as a button activating itself through a Rule.
+
+### Preview and install the same definition
+
+Resolve the [binding](01-controls.lingua) once per revision. The editor reads its diagnostics and the last permitted sample. An inspection must not trigger a Command, open a device, spend tokens or apply an effect. For a requested preview offer generated or recorded data first. Show any live access and cost before a real request. Run preview with private state and simulated destinations. Do not share pending work or history with the live instance.
+
+Show **Save for this use** and **Update shared definition** separately. A local change pins a new mapping for just that installation. A shared edit creates a candidate revision. List affected installations and any new requirements, validate a replacement off the live path, then switch each approved installation at its owner's boundary. Failed preparation leaves the prior valid revision running unless its authority has changed. Revocation always wins. Never silently update a running Rule by name.
 
 ### Reuse a saved behavior in Karma
 
@@ -62,7 +68,7 @@ The resulting experiment can name the clock frame, leave the bob swinging, measu
 ## Five independent choices
 
 1. **Outcome.** A target value or trajectory, event order, example scene, natural-language preference or combination. Specify subject, frame, unit, time window, tolerances and forbidden failures.
-2. **Freedom.** All available actions in the selected simulated domain by default for an open experiment. Narrow by role, property, material source, physical law, intervention lifetime or resource budget. Keep evaluation instruments and task definition independent from the candidate.
+2. **Freedom.** For an open experiment freeze the complete set of offered operation versions within the selected simulated scope at resolution. Newly installed operations require a new revision. Narrow by role, property, material source, physical law, intervention lifetime or resource budget. Keep evaluation instruments and task definition independent from the candidate.
 3. **Method.** Choose any combination of direct construction, controller tuning, optimization, demonstrations, reinforcement learning, feedback, symbolic regression, existing policies and model-based planning. A method can propose another trial if the budget permits.
 4. **Deliverable.** A revised object or world, a repeatable sequence, a Karma rule, weights, a runtime planner, a mixed collection, or a comparison for the person to choose from. A method used while searching need not accompany the result.
 5. **Evidence and cost.** Trial conditions, withheld cases, allowable failure, human or model judging, time, memory, computation, remote calls, material consumption and choice of what to keep. Distinguish experiment cost from lifetime cost.
@@ -169,7 +175,7 @@ These are preflight checks on the requested search and final product. An experim
 1. Save a draft with unresolved roles and alternatives. Have Fiote emit only edits to this draft through the same validator used by direct controls. Require an explicit resolution of ambiguous outcomes. Record unsupported methods separately. Keep the conversation and presentation order outside the experiment digest.
 2. Resolve to the base snapshot, typed goals, permitted read and operation versions, method configurations, deliverables, evaluation suite and limits. Canonicalize sets, retain ordered steps, pin references and hash the result. Store evaluator secrets and withheld inputs separately. Validate feasibility and show unknowns, including the current solver fidelity.
 3. On Run allocate a new trial ID and branch per candidate. Freeze a cost ceiling in trials, simulation steps, wall time, bytes, worker concurrency, remote requests and allowed material. Reserve before dispatch. Count attempted work, retries, failures and cancellation costs. Do not refund work already performed. Exhaustion stops new work and labels the comparison incomplete.
-4. Pause stops admission and freezes simulated time. Resume reconciles grants and pending work. Changing a goal, method or freedom forks a revision and retires pending tickets. Cancel retires the branch before stopping jobs. Retry under a new ticket only when explicitly requested. Compare immutable results. Keep follows 04 and rechecks current authority. Discard releases pending work and unpinned resources.
+4. Pause stops admission and freezes simulated time. Resume reconciles grants and pending work. Changing a goal, method or freedom forks a revision and retires pending tickets. Cancel retires the branch before stopping jobs. A deliberately repeated trial has a new invocation. Recovery of an existing invocation follows 01 and 08 without duplicating effects. Compare immutable results. Keep follows 04 and rechecks current authority. Discard releases pending work and unpinned resources.
 
 ## A goal the optimizer cannot rewrite
 

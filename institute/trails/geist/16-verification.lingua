@@ -3,7 +3,7 @@ Keep the plan honest as it grows. Every stage should leave behind a usable examp
 
 ## Finish coding before verification
 
-**Implementation assignment.** Deliver all production code in [the build order](../Geist.lingua), including integration F. Implement the coverage inventory, migrations, case data, runner, fault injection, metrics, result retention and real owner registrations. Write positive and negative cases while developing each part. Complete the connections before reporting. Complete coding and integration before starting the verification pass. Report the actual source paths and every unexecuted check.
+**Implementation assignment.** Deliver all production code in [the build order](Geist.lingua), including integration F. Implement the coverage inventory, migrations, case data, runner, fault injection, metrics, result retention and real owner registrations. Write positive and negative cases while developing each part. Complete the connections before reporting. Complete coding and integration before starting the verification pass. Report the actual source paths and every unexecuted check.
 
 **Later verification assignment.** Builds and tests are deferred until the owner authorizes that phase. Then build on Actions and execute the prebuilt programs locally. Collect traces and timings, fix failures and repeat on the corrected revision. Retain each point in the plan and add its result to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Include the complete end-to-end acceptance run. Use independent states for code present, source integration reviewed, executed and verified. A missing implementation is a development gap. An unexecuted case is unmeasured.
 

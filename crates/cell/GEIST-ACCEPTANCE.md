@@ -1,6 +1,6 @@
 # Geist verification record
 
-The [active plan](../../institute/trails/Geist.lingua) specifies the fixtures, assertions and versioned examples. Each result below belongs to the revision shown. Inspect a newer run's own reports before applying its findings to a deployment.
+The [active plan](../../institute/trails/geist/Geist.lingua) specifies the fixtures, assertions and versioned examples. Each result below belongs to the revision shown. Inspect a newer run's own reports before applying its findings to a deployment.
 
 ## Completed checks
 

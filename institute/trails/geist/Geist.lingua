@@ -23,7 +23,7 @@ Implement the full scope below, including every partial or missing path. Reuse t
 
 **Current phase · coding and integration only.** Write the implementations, joining code, positive and negative cases, measurement programs and reporting paths. Mark the code status beside each point and keep every point in this plan. Preserve the separate integration branch. Leave builds and tests stopped, including automatic Actions runs on push.
 
-**Later phase · build, test and fix.** Once authorized, build on GitHub Actions on that branch and run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](geist/16-verification.lingua), fix failures and repeat on the corrected revision. Only the observations from that revision can establish correctness or performance.
+**Later phase · build, test and fix.** Once authorized, build on GitHub Actions on that branch and run the resulting programs locally with isolated data and no local compilation. Exercise the combined journeys in [16](16-verification.lingua), fix failures and repeat on the corrected revision. Only the observations from that revision can establish correctness or performance.
 
 ## Ways in
 
@@ -58,11 +58,11 @@ These sixteen outcomes are cumulative. Each row includes the owner implementatio
 | Materials and autonomous construction | Plan, build, revise and keep real editable alternatives with balanced material accounts, terrain, provenance and explicit exceptions. | 04, 05, 13–15 |
 | Universal integration | Reach each outcome from the applicable clients and headless services. Connect a new feature and a compatible new model or rule without changing either to recognize the other. Account for every native operation. | 01–16 |
 
-**Universal integration applies to every row.** The separate coverage obligation in [01](geist/01-controls.lingua) and [16](geist/16-verification.lingua) includes the controls, services and training tools that implement Geist itself. Every feature owner supplies the same information to selection, Laboratory, Fiote, Karma and programmatic clients. A grant to train or operate a feature never includes the power to enlarge that grant, rewrite its evaluator or hide its history.
+**Universal integration applies to every row.** The separate coverage obligation in [01](01-controls.lingua) and [16](16-verification.lingua) includes the controls, services and training tools that implement Geist itself. Every feature owner supplies the same information to selection, Laboratory, Fiote, Karma and programmatic clients. A grant to train or operate a feature never includes the power to enlarge that grant, rewrite its evaluator or hide its history.
 
 ## Build order
 
-The numbers identify sixteen stages, independent of Workspace verification numbers. Freeze the common contracts and inventory in 01 and 16. Develop the owner adapters, production host, clients, training, models and applications in parallel. Integrate the real paths in A–F. The words “test”, “run” and “measure” in the stage Records describe the required cases and eventual evidence. Their code belongs with each deliverable. The Rust examples have a common test command in [16](geist/16-verification.lingua).
+The numbers identify sixteen stages, independent of Workspace verification numbers. Freeze the common contracts and inventory in 01 and 16. Develop the owner adapters, production host, clients, training, models and applications in parallel. Integrate the real paths in A–F. The words “test”, “run” and “measure” in the stage Records describe the required cases and eventual evidence. Their code belongs with each deliverable. The Rust examples have a common test command in [16](16-verification.lingua).
 
 ### First agreement
 
@@ -83,9 +83,9 @@ For a first conversation about the experience, read 06, 14 and 15. For backend a
 
 ## Implementation register
 
-**16 stage paths coded, 0 left in this coding pass. All 16 await verification on this revision.** “Coded” identifies the source path for the point in the table. A stage can have that path and still require changes when exercised on the target. Keep the original evidence criteria at the end of every stage. Add observations to the [verification record](../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. Keep failed attempts, unresolved operations and unmeasured cases visible. A passing example closes only that example.
+**16 stage paths coded, 0 left in this coding pass. All 16 await verification on this revision.** “Coded” identifies the source path for the point in the table. A stage can have that path and still require changes when exercised on the target. Keep the original evidence criteria at the end of every stage. Add observations to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. Keep failed attempts, unresolved operations and unmeasured cases visible. A passing example closes only that example.
 
-Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
+Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
 
 | Stage | Code status | Point and implementation |
 | --- | --- | --- |
@@ -118,28 +118,28 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 
 ### What a decision can change
 
-- [01 Existing controls and delegated decisions](geist/01-controls.lingua) covers existing handles, offers, typed decisions, permissions and receipts.
-- [02 Motion and signal timing](geist/02-time.lingua) works through the pendulum, four flashes, floating circuit board, clock and replay.
-- [03 Group behavior and spatial fields](geist/03-areas.lingua) defines group memory, spatial membership, water, overlapping influences and editable Areas.
-- [04 Design changes during a simulation](geist/04-redesign.lingua) compares torque with changing the design and handles material and topology changes during motion.
-- [05 Detailed control of engineered things](geist/05-engineering.lingua) descends to individual degrees of freedom, CAD features, fasteners, electronics and silicon layout.
+- [01 Existing controls and delegated decisions](01-controls.lingua) covers existing handles, offers, typed decisions, permissions and receipts.
+- [02 Motion and signal timing](02-time.lingua) works through the pendulum, four flashes, floating circuit board, clock and replay.
+- [03 Group behavior and spatial fields](03-areas.lingua) defines group memory, spatial membership, water, overlapping influences and editable Areas.
+- [04 Design changes during a simulation](04-redesign.lingua) compares torque with changing the design and handles material and topology changes during motion.
+- [05 Detailed control of engineered things](05-engineering.lingua) descends to individual degrees of freedom, CAD features, fasteners, electronics and silicon layout.
 
 ### How a solution is found and used
 
-- [06 From a request to an experiment](geist/06-goals.lingua) follows a request through Fiote and the equivalent direct controls.
-- [07 Teaching policies in Laboratory](geist/07-training.lingua) covers demonstrations, neural outputs, reinforcement learning and human or model feedback.
-- [08 Karma and backend activation](geist/08-karma.lingua) connects model Signals and consequences to the Cell and develops formulas and state machines that can run after the teacher is gone.
-- [09 Using existing models and skills](geist/09-deployment.lingua) connects external and specialized models, validates their meanings and separates training from deployment.
-- [10 Predicting and choosing futures](geist/10-prediction.lingua) connects the existing action-conditioned Geist predictor to experiments and planning.
+- [06 From a request to an experiment](06-goals.lingua) follows a request through Fiote and the equivalent direct controls.
+- [07 Teaching policies in Laboratory](07-training.lingua) covers demonstrations, neural outputs, reinforcement learning and human or model feedback.
+- [08 Karma and backend activation](08-karma.lingua) connects model Signals and consequences to the Cell and develops formulas and state machines that can run after the teacher is gone.
+- [09 Using existing models and skills](09-deployment.lingua) connects external and specialized models, validates their meanings and separates training from deployment.
+- [10 Predicting and choosing futures](10-prediction.lingua) connects the existing action-conditioned Geist predictor to experiments and planning.
 
 ### A whole place as the subject
 
-- [11 A whole world within reach](geist/11-context.lingua) develops focused access to large scenes through bounded queries, dependencies and local decisions.
-- [12 From captured appearance to an editable world](geist/12-reconstruction.lingua) connects splats, cameras, independent objects, editable geometry and hidden mechanisms.
-- [13 Material accounting and terrain](geist/13-materials.lingua) follows materials through transformations, inventory, earthworks and deliberate exceptions.
-- [14 From a hillside to a house and garden](geist/14-homestead.lingua) brings these capabilities together in a design experiment based on a captured place.
-- [15 Other ways a world can act](geist/15-scenarios.lingua) explores stones building a bridge, a chair resisting a push and further experiments.
-- [16 Integration and evidence](geist/16-verification.lingua) describes how to verify individual capabilities and the complete experience.
+- [11 A whole world within reach](11-context.lingua) develops focused access to large scenes through bounded queries, dependencies and local decisions.
+- [12 From captured appearance to an editable world](12-reconstruction.lingua) connects splats, cameras, independent objects, editable geometry and hidden mechanisms.
+- [13 Material accounting and terrain](13-materials.lingua) follows materials through transformations, inventory, earthworks and deliberate exceptions.
+- [14 From a hillside to a house and garden](14-homestead.lingua) brings these capabilities together in a design experiment based on a captured place.
+- [15 Other ways a world can act](15-scenarios.lingua) explores stones building a bridge, a chair resisting a push and further experiments.
+- [16 Integration and evidence](16-verification.lingua) describes how to verify individual capabilities and the complete experience.
 
 ## What already exists
 
@@ -147,5 +147,5 @@ Lince already has model documents with guarded edits, delegated operation offers
 
 Reconcile the Geist changes on `codex/geist-integration` with the current Workspace sources before merging. The earlier `codex/geist` work is included in this line of development. Reuse the numerical `Feature`, bindings, ports, policies, model tools, workers, learning sessions, services, scene adapters, studies and case sources where present. Preserve saved data and existing manual behavior. Trace each path to its actual caller. The five design benches, two lamp controls and live shoulder are starting references. The coverage denominator comes from Lince's owners, independently of the examples and of what Geist already lists.
 
-Keep the technical detail in the stage Records under geist/. Use [16](geist/16-verification.lingua) for test commands, performance budgets and the final acceptance run. Use this Record to navigate the work and preserve the purpose. Success is a person being able to point at anything from a hinge to a hillside, describe what they want to happen, choose how much freedom to give it and inspect exactly how the outcome came about.
+Keep the technical detail in the stage Records under geist/. Use [16](16-verification.lingua) for test commands, performance budgets and the final acceptance run. Use this Record to navigate the work and preserve the purpose. Success is a person being able to point at anything from a hinge to a hillside, describe what they want to happen, choose how much freedom to give it and inspect exactly how the outcome came about.
 }

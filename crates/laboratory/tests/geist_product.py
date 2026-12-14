@@ -542,10 +542,10 @@ def main():
         if program not in build["programs"]:
             continue
         if program == "lingua":
+            plan_dir = Path("institute/trails/geist")
             for operation in ("check", "fmt"):
-                for plan in ("Geist.lingua", "geist"):
-                    stage(f"lingua-{operation}-{plan}", [bundle / "lingua", operation,
-                                                       Path("institute/trails") / plan])
+                for plan in (plan_dir / "Geist.lingua", plan_dir):
+                    stage(f"lingua-{operation}-{plan.name}", [bundle / "lingua", operation, plan])
         else:
             stage(program, [bundle / program])
     for name, meta in sorted(build["programs"].items()):

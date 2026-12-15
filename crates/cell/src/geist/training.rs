@@ -29,10 +29,67 @@ pub(super) fn check_arguments(request: &Request) -> Result<(), String> {
                 }
             }
         }
-        Request::Model { task } if task.get("study").is_some_and(|s| !s.is_object()) => {
-            return Err("Supply named study fields for the method and worker enforcement".into());
-        }
+        Request::Model { task } => check_model_fields(task)?,
         _ => {}
+    }
+    Ok(())
+}
+
+// Classification, review, confinement and dispatch must all see the same
+// operation. In particular a second tag must never change which payload
+// executes after the first one has been authorized. Inspect the envelope
+// without cloning model weights, video, or any training data.
+fn check_model_fields(task: &Value) -> Result<(), String> {
+    let fields = task.as_object().ok_or("Use a named model operation")?;
+    let restrict = |allowed: &[&str]| {
+        if fields.len() > allowed.len() || fields.keys().any(|k| !allowed.contains(&k.as_str())) {
+            return Err("Choose one model operation with only its named arguments".to_owned());
+        }
+        Ok(())
+    };
+    if fields.contains_key("infer_artifact") {
+        restrict(&["infer_artifact","input","state","budget_ms","prepare_only","retire"])?;
+        for key in ["prepare_only", "retire"] {
+            if fields.get(key).is_some_and(|value| !value.is_boolean()) {
+                return Err(format!("Use a boolean {key} flag"));
+            }
+        }
+        if fields.get("budget_ms").is_some_and(|v| !v.is_null()
+            && !v.as_u64().is_some_and(|ms| (1..=300_000).contains(&ms))) {
+            return Err("Model budget must be 1 to 300000 ms".into());
+        }
+        let prepare = task["prepare_only"] == true;
+        let retire = task["retire"] == true;
+        if prepare || retire {
+            if (prepare && retire) || fields.contains_key("input") || fields.contains_key("state") {
+                return Err("Separate model preparation, inference and retirement".into());
+            }
+        } else if !task["input"].is_array() || !task["state"].is_array() {
+            return Err("Supply the model input and prior state as arrays".into());
+        }
+    } else if fields.contains_key("study_output") {
+        restrict(&["study_output","offset","limit"])?;
+        if !task["study_output"].is_string() || ["offset","limit"].iter().any(|key|
+            fields.get(*key).is_some_and(|v| !v.is_null() && !v.is_u64())) {
+            return Err("Use a study output id and nonnegative byte positions".into());
+        }
+    } else if fields.contains_key("subject") {
+        restrict(&["subject","draft"])?;
+    } else if fields.contains_key("rule") {
+        restrict(&["rule","inputs","outputs"])?;
+        if !task["rule"].is_string() || !task["inputs"].is_u64() || !task["outputs"].is_u64() {
+            return Err("Supply a rule and its input and output counts".into());
+        }
+    } else if fields.len() != 1 {
+        return Err("Choose one model operation".into());
+    } else if fields.get("study").is_some_and(|s| !s.is_object()) {
+        return Err("Supply named study fields for the method and worker enforcement".into());
+    } else if let Some(transfer) = fields.get("transfer_job") {
+        let fields = transfer.as_object().ok_or("Use named transfer fields")?;
+        if fields.len() != 3 || !transfer["id"].is_string()
+            || !fields.contains_key("target") || !fields.contains_key("options") {
+            return Err("Transfer requires a job id, a target and options".into());
+        }
     }
     Ok(())
 }
@@ -139,6 +196,35 @@ impl Grant {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn authorization_and_dispatch_cannot_select_different_model_operations() {
+        for task in [
+            json!({}), json!({"job":"valid","export":"other"}),
+            json!({"controller":{},"study":{"trust_local":true}}),
+            json!({"subject":{},"job":"masked"}),
+            json!({"library":{},"infer_artifact":{},"input":[],"state":[]}),
+            json!({"study_output":"abc","offset":"0"}),
+            json!({"infer_artifact":{},"prepare_only":true,"retire":true}),
+            json!({"infer_artifact":{},"retire":true,"input":[1.0]}),
+            json!({"infer_artifact":{},"input":[],"state":[],"budget_ms":0}),
+            json!({"transfer_job":{"id":"local","target":{},"options":{},"rule":"ignored"}}),
+            json!({"rule":"x0","inputs":1,"outputs":1,"Verify":{}}),
+            json!({"Infer":{},"Profile":{}}),
+        ] {
+            assert!(check_model_fields(&task).is_err(),"{task}");
+        }
+        for task in [
+            json!({"study":{"trust_local":false}}), json!({"job":"existing"}),
+            json!({"infer_artifact":{},"input":[1.0],"state":[]}),
+            json!({"infer_artifact":{},"prepare_only":true,"budget_ms":30000}),
+            json!({"infer_artifact":{},"retire":true}),
+            json!({"study_output":"abc","offset":null,"limit":65536}),
+            json!({"subject":{},"draft":{}}), json!({"rule":"x0","inputs":1,"outputs":1}),
+        ] {
+            assert!(check_model_fields(&task).is_ok(),"{task}");
+        }
+    }
 
     #[test]
     fn offers_require_named_project_and_study_parameters() {

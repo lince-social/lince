@@ -56,3 +56,8 @@ serde_json.workspace = true
 name = "geist_dispatch"
 path = "tests/geist_dispatch.rs"
 harness = false
+
+[[test]]
+name = "geist_coverage"
+path = "tests/geist_coverage.rs"
+harness = false

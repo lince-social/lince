@@ -37,7 +37,6 @@ async fn send(engine: &Engine, value: Value) -> Result<Value,String> {
     engine.geist(None, request).await.map_err(|e| e.to_string())
 }
 
-#[tokio::test]
 async fn drives_independent_native_contracts_and_records_exact_owner_receipts() {
     let (engine, home) = host().await;
     let path = std::env::var_os("LINCE_GEIST_COVERAGE_CASES")
@@ -167,7 +166,6 @@ impl Owner for Probe {
     }
 }
 
-#[tokio::test]
 async fn dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity() {
     assert_eq!(extension_receipts().await.len(),5);
 }
@@ -271,4 +269,63 @@ async fn extension_receipts() -> management::Receipts {
         ("action".to_owned(),json!({"requested":10,"measured":10,"refusal":"out of range",
             "receipt":nucleus::json::sha256_hex(&result).unwrap()})),
     ])
+}
+
+// Launcher::this_program starts this same binary as a bounded worker.
+// Enter the child protocol before creating a runtime, just as Lince does.
+fn main() -> std::process::ExitCode {
+    use std::process::ExitCode;
+    #[cfg(target_os="linux")]
+    if std::env::args().nth(1).as_deref() == Some(lince_worker::CHILD_COMMAND) {
+        return lince_worker::child::main_with(lince_laboratory::METHODS);
+    }
+    let args:Vec<_> = std::env::args().skip(1).collect();
+    let mut filters = Vec::new();
+    let mut skip = Vec::new();
+    let mut fields = args.iter();
+    while let Some(arg) = fields.next() {
+        match arg.as_str() {
+            "--skip" => skip.extend(fields.next()),
+            "--test-threads" | "--format" | "--color" | "--logfile" => { fields.next(); }
+            _ if !arg.starts_with('-') => filters.push(arg),
+            _ => (),
+        }
+    }
+    let exact = args.iter().any(|a| a == "--exact");
+    let list = args.iter().any(|a| a == "--list");
+    let ignored = args.iter().any(|a| a == "--ignored");
+    let mut filtered = 0;
+    let mut passed = 0;
+    let mut failed = 0;
+    macro_rules! exercise {
+        ($test:ident) => {{
+            let name = stringify!($test);
+            let matches = |p:&&String| if exact {name == p.as_str()} else {name.contains(p.as_str())};
+            if ignored || !filters.is_empty() && !filters.iter().any(matches) || skip.iter().any(matches) {
+                filtered += 1;
+            } else if list {
+                println!("{name}: test");
+            } else {
+                let result = std::thread::Builder::new().name(name.to_owned()).stack_size(32 << 20)
+                    .spawn(|| {
+                        let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                        rt.block_on($test())
+                    }).unwrap().join();
+                if result.is_ok() {
+                    passed += 1;
+                    println!("test {name} ... ok");
+                } else {
+                    failed += 1;
+                    println!("test {name} ... FAILED");
+                }
+            }
+        }};
+    }
+    exercise!(drives_independent_native_contracts_and_records_exact_owner_receipts);
+    exercise!(dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity);
+    let verdict = if failed == 0 { "ok" } else { "FAILED" };
+    if !list {
+        println!("test result: {verdict}. {passed} passed; {failed} failed; 0 ignored; 0 measured; {filtered} filtered out");
+    }
+    if failed == 0 { ExitCode::SUCCESS } else { ExitCode::FAILURE }
 }

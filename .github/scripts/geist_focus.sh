@@ -32,6 +32,8 @@ case "$LANE" in
     export LINCE_GEIST_COVERAGE_CASES="$PWD/target/geist-focus/coverage-cases.jsonl"
     export LINCE_GEIST_OWNER_RECEIPTS=test-cell-geist_coverage
     python3 -IB .github/scripts/geist_inventory.py plan
+    cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
+    export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"
     exercise -p lince-cell --test geist_coverage -- --test-threads=1
     ;;
   laboratory)

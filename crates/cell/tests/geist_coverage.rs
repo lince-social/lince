@@ -45,7 +45,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let report = send(&engine,json!({"do":"coverage"})).await.unwrap();
     let inventory = &report["inventory"];
     let seed = engine.act(Action::CreateRecord {
-        slug: None, kind: nucleus::RecordKind::Plain, head: "Receipt sample".into(),
+        slug: Some("receipt-sample".into()), kind: nucleus::RecordKind::Plain, head: "Receipt sample".into(),
         body: String::new(), quantity: 4.0,
     }, None).await.unwrap().created.unwrap();
     let mut query = json!({"limit":64,"inventory":inventory});
@@ -54,6 +54,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let mut direct = 0;
     let mut invalid = Vec::new();
     let mut approvals = cases::Coverage::default();
+    let principal = review::Principal::create(&engine).await;
     let mut supervisor = Box::pin(management::exercise()).await;
     let mut extension = Box::pin(extension_receipts()).await;
     let mut projections = Box::pin(records::exercise()).await;
@@ -106,7 +107,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
                     | "add-quantity-exact" | "inspect-canvases" | "inspect-karma-commands"
                     | "roster-status" | "mailbox-saved-status" | "mailbox-outbound") {
                 let tag = page["routes"][family]["tag"].as_str();
-                Box::pin(review::exercise(&engine, &seed, row, tag)).await
+                Box::pin(review::exercise(&engine, &seed, &principal, row, tag)).await
             } else {
                 cases::exercise(&engine, &seed, family, member).await
             };

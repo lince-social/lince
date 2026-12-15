@@ -36,6 +36,62 @@ fn nested(schema: &Value, args: &mut Value, path: &str, tag: &str, member: &str)
     (slot[tag] == member).then_some(())
 }
 
+pub(super) struct Principal {
+    person:String,
+    organ:String,
+    key:nucleus::identity::PersonKey,
+}
+
+impl Principal {
+    pub(super) async fn create(engine:&Engine)->Self {
+        let pool=&engine.store.pool;
+        let organ=store::organs::ensure_local(pool,"http://coverage.test").await.unwrap().uid;
+        let person=engine.act(Action::CreateRecord{slug:Some("private-reviewer".into()),
+            kind:nucleus::RecordKind::Person,head:"Private reviewer".into(),
+            body:String::new(),quantity:1.},None).await.unwrap().created.unwrap();
+        store::auth::ensure_role(pool,"fixture").await.unwrap();
+        store::auth::ensure_permission(pool,"record","read").await.unwrap();
+        let key_id="fixture".to_owned();
+        let signer=engine::trust::Signer::generate(&person,&key_id);
+        let key=nucleus::identity::PersonKey{subject:person.clone(),key_id,public_key:signer.public_key_b64()};
+        Self{person,organ,key}
+    }
+
+    fn bind(&self,name:&str,args:&mut Value) {
+        match name {
+            "update-user" | "delete-user" => args["user"]=json!(self.person),
+            "assign-role" => {
+                args["user"]=json!(self.person);
+                args["role"]=json!("fixture");
+            }
+            "grant-permission" | "revoke-permission" => {
+                args["role"]=json!("fixture");
+                args["permission"]=json!("record:read");
+            }
+            "grant-visibility" => {
+                args["subject_kind"]=json!("public");
+                args["subject"]=Value::Null;
+            }
+            "identity" => match args["request"]["kind"].as_str() {
+                Some("person_keys")=>args["request"]["subject"]=json!(self.person),
+                Some("preview_person_key" | "accept_person_key")=>args["request"]["key"]=json!(self.key),
+                Some("organ_roots" | "export_organ_root" | "preview_organ_root")=>
+                    args["request"]["subject"]=json!(self.organ),
+                _=>{}
+            },
+            "trust-analysis"=>args["person"]=json!(self.person),
+            "workspace"=>args["request"]["client"]=json!(engine::workspace_sync::Client::default()),
+            "preview-karma-reading"=>args["source"]=json!("value(@receipt-sample)"),
+            "preview-karma-habit"=>args["input"]=json!(engine::karma_habits::Input::default()),
+            "preview-karma-schedule-dates"=>{
+                args["timezone"]=json!("UTC");
+                args["date"]=json!("2026-05-18T12:00:00.000");
+            }
+            _=>{}
+        }
+    }
+}
+
 fn seed(value: &mut Value, uid: &str) {
     match value {
         Value::Object(map) => for (key, part) in map {
@@ -44,6 +100,8 @@ fn seed(value: &mut Value, uid: &str) {
                 "receipt" | "need" | "local_record" | "thread" | "message" | "draft" |
                 "conversation" | "root" | "organ" | "person") {
                 *part = json!(uid);
+            } else if part == "1" && matches!(key.as_str(), "candidate_hash"|"revision_hash"|"expected_review") {
+                *part = json!(format!("sha256:{}","1".repeat(64)));
             } else if part == "1" && (key.ends_with("_hash") || key.ends_with("_digest")) {
                 *part = json!("1".repeat(64));
             } else {
@@ -56,7 +114,7 @@ fn seed(value: &mut Value, uid: &str) {
 }
 
 pub(super) async fn exercise(
-    engine: &Engine, uid: &str, entry: &Value, tag: Option<&str>,
+    engine: &Engine, uid: &str, principal:&Principal, entry: &Value, tag: Option<&str>,
 ) -> Result<Value, String> {
     let member = entry["declaration"].as_str().unwrap();
     let parent = &entry["action_path"];
@@ -69,6 +127,7 @@ pub(super) async fn exercise(
             .ok_or("No bounded sample for the nested variant")?;
     }
     seed(&mut args,uid);
+    principal.bind(name,&mut args);
     let action: Action = serde_json::from_value(args.clone())
         .map_err(|e|format!("Typed Action needs a specific fixture: {e}"))?;
     let wire = serde_json::to_value(&action).map_err(|e|e.to_string())?;

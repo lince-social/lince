@@ -7,6 +7,15 @@ pub(super) fn example(root: &Value, shape: &Value, depth: usize, budget: &mut us
     if depth > 16 || *budget == 0 { return None; }
     *budget -= 1;
     if let Some(r) = shape["$ref"].as_str() {
+        match r.rsplit('/').next()? {
+            "TimestampMs" => return Some(json!("2026-01-01T12:00:00.000Z")),
+            "TimeZoneId" => return Some(json!("UTC")),
+            "CivilDateTime" => return Some(json!("2026-01-01T12:00:00.000")),
+            "CivilTime" => return Some(json!("12:00:00.000")),
+            "CanonicalHash" => return Some(json!(format!("sha256:{}","1".repeat(64)))),
+            "DecimalValue" | "DecimalValueWire" => return Some(json!(nucleus::DecimalValue::from_integer(1))),
+            _ => {}
+        }
         return example(root,root.pointer(r.strip_prefix('#')?)?,depth+1,budget);
     }
     if let Some(value) = shape.get("const").or_else(|| shape["enum"].get(0))

@@ -13,6 +13,7 @@ mod display_tests;
 mod events_tests;
 mod library_tests;
 mod simulation_tests;
+mod design_tests;
 mod presentation_tests;
 
 #[derive(Default)]
@@ -306,6 +307,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(presentation,out,presentation_tests::exercise(&mut stage,&mut out));
     group!(library,out,library_tests::exercise(stage.w(),&mut out));
     group!(simulation,out,Box::pin(simulation_tests::exercise(&engine,&mut out)).await);
+    group!(design,out,Box::pin(design_tests::exercise(&mut stage,&engine,dir.path(),&mut out)).await);
     group!(store,out,store_cases(stage.w(),&mut out,&names));
     let mut query=json!({"limit":128,"inventory":report["inventory"]});
     let mut receipts=Vec::new();

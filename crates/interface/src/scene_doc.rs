@@ -1109,6 +1109,36 @@ pub fn install(w: &mut World, grants: GrantsSlot, adder: Option<Adder>, data: &s
 }
 
 /// A command of the components, for the document of the workspace the canvas shows.
+/// Reviewed operations cannot sit in the ordinary UI queue behind an edit
+/// that changes the current selection. Reserve that queue for manual input.
+/// The revision advances even if a later undo restores an identical view.
+pub(crate) fn review(w:&World, command:&Command)->Result<u64,String>{
+    let docs=w.ext::<Docs>().ok_or("No document editor")?;
+    let ws=crate::workspace::active(w).ok_or(ui::NOT_OPEN)?;
+    if docs.asking.borrow().is_some(){return Err("Finish choosing the document folder".into());}
+    let slots=docs.slots.borrow();
+    if let Some(slot)=slots.get(&ws) {
+        if slot.waiting || !slot.queued.is_empty() {return Err(ui::WORKING.into());}
+        let s=slot.session.as_ref().ok_or(ui::WORKING)?;
+        s.folder_for(command)?;
+        match command {
+            Command::Apply{metres,..}=>{ coordinates(metres)?; }
+            Command::Select{slot} if !s.scene.as_ref().is_some_and(|scene|scene.slots.iter().any(|p|p.id.as_str()==slot.as_ref()))=>return Err(ui::NO_PLACEMENT.into()),
+            Command::Undo if !slot.view.can_undo=>return Err("No document edit to undo".into()),
+            Command::Redo if !slot.view.can_redo=>return Err("No document edit to redo".into()),
+            _=>()
+        }
+    } else {
+        Session::default().folder_for(command)?;
+    }
+    if matches!(command,Command::Example|Command::Assembly(_)|Command::Mount(_)|Command::OneStore(_)
+        |Command::Authorized(_)|Command::NamedSelection(_)|Command::SecondWriter(_)
+        |Command::Behavior(_)|Command::Invite(_)|Command::Presence(_)|Command::Delegation(_)
+        |Command::Frames(_)|Command::FioteContext(_)|Command::Views(_)|Command::Presentations(_))
+        && showcase(w,&docs,ws).is_none() {return Err(ui::NO_EXAMPLE.into());}
+    Ok(w.peek(docs.tick).unwrap_or(0))
+}
+
 fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
     let Some(ws) = crate::workspace::active(w) else {
         return w.notices.push(Arc::from(ui::NOT_OPEN));
@@ -1142,6 +1172,10 @@ fn run(w: &mut World, d: &Rc<Docs>, item: ItemId, command: Command) {
         Err(why) => say(w, d, ws, why),
         Ok(None) => start(w, d, ws, Ask::Ui(command), None),
         Ok(Some(mode)) => {
+            #[cfg(test)]
+            if let Some(folder)=private_inputs::chosen(w) {
+                return start(w,d,ws,Ask::Ui(command),Some(folder));
+            }
             if w.pick_file(item, mode, FileScope::Folder, false).is_none() {
                 return say(w, d, ws, lince_content::files::NO_PICKER);
             }
@@ -1192,6 +1226,10 @@ fn start(w: &mut World, d: &Rc<Docs>, ws: Pid, ask: Ask, folder: Option<Folder>)
         folder,
         showcase: showcase(w, d, ws),
     };
+    #[cfg(test)]
+    if reads_canvas && let Some(facts)=private_inputs::canvas(w,ws) {
+        return work(w,d,ws,input,Some(facts));
+    }
     let showoff = input.showcase.is_some().then_some(ws);
     let adder = match &d.adder {
         Some(adder) if reads_canvas => adder,
@@ -1293,6 +1331,8 @@ fn work(w: &mut World, d: &Rc<Docs>, ws: Pid, input: Input, gathered: Option<Gat
 /// A command ended: the session is back, the inspector follows, the linked item moves.
 fn finish(w: &mut World, ws: Pid, session: Box<Session>, outcome: Outcome, view: ui::View) {
     let Some(d) = w.ext::<Docs>() else { return };
+    #[cfg(test)]
+    private_inputs::finished(w,&outcome);
     let bound = session.linked();
     let Outcome { said, moves, fx } = outcome;
     let (dragged, select, next) = {
@@ -1397,6 +1437,9 @@ fn selected(w: &mut World, d: &Docs, items: &[ItemId]) {
     }
     bump(w, d);
 }
+
+#[cfg(test)]
+pub(crate) mod private_inputs;
 
 #[cfg(test)]
 pub(crate) fn mount_saved_for_test(w:&mut World, ws:Pid, dir:&std::path::Path) {

@@ -54,16 +54,14 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
     if ws != call.subject {
         return Err("Select the current workspace".into());
     }
-    let mut read = call.clone();
-    read.member = "document".into();
     let op: scene::Command =
         serde_json::from_value(command(call, "document/")?).map_err(|e| e.to_string())?;
     let [element] = call.part.as_slice() else {
         return Err("Specify one requesting placement in part".into());
     };
     let id = item(w, element)?;
-    let guard =
-        nucleus::json::sha256_hex(&(call, id, self::read(w, &read)?)).map_err(|e| e.to_string())?;
+    let revision = crate::scene_doc::review(w, &op)?;
+    let guard = nucleus::json::sha256_hex(&(call, id, revision)).map_err(|e| e.to_string())?;
     if apply {
         (host.run)(w, id, op);
     }

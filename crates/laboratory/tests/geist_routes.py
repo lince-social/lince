@@ -384,8 +384,12 @@ def reconcile(output, report, evidence):
             validations[row["key"]].append(row)
     extra = set(validations).difference(row["key"] for family in declarations.values() for row in family)
     missing.extend("unknown-coverage/" + key for key in sorted(extra))
+    def uses_mounted_driver(row):
+        scene = (row["family"] in {"scene", "scene-operations"} or
+                 row["family"] == "canvas" and row["declaration"] == "scene")
+        return row["owner"] in {"desktop", "design"} or row["owner"] == "engine" and scene
     extra = set(mounted).difference(row["key"] for family in declarations.values() for row in family
-                                    if row["owner"] in {"desktop", "design"})
+                                    if uses_mounted_driver(row))
     missing.extend("unknown-attached-coverage/" + key for key in sorted(extra))
     totals = defaultdict(lambda: defaultdict(int))
     uncovered = 0
@@ -402,7 +406,9 @@ def reconcile(output, report, evidence):
                          and failed_groups == []
                          and programs.get("test-cell-geist_coverage", {}).get("outcome") == "pass"
                          and all(proof.get("contract", {}).get(k) is True for k in ("positive", "refusal")))
-                if entry["owner"] in {"desktop", "design"}:
+                if uses_mounted_driver(entry):
+                    exact = exact and entry["expected_cases"]["driver"] == (
+                        "interface/src/geist/coverage_tests.rs::" + desktop_case)
                     rows = mounted.get(entry["key"], [])
                     if len(rows) > 1:
                         missing.append("duplicate-attached-coverage/" + entry["key"])

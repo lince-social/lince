@@ -34,6 +34,8 @@ mod media;
 mod records;
 #[path = "geist_coverage/program.rs"]
 mod program;
+#[path = "geist_coverage/karma.rs"]
+mod karma;
 #[path = "geist_coverage/review.rs"]
 mod review;
 #[path = "geist_coverage/services.rs"]
@@ -121,6 +123,11 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(sources,out,program::sources(&mut out));
     group!(controls,out,program::controls(&mut out));
     group!(candidates,out,program::candidates(&mut out));
+    group!(karma_inputs,out,Box::pin(karma::inputs(&mut out)).await);
+    group!(karma_signal,out,Box::pin(karma::signal(&mut out)).await);
+    group!(karma_schedule,out,Box::pin(karma::schedule(&mut out)).await);
+    #[cfg(target_os="linux")]
+    group!(karma_laboratory,out,Box::pin(karma::laboratory(&mut out)).await);
     group!(canvas,out,Box::pin(canvas::exercise(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(laboratory,out,Box::pin(laboratory::exercise(&mut out)).await);

@@ -4,6 +4,8 @@ use super::*;
 
 pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
     match (owner, family) {
+        ("engine", _) if mounted_scene(family,member) =>
+            &[("desktop", "nested"), ("desktop", "park"), ("desktop", "null")],
         ("desktop", "display") if member != "identify" => &[("desktop", "park")],
         ("desktop", "presentation" | "shortcuts" | "workspace" | "settings" | "files") =>
             &[("desktop", "nested"), ("desktop", "park")],
@@ -17,6 +19,12 @@ pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(
         ("services", _) => &[("cell", "transport")],
         _ => &[("cell", "engine")],
     }
+}
+
+// These are Engine calls. The published scene and its retained edit
+// history are owned by the mounted Canvas, including on a null Stage.
+fn mounted_scene(family:&str,member:&str)->bool {
+    matches!(family,"scene"|"scene-operations") || (family=="canvas" && member=="scene")
 }
 
 pub(super) fn path(owner: &str, family: &str) -> &'static str {
@@ -65,6 +73,8 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
             "nucleus/src/geist/stream.rs::validate",
         ("geist", _) => "nucleus/src/geist/graph.rs::prepare",
         ("engine", "karma" | "inputs" | "triggers") => "karma/src/program/evaluate.rs::evaluate_program",
+        ("engine", "karma-inputs") => "engine/src/karma_history.rs::geist_arguments",
+        ("engine", "karma-actions") => "engine/src/karma_geist/delivery.rs::execute_karma_geist",
         ("engine", "canvas" | "canvas-components" | "canvas-settings" | "mutation" | "scene" | "scene-operations") =>
             "engine/src/canvas.rs::canvas_action",
         ("engine", _) => "engine/src/actions/dispatch.rs::dispatch_action",
@@ -182,6 +192,11 @@ fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
         ("desktop-reads", "display") => Some("interface/src/geist/display.rs::snapshot"),
         ("engine", "canvas") => Some("engine/src/canvas.rs::canvas_action"),
         ("karma" | "inputs" | "triggers", _) => Some("karma/src/program/evaluate/node.rs::evaluate_node"),
+        ("karma-actions", _) => Some("cell/src/geist.rs::invoke"),
+        ("karma-inputs", _) => Some("engine/src/karma_history.rs::validate_geist_arguments"),
+        ("geist","rule") => Some("cell/src/geist/rules.rs::create_rule"),
+        ("geist","link-rule") => Some("cell/src/geist/rules.rs::link_rule"),
+        ("geist","output-signal") => Some("cell/src/geist/rules.rs::output_signal"),
         _ => None,
     }
 }
@@ -219,6 +234,14 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     };
     add("owner", entry)?;
     if let Some(handler) = scoped_handler(family, member) { add("dispatch", handler)?; }
+    if family=="karma-actions" {
+        add("grant","engine/src/karma_geist.rs::revalidate_karma_geist")?;
+        add("recovery","engine/src/karma_geist/delivery.rs::recover_karma_geist")?;
+        if matches!(member,"start"|"stop") {
+            add("schedule","cell/src/geist/lifecycle.rs::control")?;
+            add("delivery","cell/src/geist/lifecycle.rs::commit_control")?;
+        }
+    }
     if matches!(family,"karma"|"inputs"|"triggers") {
         add("program proof","karma/src/program/proof.rs::prove_program")?;
         if family=="inputs" {
@@ -235,7 +258,10 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         add("validation","nucleus/src/canvas/validation/requests.rs::validate")?;
         if family!="canvas" || member!="registry" {
             add("host request","engine/src/canvas.rs::dispatch")?;
-            if !matches!(family,"scene"|"scene-operations") && !(family=="canvas" && member=="scene") {
+            if mounted_scene(family,member) {
+                add("attached canvas","interface/src/canvas_host.rs::action")?;
+                add("published scene","interface/src/scene_doc/canvas.rs::dispatch")?;
+            } else {
                 add("readback","nucleus/src/canvas/state.rs::handle")?;
             }
         }
@@ -303,7 +329,7 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     row["deployments"] = Value::Array(scopes);
     row["routes"] = Value::Array(routes);
     row["source_linked"] = json!(reachable);
-    let driver = if matches!(owner,"desktop"|"design") {
+    let driver = if matches!(owner,"desktop"|"design") || (owner=="engine" && mounted_scene(family,member)) {
         "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
     } else {
         "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"

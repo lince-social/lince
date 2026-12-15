@@ -315,7 +315,10 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
             let family=row["family"].as_str().unwrap();
             let member=row["declaration"].as_str().unwrap();
             if let Some(proof)=cases.receipts.remove(&(family.into(),member.into())) {
-                assert!(row["owner"]=="desktop" || row["owner"]=="design");
+                let scene=matches!(family,"scene"|"scene-operations") || (family=="canvas" && member=="scene");
+                assert!(row["owner"]=="desktop" || row["owner"]=="design" || (row["owner"]=="engine" && scene));
+                assert_eq!(row["expected_cases"]["driver"],
+                    "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts");
                 assert_eq!(row["source_linked"],true);
                 receipts.push(json!({"key":row["key"],"inventory":report["inventory"],
                     "family":family,"member":member,"cases":row["expected_cases"],

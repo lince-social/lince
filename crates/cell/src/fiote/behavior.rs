@@ -497,22 +497,15 @@ impl Host {
         if serde_json::to_vec(&value).map_err(|e| e.to_string())?.len() > 96 * 1024 {
             return Err("The instruction snapshot exceeds 96 KiB.".into());
         }
-        save(&self.instruction_path(thread)?, &value)?;
         let revisions: Vec<_> = sources
             .iter()
-            .map(|source| serde_json::json!({"record":source.record,"revision":source.revision}))
+            .map(|source| (source.record.as_str(), source.revision.as_str()))
             .collect();
-        self.engine
-            .act(
-                Action::SetExtension {
-                    target: thread.into(),
-                    namespace: "lince.fiote-session".into(),
-                    fds: serde_json::json!({"fiote":record,"sources":revisions}),
-                },
-                None,
-            )
-            .await
-            .map_err(|e| e.to_string())?;
+        self.engine.record_fiote_session(thread,record,&revisions)
+            .await.map_err(|e|e.to_string())?;
+        // A refusal must not leave an unrecorded instruction snapshot that
+        // a later retry would accept as a fully initialized child session.
+        save(&self.instruction_path(thread)?, &value)?;
         Ok(value)
     }
 

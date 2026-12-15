@@ -2170,6 +2170,45 @@ impl Engine {
         Ok(())
     }
 
+    /// Publish the host's pinned source identities and hashes only. A child
+    /// starts under the parent's attribution. This creates no model-callable
+    /// action for changing the recipient's session or provider settings.
+    pub async fn record_fiote_session(
+        &self,
+        thread: &str,
+        recipient: &str,
+        sources: &[(&str, &str)],
+    ) -> Result<(), EngineError> {
+        if !nucleus::valid_uid(thread,"r") || sources.is_empty() || sources.len() > 32
+            || sources.last().map(|s|s.0) != Some(recipient)
+            || sources.iter().any(|(source, revision)| !nucleus::valid_uid(source,"r")
+                || revision.len()!=64 || !revision.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err(EngineError::Consequence("Invalid Fiote instruction references".into()));
+        }
+        let sources:Vec<_> = sources.iter().map(|(record,revision)|
+            serde_json::json!({"record":record,"revision":revision})).collect();
+        let action = Action::SetExtension {
+            target:thread.to_owned(),
+            namespace:"lince.fiote-session".into(),
+            fds:serde_json::json!({"fiote":recipient,"sources":sources}),
+        };
+        if !crate::operation_origin::is_fiote() {
+            self.act(action,None).await?;
+            return Ok(());
+        }
+        self.access_scope(true, async {
+            let handoff=store::records::get_extension(&self.store.pool,thread,"lince.fiote-handoff").await?;
+            if !handoff.as_ref().is_some_and(|stored|
+                crate::operation_origin::permits_child_session(stored,recipient))
+            {
+                return Err(EngineError::Forbidden("This turn did not delegate to that conversation".into()));
+            }
+            Box::pin(self.act_authorized(action,None,Utc::now(),None)).await?;
+            Ok(())
+        }).await
+    }
+
     pub async fn act_at(
         &self,
         action: Action,

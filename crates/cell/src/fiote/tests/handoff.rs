@@ -152,7 +152,7 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
     assert_eq!(receipt.state, "completed", "{receipt:?}");
     let child_thread = receipt.thread.as_ref().unwrap();
     // Direct tool writes must still fail even after a successful handoff.
-    for namespace in ["lince.fiote-handoff", "lince.fiote", "lince.fiote.settings"] {
+    for namespace in ["lince.fiote-handoff", "lince.fiote-session", "lince.fiote", "lince.fiote.settings"] {
         let denied = engine::operation_origin::fiote_from_message(
             &record, &thread, Some(&receipt.source.message),
             host.engine.act(Action::SetExtension {
@@ -161,6 +161,18 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
         ).await;
         assert!(matches!(denied, Err(engine::EngineError::Forbidden(_))));
     }
+    let pinned = store::records::get_extension(&host.engine.store.pool,child_thread,"lince.fiote-session").await.unwrap().unwrap();
+    assert_eq!(pinned["fiote"],target);
+    assert_eq!(pinned["sources"].as_array().unwrap().last().unwrap()["record"],target);
+    let hash="0".repeat(64);
+    for (caller,previous,recipient) in [(&target,&thread,&target),(&record,child_thread,&target),(&record,&thread,&record)] {
+        let invalid=engine::operation_origin::fiote_from_message(
+            caller,previous,Some(&receipt.source.message),
+            host.engine.record_fiote_session(child_thread,recipient,&[(recipient.as_str(),hash.as_str())]),
+        ).await;
+        assert!(matches!(invalid,Err(engine::EngineError::Forbidden(_))));
+    }
+    assert_eq!(store::records::get_extension(&host.engine.store.pool,child_thread,"lince.fiote-session").await.unwrap().unwrap(),pinned);
     let stored = store::records::get_extension(&host.engine.store.pool, child_thread, "lince.fiote-handoff")
         .await.unwrap().unwrap();
     assert_eq!(stored["source"], json!(receipt.source));

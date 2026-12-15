@@ -95,6 +95,19 @@ impl Handoff<'_> {
     }
 }
 
+/// A local host may pin the receiving conversation only for the already
+/// recorded handoff that came from this exact parent turn.
+pub(crate) fn permits_child_session(stored: &serde_json::Value, recipient: &str) -> bool {
+    ORIGIN.try_with(|origin| {
+        let source = &stored["source"];
+        source["author"] == origin.agent
+            && source["thread"] == origin.thread
+            && origin.message.as_deref().is_none_or(|id| source["message"] == id)
+            && stored["chain"].as_array().and_then(|chain| chain.last())
+                .and_then(serde_json::Value::as_str) == Some(recipient)
+    }).unwrap_or(false)
+}
+
 /// Check for delegated work without copying the origin's private identifiers.
 pub fn is_fiote() -> bool {
     ORIGIN.try_with(|_| ()).is_ok()

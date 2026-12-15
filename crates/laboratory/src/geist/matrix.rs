@@ -2286,6 +2286,39 @@ mod learning_rows {
     }
 
     #[test]
+    fn short_hand_lesson_and_tied_import_cannot_claim_zero_peak_error_at_rest() {
+        let mut hand = learning::teaching::Lesson::default();
+        hand.press(1, 10).unwrap();
+        hand.press(0, 15).unwrap();
+        hand.press(-1, 10).unwrap();
+        let pupil = learning::teaching::teach(&hand, || false).unwrap();
+        assert_eq!(pupil.evidence["fit"]["histogram"], json!([15, 10, 10]));
+        assert!(!pupil.feasible);
+        let import = learning::run(Study::ImportExample, || false).unwrap();
+        assert!(import.feasible);
+        for candidate in [pupil, import] {
+            let study = Study::Replay {
+                artifact: candidate.artifact.unwrap(),
+                target_degrees: 20,
+            };
+            let run = learning::run(study.clone(), || false).unwrap();
+            assert!(!run.feasible);
+            assert_eq!(run.simulated_steps, 20_000);
+            assert_eq!(run.evidence["actions"], json!(vec!["Pass"; 1000]));
+            assert_eq!(
+                run.evidence["peak_error_unavailable"],
+                "Policy passed at every decision from rest"
+            );
+            let rows = observe(&study, &run);
+            assert_eq!(row(&rows, "maximum swing").observed, Some(0.));
+            assert_eq!(row(&rows, "late swing reversals").verdict, Verdict::Fail);
+            let error = row(&rows, "maximum late peak error");
+            assert_eq!(error.verdict, Verdict::Unmeasured);
+            assert_eq!(error.observed, None);
+        }
+    }
+
+    #[test]
     fn a_paused_block_cannot_disclose_the_exam_or_publish_a_policy() {
         let study = Study::Swing {
             seed: 7,

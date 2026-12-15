@@ -624,6 +624,15 @@ pub(super) fn replay(bytes: &[u8], target: u8, stop: &impl Fn() -> bool) -> Resu
             policy.choose(o).map_err(Into::into)
         },
     )?;
+    let peak_error_unavailable = result.score.peaks.is_empty().then(|| {
+        if result.score.terminal_failure {
+            "Trial ended before a late reversal"
+        } else if result.frames.iter().all(|f| f.requested == Pulse::Pass) {
+            "Policy passed at every decision from rest"
+        } else {
+            "No angular reversal between 12 and 20 seconds"
+        }
+    });
     Ok(Report {
         summary: format!(
             "Replayed {target}° target with {} reversals",
@@ -633,6 +642,7 @@ pub(super) fn replay(bytes: &[u8], target: u8, stop: &impl Fn() -> bool) -> Resu
         simulated_steps: u64::from(result.score.steps),
         evidence: serde_json::json!({
             "score": result.score, "compatibility": compatibility,
+            "peak_error_unavailable":peak_error_unavailable,
             "sample_stride": sample_stride, "period_ns":policy.period_ns,
             "actions":result.frames.iter().map(|f| f.requested).collect::<Vec<_>>(),
             "samples":result.frames.iter().step_by(sample_stride).collect::<Vec<_>>(),

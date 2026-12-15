@@ -24,7 +24,36 @@ fn successes(result: &Value) -> u64 {
     counts.iter().map(|v| v.as_u64().unwrap()).sum()
 }
 
-fn candidate(seed: u64, reinforcement: bool, cohort: &Value) -> Value {
+// Replay the precise published starts on the selected deployment bytes.
+// This separate regression budget cannot affect training or selection.
+fn historical_regression(policy: &Prepared, starts: &[Start]) -> Value {
+    let started = Instant::now();
+    let mut successes = [0_u32; 3];
+    let mut steps = 0_u64;
+    let mut scores = Vec::with_capacity(starts.len());
+    for (i, &start) in starts.iter().enumerate() {
+        let episode = swing::trial(start, Conditions::Nominal, 1_000_000, false, |o| {
+            policy.choose(o).map_err(String::from)
+        })
+        .unwrap();
+        let score = episode.score;
+        if !score.terminal_failure {
+            assert_eq!(score.steps, 20_000);
+            assert_eq!(usize::from(score.decisions), swing::DECISIONS);
+        }
+        steps += u64::from(score.steps);
+        successes[i / 16] += u32::from(score.feasible);
+        scores.push(score);
+    }
+    assert!((1..=960_000).contains(&steps));
+    json!({
+        "passed":successes.iter().sum::<u32>(), "successes":successes,
+        "trials":scores.len(), "solver_steps":steps, "step_limit":960_000,
+        "elapsed_ms":started.elapsed().as_millis(), "scores":scores,
+    })
+}
+
+fn candidate(seed: u64, reinforcement: bool, cohort: &Value, historical: &[Start]) -> Value {
     let mut trainer = Trainer::new(seed, EPOCHS, reinforcement).unwrap();
     let mut blocks = Vec::new();
     let (mut reserved, mut actual, mut regenerated) = (0_u64, 0_u64, 0_u64);
@@ -93,7 +122,8 @@ fn candidate(seed: u64, reinforcement: bool, cohort: &Value) -> Value {
         assert_eq!(evidence["recommended"], "energy");
     }
     let artifact = report.artifact.as_deref().unwrap();
-    Prepared::open(artifact).unwrap();
+    let policy = Prepared::open(artifact).unwrap();
+    let regression = historical_regression(&policy, historical);
     let replay_steps = if reinforcement {
         let trace: RolloutEvidence = serde_json::from_value(evidence["rollout"].clone()).unwrap();
         assert_eq!(trace.start.split, Split::Train);
@@ -111,6 +141,7 @@ fn candidate(seed: u64, reinforcement: bool, cohort: &Value) -> Value {
         "histogram":evidence["histogram"], "policy_digest":digest(artifact),
         "passive":evidence["passive"], "reference":evidence["reference"],
         "learned":evidence["learned"], "regression":evidence["regression"],
+        "historical_regression":regression,
         "stress":evidence["stress"], "half_step_replay":evidence["half_step_replay"],
         "rollout":evidence["rollout"], "stochastic_replay_steps":replay_steps,
     })
@@ -173,13 +204,24 @@ fn matched_swing_policies_across_seeds() {
     assert!(!cfg!(debug_assertions), "use the release comparison binary");
     let starts = training::final_starts(EPOCHS).unwrap();
     assert_eq!(starts.len(), 48);
+    let historical: Vec<Start> =
+        serde_json::from_str(include_str!("fixtures/geist/v1/swing-a27d8c2b7.json")).unwrap();
+    assert_eq!(historical.len(), 48);
+    for (i, s) in historical.iter().enumerate() {
+        assert_eq!(s.split, Split::Final);
+        assert_eq!(s.target_degrees, swing::TARGETS[i / 16]);
+        for other in historical[..i].iter().chain(&starts) {
+            assert_ne!(s.seed, other.seed);
+            assert_ne!(s.motion, other.motion);
+        }
+    }
     let cohort = json!(starts);
     let mut runs = Vec::new();
     let mut comparisons = Vec::new();
     for reinforcement in [false, true] {
         let first = runs.len();
         for seed in SEEDS {
-            runs.push(candidate(seed, reinforcement, &cohort));
+            runs.push(candidate(seed, reinforcement, &cohort, &historical));
         }
         comparisons.push(across_seeds(&runs[first..]));
     }
@@ -193,6 +235,8 @@ fn matched_swing_policies_across_seeds() {
         "schema":1, "profile":"release", "fixture":"swing", "seeds":SEEDS, "epochs":EPOCHS,
         "targets_deg":swing::TARGETS, "period_ns":swing::PERIOD_NS, "solver_step_ns":1_000_000,
         "step_budget_per_candidate":BUDGET, "final_starts":cohort, "untrained":untrained(&starts),
+        "historical_revision":"a27d8c2b734bace655e32cf283b2f99cfcc90774",
+        "historical_starts":historical,
         "comparisons":comparisons, "runs":runs,
     }));
 }

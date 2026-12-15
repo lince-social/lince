@@ -325,7 +325,9 @@ struct Path {
 pub(super) struct State {
     next: usize,
     live: Option<Cue>,
-    last: Option<Cue>,
+    // Cancellation retires future identifiers without starting their clocks.
+    retired_id: u64,
+    last_start_ns: Option<u64>,
     started: bool,
     path: Path,
     in_flight: bool,
@@ -362,8 +364,12 @@ impl Timeline {
         }
         let program = &p.settings.program;
         program.validate_cue(p, &p.roles[i], cue)?;
-        if let Some(prior) = state.last {
-            Program::ordered(prior, cue, program.minimum_interval_ns)?;
+        // Live motions and scheduled successors were rejected above. Once a
+        // move is interrupted only the cadence of actual starts still binds.
+        if cue.id <= state.retired_id || state.last_start_ns.is_some_and(|at| {
+            at.checked_add(program.minimum_interval_ns).is_none_or(|next| cue.at_ns < next)
+        }) {
+            return Err("Duplicate or out-of-order motion".into());
         }
         state.live = Some(cue);
         state.started = false;
@@ -372,8 +378,9 @@ impl Timeline {
     pub fn cancel(&mut self, i: usize) {
         let state = &mut self.state[i];
         state.report.cancelled += (self.queues[i].len() - state.next) as u64 + u64::from(state.live.is_some());
-        state.last = self.queues[i].last().copied().or(state.live).or(state.last)
-            .into_iter().chain(state.live).chain(state.last).max_by_key(|c| c.id);
+        for cue in self.queues[i].last().copied().into_iter().chain(state.live) {
+            state.retired_id = state.retired_id.max(cue.id);
+        }
         state.next = self.queues[i].len();
         state.live = None;
         state.started = false;
@@ -532,7 +539,8 @@ impl State {
         if !self.started {
             report.last_id = cue.id;
             report.accepted += 1;
-            self.last = Some(cue);
+            self.retired_id = cue.id;
+            self.last_start_ns = Some(cue.at_ns);
         }
         self.started = !end;
         if end {

@@ -601,6 +601,62 @@ fn three_straight_legs_keep_positive_turn_and_stop_at_rest_across_cycles() {
 }
 
 #[test]
+fn takeover_retires_future_ids_without_delaying_the_next_authorized_action() {
+    use crate::geist::control::trial::Simulation;
+    let (doc, parts) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.base))]).unwrap();
+    let mut settings = motion::Settings::default();
+    settings.program.minimum_interval_ns = 2_000_000;
+    settings.program.cues.push(motion::Cue {
+        id: 1,
+        at_ns: 0,
+        selection: 0,
+        operation: motion::Operation::MoveObject {
+            coordinates_m: [1., 0., 0.],
+            space: motion::Space::World,
+            relative: true,
+            axis: [0., 0., 1.],
+            angle_rad: 0.,
+            duration_ns: 1_000_000_000,
+            release: motion::Release::Rest,
+            interpolation: motion::Interpolation::Linear,
+        },
+    });
+    settings.program.repeat(2, 1_000_000_000).unwrap();
+    let plant = scene.physical(settings).unwrap();
+    let problem = plant.project(1_000_000, 5).unwrap().problem;
+    let mut sim = Simulation::new(&problem, None).unwrap();
+    let revision = sim.stamp().unwrap();
+    let cue = |id, at_ns| motion::Cue {
+        id,
+        at_ns,
+        selection: 0,
+        operation: motion::Operation::AddMomentum {
+            impulse_ns: [0., 0.1, 0.],
+            offset_m: [0.; 3],
+            space: motion::Space::World,
+        },
+    };
+    sim.advance().unwrap();
+    sim.release_motion(0).unwrap();
+    sim.release_motion(0).unwrap();
+    assert_eq!(sim.motion_report(0).unwrap().cancelled, 2);
+    assert_eq!(sim.state()[6], 1.);
+    // One millisecond is too early even after takeover.
+    assert!(sim.submit_motion(sim.now(), revision, cue(3, sim.now())).is_err());
+    sim.advance().unwrap();
+    // The never-started second leg has consumed its id, not its time slot.
+    assert!(sim.submit_motion(sim.now(), revision, cue(2, sim.now())).is_err());
+    sim.submit_motion(sim.now(), revision, cue(3, sim.now())).unwrap();
+    sim.advance().unwrap();
+    assert_eq!(sim.state()[6], 1.);
+    assert!(sim.state()[7] > 0.);
+    let report = sim.motion_report(0).unwrap();
+    assert_eq!((report.accepted, report.cancelled, report.last_id), (2, 2, 3));
+}
+
+#[test]
 fn impulse_at_com_is_once_even_when_the_default_lever_is_offset() {
     use crate::geist::control::trial::Simulation;
     let (doc, parts) = relation::arm_mechanism();
@@ -747,6 +803,17 @@ fn rotated_prismatic_rail_tracks_one_occurrence_and_reports_blocked_travel() {
         assert!((sample.xyz_m[1] - frame.state[0]).abs() < 1e-9);
     }
     let last = &trace.frames.last().unwrap().state;
+    // The same request against a rail already resting on its lower stop
+    // draws full effort but produces no travel or mechanical work.
+    let mut jammed = settings.clone();
+    jammed.body.velocity_m_s = [0.; 3];
+    jammed.program.stops_m.insert(0, [0.79, 1.]);
+    let fixed = scene.physical(jammed).unwrap().project(20_000_000, 105).unwrap();
+    let jam = trial::constant(&fixed.problem, &[], || false).unwrap();
+    assert!(jam.frames.iter().all(|frame| frame.state[0] == 0.79));
+    let report = jam.motion.unwrap();
+    assert_eq!(report.motions[0].applied_effort, -10.);
+    assert_eq!(report.absolute_work_j, 0.);
     settings.program.stops_m.insert(0, [0.5, 1.]);
     let blocked = scene.physical(settings).unwrap().project(20_000_000, 105).unwrap();
     let result = trial::constant(&blocked.problem, &[], || false).unwrap();

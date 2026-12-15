@@ -196,6 +196,26 @@ impl Subject {
     pub fn offer(&self) -> Result<Offer, String> {
         let p = self.profile();
         let (base, _) = super::fingerprint(self, SOURCE_LIMIT as u64)?;
+        // Freeze the actual withheld starts before the first update. Every
+        // method, optimizer seed and continuation at this horizon shares the
+        // same cohort. A changed split must invalidate the old suite identity.
+        let horizon = match self {
+            Self::Epoch(study) | Self::Learn(study) => match study {
+                learning::Study::Swing { epochs, .. } => Some(*epochs),
+                learning::Study::Resume { checkpoint } => {
+                    Some(learning::training::Trainer::resume(checkpoint)?.settings().0)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
+        let suite = match horizon {
+            Some(epochs) => {
+                let starts = learning::training::final_starts(epochs)?;
+                super::fingerprint(&("withheld/hinge/swing", starts), 32_768)?.0
+            }
+            None => digest(format!("withheld/{}/1", p.role).as_bytes()),
+        };
         let actions = p
             .actions
             .iter()
@@ -228,7 +248,7 @@ impl Subject {
                 _ => [p.method].into(),
             },
             evaluator: digest(format!("fixed-observer/{:?}/2", p.goal).as_bytes()),
-            suite: digest(format!("withheld/{}/1", p.role).as_bytes()),
+            suite,
             ceiling: goals::Budget::default(),
         })
     }

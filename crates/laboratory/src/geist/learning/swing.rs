@@ -347,7 +347,6 @@ pub(super) fn trial_at_period(
         let mut work = 0.0;
         let mut elapsed = 0;
         for i in 1..=period_ns.min(horizon - at_ns) / step_ns {
-            let old = motion;
             let wind = if matches!(conditions, Conditions::Gust)
                 && (13_500_000_000..14_000_000_000).contains(&(at_ns + elapsed))
             {
@@ -355,14 +354,8 @@ pub(super) fn trial_at_period(
             } else {
                 0.0
             };
-            let combined = torque + wind;
-            let total = model.step(&mut motion, combined, step_ns)?;
+            work += model.step_metered(&mut motion, torque + wind, torque, step_ns)?;
             elapsed = i * step_ns;
-            work += if combined != 0.0 {
-                total * (torque / combined).abs()
-            } else {
-                torque.abs() * (old.rate.abs() + motion.rate.abs()) * 0.5 * step_ns as f64 * 1e-9
-            };
             scorer.observe((at_ns + elapsed) as f64 * 1e-9, motion);
             if scorer.score.max_deg > 45.0 {
                 scorer.score.terminal_failure = true;

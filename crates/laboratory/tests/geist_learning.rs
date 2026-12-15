@@ -224,10 +224,22 @@ fn a_pre_batch_stop_preserves_state_but_grants_no_policy() {
         assert_eq!(result(&capture).evidence["stopped"], true);
         keep(&capture, Product::State)
     };
-    let checkpoint = pause(Subject::Learn(study));
-    let repeated = pause(Subject::Learn(Study::Resume {
+    let first = Subject::Learn(study);
+    let suite = first.offer().unwrap().suite;
+    let matched = |epochs| {
+        Subject::Epoch(Study::Swing { seed: 7, epochs, reinforcement: true })
+            .offer()
+            .unwrap()
+            .suite
+    };
+    assert_eq!(matched(2), suite);
+    assert_ne!(matched(4), suite);
+    let checkpoint = pause(first);
+    let continuation = Subject::Learn(Study::Resume {
         checkpoint: checkpoint.clone(),
-    }));
+    });
+    assert_eq!(continuation.offer().unwrap().suite, suite);
+    let repeated = pause(continuation);
     assert!(checkpoint == repeated);
     let invalid = Study::Replay {
         artifact: checkpoint.clone(),

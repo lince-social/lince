@@ -520,6 +520,7 @@ impl Solver {
                                 force[i],
                                 field[i] + gravity[i] * body.mass_kg,
                                 dt,
+                                None,
                             )?;
                             pos[i] += distance / r.parent_scale;
                             stats.absolute_work_j += work;
@@ -532,6 +533,7 @@ impl Solver {
                                 torque[i],
                                 0.,
                                 dt,
+                                None,
                             )?;
                             angle[i] = rotation;
                             stats.absolute_work_j += work;
@@ -550,6 +552,9 @@ impl Solver {
                             } else {
                                 body.mass_kg
                             };
+                            let [lo, hi] = s.program.stops_m.get(&r.selection)
+                                .filter(|_| s.program.drives[&r.selection].axis == i)
+                                .copied().unwrap_or([axis.channel.min, axis.channel.max]);
                             let (distance, work) = step_axis(
                                 &mut rate[i],
                                 body,
@@ -558,11 +563,9 @@ impl Solver {
                                 drive[i],
                                 body.joint_load,
                                 dt,
+                                Some([lo - pos[i], hi - pos[i]]),
                             )?;
                             let proposed = pos[i] + distance;
-                            let [lo, hi] = s.program.stops_m.get(&r.selection)
-                                .filter(|_| s.program.drives[&r.selection].axis == i)
-                                .copied().unwrap_or([axis.channel.min, axis.channel.max]);
                             pos[i] = proposed.clamp(lo, hi);
                             if effect == Effect::Feedback(i) {
                                 let report = &mut self.timeline.state[index].report;
@@ -679,14 +682,41 @@ fn step_axis(
     effort: f64,
     load: f64,
     dt: f64,
+    travel: Option<[f64; 2]>,
 ) -> Result<(f64, f64), String> {
     let before = *rate;
     let jumped = before + impulse / mass;
     *rate = (jumped + dt * (effort + load) / mass) * (-dt * b.damping_per_s).exp();
     let distance = 0.5 * (jumped + *rate) * dt;
-    let work = (0.5 * impulse * (before + jumped)).abs() + (distance * effort).abs();
+    // Integrate absolute power over the same linear velocity interpolation
+    // as the displacement. A reversal can do work with no net displacement.
+    // A drive pressing against a physical stop cannot bill imaginary travel.
+    let limit = |x: f64| travel.map_or(x, |[lo, hi]| x.clamp(lo, hi));
+    let turn = if (jumped < 0. && *rate > 0.) || (jumped > 0. && *rate < 0.) {
+        let fraction = jumped / (jumped - *rate);
+        limit(0.5 * jumped * dt * fraction)
+    } else {
+        0.
+    };
+    let path = turn.abs() + (limit(distance) - turn).abs();
+    let work = (0.5 * impulse * (before + jumped)).abs() + path * effort.abs();
     if ![distance, work, *rate].into_iter().all(f64::is_finite) {
         return Err("Invalid physical step".into());
     }
     Ok((distance, work))
+}
+
+#[cfg(test)]
+#[test]
+fn zero_displacement_distinguishes_a_turn_from_a_blocked_drive() {
+    let mut speed = 0.001;
+    let (_, work) =
+        step_axis(&mut speed, &Body::default(), 1., 0., -2., 0., 0.001, None).unwrap();
+    assert!((work - 1e-6).abs() < 1e-14);
+    speed = 0.;
+    let (_, blocked) = step_axis(
+        &mut speed, &Body::default(), 1., 0., -2., 0., 0.001, Some([0., 1.]),
+    )
+    .unwrap();
+    assert_eq!(blocked, 0.);
 }

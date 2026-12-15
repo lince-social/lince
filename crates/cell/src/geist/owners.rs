@@ -239,7 +239,14 @@ async fn read_owner(
             // Some projections (including Frequency and Auth) construct
             // a complete snapshot without receiving the query. Enforce the
             // caller's page bound before it becomes a Geist observation.
+            // Calendar and Schedule append one status row *after* paging.
+            // It carries stale/incomplete forecast state and must not be
+            // lost when the data page fills up.
+            let status = (protein::depends_on_forecast(&request)
+                && rows.last().is_some_and(|row| row["kind"] == "projection-status"))
+                .then(|| rows.pop().unwrap());
             rows.truncate(request.limit.unwrap_or(1));
+            rows.extend(status);
             Value::Array(rows)
         }
         "engine" => {

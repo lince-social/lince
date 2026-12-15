@@ -230,7 +230,11 @@ pub(super) async fn exercise(
         if member == "record" { call["call"]["subject"] = json!(uid); }
         let rows = send(engine,call.clone()).await
             .map_err(|e|format!("fixture failed: Protein {member}: {e}"))?;
-        let count = rows.as_array().unwrap().len();
+        let data = rows.as_array().unwrap();
+        let count = if matches!(member, "calendar" | "schedule") {
+            assert_eq!(data.last().unwrap()["kind"], "projection-status");
+            data.len()-1
+        } else {data.len()};
         assert!(count <= 1,"Protein {member} returned {count} rows for a one-row request");
         if member == "record" { assert_eq!(count,1); }
         call["call"]["args"]["limit"] = json!(4097);

@@ -34,6 +34,14 @@ mod media;
 mod records;
 #[path = "geist_coverage/transfers.rs"]
 mod transfers;
+#[path = "geist_coverage/projections.rs"]
+mod projections;
+#[path = "geist_coverage/sync.rs"]
+mod sync;
+#[path = "geist_coverage/catalogue.rs"]
+mod catalogue;
+#[path = "geist_coverage/recovery.rs"]
+mod recovery;
 #[path = "geist_coverage/program.rs"]
 mod program;
 #[path = "geist_coverage/karma.rs"]
@@ -120,6 +128,15 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     }
     group!(records,out,out.extend(Box::pin(records::exercise()).await));
     group!(terms,out,Box::pin(transfers::terms(&mut out)).await);
+    group!(places,out,Box::pin(projections::places(&mut out)).await);
+    group!(calendar,out,Box::pin(projections::calendar(&mut out)).await);
+    group!(ledger,out,Box::pin(projections::ledger(&mut out)).await);
+    group!(sync,out,Box::pin(sync::exercise(&mut out)).await);
+    group!(vocabulary,out,Box::pin(catalogue::vocabulary(&mut out)).await);
+    group!(publication,out,Box::pin(catalogue::publication(&mut out)).await);
+    group!(sand,out,Box::pin(catalogue::sand(&mut out)).await);
+    group!(food,out,Box::pin(catalogue::food(&mut out)).await);
+    group!(recovery,out,Box::pin(recovery::exercise(&mut out)).await);
     group!(predicates,out,Box::pin(transfers::predicates(&mut out)).await);
     group!(previews,out,Box::pin(transfers::previews(&mut out)).await);
     group!(typed,out,out.extend(typed::exercise()));

@@ -140,6 +140,17 @@ pub(super) async fn exercise(
     if wire["action"] != name || args.as_object_mut().unwrap().remove("action") != Some(json!(name)) {
         return Err("Action discriminator changed".into());
     }
+    run_action(engine,name,action,args).await
+}
+
+pub(super) async fn run_action(engine:&Engine,name:&str,action:Action,args:Value)->Result<Value,String> {
+    let mut payload=args.clone();
+    let Some(fields)=payload.as_object_mut() else {return Err("Expected action fields".into());};
+    if fields.insert("action".into(),json!(name)).is_some() {
+        return Err("Unexpected action discriminator in arguments".into());
+    }
+    let native:Action=serde_json::from_value(payload).map_err(|e|e.to_string())?;
+    if json!(native)!=json!(action) {return Err("Arguments disagree with native action".into());}
     let call = json!({"owner":"engine","version":1,"member":name,"subject":"","part":[],"args":args});
     if action.observes_state() {
         return read(engine, action, call).await;
@@ -187,7 +198,7 @@ pub(super) async fn exercise(
 
 // Only owner-defined observations are eligible for this comparison. The
 // native reference must return a payload without creating a new subject.
-async fn read(engine:&Engine, action:Action, call:Value) -> Result<Value,String> {
+pub(super) async fn read(engine:&Engine, action:Action, call:Value) -> Result<Value,String> {
     let native = engine.act(action,None).await.map_err(|e|format!("Read fixture: {e}"))?;
     let reference = json!(native.data);
     if reference.is_null() || native.created.is_some() {

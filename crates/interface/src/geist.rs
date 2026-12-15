@@ -90,7 +90,9 @@ impl Owner for Desktop {
             if sender.is_closed() && !release {
                 return;
             }
-            if display::handles(&intent) {
+            if document::is_component(&intent) {
+                document::dispatch_component(w,intent,sender);
+            } else if display::handles(&intent) {
                 display::dispatch(w, intent, session, sender);
             } else if features::handles(&intent) {
                 features::dispatch(w, intent, sender);
@@ -197,7 +199,7 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
         presentation::invoke(w, &call, apply)
     } else if call.member.starts_with("media/") {
         media::invoke(w, &call, binding)
-    } else if call.member.starts_with("component/") || call.member.starts_with("document/") {
+    } else if call.member.starts_with("document/") {
         document::invoke(w, &call, apply)
     } else if call.member.starts_with("workspace/")
         || call.member.starts_with("command/")

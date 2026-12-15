@@ -30,66 +30,118 @@ pub(super) fn read(w: &mut World, call: &Call) -> Result<Value, String> {
     Ok(json!({"subject":call.subject,"parts":parts}))
 }
 
+fn command(call: &Call, family: &str) -> Result<Value, String> {
+    let member = call
+        .member
+        .strip_prefix(family)
+        .filter(|s| !s.is_empty())
+        .ok_or("Missing editor operation")?;
+    let mut value = json!({"op":member});
+    if !call.args.is_null() {
+        value["args"] = call.args.clone();
+    }
+    Ok(value)
+}
+
 pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, String> {
     if w.gated() || w.has_live_modal() {
         return Err("Complete the active interaction first".into());
     }
-    let (family, member) = call
-        .member
-        .split_once('/')
-        .ok_or("Missing document operation")?;
-    let mut command = json!({"op":member});
-    if !call.args.is_null() {
-        command["args"] = call.args.clone();
+    let host = w.ext::<scene::Host>().ok_or("No document host")?;
+    let ws = crate::workspace::active(w)
+        .ok_or("No active workspace")?
+        .ulid();
+    if ws != call.subject {
+        return Err("Select the current workspace".into());
     }
-    let mut guard = Value::Null;
-    if family == "document" {
-        let host = w.ext::<scene::Host>().ok_or("No document host")?;
-        let ws = crate::workspace::active(w)
-            .ok_or("No active workspace")?
-            .ulid();
-        if ws != call.subject {
-            return Err("Select the current workspace".into());
-        }
-        let mut read = call.clone();
-        read.member = "document".into();
-        guard =
-            json!(nucleus::json::sha256_hex(&self::read(w, &read)?).map_err(|e| e.to_string())?);
-        let op: scene::Command = serde_json::from_value(command).map_err(|e| e.to_string())?;
-        let element = call
-            .part
-            .first()
-            .ok_or("Specify the requesting placement in part")?;
-        let id = item(w, element)?;
-        if apply {
-            (host.run)(w, id, op);
-        }
-    } else {
-        let host = w
-            .ext::<component::Host>()
-            .ok_or("No component authoring host")?;
-        let id = item(w, &call.subject)?;
-        if matches!(member, "apply" | "reset" | "remove" | "set") {
-            let p = control::resolve(w, call)?;
-            let all = component::parts(w, id);
-            let current = all
-                .iter()
-                .find(|row| row.node == p.node)
-                .ok_or("Part unavailable")?;
-            if all.iter().filter(|row| row.name == current.name).count() != 1 {
-                return Err("Give this part a unique name before editing".into());
-            }
-            let fields = command["args"]
-                .as_object_mut()
-                .ok_or("Supply edit parameters")?;
-            fields.insert("part".into(), json!(current.name));
-            guard = json!([p.stamp, current.name, current.size]);
-        }
-        let op: component::Command = serde_json::from_value(command).map_err(|e| e.to_string())?;
-        if apply {
-            let status = (host.run)(w, id, op).map_err(|e| e.to_string())?;
-            return Ok(json!({"applied":true,"status":status}));
-        }
+    let mut read = call.clone();
+    read.member = "document".into();
+    let op: scene::Command =
+        serde_json::from_value(command(call, "document/")?).map_err(|e| e.to_string())?;
+    let [element] = call.part.as_slice() else {
+        return Err("Specify one requesting placement in part".into());
+    };
+    let id = item(w, element)?;
+    let guard =
+        nucleus::json::sha256_hex(&(call, id, self::read(w, &read)?)).map_err(|e| e.to_string())?;
+    if apply {
+        (host.run)(w, id, op);
     }
     Ok(json!({"guard":guard,"review":true,"queued":apply}))
+}
+
+pub(super) fn is_component(intent: &Intent) -> bool {
+    matches!(intent,Intent::Check(call)|Intent::Apply{call,..} if call.member.starts_with("component/"))
+}
+
+/// Resolve the requesting row again before asking Canvas for its revision.
+/// The worker sends the actual native receipt, including failure, to the
+/// same request channel. Never wait for a worker from the Content thread.
+pub(super) fn dispatch_component(
+    w: &mut World,
+    intent: Intent,
+    sender: tokio::sync::oneshot::Sender<Result<Value, String>>,
+) {
+    use crate::canvas_host::inspector::{self, Request};
+    let resolved = (|| -> Result<_, String> {
+        if w.gated() || w.has_live_modal() || w.pressed.is_some() {
+            return Err("Complete the active interaction first".into());
+        }
+        let (call, request) = match intent {
+            Intent::Check(call) => (call, Request::Review),
+            Intent::Apply {
+                call,
+                expires_at_ms,
+                ticket,
+                guard,
+                ..
+            } => (
+                call,
+                Request::Commit {
+                    guard,
+                    expires: expires_at_ms,
+                    ticket,
+                },
+            ),
+            _ => return Err("Choose a component edit".into()),
+        };
+        if call.version != 1 {
+            return Err("Refresh the component schema".into());
+        }
+        let id = item(w, &call.subject)?;
+        let mut operation = command(&call, "component/")?;
+        if matches!(
+            operation["op"].as_str(),
+            Some("apply" | "reset" | "remove" | "set")
+        ) {
+            let p = control::resolve(w, &call)?;
+            let current = component::parts(w, id)
+                .into_iter()
+                .find(|p2| p2.node == p.node)
+                .ok_or("Part unavailable")?;
+            let fields = operation["args"]
+                .as_object_mut()
+                .ok_or("Supply edit parameters")?;
+            if fields
+                .get("part")
+                .is_some_and(|part| part.as_str() != Some(current.name.as_ref()))
+            {
+                return Err("The named part does not match the selected part".into());
+            }
+            fields.insert("part".into(), json!(current.name));
+        } else if !call.part.is_empty() {
+            return Err("Select the component itself for this operation".into());
+        }
+        let op: component::Command =
+            serde_json::from_value(operation).map_err(|e| e.to_string())?;
+        Ok((id, op, request))
+    })();
+    match resolved {
+        Ok((id, op, request)) => {
+            let _ = inspector::submit(w, id, op, request, Some(sender));
+        }
+        Err(e) => {
+            let _ = sender.send(Err(e));
+        }
+    }
 }

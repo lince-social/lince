@@ -27,7 +27,12 @@ fn nodes(w: &World, root: NodeIdx) -> Nodes {
         if !w.rows.is_live(n) || path.len() > 400 || found.len() >= 1024 {
             continue;
         }
-        let private = w.rows.semantics.get(&n).is_some_and(|s| s.secret);
+        let private = w.rows.semantics.get(&n).is_some_and(|s| s.secret)
+            || w.fields.get(&n).is_some_and(|s| s.field.secret)
+            || w.rows
+                .part_keys
+                .get(&n)
+                .is_some_and(|key| key.as_ref() == "geist-authority");
         if private {
             continue;
         }
@@ -43,6 +48,25 @@ fn nodes(w: &World, root: NodeIdx) -> Nodes {
         }
     }
     found
+}
+
+/// Resolve Content identity using the same tree as inspection and replay.
+/// A reparented part must keep its factory path after a rebuild.
+pub(super) fn part_id(w: &World, item: ItemId, node: NodeIdx) -> Option<String> {
+    let row = w.items.get(&item)?;
+    if !row.is_live() || !w.rows.is_live(node) || w.rows.item[node as usize] != item {
+        return None;
+    }
+    if let Some(mounted) = w.ext::<Mounted>()
+        && let Some(parts) = mounted.0.borrow().get(&item)
+    {
+        return parts
+            .iter()
+            .find_map(|(id, n)| (*n == node).then(|| id.clone()));
+    }
+    nodes(w, row.root)
+        .into_iter()
+        .find_map(|(id, n)| (n == node).then_some(id))
 }
 
 fn tokens(w: &World, n: NodeIdx) -> BTreeMap<String, TokenValue> {
@@ -222,7 +246,7 @@ fn parents(parts: &[PartInfo], edits: &Edits) -> Result<Ids, String> {
     Ok(ids)
 }
 
-fn token_usage(name: &str) -> &str {
+pub(super) fn token_usage(name: &str) -> &str {
     match name {
         "Width" => "width",
         "Height" => "height",
@@ -288,7 +312,8 @@ pub(super) fn validate(parts: &[PartInfo], edits: &Edits) -> Result<(), String> 
         for (k, v) in &e.style.choices {
             let ok = match k.as_str() {
                 "direction" => matches!(v.as_str(), "row" | "column"),
-                "display" => matches!(v.as_str(), "flex" | "grid"),
+                "display" => matches!(v.as_str(), "flex" | "grid" | "none"),
+                "wrap" => matches!(v.as_str(), "wrap" | "no-wrap"),
                 "position" => v == "absolute",
                 "overflow-x" | "overflow-y" => true,
                 "align-items" | "justify-content" => matches!(
@@ -403,6 +428,8 @@ fn apply_style(w: &mut World, n: NodeIdx, e: &api::authoring::PartEdit, extent: 
     for (k, v) in &e.style.choices {
         match k.as_str() {
             "direction" => layout.dir = if v == "row" { Dir::Row } else { Dir::Column },
+            "wrap" if v == "wrap" => layout.dir = Dir::Wrap,
+            "wrap" if matches!(layout.dir, Dir::Wrap) => layout.dir = Dir::Row,
             "position" => layout.dir = Dir::Free,
             "display" if v == "grid" => layout.dir = Dir::Grid { cols: 2 },
             "align-items" | "justify-content" => {
@@ -426,6 +453,17 @@ fn apply_style(w: &mut World, n: NodeIdx, e: &api::authoring::PartEdit, extent: 
             }
             _ => (),
         }
+    }
+    // Preserve the part's identity and inspector path while collapsed.
+    // A later Show can reach the same part without fabricating a new row.
+    if e.style
+        .choices
+        .get("display")
+        .is_some_and(|mode| mode == "none")
+    {
+        layout = LayoutStyle::column().fixed(0., 0.).clip();
+        layout.max = [0., 0.];
+        visual = Visual::NONE;
     }
     w.set_layout(n, layout);
     w.set_visual(n, visual);
@@ -499,6 +537,16 @@ pub(crate) fn decorate(w: &mut World, item: ItemId, new: &NewItem) {
                     LayoutStyle::column().fixed(a.size[0] as f32, a.size[1] as f32),
                     Visual::NONE,
                 );
+                if a.component.is_none() {
+                    w.semantics(
+                        n,
+                        lince_content::rows::Semantics {
+                            role: lince_content::rows::Role::Group,
+                            name: Some(format!("Flow group {id}").into()),
+                            ..Default::default()
+                        },
+                    );
+                }
                 if let Some(c) = &a.component
                     && let Ok(doc) = authoring::composition(
                         c,

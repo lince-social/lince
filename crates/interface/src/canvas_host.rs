@@ -8,6 +8,7 @@ pub(crate) mod balloon;
 pub(crate) mod compose;
 mod factories;
 mod history;
+pub(crate) mod inspector;
 mod item;
 pub(crate) mod kanban;
 pub(crate) mod native_parts;

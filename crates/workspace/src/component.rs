@@ -7,10 +7,11 @@
 //! The inspector lists them from Content's own rows, a page at a time, and shows the chosen
 //! one. That half needs nothing else and is always there.
 //!
-//! **What waits for the canvas host.** Changing a part belongs to the canvas host (authored
+//! **Canvas authoring.** Changing a part belongs to the canvas host (authored
 //! edits with receipts, the component library), which the components reach through [`Host`] (a World
-//! extension). Each edit leaves as a [`Command`] and its answer is the status line. With none
-//! installed every edit says, plainly, that it is not available yet.
+//! extension). Each edit leaves as a [`Command`] and its answer is the status line. The desktop installs the same Canvas
+//! submitter for a manual edit and for a reviewed desktop command. A detached inspector
+//! still works for reading, and refuses an edit when it has no host.
 //!
 //! The panel is an ordinary element made when first asked for ([`open`], which the Program
 //! calls for `Op::EditComponent`), pinned to the screen; its state is kept apart from its rows.
@@ -192,7 +193,8 @@ pub fn state(w: &mut World) -> Rc<State> {
 pub fn parts(w: &World, item: ItemId) -> Vec<Part> {
     let mut out: Vec<Part> = Vec::new();
     for (&n, s) in &w.rows.semantics {
-        if w.rows.item[n as usize] != item || !w.rows.is_live(n) {
+        if w.rows.item[n as usize] != item || !w.rows.is_live(n)
+            || s.secret || w.fields.get(&n).is_some_and(|field|field.field.secret) {
             continue;
         }
         let text: Option<Arc<str>> = w.text_of(n).map(|t| Arc::from(&*t));

@@ -67,6 +67,7 @@ impl Backend {
 }
 
 pub(crate) fn install(w: &mut World, backend: Backend, dir: &Path) {
+    crate::canvas_host::inspector::install(w, backend.clone());
     crate::driver::furnish_room::live::install(w, backend.clone(), dir);
     panel::install(w, backend, dir.join("shared-model-documents"));
 }

@@ -1,0 +1,275 @@
+//! Follow a real Content part through the desktop owner, the registered
+//! Canvas action endpoint and its native snapshots. A check is read-only.
+//! A retry with the superseded revision must leave the snapshot unchanged.
+use super::*;
+use crate::canvas_host::{inspector, mounted_tests};
+use lince_content::{
+    rows::{Role, Semantics},
+    vocab::Lod,
+};
+use lince_controls::look;
+use lince_scene::{Content, NewPlacement, NewWorkspace, Placement, Scene, SceneOp, WorldPos, ZAt};
+use lince_workspace::component::{Command, Property};
+use nucleus::canvas::{
+    self as api,
+    authoring::{Measure, TokenValue, edits},
+};
+
+mod identity {
+    include!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../engine/tests/support/karma.rs"
+    ));
+}
+
+async fn snapshot(engine: &engine::Engine) -> api::Snapshot {
+    let action = engine::actions::Action::Canvas {
+        canvas: None,
+        request: api::Request::Inspect {
+            workspace: None,
+            selected_only: false,
+            offset: 0,
+            limit: 8,
+        },
+    };
+    let reply = engine.act(action, None).await.unwrap().data.unwrap();
+    let api::Response::Snapshot { snapshot } = serde_json::from_value(reply).unwrap() else {
+        panic!("missing canvas snapshot")
+    };
+    snapshot
+}
+
+fn evidence(cases: &mut Cases, family: &str, member: &str, receipt: &Value) {
+    cases.save(
+        family,
+        member,
+        json!({"kind":"native component, Canvas revision and owner receipt",
+        "refusal":"a missing placement or superseded revision left the scene unchanged",
+        "receipt":nucleus::json::sha256_hex(receipt).unwrap()}),
+    );
+}
+
+async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
+    let owner = engine.behaviors.owner("desktop").unwrap();
+    let mut ask = desktop("component", Value::Null);
+    ask.subject = pid.ulid();
+    let inspect = owner.handle(None, Intent::Read(ask.clone())).await.unwrap();
+    let mut bad = ask.clone();
+    bad.subject = Pid::generate().ulid();
+    assert!(owner.handle(None, Intent::Read(bad)).await.is_err());
+    let path = |name: &str| -> Vec<String> {
+        let visible = inspect["parts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["name"] == name)
+            .expect("native public part");
+        serde_json::from_value(visible["part"].clone()).unwrap()
+    };
+    let label = path("Signal");
+    let container = path("Controls");
+    evidence(cases, "desktop-reads", "component", &inspect);
+    let initial = snapshot(engine).await;
+    assert_eq!(initial.placements.len(), 1);
+    let mut last = initial;
+    let operation = |name: &str, parts: &[String], args: Value| {
+        let mut op = ask.clone();
+        op.member = format!("component/{name}");
+        op.args = args;
+        op.part = parts.to_owned();
+        op
+    };
+    let malformed = operation(
+        "set",
+        &container,
+        json!({"property":Property::Dimensions{width:"NaN".into(),height:"auto".into()}}),
+    );
+    assert!(owner.handle(None, Intent::Check(malformed)).await.is_err());
+    let mismatched = operation("apply", &label, json!({"part":"Controls","text":"Changed"}));
+    assert!(owner.handle(None, Intent::Check(mismatched)).await.is_err());
+    let set = |p: Property| json!({"property":p});
+    let whole: Vec<String> = vec![];
+    for (member, variant, part, args) in [
+        ("apply", "", &label, json!({"text":"Ready"})),
+        ("reset", "", &label, json!({})),
+        ("set", "row", &container, set(Property::Row(true))),
+        ("set", "wrap", &container, set(Property::Wrap(true))),
+        ("set", "show", &container, set(Property::Show(false))),
+        ("set", "show-again", &container, set(Property::Show(true))),
+        (
+            "set",
+            "dimensions",
+            &container,
+            set(Property::Dimensions {
+                width: "240px".into(),
+                height: "auto".into(),
+            }),
+        ),
+        (
+            "set",
+            "token",
+            &container,
+            set(Property::Token {
+                token: "background".into(),
+                value: Some("#104080ff".into()),
+            }),
+        ),
+        (
+            "set",
+            "add-flow-group",
+            &container,
+            set(Property::AddFlowGroup),
+        ),
+        ("save", "", &whole, json!({"name":"Signal panel"})),
+        ("duplicate", "", &whole, Value::Null),
+        ("undo", "", &whole, Value::Null),
+        ("remove", "", &label, json!({})),
+    ] {
+        let op = operation(member, part, args);
+        let offer = owner
+            .handle(None, Intent::Check(op.clone()))
+            .await
+            .unwrap_or_else(|e| panic!("{member}/{variant} review: {e}"));
+        assert!(offer["guard"].is_string());
+        assert!(
+            owner
+                .handle(None, apply(&op, json!("superseded")))
+                .await
+                .is_err()
+        );
+        assert_eq!(
+            snapshot(engine).await,
+            last,
+            "review mutated {member}/{variant}"
+        );
+        let accepted = apply(&op, offer["guard"].clone());
+        let answer = owner
+            .handle(None, accepted.clone())
+            .await
+            .unwrap_or_else(|e| panic!("{member}/{variant} submit: {e}"));
+        assert_eq!(answer["ticket"], "private");
+        assert_eq!(answer["outcome"]["applied"], true);
+        let current = snapshot(engine).await;
+        if member == "save" {
+            assert!(answer["outcome"]["record"].is_string());
+            assert_eq!(current, last);
+        } else {
+            assert_eq!(current.revision, last.revision + 1);
+            assert_eq!(answer["outcome"]["receipt"]["revision"], current.revision);
+            assert!(
+                owner.handle(None, accepted).await.is_err(),
+                "reapplied {member}/{variant}"
+            );
+            assert_eq!(snapshot(engine).await, current);
+        }
+        let edits = edits(&current.placements[0].component);
+        let parent = edits.parts.get("root/0");
+        match (member, variant) {
+            ("apply", _) => assert_eq!(edits.parts["root/0/0"].text.as_deref(), Some("Ready")),
+            ("reset", _) => assert!(!edits.parts.contains_key("root/0/0")),
+            ("remove", _) => assert!(edits.parts["root/0/0"].removed),
+            ("set", "row") => assert_eq!(parent.unwrap().style.choices["direction"], "row"),
+            ("set", "wrap") => assert_eq!(parent.unwrap().style.choices["wrap"], "wrap"),
+            ("set", "show") => assert_eq!(parent.unwrap().style.choices["display"], "none"),
+            ("set", "show-again") => assert_eq!(parent.unwrap().style.choices["display"], "flex"),
+            ("set", "dimensions") => {
+                assert_eq!(parent.unwrap().style.dimensions["width"], Measure::Px(240.))
+            }
+            ("set", "token") => assert_eq!(
+                parent.unwrap().tokens["background"],
+                TokenValue::Color([16, 64, 128, 255])
+            ),
+            ("set", "add-flow-group") => {
+                assert_eq!(edits.added.values().next().unwrap().parent, "root/0")
+            }
+            ("duplicate", _) => assert_eq!(current.placements.len(), 2),
+            ("undo", _) => assert_eq!(current.placements.len(), 1),
+            ("save", _) => (),
+            _ => panic!("missing observation"),
+        }
+        if variant.is_empty() || variant == "row" {
+            evidence(cases, "component", member, &answer);
+        }
+        if !variant.is_empty() && variant != "show-again" {
+            evidence(cases, "properties", variant, &answer);
+        }
+        last = current;
+    }
+}
+
+pub(super) async fn exercise(cases: &mut Cases) {
+    let (content, block) =
+        headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+    let mut stage = StageDouble::new(content, block, [1024., 768.]);
+    let engine = Arc::new(identity::engine().await);
+    let (ws, pid) = (Pid::generate(), Pid::generate());
+    let mut scene = Scene::new();
+    scene
+        .apply(&SceneOp::AddWorkspace(Box::new(NewWorkspace {
+            workspace: lince_scene::Workspace::new(ws, "Desk", 0),
+            settings: vec![],
+        })))
+        .unwrap();
+    scene
+        .apply(&SceneOp::AddPlacement(Box::new(NewPlacement {
+            placement: Placement::new(
+                pid,
+                ws,
+                Content::Native {
+                    kind: crate::sands::SQUARE.into(),
+                },
+                WorldPos::from_units([0.; 3]),
+                [248., 184.],
+            ),
+            area: None,
+            settings: vec![],
+            at: ZAt::Top,
+        })))
+        .unwrap();
+    let w = stage.w();
+    install(w);
+    let _desktop = attach(&engine, w.poster(), true).unwrap();
+    let (_, broker) = mounted_tests::start(&engine, w.poster(), scene, ws);
+    let local = engine.clone();
+    let rt = tokio::runtime::Handle::current();
+    inspector::connect(w, Rc::new(move || Some((rt.clone(), local.clone()))));
+    w.add_item(
+        1,
+        "Signal panel",
+        Rc::new(|w, _, root| {
+            let group = look::column(w, root, 4.);
+            w.part_key(group, "controls");
+            w.semantics(
+                group,
+                Semantics {
+                    role: Role::Group,
+                    name: Some("Controls".into()),
+                    ..Default::default()
+                },
+            );
+            let label = look::label(w, group, look::BODY, look::INK, "Signal");
+            w.part_key(label, "label");
+        }),
+    );
+    crate::areas::placed(w, 1, pid);
+    stage.place(1, [0., 0.], [248., 184.], Lod::Live);
+    stage.attach();
+    assert!(
+        (stage
+            .w()
+            .ext::<lince_workspace::component::Host>()
+            .unwrap()
+            .run)(stage.w(), 1, Command::Undo)
+        .is_err()
+    );
+    let work = edit(&engine, pid, cases);
+    tokio::pin!(work);
+    loop {
+        tokio::select! {
+            ()=&mut work=>break,
+            _=tokio::time::sleep(Duration::from_millis(1))=>{stage.pump();}
+        }
+    }
+    broker.abort();
+    assert!(broker.await.unwrap_err().is_cancelled());
+}

@@ -689,6 +689,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         (t.forget)(w, items);
     }
     crate::saving::forget(w, items);
+    crate::canvas_host::inspector::forget(w, items);
     crate::areas::forget(w, items);
     crate::theme::forget(w, items);
     crate::containers::forget(w, items);
@@ -758,6 +759,7 @@ pub fn declare_in(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {
     }
     crate::spaces::components::surface::restore(w, item, n, ws);
     declare_base(w, item, n, ws);
+    crate::canvas_host::inspector::remember(w, item, n);
     crate::canvas_host::native_parts::decorate(w, item, n);
 }
 fn declare_base(w: &mut World, item: ItemId, n: &NewItem, ws: Option<u8>) {

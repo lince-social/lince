@@ -9,6 +9,7 @@ use nucleus::geist::{Request,Revision};
 use std::{collections::BTreeMap, sync::Mutex};
 mod controls_tests;
 mod component_tests;
+mod bench_tests;
 mod media_tests;
 mod files_tests;
 mod display_tests;
@@ -303,6 +304,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
         }};
     }
     group!(controls,out,controls_tests::exercise(&mut out));
+    group!(bench,out,Box::pin(bench_tests::exercise(&mut out)).await);
     group!(component,out,Box::pin(component_tests::exercise(&mut out)).await);
     group!(square,out,media_tests::mounted(&mut out));
     group!(media,out,media_tests::pipeline(&mut out));

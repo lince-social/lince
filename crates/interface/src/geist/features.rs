@@ -115,7 +115,7 @@ pub(super) fn invoke(w: &mut World, call: &Call, apply: bool) -> Result<Value, S
     if state["busy"] == true {
         return Err("Wait for the previous library request".into());
     }
-    let guard = nucleus::json::sha256_hex(&(&state, crate::workspace::active(w).map(Pid::ulid)))
+    let guard = nucleus::json::sha256_hex(&(call, &state, crate::workspace::active(w).map(Pid::ulid)))
         .map_err(|e| e.to_string())?;
     let selection = |uids: &[String]| -> Result<(), String> {
         if uids.is_empty() || state["items"] != json!(uids) {

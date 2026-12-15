@@ -80,13 +80,14 @@ impl Layout {
                 active[offset + (left - x) as usize..offset + (right - x) as usize].fill(false);
             }
         }
-        // The teaching deck requires at least two sheet cells across every neck.
+        // Check both sheet runs and openings, including at either boundary.
+        // Mirroring a pattern must not change whether it satisfies the deck.
         for (lines, length, stride, pitch) in [(n, w, n, 1usize), (w, n, 1, n)] {
             for line in 0..lines {
                 let mut gap = 0;
                 let mut run = 0;
-                for pos in 0..=length {
-                    if pos < length && active[line * pitch + pos * stride] {
+                for pos in 0..length {
+                    if active[line * pitch + pos * stride] {
                         if gap > 0 && gap < spacing {
                             return Err("opening below process spacing".into());
                         }
@@ -98,6 +99,12 @@ impl Layout {
                         gap += 1;
                         run = 0;
                     }
+                }
+                if gap > 0 && gap < spacing {
+                    return Err("opening below process spacing".into());
+                }
+                if run > 0 && run < minimum {
+                    return Err("neck below process width".into());
                 }
             }
         }
@@ -215,6 +222,24 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reflected_notches_enforce_the_same_width_and_spacing() {
+        let mut layout = Layout::default();
+        for notch in [[20, 0, 30, 1], [20, 9, 30, 10]] {
+            layout.cuts = vec![notch];
+            assert_eq!(
+                layout.extract_with_rules(2, 2).unwrap_err(),
+                "opening below process spacing"
+            );
+        }
+        layout.cuts = vec![[20, 0, 30, 2]];
+        let bottom = layout.extract_with_rules(2, 2).unwrap();
+        layout.cuts = vec![[20, 8, 30, 10]];
+        let top = layout.extract_with_rules(2, 2).unwrap();
+        assert_eq!(top.cells, bottom.cells);
+        assert!((top.total_ohm - bottom.total_ohm).abs() < 1e-8);
+    }
 
     #[test]
     fn die_rules_connectivity_and_dc_are_separate() {

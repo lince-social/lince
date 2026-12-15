@@ -305,6 +305,63 @@ pub fn connectivity(design: &Design, net: Id) -> Result<Connectivity> {
     Ok(Connectivity { net, islands })
 }
 
+/// Require a single series path from pad centre to pad centre. Summing
+/// the resistance of every segment would count floating copper and paths
+/// bypassed through same-face intersections. A track needs one neighbour
+/// at each end, a via one on each face, and a pad just one connection.
+pub fn validate_series_path(design: &Design, net: Id) -> Result<()> {
+    design.validate()?;
+    let lands = net_lands(design, net)?;
+    if lands.iter().filter(|l| matches!(l.id, Object::Pin(_))).count() != 2 || lands.len() < 3 {
+        return Err("Series measurement requires two pins and a routed path".into());
+    }
+    let mut used = vec![0_u8; lands.len()];
+    let mut sets = Sets::new(lands.len());
+    for (i, a) in lands.iter().enumerate() {
+        for (j, b) in lands.iter().enumerate().skip(i + 1) {
+            if (a.side != Side::Both && b.side != Side::Both && a.side != b.side)
+                || a.spacing(b).0 > 0.
+            {
+                continue;
+            }
+            let joint = [a.start, a.end]
+                .into_iter()
+                .find(|&p| p == b.start || p == b.end)
+                .ok_or("A contact inside a segment requires network extraction")?;
+            for (index, here, other) in [(i, a, b), (j, b, a)] {
+                let port = match here.id {
+                    Object::Pin(_) => 1,
+                    Object::Copper(_) if here.start != here.end => {
+                        if joint == here.start { 1 } else { 2 }
+                    }
+                    Object::Copper(_) if here.side == Side::Both => match other.side {
+                        Side::Top => 1,
+                        Side::Bottom => 2,
+                        Side::Both => return Err("Ambiguous via contact".into()),
+                    },
+                    Object::Copper(_) => return Err("Zero-length series track".into()),
+                };
+                if used[index] & port != 0 {
+                    return Err("Branched copper requires network extraction".into());
+                }
+                used[index] |= port;
+            }
+            if sets.root(i) == sets.root(j) {
+                return Err("A copper loop requires network extraction".into());
+            }
+            sets.join(i, j);
+        }
+    }
+    let root = sets.root(0);
+    for (i, land) in lands.iter().enumerate() {
+        let required = if matches!(land.id, Object::Pin(_)) { 1 } else { 3 };
+        if used[i] != required || sets.root(i) != root {
+            return Err("Open or floating copper in the selected path".into());
+        }
+    }
+    Ok(())
+}
+
 /// Where a terminal is picked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {

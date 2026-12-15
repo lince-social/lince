@@ -108,6 +108,8 @@ impl Process {
             || !(2..=32).contains(&self.layers.len()) || unique.len() != self.layers.len()
             || self.layers[..2] != [s.layer, s.contact_layer] || s.grid_nm != self.grid_nm
             || self.sheet_ohm != s.sheet_ohm || self.contact_ohm != s.contact_ohm
+            || !(1e-6..=1e9).contains(&self.sheet_ohm)
+            || !(0.0..=1e9).contains(&self.contact_ohm)
             || !(2..=4096).contains(&self.minimum_width_cells)
             || !(1..=4096).contains(&self.minimum_space_cells)
             || !(0.0..=1e9).contains(&self.via_ohm)
@@ -154,36 +156,13 @@ pub fn board(
     stack: &lince_ecad::routing::Stackup,
     circuit: &Circuit,
 ) -> Result<Response, String> {
-    use lince_ecad::{Shape, Side, routing};
-    use std::collections::BTreeMap;
+    use lince_ecad::routing;
     let pins = &design.nets.get(&net).ok_or("Missing probe net")?.pins;
-    if pins.len() != 2 || !routing::connectivity(design, net)?.connected() {
-        return Err("Probe needs one connected two-pin net".into());
-    }
-    let mut degree = BTreeMap::<([i64; 2], bool), usize>::new();
-    for copper in design.board.copper.values().filter(|c| c.net == net) {
-        let (a, b) = match &copper.shape {
-            Shape::Track { end, side, .. } => {
-                let top = *side == Side::Top;
-                ((copper.at, top), (*end, top))
-            }
-            Shape::Via { .. } => ((copper.at, true), (copper.at, false)),
-        };
-        *degree.entry(a).or_default() += 1;
-        *degree.entry(b).or_default() += 1;
-    }
-    let mut ends = degree.iter().filter_map(|(&(p, _), &d)| (d == 1).then_some(p)).collect::<Vec<_>>();
-    let mut schematic = Vec::new();
+    routing::validate_series_path(design, net)?;
     for (&p, expected) in pins.iter().zip(&circuit.terminals) {
         if &format!("{}.{}", p.instance, p.terminal) != expected {
             return Err("Schematic and board pin identities disagree".into());
         }
-        schematic.push(design.select(p).ok_or("Missing board terminal")?.board_at);
-    }
-    ends.sort_unstable();
-    schematic.sort_unstable();
-    if ends != schematic || degree.values().any(|&v| v > 2) {
-        return Err("Probe requires an unbranched chain ending at the selected pins".into());
     }
     let forms = routing::inspect(design, net, stack)?;
     // Approximate parallel-plate capacitance against the opposite reference plane.
@@ -191,4 +170,92 @@ pub fn board(
     let area: f64 = forms.tracks.iter().map(|t| t.length_m * t.width_m).sum();
     let capacitance = 8.8541878128e-12 * stack.permittivity * area / (stack.board_nm as f64 * 1e-9);
     circuit.solve(forms.resistance, capacitance)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use lince_ecad::{Copper, Document, Shape, Side, routing};
+
+    fn circuit() -> Circuit {
+        Circuit {
+            source_v: 1.,
+            source_ohm: 50.,
+            load_ohm: 10_000.,
+            frequency_hz: 1e6,
+            elapsed_s: 1e-9,
+            terminals: ["1.1".into(), "3.1".into()],
+            reference_ohm: None,
+            tolerance_ohm: None,
+            reference_f: None,
+            tolerance_f: None,
+        }
+    }
+
+    #[test]
+    fn nominal_sheet_and_temperature_factor_must_each_be_physical() {
+        let mut layout = Layout::default();
+        let mut deck = Process {
+            name: "Two-terminal test".into(),
+            revision: 1,
+            layers: vec![1, 2],
+            grid_nm: 10,
+            minimum_width_cells: 2,
+            minimum_space_cells: 1,
+            sheet_ohm: 100.,
+            contact_ohm: 2.,
+            via_ohm: 0.,
+            via_f: 0.,
+            capacitance_f_per_m2: 0.001,
+            temperature_coefficient_per_k: 0.001,
+            reference_temperature_k: 300.,
+            temperature_k: 310.,
+            terminals: circuit().terminals,
+            vias: vec![],
+        };
+        // Five squares at 101 ohms each plus two 2-ohm contacts.
+        let (_, response) = deck.extract(&layout, &circuit()).unwrap();
+        assert!((response.series_ohm - 509.).abs() < 1e-10);
+        deck.temperature_coefficient_per_k = -0.2;
+        assert!(deck.extract(&layout, &circuit()).is_err());
+        deck.sheet_ohm = -100.;
+        layout.resistor.sheet_ohm = -100.;
+        assert!(deck.extract(&layout, &circuit()).is_err());
+    }
+
+    #[test]
+    fn a_series_probe_requires_more_than_connected_pins_and_two_free_ends() {
+        let doc = Document::reopen(include_bytes!("../../../../ecad/tests/fixtures/b43.json")).unwrap();
+        let stack = routing::Stackup::FR4;
+        let probe = |d: &lince_ecad::Design| board(d, 1, &stack, &circuit());
+        let mut d = doc.design().clone();
+        let valid = probe(&d).unwrap();
+        assert!((valid.series_ohm - routing::track_resistance(0.008, 0.0003, 0.000035)).abs() < 1e-12);
+        let track = |at, end, side| Copper {
+            net: 1, at, shape: Shape::Track { end, side, width: 300_000 },
+        };
+        // Same-face crossing of two non-adjacent tracks. Their endpoints
+        // alone still form an apparently valid chain.
+        let points = [[2_i64, 2], [8, 6], [3, 6], [10, 2]].map(|p| p.map(|v| v * 1_000_000));
+        d.board.copper.remove(&1);
+        for (i, segment) in points.windows(2).enumerate() {
+            d.board.copper.insert(100 + i as u64, track(segment[0], segment[1], Side::Top));
+        }
+        assert!(routing::connectivity(&d, 1).unwrap().connected());
+        assert!(probe(&d).is_err());
+        // Route the two spans on opposite faces through a via.
+        let mut d = doc.design().clone();
+        let via = [6_000_000, 2_000_000];
+        d.board.copper.insert(1, track(points[0], via, Side::Top));
+        d.board.copper.insert(10, Copper { net: 1, at: via, shape: Shape::Via { diameter: 800_000, drill: 300_000 } });
+        d.board.copper.insert(11, track(via, points[3], Side::Bottom));
+        assert!(probe(&d).unwrap().series_ohm > valid.series_ohm);
+        let ring = [[20_i64, 6], [24, 6], [24, 8], [20, 8], [20, 6]]
+            .map(|p| p.map(|v| v * 1_000_000));
+        for (i, segment) in ring.windows(2).enumerate() {
+            d.board.copper.insert(100 + i as u64, track(segment[0], segment[1], Side::Top));
+        }
+        assert!(routing::connectivity(&d, 1).unwrap().connected());
+        assert!(probe(&d).is_err());
+    }
 }

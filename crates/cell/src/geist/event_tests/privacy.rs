@@ -125,9 +125,20 @@ async fn nested_events_cannot_silently_widen_retention() {
     let private = enable(&ctx, child(json!({"graph":Graph::direct()}))).await;
     let parent = enable(&ctx, outer(&private)).await;
     let marker = nucleus::new_uid("note");
-    let t = ctx.invoke(parent, "send".into(), json!({"value":marker}), false, None).await.unwrap();
-    assert_eq!(t.effects[0]["status"], "committed");
+    let t = ctx.invoke(parent.clone(), "send".into(), json!({"value":marker}), false, None).await.unwrap();
+    // The parent committed one invocation. Its child only returned a value
+    // and therefore passed without committing any additional effects.
+    assert_eq!(t.status, "committed");
+    assert_eq!(t.effects.len(), 1);
+    assert_eq!(t.effects[0]["status"], "passed");
     assert!(t.effects[0]["result"].is_null());
+    let child_ticket = t.effects[0]["ticket"].as_str().unwrap();
+    let child = ctx.store.trace(&private, child_ticket).unwrap().unwrap();
+    assert!(child.ephemeral && child.event.is_null() && child.decision.result.is_null());
+    assert!(child.effects.is_empty());
+    let saved = ctx.store.trace(&parent, "send").unwrap().unwrap();
+    assert!(saved.ephemeral && saved.event.is_null());
+    assert_eq!(saved.effects, vec![Value::Null]);
     assert_eq!(ctx.store.get(&private).unwrap().sequence, 1);
     assert_absent(root.path(), &marker);
 }

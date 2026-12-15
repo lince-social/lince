@@ -131,6 +131,8 @@ JOINS = {
            "structured_peer_gets_only_selected_channels_and_replay_is_offline",
            "imported_graph_is_validated_and_attachments_cannot_exchange_tickets",
            "isolated_provider_sessions",
+           "private_worker_refuses_tainted_sessions_and_inherits_the_admission_deadline",
+           "nested_events_cannot_silently_widen_retention",
            "guarded_shared_call",
            "a_headless_rule_transfers_a_structured_provider_to_independent_new_owners",
            "private_bindings_follow_the_authenticated_person_across_browser_sessions",

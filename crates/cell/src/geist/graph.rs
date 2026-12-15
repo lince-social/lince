@@ -61,7 +61,12 @@ tokio::task_local! {
 pub(super) async fn meter<F: std::future::Future>(
     store: &Private, trace: &mut Trace, graph:&Graph, task: F,
 ) -> F::Output {
-    let used = Usage { max_calls:graph.limits.calls, max_microusd:graph.limits.max_microusd, ..Usage::default() };
+    let used = Usage {
+        max_calls: graph.limits.calls,
+        max_microusd: graph.limits.max_microusd,
+        expires_at_ms: Some(trace.expires_at_ms),
+        ..Usage::default()
+    };
     let receipts = graph.nodes.values().any(|n|matches!(n.processor,Processor::Command{..}));
     let (result,used) = USAGE.scope(std::cell::RefCell::new(used),async {
         let result = if receipts { RECEIPT.scope((store.clone(), trace.clone()), task).await }
@@ -83,7 +88,11 @@ fn source_deadline(end:Option<u64>, deadline:Instant) -> Result<Instant,String> 
     let Some(t) = end else { return Ok(deadline); };
     let now = clock_ns()?;
     let duration = Duration::from_nanos(t.checked_sub(now).ok_or("Source expired")?);
-    let _ = USAGE.try_with(|u|u.borrow_mut().expires_at_ms=Some((t/1_000_000) as i64));
+    let _ = USAGE.try_with(|u| {
+        let mut u = u.borrow_mut();
+        let end = (t / 1_000_000) as i64;
+        u.expires_at_ms = Some(u.expires_at_ms.map_or(end, |at| at.min(end)));
+    });
     Ok(Instant::now().checked_add(duration).map_or(deadline, |at|deadline.min(at)))
 }
 
@@ -178,7 +187,8 @@ impl Link {
     // Cancellation tears down the in-flight socket. Only a complete, correlated
     // response returns a session to the idle slot. No later read can see a tail.
     async fn call(&self, path: &str, schema: &str, revision: &str, mut request: Value,
-                  limit: usize, persistent: bool, reusable: bool, deadline: Instant) -> Result<Value,String> {
+                  limit: usize, persistent: bool, reusable: bool, deadline: Instant,
+                  accept: impl FnOnce(Value) -> Result<(), String>) -> Result<(),String> {
         let mut slot = self.session.try_lock().map_err(|_| "Provider session busy")?;
         let mut session = match slot.take().filter(|s| s.touched.elapsed() < IDLE) {
             Some(s) if persistent && reusable => s,
@@ -188,7 +198,8 @@ impl Link {
                 if persistent {
                     let hello = json!({"version":2, "op":"hello", "session":id, "schema":schema,
                         "revision":revision, "codec":"json", "bytes":limit, "requests":1,
-                        "cancel":"disconnect", "state":"explicit","read_only":request["read_only"],
+                        "cancel":"disconnect", "state":"explicit", "retain":request["retain"],
+                        "read_only":request["read_only"],
                         "max_microusd":request["max_microusd"]});
                     send(&mut transport, &hello, 4096).await?;
                     let mut allowance = 4096;
@@ -220,11 +231,15 @@ impl Link {
                 continue;
             }
             remaining(deadline)?;
-            if persistent && reusable && reply["outputs"].is_object() {
+            // A correct envelope alone does not certify an idle worker. Keep
+            // the lease through cost, output domain, freshness and byte checks.
+            accept(reply)?;
+            remaining(deadline)?;
+            if persistent && reusable {
                 session.touched = Instant::now();
                 *slot = Some(session);
             }
-            return Ok(reply);
+            return Ok(());
         }
         Err("Worker exceeded its progress message limit".into())
     }
@@ -276,7 +291,16 @@ impl Context<'_> {
 
     pub(super) async fn graph(&self, draft: &Draft, graph: &Graph, frame: &Frame, state: &[f64],
                               instance: Option<(&Revision, u64)>) -> Result<(Fields<Value>,Vec<f64>), String> {
-        let deadline = Instant::now() + Duration::from_millis(u64::from(draft.budget_ms));
+        // The budget starts when the input is observed. Sampling owners,
+        // waiting for a parent and reserving a ticket may already have used it.
+        let start = Instant::now();
+        let at = now();
+        let local = at.saturating_add(i64::from(draft.budget_ms));
+        let expires = USAGE.try_with(|u| u.borrow().expires_at_ms).ok().flatten()
+            .unwrap_or(local).min(composition::deadline(local));
+        let left = expires.saturating_sub(at);
+        if left <= 0 { return Err("Graph deadline expired".into()); }
+        let deadline = start + Duration::from_millis(left as u64);
         let plan = self.host.graphs.prepare(self.actor, draft, graph)?;
         let mut slots = unpack(&plan, state)?;
         let mut charged=0;
@@ -307,7 +331,11 @@ impl Context<'_> {
             } else if cost != 0 {
                 return Err("Use a recorded reply to preview a metered provider".into());
             }
-            let outputs = match &node.processor {
+            let mut accept = |outputs| {
+                run.advance(clock_ns()?)?;
+                run.supply(index, outputs)
+            };
+            match &node.processor {
                 Processor::Model { inputs, outputs,.. } | Processor::ServiceV1 { inputs, outputs,.. } => {
                     let spec=match &node.processor {
                         Processor::Model{artifact,..}=>runtime(artifact,outputs),
@@ -326,10 +354,10 @@ impl Context<'_> {
                         return Err("Choose retention or a stateless model for this route".into());
                     }
                     slots[index] = next;
-                    outputs.iter().zip(values).map(|(name, value)| {
+                    accept(outputs.iter().zip(values).map(|(name, value)| {
                         let domain = &node.outputs.get(name).ok_or("Unknown numeric output")?.domain;
                         Ok((name.clone(),domain.numeric_output(value)?))
-                    }).collect::<Result<Fields<_>,String>>()?
+                    }).collect::<Result<Fields<_>,String>>()?)?
                 }
                 Processor::StructuredV1{provider} => {
                     let outputs: std::collections::BTreeMap<_, _> = node.outputs.iter().map(|(k, v)| (k, &v.domain)).collect();
@@ -337,15 +365,13 @@ impl Context<'_> {
                     let mut reply=providers::exchange(self.store.endpoint(provider)?,
                         json!({"version":1,"nonce":nonce,"inputs":selected,"outputs":outputs})).await?;
                     if reply["version"]!=1 || reply["nonce"]!=nonce {return Err("Stale legacy response".into());}
-                    serde_json::from_value(reply["outputs"].take()).map_err(error)?
+                    accept(serde_json::from_value(reply["outputs"].take()).map_err(error)?)?
                 }
-                _ => self.exchange_node(&plan, key, node, selected, instance, deadline).await?,
+                _ => self.exchange_node(&plan, key, node, selected, instance, deadline, accept).await?,
             };
             let _ = USAGE.try_with(|u| {
                 u.borrow_mut().elapsed_us.insert(key.clone(),begin.elapsed().as_micros().min(u64::MAX.into()) as u64);
             });
-            run.advance(clock_ns()?)?;
-            run.supply(index, outputs)?;
             if matches!(node.processor, Processor::Command { .. }) { command_status("evaluating")?; }
         }
         composition::charge(run.bytes_used()-charged)?;
@@ -366,12 +392,19 @@ impl Context<'_> {
     }
 
     async fn exchange_node(&self, plan: &Prepared, key: &str, node: &Node, selected: Fields<Value>,
-                           instance: Option<(&Revision, u64)>, deadline: Instant) -> Result<Fields<Value>,String> {
+                           instance: Option<(&Revision, u64)>, deadline: Instant,
+                           accept: impl FnOnce(Fields<Value>) -> Result<(),String>) -> Result<(),String> {
         let schema = digest(&(&plan.digest, key, &node.inputs, &node.outputs))?;
         let ticket = nucleus::new_uid("inference");
         let mut request = json!({"version":2, "op":"infer", "schema":schema, "ticket":ticket,
             "inputs":selected, "outputs":node.outputs, "remaining_ms":remaining(deadline)?});
-        let mut response = match &node.processor {
+        let validate = |mut response: Value| {
+            if response["ticket"] != ticket || response["version"] != 2 || response["schema"] != schema {
+                return Err("Unexpected inference ticket".into());
+            }
+            accept(serde_json::from_value(response["outputs"].take()).map_err(error)?)
+        };
+        match &node.processor {
             Processor::Command { uid, revision, host } => {
                 if instance.is_none() {
                     return Err("A Command runs only in a granted activation. Use a recorded reply for preview".into());
@@ -379,14 +412,16 @@ impl Context<'_> {
                 let payload = serde_json::to_vec(&request).map_err(error)?;
                 if payload.len() > 65_536 { return Err("Command input exceeds 64 KiB".into()); }
                 command_status("command-pending")?;
-                self.engine.invoke_geist_command(self.actor, uid, *revision, host, &payload,
-                    Duration::from_millis(remaining(deadline)?.into())).await.map_err(error)?
+                let reply = self.engine.invoke_geist_command(self.actor, uid, *revision, host, &payload,
+                    Duration::from_millis(remaining(deadline)?.into())).await.map_err(error)?;
+                validate(reply)
             }
             Processor::Provider { name, persistent, revision, read_only, max_microusd } => {
                 if instance.is_none() && !*read_only {
                     return Err("Use recorded replies to preview a provider that may write".into());
                 }
                 request["read_only"] = json!(read_only);
+                request["retain"] = json!(plan.graph().retain);
                 request["max_microusd"] = json!(max_microusd);
                 if nucleus::execution::current().is_some() {
                     return Err("Simulation requires a recorded provider result".into());
@@ -401,26 +436,24 @@ impl Context<'_> {
                 if pin != self.store.provider_key(name)? { return Err("Provider was replaced".into()); }
                 // A live preview is always a fresh read-only session. Its
                 // transient state cannot reach the next preview or a run.
-                let reply = link.call(&endpoint, &schema, revision, request, limit,
-                    *persistent, instance.is_some(), deadline);
-                let response = tokio::time::timeout_at(deadline.into(),reply).await
-                    .map_err(|_| "Worker exceeded this input's deadline")??;
-                if pin != self.store.provider_key(name)? { return Err("Provider changed during inference".into()); }
-                let charged = match response.get("cost_microusd") {
-                    None if *max_microusd == 0 => 0,
-                    Some(value) => value.as_u64().filter(|v|*v<=u64::from(*max_microusd))
-                        .ok_or("Provider exceeded its cost allowance")? as u32,
-                    _ => return Err("Missing provider cost".into()),
+                let commit = |response: Value| {
+                    if pin != self.store.provider_key(name)? { return Err("Provider changed during inference".into()); }
+                    let charged = match response.get("cost_microusd") {
+                        None if *max_microusd == 0 => 0,
+                        Some(value) => value.as_u64().filter(|v|*v<=u64::from(*max_microusd))
+                            .ok_or("Provider exceeded its cost allowance")? as u32,
+                        _ => return Err("Missing provider cost".into()),
+                    };
+                    let _ = USAGE.try_with(|u|u.borrow_mut().cost_microusd+=charged);
+                    validate(response)
                 };
-                let _ = USAGE.try_with(|u|u.borrow_mut().cost_microusd+=charged);
-                response
+                let reply = link.call(&endpoint, &schema, revision, request, limit,
+                    *persistent, instance.is_some(), deadline, commit);
+                tokio::time::timeout_at(deadline.into(),reply).await
+                    .map_err(|_| "Worker exceeded this input's deadline")?
             }
-            _ => return Err("Unexpected remote processor".into()),
-        };
-        if response["ticket"] != ticket || response["version"] != 2 || response["schema"] != schema {
-            return Err("Unexpected inference ticket".into());
+            _ => Err("Unexpected remote processor".into()),
         }
-        serde_json::from_value(response["outputs"].take()).map_err(error)
     }
 }
 

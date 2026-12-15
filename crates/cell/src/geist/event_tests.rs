@@ -115,6 +115,8 @@ async fn recover_only_unapplied() {
     assert!(ctx.invoke(id,ticket,json!("conflict"),false,None).await.is_err());
 }
 
+mod privacy;
+
 #[cfg(unix)]
 #[tokio::test]
 async fn isolated_provider_sessions() {

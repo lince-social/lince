@@ -128,6 +128,17 @@ impl Context<'_> {
             }
         }
         for a in &draft.actions {
+            if a.call.owner == "geist" && a.call.member == "invoke"
+                && !a.slots.is_empty() && matches!(&draft.runtime, Runtime::Graph(g) if !g.retain)
+            {
+                // Child tickets have their own durable history. An ephemeral
+                // input must not silently become a retained nested event.
+                let binding = serde_json::from_value(a.call.args["binding"].clone()).map_err(error)?;
+                let child = self.store.get(&binding)?;
+                if !matches!(&child.draft.runtime, Runtime::Graph(g) if !g.retain) {
+                    return Err("Pass private event fields only to a child without input retention".into());
+                }
+            }
             if a.call.owner == "geist"
                 && a.slots.keys().any(|p| {
                     !(a.call.member == "invoke" && (p == "/event" || p.starts_with("/event/")))

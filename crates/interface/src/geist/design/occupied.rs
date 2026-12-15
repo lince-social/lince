@@ -11,14 +11,6 @@ use lince_laboratory::geist::{
 use lince_scene::doc::DocOp;
 use std::collections::BTreeMap;
 
-pub(super) fn launcher(scratch: &Path) -> Result<Launcher, String> {
-    #[cfg(test)]
-    if let Some(worker) = std::env::var_os("LINCE_GEIST_TEST_WORKER") {
-        return Ok(Launcher::new(worker, vec![lince_worker::CHILD_COMMAND.into()], scratch));
-    }
-    Launcher::this_program(scratch).map_err(error)
-}
-
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Draft {

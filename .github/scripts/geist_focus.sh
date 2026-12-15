@@ -64,8 +64,8 @@ case "$LANE" in
     exercise -p lince-cell --lib --test geist --test geist_karma --test geist_dispatch -- --test-threads=1
     ;;
   interface)
-    cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
-    export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"
+    cargo build --locked -p lince-interface --bin lince-interface
+    export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-interface"
     exercise -p lince-interface --test geist_fixtures --test geist_media -- --test-threads=1
     export LINCE_GEIST_DESKTOP_CASES="$PWD/target/geist-focus/desktop-cases.json"
     exercise -p lince-interface --lib -- geist 'canvas_host::topology::behavior' 'driver::bench_castle' 'driver::observed_layer' --test-threads=1

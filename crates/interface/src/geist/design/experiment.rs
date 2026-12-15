@@ -221,7 +221,7 @@ impl Course {
             .map(|id| open_model(root, id))
             .transpose()?;
         let scratch = tempfile::tempdir().map_err(error)?;
-        let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+        let launcher = launcher(scratch.path())?;
         let mut data: Option<Dataset> = None;
         let mut seen = BTreeSet::new();
         let mut answers = Vec::new();

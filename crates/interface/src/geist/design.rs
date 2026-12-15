@@ -38,6 +38,16 @@ use std::{
     time::Duration,
 };
 
+// The packaged desktop also registers the element-preserving model importer.
+fn launcher(scratch: &Path) -> Result<Launcher, String> {
+    #[cfg(test)]
+    if let Some(worker) = std::env::var_os("LINCE_MCP_TEST_BIN")
+        .or_else(||std::env::var_os("LINCE_GEIST_TEST_WORKER")) {
+        return Ok(Launcher::new(worker, vec![lince_worker::CHILD_COMMAND.into()], scratch));
+    }
+    Launcher::this_program(scratch).map_err(error)
+}
+
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -704,7 +714,7 @@ impl Work {
                         )
                     });
                 let input = Request::new(world, vec![Operation::Observe(obs)]);
-                let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+                let launcher = launcher(scratch.path())?;
                 let reply = project::run(&launcher, &input, &self.cancel)?;
                 let layer = reply.world.observations.get(&camera);
                 return Ok(
@@ -736,7 +746,7 @@ impl Work {
         let (review, source, impact) = if self.call.member.starts_with("imported/") {
             self.copy_edit(&model, &branch, head, tx, scratch.path())?
         } else if let Some(draft) = self.args.occupied.take() {
-            let launcher = occupied::launcher(scratch.path())?;
+            let launcher = launcher(scratch.path())?;
             self.occupied(*draft, &launcher, &branch, &model, head, tx)?
         } else if self.call.member == "undo" {
             let expected = self.args.head.ok_or("Choose the current head to undo")?;
@@ -768,7 +778,7 @@ impl Work {
                 .ok_or("Select the native scene bounds and proxy size")?;
             let prior = self.project(&branch, head)?;
             let world = prior.as_ref().map_or(&picked.world, |p| &p.world);
-            let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+            let launcher = launcher(scratch.path())?;
             let (result, review) = picked.revise(
                 &launcher,
                 &self.cancel,
@@ -791,7 +801,7 @@ impl Work {
             };
             (Publication::Native(review), Some(name(c)?), impact)
         } else {
-            let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+            let launcher = launcher(scratch.path())?;
             let result = self.verified(&launcher, &branch, head, selection.as_ref())?;
             let candidate = result.candidate();
             if candidate

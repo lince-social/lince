@@ -279,7 +279,7 @@ fn copy_operations(
 impl Work {
     fn model_source(&self, bytes: &[u8], scratch: &Path) -> Result<Source, String> {
         self.cancelled()?;
-        let launcher = Launcher::this_program(scratch).map_err(error)?;
+        let launcher = launcher(scratch)?;
         let (source, _) = crate::driver::editable_import::bounded_with(&launcher, bytes, &self.cancel)?;
         self.cancelled()?;
         Ok(source)

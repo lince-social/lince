@@ -513,6 +513,12 @@ pub struct OutputStop {
     shared: Arc<Shared>,
 }
 
+impl fmt::Debug for OutputStop {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("OutputStop").field("live", &self.live()).finish()
+    }
+}
+
 impl OutputStop {
     pub fn stop(&self) {
         self.monitor.revoke();

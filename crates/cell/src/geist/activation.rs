@@ -206,7 +206,7 @@ impl ReadBatch {
         let result=owners::read(engine,actor,call).await?;
         if *revision.borrow()==observed {
             let size=nucleus::json::encoded_len(&result).map_err(error)?;
-            if self.bytes.fetch_update(Ordering::Relaxed,Ordering::Relaxed,|old|
+            if self.bytes.try_update(Ordering::Relaxed,Ordering::Relaxed,|old|
                 old.checked_add(size).filter(|v|*v<=8<<20)).is_ok() {
                 *value=Some((at,result.clone()));
             }

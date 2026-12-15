@@ -332,7 +332,7 @@ impl Context<'_> {
                     }).collect::<Result<Fields<_>,String>>()?
                 }
                 Processor::StructuredV1{provider} => {
-                    let outputs:Fields<_>=node.outputs.iter().map(|(k,v)|(k,&v.domain)).collect();
+                    let outputs: std::collections::BTreeMap<_, _> = node.outputs.iter().map(|(k, v)| (k, &v.domain)).collect();
                     let nonce=nucleus::new_uid("invocation");
                     let mut reply=providers::exchange(self.store.endpoint(provider)?,
                         json!({"version":1,"nonce":nonce,"inputs":selected,"outputs":outputs})).await?;

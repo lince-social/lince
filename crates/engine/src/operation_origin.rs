@@ -67,7 +67,8 @@ pub fn current_fiote() -> Option<(String,String)> {
     ORIGIN.try_with(|origin|(origin.agent.clone(),origin.thread.clone())).ok()
 }
 
-pub(crate) fn is_fiote() -> bool {
+/// Check for delegated work without copying the origin's private identifiers.
+pub fn is_fiote() -> bool {
     ORIGIN.try_with(|_| ()).is_ok()
 }
 

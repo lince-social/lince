@@ -252,12 +252,13 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         ("protein",_,_) | (_, "desktop-reads",_) |
         (_, "laboratory-members","jobs"|"form"|"ports"|"inspect"|"output"|"library") |
         (_, "form-ops"|"form-effects"|"form-triggers"|"port-conversions"|"port-causality",_) |
-        (_, "simulation", "status"|"quantity") | (_, "simulation-reads",_) |
+        (_, "simulation", "status"|"quantity") | (_, "simulation-reads",_) => "read",
         (_, "design","keep"|"undo"|"writeback") => "action",
         (_, "design",_) => "read",
         (_, "area-events"|"media-events"|"desktop-events"|"replies",_) => "event",
         (_, "geist",_) => "management",
         (_, "engine"|"laboratory-members",_) => "owner resolves read or action",
+        (_, _, _) if !nested.is_null() => "owner resolves read or action",
         _ if address.is_none() => "parameter",
         _ => "action",
     };

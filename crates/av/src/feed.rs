@@ -766,7 +766,7 @@ pub struct Stats {
 /// Weak proof that the same viewer still has access to the same generation.
 /// Revocation or recalibration invalidates copies already sent to a worker.
 /// This token is never usable to acquire another frame.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct PixelGrant(std::sync::Weak<()>);
 
 impl PixelGrant {

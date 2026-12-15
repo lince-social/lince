@@ -227,7 +227,7 @@ pub(super) fn start(
     workers: Arc<AtomicUsize>,
     grant: Option<Grant>,
 ) -> Result<Active, String> {
-    workers.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count|
+    workers.try_update(Ordering::AcqRel, Ordering::Acquire, |count|
         (count < MAX_WORKERS).then_some(count + 1)).map_err(|_| "Media workers are busy")?;
     let permit = Permit(workers);
     let shared = Arc::new(Shared {
@@ -286,7 +286,7 @@ pub(super) fn start(
 fn post_pulse(
     poster: &Poster, shared: &Arc<Shared>, subject: &str, frame: &ResultFrame, payload: Value,
 ) -> Result<(), String> {
-    shared.pending_events.fetch_update(Ordering::AcqRel, Ordering::Acquire, |count|
+    shared.pending_events.try_update(Ordering::AcqRel, Ordering::Acquire, |count|
         (count < 16).then_some(count + 1)).map_err(|_| "Ordered pulse delivery is busy")?;
     let pending = Permit(shared.pending_events.clone());
     let call = Call {

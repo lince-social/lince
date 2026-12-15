@@ -14,6 +14,8 @@ mod kernel;
 mod management;
 #[path = "geist_coverage/records.rs"]
 mod records;
+#[path = "geist_coverage/review.rs"]
+mod review;
 
 async fn host() -> (Arc<Engine>, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
@@ -88,6 +90,12 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
                 extension.remove(member).ok_or_else(||"No direct extension exercise for this member".to_owned())
             } else if family == "geist" {
                 supervisor.remove(member).ok_or_else(||"No direct supervisor receipt for this request".to_owned())
+            } else if (family=="engine" || family.starts_with("engine."))
+                && !matches!(member, "set-quantity" | "set-quantity-exact" | "add-quantity"
+                    | "add-quantity-exact" | "inspect-canvases" | "inspect-karma-commands"
+                    | "roster-status" | "mailbox-saved-status" | "mailbox-outbound") {
+                let tag = page["routes"][family]["tag"].as_str();
+                Box::pin(review::exercise(&engine, &seed, row, tag)).await
             } else {
                 cases::exercise(&engine, &seed, family, member).await
             };

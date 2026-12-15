@@ -6,7 +6,7 @@ use management::Receipts;
 use nucleus::transfer::AgreementType;
 use protein::Predicate;
 #[path = "../../../engine/tests/support/mod.rs"]
-mod fixture;
+pub(super) mod fixture;
 
 fn read(member:&str,predicates:Vec<Predicate>)->Value {
     json!({"do":"read","call":{"owner":"protein","version":1,"member":member,

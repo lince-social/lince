@@ -203,3 +203,19 @@ pub(super) fn candidates(out:&mut Receipts) {
             route:CandidateRoute::Recommend,template,fields:[(id("amount"),int(3))].into()}))});
     save(out,"karma/route-candidate",&candidate,"missing candidate amount");
 }
+
+pub(super) fn manual()->ProgramAst {
+    let template=Slug::new("private.move").unwrap();
+    let route=CandidateRoute::Act;
+    let mut graph=program(boundary(Op::Trigger{source:TriggerSource::Manual,output:id("value")},ValueType::Bool));
+    let mut action=boundary(Op::RouteCandidate{condition:id("guard"),output:id("value"),route,
+        template:template.clone(),fields:Default::default()},ValueType::Datum{
+            value:Box::new(ValueType::Candidate{route,template,fields:Default::default()})});
+    action.inputs.insert(id("guard"),binding("source",ValueType::Bool));
+    graph.nodes.insert(id("move"),action);
+    for node in graph.nodes.values_mut() {
+        for port in node.outputs.values_mut() {port.sensitivity=Sensitivity::Private;}
+    }
+    graph.outputs.insert(id("value"),from("move"));
+    graph
+}

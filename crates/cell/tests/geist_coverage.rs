@@ -146,6 +146,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(controls,out,program::controls(&mut out));
     group!(candidates,out,program::candidates(&mut out));
     group!(karma_inputs,out,Box::pin(karma::inputs(&mut out)).await);
+    group!(karma_routing,out,Box::pin(karma::routing(&mut out)).await);
+    group!(quantity_preview,out,Box::pin(karma::quantity_preview(&mut out)).await);
     group!(karma_signal,out,Box::pin(karma::signal(&mut out)).await);
     group!(karma_schedule,out,Box::pin(karma::schedule(&mut out)).await);
     #[cfg(target_os="linux")]

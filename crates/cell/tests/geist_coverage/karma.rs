@@ -4,8 +4,7 @@ use super::*;
 use management::Receipts;
 use nucleus::{DecimalValue,karma::rule_field::RuleFieldInput};
 
-#[path = "../../../engine/tests/support/karma.rs"]
-mod fixture;
+use super::transfers::fixture::karma as fixture;
 
 async fn signed()->(Arc<Engine>,tempfile::TempDir) {
     let engine=Arc::new(fixture::engine().await);
@@ -189,4 +188,71 @@ pub(super) async fn laboratory(out:&mut Receipts) {
         refused(&engine,review).await;
         retain(out,&format!("karma-actions/{op}"),&result,"review cannot be repeated");
     }
+}
+
+pub(super) async fn routing(out:&mut Receipts) {
+    use store::karma::programs::{CreateProgramInput,ProgramMutationCommit};
+    use nucleus::karma::{GeistBinding,GeistOperation};
+    let (engine,_dir)=signed().await;
+    let target=record(&engine,"destination").await;
+    let created=engine.create_karma_program(CreateProgramInput{request_id:nucleus::new_uid("req"),
+        program:program::manual(),actor_person_uid:None,owner_person_uid:None},chrono::Utc::now()).await.unwrap();
+    let ProgramMutationCommit::Committed{handle,..}=created else {panic!("No program revision")};
+    let program=handle.record_uid;
+    let trigger=|uid:&str|json!({"do":"trigger","program":uid,"ticket":"single-occurrence"});
+    refused(&engine,trigger(&program)).await;
+    let action=Action::ActivateKarmaProgram{request_id:nucleus::new_uid("req"),program_uid:program.clone(),
+        expected_handle_revision:handle.handle_revision,revision_hash:handle.head_revision_hash};
+    let activated=records::execute(&engine,action).await;
+    let current=store::karma::programs::get_handle(&engine.store.pool,&program).await.unwrap().unwrap();
+    assert!(current.handle_revision>handle.handle_revision);
+    retain(out,"engine/activate-karma-program",&activated,"unknown field and repeated approval");
+    let binding=enabled(&engine,json!({"name":"Program destination","runtime":"rule","karma":[program],
+        "result":{"read":"/event/inputs"}})).await;
+    let reference=GeistBinding{uid:binding["uid"].as_str().unwrap().into(),revision:binding["revision"].as_u64().unwrap(),
+        operation:GeistOperation::Decide,budget_ms:30000,review:true,signal:None,inputs:Default::default(),epoch:None};
+    let connect=|name:&str|json!({"do":"connect","program":program,"template":name,"target":target,"binding":reference});
+    refused(&engine,connect("absent")).await;
+    let attached=send(&engine,connect("private.move")).await.unwrap();
+    assert_eq!(attached["target"],target);
+    let event=send(&engine,trigger(&program)).await.unwrap();
+    assert!(event.is_string());
+    assert_eq!(send(&engine,trigger(&program)).await.unwrap(),event);
+    for _ in 0..16 {
+        engine.advance_karma_time(chrono::Utc::now()).await.unwrap();
+        if !store::karma::runs::has_pending_occurrences(&engine.store.pool).await.unwrap() {break;}
+    }
+    assert!(!store::karma::runs::has_pending_occurrences(&engine.store.pool).await.unwrap());
+    let effects=engine.run_due_effects().await.unwrap();
+    assert_eq!(effects.len(),1,"{effects:?}");
+    assert!(effects[0].ok,"{}",effects[0].result);
+    assert_eq!(effects[0].kind,"geist");
+    let replay=send(&engine,json!({"do":"replay","binding":binding,"ticket":effects[0].result})).await.unwrap();
+    assert_eq!(replay["matches"],true);
+    retain(out,"geist/connect",&json!([attached,replay]),"unknown Act template");
+    retain(out,"geist/trigger",&json!([event,replay]),"inactive program and duplicate ticket");
+}
+
+pub(super) async fn quantity_preview(out:&mut Receipts) {
+    use engine::karma_preview::{Input,Limits,ProposedRule,Request as Preview};
+    let (engine,_dir)=signed().await;
+    let target=record(&engine,"inventory").await;
+    record(&engine,"destination").await;
+    let fields=["@inventory + 1","always","@destination"]
+        .map(|s|RuleFieldInput::Text{source:s.into()});
+    let mut request=Preview{
+        proposals:vec![ProposedRule{identity:None,rule:None,expected_revision:None,fields}],
+        limits:Limits{horizon_ms:1000,rule_evaluations:50,..Default::default()},
+        inputs:vec![Input::Quantity{after_ms:1,record:"inventory".into(),value:store::exact::one()}],
+        records:vec!["inventory".into()],quantity_basis:Default::default(),checks:Vec::new(),
+        saved_checks:None,checks_start_ms:None,checking:Default::default(),
+    };
+    request.validate().unwrap();
+    let args=json!({"request":request});
+    let approval=review::run_action(&engine,"preview-karma-proposal",Action::PreviewKarmaProposal{request:request.clone()},args).await.unwrap();
+    assert_eq!(approval["decision"],"declined");
+    assert_eq!(store::records::quantity(&engine.store.pool,&target).await.unwrap().unwrap(),store::exact::zero());
+    request.proposals.clear();
+    assert!(request.validate().is_err());
+    out.insert("engine.rule-preview/quantity".into(),approval);
 }

@@ -560,6 +560,9 @@ fn queue_keeps_durable_progress_and_reopens_a_trainable_binding() {
         .unwrap();
         let id = draft["id"].as_str().unwrap().to_string();
         assert!(call(Operation::Step { id: id.clone() }).is_err());
+        let initial = call(Operation::Estimate { id: id.clone() }).unwrap();
+        assert!(initial["block_cost"].as_u64().unwrap() > 0);
+        assert_eq!(initial["completed"], 0);
         let queued = call(Operation::Enqueue { id: id.clone() }).unwrap();
         let started = call(Operation::Start { id: id.clone() }).unwrap();
         assert_eq!(started["status"], "Running", "{started}");
@@ -576,6 +579,10 @@ fn queue_keeps_durable_progress_and_reopens_a_trainable_binding() {
         let branch_id = branch["id"].as_str().unwrap().to_owned();
         let completed = call(Operation::Resume { id: id.clone() }).unwrap();
         assert_eq!(completed["status"], "Completed", "{completed}");
+        let final_cost = call(Operation::Estimate { id: id.clone() }).unwrap();
+        assert_eq!(final_cost["block_cost"], 0);
+        assert_eq!(final_cost["completed"], 2);
+        assert_eq!(final_cost["units"], initial["units"]);
         let events = call(Operation::Inspect {
             id: id.clone(),
             after: queued["cursor"].as_u64().unwrap(),

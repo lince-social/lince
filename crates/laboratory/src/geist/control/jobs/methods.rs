@@ -224,25 +224,32 @@ impl Run {
 
     pub(super) fn estimate(&self) -> Result<Value, String> {
         let p = &self.project;
-        let (cost, units) = match &self.method {
-            Method::Settling => (super::super::train::settle::STEPS, "simulation steps"),
-            Method::Ppo(_) => (self.ppo_request()?.cost()?, "simulation steps"),
-            Method::Latent { encoder } => (
-                super::super::train::latent::cost(encoder, &p.rows, &p.config)?,
-                "upper bound on scalar operations",
-            ),
-            Method::Provider(_) | Method::External => {
-                let n = p
+        let units = match &self.method {
+            Method::Settling | Method::Ppo(_) | Method::Reward => "simulation steps",
+            Method::Latent { .. } => "upper bound on scalar operations",
+            Method::Provider(_) | Method::External => "training rows disclosed to approved provider",
+            _ => "row evaluations",
+        };
+        // Estimate the *next* dispatch. A closed job has no pending block.
+        // Constructing a Fit for it would attempt to resume a final checkpoint.
+        let cost = if matches!(self.head.status, super::Status::Completed | super::Status::Cancelled) {
+            0
+        } else {
+            match &self.method {
+                Method::Settling => super::super::train::settle::STEPS,
+                Method::Ppo(_) => self.ppo_request()?.cost()?,
+                Method::Latent { encoder } => {
+                    super::super::train::latent::cost(encoder, &p.rows, &p.config)?
+                }
+                Method::Provider(_) | Method::External => p
                     .rows
                     .iter()
                     .filter(|r| {
                         p.config.splits.get(&r.episode) == Some(&super::super::train::Split::Train)
                     })
-                    .count();
-                (n as u64, "training rows disclosed to approved provider")
+                    .count() as u64,
+                _ => self.fit()?.1.cost()?,
             }
-            Method::Reward => (self.fit()?.1.cost()?, "simulation steps"),
-            _ => (self.fit()?.1.cost()?, "row evaluations"),
         };
         let mut counts = [0_u64; 4];
         for split in p.config.splits.values() {

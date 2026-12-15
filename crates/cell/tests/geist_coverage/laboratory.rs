@@ -177,10 +177,16 @@ async fn lifecycle(t: &mut Training<'_>) -> Value {
     let project = t.submit(json!({"Prepare":{
         "snapshot":snapshot,"period_ns":1_000_000,"config":config(),"rows":rows}}),None).await;
     assert_eq!(project["rows"],json!(rows));
-    let candidate = t.fit(&project,json!("Demonstrations"),None).await;
+    let draft = t.submit(json!({"Create":{
+        "project":project,"method":"Demonstrations","lifetime":"View"}}),None).await;
+    assert_eq!(draft["status"], "Draft");
+    let estimate = t.job("Estimate",&draft["id"]).await;
+    assert!(estimate["block_cost"].as_u64().unwrap() > 0);
+    assert_eq!(estimate["completed"],0);
+    let candidate = t.finish(&draft,None,false).await;
     let id = &candidate["id"];
     let estimate = t.job("Estimate",id).await;
-    assert!(estimate["block_cost"].as_u64().unwrap() > 0);
+    assert_eq!(estimate["block_cost"],0);
     assert_eq!(estimate["completed"],1);
     let inspect = t.job("Inspect",id).await;
     let mut read = json!({"do":"read","call":{"owner":"laboratory","subject":id,

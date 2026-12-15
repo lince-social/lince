@@ -270,6 +270,81 @@ fn tensor(name: &str, width: i64) -> ValueInfoProto {
     }
 }
 
+/// ONNX MatMul reads [input, output]. The native actor stores [output,
+/// input]. Keep the actual f32 weights, affine logits and hidden activations.
+pub(super) fn dense(network: &super::Network) -> Result<(Manifest, Vec<u8>), String> {
+    let inputs = super::schema(network);
+    let mut graph = GraphProto {
+        name: "swing".into(),
+        input: vec![tensor("observation",inputs.len() as i64)],
+        output: vec![tensor("logits",3)],
+        ..Default::default()
+    };
+    let mut prior = String::from("observation");
+    let layers = network.layers()?;
+    for (i, (weights, bias)) in layers.into_iter().enumerate() {
+        let m = bias.len();
+        let n = weights.len() / m;
+        let w = format!("weights{i}");
+        let b = format!("bias{i}");
+        let product = format!("product{i}");
+        let last = i + 1 == layers.len();
+        let output = if last { "logits".into() } else { format!("affine{i}") };
+        graph.initializer.push(TensorProto {
+            name:w.clone(),dims:vec![n as i64,m as i64],data_type:1,
+            float_data:(0..weights.len()).map(|j|weights[(j % m) * n + j / m]).collect(),
+            ..Default::default()
+        });
+        graph.initializer.push(TensorProto {
+            name:b.clone(),dims:vec![m as i64],data_type:1,float_data:bias.to_vec(),
+            ..Default::default()
+        });
+        graph.node.push(NodeProto {
+            name:format!("matrix{i}"),op_type:"MatMul".into(),input:vec![prior,w],
+            output:vec![product.clone()],..Default::default()
+        });
+        graph.node.push(NodeProto {
+            name:format!("sum{i}"),op_type:"Add".into(),input:vec![product,b],
+            output:vec![output.clone()],..Default::default()
+        });
+        prior = output;
+        if !last {
+            let hidden = format!("hidden{i}");
+            graph.node.push(NodeProto {
+                name:format!("activation{i}"),op_type:"Tanh".into(),input:vec![prior],
+                output:vec![hidden.clone()],..Default::default()
+            });
+            prior = hidden;
+        }
+    }
+    let payload = ModelProto {
+        ir_version:8,model_version:1,
+        opset_import:vec![OperatorSetIdProto {domain:String::new(),version:13}],
+        graph:Some(graph),..Default::default()
+    }.encode_to_vec();
+    let mut vectors=Vec::new();
+    for (angle,rate,goal,elapsed_ns,mask) in [
+        (0.,0.,10_f64,None,[true;3]),
+        (0.1,-0.2,20.,Some(20_000_000),[true;3]),
+        (-0.16,0.3,30.,Some(0),[true,false,false]),
+    ] {
+        let observation=Observation {motion:Motion{angle,rate},target_rad:goal.to_radians(),elapsed_ns,mask};
+        let x=observation.features();
+        let logits=network.scores(x)?;
+        vectors.push(Golden {observation,features:x[..inputs.len()].to_vec(),
+            logits,choice:decode(logits,mask)?});
+    }
+    let manifest=Manifest {
+        version:1,payload_bytes:payload.len(),digest:digest(&payload),
+        runtime:"tract-onnx-0.23.10/opset13/f32".into(),role:Role::HingeController,
+        inputs,input_name:"observation".into(),output_name:"logits".into(),
+        classes:Pulse::ALL,magnitude_nm:0.5,clockwise_torque:false,
+        period_ns:super::swing::PERIOD_NS,max_latency_ns:0,
+        reset_each_call:true,pass_on_missing:true,vectors,
+    };
+    Ok((manifest,payload))
+}
+
 /// A standalone ONNX fixture without weights from the internal trainer.
 pub fn affine_example() -> (Manifest, Vec<u8>) {
     let graph = GraphProto {

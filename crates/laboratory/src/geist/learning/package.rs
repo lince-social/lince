@@ -24,6 +24,19 @@ pub(super) fn package_loads() -> usize { PACKAGE_LOADS.get() }
 mod onnx;
 pub use onnx::affine_example;
 
+/// Export a frozen swing policy as one static ONNX decision graph. No
+/// optimizer, teacher, critic, recordings or live grants enter the model.
+/// Importers must verify the returned vectors before admitting a controller.
+pub fn export_onnx(bytes: &[u8]) -> Result<(Manifest, Vec<u8>), String> {
+    let body = unpack(bytes)?;
+    let Body::Dense { ref network, .. } = body else {
+        return Err("Choose a frozen dense swing policy".into());
+    };
+    let (manifest, payload) = onnx::dense(network)?;
+    Prepared::from_body(body)?;
+    Ok((manifest, payload))
+}
+
 const MAX_BYTES: usize = 512 * 1024;
 const WIDTH: usize = 64;
 

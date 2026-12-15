@@ -101,6 +101,16 @@ impl Network {
         self.schema
     }
 
+    /// Frozen row-major weights followed by each layer's bias. Validate the
+    /// shape before slicing a network loaded from a saved package.
+    pub(super) fn layers(&self) -> Result<[(&[f32], &[f32]); 3], &'static str> {
+        self.validate()?;
+        let n = self.schema.inputs();
+        let (a, tail) = self.weights.split_at((n + 1) * H);
+        let (b, c) = tail.split_at((H + 1) * H);
+        Ok([a.split_at(n * H), b.split_at(H * H), c.split_at(OUTPUT * H)])
+    }
+
     pub fn validate(&self) -> Result<(), &'static str> {
         if self.weights.len() != self.schema.parameters()
             || self.weights.iter().any(|x| !x.is_finite())

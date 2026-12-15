@@ -6,7 +6,7 @@ mod measurement;
 use lince_laboratory::geist::{
     digest,
     learning::{
-        package::Prepared,
+        self, Study, package::{self,Prepared},
         swing::{self, Conditions, Split, Start},
         training::{self, RolloutEvidence, Trainer},
     },
@@ -26,14 +26,21 @@ fn successes(result: &Value) -> u64 {
 
 // Replay the precise published starts on the selected deployment bytes.
 // This separate regression budget cannot affect training or selection.
-fn historical_regression(policy: &Prepared, starts: &[Start]) -> Value {
+fn historical_regression(policy: &Prepared, imported: &Prepared, starts: &[Start]) -> Value {
     let started = Instant::now();
     let mut successes = [0_u32; 3];
     let mut steps = 0_u64;
     let mut scores = Vec::with_capacity(starts.len());
+    let mut matched = 0_u64;
     for (i, &start) in starts.iter().enumerate() {
         let episode = swing::trial(start, Conditions::Nominal, 1_000_000, false, |o| {
-            policy.choose(o).map_err(String::from)
+            // One integrated trajectory. The imported deployment drives it
+            // and the frozen native actor must agree at every applied step.
+            let expected = policy.choose(o)?;
+            let actual = imported.choose(o)?;
+            assert_eq!(actual,expected,"decision {matched} at {start:?}");
+            matched += 1;
+            Ok(actual)
         })
         .unwrap();
         let score = episode.score;
@@ -46,10 +53,11 @@ fn historical_regression(policy: &Prepared, starts: &[Start]) -> Value {
         scores.push(score);
     }
     assert!((1..=960_000).contains(&steps));
+    assert_eq!(matched,scores.iter().map(|s|u64::from(s.decisions)).sum::<u64>());
     json!({
         "passed":successes.iter().sum::<u32>(), "successes":successes,
         "trials":scores.len(), "solver_steps":steps, "step_limit":960_000,
-        "elapsed_ms":started.elapsed().as_millis(), "scores":scores,
+        "elapsed_ms":started.elapsed().as_millis(), "scores":scores,"onnx_matches":matched,
     })
 }
 
@@ -129,8 +137,13 @@ fn candidate(
     }
     let artifact = report.artifact.as_deref().unwrap();
     let policy = Prepared::open(artifact).unwrap();
-    let regression = historical_regression(&policy, historical);
-    let previous_regression = historical_regression(&policy, previous);
+    let (manifest,payload)=package::export_onnx(artifact).unwrap();
+    let onnx_digest=digest(&payload);
+    let transfer=learning::run(Study::Import {manifest,payload},||false).unwrap();
+    assert_eq!(transfer.simulated_steps,0);
+    let imported=Prepared::open(transfer.artifact.as_deref().unwrap()).unwrap();
+    let regression = historical_regression(&policy,&imported,historical);
+    let previous_regression = historical_regression(&policy,&imported,previous);
     let replay_steps = if reinforcement {
         let trace: RolloutEvidence = serde_json::from_value(evidence["rollout"].clone()).unwrap();
         assert_eq!(trace.start.split, Split::Train);
@@ -146,6 +159,7 @@ fn candidate(
         "passed":passed, "feasible":report.feasible, "recommended":evidence["recommended"],
         "selected_epoch":evidence["selected_epoch"], "epochs":evidence["epochs"],
         "histogram":evidence["histogram"], "policy_digest":digest(artifact),
+        "onnx_digest":onnx_digest, "onnx_golden":transfer.evidence["golden"],
         "passive":evidence["passive"], "reference":evidence["reference"],
         "learned":evidence["learned"], "regression":evidence["regression"],
         "historical_regression":regression,

@@ -339,6 +339,15 @@ fn demonstrations_replay_as_manual_actions_and_train_a_separate_policy() {
         serde_json::to_value(actions).unwrap()
     );
     assert_eq!(repeated.score.feasible, replay.report.feasible);
+
+    // A real fit goes through MatMul, Add and Tanh, followed by the same
+    // imported-policy worker and physical scorer as the tied fixture below.
+    let (manifest,payload)=package::export_onnx(&saved).unwrap();
+    let imported=run(Subject::Learn(Study::Import{manifest,payload}));
+    let artifact=keep(&imported,Product::Policy);
+    let deployed=run(Subject::Learn(Study::Replay {artifact,target_degrees:10}));
+    assert_eq!(result(&deployed).evidence["actions"],result(&replay).evidence["actions"]);
+    assert_eq!(result(&deployed).evidence["score"],result(&replay).evidence["score"]);
 }
 
 #[test]

@@ -244,6 +244,8 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         ("model", "infer_artifact"),
         ("model", "study_output"),
         ("model", "library"),
+        ("model", "Controller"),
+        ("model", "controller"),
         ("engineering", "replace-body"),
         ("engineering-edits", "route"),
     ] {

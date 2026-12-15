@@ -10,7 +10,7 @@ fn metadata(value:&Value, reason:&str) -> Value {
         "refusal":reason})
 }
 
-async fn execute(engine:&Engine, command:Action) -> Value {
+pub(super) async fn execute(engine:&Engine, command:Action) -> Value {
     let mut args = serde_json::to_value(command).unwrap();
     let name = args.as_object_mut().unwrap().remove("action").unwrap();
     let call = json!({"owner":"engine","version":1,"member":name,"args":args});

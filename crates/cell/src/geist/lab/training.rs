@@ -10,7 +10,8 @@ pub(super) use authority::Running;
 pub(super) fn commands() -> Value {
     json!({"jobs":["Wait","Prepare","DescribeProvider","Create","CreateSettling","CreateForecast","CreateForecastLog","CaptureForecast","Forecast","TrainInForecast","Estimate","Enqueue","Start","Step","Pause","Resume","Cancel","Close","Fork","Inspect","List","Evaluate","Compare","Export","Offer","Delete"],
         "methods":["Demonstrations","FineTune","Rule","Sequence","Reward","Ppo","Settling","Latent","External","Provider"],
-        "config":Config::default(),"model":["Import","AdmitCampaign","Campaign","Transfer","transfer_job","OfflineRule","Verify","Infer","Profile","ComparePair","Measure","Preferences","Settling","EvaluateSettling","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule","study","study_output","infer_artifact","library"]})
+        "config":Config::default(),"model":["Import","AdmitCampaign","Campaign","Transfer","transfer_job","OfflineRule","Verify","Infer","Profile",
+            "Controller","controller","ComparePair","Measure","Preferences","Settling","EvaluateSettling","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule","study","study_output","infer_artifact","library"]})
 }
 
 #[derive(Deserialize)]

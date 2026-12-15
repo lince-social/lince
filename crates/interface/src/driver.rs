@@ -103,7 +103,7 @@ pub mod frame_inspection;
 pub mod furnish_room;
 pub mod garden;
 pub mod garment;
-mod geist;
+pub(crate) mod geist;
 pub mod heat_history;
 pub mod heat_response;
 pub mod input;

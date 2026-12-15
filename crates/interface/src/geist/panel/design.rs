@@ -4,6 +4,7 @@ use super::*;
 use nucleus::geist::Revision;
 mod simulation;
 mod layers;
+mod preview;
 
 #[derive(Clone, PartialEq)]
 struct Pending {
@@ -144,6 +145,7 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
                 );
                 editor.say(w,"Set the selection bounds and fallback dimensions in metres. The saved scene stays in its original folder.");
             });
+            preview::controls(w, p, fields);
             let row = look::wrap_row(w, p);
             for (label, member) in [("Capture region", "capture"), ("Read channels", "channels")] {
                 editor.command(w, row, label, move |w| {

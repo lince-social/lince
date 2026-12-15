@@ -342,3 +342,75 @@ mod tests {
         assert!(store.document().placements.is_empty());
     }
 }
+
+/// One bounded picture per open editor. No live document, writer lease,
+/// file handle or general query index is retained by the presentation.
+pub(in crate::geist) struct WorkspacePreview {
+    owner: std::sync::Weak<Engine>,
+    saved: SavedId,
+    bounds: Bounds,
+    dimensions: [f64; 3],
+    pub(in crate::geist) image: Arc<lince_wire::scale::ScaleView>,
+}
+
+impl WorkspacePreview {
+    pub(in crate::geist) fn current(&self, w: &lince_content::world::World) -> bool {
+        w.ext::<crate::driver::furnish_room::live::Setup>()
+            .and_then(|backend| backend.0.engine())
+            .is_some_and(|engine| self.owner.ptr_eq(&Arc::downgrade(&engine)))
+            && crate::scene_doc::canvas::saved_for_design(w).is_ok_and(|(id, _)| id == self.saved)
+    }
+
+    pub(in crate::geist) async fn prepare(
+        engine: Arc<Engine>,
+        poster: Poster,
+        text: String,
+        cached: Option<Arc<Self>>,
+    ) -> Result<Arc<Self>, String> {
+        engine.behaviors.owner("design")?;
+        engine.require_permission(None, "record:read").await.map_err(error)?;
+        let owner = Arc::downgrade(&engine);
+        let picture = tokio::task::spawn_blocking(move || {
+            let args: Arguments = serde_json::from_str(&text).map_err(error)?;
+            let [min, max] = args.bounds.ok_or("Choose scene bounds in native metres.")?;
+            let dimensions = args.proxy_m.ok_or("Choose proxy dimensions in site metres.")?;
+            let bounds = Bounds { min, max };
+            if !args.workspace || !bounds.valid()
+                || !dimensions.iter().all(|v| (1e-9..=1e7).contains(v))
+            {
+                return Err("Use Prepare Workspace copy and check the region and proxy dimensions.".to_string());
+            }
+            // Reuse only the identical saved revision on the active, unlocked
+            // Canvas. A dirty or switched scene must be saved and selected again.
+            if let Some(old) = cached
+                && old.owner.ptr_eq(&owner)
+                && old.bounds == bounds
+                && old.dimensions == dimensions
+                && old.saved == selected(&poster)?
+            {
+                return Ok(old);
+            }
+            let saved = Saved::open(&poster)?;
+            let doc = saved.store.document();
+            let principal = "workspace-preview";
+            let task = digest(&(principal, &saved.store.revision().0))?;
+            let mut server = Server::new(1.);
+            server.grant(doc, principal,
+                Grant::new(doc.definitions.values().map(Source::of), Fields::POSE));
+            let q = Question {
+                task, objectives: "Display the selected placement centres",
+                tools: &[], images: &[], cap: 32_768, token_limit: 33_024, reply_tokens: 256,
+            };
+            let capture = Host::new(principal).capture_store(
+                &server, &saved.store, bounds, 256, q, |b| Some(b.len()),
+            )?;
+            let image = crate::driver::geist::proxy::Preview::default()
+                .show(&server, principal, task, &capture, dimensions)?;
+            saved.current(&poster)?;
+            Ok(Arc::new(Self { owner, saved: saved.identity, bounds, dimensions, image }))
+        }).await.map_err(error)??;
+        engine.behaviors.owner("design")?;
+        engine.require_permission(None, "record:read").await.map_err(error)?;
+        Ok(picture)
+    }
+}

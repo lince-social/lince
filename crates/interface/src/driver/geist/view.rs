@@ -29,6 +29,8 @@ use lince_world::{
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
+pub(crate) mod proxy;
+
 const SIZE: [u32; 2] = [720, 384];
 const MAX_SAMPLES: usize = 241;
 const AMBER: u32 = 0xff3acaff;

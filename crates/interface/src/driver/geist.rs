@@ -9,6 +9,7 @@ use lince_laboratory::geist::{
     learning::feedback::Preference,
 };
 mod view;
+pub(crate) use view::proxy;
 
 use lince_content::{
     reactive::RtExt,

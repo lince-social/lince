@@ -48,6 +48,7 @@ JOINS = {
            "imported_copy_edits_leave_the_source_pinned",
            "registered_action_accepts_button_rule_and_model_and_checks_its_units",
            "drives_independent_native_contracts_and_records_exact_owner_receipts",
+           "attached_desktop_reports_only_observed_native_receipts",
            "dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity",
            "pinned_v1_and_v2_inputs_include_refused_layouts_and_hash_failures",
            "source_slots_reject_substitutions_duplicates_and_incompatible_clients",
@@ -147,6 +148,7 @@ JOINS = {
            "bell_predictions_never_replace_owner_contact_measurements"),
     "11": ("authorized_projection_is_bounded_and_continuations_are_bound_to_the_read",
            "sealed_regions_bind_the_query_head_principal_expiry_and_revocation",
+           "cached_region_rechecks_the_live_projection_and_complete_read",
            "ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta",
            "a_context_continuation_cannot_cross_equal_epoch_branches"),
     "12": ("geometric_profile_and_optional_classes_never_replace_an_observed_identity",
@@ -770,6 +772,8 @@ def main():
                     env["LINCE_GEIST_OWNER_RECEIPTS"] = name
                 if name == COVERAGE:
                     env["LINCE_GEIST_COVERAGE_CASES"] = str(output / "coverage-cases.jsonl")
+                if name == "test-interface-lince_interface":
+                    env["LINCE_GEIST_DESKTOP_CASES"] = str(output / "desktop-cases.json")
                 if name == DISPATCH and name in meters:
                     env["LINCE_GEIST_EXCLUSIVE"] = "1"
                 if name in meters:

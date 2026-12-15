@@ -5,6 +5,7 @@
 mod edits;
 mod experiment;
 mod native;
+pub(super) use native::WorkspacePreview;
 mod occupied;
 mod simulation;
 mod workspace;

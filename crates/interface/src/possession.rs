@@ -260,9 +260,28 @@ impl Possession {
 
     /// Commit: the final pose, snapped, published as one guarded move over the captured root.
     pub fn commit(mut self, store: &mut ModelStore, request: &str) -> Result<Committed, String> {
+        self.publish(store, request)
+    }
+
+    /// Keep a panel's captured root and preview intact on refusal. The
+    /// accepted edit still goes through the ordinary guarded publication.
+    pub(crate) fn try_commit(
+        &mut self,
+        store: &mut ModelStore,
+        request: &str,
+    ) -> Result<Committed, String> {
+        let previous = self.preview.clone();
+        let result = self.publish(store, request);
+        if result.is_err() {
+            self.preview = previous;
+        }
+        result
+    }
+
+    fn publish(&mut self, store: &mut ModelStore, request: &str) -> Result<Committed, String> {
         let at = snapped(self.proposed.metres(), self.snap_mm).ok_or("the pose cannot be typed")?;
         let to = self.proposed.moved_to(at);
-        if to == self.accepted {
+        if self.proposed == self.accepted || to == self.accepted {
             return Err("nothing moved: nothing to commit".into());
         }
         let edit = Edit {

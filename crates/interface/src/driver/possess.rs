@@ -103,6 +103,7 @@ impl Session {
 enum State {
     New,
     Opening,
+    Working,
     Ready(Box<Session>),
 }
 
@@ -113,12 +114,23 @@ impl State {
 }
 
 type Shared = Rc<RefCell<State>>;
-type Action = fn(&mut Session) -> Result<String, String>;
+type Edit = fn(&mut Session) -> Result<String, String>;
+
+#[derive(Clone, Copy)]
+enum Action {
+    Preview(Edit),
+    Store(&'static str, Edit),
+}
 
 const OPENING: &str = "Opening the bracket store… Placement controls are unavailable until ready.";
+const SAVING: &str = "Saving the placement… Waiting for the store receipt.";
+const UNDOING: &str = "Undoing the placement… Waiting for the store receipt.";
+const REOPENING: &str = "Reopening the bracket store…";
+const UNAVAILABLE: &str = "The bracket store worker is unavailable. Try again.";
 
-/// Only the first action waits for the durable snapshot. An input received
-/// during opening must never be replayed against a later placement.
+/// Each panel owns one session. Opening or a durable edit gives a worker
+/// exclusive access until the result lands. Ignore intervening controls
+/// rather than replaying them against another revision.
 fn act(w: &mut World, s: &Shared, show: &Show, action: Action) {
     act_with(w, s, show, action, Session::open);
 }
@@ -131,38 +143,70 @@ fn act_with(
     open: impl FnOnce() -> Result<Session, String> + Send + 'static,
 ) {
     let mut state = s.borrow_mut();
-    match &mut *state {
-        State::Ready(session) => {
-            let status = action(session).unwrap_or_else(|why| why);
-            let lines = session.lines();
-            drop(state);
-            show(w, &status, lines);
-        }
-        State::Opening => {
-            drop(state);
-            show(w, OPENING, Vec::new());
-        }
+    match std::mem::replace(&mut *state, State::Working) {
+        State::Ready(mut session) => match action {
+            Action::Preview(edit) => {
+                let status = edit(&mut session).unwrap_or_else(|why| why);
+                let lines = session.lines();
+                *state = State::Ready(session);
+                drop(state);
+                show(w, &status, lines);
+            }
+            Action::Store(pending, edit) => {
+                drop(state);
+                show(w, pending, session.lines());
+                let owner = Rc::downgrade(s);
+                let report = show.clone();
+                let queued = w.try_job(
+                    session,
+                    move |mut session| {
+                        let status = edit(&mut session).unwrap_or_else(|why| why);
+                        let lines = session.lines();
+                        (session, status, lines)
+                    },
+                    move |w, (session, status, lines)| {
+                        let Some(s) = owner.upgrade() else { return };
+                        if !matches!(*s.borrow(), State::Working) {
+                            return;
+                        }
+                        *s.borrow_mut() = State::Ready(session);
+                        report(w, &status, lines);
+                    },
+                );
+                if let Err(session) = queued {
+                    let lines = session.lines();
+                    *s.borrow_mut() = State::Ready(session);
+                    show(w, UNAVAILABLE, lines);
+                }
+            }
+        },
+        State::Working => {}
+        State::Opening => *state = State::Opening,
         State::New => {
             *state = State::Opening;
             drop(state);
             show(w, OPENING, Vec::new());
             // A removed Laboratory must neither retain its store nor publish a late result.
             let owner = Rc::downgrade(s);
-            let show = show.clone();
-            w.job(open, move |w, result| {
+            let report = show.clone();
+            let queued = w.try_job((), move |()| open(), move |w, result| {
                 let Some(s) = owner.upgrade() else { return };
                 match result {
                     Ok(session) => {
                         *s.borrow_mut() = State::Ready(Box::new(session));
-                        act(w, &s, &show, action);
+                        act(w, &s, &report, action);
                     }
                     Err(why) => {
                         *s.borrow_mut() = State::New;
                         let status = format!("Bracket store unavailable ({why}). Try again.");
-                        show(w, &status, Vec::new());
+                        report(w, &status, Vec::new());
                     }
                 }
             });
+            if queued.is_err() {
+                *s.borrow_mut() = State::New;
+                show(w, UNAVAILABLE, Vec::new());
+            }
         }
     }
 }
@@ -200,10 +244,12 @@ fn cancel(s: &mut Session) -> Result<String, String> {
 }
 
 fn commit(s: &mut Session) -> Result<String, String> {
-    let p = s.possession.take().ok_or("nothing is possessed")?;
+    let p = s.possession.as_mut().ok_or("nothing is possessed")?;
     let store = s.store.as_mut().ok_or("the store is closed")?;
-    s.commits = s.commits.saturating_add(1);
-    let done = p.commit(store, &format!("possess-commit-{}", s.commits))?;
+    let next = s.commits.checked_add(1).ok_or("too many placements")?;
+    let done = p.try_commit(store, &format!("possess-commit-{next}"))?;
+    s.commits = next;
+    s.possession = None;
     let text = format!(
         "Committed Bracket assembly 1 at {} as one edit (receipt {})",
         said(&done.to),
@@ -214,21 +260,26 @@ fn commit(s: &mut Session) -> Result<String, String> {
 }
 
 fn undo(s: &mut Session) -> Result<String, String> {
-    let done = s.committed.take().ok_or("no placement to undo")?;
+    let done = s.committed.as_ref().ok_or("no placement to undo")?;
     let store = s.store.as_mut().ok_or("the store is closed")?;
     done.undo(store)?;
-    Ok(format!(
+    let status = format!(
         "Undid the placement: Bracket assembly 1 back at {}",
         said(&done.from)
-    ))
+    );
+    s.committed = None;
+    Ok(status)
 }
 
 fn reopen_store(s: &mut Session) -> Result<String, String> {
-    s.possession = None;
-    s.committed = None;
     // The store holds its folder's lock: closed before it is opened again.
     s.store = None;
-    s.store = Some(reopen(&s.path)?);
+    s.store = Some(
+        reopen(&s.path)
+            .map_err(|why| format!("Cannot reopen ({why}). Try Reopen store again."))?,
+    );
+    s.possession = None;
+    s.committed = None;
     Ok(format!(
         "Reopened the store: Bracket assembly 1 at {}; Bracket assembly 2 at {}",
         s.pose_of(s.first),
@@ -241,15 +292,17 @@ pub(super) fn controls(w: &mut World, frame: NodeIdx, show: Show) {
     let session: Shared = Rc::new(RefCell::new(State::New));
     let row = look::wrap_row(w, frame);
     let (s, sh) = (session.clone(), show.clone());
-    let entry = look::button(w, row, POSSESS, move |w| act(w, &s, &sh, possess));
+    let entry = look::button(w, row, POSSESS, move |w| {
+        act(w, &s, &sh, Action::Preview(possess))
+    });
     let actions: [(&str, Action); 7] = [
-        ("Forward", |s| press(s, 1.0, 0.0)),
-        ("Turn left", |s| press(s, 0.0, 1.0)),
-        ("Turn right", |s| press(s, 0.0, -1.0)),
-        ("Cancel possession", cancel),
-        ("Commit placement", commit),
-        ("Undo placement", undo),
-        ("Reopen store", reopen_store),
+        ("Forward", Action::Preview(|s| press(s, 1.0, 0.0))),
+        ("Turn left", Action::Preview(|s| press(s, 0.0, 1.0))),
+        ("Turn right", Action::Preview(|s| press(s, 0.0, -1.0))),
+        ("Cancel possession", Action::Preview(cancel)),
+        ("Commit placement", Action::Store(SAVING, commit)),
+        ("Undo placement", Action::Store(UNDOING, undo)),
+        ("Reopen store", Action::Store(REOPENING, reopen_store)),
     ];
     for (name, action) in actions {
         let (s, sh) = (session.clone(), show.clone());
@@ -273,6 +326,15 @@ mod tests {
         vocab::Lod,
     };
 
+    fn settle(stage: &mut StageDouble, owner: &Shared) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while matches!(*owner.borrow(), State::Opening | State::Working) {
+            assert!(std::time::Instant::now() < deadline);
+            stage.pump();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+
     #[test]
     fn opening_runs_on_a_worker_and_failure_permits_a_single_retry() {
         let (content, block) =
@@ -285,37 +347,31 @@ mod tests {
         let show: Show = Rc::new(move |_, text, _| *shown.borrow_mut() = text.into());
         let content_thread = std::thread::current().id();
         let started = stage.w().jobs.stats.started;
-        act_with(stage.w(), &owner, &show, possess, move || {
+        act_with(stage.w(), &owner, &show, Action::Preview(possess), move || {
             if std::thread::current().id() == content_thread {
                 return Err("synchronous open".into());
             }
             Err("storage unavailable".into())
         });
         assert_eq!(&*status.borrow(), OPENING);
-        act(stage.w(), &owner, &show, possess);
+        act(stage.w(), &owner, &show, Action::Preview(possess));
         assert_eq!(stage.w().jobs.stats.started, started + 1);
-        let wait = |stage: &mut StageDouble| {
-            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-            while matches!(*owner.borrow(), State::Opening) {
-                assert!(std::time::Instant::now() < deadline);
-                stage.pump();
-                std::thread::sleep(std::time::Duration::from_millis(1));
-            }
-        };
-        wait(&mut stage);
+        settle(&mut stage, &owner);
         assert!(matches!(*owner.borrow(), State::New));
         assert!(status.borrow().contains("storage unavailable"));
-        act(stage.w(), &owner, &show, possess);
-        act(stage.w(), &owner, &show, cancel);
+        act(stage.w(), &owner, &show, Action::Preview(possess));
+        act(stage.w(), &owner, &show, Action::Preview(cancel));
         assert_eq!(&*status.borrow(), OPENING);
-        wait(&mut stage);
+        settle(&mut stage, &owner);
         assert!(owner.borrow().active());
         assert!(status.borrow().starts_with("Possessing Bracket assembly 1"));
         assert_eq!(stage.w().jobs.stats.started, started + 2);
-        act(stage.w(), &owner, &show, cancel);
-        act(stage.w(), &owner, &show, reopen_store);
+        act(stage.w(), &owner, &show, Action::Preview(cancel));
+        act(stage.w(), &owner, &show, Action::Store(REOPENING, reopen_store));
+        assert_eq!(&*status.borrow(), REOPENING);
+        settle(&mut stage, &owner);
         assert!(status.borrow().starts_with("Reopened the store"));
-        assert_eq!(stage.w().jobs.stats.started, started + 2);
+        assert_eq!(stage.w().jobs.stats.started, started + 3);
     }
 
     #[test]
@@ -325,7 +381,61 @@ mod tests {
         let mut stage = StageDouble::new(content, block, [1800., 500.]);
         let owner = Rc::new(RefCell::new(State::New));
         let show: Show = Rc::new(|_, status, _| assert_eq!(status, OPENING));
-        act(stage.w(), &owner, &show, possess);
+        act(stage.w(), &owner, &show, Action::Preview(possess));
+        drop(owner);
+        stage.pump();
+        assert_eq!(stage.w().jobs.in_flight(), 0);
+    }
+
+    #[test]
+    fn durable_placement_edits_reject_duplicates_and_keep_a_refused_preview() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 500.]);
+        stage.w().jobs.start_workers(&lince_wire::Wake::parked());
+        let owner = Rc::new(RefCell::new(State::New));
+        let status = Rc::new(RefCell::new(String::new()));
+        let shown = status.clone();
+        let show: Show = Rc::new(move |_, text, _| *shown.borrow_mut() = text.into());
+        act(stage.w(), &owner, &show, Action::Preview(possess));
+        settle(&mut stage, &owner);
+        act(stage.w(), &owner, &show, Action::Store(SAVING, commit));
+        assert_eq!(&*status.borrow(), SAVING);
+        settle(&mut stage, &owner);
+        assert!(status.borrow().starts_with("nothing moved"));
+        assert!(owner.borrow().active());
+        act(stage.w(), &owner, &show, Action::Preview(|s| press(s, 1.0, 0.0)));
+        for (pending, edit, expected, count) in [
+            (SAVING, commit as Edit, "receipt possess-commit-1", 1),
+            (UNDOING, undo as Edit, "Undid the placement", 2),
+            (REOPENING, reopen_store as Edit, "Reopened the store", 2),
+        ] {
+            let started = stage.w().jobs.stats.started;
+            for _ in 0..2 {
+                act(stage.w(), &owner, &show, Action::Store(pending, edit));
+                assert_eq!(&*status.borrow(), pending);
+            }
+            assert_eq!(stage.w().jobs.stats.started, started + 1);
+            settle(&mut stage, &owner);
+            assert!(status.borrow().contains(expected));
+            let state = owner.borrow();
+            let State::Ready(session) = &*state else { panic!("missing session") };
+            assert_eq!(session.store.as_ref().unwrap().receipts().count(), count);
+        }
+    }
+
+    #[test]
+    fn a_removed_panel_never_reports_a_late_store_receipt() {
+        let (content, block) =
+            headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content, block, [1800., 500.]);
+        let mut session = Session::open().unwrap();
+        possess(&mut session).unwrap();
+        press(&mut session, 1.0, 0.0).unwrap();
+        let owner = Rc::new(RefCell::new(State::Ready(Box::new(session))));
+        let show: Show = Rc::new(|_, status, _| assert_eq!(status, SAVING));
+        act(stage.w(), &owner, &show, Action::Store(SAVING, commit));
+        assert!(matches!(*owner.borrow(), State::Working));
         drop(owner);
         stage.pump();
         assert_eq!(stage.w().jobs.in_flight(), 0);

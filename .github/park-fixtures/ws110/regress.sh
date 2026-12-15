@@ -13,8 +13,10 @@ test_binary() {
 }
 
 stage=$(test_binary lince-stage measure)
+content=$(test_binary lince-content measure)
 app=$(test_binary lince-interface lince-wire/test-clock,lince-interface/measure)
 test -x "$stage"
+test -x "$content"
 test -x "$app"
 root=$(mktemp -d)
 export TMPDIR="$root" HOME="$root/lince-drive-110/home" LINCE_DISCOVERY_INTERNET=0 ALSA_CONFIG_PATH=/dev/null
@@ -35,6 +37,8 @@ for name in native_button_reply_tracks_only_its_first_turn_until_each_flip \
 do
     grep -F "$name ... ok" stage.log
 done
+"$content" --test-threads=1 jobs::tests | tee content.log
+grep -F 'a_disconnected_queue_returns_the_original_input_without_running_either_closure ... ok' content.log
 "$app" --test-threads=1 driver::inventory_ledger driver::panel::board_routing \
     driver::action_binding driver::object_hatch driver::character_detail driver::possess \
     driver::panel::tests::removing_the_laboratory_from_its_header_releases_the_open_panel \
@@ -43,6 +47,8 @@ done
     place_fragment::tests driver::showoff | tee app.log
 for name in reopening_preserves_the_delivery_and_its_receipt \
     opening_runs_on_a_worker_and_failure_permits_a_single_retry \
+    durable_placement_edits_reject_duplicates_and_keep_a_refused_preview \
+    a_removed_panel_never_reports_a_late_store_receipt \
     a_removed_panel_cannot_publish_a_late_open \
     blank_destination_preserves_the_bracket_grant_and_scene_metadata \
     removing_the_laboratory_from_its_header_releases_the_open_panel \

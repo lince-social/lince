@@ -16,7 +16,11 @@ use std::sync::{Arc, Mutex, OnceLock, mpsc};
 pub type JobId = u64;
 
 type Output = Box<dyn Any + Send>;
-type Work = Box<dyn FnOnce() -> Output + Send>;
+enum Dispatch {
+    Run,
+    ReturnInput,
+}
+type Work = Box<dyn FnOnce(Dispatch) -> Output + Send>;
 type Done = Box<dyn FnOnce(&mut World, Output)>;
 
 enum Runner {
@@ -134,7 +138,7 @@ impl Jobs {
                             return;
                         };
                         let Some((id, f)) = next else { continue };
-                        tx.send((id, f()));
+                        tx.send((id, f(Dispatch::Run)));
                     }
                 });
             done.push(drx);
@@ -188,6 +192,19 @@ impl World {
         done: impl FnOnce(&mut World, T) + 'static,
     ) -> JobId {
         let id = self.jobs.next;
+        self.try_job((), move |()| work(), done).unwrap_or(id)
+    }
+
+    /// Transfer an owned input to a worker. When the queue is disconnected,
+    /// recover that same input without running the work or its completion.
+    /// This lets an editor keep its current store and retry safely.
+    pub fn try_job<I: Send + 'static, T: Send + 'static>(
+        &mut self,
+        input: I,
+        work: impl FnOnce(I) -> T + Send + 'static,
+        done: impl FnOnce(&mut World, T) + 'static,
+    ) -> Result<JobId, I> {
+        let id = self.jobs.next;
         self.jobs.next += 1;
         self.jobs.stats.started += 1;
         self.jobs.pending.insert(
@@ -198,14 +215,21 @@ impl World {
                 }
             }),
         );
-        let f: Work = Box::new(move || Box::new(work()) as Output);
+        let f: Work = Box::new(move |dispatch| match dispatch {
+            Dispatch::Run => Box::new(work(input)) as Output,
+            Dispatch::ReturnInput => Box::new(input) as Output,
+        });
         match &mut self.jobs.runner {
-            Runner::Inline { done } => done.push_back((id, f())),
+            Runner::Inline { done } => done.push_back((id, f(Dispatch::Run))),
             Runner::Workers { work, .. } => {
-                let _ = work.send((id, f));
+                if let Err(mpsc::SendError((_, rejected))) = work.send((id, f)) {
+                    self.cancel_job(id);
+                    let input = rejected(Dispatch::ReturnInput);
+                    return Err(*input.downcast::<I>().expect("original job input"));
+                }
             }
         }
-        id
+        Ok(id)
     }
 
     /// The job's result is no longer wanted: it is dropped when it comes.
@@ -270,6 +294,29 @@ pub(crate) fn next_work<J, R>(
 mod tests {
     use super::*;
     use crate::reactive::RtExt;
+
+    #[test]
+    fn a_disconnected_queue_returns_the_original_input_without_running_either_closure() {
+        let mut w = crate::world::tests::world();
+        let (work, receiver) = mpsc::channel();
+        drop(receiver);
+        w.jobs.runner = Runner::Workers {
+            work,
+            done: Vec::new(),
+        };
+        let input = Box::new(42u64);
+        let address = std::ptr::from_ref(input.as_ref());
+        let result = w.try_job(
+            input,
+            |_| panic!("work ran"),
+            |_, ()| panic!("done ran"),
+        );
+        let returned = result.unwrap_err();
+        assert_eq!(std::ptr::from_ref(returned.as_ref()), address);
+        assert_eq!(w.jobs.in_flight(), 0);
+        assert_eq!(w.jobs.stats.cancelled, 1);
+        assert!(!w.jobs.has_done());
+    }
 
     /// A job's result comes back on the Content thread after the turn that started it; a
     /// cancelled job's result is dropped.

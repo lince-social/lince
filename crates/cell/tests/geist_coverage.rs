@@ -16,6 +16,9 @@ mod laboratory;
 #[cfg(target_os="linux")]
 #[path = "geist_coverage/engineering.rs"]
 mod engineering;
+#[cfg(target_os="linux")]
+#[path = "geist_coverage/model.rs"]
+mod model;
 #[path = "geist_coverage/graph.rs"]
 mod graph;
 #[path = "geist_coverage/kernel.rs"]
@@ -115,6 +118,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(laboratory,out,Box::pin(laboratory::exercise(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(engineering,out,Box::pin(engineering::exercise(&mut out)).await);
+    #[cfg(target_os="linux")]
+    group!(model,out,Box::pin(model::exercise(&mut out)).await);
     group!(services,out,Box::pin(services::exercise(&mut out,home.path().join("services"))).await);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {

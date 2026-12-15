@@ -87,7 +87,7 @@ struct Stream {
 }
 
 fn message(call: &Call) -> Result<Message, String> {
-    if call.version != 1 || !call.part.is_empty() {
+    if call.owner != "services" || call.version != 1 || !call.part.is_empty() {
         return Err("Unsupported service address".into());
     }
     let mut fields = call.args.clone();
@@ -102,6 +102,25 @@ fn message(call: &Call) -> Result<Message, String> {
     match m {
         Message::LiveLogin{..}|Message::SessionAuthenticate{..}|Message::SignedAct{..}=>Err("Complete identity proof in the authenticated owner session. Use an authorized action for subsequent work".into()),
         _=>Ok(m)
+    }
+}
+
+impl Services {
+    // Re-evaluate caller-sensitive policy after review and before creating
+    // a stream. A previous Check is neither authentication nor permission.
+    async fn authorized(&self, actor: Option<&str>, call: &Call) -> Result<Message,String> {
+        let request=message(call)?;
+        if actor.is_some() && matches!(&request,
+            Message::Command { .. } | Message::TerminalOpen { .. } | Message::TerminalInput { .. }
+            | Message::TerminalResize { .. } | Message::TerminalClose { .. } | Message::FioteTerminal { .. }
+            | Message::Speech { .. } | Message::Fiote { .. })
+        {
+            return Err("Local service requires the device operator".into());
+        }
+        if let Message::Act { action, .. } = &request {
+            self.runtime.engine.authorize_action(action,actor).await.map_err(error)?;
+        }
+        Ok(request)
     }
 }
 
@@ -147,10 +166,13 @@ impl Owner for Services {
                 Ok(json!({"released":binding}))
             }
             Intent::Read(call) => {
-                if call.member != "events" || call.version != 1 {
+                if call.owner != "services" || call.member != "events" || call.version != 1 || !call.part.is_empty() {
                     return Err("Read the events stream".into());
                 }
-                let after = call.args["after"].as_u64().unwrap_or_default();
+                let after = match call.args.get("after") {
+                    Some(cursor) => cursor.as_u64().ok_or("Provide an unsigned event cursor")?,
+                    None => 0,
+                };
                 let streams = streams();
                 let Some(link) = streams.get(&(principal, call.subject)) else {
                     return Ok(Events::default().page(after));
@@ -163,29 +185,7 @@ impl Owner for Services {
                 Ok(value)
             }
             Intent::Check(call) => {
-                let m = message(&call)?;
-                if principal.is_some()
-                    && matches!(
-                        m,
-                        Message::Command { .. }
-                            | Message::TerminalOpen { .. }
-                            | Message::TerminalInput { .. }
-                            | Message::TerminalResize { .. }
-                            | Message::TerminalClose { .. }
-                            | Message::FioteTerminal { .. }
-                            | Message::Speech { .. }
-                            | Message::Fiote { .. }
-                    )
-                {
-                    return Err("Local service requires the device operator".into());
-                }
-                if let Message::Act { action, .. } = &m {
-                    self.runtime
-                        .engine
-                        .authorize_action(action, actor)
-                        .await
-                        .map_err(error)?;
-                }
+                let m = self.authorized(actor,&call).await?;
                 let review = !matches!(
                     m,
                     Message::Subscribe { .. }
@@ -214,21 +214,25 @@ impl Owner for Services {
                 ticket,
                 expires_at_ms,
             } => {
-                let m = message(&call)?;
+                let m = self.authorized(actor,&call).await?;
+                if now() >= expires_at_ms {
+                    return Err("Service deadline expired".into());
+                }
                 let (reply, rx) = oneshot::channel();
                 {
                     let mut map = streams();
                     map.retain(|_, s| !s.sender.is_closed());
                     let key = (principal.clone(), call.subject);
+                    if !guard.is_null() && !map.get(&key).is_some_and(|s|guard.as_str()==Some(s.generation.as_str())) {
+                        return Err("Service stream changed. Refresh the binding".into());
+                    }
                     if map.len() >= 128 && !map.contains_key(&key) {
                         return Err("Release an idle service stream".into());
                     }
                     let slot = map
                         .entry(key)
                         .or_insert_with(|| self.open(principal, binding.clone()));
-                    if binding != slot.binding
-                        || guard.as_str().is_some_and(|s| s != slot.generation)
-                    {
+                    if binding != slot.binding {
                         return Err("Service stream changed. Refresh the binding".into());
                     }
                     slot.sender

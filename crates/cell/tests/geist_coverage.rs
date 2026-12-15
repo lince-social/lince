@@ -20,6 +20,8 @@ mod media;
 mod records;
 #[path = "geist_coverage/review.rs"]
 mod review;
+#[path = "geist_coverage/services.rs"]
+mod services;
 #[path = "geist_coverage/typed.rs"]
 mod typed;
 
@@ -61,6 +63,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let mut parameters = typed::exercise();
     media::exercise(&mut parameters);
     graph::exercise(&mut parameters);
+    Box::pin(services::exercise(&mut parameters,home.path().join("services"))).await;
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {
         let page = send(&engine, discover(query)).await.unwrap();

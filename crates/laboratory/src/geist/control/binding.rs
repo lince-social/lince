@@ -499,6 +499,12 @@ impl Router {
                 .is_ok_and(|v| v.identity == self.schema.identity),
         }
     }
+    fn current(&self, feature: &(impl Feature + ?Sized)) -> bool {
+        match (feature.identity(), feature.stamp()) {
+            (Some(id), Some(v)) => id == self.schema.identity && v == self.schema.revision,
+            _ => feature.schema().is_ok_and(|s| s == self.schema),
+        }
+    }
     pub fn release(&mut self, feature: &mut (impl Feature + ?Sized)) -> Result<(), String> {
         if !self.same_owner(feature) {
             return Err("Cannot release another feature".into());
@@ -516,11 +522,7 @@ impl Router {
         if self.last.is_some_and(|t| now < t) {
             return Err("Clock moved backwards. Fork or reset the activation".into());
         }
-        let current = match (feature.identity(), feature.stamp()) {
-            (Some(id), Some(v)) => id == self.schema.identity && v == self.schema.revision,
-            _ => feature.schema().is_ok_and(|s| s == self.schema),
-        };
-        if !current {
+        if !self.current(feature) {
             self.release(feature)?;
             return Err("Offer revoked or changed".into());
         }
@@ -566,14 +568,14 @@ impl Router {
             now - first,
             &mut self.input,
         ) {
+            self.withdraw(feature)?;
+            self.due = next;
             let Some(slot) = fault else {
                 return Err(reason.describe(&self.schema));
             };
             // The shared arbiter commits this withdrawal alongside valid
             // peers. Rolling back the entire batch would resurrect old holds.
             *slot = Some(reason);
-            self.withdraw(feature)?;
-            self.due = next;
             return Ok(Some(Decision::Expired));
         }
         self.due = next;
@@ -899,7 +901,8 @@ impl Controller {
         feature: &mut (impl Feature + ?Sized),
         now_ns: u64,
     ) -> Result<Decision, String> {
-        if let Err(e) = self.propose(feature, now_ns) {
+        let mut fault = None;
+        if let Err(e) = self.propose_with_receipt(feature, now_ns, Some(&mut fault)) {
             if self.route.closed || self.route.until.is_some_and(|t| t <= now_ns) {
                 if self.route.same_owner(feature) {
                     self.route.withdraw(feature)?;
@@ -922,7 +925,11 @@ impl Controller {
             }
             return Err(e);
         }
-        self.settle(true)
+        let decision = self.settle(true)?;
+        if let Some(reason) = fault {
+            return Err(reason.describe(&self.route.schema));
+        }
+        Ok(decision)
     }
     pub fn release(&mut self, feature: &mut (impl Feature + ?Sized)) -> Result<(), String> {
         self.abort_proposal();
@@ -1103,8 +1110,6 @@ impl ControllerSet {
 
     fn collect(&mut self, owner: &(impl Feature + ?Sized), now: u64) -> Result<(), String> {
         self.owners.fill(None);
-        self.combined.fill(None);
-        self.batch.clear();
         self.dirty = false;
         for (i, w) in self.writers.iter_mut().enumerate() {
             let c = &mut w.controller;
@@ -1172,6 +1177,12 @@ impl ControllerSet {
             }
             self.writers[i].accepted = true;
         }
+        self.combine()
+    }
+
+    fn combine(&mut self) -> Result<(), String> {
+        self.combined.fill(None);
+        self.batch.clear();
         for w in &self.writers {
             let commands = if w.accepted { w.controller.commands() } else if w.retain {
                 &w.held
@@ -1194,6 +1205,45 @@ impl ControllerSet {
             if let Some(value) = *value {
                 let ch = &outputs[port];
                 self.batch.push(Command { port, value: value.clamp(ch.min, ch.max) });
+            }
+        }
+        Ok(())
+    }
+
+    // Failure rolls back proposals, never the expiry of an older command.
+    // Reconstruct only still-live holds, without replaying one-shot inputs.
+    fn retire_after_error(&mut self, owner: &mut (impl Feature + ?Sized), now: u64) -> Result<(), String> {
+        self.batch.clear();
+        let mut expired = false;
+        for w in &mut self.writers {
+            let withdraw = w.controller.pending_release();
+            w.controller.abort_proposal();
+            w.accepted = false;
+            w.retain = !withdraw && w.enabled
+                && w.controller.route.until.is_some_and(|end| end > now)
+                && w.controller.route.binding.actions.iter().all(|a| !self.manual[a.port]);
+            expired |= !w.retain && !w.held.is_empty();
+        }
+        let route = &self.writers[0].controller.route;
+        if !route.same_owner(owner) {
+            return Ok(());
+        }
+        if self.writers.iter().any(|w| w.controller.route.closed) || !route.current(owner) {
+            return self.release(owner);
+        }
+        if expired {
+            // If the owner cannot accept the remaining subset, fail closed.
+            if self.combine().is_err() || (!self.batch.is_empty() && owner.apply(&self.batch).is_err()) {
+                return self.release(owner);
+            }
+            if self.batch.is_empty() {
+                owner.release()?;
+            }
+            for w in &mut self.writers {
+                if !w.retain {
+                    w.held.clear();
+                    w.controller.route.until = None;
+                }
             }
         }
         Ok(())
@@ -1224,26 +1274,13 @@ impl ControllerSet {
         commit: impl FnOnce(&mut F, Option<&[Command]>) -> Result<(), String>,
     ) -> Result<(), String> {
         let r = self.collect(owner, now).and_then(|()| {
-            let schema = &self.writers[0].controller.route.schema;
-            let valid = match (owner.identity(), owner.stamp()) {
-                (Some(id), Some(revision)) => id == schema.identity && revision == schema.revision,
-                _ => owner.schema()? == *schema,
-            };
-            if !valid {
+            if !self.writers[0].controller.route.current(owner) {
                 return Err("Shared feature changed before commit".into());
             }
             commit(owner, self.dirty.then_some(self.batch.as_slice()))
         });
         if let Err(e) = r {
-            for w in &mut self.writers {
-                w.controller.abort_proposal();
-            }
-            if self.writers.iter().any(|w| w.controller.route.closed)
-                && self.writers[0].controller.route.same_owner(owner)
-            {
-                self.release(owner)?;
-            }
-            self.batch.clear();
+            self.retire_after_error(owner, now)?;
             return Err(e);
         }
         self.finish();
@@ -1317,6 +1354,59 @@ mod shared_cases {
         let model = Model::rule(rule, 1, 1).unwrap();
         let d = Deployment::direct(owner.schema().unwrap(), model, 10).unwrap();
         (priority, Controller::new(&d, owner, Mode::Live).unwrap())
+    }
+
+    #[test]
+    fn standalone_decisions_and_requests_withdraw_early_on_bad_input() {
+        let mut owner = Owner::default();
+        let mut direct = policy(&owner, 1, "m0=m0+1; m0").1;
+        direct.route.binding.hold_ns = 30;
+        direct.tick(&mut owner, 0).unwrap();
+        assert_eq!(owner.level, 1.);
+        owner.missing = true;
+        assert_eq!(direct.tick(&mut owner, 10).unwrap_err(), "Missing observation position");
+        assert_eq!(owner.level, 0.);
+        owner.missing = false;
+        assert_eq!(direct.tick(&mut owner, 11).unwrap(), Decision::Waiting);
+        direct.tick(&mut owner, 20).unwrap();
+        assert_eq!(owner.level, 2.);
+        direct.release(&mut owner).unwrap();
+
+        let schema = owner.schema().unwrap();
+        let mut binding = Binding::direct(&schema, 10);
+        binding.hold_ns = 30;
+        let mut remote = Router::new(schema, binding, &owner, Mode::Live).unwrap();
+        let ticket = remote.request(&mut owner, 0, [5; 32]).unwrap().unwrap().ticket;
+        remote.reply(&mut owner, 1, Reply { ticket, action: Response::Values(vec![3.]) }).unwrap();
+        assert_eq!(owner.level, 3.);
+        owner.missing = true;
+        assert!(remote.request(&mut owner, 10, [5; 32]).is_err());
+        assert_eq!(owner.level, 0.);
+        assert_eq!(remote.next_deadline(), 20);
+    }
+
+    #[test]
+    fn failed_renewal_does_not_extend_expired_torque_or_repeat_other_effects() {
+        let mut owner = Owner::default();
+        let mut held = policy(&owner, 1, "1");
+        held.1.route.binding.hold_ns = 30;
+        let mut set = ControllerSet::prepare(
+            &owner,
+            vec![policy(&owner, 2, "m0=m0+1; m0*3"), held],
+            vec![Combination { additive: true, once: false }],
+            2,
+        ).unwrap();
+        set.tick(&mut owner, 0).unwrap();
+        assert_eq!(owner.level, 4.);
+        // The second proposal exceeds the grant. The previous 3 N hold
+        // has ended, while the peer's original 1 N hold is still valid.
+        assert!(set.tick(&mut owner, 10).is_err());
+        assert_eq!(owner.level, 1.);
+        assert_eq!(set.effective()[0].value, 1.);
+        assert_eq!(set.next_deadline(), Some(10));
+        assert!(set.tick(&mut owner, 30).is_err());
+        assert_eq!(owner.level, 0.);
+        assert!(set.effective().is_empty());
     }
 
     #[test]

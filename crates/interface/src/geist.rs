@@ -9,6 +9,8 @@ pub(crate) mod events;
 pub mod media;
 mod presentation;
 mod workspace;
+#[cfg(test)]
+mod coverage_tests;
 pub(crate) use presentation::windows_changed;
 mod panel;
 use engine::geist::{Intent, Lease, Owner};

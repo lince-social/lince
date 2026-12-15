@@ -214,11 +214,12 @@ JOURNEYS = {
 }
 SUPPORT = ("protein", "headless", "provider", "worker", "scheduler", "upgrade",
            "geist", "interface", "study-restarts", "test-laboratory-geist_plan",
-           "test-cell-geist_coverage", "test-interface-geist_fixtures", "test-engine-command_queries")
+           "test-cell-geist_coverage", "test-interface-geist_fixtures", "test-interface-lince_interface",
+           "test-engine-command_queries")
 ARTIFACTS = ("engineering.json", "private-experiment.json", "membership.json",
              "fixture-trace.json", "correction.json", "job.json", "record.json", "matrix.json",
              "study-restarts.json", "protein.json", "geist.json", "interface.json",
-             "occupied-journey.json", "coverage-cases.jsonl")
+             "occupied-journey.json", "coverage-cases.jsonl", "desktop-cases.json")
 LIFECYCLE = {
     CELL+"owners.rs": "describe discover read offer check apply release",
     CELL+"subscription.rs": "resolve projection",
@@ -348,6 +349,29 @@ def reconcile(output, report, evidence):
     # if its sibling shares the same handler and was exercised successfully.
     validations = defaultdict(list)
     coverage = load("coverage.json")
+    # The attached owner and the standalone Cell both have to pass. A
+    # successful queue or lifecycle receipt is no substitute for proving
+    # that the same operation can be discovered from the headless client.
+    desktop = load("desktop-cases.json")
+    connected = desktop.get("coverage", {})
+    desktop_case = "attached_desktop_reports_only_observed_native_receipts"
+    desktop_test = programs.get("test-interface-lince_interface", {})
+    attached_ok = (desktop_test.get("outcome") == "pass"
+                   and desktop_test.get("cases", {}).get("geist::coverage_tests::" + desktop_case) == "ok"
+                   and outcomes.get(desktop_case, {}).get("fixture_confirmed") is True
+                   and desktop_case in cases.get("interface/src/geist/coverage_tests.rs", [])
+                   and connected.get("inventory") == coverage.get("inventory")
+                   and connected.get("implementation", {}).get("revision") == revision
+                   and connected.get("declared") == coverage.get("declared")
+                   and all(connected.get("deployments", {}).get(name) == "available"
+                           for name in ("desktop", "design")))
+    mounted = defaultdict(list)
+    for row in desktop.get("cases", []):
+        mounted[row["key"]].append(row)
+    if not attached_ok or not mounted:
+        missing.append("desktop/missing-attached-owner-verdict")
+    report["attached_native"] = dict(verified=attached_ok, revision=revision, file="desktop-cases.json",
+                                     inventory=connected.get("inventory"), gaps=desktop.get("gaps", []))
     path = output / "coverage-cases.jsonl"
     if path.is_file():
         for line in path.read_text().splitlines():
@@ -355,6 +379,9 @@ def reconcile(output, report, evidence):
             validations[row["key"]].append(row)
     extra = set(validations).difference(row["key"] for family in declarations.values() for row in family)
     missing.extend("unknown-coverage/" + key for key in sorted(extra))
+    extra = set(mounted).difference(row["key"] for family in declarations.values() for row in family
+                                    if row["owner"] in {"desktop", "design"})
+    missing.extend("unknown-attached-coverage/" + key for key in sorted(extra))
     totals = defaultdict(lambda: defaultdict(int))
     uncovered = 0
     with (output / "operation-evidence.jsonl").open("w") as sink:
@@ -366,10 +393,23 @@ def reconcile(output, report, evidence):
                 exact = (proof.get("inventory") == coverage.get("inventory")
                          and proof.get("member") == entry["declaration"]
                          and proof.get("family") == entry["family"]
+                         and proof.get("cases") == entry["expected_cases"]
                          and programs.get("test-cell-geist_coverage", {}).get("outcome") == "pass"
                          and all(proof.get("contract", {}).get(k) is True for k in ("positive", "refusal")))
-                direct = (exact and proof.get("gap") is None
-                          and proof.get("owner", {}).get("evidence") is not None
+                if entry["owner"] in {"desktop", "design"}:
+                    rows = mounted.get(entry["key"], [])
+                    if len(rows) > 1:
+                        missing.append("duplicate-attached-coverage/" + entry["key"])
+                    if len(rows) == 1 and attached_ok:
+                        proof = rows[0]
+                        exact = (exact and proof.get("inventory") == coverage.get("inventory")
+                                 and proof.get("family") == entry["family"]
+                                 and proof.get("member") == entry["declaration"]
+                                 and proof.get("cases") == entry["expected_cases"])
+                    else:
+                        proof = {"gap": "Missing attached desktop case"}
+                receipt = proof.get("owner", {}).get("evidence")
+                direct = (exact and proof.get("gap") is None and bool(receipt)
                           and all(proof["owner"].get(k) is True for k in ("positive", "refusal")))
                 if not exact:
                     missing.append("coverage/" + entry["key"])
@@ -378,6 +418,10 @@ def reconcile(output, report, evidence):
                 status = ("owner exercised" if direct else "missing contract" if not exact
                           else "unmapped" if not fixtures else "unconfirmed"
                           if any(verdicts[f] for f in fixtures) else "related cases passed")
+                if direct and receipt.get("kind") == "operator proposal":
+                    status = "reviewed and declined without application"
+                elif direct and receipt.get("queued") is True:
+                    status = "owner outbox observed"
                 totals[entry["owner"]][status] += 1
                 sink.write(json.dumps(dict(revision=revision, identity=entry["key"],
                     owner=entry["owner"], operation=entry["declaration"], family=entry["family"],

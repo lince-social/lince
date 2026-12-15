@@ -766,6 +766,7 @@ fn handlers(sources: &mut Sources) -> Value {
             "saved_behavior_reuses_training_coordinates_and_bounds_the_decoded_proposal predictor_uses_applied_values_and_refuses_stale_or_missing_event_inputs"),
         ("cases", "laboratory/src/geist/control/project/tests.rs",
             "independent_owner_survives_predictor_replacement_and_rejects_changed_generation"),
+        ("cases", "interface/src/geist/coverage_tests.rs", "attached_desktop_reports_only_observed_native_receipts"),
         ("cases", "interface/src/geist/design/simulation/tests.rs", "private_simulation_offers_worker_and_proposal_operations"),
         ("cases", "interface/src/geist/features.rs", "review_captures_the_local_selection_and_library_entries placement_dispatch_resolves_stable_room_and_anchor_ids"),
         ("cases", "interface/src/canvas_host/topology/behavior.rs", "changing_an_instance_preserves_the_independent_mesh_property"),

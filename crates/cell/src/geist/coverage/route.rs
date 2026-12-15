@@ -237,8 +237,13 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     row["deployments"] = Value::Array(scopes);
     row["routes"] = Value::Array(routes);
     row["source_linked"] = json!(reachable);
+    let driver = if matches!(owner,"desktop"|"design") {
+        "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+    } else {
+        "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+    };
     row["expected_cases"] = json!({"positive":format!("{key}/positive"),"refusal":format!("{key}/refusal"),
-        "driver":"cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"});
+        "driver":driver});
     row["contract"]["restriction"] = json!(reason);
     row["contract"]["destinations"] = json!({
         "model":if reason.is_some() {"restricted"} else {"requires live offer"},

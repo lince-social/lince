@@ -123,6 +123,39 @@ def report():
         reasons.append("missing or stale package manifest")
     if not inventory or inventory.get("revision") != head or suite.get("revision") != head:
         reasons.append("missing or stale implementation report")
+    # Availability belongs to a deployment. Keep a disconnected headless
+    # owner visible there. Resolve its missing schema only by mounting that
+    # specific owner in a second host with the identical source inventory.
+    primary = coverage.get("families", {})
+    checked = dict(primary)
+    attached = load(OUT / "desktop-cases.json").get("coverage", {})
+    attached_summary = suite.get("attached_native", {})
+    matched_clients = {}
+    if (attached_summary.get("verified") is not True
+            or attached_summary.get("revision") != head
+            or attached.get("implementation", {}).get("revision") != head
+            or attached_summary.get("inventory") != coverage.get("inventory")
+            or attached.get("inventory") != coverage.get("inventory")
+            or attached.get("declared") != coverage.get("declared")
+            or attached.get("families", {}).keys() != primary.keys()
+            or attached.get("unclassified")
+            or not all(attached.get("deployments", {}).get(name) == "available"
+                       for name in ("desktop", "design"))):
+        reasons.append("missing, stale or unclassified attached owner report")
+    else:
+        for family, initial in primary.items():
+            if initial["owner"] not in {"desktop", "design"}:
+                continue
+            mounted = attached["families"][family]
+            if (any(mounted.get(k) != initial.get(k) for k in ("owner", "version", "source"))
+                    or len(mounted.get("declared", [])) != len(initial.get("declared", []))):
+                reasons.append(f"attached owner declaration changed for {family}")
+                continue
+            matched_clients[family] = dict(headless=initial["status"], mounted=mounted["status"])
+            if initial["status"] == "unavailable":
+                checked[family] = mounted
+            elif mounted["status"] != "described":
+                reasons.append(f"attached owner disagreement for {family}")
     if not routes or routes.keys() != coverage.get("families", {}).keys():
         reasons.append("missing or inconsistent native route table")
     def source_name(kind, file, scope, symbol):
@@ -312,7 +345,7 @@ def report():
         name: dict(owner=row.get("owner"), status=row.get("status"),
                    invalid=row.get("invalid"), additional=row.get("additional"),
                    duplicate=row.get("duplicate"), wrong_type=row.get("field_comparison",{}).get("wrongly_typed"))
-        for name,row in coverage.get("families",{}).items()
+        for name,row in checked.items()
         if row.get("status") != "described"
     }
     native_gaps = dict(
@@ -325,7 +358,7 @@ def report():
                        and not any(native_gaps.values()))
     status = dict(revision=head, source=inventory, working_changes=perimeter.get("changes"),
                   packages=perimeter.get("packages"), source_candidates="source-candidates.jsonl",
-                  reviewed_sources="reviewed-sources.json",
+                  reviewed_sources="reviewed-sources.json", attached_owners=matched_clients,
                   source_routes="native-operations.jsonl", instances=coverage.get("extensions"),
                   owner_boundaries="owner-boundaries.json",
                   clients=inventory.get("by_deployment"), by_stage=paths, cases=links.get("case_sources"),

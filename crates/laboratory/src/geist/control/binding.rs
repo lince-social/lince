@@ -19,6 +19,29 @@ pub enum Observation {
     Seconds,
 }
 
+/// Compact rejection reason for a shared decision. A bad reading must
+/// release just the affected writer without allocating a diagnostic string.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ObservationFault {
+    Width,
+    Removed(usize),
+    Missing(usize),
+    Invalid(usize),
+    Transform(usize),
+}
+
+impl ObservationFault {
+    fn describe(self, schema: &Schema) -> String {
+        match self {
+            Self::Width => "Observation width changed".into(),
+            Self::Removed(_) => "Observation is no longer offered".into(),
+            Self::Missing(p) => format!("Missing observation {}", schema.inputs[p].name),
+            Self::Invalid(p) => format!("Invalid reading for {}", schema.inputs[p].name),
+            Self::Transform(_) => "Invalid observation transform".into(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Sense {
@@ -38,16 +61,14 @@ impl Sense {
             wrap: None,
         }
     }
-    fn convert(&self, raw: f64) -> Result<f64, String> {
+    fn convert(&self, raw: f64) -> Option<f64> {
         let x = raw * self.scale + self.offset;
         let x = if let Some(period) = self.wrap {
             (x + period * 0.5).rem_euclid(period) - period * 0.5
         } else {
             x
         };
-        x.is_finite()
-            .then_some(x)
-            .ok_or_else(|| "Invalid observation transform".into())
+        x.is_finite().then_some(x)
     }
 }
 
@@ -227,14 +248,25 @@ impl Binding {
     pub fn observe(
         &self,
         schema: &Schema,
-        mut read: impl FnMut(usize) -> Option<f64>,
+        read: impl FnMut(usize) -> Option<f64>,
         elapsed_ns: u64,
         out: &mut [f64],
     ) -> Result<(), String> {
+        self.read_inputs(schema, read, elapsed_ns, out)
+            .map_err(|fault| fault.describe(schema))
+    }
+
+    fn read_inputs(
+        &self,
+        schema: &Schema,
+        mut read: impl FnMut(usize) -> Option<f64>,
+        elapsed_ns: u64,
+        out: &mut [f64],
+    ) -> Result<(), ObservationFault> {
         if self.senses.len() != out.len() {
-            return Err("Observation width changed".into());
+            return Err(ObservationFault::Width);
         }
-        for (s, v) in self.senses.iter().zip(out) {
+        for (i, (s, v)) in self.senses.iter().zip(out).enumerate() {
             let raw = match s.source {
                 Observation::Port(p)
                 | Observation::Optional { port: p, .. }
@@ -242,10 +274,10 @@ impl Binding {
                     let ch = schema
                         .inputs
                         .get(p)
-                        .ok_or("Observation is no longer offered")?;
+                        .ok_or(ObservationFault::Removed(p))?;
                     let x = read(p);
                     if x.is_some_and(|x| !ch.accepts(x)) {
-                        return Err(format!("Invalid reading for {}", ch.name));
+                        return Err(ObservationFault::Invalid(p));
                     }
                     match (s.source, x) {
                         (Observation::Available(_), _) => {
@@ -257,13 +289,13 @@ impl Binding {
                         }
                         (_, Some(x)) => x,
                         (Observation::Optional { fallback, .. }, None) => fallback,
-                        _ => return Err(format!("Missing observation {}", ch.name)),
+                        _ => return Err(ObservationFault::Missing(p)),
                     }
                 }
                 Observation::Seconds => elapsed_ns as f64 * 1e-9,
                 Observation::Constant(x) => x,
             };
-            *v = s.convert(raw)?;
+            *v = s.convert(raw).ok_or(ObservationFault::Transform(i))?;
         }
         Ok(())
     }
@@ -507,6 +539,15 @@ impl Router {
         feature: &mut (impl Feature + ?Sized),
         now: u64,
     ) -> Result<Option<Decision>, String> {
+        self.begin_with_receipt(feature, now, None)
+    }
+
+    fn begin_with_receipt(
+        &mut self,
+        feature: &mut (impl Feature + ?Sized),
+        now: u64,
+        fault: Option<&mut Option<ObservationFault>>,
+    ) -> Result<Option<Decision>, String> {
         let expired = self.check(feature, now)?;
         if now < self.due || self.pending.is_some() {
             return Ok(Some(if expired {
@@ -516,15 +557,26 @@ impl Router {
             }));
         }
         let first = *self.first.get_or_insert(now);
-        self.binding.observe(
+        let next = now
+            .checked_add(self.binding.period_ns)
+            .ok_or("Decision time overflow")?;
+        if let Err(reason) = self.binding.read_inputs(
             &self.schema,
             |p| feature.read(p),
             now - first,
             &mut self.input,
-        )?;
-        self.due = now
-            .checked_add(self.binding.period_ns)
-            .ok_or("Decision time overflow")?;
+        ) {
+            let Some(slot) = fault else {
+                return Err(reason.describe(&self.schema));
+            };
+            // The shared arbiter commits this withdrawal alongside valid
+            // peers. Rolling back the entire batch would resurrect old holds.
+            *slot = Some(reason);
+            self.withdraw(feature)?;
+            self.due = next;
+            return Ok(Some(Decision::Expired));
+        }
+        self.due = next;
         Ok(None)
     }
     pub(super) fn finish(
@@ -763,6 +815,15 @@ impl Controller {
         feature: &(impl Feature + ?Sized),
         now_ns: u64,
     ) -> Result<Decision, String> {
+        self.propose_with_receipt(feature, now_ns, None)
+    }
+
+    fn propose_with_receipt(
+        &mut self,
+        feature: &(impl Feature + ?Sized),
+        now_ns: u64,
+        fault: Option<&mut Option<ObservationFault>>,
+    ) -> Result<Decision, String> {
         if self.proposal.is_some() {
             return Err("Settle the outstanding proposal first".into());
         }
@@ -777,7 +838,7 @@ impl Controller {
         };
         let mut draft = Draft { owner: feature, withdraw: false };
         let decision = (|| {
-            if let Some(status) = self.route.begin(&mut draft, now_ns)? {
+            if let Some(status) = self.route.begin_with_receipt(&mut draft, now_ns, fault)? {
                 return Ok(status);
             }
             self.model.infer(&self.route.input, &mut self.output)?;
@@ -936,6 +997,7 @@ pub struct Receipt {
     pub activation: u64,
     pub decision: Decision,
     pub conflict: Option<u64>,
+    pub observation_fault: Option<ObservationFault>,
     pub until_ns: Option<u64>,
 }
 
@@ -993,7 +1055,7 @@ impl ControllerSet {
             let held = Vec::with_capacity(r.binding.actions.len());
             receipts.push(Receipt {
                 activation: priority.activation, decision: Decision::Waiting,
-                conflict: None, until_ns: None,
+                conflict: None, observation_fault: None, until_ns: None,
             });
             writers.push(Writer {
                 priority, controller, held, accepted: false, retain: false, enabled: true,
@@ -1048,8 +1110,9 @@ impl ControllerSet {
             let c = &mut w.controller;
             w.accepted = false;
             let permitted = w.enabled && c.route.binding.actions.iter().all(|a| !self.manual[a.port]);
+            let mut observation_fault = None;
             let decision = if permitted {
-                c.propose(owner, now)?
+                c.propose_with_receipt(owner, now, Some(&mut observation_fault))?
             } else {
                 Decision::Expired
             };
@@ -1058,7 +1121,7 @@ impl ControllerSet {
                 self.dirty = true;
             }
             self.receipts[i] = Receipt {
-                activation: w.priority.activation, decision, conflict: None, until_ns: None,
+                activation: w.priority.activation, decision, conflict: None, observation_fault, until_ns: None,
             };
             if w.retain {
                 for ch in &w.held {
@@ -1221,6 +1284,7 @@ mod shared_cases {
         level: f64,
         writes: usize,
         refuse: bool,
+        missing: bool,
     }
 
     impl Feature for Owner {
@@ -1233,7 +1297,7 @@ mod shared_cases {
         }
         fn identity(&self) -> Option<&str> { Some("shared motor") }
         fn stamp(&self) -> Option<u64> { Some(1) }
-        fn read(&self, i: usize) -> Option<f64> { (i == 0).then_some(self.level) }
+        fn read(&self, i: usize) -> Option<f64> { (i == 0 && !self.missing).then_some(self.level) }
         fn apply(&mut self, commands: &[Command]) -> Result<(), String> {
             if self.refuse { return Err("Temporarily unavailable".into()); }
             assert_eq!(commands.len(), 1);
@@ -1253,6 +1317,37 @@ mod shared_cases {
         let model = Model::rule(rule, 1, 1).unwrap();
         let d = Deployment::direct(owner.schema().unwrap(), model, 10).unwrap();
         (priority, Controller::new(&d, owner, Mode::Live).unwrap())
+    }
+
+    #[test]
+    fn a_missing_sample_withdraws_only_its_writer_and_skips_inference() {
+        for hold_ns in [10, 30] {
+            let mut owner = Owner::default();
+            let mut continuous = policy(&owner, 1, "1");
+            continuous.1.route.binding.senses[0].source = Observation::Constant(0.);
+            let mut sensor = policy(&owner, 2, "m0=m0+1; m0");
+            sensor.1.route.binding.hold_ns = hold_ns;
+            let mut set = ControllerSet::prepare(
+                &owner,
+                vec![sensor, continuous],
+                vec![Combination { additive: true, once: false }],
+                2,
+            ).unwrap();
+            set.tick(&mut owner, 0).unwrap();
+            assert_eq!(owner.level, 2.);
+            owner.missing = true;
+            set.tick(&mut owner, 10).unwrap();
+            assert_eq!(owner.level, 1.);
+            assert_eq!(set.receipts()[0].observation_fault, Some(ObservationFault::Missing(0)));
+            assert_eq!(set.receipts()[0].decision, Decision::Expired);
+            assert!(set.receipts()[0].until_ns.is_none());
+            assert_eq!(set.receipts()[1].decision, Decision::Applied);
+            assert_eq!(set.next_deadline(), Some(20));
+            owner.missing = false;
+            set.tick(&mut owner, 20).unwrap();
+            assert!(set.receipts()[0].observation_fault.is_none());
+            assert_eq!(owner.level, 3.);
+        }
     }
 
     #[test]

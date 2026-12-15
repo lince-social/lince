@@ -6,7 +6,7 @@ use crate::geist::{
     Digest,
     control::{
         Binding, Combination, Command, Controller, ControllerSet, Decision, Feature, Mode,
-        Priority, Schema, model::Model, trial::{Objective, Problem, Simulation, World},
+        ObservationFault, Priority, Schema, model::Model, trial::{Objective, Problem, Simulation, World},
     },
 };
 use serde::{Deserialize, Serialize};
@@ -53,6 +53,8 @@ struct Hinge {
     checked: bool,
     writes: u64,
     levels: u64,
+    // Inject an unavailable or malformed owner reading only for interruptions.
+    first_reading: Option<Option<f64>>,
 }
 
 impl Feature for Hinge {
@@ -63,7 +65,12 @@ impl Feature for Hinge {
     fn stamp(&self) -> Option<u64> {
         if self.checked { None } else { self.plant.stamp() }
     }
-    fn read(&self, i: usize) -> Option<f64> { self.plant.read(i) }
+    fn read(&self, i: usize) -> Option<f64> {
+        if i == 0 && let Some(value) = self.first_reading {
+            return value;
+        }
+        self.plant.read(i)
+    }
     fn apply(&mut self, commands: &[Command]) -> Result<(), String> {
         self.plant.apply(commands)?;
         self.writes += 1;
@@ -187,7 +194,7 @@ fn owners(bytes: &[u8], route: Path, count: usize) -> Result<Vec<Role>, String> 
         binding.outputs = 2;
         binding.gate = Some(1);
         let problem = Problem { world, binding, goal: Objective::default() };
-        let owner = Hinge { plant: Simulation::new(&problem,None)?, checked: route == Path::Checked, writes: 0, levels: 0 };
+        let owner = Hinge { plant: Simulation::new(&problem,None)?, checked: route == Path::Checked, writes: 0, levels: 0, first_reading: None };
         let active = if matches!(route, Path::Prepared | Path::Checked) {
             if base.is_none() {
                 let model = Model::legacy(bytes.to_vec())?;
@@ -214,28 +221,46 @@ fn interruptions(
     let schema = world.snapshot()?.schema;
     let binding = Binding::direct(&schema,PERIOD_NS);
     let sim = Simulation::new(&Problem{ world,binding:binding.clone(),goal:Objective::default() },None)?;
-    let mut owner = Hinge{ plant:sim,checked:route==Path::Checked,writes:0,levels:0 };
+    let mut owner = Hinge{ plant:sim,checked:route==Path::Checked,writes:0,levels:0,first_reading:None };
     let model = Model::rule("0.25",4,1)?;
     let base = Controller::attach(&schema,&binding,&model,&owner,Mode::Live)?;
     let mut a = install(&owner,&base,1)?;
     let mut b = install(&owner,&base,2)?;
     a.tick(&mut owner,0)?;
     let begin = allocations();
-    // Missing or expired samples are rejected at the observation boundary.
-    // The supervisor suspends the grant before arbitration. No fabricated
-    // zero or stale sample can enter recurrent memory.
-    for (i, sample) in [None,Some(f64::NAN),Some(f64::INFINITY),Some(0.)].into_iter().enumerate() {
-        let ok = sample.is_some_and(f64::is_finite);
-        a.manual(0,!ok)?;
-        a.tick(&mut owner,(i as u64 + 1) * PERIOD_NS)?;
-        if owner.plant.levels()[0] != if ok { 0.25 } else { 0. } {
-            return Err("An interrupted activation retained its torque".into());
+    let mut at = 0;
+    for bad in [None, Some(f64::NAN), Some(f64::INFINITY)] {
+        let expected = if bad.is_none() {
+            ObservationFault::Missing(0)
+        } else {
+            ObservationFault::Invalid(0)
+        };
+        owner.first_reading = Some(bad);
+        at += PERIOD_NS;
+        a.tick(&mut owner, at)?;
+        if owner.plant.levels()[0] != 0. || a.receipts()[0].observation_fault != Some(expected) {
+            return Err("An invalid reading failed to retire the previous torque".into());
+        }
+        owner.first_reading = None;
+        at += PERIOD_NS;
+        a.tick(&mut owner, at)?;
+        if owner.plant.levels()[0] != 0.25 || a.receipts()[0].observation_fault.is_some() {
+            return Err("The controller failed to recover on a fresh reading".into());
         }
     }
+    a.manual(0, true)?;
+    at += PERIOD_NS;
+    a.tick(&mut owner, at)?;
+    if owner.plant.levels()[0] != 0. { return Err("Manual takeover retained torque".into()); }
+    a.manual(0, false)?;
+    at += PERIOD_NS;
+    a.tick(&mut owner, at)?;
+    if owner.plant.levels()[0] != 0.25 { return Err("Manual release stalled control".into()); }
     a.withdraw(1)?;
-    a.tick(&mut owner,5*PERIOD_NS)?;
+    at += PERIOD_NS;
+    a.tick(&mut owner,at)?;
     if owner.plant.levels()[0] != 0. { return Err("Old lease survived replacement".into()); }
-    b.tick(&mut owner,5*PERIOD_NS)?;
+    b.tick(&mut owner,at)?;
     if owner.plant.levels()[0] != 0.25 { return Err("Replacement failed".into()); }
     b.release(&mut owner)?;
     if owner.plant.levels()[0] != 0. { return Err("Cancellation failed".into()); }

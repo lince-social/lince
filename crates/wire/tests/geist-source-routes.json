@@ -1,0 +1,103 @@
+{
+  "links": {
+    "CameraOp.BringHere": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "6807fe94dbc1a7413d05784603397f01a8412c09c6425f1243190d70c229252b/positive",
+        "refusal": "6807fe94dbc1a7413d05784603397f01a8412c09c6425f1243190d70c229252b/refusal"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "bring-here",
+      "operation": "6807fe94dbc1a7413d05784603397f01a8412c09c6425f1243190d70c229252b",
+      "reason": "The presentation owner resolves the output and queues CameraOp::BringHere on the same shell path as manual camera controls.",
+      "via": [
+        "interface/src/geist/presentation.rs::invoke",
+        "content/src/world.rs::camera"
+      ]
+    },
+    "CameraOp.Frame": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "3b89836a06c4a6224d0f9899e07f2f59518e8d8c8d17cf334d4a8794a1173eed/positive",
+        "refusal": "3b89836a06c4a6224d0f9899e07f2f59518e8d8c8d17cf334d4a8794a1173eed/refusal"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "frame",
+      "operation": "3b89836a06c4a6224d0f9899e07f2f59518e8d8c8d17cf334d4a8794a1173eed",
+      "reason": "The presentation owner resolves the output and queues CameraOp::Frame on the same shell path as manual camera controls.",
+      "via": [
+        "interface/src/geist/presentation.rs::invoke",
+        "content/src/world.rs::camera"
+      ]
+    },
+    "CameraOp.Recenter": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "c35f39942bdc222aea086f3a5dde5afcd0540e4778e763c3ae79e7c0df5ca81e/positive",
+        "refusal": "c35f39942bdc222aea086f3a5dde5afcd0540e4778e763c3ae79e7c0df5ca81e/refusal"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "recenter",
+      "operation": "c35f39942bdc222aea086f3a5dde5afcd0540e4778e763c3ae79e7c0df5ca81e",
+      "reason": "The presentation owner resolves the output and queues CameraOp::Recenter on the same shell path as manual camera controls.",
+      "via": [
+        "interface/src/geist/presentation.rs::invoke",
+        "content/src/world.rs::camera"
+      ]
+    },
+    "CameraOp.ResetZoom": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "2cd0d72d89d92b391000ee3ee922645cd9b975287e5867466643ba0a70a39da6/positive",
+        "refusal": "2cd0d72d89d92b391000ee3ee922645cd9b975287e5867466643ba0a70a39da6/refusal"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "reset-zoom",
+      "operation": "2cd0d72d89d92b391000ee3ee922645cd9b975287e5867466643ba0a70a39da6",
+      "reason": "The presentation owner resolves the output and queues CameraOp::ResetZoom on the same shell path as manual camera controls.",
+      "via": [
+        "interface/src/geist/presentation.rs::invoke",
+        "content/src/world.rs::camera"
+      ]
+    },
+    "CameraOp.Zoom": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "c2a795ba652a8fd7d61b2ab5a2e38f06651a23f8cba107bfb425f267eac9f458/positive",
+        "refusal": "c2a795ba652a8fd7d61b2ab5a2e38f06651a23f8cba107bfb425f267eac9f458/refusal"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "zoom",
+      "operation": "c2a795ba652a8fd7d61b2ab5a2e38f06651a23f8cba107bfb425f267eac9f458",
+      "reason": "The presentation owner resolves the output and queues CameraOp::Zoom on the same shell path as manual camera controls.",
+      "via": [
+        "interface/src/geist/presentation.rs::invoke",
+        "content/src/world.rs::camera"
+      ]
+    },
+    "CameraOp.ZoomTo": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "748e6d05ceecc412f04e50ec87333e2cc46626a80959c1acf56e275cda2a1ef9/positive",
+        "refusal": "748e6d05ceecc412f04e50ec87333e2cc46626a80959c1acf56e275cda2a1ef9/refusal"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "zoom-to",
+      "operation": "748e6d05ceecc412f04e50ec87333e2cc46626a80959c1acf56e275cda2a1ef9",
+      "reason": "The presentation owner resolves the output and queues CameraOp::ZoomTo on the same shell path as manual camera controls.",
+      "via": [
+        "interface/src/geist/presentation.rs::invoke",
+        "content/src/world.rs::camera"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"994344c8bcbe5f108a291fe998c95c651bfc45d0bee167d8549447cc4d67caba","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+  ]
+}

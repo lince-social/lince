@@ -1,5 +1,243 @@
 {
   "links": {
+    "Action.BrightnessDown": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "5e940e1de781edbac7fda3ae160adf9fe60aecaa54b9a5895e84201c6747b5b0/positive",
+        "refusal": "5e940e1de781edbac7fda3ae160adf9fe60aecaa54b9a5895e84201c6747b5b0/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.brightness-down",
+      "operation": "5e940e1de781edbac7fda3ae160adf9fe60aecaa54b9a5895e84201c6747b5b0",
+      "reason": "BrightnessDown resolves to hardware.brightness-down in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.BrightnessUp": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "ff8302151863006d895c98b189c28287c5252a8cb154d2c64c8541c6f49a943c/positive",
+        "refusal": "ff8302151863006d895c98b189c28287c5252a8cb154d2c64c8541c6f49a943c/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.brightness-up",
+      "operation": "ff8302151863006d895c98b189c28287c5252a8cb154d2c64c8541c6f49a943c",
+      "reason": "BrightnessUp resolves to hardware.brightness-up in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.DisplayOff": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "0602c46dd084a30610931f5e5346af722f456f274c314ecd2b26e92f5a7299cc/positive",
+        "refusal": "0602c46dd084a30610931f5e5346af722f456f274c314ecd2b26e92f5a7299cc/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.display-off",
+      "operation": "0602c46dd084a30610931f5e5346af722f456f274c314ecd2b26e92f5a7299cc",
+      "reason": "DisplayOff resolves to hardware.display-off in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.DisplayOn": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "94a6867417cb5c64ca2c9ee88e06fe19da2b71cb3975018f9c812f7f56770e46/positive",
+        "refusal": "94a6867417cb5c64ca2c9ee88e06fe19da2b71cb3975018f9c812f7f56770e46/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.display-on",
+      "operation": "94a6867417cb5c64ca2c9ee88e06fe19da2b71cb3975018f9c812f7f56770e46",
+      "reason": "DisplayOn resolves to hardware.display-on in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.Editor": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "4933eaa4f77651f0bcec967b7d09df99a06c19c834977bfcebb93b0b462ae9a8/positive",
+        "refusal": "4933eaa4f77651f0bcec967b7d09df99a06c19c834977bfcebb93b0b462ae9a8/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "launch.editor",
+      "operation": "4933eaa4f77651f0bcec967b7d09df99a06c19c834977bfcebb93b0b462ae9a8",
+      "reason": "Editor resolves to launch.editor in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MediaNext": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "37a52c988e1e60f449befc4199d3e1450cd81bfabd061d742e13599ca6d0797e/positive",
+        "refusal": "37a52c988e1e60f449befc4199d3e1450cd81bfabd061d742e13599ca6d0797e/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "media.next",
+      "operation": "37a52c988e1e60f449befc4199d3e1450cd81bfabd061d742e13599ca6d0797e",
+      "reason": "MediaNext resolves to media.next in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MediaPlayPause": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "f98f3dc60fa8623414b3df3a358baceff27c12ebb79a4fc23b970089e2c5238e/positive",
+        "refusal": "f98f3dc60fa8623414b3df3a358baceff27c12ebb79a4fc23b970089e2c5238e/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "media.play-pause",
+      "operation": "f98f3dc60fa8623414b3df3a358baceff27c12ebb79a4fc23b970089e2c5238e",
+      "reason": "MediaPlayPause resolves to media.play-pause in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MediaPrevious": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "ebfd3fce943548dae14ad7f143e5429c9fbf4ff54919f8c46e812887bb92b087/positive",
+        "refusal": "ebfd3fce943548dae14ad7f143e5429c9fbf4ff54919f8c46e812887bb92b087/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "media.previous",
+      "operation": "ebfd3fce943548dae14ad7f143e5429c9fbf4ff54919f8c46e812887bb92b087",
+      "reason": "MediaPrevious resolves to media.previous in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MicrophoneMute": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "a2f7160cbf0aa51f164f4e47becb00478c963abd6b5ef7a542ec043a36703161/positive",
+        "refusal": "a2f7160cbf0aa51f164f4e47becb00478c963abd6b5ef7a542ec043a36703161/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.microphone-mute",
+      "operation": "a2f7160cbf0aa51f164f4e47becb00478c963abd6b5ef7a542ec043a36703161",
+      "reason": "MicrophoneMute resolves to hardware.microphone-mute in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.ScreenshotRegion": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "a1ae9ca1007be66b5a95d3649afe5a0019f791c2256c6f689641fad633f7d1de/positive",
+        "refusal": "a1ae9ca1007be66b5a95d3649afe5a0019f791c2256c6f689641fad633f7d1de/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "capture.region",
+      "operation": "a1ae9ca1007be66b5a95d3649afe5a0019f791c2256c6f689641fad633f7d1de",
+      "reason": "ScreenshotRegion resolves to capture.region in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.ScreenshotScreen": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d4b2808901a80c2bf350a713300c5e5cd57d5a62ee72c0c036bbd6063bf96e81/positive",
+        "refusal": "d4b2808901a80c2bf350a713300c5e5cd57d5a62ee72c0c036bbd6063bf96e81/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "capture.screen",
+      "operation": "d4b2808901a80c2bf350a713300c5e5cd57d5a62ee72c0c036bbd6063bf96e81",
+      "reason": "ScreenshotScreen resolves to capture.screen in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.VolumeDown": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "1e4dc394b5e5aa34a030208a3b188f02a066f7efc6f0036cd428704d5941c255/positive",
+        "refusal": "1e4dc394b5e5aa34a030208a3b188f02a066f7efc6f0036cd428704d5941c255/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.volume-down",
+      "operation": "1e4dc394b5e5aa34a030208a3b188f02a066f7efc6f0036cd428704d5941c255",
+      "reason": "VolumeDown resolves to hardware.volume-down in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.VolumeMute": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "28fa0e28c0bdb697795036df3f4f63438484c4af88e13f9d2fea55c375cc8c99/positive",
+        "refusal": "28fa0e28c0bdb697795036df3f4f63438484c4af88e13f9d2fea55c375cc8c99/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.volume-mute",
+      "operation": "28fa0e28c0bdb697795036df3f4f63438484c4af88e13f9d2fea55c375cc8c99",
+      "reason": "VolumeMute resolves to hardware.volume-mute in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.VolumeUp": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "89362c36f3c9ae2f2e7a801ced66f3d4bb3d66677af4a9c9fef9ae37caa8faed/positive",
+        "refusal": "89362c36f3c9ae2f2e7a801ced66f3d4bb3d66677af4a9c9fef9ae37caa8faed/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.volume-up",
+      "operation": "89362c36f3c9ae2f2e7a801ced66f3d4bb3d66677af4a9c9fef9ae37caa8faed",
+      "reason": "VolumeUp resolves to hardware.volume-up in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "interface/src/desktop.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
     "look.button": {
       "cases": {
         "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
@@ -584,27 +822,27 @@
     {"source":"752e0bcc6470eec149a4da31e2883b8d28a9f3786f15be890838f92f0d9f41f3","at":"interface/src/geist/panel.rs::manage#8","targets":{"look::button":"look.button"}},
     {"source":"cd9e001f7a91fc2056f41aba5f29ff16eb10e1be5b6f198a20c38ea16ce95b83","at":"interface/src/geist/panel.rs::manage#9","targets":{"look::button":"look.button"}},
     {"source":"241140f52ba699f7ea684411ebefd51ceaf28484b1e4d0d1a7496750885c0438","at":"interface/src/geist/panel.rs::manage#10","targets":{"look::button":"look.button"}},
-    {"source":"123ce64c1c02404692d141fcae8bbef1d122552cf439ed98adeb43caaf053f81","at":"interface/src/geist/panel/connections.rs::motion_controls#0","targets":{"look::button":"look.button"}},
-    {"source":"e9c2964b3557161382dacecc0725995a58cabe2cb859070b266d3fdc3c1593e6","at":"interface/src/geist/panel/connections.rs::motion_controls#1","targets":{"look::button":"look.button"}},
-    {"source":"20ee0db3ccee268f972eeb33ab33ef45e8015dabd7afef50b1cadd235929bebd","at":"interface/src/geist/panel/connections.rs::motion_controls#2","targets":{"look::button":"look.button"}},
-    {"source":"7c6723843031155ac9c8053ba8af18ce7561db3970dca7c5f10179eade02283a","at":"interface/src/geist/panel/connections.rs::when#3","targets":{"look::button":"look.button"}},
-    {"source":"6acb8095a8806f28b26b9e7a7f844bc50bb99e0005e9023b49b28eefd06bd2f5","at":"interface/src/geist/panel/connections.rs::when#4","targets":{"look::button":"look.button"}},
-    {"source":"019e744c4eb7ddac81b8366cfb3df6dfaad3ad13eb42b6625b6ed629fcbe1b52","at":"interface/src/geist/panel/connections.rs::when#5","targets":{"look::button":"look.button"}},
-    {"source":"a45a70a4979978d9a57767165fb52bce25c7b823b74ea3055e9a7a0478b9e5c4","at":"interface/src/geist/panel/connections.rs::when#6","targets":{"look::button":"look.button"}},
-    {"source":"32af8d15795e94ed1447f561e49e29b64e8e5fc4719c42107ee391f5f0a02c44","at":"interface/src/geist/panel/connections.rs::when#7","targets":{"look::button":"look.button"}},
-    {"source":"3cb48e7ddbbd9dde2edcc00e147a8cd871d9b21dd6fddb195f34f1a4c6da14c3","at":"interface/src/geist/panel/connections.rs::controls#8","targets":{"look::button":"look.button"}},
-    {"source":"a75da2f308e5217b1a5c8e12c8e3ec55fae25fccf3858863a789f3c2c9b86fee","at":"interface/src/geist/panel/connections.rs::controls#9","targets":{"look::button":"look.button"}},
-    {"source":"119582eca57fd8d3b46f42eb4f68cd284f9e23a7fa335b9abd9d8668da49f1f5","at":"interface/src/geist/panel/connections.rs::controls#10","targets":{"look::button":"look.button"}},
-    {"source":"ac2e58989c14cefdc68e242ba3bae3dd4953be44c8ef2364f15bfee79dc259cf","at":"interface/src/geist/panel/connections.rs::controls#11","targets":{"look::button":"look.button"}},
-    {"source":"771c4f05e26a52e075e75097052dce8c322d5c4906b5e979a3add3924eaf7dea","at":"interface/src/geist/panel/connections.rs::controls#12","targets":{"look::button":"look.button"}},
-    {"source":"05508dab2c7939b2f672e4e07e0a4d2887776ad34c5038e22fc5c1c77476b51e","at":"interface/src/geist/panel/connections.rs::conversions#13","targets":{"look::button":"look.button"}},
-    {"source":"79fbce44bf9b230006e51de22dae481b7062594f5dfaaafff97787c842bbdef0","at":"interface/src/geist/panel/connections.rs::conversions#14","targets":{"look::button":"look.button"}},
-    {"source":"caacbedc7b871894b17e312faf91dedcf4b7eb49edc2a025a421c1d1fd3bc96a","at":"interface/src/geist/panel/connections.rs::automation#15","targets":{"look::button":"look.button"}},
-    {"source":"b43c68e2ac441c00bc85b1e657c9e85632784707d7edc19e315ae62e79b42b2c","at":"interface/src/geist/panel/connections.rs::automation#16","targets":{"look::button":"look.button"}},
-    {"source":"2fc811b3843093125be679ac4b40ea3c4dc548db963a6ce837b3165cf0daf8fd","at":"interface/src/geist/panel/connections.rs::automation#17","targets":{"look::button":"look.button"}},
-    {"source":"5eabcc91618ecf7ed637c3c08ff7ea1a2bf7c1583aee0b422ec96034150e7537","at":"interface/src/geist/panel/connections.rs::karma#18","targets":{"look::button":"look.button"}},
-    {"source":"c64aa1c2b1ea4b9e6fdbbc284828e3e289355a5fb026dd5c738de61f9d92a1b6","at":"interface/src/geist/panel/connections.rs::karma#19","targets":{"look::button":"look.button"}},
-    {"source":"64eaf307dbe957fd2c1a6e4ead89cf0c38c3b3e1f02582efdb38d7321208cacf","at":"interface/src/geist/panel/connections.rs::karma#20","targets":{"look::button":"look.button"}},
+    {"source":"23507e8c1e906a55c2d8475e402e7b85f47b7d1326df624cb5361caec4ad5ce0","at":"interface/src/geist/panel/connections.rs::motion_controls#0","targets":{"look::button":"look.button"}},
+    {"source":"08c263f5489daa5b6de4ac4cb101a3f6c9f2ee56277c2c14fbe7b1424b7d039a","at":"interface/src/geist/panel/connections.rs::motion_controls#1","targets":{"look::button":"look.button"}},
+    {"source":"72213b3a293c115f523b3dc7d1027d7841a4206a01ea3cd6c3b49cf1c5ba8b29","at":"interface/src/geist/panel/connections.rs::motion_controls#2","targets":{"look::button":"look.button"}},
+    {"source":"0af0123186c02f9325b9d07b97fe2e01ae58b5aee243b1d3ec424f48f327647a","at":"interface/src/geist/panel/connections.rs::when#3","targets":{"look::button":"look.button"}},
+    {"source":"999cf15eb4c63cf36e8cf9b997dce17f60f0672db32282ecb1c956990851e428","at":"interface/src/geist/panel/connections.rs::when#4","targets":{"look::button":"look.button"}},
+    {"source":"6c687a05995ea68859e29048e8611f475d196051189ac85880095d8cd07b8a08","at":"interface/src/geist/panel/connections.rs::when#5","targets":{"look::button":"look.button"}},
+    {"source":"1eeabfdf965f7289b94734dc37e0d34de5f50c97a477296752375d3103937588","at":"interface/src/geist/panel/connections.rs::when#6","targets":{"look::button":"look.button"}},
+    {"source":"ff731db182d088e9e03a5593a925279a0738798297c10e111e1796e35ab741bd","at":"interface/src/geist/panel/connections.rs::when#7","targets":{"look::button":"look.button"}},
+    {"source":"1460b6734a983d1db6d4ac182f3447861874ff3c3ab38effe80aa4fac23d8fcb","at":"interface/src/geist/panel/connections.rs::controls#8","targets":{"look::button":"look.button"}},
+    {"source":"6f56031f3b9851326aa70144556f823db54ce4570c745141aeaee24e43894eba","at":"interface/src/geist/panel/connections.rs::controls#9","targets":{"look::button":"look.button"}},
+    {"source":"8fe9770c836125a46837619abe0426e645bcd69101595e51173da8c3631098f1","at":"interface/src/geist/panel/connections.rs::controls#10","targets":{"look::button":"look.button"}},
+    {"source":"14031d34a3421d815189012efee9120782f3906b8c3e17c1b6991e5eb61d1153","at":"interface/src/geist/panel/connections.rs::controls#11","targets":{"look::button":"look.button"}},
+    {"source":"c1c482112cfc6e16661f86bbc99fdd47f4ac7c46f6dd82a56698c607d712058a","at":"interface/src/geist/panel/connections.rs::controls#12","targets":{"look::button":"look.button"}},
+    {"source":"010d39513ba67ba3521eea68868fa1fa980bf3b153f118a7a1ca82951ce7b5b9","at":"interface/src/geist/panel/connections.rs::conversions#13","targets":{"look::button":"look.button"}},
+    {"source":"1f5ec751a9b5ceadb346e6a414e8f8d1f46f7c8853373b981a2e11f92144f328","at":"interface/src/geist/panel/connections.rs::conversions#14","targets":{"look::button":"look.button"}},
+    {"source":"f0bf0e274728cd306a619b87eba2a45a982c865144e3ff33d641cc2efa4bea3a","at":"interface/src/geist/panel/connections.rs::automation#15","targets":{"look::button":"look.button"}},
+    {"source":"21babdd988ca2d5c9633bb2435e5e0ff424fb0f19ec588d72e920749778d87b1","at":"interface/src/geist/panel/connections.rs::automation#16","targets":{"look::button":"look.button"}},
+    {"source":"079bcf5c55907b0343e9cb2e63d5d34aba501e9bd50d8f55b839050dafc54d93","at":"interface/src/geist/panel/connections.rs::automation#17","targets":{"look::button":"look.button"}},
+    {"source":"dbdc1f23598215dc1a1b63f2a54b0411853f02425c38a6fb9a8227fc59619658","at":"interface/src/geist/panel/connections.rs::karma#18","targets":{"look::button":"look.button"}},
+    {"source":"b89d55a1a6bd2fab6e7e6ab5482c5cfa735dd3aa1d7c0278db51319b9c2fe969","at":"interface/src/geist/panel/connections.rs::karma#19","targets":{"look::button":"look.button"}},
+    {"source":"e8dab9d8c7dd8c76f064305f2ffaacf457964b777b799e4e3621f6d9ca775757","at":"interface/src/geist/panel/connections.rs::karma#20","targets":{"look::button":"look.button"}},
     {"source":"3ec93c748c2393a8bdb30acfed8e7653c5ee46bf2d4295d770693a69ecd00ed1","at":"interface/src/geist/panel/connections/mapping.rs::controls#0","targets":{"look::button":"look.button"}},
     {"source":"608661c5e37bd59f92dbb2d7e00cdb1f47d7219497c3e6e20f589b0b074e10c5","at":"interface/src/geist/panel/connections/mapping.rs::controls#1","targets":{"look::button":"look.button"}},
     {"source":"a97cc16a4b916fe48a19b637018cbf5e4a5a35a82e3768c71d942c503834eed2","at":"interface/src/geist/panel/connections/mapping.rs::controls#2","targets":{"look::button":"look.button"}},
@@ -839,6 +1077,7 @@
     {"source":"498ccf68c8fce7c30eea01aa5e2c6e9242194216b7ada45d41bb7d5e23549ae5","at":"interface/src/sync.rs::install#0","targets":{"ui::button":"sync.button"}},
     {"source":"a203d1e2487f96985ae9853b7b6c4c39856b5b815258c0eeac5c4410e8ae1d38","at":"interface/src/terrain_drape.rs::bind#0","targets":{"look::button":"look.button"}},
     {"source":"8331553eefc8fbc67c17077b7b1116ee30c99a8a5948e95ae5bd78c3fcd89b55","at":"interface/src/geist/panel/design/preview.rs::controls#0","targets":{"look::button":"look.button"}},
-    {"source":"48b81817aea7ca8cd7e3501a0fd4ec7247828426926a072014c278efcaedc3e4","at":"interface/src/geist/panel/design/preview.rs::controls#1","targets":{"look::button":"look.button"}}
+    {"source":"48b81817aea7ca8cd7e3501a0fd4ec7247828426926a072014c278efcaedc3e4","at":"interface/src/geist/panel/design/preview.rs::controls#1","targets":{"look::button":"look.button"}},
+    {"source":"a88b6c53568261d3bb67d613287ceda4c166a9c34d238f55e875e950f86e74be","at":"interface/src/desktop.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}}
   ]
 }

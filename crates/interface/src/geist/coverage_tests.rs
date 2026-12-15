@@ -59,6 +59,15 @@ fn outbox(w:&mut World,call:&Call,expected:Op) -> Result<Value,String> {
 
 fn shortcuts(w:&mut World, cases:&mut Cases) {
     let table = commands::table();
+    for action in crate::desktop::Action::ALL {
+        let id=action.id();
+        assert_eq!(crate::desktop::Action::of_command(id),Some(action));
+        assert_eq!(table.iter().filter(|c|c.id.as_ref()==id).count(),1);
+        // These are session actions. Never execute the user's configured
+        // program on the runner, even when a command passes its guard.
+        let request=desktop(&format!("command/{id}"),Value::Null);
+        assert!(handle(w,Intent::Check(request),false).is_err());
+    }
     let defaults = commands::stage_bindings(&table,&Bindings::default(),true);
     for (index,command) in table.iter().enumerate() {
         let id = command.id.as_ref();

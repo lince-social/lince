@@ -1,5 +1,37 @@
 {
   "links": {
+    "Action.Fn": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Activation calls the row closure through perform_action. Field submission sites are independently bound to controls/submit.",
+      "via": [
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "Action.Id": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Activation looks up the registered action by index, forwards both arguments and refuses stale registrations.",
+      "via": [
+        "content/src/world.rs::register_action",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
     "node.click": {
       "cases": {
         "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
@@ -40,6 +72,7 @@
     {"source":"f296461e55bbc59463555d2e188d7d329bfdbf550a106ed13bb92a27eb1c9b53","at":"content/src/markdown.rs::md_block_in#1","targets":{"crate::rows::Action::Fn":"node.click"}},
     {"source":"f87f6147889d9e88ae9ebff91561aba08b58130e156255dcc6b674c38a02273d","at":"content/src/template.rs::instantiate#0","targets":{"Action::Id":"template.action"}},
     {"source":"1dba71ead4db07b751197536de88de7bb17abcaf0c9b26cfd45a8faa83cbcafd","at":"content/src/template.rs::instantiate#1","targets":{"Action::Id":"template.action"}},
-    {"source":"5a726f1380350b67ac77a78c068c4273dbda93854aa9988b8d1afc3a04e69a9d","at":"content/src/template.rs::logic_click_action#2","targets":{"register_action":"template.action"}}
+    {"source":"5a726f1380350b67ac77a78c068c4273dbda93854aa9988b8d1afc3a04e69a9d","at":"content/src/template.rs::logic_click_action#2","targets":{"register_action":"template.action"}},
+    {"source":"c6141e0f6bdd4ef7b7c538484ebaddabc09ab58fa7b3214765a03fa4fb3296f5","at":"content/src/rows.rs::Action","targets":{"Id":"Action.Id","Fn":"Action.Fn"}}
   ]
 }

@@ -33,11 +33,18 @@ pub(super) fn exercise(cases:&mut Cases) {
     let mut stage=StageDouble::new(content,block,[1024.,768.]);
     install(stage.w());
     let captured=Rc::new(RefCell::new(Vec::<Value>::new()));
+    let registered=captured.clone();
+    let id=stage.w().register_action(Rc::new(move |_,_,args| registered.borrow_mut().push(json!(args))));
     let events=captured.clone();
     stage.w().add_item(1,"Instrument",Rc::new(move |w,_,root|{
         let log=events.clone();
         let node=look::button(w,root,"Instrument",move |_|log.borrow_mut().push(json!("activate")));
         w.part_key(node,"button");
+        for (key,action) in [("registered",id),("lost",u32::MAX)] {
+            let target=look::button(w,root,key,|_|panic!("Expected the registered callback"));
+            w.on_click(target,Action::Id(action,[8,5]));
+            w.part_key(target,key);
+        }
         let field=look::input(w,root,Default::default(),"Entry","",32);
         w.part_key(field,"entry");
         let log=events.clone();
@@ -127,6 +134,17 @@ pub(super) fn exercise(cases:&mut Cases) {
         guarded(w,&call);
         let delivered=json!(captured.take());
         assert_eq!(delivered,expected,"Wrong native callback for {member}");
-        observe(cases,"controls",member,&delivered,"retired part and changed guard");
+        if member=="activate" {
+            guarded(w,&control("activate","registered",&uid,Value::Null));
+            let registered=json!(captured.take());
+            assert_eq!(registered,json!([[8,5]]));
+            let lost=control("activate","lost",&uid,Value::Null);
+            let checked=handle(w,Intent::Check(lost.clone()),false).unwrap();
+            assert!(handle(w,apply(&lost,checked["guard"].clone()),false).is_err());
+            assert!(captured.borrow().is_empty());
+            observe(cases,"controls",member,&json!([delivered,registered]),"unknown registration and changed guard");
+        } else {
+            observe(cases,"controls",member,&delivered,"retired part and changed guard");
+        }
     }
 }

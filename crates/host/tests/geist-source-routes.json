@@ -1,0 +1,245 @@
+{
+  "links": {
+    "Action.BrightnessDown": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "5e940e1de781edbac7fda3ae160adf9fe60aecaa54b9a5895e84201c6747b5b0/positive",
+        "refusal": "5e940e1de781edbac7fda3ae160adf9fe60aecaa54b9a5895e84201c6747b5b0/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.brightness-down",
+      "operation": "5e940e1de781edbac7fda3ae160adf9fe60aecaa54b9a5895e84201c6747b5b0",
+      "reason": "BrightnessDown resolves to hardware.brightness-down in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.BrightnessUp": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "ff8302151863006d895c98b189c28287c5252a8cb154d2c64c8541c6f49a943c/positive",
+        "refusal": "ff8302151863006d895c98b189c28287c5252a8cb154d2c64c8541c6f49a943c/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.brightness-up",
+      "operation": "ff8302151863006d895c98b189c28287c5252a8cb154d2c64c8541c6f49a943c",
+      "reason": "BrightnessUp resolves to hardware.brightness-up in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.DisplayOff": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "0602c46dd084a30610931f5e5346af722f456f274c314ecd2b26e92f5a7299cc/positive",
+        "refusal": "0602c46dd084a30610931f5e5346af722f456f274c314ecd2b26e92f5a7299cc/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.display-off",
+      "operation": "0602c46dd084a30610931f5e5346af722f456f274c314ecd2b26e92f5a7299cc",
+      "reason": "DisplayOff resolves to hardware.display-off in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.DisplayOn": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "94a6867417cb5c64ca2c9ee88e06fe19da2b71cb3975018f9c812f7f56770e46/positive",
+        "refusal": "94a6867417cb5c64ca2c9ee88e06fe19da2b71cb3975018f9c812f7f56770e46/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.display-on",
+      "operation": "94a6867417cb5c64ca2c9ee88e06fe19da2b71cb3975018f9c812f7f56770e46",
+      "reason": "DisplayOn resolves to hardware.display-on in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.Editor": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "4933eaa4f77651f0bcec967b7d09df99a06c19c834977bfcebb93b0b462ae9a8/positive",
+        "refusal": "4933eaa4f77651f0bcec967b7d09df99a06c19c834977bfcebb93b0b462ae9a8/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "launch.editor",
+      "operation": "4933eaa4f77651f0bcec967b7d09df99a06c19c834977bfcebb93b0b462ae9a8",
+      "reason": "Editor resolves to launch.editor in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MediaNext": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "37a52c988e1e60f449befc4199d3e1450cd81bfabd061d742e13599ca6d0797e/positive",
+        "refusal": "37a52c988e1e60f449befc4199d3e1450cd81bfabd061d742e13599ca6d0797e/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "media.next",
+      "operation": "37a52c988e1e60f449befc4199d3e1450cd81bfabd061d742e13599ca6d0797e",
+      "reason": "MediaNext resolves to media.next in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MediaPlayPause": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "f98f3dc60fa8623414b3df3a358baceff27c12ebb79a4fc23b970089e2c5238e/positive",
+        "refusal": "f98f3dc60fa8623414b3df3a358baceff27c12ebb79a4fc23b970089e2c5238e/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "media.play-pause",
+      "operation": "f98f3dc60fa8623414b3df3a358baceff27c12ebb79a4fc23b970089e2c5238e",
+      "reason": "MediaPlayPause resolves to media.play-pause in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MediaPrevious": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "ebfd3fce943548dae14ad7f143e5429c9fbf4ff54919f8c46e812887bb92b087/positive",
+        "refusal": "ebfd3fce943548dae14ad7f143e5429c9fbf4ff54919f8c46e812887bb92b087/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "media.previous",
+      "operation": "ebfd3fce943548dae14ad7f143e5429c9fbf4ff54919f8c46e812887bb92b087",
+      "reason": "MediaPrevious resolves to media.previous in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.MicrophoneMute": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "a2f7160cbf0aa51f164f4e47becb00478c963abd6b5ef7a542ec043a36703161/positive",
+        "refusal": "a2f7160cbf0aa51f164f4e47becb00478c963abd6b5ef7a542ec043a36703161/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.microphone-mute",
+      "operation": "a2f7160cbf0aa51f164f4e47becb00478c963abd6b5ef7a542ec043a36703161",
+      "reason": "MicrophoneMute resolves to hardware.microphone-mute in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.ScreenshotRegion": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "a1ae9ca1007be66b5a95d3649afe5a0019f791c2256c6f689641fad633f7d1de/positive",
+        "refusal": "a1ae9ca1007be66b5a95d3649afe5a0019f791c2256c6f689641fad633f7d1de/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "capture.region",
+      "operation": "a1ae9ca1007be66b5a95d3649afe5a0019f791c2256c6f689641fad633f7d1de",
+      "reason": "ScreenshotRegion resolves to capture.region in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.ScreenshotScreen": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d4b2808901a80c2bf350a713300c5e5cd57d5a62ee72c0c036bbd6063bf96e81/positive",
+        "refusal": "d4b2808901a80c2bf350a713300c5e5cd57d5a62ee72c0c036bbd6063bf96e81/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "capture.screen",
+      "operation": "d4b2808901a80c2bf350a713300c5e5cd57d5a62ee72c0c036bbd6063bf96e81",
+      "reason": "ScreenshotScreen resolves to capture.screen in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.VolumeDown": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "1e4dc394b5e5aa34a030208a3b188f02a066f7efc6f0036cd428704d5941c255/positive",
+        "refusal": "1e4dc394b5e5aa34a030208a3b188f02a066f7efc6f0036cd428704d5941c255/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.volume-down",
+      "operation": "1e4dc394b5e5aa34a030208a3b188f02a066f7efc6f0036cd428704d5941c255",
+      "reason": "VolumeDown resolves to hardware.volume-down in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.VolumeMute": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "28fa0e28c0bdb697795036df3f4f63438484c4af88e13f9d2fea55c375cc8c99/positive",
+        "refusal": "28fa0e28c0bdb697795036df3f4f63438484c4af88e13f9d2fea55c375cc8c99/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.volume-mute",
+      "operation": "28fa0e28c0bdb697795036df3f4f63438484c4af88e13f9d2fea55c375cc8c99",
+      "reason": "VolumeMute resolves to hardware.volume-mute in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    },
+    "Action.VolumeUp": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "89362c36f3c9ae2f2e7a801ced66f3d4bb3d66677af4a9c9fef9ae37caa8faed/positive",
+        "refusal": "89362c36f3c9ae2f2e7a801ced66f3d4bb3d66677af4a9c9fef9ae37caa8faed/refusal"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "hardware.volume-up",
+      "operation": "89362c36f3c9ae2f2e7a801ced66f3d4bb3d66677af4a9c9fef9ae37caa8faed",
+      "reason": "VolumeUp resolves to hardware.volume-up in the Park command table. Evidence stops at the authorized outbox, before any external program or device operation.",
+      "via": [
+        "host/src/external.rs::id",
+        "interface/src/desktop.rs::of_command",
+        "interface/src/commands.rs::program_command"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"7983677c556573a499159e78eaeb7a0c6b4cd794c0b0b53b13944ead75d18f9f","at":"host/src/external.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}}
+  ]
+}

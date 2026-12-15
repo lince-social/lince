@@ -63,7 +63,9 @@ async fn artifacts(s:&mut Suite<'_>) {
     assert_eq!(id.as_str().unwrap().len(),64);
     let exported=s.exercise("export",json!({"export":id}),"/export",
         json!("../foreign"),"invalid artifact key").await;
-    assert_eq!(exported,json!(src));
+    assert_eq!(exported,serde_json::from_str::<Value>(&packaged).unwrap());
+    let reopened=Model::open(&serde_json::to_vec(&exported).unwrap()).unwrap();
+    assert_eq!(json!(reopened),json!(src));
     let repo=s.exercise("library",json!({"library":{"artifact":id}}),"/library/artifact",
         json!("../foreign"),"invalid library key").await;
     assert_eq!(repo["policies"][0]["artifact"],*id);
@@ -299,10 +301,12 @@ async fn studies(s:&mut Suite<'_>) {
 pub(super) async fn exercise(out:&mut Receipts) {
     let (engine,_home)=host().await;
     let mut suite=Suite {engine:&engine,out};
-    Box::pin(artifacts(&mut suite)).await;
-    Box::pin(lowered(&mut suite)).await;
-    Box::pin(simulation(&mut suite)).await;
-    Box::pin(verify_plan(&mut suite)).await;
-    Box::pin(training(&mut suite)).await;
-    Box::pin(studies(&mut suite)).await;
+    let mut failures=Vec::new();
+    isolate(&mut failures,"model artifacts",artifacts(&mut suite)).await;
+    isolate(&mut failures,"model graph",lowered(&mut suite)).await;
+    isolate(&mut failures,"model simulation",simulation(&mut suite)).await;
+    isolate(&mut failures,"model verification",verify_plan(&mut suite)).await;
+    isolate(&mut failures,"model training",training(&mut suite)).await;
+    isolate(&mut failures,"model studies",studies(&mut suite)).await;
+    assert!(failures.is_empty(),"Model failures {failures:?}");
 }

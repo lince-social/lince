@@ -172,11 +172,15 @@ fn manual_step(out: &mut Receipts) {
     record(out,"jobs","Step",&next,"manual epoch on a draft");
 }
 
-async fn lifecycle(t: &mut Training<'_>) -> Value {
+async fn prepare(t: &mut Training<'_>) -> Value {
     let (snapshot,rows) = readings();
     let project = t.submit(json!({"Prepare":{
         "snapshot":snapshot,"period_ns":1_000_000,"config":config(),"rows":rows}}),None).await;
     assert_eq!(project["rows"],json!(rows));
+    project
+}
+
+async fn lifecycle(t: &mut Training<'_>, project: &Value) {
     let draft = t.submit(json!({"Create":{
         "project":project,"method":"Demonstrations","lifetime":"View"}}),None).await;
     assert_eq!(draft["status"], "Draft");
@@ -225,7 +229,6 @@ async fn lifecycle(t: &mut Training<'_>) -> Value {
     let rows = list.as_array().unwrap();
     assert!(rows.iter().any(|r|r["id"]==*id));
     assert!(rows.iter().all(|r|r["id"]!=*retired));
-    project
 }
 
 async fn learning(t: &mut Training<'_>, project: &Value) {
@@ -351,12 +354,15 @@ async fn members(engine: &Engine, out: &mut Receipts) {
 
 pub(super) async fn exercise(out:&mut Receipts) {
     let (engine,_storage)=host().await;
-    Box::pin(members(&engine,out)).await;
-    manual_step(out);
+    let mut failures=Vec::new();
+    isolate(&mut failures,"Laboratory members",members(&engine,out)).await;
+    isolate(&mut failures,"manual step",async {manual_step(out)}).await;
+    isolate(&mut failures,"Laboratory studies",async {studies::exercise(out)}).await;
     let mut training = Training {engine:&engine,out};
-    let project = Box::pin(lifecycle(&mut training)).await;
-    Box::pin(learning(&mut training,&project)).await;
+    let project = Box::pin(prepare(&mut training)).await;
+    isolate(&mut failures,"job lifecycle",lifecycle(&mut training,&project)).await;
+    isolate(&mut failures,"learning",learning(&mut training,&project)).await;
     #[cfg(unix)]
-    Box::pin(provider(&mut training,&project)).await;
-    studies::exercise(out);
+    isolate(&mut failures,"provider",provider(&mut training,&project)).await;
+    assert!(failures.is_empty(),"Laboratory failures {failures:?}");
 }

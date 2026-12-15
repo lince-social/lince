@@ -24,7 +24,8 @@ where
 #[derive(Deserialize)]
 #[serde(tag = "do", rename_all = "kebab-case", deny_unknown_fields)]
 enum Edit {
-    Example,
+    // Empty struct variants honor deny_unknown_fields on internally tagged input.
+    Example {},
     Inspect {
         head: Option<Digest>,
     },
@@ -144,7 +145,7 @@ impl Context<'_> {
             return Err("Choose a scenario branch".into());
         }
         let edit: Edit = serde_json::from_value(operation).map_err(error)?;
-        if !matches!(edit, Edit::Inspect { .. } | Edit::Example | Edit::Page { .. } | Edit::Export { .. } | Edit::Region { .. }) {
+        if !matches!(edit, Edit::Inspect { .. } | Edit::Example {} | Edit::Page { .. } | Edit::Export { .. } | Edit::Region { .. }) {
             self.engine
                 .require_permission(self.actor, "record:update")
                 .await
@@ -174,7 +175,7 @@ impl Context<'_> {
                     handle.block_on(engine.require_permission(principal.as_deref(),"record:read")).map_err(error)
                 };
                 let input = match edit {
-                    Edit::Example => return Ok(json!(project::Request::example())),
+                    Edit::Example {} => return Ok(json!(project::Request::example())),
                     Edit::Grant{head,query,until_ms,ticket}=>{
                         read()?;
                         if parent!=Some(head){return Err("Refresh the current site".into());}
@@ -342,6 +343,8 @@ mod tests {
 
     #[test]
     fn site_commands_keep_numeric_part_and_revision_keys() {
+        assert_eq!(review(&json!({"do":"example"})).unwrap(),false);
+        assert!(review(&json!({"do":"example","head":null})).is_err());
         let id = (1u64 << 53) + 1;
         let mut world = project::World::empty("studio", "east north up", 1);
         let part = project::Part::proxy(id, "Column", [1., 2., 3.], [1., 1., 6.]);

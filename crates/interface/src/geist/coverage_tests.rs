@@ -8,6 +8,8 @@ use lince_workspace::{Workspace, keys::Bindings, model::{Op,Setting}};
 use nucleus::geist::{Request,Revision};
 use std::{collections::BTreeMap, sync::Mutex};
 mod controls_tests;
+mod files_tests;
+mod events_tests;
 mod library_tests;
 mod simulation_tests;
 mod presentation_tests;
@@ -266,6 +268,8 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     }
     let mut cases=Cases::default();
     controls_tests::exercise(&mut cases);
+    files_tests::exercise(stage.w(),&mut cases);
+    Box::pin(events_tests::exercise(&mut cases)).await;
     shortcuts(stage.w(),&mut cases);
     workspace_commands(stage.w(),&mut cases);
     presentation_tests::exercise(&mut stage,&mut cases);

@@ -5,6 +5,7 @@ mod control;
 pub(crate) mod design;
 mod document;
 mod features;
+mod files;
 pub(crate) mod events;
 pub mod media;
 mod presentation;
@@ -22,6 +23,7 @@ use serde_json::{Value, json};
 use std::{rc::Rc, sync::Arc, time::Duration};
 
 struct Desktop {
+    files: files::Service,
     poster: Poster,
     capacity: tokio::sync::Semaphore,
     releases: Arc<tokio::sync::Semaphore>,
@@ -36,6 +38,7 @@ pub(crate) fn attach(
     let lease = engine.behaviors.attach(
         "desktop".into(),
         Arc::new(Desktop {
+            files: files::Service::new(engine.file_grants.clone()),
             poster: poster.clone(),
             capacity: tokio::sync::Semaphore::new(32),
             releases: Arc::new(tokio::sync::Semaphore::new(8)),
@@ -63,6 +66,9 @@ impl Owner for Desktop {
     async fn handle(&self, actor: Option<&str>, intent: Intent) -> Result<Value, String> {
         if actor.is_some() {
             return Err("This presentation belongs to the local operator".into());
+        }
+        if files::handles(&intent) {
+            return self.files.run(&self.poster, intent).await;
         }
         // Normal owner requests cannot exhaust cancellation capacity. Keep
         // the reservation with the posted task, including after a timeout.

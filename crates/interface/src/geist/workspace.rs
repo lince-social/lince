@@ -52,6 +52,8 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
     let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
         "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
         "media":media::describe(),
+        "files":files::describe(),
+        "file_address":"Select an Explorer placement and a folder from its file_roots. Use its part and relative paths. A move can include a second root part. Every change needs review.",
         "selection":["select"],
         "events":["activated","pressed","released","cancelled","value"],
         "area_events":area::EVENTS,
@@ -99,6 +101,7 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
     });
     Ok(
         json!({"uid":uid,"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
+        "file_roots":files::discover(w,id)?,
         "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
         "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}),
     )

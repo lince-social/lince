@@ -350,6 +350,21 @@ impl Catalogue {
         self.push(label, select(json!([uid])));
         // These require a live owner on this exact placement. A generic
         // item kind or a template from another subject is insufficient.
+        // Explorer roots are addressed by the placement and a stable opaque
+        // part. A template never carries the granted path or backend token.
+        for root in entries(v, "file_roots").take(16) {
+            let Some(key) = root["part"][0].as_str().filter(|s| !s.is_empty()) else { continue };
+            let name = root["name"].as_str().unwrap_or(label);
+            for (member, args) in [
+                ("files/new-file", json!({"dir":"","name":""})),
+                ("files/new-folder", json!({"dir":"","name":""})),
+                ("files/move", json!({"entry":"","to":""})),
+                ("files/trash", json!({"entry":""})),
+                ("files/restore", json!({"original":"","stored":""})),
+            ] {
+                self.push(name, Call { part:vec![key.into()], args, ..call(member,uid) });
+            }
+        }
         if v["media"] == true {
             self.push(label, call("media", uid));
             self.push(label, Call { args: json!({}), ..call("media/start", uid) });

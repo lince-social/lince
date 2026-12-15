@@ -14,7 +14,7 @@ pub mod areas;
 pub mod boards;
 pub mod computed;
 pub mod effects;
-mod files;
+pub(crate) mod files;
 mod fiote;
 pub mod ide;
 mod insight;

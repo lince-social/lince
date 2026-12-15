@@ -44,6 +44,11 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "typed Geist request or permitted binding composition",
             "private revision, review, release and recovery",
         ),
+        "desktop" if family=="files" => (
+            "File Explorer placement and root hash",
+            "files/<op> within the current writable grant",
+            "reviewed change with owner receipt and recovery ticket for trash",
+        ),
         "desktop" => (
             "attached window, placement, component or control",
             "placement UID, part and semantic control key or live incarnation",
@@ -75,7 +80,7 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "port-conversions" => "laboratory ports, checked Link",
         "simulation" | "simulation-reads" => "design simulation/<op> on a named private session",
         "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
-        "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" =>
+        "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" =>
             "desktop <family>/<op> with the approved native address",
         "imported" => "design imported/<op> on a private document branch, with a copy UID and optional element path",
         "desk" => "design desk/<op> on the live desk grant UID and an offered local target",
@@ -141,6 +146,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "desktop-reads" => ("output", "value", "visible local subject", "native inspector"),
         "media" => ("input", "event", "local Square and source grant", "media controls"),
         "organ" | "castle" => ("input", "event", "local library and selection", "native library"),
+        "files" => ("input", "event", "local operator and writable grant", "file manager"),
         "placement" | "mesh" => ("input", "event", "current placement", "native placement editor"),
         "transfer-simulation" => ("input", "event", "authorized Transfer projection", "native simulation"),
         "imported" => ("input", "event", "private branch and selected occurrence", "document edit"),

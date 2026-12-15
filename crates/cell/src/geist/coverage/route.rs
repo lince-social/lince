@@ -4,7 +4,7 @@ use super::*;
 
 pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
     match (owner, family) {
-        ("desktop", "presentation" | "shortcuts" | "workspace" | "settings") =>
+        ("desktop", "presentation" | "shortcuts" | "workspace" | "settings" | "files") =>
             &[("desktop", "nested"), ("desktop", "park")],
         ("desktop" | "design", _) =>
             &[("desktop", "nested"), ("desktop", "park"), ("desktop", "null")],
@@ -25,6 +25,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "document" | "component" | "properties") =>
             "interface/src/geist/document.rs::invoke",
         ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
+        ("desktop", "files") => "interface/src/geist/files.rs::invoke",
         ("desktop", "organ" | "castle" | "transfer-simulation") => "interface/src/geist/features.rs::invoke",
         ("desktop", "placement" | "mesh") => "interface/src/canvas_host/topology/behavior.rs::perform",
         ("desktop", "controls") => "interface/src/geist/control.rs::invoke",
@@ -75,6 +76,7 @@ fn subject(family: &str) -> &str {
         "items" | "builders" => "placed item",
         "placement" | "mesh" => "placement and selected mesh",
         "organ" => "local component library",
+        "files" => "mounted File Explorer and writable grant",
         "castle" => "saved selection",
         "transfer-simulation" => "transfer preview",
         "imported" => "private scene branch and copy path",
@@ -103,6 +105,7 @@ fn subject(family: &str) -> &str {
 pub(super) fn address(family: &str, member: &str) -> Option<String> {
     match family {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
+        | "files"
         | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
         "simulation-edits" => Some(format!("simulation/edit/{member}")),
         "simulation-reads" => Some(member.into()),
@@ -168,6 +171,7 @@ fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
         ("form-ops", _) => Some("kernel/src/form.rs::evaluate"),
         ("form-triggers" | "form-effects" | "port-causality", _) => Some("kernel/src/form.rs::check"),
         ("items", _) => Some("interface/src/store.rs::declare_in"),
+        ("files", _) => Some("interface/src/adapter/files/operations.rs::commit"),
         _ => None,
     }
 }
@@ -204,6 +208,14 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     };
     add("owner", entry)?;
     if let Some(handler) = scoped_handler(family, member) { add("dispatch", handler)?; }
+    if family == "files" {
+        add("manual change","interface/src/adapter/files.rs::change")?;
+        add("discovery","interface/src/geist/files.rs::discover")?;
+        add("resolve","interface/src/geist/files.rs::operation")?;
+        add("grant","interface/src/adapter/files/operations.rs::prepare_change")?;
+        add("guard","interface/src/adapter/files/operations.rs::reviewed")?;
+        add("receipt","interface/src/geist/files.rs::receipt")?;
+    }
     if matches!(family, "bench"|"motions"|"group-selectors") {
         add("mechanical contract", "nucleus/src/geist/mechanics.rs::validate")?;
     }

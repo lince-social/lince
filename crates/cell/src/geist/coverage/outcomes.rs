@@ -147,6 +147,20 @@ fn layout(owner: &str, family: &str, member: &str) -> &'static [Output] {
         (_, "organ" | "castle" | "transfer-simulation" | "selection",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
         ],
+        (_, "files", "new-file" | "new-folder") => &[
+            ("/outcome/created","relative path",None,"applied"),
+        ],
+        (_, "files", "move") => &[
+            ("/outcome/from","relative path",None,"applied"),
+            ("/outcome/to","relative path",None,"applied"),
+        ],
+        (_, "files", "trash") => &[
+            ("/outcome/restore/original","relative path",None,"applied"),
+            ("/outcome/restore/stored","grant-local restore name",None,"applied"),
+        ],
+        (_, "files", "restore") => &[
+            ("/outcome/restored","relative path",None,"applied"),
+        ],
         ("engine","engine",_) => &[
             ("/created","nullable reference",None,"produced"),
             ("/data","operation-specific value",None,"produced"),

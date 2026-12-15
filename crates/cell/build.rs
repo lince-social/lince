@@ -422,6 +422,7 @@ fn main() {
             "Operation",
         ),
         ("controls", "interface/src/geist/control.rs", "Operation"),
+        ("files", "files/src/runs.rs", "FileOp"),
         ("jobs", "laboratory/src/geist/control/jobs.rs", "Operation"),
         (
             "methods",
@@ -462,7 +463,7 @@ fn main() {
             })
             .unwrap_or_else(|| panic!("Missing declaration {relative}::{ty}"));
         let style = match family {
-            "desktop-events" | "organ" | "castle" | "mesh" | "imported" | "desk" =>
+            "desktop-events" | "organ" | "castle" | "mesh" | "imported" | "desk" | "files" =>
                 Some("kebab-case".to_owned()),
             "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" =>
                 Some("snake_case".to_owned()),
@@ -525,6 +526,7 @@ fn main() {
         ("mesh", "interface/src/geist/features.rs", "MeshAction"),
         ("imported", "interface/src/geist/design/edits.rs", "ImportedAction"),
         ("desk", "interface/src/geist/design/edits.rs", "DeskAction"),
+        ("files", "interface/src/geist/files.rs", "Operation"),
     ] {
         let ty = sources.get(file).iter().find_map(|i|match i {
             Item::Enum(ty) if ty.ident==adapter => Some(ty),
@@ -957,6 +959,9 @@ fn handlers(sources: &mut Sources) -> Value {
             "list inspect invoke",
         ),
         ("desktop", "interface/src/geist/document.rs", "read invoke"),
+        ("desktop", "interface/src/geist/files.rs", "describe discover operation invoke receipt run"),
+        ("desktop", "interface/src/adapter/files.rs", "change"),
+        ("desktop", "interface/src/adapter/files/operations.rs", "prepare_change reviewed commit"),
         (
             "desktop",
             "interface/src/driver/bench_castle/owner.rs",

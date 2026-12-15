@@ -75,6 +75,46 @@ impl Scope {
         })
     }
 
+    /// Capture the directory identity without opening or creating the leaf.
+    /// All later creates and moves remain exclusive, even after a successful check.
+    pub fn vacant_identity(&self, path: &Path) -> Result<String> {
+        let (parent, name) = self.parent_slot(path)?;
+        match parent.symlink_metadata(&name) {
+            Ok(_) => return Err("An entry already exists at the destination".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(e.to_string()),
+        }
+        Ok(identity(&parent.metadata(".").map_err(|e| e.to_string())?))
+    }
+
+    /// A delegated restore must match the path written by trash, including
+    /// the original grant. Never follow a substituted journal or slot.
+    pub fn review_restore(&self, ticket: &TrashTicket) -> Result<Entry> {
+        use std::io::Read;
+        let invalid = "This deletion does not match its original location";
+        let relative = ticket.stored.strip_prefix(&self.path).map_err(|_| invalid)?;
+        let parts: Vec<_> = relative.components().collect();
+        if parts.len() != 3 || parts[0] != Component::Normal(".lince-trash".as_ref())
+            || !matches!(parts[1], Component::Normal(_)) || parts[2] != Component::Normal("item".as_ref()) {
+            return Err(invalid.into());
+        }
+        let slot = relative.parent().ok_or(invalid)?;
+        for part in [Path::new(".lince-trash"), slot] {
+            if !self.dir.symlink_metadata(part).map_err(|e| e.to_string())?.is_dir() {
+                return Err(invalid.into());
+            }
+        }
+        let journal = slot.join("original-path");
+        let expected = ticket.original.to_str().ok_or(invalid)?.as_bytes();
+        let meta = self.dir.symlink_metadata(&journal).map_err(|e| e.to_string())?;
+        if !meta.is_file() || meta.len() != expected.len() as u64 { return Err(invalid.into()); }
+        let mut original = Vec::new();
+        self.dir.open(&journal).map_err(|e| e.to_string())?.take(expected.len() as u64 + 1)
+            .read_to_end(&mut original).map_err(|e| e.to_string())?;
+        if original != expected { return Err(invalid.into()); }
+        self.entry(&ticket.stored)
+    }
+
     pub fn create_directory(&self, path: &Path) -> Result<()> {
         let (parent, name) = self.parent_slot(path)?;
         parent.create_dir(&name).map_err(|e| e.to_string())?;
@@ -173,7 +213,27 @@ impl Scope {
     }
 }
 
+fn identity(metadata: &Metadata) -> String {
+    #[cfg(unix)]
+    {
+        use cap_std::fs::MetadataExt;
+        format!("{}:{}:{}:{}:{}", metadata.dev(), metadata.ino(), metadata.ctime(),
+            metadata.ctime_nsec(), metadata.len())
+    }
+    #[cfg(not(unix))]
+    {
+        format!("{:?}:{:?}:{}:{}", metadata.created().ok(), metadata.modified().ok(),
+            metadata.len(), metadata.is_dir())
+    }
+}
+
 impl Entry {
+    /// Pin both the selected name's parent and the item an operator reviewed.
+    pub fn review_identity(&self) -> Result<String> {
+        let parent = self.parent.metadata(".").map_err(|e| e.to_string())?;
+        Ok(format!("{}/{}", identity(&parent), identity(&self.metadata)))
+    }
+
     fn validate(&self) -> Result<()> {
         let current = self
             .parent

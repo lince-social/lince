@@ -236,54 +236,12 @@ fn inside(scope: &Scope, path: &std::path::Path) -> Result<Arc<str>, String> {
         .ok_or_else(|| OUTSIDE.to_string())
 }
 
+mod operations;
+pub(crate) use operations::prepare_change;
+
 /// One change of files, inside grants made for reading and writing.
 fn change(grants: &FileGrants, op: FileOp) -> Result<OpDone, String> {
-    match op {
-        FileOp::NewFile { dir, name } => {
-            let made = place::join(&dir, &name);
-            let at = writable(grants, &made)?;
-            at.scope.create(&at.path)?;
-            Ok(OpDone::Created { place: made })
-        }
-        FileOp::NewFolder { dir, name } => {
-            let made = place::join(&dir, &name);
-            let at = writable(grants, &made)?;
-            at.scope.create_directory(&at.path)?;
-            Ok(OpDone::Created { place: made })
-        }
-        FileOp::Move { entry, to } => {
-            let (from, target) = (writable(grants, &entry)?, writable(grants, &to)?);
-            let moving = from.scope.entry(&from.path)?;
-            target.scope.move_entry(&moving, &target.path)?;
-            Ok(OpDone::Moved { from: entry, to })
-        }
-        FileOp::Trash { entry } => {
-            let at = writable(grants, &entry)?;
-            let going = at.scope.entry(&at.path)?;
-            let ticket = at.scope.trash(&going)?;
-            Ok(OpDone::Trashed {
-                ticket: Ticket {
-                    root: Arc::from(place::root_of(&entry)),
-                    original: inside(&at.scope, &ticket.original)?,
-                    stored: inside(&at.scope, &ticket.stored)?,
-                },
-            })
-        }
-        FileOp::Restore { ticket } => {
-            if !place::valid_rel(&ticket.original) || !place::valid_rel(&ticket.stored) {
-                return Err("This deletion cannot be undone".into());
-            }
-            let at = writable(grants, &ticket.root)?;
-            let stored = lince_editor::operations::TrashTicket {
-                original: at.scope.path.join(&*ticket.original),
-                stored: at.scope.path.join(&*ticket.stored),
-            };
-            at.scope.restore_trash(&stored)?;
-            Ok(OpDone::Restored {
-                place: place::join(&ticket.root, &ticket.original),
-            })
-        }
-    }
+    prepare_change(grants, op)?.commit()
 }
 
 /// A watch of `dirs`: each change the operating system reports becomes a [`Change`] in the run's

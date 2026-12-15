@@ -38,6 +38,10 @@ def plans(args):
     if suite in ("requirements", "all"):
         for fixture in requirements.FIXTURES:
             yield dict(name="ui-"+fixture, mode="requirements", fixture=fixture)
+    if suite in ("memory", "all"):
+        studies = [args.study]*2 if args.study else ["room","swing"]
+        yield dict(name="memory-"+(args.study or "mixed"), mode="memory",
+                   studies=studies*5, warm_opens=4)
     if suite in ("media", "all"):
         for mode in MEDIA:
             yield dict(name=mode, mode=mode)
@@ -79,7 +83,21 @@ def case(plan):
              'data "shared-scene"', "output 1920x1080 scale 1",
              "timeout 90", "patience 0", "settle 10", "resources"]
     software = plan["host"] == "software"
-    if mode in MEDIA:
+    if mode=="memory":
+        lines.append('place "display/memory"')
+        for name in plan["studies"]:
+            button,label = STUDIES[name]
+            lines += ['place "Laboratory"', 'wait for button "Geist" in "Laboratory"',
+                      'click button "Geist" in "Laboratory"', 'wait for button "Run experiment"']
+            if name!="room":
+                lines += [f'click button "{button}" in "Laboratory"',
+                          'wait for label "Laboratory status" value "Draft *"']
+            lines += ['click button "Run experiment" in "Laboratory"',
+                      f'wait for label "Geist scene view" value "{label}"',
+                      'hover button "Next step" in "Laboratory"', "settle 5", 'place "display/memory"',
+                      'click button "Remove this Castle from the workspace" in "Laboratory"',
+                      'wait gone group "Laboratory"', "settle 5", 'place "display/memory"']
+    elif mode in MEDIA:
         lines += ['place "Square"', 'wait for group "Square"', "settle 10",
                   'place "display/start"', "sleep 3"]
         if software and mode == "single":
@@ -277,7 +295,7 @@ def execute(args, plan, display, runtime, out):
                 env["GEIST_PRIVATE_CROPS"]="ci-synthetic"
         if plan["short"]:
             env["GEIST_SHORT"] = "1"
-        limit = 480 if plan["mode"] == "adoption" else 240
+        limit = 480 if plan["mode"] in ("adoption","memory") else 240
         cmd = ["timeout","-k","8",str(limit+10),str(args.bundle/"lince"),"drive","--one",str(run),
                "--host","headless","--limit",str(limit),str(script)]
         before = throttle()
@@ -331,8 +349,9 @@ def main():
     parser.add_argument("--host",choices=["software","niri","park"],required=True)
     parser.add_argument("--socket",help="Wayland socket if not inherited")
     parser.add_argument("--isolated",action="store_true")
-    parser.add_argument("--suite",choices=["all","requirements","motion","live","studies","media","proxy","adoption","idle"],required=True)
+    parser.add_argument("--suite",choices=["all","requirements","memory","motion","live","studies","media","proxy","adoption","idle"],required=True)
     parser.add_argument("--study",choices=STUDIES)
+    parser.add_argument("--only",help="Repeat one named media, proxy or requirements case")
     parser.add_argument("--scale",type=int,choices=(1,10,100))
     parser.add_argument("--repetition",type=int,choices=range(1,6))
     parser.add_argument("--short",action="store_true",help="Rehearsal only")
@@ -340,11 +359,16 @@ def main():
     parser.add_argument("--bundle",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     args = parser.parse_args()
-    if args.study and (args.suite not in ("live","motion")
-                       or args.suite=="live" and args.study not in ("room","swing")):
-        parser.error("Choose motion playback or a room or swing live controller")
+    if args.study and (args.suite not in ("live","motion","memory")
+                       or args.suite in ("live","memory") and args.study not in ("room","swing")):
+        parser.error("Choose motion playback or a room or swing live or memory trial")
     if (args.scale or args.repetition) and (args.suite not in ("motion","live") or args.short):
         parser.error("--scale and --repetition select full motion or live trials only")
+    trials = list(plans(args))
+    if args.only is not None:
+        if args.suite not in ("media","proxy","requirements") or not any(c["name"]==args.only for c in trials):
+            parser.error("Choose a named media, proxy or requirements trial in the selected suite")
+        trials = [c for c in trials if c["name"]==args.only or c["name"]=="ui-protein-filter"]
     os.umask(0o077)
     def interrupted(*_):
         raise KeyboardInterrupt
@@ -368,7 +392,7 @@ def main():
               revision=args.revision,short=args.short,build=build,runtime=runtime,
               digests=(args.bundle/"SHA256SUMS").read_text()))
         results, failures = [], []
-        for p in plans(args):
+        for p in trials:
             p.update(host=args.host,short=args.short,revision=args.revision,cpu=cpu,total_kib=memory)
             try:
                 print("Starting",p["name"],flush=True)

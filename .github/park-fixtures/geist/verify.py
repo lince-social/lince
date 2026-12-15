@@ -156,6 +156,76 @@ def media(plan, start, end, rows, device, summary):
                    slots_after_revoke=probe["slots_after_revoke"],aux_shared=probe["shared_auxiliary"])
 
 
+def process_memory(result,summary):
+    raw = result["process_memory"]
+    audits = [s["detail"] for s in result["steps"] if s["step"]=="resources"]
+    require(len(audits)==2,"Missing process baseline or final audit")
+    before,after = [a["status"]["rss_kib"] for a in audits]
+    peak,child = raw["process_peak_kib"],raw["child_peak_kib"]
+    pressure = raw["pressure"]
+    require(before>0 and after>0 and peak and peak>0 and child is not None
+            and raw["gpu_peak_active_bytes"]>=raw["gpu_active_bytes"]>=0
+            and raw["gpu_peak_active_bytes"]>0,"Missing Linux process or GPU high water mark")
+    require(all(pressure[k]==0 for k in ("active","reserved_bytes","reserved_cores",
+                "reserved_tasks","late_releases")),"Worker leases or late releases after trial")
+    # RUSAGE_CHILDREN covers reaped child processes. The launcher's cgroup
+    # peak, where available, has different scope. Never add these together.
+    summary["memory"] = dict(baseline_kib=before,final_kib=after,peak_kib=peak,
+        peak_growth_kib=max(0,peak-before),remaining_growth_kib=after-before,
+        child_peak_kib=child,worker=pressure,gpu_peak_active_bytes=raw["gpu_peak_active_bytes"],
+        gpu_baseline_kib=audits[0]["gpu"]["stage_kib"],gpu_final_kib=audits[-1]["gpu"]["stage_kib"])
+    if peak>8192*1024:
+        summary["misses"].append("application high water mark over 8192 MiB")
+
+
+def memory(plan,samples,summary):
+    warm = plan["warm_opens"]
+    require(warm==4 and len(plan["studies"])==10 and len(samples)==21,
+            "Expected one baseline and ten complete open/close pairs")
+    require(samples[0]["host"]["pressure"]["admissions"]==0 and samples[0]["views"]==0,
+            "Memory trial began with prior worker activity or a mounted view")
+    opened,closed = samples[1::2],samples[2::2]
+    for i,(a,b) in enumerate(zip(opened,closed),1):
+        require(a["views"]==a["scale"][2]==1 and a["scale"][3]>0
+                and b["views"]==b["scale"][2]==b["scale"][3]==0,
+                f"Missing view or retained scale target in pair {i}")
+        for sample in (a,b):
+            host = sample["host"]
+            p = host["pressure"]
+            require(p["admissions"]==i and p["peak_active"]==1 and not sample["children_running"]
+                    and all(p[k]==0 for k in ("active","reserved_bytes","reserved_cores","reserved_tasks",
+                                              "late_releases","refused","cancellations")),
+                    f"Unexpected worker count or incomplete release in pair {i}")
+            require(0<host["child_peak_kib"]<=1024*1024 and 0<p["peak_reserved_bytes"]<=1024**3
+                    and (p["peak_worker_bytes"] is None or 0<p["peak_worker_bytes"]<=1024**3),
+                    f"Missing worker RSS or exceeded job ceiling in pair {i}")
+            require(sample["sample"]["rss_kib"]>0 and sample["sample"]["content"]
+                    and sample["gpu_committed_bytes"]>0 and host["gpu_active_bytes"]>0,
+                    f"Missing process or GPU accounting in pair {i}")
+    plateau = {}
+    for state,series in (("open",opened),("closed",closed)):
+        values = {
+            "rss_kib":[s["sample"]["rss_kib"] for s in series],
+            "heap_kib":[s["sample"]["heap_in_use_kib"] for s in series],
+            "gpu_active_bytes":[s["host"]["gpu_active_bytes"] for s in series],
+            "gpu_committed_bytes":[s["gpu_committed_bytes"] for s in series],
+            "drm_resident_kib":[s["sample"]["gpu_resident_kib"] for s in series],
+            "row_nodes":[s["sample"]["content"]["row_nodes"] for s in series],
+            "items":[s["sample"]["content"]["items"] for s in series],
+            "fds":[s["fds"] for s in series],
+        }
+        plateau[state]={}
+        for metric,seq in values.items():
+            early,late = max(seq[:warm]),max(seq[warm:])
+            plateau[state][metric]=dict(samples=seq,warm_max=early,mixed_max=late,
+                                        ratio=late/early if early else None)
+            if metric in {"rss_kib","gpu_active_bytes","gpu_committed_bytes"} and late*4>early*5:
+                summary["misses"].append(f"{state} {metric} exceeds 1.25x warm maximum")
+            if state=="closed" and metric in {"row_nodes","items","fds"} and late>early:
+                summary["misses"].append(f"{metric} above the warm maximum after closing")
+    summary.update(warm_opens=warm,studies=plan["studies"],plateau=plateau)
+
+
 def measure(plan, result, usage):
     mode = plan["mode"]
     require(result["case"]=="ws110_geist_"+plan["name"].replace("-","_") and result["passed"]
@@ -197,6 +267,7 @@ def measure(plan, result, usage):
                    gpu_throttled_frames=sum(int(r[LIMITED]) for r in rows),
                    gpu_p95_ns=percentile(r[GPU] for r in rows if r[GPU]))
     steps = result["steps"]
+    process_memory(result,summary)
 
     def matches(command):
         return [s["detail"] for s in steps if s["step"]==f'place "display/{command}"']
@@ -245,6 +316,9 @@ def measure(plan, result, usage):
             summary["owner"] = owner
         else:
             require(m["owner"] is None,"Playback ran a live controller")
+            summary["final_samples"]=info["final_samples"]-m["before"]["final_samples"]
+            if measured:
+                require(summary["final_samples"]>0,"Timeline never reached its final scene")
         start,end = m["start_ns"],m["end_ns"]
         clicks = [p for p in trace["samples"] if start<=p["stage_ns"]<end]
         expected = 4 if plan["short"] else 120
@@ -309,6 +383,8 @@ def measure(plan, result, usage):
             require(at and at>=press["stage_ns"],"Unpresented adoption acknowledgement")
             times.append(at-press["stage_ns"])
         summary.update(cold_ns=times[0],p95_ns=percentile(times[1:]),adoptions=len(times))
+    elif mode=="memory":
+        memory(plan,matches("memory"),summary)
     elif mode=="requirements":
         clicks = [s["detail"]["at"] for s in steps if s["step"].startswith("click ")]
         require(clicks and all(0<=x<1920 and 0<=y<1080 for x,y in clicks),

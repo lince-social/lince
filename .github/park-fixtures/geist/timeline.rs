@@ -101,19 +101,27 @@ struct Controls {
     position: Signal<f64>,
     live: Signal<Option<Arc<Picture>>>,
     clicks: Cell<u64>,
+    final_samples: Cell<u64>,
 }
 
 pub(super) fn attach(w: &mut World, layer: NodeIdx, position: Signal<f64>, timeline: Arc<Timeline>) {
+    // A measurement must never pin the last picture after its view closes.
+    if !matches!(std::env::var("LINCE_GEIST_DISPLAY").as_deref(),Ok("motion"|"live"|"proxy")) { return; }
     if let Some(view) = LIMIT.get().and_then(|a|a.excessive.as_ref()) {
         // The ordinary Stage owner must actually refuse the next whole copy.
         w.update_scale_view(layer, view.clone());
     }
     let live = w.signal(None::<Arc<Picture>>);
-    w.set_ext(Rc::new(Controls { timeline, layer, position, live, clicks: Cell::new(0) }));
+    w.set_ext(Rc::new(Controls { timeline, layer, position, live, clicks: Cell::new(0), final_samples:Cell::new(0) }));
 }
 
 pub(super) fn picture(w:&mut World,fallback:Arc<ScaleView>)->Arc<ScaleView> {
-    w.ext::<Controls>().and_then(|c|w.get(c.live)).map_or(fallback,|p|p.image.clone())
+    let Some(c) = w.ext::<Controls>() else { return fallback; };
+    if let Some(p) = w.get(c.live) { return p.image.clone(); }
+    if w.peek(c.position).unwrap_or_default() as usize + 1 == c.timeline.frames.len() {
+        c.final_samples.set(c.final_samples.get()+1);
+    }
+    fallback
 }
 
 pub(super) fn caption(w:&mut World,fallback:Arc<str>)->Arc<str> {
@@ -121,7 +129,8 @@ pub(super) fn caption(w:&mut World,fallback:Arc<str>)->Arc<str> {
 }
 
 pub(super) fn pressed(w: &World, delta: f64) {
-    if delta == 1. && let Some(c) = w.ext::<Controls>() {
+    if delta == 1. && let Some(c) = w.ext::<Controls>()
+        && w.peek(c.position).unwrap_or_default() < (c.timeline.frames.len()-1) as f64 {
         c.clicks.set(c.clicks.get() + 1);
     }
 }
@@ -140,6 +149,7 @@ pub(crate) fn info(w: &mut World) -> Result<serde_json::Value, String> {
         "peak_per_copy":admission.peak, "limit":DISPLAY_LIMIT,
         "rejected_instances":DISPLAY_REJECTED.load(Ordering::Acquire),
         "samples":counts.len(), "presses":c.clicks.get(), "main":t.main, "alternate":t.alternate,
+        "final_samples":c.final_samples.get(),
         "triangles_min":counts.iter().map(|r|r.1).min(),
         "triangles_max":counts.iter().map(|r|r.1).max(),
         "instances_min":counts.iter().map(|r|r.0).min(),
@@ -170,7 +180,7 @@ pub(crate) fn advance(w: &mut World, at: usize, picture:Option<Arc<Picture>>, pr
     if let Some(c) = w.ext::<Controls>() {
         if picture.is_some() { w.set(c.live,picture); }
         if !press {
-            w.set(c.position, (at % (c.timeline.frames.len() - 1)) as f64);
+            w.set(c.position, at as f64);
         }
     }
 }

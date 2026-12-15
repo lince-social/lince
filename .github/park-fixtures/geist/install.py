@@ -52,6 +52,9 @@ replace(driver / "suite.rs", "    let picture = o.host == DriveHost::Headless &&
         crate::driver::run::display::ENABLED.store(true,std::sync::atomic::Ordering::Release);
     }
     let picture = o.host == DriveHost::Headless && !native;""")
+replace(driver / "suite.rs", '            record["drive"]["ws110_host"] = json!', """
+            record["drive"]["process_memory"] = crate::driver::run::display::process_memory();
+            record["drive"]["ws110_host"] = json!""")
 replace(driver / "run.rs", "            Step::Place(name) => self.place(name),", """
             Step::Place(name) if name.starts_with("display/") => self.display(name),
             Step::Place(name) => self.place(name),""")
@@ -99,6 +102,23 @@ replace(Path("crates/worker/src/launcher.rs"), '            command.env("LD_LIBR
 
 # Keep only the most recent 8192 records. One process carries one display trial.
 replace(stage / "mod.rs", "Ring::new(524288)", "Ring::new(8192)", 2)
+# Sum concurrent live allocations instead of adding peaks that may never
+# coexist. Shared-block slack and driver-owned memory are separate samples.
+ledger = Path("crates/stage/src/gpu/ledger.rs")
+append(ledger, """
+pub static DISPLAY_LIVE: AtomicU64 = AtomicU64::new(0);
+pub static DISPLAY_PEAK: AtomicU64 = AtomicU64::new(0);""")
+replace(ledger, "        Counted { owner, bytes }", """
+        if owner.on_stage_device() {
+            let active=DISPLAY_LIVE.fetch_add(bytes,Ordering::Relaxed)+bytes;
+            DISPLAY_PEAK.fetch_max(active, Ordering::Relaxed);
+        }
+        Counted { owner, bytes }""")
+replace(ledger, "        LEDGER.bytes[i].fetch_sub(self.bytes, Ordering::Relaxed);", """
+        if self.owner.on_stage_device() {
+            DISPLAY_LIVE.fetch_sub(self.bytes, Ordering::Relaxed);
+        }
+        LEDGER.bytes[i].fetch_sub(self.bytes, Ordering::Relaxed);""")
 replace(stage / "mod.rs", "            host: self.host.stats(),", """
             host: {
                 let mut info = self.host.stats();

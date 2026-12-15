@@ -31,21 +31,57 @@ def trace(mode):
                 output_traces=dict(uninterrupted=True,outputs=[dict(width=1920,height=1080,scale=1)]))
     after = dict(requested=10,admitted=10,peak_per_copy=5,limit=16384,rejected_instances=0,
                  instances_min=5*10,instances_max=5*10,triangles_min=240,triangles_max=240,
-                 main="With behavior",alternate="Ordinary room",presses=4)
+                 main="With behavior",alternate="Ordinary room",presses=4,final_samples=1)
     live = dict(roles=10,enabled=True,warm_batches=25,batches=100,events=1000,peak_angle_rad=0.02)
-    movement = dict(before=dict(presses=0),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
+    movement = dict(before=dict(presses=0,final_samples=0),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
                     issued=4,expected_frames=120,skipped=0,owner=live if mode=="live" else None)
     scale = dict(memory=[1,1000,1,1024],camera=[100,100,720,384],visible=[100,100,720,384],
                  views=[dict(size=[720,384],frames=120,triangles=240)])
-    data.update(steps_run=4,steps_total=4)
+    data.update(steps_run=6,steps_total=6,process_memory=dict(process_peak_kib=1000,child_peak_kib=400,
+                gpu_active_bytes=24,gpu_peak_active_bytes=32,
+                pressure=dict(reserved_bytes=0,reserved_cores=0,reserved_tasks=0,active=0,late_releases=0)))
     data["steps"] = [dict(step=f'place "display/{mode}"',detail=movement),
                      dict(step='place "display/scale"',detail=scale.copy()),
                      dict(step='place "display/scale"',detail=scale),
                      dict(step="settle 10",detail=dict(rest=True,outputs=[[1920,1080,16_666_667,False]]))]
+    data["steps"].extend(dict(step="resources",detail=dict(status=dict(rss_kib=n),gpu=dict(stage_kib=20)))
+                         for n in (500,700))
     return plan,data,dict(peak_kib=1000)
 
 
 class Controls(unittest.TestCase):
+    def test_memory_pairs_and_releases(self):
+        plan = next(run.plans(SimpleNamespace(suite="memory",study=None)))
+        script = run.case(dict(plan,host="software"))
+        self.assertEqual(script.count('place "display/memory"'),21)
+        self.assertEqual(script.count('click button "Remove this Castle from the workspace"'),10)
+        def sample(i):
+            views = i%2
+            p = dict(admissions=(i+1)//2,peak_active=1,reserved_bytes=0,reserved_tasks=0,reserved_cores=0,
+                     peak_reserved_bytes=1024**3,peak_worker_bytes=None,active=0,late_releases=0,
+                     refused=0,cancellations=0)
+            return dict(host=dict(pressure=p,child_peak_kib=400,gpu_active_bytes=64),
+                        scale=[1,512,views,views*1024],views=views,gpu_committed_bytes=1024,
+                        sample=dict(rss_kib=1000,content=dict(row_nodes=4,items=views),
+                                    heap_in_use_kib=120,gpu_resident_kib=256),children_running=False,fds=20)
+        samples = [sample(i) for i in range(21)]
+        def check():
+            summary = dict(misses=[])
+            verify.memory(plan,samples,summary)
+            return summary["misses"]
+        self.assertEqual(check(),[])
+        samples[20]["sample"]["rss_kib"]=1251
+        self.assertTrue(check())
+        samples[20]["sample"]["rss_kib"]=1250
+        self.assertEqual(check(),[])
+        for owner,key,value in ((samples[10],"views",1),(samples[15]["host"],"child_peak_kib",0),
+                (samples[19]["host"]["pressure"],"reserved_bytes",1),
+                (samples[20]["host"]["pressure"],"admissions",9)):
+            previous,owner[key] = owner[key],value
+            with self.assertRaises(ValueError):
+                check()
+            owner[key] = previous
+
     def test_mandatory_order_and_nested_no_capture(self):
         cases = list(run.plans(SimpleNamespace(suite="requirements")))
         self.assertEqual(cases[0]["fixture"],"protein-filter")

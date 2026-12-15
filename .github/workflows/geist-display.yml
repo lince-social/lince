@@ -100,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [requirements, motion, live, studies, media, proxy, adoption, idle]
+        case: [requirements, memory, motion, live, studies, media, proxy, adoption, idle]
     steps:
       - uses: actions/checkout@v4
         with:

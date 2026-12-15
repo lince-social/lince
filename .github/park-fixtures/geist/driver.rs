@@ -91,10 +91,44 @@ fn setup(w: &mut World) -> Option<(tokio::runtime::Handle, Arc<Engine>)> {
 
 fn short() -> bool { std::env::var_os("GEIST_SHORT").is_some() }
 
+#[allow(unsafe_code, reason = "Linux getrusage returns separate peaks for this process and its reaped children")]
+fn peak_kib(who: libc::c_int) -> Option<u64> {
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::uninit();
+    // SAFETY: getrusage initializes the complete structure on success. The
+    // pointer is writable and valid for the duration of the call.
+    if unsafe { libc::getrusage(who, usage.as_mut_ptr()) } != 0 { return None; }
+    // SAFETY: the kernel returned success above.
+    u64::try_from(unsafe { usage.assume_init() }.ru_maxrss).ok()
+}
+
+pub(crate) fn process_memory() -> Value {
+    use lince_stage::gpu::ledger;
+    json!({
+        "process_peak_kib":peak_kib(libc::RUSAGE_SELF),
+        "child_peak_kib":peak_kib(libc::RUSAGE_CHILDREN),
+        "pressure":lince_laboratory::geist::worker::admission::pressure(),
+        "gpu_active_bytes":ledger::DISPLAY_LIVE.load(Ordering::Relaxed),
+        "gpu_peak_active_bytes":ledger::DISPLAY_PEAK.load(Ordering::Relaxed),
+    })
+}
+
 impl Run<'_> {
     pub(super) fn display(&mut self, command: &str) -> Told {
         if !ENABLED.load(Ordering::Acquire) { return Err("Not an isolated display case".into()); }
         let outcome = match command {
+            "display/memory" => {
+                let (reply,rx) = std::sync::mpsc::channel();
+                self.send(StageCtl::ProbeScale { reply });
+                let probe = rx.recv_timeout(Duration::from_secs(5)).map_err(|_|"Missing scale memory")?;
+                let sample = crate::memory::brief(self.r.poster.as_ref());
+                let views = probe.views.iter().filter(|(_,_,frames,v)| v.size==[720,384] && *frames>0).count();
+                let allocations = lince_stage::gpu::ledger::snapshot();
+                let committed = lince_stage::gpu::ledger::stage_device_bytes(&allocations);
+                json!({"sample":sample, "host":process_memory(),
+                    "children_running":children_running(), "views":views,
+                    "scale":probe.memory,"gpu_committed_bytes":committed,
+                    "fds":std::fs::read_dir("/proc/self/fd").map_err(|e|e.to_string())?.count()})
+            }
             "display/start" => {
                 let subject = find::ask(self.poster()?, |w|square::subject(w))??;
                 let (runtime, engine) = find::ask(self.poster()?, setup)?.ok_or("Cell offline")?;
@@ -158,7 +192,8 @@ impl Run<'_> {
         if found.found.disabled { return Err("Playback control disabled".into()); }
         let poster = self.poster()?.clone();
         let before = find::ask(&poster, timeline::info)??;
-        if before["samples"].as_u64().unwrap_or_default() < 3 {
+        let samples = before["samples"].as_u64().unwrap_or_default() as usize;
+        if samples < 3 {
             return Err("Expected a moving study".into());
         }
         let (warm, frames, stride, offset) = if short() {
@@ -168,6 +203,9 @@ impl Run<'_> {
         };
         let pending = Arc::new(AtomicBool::new(false));
         let (mut skipped,mut clicks) = (0usize,0usize);
+        // Include the final state even for long sequences in the shorter
+        // rehearsal. Never leave Next step pressed against the end stop.
+        let mut phase = if short() { samples.saturating_sub(warm+8) } else { 0 };
         let mut live = if controlled {
             Some(timeline::Live::prepare(before["main"]=="Before decision",warm,frames)?)
         } else { None };
@@ -180,6 +218,10 @@ impl Run<'_> {
             thread::sleep(Duration::from_nanos(at.saturating_sub(now_ns())));
             if index == warm + frames { break; }
             let press = index >= warm && (index - warm) % stride == offset;
+            if index+1 >= warm && (index+1-warm)%stride==offset && (index+phase)%samples==samples-1 {
+                phase+=1;
+            }
+            let sample = (index+phase)%samples;
             if press {
                 let button = lince_wire::button::LEFT;
                 self.pointer(point, PointerCtl::Press {button});
@@ -193,7 +235,7 @@ impl Run<'_> {
                 let ready = pending.clone();
                 let picture = live.as_mut().and_then(|group|group.pose(at,index>=warm));
                 poster.post(move |w| {
-                    timeline::advance(w,index,picture,press);
+                    timeline::advance(w,sample,picture,press);
                     ready.store(false,Ordering::Release);
                 });
             }

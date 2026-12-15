@@ -6,7 +6,7 @@ use lince_laboratory::geist::{scenarios::portable, site::project};
 use lince_scene::ids::SlotId;
 use std::path::Path;
 
-fn call(subject: &str, member: &str, args: Value) -> Call {
+pub(super) fn call(subject: &str, member: &str, args: Value) -> Call {
     Call {
         owner: "design".into(),
         subject: subject.into(),
@@ -27,7 +27,7 @@ fn save(cases: &mut Cases, member: &str, proof: &Value, failure: &str) {
     );
 }
 
-async fn read(owner: &dyn Owner, query: Call) -> Value {
+pub(super) async fn read(owner: &dyn Owner, query: Call) -> Value {
     let member = query.member.clone();
     let ask = Intent::Read(query);
     assert!(owner.handle(Some("visitor"), ask.clone()).await.is_err());
@@ -37,7 +37,7 @@ async fn read(owner: &dyn Owner, query: Call) -> Value {
         .unwrap_or_else(|e| panic!("{member}: {e}"))
 }
 
-async fn publish(owner: &dyn Owner, cases: &mut Cases, edit: Call, ticket: &str) -> Value {
+pub(super) async fn publish(owner: &dyn Owner, cases: &mut Cases, edit: Call, ticket: &str) -> Value {
     let check = Intent::Check(edit.clone());
     assert!(owner.handle(Some("visitor"), check.clone()).await.is_err());
     let offer = owner

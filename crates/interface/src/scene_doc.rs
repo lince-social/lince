@@ -1399,6 +1399,16 @@ fn selected(w: &mut World, d: &Docs, items: &[ItemId]) {
 }
 
 #[cfg(test)]
+pub(crate) fn mount_saved_for_test(w:&mut World, ws:Pid, dir:&std::path::Path) {
+    let session=tests::saved(dir);
+    let docs=w.ext::<Docs>().expect("installed document host");
+    let mut slots=docs.slots.borrow_mut();
+    let slot=slots.entry(ws).or_default();
+    slot.view=Arc::new(session.view());
+    slot.session=Some(Box::new(session));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1550,7 +1560,7 @@ mod tests {
     }
 
     /// A new scene with a Bracket placed once, saved into a new folder under `dir`.
-    fn saved(dir: &std::path::Path) -> Session {
+    pub(super) fn saved(dir: &std::path::Path) -> Session {
         let mut s = Session::default();
         ui_run(&mut s, Command::New).unwrap();
         ui_run(

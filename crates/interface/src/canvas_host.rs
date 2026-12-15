@@ -13,6 +13,8 @@ pub(crate) mod kanban;
 pub(crate) mod native_parts;
 pub(crate) mod physical;
 mod snapshot;
+#[cfg(test)]
+pub(crate) mod mounted_tests;
 pub(crate) mod topology;
 
 use crate::adding::{Adder, NewItem};

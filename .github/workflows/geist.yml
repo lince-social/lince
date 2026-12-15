@@ -61,7 +61,7 @@ jobs:
           LINCE_GEIST_SOURCE_AUDIT: ${{ github.sha }}
         run: |
           set -eo pipefail
-          sudo apt-get install -y --no-install-recommends patchelf
+          bash .github/actions/linux-build/ubuntu.sh patchelf
           mkdir -p target
           # The public debug archive contains only a digest. A fresh,
           # off-artifact capability enables this run's native owner counters.
@@ -198,7 +198,7 @@ jobs:
         shell: bash
         run: |
           set -eo pipefail
-          sudo apt-get install -y --no-install-recommends patchelf
+          bash .github/actions/linux-build/ubuntu.sh patchelf
           mkdir -p target
           cargo build --locked --release -p lince-laboratory --bin lince-laboratory-worker \
             --message-format=json-render-diagnostics > target/release.jsonl

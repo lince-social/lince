@@ -121,8 +121,7 @@ jobs:
           CASE: ${{ matrix.case }}
         run: |
           set -euo pipefail
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libfontconfig1 \
+          bash .github/actions/linux-build/ubuntu.sh --update mesa-vulkan-drivers libfontconfig1 \
             fonts-dejavu-core python3-pil libpipewire-0.3-0 libasound2t64 libpulse0 libspeechd2 libseat1 \
             libwayland-client0 libwayland-server0 libxkbcommon0 libinput10 ffmpeg
           cd target/isolated

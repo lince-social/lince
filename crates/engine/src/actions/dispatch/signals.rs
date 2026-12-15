@@ -32,7 +32,11 @@ impl Engine {
                 let unit = match source_kind.as_str() {
                     "geist" => {
                         crate::karma_geist::require_operator()?;
-                        crate::karma_geist::Producer::parse(&source)?.unit
+                        let producer=crate::karma_geist::Producer::parse(&source)?;
+                        if !schedule.is_empty() && !producer.arguments.is_empty() {
+                            return Err(EngineError::Consequence("A fresh Rule calculation has no independent schedule".into()));
+                        }
+                        producer.unit
                     }
                     "command" => None,
                     _ => return Err(EngineError::Consequence("Unknown Signal producer".into())),

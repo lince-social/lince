@@ -2816,6 +2816,9 @@ impl<H: Host> Stage<H> {
         presented: bool,
         host_seq: Option<u64>,
     ) {
+        if presented {
+            self.media_presented(o, serial, ts);
+        }
         if self.surfaces.owing.is_empty() {
             return;
         }

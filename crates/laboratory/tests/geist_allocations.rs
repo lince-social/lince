@@ -49,10 +49,13 @@ fn decision_thread_uses_reserved_storage() {
         ..Default::default()
     };
     let batches = performance::batches(&policy, schedule, meter::read, || false).unwrap();
-    let within = batches.iter().all(|b| b.allocation_count == Some(0));
+    let shared = performance::owner_batches(&measurement::frozen(), schedule, meter::read, || false).unwrap();
+    let within = batches.iter().all(|b| b.allocation_count == Some(0))
+        && shared.iter().filter(|b| b.route == performance::Path::Prepared).all(|b|
+            b.allocations == Some(0) && b.release_allocations == Some(0) && b.interruption_allocations == Some(0));
     measurement::record(
         &json!({"profile":"release-allocations","policy":"frozen-angle-rate-target",
-        "seed":measurement::SEED,"schedule":schedule,"batches":batches,"allocation_budget_met":within}),
+        "seed":measurement::SEED,"schedule":schedule,"batches":batches,"owners":shared,"allocation_budget_met":within}),
     );
     assert!(
         within,

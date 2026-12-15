@@ -7,6 +7,8 @@ use crate::geist::{Digest, fingerprint};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod action;
+pub use action::{Bounds, Cue, Drive, Interpolation, MotionReport, Operation, Program, Release, Sample, Space, Utterance, UtteranceGate};
 mod mechanism;
 pub use mechanism::{Collider, Mechanism, Pin};
 mod readback;
@@ -15,7 +17,23 @@ mod redesign;
 pub use redesign::Redesign;
 mod solver;
 pub(in crate::geist::control) use solver::Solver;
-pub use solver::{JointReading, Response, Stats};
+pub use solver::{JointReading, MediumReading, Membership, Response, Stats};
+
+/// A physical port number is local to its plant schema. The corresponding
+/// design reading is intentionally separate from a force or impulse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub struct AxisPorts {
+    pub selection: usize,
+    pub axis: usize,
+    pub design: usize,
+    pub position: usize,
+    pub rate: usize,
+    pub effort: usize,
+    pub impulse: usize,
+    pub active: usize,
+    pub generation: usize,
+    pub free_body: bool,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
@@ -32,9 +50,16 @@ pub struct Settings {
     /// Named, independently controlled fields inside the root grant.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub fields: BTreeMap<String, Field>,
+    /// Opt a named field into two-way momentum exchange. Its initial
+    /// velocity is the field's declared translation. Geometry continues on
+    /// the authored trajectory, while fluid velocity responds to bodies.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub medium_kg: BTreeMap<String, f64>,
     /// Prepared changes in ascending (time, selection) order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub redesigns: Vec<Redesign>,
+    #[serde(skip_serializing_if = "Program::empty")]
+    pub program: Program,
     pub mechanism: Option<Mechanism>,
     pub max_force_n: f64,
     pub max_torque_nm: f64,
@@ -51,7 +76,9 @@ impl Default for Settings {
             gravity_m_s2: [0.; 3],
             area: None,
             fields: BTreeMap::new(),
+            medium_kg: BTreeMap::new(),
             redesigns: Vec::new(),
+            program: Program::default(),
             mechanism: None,
             max_force_n: 10.,
             max_torque_nm: 1.,
@@ -194,6 +221,10 @@ struct Axis {
     port: usize,
     channel: Channel,
     start: f64,
+    /// World-space unit direction fixed at the observation. Only a
+    /// translating rail can use it to turn travel into a displacement.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rail_world: Option<[f64; 3]>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -246,6 +277,26 @@ impl Body {
 }
 
 impl Plant {
+    /// Uses the same order as snapshot, including the extra drive space
+    /// occupied by explicit mechanism actuators. Fixed parts have no ports.
+    pub fn axis_ports(&self) -> Vec<AxisPorts> {
+        let n = self.dimensions();
+        let drives = self.drives();
+        let mut map = Vec::with_capacity(n);
+        for (index, role) in self.roles.iter().enumerate() {
+            let active = 2 * (n + index);
+            for (axis, source) in role.axes.iter().enumerate() {
+                let position = map.len();
+                map.push(AxisPorts {
+                    selection: role.selection, axis, design: source.port, position, rate: n + position,
+                    effort: position, impulse: drives + position, active, generation: active + 1,
+                    free_body: role.free,
+                });
+            }
+        }
+        map
+    }
+
     fn body(&self, role: &Role) -> &Body {
         self.settings
             .overrides
@@ -302,6 +353,8 @@ impl Plant {
                     || a.port >= super::MAX_CHANNELS
                     || a.channel.kind != super::super::Kind::Real
                     || !a.channel.accepts(a.start)
+                    || a.rail_world.is_some_and(|v| r.free || a.channel.unit != "m"
+                        || !finite(v) || (v.iter().map(|x| x*x).sum::<f64>() - 1.).abs() > 1e-8)
                     || !matches!(a.channel.unit.as_str(), "rad" | "m")
                     || (r.free && (a.channel.unit == "m") != (i < 3))
                 {
@@ -333,6 +386,10 @@ impl Plant {
                 return Err("Solid mass needs a positive density and a movable body".into());
             }
         }
+        if s.medium_kg.iter().any(|(key, kg)| !s.fields.contains_key(key) || !(1e-9..=1e12).contains(kg)) {
+            return Err("Choose a named field with a finite positive reaction mass".into());
+        }
+        s.program.validate(self)?;
         self.validate_redesigns()?;
         solver::Layers::new(self)?;
         Ok(())
@@ -455,7 +512,9 @@ impl Plant {
             .collect::<Vec<_>>();
         let base = (self.revision, keys, &inputs, &outputs, limits, &s.mechanism);
         let hash =
-            if s.force_sources() == 0 && s.redesigns.is_empty() && s.solid_density_kg_m3.is_empty()
+            if !s.program.empty() || !s.medium_kg.is_empty() {
+                fingerprint(&(base, s, &self.roles), 4 << 20)?
+            } else if s.force_sources() == 0 && s.redesigns.is_empty() && s.solid_density_kg_m3.is_empty()
             {
                 fingerprint(&base, 4 << 20)?
             } else {
@@ -499,7 +558,58 @@ impl Plant {
     }
 }
 
+/// One committed, typed observation of a rail. Reads never manufacture a
+/// motor. An owner attaches that separately to one reviewed occurrence.
+#[derive(Clone, Debug, Serialize)]
+pub struct Rail {
+    pub occurrence: String,
+    pub parent: String,
+    pub relation: String,
+    pub axis: usize,
+    pub axis_world: [f64; 3],
+    pub origin_world_m: [f64; 3],
+    pub limits_m: [f64; 2],
+    pub position_m: f64,
+    pub writable: bool,
+}
+
 impl Scene {
+    fn rail_frame(&self, t: &super::Target, i: usize) -> Result<([f64; 3], [f64; 3]), String> {
+        let occurrence = &t.selection.occurrence;
+        let relation = &self.document.placements[&occurrence.placement].relations[i];
+        let parent = self.document.frame(relation.with).map_err(|e| e.to_string())?;
+        let frame = parent.compose(&relation.base.in_metres_of(t.unit));
+        Ok((frame.metres(), doc::rotate(frame.rotation, [0., 0., 1.])))
+    }
+
+    pub fn rail(&self, axis: usize) -> Result<Rail, String> {
+        let [t] = self.targets.as_slice() else {
+            return Err("Choose exactly one occurrence for a rail".into());
+        };
+        let occurrence = &t.selection.occurrence;
+        if !occurrence.path.is_empty() || self.document.hidden(occurrence) {
+            return Err("Select a visible placement with an authored rail".into());
+        }
+        let &(port, Property::Relation(i)) = t.ports.iter()
+            .filter(|(_, p)| matches!(p, Property::Relation(_)))
+            .nth(axis).ok_or("This joint axis is unavailable")? else {
+                return Err("Missing rail coordinate".into());
+            };
+        let channel = &self.schema.inputs[port];
+        let relation = &self.document.placements[&occurrence.placement].relations[i];
+        if channel.unit != "m" {
+            return Err("Choose a translating rail. Angular coordinates use radians".into());
+        }
+        let (origin_world_m, axis_world) = self.rail_frame(t, i)?;
+        Ok(Rail {
+            occurrence: occurrence.placement.pid().ulid(), parent: relation.with.pid().ulid(),
+            relation: relation.name.to_string(), axis, axis_world, origin_world_m,
+            limits_m: [channel.min, channel.max], position_m: self.values[port],
+            writable: port < self.schema.outputs.len()
+                && relation.writer == doc::relation::Writer::Author,
+        })
+    }
+
     /// Resolve authored axes once, withdrawing all unsupported coordinates.
     /// Constrained placements use their declared joint limits. Mounted
     /// surfaces, hidden targets and observation-only roles supply no drives.
@@ -524,6 +634,12 @@ impl Scene {
                     port,
                     channel: channel.clone(),
                     start: self.values[port],
+                    rail_world: match property {
+                        Property::Relation(i) if channel.unit == "m" => {
+                            Some(self.rail_frame(t, i)?.1)
+                        }
+                        _ => None,
+                    },
                 });
             }
             if axes.is_empty() {

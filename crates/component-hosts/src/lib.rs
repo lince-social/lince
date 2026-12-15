@@ -584,6 +584,8 @@ pub struct OpenSimulation(pub Rc<dyn Fn(&mut World, String)>);
 pub struct SimulationDiscussion(pub Rc<dyn Fn(&mut World, String, String)>);
 pub struct TransferSimulation(pub Rc<dyn Fn(&mut World, TransferSimulationRequest)>);
 
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(tag = "op", content = "args", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum TransferSimulationRequest {
     Promise {
         transfer: serde_json::Value,
@@ -735,6 +737,7 @@ pub struct RoomChoice {
 /// An element's Room, as the old "Room and local placement" rows showed it (the scene's `Room`
 /// and `RoomMember`).
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub enum RoomFacts {
     /// The element is a Room: its name, and whether its ambient light is on.
     Room { name: Arc<str>, ambient: bool },
@@ -753,6 +756,8 @@ pub enum RoomFacts {
 /// The anchors a Room makes in front of its home (the old "Add floor proxy", "Add wall proxy",
 /// "Add desk anchor", "Add computer anchor").
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub enum RoomAnchor {
     Floor,
     Wall,
@@ -762,6 +767,7 @@ pub enum RoomAnchor {
 
 /// A material's values (the scene's `MaterialSpec`).
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct MaterialFacts {
     pub lit: bool,
     /// "Plain", "Grain", "Tiles", "Brushed" or "Asset".
@@ -780,6 +786,7 @@ pub struct MaterialFacts {
 
 /// An attached light's values (the scene's `LightSpec` and its place beside the element).
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Serialize)]
 pub struct LightFacts {
     pub enabled: bool,
     /// From the element's centre, in units: x, y and height.
@@ -797,6 +804,8 @@ pub struct LightFacts {
 /// The fields of the old "Apply material and light fields": each applied to what the element has
 /// (its material, its attached light), all or nothing.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct AppearanceFields {
     pub colour: [f32; 4],
     pub repeat: f32,
@@ -811,6 +820,8 @@ pub struct AppearanceFields {
 
 /// A change to an element's placement in 3D or its look there, saved as one undo step.
 #[derive(Clone, Debug, PartialEq)]
+#[derive(serde::Deserialize, schemars::JsonSchema)]
+#[serde(tag = "op", content = "args", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum PlacementEdit {
     /// The slab's depth set (1–100,000), stepped by this many units, or back to the default.
     Depth(f64),
@@ -873,15 +884,28 @@ pub enum PlacementEdit {
     DetachRoom,
     /// The element joins Room `room` where it stands (the old "Parent to").
     JoinRoom {
+        #[serde(deserialize_with = "placement_key")]
+        #[schemars(with = "String")]
         room: u128,
     },
     /// The element (and its group) stands on anchor `anchor` of Room `room`, turned as it is, and
     /// joins the Room (the old "Align with": 12 units off a floor or wall, 80 above a desk or
     /// computer).
     AlignWith {
+        #[serde(deserialize_with = "placement_key")]
+        #[schemars(with = "String")]
         room: u128,
+        #[serde(deserialize_with = "placement_key")]
+        #[schemars(with = "String")]
         anchor: u128,
     },
+}
+
+// Placement IDs are wider than JSON integers. Adapters resolve external
+// placement UIDs before passing decimal keys to this wire boundary.
+fn placement_key<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u128, D::Error> {
+    let key = <String as serde::Deserialize>::deserialize(d)?;
+    key.parse().map_err(serde::de::Error::custom)
 }
 
 /// Reads and changes an element's placement in 3D and its look there in the saved scene, hosted by

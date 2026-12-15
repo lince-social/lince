@@ -48,6 +48,19 @@ impl Default for World {
         }
     }
 }
+// Dynamics belong to the sampled schema. Position, speed, target and wind
+// are measured channels and may change within that same generation. Keep
+// revision 1 for the original fixtures and stay exact in JSON consumers.
+fn physics_revision<const N: usize>(actual: [f64;N], original: [f64;N]) -> u64 {
+    if actual == original { return 1; }
+    let mut h = blake3::Hasher::new();
+    h.update(b"laboratory-physics/v1");
+    for v in actual { h.update(&v.to_bits().to_le_bytes()); }
+    let hash = h.finalize();
+    let mut prefix = [0;8];
+    prefix.copy_from_slice(&hash.as_bytes()[..8]);
+    2 + u64::from_le_bytes(prefix) % ((1<<53)-2)
+}
 impl World {
     pub fn hover() -> Self {
         Self::Hover {
@@ -72,10 +85,11 @@ impl World {
                 target_rad,
             } => {
                 body.validate(*start)?;
+                let parameters = |p:&Pendulum|[p.mass_kg,p.length_m,p.damping,p.gravity];
                 Snapshot {
                     schema: Schema {
                         identity: "Laboratory/hinge".into(),
-                        revision: 1,
+                        revision: physics_revision(parameters(body),parameters(&Pendulum::default())),
                         inputs: vec![
                             Channel::real("angle", "rad", -1e6, 1e6),
                             Channel::real("rate", "rad/s", -1e6, 1e6),
@@ -99,7 +113,7 @@ impl World {
                 Snapshot {
                     schema: Schema {
                         identity: "Laboratory/floating-board".into(),
-                        revision: 1,
+                        revision: physics_revision([board.mass_kg],[0.2]),
                         inputs: vec![
                             Channel::real("height", "m", -1e6, 1e6),
                             Channel::real("speed", "m/s", -1e6, 1e6),
@@ -429,12 +443,49 @@ impl Simulation {
     pub fn now(&self) -> u64 {
         self.at
     }
+    /// A physical reset at the current settled boundary. Keep the decision
+    /// clock monotonic and withdraw the old level without recreating the owner.
+    pub(crate) fn reset_hinge_state(&mut self) -> Result<(), String> {
+        if !matches!(&self.system, System::Swing(_)) {
+            return Err("Only a hinge can use this reset".into());
+        }
+        self.state.copy_from_slice(&self.start);
+        self.release()
+    }
     pub fn state(&self) -> &[f64] {
         &self.state
     }
     pub fn levels(&self) -> &[f64] {
         &self.scratch[self.state.len()..]
     }
+    /// This boundary belongs to the already resolved offer. Late or
+    /// duplicate deliveries cannot turn into a second action on resume.
+    pub fn submit_motion(&mut self, at_ns: u64, revision: u64, cue: motion::Cue) -> Result<(), String> {
+        if at_ns != self.at || revision != self.schema.revision {
+            return Err("Motion offer or clock changed".into());
+        }
+        match &mut self.system {
+            System::Physical(s) => s.submit_motion(cue, self.at, &self.state),
+            _ => Err("This world has no motion owner".into()),
+        }
+    }
+
+    /// Manual takeover preserves instantaneous momentum, while clearing
+    /// the queued path and any remaining feedback setpoint.
+    pub fn release_motion(&mut self, selection: usize) -> Result<(), String> {
+        match &mut self.system {
+            System::Physical(s) => s.release_motion(selection),
+            _ => Err("This world has no motion owner".into()),
+        }
+    }
+
+    pub fn motion_report(&self, selection: usize) -> Option<motion::MotionReport> {
+        match &self.system {
+            System::Physical(s) => s.motion_report(selection),
+            _ => None,
+        }
+    }
+
     pub fn advance(&mut self) -> Result<(), String> {
         self.advance_until(&|| false)
     }
@@ -729,6 +780,9 @@ fn run_episode<D: drive::Driver>(
     stop: impl Fn() -> bool,
 ) -> Result<Comparison, String> {
     let mut ordinary = compare.then(|| sim.clone());
+    if let Some(Simulation { system: System::Physical(solver), .. }) = &mut ordinary {
+        solver.passive();
+    }
     let mut result = Comparison {
         frames: Vec::with_capacity(if compare {
             p.goal.horizon.min(121) as usize

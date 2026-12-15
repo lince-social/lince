@@ -33,6 +33,12 @@ use crate::StoreError;
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Origin {
+    Operand {
+        key: String,
+        reference: String,
+        prefix: String,
+        context: String,
+    },
     Rule {
         position: usize,
     },
@@ -169,7 +175,12 @@ pub async fn enqueue(
         } else {
             None
         };
-    let request_id = legacy.as_ref().unwrap_or(&request.id);
+    let request_id = if let Origin::Operand { key, context, .. } = &request.origin {
+        payload["query_context"] = serde_json::from_str(context).map_err(protocol)?;
+        key
+    } else {
+        legacy.as_ref().unwrap_or(&request.id)
+    };
     payload["request_id"] = request_id.clone().into();
     let uid = nucleus::new_uid("e");
     let at = now.to_rfc3339();

@@ -24,7 +24,7 @@ use crate::activity::{compatible, cycle_through, strongly_connected};
 use crate::refusal::Refusal;
 
 mod transaction;
-pub use transaction::{Checkpoint, Input, SettleError};
+pub use transaction::{Checkpoint, Input, PreparedBoundary, SettleError};
 
 /// A domain of the master, by index.
 pub type DomainId = u32;

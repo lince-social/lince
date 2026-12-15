@@ -6,7 +6,7 @@ use lince_kernel::{DomainId, Master};
 use membership::{Arbiter, Channel, Group};
 
 pub struct LiftGroup {
-    cohort: Cohort,
+    pub(super) cohort: Cohort,
     clock: Master,
     boards: BTreeMap<Subject, (DomainId, f64)>,
     leases: Arbiter,
@@ -60,6 +60,14 @@ impl LiftGroup {
     }
 
     pub fn advance_to(&mut self, at: Time) -> Result<u64, &'static str> {
+        self.advance_recorded(at, |_| {})
+    }
+
+    /// Expiry can precede the next visible frame. Emit each disposition
+    /// at its actual decision deadline even when multiple frames elapse.
+    pub fn advance_recorded(
+        &mut self, at: Time, mut emit: impl FnMut(Receipt),
+    ) -> Result<u64, &'static str> {
         if at < self.now()
             || !(at - self.now()).is_multiple_of(MS)
             || (at - self.now()) / MS > 1_000_000 / self.boards.len().max(1) as u64
@@ -82,7 +90,9 @@ impl LiftGroup {
             if self.now() != due {
                 return Err("board integration failed");
             }
-            drop(self.expire(0)?);
+            for receipt in self.expire(0)? {
+                emit(receipt);
+            }
         }
         Ok(work)
     }
@@ -158,6 +168,13 @@ impl LiftGroup {
         mode: Selection,
         candidates: &[Candidate],
     ) -> Result<Vec<Change>, &'static str> {
+        self.update_scoped(revisions, area, mode, candidates, None)
+    }
+
+    pub fn update_scoped(
+        &mut self, revisions: Revisions, area: Volume, mode: Selection,
+        candidates: &[Candidate], changed: Option<&BTreeSet<Subject>>,
+    ) -> Result<Vec<Change>, &'static str> {
         if candidates.len() > 256 {
             return Err("board candidate capacity");
         }
@@ -168,7 +185,7 @@ impl LiftGroup {
             }
         }
         let now = self.now();
-        let changes = self.cohort.update(now, revisions, area, mode, &live)?;
+        let changes = self.cohort.update_scoped(now, revisions, area, mode, &live, changed)?;
         for c in &changes {
             if !c.transient && c.transition == Transition::Exit {
                 self.clear(

@@ -1,0 +1,355 @@
+"""Generate the required source perimeter before Cargo and reconcile after CI.
+
+No counts from file names, number of templates, or numbers of Rust tests.
+Whole-product syntax candidates are retained apart from the native operation
+denominator until their owner establishes the semantic operation or alias.
+"""
+from collections import Counter, defaultdict
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tomllib
+
+
+TARGET = Path("target")
+OUT = TARGET / "geist-actions"
+PLAN = TARGET / "geist-source-plan.json"
+SYNTAX = TARGET / "geist-syntax.jsonl"
+
+
+def git(*args):
+    return subprocess.check_output(["git", *args])
+
+
+def save(path, obj):
+    path.write_text(json.dumps(obj, sort_keys=True, indent=2, allow_nan=False) + "\n")
+
+
+def load(path):
+    return json.loads(path.read_bytes()) if path.is_file() else {}
+
+
+def lines(path):
+    if path.is_file():
+        with path.open() as source:
+            for row in source:
+                yield json.loads(row)
+
+
+def sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def revision():
+    expected = os.environ["GITHUB_SHA"]
+    if not re.fullmatch("[a-f0-9]{40}", expected) or git("rev-parse", "HEAD").decode().strip() != expected:
+        raise ValueError("Source audit requires exactly the workflow revision")
+    return expected
+
+
+def plan():
+    root = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
+    packages = {}
+    files = {}
+    source_hashes = {}
+    head = revision()
+    for member in root["members"]:
+        for path in sorted(Path(".").glob(member)):
+            config = tomllib.loads((path / "Cargo.toml").read_text())
+            name = config["package"]["name"]
+            if name in packages:
+                raise ValueError(f"Duplicate package {name}")
+            subroot = path.relative_to("crates").as_posix()
+            targets = [path / "src/main.rs", path / "src/lib.rs"]
+            targets.extend((path / "src/bin").glob("*.rs"))
+            targets.extend((path / "src/bin").glob("*/main.rs"))
+            targets.extend(path / binary["path"] for binary in config.get("bin", []) if "path" in binary)
+            if "path" in config.get("lib", {}):
+                targets.append(path / config["lib"]["path"])
+            package = dict(root=subroot, manifest=(path / "Cargo.toml").as_posix(),
+                           features=config.get("features", {}),
+                           platforms=sorted(config.get("target", {})),
+                           entry_points=sorted({p.as_posix() for p in targets if p.is_file()}),
+                           dependencies=sorted(config.get("dependencies", {})))
+            review = path / "tests/geist-source-routes.json"
+            if review.is_file():
+                package.update(review=review.as_posix(), review_sha256=sha(review.read_bytes()))
+            packages[name] = package
+            # Inventory production code, including disabled targets. Keep test
+            # bodies out of both the source and registration denominators.
+            for source in sorted((path / "src").rglob("*.rs")):
+                relative = source.relative_to(path / "src")
+                if any(s in {"tests","test","benches"} for s in relative.parts):
+                    continue
+                if source.stem in {"tests","test"} or source.stem.endswith("_tests"):
+                    continue
+                if source.is_symlink() or source.resolve() != source.absolute():
+                    raise ValueError(f"Unreviewed source redirect {source}")
+                key = source.relative_to("crates").as_posix()
+                if key in files:
+                    raise ValueError(f"Multiple packages claim {key}")
+                files[key] = name
+                source_hashes[key] = sha(source.read_bytes())
+    if not files or not packages:
+        raise ValueError("Missing workspace source declarations")
+    changes = git("diff", "--binary", "HEAD", "--", "Cargo.toml", "Cargo.lock", "crates", ".github")
+    save(PLAN, dict(revision=head, packages=packages, files=sorted(files), ownership=files, source_hashes=source_hashes,
+                    changes=dict(patch_sha256=sha(changes),
+                                 paths=git("diff","--name-only","HEAD").decode().splitlines(),
+                                 untracked=git("ls-files","--others","--exclude-standard","--",
+                                               "Cargo.toml","Cargo.lock","crates",".github").decode().splitlines())))
+
+
+def report():
+    OUT.mkdir(exist_ok=True, parents=True)
+    head = revision()
+    perimeter = load(PLAN)
+    coverage = load(OUT / "coverage.json")
+    suite = load(OUT / "report.json")
+    routes = load(OUT / "native-routes.json")
+    links = load(OUT / "native-links.json")
+    inventory = coverage.get("implementation", {})
+    source_files = set()
+    unknown = []
+    control_sites = []
+    pending_owners = []
+    reasons = []
+    expected = set(perimeter.get("files", []))
+    if not expected or perimeter.get("revision") != head:
+        reasons.append("missing or stale package manifest")
+    if not inventory or inventory.get("revision") != head or suite.get("revision") != head:
+        reasons.append("missing or stale implementation report")
+    if not routes or routes.keys() != coverage.get("families", {}).keys():
+        reasons.append("missing or inconsistent native route table")
+    def source_name(kind, file, scope, symbol):
+        return (kind, file, tuple(scope), symbol)
+    declarations = {}
+    for package, meta in perimeter.get("packages",{}).items():
+        if "review" not in meta:
+            continue
+        review = Path(meta["review"])
+        if not review.is_file() or review.is_symlink() or sha(review.read_bytes()) != meta["review_sha256"]:
+            reasons.append(f"stale route review for {package}")
+            continue
+        for record in load(review):
+            key = record["source"]
+            if key in declarations or not re.fullmatch("[a-f0-9]{64}", key):
+                reasons.append(f"ambiguous or invalid source route {package}")
+                continue
+            declarations[key] = (package, record)
+    linked_candidates = []
+    seen_candidates = set()
+    # Only the subsystem can turn an unresolved candidate into a non-operation
+    # or owner alias. Record supporting details even on incomplete runs.
+    with (OUT / "source-candidates.jsonl").open("w") as raw:
+        for row in lines(SYNTAX):
+            path = row["file"]
+            if path in source_files or path not in expected or row.get("revision") != head:
+                reasons.append(f"duplicate, unknown or stale syntax result {path}")
+            source_files.add(path)
+            if row.get("error"):
+                reasons.append(f"could not classify {path}")
+            package = perimeter.get("ownership", {}).get(path)
+            content = perimeter.get("source_hashes",{}).get(path)
+            if path in expected and sha((Path("crates") / path).read_bytes())!=content:
+                reasons.append(f"source changed after enumeration {path}")
+            for entry in row["candidates"]:
+                kind = entry["kind"]
+                # Changing even one enum arm or declaration creates a fresh
+                # identity. A new click site cannot inherit a sibling's proof.
+                declaration = {k:v for k,v in entry.items() if k!="mapped"}
+                source_id = sha(json.dumps([package,path,content,declaration],sort_keys=True).encode())
+                if source_id in seen_candidates:
+                    reasons.append(f"ambiguous source candidate {source_id}")
+                seen_candidates.add(source_id)
+                entry["source_id"] = source_id
+                entry.update(file=path, package=package, revision=head)
+                source = source_name(kind,path,entry["module"],entry["symbol"])
+                if kind == "family":
+                    entry["state"] = "source family" if entry["mapped"] else "requires classification"
+                    if not entry["mapped"]:
+                        unknown.append(dict(source=source_id, package=package, file=path, module=entry["module"],
+                                            symbol=entry["symbol"], members=[m["symbol"] for m in entry["members"]]))
+                    elif any(family not in routes for family in entry["mapped"]):
+                        reasons.append(f"unavailable required source {source}")
+                elif kind == "control":
+                    entry["state"] = "control site, no independent proof of a semantic route"
+                    entry["resolve"] = "desktop controls by current subject and part"
+                    control_sites.append(dict(source=source_id, package=package, file=path, module=entry["module"],
+                                              function=entry["source"], symbol=entry["symbol"],
+                                              ordinal=entry["ordinal"]))
+                elif kind == "owner":
+                    owners = {desc["owner"] for desc in routes.values() if path in desc["handlers"]}
+                    entry["state"] = "owner handler" if owners else "unclassified owner"
+                    entry["owners"] = sorted(owners)
+                    if not owners and path != "engine/src/geist/declaration.rs":
+                        pending_owners.append(source)
+                else:
+                    entry["state"] = "compare against authorized runtime attachments"
+                if source_id in declarations:
+                    owner, record = declarations[source_id]
+                    if owner != package or kind not in {"control","family"} or entry["mapped"]:
+                        reasons.append(f"source review does not match {source_id}")
+                    else:
+                        linked_candidates.append((entry, record))
+                raw.write(json.dumps(entry,sort_keys=True) + "\n")
+    for source_id in sorted(declarations.keys()-seen_candidates):
+        reasons.append(f"stale source review {source_id}")
+    if source_files != expected:
+        reasons.append(f"{len(expected - source_files)} product sources missing in syntax audit")
+    # A repeatable row has a unique semantic identity, distinct route IDs,
+    # a declaration version and an exact profile. Deployment keys cannot be
+    # reused by unrelated operations. Human aliases keep their own link.
+    identities = {}
+    deployments = {}
+    by_scope = defaultdict(lambda: defaultdict(Counter))
+    route_ids = set()
+    for row in lines(OUT / "native-operations.jsonl"):
+        key = row["key"]
+        if key in identities or not row["deployments"] or not row["routes"]:
+            reasons.append(f"duplicate or unreachable declaration {key}")
+        if not row.get("source_linked"):
+            reasons.append(f"unlinked handler {key}")
+        identities[key] = row
+        for scope in row["deployments"]:
+            category = scope["client"] + "/" + scope["backend"]
+            if scope["id"] in deployments:
+                reasons.append(f"duplicate deployment {scope['id']}")
+            deployments[scope["id"]] = key
+            by_scope[category][row["owner"]]["declared"] += 1
+        for route in row["routes"]:
+            if route["id"] in route_ids or not route["linked"]:
+                reasons.append(f"duplicate or unresolved native link {route['id']}")
+            route_ids.add(route["id"])
+            if sorted(route["clients"]) != sorted(d["id"] for d in row["deployments"]):
+                reasons.append(f"deployment mismatch {route['id']}")
+    if not identities or len(identities) != coverage.get("declared"):
+        reasons.append("missing or empty native denominator")
+    actual = {}
+    for row in lines(OUT / "operation-evidence.jsonl"):
+        key = row["identity"]
+        if row["revision"] != head or key in actual or key not in identities:
+            reasons.append(f"stale, duplicate or unknown fixture evidence {key}")
+            continue
+        actual[key] = row
+    if actual.keys() != identities.keys():
+        reasons.append("missing operation evidence")
+    # Each optional package review identifies its source by the fingerprint
+    # above, and supplies targets for every source member or the single
+    # control site. No wildcard, implied sibling or family-wide fallback.
+    reviewed = {}
+    for source, record in linked_candidates:
+        source_id = source["source_id"]
+        expected_members = {m["symbol"] for m in source.get("members", [source])}
+        targets = record.get("targets", {})
+        if targets.keys()!=expected_members or not expected_members:
+            reasons.append(f"incomplete source review {source_id}")
+            continue
+        valid = True
+        for member, mapping in targets.items():
+            key = mapping.get("operation")
+            native = identities.get(key,{})
+            links_to_owner = {item["handler"] for item in native.get("routes",[]) if item["linked"]}
+            if (not native or mapping.get("handler") not in links_to_owner or not mapping.get("reason")
+                    or mapping.get("cases")!=native.get("expected_cases")
+                    or actual.get(key,{}).get("direct_positive_and_negative") is not True):
+                valid = False
+        if valid:
+            reviewed[source_id] = record
+    save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed))
+    unknown = [s for s in unknown if s["source"] not in reviewed]
+    control_sites = [s for s in control_sites if s["source"] not in reviewed]
+    # A successful call may return a queued operation or a private proposal.
+    # These counts prove only that the named boundary was reached. Never
+    # substitute them for a case's independent state or receipt assertions.
+    programs = {item["case"]: item for item in suite.get("runs", [])}
+    observed = defaultdict(lambda: defaultdict(list))
+    for path in sorted(OUT.glob("owner-receipts-*.jsonl")):
+        program = path.stem.removeprefix("owner-receipts-").rsplit("-", 1)[0]
+        if program not in programs:
+            reasons.append(f"unattributed owner trace {path.name}")
+            continue
+        for receipt in lines(path):
+            if (set(receipt) != {"key","boundary","returned_ok"} or receipt["key"] not in identities
+                    or receipt["boundary"] not in {"read","check","apply"}
+                    or not isinstance(receipt["returned_ok"], bool)):
+                reasons.append(f"invalid owner trace {path.name}")
+                continue
+            observed[receipt["key"]][receipt["boundary"]].append({
+                "program": program, "source": path.name,
+                "outcome": programs[program].get("outcome"), "returned_ok": receipt["returned_ok"]})
+    if not observed:
+        reasons.append("missing opt-in owner observations")
+    save(OUT / "owner-boundaries.json",dict(revision=head,observations=observed))
+    unexercised = sorted(key for key in identities if actual.get(key, {}).get("direct_positive_and_negative") is not True)
+    for category, owners in by_scope.items():
+        report_scope = inventory.get("by_deployment", {}).get(category, {})
+        if {name: fields["declared"] for name, fields in owners.items()} != report_scope.get("owners"):
+            reasons.append(f"mismatched owner counts in {category}")
+    if set(by_scope) != inventory.get("by_deployment", {}).keys():
+        reasons.append("inconsistent deployments")
+    # Keep package ownership and stage-to-code links so a missing path can
+    # be investigated without reproducing a whole run.
+    paths = defaultdict(list)
+    for item in lines(OUT / "implementation-cases.jsonl"):
+        for stage in sorted({c.get("stage") for c in item["cases"] if c.get("stage")}):
+            paths[stage].append(dict(fixture=item["fixture"], family=item["family"],
+                                     declaration=item["declaration"], operation=item["operation"],
+                                     handler=item["handler"], functions=item["functions"], gaps=item["gaps"],
+                                     cases=[c["case"] for c in item["cases"] if c.get("stage") == stage]))
+    if not links or not paths:
+        reasons.append("missing lifecycle or stage code paths")
+    verified = None if not actual else len(identities) - len(unexercised)
+    # A valid software run still has an incomplete native verdict when a
+    # source has no classification, a declaration is stale, or no authority
+    # and refusal pair reached the owner. A headless absence belongs to its
+    # deployment. Neither a duplicate registration nor a schema is evidence.
+    pending_families = {
+        name: dict(owner=row.get("owner"), status=row.get("status"),
+                   invalid=row.get("invalid"), additional=row.get("additional"),
+                   duplicate=row.get("duplicate"), wrong_type=row.get("field_comparison",{}).get("wrongly_typed"))
+        for name,row in coverage.get("families",{}).items()
+        if row.get("status") != "described"
+    }
+    native_gaps = dict(
+        unreviewed_owner=len(pending_owners), unreviewed_families=len(unknown),
+        unreviewed_control_sites=len(control_sites), unresolved_owner_families=len(pending_families),
+        unclassified_dynamic_owners=len(coverage.get("unclassified",[])),
+        missing_owner_pair=len(unexercised),
+    )
+    native_complete = (not reasons and bool(identities) and verified == len(identities)
+                       and not any(native_gaps.values()))
+    status = dict(revision=head, source=inventory, working_changes=perimeter.get("changes"),
+                  packages=perimeter.get("packages"), source_candidates="source-candidates.jsonl",
+                  reviewed_sources="reviewed-sources.json",
+                  source_routes="native-operations.jsonl", instances=coverage.get("extensions"),
+                  owner_boundaries="owner-boundaries.json",
+                  clients=inventory.get("by_deployment"), by_stage=paths, cases=links.get("case_sources"),
+                  verdicts="operation-evidence.jsonl", current_authority=coverage.get("deployments"),
+                  operations=len(identities) if identities else None, verified_fixture=verified,
+                  verified_target_scene=None, unavailable_in_selected_model=None,
+                  unreviewed_candidates=unknown, unexercised=unexercised, gaps=reasons,
+                  unclassified_owners=pending_owners, unresolved_owner_families=pending_families,
+                  unreviewed_controls=control_sites, native_gaps=native_gaps,
+                  native_coverage_complete=native_complete,
+                  complete=False, note="Software-only evidence cannot verify the selected target scene or physical devices.")
+    save(OUT / "implementation.json",status)
+    if "GITHUB_STEP_SUMMARY" in os.environ:
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            print("### Native operation coverage",file=summary)
+            print(coverage.get("summary","No source report was emitted."),file=summary)
+            print(f"Direct fixtures with positive and refusal receipts covered {verified if verified is not None else 'an unknown number of'} operations.",file=summary)
+            print(f"{len(unknown)} additional enum families need semantic review. The report keeps controls, owners and operation receipts separate.",file=summary)
+            print(f"Strict native coverage {'passed' if native_complete else 'remains open'}.",file=summary)
+    if reasons:
+        raise ValueError(reasons[:12])
+
+
+if __name__ == "__main__":
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise SystemExit("Run source reconciliation only in the isolated Actions checkout")
+    {"plan":plan,"report":report}[sys.argv[1]]()

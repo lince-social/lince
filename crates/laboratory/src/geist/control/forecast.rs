@@ -15,6 +15,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 mod evaluate;
+pub mod journal;
+mod linear;
 mod measure;
 mod planning;
 mod reference;
@@ -63,11 +65,30 @@ pub struct Dataset {
     pub rows: Vec<Transition>,
 }
 
+/// The extra *live* inputs after state and applied actions. No private
+/// trajectory, example reading or optimizer state belongs in a model card.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Interface {
+    pub generation: Digest,
+    pub events: Vec<Channel>,
+    pub period_ns: Option<u64>,
+}
+
 fn accepts(channels: &[Channel], values: &[f64]) -> bool {
     channels.len() == values.len() && channels.iter().zip(values).all(|(c, &v)| c.accepts(v))
 }
 
 impl Dataset {
+    pub fn interface(&self) -> Result<Interface,String> {
+        self.validate()?;
+        Ok(Interface {
+            generation:self.schema.digest()?,
+            events:self.event_channels.clone(),
+            period_ns:self.period_ns,
+        })
+    }
+
     fn width(&self) -> usize {
         self.schema.inputs.len()
             + self.schema.outputs.len()

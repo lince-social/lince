@@ -706,3 +706,19 @@ fn final_comparisons_are_matched_and_disjoint_from_earlier_trials() {
         assert!(training::Trainer::resume(&serde_json::to_vec(&damaged).unwrap()).is_err());
     }
 }
+
+#[test]
+fn shared_owner_reports_passive_checked_and_prepared_traces_without_wall_claims() {
+    let bytes = package::export_network(&Network::new(Schema::AngleRateTarget,27),27,false,0).unwrap();
+    let schedule = performance::Schedule { warmup: 2, samples: 4, repetitions: 1, wall_paced: false };
+    let reports = performance::owner_batches(&bytes,schedule,||None,||false).unwrap();
+    assert_eq!(reports.len(),12);
+    for count in [1,10,100] {
+        let active = reports.iter().filter(|r| r.roles == count && r.route != performance::Path::Passive)
+            .collect::<Vec<_>>();
+        assert_eq!(active.len(),3);
+        assert!(active.iter().all(|r| r.trace == active[0].trace && r.allocations.is_none()
+            && r.skipped == 0 && r.duplicate == 0 && !r.wall_paced));
+    }
+    assert!(performance::owner_batches(&bytes,schedule,||None,||true).is_err());
+}

@@ -83,6 +83,7 @@ impl Engine {
             }
         }
         tx.commit().await?;
+        self.recover_geist_readings().await?;
         Ok(())
     }
 
@@ -147,7 +148,16 @@ impl Engine {
                 if now.timestamp_millis() >= deadline {
                     return Err(invalid("Late Geist reply"));
                 }
-                let fact = self.append_geist_sample(&mut tx, &request, &result, now, signer.as_ref()).await?;
+                let fact = if matches!(&request.origin, super::Origin::Operand { .. }) {
+                    let signal = request.binding.signal.as_ref().ok_or_else(|| invalid("Missing operand Signal"))?;
+                    if result.value.is_none() || result.confidence_ppm.unwrap_or(0) < signal.minimum_confidence_ppm
+                        || now.timestamp_millis() >= request.issued_at_ms.saturating_add(i64::from(signal.ttl_ms)) {
+                        return Err(invalid("Fresh operand missing, expired or below confidence threshold"));
+                    }
+                    None
+                } else {
+                    self.append_geist_sample(&mut tx, &request, &result, now, signer.as_ref()).await?
+                };
                 let done = store::sqlx::query(
                     "UPDATE karma_geist_delivery SET reply = ?, sample_uid = ?, completed_at = ?
                      WHERE invocation_id = ? AND input_digest = ? AND effect_uid = ? AND reply IS NULL

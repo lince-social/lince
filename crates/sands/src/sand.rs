@@ -498,6 +498,11 @@ const FIELD_PAD: f32 = 0.0;
 /// How far outside a Square its focus ring is drawn: the old `Outline::offset` of 4 px.
 const SQUARE_RING_OFFSET: f32 = 4.0;
 
+/// Optional live layer under the Square's authored text. The host owns
+/// the stream lifetime independently of the portable Sand definition.
+#[derive(Debug)]
+pub struct Presentation(pub fn(&mut World, ItemId, NodeIdx));
+
 /// The builder of a Sand.
 pub fn sand(store: Rc<Store>, def: SandDef) -> Builder {
     Rc::new(move |w: &mut World, item: ItemId, root: NodeIdx| {
@@ -537,6 +542,9 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
         d.name.clone()
     };
     if button {
+        // The native event channel follows the stable placement and this part.
+        // Legacy names remain presentation data and still drive the old handlers.
+        w.part_key(frame, "square.activate");
         let (name, event, toggles) = (d.name.clone(), d.event.clone(), d.toggles.clone());
         look::make_button(w, frame, Some(label), move |w| {
             if !event.is_empty() {
@@ -564,11 +572,13 @@ fn build(w: &mut World, item: ItemId, root: NodeIdx, k: &Rc<Kept>) {
             send(w, if on { HOVERED_ON } else { HOVERED_OFF }, &name)
         });
     }
+    if let Some(layer) = w.ext::<Presentation>() {
+        (layer.0)(w, item, frame);
+    }
     let edit = k.edit;
     for (index, a) in d.areas.iter().enumerate() {
         area(w, frame, k, index, a, edit);
     }
-    let _ = item;
 }
 
 /// One text area under the Square: a scroll container at its place, its text inside. An editable

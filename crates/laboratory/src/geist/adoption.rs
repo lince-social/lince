@@ -186,7 +186,7 @@ impl<'a> Branch<'a> {
         match read(&dir.join("awaiting-scene"), INDEX_LIMIT) {
             Ok(bytes) => {
                 let pending: Pending = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-                let manifest = branch.manifest(pending.root)?;
+                let manifest = branch.prepared(pending.root)?;
                 let head = branch.read_head()?;
                 if !manifest.products.contains_key(&Product::Journal)
                     || (head != manifest.parent && head != Some(pending.root))
@@ -194,7 +194,7 @@ impl<'a> Branch<'a> {
                     return Err("scene intent disagrees with current branch".into());
                 }
                 let ops =
-                    lince_journal::codec::decode(&branch.product(pending.root, Product::Journal)?)
+                    lince_journal::codec::decode(&branch.blob(manifest.products[&Product::Journal], LIMIT)?)
                         .map_err(|_| "invalid pending journal operations")?;
                 let edit = lince_journal::model::Edit {
                     actor: None,
@@ -335,7 +335,19 @@ impl<'a> Branch<'a> {
         }
     }
 
+    /// A content address proves integrity, never publication. Until a
+    /// journal intent is reconciled, *all* public reads are barred. A
+    /// historical generation also needs its durable acknowledgement.
     pub fn manifest(&self, root: Digest) -> Result<Manifest, String> {
+        let head = self.head()?;
+        let manifest = self.prepared(root)?;
+        if head != Some(root) && self.receipt(manifest.transaction)? != Some(root) {
+            return Err("This generation was prepared but has no commit decision".into());
+        }
+        Ok(manifest)
+    }
+
+    fn prepared(&self, root: Digest) -> Result<Manifest, String> {
         let manifest: Manifest =
             serde_json::from_slice(&self.blob(root, INDEX_LIMIT)?).map_err(|e| e.to_string())?;
         if manifest.version != 1 {

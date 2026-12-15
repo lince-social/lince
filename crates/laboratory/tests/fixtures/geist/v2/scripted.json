@@ -1,0 +1,22 @@
+{
+  "version":2,"kind":"delayed-command","id":"installed-lift","seed":"7",
+  "connection":"binding","stream":"media","legacy":"scenes",
+  "aliases":[{"subject":"lift","owner":"hoist","instance":"private-a"}],
+  "initial":{"height_m":0,"generation":"1","clock":"simulation","epoch":"7"},
+  "experiment":{"permission":"private","mode":"scripted","max_events":8,"max_steps":2,"external_calls":0},
+  "schema":{"reading":{"path":"/stroke","unit":"mm"},"action":{"member":"raise","path":"/distance","unit":"m"}},
+  "events":[
+    {"id":"1","generation":"1","at_ns":"10000000","end_ns":"10000000","mm":250,"decision":"apply"},
+    {"id":"1","generation":"1","at_ns":"10000000","end_ns":"10000000","mm":250,"decision":"replay"},
+    {"id":"2","generation":"1","at_ns":"40000001","end_ns":"20000000","mm":500,"decision":"expired"},
+    {"id":"3","generation":"1","at_ns":"50000000","end_ns":"50000000","mm":"250mm","decision":"malformed"},
+    {"id":"4","generation":"1","at_ns":"60000000","end_ns":"60000000","mm":501,"decision":"range"},
+    {"id":"5","generation":"1","at_ns":"70000000","end_ns":"70000000","mm":125,"decision":"apply"},
+    {"id":"6","generation":"2","at_ns":"80000000","end_ns":"80000000","mm":500,"decision":"retired"},
+    {"id":"7","generation":"1","at_ns":"90000000","end_ns":"90000000","mm":500,"decision":"budget"}
+  ],
+  "receipts":[["1","10000000",0.25],["5","70000000",0.125]],
+  "measurements":{"height_m":{"absolute":1e-12,"relative":1e-12}},
+  "final":{"height_m":0.375,"effects":2,"external_calls":0},
+  "omissions":["raw_audio","provider_payload"]
+}

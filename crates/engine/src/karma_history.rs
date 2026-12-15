@@ -44,6 +44,66 @@ tokio::task_local! {
     pub(crate) static CAPTURE: RefCell<Evidence>;
 }
 
+/// Resolve authored slugs through the same bindings as the Condition. This
+/// prevents a renamed Record or an alias reused by another Record from
+/// supplying a value to an already-saved consequence.
+pub(crate) fn bound_reference(bindings: &[nucleus::karma::ConditionBinding], function: &str, name: &str) -> String {
+    use nucleus::expr::{HAS_ASSERTION, assertion_binding, binding_reading};
+    name.split('|').enumerate().map(|(i, part)| {
+        let reading = if function == HAS_ASSERTION { assertion_binding(i) } else { binding_reading(function) };
+        bindings.iter().find(|b| b.reading == reading && b.authored == part)
+            .map_or_else(|| part.to_owned(), |b| b.target.as_str().to_owned())
+    }).collect::<Vec<_>>().join("|")
+}
+
+pub(crate) fn validate_geist_arguments(binding:&nucleus::karma::GeistBinding,
+    condition:Option<&store::recurrence::RuleCondition>) -> Result<(), EngineError> {
+    for (name, input) in &binding.inputs {
+        if let nucleus::karma::GeistInput::Reading { function, reference, window_seconds } = input {
+            let missing = || EngineError::Consequence(format!("Choose a Condition reading for {name}"));
+            let rule = condition.ok_or_else(missing)?;
+            let bound = bound_reference(&rule.bindings, function, reference);
+            let condition = rule.parsed().map_err(|_| missing())?;
+            if !condition.reads_ref().iter().any(|t|t.func==*function && t.slug==bound && t.dur_secs==*window_seconds) {
+                return Err(missing());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Resolve only demanded inputs. A short-circuited reading is unavailable
+/// even when another occurrence has a saved sample for the same reference.
+pub(crate) fn geist_arguments(
+    binding: &nucleus::karma::GeistBinding, carry: Option<DecimalValue>,
+) -> Result<std::collections::BTreeMap<String, nucleus::karma::LiteralValue>, EngineError> {
+    use nucleus::karma::{GeistInput,LiteralValue};
+    let mut fields = std::collections::BTreeMap::new();
+    if binding.inputs.is_empty() {
+        if let Some(value) = carry { fields.insert("result".into(), LiteralValue::Decimal { value }); }
+        return Ok(fields);
+    }
+    for (name, input) in &binding.inputs {
+        let missing = || EngineError::Consequence(format!("Missing frozen Rule input {name}"));
+        let value = match input {
+            GeistInput::Literal { value } => value.clone(),
+            GeistInput::Carry => LiteralValue::Decimal { value: carry.ok_or_else(missing)? },
+            GeistInput::Reading { function, reference, window_seconds } => {
+                let value = CAPTURE.try_with(|state| {
+                    let snapshot = state.borrow();
+                    let bound = bound_reference(&snapshot.bindings, function, reference);
+                    snapshot.evaluation.readings.iter()
+                        .find(|r| r.depth == 0 && &r.function == function && r.reference == bound
+                            && &r.window_seconds == window_seconds).and_then(|r| r.value)
+                }).ok().flatten().ok_or_else(missing)?;
+                LiteralValue::Decimal { value }
+            }
+        };
+        fields.insert(name.clone(),value);
+    }
+    Ok(fields)
+}
+
 pub(crate) fn reading(
     function: &str,
     reference: &str,

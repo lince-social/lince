@@ -307,7 +307,7 @@ impl Edit {
         })
     }
 
-    fn validate(&self) -> Result<()> {
+    pub fn validate(&self) -> Result<()> {
         match self {
             Self::Text { head, body } => {
                 if head.is_none() && body.is_none()

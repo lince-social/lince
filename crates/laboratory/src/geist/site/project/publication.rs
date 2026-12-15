@@ -25,6 +25,8 @@ use lince_worker::{Cancel, Launcher};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 mod author;
+mod occupied;
+pub use occupied::OccupiedReview;
 pub use author::{DesignCommand, Finish};
 
 #[derive(Serialize, Deserialize)]
@@ -302,6 +304,32 @@ impl NativeReview {
             proposal,
             edit,
         })
+    }
+
+    /// Layer edits join the normal design journal and use the normal undo
+    /// protocol. No private simulation is silently republished after a change
+    /// to the geometry on which it was based.
+    pub fn layer<S: Storage, C: Chunks>(
+        branch: &Branch<'_>, store: &ModelStore<S, C>, parent: Option<Digest>,
+        actor: Digest, transaction: Digest, pin: Digest, ops: Vec<DocOp>,
+    ) -> Result<Self, String> {
+        if actor == [0;32] || transaction == [0;32] || ops.is_empty() || branch.head()? != parent {
+            return Err("The layer or design changed".into());
+        }
+        if let Some(head) = parent {
+            let prior = branch.manifest(head)?;
+            if prior.actor != actor || !prior.products.contains_key(&Product::Empty)
+                || !prior.reservations.is_empty() {
+                return Err("Edit a separate layer or undo its dependent site study first".into());
+            }
+        }
+        let products = BTreeMap::from([
+            (Product::Evidence, encode(&("imported-layer/1", pin, store.revision().0))?),
+            (Product::Empty, vec![1]),
+        ]);
+        Self::create(Proposal {
+            parent, actor, transaction, products, source: pin, reservations: BTreeMap::new(),
+        }, store, ops)
     }
 
     /// Undo is also a new two-owner decision. The exact current native

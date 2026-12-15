@@ -16,6 +16,10 @@ struct Query {
     family: Option<String>,
     owner: Option<String>,
     member: Option<String>,
+    /// Pin the static member as well as the enclosing inventory. A stale
+    /// deep link must never silently resolve to a different declaration.
+    key: Option<String>,
+    deployment: Option<String>,
     inventory: Option<String>,
     offset: usize,
     limit: Option<usize>,
@@ -64,6 +68,41 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
     };
     let container = match family {
         "engineering" | "engineering-edits" => "study.input.json",
+        "experiments" => "study.input.json.study",
+        "laboratory-members" => "laboratory call.member",
+        "form-ops" | "form-effects" | "form-triggers" | "port-causality" =>
+            "laboratory form, bounded Program and declared ports",
+        "port-conversions" => "laboratory ports, checked Link",
+        "simulation" | "simulation-reads" => "design simulation/<op> on a named private session",
+        "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
+        "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" =>
+            "desktop <family>/<op> with the approved native address",
+        "imported" => "design imported/<op> on a private document branch, with a copy UID and optional element path",
+        "desk" => "design desk/<op> on the live desk grant UID and an offered local target",
+        "motions" => "bench/motion args.settings.program.cues[].operation",
+        "media" => "desktop call.member on the selected Square",
+        "media-events" => "desktop event on the Square, part [media], args null",
+        "media-adapters" => "media/start args.processor",
+        "media-instructions" => "media/start args.instruction",
+        "media-patches" => "media/start args.patch",
+        "media-progress" => "processor response status",
+        "owner-modes" => "register-owner declaration.members[].kind",
+        "selection" => "desktop select args[]",
+        "desktop-reads" => "draft.reads[].member",
+        "desktop-events" => "draft.runtime.graph.trigger.event",
+        "area-events" => "area-event on a placement with part [member UID], args null",
+        "graph-sources" => "draft.runtime.graph.nodes[].inputs[].source",
+        "state-boundaries" => "draft.runtime.graph.state[].boundary",
+        "graph-channels" => "draft.runtime.graph.channels",
+        "group-selectors" => "bench/group args.group.listed and args.group.excluded",
+        "processors" => "draft.runtime.graph.nodes[].processor",
+        "conversions" => "draft.runtime.graph.nodes[].processor.conversion",
+        "lifetimes" => "draft.runtime.graph.groups[].lifetime",
+        "delivery" => "draft.runtime.graph.nodes[].inputs[].field.delivery",
+        "overflow" => "draft.runtime.graph.nodes[].inputs[].queue",
+        "media-formats" | "media-samples" | "media-pixels" => "media field domain",
+        "karma-inputs" => "Karma Geist consequence inputs",
+        "karma-actions" => "Karma Geist consequence operation",
         "site" => "site preview input.steps[].operation or continue operations[]",
         "site-edits" => "site",
         "jobs" => "train.operation",
@@ -73,16 +112,163 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "expressions" | "domains" | "runtimes" => "behavior draft",
         "triggers" | "inputs" | "karma" => "Karma Program",
         "orders" | "predicates" => "Protein query",
+        "aggregates" => "Protein query aggregate.op",
+        "grouping" => "Protein query aggregate.by",
+        "link-endpoints" => "Protein query order[].link.higher",
+        "link-directions" => "Protein query where[].relation.direction",
+        "date-fields" => "Protein query where[].work_date.field",
+        "date-comparisons" => "Protein query where[].work_date.op",
         "replies" => "events",
         _ => family,
     };
+    let parent = &inventory()[family]["parent"];
     Ok(
-        json!({"subject":subject,"address":address,"container":container,
+        json!({"subject":subject,"address":address,"container":container,"parent":parent,
         "persistence":change,"owner_contract":{"do":"describe","owner":owner},
         "authority":"Resolve the concrete subject with offer before delegating. Check applies again at dispatch.",
         "constraints":"Use the live schema and offer for frame, range, units, physical fidelity and review.",
         "history":["history","replay","reconcile"],"execution":"unmeasured"}),
     )
+}
+
+/// Source fields are declarations, not active grants. A unit inferred
+/// from a concrete live target is deliberately absent from this static index.
+fn contract(family: &str, member: &str, args: &Value) -> Value {
+    let (direction, delivery, authority, reference) = match family {
+        "desktop-events" => ("output", "event", "native input and mounted incarnation", "owner gesture"),
+        "area-events" => ("output", "event", "current area and member incarnations", "committed crossing"),
+        "media-events" => ("output", "event", "source grant and score disclosure", "Square pulse"),
+        "desktop-reads" => ("output", "value", "visible local subject", "native inspector"),
+        "media" => ("input", "event", "local Square and source grant", "media controls"),
+        "organ" | "castle" => ("input", "event", "local library and selection", "native library"),
+        "placement" | "mesh" => ("input", "event", "current placement", "native placement editor"),
+        "transfer-simulation" => ("input", "event", "authorized Transfer projection", "native simulation"),
+        "imported" => ("input", "event", "private branch and selected occurrence", "document edit"),
+        "desk" => ("input", "event", "local delegated room and remaining edit allowance", "desk operation"),
+        "design" if member == "desk" => ("output", "value", "live desk grant", "current delegation"),
+        "design" if member == "imported" => ("output", "value", "private document and pinned asset", "copy elements"),
+        "simulation" | "simulation-edits" | "simulation-reads" => {
+            if family=="simulation-reads" || matches!(member,"quantity"|"status") {
+                ("input","value","local operator and record:read","private simulation reading")
+            } else {
+                ("input","event","local operator, record:update and review","private simulation")
+            }
+        }
+        "form-ops" | "form-effects" | "form-triggers" | "port-conversions" | "port-causality" =>
+            ("input","value","record:read and a checked form or Link","private kernel evaluation"),
+        "group-selectors" => ("input", "value", "permitted occurrences and current Record query", "bench group inspector"),
+        "state-boundaries" | "graph-channels" => ("contract", "declared", "pinned activation", "graph plan"),
+        "motions" => ("input", "event", "motion selection and limits", "private bench preview"),
+        "processors" | "conversions" => ("transform", "declared", "typed inputs and disclosure", "binding preview"),
+        "graph-sources" | "karma-inputs" => ("input", "declared", "declared read paths", "resolved observations"),
+        "media-progress" => ("output", "event", "output and capture grants", "media timeline"),
+        "media-formats" | "media-pixels" | "media-samples" | "delivery" | "overflow" =>
+            ("contract", "declared", "producer and reader grants", "delivery contract"),
+        "protein" | "orders" | "predicates" | "aggregates" | "grouping" | "link-endpoints"
+        | "link-directions" | "date-fields" | "date-comparisons" =>
+            ("input", "value", "permitted projection", "native read"),
+        "replies" => ("output", "event", "private service session", "service events"),
+        "services" => ("input", "event", "service session and review", "service message"),
+        "controls" | "selection" => ("input", "event", "active modal and manual input priority", "native interaction"),
+        "shortcuts" => ("input", "event", "command scope and current selection", "key bindings"),
+        "engineering" | "engineering-edits" | "experiments" =>
+            ("input", "value", "private simulation", "Laboratory study"),
+        _ => ("input", "value", "concrete owner offer", "native operation"),
+    };
+    let mut fields = Fields::new();
+    if let Some(map) = args.as_object() {
+        for (name, ty) in map {
+            if matches!(name.as_str(), "native" | "slot" | "resolved") && map.contains_key("native") {
+                continue;
+            }
+            let unit = match name.as_str() {
+                "at" | "to" if family=="desk" => Some("m"),
+                "0" if family=="mesh" && member=="uniform-scale-permille" => Some("permille"),
+                "0" if family=="mesh" && member=="colour" => Some("RGB"),
+                "0" if family=="placement" && matches!(member,"depth"|"depth-step"|"move") => Some("scene units"),
+                "1" if family=="placement" && member=="rotate" => Some("rad"),
+                "local" if family=="placement" && member=="room-local" => Some("scene units"),
+                "turn" if family=="placement" && member=="room-local" => Some("deg"),
+                "coordinates_m" | "offset_m" | "center_m" | "height_m" | "position_m" => Some("m"),
+                "angle_rad" => Some("rad"),
+                "impulse_ns" => Some("N·s"),
+                "duration_ns" | "interval_ns" | "end_ns" | "until_ns" | "delay_ns" => Some("ns"),
+                "duration_ms" | "max_age_ms" => Some("ms"),
+                "mass_kg" => Some("kg"),
+                _ => None,
+            };
+            let projection = match ty.as_str() {
+                Some("f64" | "f32" | "i8" | "i16" | "i32" | "u8" | "u16" | "u32") => "number",
+                Some("bool") => "flag",
+                Some("u64" | "i64") => "checked decimal",
+                _ => "typed argument",
+            };
+            let annotations = &inventory()[family]["metadata"][member]["fields"][name];
+            let bounds = match (family, name.as_str()) {
+                ("media","max_age_ms") => json!({"min":1,"max":500}),
+                ("media","frames") => json!({"min":1,"max":36000}),
+                ("media","size") => json!({"min":[8,8],"max":[1920,1080]}),
+                ("media-events","score") => json!({"min":0.9,"max":1.0}),
+                ("laboratory-members","until_ns"|"delay_ns") if matches!(member,"form"|"ports") =>
+                    json!({"min":0,"max":3_600_000_000_000u64}),
+                ("laboratory-members","nodes") if member=="form" => json!({"items":512}),
+                ("laboratory-members","timers") if member=="form" => json!({"min":0,"max":32}),
+                ("laboratory-members","state"|"ports"|"reactions") if member=="form" => json!({"items":64}),
+                ("laboratory-members","samples") if member=="form" => json!({"items":256}),
+                ("mesh","0") if member=="colour" => json!({"min":0,"max":0xff_ffff}),
+                ("placement","0") if member=="depth" => json!({"min":1,"max":100_000}),
+                ("placement","0") if member=="rotate" => json!({"min":0,"max":2}),
+                ("organ"|"castle", "items") => json!({"items":256}),
+                ("controls", "fraction") => json!({"min":0,"max":1}),
+                ("controls", "clicks") => json!({"min":1,"max":3}),
+                ("controls", "point" | "travel" | "steps") => json!({"min":-1_000_000,"max":1_000_000}),
+                ("controls", "text" | "bytes") => json!({"max_bytes":1<<20}),
+                _ => Value::Null,
+            };
+            let conversions = match projection {
+                "number" => &["identity", "real"][..],
+                "flag" => &["identity", "flag"][..],
+                "checked decimal" => &["identity", "explicit precision conversion required"][..],
+                _ => &["identity"][..],
+            };
+            let field_direction = if family == "desktop-reads" && member=="bench/position" { "input" } else {direction};
+            let frame = match family {
+                "motions" => Some("world or parent"),
+                "desk" if matches!(name.as_str(),"at"|"to") => Some("delegated room"),
+                "imported" if name=="pose" => Some("imported copy"),
+                "placement" if member=="room-local" => Some("room home"),
+                "placement" if matches!(member,"move"|"rotate") => Some("native scene"),
+                _ => None,
+            };
+            fields.insert(name.clone(), json!({"direction":field_direction,"delivery":delivery,
+                "allowed_delivery":[delivery], "conversion_candidates":conversions,
+                "authority":authority, "destinations":{"tested":[],"requires":"typed owner offer"},
+                "annotations":annotations,"range":bounds,"frame":frame,
+                "projection":projection,"unit":unit,"native":ty}));
+        }
+    }
+    let semantics = match (family, member) {
+        ("bench", "bench/target") => "Attached SI drive only. Returns separate requested, applied and measured data.",
+        ("desktop-reads", "bench/position") => "Committed metres along a named rail at a pinned document revision. Null on unavailability.",
+        ("bench" | "desktop-reads", "bench/group") => "Complete authorized membership. Re-resolve every current grant before one atomic private action.",
+        ("motions", "move_object") => "World or parent SI path, explicit duration and release. No saved placement edit.",
+        ("motions", "target") => "Named drive limits and joint units. Unsupported without a feedback drive.",
+        ("motions", "add_momentum") => "One world or parent impulse about the declared centre offset.",
+        ("conversions", "crossing") => "Rising threshold with explicit rearm and pinned state.",
+        ("media", _) => "Presentation release cancels this activation. Source and disclosure stay separate.",
+        ("desk", _) => "Use only the operations currently returned by the live desk grant. Check selection, room and edit allowance again on commit. Replays preserve the authorized receipt.",
+        ("imported", _) => "Edits affect the selected copy on the reviewed branch. The immutable source is pinned by digest and the branch supports undo.",
+        ("form-ops" | "form-effects" | "form-triggers" | "port-conversions" | "port-causality", _)
+        | ("laboratory-members", "form" | "ports") =>
+            "Bounded local reading with explicit units and causality. Repeat with the same inputs. No durable change.",
+        ("simulation" | "simulation-edits" | "simulation-reads", _) =>
+            "Ticket replay and stale guards apply to the private session. Release discards the staged proposal.",
+        _ => "Resolve units, bounds, conversions, identity and scope through the live owner offer.",
+    };
+    json!({"direction":direction,"delivery":delivery,"authority":authority,"reference":reference,
+        "arguments":fields,"semantics":semantics,
+        "destinations":{"model":"resolve","karma":"resolve","behavior":"resolve"},
+        "verification":{"fixture":"unmeasured","target_scene":"unmeasured"}})
 }
 
 pub(in crate::geist) fn page(args: Value) -> Result<Value, String> {
@@ -93,6 +279,9 @@ pub(in crate::geist) fn page(args: Value) -> Result<Value, String> {
     };
     if q.inventory.as_deref().is_some_and(|v| v != revision()) {
         return Err("The operation inventory changed. Restart discovery".into());
+    }
+    if q.key.is_some() && (q.family.is_none() || q.member.is_none() || q.offset != 0) {
+        return Err("Pin a single member and family with an operation key".into());
     }
     if q.family
         .as_ref()
@@ -117,6 +306,10 @@ pub(in crate::geist) fn page(args: Value) -> Result<Value, String> {
             .as_object()
             .ok_or("Missing field declarations")?;
         for (member, args) in fields {
+            if q.deployment.as_ref().is_some_and(|id| !super::route::deployments(owner, name, member)
+                .iter().any(|(client,backend)| id == &format!("{client}/{backend}"))) {
+                continue;
+            }
             if q.member.as_ref().is_some_and(|v| v != member) {
                 continue;
             }
@@ -126,7 +319,7 @@ pub(in crate::geist) fn page(args: Value) -> Result<Value, String> {
             }
             if entries.len() >= limit {
                 next = Some(json!({"owner":q.owner,"family":q.family,"member":q.member,
-                    "offset":offset,"limit":limit,"inventory":revision()}));
+                    "deployment":q.deployment,"offset":offset,"limit":limit,"inventory":revision()}));
                 break 'families;
             }
             if !routes.contains_key(name) {
@@ -136,13 +329,20 @@ pub(in crate::geist) fn page(args: Value) -> Result<Value, String> {
                     "tag":family["tag"],"route":route(name,owner)?,"handlers":handlers()[owner]}),
                 );
             }
-            entries.push(
-                json!({"key":digest(&(owner,name,member,1u32))?,"owner":owner,
+            let mut entry = json!({"owner":owner,
                 "family":name,"declaration":member,"fields":args,"version":1,
-                "registration":family["registry"]==true}),
-            );
+                "registration":family["registry"]==true,
+                "contract":contract(name,member,args)});
+            super::route::enrich(&mut entry, owner, name, member)?;
+            if q.key.as_deref().is_some_and(|key| entry["key"] != key) {
+                return Err("The pinned operation does not match its declaration".into());
+            }
+            entries.push(entry);
             offset += 1;
         }
+    }
+    if q.key.is_some() && entries.len() != 1 {
+        return Err("Pinned operation is unavailable in this deployment".into());
     }
     Ok(
         json!({"version":1,"owner":"native","inventory":revision(),"entries":entries,"routes":routes,

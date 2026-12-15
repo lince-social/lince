@@ -51,7 +51,7 @@ pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B
         body,
         look::SMALL,
         look::MUTED,
-        "Choose parts by name or number, separated by commas. Use ? for observation only, such as Arm, ?Base. * selects all top-level parts. Send a selection to Laboratory, open Geist and choose Use selection. Keep a controller there to try it here.",
+        "Choose parts by name, number or stable @path, separated by commas. Use ? for observation only, such as Arm, ?Base. * selects all top-level parts. List scene parts shows reusable paths. Send a selection to Laboratory, open Geist and choose Use selection. Keep a controller there to try it here.",
     );
     let mut fields = vec![
         look::field(w, body, "Scene selection", B::SELECTION, 1024),
@@ -102,6 +102,11 @@ pub(super) fn build<B: Bench>(w: &mut World, body: NodeIdx, castle: &Rc<Castle<B
             look::button(w, row, action, move |w| run(w, &c, Some(action)));
         }
     }
+    look::paragraph(w, body, look::SMALL, look::MUTED,
+        "Move object follows a straight path and releases at rest. Add momentum fires once at the specified offset. Run motion program repeats the saved sequence on simulation time. Replaying a trace never applies another action.");
+    look::paragraph(w, body, look::SMALL, look::MUTED,
+        "Choose one rail occurrence and attach a local drive to make its target available to Rules. The drive uses your mass, period and limits. Preview rail target runs the same motor here. Remove rail drive or Release scene controller to revoke it.");
+    castle.player.build(w, body);
     let review = castle.review;
     look::status(w, body, "Scene controller status", move |w| w.get(review));
 }
@@ -113,6 +118,8 @@ pub(super) struct Host {
     trial: Option<Trial>,
     pub(super) status: String,
     pub(super) proposal: Option<owner::Proposal>,
+    pub(super) motor: Option<owner::Motor>,
+    pub(super) groups: owner::Groups,
 }
 
 struct Catalog {
@@ -211,6 +218,15 @@ pub(super) fn catalog(doc: &Document) -> Result<Vec<(Occurrence, String)>, Strin
     Ok(entries)
 }
 
+pub(super) fn path(at: &Occurrence) -> String {
+    let mut value = at.placement.pid().ulid();
+    for child in &at.path {
+        value.push('/');
+        value.push_str(&child.pid().ulid());
+    }
+    value
+}
+
 pub(super) fn resolve(
     entries: &[(Occurrence, String)],
     fields: &[String],
@@ -231,14 +247,20 @@ pub(super) fn resolve(
                     }),
             );
         } else {
-            let found = if let Ok(index) = name.trim_start_matches('#').parse::<usize>() {
+            let found = if let Some(address) = name.strip_prefix('@') {
+                let mut keys = address.split('/').map(lince_scene::Pid::from_ulid);
+                let id = keys.next().flatten().ok_or("Choose an exact @occurrence path")?;
+                let children = keys.collect::<Option<Vec<_>>>().ok_or("Invalid child identity")?;
+                entries.iter().find(|(at, _)| at.placement.pid() == id
+                    && at.path.iter().map(|slot| slot.pid()).eq(children.iter().copied()))
+            } else if let Ok(index) = name.trim_start_matches('#').parse::<usize>() {
                 index.checked_sub(1).and_then(|i| entries.get(i))
             } else {
                 let mut matching = entries.iter().filter(|(_, s)| s.eq_ignore_ascii_case(name));
                 let first = matching.next();
                 if matching.next().is_some() {
                     return Err(format!(
-                        "{name} is ambiguous. Choose its number from List scene parts."
+                        "{name} is ambiguous. Choose its @path from List scene parts."
                     ));
                 }
                 first
@@ -309,6 +331,16 @@ fn record(dir: &Path, before: &Scene, after: &Scene, episode: u64) -> Result<Str
 }
 
 impl Host {
+    pub(super) fn retire(&mut self) -> bool {
+        if self.proposal.as_ref().is_some_and(|p| p.revoked()) {
+            self.proposal = None;
+            self.status = "Preview released · accepted design unchanged".into();
+            true
+        } else {
+            false
+        }
+    }
+
     pub(super) fn review(&self) -> String {
         if self.status.is_empty() {
             "No scene controller active".into()
@@ -318,7 +350,9 @@ impl Host {
     }
 
     pub(super) fn reset(&mut self) {
-        self.proposal = None;
+        if let Some(proposal) = self.proposal.take() {
+            proposal.cancel();
+        }
         self.teaching = None;
         if let Some(mut trial) = self.trial.take()
             && let Some(mut c) = trial.controller.take()
@@ -338,6 +372,8 @@ impl Host {
         lifetime: Option<&Lifetime>,
     ) -> String {
         if action == RELEASE {
+            self.motor = None;
+            self.groups.clear();
             self.reset();
             self.status = "Released scene controller · accepted design unchanged".into();
             return self.status.clone();
@@ -422,7 +458,7 @@ impl Host {
                 entries
                     .iter()
                     .enumerate()
-                    .map(|(i, (_, name))| format!("#{} {name}", i + 1)),
+                    .map(|(i, (at, name))| format!("#{} {name} @{}", i + 1, path(at))),
                 fields,
             );
         }

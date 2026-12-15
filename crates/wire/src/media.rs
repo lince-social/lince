@@ -52,6 +52,9 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 
+mod feedback;
+pub use feedback::{Picture, Presentation, indexed_stream};
+
 /// Time on a source's own timeline: nanoseconds from its start.
 pub type MediaNs = i64;
 
@@ -409,6 +412,9 @@ pub fn fits(len: usize, need: usize) -> bool {
 struct Frame {
     mem: Memory,
     pts: MediaNs,
+    // Optional producer correlation, never a presentation timestamp.
+    sequence: u64,
+    until_ns: Ns,
     damage: [u32; 4],
     generation: u32,
     epoch: u32,
@@ -422,6 +428,8 @@ enum Msg {
 
 /// The frame a latch chose.
 pub struct Latched {
+    /// Optional correlation for the composition that actually uploads it.
+    pub picture: Option<Picture>,
     /// The whole picture; give it back with [`StreamSource::give_back`] once it has been read.
     pub mem: Memory,
     pub pts: MediaNs,
@@ -476,6 +484,8 @@ struct Shared {
     producer_wake: Arc<Wake>,
     published: AtomicU64,
     latched: AtomicU64,
+    latched_sequence: AtomicU64,
+    latched_epoch: AtomicU32,
     late: AtomicU64,
     stale: AtomicU64,
 }
@@ -514,12 +524,15 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
         producer_wake,
         published: AtomicU64::new(0),
         latched: AtomicU64::new(0),
+        latched_sequence: AtomicU64::new(0),
+        latched_epoch: AtomicU32::new(0),
         late: AtomicU64::new(0),
         stale: AtomicU64::new(0),
     });
     let (tx, rx) = rtrb::RingBuffer::new(RING);
     let (free_tx, free_rx) = rtrb::RingBuffer::new(RING);
     let writer = StreamWriter {
+        reports: None,
         tx,
         free: free_rx,
         shared: shared.clone(),
@@ -531,6 +544,7 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
         spare: Vec::new(),
     };
     let source = StreamSource {
+        feedback: None,
         rx,
         free: free_tx,
         free_held: VecDeque::new(),
@@ -552,6 +566,7 @@ pub fn stream(clock: Arc<MediaClock>, producer_wake: Arc<Wake>) -> (StreamWriter
 
 /// The media thread's end of a stream.
 pub struct StreamWriter {
+    reports: Option<feedback::Reports>,
     tx: rtrb::Producer<Msg>,
     free: rtrb::Consumer<Memory>,
     shared: Arc<Shared>,
@@ -655,6 +670,65 @@ impl StreamWriter {
     /// Publishes a frame: `mem` holds the whole picture, shown from `pts` on; `damage` is the
     /// part that differs from the frame published before (`None`: all of it).
     pub fn publish(&mut self, mem: Memory, pts: MediaNs, damage: Option<[u32; 4]>) {
+        self.publish_frame(mem, pts, damage, 0, Ns::MAX);
+    }
+
+    /// Transfer one sealed, tightly packed picture into Stage-owned upload
+    /// memory. Its GPU fence governs reuse of that memory independently of
+    /// the producer's lease. An unavailable upload slot never blocks a worker.
+    pub fn publish_indexed(&mut self, sequence: u64, pts: MediaNs, pixels: &[u8]) -> bool {
+        self.publish_indexed_with(sequence, pts, pixels, |_| {})
+    }
+
+    /// Decorate only the reserved Stage upload. This keeps a caption and a
+    /// picture indivisible without modifying the immutable source lease.
+    pub fn publish_indexed_with(
+        &mut self,
+        sequence: u64,
+        pts: MediaNs,
+        pixels: &[u8],
+        decorate: impl FnOnce(&mut [u8]),
+    ) -> bool {
+        self.publish_indexed_before(sequence, pts, Ns::MAX, pixels, decorate)
+    }
+
+    /// An absolute exclusive presentation deadline in the host monotonic
+    /// clock. The Stage drops an expired upload even if its own queue was
+    /// delayed after publication.
+    pub fn publish_indexed_before(
+        &mut self,
+        sequence: u64,
+        pts: MediaNs,
+        until_ns: Ns,
+        pixels: &[u8],
+        decorate: impl FnOnce(&mut [u8]),
+    ) -> bool {
+        if sequence == 0 || until_ns == 0 || self.consumer_gone()
+            || self.layout.is_none_or(|layout| layout.bytes() != pixels.len())
+        {
+            return false;
+        }
+        let Some(mut mem) = self.take() else {
+            return false;
+        };
+        let dst = &mut mem.bytes_mut()[..pixels.len()];
+        dst.copy_from_slice(pixels);
+        decorate(dst);
+        self.publish_frame(mem, pts, None, sequence, until_ns);
+        true
+    }
+
+    /// Sequence actually selected by the consumer. A superseded pending
+    /// picture must never be credited with a display or a caption update.
+    pub fn latched_sequence(&self) -> Option<u64> {
+        let sequence = self.shared.latched_sequence.load(Ordering::Acquire);
+        (sequence != 0 && self.shared.latched_epoch.load(Ordering::Acquire) == self.epoch)
+            .then_some(sequence)
+    }
+
+    fn publish_frame(
+        &mut self, mem: Memory, pts: MediaNs, damage: Option<[u32; 4]>, sequence: u64, until_ns: Ns,
+    ) {
         let Some(layout) = self.layout else {
             self.spare.push(mem);
             return;
@@ -671,6 +745,8 @@ impl StreamWriter {
         self.send(Msg::Frame(Frame {
             mem,
             pts,
+            sequence,
+            until_ns,
             damage,
             generation: self.generation,
             epoch: self.epoch,
@@ -684,6 +760,7 @@ impl StreamWriter {
         self.epoch = self.epoch.wrapping_add(1);
         self.fresh = true;
         self.shared.epoch.store(self.epoch, Ordering::Release);
+        self.shared.latched_sequence.store(0, Ordering::Release);
         self.shared.wake_consumer();
     }
 
@@ -750,6 +827,7 @@ impl Drop for StreamWriter {
 
 /// The consumer's end of a stream: what the Stage holds for an image slot that shows it.
 pub struct StreamSource {
+    feedback: Option<feedback::Feedback>,
     rx: rtrb::Consumer<Msg>,
     free: rtrb::Producer<Memory>,
     /// Memories the free ring had no room for.
@@ -915,6 +993,11 @@ impl StreamSource {
             let Some(frame) = self.pending.pop_front() else {
                 break;
             };
+            if frame.until_ns != Ns::MAX && frame.until_ns <= t_present {
+                self.shared.stale.fetch_add(1, Ordering::Relaxed);
+                self.recycle(frame.mem, unused);
+                continue;
+            }
             if let Some(older) = taken.replace(frame) {
                 if Some(older.generation) == self.latched_gen {
                     self.carry = union(self.carry, older.damage);
@@ -930,6 +1013,11 @@ impl StreamSource {
             return None;
         };
         self.shared.latched.fetch_add(1, Ordering::Relaxed);
+        if frame.sequence != 0 || self.shared.latched_sequence.load(Ordering::Relaxed) != 0 {
+            self.shared.latched_epoch.store(frame.epoch, Ordering::Release);
+            self.shared.latched_sequence.store(frame.sequence, Ordering::Release);
+            self.shared.producer_wake.notify();
+        }
         let carried = std::mem::take(&mut self.carry);
         let damage = if self.latched_gen == Some(frame.generation) {
             union(carried, frame.damage)
@@ -941,6 +1029,7 @@ impl StreamSource {
             self.before = None;
         }
         Some(Latched {
+            picture: (frame.sequence != 0).then_some(Picture { sequence: frame.sequence, epoch: frame.epoch }),
             mem: frame.mem,
             pts: frame.pts,
             damage,

@@ -3,6 +3,7 @@
 //! exports fabrication files, changes the source, or waives a finding.
 use super::{Body, Bolt, cantilever_deflection, layout::Layout, reach};
 use lince_ecad::{self as ecad, Design, Document, Id, Pin, Point, routing, rules};
+use super::process::{Circuit, Process};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -15,7 +16,11 @@ pub const METHOD: lince_worker::Method = lince_worker::Method {
 /// Wire names published by this method. Cell reconciles these with the
 /// request and edit declarations, and checks the live worker registry.
 pub fn describe() -> Value {
-    json!({"method":METHOD.name, "operations":["board","die","bolt","replace-body","beam","reach"],
+    json!({"method":METHOD.name, "operations":["board","die","bolt","replace-body","beam","reach","experiment"],
+        "experiments":["drawing","area","experiment","transfer","trace","signals","crossing","contact","repair","contact_trace"],
+        "electrical":{"board_probe":"[net ID, circuit], terminals are instance.terminal in pin order",
+            "die":"Supply process, circuit and independent reference_ohm and tolerance_ohm. Omission limits the report to a teaching sheet.",
+            "response":"Lumped load with series resistance and parallel parasitic capacitance"},
         "edits":["part","module","instance","net","wire","copper","outline","assign","place",
             "connect","disconnect","route","unroute"],
         "capabilities":super::coverage(), "max_edits":1024, "max_pins":256, "max_nets":64})
@@ -43,11 +48,19 @@ enum Request {
         nets: BTreeSet<Id>,
         limits: rules::Limits,
         stackup: Option<routing::Stackup>,
+        probe: Option<(Id, Circuit)>,
+        source_digest: Option<String>,
     },
     Die {
         layout: Layout,
-        reference_ohm: f64,
-        tolerance_ohm: f64,
+        process: Option<Process>,
+        circuit: Option<Circuit>,
+        reference_ohm: Option<f64>,
+        tolerance_ohm: Option<f64>,
+    },
+    Experiment {
+        #[serde(deserialize_with = "keyed")]
+        study: crate::geist::scenarios::study::Study,
     },
     Bolt {
         occurrence: Bolt,
@@ -212,6 +225,8 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
             nets,
             limits,
             stackup,
+            probe,
+            source_digest,
         } => {
             if pins.len() > 256 || nets.len() > 64 || edits.len() > 1024 {
                 return Err("Split this board review into bounded changes".into());
@@ -231,6 +246,10 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
                 return Err("Invalid board material or layer dimensions".into());
             }
             let before = doc.save()?;
+            let hash = blake3::hash(&before).to_hex();
+            if source_digest.as_deref().is_some_and(|expected| expected != hash.as_str()) {
+                return Err("The source changed outside this study".into());
+            }
             let mut reports = BTreeMap::new();
             for &net in &nets {
                 reports.insert(net, json!({"before":measure(doc.design(),net,&stack)?}));
@@ -255,27 +274,51 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
                 .map(|p| routing::cross_select(doc.design(), p))
                 .collect::<Result<Vec<_>, _>>()?;
             let check = rules::check(&doc, limits, &[])?;
+            let response = probe.as_ref().map(|(net, circuit)| {
+                super::process::board(doc.design(), *net, &stack, circuit)
+            }).transpose()?;
+            let reference_supplied = response.as_ref().is_some_and(|r|
+                r.resistance_agrees.is_some() || r.capacitance_agrees.is_some());
+            let electrical_pass = response.as_ref().is_some_and(|r| reference_supplied
+                && r.resistance_agrees != Some(false) && r.capacitance_agrees != Some(false)
+                && check.passes(&doc, limits));
             let after = doc.save()?;
             json!({"document":doc,"source_revision":revision,"revision":doc.revision(),
                 "source_digest":blake3::hash(&before).to_hex().to_string(),"digest":blake3::hash(&after).to_hex().to_string(),
                 "stackup":stack,"nets":reports,"pins":selected,"limits":limits,
                 "rules_pass":check.passes(&doc,limits),"findings":check.findings,
-                "fidelity":"Two-layer clearance and connectivity. Series trace and via forms, no network or fabrication qualification."})
+                "response":response, "reference_supplied":reference_supplied,"electrical_pass":electrical_pass,
+                "fidelity":"Two-layer clearance and connectivity. Series tracks and vias with lumped plane capacitance. No network or fabrication qualification."})
         }
-        Request::Die {
-            layout,
-            reference_ohm,
-            tolerance_ohm,
-        } => {
-            if reference_ohm <= 0. || tolerance_ohm < 0. {
-                return Err(
-                    "Supply a positive independent reference and absolute tolerance".into(),
-                );
-            }
-            let extraction = layout.extract()?;
-            let error = (extraction.total_ohm - reference_ohm).abs();
-            json!({"layout":layout,"extraction":extraction,"reference_ohm":reference_ohm,"absolute_error_ohm":error,
-                "tolerance_ohm":tolerance_ohm,"matches_reference":error<=tolerance_ohm,"fidelity":"DC sheet extraction with ideal terminals"})
+        Request::Experiment { study } => study.evaluate()?,
+        Request::Die { layout, process, circuit, reference_ohm, tolerance_ohm } => {
+            let (extraction, response) = match (&process, &circuit) {
+                (Some(process), Some(circuit)) => {
+                    let (sheet, response) = process.extract(&layout, circuit)?;
+                    (sheet, Some(response))
+                }
+                (None, None) => (layout.extract()?, None),
+                _ => return Err("A die response requires both a process deck and operating point".into()),
+            };
+            let value = response.as_ref().map_or(extraction.total_ohm, |r| r.series_ohm);
+            let comparison = match (reference_ohm, tolerance_ohm) {
+                (Some(r), Some(t)) if r > 0. && t >= 0. => Some(((value-r).abs(), t)),
+                (None, None) => None,
+                _ => return Err("Supply a positive reference with a nonnegative absolute tolerance".into()),
+            };
+            let agrees = comparison.map(|(e,t)| e <= t);
+            let status = match &response {
+                None => "Missing process deck. Teaching sheet only.",
+                Some(_) if agrees.is_none() => "Missing independent resistance reference.",
+                Some(r) if r.capacitance_agrees.is_none() => "Missing independent parasitic reference.",
+                Some(r) if agrees == Some(true) && r.capacitance_agrees == Some(true)
+                    && r.resistance_agrees != Some(false) => "Within supplied tolerances.",
+                Some(_) => "Outside supplied tolerances.",
+            };
+            json!({"layout":layout, "process":process, "circuit":circuit, "response":response,
+                "extraction":extraction,"reference_ohm":reference_ohm,"absolute_error_ohm":comparison.map(|v|v.0),
+                "tolerance_ohm":tolerance_ohm,"matches_reference":agrees, "status":status,
+                "fidelity":"Two end bars, solved sheet cells and an optional declared stack with series vias and a lumped RC response."})
         }
         Request::Bolt {
             occurrence,

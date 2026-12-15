@@ -32,8 +32,49 @@ use tokio::{
 };
 
 pub(crate) struct Setup(pub(crate) Backend, pub(crate) PathBuf);
+
+const LOCAL: &str = "Local Geist";
+type Command = Box<dyn FnOnce(&mut Session) + Send>;
+type Routes = Arc<std::sync::Mutex<BTreeMap<String, mpsc::WeakSender<Action>>>>;
+
+#[derive(Default)]
+struct Mounted(Routes);
+
+/// Share the open journal writer with the manual controls. A closed panel
+/// falls back to opening that exact saved desk on the calling worker.
+pub(crate) fn with_desk<T: Send + 'static>(
+    poster: &Poster,
+    uid: String,
+    task: impl FnOnce(&mut Session) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    if !nucleus::valid_uid(&uid, "desk") {
+        return Err("Select the UID of a local behavior desk".into());
+    }
+    let (send, read) = std::sync::mpsc::sync_channel(1);
+    let key = uid.clone();
+    poster.post(move |w| {
+        let root = w.ext::<Setup>().map(|s| s.1.clone());
+        let active = w.ext::<Mounted>().and_then(|m|
+            m.0.lock().ok()?.get(&key)?.upgrade());
+        let _ = send.send((root, active));
+    });
+    let (root, active) = read.recv_timeout(std::time::Duration::from_secs(3)).map_err(err)?;
+    let Some(active) = active else {
+        let dir = root.ok_or("No desk host")?;
+        if !dir.join(&uid).join("grants").is_file() {
+            return Err("Choose an existing behavior desk".into());
+        }
+        return task(&mut Session::open(&dir,uid)?);
+    };
+    let (send, read) = std::sync::mpsc::sync_channel(1);
+    active.try_send(Action::Control(uid, Box::new(move |session| {
+        let _ = send.send(task(session));
+    }))).map_err(|_| "The desk is busy or closed")?;
+    read.recv_timeout(std::time::Duration::from_secs(5)).map_err(|_| "Desk request expired or switched".to_string())?
+}
 pub(crate) fn install(w: &mut World, backend: Backend, dir: &Path) {
     w.set_ext(Rc::new(Setup(backend, dir.join("fiote-desks"))));
+    w.set_ext(Rc::new(Mounted::default()));
     w.set_ext(Rc::new(lince_workspace::scene::delegation::Live(controls)));
 }
 
@@ -42,15 +83,28 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-struct Session {
-    store: ModelStore,
-    desk: Desk,
+pub(crate) struct Session {
+    pub(crate) store: ModelStore,
+    pub(crate) desk: Desk,
     path: PathBuf,
     thread: String,
-    id: Text,
+    pub(crate) id: Text,
 }
 
 impl Session {
+    pub(crate) fn local(root: &Path, room: bool) -> Result<Self> {
+        Self::granted(root, super::OPERATOR, LOCAL, String::new(), room)
+    }
+
+    pub(crate) fn is_local(&self) -> bool {
+        self.thread.is_empty() && self.desk.delegation(&self.id).is_some_and(|d|
+            d.agent.as_ref() == LOCAL && d.delegator.as_ref() == super::OPERATOR)
+    }
+
+    fn uid(&self) -> String {
+        self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+
     async fn create(
         host: &Host,
         root: &Path,
@@ -137,7 +191,7 @@ impl Session {
         })
     }
 
-    fn save(&self) -> Result<()> {
+    pub(crate) fn save(&self) -> Result<()> {
         self.desk.save(&self.path.join("grants")).map_err(err)
     }
 
@@ -363,6 +417,8 @@ async fn answer(host: Arc<Host>, thread: String, ask: Ask, prompt: String) -> Re
 }
 
 enum Action {
+    Local(bool),
+    Control(String, Command),
     Create(String, String, bool),
     Open(String),
     Ask(String),
@@ -398,9 +454,23 @@ struct Work {
     active: BTreeMap<Text, AbortHandle>,
 }
 impl Work {
-    async fn apply(&mut self, action: Action, host: &Arc<Host>, root: &Path) -> Result<String> {
+    async fn apply(&mut self, action: Action, host: Option<&Arc<Host>>, root: &Path) -> Result<String> {
         match action {
+            Action::Control(uid, task) => {
+                let session = self.current.as_mut().filter(|s| s.uid() == uid)
+                    .ok_or("The desk changed")?;
+                task(session);
+                Ok("Local desk request answered".into())
+            }
+            Action::Local(room) => {
+                let session = Session::local(root, room)?;
+                self.jobs.abort_all();
+                self.active.clear();
+                self.current = Some(session);
+                Ok("Use this desk UID in a design behavior. Review each proposed edit.".into())
+            }
             Action::Create(person, thread, room) => {
+                let host = host.ok_or("Fiote is unavailable in this session")?;
                 let session = Session::create(host, root, person, thread, room).await?;
                 self.jobs.abort_all();
                 self.active.clear();
@@ -421,6 +491,10 @@ impl Work {
                     .ok_or("Create or reopen a desk first")?;
                 match action {
                     Action::Ask(brief) => {
+                        if s.is_local() {
+                            return Err("Use the behavior editor on this local desk".into());
+                        }
+                        let host = host.ok_or("Fiote is unavailable in this session")?;
                         if brief.trim().is_empty() || brief.len() > 512 {
                             return Err("Enter a request of 1 to 512 bytes".into());
                         }
@@ -495,7 +569,9 @@ impl Work {
     }
 }
 
-async fn run(host: Arc<Host>, root: PathBuf, mut actions: mpsc::Receiver<Action>, ui: Ui) {
+async fn run(host: Option<Arc<Host>>, root: PathBuf, mut actions: mpsc::Receiver<Action>, ui: Ui,
+    routes: Routes, sender: mpsc::WeakSender<Action>) {
+    let mut registered = None::<String>;
     let mut work = Work {
         current: None,
         jobs: JoinSet::new(),
@@ -505,7 +581,7 @@ async fn run(host: Arc<Host>, root: PathBuf, mut actions: mpsc::Receiver<Action>
         let result = tokio::select! {
             biased;
             action=actions.recv()=>match action {
-                Some(action)=>work.apply(action,&host,&root).await,
+                Some(action)=>work.apply(action,host.as_ref(),&root).await,
                 None=>break,
             },
             response=work.jobs.join_next(),if !work.jobs.is_empty()=>match response {
@@ -513,6 +589,12 @@ async fn run(host: Arc<Host>, root: PathBuf, mut actions: mpsc::Receiver<Action>
                 _=>continue,
             }
         };
+        let id = work.current.as_ref().filter(|s| s.is_local()).map(Session::uid);
+        if id != registered && let Ok(mut map) = routes.lock() {
+            if let Some(old) = registered.take() { map.remove(&old); }
+            if let Some(key) = &id { map.insert(key.clone(), sender.clone()); }
+            registered = id;
+        }
         ui.show(work.current.as_ref(), result);
     }
 }
@@ -521,7 +603,7 @@ pub(crate) fn controls(w: &mut World, page: NodeIdx) {
     let Some(settings) = w.ext::<Setup>() else {
         return;
     };
-    let Ok((handle, host)) = settings.0.provider() else {
+    let Some(handle) = settings.0.runtime() else {
         look::label(
             w,
             page,
@@ -543,13 +625,22 @@ pub(crate) fn controls(w: &mut World, page: NodeIdx) {
         labels,
     };
     let (tx, rx) = mpsc::channel(32);
-    handle.spawn(run(host, settings.1.clone(), rx, ui));
+    let Some(routes) = w.ext::<Mounted>() else { return };
+    let host = settings.0.provider().ok().map(|(_, h)| h);
+    handle.spawn(run(host, settings.1.clone(), rx, ui, routes.0.clone(), tx.downgrade()));
     let send = Rc::new(move |w: &mut World, action: Action| {
         if tx.try_send(action).is_err() {
             w.set(status, "The desk is busy or closed.".into());
         }
     });
     let fill = || LayoutStyle::default().w(Sizing::Fill(1.));
+    look::paragraph(w, page, look::SMALL, look::MUTED,
+        "Open a private practice desk for a behavior. Each edit requires review. Copy the desk UID from its history into the design subject. Revoke the grant at any time.");
+    for (label,room) in [("Grant Geist three bracket edits",false),("Grant Geist eight room edits",true)] {
+        let send = send.clone();
+        let b = look::button(w,page,label,move |w| send(w, Action::Local(room)));
+        w.part_key(b,"geist-authority");
+    }
     look::label(
         w,
         page,
@@ -571,7 +662,7 @@ pub(crate) fn controls(w: &mut World, page: NodeIdx) {
         ("Grant eight edits in the living room", true),
     ] {
         let send = send.clone();
-        look::button(w, page, name, move |w| {
+        let b = look::button(w, page, name, move |w| {
             let action = Action::Create(
                 look::field_text(w, person),
                 look::field_text(w, thread),
@@ -579,6 +670,7 @@ pub(crate) fn controls(w: &mut World, page: NodeIdx) {
             );
             send(w, action);
         });
+        w.part_key(b,"geist-authority");
     }
     let desk = look::input(w, page, fill(), "Desk UID, blank for latest", "", 64);
     let open = send.clone();

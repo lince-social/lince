@@ -16,6 +16,7 @@ mod data;
 mod dense;
 pub mod latent;
 pub mod ppo;
+pub mod settle;
 mod session;
 mod simulation;
 

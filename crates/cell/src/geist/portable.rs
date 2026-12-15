@@ -4,6 +4,10 @@ use super::*;
 
 pub(super) use remote::client::Resources;
 
+pub(super) fn is_kernel(call:&Call)->bool {
+    call.owner=="laboratory" && matches!(call.member.as_str(),"form"|"ports")
+}
+
 pub(super) async fn recover_jobs(host: Arc<Host>, _engine: Arc<Engine>) -> Result<(), String> {
     loop {
         if let Err(reason) = remote::client::recover(&host.resources, host.root.clone()).await {
@@ -14,6 +18,22 @@ pub(super) async fn recover_jobs(host: Arc<Host>, _engine: Arc<Engine>) -> Resul
 }
 
 impl Context<'_> {
+    pub(super) async fn kernel(&self, call:Call) -> Result<Value,String> {
+        call.validate()?;
+        if !is_kernel(&call) || call.version!=1 || !call.subject.is_empty() || !call.part.is_empty()
+            || nucleus::json::encoded_len(&call.args).map_err(error)?>128<<10 {
+            return Err("Select an isolated kernel observation up to 128 KiB".into());
+        }
+        self.engine.require_permission(self.actor,"record:read").await.map_err(error)?;
+        let pin=self.worker_pin()?;
+        let value=remote::client::send(&self.store,json!({"do":"read","call":call}),None,Some(&pin)).await?;
+        self.engine.require_permission(self.actor,"record:read").await.map_err(error)?;
+        if self.worker_pin()?!=pin || nucleus::json::encoded_len(&value).map_err(error)?>4<<20 {
+            return Err("The attached worker changed or its reply exceeds the observation limit".into());
+        }
+        Ok(value)
+    }
+
     fn worker_pin(&self) -> Result<String, String> {
         let pin = self.store.provider_key("laboratory")?;
         if let Ok(owner) = training::GRANT.try_with(Clone::clone) {
@@ -108,7 +128,7 @@ impl Context<'_> {
 pub(super) fn describe(member: Option<String>) -> Result<Value, String> {
     Ok(
         json!({"version":1,"owner":"laboratory","member":member,"connection":"laboratory",
-        "members":["train","model","site","jobs","inspect","study","output","library"],"transport":"private-worker",
+        "members":["train","model","site","jobs","inspect","study","output","library","form","ports"],"transport":"private-worker",
         "bridge_version":remote::VERSION,"training":{"cursor":"per block","remote_autonomy":false}}),
     )
 }
@@ -155,6 +175,9 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
+    if is_kernel(call) {
+        return engine.geist(actor,Request::Read{call:call.clone()}).await.map_err(error);
+    }
     if !matches!(
         call.member.as_str(),
         "jobs" | "inspect" | "output" | "library"

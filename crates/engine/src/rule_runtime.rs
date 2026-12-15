@@ -104,12 +104,17 @@ impl Engine {
         let cell = store::cells::local(&self.store.pool)
             .await?
             .ok_or_else(|| invalid("Startup requires a local Cell"))?;
+        let source = format!("startup:{}:{boot_id}", cell.uid);
+        if store::karma::events::host_event(&self.store.pool, None,
+            nucleus::karma::occurrence::EventKind::Startup, "cell", &source, now).await? {
+            self.notify_karma_deadline_change();
+        }
         self.access_scope(true, async {
             let _guard = self.rule_execution.lock().await;
             crate::as_one_firing(async {
                 let index = Box::pin(self.rule_dependencies()).await?;
                 let event = RuleEvent {
-                    id: format!("startup:{}:{boot_id}", cell.uid),
+                    id: source,
                     frequency: None,
                     at: now,
                     attempt: 0,
@@ -336,6 +341,7 @@ impl Engine {
 
     pub(crate) async fn validate_automatic_rule(
         &self,
+        target: &str,
         consequences: &nucleus::karma::Consequences,
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
@@ -359,7 +365,7 @@ impl Engine {
                 }
             }
         }
-        self.validate_saved_rule(consequences, condition, actor)
+        self.validate_saved_rule(target, consequences, condition, actor)
             .await
     }
 
@@ -367,6 +373,7 @@ impl Engine {
     // a normal, permitted Fiote edit caused the observed change.
     pub(crate) async fn validate_saved_rule(
         &self,
+        target: &str,
         consequences: &nucleus::karma::Consequences,
         condition: Option<&store::recurrence::RuleCondition>,
         actor: Option<&str>,
@@ -399,9 +406,11 @@ impl Engine {
                 actor,
             )
             .await?;
+            self.check_projection_units(target, consequences, condition, actor).await?;
         }
         for consequence in consequences.iter() {
             if let nucleus::karma::Consequence::InvokeGeist { binding } = consequence {
+                crate::karma_history::validate_geist_arguments(binding,condition)?;
                 self.authorize_geist_signal(actor, binding).await?;
             }
             if let nucleus::karma::Consequence::RunAction { action } = consequence {
@@ -878,6 +887,7 @@ impl Engine {
         }
         execution_checkpoint(true).await?;
         Box::pin(self.validate_saved_rule(
+            &rule.record_uid,
             &rule.consequences,
             rule.condition.as_ref(),
             rule.actor_uid.as_deref(),
@@ -1079,15 +1089,7 @@ impl Engine {
                         target: rule.record_uid.clone(),
                         occurrence: event.id.clone(),
                         binding: binding.clone(),
-                        inputs: carried
-                            .into_iter()
-                            .map(|value| {
-                                (
-                                    "result".into(),
-                                    nucleus::karma::LiteralValue::Decimal { value },
-                                )
-                            })
-                            .collect(),
+                        inputs: crate::karma_history::geist_arguments(binding, carried)?,
                         ancestry: store::karma::geist::ancestry(),
                     };
                     store::karma::geist::enqueue(&mut tx, dispatch, Some(&occurrence), now).await?;
@@ -1238,7 +1240,7 @@ impl Engine {
                     .map_err(|e| invalid(e.to_string()))?
                     .reads_ref()
                 {
-                    if token.func == "query_command" {
+                    if matches!(token.func.as_str(), "query_command" | "query_geist") {
                         continue;
                     }
                     if token.func == "startup" {

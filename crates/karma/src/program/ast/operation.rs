@@ -89,6 +89,10 @@ impl NodeOperation {
 #[derive(schemars::JsonSchema)]
 pub enum TriggerSource {
     Manual,
+    Startup,
+    Owner { channel: LocalId },
+    Boundary { channel: LocalId },
+    Job { channel: LocalId },
     Fact {
         #[serde(skip_serializing_if = "Option::is_none")]
         record: Option<ResolvedReference>,

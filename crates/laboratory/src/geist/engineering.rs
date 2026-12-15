@@ -3,6 +3,7 @@
 pub mod document;
 pub mod insertion;
 pub mod layout;
+pub mod process;
 use lince_ecad::{self as ecad, routing, rules};
 use lince_scene::doc::{self, Coordinate, Pose, relation};
 use lince_world::cad_history::{self, Face, Match};
@@ -70,13 +71,13 @@ pub fn coverage() -> Vec<Capability> {
             "board",
             "move and reroute",
             Functional,
-            "connectivity, clearance and copper resistance",
+            "rules and connectivity, series resistance and two-terminal RC response",
         ),
         (
             "die",
             "strip extraction",
             ApproximatePhysics,
-            "grid sheet and cuts, two ideal end bars, series contacts, DC only",
+            "supplied process deck, grid sheet and cuts, end bars, contacts, vias and lumped RC estimates",
         ),
         (
             "die",

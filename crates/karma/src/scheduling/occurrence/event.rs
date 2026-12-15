@@ -10,6 +10,10 @@ use crate::{CanonicalHash, KarmaBoundaryError, TimestampMs, TriggerSource, canon
 #[serde(rename_all = "kebab-case")]
 pub enum EventKind {
     Manual,
+    Startup,
+    Owner,
+    Boundary,
+    Job,
     Fact,
     Signal,
     Decision,
@@ -23,6 +27,10 @@ impl EventKind {
     pub const fn name(self) -> &'static str {
         match self {
             Self::Manual => "manual",
+            Self::Startup => "startup",
+            Self::Owner => "owner",
+            Self::Boundary => "boundary",
+            Self::Job => "job",
             Self::Fact => "fact",
             Self::Signal => "signal",
             Self::Decision => "decision",
@@ -84,6 +92,10 @@ impl Event {
     pub fn matches(&self, program: &str, source: &TriggerSource) -> bool {
         match source {
             TriggerSource::Manual => self.kind == EventKind::Manual && self.subject == program,
+            TriggerSource::Startup => self.kind == EventKind::Startup,
+            TriggerSource::Owner { channel } => self.kind == EventKind::Owner && self.subject == channel.as_str(),
+            TriggerSource::Boundary { channel } => self.kind == EventKind::Boundary && self.subject == channel.as_str(),
+            TriggerSource::Job { channel } => self.kind == EventKind::Job && self.subject == channel.as_str(),
             TriggerSource::Fact { record, concept } => {
                 self.is_fact()
                     && record

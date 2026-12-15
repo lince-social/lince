@@ -5,6 +5,15 @@ use engine::geist::Intent;
 use std::{collections::BTreeSet, sync::OnceLock};
 mod index;
 pub(super) use index::page;
+mod dynamic;
+pub(super) use dynamic::{dynamic, idle, operator};
+include!("coverage/families.rs");
+mod report;
+mod outcomes;
+mod route;
+mod shape;
+#[cfg(all(geist_owner_audit, debug_assertions))]
+pub(super) mod evidence;
 
 pub(super) fn inventory() -> &'static Value {
     static SOURCE: OnceLock<Value> = OnceLock::new();
@@ -57,6 +66,15 @@ fn variants(schema: &Value, tag: &str) -> Vec<String> {
 }
 
 fn direct(name: &str) -> Result<Option<Value>, String> {
+    macro_rules! schema {
+        ($(($family:literal, $path:literal, $symbol:literal, $ty:ty, $op:literal, $at:literal),)*) => {
+            match name {
+                $(concat!("engine.", $family) => return Ok(Some(json!(schemars::schema_for!($ty)))),)*
+                _ => {}
+            }
+        };
+    }
+    nested_actions!(schema);
     Ok(Some(match name {
         "engine" | "geist" => owners::schema(name)?.clone(),
         "scene-operations" => json!(schemars::schema_for!(
@@ -68,7 +86,28 @@ fn direct(name: &str) -> Result<Option<Value>, String> {
         "inputs" => json!(schemars::schema_for!(nucleus::karma::InputSource)),
         "predicates" => json!(schemars::schema_for!(protein::Predicate)),
         "orders" => json!(schemars::schema_for!(protein::Order)),
+        "aggregates" => json!(schemars::schema_for!(protein::AggregateOp)),
+        "grouping" => json!(schemars::schema_for!(protein::GroupBy)),
+        "link-endpoints" => json!(schemars::schema_for!(protein::LinkEndpoint)),
+        "link-directions" => json!(schemars::schema_for!(protein::LinkDirection)),
+        "date-fields" => json!(schemars::schema_for!(protein::WorkDateField)),
+        "date-comparisons" => json!(schemars::schema_for!(protein::DateComparison)),
         "expressions" => json!(schemars::schema_for!(nucleus::geist::Expr)),
+        "state-boundaries" => json!(schemars::schema_for!(nucleus::geist::graph::StateBoundary)),
+        "graph-channels" => json!(schemars::schema_for!(nucleus::geist::graph::Channel)),
+        "graph-sources" => json!(schemars::schema_for!(nucleus::geist::graph::Source)),
+        "processors" => json!(schemars::schema_for!(nucleus::geist::graph::Processor)),
+        "conversions" => json!(schemars::schema_for!(nucleus::geist::graph::Conversion)),
+        "lifetimes" => json!(schemars::schema_for!(nucleus::geist::graph::Lifetime)),
+        "delivery" => json!(schemars::schema_for!(nucleus::geist::stream::Delivery)),
+        "overflow" => json!(schemars::schema_for!(nucleus::geist::stream::Overflow)),
+        "media-formats" => json!(schemars::schema_for!(nucleus::geist::stream::Format)),
+        "media-pixels" => json!(schemars::schema_for!(nucleus::geist::stream::Pixel)),
+        "media-samples" => json!(schemars::schema_for!(nucleus::geist::stream::Sample)),
+        "media-progress" => json!(schemars::schema_for!(nucleus::geist::stream::replies::Progress)),
+        "owner-modes" => json!(schemars::schema_for!(nucleus::geist::extension::Kind)),
+        "karma-inputs" => json!(schemars::schema_for!(nucleus::karma::GeistInput)),
+        "karma-actions" => json!(schemars::schema_for!(nucleus::karma::GeistOperation)),
         "runtimes" => json!(schemars::schema_for!(Runtime)),
         "domains" => json!(schemars::schema_for!(nucleus::geist::Domain)),
         "protein" => json!(schemars::schema_for!(protein::Source)),
@@ -83,17 +122,24 @@ fn direct(name: &str) -> Result<Option<Value>, String> {
 }
 
 fn client(name: &str) -> Result<&'static str, String> {
+    if inventory()[name]["parent"]["family"] == "engine" { return Ok("engine"); }
     Ok(match name {
+        "media-adapters" | "media-instructions" | "media-patches" | "media-events" | "area-events" | "selection" => "desktop",
         "presentation" | "document" | "workspace" | "settings" | "controls" | "component"
-        | "properties" | "shortcuts" | "items" | "builders" | "bench" => "desktop",
-        "design" => "design",
+        | "properties" | "shortcuts" | "items" | "builders" | "bench" | "media" | "desktop-reads" | "desktop-events" | "motions" | "group-selectors" => "desktop",
+        "organ" | "castle" | "placement" | "transfer-simulation" | "mesh" => "desktop",
+        "design" | "desk" | "imported" | "simulation" | "simulation-edits" | "simulation-reads" => "design",
+        "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" => "laboratory",
         "protein" | "orders" | "predicates" => "protein",
-        "geist" | "runtimes" | "expressions" | "domains" => "geist",
+        "geist" | "runtimes" | "expressions" | "domains" | "graph-sources" | "processors"
+        | "conversions" | "lifetimes" | "delivery" | "overflow" | "media-formats" | "media-pixels"
+        | "media-samples" | "graph-channels" | "state-boundaries" | "media-progress" | "owner-modes" => "geist",
         "jobs" | "methods" | "model" | "site" | "site-edits" | "studies" | "engineering"
-        | "engineering-edits" => "laboratory",
+        | "engineering-edits" | "experiments" | "laboratory-members" => "laboratory",
+        "aggregates" | "grouping" | "link-endpoints" | "link-directions" | "date-fields" | "date-comparisons" => "protein",
         "services" | "replies" => "services",
         "engine" | "canvas" | "mutation" | "scene" | "canvas-settings" | "canvas-components"
-        | "scene-operations" | "karma" | "triggers" | "inputs" => "engine",
+        | "scene-operations" | "karma" | "triggers" | "inputs" | "karma-inputs" | "karma-actions" => "engine",
         _ => return Err(format!("Unclassified native family {name}")),
     })
 }
@@ -110,16 +156,41 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         "jobs" | "methods" | "model" => return Some(json!({"enum":owner["commands"][name]})),
         "site" => return Some(json!({"enum":owner["site"]["operations"]})),
         "site-edits" => return Some(json!({"enum":owner["site"]["commands"]})),
-        "engineering" | "engineering-edits" => {
+        "media" => return Some(json!({"enum":owner["media"]["actions"]})),
+        "media-events" => return Some(json!({"enum":owner["media"]["events"]})),
+        "area-events" => return Some(json!({"enum":owner["area_events"]})),
+        "media-adapters" | "media-instructions" | "media-patches" => &owner["media"][name],
+        "desktop-reads" => return Some(json!({"enum":owner["reads"]})),
+        "selection" => return Some(json!({"enum":owner["selection"]})),
+        "desktop-events" => return Some(json!({"enum":owner["events"]})),
+        "group-selectors" => return Some(json!({"enum":owner["bench"]["group"]["selectors"]})),
+        "motions" => return Some(json!({"enum":owner["bench"]["motion"]["operations"]})),
+        "laboratory-members" => return Some(json!({"enum":owner["members"]})),
+        "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" =>
+            return Some(json!({"enum":owner["logic"][name]})),
+        "simulation" | "simulation-edits" | "simulation-reads" => {
+            let v = &owner["simulation"];
+            let members = v["reads"].as_array()?.iter().chain(v["actions"].as_array()?)
+                .filter_map(Value::as_str).filter_map(|value| {
+                    let op = value.strip_prefix("simulation/")?;
+                    match name {
+                        "simulation-edits" => op.strip_prefix("edit/"),
+                        "simulation-reads" => (op=="proposal").then_some(value),
+                        _ => (op!="proposal" && !op.starts_with("edit/")).then_some(op),
+                    }
+                }).collect::<Vec<_>>();
+            return Some(json!({"enum":members}));
+        }
+        "engineering" | "engineering-edits" | "experiments" => {
             let spec = &owner["engineering"];
             let method = spec.get("method")?.as_str()?;
             if !owner["workers"].as_array()?.iter().any(|v| v == method) {
                 return None;
             }
-            let key = if name == "engineering" {
-                "operations"
-            } else {
-                "edits"
+            let key = match name {
+                "engineering" => "operations",
+                "experiments" => "experiments",
+                _ => "edits",
             };
             return Some(json!({"enum":spec[key]}));
         }
@@ -171,6 +242,11 @@ fn registrations(
             .and_then(|i| inputs.get(i as usize))
             .and_then(Value::as_str)
             .filter(|key| !key.trim().is_empty());
+        if let Some(expected) = entry["resolved"].as_str() {
+            if value != Some(expected) { invalid.push(expected.to_owned()); }
+            native.push(expected.to_owned());
+            continue;
+        }
         native.push(
             value
                 .unwrap_or_else(|| {
@@ -324,20 +400,18 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
             return Err(format!("No handler links for {owner}"));
         }
         let catalog = offered.get(owner);
-        let local = direct(name)?;
+        let local = shape::fixed(name)?;
         let unavailable = catalog.is_none() && local.is_none();
         let stale = catalog
             .is_some_and(|v| v["version"] != 1 || v.get("owner").is_some_and(|o| o != owner));
         let registry = matches!(name.as_str(), "items" | "builders" | "studies");
+        let mut review = local.or_else(||catalog.and_then(|v|exposed(name,v))
+            .map(|schema|shape::review(row,&schema))).unwrap_or_default();
         let (required, actual, invalid) = if registry && let Some(v) = catalog {
             registrations(name, v, fields)
         } else {
-            let schema = local.or_else(|| catalog.and_then(|v| exposed(name, v)));
-            let offered = schema
-                .as_ref()
-                .map(|s| variants(s, row["tag"].as_str().unwrap_or("")))
-                .unwrap_or_default();
-            (fields.keys().cloned().collect(), offered, Vec::new())
+            (fields.keys().cloned().collect(), std::mem::take(&mut review.names),
+                review.incompatible.keys().cloned().collect())
         };
         let duplicate = repeated(&actual);
         let native_duplicate = repeated(&required);
@@ -385,9 +459,20 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
         }
         let mut family = json!({"owner":owner,"source":row["declaration"],"version":1,
             "index":{"do":"discover","owner":"native","query":{"family":name}},
+            "field_comparison":{"checked":review.checked_fields,"unresolved":review.unresolved_fields,
+                "wrongly_typed":review.incompatible},
             "declared":required,"unmatched":missing,"status":status,"additional":additional,
             "duplicate":duplicate,"native_duplicate":native_duplicate,"invalid":invalid});
+        family["evidence"] = json!({
+            "proposed":required.len(),
+            "described":if unavailable { 0 } else { required.len() - missing.len() },
+            "availability":if unavailable { "owner disconnected or not visible" } else { "resolve instance to determine grant" },
+            "implemented": "see source handlers",
+            "fixture":"unmeasured", "target_scene":"unmeasured",
+            "case_sources":"handlers.cases"
+        });
         if registry {
+            family["independently_resolved"] = json!(fields.values().filter(|v|v["resolved"].is_string()).count());
             family["registered"] = json!(actual);
             family["comparison"] = json!("native registration identity");
             family["unmatched_count"] = json!(missing.len());
@@ -407,7 +492,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
             }
             continue;
         }
-        let Ok(client) = engine.behaviors.owner(&name) else {
+        let Ok((identity, client)) = engine.behaviors.attachment(&name) else {
             continue;
         };
         let description = tokio::time::timeout(
@@ -415,17 +500,32 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
             client.handle(actor, Intent::Describe(None)),
         )
         .await;
-        let result = match description {
+        let mut result = match description {
             Ok(Ok(v)) => extension(&name, &v),
             _ if actor.is_some() => continue,
             _ => json!({"status":"unreachable"}),
         };
+        if operator(actor).is_ok() {
+            match engine.behaviors.declaration(&name, &identity) {
+                Ok(Some(declaration)) => {
+                    result["registration"] = json!("declared");
+                    result["declared"] = json!(declaration.members.len());
+                    result["subject_kind"] = json!(declaration.subject_kind);
+                    result["deployment"] = json!(declaration.deployment);
+                    result["index"] = json!({"do":"discover","owner":"native",
+                        "query":{"extension":name,"attachment":identity}});
+                }
+                Ok(None) => result["registration"] = json!("unreviewed"),
+                Err(_) => result["status"] = json!("stale"),
+            }
+            result["attachment"] = json!(identity);
+        }
         extensions.insert(name.clone(), result);
         attached.push(name);
     }
     let unclassified = extensions
         .iter()
-        .filter(|(_, e)| e["status"] != "described")
+        .filter(|(_, e)| e["status"] != "described" || e["registration"] == "unreviewed")
         .map(|(n, _)| n)
         .collect::<Vec<_>>();
     let status = if totals.missing != 0
@@ -440,6 +540,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
     } else {
         "described"
     };
+    let implementation = report::implementation(&families, &extensions, &totals)?;
     let summary = format!(
         "{} of {} source operations described. {} missing, {} unavailable, {} duplicate, {} invalid, {} stale, {} additional. {} unclassified extensions. Runtime behavior is unmeasured.",
         totals.described,
@@ -456,6 +557,14 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
         json!({"version":1,"status":status,"summary":summary,"inventory":index::revision(),"declared":totals.declared,"described":totals.described,"missing":totals.missing,
         "unavailable":totals.unavailable,"execution":"unmeasured","deployments":deployments,
         "by_owner":by_owner,"totals":totals,"families":families,"attached":attached,"handlers":handlers(),
-        "extensions":extensions,"unclassified":unclassified}),
+        "extensions":extensions,"unclassified":unclassified,"implementation":implementation,
+        "connections":{"selection":"Choose an occurrence and inspect Rules and models.",
+            "laboratory":"Review the binding and its role mappings in Geist.",
+            "fiote":"Resolve the same typed offer in the authorized conversation.",
+            "karma":"Choose the pinned behavior and map successful Condition readings.",
+            "headless":"Use discover, offer and preview before an approved invocation.",
+            "contract":nucleus::geist::graph::FORMAT},
+        "evidence":{"source":"compiled inventory","case_verdicts":"external acceptance report",
+            "target_scene":"unmeasured","restrictions":"Checked per subject and caller."}}),
     )
 }

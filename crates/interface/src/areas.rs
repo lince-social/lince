@@ -900,9 +900,11 @@ impl ui::Host for Program {
 /// in hand; made at the first call.
 pub fn install(w: &mut World) -> Rc<Areas> {
     if let Some(a) = w.ext::<Areas>() {
+        crate::geist::area::install(w);
         return a;
     }
     let areas = Areas::of(w);
+    crate::geist::area::install(w);
     areas.set_host(Rc::new(Program));
     let a = areas.clone();
     w.set_ext(Rc::new(lince_component_hosts::CreationDefaults(Rc::new(
@@ -938,6 +940,7 @@ pub fn install(w: &mut World) -> Rc<Areas> {
 
 /// Items removed: their Areas leave the components' list, and no Area names them any more.
 pub fn forget(w: &mut World, items: &[ItemId]) {
+    crate::geist::area::forget(w,items);
     if let Some(a) = w.ext::<Areas>() {
         a.forget(w, items);
     }

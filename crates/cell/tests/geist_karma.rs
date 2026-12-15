@@ -4,6 +4,10 @@
 mod karma;
 
 #[cfg(unix)]
+#[path = "geist/declarations.rs"]
+mod declarations;
+
+#[cfg(unix)]
 #[path = "geist/transfer.rs"]
 mod transfer;
 
@@ -422,4 +426,112 @@ async fn oversized_fiote_receipt_is_paged_once_and_does_not_cross_sessions() {
         .await
         .unwrap();
     assert_eq!(head["sequence"], 1);
+}
+
+#[tokio::test]
+async fn two_named_projections_share_one_decision_and_persist_once() {
+    let (engine, _root)=host().await;
+    let mut graph=json!(nucleus::geist::graph::Graph::direct());
+    graph["retain"]=json!(true);
+    for (k,v) in [("score",3),("distance",7)] {
+        graph["nodes"]["activation"]["processor"]["fields"][k]=json!({"literal":v});
+        graph["nodes"]["activation"]["outputs"][k]=json!({
+            "domain":{"integer":{"min":0,"max":10}},"unit":"1","meaning":k,"delivery":"value"});
+        graph["exports"][k]=json!({"node":"activation","port":k});
+    }
+    let mut draft=json!({"name":"Named outputs","reads":{},"budget_ms":30000,
+        "result":{"read":"/model/score"},"runtime":{"graph":graph},
+        "confidence_ppm":{"literal":980000}});
+    let before=enable(&engine,draft.clone()).await;
+    let mut signals=vec![];
+    for (name, value) in [("score",3),("distance",7)] {
+        let reply=request(&engine,json!({"do":"output-signal","binding":before,
+            "output":name,"draft":draft,"head":name,"slug":name,"ttl_ms":120000,
+            "minimum_confidence_ppm":940000})).await.unwrap();
+        assert_eq!(reply["requires_update"],true);
+        signals.push((reply["signal"].as_str().unwrap().to_owned(),value));
+        draft=reply["draft"].clone();
+    }
+    let plan=request(&engine,json!({"do":"revision-plan","binding":before,"draft":draft})).await.unwrap();
+    let saved=request(&engine,json!({"do":"switch","binding":before,"draft":draft,
+        "approval":plan["approval"]})).await.unwrap();
+    let binding=&saved["binding"];
+    request(&engine,json!({"do":"change","binding":binding,"change":"enable"})).await.unwrap();
+    let event=json!({"do":"invoke","binding":binding,"ticket":"one"});
+    let result=request(&engine,event.clone()).await.unwrap();
+    assert_eq!(result["effects"][0]["signals"].as_array().unwrap().len(),2);
+    assert_eq!(request(&engine,event).await.unwrap(),result);
+    for (uid,value) in signals {
+        assert_eq!(level(&engine,&uid).await,DecimalValue::from_integer(value));
+        let rows:i64=store::sqlx::query_scalar("SELECT count(*) FROM fact WHERE record_uid=? AND cause_kind='signal'")
+            .bind(&uid).fetch_one(&engine.store.pool).await.unwrap();
+        assert_eq!(rows,1);
+    }
+}
+
+#[tokio::test]
+async fn a_rule_supplies_only_selected_named_fields() {
+    let (engine,_root)=host().await;
+    let stock=record(&engine,"inventory").await;
+    let _=record(&engine,"plan").await;
+    let binding=enable(&engine,json!({"name":"Typed input","reads":{},"runtime":"rule","budget_ms":30000,
+        "result":{"read":"/event/inputs"}})).await;
+    let rule=request(&engine,json!({"do":"rule","binding":binding,"condition":"@inventory + 1",
+        "threshold":">=3","target":"plan","operation":"decide","review":false,
+        "ticket":nucleus::new_uid("request"),
+        "inputs":{"stock":{"from":"reading","function":"quantity","reference":"inventory"},
+            "total":{"from":"carry"},"label":{"from":"literal","value":{"kind":"text","value":"units"}}}
+    })).await.unwrap();
+    assert_eq!(rule["allowed"],true);
+    engine.append_user(&stock,2.).await.unwrap();
+    let ticket=outcome(&engine).await;
+    let reply=request(&engine,json!({"do":"replay","binding":binding,"ticket":ticket})).await.unwrap();
+    let inputs=&reply["trace"]["decision"]["result"];
+    assert_eq!(inputs["label"]["value"],"units");
+    assert_eq!(inputs["stock"]["value"],json!(DecimalValue::from_integer(2)));
+    assert_eq!(inputs["total"]["value"],json!(DecimalValue::from_integer(3)));
+    assert_eq!(inputs.as_object().unwrap().len(),3);
+}
+
+
+#[tokio::test]
+async fn fresh_operand_uses_the_frozen_quantity_once_without_writing_a_sample() {
+    let (engine,_root)=host().await;
+    let stock=record(&engine,"inventory").await;
+    let target=record(&engine,"projection").await;
+    let mut graph=json!(nucleus::geist::graph::Graph::direct());
+    let field=json!({"domain":{"decimal":{"min":DecimalValue::from_integer(0),
+        "max":DecimalValue::from_integer(100)}},"meaning":"Stock","unit":"1","delivery":"value"});
+    graph["retain"]=json!(true);
+    graph["nodes"]["stock"]=json!({"version":1,
+        "processor":{"kind":"convert","conversion":{"kind":"identity"}},
+        "inputs":{"prior":{"source":{"from":"event","path":"/inputs/stock/value"},"field":field}},
+        "outputs":{"value":field}});
+    graph["exports"]["estimate"]=json!({"node":"stock","port":"value"});
+    let binding=enable(&engine,json!({"name":"Current stock","reads":{},"runtime":{"graph":graph},
+        "budget_ms":30000,"result":{"read":"/model/estimate"}})).await;
+    let reply=request(&engine,json!({"do":"output-signal","binding":binding,
+        "slug":"estimate","head":"Estimate","ttl_ms":30000,
+        "arguments":{"stock":{"from":"reading","function":"quantity","reference":"inventory"}}}))
+        .await.unwrap();
+    let signal=reply["signal"].as_str().unwrap();
+    let rule=save(&engine,None,"@inventory + query_geist(@estimate) + query_geist(@estimate)",
+        "@projection").await;
+    let revision=store::recurrence::get(&engine.store.pool,&rule).await.unwrap().unwrap().revision;
+    let link=|allow:bool|json!({"do":"link-rule","binding":binding,"rule":rule,"revision":revision,"allow":allow});
+    request(&engine,link(true)).await.unwrap();
+    engine.append_user(&stock,2.).await.unwrap();
+    let ticket=outcome(&engine).await;
+    let receipt=request(&engine,json!({"do":"replay","binding":binding,"ticket":ticket})).await.unwrap();
+    assert_eq!(receipt["trace"]["decision"]["result"],json!(DecimalValue::from_integer(2)));
+    assert_eq!(level(&engine,&target).await,DecimalValue::from_integer(6));
+    assert!(engine.run_due_effects().await.unwrap().is_empty());
+    let count:i64=store::sqlx::query_scalar("SELECT count(*) FROM fact WHERE record_uid=? AND cause_kind='signal'")
+        .bind(signal).fetch_one(&engine.store.pool).await.unwrap();
+    assert_eq!(count,0);
+    request(&engine,link(false)).await.unwrap();
+    engine.append_user(&stock,1.).await.unwrap();
+    let denied=engine.run_due_effects().await.unwrap();
+    assert!(denied.iter().all(|d|!d.ok));
+    assert_eq!(level(&engine,&target).await,DecimalValue::from_integer(6));
 }

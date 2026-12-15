@@ -25,7 +25,7 @@ pub struct Region {
 }
 
 impl Region {
-    fn valid(&self) -> bool {
+    pub(super) fn valid(&self) -> bool {
         label(&self.name)
             && self.at_m.iter().all(|v| (-1e9..=1e9).contains(v))
             && self.extent_m.iter().all(|v| (1e-9..=1e7).contains(v))
@@ -67,7 +67,7 @@ pub struct DepthFrame {
 }
 
 impl DepthFrame {
-    fn samples(&self) -> Result<Vec<Sample>, String> {
+    pub(super) fn samples(&self) -> Result<Vec<Sample>, String> {
         let [w, h] = self.size;
         let [x, y, z] = self.axes.map(lince_world::registration::Point::from);
         if w == 0
@@ -118,6 +118,10 @@ pub enum Source {
         views: Vec<View>,
     },
     Regions(Vec<Region>),
+    Estimated {
+        source: Box<Source>,
+        estimator: Option<super::Estimator>,
+    },
     Masked {
         source: Box<Source>,
         masks: Vec<Membership>,
@@ -146,6 +150,14 @@ pub enum Source {
 }
 
 impl Source {
+    pub fn contains_frames(&self) -> bool {
+        match self {
+            Self::Estimated { source, .. } | Self::Masked { source, .. } => source.contains_frames(),
+            Self::Photos(_) | Self::Depth { .. } => true,
+            Self::Regions(_) | Self::Views { .. } | Self::Cloud { .. } | Self::Stereo { .. } => false,
+        }
+    }
+
     /// The caller supplies a registered selection of ground returns.
     /// A semantic proxy or a visible Gaussian is not a ground measurement.
     pub(super) fn ground_samples(self) -> Result<(Vec<Sample>, f64), String> {
@@ -225,6 +237,9 @@ impl Source {
     ) -> Result<Vec<Region>, String> {
         match self {
             Self::Regions(regions) => Ok(regions),
+            Self::Estimated { source, estimator } => {
+                super::estimator::extract(*source, estimator, review, stop, coverage)
+            }
             Self::Masked { source, masks } => {
                 let (samples, voxel_m, sigma_m, appearance) = match *source {
                     Self::Cloud {
@@ -248,6 +263,10 @@ impl Source {
                 views,
             } => {
                 let r = survey::reconstruct(&registration, &views)?;
+                review.stems = Some(RegisteredStems {
+                    registration: digest(&registration)?,
+                    subjects: r.subjects.iter().filter(|s| s.class == "tree").cloned().collect(),
+                });
                 review.accuracy = Some(r.accuracy);
                 review.questions = r.review;
                 let mut out = Vec::new();
@@ -543,6 +562,17 @@ pub struct Track {
 pub struct Layer {
     pub pin: Capture,
     pub tracks: BTreeMap<u64, Track>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stems: Option<RegisteredStems>,
+}
+
+/// Only the registered physical observations survive capture. Neither a
+/// classifier's verdict nor a fitted silhouette proves usable length.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisteredStems {
+    pub registration: Digest,
+    pub subjects: Vec<survey::Subject>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -555,6 +585,12 @@ pub struct Review {
     pub unseen: Vec<u64>,
     pub unknown_height: usize,
     pub questions: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registered: Option<Digest>,
+    #[serde(skip)]
+    pub(super) stems: Option<RegisteredStems>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub profiles: Vec<super::Profile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unresolved: Vec<Region>,
 }
@@ -582,6 +618,10 @@ impl World {
                     u64::MAX,
                 )
                 || layer.tracks.len() > 1024
+                || layer.stems.as_ref().is_some_and(|s| s.registration == [0;32]
+                    || s.subjects.len() > 1024 || s.subjects.iter().any(|t| t.class != "tree"
+                        || t.primitives.is_empty() || t.primitives.len() > 32768
+                        || t.profile_m.len() > 2048))
             {
                 return Err("invalid camera epoch, clock or calibration".into());
             }
@@ -771,8 +811,11 @@ impl World {
             .filter_map(|(&id, t)| (!t.visible).then_some(id))
             .collect();
         review.accepted = true;
-        self.observations
-            .insert(pin.camera.clone(), Layer { pin, tracks });
+        let stems = review.stems.take();
+        if let Some(data) = &stems {
+            review.registered = Some(digest(&(&pin, data))?);
+        }
+        self.observations.insert(pin.camera.clone(), Layer { pin, tracks, stems });
         self.validate_layers()?;
         Ok(review)
     }

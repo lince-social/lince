@@ -366,6 +366,10 @@ impl Parser<'_> {
         let kind = self.take_word("trigger source")?;
         match kind {
             "manual" => Ok(TriggerSource::Manual),
+            "startup" => Ok(TriggerSource::Startup),
+            "owner" => Ok(TriggerSource::Owner { channel:self.parse_single_local_id_argument("owner channel")? }),
+            "boundary" => Ok(TriggerSource::Boundary { channel:self.parse_single_local_id_argument("boundary channel")? }),
+            "job" => Ok(TriggerSource::Job { channel:self.parse_single_local_id_argument("completion channel")? }),
             "sync" => Ok(TriggerSource::Sync),
             "fact" => {
                 self.expect_symbol('(')?;

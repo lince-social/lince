@@ -45,7 +45,7 @@ use lince_wire::Lod;
 use lince_wire::gpu::slots;
 use lince_wire::media::{
     DUE_SLACK_NS, FrameMemory, Layout, MEMORIES, MediaNs, Memory, PixelFormat, REST_NS,
-    SIZE_SETTLE_NS, StreamSource, fits, next_shown_size, union,
+    SIZE_SETTLE_NS, StreamSource, Picture, fits, next_shown_size, union,
 };
 use std::any::Any;
 use std::collections::VecDeque;
@@ -92,6 +92,7 @@ impl Drop for Mem {
 
 /// A frame latched whose damaged rectangle waits to be copied into its texture.
 struct Copy {
+    picture: Option<Picture>,
     mem: Box<Mem>,
     rect: [u32; 4],
     /// The texture the frame goes into, and the frame's layout (the texture's).
@@ -101,6 +102,7 @@ struct Copy {
 
 /// A memory a frame in flight reads.
 struct Busy {
+    picture: Option<Picture>,
     serial: u64,
     mem: Box<Mem>,
     /// The rectangle its copy read, and where it went.
@@ -121,6 +123,9 @@ struct Stream {
     /// and its layout. While a new layout has no frame yet, it is the texture of the one before.
     shown_tex: u32,
     shown_layout: Option<Layout>,
+    // Last successfully submitted texture update. A requeued copy has
+    // no display receipt until the host accepts its replacement frame.
+    shown_picture: Option<Picture>,
     /// Bytes of each memory granted for the newest layout, and how many are in circulation.
     granted: usize,
     alive: usize,
@@ -277,6 +282,7 @@ impl Streams {
                 }
             }
             s.busy.push_back(Busy {
+                picture: copy.picture,
                 serial,
                 mem: copy.mem,
                 rect: copy.rect,
@@ -292,6 +298,7 @@ impl Streams {
         for s in &mut self.list {
             if let Some(copy) = s.copy.take() {
                 s.busy.push_back(Busy {
+                    picture: copy.picture,
                     serial,
                     mem: copy.mem,
                     rect: copy.rect,
@@ -326,6 +333,7 @@ impl Streams {
                     }
                     None => {
                         s.copy = Some(Copy {
+                            picture: given_up.picture,
                             mem: given_up.mem,
                             rect: given_up.rect,
                             tex: given_up.tex,
@@ -361,6 +369,7 @@ impl<H: Host> Stage<H> {
             tex: 0,
             shown_tex: 0,
             shown_layout: None,
+            shown_picture: None,
             granted: 0,
             alive: 0,
             copy: None,
@@ -681,6 +690,7 @@ impl<H: Host> Stage<H> {
             }
         }
         s.copy = Some(Copy {
+            picture: frame.picture,
             mem,
             rect,
             tex: target,
@@ -698,6 +708,28 @@ impl<H: Host> Stage<H> {
             }
         }
         self.damage_image_slot(slot);
+    }
+
+    /// Called only for a composed frame that reached the host. Keep this
+    /// separate from GPU completion, which only retires upload memory.
+    pub(crate) fn media_submitted(&mut self, output: usize, serial: u64) {
+        for stream in &mut self.surfaces.media.list {
+            if !stream.source.wants_presentations() { continue; }
+            if let Some(upload) = stream.busy.back().filter(|b| b.serial == serial) {
+                stream.shown_picture = upload.picture.filter(|_| upload.tex == stream.shown_tex);
+            }
+            if output < 32 && stream.shown_on & (1 << output) != 0
+                && let Some(picture) = stream.shown_picture
+            {
+                stream.source.submitted(output, serial, picture);
+            }
+        }
+    }
+
+    pub(crate) fn media_presented(&mut self, output: usize, serial: u64, at: Ns) {
+        for stream in &mut self.surfaces.media.list {
+            stream.source.presented(output, serial, at);
+        }
     }
 
     /// Frame `serial` completed: the memories its copies read go back to their producers.
@@ -757,6 +789,7 @@ impl<H: Host> Stage<H> {
                 }
                 let s = &mut self.surfaces.media.list[i];
                 (s.tex, s.shown_tex, s.shown_layout) = (0, 0, None);
+                s.shown_picture = None;
                 continue;
             }
             let want = next_shown_size(s.sent, s.drawn);

@@ -183,9 +183,11 @@ fn describe(w: &World, p: &Part, modal: bool) -> Value {
         .or_else(|| h.tooltip.clone())
         .or_else(|| w.rows.text.get(&n).map(|t| t.text.clone()));
     let value = w.field_text(n).or(s.value.as_deref());
+    let available = w.control_permitted_with_modal(n,modal);
+    let events = if available { super::events::names(&h) } else { Vec::new() };
     json!({"part":p.path,"persistent":p.persistent,"role":format!("{:?}",s.role),"name":name,
         "value":value,"checked":s.checked,"selected":s.selected,"expanded":s.expanded,"range":s.range,
-        "available":w.control_permitted_with_modal(n,modal),"members":members(w,n,&h),
+        "available":available,"members":members(w,n,&h),"events":events,
         "track":h.value.map(|(v,_)|json!({"axes":v.axes,"steps":v.steps})),
         "paste_types":h.paste.map(|(types,_)|types),"focused":w.focus.is_some_and(|(_,f)|f==n)})
 }

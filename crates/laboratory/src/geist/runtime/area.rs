@@ -3,7 +3,9 @@
 //! remains subject to the current grant, even on re-entry.
 
 mod lift;
+mod study;
 pub use lift::LiftGroup;
+pub use study::AreaStudy;
 
 use super::{
     Access, Board, Command, Decision, Effect, Host, Limits, MS, Reason, Receipt, Rights, Window,
@@ -40,6 +42,8 @@ pub struct Cohort {
     access: Access,
     retention: Retention,
     tracker: Tracker,
+    set_revision: u64,
+    retired: Vec<Receipt>,
     live: BTreeMap<Subject, Member>,
     memory: BTreeMap<Subject, (u64, u32)>,
     entries: u32,
@@ -53,6 +57,8 @@ impl Cohort {
             access,
             retention,
             tracker: Tracker::default(),
+            set_revision: 1,
+            retired: Vec::new(),
             live: BTreeMap::new(),
             memory: BTreeMap::new(),
             entries: 0,
@@ -85,6 +91,19 @@ impl Cohort {
         self.live.get(&subject).map(|m| m.visits)
     }
 
+    /// An individual read pins its own generation. Rankings, counts and
+    /// other set-wide observations additionally pin this revision.
+    pub fn set_revision(&self) -> u64 { self.set_revision }
+
+    pub fn snapshot(&self) -> impl Iterator<Item = (Subject, u64)> + '_ {
+        self.live.iter().map(|(&id, m)| (id, m.generation))
+    }
+
+    pub fn still_current(&self, set: Option<u64>, reads: &[(Subject, u64)]) -> bool {
+        set.is_none_or(|rev| rev == self.set_revision)
+            && reads.iter().all(|&(id, generation)| self.owns(id, generation))
+    }
+
     pub fn entries(&self) -> u32 {
         self.entries
     }
@@ -104,12 +123,29 @@ impl Cohort {
         mode: Selection,
         candidates: &[Candidate],
     ) -> Result<Vec<Change>, &'static str> {
-        if candidates.len() > 256 {
+        self.update_scoped(now, revisions, area, mode, candidates, None)
+    }
+
+    /// Retired requests from this boundary remain observable until the
+    /// next boundary. The owner consumes them with the membership changes.
+    pub fn retired(&self) -> &[Receipt] { &self.retired }
+
+    pub fn status(&self, who: Subject) -> Option<membership::Status> {
+        self.tracker.status(who)
+    }
+
+    pub fn update_scoped(
+        &mut self, now: u64, revisions: Revisions, area: Volume, mode: Selection,
+        candidates: &[Candidate], changed: Option<&BTreeSet<Subject>>,
+    ) -> Result<Vec<Change>, &'static str> {
+        if candidates.len() > 256 || self.set_revision == u64::MAX {
             return Err("per-member host capacity");
         }
-        let changes = self
-            .tracker
-            .update(now, revisions, area, mode, candidates)?;
+        let changes = self.tracker.update_scoped(now, revisions, area, mode, candidates, changed)?;
+        self.retired.clear();
+        if changes.iter().any(|c| c.transition != Transition::Stay) {
+            self.set_revision = self.set_revision.checked_add(1).ok_or("membership sequence exhausted")?;
+        }
         let available: BTreeSet<_> = candidates.iter().map(|c| c.subject).collect();
         self.memory
             .retain(|who, (until, _)| now < *until && available.contains(who));
@@ -149,7 +185,9 @@ impl Cohort {
                 }
                 Transition::Exit => {
                     if let Some(mut member) = self.live.remove(&c.subject) {
-                        member.host.release(now);
+                        if let Some(receipt) = member.host.release(now) {
+                            self.retired.push(receipt);
+                        }
                         if let Retention::RememberFor(ttl) = self.retention
                             && available.contains(&c.subject)
                         {
@@ -296,6 +334,13 @@ impl Stepping for Vertical {
             reached: b.at,
             work,
         }
+    }
+    fn save_into(&self, slot: &mut Snapshot) -> bool {
+        let Some(dst) = slot.state.downcast_mut::<Body>() else { return false };
+        *dst = self.body;
+        slot.time = self.now();
+        slot.hash = self.state_hash();
+        true
     }
     fn get_state(&self) -> Snapshot {
         Snapshot {

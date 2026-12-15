@@ -1,0 +1,31 @@
+{
+  "name": "Read a height in millimetres and request a stroke in metres",
+  "runtime": {
+    "graph": {
+      "format": "geist.binding.v2",
+      "nodes": {
+        "rack": {
+          "version": 1,
+          "processor": {"kind":"convert","conversion":{"kind":"real","scale":0.001,"offset":0}},
+          "inputs": {
+            "source": {
+              "source":{"from":"event","path":"/stroke"},
+              "field":{"meaning":"Stroke","unit":"mm","delivery":"value","domain":{"number":{"min":0,"max":500,"unit":"mm"}}},
+              "timing":{"clock":"simulation","max_age_ns":"20000000","max_span_ns":"10000000","skew_ns":"0"}
+            }
+          },
+          "outputs": {
+            "distance":{"meaning":"Stroke","unit":"m","delivery":"value","domain":{"number":{"min":0,"max":0.5,"unit":"m"}}}
+          }
+        }
+      },
+      "exports":{"stroke":{"node":"rack","port":"distance"}},
+      "limits":{"calls":1,"bytes":4096,"queue_bytes":"0","max_microusd":0}
+    }
+  },
+  "reads":{},
+  "actions":[{"call":{"owner":"hoist","member":"raise","version":1,"subject":"lift","args":{"distance":0.0}},
+              "slots":{"/distance":{"domain":{"number":{"min":0,"max":0.5,"unit":"m"}},"value":{"read":"/model/stroke"}}}}],
+  "result":{"read":"/model/stroke"},
+  "budget_ms":250
+}

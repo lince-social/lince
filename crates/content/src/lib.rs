@@ -27,6 +27,7 @@
 pub mod access;
 pub mod bus;
 mod behavior;
+pub use behavior::{NativeEvent, NativeEvents};
 pub mod code;
 pub mod columns;
 pub mod content;

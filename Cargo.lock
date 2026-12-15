@@ -7072,6 +7072,7 @@ dependencies = [
  "chrono",
  "crossterm",
  "engine",
+ "futures",
  "lince-fiote",
  "lince-laboratory",
  "lince-utils",
@@ -7098,6 +7099,8 @@ name = "lince-component-hosts"
 version = "0.1.0"
 dependencies = [
  "lince-content",
+ "schemars 1.2.3",
+ "serde",
  "serde_json",
 ]
 
@@ -9419,6 +9422,7 @@ dependencies = [
  "lince-wgsl",
  "lingua",
  "microlp",
+ "num-bigint",
  "regex",
  "schemars 1.2.3",
  "sensei",

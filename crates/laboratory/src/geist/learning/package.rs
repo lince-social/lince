@@ -15,6 +15,12 @@ use std::sync::{
 
 static NEXT_INSTANCE: AtomicU64 = AtomicU64::new(1);
 
+thread_local! {
+    // Cold-path counter only. Decisions and forks never touch this cell.
+    static PACKAGE_LOADS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+pub(super) fn package_loads() -> usize { PACKAGE_LOADS.get() }
+
 mod onnx;
 pub use onnx::affine_example;
 
@@ -385,7 +391,9 @@ impl Prepared {
     /// Reopen immutable candidate bytes without starting tract or any provider.
     /// Validate the profile and reproduce the saved test vectors again.
     pub fn open(bytes: &[u8]) -> Result<Self, String> {
-        Self::from_body(unpack(bytes)?)
+        let program = Self::from_body(unpack(bytes)?)?;
+        PACKAGE_LOADS.set(PACKAGE_LOADS.get().saturating_add(1));
+        Ok(program)
     }
 
     pub fn compatibility(&self, b: Binding) -> Result<Compatibility, String> {

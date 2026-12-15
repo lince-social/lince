@@ -690,3 +690,27 @@ async fn consequences_from_the_same_occurrence_keep_their_order_across_workers()
     let _ = worker.await;
     result.unwrap();
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn geist_command_uses_stdin_keeps_private_output_out_of_history_and_checks_pins() {
+    use std::time::Duration;
+    let engine=support::karma::engine().await;
+    let root=tempfile::tempdir().unwrap();
+    engine.set_command_directory(root.path()).unwrap();
+    let id=command(&engine,"cat").await;
+    let host=store::cells::local(&engine.store.pool).await.unwrap().unwrap().uid;
+    let request=br#"{"version":2,"schema":"example","ticket":"key","outputs":{"note":"$USER * \n"}}"#;
+    let timeout=Duration::from_secs(4);
+    let response=engine.invoke_geist_command(None,&id,1,&host,request,timeout).await.unwrap();
+    assert_eq!(response["outputs"]["note"],"$USER * \n");
+    for (revision,cell) in [(2,host.as_str()),(1,"retired")] {
+        assert!(engine.invoke_geist_command(None,&id,revision,cell,request,timeout).await.is_err());
+    }
+    assert!(engine.invoke_geist_command(None,&id,1,&host,br#"{"a":1,"a":2}"#,timeout).await.is_err());
+    assert!(engine.invoke_geist_command(None,&id,1,&host,&vec![0;65537],timeout).await.is_err());
+    let logged:i64=store::sqlx::query_scalar("SELECT count(*) FROM karma_command_invocation")
+        .fetch_one(&engine.store.pool).await.unwrap();
+    assert_eq!(logged,0);
+}
+

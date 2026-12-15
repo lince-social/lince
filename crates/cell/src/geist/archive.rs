@@ -46,6 +46,8 @@ pub(super) fn write<T: Serialize>(path: &Path, data: &T) -> Result<(), String> {
     fs::File::open(parent)
         .and_then(|f| f.sync_all())
         .map_err(error)?;
+    #[cfg(all(feature = "measure", target_os = "linux"))]
+    metering::persisted();
     Ok(())
 }
 
@@ -73,8 +75,19 @@ pub(super) enum Status {
     Removed,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub(super) struct Progress {
+    pub observation:u64,
+    pub inference:u64,
+    pub effects:Fields<u64>,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Head {
+    #[serde(default)]
+    pub progress:Progress,
+    #[serde(default,skip_serializing_if="Fields::is_empty")]
+    pub rules: Fields<i64>,
     pub binding: Revision,
     pub draft: Draft,
     pub status: Status,
@@ -91,7 +104,33 @@ pub(super) struct Head {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub(super) struct Destination {
+    pub action: usize,
+    pub key: String,
+    pub payload: String,
+    pub attempts: Vec<String>,
+    /// Index in effects, whose storage order is acknowledgement order. A
+    /// missing receipt is never proof that an effect was not applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<usize>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub withdrawn: bool,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Trace {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Destination>,
+    #[serde(default)]
+    pub admitted: bool,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub usage: Option<graph::Usage>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ephemeral: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destinations: Option<usize>,
     pub binding: Revision,
     pub ticket: String,
     pub sequence: u64,
@@ -114,7 +153,35 @@ pub(super) struct Trace {
     pub control: Option<nucleus::karma::GeistOperation>,
 }
 
+impl Trace {
+    pub(super) fn acknowledge(&mut self, index:usize, response:Value) {
+        if let Some(child)=self.children.get_mut(index) {
+            child.receipt=Some(self.effects.len());
+        }
+        self.effects.push(response);
+        self.status="acknowledged".into();
+    }
+
+    pub(super) fn unresolved(&self) -> Option<usize> {
+        self.children.iter().position(|d| !d.withdrawn && !d.attempts.is_empty() && d.receipt.is_none())
+    }
+
+    pub(super) fn waiting(&self) -> Option<usize> {
+        self.children.iter().position(|d| !d.withdrawn && d.receipt.is_none())
+    }
+
+    pub(super) fn delivered(&self) -> impl Iterator<Item=&Destination> {
+        self.children.iter().filter(|child| child.receipt.is_some_and(|i|i<self.effects.len()))
+    }
+}
+
 impl Head {
+    pub(super) fn permits(&self, request:&Invocation) -> bool {
+        self.draft.karma.contains(&request.rule) ||
+            (matches!(&request.origin, store::karma::geist::Origin::Rule { .. } |
+                store::karma::geist::Origin::Operand { .. })
+             && self.rules.get(&request.rule).and_then(|v|u64::try_from(*v).ok())==Some(request.generation))
+    }
     pub fn summary(&self) -> Value {
         json!({"binding":self.binding, "name":self.draft.name, "status":self.status,
             "epoch":self.epoch,"sequence":self.sequence,"pending":self.pending})
@@ -128,6 +195,36 @@ impl Head {
         Ok(())
     }
 
+    /// Progress is derived from immutable stages of a single decision. Reopening
+    /// the journal or redelivering a suffix sets the same cursor again.
+    pub(super) fn advance(&mut self, t:&Trace) {
+        use nucleus::geist::graph::StateBoundary;
+        let Runtime::Graph(graph) = &self.draft.runtime else { return };
+        if !t.admitted || t.epoch!=self.epoch || self.sequence!=t.sequence { return; }
+        let observed=self.progress.observation < t.sequence;
+        let inferred=self.progress.inference < t.sequence &&
+            t.usage.as_ref().is_some_and(|used|used.calls>0);
+        for (name,cell) in &graph.state {
+            let advance=match cell.boundary {
+                StateBoundary::Observation => observed,
+                StateBoundary::Inference => inferred,
+                StateBoundary::Effect { action } => t.delivered().any(|c|c.action==action)
+                    && self.progress.effects.get(&action.to_string()).is_none_or(|s|*s<t.sequence),
+            };
+            if advance && !t.ephemeral && let Some(value)=t.decision.memory.get(name) {
+                self.memory.insert(name.clone(),value.clone());
+            }
+        }
+        self.progress.observation=t.sequence;
+        if inferred {
+            self.progress.inference=t.sequence;
+            if !t.ephemeral { self.model.clone_from(&t.next_state); }
+        }
+        for dest in t.delivered() {
+            self.progress.effects.insert(dest.action.to_string(),t.sequence);
+        }
+    }
+
     /// The receipt is committed before the new head. Reconstruct precisely
     /// the same generation when reopening after an interruption.
     pub(super) fn accept(&mut self, t: &Trace) -> Result<(), String> {
@@ -139,7 +236,9 @@ impl Head {
                 GeistOperation::Stop => None,
                 _ => return Err("Unexpected activation receipt".into()),
             };
-        } else {
+        } else if matches!(self.draft.runtime,Runtime::Graph(_)) {
+            self.advance(t);
+        } else if !t.ephemeral {
             self.memory.clone_from(&t.decision.memory);
             self.model.clone_from(&t.next_state);
         }
@@ -188,6 +287,7 @@ impl Private {
         if let Some(ticket) = &head.pending
             && let Some(t) = self.trace(id, ticket)?
         {
+            head.advance(&t);
             match t.status.as_str() {
                 "committed" | "passed" if t.epoch == head.epoch => head.accept(&t)?,
                 "committed" | "passed" if head.status != Status::Enabled => head.pending = None,
@@ -259,7 +359,24 @@ impl Private {
         self.record(t)
     }
     pub fn record(&self, t: &Trace) -> Result<(), String> {
-        write(&self.event(&t.binding, &t.ticket), t)
+        let path = self.event(&t.binding, &t.ticket);
+        if !t.ephemeral { return write(&path, t); }
+        // The receipt is sufficient for deduplication and reconciliation. Do
+        // not serialize private payloads, model state, arguments or diagnostics.
+        let mut redacted = t.clone();
+        redacted.event = Value::Null;
+        redacted.reads.clear();
+        redacted.memory.clear();
+        redacted.outputs.clear();
+        redacted.next_state.clear();
+        redacted.guards.clear();
+        redacted.decision.actions.clear();
+        redacted.decision.memory.clear();
+        redacted.decision.result = Value::Null;
+        redacted.decision.confidence_ppm = None;
+        redacted.effects.fill(Value::Null);
+        redacted.reason = t.reason.as_ref().map(|_| "Private decision".into());
+        write(&path, &redacted)
     }
 
     /// Retiring the grant must also retire outstanding proposals. An effect
@@ -271,7 +388,7 @@ impl Private {
         let mut trace = self
             .trace(&h.binding, ticket)?
             .ok_or("Pending decision missing")?;
-        if matches!(
+        if trace.unresolved().is_none() && matches!(
             trace.status.as_str(),
             "proposed" | "evaluating" | "prepared"
         ) {
@@ -296,7 +413,10 @@ impl Private {
             {
                 records.push(
                     json!({"binding":id,"ticket":ticket,"sequence":n,"status":t.status,
-                    "reason":t.reason,"issued_at_ms":t.issued_at_ms,"effects":t.effects.len()}),
+                    "reason":t.reason,"issued_at_ms":t.issued_at_ms,"effects":t.effects.len(),
+                    "uncertain_destination":t.unresolved().map(|i| &t.children[i].key),
+                    "dispositions":t.children.iter().map(|d|json!({"action":d.action,"id":d.key,
+                        "attempts":d.attempts.len(),"receipt":d.receipt,"withdrawn":d.withdrawn})).collect::<Vec<_>>()}),
                 );
             }
         }

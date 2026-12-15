@@ -634,7 +634,37 @@ pub enum Response {
     Values(Vec<f64>),
 }
 
+/// Run the existing lease, gate and decode logic against read-only
+/// observations. The arbiter owns the only mutable reference to the feature.
+struct Draft<'a, F: Feature + ?Sized> {
+    owner: &'a F,
+    withdraw: bool,
+}
+impl<F: Feature + ?Sized> Feature for Draft<'_, F> {
+    fn schema(&self) -> Result<Schema, String> { self.owner.schema() }
+    fn identity(&self) -> Option<&str> { self.owner.identity() }
+    fn stamp(&self) -> Option<u64> { self.owner.stamp() }
+    fn read(&self, i: usize) -> Option<f64> { self.owner.read(i) }
+    fn apply(&mut self, _: &[Command]) -> Result<(), String> { Ok(()) }
+    fn release(&mut self) -> Result<(), String> {
+        self.withdraw = true;
+        Ok(())
+    }
+}
+
+#[derive(Clone, Copy)]
+struct PendingStep {
+    last: Option<u64>,
+    first: Option<u64>,
+    due: u64,
+    until: Option<u64>,
+    decision: Decision,
+    withdraw: bool,
+    inferred: bool,
+}
+
 pub struct Controller {
+    proposal: Option<PendingStep>,
     route: Router,
     model: Prepared,
     output: Vec<f64>,
@@ -671,6 +701,7 @@ impl Controller {
             return Err("Controller shape or decision cadence does not fit this binding".into());
         }
         Ok(Self {
+            proposal: None,
             route,
             model,
             output: vec![0.; binding.outputs],
@@ -686,6 +717,7 @@ impl Controller {
             mode,
         )?;
         Ok(Self {
+            proposal: None,
             route,
             model: self.model.fork(),
             output: vec![0.; self.output.len()],
@@ -719,23 +751,115 @@ impl Controller {
     pub fn next_deadline(&self) -> u64 {
         self.route.next_deadline()
     }
+    /// Make one decision without writing to the owner. The decoded batch
+    /// can be borrowed with commands() until the arbiter settles the round.
+    pub fn propose(
+        &mut self,
+        feature: &(impl Feature + ?Sized),
+        now_ns: u64,
+    ) -> Result<Decision, String> {
+        if self.proposal.is_some() {
+            return Err("Settle the outstanding proposal first".into());
+        }
+        let mut step = PendingStep {
+            first: self.route.first,
+            last: self.route.last,
+            due: self.route.due,
+            until: self.route.until,
+            decision: Decision::Waiting,
+            inferred: false,
+            withdraw: false,
+        };
+        let mut draft = Draft { owner: feature, withdraw: false };
+        let decision = (|| {
+            if let Some(status) = self.route.begin(&mut draft, now_ns)? {
+                return Ok(status);
+            }
+            self.model.infer(&self.route.input, &mut self.output)?;
+            step.inferred = true;
+            self.route.finish(&mut draft, now_ns, &self.output)
+        })();
+        step.withdraw = draft.withdraw;
+        self.proposal = Some(step);
+        match decision {
+            Ok(decision) => {
+                self.proposal = Some(PendingStep { decision, ..step });
+                Ok(if decision == Decision::Applied { Decision::Proposed } else { decision })
+            }
+            Err(e) => {
+                self.abort_proposal();
+                Err(e)
+            }
+        }
+    }
+
+    pub fn pending_release(&self) -> bool {
+        self.proposal.is_some_and(|s| s.withdraw)
+    }
+
+    /// Accepted decisions must have reached the owner already. A lost
+    /// claim consumes this decision time without updating recurrent state
+    /// or extending a previous lease.
+    pub fn settle(&mut self, accepted: bool) -> Result<Decision, String> {
+        let step = self.proposal.take().ok_or("No proposal to settle")?;
+        if !accepted {
+            if step.inferred {
+                self.model.rollback();
+            }
+            self.route.until = if step.withdraw { None } else { step.until };
+            self.route.commands.clear();
+            return Ok(Decision::Pass);
+        }
+        Ok(step.decision)
+    }
+
+    /// A failed owner transaction advances neither the decision clock nor
+    /// the policy memory. A revoked activation remains closed.
+    pub fn abort_proposal(&mut self) {
+        if let Some(step) = self.proposal.take() {
+            if step.inferred {
+                self.model.rollback();
+            }
+            self.route.first = step.first;
+            self.route.last = step.last;
+            self.route.due = step.due;
+            self.route.until = step.until;
+            self.route.commands.clear();
+        }
+    }
+
     pub fn tick(
         &mut self,
         feature: &mut (impl Feature + ?Sized),
         now_ns: u64,
     ) -> Result<Decision, String> {
-        if let Some(status) = self.route.begin(feature, now_ns)? {
-            return Ok(status);
+        if let Err(e) = self.propose(feature, now_ns) {
+            if self.route.closed || self.route.until.is_some_and(|t| t <= now_ns) {
+                if self.route.same_owner(feature) {
+                    self.route.withdraw(feature)?;
+                }
+            }
+            return Err(e);
         }
-        self.model.infer(&self.route.input, &mut self.output)?;
-        let result = self.route.finish(feature, now_ns, &self.output);
-        if result.is_err() {
-            self.route.commands.clear();
-            self.model.rollback();
+        let step = self.proposal.ok_or("Missing controller proposal")?;
+        let result = if step.decision == Decision::Applied {
+            feature.apply(self.commands())
+        } else if step.withdraw {
+            feature.release()
+        } else {
+            Ok(())
+        };
+        if let Err(e) = result {
+            self.abort_proposal();
+            if step.withdraw {
+                self.route.withdraw(feature)?;
+            }
+            return Err(e);
         }
-        result
+        self.settle(true)
     }
     pub fn release(&mut self, feature: &mut (impl Feature + ?Sized)) -> Result<(), String> {
+        self.abort_proposal();
         self.route.release(feature)
     }
 }
@@ -744,6 +868,7 @@ impl Controller {
     /// Called only after discarding all effects and resetting the simulator
     /// to the same immutable trial start.
     pub(super) fn reset_trial(&mut self) {
+        self.proposal = None;
         self.model.reset();
         self.output.fill(0.);
         let r = &mut self.route;
@@ -771,5 +896,400 @@ impl Binding {
             };
         }
         binding
+    }
+}
+
+/// A controller commits all its channels together in one owner domain.
+/// Disjoint controllers can use equal priorities. A held exclusive channel
+/// may be taken only if its current writer opted in to preemption.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Priority {
+    pub activation: u64,
+    pub rank: i32,
+    pub preemptible: bool,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Combination {
+    /// The owner has explicitly declared a common additive SI channel.
+    pub additive: bool,
+    /// Do not replay this value when a different writer changes a hold.
+    pub once: bool,
+}
+
+struct Writer {
+    priority: Priority,
+    controller: Controller,
+    held: Vec<Command>,
+    accepted: bool,
+    retain: bool,
+    enabled: bool,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Receipt {
+    pub activation: u64,
+    pub decision: Decision,
+    pub conflict: Option<u64>,
+    pub until_ns: Option<u64>,
+}
+
+/// One immutable observation boundary, one ordered set of grants and one
+/// native apply. Carries the old holds forward explicitly because an apply
+/// replaces the complete effect of this arbiter.
+pub struct ControllerSet {
+    writers: Vec<Writer>,
+    modes: Vec<Combination>,
+    manual: Vec<bool>,
+    owners: Vec<Option<usize>>,
+    combined: Vec<Option<f64>>,
+    batch: Vec<Command>,
+    receipts: Vec<Receipt>,
+    budget: usize,
+    dirty: bool,
+}
+
+impl ControllerSet {
+    pub fn prepare(
+        feature: &(impl Feature + ?Sized),
+        mut controllers: Vec<(Priority, Controller)>,
+        modes: Vec<Combination>,
+        max_commands: usize,
+    ) -> Result<Self, String> {
+        let schema = feature.schema()?;
+        schema.validate()?;
+        let width = schema.outputs.len();
+        if controllers.is_empty() || controllers.len() > 256 || max_commands == 0
+            || max_commands > 65536 || modes.len() != width
+            || modes.iter().zip(&schema.outputs).any(|(mode, channel)| {
+                mode.additive && (channel.kind != Kind::Real || !channel.accepts(0.))
+            })
+        {
+            return Err("Select a bounded shared owner, one combination per port and a command budget".into());
+        }
+        controllers.sort_unstable_by_key(|(p, _)| (std::cmp::Reverse(p.rank), p.activation));
+        let mut ids = BTreeSet::new();
+        let mut ranks = BTreeSet::new();
+        let mut receipts = Vec::with_capacity(controllers.len());
+        let mut writers = Vec::with_capacity(controllers.len());
+        let mut claims = 0usize;
+        for (priority, controller) in controllers {
+            let r = &controller.route;
+            claims += r.binding.actions.len();
+            if claims > 65536 || priority.activation == 0 || !ids.insert(priority.activation)
+                || r.schema != schema || r.mode != Mode::Live || r.closed || r.last.is_some()
+                || controller.proposal.is_some()
+                || r.binding.actions.iter().any(|a| {
+                    !modes[a.port].additive && !ranks.insert((a.port, priority.rank))
+                })
+            {
+                return Err("Overlapping priorities, invalid activation or inconsistent owner domain".into());
+            }
+            let held = Vec::with_capacity(r.binding.actions.len());
+            receipts.push(Receipt {
+                activation: priority.activation, decision: Decision::Waiting,
+                conflict: None, until_ns: None,
+            });
+            writers.push(Writer {
+                priority, controller, held, accepted: false, retain: false, enabled: true,
+            });
+        }
+        Ok(Self {
+            writers, modes, receipts, budget: max_commands,
+            manual: vec![false; width],
+            owners: vec![None; width],
+            combined: vec![None; width],
+            batch: Vec::with_capacity(width),
+            dirty: false,
+        })
+    }
+
+    pub fn receipts(&self) -> &[Receipt] { &self.receipts }
+    pub fn effective(&self) -> &[Command] { &self.batch }
+    pub fn next_deadline(&self) -> Option<u64> {
+        self.writers.iter().filter(|w| w.enabled
+            && w.controller.route.binding.actions.iter().all(|a| !self.manual[a.port]))
+            .map(|w| w.controller.next_deadline()).min()
+    }
+
+    /// Call before the next boundary. Manual takeover cancels the entire
+    /// group, including unexpired holds and any queued one-shot commands.
+    pub fn manual(&mut self, port: usize, active: bool) -> Result<(), String> {
+        let flag = self.manual.get_mut(port).ok_or("Unknown manual channel")?;
+        if active && !*flag {
+            for writer in &mut self.writers {
+                if writer.enabled && writer.controller.route.binding.actions.iter().any(|a| a.port == port) {
+                    writer.controller.reset_trial();
+                }
+            }
+        }
+        *flag = active;
+        Ok(())
+    }
+
+    pub fn withdraw(&mut self, activation: u64) -> Result<(), String> {
+        let w = self.writers.iter_mut().find(|w| w.priority.activation == activation)
+            .ok_or("Unknown activation")?;
+        w.enabled = false;
+        Ok(())
+    }
+
+    fn collect(&mut self, owner: &(impl Feature + ?Sized), now: u64) -> Result<(), String> {
+        self.owners.fill(None);
+        self.combined.fill(None);
+        self.batch.clear();
+        self.dirty = false;
+        for (i, w) in self.writers.iter_mut().enumerate() {
+            let c = &mut w.controller;
+            w.accepted = false;
+            let permitted = w.enabled && c.route.binding.actions.iter().all(|a| !self.manual[a.port]);
+            let decision = if permitted {
+                c.propose(owner, now)?
+            } else {
+                Decision::Expired
+            };
+            w.retain = permitted && !c.pending_release() && !w.held.is_empty();
+            if !w.retain && !w.held.is_empty() {
+                self.dirty = true;
+            }
+            self.receipts[i] = Receipt {
+                activation: w.priority.activation, decision, conflict: None, until_ns: None,
+            };
+            if w.retain {
+                for ch in &w.held {
+                    if !self.modes[ch.port].additive {
+                        self.owners[ch.port] = Some(i);
+                    }
+                }
+            }
+        }
+        let mut remaining = self.budget;
+        for i in 0..self.writers.len() {
+            let writer = &self.writers[i];
+            if writer.controller.proposal.is_none_or(|step| step.decision != Decision::Applied) {
+                continue;
+            }
+            let commands = writer.controller.commands();
+            let mut blocked = commands.len() > remaining;
+            for c in commands {
+                if let Some(old) = self.owners[c.port] && old != i {
+                    let prior = &self.writers[old];
+                    if prior.accepted || !prior.priority.preemptible || prior.priority.rank >= writer.priority.rank {
+                        self.receipts[i].conflict = Some(prior.priority.activation);
+                        blocked = true;
+                        break;
+                    }
+                }
+            }
+            if blocked {
+                continue;
+            }
+            remaining -= commands.len();
+            self.dirty = true;
+            for j in 0..commands.len() {
+                let port = self.writers[i].controller.commands()[j].port;
+                if self.modes[port].additive {
+                    continue;
+                }
+                if let Some(old) = self.owners[port] && old != i {
+                    self.writers[old].retain = false;
+                    self.receipts[old].conflict = Some(self.writers[i].priority.activation);
+                    for command in &self.writers[old].held {
+                        if self.owners[command.port] == Some(old) {
+                            self.owners[command.port] = None;
+                        }
+                    }
+                }
+                self.owners[port] = Some(i);
+            }
+            self.writers[i].accepted = true;
+        }
+        for w in &self.writers {
+            let commands = if w.accepted { w.controller.commands() } else if w.retain {
+                &w.held
+            } else {
+                continue;
+            };
+            for c in commands {
+                if !w.accepted && self.modes[c.port].once {
+                    continue;
+                }
+                let value = self.combined[c.port].unwrap_or_default() + c.value;
+                if !value.is_finite() {
+                    return Err("Shared sum overflow".into());
+                }
+                self.combined[c.port] = Some(value);
+            }
+        }
+        let outputs = &self.writers[0].controller.route.schema.outputs;
+        for (port, value) in self.combined.iter().enumerate() {
+            if let Some(value) = *value {
+                let ch = &outputs[port];
+                self.batch.push(Command { port, value: value.clamp(ch.min, ch.max) });
+            }
+        }
+        Ok(())
+    }
+
+    fn finish(&mut self) {
+        for (i, w) in self.writers.iter_mut().enumerate() {
+            let c = &mut w.controller;
+            if let Some(step) = c.proposal {
+                let commit = w.accepted || step.decision != Decision::Applied;
+                self.receipts[i].decision = c.settle(commit).unwrap_or(Decision::Pass);
+            }
+            if w.accepted {
+                w.held.clear();
+                w.held.extend(c.commands().iter().copied().filter(|ch| !self.modes[ch.port].once));
+            } else if !w.retain {
+                w.held.clear();
+                c.route.until = None;
+            }
+            self.receipts[i].until_ns = c.route.until;
+        }
+    }
+
+    pub(super) fn transaction<F: Feature + ?Sized>(
+        &mut self,
+        owner: &mut F,
+        now: u64,
+        commit: impl FnOnce(&mut F, Option<&[Command]>) -> Result<(), String>,
+    ) -> Result<(), String> {
+        let r = self.collect(owner, now).and_then(|()| {
+            let schema = &self.writers[0].controller.route.schema;
+            let valid = match (owner.identity(), owner.stamp()) {
+                (Some(id), Some(revision)) => id == schema.identity && revision == schema.revision,
+                _ => owner.schema()? == *schema,
+            };
+            if !valid {
+                return Err("Shared feature changed before commit".into());
+            }
+            commit(owner, self.dirty.then_some(self.batch.as_slice()))
+        });
+        if let Err(e) = r {
+            for w in &mut self.writers {
+                w.controller.abort_proposal();
+            }
+            if self.writers.iter().any(|w| w.controller.route.closed)
+                && self.writers[0].controller.route.same_owner(owner)
+            {
+                self.release(owner)?;
+            }
+            self.batch.clear();
+            return Err(e);
+        }
+        self.finish();
+        Ok(())
+    }
+
+    pub fn tick(&mut self, owner: &mut (impl Feature + ?Sized), now: u64) -> Result<(), String> {
+        self.transaction(owner, now, |owner, batch| match batch {
+            Some([]) => owner.release(),
+            Some(commands) => owner.apply(commands),
+            None => Ok(()),
+        })
+    }
+
+    pub fn release(&mut self, owner: &mut (impl Feature + ?Sized)) -> Result<(), String> {
+        if !self.writers[0].controller.route.same_owner(owner) {
+            return Err("Cannot release another feature".into());
+        }
+        owner.release()?;
+        for w in &mut self.writers {
+            w.held.clear();
+            w.enabled = false;
+            w.controller.route.until = None;
+            w.controller.route.closed = true;
+        }
+        self.batch.clear();
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod shared_cases {
+    use super::*;
+    use crate::geist::control::Channel;
+
+    #[derive(Default)]
+    struct Owner {
+        level: f64,
+        writes: usize,
+        refuse: bool,
+    }
+
+    impl Feature for Owner {
+        fn schema(&self) -> Result<Schema, String> {
+            Ok(Schema {
+                identity: "shared motor".into(), revision: 1,
+                inputs: vec![Channel::real("position", "m", -100., 100.)],
+                outputs: vec![Channel::real("effort", "N", -4., 4.)],
+            })
+        }
+        fn identity(&self) -> Option<&str> { Some("shared motor") }
+        fn stamp(&self) -> Option<u64> { Some(1) }
+        fn read(&self, i: usize) -> Option<f64> { (i == 0).then_some(self.level) }
+        fn apply(&mut self, commands: &[Command]) -> Result<(), String> {
+            if self.refuse { return Err("Temporarily unavailable".into()); }
+            assert_eq!(commands.len(), 1);
+            self.writes += 1;
+            self.level = commands[0].value;
+            Ok(())
+        }
+        fn release(&mut self) -> Result<(), String> {
+            self.writes += 1;
+            self.level = 0.;
+            Ok(())
+        }
+    }
+
+    fn policy(owner: &Owner, rank: i32, rule: &str) -> (Priority, Controller) {
+        let priority = Priority { activation:rank as u64, rank, preemptible:true };
+        let model = Model::rule(rule, 1, 1).unwrap();
+        let d = Deployment::direct(owner.schema().unwrap(), model, 10).unwrap();
+        (priority, Controller::new(&d, owner, Mode::Live).unwrap())
+    }
+
+    #[test]
+    fn shared_boundary_rolls_back_memory_and_yields_to_manual_control() {
+        let mut owner = Owner::default();
+        let mut set = ControllerSet::prepare(&owner, vec![
+            policy(&owner, 1, "m0=m0+1; m0"), policy(&owner, 2, "m0=m0+1; -m0"),
+        ], vec![Combination::default()], 8).unwrap();
+        owner.refuse = true;
+        assert!(set.tick(&mut owner, 0).is_err());
+        assert_eq!(set.next_deadline(), Some(0));
+        owner.refuse = false;
+        set.tick(&mut owner, 0).unwrap();
+        assert_eq!((owner.level, owner.writes), (-1., 1));
+        assert_eq!(set.receipts()[1].conflict, Some(2));
+        set.withdraw(2).unwrap();
+        set.tick(&mut owner, 10).unwrap();
+        assert_eq!((owner.level, owner.writes), (1., 2));
+        set.manual(0, true).unwrap();
+        set.tick(&mut owner, 11).unwrap();
+        assert_eq!((owner.level, owner.writes), (0., 3));
+        assert_eq!(set.next_deadline(), None);
+        set.manual(0, false).unwrap();
+        set.tick(&mut owner, 12).unwrap();
+        assert_eq!(owner.level, 1.);
+        set.release(&mut owner).unwrap();
+        assert_eq!(owner.level, 0.);
+    }
+
+    #[test]
+    fn shared_force_is_bounded_only_after_all_live_terms_and_withdrawals() {
+        let mut owner = Owner::default();
+        let mut set = ControllerSet::prepare(&owner, vec![
+            policy(&owner, 1, "3"), policy(&owner, 2, "2+x0"),
+        ], vec![Combination { additive:true, once:false }], 8).unwrap();
+        set.tick(&mut owner, 0).unwrap();
+        assert_eq!((owner.level,owner.writes), (4.,1));
+        set.withdraw(1).unwrap();
+        set.tick(&mut owner, 1).unwrap();
+        assert_eq!((owner.level,owner.writes), (2.,2));
+        set.withdraw(2).unwrap();
+        set.tick(&mut owner, 2).unwrap();
+        assert_eq!((owner.level,owner.writes), (0.,3));
     }
 }

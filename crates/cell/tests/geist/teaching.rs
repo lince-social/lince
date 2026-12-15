@@ -94,3 +94,46 @@ async fn studies_can_expose_dimensions_without_delegating_worker_enforcement() {
         );
     }
 }
+
+#[tokio::test]
+async fn observation_columns_share_the_typed_graph_and_exclude_the_result() {
+    let (engine,_root)=host().await;
+    let binding=enable(&engine,json!({"name":"Recorder","runtime":"rule","budget_ms":5000,
+        "reads":{},"result":{"literal":0.25}})).await;
+    for ticket in ["first","next"] {
+        call(&engine,json!({"do":"invoke","binding":binding,"ticket":ticket,
+            "event":{"samples":[0.0,1.0]}})).await.unwrap();
+    }
+    let scalar=json!({"number":{"min":-1.0,"max":1.0,"unit":"1"}});
+    let output=json!({"domain":scalar,"meaning":"sensor","unit":"1","delivery":"value"});
+    let mut input=output.clone();
+    input["domain"]=json!({"list":{"max":2,"element":scalar}});
+    let mut graph=json!(nucleus::geist::graph::Graph::direct());
+    graph["nodes"]=json!({"mean":{"version":1,
+        "processor":{"kind":"convert","conversion":{"kind":"mean"}},
+        "inputs":{"values":{"source":{"from":"event","path":"/samples"},"field":input}},
+        "outputs":{"mean":output}}});
+    graph["exports"]=json!({"x":{"node":"mean","port":"mean"}});
+    let channel=|name:&str|json!({"name":name,"unit":"1","kind":"Real","min":-1.0,"max":1.0});
+    let demo=|ticket:&str|json!({"binding":binding,"ticket":ticket,"episode":7,
+        "targets":[{"read":"/event/result"}]});
+    let mut args=json!({"do":"train","operation":{"Prepare":{"period_ns":20000000,
+        "snapshot":{"schema":{"identity":"jig","revision":1,"inputs":[channel("x")],
+            "outputs":[channel("y")]},"values":[0.5]},
+        "encoder":{"name":"Mean","reads":{},"runtime":{"graph":graph},"budget_ms":1000,
+            "result":{"read":"/model/x"}},
+        "demonstrations":[demo("first"),demo("next")]}}});
+    let response=call(&engine,args.clone()).await.unwrap();
+    assert_eq!(response["rows"][0]["input"],json!([0.5]));
+    assert_eq!(response["rows"][0]["target"],json!([0.25]));
+    assert!(response["sources"][0]["encoder"].is_string());
+    args["operation"]["Prepare"]["demonstrations"]=json!([demo("next"),demo("first")]);
+    assert!(call(&engine,args.clone()).await.is_err());
+    args["operation"]["Prepare"]["demonstrations"]=json!([demo("first")]);
+    let data=&mut args["operation"]["Prepare"]["encoder"]["runtime"]["graph"]["nodes"]["mean"];
+    data["inputs"]["values"]["source"]["path"]=json!("/result");
+    assert!(call(&engine,args.clone()).await.is_err());
+    args["operation"]["Prepare"]["encoder"]["runtime"]["graph"]["nodes"]["mean"]["processor"]=
+        json!({"kind":"command","uid":"denied","host":"unavailable","revision":1});
+    assert!(call(&engine,args).await.is_err());
+}

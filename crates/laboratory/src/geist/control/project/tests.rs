@@ -66,6 +66,34 @@ fn recorded(p: &Project) -> Vec<Example> {
 }
 
 #[test]
+fn independent_owner_survives_predictor_replacement_and_rejects_changed_generation() {
+    let mut project=Project::new(World::default()).unwrap();
+    let snapshot=project.snapshot().unwrap();
+    let predicted=|| World::Prediction {
+        start:snapshot.clone(),
+        ordinary:vec![0.],
+        transition:Model::rule("x0,x1,x2,x3",5,4).unwrap(),
+    };
+    project.enter_prediction(predicted());
+    project.enter_prediction(predicted());
+    let saved=project.save().unwrap();
+    let mut reloaded=Project::open(&saved).unwrap();
+    let source=reloaded.reference_problem().unwrap().unwrap();
+    assert!(matches!(source.world,World::Hinge{..}));
+    assert_eq!(source.world.snapshot().unwrap(),snapshot);
+    if let World::Prediction{start,..}=&mut reloaded.problem.world {
+        start.schema.revision+=1;
+    }
+    assert!(reloaded.reference_problem().is_err());
+    assert!(reloaded.save().is_err());
+    let mut recovered=Project::open(&saved).unwrap();
+    recovered.restore_reference().unwrap();
+    assert!(matches!(recovered.problem.world,World::Hinge{..}));
+    assert!(recovered.reference_problem().unwrap().is_none());
+    assert!(Project::new(predicted()).unwrap().restore_reference().is_err());
+}
+
+#[test]
 fn interrupted_predictor_training_keeps_teacher_mapping_and_original_data() {
     let mut p = teacher();
     let binding = p.binding().clone();

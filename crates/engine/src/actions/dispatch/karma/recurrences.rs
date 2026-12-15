@@ -72,6 +72,7 @@ impl Engine {
                     condition.bindings = effect_bindings;
                 }
                 Box::pin(self.validate_automatic_rule(
+                    &uid,
                     &declared,
                     declared_condition.as_ref(),
                     actor.as_deref(),
@@ -158,6 +159,7 @@ impl Engine {
                     condition.bindings = effect_bindings;
                 }
                 Box::pin(self.validate_automatic_rule(
+                    &current.record_uid,
                     &declared,
                     declared_condition.as_ref(),
                     actor.as_deref(),
@@ -219,6 +221,7 @@ impl Engine {
                         .await?
                         .ok_or_else(|| EngineError::UnknownRecord(recurrence.clone()))?;
                     Box::pin(self.validate_automatic_rule(
+                        &rule.record_uid,
                         &rule.consequences,
                         rule.condition.as_ref(),
                         actor.as_deref(),

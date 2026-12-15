@@ -296,6 +296,13 @@ impl Stepping for HingeDomain {
             work,
         }
     }
+    fn save_into(&self, slot: &mut Snapshot) -> bool {
+        let Some(dst) = slot.state.downcast_mut::<State>() else { return false };
+        *dst = self.state;
+        slot.time = self.now();
+        slot.hash = self.state_hash();
+        true
+    }
     fn get_state(&self) -> Snapshot {
         Snapshot {
             time: self.now(),

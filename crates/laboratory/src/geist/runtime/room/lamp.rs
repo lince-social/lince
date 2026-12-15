@@ -290,6 +290,13 @@ impl Stepping for Lamp {
             work,
         }
     }
+    fn save_into(&self, slot: &mut Snapshot) -> bool {
+        let Some(dst) = slot.state.downcast_mut::<Signal>() else { return false };
+        *dst = self.signal;
+        slot.time = self.now();
+        slot.hash = self.state_hash();
+        true
+    }
     fn get_state(&self) -> Snapshot {
         Snapshot {
             time: self.now(),

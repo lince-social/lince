@@ -274,6 +274,7 @@ impl Engine {
             self.authorize_karma_rule(&rule, rule.actor_uid.as_deref())
                 .await?;
             Box::pin(self.validate_automatic_rule(
+                &rule.record_uid,
                 &rule.consequences,
                 rule.condition.as_ref(),
                 rule.actor_uid.as_deref(),
@@ -375,7 +376,7 @@ impl Engine {
                 target
             }
         };
-        Box::pin(self.validate_automatic_rule(&consequences, Some(&condition), actor)).await?;
+        Box::pin(self.validate_automatic_rule(&target, &consequences, Some(&condition), actor)).await?;
         if let Some(mut rule) = previous {
             rule.record_uid = target;
             rule.condition = Some(condition);

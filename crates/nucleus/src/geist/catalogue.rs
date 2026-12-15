@@ -14,7 +14,50 @@ fn entries<'a>(v: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> {
     v[name].as_array().into_iter().flatten()
 }
 
+// A template only carries the editable shape. Required references and
+// numbers must be supplied from the current offer or explicitly authored.
+fn skeleton(schema: &Value, remaining: &mut usize) -> Value {
+    if *remaining == 0 { return Value::Null; }
+    *remaining -= 1;
+    match schema["type"].as_str() {
+        Some("array") => {
+            let mut items = Vec::new();
+            for item in entries(schema,"prefixItems").take(32) {
+                items.push(skeleton(item,remaining));
+            }
+            Value::Array(items)
+        }
+        Some("object") => {
+            let mut args = json!({});
+            for key in entries(schema,"required").filter_map(Value::as_str).take(128) {
+                if *remaining==0 { break; }
+                args[key] = skeleton(&schema["properties"][key],remaining);
+            }
+            args
+        }
+        Some("string") => json!(""),
+        _ => Value::Null,
+    }
+}
+
 impl Catalogue {
+    fn operations(&mut self, owner:&str, description:&Value, families:&[&str]) {
+        for family in families {
+            let spec = &description[*family];
+            for variant in entries(spec, "oneOf").chain(entries(spec, "anyOf")) {
+                let props = &variant["properties"];
+                let tag = &props["op"];
+                let Some(op) = tag["const"].as_str().or_else(||tag["enum"][0].as_str()) else {continue};
+                let mut remaining = 128;
+                self.push("", Call {
+                    owner: owner.to_owned(), member: format!("{family}/{op}"),
+                    version: 1, subject: String::new(), part: Vec::new(),
+                    args: skeleton(&props["args"], &mut remaining),
+                });
+            }
+        }
+    }
+
     fn push(&mut self, name: &str, call: Call) {
         if call.validate().is_ok() {
             let label = name
@@ -177,9 +220,14 @@ impl Catalogue {
                 .as_str()
                 .or(entry["name"].as_str())
                 .unwrap_or_default();
-            if let Some(candidate) = Self::address(owner, version, entry)
+            if let Some(mut candidate) = Self::address(owner, version, entry)
                 && !entries(reply, "interactive").any(|v| v == candidate.member.as_str())
             {
+                if owner=="laboratory" && candidate.args.is_null()
+                    && matches!(candidate.member.as_str(),"form"|"ports")
+                {
+                    candidate.args = reply["logic"][candidate.member.as_str()]["example"].clone();
+                }
                 menu.push(name, candidate);
             }
         }
@@ -199,6 +247,14 @@ impl Catalogue {
         match owner.as_str() {
             "desktop" => menu.desktop(reply),
             "design" => {
+                menu.operations(owner, reply, &["desk", "imported"]);
+                for member in entries(&reply["simulation"], "reads")
+                    .chain(entries(&reply["simulation"], "actions"))
+                    .filter_map(Value::as_str).filter(|m|m.starts_with("simulation/"))
+                {
+                    let args = reply["simulation"]["arguments"][member].clone();
+                    menu.push("Private simulation", call(member,"",args));
+                }
                 for branch in entries(reply, "branches").filter_map(Value::as_str) {
                     menu.push(branch, call("project", branch, Value::Null));
                 }
@@ -255,6 +311,10 @@ impl Catalogue {
             version: 1,
             args: Value::Null,
         };
+        let select = |args| Call { args, ..call("select", "") };
+        if entries(v, "selection").any(|name| name == "select") {
+            self.push("Clear selection", select(json!([])));
+        }
         for entry in entries(v, "items") {
             if let Ok(create) = serde_json::from_value::<Call>(entry["create"].clone())
                 && create.owner == "desktop"
@@ -262,7 +322,9 @@ impl Catalogue {
                 self.push(entry["name"].as_str().unwrap_or_default(), create);
             }
             if let Some(id) = entry["uid"].as_str() {
-                self.push(entry["title"].as_str().unwrap_or(id), call("item", id));
+                let name = entry["title"].as_str().unwrap_or(id);
+                self.push(name, call("item", id));
+                self.push(name, select(json!([id])));
             }
         }
         for window in entries(v, "windows") {
@@ -277,14 +339,55 @@ impl Catalogue {
         }
         // The tagged enums are the native Workspace command definitions.
         // A partial template is intentionally visible for parameter editing.
-        for family in ["workspace", "presentation", "component", "document"] {
-            for variant in entries(&v[family], "oneOf").chain(entries(&v[family], "anyOf")) {
-                if let Some(op) = variant["properties"]["op"]["const"].as_str() {
-                    self.push("", call(&format!("{family}/{op}"), ""));
-                }
+        self.operations("desktop", v, &["workspace","presentation","component","document",
+            "organ","castle","placement","mesh","transfer-simulation"]);
+        let Some(uid) = v["uid"].as_str() else { return };
+        if uid.starts_with("window/") {
+            self.push(v["title"].as_str().unwrap_or(uid), call("window", uid));
+            return;
+        }
+        let label = v["title"].as_str().unwrap_or(uid);
+        self.push(label, select(json!([uid])));
+        // These require a live owner on this exact placement. A generic
+        // item kind or a template from another subject is insufficient.
+        if v["media"] == true {
+            self.push(label, call("media", uid));
+            self.push(label, Call { args: json!({}), ..call("media/start", uid) });
+            for member in ["media/stop", "media/hide", "media/show"] {
+                self.push(label, call(member, uid));
+            }
+            self.push("Square pulse", Call { part: vec!["media".into()], ..call("event", uid) });
+        }
+        if v["area"] == true {
+            self.push("Area entry and exit", Call {
+                part: vec!["member-uid".into()], ..call("area-event", uid)
+            });
+        }
+        if v["bench"] == true {
+            let rail = json!({"selection":"Carriage","axis":0});
+            let group = json!({"selection":"*","group":{
+                "id":"room","mode":"live","by":"occurrence","capacity":128,
+                "listed":"all","excluded":"none","remember_ms":0,"definitions":{}
+            }});
+            for (member, args) in [
+                ("bench", json!({"catalog":{"offset":0,"limit":64}})),
+                ("bench/position", rail),
+                ("bench/target", json!({"selection":"Carriage","axis":0,"position_m":0.2,"duration_ns":2000000000_u64})),
+                ("bench/group", group),
+                ("bench/preview", json!({"selection":"*"})),
+                ("bench/motion", json!({"selection":"*","simulate":true,"settings":{"program":{"cues":[{
+                    "id":1,"selection":0,"at_ns":0,"operation":{"move_object":{
+                        "space":"world","coordinates_m":[0.1,0,0],"relative":true,"axis":[0,0,1],
+                        "angle_rad":0.5,"duration_ns":500000000,"release":"rest","interpolation":"linear"
+                    }}
+                }]}}})),
+                ("bench/keep", json!({"candidate":""})),
+                ("bench/release", json!({"candidate":""})),
+                ("bench/undo", Value::Null),
+            ] {
+                self.push(label, Call { args, ..call(member, uid) });
             }
         }
-        let Some(uid) = v["uid"].as_str() else { return };
         for c in entries(v, "controls") {
             let name = c["name"]
                 .as_str()
@@ -293,6 +396,9 @@ impl Catalogue {
             let Ok(path) = serde_json::from_value::<Vec<String>>(c["part"].clone()) else {
                 continue;
             };
+            if c["available"] == true && entries(c,"events").any(Value::is_string) && !path.is_empty() {
+                self.push(name, Call { part:path.clone(), ..call("event", uid) });
+            }
             for member in
                 std::iter::once("control").chain(entries(c, "members").filter_map(Value::as_str))
             {
@@ -319,6 +425,30 @@ impl Catalogue {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn desktop_templates_follow_live_placement_capabilities() {
+        let req = Request::Discover { owner: "desktop".into(), query: json!({"subject":"local"}) };
+        let square = Catalogue::from_reply(&req, &json!({"uid":"local","media":true}));
+        let choice = |m: &str| square.choices.iter().find(|(_,v)| v["member"]==m).unwrap().1.clone();
+        assert_eq!(choice("select")["args"], json!(["local"]));
+        assert_eq!(choice("media/start")["args"], json!({}));
+        assert_eq!(choice("event")["part"], json!(["media"]));
+        assert!(!square.choices.iter().any(|(_,v)| v["member"]=="bench"));
+        let bench = Catalogue::from_reply(&req, &json!({"uid":"local","bench":true}));
+        for member in ["bench/position","bench/motion","bench/target","bench/keep","bench/undo"] {
+            assert_eq!(bench.choices.iter().filter(|(_,v)| v["member"]==member && v["subject"]=="local").count(), 1);
+        }
+        assert!(!bench.choices.iter().any(|(_,v)| v["member"]=="event"));
+        let unmounted = Catalogue::from_reply(&req, &json!({"uid":"local","kind":"Square"}));
+        assert_eq!(unmounted.choices.len(), 1);
+        let controls = Catalogue::from_reply(&req, &json!({"uid":"local","controls":[
+            {"available":true,"name":"Lift","part":["key/lift"],"events":["pressed","released"]},
+            {"available":false,"name":"Drop","part":["key/drop"],"events":["activated"]}
+        ]}));
+        let events = controls.choices.iter().filter(|(_,v)|v["member"]=="event").collect::<Vec<_>>();
+        assert_eq!(events.len(),1);
+        assert_eq!(events[0].1["part"],json!(["key/lift"]));
+    }
     #[test]
     fn discovered_calls_keep_owner_revision_subject_and_query() {
         let req = Request::Discover {

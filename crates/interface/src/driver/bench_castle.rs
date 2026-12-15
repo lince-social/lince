@@ -8,6 +8,7 @@
 //! a job off the Content thread, one at a time; while one runs, another button says so.
 
 mod control;
+mod playback;
 pub(crate) mod owner;
 
 use std::cell::{Cell, RefCell};
@@ -143,6 +144,7 @@ struct Castle<B> {
     fields: RefCell<Vec<NodeIdx>>,
     controls: RefCell<Vec<NodeIdx>>,
     review: Signal<Arc<str>>,
+    player: Rc<playback::Player>,
     priority: Cell<Option<&'static str>>,
 }
 
@@ -183,6 +185,7 @@ pub fn declare<B: Bench>(w: &mut World, item: ItemId, title: &str, pid: Pid, spe
             fields: RefCell::new(Vec::new()),
             controls: RefCell::new(Vec::new()),
             review: w.signal(Arc::<str>::from("")),
+            player: playback::Player::new(w),
             priority: Cell::new(None),
         })
     });
@@ -407,7 +410,14 @@ fn work<B: Bench>(
 }
 
 /// A job's result taken in, on the Content thread.
-fn settle<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, done: Done<B>) {
+fn settle<B: Bench>(w: &mut World, castle: &Rc<Castle<B>>, mut done: Done<B>) {
+    if let Some(bench) = done.bench.as_mut() && bench.controller.retire() {
+        done.review = bench.controller.review();
+        done.check = done.review.clone();
+    }
+    let clip = done.bench.as_ref().and_then(|s| s.controller.proposal.as_ref())
+        .and_then(|p| p.clip.as_ref());
+    castle.player.bind(w, clip);
     *castle.bench.borrow_mut() = done.bench;
     castle.busy.set(false);
     for (signal, text) in castle.lines.iter().zip(done.lines) {

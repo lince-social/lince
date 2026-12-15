@@ -73,6 +73,14 @@ const TYPES: Types = Types {
         Ok(body)
     },
 };
+pub(crate) fn transfer(w: &mut World, request: lince_component_hosts::TransferSimulationRequest, apply: bool) -> Result<(), String> {
+    let draft = entry::draft(request).map_err(|e| e.to_string())?;
+    if apply {
+        place(w, draft);
+    }
+    Ok(())
+}
+
 fn place(w: &mut World, draft: Draft) {
     if let Ok(text) = serde_json::to_string(&draft) {
         store::add(
@@ -114,9 +122,10 @@ pub(super) fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
         },
     ))));
     w.set_ext(Rc::new(lince_component_hosts::TransferSimulation(Rc::new(
-        |w, request| match entry::draft(request) {
-            Ok(draft) => place(w, draft),
-            Err(e) => w.notices.push(e.to_string().into()),
+        |w, request| {
+            if let Err(e) = transfer(w, request, true) {
+                w.notices.push(e.into());
+            }
         },
     ))));
     let event = w.rt.event_name(sim::OPEN_SIMULATION);

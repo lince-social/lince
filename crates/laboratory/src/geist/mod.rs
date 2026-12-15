@@ -8,6 +8,7 @@ pub mod control;
 pub mod engineering;
 pub mod goals;
 pub mod learning;
+pub mod logic;
 pub mod matrix;
 pub mod runtime;
 pub mod scenarios;

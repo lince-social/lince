@@ -542,3 +542,219 @@ fn authored_revolute_uses_its_real_parent_as_a_contact_support() {
 }
 
 mod dynamic_motion;
+
+#[test]
+fn three_straight_legs_keep_positive_turn_and_stop_at_rest_across_cycles() {
+    use crate::geist::control::trial::Simulation;
+    let (doc, parts) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let mut scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.base))]).unwrap();
+    scene.apply(&[Command { port: 2, value: 1. }]).unwrap();
+    let mut settings = motion::Settings::default();
+    for (i, xyz) in [[2., 0., 1.], [0., 2., 1.], [0., 0., 1.]].into_iter().enumerate() {
+        settings.program.cues.push(motion::Cue {
+            id: i as u64 + 1,
+            at_ns: i as u64 * 4_000_000_000,
+            selection: 0,
+            operation: motion::Operation::MoveObject {
+                coordinates_m: xyz, space: motion::Space::World, relative: false,
+                axis: [0., 0., 1.], angle_rad: 120_f64.to_radians(),
+                duration_ns: 4_000_000_000, release: motion::Release::Rest,
+                interpolation: motion::Interpolation::Linear,
+            },
+        });
+    }
+    settings.program.repeat(3, 12_000_000_000).unwrap();
+    let plant = scene.physical(settings.clone()).unwrap();
+    let problem = plant.project(100_000_000, 360).unwrap().problem;
+    let mut sim = Simulation::new(&problem, None).unwrap();
+    for step in 1..=360 {
+        sim.advance().unwrap();
+        let target = match step % 120 {
+            20 => [1.,0.,1.],
+            40 => [2.,0.,1.],
+            60 => [1.,1.,1.],
+            80 => [0.,2.,1.],
+            100 => [0.,1.,1.],
+            0 => [0.,0.,1.],
+            _ => continue,
+        };
+        let sample = plant.sample(0, sim.now(), sim.state()).unwrap();
+        assert!(target.into_iter().zip(sample.xyz_m).all(|(a,b)| (a-b).abs() < 1e-6));
+        let report = sim.motion_report(0).unwrap();
+        assert!((report.accumulated_turn_rad.to_degrees() - f64::from(step * 3)).abs() < 1e-6);
+        if step % 120 == 0 {
+            assert_eq!(&sim.state()[6..12], &[0.; 6]);
+        }
+    }
+    assert_eq!(sim.motion_report(0).unwrap().accepted, 9);
+    settings.program.obstacles.push(motion::Bounds {
+        min_m: [0.95, -0.01, 0.9], max_m: [1.05, 0.01, 1.1],
+    });
+    let p = scene.physical(settings).unwrap().project(100_000_000, 100).unwrap().problem;
+    let mut blocked = Simulation::new(&p, None).unwrap();
+    let original = blocked.state().to_vec();
+    assert!(blocked.advance().is_err());
+    assert_eq!(blocked.now(), 0);
+    assert_eq!(blocked.state(), original.as_slice());
+    assert_eq!(blocked.motion_report(0).unwrap().accepted, 0);
+}
+
+#[test]
+fn impulse_at_com_is_once_even_when_the_default_lever_is_offset() {
+    use crate::geist::control::trial::Simulation;
+    let (doc, parts) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.base))]).unwrap();
+    let mut s = motion::Settings::default();
+    s.body.mass_kg = 12.;
+    s.body.lever_m = [0.2, 0., 0.];
+    s.gravity_m_s2 = [0.,0.,-9.81];
+    s.max_impulse_ns = 12.;
+    s.program.floor_z_m = Some(0.);
+    let p = scene.physical(s).unwrap().project(1_000_000, 500).unwrap().problem;
+    let mut sim = Simulation::new(&p, None).unwrap();
+    let revision = sim.stamp().unwrap();
+    let mut cue = motion::Cue {
+        id: 1, at_ns: 0, selection: 0,
+        operation: motion::Operation::AddMomentum {
+            impulse_ns: [0.,0.,12.], offset_m: [0.;3], space: motion::Space::World,
+        },
+    };
+    sim.submit_motion(0, revision, cue).unwrap();
+    assert!(sim.submit_motion(0, revision, cue).is_err());
+    for _ in 0..210 { sim.advance().unwrap(); }
+    let r = sim.motion_report(0).unwrap();
+    assert_eq!(r.launch_velocity_m_s, [0.,0.,1.]);
+    assert_eq!(r.angular_impulse_nms, [0.;3]);
+    assert!((r.peak_z_m - 0.05097).abs() < 0.001);
+    assert!(r.landed_at_ns.unwrap().abs_diff(203_870_000) <= 2_000_000);
+    assert_eq!(sim.state()[2], 0.);
+    cue.at_ns = sim.now();
+    assert!(sim.submit_motion(sim.now(), revision, cue).is_err());
+    cue.id += 1;
+    sim.submit_motion(sim.now(), revision, cue).unwrap();
+    sim.advance().unwrap();
+    assert_eq!(sim.motion_report(0).unwrap().accepted, 2);
+}
+
+#[test]
+fn explicit_feedback_drive_reaches_the_target_without_a_pose_write() {
+    use crate::geist::control::trial;
+    let (doc, parts) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.arm))]).unwrap();
+    let mut settings = motion::Settings::default();
+    settings.program.cues.push(motion::Cue {
+        id: 1, selection: 0, at_ns: 0,
+        operation: motion::Operation::Target {
+            position: Some(0.2), velocity: 0., duration_ns: 2_000_000_000,
+        },
+    });
+    assert!(scene.physical(settings.clone()).is_err());
+    settings.max_torque_nm = 10.;
+    settings.program.drives.insert(0, motion::Drive {
+        axis: 0, stiffness: 100., damping: 20., max_effort: 10.,
+    });
+    let p = scene.physical(settings).unwrap().project(20_000_000, 100).unwrap().problem;
+    let trace = trial::constant(&p, &[], || false).unwrap();
+    for frame in &trace.frames[90..] {
+        assert!((frame.state[0] - 0.2).abs() < 0.005);
+        assert_eq!(frame.ordinary[0], 0.);
+    }
+    assert!(trace.motion.unwrap().motions[0].saturated_steps > 0);
+}
+
+#[test]
+fn final_utterance_score_requires_identity_grant_and_deadline() {
+    let mut gate = motion::UtteranceGate::new(7, 0.90, 500_000_000).unwrap();
+    let mut u = motion::Utterance { id: 5, source_epoch: 7, ended_ns: 0, score: 0.89, is_final: true };
+    assert!(!gate.accept(1, u, true));
+    u.score = 0.90;
+    assert!(!gate.accept(2, u, true));
+    u.id += 1;
+    assert!(!gate.accept(4, motion::Utterance { is_final: false, ..u }, true));
+    assert!(gate.accept(500_000_000, u, true));
+    assert!(!gate.accept(500_000_000, u, true));
+    u.id += 1;
+    assert!(!gate.accept(500_000_001, u, true));
+    u.id += 1;
+    assert!(!gate.accept(10, u, false));
+    assert!(!gate.accept(20, u, true));
+    assert!(!gate.accept(20, motion::Utterance { source_epoch: 8, id: 10, ..u }, true));
+}
+
+#[test]
+fn two_way_field_books_opposite_bounded_impulse() {
+    use crate::geist::control::trial;
+    let (doc, parts) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.base))]).unwrap();
+    let mut s = motion::Settings::default();
+    s.max_force_n = 2.;
+    s.fields.insert("pool".into(), motion::Field { force_n: [4., 0., 0.], ..Default::default() });
+    s.medium_kg.insert("pool".into(), 10.);
+    let p = scene.physical(s).unwrap().project(10_000_000, 10).unwrap().problem;
+    let trace = trial::constant(&p, &[], || false).unwrap();
+    let state = &trace.frames.last().unwrap().state;
+    let medium = &trace.motion.as_ref().unwrap().media[0];
+    assert!((state[6] + medium.reaction_ns[0]).abs() < 1e-10);
+    assert!((medium.velocity_m_s[0] + 0.02).abs() < 1e-10);
+}
+
+#[test]
+fn rotated_prismatic_rail_tracks_one_occurrence_and_reports_blocked_travel() {
+    use crate::geist::control::trial;
+    use relation::{Limits, Motion, joint_pose};
+    let (mut doc, parts) = relation::arm_mechanism();
+    let pivot = doc.placements.get_mut(&parts.arm).unwrap();
+    let angle = std::f64::consts::FRAC_PI_2;
+    pivot.relations[0].value = angle;
+    pivot.pose = joint_pose(&pivot.relations[0], angle);
+    let moving = doc.placements.get_mut(&parts.carriage).unwrap();
+    let mut rail = relation::relation("Travel", parts.arm, Motion::Prismatic,
+        doc::Pose::IDENTITY, relation::rail_frame());
+    rail.limits = Some(Limits { lower: 0., upper: 1. });
+    rail.value = 0.79;
+    moving.pose = joint_pose(&rail, rail.value);
+    moving.relations = vec![rail];
+    let other = moving.clone();
+    let second = lince_scene::ids::SlotId::generate();
+    doc.placements.insert(second, other.clone());
+    let (_dir, store) = store(doc);
+    let mut scene = Scene::new(&store, &[Selection::control(Occurrence::top(parts.carriage))]).unwrap();
+    let rail = scene.rail(0).unwrap();
+    assert!((rail.axis_world[1] - 1.).abs() < 1e-10);
+    assert_eq!(rail.limits_m, [0., 1.]);
+    assert_eq!(rail.position_m, 0.79);
+    let mut settings = motion::Settings::default();
+    settings.body.velocity_m_s[0] = 0.1;
+    settings.program.drives.insert(0, motion::Drive {
+        axis: 0, stiffness: 100., damping: 20., max_effort: 10.,
+    });
+    settings.program.cues.push(motion::Cue {
+        id: 1, selection: 0, at_ns: 100_000_000,
+        operation: motion::Operation::Target { position: Some(0.2), velocity: 0., duration_ns: 2_000_000_000 },
+    });
+    let plant = scene.physical(settings.clone()).unwrap();
+    let trace = trial::constant(&plant.project(20_000_000, 105).unwrap().problem, &[], || false).unwrap();
+    assert!((trace.frames[4].state[0] - 0.8).abs() < 1e-10);
+    assert_eq!(trace.frames[4].action[0], 0.);
+    assert!(trace.frames[5].action[0] < 0.);
+    for frame in trace.frames.iter().filter(|f| f.at >= 1_900_000_000) {
+        assert!((frame.state[0] - 0.2).abs() <= 0.005);
+        let sample = plant.sample(0, frame.at, &frame.state).unwrap();
+        assert!((sample.xyz_m[1] - frame.state[0]).abs() < 1e-9);
+    }
+    let last = &trace.frames.last().unwrap().state;
+    settings.program.stops_m.insert(0, [0.5, 1.]);
+    let blocked = scene.physical(settings).unwrap().project(20_000_000, 105).unwrap();
+    let result = trial::constant(&blocked.problem, &[], || false).unwrap();
+    let motion = result.motion.unwrap();
+    assert_eq!(motion.motions[0].accepted, 1);
+    assert!(motion.bounded > 0);
+    assert!((motion.motions[0].position_error.unwrap() + 0.3).abs() < 1e-9);
+    scene.settle_motion(&plant, last).unwrap();
+    assert_eq!(scene.preview().placements[&second], other);
+    assert_eq!(store.document().placements[&parts.carriage].relations[0].value, 0.79);
+}

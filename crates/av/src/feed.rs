@@ -35,6 +35,7 @@ mod tests;
 pub mod vision;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use decode::{DecodeError, DecodePath, Decoder, Lease, Pool};
 use ingress::{Encoded, Provider};
@@ -697,7 +698,7 @@ pub enum Access {
 pub struct FrameMeta {
     pub source: SourceId,
     pub view: u32,
-    /// Changes with the delivered size, the encoding, the pose or the calibration.
+    /// Changes with the acquisition epoch, size, encoding, pose or calibration.
     pub generation: u32,
     pub sequence: u64,
     pub size: [u32; 2],
@@ -762,7 +763,18 @@ pub struct Stats {
     pub released: u64,
 }
 
+/// Weak proof that the same viewer still has access to the same generation.
+/// Revocation or recalibration invalidates copies already sent to a worker.
+/// This token is never usable to acquire another frame.
+#[derive(Clone)]
+pub struct PixelGrant(std::sync::Weak<()>);
+
+impl PixelGrant {
+    pub fn current(&self) -> bool {self.0.strong_count()!=0}
+}
+
 struct Attached {
+    views: BTreeMap<Viewer,Arc<()>>,
     descriptor: Descriptor,
     transport: Transport,
     provider: Box<dyn Provider>,
@@ -783,6 +795,7 @@ struct Attached {
 /// A frame reference's hold on its surface.
 struct Issued {
     viewer: Viewer,
+    meta: FrameMeta,
     lease: Lease,
     expires_ns: u64,
     generation: u32,
@@ -801,6 +814,10 @@ impl Attached {
 
     /// Drops the references of `viewer` (of everyone: `None`), remembering them as revoked.
     fn retire(&mut self, viewer: Option<Viewer>) {
+        match viewer {
+            Some(key)=>{ self.views.remove(&key); }
+            None=>self.views.clear(),
+        }
         let tokens: Vec<u64> = self
             .refs
             .iter()
@@ -840,6 +857,18 @@ pub struct Feeds {
     pool: Pool,
     decoders: Vec<Box<dyn Decoder>>,
     next_ref: u64,
+    // Token numbers are local to a session. An earlier Feeds can issue the
+    // same number, source, viewer and metadata after a device reconnects.
+    session: Arc<()>,
+}
+
+#[derive(Clone, Debug)]
+struct Receipt(Arc<()>, u64);
+
+impl PartialEq for Receipt {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0) && self.1 == other.1
+    }
 }
 
 /// A permitted, expiring reference to one decoded frame (CV.R03, VSN.T01, DCV.8): what Fiote and
@@ -848,6 +877,7 @@ pub struct Feeds {
 /// expired, or its viewer loses pixel access.
 #[derive(Clone, Debug, PartialEq)]
 pub struct FrameRef {
+    receipt: Receipt,
     pub token: u64,
     pub viewer: Viewer,
     pub meta: FrameMeta,
@@ -902,7 +932,16 @@ impl Feeds {
             pool,
             decoders,
             next_ref: 1,
+            session: Arc::new(()),
         }
+    }
+
+    /// Pin only this grant. Re-granting the same viewer does not revive
+    /// outstanding asynchronous decisions from a previous generation.
+    pub fn pixel_grant(&mut self,source:SourceId,viewer:Viewer)->Option<PixelGrant> {
+        let a=self.sources.get_mut(&source)?;
+        if a.grants.get(&viewer)!=Some(&Access::Pixels) || !a.provider.is_open() {return None;}
+        Some(PixelGrant(Arc::downgrade(a.views.entry(viewer).or_default())))
     }
 
     /// Issues `viewer` a reference to the source's newest frame, valid for `ttl_ns`.
@@ -914,29 +953,39 @@ impl Feeds {
         ttl_ns: u64,
     ) -> Result<FrameRef, RefRefused> {
         let token = self.next_ref;
+        let next = token.checked_add(1).ok_or(RefRefused::Unknown)?;
         let a = self.sources.get_mut(&source).ok_or(RefRefused::NoSource)?;
         if a.grants.get(&viewer) != Some(&Access::Pixels) {
             return Err(RefRefused::Denied);
         }
         let preview = a.preview.as_ref().ok_or(RefRefused::NoFrame)?;
+        if preview.meta.generation != a.generation || preview.meta.revision != a.descriptor.revision {
+            return Err(RefRefused::Stale);
+        }
         let expires_ns = now_ns.saturating_add(ttl_ns);
         a.refs.insert(
             token,
             Issued {
                 viewer,
+                meta: preview.meta.clone(),
                 lease: preview.lease.clone(),
                 expires_ns,
                 generation: a.generation,
             },
         );
         let meta = preview.meta.clone();
-        self.next_ref = token.checked_add(1).ok_or(RefRefused::Unknown)?;
+        self.next_ref = next;
         Ok(FrameRef {
+            receipt: Receipt(Arc::clone(&self.session), token),
             token,
             viewer,
             meta,
             expires_ns,
         })
+    }
+
+    fn issued_here(&self, r: &FrameRef) -> bool {
+        r.receipt.1 == r.token && Arc::ptr_eq(&self.session, &r.receipt.0)
     }
 
     fn check(a: &Attached, r: &FrameRef, now_ns: u64) -> Result<(), RefRefused> {
@@ -950,7 +999,10 @@ impl Feeds {
         if now_ns > issued.expires_ns {
             return Err(RefRefused::Expired);
         }
-        if issued.generation != a.generation {
+        if issued.generation != a.generation
+            || issued.meta != r.meta
+            || issued.expires_ns != r.expires_ns
+        {
             return Err(RefRefused::Stale);
         }
         Ok(())
@@ -959,6 +1011,9 @@ impl Feeds {
     /// The referenced frame's surface without using the reference (a bounded thumbnail for a
     /// provider allowed to see pixels).
     pub fn peek(&self, r: &FrameRef, now_ns: u64) -> Result<&Lease, RefRefused> {
+        if !self.issued_here(r) {
+            return Err(RefRefused::Unknown);
+        }
         let a = self
             .sources
             .get(&r.meta.source)
@@ -973,6 +1028,9 @@ impl Feeds {
     /// Uses the reference once: its surface, if it is still permitted, unexpired and current.
     /// Whatever the answer, the reference is spent; a refused one has released its frame.
     pub fn resolve(&mut self, r: &FrameRef, now_ns: u64) -> Result<Lease, RefRefused> {
+        if !self.issued_here(r) {
+            return Err(RefRefused::Unknown);
+        }
         let a = self
             .sources
             .get_mut(&r.meta.source)
@@ -986,6 +1044,9 @@ impl Feeds {
 
     /// Gives a reference back unused.
     pub fn release_ref(&mut self, r: &FrameRef) {
+        if !self.issued_here(r) {
+            return;
+        }
         if let Some(a) = self.sources.get_mut(&r.meta.source) {
             a.refs.remove(&r.token);
         }
@@ -1049,6 +1110,7 @@ impl Feeds {
                 descriptor,
                 transport,
                 provider,
+                views:BTreeMap::new(),
                 grants: BTreeMap::new(),
                 held: BTreeMap::new(),
                 generation: 1,
@@ -1118,9 +1180,15 @@ impl Feeds {
         if access == Access::Metadata {
             a.held.remove(&viewer);
             a.retire(Some(viewer));
+            if a.pixel_viewers() == 0 && a.provider.is_open() {
+                a.release();
+            }
         }
         if a.pixel_viewers() > 0 && !a.provider.is_open() {
             a.provider.open().map_err(FeedError::Provider)?;
+            if a.stats.opened > 0 {
+                a.generation = a.generation.saturating_add(1);
+            }
             a.stats.opened = a.stats.opened.saturating_add(1);
             a.status = Status::Opening;
             a.last = None;
@@ -1189,6 +1257,7 @@ impl Feeds {
         d.pose = pose;
         d.revision = d.revision.saturating_add(1);
         d.validate()?;
+        a.views.clear();
         a.descriptor = d;
         a.generation = a.generation.saturating_add(1);
         Ok(a.descriptor.revision)
@@ -1205,6 +1274,7 @@ impl Feeds {
         d.intrinsics = intrinsics;
         d.revision = d.revision.saturating_add(1);
         d.validate()?;
+        a.views.clear();
         a.descriptor = d;
         a.generation = a.generation.saturating_add(1);
         Ok(a.descriptor.revision)
@@ -1288,6 +1358,12 @@ impl Feeds {
                     continue;
                 }
                 match &a.last {
+                    Some((epoch, _)) if *epoch != f.epoch => {
+                        a.generation = a.generation.saturating_add(1);
+                        a.preview = None;
+                        a.held.clear();
+                        a.retire(None);
+                    }
                     Some((epoch, seq)) if *epoch == f.epoch && f.sequence == *seq => {
                         a.stats.duplicates = a.stats.duplicates.saturating_add(1);
                         continue;

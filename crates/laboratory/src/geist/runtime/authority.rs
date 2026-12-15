@@ -559,7 +559,7 @@ impl Host {
         }
     }
 
-    fn retire(&mut self, now: u64, reason: Reason) -> Option<Receipt> {
+    pub(super) fn retire(&mut self, now: u64, reason: Reason) -> Option<Receipt> {
         let pending = self.pending.take()?;
         let receipt = self.terminal(pending, now, reason);
         Some(self.record(receipt))

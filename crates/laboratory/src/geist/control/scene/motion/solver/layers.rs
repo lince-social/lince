@@ -60,9 +60,13 @@ struct Layer {
     drive: Option<usize>,
     force: [f64; 3],
     applied: f64,
+    mass: Option<f64>,
+    reaction: [f64; 3],
+    pending: [f64; 3],
+    velocity: [f64; 3],
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Copy, Default)]
 struct Member {
     listed: bool,
     excluded: bool,
@@ -88,6 +92,22 @@ pub(in crate::geist::control::scene::motion) struct Layers {
 }
 
 impl Layers {
+    /// Field descriptions, masks and the traversal order are immutable.
+    /// Retain only the mutable state of a complete communication point.
+    pub(super) fn restore(&mut self, src: &Self) {
+        for (a, b) in self.layers.iter_mut().zip(&src.layers) {
+            a.applied = b.applied;
+            a.reaction = b.reaction;
+            a.pending = b.pending;
+            a.velocity = b.velocity;
+        }
+        for (a, b) in self.subjects.iter_mut().zip(&src.subjects) {
+            a.members.copy_from_slice(&b.members);
+            a.sum = b.sum;
+            a.resultant = b.resultant;
+        }
+    }
+
     pub(in crate::geist::control::scene::motion) fn new(p: &Plant) -> Result<Self, String> {
         let fields = &p.settings.fields;
         if p.settings.force_sources() == 0 {
@@ -140,6 +160,10 @@ impl Layers {
                 drive,
                 force: [x, y, z],
                 applied: 0.,
+                mass: p.settings.medium_kg.get(name).copied(),
+                velocity: field.area.velocity_m_s,
+                pending: [0.; 3],
+                reaction: [0.; 3],
             });
         }
         let mut order = Vec::with_capacity(layers.len());
@@ -370,13 +394,46 @@ impl Layers {
         }
     }
 
-    pub(super) fn collect(&mut self, levels: &mut [f64], part: f64) {
+    pub(super) fn reset_media(&mut self) {
         for layer in &mut self.layers {
+            layer.velocity = layer.spec.area.velocity_m_s;
+            layer.pending = [0.; 3];
+            layer.reaction = [0.; 3];
+        }
+    }
+
+    pub(super) fn media(&self, plant: &Plant) -> Vec<super::MediumReading> {
+        plant.settings.fields.keys().zip(&self.layers).filter_map(|(name, l)| {
+            let mass_kg = l.mass?;
+            let energy_change_j = 0.5 * mass_kg * l.velocity.iter()
+                .zip(l.spec.area.velocity_m_s).map(|(v, u)| v*v - u*u).sum::<f64>();
+            Some(super::MediumReading {
+                field: name.clone(), mass_kg, velocity_m_s: l.velocity,
+                reaction_ns: l.reaction, energy_change_j,
+            })
+        }).collect()
+    }
+
+    pub(super) fn collect(&mut self, levels: &mut [f64], part: f64, dt: f64) -> Result<(), String> {
+        for layer in &mut self.layers {
+            if let Some(mass) = layer.mass {
+                // Publish only after every body has seen the same fluid
+                // velocity. Use the bounded resultant, never the raw request.
+                for i in 0..3 {
+                    layer.reaction[i] += dt * layer.pending[i];
+                    layer.velocity[i] = layer.spec.area.velocity_m_s[i] + layer.reaction[i] / mass;
+                    layer.pending[i] = 0.;
+                }
+                if !finite(layer.velocity) {
+                    return Err("Reaction exceeded the fluid velocity domain".into());
+                }
+            }
             if let Some(drive) = layer.drive {
                 levels[drive] += part * layer.applied;
                 layer.applied = 0.;
             }
         }
+        Ok(())
     }
 
     /// Return the bounded effort in its original parent frame and the
@@ -396,10 +453,11 @@ impl Layers {
             return Ok((drive, field));
         }
         if active && let Some(area) = &p.settings.area {
-            field = sample.force(area, 1., p.settings.gravity_m_s2)?;
+            field = sample.force(area, area.velocity_m_s, 1., p.settings.gravity_m_s2)?;
         }
         let subject = &mut self.subjects[index];
-        for (layer, m) in self.layers.iter_mut().zip(&subject.members) {
+        let mut reactions = [[0.; 3]; 32];
+        for (j, (layer, m)) in self.layers.iter_mut().zip(&subject.members).enumerate() {
             if !m.active || !active {
                 continue;
             }
@@ -409,6 +467,7 @@ impl Layers {
             }
             let load = sample.force(
                 &layer.spec.area,
+                layer.velocity,
                 layer.spec.immersion,
                 p.settings.gravity_m_s2,
             )?;
@@ -420,11 +479,19 @@ impl Layers {
             for i in 0..3 {
                 field[i] += part[i];
             }
+            reactions[j] = part;
             layer.applied = gain;
         }
         let world = doc::rotate(p.roles[index].parent_q, drive);
         let sum = std::array::from_fn(|i| world[i] + field[i]);
         let factor = bound_factor(sum, p.settings.max_force_n, stats)?;
+        for (layer, opposite) in self.layers.iter_mut().zip(reactions) {
+            if layer.mass.is_some() {
+                for i in 0..3 {
+                    layer.pending[i] -= factor * opposite[i];
+                }
+            }
+        }
         subject.sum = sum;
         subject.resultant = sum.map(|v| v * factor);
         Ok((drive.map(|x| x * factor), field.map(|x| x * factor)))
@@ -439,9 +506,8 @@ pub(super) struct Sample<'a> {
 }
 
 impl Sample<'_> {
-    /// A prescribed medium has neither reservoir dynamics nor reaction
-    /// feedback. Immersion scales displacement and relative drag together.
-    fn force(&self, a: &Area, immersion: f64, gravity: [f64; 3]) -> Result<[f64; 3], String> {
+    /// Immersion scales displacement and relative drag together.
+    fn force(&self, a: &Area, velocity: [f64; 3], immersion: f64, gravity: [f64; 3]) -> Result<[f64; 3], String> {
         let mut force = a.volume(self.now).field(
             self.point,
             self.now,
@@ -455,7 +521,7 @@ impl Sample<'_> {
             *f += membership::drag(
                 a.drag_ns_per_m,
                 immersion,
-                self.velocity[i] - a.velocity_m_s[i],
+                self.velocity[i] - velocity[i],
                 false,
                 None,
             )?;

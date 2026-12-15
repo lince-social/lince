@@ -257,6 +257,45 @@ fn texture_missing(s: &Scene, pid: Pid, assets: &std::path::Path) -> Option<&'st
     (!found).then_some("Texture unavailable: its file is missing from this installation. Using plain material; import it again.")
 }
 
+pub(super) fn checked_ops(
+    scene: &Scene,
+    pid: Pid,
+    edit: &PlacementEdit,
+    assets: &std::path::Path,
+) -> Result<Vec<SceneOp>, String> {
+    match edit {
+        PlacementEdit::Texture(id)
+            if !(is_asset_id(id)
+                && lince_world::records::asset_source(
+                    &assets.join(id.as_ref()),
+                    lince_world::records::AssetKind::Texture,
+                )
+                .is_some()) =>
+        {
+            return Err("Import the texture again: its file is missing.".into());
+        }
+        PlacementEdit::RetryTexture => {
+            if let Some(why) = texture_missing(scene, pid, assets) {
+                return Err(why.into());
+            }
+        }
+        _ => (),
+    }
+    edit_ops(scene, pid, edit.clone())
+}
+
+pub(super) fn reload(scene: &Scene, pid: Pid, edit: &PlacementEdit) {
+    match edit {
+        PlacementEdit::Texture(id) => forget_texture_failure(id),
+        PlacementEdit::RetryTexture => {
+            if let Some(Texture::Asset(id)) = material_of(scene, pid).map(|m| &m.texture) {
+                forget_texture_failure(id);
+            }
+        }
+        _ => (),
+    }
+}
+
 pub(super) fn handle(host: &mut Host, req: Request) {
     let result = (|| {
         let (tx, rx) = mpsc::channel();
@@ -276,34 +315,8 @@ pub(super) fn handle(host: &mut Host, req: Request) {
             .ok_or("This item is not saved.")?;
         let (_, version, scene) = host.read()?;
         if let Some(edit) = req.edit {
-            match &edit {
-                PlacementEdit::Texture(id)
-                    if !(is_asset_id(id)
-                        && lince_world::records::asset_source(
-                            &host.assets.join(id.as_ref()),
-                            lince_world::records::AssetKind::Texture,
-                        )
-                        .is_some()) =>
-                {
-                    return Err("Import the texture again: its file is missing.".into());
-                }
-                PlacementEdit::RetryTexture => {
-                    if let Some(why) = texture_missing(&scene, pid, &host.assets) {
-                        return Err(why.into());
-                    }
-                }
-                _ => (),
-            }
-            match &edit {
-                PlacementEdit::Texture(id) => forget_texture_failure(id),
-                PlacementEdit::RetryTexture => {
-                    if let Some(Texture::Asset(id)) = material_of(&scene, pid).map(|m| &m.texture) {
-                        forget_texture_failure(id);
-                    }
-                }
-                _ => (),
-            }
-            let ops = edit_ops(&scene, pid, edit)?;
+            let ops = checked_ops(&scene, pid, &edit, &host.assets)?;
+            reload(&scene, pid, &edit);
             if !ops.is_empty() {
                 host.commit(version, ops, Vec::new(), &scene, Box::new(|| true))?;
                 let (_, _, scene) = host.read()?;
@@ -352,7 +365,7 @@ fn setting_value<'a>(s: &'a Scene, pid: Pid, key: &str) -> Option<&'a Value> {
     s.settings.get(&(pid, lince_scene::Text::from(key)))
 }
 
-fn facts(s: &Scene, pid: Pid, item: ItemId, assets: &std::path::Path) -> Result<ItemFacts, String> {
+pub(super) fn facts(s: &Scene, pid: Pid, item: ItemId, assets: &std::path::Path) -> Result<ItemFacts, String> {
     let p = s.placements.get(&pid).ok_or("Placement closed.")?;
     let material = material_of(s, pid).map(|m| MaterialFacts {
         lit: m.lit,

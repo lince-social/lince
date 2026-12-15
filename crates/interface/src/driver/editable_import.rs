@@ -85,6 +85,13 @@ pub fn showcase() -> (String, Vec<String>) {
 
 /// Imports `bytes` in a bounded worker from `launcher`, on the calling thread.
 fn bounded(launcher: &Launcher, bytes: &[u8]) -> Result<(Source, String), String> {
+    let cancel = Cancel::new().map_err(|e| format!("its cancellation: {e}"))?;
+    bounded_with(launcher, bytes, &cancel)
+}
+
+pub(crate) fn bounded_with(
+    launcher: &Launcher, bytes: &[u8], cancel: &Cancel,
+) -> Result<(Source, String), String> {
     let limits = Limits {
         memory: 256 * MIB,
         cores: 1,
@@ -94,7 +101,6 @@ fn bounded(launcher: &Launcher, bytes: &[u8]) -> Result<(Source, String), String
     let lease = Budget::new(limits.memory, limits.cores)
         .reserve(&limits)
         .map_err(|e| e.to_string())?;
-    let cancel = Cancel::new().map_err(|e| format!("its cancellation: {e}"))?;
     let input = SealedBlob::from_bytes("gltf-source", bytes)
         .map_err(|e| format!("the source could not be sealed: {e}"))?;
     let request = Request {
@@ -109,7 +115,7 @@ fn bounded(launcher: &Launcher, bytes: &[u8]) -> Result<(Source, String), String
         readable: Vec::new(),
         requirement: Requirement::LabelTrusted,
     };
-    let report = launcher.run(request, lease, &cancel, &mut Discard);
+    let report = launcher.run(request, lease, cancel, &mut Discard);
     let trust = report
         .enforcement
         .as_ref()

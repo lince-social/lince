@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+pub mod graph;
+pub mod extension;
+pub mod mechanics;
+mod installation;
+mod migration;
+pub mod stream;
 mod catalogue;
 pub use catalogue::Catalogue;
 mod evaluate;
@@ -51,6 +57,13 @@ pub enum Domain {
         max: crate::DecimalValue,
     },
     Boolean,
+    Nullable(Box<Self>),
+    Unsigned { min: u64, max: u64 },
+    Real32 { min: f32, max: f32 },
+    Tensor { shape: Vec<u32>, element: Box<Self> },
+    Media(stream::Format),
+    Variant(Fields<Self>),
+    Reference { owner: String, kind: String },
     Text {
         bytes: u32,
     },
@@ -68,6 +81,8 @@ pub enum Domain {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Expr {
     Literal(Value),
+    Record(Fields<Self>),
+    Sequence(Vec<Self>),
     Read(String),
     Exists(String),
     If(Box<Self>, Box<Self>, Box<Self>),
@@ -116,6 +131,8 @@ pub struct Action {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Runtime {
     Rule,
+    /// A typed, bounded graph. Legacy drafts keep their original byte representation.
+    Graph(Box<graph::Graph>),
     Model {
         artifact: String,
         inputs: Vec<Expr>,
@@ -210,6 +227,33 @@ pub enum Request {
         query: Value,
     },
     Coverage,
+    /// Publish a contract for an already attached native handler. No code
+    /// or credentials are loaded by this request.
+    RegisterOwner { attachment: String, declaration: Box<extension::Declaration> },
+    WithdrawOwner { owner: String, attachment: String },
+    Uses { binding: Revision },
+    OutputSignal {
+        binding: Revision,
+        slug: String,
+        head: String,
+        ttl_ms: u32,
+        #[serde(default)]
+        minimum_confidence_ppm: u32,
+        #[serde(default)]
+        unit: Option<String>,
+        /// Leave both absent to expose the current stateless result as an
+        /// on-demand operand. Otherwise prepare a new revision for approval.
+        #[serde(default)]
+        draft: Option<Box<Draft>>,
+        #[serde(default)]
+        output: Option<String>,
+        #[serde(default)]
+        arguments: Fields<crate::karma::GeistInput>,
+    },
+    Rule { binding: Revision, condition: String, threshold: String, target: String,
+        operation: crate::karma::GeistOperation, review: bool, ticket: String,
+        #[serde(default)] inputs: Fields<crate::karma::GeistInput> },
+    LinkRule { binding: Revision, rule: String, revision: i64, allow: bool },
     Read {
         call: Call,
     },
@@ -218,6 +262,14 @@ pub enum Request {
         #[serde(default)]
         write: bool,
     },
+    Plan { draft: Box<Draft> },
+    Rehearse { draft: Box<Draft>, snapshot: Box<graph::Snapshot> },
+    ImportBinding { document: String },
+    Migrate { draft: Box<Draft>, mapping: Box<graph::Migration> },
+    RevisionPlan { binding: Revision, draft: Box<Draft> },
+    Switch { binding: Revision, draft: Box<Draft>, approval: String },
+    Find { query: String, #[serde(default)] status: Option<String> },
+    Retarget { draft: Box<Draft>, role: String, members: Vec<String> },
     Validate {
         draft: Box<Draft>,
     },
@@ -247,6 +299,11 @@ pub enum Request {
         binding: Revision,
         ticket: String,
         accept: bool,
+    },
+    Redeliver {
+        binding: Revision,
+        ticket: String,
+        evidence: String,
     },
     Reconcile {
         binding: Revision,

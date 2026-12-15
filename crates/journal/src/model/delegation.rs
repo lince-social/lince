@@ -847,6 +847,32 @@ impl Desk {
         }
     }
 
+    /// Correlate a newly captured request with the host's stable delivery key.
+    /// This only changes the pending request identity. A retry must use
+    /// `answer` with the existing key and exactly the original operation.
+    pub fn bind_delivery<S: Storage, C: Chunks>(
+        &mut self,
+        store: &ModelStore<S, C>,
+        request: &str,
+        key: &str,
+    ) -> Result<(), Refused> {
+        if !valid_name(key) || !key.starts_with("geist-")
+            || store.receipt(key).is_some()
+            || self.pending.iter().any(|p| p.request.as_ref() == key)
+            || self.history.iter().any(|h| h.receipt.request.as_ref() == key)
+            || self.retired.iter().any(|(r,_)| r.as_ref() == key)
+        {
+            return Err(Refused::Invalid("delivery key is invalid or already assigned"));
+        }
+        let ask = self.pending.iter_mut()
+            .find(|p| p.request.as_ref() == request).ok_or(Refused::Expired)?;
+        if ask.request.starts_with("geist-") {
+            return Err(Refused::Invalid("delivery already has a stable key"));
+        }
+        ask.request = key.into();
+        Ok(())
+    }
+
     /// The native controls submit `operation` as the local operator, reading the document as it
     /// is now.
     pub fn native<S: Storage, C: Chunks>(

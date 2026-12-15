@@ -10,6 +10,8 @@ description = "The shapes of components hosted inside other components' views: k
 # when it installs them. Content only, as every component (`05x`).
 
 [dependencies]
+schemars = { workspace = true }
+serde = { workspace = true, features = ["rc"] }
 serde_json = { workspace = true }
 lince-content = { path = "../content" }
 

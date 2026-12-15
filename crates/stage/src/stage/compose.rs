@@ -1172,6 +1172,7 @@ impl<H: Host> Stage<H> {
             &recorded.region,
             cursor,
         );
+        self.media_submitted(o, serial);
         self.overlays_presented(o, serial);
         self.surfaces_frame_done(o, target_vblank);
         let t_committed = now_ns();

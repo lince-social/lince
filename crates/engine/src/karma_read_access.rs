@@ -96,7 +96,7 @@ impl Engine {
                         token.func.as_str(),
                         "quantity"
                             | "signal"
-                            | "query_command"
+                            | "query_command" | "query_geist" | "signal_available"
                             | "value"
                             | "sum"
                             | "sum_pos"
@@ -108,7 +108,7 @@ impl Engine {
                 {
                     return Err(invalid("This reading has no authorized private preview"));
                 }
-                if token.func == "query_command" {
+                if matches!(token.func.as_str(), "query_command" | "query_geist") {
                     self.require_permission(actor, "organ:update").await?;
                 }
                 for name in token.slug.split('|') {

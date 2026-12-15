@@ -153,6 +153,9 @@ impl Engine {
                 .execute(&self.store.pool).await?;
             return Ok(());
         };
+        if !binding.inputs.is_empty() {
+            return Err(invalid("Map Program inputs on the typed candidate ports"));
+        }
         let (handle, revision) = self.active_karma_program(actor, program).await?;
         if !revision.program.nodes.values().any(|node| {
             matches!(&node.operation,

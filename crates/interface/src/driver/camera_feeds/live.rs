@@ -151,7 +151,12 @@ impl Camera {
                 last: None,
             }))
         });
-        let mut feeds = attach(self.place, self.signal.clone(), provider, decoder)?;
+        let input = Arc::new(std::sync::Mutex::new(
+            attach(self.place, self.signal.clone(), provider, decoder)?
+        ));
+        // Advertise the existing receiver without granting another viewer.
+        // A separate local consent is required in the selected Square.
+        let publication=crate::geist::media::shared::publish(&ui.poster,input.clone(),DOORWAY);
         let started = Instant::now();
         let mut recheck = started;
         let mut last_ui = None;
@@ -167,7 +172,8 @@ impl Camera {
                 }
                 recheck = Instant::now();
             }
-            let now = u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX);
+            let mut feeds=input.lock().map_err(|_|"The camera session stopped")?;
+            let now = lince_wire::now_ns();
             feeds.pump(now);
             inspection.pump(&self, &channel, &mut feeds, now);
             let state = feeds.status(DOORWAY).ok_or("No camera status")?.clone();
@@ -201,8 +207,11 @@ impl Camera {
                 }
                 ui.update(report, preview);
             }
+            drop(feeds);
             std::thread::sleep(Duration::from_millis(16));
         }
+        drop(publication);
+        let mut feeds=input.lock().map_err(|_|"The camera session stopped")?;
         revoke(&mut feeds)
     }
 }
@@ -287,6 +296,8 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     );
     let signal = look::input(w, page, fill(), "Camera Signal UID", "", 64);
     let place = look::input(w, page, fill(), "Place number", "", 24);
+    w.part_key(signal,"geist-authority");
+    w.part_key(place,"geist-authority");
     let mut png = Vec::new();
     let blank = vec![0; PREVIEW[0] as usize * PREVIEW[1] as usize];
     if image::codecs::png::PngEncoder::new(&mut png)
@@ -321,7 +332,7 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
     let controls = inspection::show(w, page, setup.0.clone(), image);
     let inspect = controls.clone();
     let start = running.clone();
-    look::button(w, page, "Attach camera and grant three views", move |w| {
+    let attach=look::button(w, page, "Attach camera and grant three views", move |w| {
         if start.borrow().as_ref().is_some_and(|tx| !tx.is_closed()) {
             return;
         }
@@ -365,12 +376,16 @@ pub(crate) fn show(w: &mut World, page: NodeIdx) {
             w.set(status, "Could not start the camera worker".into());
         }
     });
-    look::button(w, page, "Revoke all three views", move |_| {
+    w.part_key(attach,"geist-authority");
+    look::paragraph(w,page,look::SMALL,look::MUTED,
+        "You can grant one extra silent view in a Square’s Authorized video and sound editor. Revoking here also stops that view.");
+    let revoke=look::button(w, page, "Revoke all three views", move |_| {
         controls.stop();
         if let Some(tx) = running.borrow().as_ref() {
             let _ = tx.try_send(());
         }
     });
+    w.part_key(revoke,"geist-authority");
     look::value_label(
         w,
         page,

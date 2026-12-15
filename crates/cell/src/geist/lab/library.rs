@@ -2,23 +2,69 @@
 //! several jobs with different units or conventions. Never replace one
 //! mapping with another just because their weight bytes are identical.
 use super::*;
-use lince_laboratory::geist::control::{Binding, Schema, project::Project};
+use lince_laboratory::geist::control::{Binding, Schema, forecast, project::Project};
 use serde::{Deserialize, Serialize};
+mod connect;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Mapping {
-    job: String,
+    job: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    forecast: Option<forecast::Interface>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    transfer: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    encoder: Option<String>,
     schema: Schema,
     binding: Binding,
 }
 impl Mapping {
-    pub(super) fn new(id: &str, project: &Project) -> Result<Self, String> {
+    pub(super) fn from_graph(schema:Schema,binding:Binding,revision:String) -> Self {
+        Self { job:None, forecast:None, transfer:None, encoder:Some(revision), schema, binding }
+    }
+    pub(super) fn campaign(
+        report: &lince_laboratory::geist::control::worker::campaign::Report,
+    ) -> Result<Option<Self>, String> {
+        let Some(package) = &report.package else { return Ok(None) };
+        let d = &package.deployment;
+        d.binding.validate(&d.schema)?;
+        Ok(Some(Self {
+            job: None,
+            forecast:None,
+            transfer: Some(digest(&("campaign", report.task, &report.frozen))?),
+            encoder: None,
+            schema: d.schema.clone(),
+            binding: d.binding.clone(),
+        }))
+    }
+    pub(super) fn transferred(
+        report: &lince_laboratory::geist::control::project::transfer::Report,
+    ) -> Result<Self, String> {
+        let d = &report.package.deployment;
+        d.binding.validate(&d.schema)?;
+        Ok(Self {
+            job: None,
+            forecast:None,
+            transfer: Some(digest(&(report.source, report.target, &report.options))?),
+            encoder: None,
+            schema: d.schema.clone(),
+            binding: d.binding.clone(),
+        })
+    }
+    pub(super) fn for_job(id: &str, project: &Project, queue:&Queue) -> Result<Self, String> {
         let schema = project.snapshot()?.schema;
         let binding = project.binding().clone();
         binding.validate(&schema)?;
+        let forecast=queue.forecast_interface(id)?;
+        if let Some(f)=&forecast && (f.generation!=schema.digest()? || !binding.actions.is_empty()) {
+            return Err("A predictor must have the original generation and no write routes".into());
+        }
         Ok(Self {
-            job: id.into(),
+            job: Some(id.into()),
+            forecast,
+            transfer: None,
+            encoder: project.sources.iter().find_map(|s|s.encoder.clone()),
             schema,
             binding,
         })
@@ -46,6 +92,8 @@ pub(super) struct Query {
     binding: Option<Binding>,
     period_ns: Option<u64>,
     detail: bool,
+    connect: bool,
+    card: Option<String>,
 }
 
 pub(super) fn register(
@@ -86,6 +134,9 @@ impl Card {
             .binding
             .as_ref()
             .map(|b| (b.senses.len(), b.outputs))
+            .or_else(||self.mapping.as_ref()?.forecast.as_ref().map(|f|
+                (schema.inputs.len()+schema.outputs.len()+f.events.len()+usize::from(f.period_ns.is_none()),
+                    schema.inputs.len())))
             .unwrap_or((schema.inputs.len(), schema.outputs.len()));
         if self.shape.is_some_and(|s| s != expected) {
             differences.push(format!(
@@ -119,6 +170,15 @@ impl Card {
                 }
             }
         }
+        if let Some(f)=&mapping.forecast {
+            if schema.digest().ok()!=Some(f.generation) {
+                differences.push("Predictor observations belong to a different owner generation".into());
+            }
+            if let (Some(expected),Some(actual))=(f.period_ns,q.period_ns) && expected!=actual {
+                differences.push(format!("Requires a measured interval of {expected} ns"));
+            }
+            return (if differences.is_empty() {"prediction-only"}else{"incompatible"},differences);
+        }
         if q.period_ns.is_some_and(|p| p != mapping.binding.period_ns) {
             differences.push(format!(
                 "Requires a period of {} ns",
@@ -147,6 +207,9 @@ impl Card {
 }
 
 pub(super) fn page(store: &Private, q: Query) -> Result<Value, String> {
+    if q.connect && q.artifact.is_none() {
+        return Err("Select an artifact before requesting a reusable draft".into());
+    }
     if let Some(schema) = &q.schema {
         schema.validate()?;
         if let Some(binding) = &q.binding {
@@ -171,6 +234,7 @@ pub(super) fn page(store: &Private, q: Query) -> Result<Value, String> {
                 return;
             }
             let key = format!("{artifact}/{family}.{hash}");
+            if q.card.as_ref().is_some_and(|name|name!=&key) {return;}
             if q.after.as_ref().is_some_and(|after| &key <= after) {
                 return;
             }
@@ -252,11 +316,19 @@ pub(super) fn page(store: &Private, q: Query) -> Result<Value, String> {
         };
         let (status, issues) = card.compatibility(&q);
         let mut row = json!({"card":key,"artifact":card.artifact,"family":card.family,"shape":card.shape,
-            "job":card.mapping.as_ref().map(|m|&m.job),"period_ns":card.mapping.as_ref().map(|m|m.binding.period_ns),
+            "job":card.mapping.as_ref().and_then(|m|m.job.as_deref()),
+            "transfer":card.mapping.as_ref().and_then(|m|m.transfer.as_deref()),
+            "period_ns":card.mapping.as_ref().map(|m|m.binding.period_ns),
             "identity":card.mapping.as_ref().map(|m|&m.schema.identity),
             "present":store.artifact(&card.artifact)?.is_file(),"compatibility":status,"differences":issues});
         if q.detail {
             row["mapping"] = json!(card.mapping);
+        }
+        if q.connect && row["present"]==true {
+            match connect::draft(store, &card) {
+                Ok(template)=>row["connection"]=template,
+                Err(message)=>row["unavailable"]=json!(message),
+            }
         }
         let bytes = serde_json::to_vec(&row).map_err(error)?.len();
         if size + bytes > 2 << 20 {
@@ -296,7 +368,10 @@ mod tests {
             family: "rule".into(),
             shape: Some((1, 1)),
             mapping: Some(Mapping {
-                job: "job".into(),
+                job: Some("job".into()),
+                forecast: None,
+                transfer: None,
+                encoder: None,
                 schema: schema.clone(),
                 binding: binding.clone(),
             }),

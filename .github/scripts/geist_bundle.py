@@ -29,6 +29,11 @@ for line in Path(sys.argv[1]).read_text().splitlines():
             continue
     elif target["name"] in {"lince", "lince-laboratory-worker", "lingua", "particle"}:
         name = target["name"]
+        # Building the extra meters in a regular checkout links a release
+        # worker too. Retain the regular worker beside the regular harness.
+        if (name == "lince-laboratory-worker" and "--measurements" not in sys.argv
+                and "release" in path.parts):
+            continue
         if name == "lince":
             if "ui" in obj["features"]:
                 path = root.parent / "lince-desktop"
@@ -43,10 +48,12 @@ for line in Path(sys.argv[1]).read_text().splitlines():
 required = {"lince-laboratory-worker", "test-laboratory-geist", "test-laboratory-geist_learning"}
 if "--measurements" in sys.argv:
     required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations",
-                     "test-laboratory-geist_seeds"})
+                     "test-laboratory-geist_seeds", "test-cell-geist_dispatch"})
 else:
     required.update({"test-laboratory-geist_plan", "lingua", "particle", "lince", "lince-headless",
                      "test-cell-geist", "test-engine-karma_geist", "test-cell-geist_karma",
+                     "test-engine-command_queries", "test-interface-geist_fixtures",
+                     "test-cell-geist_coverage",
                      "test-karma-karma_occurrence", "test-simulation-karma_preview",
                      "test-store-workspace_definition_import"})
 for expected in sorted(required):

@@ -42,12 +42,18 @@ pub struct LotRecord {
     pub installed: Option<(u64, u64)>,
     pub source: Option<Weighing>,
     pub model: Option<ModelWeighing>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timber: Option<super::Timber>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LotEvent {
     pub transaction: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub receipt: Option<Digest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub correction: Option<super::Adjustment>,
     pub holder: u64,
     pub posted_s: Option<u64>,
     pub until_s: u64,
@@ -171,12 +177,13 @@ impl World {
         let mut events = Vec::new();
         let mut holds = BTreeMap::<(u64, Component), u64>::new();
         let mut places = BTreeSet::new();
-        for (c, posted_s) in ledger
+        for (c, receipt) in ledger
             .postings()
             .iter()
-            .map(|r| (&r.change, Some(r.at_s)))
+            .map(|r| (&r.change, Some(r)))
             .chain(ledger.pending().map(|c| (c, None)))
         {
+            let posted_s = receipt.map(|r| r.at_s);
             if stop() {
                 return Err("inventory trace cancelled".into());
             }
@@ -212,6 +219,8 @@ impl World {
             }
             events.push(LotEvent {
                 transaction: c.transaction,
+                receipt: receipt.map(digest).transpose()?,
+                correction: self.corrections.get(&c.transaction).cloned(),
                 holder: c.holder,
                 posted_s,
                 until_s: c.until_s,
@@ -237,7 +246,8 @@ impl World {
             if let Some(stock) = current {
                 for (&component, &g) in &stock.grams {
                     let held = holds.get(&(key, component)).copied().unwrap_or(0);
-                    available_g.insert(component, g.checked_sub(held).ok_or("overdrawn hold")?);
+                    let available = g.checked_sub(held).ok_or("overdrawn hold")?;
+                    available_g.insert(component, if self.standing(key) { 0 } else { available });
                 }
             }
             places.insert(issue.at);
@@ -251,6 +261,7 @@ impl World {
                     installed: installed.get(&key).copied(),
                     source: self.measured.get(&key).cloned(),
                     model: self.weighed_models.get(&key).cloned(),
+                    timber: self.construction.as_deref().and_then(|c|c.timber.get(&key)).cloned(),
                 },
             );
         }

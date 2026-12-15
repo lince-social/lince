@@ -26,6 +26,7 @@ pub enum Method {
     },
     Reward,
     Ppo(ppo::Settings),
+    Settling,
     Latent {
         encoder: Box<Model>,
     },
@@ -44,6 +45,7 @@ impl Method {
             Self::Sequence { .. } => "Sequence",
             Self::Reward => "Reward",
             Self::Ppo(_) => "Ppo",
+            Self::Settling => "Settling",
             Self::Latent { .. } => "Latent",
             Self::External => "External",
             Self::Provider(_) => "Provider",
@@ -53,6 +55,11 @@ impl Method {
     pub(super) fn prepare(&self, p: &mut Project) -> Result<(), String> {
         p.session = None;
         match self {
+            Self::Settling => {
+                super::super::train::settle::validate(p)?;
+                p.model = None;
+                p.notes.clear();
+            }
             Self::Reward | Self::Ppo(_) => {
                 p.problem.validate()?;
                 p.config.splits.clear();
@@ -95,6 +102,7 @@ impl Run {
             Method::Reward | Method::FineTune | Method::Demonstrations
         );
         if self.ppo.is_some() != (progressed && matches!(self.method, Method::Ppo(_)))
+            || self.settling.is_some() != (progressed && matches!(self.method, Method::Settling))
             || self.latent.is_some() != (progressed && matches!(self.method, Method::Latent { .. }))
             || self.provider.is_some() != (progressed && matches!(self.method, Method::Provider(_)))
             || self.sequence.is_some()
@@ -106,6 +114,9 @@ impl Run {
             })
         {
             return Err("Job method, generation and optimizer state disagree".into());
+        }
+        if let Some(cp) = &self.settling {
+            cp.verify(&self.project, self.head.epoch)?;
         }
         if let Some(cp) = &self.sequence {
             let rows = self.training_rows()?;
@@ -214,6 +225,7 @@ impl Run {
     pub(super) fn estimate(&self) -> Result<Value, String> {
         let p = &self.project;
         let (cost, units) = match &self.method {
+            Method::Settling => (super::super::train::settle::STEPS, "simulation steps"),
             Method::Ppo(_) => (self.ppo_request()?.cost()?, "simulation steps"),
             Method::Latent { encoder } => (
                 super::super::train::latent::cost(encoder, &p.rows, &p.config)?,
@@ -236,6 +248,9 @@ impl Run {
         for split in p.config.splits.values() {
             counts[*split as usize] += 1;
         }
+        if matches!(self.method, Method::Settling) {
+            counts = [64, 16, 4, 2];
+        }
         Ok(json!({
             "method":self.method.name(), "block_cost":cost, "units":units,
             "epoch_limit":p.config.epochs, "completed":self.head.epoch,
@@ -255,6 +270,7 @@ impl Run {
                 p.config.split_seed,
                 &p.config.splits,
                 self.simulated(),
+                matches!(self.method, Method::Settling),
             ),
             160 << 20,
         )
@@ -312,7 +328,14 @@ impl Run {
         include_exam: bool,
     ) -> Result<Value, String> {
         let p = &self.project;
-        let task = if self.simulated() {
+        let task = if matches!(self.method, Method::Settling) {
+            if !include_exam {
+                return Err("Finish the settling fit before evaluating its reserved trials".into());
+            }
+            Task::EvaluateSettling(Box::new(super::super::train::settle::Evaluation {
+                checkpoint: self.settling.clone().ok_or("Missing settling checkpoint")?,
+            }))
+        } else if self.simulated() {
             Task::Compare(p.problem.clone(), p.model()?.clone())
         } else {
             let (rows, config) = Self::cohort(p, include_exam);
@@ -323,7 +346,38 @@ impl Run {
             }
         };
         match worker::dispatch_in(slot, task, cancel)?.result {
+            ResultData::Comparison(report) if report.predicted => {
+                let mut out=serde_json::to_value(&report).map_err(|e|e.to_string())?;
+                if let Some(owner)=p.reference_problem()? {
+                    let answer=worker::dispatch_in(slot,Task::Compare(owner,p.model()?.clone()),cancel)?;
+                    let ResultData::Comparison(observed)=answer.result else {return Err("Missing native replay".into())};
+                    if observed.predicted || observed.decisions!=report.decisions {
+                        return Err("The prediction and native decision schedules differ".into());
+                    }
+                    let mut worst=0_f64;
+                    let mut first=None;
+                    if observed.frames.len()!=report.frames.len(){
+                        return Err("The prediction and native checkpoints differ".into());
+                    }
+                    for (a,b) in observed.frames.iter().zip(&report.frames) {
+                        if a.at!=b.at || a.state.len()!=b.state.len() {
+                            return Err("The native comparison has different sampling coordinates".into());
+                        }
+                        for (x,y) in a.state.iter().zip(&b.state) {worst=worst.max((x-y).abs());}
+                        if first.is_none() && (a.action!=b.action || a.decision!=b.decision) {first=Some(a.at_ns);}
+                    }
+                    out["independent"]=json!({
+                        "measured":observed,"max_saved_state_error":worst,
+                        "first_saved_action_difference_ns":first,
+                        "loss_difference":observed.score-report.score,
+                    });
+                } else {
+                    out["independent"]=Value::Null;
+                }
+                return Ok(out);
+            }
             ResultData::Comparison(report) => serde_json::to_value(report),
+            ResultData::SettlingAssessment(report) => serde_json::to_value(report),
             ResultData::Assessment(report) => serde_json::to_value(report),
             _ => return Err("Unexpected evaluation result".into()),
         }

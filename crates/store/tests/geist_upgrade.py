@@ -51,6 +51,17 @@ def upgrade():
     for n, kind in enumerate(("manual", "fact", "signal", "decision", "receipt",
                               "sync", "sync-signal"), start=3):
         event(n, kind, digest(2))
+    db.execute("INSERT INTO karma_event_scope VALUES (?,NULL,'{}','[]')", (digest(9),))
+    before = snapshot()
+    source = (root / "migrations" / "0054_karma_host_events.sql").read_bytes()
+    require(hashlib.sha384(source).hexdigest() + "  0054_karma_host_events.sql"
+            in (root / "migrations.sha384").read_text().splitlines(), "Missing host event migration digest")
+    db.executescript("BEGIN;\n" + source.decode() + "\nCOMMIT;")
+    require(snapshot() == before, "Host event migration changed the occurrence history")
+    require(db.execute("SELECT occurrence_hash FROM karma_event_scope").fetchone() == (digest(9),),
+            "Existing subscription scope was lost")
+    for n, kind in enumerate(("startup", "owner", "boundary", "job"), start=10):
+        event(n, kind, digest(9))
     for sql in ("DELETE FROM karma_occurrence WHERE cell_sequence=9",
                 "UPDATE karma_occurrence SET envelope_json='[]' WHERE cell_sequence=3"):
         try:
@@ -84,7 +95,7 @@ def upgrade():
     require(not db.execute("PRAGMA foreign_key_check").fetchall(), "Broken foreign key")
     require(db.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "Integrity check failed")
     db.close()
-    print(f"Passed {applied} prior migrations and Geist 0053, including lineage, immutability and transactional wakeups")
+    print(f"Passed {applied} prior migrations and Geist 0053–0054, including lineage, immutability and transactional wakeups")
 
 
 if __name__ == "__main__":

@@ -73,7 +73,8 @@ impl NodeValidation<'_> {
             TriggerSource::Receipt { receipt } => {
                 self.require_reference_kind(receipt, ReferenceKind::Receipt, "receipt")
             }
-            TriggerSource::Manual | TriggerSource::Sync => {}
+            TriggerSource::Manual | TriggerSource::Sync | TriggerSource::Startup
+            | TriggerSource::Owner { .. } | TriggerSource::Boundary { .. } | TriggerSource::Job { .. } => {}
         }
     }
 

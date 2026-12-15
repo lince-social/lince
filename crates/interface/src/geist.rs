@@ -1,8 +1,12 @@
 //! A control lives on Content. Only a typed request and a bounded reply
 //! cross the mailbox. Re-resolve the placement and part on every call.
+pub(crate) mod area;
 mod control;
 pub(crate) mod design;
 mod document;
+mod features;
+pub(crate) mod events;
+pub mod media;
 mod presentation;
 mod workspace;
 pub(crate) use presentation::windows_changed;
@@ -18,6 +22,7 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 struct Desktop {
     poster: Poster,
     capacity: tokio::sync::Semaphore,
+    releases: Arc<tokio::sync::Semaphore>,
     session: bool,
 }
 
@@ -26,19 +31,26 @@ pub(crate) fn attach(
     poster: Poster,
     session: bool,
 ) -> Result<Lease, String> {
-    engine.behaviors.attach(
+    let lease = engine.behaviors.attach(
         "desktop".into(),
         Arc::new(Desktop {
-            poster,
+            poster: poster.clone(),
             capacity: tokio::sync::Semaphore::new(32),
+            releases: Arc::new(tokio::sync::Semaphore::new(8)),
             session,
         }),
-    )
+    )?;
+    let emitter = lease.emitter();
+    poster.post(move |w| events::attach(w, emitter));
+    Ok(lease)
 }
 
 pub(crate) fn install(w: &mut World) {
+    media::install(w);
     w.set_ext(Rc::new(presentation::Windows::default()));
     w.set_ext(Rc::new(control::Names::default()));
+    w.set_ext(Rc::new(lince_content::NativeEvents(events::gesture)));
+    w.set_ext(Rc::new(lince_life::karma::BehaviorEditor(panel::karma)));
     w.set_ext(Rc::new(lince_workspace::item::properties::Behaviors(
         panel::selection,
     )));
@@ -50,15 +62,34 @@ impl Owner for Desktop {
         if actor.is_some() {
             return Err("This presentation belongs to the local operator".into());
         }
-        let _permit = self.capacity.try_acquire().map_err(|_| "Content is busy")?;
+        // Normal owner requests cannot exhaust cancellation capacity. Keep
+        // the reservation with the posted task, including after a timeout.
+        let release = matches!(&intent, Intent::Release(_));
+        let (_permit, cancellation) = if release {
+            let reserved = tokio::time::timeout(Duration::from_secs(5), self.releases.clone().acquire_owned())
+                .await.map_err(|_| "Desktop cancellation backlog")?
+                .map_err(|_| "Desktop closed")?;
+            (None, Some(reserved))
+        } else {
+            (Some(self.capacity.try_acquire().map_err(|_| "Content is busy")?), None)
+        };
         let (sender, receiver) = tokio::sync::oneshot::channel();
         let session = self.session;
+        let press = engine::geist::current_press();
         self.poster.post(move |w| {
-            if sender.is_closed() {
+            let _reserved = cancellation;
+            if sender.is_closed() && !release {
                 return;
             }
-            if crate::driver::bench_castle::owner::handles(&intent) {
-                crate::driver::bench_castle::owner::dispatch(w, intent, sender);
+            if features::handles(&intent) {
+                features::dispatch(w, intent, sender);
+            } else if crate::driver::bench_castle::owner::handles(&intent) {
+                // Release belongs to every desktop route. The bench handles
+                // its own cancellation and completes the shared reply.
+                if let Intent::Release(binding) = &intent {
+                    media::release(w, binding);
+                }
+                crate::driver::bench_castle::owner::dispatch(w, intent, sender,press.as_deref());
             } else {
                 let _ = sender.send(handle(w, intent, session));
             }
@@ -109,42 +140,52 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
         Intent::Discover(query) => workspace::discover(w, &query),
         Intent::Read(call) => match call.member.as_str() {
             "control" => control::read(w, &call),
+            "organ" | "castle" => features::read(w, &call),
+            "event" => events::read(w, &call),
+            "area-event" => area::read(w, &call),
+            "media" => media::read(w, &call),
             "component" | "document" => document::read(w, &call),
             "workspace" => workspace::read(w),
             "window" => presentation::inspect(w, &call.subject),
             "item" => workspace::inspect(w, item(w, &call.subject)?),
             _ => Err("Choose a workspace, item or control reading".into()),
         },
-        Intent::Check(call) => route(w, call, session, false),
+        Intent::Check(call) => route(w, call, session, None),
         Intent::Apply {
             call,
             expires_at_ms,
             ticket,
             guard,
-            ..
+            binding,
         } => {
             if nucleus::execution::now().timestamp_millis() >= expires_at_ms {
                 return Err("Stale control".into());
             }
-            if route(w, call.clone(), session, false)?["guard"] != guard {
+            if route(w, call.clone(), session, None)?["guard"] != guard {
                 return Err("The live target changed".into());
             }
-            let outcome = route(w, call, session, true)?;
+            let outcome = route(w, call, session, Some(binding))?;
             Ok(json!({"ticket":ticket,"owner":"desktop","outcome":outcome}))
         }
-        Intent::Release(_) => Ok(json!({"holds":0})),
+        Intent::Release(binding) => Ok(json!({"holds":0,"released_media":media::release(w, &binding)})),
     }
 }
 
-fn route(w: &mut World, call: Call, session: bool, apply: bool) -> Result<Value, String> {
+fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geist::Revision>) -> Result<Value, String> {
+    let apply = binding.is_some();
     if call.version != 1 {
         return Err("Unsupported desktop operation revision".into());
     }
     if w.pressed.is_some() {
         return Err("Manual input has priority".into());
     }
-    if call.member.starts_with("presentation/") {
+    if call.member.starts_with("organ/") || call.member.starts_with("castle/")
+        || call.member.starts_with("transfer-simulation/") {
+        features::invoke(w, &call, apply)
+    } else if call.member.starts_with("presentation/") {
         presentation::invoke(w, &call, apply)
+    } else if call.member.starts_with("media/") {
+        media::invoke(w, &call, binding)
     } else if call.member.starts_with("component/") || call.member.starts_with("document/") {
         document::invoke(w, &call, apply)
     } else if call.member.starts_with("workspace/")

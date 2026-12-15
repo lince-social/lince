@@ -17,6 +17,7 @@ instinct = ["engine/instinct"]
 
 [dependencies]
 fiote = { workspace = true }
+futures = { workspace = true }
 tempfile = "=3.27.0"
 async-trait = { workspace = true }
 chrono = { workspace = true }
@@ -50,3 +51,10 @@ lince-worker = { path = "../worker" }
 quote = "=1.0.47"
 syn = {version = "=2.0.119", features = ["full", "visit"]}
 serde_json.workspace = true
+
+# Cell launches numerical verification as <current program> bounded-worker.
+# Enter that protocol before creating a test runtime or helper threads.
+[[test]]
+name = "geist_dispatch"
+path = "tests/geist_dispatch.rs"
+harness = false

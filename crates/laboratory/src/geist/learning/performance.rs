@@ -13,6 +13,9 @@ use crate::geist::runtime::{
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
+mod shared;
+pub use shared::{OwnerBatch, Path, owner_batches};
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Schedule {
     pub warmup: u32,

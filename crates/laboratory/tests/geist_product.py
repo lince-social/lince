@@ -26,51 +26,159 @@ def digest(path):
 
 
 PLAN = "test-laboratory-geist_plan"
+DISPATCH = "test-cell-geist_dispatch"
+COVERAGE = "test-cell-geist_coverage"
+JOURNEY = "captured_site_through_a_fresh_occupied_branch_and_authorized_undo"
 METERS = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
 MEASURE = METERS | {"test-laboratory-geist_seeds"}
 STAGES = [f"{n:02}" for n in range(1, 17)]
 # Require real owner and integration cases independently of the extracted
 # reference examples. Each name must resolve to one retained Rust verdict.
 JOINS = {
-    "01": ("native_index_pages_declared_operations_without_mounting_the_owner",
+    "01": ("canonical_binding_bytes",
+           "desktop_templates_follow_live_placement_capabilities",
+           "finite_width_and_choice_connections_are_explicit",
+           "decimal_scale_is_applied_once_after_the_ratio",
+           "kernel_forms_and_connections_work_without_a_mounted_desktop",
+           "private_simulation_offers_worker_and_proposal_operations",
+           "review_captures_the_local_selection_and_library_entries",
+           "placement_dispatch_resolves_stable_room_and_anchor_ids",
+           "changing_an_instance_preserves_the_independent_mesh_property",
+           "desk_rejects_an_edit_outside_delegation",
+           "imported_copy_edits_leave_the_source_pinned",
+           "registered_action_accepts_button_rule_and_model_and_checks_its_units",
+           "drives_independent_native_contracts_and_records_exact_owner_receipts",
+           "dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity",
+           "pinned_v1_and_v2_inputs_include_refused_layouts_and_hash_failures",
+           "source_slots_reject_substitutions_duplicates_and_incompatible_clients",
+           "reject_unbounded_routes",
+           "graph_motion_and_media_have_independent_versioned_source_rows",
+           "native_index_pages_declared_operations_without_mounting_the_owner",
            "unrelated_extension_rechecks_target_and_handles_lost_acknowledgement"),
-    "02": ("occupied_room_reopens_during_the_greeting",),
-    "03": ("nested_area_controls_share_limits_and_real_body_readback_across_solvers",
+    "02": ("reserved_boundary_matches_checked_and_restores_earlier_receiver",
+           "motion_units_follow_the_mounted_axis_and_refuse_address_and_domain_swaps",
+           "named_drive_uses_physical_ports_and_release_stops_paused_playback",
+           "shared_boundary_rolls_back_memory_and_yields_to_manual_control",
+           "shared_force_is_bounded_only_after_all_live_terms_and_withdrawals",
+           "rotated_prismatic_rail_tracks_one_occurrence_and_reports_blocked_travel",
+           "three_straight_legs_keep_positive_turn_and_stop_at_rest_across_cycles",
+           "impulse_at_com_is_once_even_when_the_default_lever_is_offset",
+           "explicit_feedback_drive_reaches_the_target_without_a_pose_write",
+           "occupied_room_reopens_during_the_greeting",),
+    "03": ("nested_live_group_deduplicates_rejects_cycles_and_fails_as_a_unit",
+           "only_committed_crossings_reach_the_current_occupant",
+           "protein_group_reselects_on_review_and_refuses_caller_supplied_members",
+           "scoped_member_renewal_retires_only_the_affected_and_ranked_replies",
+           "record_subscription_reserves_a_sentinel_and_owns_its_projection",
+           "two_way_field_books_opposite_bounded_impulse",
+           "nested_area_controls_share_limits_and_real_body_readback_across_solvers",
            "root_area_and_drive_share_the_same_bound_with_or_without_named_fields",
            "root_spatial_loads_require_a_coupled_joint_unless_excluded",
            "swept_nested_areas_need_simultaneous_occupancy_and_a_fresh_decision"),
     "04": ("coupled_redesign_keeps_the_offset_hinge_zero_and_publishes_projected_rates",
+           "gusts_drive_four_candidates_and_a_stopped_clock_fails",
+           "wind_permission_method_product_and_step_limits_are_independent",
+           "narrow_a_running_redesign_before_the_worker_delivers_then_cancel_the_replacement",
            "rejected_contact_growth_preserves_the_running_world_and_pending_boundary"),
     "05": ("editable_native_board_round_trips_as_a_worker_candidate",
+           "assembly_keeps_the_actual_layout_and_fails_a_severed_sheet",
            "extraction_reports_both_reference_match_and_disagreement",
            "fastener_maps_a_numeric_face_through_the_tagged_request"),
-    "06": ("local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision",
+    "06": ("budget_identity_and_cycle_fail_before_collection",
+           "independently_fitted_onnx_matches_workers_decoding_masks_and_offline_reload",
+           "sealed_experiment_rejects_wrong_digest_duplicate_fields_and_stale_authority",
+           "authored_pair_survives_codec_and_exports_the_exact_controller",
+           "common_starts_one_exam_and_portable_frozen_candidate",
+           "reused_programs_restore_only_explicit_state_and_retire_after_leases",
+           "cancelled_or_failed_load_only_releases_its_own_reservation",
+           "local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision",
            "preparing_examples_requires_the_recording_grant_of_the_current_conversation"),
-    "07": ("correcting_a_declined_action_keeps_the_receipt_and_original_owner",
+    "07": ("text_is_payload_only_and_missing_input_is_not_zero",
+           "saved_behavior_reuses_training_coordinates_and_bounds_the_decoded_proposal",
+           "registered_worker_learns_restarts_exports_and_replays_on_the_same_mapping",
+           "settling_checkpoints_preserve_optimizer_and_withhold_the_exam",
+           "settling_selection_runs_both_routes_and_reloads_on_each_seed",
+           "correcting_a_declined_action_keeps_the_receipt_and_original_owner",
            "supervised_checkpoint_survives_a_private_branch_round_trip",
            "reinforcement_checkpoint_survives_a_private_branch_round_trip"),
-    "08": ("a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop",
+    "08": ("carriage_crossings",
+           "fresh_queries_resume_the_original_event_and_reuse_repeated_references",
+           "malformed_numeric_output_is_not_zero_and_does_not_replace_a_good_sample",
+           "manual_retry_reuses_its_result_and_equal_samples_remain_distinct",
+           "saved_rule_carries_exact_input_into_signal_and_second_rule_once",
+           "conversation_invokes_the_real_owner_but_cannot_rewrite_a_karma_grant",
+           "offline_rule_lists_its_verified_dependencies_and_refuses_altered_precision",
+           "timed_conversions",
+           "mounted_event_is_one_decision",
+           "recover_only_unapplied",
+           "rail_owner_has_no_placement_fallback_or_stale_drive_authority",
+           "slow_preview_cannot_pin_the_ordered_reserve",
+           "processed_feed_preserves_five_ordered_pulses_under_preview_pressure",
+           "a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop",
            "pinned_binding_round_trips_and_has_no_implicit_defaults",
            "typed_events_have_stable_identity_and_match_only_their_declared_sources",
            "geist_preview_requires_a_recorded_reply_and_never_changes_live_state",
            "karma_is_a_self_contained_wind_product_after_reopening"),
-    "09": ("a_headless_rule_transfers_a_structured_provider_to_independent_new_owners",
+    "09": ("each_audio_edge_runs_one_saved_karma_rule_even_without_a_display",
+           "saved_behavior_reuses_training_coordinates_and_bounds_the_decoded_proposal",
+           "geist_command_uses_stdin_keeps_private_output_out_of_history_and_checks_pins",
+           "replacement_with_an_identical_guard_cannot_adopt_or_release_old_work",
+           "cancellation_and_interruption_retire_provider_tickets_without_resending",
+           "service_and_local_controllers_share_reversible_per_feature_history",
+           "structured_peer_gets_only_selected_channels_and_replay_is_offline",
+           "imported_graph_is_validated_and_attachments_cannot_exchange_tickets",
+           "isolated_provider_sessions",
+           "guarded_shared_call",
+           "a_headless_rule_transfers_a_structured_provider_to_independent_new_owners",
            "private_bindings_follow_the_authenticated_person_across_browser_sessions",
            "review_rechecks_record_permission_after_the_writer_loses_access",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
-    "10": ("particle_forecast_matches_the_full_reference",
+    "10": ("a_passive_or_actuated_simulation_feeds_the_same_prediction_project",
+           "predictor_uses_applied_values_and_refuses_stale_or_missing_event_inputs",
+           "independent_owner_survives_predictor_replacement_and_rejects_changed_generation",
+           "measured_inputs_use_applied_levels_and_observation_identity",
+           "simulated_forcing_is_explicit_and_uses_only_training_support",
+           "unseen_observations_and_owner_refusals_withdraw_a_candidate",
+           "exact_search_works_before_any_training_and_rechecks_the_action_limit",
+           "indexed_recording_preserves_terminal_observations_and_effective_changes",
+           "prefix_sharing_restores_recurrent_state_and_breaks_ties_by_index",
+           "particle_forecast_matches_the_full_reference",
            "bell_predictions_never_replace_owner_contact_measurements"),
-    "11": ("ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta",
+    "11": ("authorized_projection_is_bounded_and_continuations_are_bound_to_the_read",
+           "sealed_regions_bind_the_query_head_principal_expiry_and_revocation",
+           "ten_thousand_items_stay_under_the_cap_and_one_edit_gives_a_delta",
            "a_context_continuation_cannot_cross_equal_epoch_branches"),
-    "12": ("split_merge_and_reconnect_keep_the_selected_override",
+    "12": ("geometric_profile_and_optional_classes_never_replace_an_observed_identity",
+           "capture_review_binds_a_promoted_tree_through_construction_and_offline_export",
+           "captured_occurrence_moves_in_native_coordinates_and_undo_preserves_the_slot",
+           "split_merge_and_reconnect_keep_the_selected_override",
            "desktop_shares_the_native_candidate_and_rechecks_generation_and_release"),
-    "13": ("measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit",
+    "13": ("corrections_preserve_prior_receipts_and_never_consume_a_hold_twice",
+           "recovery_has_one_visible_decision",
+           "measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit",
            "native_model_weighing_recovery_and_undo_share_one_publication"),
-    "14": ("hillside_inventory_and_occupied_room_publish_at_one_generation",),
-    "15": ("experiment_uses_site_material_and_only_keeps_authorized_commands",
+    "14": ("ranker_is_advisory_and_rejects_stale_revisions",
+           "replan_reuses_only_valid_calculations_and_matches_clean_replay",
+           "hillside_inventory_and_occupied_room_publish_at_one_generation",),
+    "15": ("final_utterance_score_requires_identity_grant_and_deadline",
+           "operator_grant_binds_private_photo_to_fixed_settings",
+           "an_attached_camera_allows_only_one_silent_view",
+           "private_applications_roundtrip_without_a_provider",
+           "visit_from_a_real_child_is_repeatable_after_reopen_and_relaunch",
+           "continuous_evidence_and_withdrawal",
+           "repair_search_sees_only_nominal_pushes_and_prefers_stability_reserve",
+           "contact_reversal_measures_the_hidden_maximum_and_opposing_work",
+           "experiment_uses_site_material_and_only_keeps_authorized_commands",
            "breakaway_and_coasting_match_the_closed_form_sliding_block"),
-    "16": ("integrated_studies_one_worker_binary",
+    "16": ("equal_dispatch_outputs_and_release",
+           JOURNEY,
+           "occupied_review_has_a_separate_authorized_visit",
+           "post_install_control_replays_timed_steps_through_a_new_headless_owner",
+           "native_query_to_exact_change_is_reviewable_replayable_and_idempotent",
+           "registered_scenario_worker_seals_the_offer_and_its_replay",
+           "shared_owner_reports_passive_checked_and_prepared_traces_without_wall_claims",
+           "integrated_studies_one_worker_binary",
            "guard_tracks_one_setting_and_uses_the_native_domain"),
 }
 
@@ -80,17 +188,37 @@ def join_report(output, report):
     for run in report["runs"]:
         for case, verdict in run.get("cases", {}).items():
             attempts.setdefault(case.split("::")[-1], []).append(dict(
-                program=run["case"], case=case, verdict=verdict, log_sha256=run["log_sha256"]))
+                program=run["case"], source=run.get("source"), case=case,
+                suite=run["outcome"], verdict=verdict, log_sha256=run["log_sha256"],
+                suite_elapsed_ns=run["elapsed_ns"]))
     gaps = []
     joins = {}
+    evidence = []
     for stage in STAGES:
         joins[stage] = {}
         for required in JOINS[stage]:
             matches = attempts.get(required, [])
             joins[stage][required] = matches
-            if len(matches) != 1 or matches[0]["verdict"] != "ok":
+            observed = (matches[0]["verdict"] if len(matches) == 1 else
+                        "missing" if not matches else "ambiguous")
+            if len(matches) == 1 and matches[0]["suite"] != "pass":
+                observed = "failed-suite"
+            if observed != "ok":
                 gaps.append(required)
+            evidence.append(dict(
+                version=1, stage=stage, revision=report["revision"], case=required,
+                scope="fixture", comparator="single named Rust harness verdict",
+                expected="ok", observed=observed, fixture_confirmed=observed == "ok",
+                target_scene="unmeasured", attempts=matches))
+    # Preserve ambiguous or missing rows too. A passing harness is evidence
+    # for its declared fixture only, never a timing or deployed-scene claim.
+    with (output / "case-evidence.jsonl").open("w") as stream:
+        for item in evidence:
+            stream.write(json.dumps(item) + "\n")
     report["stage_cases"] = joins
+    route_gaps = runpy.run_path(str(Path(__file__).with_name("geist_routes.py")))["reconcile"](
+        output, report, evidence)
+    gaps.extend(route_gaps)
     report["unconfirmed_cases"] = gaps
     report["artifacts"] = {path.name: digest(path) for path in sorted(output.iterdir())
                            if path.suffix in {".json", ".jsonl"} and path.name != "report.json"}
@@ -106,6 +234,7 @@ def collect_tests(status, output, report, selected):
     status["log_sha256"] = digest(path)
     outcomes = re.findall(r"^test (\S+) \.\.\. (ok|FAILED|ignored)\b", content, re.M)
     status["cases"] = dict(outcomes)
+    require(len(status["cases"]) == len(outcomes), f"Duplicate case in {program}")
     counts = re.search(
         r"test result: (?:ok|FAILED)\. (\d+) passed; (\d+) failed; "
         r"(\d+) ignored; (\d+) measured; (\d+) filtered out", content)
@@ -123,6 +252,38 @@ def collect_tests(status, output, report, selected):
         for stage in ([selected] if selected and selected != "16" else STAGES):
             require(any(k.startswith("g" + stage + "::") and v == "ok" for k, v in outcomes),
                     "No passing reference case for stage " + stage)
+    if program == "test-interface-geist_fixtures" and report["full"]:
+        traces = [json.loads(line.split(" ", 1)[1]) for line in content.splitlines()
+                  if line.startswith("GEIST_FIXTURE ")]
+        require(len(traces) == 1 and traces[0]["id"] == "installed-lift", "Missing live owner trace")
+        trace = traces[0]
+        require(trace["trace"] == [["1", "10000000", 0.25], ["5", "70000000", 0.125]]
+                and math.isclose(trace["measured"], 0.375, rel_tol=1e-12, abs_tol=1e-12),
+                "Unexpected post-install motion")
+        (output / "fixture-trace.json").write_text(json.dumps(trace, indent=2))
+    if report["full"] and any(name.endswith("::" + JOURNEY) for name in status["cases"]):
+        rows = [json.loads(line.split(" ", 1)[1]) for line in content.splitlines()
+                if line.startswith("GEIST_JOURNEY ")]
+        require(len(rows) == 1 and rows[0].get("idle") is True,
+                "The continuous occupied-site trial did not retire cleanly")
+        record = rows[0]
+        first, second = record["schedules"]
+        require([first["workers"], second["workers"]] == [1, 2]
+                and first["delivery"] == list(reversed(second["delivery"]))
+                and first["recovery"]["committed"] is False and second["recovery"]["committed"] is True
+                and first["undo"] == "conflict" and second["undo"] == "applied", record)
+        for key in ("room", "reply", "ledger", "visitor", "places"):
+            require(first["owner"][key] == second["owner"][key], f"Worker schedule changed {key}")
+        for run in (first, second):
+            owner = run["owner"]
+            require(all(run["exported"][key] == owner[key] for key in ("head", "reply", "places")),
+                    "The offline export lost its source or geometry")
+            require(owner["impulses"] == 1 and owner["flashes"] == 4 and owner["remaining_edges"] == 3
+                    and owner["checkpoint_ns"] == "3150000000"
+                    and owner["pending"] == owner["reservations"] == 0 and owner["places"] > 9,
+                    "Incomplete visit, import or release")
+        record.update(revision=report["revision"], source_program=program, log_sha256=status["log_sha256"])
+        (output / "occupied-journey.json").write_text(json.dumps(record, indent=2))
     if program == "test-laboratory-geist" and report["full"]:
         require(status["cases"].get("integrated_studies_one_worker_binary") == "ok",
                 "No joined trial sweep")
@@ -293,7 +454,88 @@ def engineering(send, lab, output):
     request.update(source=result["document"], revision=result["revision"], edits=[])
     reopened = study()
     require(reopened["result"]["source_digest"] == result["digest"], reopened)
-    (output / "engineering.json").write_text(json.dumps([first, reopened], indent=2))
+    # Independent uniform sheet solution. Five squares at 100 ohms plus
+    # two contacts at two ohms. Area is 500 cells of 100 nm² each.
+    contacts = [[0, 5], [50, 5]]
+    terminals = ["in", "out"]
+    resistor = dict(layer=1, contact_layer=2, grid_nm=10, strip=[0, 0, 50, 10],
+                    contacts=contacts, sheet_ohm=100, contact_ohm=2)
+    request = dict(operation="die", layout=dict(resistor=resistor, cuts=[]),
+                   reference_ohm=504, tolerance_ohm=0.001)
+    teaching = study()
+    require(teaching["result"]["response"] is None and
+            "Missing process" in teaching["result"]["status"], teaching)
+    request.update(
+        process=dict(name="Generated two-terminal sheet", revision=1, grid_nm=10,
+                     minimum_width_cells=2, minimum_space_cells=1, layers=[1, 2, 3],
+                     sheet_ohm=100, contact_ohm=2, via_ohm=0, via_f=1e-15,
+                     capacitance_f_per_m2=0.001, temperature_coefficient_per_k=0.001,
+                     temperature_k=300, reference_temperature_k=300, terminals=terminals,
+                     vias=[dict(at=point, from_layer=2, to_layer=3) for point in contacts]),
+        circuit=dict(source_v=1, source_ohm=50, load_ohm=10000, frequency_hz=1e6, elapsed_s=1e-9,
+                     terminals=terminals, reference_f=2.05e-15, tolerance_f=1e-18))
+    characterized = study()
+    measured = characterized["result"]["response"]
+    require(abs(measured["series_ohm"] - 504) <= 0.001 and
+            abs(measured["shunt_f"] - 2.05e-15) <= 1e-18 and
+            measured["capacitance_agrees"] and characterized["result"]["matches_reference"] and
+            math.isclose(measured["dc_out_v"], 10000 / 10554, abs_tol=1e-6), characterized)
+    request["reference_ohm"] = 500
+    disagreement = study()
+    require(disagreement["result"]["matches_reference"] is False and
+            "Outside" in disagreement["result"]["status"], disagreement)
+    (output / "engineering.json").write_text(json.dumps(
+        [first, reopened, teaching, characterized, disagreement], indent=2))
+
+    # This unregistered drawing travels through the same study member as the
+    # board. Changing only the controller changes the measured outcome.
+    lift = dict(name="Rack lift", assumptions="Each stroke adds its full length before the next sample.",
+                readings=[["height", "m", 0, 5, 0]], actions=[["stroke", "m", 0, 1, 0]],
+                dynamics="x0+x1", step_ms=100, horizon=3, release=2, events=[],
+                targets=[["height", 3, 3, [3, 3]]],
+                variants=dict(raise_rack=[dict(actor="lift", read=["height"],
+                                               change=["stroke"], text="1")]))
+    request = dict(operation="experiment", study=dict(drawing=lift))
+    authored = study()
+    experiment = authored["result"]["experiment"]
+    report = authored["result"]["report"]
+    ordinary = report["ordinary"]
+    controlled, released = report["comparisons"]
+    require(not ordinary["feasible"] and ordinary["frames"][-1]["after"] == [0] and
+            controlled["feasible"] and controlled["frames"][-1]["after"] == [3] and
+            not released["feasible"] and released["withdrew_at"] == 2 and
+            released["frames"][-1]["after"] == [2] and not released["frames"][-1]["actions"],
+            report)
+    request = dict(operation="experiment", study=dict(trace=dict(
+        experiment=experiment, frames=controlled["frames"])))
+    rescored = study()
+    require(rescored["result"]["verdicts"] == controlled["verdicts"], rescored)
+    (output / "private-experiment.json").write_text(json.dumps([authored, rescored], indent=2))
+
+    # A moves out of range and returns before its delayed reply. B never
+    # leaves and its first hold expires normally. C is explicitly excluded.
+    bodies = [dict(id=i, incarnation=1, board=dict(mass_kg=0.2, height_m=0.9, speed_m_s=0))
+              for i in (1, 2, 3)]
+    members = [dict(id=i, xy_m=[i - 1.5, 0], listed=i != 2, excluded=i == 3,
+                    grant="Granted") for i in (1, 2, 3)]
+    frames = [dict(at_ms=i * 10, elapsed_ms=i * 5, centre_m=[x, 0, 1], members=members)
+              for i, x in enumerate((0, 0.8, 0))]
+    frames[0]["ask"] = [dict(id=1, target_m=1, deliver=2, valid_ms=40, wall_budget_ms=50),
+                        dict(id=2, target_m=1, deliver=0, valid_ms=20, wall_budget_ms=50)]
+    area = dict(mode="Inside", half_m=[1, 1, 1], margin_m=0.02, remember_ms=1000,
+                action_budget=8, bodies=bodies, boundaries=frames)
+    request = dict(operation="experiment", study=dict(area=area))
+    live = study()
+    a, b, c = live["result"]["boundaries"]
+    subjects = [{n["id"]: n for n in row["members"]} for row in (a, b, c)]
+    require(len(a["requests"]) == 2 and subjects[0][2]["holding"] and subjects[1][2]["holding"]
+            and subjects[0][2]["generation"] == subjects[2][2]["generation"]
+            and subjects[0][1]["generation"] != subjects[2][1]["generation"]
+            and not subjects[2][1]["holding"] and not subjects[2][2]["holding"]
+            and c["remaining"] == 7 and len(c["rejected"]) == 1
+            and c["rejected"][0]["id"] == 1 and c["rejected"][0]["at"] == "delivery"
+            and all("state" not in s.get(3, {}) for s in subjects), live)
+    (output / "membership.json").write_text(json.dumps(live, indent=2))
 
 
 def native_index(send, coverage, output):
@@ -302,15 +544,27 @@ def native_index(send, coverage, output):
     identities = set()
     counts = {}
     routes = {}
+    links = {}
     with (output / "native-operations.jsonl").open("x") as rows:
         while query:
             page = send("discover", owner="native", query=query)
             require(page["inventory"] == coverage["inventory"], "Inventory changed during paging")
             require(page["entries"], "Empty inventory page")
+            for key in ("case_sources", "lifecycle"):
+                require(page[key] and links.setdefault(key, page[key]) == page[key],
+                        f"Missing or inconsistent {key}")
             for entry in page["entries"]:
                 owner, family = entry["owner"], entry["family"]
                 require(entry["key"] not in identities, "Duplicate source operation")
                 require(coverage["families"][family]["owner"] == owner, "Operation changed owner")
+                contract = entry["contract"]
+                require(entry["version"] == 1 and contract["authority"] and contract["delivery"]
+                        and contract["semantics"] and contract["reference"]
+                        and contract["verification"]["target_scene"] == "unmeasured",
+                        "Incomplete operation contract or unsupported scene claim")
+                for field in contract["arguments"].values():
+                    require(field["projection"] and field["direction"] and "unit" in field,
+                            "Incomplete argument contract")
                 route = page["routes"][family]
                 require(route["handlers"] and route["source"], "Missing implementation route")
                 require(routes.setdefault(family, route) == route, "Route changed while paging")
@@ -323,7 +577,13 @@ def native_index(send, coverage, output):
     require(counts == {k: v["declared"] for k, v in coverage["by_owner"].items()},
             "Owner counts disagree with inventory")
     require(routes.keys() == coverage["families"].keys(), "Unaccounted operation family")
+    required = {"motions", "desktop-events", "desktop-reads", "area-events", "experiments", "karma-actions",
+                "karma-inputs", "graph-sources", "processors", "conversions", "delivery",
+                "lifetimes", "media", "media-formats", "media-pixels", "media-samples", "overflow",
+                "group-selectors", "state-boundaries", "graph-channels"}
+    require(required <= routes.keys(), f"Missing families {sorted(required - routes.keys())}")
     (output / "native-routes.json").write_text(json.dumps(routes, indent=2))
+    (output / "native-links.json").write_text(json.dumps(links, indent=2))
 
 
 def journey(lince, env, directory, output):
@@ -471,9 +731,14 @@ def main():
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Use a fresh evidence directory for each run")
     build = json.loads((bundle / "suite.json").read_text())
+    meters = MEASURE
+    if args.performance and DISPATCH in args.only:
+        require(args.only == [DISPATCH] and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
+                "Run dispatch timing alone with LINCE_GEIST_EXCLUSIVE=1")
+        meters = {DISPATCH}
     if args.performance:
-        require(MEASURE.issubset(build["programs"]), "Request the measurement programs when assembling the suite")
-        for name in MEASURE:
+        require(meters.issubset(build["programs"]), "Request the measurement programs when assembling the suite")
+        for name in meters:
             profile = build["programs"][name]["profile"]
             require(not profile["debug_assertions"] and profile["opt_level"] == "3",
                     f"Expected an optimized release meter for {name}")
@@ -481,7 +746,7 @@ def main():
     prepare(build, bundle, args.relocate)
     worker = args.worker.resolve() if args.worker else bundle / "lince-laboratory-worker"
     report = {"revision":build["revision"], "machine":platform.platform(),
-              "hardware_budgets":"unmeasured", "full":args.full, "runs":[],
+              "hardware_budgets":"unmeasured", "full":args.full, "only":args.only, "runs":[],
               "suite_sha256":digest(bundle / "suite.json")}
     if args.worker:
         report["worker_sha256"] = digest(worker)
@@ -490,14 +755,24 @@ def main():
             return
         print("Running", name, flush=True)
         started = time.monotonic_ns()
-        status = {"case":name, "started_ns":time.time_ns()}
+        status = {"case":name, "started_ns":time.time_ns(),
+                  "source":build["programs"].get(name, {}).get("source")}
         try:
             # Unix socket names include the entire path. Keep temporary Cell
             # profiles short even when the evidence directory is deeply nested.
             with tempfile.TemporaryDirectory(prefix="geist-", dir="/tmp") as raw:
                 root = Path(raw)
                 env = scratch(root)
-                if name in MEASURE:
+                if (args.full and not args.only and not args.performance
+                        and os.environ.get("GITHUB_ACTIONS") == "true"
+                        and os.environ.get("LINCE_GEIST_SOURCE_AUDIT") == report["revision"]
+                        and (name == "headless" or name.startswith("test-"))):
+                    env["LINCE_GEIST_OWNER_RECEIPTS"] = name
+                if name == COVERAGE:
+                    env["LINCE_GEIST_COVERAGE_CASES"] = str(output / "coverage-cases.jsonl")
+                if name == DISPATCH and name in meters:
+                    env["LINCE_GEIST_EXCLUSIVE"] = "1"
+                if name in meters:
                     measurement = output / (name + ".json")
                     env["LINCE_GEIST_MEASUREMENT"] = str(measurement)
                     status["before"] = host_counters()
@@ -509,16 +784,18 @@ def main():
                     env["LINCE_MCP_TEST_BIN"] = str(bundle / "lince")
                 if argv:
                     with (output / (name + ".log")).open("w") as log:
+                        limit = 21600 if name == DISPATCH and name in meters else (
+                            7200 if args.full or name in meters else 1800)
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
-                                                timeout=7200 if args.full or name in MEASURE else 1800)
+                                                timeout=limit)
                     status["exit_code"] = result.returncode
-                    if name in MEASURE and measurement.exists():
+                    if name in meters and measurement.exists():
                         status["measurement"] = measurement.name
                         status["measurement_sha256"] = digest(measurement)
                     if name.startswith("test-"):
                         collect_tests(status, output, report, args.plan_stage)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
-                    if name in MEASURE:
+                    if name in meters:
                         require("measurement" in status and status["tests"]["passed"] == 1,
                                 "Missing measurement or test verdict")
                 else:
@@ -528,7 +805,7 @@ def main():
             status.update(outcome="fail", exception=traceback.format_exc())
             print(status["exception"], file=sys.stderr, flush=True)
         status["elapsed_ns"] = time.monotonic_ns() - started
-        if name in MEASURE:
+        if name in meters:
             status["after"] = host_counters()
         report["runs"].append(status)
         (output / "report.json").write_text(json.dumps(report, indent=2))
@@ -552,6 +829,14 @@ def main():
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
+        if name == DISPATCH:
+            # Equivalence belongs to the whole regular pass. Measuring
+            # this same executable requires a separate exclusive dispatch.
+            if not args.performance:
+                stage(name, [bundle / name, *flags])
+            elif name in meters:
+                stage(name, [bundle / name, *flags, "--ignored"])
+            continue
         if name in MEASURE:
             if args.performance:
                 stage(name, [bundle / name, *flags, "--ignored"])
@@ -564,7 +849,7 @@ def main():
                 "journal": ["delegation", "query", "context"], "kernel": ["master", "activity"],
                 "store": ["karma"], "nucleus": ["geist", "karma::rule_field"],
                 "workspace": ["scene", "behavior", "areas", "model::"],
-                "interface": ["geist", "driver::suite", "driver::action_binding", "driver::bench_castle",
+                "interface": ["geist", "canvas_host::topology::behavior", "driver::suite", "driver::action_binding", "driver::bench_castle",
                               "driver::joint", "driver::observed_layer", "driver::sensor_lamp",
                               "driver::structure"],
             }

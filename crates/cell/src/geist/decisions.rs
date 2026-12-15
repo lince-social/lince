@@ -34,16 +34,24 @@ pub(super) fn finish(t: Trace) -> Result<Trace, String> {
     }
 }
 
+/// A schedule already sampled the fields that triggered this decision.
+/// Carry them through admission with their original freshness budget.
+pub(super) struct Observation {
+    pub epoch: u64,
+    pub at: i64,
+    pub reads: Fields<Value>,
+}
+
 impl Context<'_> {
     pub(super) async fn preview(&self, draft: Draft, event: Value) -> Result<Value, String> {
         let signature = self.validate(&draft).await?;
         let reads = owners::sample(self.engine, self.actor, &draft).await?;
         let mut frame = Frame::new(reads.clone(), event, draft.initial.clone());
-        let (values, _) = self.infer(&draft, &mut frame, &[]).await?;
+        let (values, _) = self.infer(&draft, &mut frame, &[], None).await?;
         frame.model(values.clone());
-        let mut decision = frame.resolve(&draft)?;
-        for (call, review) in &mut decision.actions {
-            *review |= owners::check(self.engine, self.actor, call).await?.1;
+        let (mut decision, routes) = frame.resolve_indexed(&draft)?;
+        for ((call, review),index) in decision.actions.iter_mut().zip(routes) {
+            *review |= owners::check_action(self.engine, self.actor, call, &draft.actions[index]).await?.1;
         }
         Ok(
             json!({"signature":signature,"reads":reads,"outputs":values,"decision":decision,"mode":"preview"}),
@@ -58,7 +66,19 @@ impl Context<'_> {
         review: bool,
         karma: Option<&Invocation>,
     ) -> Result<Trace, String> {
-        let started = now();
+        self.invoke_observed(id,ticket,event,review,karma,None).await
+    }
+
+    pub(super) async fn invoke_observed(
+        &self,
+        id: Revision,
+        ticket: String,
+        event: Value,
+        review: bool,
+        karma: Option<&Invocation>,
+        observation: Option<Observation>,
+    ) -> Result<Trace,String> {
+        let started = observation.as_ref().map_or_else(now,|o|o.at);
         if ticket.trim().is_empty() || ticket.len() > 256 || ticket.contains(char::is_control) {
             return Err("Invalid invocation ticket".into());
         }
@@ -69,6 +89,9 @@ impl Context<'_> {
             return Err("Provide a bounded event".into());
         }
         let h = self.store.get(&id)?;
+        if observation.as_ref().is_some_and(|o|o.epoch!=h.epoch) {
+            return Err("The observed binding was retired".into());
+        }
         let fingerprint = digest(&(&id, &event, review, karma.map(|r| &r.input_digest)))?;
         if let Some(t) = self.store.trace(&id, &ticket)? {
             if t.fingerprint != fingerprint {
@@ -88,6 +111,18 @@ impl Context<'_> {
                     .saturating_add(i64::from(source.binding.budget_ms)),
             );
         }
+        let limits = match &h.draft.runtime { Runtime::Graph(g) => Some(g.limits.clone()), _ => None };
+        let run = self.invoke_scoped(h, id, ticket, event, review, karma, started, expires, fingerprint, observation);
+        if let Some(limits) = limits {
+            composition::bounded(&limits,expires,run).await
+        } else {
+            run.await
+        }
+    }
+
+    async fn invoke_scoped(&self, h:Head, id:Revision, ticket:String, event:Value, review:bool,
+        karma:Option<&Invocation>, started:i64, mut expires:i64, fingerprint:String,
+        observation: Option<Observation>) -> Result<Trace,String> {
         let mut retired = self.host.retired.subscribe();
         let endpoints =
             owners::Endpoints::resolve(self.engine, self.actor, &h.draft, Some(&h.endpoints))
@@ -97,10 +132,16 @@ impl Context<'_> {
             return Err("Binding or provider changed. Reauthorize the behavior".into());
         }
         self.scheduled_source(&h, &ticket).await?;
-        let reads = owners::sample(self.engine, self.actor, &h.draft).await?;
+        let reads = owners::complete_sample(self.engine, self.actor, &h.draft,
+            observation.map(|o|o.reads).unwrap_or_default()).await?;
+        events::validate(&h,&ticket,&event,&reads,self.engine,&mut expires)?;
+        composition::charge(nucleus::json::encoded_len(&(&reads,&event)).map_err(error)?)?;
         fresh(expires)?;
         endpoints.current(self.engine)?;
         let mut trace = Trace {
+            children: Vec::new(), usage: None, admitted:false,
+            ephemeral: matches!(&h.draft.runtime, Runtime::Graph(g) if !g.retain),
+            destinations: None,
             binding: id.clone(),
             ticket,
             sequence: h.sequence.checked_add(1).ok_or("Timeline exhausted")?,
@@ -128,7 +169,12 @@ impl Context<'_> {
         // The provider must see a logical decision at most once. Hold a
         // separate lease through evaluation so operator cancellation can
         // always take the adoption lock. Pure local rules need no extra I/O.
-        let external = !matches!(h.draft.runtime, Runtime::Rule);
+        let external = match &h.draft.runtime {
+            Runtime::Rule => false,
+            Runtime::Graph(g) => g.nodes.values().any(|n| n.processor.external()
+                || matches!(n.processor, nucleus::geist::graph::Processor::Model { .. })),
+            _ => true,
+        };
         let _lease = if external {
             let _lock = self.store.lock(&id.uid)?;
             if let Some(old) = self.store.trace(&id, &trace.ticket)? {
@@ -179,6 +225,7 @@ impl Context<'_> {
         }
         let mut current = self.store.get(&id)?;
         if current.epoch != h.epoch
+            || current.rules != h.rules
             || current.grant != h.grant
             || if external {
                 current.sequence != trace.sequence
@@ -191,15 +238,30 @@ impl Context<'_> {
         }
         let admission = result.and_then(|()| {
             endpoints.current(self.engine)?;
-            fresh(expires)
+            fresh(trace.expires_at_ms)
         });
         if let Err(reason) = admission {
             if external {
+                if self.store.trace(&id, &trace.ticket)?.is_some_and(|t| t.status == "command-pending") {
+                    trace.status = "command-uncertain".into();
+                    trace.reason = Some(reason.clone());
+                    self.store.record(&trace)?;
+                    return Err("Command interrupted. Reconcile external effects before running again".into());
+                }
                 self.refuse(current, trace, reason.clone())?;
             }
             return Err(reason);
         }
         let hold = trace.decision.actions.iter().any(|(_, review)| *review);
+        if hold && trace.ephemeral {
+            let reason = "This owner requires deferred review. Explicitly permit retention first".to_string();
+            if external { self.refuse(current, trace, reason.clone())?; }
+            return Err(reason);
+        }
+        if matches!(h.draft.runtime, Runtime::Graph(_)) {
+            trace.destinations = Some(trace.children.len());
+        }
+        trace.admitted=true;
         trace.status = if hold { "proposed" } else { "prepared" }.into();
         current.endpoints = endpoints;
         current.pending = Some(trace.ticket.clone());
@@ -238,14 +300,51 @@ impl Context<'_> {
         {
             return Err("Provider changed before inference".into());
         }
-        let (outputs, next_state) = self.infer(&h.draft, &mut frame, &h.model).await?;
+        let inference = self.infer(&h.draft, &mut frame, &h.model, Some((&h.binding, h.epoch)));
+        let (outputs, next_state) = if let Runtime::Graph(g) = &h.draft.runtime {
+            graph::meter(&self.store, trace, g, inference).await?
+        } else {
+            inference.await?
+        };
         endpoints.current(self.engine)?;
         frame.model(outputs.clone());
         trace.outputs = outputs;
         trace.next_state = next_state;
-        trace.decision = frame.resolve(&h.draft)?;
+        let (decision, routes) = frame.resolve_indexed(&h.draft)?;
+        if let Runtime::Graph(g) = &h.draft.runtime {
+            for (ordinal, &action) in routes.iter().enumerate() {
+                let call = &decision.actions[ordinal].0;
+                let group = g.groups.iter().find(|v| v.actions.contains(&action)).map(|v|&v.key);
+                trace.children.push(archive::Destination {
+                    action, receipt:None, withdrawn:false, payload: digest(call)?,
+                    key: digest(&("geist.destination.v2",&trace.binding,trace.epoch,&trace.ticket,
+                        group, action, &call.subject, &call.part, ordinal))?,
+                    attempts: vec![], evidence: vec![],
+                });
+            }
+            if !g.signals.is_empty() {
+                trace.children.push(archive::Destination {
+                    action: h.draft.actions.len(), receipt:None, withdrawn:false,
+                    key: digest(&("geist.publication.v2",&trace.binding,trace.epoch,&trace.ticket))?,
+                    payload: digest(&(&g.signals, &trace.outputs))?,
+                    attempts: vec![], evidence: vec![],
+                });
+            }
+            if let Some((kind,name)) = events::channel(h,&trace.ticket) {
+                trace.children.push(archive::Destination {
+                    action:h.draft.actions.len()+1, receipt:None, withdrawn:false,
+                    key:digest(&("geist.occurrence.v2",&trace.binding,trace.epoch,&trace.ticket))?,
+                    payload:digest(&(kind,name))?, attempts:vec![],evidence:vec![],
+                });
+            }
+        }
+        trace.decision = decision;
         if let Some(source) = karma {
             use nucleus::karma::GeistOperation;
+            if matches!(source.origin, store::karma::geist::Origin::Operand { .. })
+                && !trace.next_state.is_empty() {
+                return Err("A fresh Rule calculation cannot advance model memory".into());
+            }
             if let Some(signal) = source.binding.signal.as_ref() {
                 decimal(&trace.decision.result)?;
                 if trace.decision.confidence_ppm.unwrap_or_default() < signal.minimum_confidence_ppm
@@ -267,8 +366,8 @@ impl Context<'_> {
                 );
             }
         }
-        for (call, needs_review) in &mut trace.decision.actions {
-            let (ready, confirm) = owners::check(self.engine, self.actor, call).await?;
+        for ((call, needs_review),index) in trace.decision.actions.iter_mut().zip(routes) {
+            let (ready, confirm) = owners::check_action(self.engine, self.actor, call, &h.draft.actions[index]).await?;
             trace.guards.push(ready.guard());
             *needs_review |= review || confirm;
         }
@@ -312,11 +411,73 @@ impl Context<'_> {
         }
         // Operator review starts a new, bounded commit window. The exact
         // submitted arguments, activation and original reads remain pinned.
-        trace.expires_at_ms = now().saturating_add(i64::from(h.draft.budget_ms));
+        if let Runtime::Graph(graph) = &h.draft.runtime {
+            if graph.trigger.is_some() || !graph.signals.is_empty() ||
+                graph.nodes.values().any(|n| n.inputs.values().any(|e| e.timing.is_some())) {
+                fresh(trace.expires_at_ms)?;
+            }
+        } else {
+            trace.expires_at_ms = now().saturating_add(i64::from(h.draft.budget_ms));
+        }
         if trace.control.is_some() {
             return self.commit_control(h, trace, None).await.map(|t| json!(t));
         }
-        self.commit(h, trace, true, None).await.map(|t| json!(t))
+        self.resume_delivery(h,trace).await
+    }
+
+    /// Retry only the selected unacknowledged delivery, with the original keys,
+    /// guards, authorization, payload and expiry. The operator attests that the
+    /// owner has no effect for the interrupted attempt. No model runs here.
+    pub(super) async fn redeliver(
+        &self, binding: Revision, ticket: String, evidence: String,
+    ) -> Result<Value,String> {
+        if evidence.trim().is_empty() || evidence.len() > 4096 {
+            return Err("Record how the owner confirmed non-application".into());
+        }
+        let _lock = self.store.lock(&binding.uid)?;
+        let head = self.store.get(&binding)?;
+        let Runtime::Graph(g) = &head.draft.runtime else {
+            return Err("This behavior has no delivery policy".into());
+        };
+        let mut t = self.store.trace(&binding,&ticket)?.ok_or("Unknown decision")?;
+        if head.status != Status::Enabled || head.epoch != t.epoch || head.sequence != t.sequence
+            || head.pending.as_deref() != Some(ticket.as_str()) || t.ephemeral || t.control.is_some()
+            || !matches!(t.status.as_str(), "uncertain"|"dispatching"|"acknowledged"|"prepared")
+            || ticket.starts_with("child:") {
+            return Err("No live, retained decision awaiting recovery".into());
+        }
+        fresh(t.expires_at_ms)?;
+        let i = t.unresolved().or_else(||t.waiting()).ok_or("No unacknowledged destination")?;
+        let child = &mut t.children[i];
+        if child.attempts.len() >= 8 || !g.groups.iter()
+            .any(|group| group.retry_unapplied && group.actions.contains(&child.action))
+            || t.decision.actions.get(i).is_none_or(|(_,review)| *review && child.attempts.is_empty()) {
+            return Err("The destination does not permit another attempt".into());
+        }
+        if ticket.starts_with("karma:") {
+            self.engine.revalidate_karma_geist_review(self.actor, &binding.uid,
+                binding.revision, &ticket).await.map_err(error)?;
+        }
+        child.evidence.push(evidence);
+        t.status = "prepared".into();
+        t.reason = None;
+        self.store.record(&t)?;
+        self.resume_delivery(head,t).await
+    }
+
+    async fn resume_delivery(&self,h:Head,t:Trace)->Result<Value,String> {
+        let expires=t.expires_at_ms;
+        let allowance=t.usage.as_ref().and_then(|u|u.remaining.clone());
+        if matches!(h.draft.runtime, Runtime::Graph(_)) && allowance.is_none()
+            && t.decision.actions.iter().any(|(c,_)|c.owner=="geist") {
+            return Err("No reserved budget for deferred child operations".into());
+        }
+        let work=self.commit(h,t,true,None);
+        if let Some(left)=allowance {
+            composition::bounded(&left,expires,work).await.map(|v|json!(v))
+        } else {
+            work.await.map(|v|json!(v))
+        }
     }
 
     pub(super) fn refuse(
@@ -334,6 +495,7 @@ impl Context<'_> {
         }
         .into();
         trace.reason = Some(reason);
+        h.advance(&trace);
         self.store.record(&trace)?;
         h.pending = None;
         self.store.save(&h)
@@ -346,6 +508,10 @@ impl Context<'_> {
         reviewed: bool,
         karma: Option<&Invocation>,
     ) -> Result<(), String> {
+        if matches!(&h.draft.runtime, Runtime::Graph(g) if g.held())
+            && engine::geist::current_press().is_none_or(|press| t.event["occurrence"]!=press) {
+            return Err("The original press is no longer active".into());
+        }
         if h.endpoints.empty()
             && h.draft
                 .reads
@@ -361,20 +527,45 @@ impl Context<'_> {
             return Err("Renew the proposal with its live owner identities".into());
         }
         h.endpoints.current(self.engine)?;
-        let grant = self.validate(&h.draft).await?;
+        // Validate the pinned deployment. Only outstanding operations need
+        // native preflight, since a confirmed delivery can consume its grant.
+        let grant = self.validate_access(&h.draft,false).await?;
         if h.grant.as_ref() != Some(&grant) {
             return Err("The grant changed".into());
         }
+        let mut projections = Vec::new();
+        if let Runtime::Graph(g) = &h.draft.runtime {
+            for (alias, signal) in &g.signals {
+                if t.decision.confidence_ppm.unwrap_or_default() < signal.minimum_confidence_ppm ||
+                    t.issued_at_ms.saturating_add(i64::from(signal.ttl_ms)) <= now() {
+                    return Err(format!("Expired or insufficiently confident result {alias}"));
+                }
+                let value = decimal(t.outputs.get(alias).ok_or("Missing Signal projection")?)?;
+                let binding = nucleus::karma::GeistBinding {
+                    inputs: Default::default(), epoch: None,
+                    uid: h.binding.uid.clone(), revision: h.binding.revision,
+                    operation: nucleus::karma::GeistOperation::Decide, review: false,
+                    signal: Some(signal.clone()), budget_ms: h.draft.budget_ms,
+                };
+                self.engine.authorize_geist_signal(self.actor, &binding).await.map_err(error)?;
+                projections.push((signal, value));
+            }
+        }
         let mut prepared = Vec::with_capacity(t.decision.actions.len());
-        for (call, _) in &t.decision.actions {
+        let retry = t.unresolved();
+        for (index,(call, _)) in t.decision.actions.iter().enumerate() {
+            if t.children.get(index).is_some_and(|d|d.receipt.is_some() || d.withdrawn ||
+                (!d.attempts.is_empty() && retry!=Some(index))) {
+                continue;
+            }
             let (ready, review) = owners::check(self.engine, self.actor, call).await?;
             if review && !reviewed {
                 return Err("Owner now requires confirmation".into());
             }
-            if t.guards.get(prepared.len()) != Some(&ready.guard()) {
+            if t.guards.get(index) != Some(&ready.guard()) {
                 return Err("The proposed target changed".into());
             }
-            prepared.push(ready);
+            prepared.push((index, ready));
         }
         if !h.draft.reads.is_empty() {
             let actual = owners::sample(self.engine, self.actor, &h.draft).await?;
@@ -394,7 +585,8 @@ impl Context<'_> {
             return Err("Provider changed before adoption".into());
         }
         fresh(t.expires_at_ms)?;
-        for (index, ready) in prepared.into_iter().enumerate() {
+        let mut interrupted:Option<String>=None;
+        for (index, ready) in prepared {
             fresh(t.expires_at_ms)?;
             if let Some(source) = karma {
                 self.engine
@@ -427,15 +619,64 @@ impl Context<'_> {
             }
             fresh(t.expires_at_ms)?;
             t.status = "dispatching".into();
+            if let Some(child) = t.children.get_mut(index) {
+                child.attempts.push(nucleus::new_uid("attempt"));
+            }
             self.store.record(t)?;
             let call = &t.decision.actions[index].0;
             let dispatch = owners::apply(self.engine, self.actor, ready, call, t, index);
             let response = match ancestry {
-                Some(chain) => store::karma::geist::ANCESTRY.scope(chain, dispatch).await?,
-                None => dispatch.await?,
+                Some(chain) => store::karma::geist::ANCESTRY.scope(chain, dispatch).await,
+                None => dispatch.await,
             };
-            t.effects.push(response);
-            t.status = "acknowledged".into();
+            composition::record(t);
+            match response {
+                Ok(value) => t.acknowledge(index,value),
+                Err(e) => {
+                    let independent = matches!(&h.draft.runtime,Runtime::Graph(g) if
+                        g.groups.iter().any(|group|!group.atomic && group.actions.contains(&t.children[index].action)));
+                    if !independent { return Err(e); }
+                    interrupted.get_or_insert(e);
+                    t.status="uncertain".into();
+                }
+            }
+            self.store.record(t)?;
+        }
+        if let Some(reason)=interrupted {return Err(reason);}
+        if t.unresolved().is_some() {return Err("Another destination needs reconciliation".into());}
+        if !projections.is_empty() && t.effects.len() == t.decision.actions.len() {
+            fresh(t.expires_at_ms)?;
+            if let Some(source) = karma {
+                self.engine.revalidate_karma_geist(source).await.map_err(error)?;
+            }
+            t.status = "dispatching".into();
+            if let Some(child) = t.children.get_mut(t.effects.len()) {
+                child.attempts.push(nucleus::new_uid("attempt"));
+            }
+            self.store.record(t)?;
+            let ids = self.engine.publish_geist_outputs(self.actor, karma_geist::Projection {
+                binding: &h.binding, epoch: h.epoch, budget_ms: h.draft.budget_ms,
+                ticket: &t.ticket, input_digest: &t.fingerprint, observed_at_ms: t.issued_at_ms,
+                expires_at_ms: t.expires_at_ms, confidence_ppm: t.decision.confidence_ppm,
+                values: projections,
+            }).await.map_err(error)?;
+            t.acknowledge(t.decision.actions.len(),json!({"signals":ids}));
+            self.store.record(t)?;
+        }
+        if let Some((kind,name))=events::channel(h,&t.ticket) {
+            fresh(t.expires_at_ms)?;
+            if let Some(request)=karma { self.engine.revalidate_karma_geist(request).await.map_err(error)?; }
+            let child=t.children.get_mut(t.effects.len()).ok_or("Missing occurrence destination")?;
+            child.attempts.push(nucleus::new_uid("attempt"));
+            let key=child.key.clone();
+            t.status="dispatching".into();
+            self.store.record(t)?;
+            let ancestry=self.scheduled_source(h,&t.ticket).await?
+                .map(|i|i.ancestry).unwrap_or_else(store::karma::geist::ancestry);
+            let submitted=store::karma::geist::ANCESTRY.scope(ancestry,store::karma::events::host_event(
+                &self.engine.store.pool,self.actor,kind,name,&key,nucleus::execution::now())).await.map_err(error)?;
+            if submitted { self.engine.notify_karma_deadline_change(); }
+            t.acknowledge(t.effects.len(),json!({"channel":name,"source":key,"queued":submitted}));
             self.store.record(t)?;
         }
         Ok(())
@@ -449,7 +690,7 @@ impl Context<'_> {
         karma: Option<&Invocation>,
     ) -> Result<Trace, String> {
         if let Err(e) = self.dispatch(&h, &mut t, reviewed, karma).await {
-            if t.status == "dispatching" {
+            if t.status == "dispatching" || t.unresolved().is_some() {
                 t.status = "uncertain".into();
                 t.reason = Some(e.clone());
                 self.store.record(&t)?;
@@ -458,7 +699,9 @@ impl Context<'_> {
             }
             return Err(e);
         }
-        t.status = if t.effects.is_empty() {
+        t.status = if t.children.iter().any(|d|d.withdrawn) {
+            "partial"
+        } else if t.effects.is_empty() {
             "passed"
         } else {
             "committed"
@@ -490,19 +733,41 @@ impl Context<'_> {
             || (h.status == Status::Enabled && h.epoch != t.epoch)
             || !matches!(
                 t.status.as_str(),
-                "uncertain" | "dispatching" | "prepared" | "acknowledged"
+                "uncertain" | "dispatching" | "prepared" | "acknowledged" | "command-uncertain" | "command-pending"
             )
         {
             return Err("Only the interrupted decision can be reconciled".into());
         }
+        if t.status == "command-pending" || t.status == "command-uncertain" {
+            let _lease = self.store.lock(&format!("evaluation/{}", binding.uid))?;
+            t.status = if applied { "partial" } else { "rejected" }.into();
+            t.reason = Some(evidence);
+            self.store.record(&t)?;
+            h.pending = None;
+            self.store.save(&h)?;
+            return Ok(json!(t));
+        }
         if applied && t.control.is_some() {
             return Err("A schedule cannot take effect without its committed receipt".into());
         }
-        if applied && matches!(t.status.as_str(), "dispatching" | "uncertain") {
-            t.effects
-                .push(json!({"operator_confirmed":true,"evidence":evidence}));
+        if let Some(i)=t.unresolved() {
+            if applied {
+                t.acknowledge(i,json!({"operator_confirmed":true,"evidence":evidence}));
+            } else {
+                t.children[i].withdrawn=true;
+            }
+            if !t.ephemeral { t.children[i].evidence.push(evidence.clone()); }
+            if t.unresolved().is_some() {
+                t.status="uncertain".into();
+                h.advance(&t);
+                self.store.record(&t)?;
+                self.store.save(&h)?;
+                return Ok(json!(t));
+            }
+        } else if t.children.is_empty() && applied && matches!(t.status.as_str(), "dispatching" | "uncertain") {
+            t.effects.push(json!({"operator_confirmed":true,"evidence":evidence}));
         }
-        if applied && t.effects.len() == t.decision.actions.len() {
+        if applied && t.effects.len() == t.destinations.unwrap_or(t.decision.actions.len()) {
             t.status = if t.effects.is_empty() {
                 "passed"
             } else {
@@ -521,6 +786,7 @@ impl Context<'_> {
             .into();
         }
         t.reason = Some(evidence);
+        h.advance(&t);
         h.pending = None;
         self.store.record(&t)?;
         self.store.save(&h)?;
@@ -532,6 +798,10 @@ impl Context<'_> {
             .store
             .trace(binding, ticket)?
             .ok_or("Unknown invocation")?;
+        if t.ephemeral {
+            return Ok(json!({"trace":t,"recomputed":null,"matches":null,
+                "reason":"No input retention","external_calls":0}));
+        }
         let path = self
             .store
             .folder(&binding.uid)

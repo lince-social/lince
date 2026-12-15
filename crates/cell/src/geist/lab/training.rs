@@ -3,13 +3,14 @@ use lince_laboratory::geist::control::{jobs, project::Project, store::Snapshot, 
 use nucleus::geist::Expr;
 use serde::Deserialize;
 mod authority;
+mod columns;
 use crate::geist::training::{GRANT, Grant};
 pub(super) use authority::Running;
 
 pub(super) fn commands() -> Value {
-    json!({"jobs":["Wait","Prepare","DescribeProvider","Create","CreateForecast","Forecast","TrainInForecast","Estimate","Enqueue","Start","Step","Pause","Resume","Cancel","Close","Fork","Inspect","List","Evaluate","Compare","Export","Offer","Delete"],
-        "methods":["Demonstrations","FineTune","Rule","Sequence","Reward","Ppo","Latent","External","Provider"],
-        "config":Config::default(),"model":["Import","Verify","Infer","Profile","ComparePair","Measure","Preferences","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule","study","study_output","infer_artifact","library"]})
+    json!({"jobs":["Wait","Prepare","DescribeProvider","Create","CreateSettling","CreateForecast","CreateForecastLog","CaptureForecast","Forecast","TrainInForecast","Estimate","Enqueue","Start","Step","Pause","Resume","Cancel","Close","Fork","Inspect","List","Evaluate","Compare","Export","Offer","Delete"],
+        "methods":["Demonstrations","FineTune","Rule","Sequence","Reward","Ppo","Settling","Latent","External","Provider"],
+        "config":Config::default(),"model":["Import","AdmitCampaign","Campaign","Transfer","transfer_job","OfflineRule","Verify","Infer","Profile","ComparePair","Measure","Preferences","Settling","EvaluateSettling","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule","study","study_output","infer_artifact","library"]})
 }
 
 #[derive(Deserialize)]
@@ -21,6 +22,10 @@ struct Prepare {
     rows: Vec<Example>,
     #[serde(default)]
     demonstrations: Vec<Demonstration>,
+    #[serde(default)]
+    encoder: Option<Draft>,
+    #[serde(default)]
+    initial_artifact: Option<String>,
     config: Option<Config>,
 }
 
@@ -30,6 +35,7 @@ struct Demonstration {
     binding: Revision,
     ticket: String,
     episode: u64,
+    #[serde(default)]
     inputs: Vec<Expr>,
     #[serde(default)]
     targets: Vec<Expr>,
@@ -63,6 +69,14 @@ fn authenticate_sources(store: &Private, p: &Project) -> Result<(), String> {
     if archive::load::<String>(&store.0.join("recordings").join(&key))?.as_ref() != Some(&key) {
         return Err("Prepare recorded examples again under the original principal".into());
     }
+    if let Some(revision) = p.sources.iter().find_map(|s|s.encoder.as_deref()) {
+        if revision.len()!=64 || !revision.bytes().all(|b|b.is_ascii_hexdigit())
+            || p.sources.iter().any(|s|s.encoder.as_deref()!=Some(revision))
+        { return Err("Inconsistent observation encoder".into()); }
+        let file=store.0.join("recordings").join("encoders").join(revision);
+        let draft=archive::load::<Draft>(&file)?.ok_or("Private observation encoder is unavailable")?;
+        if digest(&draft)?!=revision {return Err("Observation encoder changed".into());}
+    }
     for source in &p.sources {
         if p.row_digest(source.row)? != source.row_digest {
             return Err("Recorded training data changed. Prepare it again".into());
@@ -77,6 +91,9 @@ impl Prepare {
         if self.demonstrations.len() > 65536 {
             return Err("Select at most 65536 recorded decisions per preparation".into());
         }
+        let mut compiled = self.encoder.as_ref().map(|draft|
+            columns::Columns::new(draft, &self.snapshot, self.demonstrations.len())
+        ).transpose()?;
         let mut used = Fields::new();
         let mut sources = Vec::with_capacity(self.demonstrations.len());
         let mut config = self.config.take().unwrap_or_default();
@@ -95,6 +112,9 @@ impl Prepare {
             let trace = store
                 .trace(&d.binding, &d.ticket)?
                 .ok_or("Unknown demonstration")?;
+            if trace.ephemeral {
+                return Err("Recording was disabled on that activation".into());
+            }
             match trace.status.as_str() {
                 "committed" | "passed" => (),
                 "declined" | "rejected" if d.correction.is_some() => (),
@@ -119,6 +139,7 @@ impl Prepare {
                 sequence: trace.sequence,
                 issued_at_ms: trace.issued_at_ms,
                 receipt: digest(&trace)?,
+                encoder: compiled.as_ref().map(|v|v.revision.clone()),
                 disposition: trace.status.clone(),
                 corrected: d.correction.is_some(),
                 note: d.note.clone(),
@@ -131,6 +152,7 @@ impl Prepare {
             {
                 return Err("A captured example cannot cross trajectory boundaries".into());
             }
+            let encoded = compiled.as_mut().map(|v|v.row(&self.snapshot,d,&trace)).transpose()?;
             let mut frame = Frame::new(
                 trace.reads,
                 json!({"event":trace.event,"effects":trace.effects,
@@ -140,11 +162,10 @@ impl Prepare {
             );
             frame.model(trace.outputs);
             let mut get = |expr: &Expr| nucleus::geist::numeric(&frame.eval(expr)?);
-            let input = d
-                .inputs
-                .iter()
-                .map(&mut get)
-                .collect::<Result<Vec<_>, _>>()?;
+            let input = match encoded {
+                Some(row) => row,
+                None => d.inputs.iter().map(&mut get).collect::<Result<Vec<_>, _>>()?,
+            };
             let target = match &d.correction {
                 Some(corrected) => corrected.clone(),
                 None => d
@@ -177,12 +198,21 @@ impl Prepare {
             config.partitions(&project.rows)?;
         }
         project.assign(config)?;
+        if let Some(artifact) = self.initial_artifact {
+            let model = store.open_model(&artifact)?;
+            project.install(model, format!("Initial dense policy {artifact}"))?;
+            project.warm_start()?;
+        }
         for mut source in sources {
             source.row_digest = project.row_digest(source.row)?;
             project.sources.push(source);
         }
         if !project.sources.is_empty() {
             let key = receipt_key(&project)?;
+            if let (Some(revision), Some(draft)) = (compiled,self.encoder) {
+                let path = store.0.join("recordings").join("encoders").join(revision.revision);
+                if !path.exists() { archive::write(&path,&draft)?; }
+            }
             archive::write(&store.0.join("recordings").join(&key), &key)?;
         }
         serde_json::to_value(project).map_err(error)
@@ -302,6 +332,8 @@ impl Context<'_> {
                 tokio::spawn(async move {
                     let _lease = lease;
                     let _registration = registration;
+                    let mut published = true;
+                    let completed_job = id.clone();
                     let drive = async {
                         let mut first_block = true;
                         loop {
@@ -350,6 +382,10 @@ impl Context<'_> {
                             .await
                             .map_err(error)??;
                             if summary["status"] != "Running" {
+                                if summary["status"]=="Completed" && let Some(grant)=&owner
+                                    && let Some(host)=engine.upgrade() {
+                                    published = completion(&host, &store, actor.as_deref(),grant,&completed_job).await.is_ok();
+                                }
                                 break;
                             }
                         }
@@ -364,12 +400,13 @@ impl Context<'_> {
                             })
                             .await;
                     }
-                    let _ = std::fs::remove_file(entry);
+                    if published { let _ = std::fs::remove_file(entry); }
                 });
-            } else {
-                if first.is_ok() {
-                    let _ = std::fs::remove_file(entry);
+            } else if let Ok(summary)=&first {
+                if summary["status"]=="Completed" && let Some(grant)=&owner {
+                    completion(self.engine,&store,self.actor,grant,&id).await?;
                 }
+                let _ = std::fs::remove_file(entry);
             }
             return first;
         }
@@ -431,6 +468,23 @@ impl Context<'_> {
     }
 }
 
+/// A completed job can be recovered between recording its terminal state and
+/// removing the durable running entry. The inbox deduplicates this exact key.
+async fn completion(engine:&Engine, store:&Private, actor:Option<&str>, grant:&Grant, job:&str)
+    -> Result<(),String> {
+    use nucleus::{geist::graph::Channel, karma::occurrence::EventKind};
+    let Ok(h)=store.get(&grant.binding) else { return Ok(()) };
+    if h.status!=Status::Enabled || h.epoch!=grant.epoch { return Ok(()); }
+    let Runtime::Graph(g)=&h.draft.runtime else { return Ok(()) };
+    let Some(Channel::Job{name})=&g.channel else { return Ok(()) };
+    let source=digest(&("geist.completion.v2",job,&grant.binding,grant.epoch,&grant.ticket))?;
+    if store::karma::events::host_event(&engine.store.pool,actor,EventKind::Job,name.as_str(),&source,
+        nucleus::execution::now()).await.map_err(error)? {
+        engine.notify_karma_deadline_change();
+    }
+    Ok(())
+}
+
 fn interrupted(root: PathBuf) -> Result<Vec<(PathBuf, ActiveJob)>, String> {
     let mut result = vec![];
     if !root.try_exists().map_err(error)? {
@@ -487,6 +541,9 @@ pub(in crate::geist) async fn recover_jobs(
                 })
                 .await?;
             if state["status"] != "Running" {
+                if state["status"]=="Completed" && let Some(grant)=&job.owner {
+                    completion(&engine,&ctx.store,actor,grant,&job.id).await?;
+                }
                 let _ = std::fs::remove_file(path);
                 return Ok(());
             }

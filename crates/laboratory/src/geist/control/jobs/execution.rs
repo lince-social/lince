@@ -118,6 +118,32 @@ impl Run {
             let endpoint = endpoint.ok_or("Trainer dependency is unavailable")?;
             return self.external(slot, cancel, endpoint);
         }
+        if matches!(self.method, Method::Settling) {
+            use super::super::train::settle;
+            let seed = self.project.config.seed;
+            let task = Task::Settling(Box::new(settle::Request {
+                seed,
+                epochs: self.project.config.epochs,
+                resume: self.settling.take(),
+            }));
+            let answer = worker::dispatch_in(slot, task, cancel)?;
+            let ResultData::Settling(r) = answer.result else {
+                return Err("Expected continuous settling fit".into());
+            };
+            self.head.epoch = r.epoch;
+            self.head.best_validation = Some(f64::from(r.best.successes) / 16.);
+            self.settling = Some(r.checkpoint);
+            self.project.install(r.model, settle::description(seed, r.best_epoch))?;
+            return Ok((
+                r.complete,
+                json!({
+                    "source":answer.source,"enforcement":answer.enforcement,"worker":answer.usage,
+                    "seed":seed,"steps":settle::STEPS,"simulated_seconds":settle::STEPS / 1000,
+                    "training_rows":32000,"validation_trials":16,"validation":r.validation,
+                    "best_epoch":r.best_epoch,"best":r.best,"training_mse":r.mean_squared_error,
+                }),
+            ));
+        }
         if let Method::Latent { encoder } = &self.method {
             let task = Task::Latent(Box::new(super::super::train::latent::Request {
                 encoder: (**encoder).clone(),

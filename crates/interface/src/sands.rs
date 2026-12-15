@@ -710,6 +710,9 @@ pub fn declare(
         _ => return false,
     };
     let builder = i.sands.declare(w, item, declared.clone());
+    if kind == SQUARE {
+        crate::geist::media::register_square(w, item);
+    }
     let (installed, kept) = (i.clone(), declared);
     crate::saving::watch(
         w,
@@ -745,6 +748,7 @@ pub fn forget(w: &mut World, items: &[ItemId]) {
         return;
     };
     for &item in items {
+        crate::geist::media::forget(w, item);
         i.sands.close(w, item);
         i.read.borrow_mut().remove(&item);
     }

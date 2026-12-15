@@ -934,3 +934,6 @@ fn supervised_checkpoint_survives_a_private_branch_round_trip() {
 fn reinforcement_checkpoint_survives_a_private_branch_round_trip() {
     compare_checkpoint(true);
 }
+
+#[path = "learning/externally_fitted.rs"]
+mod externally_fitted;

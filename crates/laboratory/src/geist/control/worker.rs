@@ -19,6 +19,7 @@ use lince_worker::{
 use serde::{Deserialize, Serialize};
 use std::io::{self, BufWriter, Read, Write};
 
+pub mod campaign;
 mod comparison;
 pub use comparison::{Difference, Pair, PairReport};
 
@@ -60,7 +61,11 @@ pub struct Fit {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum Task {
+    Campaign(Box<campaign::Request>),
+    AdmitCampaign(Box<campaign::Request>),
     Import(Import),
+    Transfer(Box<super::project::transfer::Request>),
+    OfflineRule(Box<crate::geist::learning::karma::offline::Request>),
     Verify(Model),
     Infer {
         model: Model,
@@ -68,6 +73,14 @@ pub enum Task {
         state: Vec<f64>,
     },
     Profile(Box<Deployment>, Snapshot),
+    /// A typed graph was lowered by the installer. Verify its exact feature
+    /// identity again against the simulation owner in the confined worker.
+    Controller {
+        deployment: Box<Deployment>,
+        world: Box<super::trial::World>,
+        objective: Option<super::trial::Objective>,
+        binding_digest: String,
+    },
     Compare(Problem, Model),
     ComparePair(Box<Pair>),
     Measure(Box<super::forecast::Capture>),
@@ -95,6 +108,8 @@ pub enum Task {
     },
     Fit(Box<Fit>),
     Ppo(Box<train::ppo::Request>),
+    Settling(Box<train::settle::Request>),
+    EvaluateSettling(Box<train::settle::Evaluation>),
     Latent(Box<train::latent::Request>),
     Forecast(Box<super::forecast::Request>),
     VerifyPlan(Box<super::forecast::Reference>),
@@ -104,6 +119,10 @@ pub enum Task {
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ResultData {
+    Campaign(Box<campaign::Report>),
+    ExperimentCost(campaign::Reservation),
+    Transfer(Box<super::project::transfer::Report>),
+    OfflineRule(Box<crate::geist::learning::karma::offline::Report>),
     Policy { model: Model, description: String },
     Inference { output: Vec<f64>, state: Vec<f64> },
     Comparison(Comparison),
@@ -112,11 +131,17 @@ pub enum ResultData {
     Rows(Vec<Example>),
     Training(Box<Report>),
     Ppo(Box<train::ppo::Report>),
+    Settling(Box<train::settle::Report>),
+    SettlingAssessment(Box<train::settle::Assessment>),
     Latent(Box<train::latent::Report>),
     Forecast(Box<super::forecast::Report>),
     VerifiedPlan(Box<super::forecast::Verified>),
     Preferences(Box<crate::geist::learning::feedback::Report>),
     Profile(profile::Profile),
+    Controller {
+        package: Box<super::project::Package>,
+        comparison: Option<Box<Comparison>>,
+    },
     Assessment(train::Assessment),
 }
 
@@ -168,6 +193,10 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
         return Err("Cancelled".into());
     }
     let (model, description) = match task {
+        Task::AdmitCampaign(r) => return Ok(ResultData::ExperimentCost(r.reserve()?)),
+        Task::Campaign(r) => return Ok(ResultData::Campaign(Box::new(r.run(stop)?))),
+        Task::Transfer(r) => return Ok(ResultData::Transfer(Box::new(r.run(stop)?))),
+        Task::OfflineRule(r) => return Ok(ResultData::OfflineRule(Box::new(r.run(stop)?))),
         Task::Measure(request) => {
             return Ok(ResultData::Measurements(Box::new(request.run(stop)?)));
         }
@@ -199,11 +228,37 @@ pub fn run(task: Task, stop: impl Fn() -> bool) -> Result<ResultData, String> {
             return Ok(ResultData::VerifiedPlan(Box::new(request.run(stop)?)));
         }
         Task::Forecast(request) => return Ok(ResultData::Forecast(Box::new(request.run(stop)?))),
+        Task::Settling(request) => return Ok(ResultData::Settling(Box::new(request.run(stop)?))),
+        Task::EvaluateSettling(request) => {
+            return Ok(ResultData::SettlingAssessment(Box::new(request.run(stop)?)));
+        }
         Task::Latent(request) => return Ok(ResultData::Latent(Box::new(request.run(stop)?))),
         Task::Ppo(request) => return Ok(ResultData::Ppo(Box::new(request.run(stop)?))),
         Task::Fit(f) => return Ok(ResultData::Training(Box::new(f.run(stop)?))),
         Task::Profile(d, s) => {
             return Ok(ResultData::Profile(profile::measure(&d, &s, 128, stop)?));
+        }
+        Task::Controller { deployment, world, objective, binding_digest } => {
+            use super::project::{Package, Project};
+            if binding_digest.len()!=71 || !binding_digest.starts_with("sha256:")
+                || !binding_digest.as_bytes()[7..].iter().all(u8::is_ascii_hexdigit) {
+                return Err("Invalid connection fingerprint".into());
+            }
+            if deployment.model.has_imports() { deployment.model.verify_import()?; }
+            let mut project=Project::new(*world)?;
+            if project.snapshot()?.schema != deployment.schema {
+                return Err("Feature identity, port order or grants changed since mapping".into());
+            }
+            project.rebind(deployment.binding)?;
+            project.install(deployment.model,format!("geist.binding.v2 {binding_digest}"))?;
+            let preview=project.preview()?;
+            let comparison=if let Some(goal)=objective {
+                project.problem.goal=goal;
+                Some(Box::new(trial::rollout(&project.problem,project.model()?,None,true,
+                    |_,_,_| Ok(()),stop)?))
+            } else {None};
+            let package=Package::open(&Package::export(&project,&preview)?)?;
+            return Ok(ResultData::Controller { package:Box::new(package),comparison });
         }
         Task::Compare(p, m) => {
             if m.has_imports() {

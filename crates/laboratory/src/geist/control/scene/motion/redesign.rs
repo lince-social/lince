@@ -238,7 +238,7 @@ impl Plant {
     }
 
     pub(in crate::geist::control) fn splits(&self) -> u64 {
-        self.settings.redesigns.len() as u64
+        self.settings.redesigns.len() as u64 + 2 * self.settings.program.cues.len() as u64
     }
 }
 
@@ -544,6 +544,7 @@ impl Schedule {
             self.bodies[e.role] = after.clone();
             frame.held[e.offset..e.offset + role.axes.len()].fill(0.);
             frame.layers.withdraw(e.role);
+            frame.timeline.cancel(e.role);
             frame.outcomes[2 * i] = 1.;
             frame.outcomes[2 * i + 1] = exchange;
             if let Some(port) = e.drive {
@@ -560,6 +561,7 @@ pub(super) struct Frame<'a> {
     pub members: &'a mut [f64],
     pub held: &'a mut [f64],
     pub layers: &'a mut super::solver::Layers,
+    pub timeline: &'a mut super::action::Timeline,
     pub outcomes: &'a mut [f64],
     pub applied: &'a mut [f64],
     pub stats: &'a mut super::Stats,

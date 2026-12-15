@@ -352,7 +352,7 @@ impl Engine {
                     target
                 }
             };
-            Box::pin(self.validate_automatic_rule(&consequences, None, actor)).await?;
+            Box::pin(self.validate_automatic_rule(&target, &consequences, None, actor)).await?;
             prepared.push((
                 input.clone(),
                 date.timestamp_millis(),

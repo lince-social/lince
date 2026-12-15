@@ -17,6 +17,7 @@ const UNITS: f64 = 1_000_000.0;
 const LIMIT: i128 = 500_000;
 
 mod distillation;
+pub mod offline;
 pub use distillation::distill_trained;
 
 fn quantize(x: f64) -> Option<DecimalValue> {

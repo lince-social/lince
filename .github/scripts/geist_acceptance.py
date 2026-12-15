@@ -1,0 +1,360 @@
+"""Bind CI archives, trial reports and cross-profile evidence to one dispatch.
+
+This script never compiles or runs a study. Execute it in the Actions checkout.
+The product runner owns the individual cases and their comparison tolerances.
+"""
+from collections import Counter
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tarfile
+import tomllib
+
+
+ROOT = Path("target").resolve()
+METERS = {"geist_timing", "geist_allocations", "geist_seeds"}
+SEED = "test-laboratory-geist_seeds"
+TRIAL = "test-laboratory-geist"
+STAGES = [f"{i:02}" for i in range(1, 17)]
+LANES = ("regular", "seeds", "optimized", "desktop")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def load(path):
+    return json.loads(path.read_bytes())
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def output(key, value):
+    with open(os.environ["GITHUB_OUTPUT"], "a") as stream:
+        print(f"{key}={value}", file=stream)
+
+
+def summary(text):
+    with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
+        print(text, file=stream)
+
+
+def location(name):
+    path = Path(name).resolve()
+    require(path.is_relative_to(ROOT) and path != ROOT, f"Expected a path under target/: {path}")
+    return path
+
+
+def files(folder):
+    result = {}
+    for item in sorted(folder.rglob("*")):
+        require(not item.is_symlink(), f"Unexpected symlink {item}")
+        if item.is_file():
+            result[item.relative_to(folder).as_posix()] = digest(item)
+    return result
+
+
+def targets():
+    # The generated plan and new owner-side integration programs enter the same
+    # unfiltered pass. The three meters belong exclusively to optimized builds.
+    programs = [p for p in sorted(Path("crates").glob("*/tests/*geist*.rs"))
+                if p.stem not in METERS]
+    # Command routing is a legacy entry point into the same dispatch path.
+    programs.append(Path("crates/engine/tests/command_queries.rs"))
+    return programs
+
+
+def cargo_arguments(packages):
+    selected = set(packages)
+    names = {"karma_preview", "karma_occurrence", "workspace_definition_import"}
+    for test in targets():
+        owner = tomllib.loads((test.parents[1] / "Cargo.toml").read_text())["package"]["name"]
+        if owner not in selected:
+            print("-p", owner, sep="\n")
+            selected.add(owner)
+        names.add(test.stem)
+    require("geist_plan" in names, "Generate the reference test before enumerating targets")
+    for name in sorted(names):
+        print("--test", name, sep="\n")
+
+
+def identity():
+    revision = os.environ["GITHUB_SHA"]
+    require(re.fullmatch("[a-f0-9]{40}", revision), "Missing commit")
+    return {"revision": revision, "run": os.environ["GITHUB_RUN_ID"]}
+
+
+def verify_suite(folder, flavor):
+    suite = load(folder / "suite.json")
+    require(suite["revision"] == identity()["revision"], "Wrong suite revision")
+    hashes = files(folder)
+    manifest_hash = hashes.pop("suite.json")
+    require(hashes == suite["sha256"], "Suite files differ from the hashed manifest")
+    programs = suite["programs"]
+    required = {TRIAL, "lince-laboratory-worker", "test-laboratory-geist_learning"}
+    if flavor == "regular":
+        required.update({"lince", "lince-headless", "particle", "lingua",
+                         "test-laboratory-geist_plan", "test-laboratory-geist_project",
+                         "test-laboratory-geist_control"})
+        required.update(f"test-{p.parts[1]}-{p.stem}" for p in targets())
+    elif flavor == "release":
+        required.update("test-laboratory-" + t for t in METERS)
+        required.add("test-cell-geist_dispatch")
+    else:
+        raise ValueError("Unknown bundle")
+    require(not required.difference(programs), f"Missing programs {sorted(required.difference(programs))}")
+    for name, program in programs.items():
+        require(Path(name).name == name and name in hashes and os.access(folder / name, os.X_OK),
+                f"Not a verified executable: {name}")
+        optimized = flavor == "release" or name in {"test-laboratory-" + t for t in METERS}
+        profile = program["profile"]
+        if optimized:
+            require(profile["opt_level"] == "3" and not profile["debug_assertions"],
+                    f"Unoptimized measurement program {name}")
+    return manifest_hash
+
+
+def publish(flavor, archive):
+    path = location(archive)
+    suite = verify_suite(path.parent / "geist-suite", flavor)
+    checksum = digest(path)
+    path.with_name(path.name + ".sha256").write_text(f"{checksum}  {path.name}\n")
+    output("archive", checksum)
+    output("manifest", suite)
+    summary(f"### {flavor.capitalize()} programs\n"
+            f"Commit `{identity()['revision']}`, run `{identity()['run']}`\n\n"
+            f"SHA-256 of `{path.name}` is `{checksum}`.\n\n"
+            f"SHA-256 of the program manifest is `{suite}`.")
+
+
+def extract(flavor, archive, expected, manifest):
+    # The digest comes from the producing job, independently of the downloaded
+    # archive. Never extract overlapping archives into one target directory.
+    path = location(archive)
+    require(digest(path) == expected, f"Archive digest mismatch for {flavor}")
+    folder = path.parent / "geist-suite"
+    require(not folder.exists(), "Use a fresh extraction")
+    with tarfile.open(path) as tar:
+        seen = set()
+        for member in tar:
+            name = Path(member.name)
+            require(name.is_relative_to("geist-suite") and ".." not in name.parts
+                    and name not in seen and (member.isfile() or member.isdir()),
+                    f"Unexpected archive entry {member.name}")
+            seen.add(name)
+        tar.extractall(path.parent, filter="data")
+    require(verify_suite(folder, flavor) == manifest, f"Manifest mismatch for {flavor}")
+
+
+def seal(lane, directory, manifest, result, desktop="skipped"):
+    # This also runs on a failing case, retaining partial logs and the original
+    # matrix bytes. The index itself is outside the set of indexed files.
+    require(lane in LANES, "Invalid report kind")
+    folder = location(directory)
+    folder.mkdir(exist_ok=True, parents=True)
+    meta = dict(identity(), lane=lane, runner=result, software_desktop=desktop,
+                attempt=os.environ["GITHUB_RUN_ATTEMPT"], sha256=files(folder))
+    source = location(manifest)
+    if source.exists():
+        suite = load(source)
+        meta.update(manifest_sha256=digest(source), programs=suite["programs"],
+                    desktop_sha256=suite["sha256"].get("lince"))
+    index = folder / "evidence.json"
+    with index.open("x") as stream:
+        json.dump(meta, stream, indent=2)
+    output("index", digest(index))
+    if "matrix.json" in meta["sha256"]:
+        output("matrix", meta["sha256"]["matrix.json"])
+
+
+def read_evidence(folder, lane):
+    index = folder / "evidence.json"
+    meta = load(index)
+    require(meta["lane"] == lane and all(meta[k] == v for k, v in identity().items()),
+            "Different run, revision or report kind")
+    actual = files(folder)
+    actual.pop("evidence.json")
+    require(actual == meta["sha256"], "Evidence changed after capture")
+    report = load(folder / "report.json")
+    require(report["revision"] == meta["revision"] and report["suite_sha256"] == meta["manifest_sha256"],
+            "Different revision or program manifest")
+    for name, expected in report.get("artifacts", {}).items():
+        require(actual.get(name) == expected, f"Wrong digest for {name}")
+    for row in report["runs"]:
+        if "log_sha256" in row:
+            require(actual.get(row["case"] + ".log") == row["log_sha256"], "Changed harness log")
+    return meta, report
+
+
+def reference(directory, index_digest, matrix_digest, manifest):
+    folder = location(directory)
+    require(digest(folder / "evidence.json") == index_digest, "Different reference evidence")
+    meta, report = read_evidence(folder, "regular")
+    require(report["full"] and meta["manifest_sha256"] == manifest, "Wrong reference suite")
+    require(meta["sha256"]["matrix.json"] == matrix_digest == report["measurements"]["sha256"],
+            "Different reference matrix")
+    require(load(folder / "matrix.json")["implementation_revision"] == meta["revision"],
+            "Stale reference matrix")
+
+
+def incomplete(required, runs):
+    # Missing, repeated, filtered or failed programs cannot disappear from the
+    # denominator. The product runner checks each Rust case inside a program.
+    counts = Counter(r["case"] for r in runs)
+    passed = {r["case"] for r in runs if r["outcome"] == "pass" and counts[r["case"]] == 1}
+    return sorted((required | set(counts)) - passed)
+
+
+def regular_cases(programs):
+    required = {"protein", "particle", "upgrade", "provider", "worker", "scheduler", "headless",
+                "geist", "interface", "study-restarts", "test-laboratory-geist_plan", TRIAL}
+    required.update(f"lingua-{op}-{name}" for op in ("check", "fmt")
+                    for name in ("Geist.lingua", "geist"))
+    required.update(k for k in programs if k.startswith("test-")
+                    and k not in {"test-laboratory-" + t for t in METERS})
+    return required
+
+
+def trials(path):
+    matrix = load(path)
+    require(matrix["implementation_revision"] == identity()["revision"], "Stale matrix")
+    require([c["stage"] for c in matrix["coverage"]] == list(range(1, 17)), "Missing stage")
+    totals = Counter()
+    misses = []
+    for index, trial in enumerate(matrix["trials"]):
+        for measurement in trial["measurements"]:
+            verdict = measurement["verdict"]
+            require(verdict in {"Pass", "Fail", "Unmeasured"}, "Unknown measurement verdict")
+            totals[verdict] += 1
+            if verdict != "Pass":
+                misses.append(dict(measurement, trial=index, fixture=trial["fixture"],
+                                   operation=trial["operation"], trace_digest=trial["trace_digest"]))
+    require(matrix["trials"] and totals, "Empty worker matrix")
+    return dict(sha256=digest(path), trials=len(matrix["trials"]), verdicts=dict(totals),
+                missed_or_absent=misses, stages=matrix["coverage"])
+
+
+def seeds(path):
+    data = load(path)
+    expected = {(name, seed) for name in ("PPO", "supervised") for seed in (7, 17, 27)}
+    runs = data["runs"]
+    require(data["profile"] == "release" and data["fixture"] == "swing"
+            and data["seeds"] == [7, 17, 27] and len(data["final_starts"]) == 48
+            and len(runs) == len(expected) and {(r["method"], r["seed"]) for r in runs} == expected,
+            "Missing seed, method or held-out cohort")
+    return [dict(method=r["method"], seed=r["seed"], passed=r["passed"], feasible=r["feasible"],
+                 recommended=r["recommended"], reference=r["reference"]) for r in runs]
+
+
+def aggregate(source, destination):
+    source, destination = location(source), location(destination)
+    destination.mkdir(parents=True, exist_ok=True)
+    status = dict(identity(), hardware="unmeasured", reports={}, gaps=[], complete=False)
+    outputs = status["reports"]
+    for lane in LANES:
+        record = outputs[lane] = {}
+        folder = source / ("geist-evidence-" + ("" if lane == "regular" else lane + "-") + status["revision"])
+        try:
+            meta, report = read_evidence(folder, lane)
+            record.update(index=digest(folder / "evidence.json"), result=meta["runner"],
+                          manifest=meta["manifest_sha256"], attempt=meta["attempt"],
+                          desktop_sha256=meta.get("desktop_sha256"))
+            runs = report["runs"]
+            if lane == "regular":
+                implementation = load(folder / "implementation.json")
+                require(implementation.get("revision") == status["revision"]
+                        and implementation.get("operations") and not implementation.get("gaps"),
+                        "Incomplete source inventory or linked cases")
+                record["source_review"] = {
+                    "declarations": implementation["operations"],
+                    "direct_fixture": implementation.get("verified_fixture"),
+                    "target_scene": implementation.get("verified_target_scene"),
+                    "unexercised": len(implementation["unexercised"]),
+                    "pending_classification": len(implementation["unreviewed_candidates"]),
+                    "gaps": implementation["native_gaps"],
+                    "verified": implementation["native_coverage_complete"],
+                    "sha256": digest(folder / "implementation.json")
+                }
+                record.update(desktop=meta["software_desktop"], matrix=trials(folder / "matrix.json"),
+                              unconfirmed=report["unconfirmed_cases"])
+                required = regular_cases(meta["programs"])
+                # Negative control: removing a required program must leave an explicit gap.
+                filtered = [r for r in runs if r["case"] != TRIAL]
+                require(TRIAL in incomplete(required, filtered), "A filtered sweep received completion credit")
+                require(report["full"] and runs[0]["case"] == "protein", "Partial suite or wrong first case")
+                require(meta["software_desktop"] == "success" and meta["sha256"].get("desktop.log"),
+                        "Software desktop did not complete")
+                require(set(report["stage_cases"]) == set(STAGES) and not record["unconfirmed"]
+                        and all(report["stage_cases"].values()), "Missing or failed joins")
+                coverage = load(folder / "coverage.json")
+                record["owners"] = coverage["by_owner"]
+                require(coverage["declared"] > 0 and record["owners"] and load(folder / "native-routes.json"),
+                        "Missing native inventory")
+                with (folder / "native-operations.jsonl").open() as rows:
+                    require(sum(1 for row in rows if row.strip()) == coverage["declared"],
+                            "Native operation count changed")
+            elif lane == "seeds":
+                required = {SEED}
+                record["swing"] = seeds(folder / (SEED + ".json"))
+                require(runs[0]["measurement_sha256"] == meta["sha256"][SEED + ".json"],
+                        "Seed measurements changed")
+            else:
+                required = {TRIAL}
+                record.update(matrix=trials(folder / "matrix.json"), comparison=report["comparison"])
+                comparison = record["comparison"]
+                require(report["full"] and comparison["reference_sha256"] == outputs["regular"]["matrix"]["sha256"]
+                        and comparison["actual_sha256"] == record["matrix"]["sha256"]
+                        and comparison["trials"] == record["matrix"]["trials"]
+                        and not comparison["differences"], "Cross-profile mismatch")
+                require((lane == "desktop") == ("worker_sha256" in report), "Wrong worker")
+                if lane == "desktop":
+                    require(report["worker_sha256"] == outputs["regular"]["desktop_sha256"],
+                            "The desktop worker differs from the regular build")
+                require(record["manifest"] == outputs["seeds"]["manifest"], "Different optimized bundle")
+            record["missing_or_failed"] = incomplete(required, runs)
+            require(not record["missing_or_failed"] and meta["runner"] == "success", "Incomplete program run")
+        except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
+            status["gaps"].append(dict(lane=lane, error=str(exc)))
+    status["ci_complete"] = not status["gaps"]
+    source_review = outputs["regular"].get("source_review", {})
+    status["native_coverage_complete"] = bool(status["ci_complete"] and source_review
+        and source_review["verified"] is True and not any(source_review["gaps"].values())
+        and not source_review["unexercised"] and not source_review["pending_classification"])
+    # Correctness of the runner is independent from a model hitting every target.
+    # The hardware pass can never be certified by these software-only jobs.
+    (destination / "acceptance.json").write_text(json.dumps(status, indent=2, allow_nan=False) + "\n")
+    measured = outputs["regular"].get("matrix", {}).get("verdicts", {})
+    summary("### Geist software evidence\n"
+            f"Run `{status['run']}`, revision `{status['revision']}`\n\n"
+            f"The run has {len(status['gaps'])} failed or incomplete jobs. "
+            f"Fixture verdict counts are `{json.dumps(measured, sort_keys=True)}`. "
+            f"Native coverage gaps are `{json.dumps(source_review.get('gaps'), sort_keys=True)}`. "
+            "Physical timing and allocation remain unmeasured.")
+    require(status["ci_complete"], status["gaps"])
+
+
+def require_native_coverage(acceptance):
+    # Separate final gate. The archive and the earlier software verdict
+    # survive an open native source, control site or receipt.
+    status = load(location(acceptance) / "acceptance.json")
+    require(all(status.get(k) == v for k,v in identity().items()), "Stale acceptance")
+    require(status["ci_complete"] and status["native_coverage_complete"],
+            "Incomplete native coverage. Inspect implementation.json and operation-evidence.jsonl.")
+
+
+if __name__ == "__main__":
+    require(os.environ.get("GITHUB_ACTIONS") == "true", "Only run in an Actions checkout")
+    action, *args = sys.argv[1:]
+    commands = {"publish": publish, "extract": extract, "seal": seal,
+                "reference": reference, "aggregate": aggregate, "native": require_native_coverage}
+    if action == "targets":
+        cargo_arguments(args)
+    else:
+        commands[action](*args)

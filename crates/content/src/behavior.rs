@@ -7,7 +7,26 @@ use crate::{
 };
 use std::sync::Arc;
 
+#[derive(Clone,Copy,Debug)]
+pub enum NativeEvent {
+    Activated,
+    Pressed,
+    Released,
+    Cancelled,
+    Value([f32;2], lince_wire::ValuePhase),
+}
+
+/// Notification of accepted native gestures only. Delegated operation dispatch
+/// does not synthesize another source event.
+pub struct NativeEvents(pub fn(&World, NodeIdx, NativeEvent));
+
 impl World {
+    pub(crate) fn native_event(&self, n: NodeIdx, event: NativeEvent) {
+        if let Some(sink) = self.ext::<NativeEvents>() {
+            (sink.0)(self, n, event);
+        }
+    }
+
     /// For repeated controls, supply the stable native entity or part key.
     pub fn part_key(&mut self, n: NodeIdx, key: impl Into<Arc<str>>) {
         if self.rows.is_live(n) {

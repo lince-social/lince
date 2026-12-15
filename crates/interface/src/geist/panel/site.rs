@@ -4,6 +4,8 @@
 use super::*;
 use lince_laboratory::geist::site::project;
 use std::collections::BTreeSet;
+mod review;
+mod forms;
 
 #[derive(PartialEq)]
 struct Sent {
@@ -60,6 +62,7 @@ struct Site {
     camera: NodeIdx,
     subject: NodeIdx,
     offset: Signal<usize>,
+    progress: Signal<usize>,
     sent: Signal<Option<Arc<Sent>>>,
     reviewed: Signal<Option<Arc<Review>>>,
 }
@@ -207,8 +210,20 @@ impl Site {
     fn select(self, w: &mut World, choice: &Value) -> Result<(), String> {
         let review = self.current(w)?;
         let mut request = review.request()?;
-        let op = last_operation(&mut request, &review)?;
-        for path in ["/Plan", "/PlanFromParts/brief", "/Build", "/CompareSite"] {
+        let receipt = review.receipt().ok_or("Try a plan first.")?;
+        let op = if let Some(source) = receipt["outcome"]["Ranked"]["step"].as_u64() {
+            let steps = request["steps"].as_array_mut().ok_or("Open the editable plan first")?;
+            let id = receipt["step"].as_u64().ok_or("Missing ranking identity")?;
+            if steps.iter().any(|s| s["after"].as_array().is_some_and(|ids| ids.contains(&json!(id)))) {
+                return Err("Try the choice before adding more dependent steps.".into());
+            }
+            steps.retain(|s| s["id"].as_u64() != Some(id));
+            steps.iter_mut().find(|s| s["id"].as_u64() == Some(source))
+                .and_then(|s| s.get_mut("operation")).ok_or("Open the editable planning step")?
+        } else {
+            last_operation(&mut request, &review)?
+        };
+        for path in ["/Plan", "/PlanFromParts/brief", "/Build", "/Replan", "/CompareSite"] {
             if let Some(task) = op.pointer_mut(path).filter(|v| v.is_object()) {
                 task["select"] = choice.clone();
                 return self.trial(w, request);
@@ -235,7 +250,12 @@ impl Site {
                 .as_str()
                 .filter(|_| r.reply["state"].is_object())
                 .ok_or("Try a plan before keeping it.")?;
-            json!({"do":"keep","candidate":candidate,"ticket":ticket})
+            if r.reply["frame_replay"] == true {
+                let replay = r.sent.input.as_ref().ok_or("Replay the original capture first.")?;
+                json!({"do":"keep","candidate":candidate,"ticket":ticket,"parent":r.reply["parent"],"replay":replay})
+            } else {
+                json!({"do":"keep","candidate":candidate,"ticket":ticket})
+            }
         };
         self.send(w, operation)
     }
@@ -258,6 +278,7 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         camera: input(w, p, "Camera or survey stream", "survey"),
         subject: input(w, p, "Observed subject ID", ""),
         offset: w.signal(0usize),
+        progress: w.signal(usize::MAX),
         sent: w.signal(None::<Arc<Sent>>),
         reviewed: w.signal(None::<Arc<Review>>),
     };
@@ -268,6 +289,7 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         let reply = w.get(e.reply);
         if w.get(e.generation) == sent.generation && reply.is_object() {
             w.set(s.offset, 0);
+            w.set(s.progress, usize::MAX);
             w.set(s.reviewed, Some(Arc::new(Review { sent, reply })));
         }
     });
@@ -294,6 +316,10 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         s.add(w, json!({"InspectLot":{"lot":id}}))
     });
     s.button(w, inspect, "Audit", move |w| s.add(w, json!("Audit")));
+    accordion(
+        w, p, "geist-site-page", "Read a saved selection",
+        move |w, p| review::pages(w, p, s),
+    );
     accordion(
         w,
         p,
@@ -335,6 +361,10 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         "geist-site-trial",
         "Compare on this site",
         move |w, p| experiment(w, p, s),
+    );
+    accordion(
+        w, p, "geist-site-build", "Timber study and model ranking",
+        move |w, p| review::study(w, p, s),
     );
     accordion(
         w,
@@ -486,13 +516,15 @@ fn summary(w: &mut World, p: NodeIdx, s: Site, r: &Review) {
     }
     let Some(receipt) = r.receipt() else { return };
     let outcome = &receipt["outcome"];
+    review::summary(w, p, s, r, outcome);
     if let Some(part) = outcome.get("Inspected") {
         note(
             w,
             p,
             &format!(
-                "Part {} · revision {} · lot {} · inertia {} kg m²",
-                part["part"], part["revision"], part["stock"]["lot"], part["inertia_kg_m2"]
+                "Part {} · revision {} · lot {} · mass {} g · standard weight {} N · inertia {} kg m²",
+                part["part"], part["revision"], part["stock"]["lot"], part["mass_g"],
+                part["standard_weight_n"], part["inertia_kg_m2"]
             ),
         );
         if let Some(evidence) = part.get("source").filter(|v| v.is_object()) {
@@ -916,6 +948,8 @@ fn survey(w: &mut World, p: NodeIdx, s: Site) {
             "Supply the measured camera pose, calibration and row-ordered depths in millimetres.",
         );
     });
+    let estimator = input(w, p, "Optional class estimator and labels", "null");
+    accordion(w,p,"geist-estimator","Use an imported observation model",move|w,p|forms::estimator(w,p,s,estimator));
     let mask_name = input(w, p, "Membership name", "Selected object");
     let members = input(w, p, "Visible primitive IDs", "[]");
     let row = look::wrap_row(w, p);
@@ -929,6 +963,14 @@ fn survey(w: &mut World, p: NodeIdx, s: Site) {
     });
     s.button(w, row, "Review observation", move |w| {
         let obs = capture.observation(w, s, false)?;
+        s.add(w, json!({"Observe":obs}))
+    });
+    s.button(w, row, "Estimate shape", move |w| {
+        let mut obs = capture.observation(w, s, false)?;
+        let data = json!({"Estimated":{"source":obs["source"],"estimator":parse(w,estimator)?}});
+        let source: project::Source = serde_json::from_value(data).map_err(|e| e.to_string())?;
+        obs["pin"]["digest"] = json!(source.fingerprint()?);
+        obs["source"] = json!(source);
         s.add(w, json!({"Observe":obs}))
     });
     s.button(w,row,"Promote subject",move|w|{
@@ -1066,6 +1108,9 @@ fn stock(w: &mut World, p: NodeIdx, s: Site) {
     let grams = input(w, p, "Component masses in grams", r#"{"DryWood":1000}"#);
     let error = input(w, p, "Measurement uncertainty in grams", "0");
     let scale = input(w, p, "Independent weighing digest", "");
+    accordion(w,p,"geist-stock-form","Storage and component measurements",move|w,p|{
+        forms::inventory(w,p,s,stock,location,grams,scale)
+    });
     let row = look::wrap_row(w, p);
     s.button(w, row, "Load selected stock", move |w| {
         let r = s.current(w)?;
@@ -1164,16 +1209,7 @@ fn stock(w: &mut World, p: NodeIdx, s: Site) {
         let scene=r.world()?;
         let ledger=&scene["ledger"];
         let id=number(w,s.lot)?;
-        let mut lot=lookup(&ledger["book"]["lots"],id)?.clone();
-        if scene["parts"].as_object().is_some_and(|m|m.values().any(|p|p["stock"]["lot"].as_u64()==Some(id))) {
-            return Err("Choose uninstalled stock for a whole-lot move.".into());
-        }
-        let location=lookup(&ledger["locations"],lot["at"].as_u64().ok_or("Missing location")?)?;
-        lot["at"]=json!(number(w,dest)?);
-        let inputs=lot["grams"].as_object().ok_or("Missing components")?.iter()
-            .map(|(component,grams)|json!({"lot":id,"component":component,"grams":grams})).collect::<Vec<_>>();
-        let change=json!({"transaction":number(w,tx)?,"holder":location["custodian"],"geometry":ledger["geometry"],
-            "until_s":number(w,until)?,"inputs":inputs,"outputs":[{"lot":lot,"from":inputs}],"boundary":"Internal"});
+        let change=forms::relocate(scene,id,number(w,dest)?,number(w,tx)?,number(w,until)?)?;
         let op=json!({"Reserve":{"expected":ledger["revision"],"at_s":number(w,at)?,"change":change}});
         s.add(w,op)
     });
@@ -1198,6 +1234,7 @@ fn stock(w: &mut World, p: NodeIdx, s: Site) {
             s.add(w,op)
         });
     }
+    review::adjustment(w,p,s,scale,at,dest,tx);
 }
 
 fn planning(w: &mut World, p: NodeIdx, s: Site) {
@@ -1213,6 +1250,7 @@ fn planning(w: &mut World, p: NodeIdx, s: Site) {
         r#"{"name":"Assembly","footprint":[1,1],"candidate_sites":[],"rotate":true,"elements":[{"id":101,"name":"Member","offset_mm":[0,0,0],"size_mm":[500,50,50],"axis":0,"component":"DryWood","grade":1,"after":[]}],"bed":null,"stock":[],"max_rise_m":0.1,"max_ponding_m":0.1,"max_nodes":10000,"max_alternatives":4,"kerf_mm":3,"trim_mm":5,"holder":1,"destination":1,"residue":1,"at_s":1,"transaction":1,"access_from":null,"carry_g":null,"select":null}"#,
     );
     let donors = input(w, p, "Authorized donor parts", "[]");
+    accordion(w,p,"geist-stock-drawing","Edit footprint, members and garden",move|w,p|forms::drawing(w,p,s,brief));
     let axis = input(w, p, "Donor length axis (0, 1 or 2)", "0");
     let section = input(w, p, "Loose billet section in mm", "[50,50]");
     let length = input(w, p, "Loose length in mm", "1000");

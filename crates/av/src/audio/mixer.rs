@@ -97,6 +97,7 @@ impl Monitor {
 /// What a streamed voice's two sides share.
 struct StreamCtl {
     monitor: Option<Monitor>,
+    expires: AtomicU64,
     clock: Arc<MediaClock>,
     /// f32 bits; 0 mutes (the clock runs on).
     gain: AtomicU32,
@@ -334,6 +335,7 @@ impl Mixer {
         let (tx, rx) = rtrb::RingBuffer::new(VOICE_FRAMES * CHANNELS);
         let ctl = Arc::new(StreamCtl {
             monitor,
+            expires: AtomicU64::new(u64::MAX),
             clock,
             gain: AtomicU32::new(1.0f32.to_bits()),
             playing: AtomicBool::new(false),
@@ -504,7 +506,31 @@ impl fmt::Debug for VoiceWriter {
     }
 }
 
+/// The granting thread can permanently silence a monitored stream even
+/// while the producer is blocked. This handle cannot open or resume it.
+pub struct OutputStop {
+    monitor: Monitor,
+    shared: Arc<Shared>,
+}
+
+impl OutputStop {
+    pub fn stop(&self) {
+        self.monitor.revoke();
+        self.shared.tell();
+    }
+
+    pub fn live(&self) -> bool { self.monitor.ready() }
+}
+
 impl VoiceWriter {
+    /// Restrict a live output to a monotonic deadline. Never extend an
+    /// earlier owner's grant, including when the renderer has queued PCM.
+    pub fn restrict_output(&self, until_ns:u64) -> Option<OutputStop> {
+        let monitor=self.ctl.monitor.clone()?;
+        self.ctl.expires.fetch_min(until_ns,Ordering::Release);
+        Some(OutputStop {monitor,shared:self.shared.clone()})
+    }
+
     /// A monitor must wait for the output before acquiring microphone samples.
     /// A failed or changed output needs a new grant. Ordinary voices can move.
     pub fn output_ready(&self) -> Result<bool, AudioError> {
@@ -795,8 +821,13 @@ impl Voice {
                 }
                 // Guard the consumer too. A queued microphone buffer (or a write
                 // racing a device failure) must never cross to another output.
-                if ctl.monitor.as_ref().is_some_and(|m| !m.ready()) {
-                    return true;
+                if let Some(monitor)=&ctl.monitor {
+                    let expires=ctl.expires.load(Ordering::Acquire);
+                    if expires!=u64::MAX && sounds_at.saturating_add(
+                        (out.len()/CHANNELS) as u64 * 1_000_000_000 / u64::from(RATE))>=expires {
+                        monitor.revoke();
+                    }
+                    if !monitor.ready() {return true;}
                 }
                 let now = ctl.epoch.load(Ordering::Acquire);
                 if now & 1 == 1 {
@@ -1019,6 +1050,27 @@ mod tests {
                 )
                 .is_err()
         );
+    }
+
+    #[test]
+    fn a_live_grant_can_only_shorten_and_mute_queued_audio() {
+        for stop in [false,true] {
+            let (mixer,mut renderer)=Mixer::new();
+            let monitor=Monitor::default();
+            monitor.admit();
+            let mut voice=mixer.stream(clock(),Wake::parked(),Some(monitor)).unwrap();
+            let grant=voice.restrict_output(20_000_000).unwrap();
+            let second=voice.restrict_output(1_000_000_000).unwrap();
+            assert_eq!(voice.write(&[0.25;2880]),1440);
+            voice.set_playing(true);
+            assert_eq!(buffer(&mut renderer,480,0),vec![0.25;960]);
+            if stop {grant.stop();}
+            let time=if stop {1_000_000} else {15_000_000};
+            assert_eq!(buffer(&mut renderer,480,time),vec![0.;960]);
+            assert!(!second.live());
+            assert_eq!(voice.write(&[0.5;20]),0);
+            assert!(mixer.voice(clock(),Wake::parked()).unwrap().restrict_output(100).is_none());
+        }
     }
 
     #[test]

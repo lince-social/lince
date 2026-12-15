@@ -120,6 +120,7 @@ pub(crate) fn start(
                     Input::Ui(topology::Job::Physical(job))=>physical::handle(&mut host,job),
                     Input::Ui(topology::Job::Planar(job))=>kanban::gesture::handle(&mut host,job),
                     Input::Ui(topology::Job::Item(job))=>item::handle(&mut host,job),
+                    Input::Ui(topology::Job::Behavior(job))=>topology::behavior::handle(&mut host,job),
                     Input::Ui(topology::Job::Kanban(job))=>kanban::arrange::handle(&mut host,job),
                     Input::Ui(topology::Job::Compose(job))=>compose::handle(&mut host,job),
                     Input::Tick=>physical::tick(&mut host),

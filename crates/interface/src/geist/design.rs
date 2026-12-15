@@ -2,9 +2,14 @@
 //! use the same canonical identities as the Cell. The model is a full
 //! editable Scene document, so nested placements and exact shape histories
 //! survive reopening. A Workspace import is a fork of its saved scene.
+mod edits;
 mod experiment;
 mod native;
+mod occupied;
+mod simulation;
 mod workspace;
+pub(crate) use occupied::occupied_args;
+use occupied::Publication;
 use engine::{
     Engine,
     geist::{Intent, Lease, Owner},
@@ -48,6 +53,8 @@ fn now() -> i64 {
 const MEMBERS: &[&str] = &[
     "project",
     "scene",
+    "imported",
+    "desk",
     "capture",
     "channels",
     "experiment",
@@ -71,6 +78,7 @@ pub(crate) fn attach(engine: &Arc<Engine>, data: &Path, poster: Poster) -> Resul
             root,
             engine: Arc::downgrade(engine),
             poster,
+            simulations: simulation::Registry::default(),
             capacity: Arc::new(tokio::sync::Semaphore::new(4)),
         }),
     )
@@ -80,6 +88,7 @@ struct Design {
     root: PathBuf,
     engine: std::sync::Weak<Engine>,
     poster: Poster,
+    simulations: simulation::Registry,
     capacity: Arc<tokio::sync::Semaphore>,
 }
 
@@ -98,7 +107,7 @@ impl Owner for Design {
         }
         match intent {
             Intent::Describe(ref member) => return describe(member.as_deref()),
-            Intent::Release(_) => return Ok(json!({"holds":0})),
+            Intent::Release(ref binding) => return self.simulations.release(binding).await,
             _ => {}
         }
         let permit = self
@@ -116,6 +125,9 @@ impl Owner for Design {
             .require_permission(None, permission)
             .await
             .map_err(error)?;
+        if simulation::handles(&intent) {
+            return Box::pin(simulation::dispatch(&self.simulations, intent)).await;
+        }
         let cell = store::cells::local(&engine.store.pool)
             .await
             .map_err(error)?
@@ -151,17 +163,20 @@ impl Owner for Design {
             call.validate()?;
             if call.owner != "design"
                 || call.version != 1
-                || !call.part.is_empty()
+                || (!call.part.is_empty() && call.member != "imported" && !call.member.starts_with("imported/"))
                 || call.subject.trim().is_empty()
                 || call.subject.len() > 512
-                || !MEMBERS.contains(&call.member.as_str())
+                || (!MEMBERS.contains(&call.member.as_str()) && !edits::known(&call.member))
             {
                 return Err("Use a version 1 design member with a site branch as subject".into());
             }
             if matches!(decision, Decision::Read)
-                == matches!(call.member.as_str(), "keep" | "undo" | "writeback")
+                == (matches!(call.member.as_str(), "keep" | "undo" | "writeback") || edits::known(&call.member))
             {
                 return Err("Use a reviewed action for design changes".into());
+            }
+            if call.member == "desk" || call.member.starts_with("desk/") {
+                return edits::invoke(&poster, call, decision, cancel);
             }
             let actor = digest(&(&cell.uid, Option::<String>::None, &call.subject))?;
             let key = name(&call.subject)?;
@@ -183,7 +198,11 @@ impl Owner for Design {
                     serde_json::from_value(args["observation"]["source"].clone()).map_err(error)?;
                 args["observation"]["pin"]["digest"] = json!(source.fingerprint()?);
             }
-            let args: Arguments = serde_json::from_value(args).map_err(error)?;
+            let args: Arguments = if call.member.starts_with("imported/") {
+                Arguments::default()
+            } else {
+                serde_json::from_value(args).map_err(error)?
+            };
             let operation = Work {
                 engine,
                 dir: root.join("designs").join(&key),
@@ -204,12 +223,17 @@ impl Owner for Design {
 }
 
 fn describe(member: Option<&str>) -> Result<Value, String> {
-    if member.is_some_and(|m| !MEMBERS.contains(&m)) {
+    if member.is_some_and(|m| !MEMBERS.contains(&m) && !simulation::known(m) && !edits::known(m)) {
         return Err("Unknown design member".into());
     }
     Ok(json!({
         "owner":"design","version":1,"members":MEMBERS,
-        "subject":"Name of the local Laboratory site branch",
+        "simulation":simulation::describe(),
+        "desk":edits::desk_schema(),
+        "imported":edits::imported_schema(),
+        "desk_subject":"Use the UID of a local Geist grant opened in the live desk. Positions are in metres. The grant and operation are checked again on confirmation.",
+        "imported_subject":"Use a design branch and a part path of copy UID, optional node and optional primitive. Place with a local model asset ID and a new copy UID to import. Read imported with this UID to browse elements.",
+        "subject":"Name of the local Laboratory site branch or private simulation",
         "reads":{
             "project":{"offset":0,"limit":64},
             "scene":{"offset":0,"limit":64},
@@ -220,6 +244,9 @@ fn describe(member: Option<&str>) -> Result<Value, String> {
             "experiment":{"cases":["One or more editable templates"],"role":"Optional actor","variant":"Teacher name","collect":false,"model":"Optional candidate model artifact"},
             "preview":{"candidate":"Full candidate ID from the site preview"}
         },
+        "occupied":{"preview_or_keep":occupied_args(),
+            "read_project":{"visit":["comparison","resume","viewer","package"],"offset":0,"limit":32},
+            "scope":"Use a fresh branch. The study and optional registered observation pin the site. Extents are display proxies in metres keyed by imported lot. Only viewer returns a restricted summary."},
         "actions":{"keep":{"candidate":"The same site candidate ID"},"undo":{"head":"Current design head"},
             "writeback":{"part":1,"bounds":[[-10,-10,-10],[10,10,10]],"proxy_m":[1,1,1],"description":"Copy the selected pivot to the original open Workspace as a separate, undoable scene operation."}},
         "input":"Preview and keep accept a candidate, an inline input, or operations over the current project. With no payload they promote the current site. Use workspace on first adoption to fork the open saved scene. Use bounds and proxy_m to project existing occurrences.",
@@ -314,6 +341,8 @@ enum Decision {
 #[derive(Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Arguments {
+    occupied: Option<Box<occupied::Draft>>,
+    visit: Option<occupied::Visit>,
     candidate: Option<String>,
     input: Option<Box<Request>>,
     operations: Option<Vec<Operation>>,
@@ -573,6 +602,7 @@ impl Work {
 
     fn perform(mut self) -> Result<Value, String> {
         self.cancelled()?;
+        self.scope_occupied()?;
         let apply = matches!(self.decision, Decision::Apply { .. });
         let scratch = tempfile::tempdir().map_err(error)?;
         let model_dir = self.dir.join("model");
@@ -648,8 +678,12 @@ impl Work {
         {
             return Err("Design has changed. Refresh the scene and branch".into());
         }
+        if let Some(view) = self.args.visit {
+            return self.visit(&branch, head, view, scratch.path());
+        }
         match self.call.member.as_str() {
             "scene" => return native::scene(&model, head, &self.args),
+            "imported" => return self.inspect_copy(&model, head, scratch.path()),
             "project" | "channels" => return self.read_project(&branch, head),
             "survey" => {
                 let obs = self
@@ -698,7 +732,12 @@ impl Work {
                 .ok_or("Include the selection bounds and proxy dimensions")?;
             return self.writeback(&model, head.ok_or("Missing head")?, s, &project.world);
         }
-        let (review, source, impact) = if self.call.member == "undo" {
+        let (review, source, impact) = if self.call.member.starts_with("imported/") {
+            self.copy_edit(&model, &branch, head, tx, scratch.path())?
+        } else if let Some(draft) = self.args.occupied.take() {
+            let launcher = occupied::launcher(scratch.path())?;
+            self.occupied(*draft, &launcher, &branch, &model, head, tx)?
+        } else if self.call.member == "undo" {
             let expected = self.args.head.ok_or("Choose the current head to undo")?;
             let prior = manifest.as_ref().and_then(|m| m.parent);
             let impact = if apply {
@@ -708,7 +747,7 @@ impl Work {
                        "after":inventory(self.project(&branch,prior)?.as_ref().map(|p|&p.world))?})
             };
             (
-                NativeReview::undo(&branch, &model, expected, self.actor, tx)?,
+                Publication::Native(NativeReview::undo(&branch, &model, expected, self.actor, tx)?),
                 None,
                 impact,
             )
@@ -749,7 +788,7 @@ impl Work {
                     .map(|(_,p)|json!({"part":p.id,"name":p.name,"centre_m":p.centre_m,"bounds_m":p.extent_m})).collect::<Vec<_>>();
                 json!({"affected":edits})
             };
-            (review, Some(name(c)?), impact)
+            (Publication::Native(review), Some(name(c)?), impact)
         } else {
             let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
             let result = self.verified(&launcher, &branch, head, selection.as_ref())?;
@@ -772,7 +811,7 @@ impl Work {
             } else {
                 json!({"before":inventory(Some(&candidate.input.world))?,"after":inventory(Some(&candidate.reply.world))?})
             };
-            (review, Some(name(candidate)?), impact)
+            (Publication::Native(review), Some(name(candidate)?), impact)
         };
         self.cancelled()?;
         let operations = review.operations();

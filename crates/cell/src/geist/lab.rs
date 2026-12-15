@@ -1,5 +1,6 @@
-//! All expensive training, site trials and imported policy execution cross
-//! the same Laboratory worker boundary as an interactive experiment.
+//! Training, site trials and imported policy verification cross the same
+//! Laboratory worker boundary as an interactive experiment. A verified
+//! numerical program can then reuse private scratch and immutable weights.
 use super::*;
 use lince_laboratory::geist::{
     control::{
@@ -14,6 +15,10 @@ use lince_laboratory::geist::{
 use lince_worker::{Cancel, Launcher};
 use std::sync::{Mutex, Weak};
 mod library;
+#[cfg(test)]
+mod logic;
+mod lower;
+mod prepared;
 mod remote_jobs;
 mod sites;
 mod training;
@@ -22,6 +27,8 @@ pub(super) use training::recover_jobs;
 pub(super) struct Resources {
     engine: Weak<Engine>,
     active: Arc<Mutex<Fields<training::Running>>>,
+    prepared: Arc<prepared::Cache>,
+    pages: Arc<Mutex<sites::Pages>>,
 }
 
 impl Resources {
@@ -29,12 +36,15 @@ impl Resources {
         Self {
             engine: Arc::downgrade(engine),
             active: Default::default(),
+            prepared: Default::default(),
+            pages: Default::default(),
         }
     }
 }
 
 impl Drop for Resources {
     fn drop(&mut self) {
+        self.prepared.stop();
         for cancel in self
             .active
             .lock()
@@ -100,6 +110,7 @@ impl Context<'_> {
     ) -> Result<(Vec<f64>, Vec<f64>), String> {
         // Resolve the authorized endpoint before dispatch to the blocking pool.
         let endpoint = match runtime {
+            Runtime::Model { .. } => return self.infer_numeric(runtime, input, state, ms).await,
             Runtime::Service { provider, .. } => Some(Endpoint::new(
                 self.store.endpoint(provider)?,
                 u64::from(ms),
@@ -107,25 +118,8 @@ impl Context<'_> {
             _ => None,
         };
         let runtime = runtime.clone();
-        let state = state.to_vec();
         self.store
-            .run(move |storage, launcher, cancel| match runtime {
-                Runtime::Model { artifact, .. } => {
-                    let model = storage.open_model(&artifact)?;
-                    let reply = dispatch(
-                        launcher,
-                        Task::Infer {
-                            model,
-                            input,
-                            state,
-                        },
-                        cancel,
-                    )?;
-                    let ResultData::Inference { output, state } = reply.result else {
-                        return Err("Worker returned a different result".into());
-                    };
-                    Ok((output, state))
-                }
+            .run(move |_, _, cancel| match runtime {
                 Runtime::Service { outputs, .. } => {
                     let service = endpoint.ok_or("Missing provider attachment")?;
                     let example = Example {
@@ -162,10 +156,16 @@ impl Context<'_> {
             .map_err(error)?;
         if let Some(runtime) = task.get("infer_artifact") {
             let runtime: Runtime = serde_json::from_value(runtime.clone()).map_err(error)?;
-            let input: Vec<f64> = serde_json::from_value(task["input"].clone()).map_err(error)?;
-            let state: Vec<f64> = serde_json::from_value(task["state"].clone()).map_err(error)?;
             let ms = task["budget_ms"].as_u64().unwrap_or(5000).clamp(1, 300000) as u32;
             self.store.runtime_key(&runtime)?;
+            if task["retire"] == true {
+                return self.retire_numeric(&runtime);
+            }
+            if task["prepare_only"] == true {
+                return self.prepare_numeric(&runtime, ms).await;
+            }
+            let input: Vec<f64> = serde_json::from_value(task["input"].clone()).map_err(error)?;
+            let state: Vec<f64> = serde_json::from_value(task["state"].clone()).map_err(error)?;
             return tokio::time::timeout(
                 std::time::Duration::from_millis(ms.into()),
                 self.numeric(&runtime, input, &state, ms),
@@ -178,6 +178,9 @@ impl Context<'_> {
             && !bridge::connected()
             && engine::operation_origin::current_fiote().is_none();
         self.store.run(move |storage,launcher,cancel|{
+            if let Some(spec)=task.get("controller") {
+                return lower::controller(&storage,launcher,cancel,spec);
+            }
             if let Some(spec)=task.get("study"){
                 let study:study::Study=serde_json::from_value(spec.clone()).map_err(error)?;
                 let directory=storage.0.join("studies");
@@ -201,9 +204,18 @@ impl Context<'_> {
                 return Ok(json!({"experiment":id,"capture":capture}));
             }
             let mut mapping = None;
-            let task=if let Some(id)=task.get("job").and_then(Value::as_str){
-                let project=storage.queue()?.project(id)?;
-                mapping=Some(library::Mapping::new(id, &project)?);
+            let task=if let Some(spec)=task.get("transfer_job") {
+                use lince_laboratory::geist::control::project::transfer;
+                let id=spec["id"].as_str().ok_or("Choose an existing training job")?;
+                let project=storage.queue()?.candidate(id,launcher,cancel)?;
+                Task::Transfer(Box::new(transfer::Request {
+                    source:transfer::Origin::Deployment(Box::new(project.deployment()?)),
+                    target:serde_json::from_value(spec["target"].clone()).map_err(error)?,
+                    options:serde_json::from_value(spec["options"].clone()).map_err(error)?,
+                }))
+            } else if let Some(id)=task.get("job").and_then(Value::as_str){
+                let project=storage.queue()?.candidate(id,launcher,cancel)?;
+                mapping=Some(library::Mapping::for_job(id, &project, &storage.queue()?)?);
                 Task::Verify(project.model()?.clone())
             }else if let Some(rule)=task.get("rule").and_then(Value::as_str){
                 let inputs=serde_json::from_value(task["inputs"].clone()).map_err(error)?;
@@ -214,8 +226,20 @@ impl Context<'_> {
             };
             let answer=dispatch(launcher,task,cancel)?;
             let candidate=match &answer.result {
+                ResultData::Campaign(r)=>{
+                    mapping=library::Mapping::campaign(r)?;
+                    r.package.as_ref().map(|p|&p.deployment.model)
+                },
+                ResultData::Transfer(t)=>{
+                    mapping=Some(library::Mapping::transferred(t)?);
+                    Some(&t.package.deployment.model)
+                },
+                ResultData::OfflineRule(r)=>r.model.as_ref(),
                 ResultData::Policy{model,..}=>Some(model),
                 ResultData::Ppo(r)=>Some(&r.model),
+                // A single epoch returns private fit state. Only a frozen
+                // job that passed both input routes can enter the library.
+                ResultData::Settling(_)=>None,
                 ResultData::Latent(r)=>Some(&r.model),
                 ResultData::Training(r)=>Some(&r.model),
                 _=>None,
@@ -233,7 +257,9 @@ impl Context<'_> {
 pub(super) fn describe(member: Option<String>) -> Result<Value, String> {
     let methods: Vec<_> = lince_laboratory::METHODS.iter().map(|m| m.name).collect();
     Ok(
-        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect","study","output","library"],
+        json!({"version":1,"owner":"laboratory","member":member,"members":["train","model","site","jobs","inspect","study","output","library","form","ports"],
+        "logic":lince_laboratory::geist::logic::describe(),
+        "controller":lower::describe(),
         "engineering":lince_laboratory::geist::engineering::document::describe(),
         "workers":methods,"study":{"method":"registered name","input":"text, byte array or {json: value}","parameters":"text, byte array or {json: value}","inline_json":"optional for JSON results up to 256 KiB","trust_local":false},"commands":training::commands(),"site":sites::commands()}),
     )
@@ -244,6 +270,7 @@ fn command(call: &Call) -> Result<Request, String> {
         return Err("Invalid Laboratory member".into());
     }
     match call.member.as_str() {
+        "form" | "ports" => Err("Use a read for a private kernel observation".into()),
         "library" => Ok(Request::Model {
             task: json!({"library":if call.args.is_null(){json!({})}else{call.args.clone()}}),
         }),
@@ -325,6 +352,27 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
+    if matches!(call.member.as_str(),"form"|"ports") {
+        use lince_laboratory::geist::logic;
+        static CAPACITY:tokio::sync::Semaphore=tokio::sync::Semaphore::const_new(8);
+        if call.version!=1 || !call.part.is_empty() || !call.subject.is_empty() {
+            return Err("A kernel observation has no persistent subject or subpart".into());
+        }
+        engine.require_permission(actor,"record:read").await.map_err(error)?;
+        if nucleus::json::encoded_len(&call.args).map_err(error)?>128<<10 {
+            return Err("A kernel observation must fit in 128 KiB".into());
+        }
+        let permit=CAPACITY.try_acquire().map_err(|_|"All kernel observation slots are busy")?;
+        let form=call.member=="form";
+        let input=call.args.clone();
+        let result=tokio::task::spawn_blocking(move|| {
+            let _permit=permit;
+            if form { logic::form(serde_json::from_value(input).map_err(error)?) }
+            else { logic::ports(serde_json::from_value(input).map_err(error)?) }
+        }).await.map_err(error)??;
+        engine.require_permission(actor,"record:read").await.map_err(error)?;
+        return Ok(result);
+    }
     if !matches!(
         call.member.as_str(),
         "jobs" | "inspect" | "output" | "library"

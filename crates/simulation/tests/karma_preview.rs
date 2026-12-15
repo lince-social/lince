@@ -149,6 +149,7 @@ fn geist_preview_requires_a_recorded_reply_and_never_changes_live_state() {
         let engine = engine().await;
         let before = engine.store.state_hash().await.unwrap();
         let binding = nucleus::karma::GeistBinding {
+            inputs: Default::default(), epoch: None,
             uid: "inventory.predict".into(),
             revision: 7,
             operation: nucleus::karma::GeistOperation::Decide,

@@ -48,14 +48,23 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
             "create":{"owner":"desktop","member":"workspace/add-item","version":1,"args":{"kind":e.kind}},
             "parts":{"schema":"controls","resolved_by":"discover","subject":"placement UID"}}))
         .collect();
-    Ok(
-        json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
-        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","bench","component","document","window"],
+    let mut offer = features::describe();
+    let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
+        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
+        "media":media::describe(),
+        "selection":["select"],
+        "events":["activated","pressed","released","cancelled","value"],
+        "area_events":area::EVENTS,
+        "area_source":{"member":"area-event","subject":"Area placement UID","part":["Member placement UID"],
+            "args":null,"fields":area::fields(),"when":"Committed crossings only. A held drag and initial membership do not fire."},
         "document":schemars::schema_for!(lince_workspace::scene::Command),
         "component":schemars::schema_for!(lince_workspace::component::Command),
         "bench":crate::driver::bench_castle::owner::describe(),
-        "address":"Use the placement UID as subject. For controls supply the stable part path from discovery. Workspace members use workspace/<op>. Item and workspace references are placement UIDs."}),
-    )
+        "address":"Use the placement UID as subject. For controls supply the stable part path from discovery. Workspace members use workspace/<op>. Item and workspace references are placement UIDs."});
+    offer.as_object_mut().expect("feature schemas").extend(
+        desktop.as_object().expect("desktop schemas").clone()
+    );
+    Ok(offer)
 }
 
 pub(super) fn read(w: &World) -> Result<Value, String> {
@@ -79,6 +88,8 @@ pub(super) fn read(w: &World) -> Result<Value, String> {
 
 pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
     let it = w.items.get(&id).ok_or("Item unavailable")?;
+    let uid = subject(w, id);
+    let bench = uid.as_deref().is_some_and(|uid| crate::driver::bench_castle::owner::available(w, uid));
     let kind = w.ext::<Placing>().and_then(|p| {
         p.sands
             .borrow()
@@ -87,7 +98,8 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
             .map(|e| e.entry.kind)
     });
     Ok(
-        json!({"uid":subject(w,id),"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
+        json!({"uid":uid,"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
+        "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
         "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}),
     )
 }

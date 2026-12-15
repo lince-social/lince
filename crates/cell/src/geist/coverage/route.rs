@@ -1,0 +1,290 @@
+//! Static route identities and owner paths. No target or grant is inferred
+//! from the presence of an entry, including for a locally connected client.
+use super::*;
+
+pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
+    match (owner, family) {
+        ("desktop", "presentation" | "shortcuts" | "workspace" | "settings") =>
+            &[("desktop", "nested"), ("desktop", "park")],
+        ("desktop" | "design", _) =>
+            &[("desktop", "nested"), ("desktop", "park"), ("desktop", "null")],
+        ("laboratory", "laboratory-members") if matches!(member,"form"|"ports"|"library") =>
+            &[("cell", "engine")],
+        ("laboratory", "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality") =>
+            &[("cell", "engine")],
+        ("laboratory", _) => &[("cell", "private-worker"), ("cell", "attached-worker")],
+        ("services", _) => &[("cell", "transport")],
+        _ => &[("cell", "engine")],
+    }
+}
+
+pub(super) fn path(owner: &str, family: &str) -> &'static str {
+    match (owner, family) {
+        ("desktop", "bench" | "motions" | "group-selectors") =>
+            "interface/src/driver/bench_castle/owner.rs::perform",
+        ("desktop", "document" | "component" | "properties") =>
+            "interface/src/geist/document.rs::invoke",
+        ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
+        ("desktop", "organ" | "castle" | "transfer-simulation") => "interface/src/geist/features.rs::invoke",
+        ("desktop", "placement" | "mesh") => "interface/src/canvas_host/topology/behavior.rs::perform",
+        ("desktop", "controls") => "interface/src/geist/control.rs::invoke",
+        ("desktop", "desktop-reads") => "interface/src/geist.rs::handle",
+        ("desktop", "desktop-events") => "interface/src/geist/events.rs::emit",
+        ("desktop", "area-events") => "interface/src/geist/area.rs::crossing",
+        ("desktop", "media-events") => "interface/src/geist/media.rs::event",
+        ("desktop", "media" | "media-adapters" | "media-instructions" | "media-patches") =>
+            "interface/src/geist/media.rs::invoke",
+        ("desktop", "builders") => "interface/src/store.rs::declare_in",
+        ("desktop", _) => "interface/src/geist/workspace.rs::invoke",
+        ("laboratory", "jobs" | "methods") => "cell/src/geist/lab/training.rs::training",
+        ("laboratory", "form-ops" | "form-triggers" | "form-effects" | "port-causality") =>
+            "laboratory/src/geist/logic.rs::form",
+        ("laboratory", "port-conversions") => "laboratory/src/geist/logic.rs::ports",
+        ("laboratory", "site" | "site-edits") => "cell/src/geist/lab/sites.rs::site",
+        ("laboratory", "engineering" | "engineering-edits") =>
+            "laboratory/src/geist/engineering/document.rs::evaluate",
+        ("laboratory", "experiments") => "laboratory/src/geist/scenarios/study.rs::evaluate",
+        ("laboratory", "studies") => "laboratory/src/geist/study.rs::run",
+        ("laboratory", "model") => "cell/src/geist/lab.rs::model",
+        ("laboratory", _) => "cell/src/geist/lab.rs::command",
+        ("design", "desk") => "interface/src/geist/design/edits.rs::invoke",
+        ("design", "imported") => "interface/src/geist/design/edits.rs::copy_edit",
+        ("design", "simulation" | "simulation-edits" | "simulation-reads") =>
+            "interface/src/geist/design/simulation.rs::dispatch",
+        ("design", _) => "interface/src/geist/design.rs::perform",
+        ("services", "replies") => "cell/src/geist/services.rs::page",
+        ("services", _) => "cell/src/geist/services.rs::dispatch",
+        ("protein", _) => "cell/src/geist/owners.rs::query",
+        ("geist", "owner-modes") => "engine/src/geist/declaration.rs::register_declaration",
+        ("geist", "geist") => "cell/src/geist.rs::request",
+        ("geist", "media-progress") => "nucleus/src/geist/stream/replies.rs::receive",
+        ("geist", "delivery" | "media-formats" | "media-pixels" | "media-samples" | "overflow") =>
+            "nucleus/src/geist/stream.rs::validate",
+        ("geist", _) => "nucleus/src/geist/graph.rs::prepare",
+        ("engine", _) => "engine/src/actions/dispatch.rs::dispatch_action",
+        _ => unreachable!("Classify owner before deriving a route"),
+    }
+}
+
+fn subject(family: &str) -> &str {
+    match family {
+        "desktop-events" | "controls" => "control",
+        "area-events" => "area and member placement",
+        "desktop-reads" => "visible presentation",
+        "motions" | "bench" | "group-selectors" => "bench occurrence",
+        "items" | "builders" => "placed item",
+        "placement" | "mesh" => "placement and selected mesh",
+        "organ" => "local component library",
+        "castle" => "saved selection",
+        "transfer-simulation" => "transfer preview",
+        "imported" => "private scene branch and copy path",
+        "desk" => "live desk grant",
+        "simulation" | "simulation-edits" | "simulation-reads" => "private simulation",
+        "form-ops" | "form-triggers" | "form-effects" => "checked kernel form",
+        "port-causality" | "port-conversions" => "typed port",
+        "settings" | "workspace" | "shortcuts" | "selection" => "workspace",
+        "media" | "media-adapters" | "media-instructions" | "media-patches" | "media-events" => "Square",
+        "scene" | "scene-operations" | "document" => "scene document",
+        "component" | "properties" => "component part",
+        "canvas" | "canvas-components" | "canvas-settings" | "mutation" => "canvas",
+        "protein" | "orders" | "predicates" | "aggregates" | "grouping" | "link-endpoints"
+        | "link-directions" | "date-fields" | "date-comparisons" => "permitted projection",
+        "karma" | "inputs" | "triggers" | "karma-actions" | "karma-inputs" => "Rule",
+        "site" | "site-edits" => "private site branch",
+        "jobs" | "methods" => "training job",
+        "services" | "replies" => "service stream",
+        "engine" => "native Action subject",
+        _ => family,
+    }
+}
+
+/// Only an operation with a real stand-alone Call gets a callable member.
+/// The other rows retain the required parameter path to the containing request.
+pub(super) fn address(family: &str, member: &str) -> Option<String> {
+    match family {
+        "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
+        | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
+        "simulation-edits" => Some(format!("simulation/edit/{member}")),
+        "simulation-reads" => Some(member.into()),
+        "form-ops" | "form-triggers" | "form-effects" | "port-causality" => Some("form".into()),
+        "port-conversions" => Some("ports".into()),
+        "shortcuts" => Some(format!("command/{member}")),
+        "desktop-reads" | "laboratory-members" | "selection" | "bench" | "media" | "engine"
+            | "protein" | "services" | "design" | "controls" => Some(member.into()),
+        "replies" => Some("events".into()),
+        "media-events" | "desktop-events" => Some("event".into()),
+        "area-events" => Some("area-event".into()),
+        "items" => Some("workspace/add-item".into()),
+        "settings" => Some("workspace/set".into()),
+        "properties" => Some("component/set".into()),
+        "motions" => Some("bench/motion".into()),
+        "group-selectors" => Some("bench/group".into()),
+        "site" | "site-edits" => Some("site".into()),
+        "jobs" | "methods" => Some("train".into()),
+        "model" => Some("model".into()),
+        "engineering" | "engineering-edits" | "experiments" | "studies" => Some("study".into()),
+        "scene" | "scene-operations" | "canvas" | "canvas-components" | "canvas-settings" | "mutation" =>
+            Some("canvas".into()),
+        _ => inventory()[family]["parent"]["member"].as_str().map(str::to_owned),
+    }
+}
+
+pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
+    match (family, member) {
+        ("services", "session_authenticate" | "signed_act" | "live_login") =>
+            Some("Identity proof belongs to the authenticated service session"),
+        ("geist", "register-owner" | "withdraw-owner") =>
+            Some("Changing a native provider requires the direct operator"),
+        ("geist", "invoke" | "install" | "change" | "list" | "coverage" | "history" | "inspect"
+            | "replay" | "describe") => None,
+        ("geist", _) => Some("Management request only. It is outside the delegated decision language"),
+        ("builders", _) => Some("Creation or restoration chooses the builder. No direct lifecycle invocation"),
+        _ => None,
+    }
+}
+
+fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
+    match (family, member) {
+        ("desktop-reads", "bench" | "bench/position" | "bench/group") =>
+            Some("interface/src/driver/bench_castle/owner.rs::perform"),
+        ("desktop-reads", "media") => Some("interface/src/geist/media.rs::read"),
+        ("desktop-reads", "event") => Some("interface/src/geist/events.rs::read"),
+        ("desktop-reads", "area-event") => Some("interface/src/geist/area.rs::read"),
+        ("desktop-reads", "control") => Some("interface/src/geist/control.rs::read"),
+        ("desktop-reads", "component" | "document") => Some("interface/src/geist/document.rs::read"),
+        ("desktop-reads", "window") => Some("interface/src/geist/presentation.rs::inspect"),
+        ("desktop-reads", "item") => Some("interface/src/geist/workspace.rs::inspect"),
+        ("desktop-reads", "organ" | "castle") => Some("interface/src/geist/features.rs::read"),
+        ("desktop-reads", "placement") | ("placement" | "mesh", _) =>
+            Some("interface/src/geist/features.rs::dispatch"),
+        ("desktop-reads", "workspace") => Some("interface/src/geist/workspace.rs::read"),
+        ("desk", _) | ("design", "desk") => Some("interface/src/geist/design/edits.rs::desk"),
+        ("design", "imported") => Some("interface/src/geist/design/edits.rs::inspect_copy"),
+        ("imported", _) => Some("interface/src/geist/design.rs::perform"),
+        ("simulation", _) => Some("simulation/src/worker.rs::handle"),
+        ("simulation-edits", _) => Some("simulation/src/proposal.rs::action"),
+        ("laboratory-members", "form" | "ports") => Some("cell/src/geist/lab.rs::read"),
+        ("port-conversions", _) => Some("kernel/src/ports.rs::check"),
+        ("form-ops", _) => Some("kernel/src/form.rs::evaluate"),
+        ("form-triggers" | "form-effects" | "port-causality", _) => Some("kernel/src/form.rs::check"),
+        ("items", _) => Some("interface/src/store.rs::declare_in"),
+        _ => None,
+    }
+}
+
+pub(super) fn key(owner: &str, family: &str, member: &str) -> Result<String,String> {
+    digest(&(owner, subject(family), family, member, 1u32))
+}
+
+pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -> Result<(), String> {
+    let declaration = &inventory()[family];
+    let native = &declaration["metadata"][member];
+    let key = key(owner, family, member)?;
+    let scope = subject(family);
+    let address = address(family, member);
+    let mut scopes = Vec::new();
+    for (client, backend) in deployments(owner, family, member) {
+        scopes.push(json!({"id":digest(&(&key,client,backend))?,"client":client,"backend":backend}));
+    }
+    let mut routes = Vec::new();
+    let mut add = |kind: &str, handler: &str| -> Result<(), String> {
+        let (file, symbol) = handler.split_once("::").ok_or("Missing route handler")?;
+        let linked = [owner, "shared"].into_iter().any(|name|
+            handlers()[name][file].as_array().is_some_and(|s| s.iter().any(|v| v == symbol)));
+        routes.push(json!({
+            "id":digest(&(&key,kind,handler))?, "source":declaration["declaration"],"kind":kind,
+            "handler":handler,"linked":linked,"operation":address,
+            "clients":scopes.iter().map(|v| &v["id"]).collect::<Vec<_>>()
+        }));
+        Ok(())
+    };
+    let entry = match (family, member) {
+        ("design", "desk") => "interface/src/geist/design/edits.rs::invoke",
+        _ => path(owner, family),
+    };
+    add("owner", entry)?;
+    if let Some(handler) = scoped_handler(family, member) { add("dispatch", handler)?; }
+    if matches!(family, "bench"|"motions"|"group-selectors") {
+        add("mechanical contract", "nucleus/src/geist/mechanics.rs::validate")?;
+    }
+    if family == "desk" {
+        add("receipt", "interface/src/geist/design/edits.rs::desk_receipt")?;
+    }
+    if family == "shortcuts" {
+        add("native command", "interface/src/commands.rs::program_command")?;
+        add("shortcut", "interface/src/commands.rs::stage_bindings")?;
+    }
+    if family == "builders" {
+        add("restore", "interface/src/store.rs::declare_base")?;
+        add("withdraw", "interface/src/store.rs::forget")?;
+    }
+    let nested = &declaration["parent"]["member"];
+    let dispatch = if let Some(name) = nested.as_str() {
+        &inventory()["engine"]["metadata"][name]["dispatch"]
+    } else { &native["dispatch"] };
+    let reachable = routes.iter().all(|r| r["linked"] == true)
+        && (family != "engine" && nested.is_null() || dispatch.as_array().is_some_and(|a| !a.is_empty()));
+    let reason = restriction(family, member);
+    let result = outcomes::describe(owner,family,member,&row["contract"]);
+    row["contract"]["outputs"] = result;
+    row["key"] = json!(key);
+    row["subject_kind"] = json!(scope);
+    row["wire_declaration"] = declaration["adapter"].clone();
+    row["native_fields"] = native["original"].clone();
+    row["port_layout"] = native["port"].clone();
+    row["action_path"] = declaration["parent"].clone();
+    row["dispatch"] = dispatch.clone();
+    row["deployments"] = Value::Array(scopes);
+    row["routes"] = Value::Array(routes);
+    row["source_linked"] = json!(reachable);
+    row["expected_cases"] = json!({"positive":format!("{key}/positive"),"refusal":format!("{key}/refusal"),
+        "driver":"cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"});
+    row["contract"]["restriction"] = json!(reason);
+    row["contract"]["destinations"] = json!({
+        "model":if reason.is_some() {"restricted"} else {"requires live offer"},
+        "karma":if reason.is_some() {"restricted"} else {"requires live offer"},
+        "behavior":if reason.is_some() {"restricted"} else {"requires live offer"},
+        "tested":[]
+    });
+    row["contract"]["action"] = json!({"member":address,"version":1,"owner":owner,
+        "requires_parent":!declaration["parent"].is_null(),"direct_management":family=="geist"});
+    let mode = match (owner,family,member) {
+        ("protein",_,_) | (_, "desktop-reads",_) |
+        (_, "laboratory-members","jobs"|"form"|"ports"|"inspect"|"output"|"library") |
+        (_, "form-ops"|"form-effects"|"form-triggers"|"port-conversions"|"port-causality",_) |
+        (_, "simulation", "status"|"quantity") | (_, "simulation-reads",_) |
+        (_, "design","keep"|"undo"|"writeback") => "action",
+        (_, "design",_) => "read",
+        (_, "area-events"|"media-events"|"desktop-events"|"replies",_) => "event",
+        (_, "geist",_) => "management",
+        (_, "engine"|"laboratory-members",_) => "owner resolves read or action",
+        _ if address.is_none() => "parameter",
+        _ => "action",
+    };
+    row["contract"]["action"]["mode"] = json!(mode);
+    let mutation = mode=="action" || mode=="owner resolves read or action";
+    row["contract"]["lifecycle"] = json!({
+        "address":"cell/src/geist/owners.rs::describe",
+        "discovery":"cell/src/geist/owners.rs::discover",
+        "validation":"cell/src/geist/owners.rs::offer",
+        "reading":if matches!(mode,"read"|"event"|"owner resolves read or action") {Some("cell/src/geist/owners.rs::read")} else {None},
+        "check":mutation.then_some("cell/src/geist/owners.rs::check"),
+        "invoke":mutation.then_some("cell/src/geist/owners.rs::apply"),
+        "review":mutation.then_some("cell/src/geist/decisions.rs::review"),
+        "refusal":mutation.then_some("cell/src/geist/decisions.rs::refuse"),
+        "release":"cell/src/geist/owners.rs::release",
+        "history":"cell/src/geist/archive.rs::history",
+        "when_absent":match mode {
+            "parameter"=>"Use the containing declaration. No standalone invocation.",
+            "management"=>"Use the typed supervisor request directly.",
+            "read"|"event"=>"A read or event has no independent mutation, review or undo.",
+            _=>"A command receipt does not establish a measured outcome. Use the separate owner read."
+        }
+    });
+    row["contract"]["receipt"] = json!({
+        "produced":null, "converted":null, "delivered":null, "displayed":null,
+        "applied":null, "measured":null, "reason":"No execution evidence in a source page"
+    });
+    Ok(())
+}
+

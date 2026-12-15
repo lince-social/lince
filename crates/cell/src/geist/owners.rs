@@ -196,6 +196,17 @@ pub(super) async fn read(
     actor: Option<&str>,
     call: &Call,
 ) -> Result<Value, String> {
+    let result = read_owner(engine, actor, call).await;
+    #[cfg(all(geist_owner_audit, debug_assertions))]
+    coverage::evidence::observe(actor, "read", call, result.is_ok());
+    result
+}
+
+async fn read_owner(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &Call,
+) -> Result<Value, String> {
     call.validate()?;
     let value = match call.owner.as_str() {
         "protein" => Value::Array(
@@ -217,7 +228,7 @@ pub(super) async fn read(
             engine
                 .behaviors
                 .owner(name)?
-                .handle(actor, Intent::Read(call.clone()))
+                .handle(actor, Intent::Read(subscription::resolve(engine, actor, call).await?))
                 .await?
         }
     };
@@ -232,10 +243,28 @@ pub(super) async fn sample(
     actor: Option<&str>,
     draft: &Draft,
 ) -> Result<Fields<Value>, String> {
-    let mut result = Fields::<Value>::new();
+    complete_sample(engine, actor, draft, Fields::new()).await
+}
+
+pub(super) async fn complete_sample(
+    engine:&Engine,
+    actor:Option<&str>,
+    draft:&Draft,
+    mut result:Fields<Value>,
+) -> Result<Fields<Value>,String> {
     let mut sampled = Fields::<String>::new();
     let mut total = 0usize;
+    for (name,value) in &result {
+        let call=draft.reads.get(name).ok_or("The observed reading was removed")?;
+        total=total.saturating_add(nucleus::json::encoded_len(value).map_err(error)?);
+        if total > 8 << 20 { return Err("Select fewer observations".into()); }
+        if let Some(other)=sampled.insert(digest(call)?,name.clone())
+            && result.get(&other)!=Some(value) {
+            return Err("A monitored reading changed during capture".into());
+        }
+    }
     for (key, call) in &draft.reads {
+        if result.contains_key(key) {continue;}
         let hash = digest(call)?;
         let value = match sampled.get(&hash) {
             Some(name) => result.get(name).cloned().ok_or("Stale sample")?,
@@ -270,7 +299,31 @@ impl Prepared {
     }
 }
 
+/// The unexpanded draft owns domain declarations. The resolved call and
+/// mounted selection own the actual physical limits at this decision.
+pub(super) async fn check_action(
+    engine:&Engine, actor:Option<&str>, call:&Call, action:&nucleus::geist::Action,
+)->Result<(Prepared,bool),String> {
+    let checked=check(engine,actor,call).await?;
+    if !action.slots.is_empty() && action.call.owner=="desktop" && action.call.member.starts_with("bench/") {
+        let Prepared::Client(_,_,guard)=&checked.0 else {return Err("Choose the current physical owner".into());};
+        nucleus::geist::mechanics::validate(action,Some(guard))?;
+    }
+    Ok(checked)
+}
+
 pub(super) async fn check(
+    engine: &Engine,
+    actor: Option<&str>,
+    call: &Call,
+) -> Result<(Prepared, bool), String> {
+    let result = check_owner(engine, actor, call).await;
+    #[cfg(all(geist_owner_audit, debug_assertions))]
+    coverage::evidence::observe(actor, "check", call, result.is_ok());
+    result
+}
+
+async fn check_owner(
     engine: &Engine,
     actor: Option<&str>,
     call: &Call,
@@ -293,7 +346,8 @@ pub(super) async fn check(
         "laboratory" => Ok((Prepared::Laboratory, lab::check(call)?)),
         name => {
             let (instance, client) = engine.behaviors.attachment(name)?;
-            let offer = client.handle(actor, Intent::Check(call.clone())).await?;
+            let native = subscription::resolve(engine, actor, call).await?;
+            let offer = client.handle(actor, Intent::Check(native)).await?;
             Ok((
                 Prepared::Client(instance, client, offer["guard"].clone()),
                 offer.get("review").and_then(Value::as_bool).unwrap_or(true),
@@ -310,7 +364,26 @@ pub(super) async fn apply(
     t: &Trace,
     index: usize,
 ) -> Result<Value, String> {
-    let ticket = digest(&(&t.binding, &t.ticket, index))?;
+    let result = apply_owner(engine, actor, prepared, call, t, index).await;
+    #[cfg(all(geist_owner_audit, debug_assertions))]
+    coverage::evidence::observe(actor, "apply", call, result.is_ok());
+    result
+}
+
+async fn apply_owner(
+    engine: &Engine,
+    actor: Option<&str>,
+    prepared: Prepared,
+    call: &Call,
+    t: &Trace,
+    index: usize,
+) -> Result<Value, String> {
+    let ticket = if let Some(destination) = t.children.get(index) {
+        if destination.payload != digest(call)? { return Err("Destination payload changed".into()); }
+        destination.key.clone()
+    } else {
+        digest(&(&t.binding, &t.ticket, index))?
+    };
     match prepared {
         Prepared::Native(a) => act(engine, actor, *a).await,
         Prepared::Client(instance, client, guard) => {
@@ -322,7 +395,7 @@ pub(super) async fn apply(
                     actor,
                     Intent::Apply {
                         guard,
-                        call: call.clone(),
+                        call: subscription::resolve(engine, actor, call).await?,
                         binding: t.binding.clone(),
                         ticket,
                         expires_at_ms: t.expires_at_ms,
@@ -523,6 +596,7 @@ pub(super) async fn discover(
     args: Value,
 ) -> Result<Value, String> {
     match name.as_str() {
+        "native" if args.get("extension").is_some() => coverage::dynamic(engine, actor, args),
         "native" => coverage::page(args),
         "engine" if args.is_null() => act(engine, actor, Action::InspectCanvases).await,
         "protein" | "engine" => {
@@ -574,6 +648,9 @@ pub(super) async fn offer(
     let permission = match call.owner.as_str() {
         "engine" => action(&call)?.behavior_permission(),
         "protein" => Some("record:read"),
+        "desktop" if call.member == "bench/group" && call.args.get("subscription").is_some() => Some("record:read"),
+        "desktop" if call.member == "bench/keep" && call.args.pointer("/group_query/subscription").is_some() => Some("record:read"),
+        "laboratory" if matches!(call.member.as_str(),"form"|"ports") => Some("record:read"),
         "laboratory" if write => Some("record:update"),
         _ => None,
     };
@@ -584,13 +661,14 @@ pub(super) async fn offer(
         let value = read(engine, actor, &call).await?;
         (false, Value::Null, Some(value))
     };
-    let schema = describe(
-        engine,
-        actor,
-        Some(call.owner.clone()),
-        Some(call.member.clone()),
-    )
-    .await?;
+    let description=describe(engine,actor,Some(call.owner.clone()),Some(call.member.clone()));
+    #[cfg(target_os="linux")]
+    let schema=description.await?;
+    #[cfg(not(target_os="linux"))]
+    let schema=if lab::is_kernel(&call) {
+        engine.geist(actor,Request::Describe{owner:Some(call.owner.clone()),member:Some(call.member.clone())})
+            .await.map_err(error)?
+    } else { description.await? };
     Ok(
         json!({"id":id,"call":call,"version":call.version,"schema":schema,
         "mode":if write{"action"}else{"observation"},"required_permission":permission,"subject_check":true,

@@ -203,7 +203,7 @@ pub struct Revisions {
 /// Entries are the authorized candidates in the swept old/new volume,
 /// explicit selections and previous members. Missing previous members exit.
 /// A revision invalidates stationary candidates as well as moving ones.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Tracker {
     slots: BTreeMap<Subject, Slot>,
     previous: Option<(u64, Revisions, Volume, Selection)>,
@@ -231,6 +231,16 @@ impl Tracker {
         selection: Selection,
         candidates: &[Candidate],
     ) -> Result<Vec<Change>, &'static str> {
+        self.update_scoped(now, revisions, area, selection, candidates, None)
+    }
+
+    /// A scope is the owner's complete affected set for a role or grant
+    /// revision. None conservatively rotates all memberships. A change of
+    /// the actual per-member permission always wins over this hint.
+    pub fn update_scoped(
+        &mut self, now: u64, revisions: Revisions, area: Volume, selection: Selection,
+        candidates: &[Candidate], changed: Option<&BTreeSet<Subject>>,
+    ) -> Result<Vec<Change>, &'static str> {
         if !area.valid() || candidates.len() > 65_536 {
             return Err("invalid volume or candidate budget");
         }
@@ -242,9 +252,10 @@ impl Tracker {
                 // A direct caller supplies a full candidate slice. Refuse
                 // stale edits without letting a cached grant survive one.
                 // Index::update enforces the same rule from its dirty set.
+                let mut ids = BTreeSet::new();
                 if candidates.len() != self.slots.len()
                     || candidates.iter().any(|c| {
-                        self.slots.get(&c.subject).is_none_or(|s| {
+                        !ids.insert(c.subject) || self.slots.get(&c.subject).is_none_or(|s| {
                             s.local != area.local(c.point_m)
                                 || s.listed != c.listed
                                 || s.excluded != c.excluded
@@ -275,6 +286,7 @@ impl Tracker {
         ordered.sort_unstable_by_key(|c| c.subject);
         for c in ordered {
             let subject = c.subject;
+            let renewed = renewed && changed.is_none_or(|set| set.contains(&subject));
             let local = area.local(c.point_m);
             if !local.into_iter().all(f64::is_finite) || map.contains_key(&subject) {
                 return Err("invalid or ambiguous subject");
@@ -458,8 +470,8 @@ impl Arbiter {
         self.leases.retain(|_, claim| claim.binding != binding);
     }
 
-    /// Resolve one round for an authorized set. Atomic groups precede
-    /// single-channel requests. A successful preemption retires all leases of
+    /// Resolve one round for an authorized set. Single and multi-channel
+    /// requests share one priority order. A successful preemption retires all leases of
     /// the displaced activation, including its remaining timer sequence.
     pub fn resolve(
         &mut self,
@@ -475,8 +487,6 @@ impl Arbiter {
                 (claim.until_ns <= now || !active(channel, claim)).then_some(claim.binding)
             })
             .collect();
-        self.leases
-            .retain(|_, claim| !retired.contains(&claim.binding));
         let mut priorities = BTreeSet::new();
         let mut bindings = BTreeSet::new();
         let mut count = 0;
@@ -492,16 +502,17 @@ impl Arbiter {
             for &channel in &g.channels {
                 if !priorities.insert((channel, g.claim.priority))
                     || self.owner(channel).is_some_and(|old| {
-                        old.binding != g.claim.binding && old.priority == g.claim.priority
+                        !retired.contains(&old.binding)
+                            && old.binding != g.claim.binding && old.priority == g.claim.priority
                     })
                 {
                     return Err("equal priority on shared channel");
                 }
             }
         }
+        self.leases.retain(|_, claim| !retired.contains(&claim.binding));
         groups.sort_unstable_by_key(|g| {
             (
-                g.channels.len() == 1,
                 std::cmp::Reverse(g.claim.priority),
                 g.claim.binding,
             )

@@ -1,5 +1,6 @@
 //! Spatial editing for local workspaces. Every edit shares the scene worker's
 //! version check, journal undo group and existing World record-change path.
+pub(crate) mod behavior;
 mod bulk_material;
 mod controls;
 mod copies;
@@ -31,6 +32,7 @@ pub(crate) enum Job {
     Physical(super::physical::Request),
     Planar(super::kanban::gesture::Request),
     Item(super::item::Request),
+    Behavior(behavior::Request),
     Kanban(super::kanban::arrange::Request),
     Compose(super::compose::Request),
 }

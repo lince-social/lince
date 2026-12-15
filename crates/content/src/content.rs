@@ -497,6 +497,9 @@ impl Content {
                 if gained {
                     self.w.stage_focus = Some(item);
                 } else {
+                    if let Some((source, node)) = self.w.pressed && source == item {
+                        self.w.native_event(node, crate::NativeEvent::Cancelled);
+                    }
                     if self.w.stage_focus == Some(item) {
                         self.w.stage_focus = None;
                     }
@@ -570,6 +573,7 @@ impl Content {
                 if live
                     && let Some((_, h)) = self.w.rows.handlers.get(&n).and_then(|h| h.value.clone())
                 {
+                    self.w.native_event(n, crate::NativeEvent::Value(fraction, phase));
                     h(&mut self.w, n, fraction, phase);
                 }
             }
@@ -830,6 +834,9 @@ impl Content {
     }
 
     fn run_action(&mut self, a: &Action, n: NodeIdx) {
+        if self.w.rows.handlers.get(&n).is_some_and(|h| h.click.is_some()) {
+            self.w.native_event(n, crate::NativeEvent::Activated);
+        }
         self.w.perform_action(a, n);
     }
 
@@ -1080,7 +1087,11 @@ impl Content {
                     self.dropped_press.push((item, button));
                     return;
                 }
+                if let Some((_,old)) = self.w.pressed {
+                    self.w.native_event(old, crate::NativeEvent::Cancelled);
+                }
                 self.w.pressed = Some((item, n));
+                self.w.native_event(n, crate::NativeEvent::Pressed);
                 self.w.drag_press(item, n, local);
                 self.w.held_press(item, n, local);
                 if self.w.rows.handlers.get(&n).is_some_and(|h| h.focusable) {
@@ -1128,6 +1139,12 @@ impl Content {
                     return;
                 }
                 let pressed = self.w.pressed.take();
+                if let Some((_, old)) = pressed {
+                    self.w.native_event(old, if pressed == Some((item,n)) && self.w.rows.is_live(n)
+                        && self.w.rows.ver[n as usize] == bind_gen {
+                        crate::NativeEvent::Released
+                    } else { crate::NativeEvent::Cancelled });
+                }
                 if pressed == Some((item, n))
                     && self.w.rows.is_live(n)
                     && self.w.rows.ver[n as usize] == bind_gen
@@ -1137,7 +1154,9 @@ impl Content {
                 }
             }
             PointerKind::Cancel => {
-                self.w.pressed = None;
+                if let Some((_, old)) = self.w.pressed.take() {
+                    self.w.native_event(old, crate::NativeEvent::Cancelled);
+                }
                 let _ = self.w.drag_press_over();
                 self.w.held_end(false);
             }

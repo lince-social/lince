@@ -198,6 +198,24 @@ impl Checked {
         &self.feedthrough
     }
 
+    /// Additional policy for proposed decisions. Use the checked arena's
+    /// original operands so a wrapped integer can never appear well-formed.
+    pub(crate) fn numeric_result_valid(&self, out: &[Value]) -> bool {
+        let whole = |n: NodeIx| out[n as usize].as_int();
+        self.form.nodes.iter().zip(out).all(|(&op, &value)| {
+            if let Value::Real(v) = value { return v.is_finite(); }
+            if !matches!(value,Value::Int(_)) { return true; }
+            match op {
+                Op::Add(a,b) => whole(a).zip(whole(b)).and_then(|(x,y)|x.checked_add(y)).is_some(),
+                Op::Sub(a,b) => whole(a).zip(whole(b)).and_then(|(x,y)|x.checked_sub(y)).is_some(),
+                Op::Mul(a,b) => whole(a).zip(whole(b)).and_then(|(x,y)|x.checked_mul(y)).is_some(),
+                Op::Div(a,b) => whole(a).zip(whole(b)).and_then(|(x,y)|x.checked_div(y)).is_some(),
+                Op::Neg(a) => whole(a).and_then(i64::checked_neg).is_some(),
+                _ => true,
+            }
+        })
+    }
+
     /// The one evaluator: every node, in order, over the node's port values and state slots,
     /// into `out` (cleared first). A checked form never meets values of the wrong kind; integer
     /// arithmetic wraps and an integer division by zero gives 0.

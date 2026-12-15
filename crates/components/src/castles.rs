@@ -148,6 +148,10 @@ impl Castles {
         self.push(w, CastleOp::Delete { file });
     }
 
+    pub fn refresh(&self, w: &mut World) {
+        self.push(w, CastleOp::Refresh);
+    }
+
     fn push(&self, w: &mut World, op: CastleOp) {
         self.ops.borrow_mut().push(op);
         w.set(self.busy, true);
@@ -273,7 +277,7 @@ pub fn castles_component(castles: Rc<Castles>) -> Builder {
             heading,
             Icon::Reset,
             "Refresh custom Castles from disk",
-            move |w| c.push(w, CastleOp::Refresh),
+            move |w| c.refresh(w),
         );
         crate::parts::label(
             w,

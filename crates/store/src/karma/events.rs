@@ -40,6 +40,10 @@ pub async fn ingest_page(pool: &SqlitePool, now: DateTime<Utc>) -> Result<usize,
     .await?;
     for row in &rows {
         let kind = match row.try_get::<&str, _>("kind")? {
+            "startup" => EventKind::Startup,
+            "owner" => EventKind::Owner,
+            "boundary" => EventKind::Boundary,
+            "job" => EventKind::Job,
             "fact" => EventKind::Fact,
             "signal" => EventKind::Signal,
             "decision" => EventKind::Decision,
@@ -165,3 +169,37 @@ pub async fn signal(
         .and_then(|number| nucleus::DecimalValue::parse_inferred(number).ok())
         .map(|number| (number, observed_at)))
 }
+
+/// An event carries only source identity. Raw data stays in its owner's
+/// retention domain. Interest and generation are captured in the same write.
+pub async fn host_event(
+    pool:&SqlitePool, actor:Option<&str>, kind:EventKind, subject:&str, source:&str, at:DateTime<Utc>,
+) -> Result<bool,StoreError> {
+    if !matches!(kind,EventKind::Startup|EventKind::Owner|EventKind::Boundary|EventKind::Job)
+        || source.is_empty() || source.len()>512 || subject.is_empty() || subject.len()>512
+        || source.contains(char::is_control) || subject.contains(char::is_control) {
+        return Err(protocol("Invalid owner occurrence"));
+    }
+    let ancestry = super::geist::ancestry();
+    if ancestry.len()>=16 { return Err(protocol("Host event chain exhausted")); }
+    let identity = nucleus::json::sha256_hex(&("karma.host-event.v1",actor,kind,subject,source)).map_err(protocol)?;
+    let key = if kind==EventKind::Startup { "" } else { subject };
+    let mut tx=crate::write_tx(pool).await?;
+    let reserved=sqlx::query("INSERT OR IGNORE INTO karma_host_publication(source,kind,subject,at) VALUES(?,?,?,?)")
+        .bind(&identity).bind(kind.name()).bind(subject).bind(at.to_rfc3339())
+        .execute(&mut *tx).await?.rows_affected();
+    if reserved==0 { tx.rollback().await?; return Ok(false); }
+    let n=sqlx::query("INSERT INTO karma_event_inbox(kind,subject,source,at,members,ancestry)
+        SELECT ?,?,?,?,json_group_object(i.program_uid,i.generation),?
+        FROM karma_event_interest i JOIN karma_program p ON i.program_uid=p.record_uid
+        WHERE i.kind=? AND i.subject=? AND (? OR p.owner_person_uid IS ?)
+            AND i.generation=p.handle_revision AND p.status='active'
+        HAVING count(*)>0")
+        .bind(kind.name()).bind(subject).bind(&identity).bind(at.to_rfc3339())
+        .bind(serde_json::to_string(&ancestry).map_err(protocol)?)
+        .bind(kind.name()).bind(key).bind(kind==EventKind::Startup).bind(actor)
+        .execute(&mut *tx).await?.rows_affected();
+    tx.commit().await?;
+    Ok(n>0)
+}
+

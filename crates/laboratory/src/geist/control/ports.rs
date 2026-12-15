@@ -65,7 +65,7 @@ pub fn discover(
 }
 
 pub struct Ports<'a> {
-    master: &'a mut Master,
+    master: lince_kernel::master::PreparedBoundary<'a>,
     schema: Schema,
     sense: Vec<Address>,
     grants: Vec<Grant>,
@@ -112,6 +112,8 @@ impl<'a> Ports<'a> {
             outputs,
         };
         schema.validate()?;
+        let master = master.prepare_boundary(addresses.into_iter().map(|Address(d, p)| (d, p)).collect())
+            .map_err(|e| format!("Cannot reserve these receivers: {e:?}"))?;
         Ok(Self {
             master,
             schema,
@@ -121,6 +123,24 @@ impl<'a> Ports<'a> {
             grants,
         })
     }
+    /// Require this before admitting a controller to a bounded numerical
+    /// loop. Unsupported domain state stays on the checked owner path.
+    pub fn bounded(&self) -> bool { self.master.bounded() }
+
+    pub fn drive_shared(
+        &mut self,
+        controllers: &mut super::ControllerSet,
+        until: u64,
+        budget: usize,
+        mut receipt: impl FnMut(u64, &[super::Receipt], &[Command]),
+    ) -> Result<(), String> {
+        self.advance(until, budget, |owner, now| {
+            controllers.tick(owner, now)?;
+            receipt(now, controllers.receipts(), controllers.effective());
+            Ok(controllers.next_deadline().unwrap_or(until))
+        })
+    }
+
     pub fn now(&self) -> u64 {
         self.master.now()
     }

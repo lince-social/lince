@@ -1,0 +1,13 @@
+{
+  "version":2,
+  "kind":"generated",
+  "sample":{"stream":"ambient","generation":"1","sequence":"31","token":"generated-audio",
+    "format":{"kind":"audio","rate":48000,"channels":2,"frames":800,"sample":"f32-le"},
+    "interval":{"epoch":"7","start_ns":"500000000","end_ns":"516666666","uncertainty_ns":"0"},
+    "calibration":"1"},
+  "frames":600,"fps":60,"sample_bytes":6400,
+  "expected_pulses":[30,150,270,390,510],
+  "expected_end_ns":["516666666","2516666666","4516666666","6516666666","8516666666"],
+  "refused":[{"kind":"image","width":32,"height":16,"stride":127,"colour":"srgb","turns":0,"pixels":"rgba8"},
+             {"kind":"audio","rate":48000,"channels":2,"frames":0,"sample":"f32-le"}]
+}

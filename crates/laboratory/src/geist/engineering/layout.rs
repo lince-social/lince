@@ -47,6 +47,10 @@ pub struct Extraction {
 
 impl Layout {
     pub fn extract(&self) -> Result<Extraction, String> {
+        self.extract_with_rules(2, 1)
+    }
+
+    pub(super) fn extract_with_rules(&self, minimum: u32, spacing: u32) -> Result<Extraction, String> {
         let s = self.resistor;
         let [x, y, r, t] = s.strip;
         let width = t.checked_sub(y).ok_or("reversed sheet width")?;
@@ -79,13 +83,19 @@ impl Layout {
         // The teaching deck requires at least two sheet cells across every neck.
         for (lines, length, stride, pitch) in [(n, w, n, 1usize), (w, n, 1, n)] {
             for line in 0..lines {
+                let mut gap = 0;
                 let mut run = 0;
                 for pos in 0..=length {
                     if pos < length && active[line * pitch + pos * stride] {
+                        if gap > 0 && gap < spacing {
+                            return Err("opening below process spacing".into());
+                        }
+                        gap = 0;
                         run += 1;
-                    } else if run == 1 {
+                    } else if run > 0 && run < minimum {
                         return Err("neck below process width".into());
                     } else {
+                        gap += 1;
                         run = 0;
                     }
                 }

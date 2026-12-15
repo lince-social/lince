@@ -144,6 +144,38 @@ impl Lease {
         Arc::ptr_eq(&self.surface, &other.surface)
     }
 
+    /// Explicit grayscale conversion into a caller's already reserved RGBA8
+    /// slot. A linear CPU frame is read once under its existing lease. An
+    /// exported surface needs a synchronized luma readback, charged separately.
+    /// Returns the number of extra readback bytes, excluding the destination.
+    pub fn write_luma_rgba(&self, out: &mut [u8]) -> Result<usize, DecodeError> {
+        let [width, height] = self.layout.size.map(|n| n as usize);
+        let samples = width.checked_mul(height).ok_or(DecodeError::TooLarge)?;
+        if samples == 0 || samples.checked_mul(4) != Some(out.len()) {
+            return Err(DecodeError::TooLarge);
+        }
+        let mut write = |data: &[u8], stride: usize| {
+            if stride < width || stride.checked_mul(height).is_none_or(|n| n > data.len()) {
+                return Err(DecodeError::Malformed("Truncated luma plane".into()));
+            }
+            for (src, dst) in data.chunks_exact(stride).zip(out.chunks_exact_mut(width * 4)) {
+                for (&luma, pixel) in src[..width].iter().zip(dst.chunks_exact_mut(4)) {
+                    pixel.copy_from_slice(&[luma, luma, luma, 255]);
+                }
+            }
+            Ok(())
+        };
+        if let Some(buffer) = self.dma_buf() {
+            let data = buffer.sample(self.layout.size).ok_or(DecodeError::Unsupported)?;
+            write(&data, width)?;
+            Ok(data.len())
+        } else {
+            let picture = self.surface.picture.lock().map_err(|_| DecodeError::Unsupported)?;
+            write(&picture.bytes, self.layout.pitch as usize)?;
+            Ok(0)
+        }
+    }
+
     /// The luma at `(x, y)`, read in place.
     pub fn luma(&self, x: u32, y: u32) -> Option<u8> {
         if x >= self.layout.size[0] || y >= self.layout.size[1] {

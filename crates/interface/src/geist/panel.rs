@@ -9,8 +9,10 @@ use lince_content::{
 use lince_controls::{DropdownDef, dropdown, look};
 use lince_workspace::accordion::accordion;
 use nucleus::geist::{Catalogue, Request};
+mod connections;
 mod design;
 mod engineering;
+mod experiments;
 mod learning;
 mod site;
 
@@ -24,7 +26,7 @@ pub(crate) fn composer(w: &mut World, page: NodeIdx, target: Option<Placed>) {
         page,
         "geist-behavior",
         "Rules and models",
-        move |w, body| build(w, body, target),
+        move |w, body| { build(w, body, target); },
     );
     w.part_key(section, "geist-authority");
 }
@@ -42,7 +44,7 @@ fn input(w: &mut World, p: NodeIdx, label: &str, value: &str) -> NodeIdx {
 }
 
 fn parse(w: &World, f: NodeIdx) -> Result<Value, String> {
-    serde_json::from_str(&look::field_text(w, f)).map_err(|e| format!("Check the JSON. {e}"))
+    nucleus::geist::graph::decode(look::field_text(w, f).as_bytes()).map_err(|e| format!("Check the JSON. {e}"))
 }
 
 fn put(w: &mut World, f: NodeIdx, value: &Value) {
@@ -57,6 +59,7 @@ struct Editor {
     catalogue: Signal<Arc<Catalogue>>,
     formatted: Signal<Arc<str>>,
     draft: NodeIdx,
+    view: Signal<Arc<Value>>,
     event: NodeIdx,
     binding: NodeIdx,
     ticket: NodeIdx,
@@ -106,12 +109,15 @@ impl Editor {
         if prepare.is_some() {
             w.set(self.project, None);
         }
-        let inspect = matches!(&req, Request::Inspect { .. });
+        let inspect = matches!(&req, Request::Inspect { .. } | Request::ImportBinding { .. } | Request::Retarget { .. }
+            | Request::OutputSignal { .. } | Request::Migrate { .. });
+        let previous = (inspect || matches!(&req, Request::Rehearse {..} | Request::Plan {..}))
+            .then(||look::field_text(w,self.draft));
         let job_result = matches!(&req, Request::Train{operation,..}
             if operation != "DescribeProvider" && operation.get("Prepare").is_none());
         let coverage = matches!(&req, Request::Coverage);
         let browse = Catalogue::tracks(&req).then(|| req.clone());
-        let list = matches!(&req, Request::List | Request::History { .. })
+        let list = matches!(&req, Request::List | Request::Find { .. } | Request::History { .. })
             || matches!(&req, Request::Train{operation, ..} if operation == "List");
         handle.spawn(async move {
             let result = engine
@@ -139,8 +145,12 @@ impl Editor {
                         if let Some(inputs) = prepare {
                             w.set(self.project, Some((inputs, value.clone())));
                         }
-                        if inspect && value["draft"].is_object() {
+                        let unchanged=previous.as_ref().is_none_or(|s|*s==look::field_text(w,self.draft));
+                        if unchanged && inspect && value["draft"].is_object() {
                             put(w, self.draft, &value["draft"]);
+                            w.set(self.view,Arc::new(value["draft"].clone()));
+                        } else if previous.is_some() && let Ok(current)=parse(w,self.draft) {
+                            w.set(self.view,Arc::new(current));
                         }
                         if value["binding"]["uid"].is_string() {
                             put(w, self.binding, &value["binding"]);
@@ -159,9 +169,10 @@ impl Editor {
                         }
                         self.say(
                             w,
-                            value[if coverage { "summary" } else { "status" }]
+                            if !unchanged { "The response is for an earlier draft. Your edits have been kept." }
+                            else { value[if coverage { "summary" } else { "status" }]
                                 .as_str()
-                                .unwrap_or("Ready. Inspect the response below."),
+                                .unwrap_or("Ready. Inspect the response below.") },
                         );
                         w.set(self.page, 0);
                         w.set(self.formatted, text);
@@ -196,6 +207,7 @@ impl Editor {
             serde_json::from_value::<nucleus::geist::Draft>(d.clone())
                 .map_err(|e| e.to_string())?;
             put(w, self.draft, &d);
+            w.set(self.view,Arc::new(d));
             Ok(())
         });
         self.say(
@@ -246,7 +258,17 @@ impl Editor {
     }
 }
 
-fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
+pub(super) fn karma(w:&mut World, p:NodeIdx, draft:lince_life::karma::BehaviorDraft) {
+    // The embedded editor has exactly the same authority as the standalone
+    // one. No automation may grant itself access via a different entry point.
+    let p=look::column(w,p,6.);
+    w.part_key(p,"geist-authority");
+    let shortcuts=look::column(w,p,4.);
+    let editor=build(w,p,None);
+    connections::karma(w,shortcuts,editor,draft);
+}
+
+fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) -> Editor {
     let uid = match target {
         Some(Placed::Item(id)) => subject(w, id),
         Some(Placed::Window(id)) => presentation::uid(w, id),
@@ -269,7 +291,7 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
         p,
         look::BODY,
         look::INK,
-        "Choose what to read and change. Preview works without applying the actions. Saved behaviors start disabled.",
+        "Saved behaviors start disabled. Live preview reads the selected sources and may contact a provider. Rehearse in Behavior connections to use only a recording.",
     );
     let status = w.signal(Arc::<str>::from(
         "Choose a feature or open a saved behavior.",
@@ -294,6 +316,7 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
         catalogue: w.signal(Arc::new(Catalogue::default())),
         formatted: w.signal(Arc::<str>::from("")),
         draft: behavior,
+        view: w.signal(Arc::new(draft)),
         event,
         binding,
         ticket,
@@ -306,15 +329,15 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
     browse(w, choice, editor, uid.as_deref());
     for (name, cmd) in [
         ("Validate", "validate"),
-        ("Preview", "preview"),
+        ("Live preview", "preview"),
         ("Save new", "install"),
-        ("Replace saved", "replace"),
+        ("Compare revisions", "revision-plan"),
     ] {
         editor.command(w, preview, name, move |w| {
             let draft = parse(w, behavior)?;
             Ok(match cmd {
                 "preview" => json!({"do":"preview","draft":draft,"event":parse(w,event)?}),
-                "replace" => json!({"do":"install","draft":draft,"replace":parse(w,binding)?}),
+                "revision-plan" => json!({"do":cmd,"draft":draft,"binding":parse(w,binding)?}),
                 _ => json!({"do":cmd,"draft":draft}),
             })
         });
@@ -323,6 +346,7 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
     manage(w, lifecycle, editor);
     learning::controls(w, tools, editor);
     engineering::controls(w, tools, editor);
+    experiments::controls(w, tools, editor, uid.as_deref());
     design::controls(w, tools, editor);
     accordion(w, tools, "geist-custom", "All operations", move |w, p| {
         let request = input(w, p, "Geist request", r#"{"do":"describe"}"#);
@@ -350,10 +374,12 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) {
         });
     });
     editor.response(w, p);
+    editor
 }
 
 fn browse(w: &mut World, p: NodeIdx, e: Editor, uid: Option<&str>) {
     let call=input(w,p,"Operation",&json!({"owner":"desktop","member":if uid.is_some_and(|s|s.starts_with("window/")){"window"}else if uid.is_some(){"item"}else{"workspace"},"subject":uid.unwrap_or(""),"version":1}).to_string());
+    connections::controls(w,p,e,call,uid);
     let row = look::wrap_row(w, p);
     e.command(w, row, "Owners", |_| Ok(json!({"do":"describe"})));
     e.command(w, row, "Browse", move |w| {
@@ -631,6 +657,15 @@ fn policy_controls(w: &mut World, p: NodeIdx, e: Editor) {
             Ok(())
         })
         });
+        for (name,field) in [("Prepare model","prepare_only"),("Retire model","retire")] {
+            e.command(w,p,name,move |w|{
+                let draft = parse(w,e.draft)?;
+                if !draft["runtime"]["model"].is_object() { return Err("Choose a model artifact first".into()); }
+                let mut task = json!({"infer_artifact":draft["runtime"],"budget_ms":draft["budget_ms"]});
+                task[field] = json!(true);
+                Ok(json!({"do":"model","task":task}))
+            });
+        }
         let socket = input(w, p, "Local provider socket", "");
         let row = look::wrap_row(w, p);
         for (label, attach) in [("Connect provider", true), ("Disconnect provider", false)] {
@@ -655,6 +690,11 @@ fn policy_controls(w: &mut World, p: NodeIdx, e: Editor) {
 fn manage(w: &mut World, p: NodeIdx, e: Editor) {
     let row = look::wrap_row(w, p);
     e.command(w, row, "Saved behaviors", |_| Ok(json!({"do":"list"})));
+    let filter=input(w,p,"Find behavior by name or UID","");
+    let search=look::wrap_row(w,p);
+    for (label,state) in [("Find all",None),("Running",Some("enabled")),("Paused",Some("paused"))] {
+        e.command(w,search,label,move|w|Ok(json!({"do":"find","status":state,"query":look::field_text(w,filter)})));
+    }
     for (name, op) in [("Open", "inspect"), ("History", "history")] {
         e.command(w, row, name, move |w| {
             Ok(json!({"do":op,"binding":parse(w,e.binding)?}))
@@ -747,6 +787,9 @@ fn manage(w: &mut World, p: NodeIdx, e: Editor) {
             );
             let proof = input(w, p, "Owner receipt or evidence", "");
             let row = look::wrap_row(w, p);
+            e.command(w,row,"Retry confirmed unapplied action",move|w|Ok(json!({"do":"redeliver",
+                "binding":parse(w,e.binding)?,"ticket":look::field_text(w,e.ticket),
+                "evidence":look::field_text(w,proof)})));
             for (label, applied) in [("Confirm effect", true), ("Close without effect", false)] {
                 e.command(w,row,label,move|w|Ok(json!({"do":"reconcile","binding":parse(w,e.binding)?,"ticket":look::field_text(w,e.ticket),"applied":applied,"evidence":look::field_text(w,proof)})));
             }

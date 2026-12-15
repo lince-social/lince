@@ -141,7 +141,9 @@ pub fn run(directory: &Path) -> crate::Result<()> {
     })
 }
 
-async fn handle(cell: &cell::Cell, request: Request) -> crate::Result<Response> {
+/// Execute one request on a Cell supplied by the host. Both the process
+/// protocol and the private Geist sessions use this boundary.
+pub async fn handle(cell: &cell::Cell, request: Request) -> crate::Result<Response> {
     let engine = cell.engine();
     Ok(match request {
         Request::Action { action } => {

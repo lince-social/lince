@@ -10,6 +10,7 @@ const WATT: Dim = JOULE.per(Dim::TIME);
 /// `symbol` as a dimension and the factor that takes a value in it to SI base units.
 pub fn unit(symbol: &str) -> Option<(Dim, f64)> {
     Some(match symbol {
+        "1" => (Dim::NONE, 1.0),
         "m" => (Dim::LENGTH, 1.0),
         "km" => (Dim::LENGTH, 1e3),
         "cm" => (Dim::LENGTH, 1e-2),

@@ -7,6 +7,11 @@ use super::{
 };
 use crate::geist::site::{self, Plan, Rejection, Study};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+mod surveyed;
+mod installed;
+pub use installed::{Installed,Timber};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct OptionSummary {
@@ -22,11 +27,32 @@ pub struct OptionSummary {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Construction {
     pub source: Digest,
+    /// Local timber number → durable object in the surveyed camera layer.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub source_tracks: BTreeMap<u64, u64>,
     pub alternatives: Vec<OptionSummary>,
     pub frontier: Vec<usize>,
     pub rejected: Vec<Rejection>,
     pub unresolved: Vec<String>,
     pub selected: Option<Box<Plan>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<Revision>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Revision {
+    pub prior: Digest,
+    pub reuse: site::Reuse,
+    pub changed_trees: Vec<u64>,
+    pub changed_ground: bool,
+    pub effects: Vec<Effect>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Effect {
+    pub prior_choice: Digest,
+    pub tree: u64,
+    pub dependency: site::Impact,
 }
 
 impl Request {
@@ -60,6 +86,7 @@ impl World {
         let mut layer = Layer {
             pin: study.capture.clone(),
             tracks: Default::default(),
+            stems: None,
         };
         for t in study.trees.iter().filter(|t| t.present) {
             let height = t
@@ -100,23 +127,60 @@ impl World {
 
     pub(super) fn build(
         &mut self,
+        prior: Option<&Study>,
         study: &Study,
         select: Option<Digest>,
         stop: &dyn Fn() -> bool,
     ) -> Result<Construction, String> {
-        let mut surveyed = World::surveyed(&self.owner, study)?;
-        surveyed.revision = self.revision;
-        if digest(&surveyed)? != digest(self)? {
-            return Err("survey, protected areas or opening balances have changed".into());
+        let source_tracks = self.track_bindings(study)?;
+        let mut planner = site::Planner::default();
+        let mut revision = if let Some(old) = prior {
+            if old.grant != study.grant || old.registration.frame != study.registration.frame
+                || old.capture.camera != study.capture.camera
+            {
+                return Err("Compare revisions within one authorized survey frame".into());
+            }
+            let previous = planner.run(old, stop)?;
+            let tree_index = |s: &Study| {
+                s.trees.iter().map(|t| Ok((t.id, digest(t)?)))
+                    .collect::<Result<std::collections::BTreeMap<_, _>, String>>()
+            };
+            let old_trees = tree_index(old)?;
+            let trees = tree_index(study)?;
+            let mut changed_trees = old_trees.keys().chain(trees.keys()).copied()
+                .filter(|id| old_trees.get(id) != trees.get(id)).collect::<Vec<_>>();
+            changed_trees.sort_unstable();
+            changed_trees.dedup();
+            let mut effects = vec![];
+            for plan in &previous.alternatives {
+                let choice = digest(&(previous.source, plan))?;
+                for &tree in &changed_trees {
+                    if plan.reservations.contains_key(&tree) {
+                        effects.push(Effect {
+                            prior_choice: choice, tree, dependency: plan.impact(tree),
+                        });
+                    }
+                }
+            }
+            Some(Revision {
+                prior: previous.source, reuse: Default::default(), changed_trees, effects,
+                changed_ground: old.size != study.size || old.elevations_m != study.elevations_m
+                    || old.drainage != study.drainage || old.obstacles != study.obstacles,
+            })
+        } else { None };
+        let r = planner.run(study, stop)?;
+        if let Some(edit) = &mut revision {
+            edit.reuse = planner.reuse();
         }
-        let r = site::run(study, stop)?;
         let mut result = Construction {
             source: r.source,
+            source_tracks,
             alternatives: Vec::new(),
             frontier: r.frontier,
             rejected: r.rejected,
             unresolved: r.unresolved,
             selected: None,
+            revision,
         };
         for plan in r.alternatives {
             let choice = digest(&(r.source, &plan))?;
@@ -140,11 +204,24 @@ impl World {
             .selected
             .as_ref()
             .ok_or("stale construction choice")?;
+        // A promoted standing proxy is consumed exactly once. Protect
+        // edited or material-bearing proxies in track_bindings.
+        let used: std::collections::BTreeSet<_> = plan.reservations.keys()
+            .map(|tree| result.source_tracks.get(tree).copied().ok_or("Missing source tree"))
+            .collect::<Result<_, _>>()?;
+        let remove = self.parts.iter().filter_map(|(&id, part)| match &part.origin {
+            Origin::Observation { camera, subject } if *camera == study.capture.camera
+                && used.contains(subject) => Some((id, part.revision)),
+            _ => None,
+        }).collect::<BTreeMap<_, _>>();
+        if !remove.is_empty() {
+            self.edit(super::Geometry { remove, put: vec![] }, None)?;
+        }
         let layer = self
             .observations
             .get_mut(&study.capture.camera)
             .ok_or("missing observation layer")?;
-        for &tree in plan.reservations.keys() {
+        for tree in used {
             layer
                 .tracks
                 .get_mut(&tree)
@@ -193,6 +270,9 @@ impl World {
             )?;
         }
         self.ledger = Some(plan.ledger.clone());
+        self.construction = Some(Box::new(Installed::from_plan(
+            study, plan, result.source, &result.source_tracks, &self.parts,
+        )?));
         self.validate()?;
         Ok(result)
     }

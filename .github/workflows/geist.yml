@@ -2,6 +2,10 @@ name: Geist integration
 on:
   workflow_dispatch:
     inputs:
+      acceptance:
+        description: Run the complete software suite, seed study and both worker comparisons
+        type: boolean
+        default: true
       measurement:
         description: Include optimized training comparisons, timing and allocation programs
         type: boolean
@@ -30,9 +34,16 @@ env:
 jobs:
   assemble:
     runs-on: ubuntu-24.04
-    timeout-minutes: 210
+    timeout-minutes: 350
+    outputs:
+      archive: ${{ steps.publish.outputs.archive }}
+      manifest: ${{ steps.publish.outputs.manifest }}
+      index: ${{ steps.seal.outputs.index }}
+      matrix: ${{ steps.seal.outputs.matrix }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master
@@ -46,26 +57,33 @@ jobs:
           fallback-scope: stage-checks
       - name: Compile product, headless and integration targets
         shell: bash
+        env:
+          LINCE_GEIST_SOURCE_AUDIT: ${{ github.sha }}
         run: |
           set -eo pipefail
           sudo apt-get install -y --no-install-recommends patchelf
           mkdir -p target
+          # The public debug archive contains only a digest. A fresh,
+          # off-artifact capability enables this run's native owner counters.
+          (umask 077; openssl rand 32 > "$RUNNER_TEMP/geist-audit-key")
+          export LINCE_GEIST_AUDIT_DIGEST="$(sha256sum "$RUNNER_TEMP/geist-audit-key" | cut -d' ' -f1)"
           : > target/messages.jsonl
           assemble() {
             local progress=--keep-going
             if [[ "$1" == test ]]; then progress=--no-fail-fast; fi
             cargo "$@" --locked "$progress" --message-format=json-render-diagnostics | tee -a target/messages.jsonl | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
           }
+          python3 -IB .github/scripts/geist_inventory.py plan
           python3 -I -B .github/scripts/geist_examples.py
           packages=(-p lince --features lince/facade,lince/park
                     -p lince-cell -p engine -p lince-laboratory -p nucleus
                     -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics
                     -p lince-kernel -p lince-journal -p lince-workspace -p lince-content
                     -p lince-karma -p store -p lince-simulation -p lince-ecad
-                    -p lince-controls -p lince-worker -p lince-wire)
-          targets=(--lib --test geist --test geist_plan --test geist_project --test geist_control --test geist_learning
-                   --test karma_geist --test geist_karma --test karma_preview
-                   --test karma_occurrence --test workspace_definition_import)
+                    -p lince-controls -p lince-worker -p lince-wire -p lince-av)
+          python3 -IB .github/scripts/geist_acceptance.py targets "${packages[@]}" > target/geist-targets
+          mapfile -t targets < target/geist-targets
+          targets=(--lib "${targets[@]}")
           # Check the joined product and tests before the cost of linking.
           # Include independently runnable owners even when another owner fails.
           assemble check "${packages[@]}" "${targets[@]}" --bin lince --bin lince-laboratory-worker
@@ -84,26 +102,50 @@ jobs:
             assemble test --release --no-run -p lince-laboratory --test geist_timing --test geist_allocations --test geist_seeds || failed=1
           fi
           exit "$failed"
-      - name: Preserve compatible inputs
-        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
-      - name: Prepare the local test suite
+      - name: Prepare the regular suite and record the archive digest
+        id: publish
         run: |
           python3 -I -B .github/scripts/geist_bundle.py target/messages.jsonl
           tar -C target -cf - geist-suite | pigz -1 > target/geist-suite.tar.gz
+          python3 -IB .github/scripts/geist_acceptance.py publish regular target/geist-suite.tar.gz
       - name: Publish prebuilt programs
         uses: actions/upload-artifact@v4
         with:
           name: geist-suite-${{ github.sha }}
-          path: target/geist-suite.tar.gz
+          path: target/geist-suite.tar.gz*
           retention-days: 5
           if-no-files-found: error
           compression-level: 0
-      - name: Run integrated checks
-        run: python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite --output target/geist-actions
+      - name: Run integrated checks against the exact prebuilt revision
+        id: product
+        shell: bash
+        env:
+          LINCE_GEIST_SOURCE_AUDIT: ${{ github.sha }}
+        run: |
+          args=()
+          if [[ "${{ inputs.acceptance }}" == true ]]; then args+=(--full); fi
+          python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
+            --revision "$GITHUB_SHA" --output target/geist-actions "${args[@]}"
+      - name: Exercise the desktop with software rendering
+        id: desktop
+        if: ${{ !cancelled() && steps.publish.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          mkdir -p target/geist-actions
+          bash .github/test-desktop.sh target/geist-suite/lince 2>&1 | tee target/geist-actions/desktop.log
+      - name: Retire this run's owner counter key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/geist-audit-key"
+      - name: Reconcile owners, deployment scopes, program receipts and source paths
+        if: ${{ always() && inputs.acceptance }}
+        run: python3 -IB .github/scripts/geist_inventory.py report
+      - name: Record regular evidence even after a failed program
+        id: seal
+        if: always()
+        run: |
+          python3 -IB .github/scripts/geist_acceptance.py seal regular target/geist-actions \
+            target/geist-suite/suite.json "${{ steps.product.outcome }}" "${{ steps.desktop.outcome }}"
       - name: Preserve suite evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -111,20 +153,28 @@ jobs:
           name: geist-evidence-${{ github.sha }}
           path: target/geist-actions
           retention-days: 5
-          if-no-files-found: ignore
-      - name: Exercise the desktop with software rendering
-        if: ${{ !cancelled() && hashFiles('target/geist-suite/lince') != '' }}
-        run: bash .github/test-desktop.sh target/geist-suite/lince
+          if-no-files-found: error
+      - name: Preserve compatible inputs
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
 
-  # Keep the separate release build available from main after retiring the integration branch.
   measurements:
-    if: inputs.separate_measurements
+    if: inputs.acceptance || inputs.separate_measurements
+    outputs:
+      archive: ${{ steps.publish.outputs.archive }}
+      manifest: ${{ steps.publish.outputs.manifest }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 300
     env:
       CARGO_PROFILE_RELEASE_LTO: thin
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: ./.github/actions/rust-version
         id: toolchain
       - uses: dtolnay/rust-toolchain@master
@@ -136,27 +186,165 @@ jobs:
         with:
           scope: geist-release
       - name: Compile the optimized worker, integration studies and separate meters
+        id: publish
         shell: bash
         run: |
           set -eo pipefail
           sudo apt-get install -y --no-install-recommends patchelf
           mkdir -p target
+          cargo build --locked --release -p lince-laboratory --bin lince-laboratory-worker \
+            --message-format=json-render-diagnostics > target/release.jsonl
           cargo test --locked --release --no-run -p lince-laboratory \
             --test geist --test geist_learning --test geist_timing --test geist_allocations --test geist_seeds \
-            --message-format=json-render-diagnostics | tee target/release.jsonl \
+            --message-format=json-render-diagnostics | tee -a target/release.jsonl \
+            | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
+          # This binary is measured only on the isolated reference machine.
+          # Its ordinary equivalence case is part of the regular suite.
+          cargo test --locked --release --no-run -p lince-cell --features lince-cell/measure \
+            --test geist_dispatch --message-format=json-render-diagnostics | tee -a target/release.jsonl \
             | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
           python3 -IB .github/scripts/geist_bundle.py target/release.jsonl --measurements
           tar -C target -cf - geist-suite | pigz -1 > target/geist-release.tar.gz
+          python3 -IB .github/scripts/geist_acceptance.py publish release target/geist-release.tar.gz
       - uses: actions/upload-artifact@v4
         with:
           name: geist-release-${{ github.sha }}
-          path: target/geist-release.tar.gz
+          path: target/geist-release.tar.gz*
           retention-days: 5
           if-no-files-found: error
           compression-level: 0
+      - name: Compare supervised and PPO training against the same reference seeds
+        id: seeds
+        run: |
+          python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
+            --revision "$GITHUB_SHA" --output target/geist-seeds \
+            --performance --only test-laboratory-geist_seeds
+      - name: Retain failed seed outcomes and manifests
+        if: always()
+        run: |
+          python3 -IB .github/scripts/geist_acceptance.py seal seeds target/geist-seeds \
+            target/geist-suite/suite.json "${{ steps.seeds.outcome }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geist-evidence-seeds-${{ github.sha }}
+          path: target/geist-seeds
+          retention-days: 5
+          if-no-files-found: error
       - name: Preserve optimized inputs
         if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: ${{ steps.cache.outputs.paths }}
           key: ${{ steps.cache.outputs.key }}
+
+  compare:
+    name: Compare trials using the ${{ matrix.worker }} worker
+    # A failing unrelated owner or seed should still leave cross-profile data
+    # whenever its upstream jobs produced valid same-revision inputs.
+    needs: [assemble, measurements]
+    if: >-
+      ${{ !cancelled() && inputs.acceptance &&
+      needs.assemble.outputs.matrix != '' && needs.measurements.outputs.archive != '' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: [optimized, desktop]
+    env:
+      WORKER: ${{ matrix.worker }}
+      RELEASE_MANIFEST: ${{ needs.measurements.outputs.manifest }}
+      REGULAR_MANIFEST: ${{ needs.assemble.outputs.manifest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/linux-build
+      - uses: actions/download-artifact@v4
+        with:
+          name: geist-evidence-${{ github.sha }}
+          path: target/regular-evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: geist-release-${{ github.sha }}
+          path: target/optimized
+      - uses: actions/download-artifact@v4
+        if: matrix.worker == 'desktop'
+        with:
+          name: geist-suite-${{ github.sha }}
+          path: target/regular
+      - name: Verify archives, program manifests and the regular matrix
+        env:
+          REGULAR_INDEX: ${{ needs.assemble.outputs.index }}
+          REGULAR_MATRIX: ${{ needs.assemble.outputs.matrix }}
+          REGULAR_ARCHIVE: ${{ needs.assemble.outputs.archive }}
+          RELEASE_ARCHIVE: ${{ needs.measurements.outputs.archive }}
+        run: |
+          set -euo pipefail
+          python3 -IB .github/scripts/geist_acceptance.py reference target/regular-evidence \
+            "$REGULAR_INDEX" "$REGULAR_MATRIX" "$REGULAR_MANIFEST"
+          python3 -IB .github/scripts/geist_acceptance.py extract release \
+            target/optimized/geist-release.tar.gz "$RELEASE_ARCHIVE" "$RELEASE_MANIFEST"
+          if [[ "$WORKER" == desktop ]]; then
+            python3 -IB .github/scripts/geist_acceptance.py extract regular \
+              target/regular/geist-suite.tar.gz "$REGULAR_ARCHIVE" "$REGULAR_MANIFEST"
+          fi
+      - name: Replay the entire optimized matrix and retain each difference
+        id: compare
+        shell: bash
+        run: |
+          args=()
+          if [[ "$WORKER" == desktop ]]; then
+            args+=(--worker target/regular/geist-suite/lince)
+          fi
+          python3 -IB crates/laboratory/tests/geist_product.py target/optimized/geist-suite \
+            --revision "$GITHUB_SHA" --output "target/comparison-$WORKER" \
+            --full --only test-laboratory-geist --compare-matrix target/regular-evidence/matrix.json \
+            "${args[@]}"
+      - name: Record comparison status and digests
+        if: always()
+        run: |
+          python3 -IB .github/scripts/geist_acceptance.py seal "$WORKER" "target/comparison-$WORKER" \
+            target/optimized/geist-suite/suite.json "${{ steps.compare.outcome }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geist-evidence-${{ matrix.worker }}-${{ github.sha }}
+          path: target/comparison-${{ matrix.worker }}
+          retention-days: 5
+          if-no-files-found: error
+
+  evidence:
+    name: Reconcile software evidence and list missing measurements
+    if: ${{ !cancelled() && inputs.acceptance }}
+    needs: [assemble, measurements, compare]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: geist-evidence-*-${{ github.sha }}
+          path: target/reports
+      - uses: actions/download-artifact@v4
+        if: always()
+        with:
+          name: geist-evidence-${{ github.sha }}
+          path: target/reports/geist-evidence-${{ github.sha }}
+      - name: Account for every regular program, phase, seed and comparison
+        if: always()
+        run: python3 -IB .github/scripts/geist_acceptance.py aggregate target/reports target/geist-acceptance
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geist-acceptance-${{ github.sha }}
+          path: target/geist-acceptance
+          retention-days: 5
+          if-no-files-found: error
+      - name: Require classified native operations and positive and refusal receipts
+        if: ${{ always() && !cancelled() }}
+        run: python3 -IB .github/scripts/geist_acceptance.py native target/geist-acceptance

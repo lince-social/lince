@@ -90,7 +90,7 @@ struct Panel {
     adder: crate::adding::Adder,
 }
 struct Settings {
-    stop: AtomicBool,
+    stop: Arc<AtomicBool>,
     mode: AtomicU8,
     output: AtomicUsize,
 }
@@ -132,10 +132,11 @@ impl Panel {
                         p.source.replace(Some(source));
                         w.set(p.picture, Some(generation));
                         let settings = Arc::new(Settings {
-                            stop: AtomicBool::new(false),
+                            stop: Arc::new(AtomicBool::new(false)),
                             mode: AtomicU8::new(p.mode.get()),
                             output: AtomicUsize::new(p.output.get()),
                         });
+                        crate::geist::media::local::offer(w,camera.clone(),settings.stop.clone());
                         p.state.replace(Some(settings.clone()));
                         let (poster, status, adder, item) =
                             (w.poster(), p.status, p.adder.clone(), p.item);
@@ -347,7 +348,8 @@ pub fn declare(w: &mut World, item: ItemId, title: &str) {
         let row=look::wrap_row(w,root);
         look::button(w,row,"Previous camera",move |w| {let c=w.peek(camera).unwrap_or(0);w.set(camera,c.saturating_sub(1));});
         let devices=p.devices;look::button(w,row,"Next camera",move |w| {let c=w.peek(camera).unwrap_or(0);let n=w.peek(devices).map_or(0,|d|d.len()) as u32;w.set(camera,if n>0 {(c+1)%n} else {c+1});});
-        let start=p.clone();look::button(w,row,"Enable camera",move |w| {let c=w.peek(camera).unwrap_or(0);start.start(w,c);});
+        let start=p.clone();let enable=look::button(w,row,"Enable camera",move |w| {let c=w.peek(camera).unwrap_or(0);start.start(w,c);});
+        w.part_key(enable,"geist-authority");
         let end=p.clone();look::button(w,row,"Disable camera",move |w| {end.cancel();end.source.take();w.set(end.picture,None);w.set(end.status,"Off".into());});
         let row=look::wrap_row(w,root);
         let (a,on)=(apply.clone(),analysis.clone());look::button(w,row,"Enable hand analysis",move |w| {on.set(true);a(w);});

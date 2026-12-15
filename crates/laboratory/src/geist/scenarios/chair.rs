@@ -829,3 +829,32 @@ mod tests {
         assert!(score_trace(&points, STEP).is_err());
     }
 }
+
+/// Supplied geometry, load and floor. Run the same load twice including
+/// refinements on the independent passive branch. Never count unresolved
+/// near-limit samples as evidence of continuous stability.
+pub fn inspect_push(
+    design: Design,
+    push: Push,
+    response: Response,
+) -> Result<(Trial, Vec<Point>, Vec<Point>), String> {
+    if !(0.01..=2.).contains(&design.half_spread_m)
+        || !(0.05..=8.).contains(&design.friction_factor)
+        || !(1.0..=50_000.).contains(&design.stiffness_nm_rad)
+        || !(-200.0..=200.).contains(&push.force_n)
+        || !(0.0..=3.).contains(&push.height_m)
+    {
+        return Err("Use a finite supported chair geometry, joint, foot and load".into());
+    }
+    let mut work = 0;
+    let mut active = Vec::with_capacity(151);
+    let mut ordinary = Vec::with_capacity(151);
+    let (assisted, a_refined, a_ok) = run(design, push, response, &mut work, &mut active)?;
+    let (withdrawn, w_refined, w_ok) = run(design, push, Response::Passive, &mut work, &mut ordinary)?;
+    Ok((Trial {
+        push, assisted, withdrawn,
+        refined: a_refined || w_refined,
+        resolved: a_ok && w_ok,
+        held_out: push.force_n.abs() > NOMINAL_FORCE_N,
+    }, active, ordinary))
+}

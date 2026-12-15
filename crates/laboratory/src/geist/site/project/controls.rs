@@ -15,7 +15,12 @@ pub enum Quantity {
     Centre { part: u64, axis: usize },
     Extent { part: u64, axis: usize },
     Available { lot: u64, component: Component },
+    OnHand { lot: u64, component: Component },
+    Reserved { lot: u64, component: Component },
+    Uncertainty { lot: u64 },
     Mass { lot: u64 },
+    StandardWeight { part: u64 },
+    Inertia { part: u64, axis: usize },
     Height { cell: usize },
 }
 
@@ -104,16 +109,45 @@ impl World {
                         )
                     }
                 }
-                Quantity::Available { lot, .. } | Quantity::Mass { lot } => {
+                Quantity::StandardWeight { part } | Quantity::Inertia { part, .. } => {
+                    let reading = self.inspect_part(part)?;
+                    let lot = reading.stock.ok_or("weigh the selected part first")?;
+                    let stamp = digest(&(lot, &self.parts[&part].origin, self.parts[&part].extent_m))?;
+                    if let Quantity::Inertia { axis, .. } = f.quantity {
+                        let moments = reading.inertia_kg_m2.ok_or("unknown inertia")?;
+                        (
+                            *moments.get(axis).ok_or("invalid inertia axis")?,
+                            Channel::real(&f.name, "kg*m^2", 0., 1e32),
+                            false,
+                            stamp,
+                        )
+                    } else {
+                        (
+                            reading.standard_weight_n.ok_or("unknown weight")?,
+                            Channel::real(&f.name, "N", 0., 1e18),
+                            false,
+                            stamp,
+                        )
+                    }
+                }
+                Quantity::Available { lot, .. } | Quantity::Mass { lot }
+                | Quantity::OnHand { lot, .. } | Quantity::Reserved { lot, .. }
+                | Quantity::Uncertainty { lot } => {
                     let ledger = self.ledger.as_ref().ok_or("missing inventory")?;
                     let stock = ledger.lot(lot).ok_or("missing lot")?;
                     let grams = match f.quantity {
-                        Quantity::Available { component, .. } => {
-                            if !stock.grams.contains_key(&component) {
-                                return Err("unknown lot component".into());
+                        Quantity::Available { component, .. } | Quantity::OnHand { component, .. }
+                        | Quantity::Reserved { component, .. } => {
+                            let on_hand = *stock.grams.get(&component).ok_or("unknown lot component")?;
+                            match f.quantity {
+                                Quantity::Reserved { .. } => on_hand.checked_sub(ledger.available(lot, component))
+                                    .ok_or("invalid held balance")?,
+                                Quantity::Available { .. } if self.standing(lot) => 0,
+                                Quantity::Available { .. } => ledger.available(lot, component),
+                                _ => on_hand,
                             }
-                            ledger.available(lot, component)
                         }
+                        Quantity::Uncertainty { .. } => stock.uncertainty_g,
                         _ => stock.mass()?,
                     };
                     (

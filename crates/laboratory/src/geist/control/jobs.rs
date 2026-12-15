@@ -57,8 +57,25 @@ pub enum Operation {
         method: Method,
         lifetime: Lifetime,
     },
+    CreateSettling {
+        seed: u64,
+        epochs: u32,
+        lifetime: Lifetime,
+    },
     CreateForecast {
         data: Box<forecast::Dataset>,
+        config: Box<Config>,
+        method: Method,
+        lifetime: Lifetime,
+    },
+    CreateForecastLog {
+        journal: Box<forecast::journal::Journal>,
+        config: Box<Config>,
+        method: Method,
+        lifetime: Lifetime,
+    },
+    CaptureForecast {
+        capture: Box<forecast::Capture>,
         config: Box<Config>,
         method: Method,
         lifetime: Lifetime,
@@ -189,6 +206,65 @@ impl Queue {
         Ok(self.job(id)?.read()?.project)
     }
 
+    /// Reconstruct from sealed observation metadata. The placeholder
+    /// constants in the predictor preview are never live inputs.
+    pub fn forecast_interface(&self,id:&str)->Result<Option<forecast::Interface>,String>{
+        let job=self.job(id)?;
+        let head=job.head()?;
+        let Some(recording)=job.data(&head)? else {return Ok(None)};
+        if head.status!=Status::Completed {
+            return Err("Finish the predictor before reusing it in a behavior".into());
+        }
+        recording.dataset()?.interface().map(Some)
+    }
+
+    /// Resolving a job from the model library or transfer editor follows
+    /// the same objective gate as Offer. Evaluate and return one immutable
+    /// checkpoint, even if another window advances the job meanwhile.
+    pub fn candidate(&self,id:&str,launcher:&Launcher,cancel:&Cancel)->Result<Project,String> {
+        let mut slot=Block::acquire(launcher,cancel)?;
+        self.admit_offer(id,&mut slot,cancel)
+    }
+
+    fn admit_offer(&self,id:&str,slot:&mut Block<'_>,cancel:&Cancel)->Result<Project,String> {
+        let run=self.job(id)?.read()?;
+        if matches!(run.method, Method::Settling) {
+            let assessment=run.assess(slot,cancel,run.head.status==Status::Completed)?;
+            if assessment["complete"]!=true {
+                return Err("The frozen settling controller failed acceptance or reload. Inspect Evaluate before promotion".into());
+            }
+        }
+        let mut project=run.project;
+        if matches!(project.problem.world,World::Prediction{..}) {
+            if run.head.status!=Status::Completed {
+                return Err("Complete the forecast-trained policy before independent replay".into());
+            }
+            project.restore_reference().map_err(|why|
+                format!("A learned rollout cannot authorize its own deployment. {why}"))?;
+            let answer=worker::dispatch_in(slot,Task::Compare(project.problem.clone(),project.model()?.clone()),cancel)?;
+            let ResultData::Comparison(owner)=answer.result else {return Err("Missing independent replay".into())};
+            if owner.predicted || owner.violations!=0 {
+                return Err("The independent owner rejected the forecast-trained policy".into());
+            }
+            if cancel.is_cancelled(){return Err("Offer cancelled".into());}
+            project.notes=format!("Trained in a learned world. Independent simulation score {:.6}, ordinary {:.6}. {}",
+                owner.score,owner.ordinary,project.notes).chars().take(4000).collect();
+            return Ok(project);
+        }
+        if project.problem.goal.measure.is_some() {
+            let trial=Task::Compare(project.problem.clone(),project.model()?.clone());
+            let answer=worker::dispatch_in(slot,trial,cancel)?;
+            let ResultData::Comparison(result)=answer.result else {
+                return Err("Missing objective assessment".into());
+            };
+            if result.violations>0 {
+                return Err(format!("Deployment withheld due to {} failed objective checks",result.violations));
+            }
+        }
+        if cancel.is_cancelled(){return Err("Offer cancelled".into());}
+        Ok(project)
+    }
+
     pub fn execute(
         &self,
         op: Operation,
@@ -223,6 +299,14 @@ impl Queue {
         | CreateForecast {
             method: Method::Latent { encoder },
             ..
+        }
+        | CreateForecastLog {
+            method: Method::Latent { encoder },
+            ..
+        }
+        | CaptureForecast {
+            method: Method::Latent { encoder },
+            ..
         } = &op
         {
             imports.push(encoder);
@@ -244,6 +328,13 @@ impl Queue {
                 method,
                 lifetime,
             } => self.create(*project, method, lifetime, None, None),
+            CreateSettling { seed, epochs, lifetime } => self.create(
+                super::train::settle::project(seed, epochs)?,
+                Method::Settling,
+                lifetime,
+                None,
+                None,
+            ),
             CreateForecast {
                 data,
                 config,
@@ -251,6 +342,22 @@ impl Queue {
                 lifetime,
             } => {
                 let project = data.project(*config)?;
+                let data = forecast::journal::Recording::Original(*data);
+                self.create(project, method, lifetime, None, Some(&data))
+            }
+            CreateForecastLog { journal, config, method, lifetime } => {
+                let project = journal.compile()?.project(*config)?;
+                let data = forecast::journal::Recording::Journal(*journal);
+                self.create(project, method, lifetime, None, Some(&data))
+            }
+            CaptureForecast { capture, config, method, lifetime } => {
+                let answer = worker::dispatch_in(slot, Task::Measure(capture), cancel)?;
+                let ResultData::Measurements(measured) = answer.result else {
+                    return Err("Expected an owner measurement".into());
+                };
+                let journal = forecast::journal::Journal::from_capture(*measured)?;
+                let project = journal.compile()?.project(*config)?;
+                let data = forecast::journal::Recording::Journal(journal);
                 self.create(project, method, lifetime, None, Some(&data))
             }
             Forecast {
@@ -268,7 +375,8 @@ impl Queue {
                 }
                 let data = job
                     .data(&run.head)?
-                    .ok_or("This job has no measured transitions")?;
+                    .ok_or("This job has no measured transitions")?
+                    .dataset()?;
                 let request = forecast::Request {
                     data,
                     model: run.project.model()?.clone(),
@@ -292,7 +400,7 @@ impl Queue {
             } => {
                 let job = self.job(&id)?;
                 let run = job.read()?;
-                let data = job.data(&run.head)?.ok_or("Choose a measured predictor")?;
+                let data = job.data(&run.head)?.ok_or("Choose a measured predictor")?.dataset()?;
                 let start = project.snapshot()?;
                 if run.head.status != Status::Completed
                     || data.schema != start.schema
@@ -309,11 +417,11 @@ impl Queue {
                     &events,
                     project.binding().period_ns,
                 )?;
-                project.problem.world = World::Prediction {
+                project.enter_prediction(World::Prediction {
                     start,
                     ordinary: data.ordinary,
                     transition,
-                };
+                });
                 super::trial::Simulation::new(&project.problem, None)?.advance()?;
                 project.session = None;
                 self.create(
@@ -369,6 +477,13 @@ impl Queue {
                     a.head.status == Status::Completed && b.head.status == Status::Completed;
                 let first = a.assess(slot, cancel, include_exam)?;
                 let second = b.assess(slot, cancel, include_exam)?;
+                if matches!(a.method, Method::Settling) {
+                    // Assess uses the same fixed starts, step sizes and external
+                    // disturbances in the same order for every optimizer seed.
+                    return Ok(json!({
+                        "left":first, "right":second, "paired_by":"scenario",
+                    }));
+                }
                 let task = Task::ComparePair(Box::new(a.pair(&b, include_exam)?));
                 let answer = worker::dispatch_in(slot, task, cancel)?;
                 let ResultData::Pair(difference) = answer.result else {
@@ -380,25 +495,12 @@ impl Queue {
                 )
             }
             Export { id } => {
-                let project = self.project(&id)?;
+                let project = self.admit_offer(&id,slot,cancel)?;
                 let package = Package::export(&project, &project.preview()?)?;
                 serde_json::from_slice(&package).map_err(|e| e.to_string())
             }
             Offer { id } => {
-                let project = self.project(&id)?;
-                if project.problem.goal.measure.is_some() {
-                    let trial = Task::Compare(project.problem.clone(), project.model()?.clone());
-                    let answer = worker::dispatch_in(slot, trial, cancel)?;
-                    let ResultData::Comparison(result) = answer.result else {
-                        return Err("Missing objective assessment".into());
-                    };
-                    if result.violations > 0 {
-                        return Err(format!(
-                            "Deployment withheld due to {} failed objective checks",
-                            result.violations
-                        ));
-                    }
-                }
+                let project = self.admit_offer(&id,slot,cancel)?;
                 let d = project.deployment()?;
                 Ok(json!({"digest": d.digest()?, "example": project.preview()?, "deployment": d}))
             }

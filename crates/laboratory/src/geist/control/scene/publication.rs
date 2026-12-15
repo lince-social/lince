@@ -252,6 +252,10 @@ impl Scene {
         if !authorized() {
             return Err("Review was cancelled".into());
         }
+        if !self.current(store) {
+            let updated = self.rebase(store)?;
+            return updated.keep(store, dir, controller, step, authorized);
+        }
         let ops = self.changes(store)?;
         (self.constraint)(&self.document)?;
         if let Some(changes) = self.design(&ops) {

@@ -19,6 +19,33 @@ pub struct Producer {
     pub unit: Option<String>,
     #[serde(default)]
     pub minimum_confidence_ppm: u32,
+    /// Optional, explicitly disclosed operands from the evaluated prefix.
+    /// Scheduled producers cannot rely on Rule-local inputs.
+    #[serde(default,skip_serializing_if="std::collections::BTreeMap::is_empty")]
+    pub arguments:std::collections::BTreeMap<String,nucleus::karma::GeistInput>,
+}
+
+/// One owner's selected numeric outputs. The enclosing invocation supplies
+/// the observation boundary. Every destination is checked again at commit.
+pub struct Projection<'a> {
+    pub binding: &'a nucleus::geist::Revision,
+    pub epoch: u64,
+    pub budget_ms: u32,
+    pub ticket: &'a str,
+    pub input_digest: &'a str,
+    pub observed_at_ms: i64,
+    pub expires_at_ms: i64,
+    pub confidence_ppm: Option<u32>,
+    pub values: Vec<(&'a GeistSignal, nucleus::DecimalValue)>,
+}
+
+struct Sample<'a> {
+    actor: Option<&'a str>,
+    binding: &'a GeistBinding,
+    id: &'a str,
+    rule: &'a str,
+    input_digest: &'a str,
+    issued_at_ms: i64,
 }
 
 impl Producer {
@@ -32,6 +59,9 @@ impl Producer {
         let mut binding = self.bind("");
         binding.signal = None;
         binding.validate().map_err(invalid)?;
+        if self.arguments.values().any(|input|matches!(input,nucleus::karma::GeistInput::Carry)) {
+            return Err(invalid("The result of a Condition cannot feed its own fresh calculation"));
+        }
         if self.ttl_ms == 0
             || self.minimum_confidence_ppm > 1_000_000
             || self
@@ -44,8 +74,16 @@ impl Producer {
         Ok(())
     }
 
+    fn matches(&self, uid: &str, binding: &GeistBinding) -> bool {
+        let mut pinned = self.bind(uid);
+        if self.arguments.is_empty() { pinned.inputs.clone_from(&binding.inputs); }
+        pinned.epoch = binding.epoch;
+        &pinned == binding
+    }
+
     pub(crate) fn bind(&self, uid: &str) -> GeistBinding {
         GeistBinding {
+            inputs:self.arguments.clone(), epoch: None,
             uid: self.uid.clone(),
             revision: self.revision,
             operation: GeistOperation::Decide,
@@ -62,7 +100,7 @@ impl Producer {
 }
 
 impl Engine {
-    pub(crate) async fn authorize_geist_signal(
+    pub async fn authorize_geist_signal(
         &self,
         actor: Option<&str>,
         binding: &GeistBinding,
@@ -88,7 +126,7 @@ impl Engine {
         .fetch_optional(&self.store.pool)
         .await?
         .ok_or_else(|| invalid("The Signal is not available for this actor or unit"))?;
-        if &Producer::parse(&row)?.bind(&signal.uid) != binding {
+        if !Producer::parse(&row)?.matches(&signal.uid,binding) {
             return Err(invalid(
                 "The Signal belongs to another producer or revision",
             ));
@@ -104,13 +142,87 @@ impl Engine {
         now: DateTime<Utc>,
         signer: Option<&crate::trust::Signer>,
     ) -> Result<Option<nucleus::Fact>, EngineError> {
+        self.append_projection(tx, Sample {
+            actor: request.actor.as_deref(), binding: &request.binding, id: &request.id,
+            rule: &request.rule, input_digest: &request.input_digest, issued_at_ms: request.issued_at_ms,
+        }, reply, now, signer).await
+    }
+
+    pub async fn publish_geist_outputs(
+        &self, actor: Option<&str>, batch: Projection<'_>,
+    ) -> Result<Vec<String>, EngineError> {
+        if batch.values.is_empty() || batch.values.len() > 256 {
+            return Err(invalid("Choose a bounded set of Signal outputs"));
+        }
+        let instance = format!("{}@{}", batch.binding.uid, batch.epoch);
+        let mut pinned = Vec::new();
+        let mut selected = BTreeSet::new();
+        for (signal, value) in batch.values {
+            if !selected.insert(&signal.uid) {
+                return Err(invalid("A Signal may have only one writer"));
+            }
+            let binding = GeistBinding {
+                inputs: Default::default(), epoch: None,
+                uid: batch.binding.uid.clone(), revision: batch.binding.revision,
+                operation: GeistOperation::Decide, review: false,
+                signal: Some(signal.clone()), budget_ms: batch.budget_ms,
+            };
+            self.authorize_geist_signal(actor, &binding).await?;
+            let id = nucleus::json::sha256_hex(&("geist.projection/2", actor, batch.binding,
+                &instance, batch.ticket, &signal.uid)).map_err(|e| invalid(e.to_string()))?;
+            pinned.push((id, binding, value));
+        }
+        let signer = self.signer.lock().await.clone();
+        let mut tx = store::write_tx(&self.store.pool).await?;
+        let mut committed = vec![];
+        let mut receipts = vec![];
+        for (id,binding,value) in &pinned {
+            let now = nucleus::execution::now();
+            if now.timestamp_millis() >= batch.expires_at_ms {
+                return Err(invalid("Signal publication deadline expired"));
+            }
+            let signal = binding.signal.as_ref().ok_or_else(|| invalid("Missing Signal"))?;
+            if let Some(row) = store::sqlx::query(
+                "SELECT uid, payload FROM fact WHERE record_uid = ? AND cause_kind = 'signal'
+                 AND json_valid(payload) AND json_extract(payload, '$.invocation') = ? LIMIT 1"
+            ).bind(&signal.uid).bind(id).fetch_optional(&mut *tx).await? {
+                let old: serde_json::Value = serde_json::from_str(row.try_get("payload")?)?;
+                if old["input_digest"] != batch.input_digest || old["sample"] != value.to_string() {
+                    return Err(invalid("Conflicting Signal publication"));
+                }
+                receipts.push(row.try_get::<String,_>("uid")?);
+                continue;
+            }
+            let reply = Reply { receipt: id.clone(), value: Some(*value), confidence_ppm: batch.confidence_ppm };
+            let sample = Sample { actor, binding, id, rule: &instance, input_digest: batch.input_digest,
+                issued_at_ms: batch.observed_at_ms };
+            let fact = self.append_projection(&mut tx, sample, &reply, now, signer.as_ref()).await?
+                .ok_or_else(|| invalid("Signal publication was not accepted"))?;
+            receipts.push(fact.uid.clone());
+            committed.push(fact);
+        }
+        tx.commit().await?;
+        for fact in committed {
+            Box::pin(self.observe_committed_fact(fact, nucleus::execution::now())).await?;
+        }
+        Ok(receipts)
+    }
+
+    async fn append_projection(
+        &self,
+        tx: &mut Transaction<'_, Sqlite>,
+        request: Sample<'_>,
+        reply: &Reply,
+        now: DateTime<Utc>,
+        signer: Option<&crate::trust::Signer>,
+    ) -> Result<Option<nucleus::Fact>, EngineError> {
         let Some(signal) = &request.binding.signal else {
             return Ok(None);
         };
         let value = reply
             .value
             .ok_or_else(|| invalid("The producer returned no numeric Signal sample"))?;
-        let actor = request.actor.as_deref();
+        let actor = request.actor;
         let expires = request
             .issued_at_ms
             .saturating_add(i64::from(signal.ttl_ms));
@@ -140,7 +252,7 @@ impl Engine {
             .bind(&signal.uid).bind(actor).bind(&signal.unit)
             .fetch_optional(&mut **tx).await?
             .ok_or_else(|| invalid("Signal changed while inference was running"))?;
-        if Producer::parse(row.try_get("source")?)?.bind(&signal.uid) != request.binding {
+        if !Producer::parse(row.try_get("source")?)?.matches(&signal.uid, request.binding) {
             return Err(invalid(
                 "Signal producer changed while inference was running",
             ));
@@ -163,7 +275,7 @@ impl Engine {
             store::exact::difference(value, previous)?,
             nucleus::Cause::signal(&signal.uid),
         );
-        fact.actor_uid.clone_from(&request.actor);
+        fact.actor_uid = request.actor.map(str::to_owned);
         fact.payload = Some(
             serde_json::json!({
                 "sample": value.to_string(),

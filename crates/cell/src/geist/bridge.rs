@@ -54,6 +54,9 @@ pub(super) async fn authorize(
         Request::Model { task }
             if task.pointer("/study/trust_local") != Some(&Value::Bool(true)) => {}
         Request::Site { .. } => {}
+        Request::Read { call } if call.owner=="laboratory" && call.version==1
+            && matches!(call.member.as_str(),"form"|"ports")
+            && call.subject.is_empty() && call.part.is_empty() => {}
         Request::Describe {
             owner: Some(name), ..
         } if name == "laboratory" => {}
@@ -213,6 +216,13 @@ mod tests {
             "laboratory"
         );
         assert!(send(&engine, &b, inspect.clone()).await["error"].is_string());
+        let schema=send(&engine,&a,inspect.clone()).await;
+        for member in ["form","ports"] {
+            let active=json!({"do":"read","call":{"owner":"laboratory","version":1,"member":member,
+                "args":schema["result"]["logic"][member]["example"]}});
+            assert!(send(&engine,&a,active.clone()).await["result"].is_object());
+            assert!(send(&engine,&b,active).await["error"].is_string());
+        }
         let annotated = json!({"do":"train","operation":{"Create":{"project":{"sources":[{}]}}}});
         assert_eq!(
             send(&engine, &a, annotated).await["error"],
@@ -220,6 +230,9 @@ mod tests {
         );
         for denied in [
             json!({"do":"describe","owner":"engine"}),
+            json!({"do":"read","call":{"owner":"engine","version":1,"member":"form"}}),
+            json!({"do":"read","call":{"owner":"laboratory","version":1,"member":"library"}}),
+            json!({"do":"read","call":{"owner":"laboratory","version":1,"member":"ports","subject":"foreign"}}),
             json!({"do":"list"}),
             json!({"do":"provider","name":"foreign","socket":null}),
             json!({"do":"model","task":{"study":{"trust_local":true}}}),

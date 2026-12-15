@@ -84,7 +84,7 @@ pub const MAX_SAVED_EDITS: usize = 1_000;
 pub const EXECUTION: &str = "karma.execution";
 /// What the three field columns' info marks say (K12–K13).
 const ABOUT: [&str; 3] = [
-    "The condition calculates a quantity from numbers, record quantities and frequencies. For example, @balance * freq(@weekly) uses the balance when the weekly frequency fires. startup(@local-cell) is 1 when this Cell starts after boot and 0 otherwise.",
+    "The condition calculates a quantity from numbers, record quantities and frequencies. For example, @balance * freq(@weekly) uses the balance when the weekly frequency fires. startup(@local-cell) is 1 when this Cell starts after boot and 0 otherwise. Behaviors can insert a saved Signal or a fresh calculation into this equation.",
     "The threshold decides whether the calculated quantity should trigger the consequence. Use >0 for positive values, >=10 for at least ten, !=0 for any nonzero value, or always.",
     "The consequence chooses the record to change. @target sets its quantity to the calculated value; @target: command(\"…\") runs a command on that record.",
 ];
@@ -260,7 +260,18 @@ pub enum Question {
     Delete(Vec<RecordId>),
 }
 
+/// The application supplies the normal behavior composer. The Castle owns
+/// its editable text, caret and shared-field links throughout.
+pub struct BehaviorEditor(pub fn(&mut World,NodeIdx,BehaviorDraft));
+pub struct BehaviorDraft {
+    pub command: Signal<Option<Arc<str>>>,
+    pub insert: Rc<dyn Fn(&mut World,usize,&str)>,
+}
+
 struct Kept {
+    behaviors:Signal<bool>,
+    command:Signal<Option<Arc<str>>>,
+    fields:RefCell<Vec<(NodeIdx,suggest::Target)>>,
     /// The castle's item: what its questions and runs belong to.
     item: std::cell::Cell<ItemId>,
     sub: SubId,
@@ -372,6 +383,9 @@ impl Store {
             history: history::Kept::new(w),
             schedules: schedules::Kept::new(w, def.schedule.as_deref()),
             commands: commands::Kept::new(w),
+            behaviors:w.signal(false),
+            command:w.signal(None),
+            fields:RefCell::new(Vec::new()),
             ailuros: ailuros::Kept::new(w),
             firmware: firmware::Kept::new(w),
             focus_rule: std::cell::Cell::new(def.focus_rule),
@@ -771,6 +785,17 @@ pub fn karma(store: Rc<Store>, clock: Rc<Clock>, def: KarmaDef) -> Builder {
             },
             move |w, slot, ()| commands::panel(w, slot, &c),
         );
+        if let Some(composer)=w.ext::<BehaviorEditor>() {
+            let open=k.behaviors;
+            let editor=k.clone();
+            form::part(w,scroll,0.,move|w|w.get(open).then_some(()), move|w,slot,()|{
+                let current=editor.clone();
+                (composer.0)(w,slot,BehaviorDraft{
+                    command:editor.command,
+                    insert:Rc::new(move|w,kind,text|insert_behavior(w,&current,kind,text)),
+                });
+            });
+        }
         let c = cx.clone();
         form::part(
             w,
@@ -1017,6 +1042,7 @@ fn header(
     );
     panel_button(w, panels, "Scheduled changes", k.schedules.open);
     panel_button(w, panels, "Commands", k.commands.open);
+    if w.ext::<BehaviorEditor>().is_some() { panel_button(w,panels,"Behaviors",k.behaviors); }
     panel_button(w, panels, "Ailuros", k.ailuros.open);
     sim::button(w, panels, k);
     let search = w.node(
@@ -1274,6 +1300,23 @@ fn headings(
     let need = measure(w, &l.inner);
     report(w, k, LineKey::Head, Some(need));
     fit(w, k, LineKey::Head, l.inner);
+}
+
+fn insert_behavior(w:&mut World,k:&Kept,kind:usize,element:&str) {
+    let target=match (w.peek(k.creating),w.peek(k.editing).flatten()) {
+        (Some(true),_)=>suggest::Target::New(kind),
+        (_,Some((id,column))) if column==kind+2=>suggest::Target::Edit(id,kind),
+        _=>return say(w,k,"Open the matching Condition or Consequence for editing first."),
+    };
+    let Some((field,_))=k.fields.borrow().iter().rev().copied().find(|(f,t)|*t==target && w.rows.is_live(*f))
+        else { return say(w,k,"Open the rule field and choose its insertion point."); };
+    let text=w.field_text(field).unwrap_or_default();
+    let (a,b)=w.fields.get(&field).map(|f|f.field.selection_bytes()).unwrap_or((text.len(),text.len()));
+    let (next,_)=suggest::insert_at(text,a.min(b)..a.max(b),element,kind);
+    if next.len()>MAX_FIELD_BYTES { return say(w,k,"The resulting rule field is too long."); }
+    set_link(w,k,target,None);
+    w.set_field_text(field,&next);
+    w.set_focus(Some(field));
 }
 
 /// The new rule's line (K27–K28): an editor in each column, the name and the slug captioned.

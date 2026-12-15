@@ -181,6 +181,9 @@ pub fn insert_at(
 
 /// Gives editor `field` its suggestions: `kind` is 0, 1 or 2 (condition, threshold, consequence).
 pub(super) fn attach(w: &mut World, k: &Rc<Castle>, field: NodeIdx, kind: usize, target: Target) {
+    k.fields.borrow_mut().push((field,target));
+    let cleanup=k.clone();
+    w.on_cleanup(move|_|cleanup.fields.borrow_mut().retain(|(node,_)|*node!=field));
     let k1 = k.clone();
     w.effect(move |w| {
         let focused = w.focus_tracked() == Some(field);

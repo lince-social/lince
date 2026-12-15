@@ -24,6 +24,8 @@ pub(super) struct Teacher {
     observed: Option<Vec<f64>>,
     session: Option<Session>,
     notes: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reference_world: Option<Box<World>>,
 }
 
 impl Teacher {
@@ -37,6 +39,7 @@ impl Teacher {
             session: self.session,
             notes: self.notes,
             teacher: None,
+            reference_world: self.reference_world,
         }
     }
 }
@@ -169,6 +172,41 @@ fn verify_policy(problem: &Problem, teacher: &Model) -> Result<(), String> {
 }
 
 impl Project {
+    /// Swap only after a successful rehearsal. If already in a learned
+    /// world, keep the independent reference, never the previous model.
+    pub(in crate::geist::control) fn enter_prediction(&mut self, next:World) {
+        let old=std::mem::replace(&mut self.problem.world,next);
+        if matches!(old,World::Hinge{..}|World::Hover{..}|World::Physical(_)) {
+            self.reference_world=Some(Box::new(old));
+        }
+    }
+
+    pub fn reference_problem(&self)->Result<Option<Problem>,String> {
+        let Some(reference)=self.reference_world.as_deref() else {return Ok(None)};
+        let World::Prediction{start,ordinary,..}=&self.problem.world else {
+            return Err("A private replay reference requires a predictive world".into());
+        };
+        if !matches!(reference,World::Hinge{..}|World::Hover{..}|World::Physical(_))
+            || reference.snapshot()?!=*start || ordinary.iter().any(|&level|level!=0.)
+        {
+            return Err("The original state, ordinary actions or owner generation changed. Measure this environment again".into());
+        }
+        let p=Problem{world:reference.clone(),binding:self.problem.binding.clone(),goal:self.problem.goal.clone()};
+        p.validate()?;
+        Ok(Some(p))
+    }
+
+    /// Discard a private approximation while retaining the chosen policy.
+    /// A reward checkpoint depends on the simulated transition and cannot
+    /// be continued as if it had been collected from the owner.
+    pub fn restore_reference(&mut self)->Result<(),String>{
+        let original=self.reference_problem()?.ok_or("No independent simulator was registered")?;
+        self.problem=original;
+        self.reference_world=None;
+        self.session=self.session.take().filter(|s|s.method==Method::Demonstrations);
+        Ok(())
+    }
+
     /// Include dormant teacher weights too. Cancelling a prediction would
     /// otherwise restore imports that never passed the caller's worker.
     pub(in crate::geist::control) fn imported_models(&self) -> Vec<&Model> {
@@ -243,6 +281,7 @@ impl Project {
             observed,
             session: self.session.take(),
             notes: std::mem::take(&mut self.notes),
+            reference_world: self.reference_world.take(),
         }));
         Ok(())
     }
@@ -311,6 +350,7 @@ impl Project {
     }
 
     pub(super) fn validate_prediction(&self) -> Result<(), String> {
+        if self.reference_world.is_some() {self.reference_problem()?;}
         let Some(source) = &self.teacher else {
             return Ok(());
         };
@@ -373,7 +413,7 @@ impl Project {
         let mut probe = Simulation::new(&problem, None)?;
         probe.advance()?;
         self.cancel_prediction()?;
-        self.problem = problem;
+        self.enter_prediction(problem.world);
         self.session = self
             .session
             .take()

@@ -4928,6 +4928,8 @@ impl Engine {
                 Ok(if present { store::exact::one() } else { zero })
             }
             "query_command" => self.query_command_reading(slug).await,
+            "query_geist" => self.query_geist_reading(slug).await,
+            "signal_available" => self.geist_available(slug).await,
             "signal" => self.saved_signal_reading(slug).await,
             "quantity" => {
                 let uid = self.resolve(slug).await?;

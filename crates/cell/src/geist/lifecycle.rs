@@ -48,7 +48,7 @@ impl Context<'_> {
             )
             .await
             .map_err(error)?;
-        if !head.draft.karma.contains(&source.rule) {
+        if !head.permits(&source) {
             return Err("The starting Rule no longer owns this activation".into());
         }
         Ok(Some(source))
@@ -71,7 +71,7 @@ impl Context<'_> {
             }
             return decisions::finish(t);
         }
-        if h.status != Status::Enabled || !h.draft.karma.contains(&source.rule) {
+        if h.status != Status::Enabled || !h.permits(source) {
             return Err("The operator must enable and authorize the binding".into());
         }
         let result = result(op, &h.draft, h.epoch)?;
@@ -105,6 +105,9 @@ impl Context<'_> {
             return Err("Resolve the pending decision first".into());
         }
         let t = Trace {
+            children: Vec::new(), usage: None, admitted:false,
+            ephemeral: false,
+            destinations: None,
             binding: id,
             ticket,
             sequence: h.sequence.checked_add(1).ok_or("Timeline exhausted")?,
@@ -186,7 +189,7 @@ impl Context<'_> {
                 .await
                 .map_err(error)?;
             if t.control != Some(approved.binding.operation)
-                || !h.draft.karma.contains(&approved.rule)
+                || !h.permits(&approved)
             {
                 return Err("The activation grant changed before review".into());
             }
@@ -224,7 +227,7 @@ impl Context<'_> {
         self.store.record(&t)?;
         self.store.save(&next)?;
         self.retire(&h.binding);
-        self.host.changed.notify_one();
+        self.host.reschedule(self.actor,&h.binding);
         if t.control == Some(GeistOperation::Stop)
             && let Err(reason) = owners::release(self.engine, self.actor, &h).await
         {

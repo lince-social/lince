@@ -765,3 +765,38 @@ mod tests {
         );
     }
 }
+
+/// Author the geometry or supply a planner's actual placements. The same
+/// independent traversal runs with and without temporary restraints.
+pub fn inspect_crossing(
+    stream: &Stream,
+    policy: Option<Policy>,
+    placements: Option<Vec<Placement>>,
+    offsets_m: &[f64],
+    removed: &[u64],
+) -> Result<(Option<Arrangement>, Vec<[Crossing; 2]>), String> {
+    if offsets_m.is_empty() || offsets_m.len() > 8 || removed.len() > stream.stones.len()
+        || policy.is_some() == placements.is_some()
+    {
+        return Err("Supply either a planner or explicit placements and one to eight traversals".into());
+    }
+    stream.validate()?;
+    let mut seen = BTreeSet::new();
+    if removed.iter().any(|id| !seen.insert(*id) || !stream.stones.iter().any(|s| s.id == *id)) {
+        return Err("Missing or duplicate removed stone".into());
+    }
+    let arrangement = policy.map(|p| plan(stream, p)).transpose()?;
+    let mut selected = match &arrangement {
+        Some(a) => a.placements.clone(),
+        None => placements.ok_or("Missing placements")?,
+    };
+    selected.retain(|p| !seen.contains(&p.stone));
+    let mut evidence = Vec::with_capacity(offsets_m.len());
+    for &offset in offsets_m {
+        evidence.push([
+            cross(stream, &selected, offset, false)?,
+            cross(stream, &selected, offset, true)?,
+        ]);
+    }
+    Ok((arrangement, evidence))
+}

@@ -118,6 +118,25 @@ impl Private {
     pub(super) fn runtime_key(&self, runtime: &Runtime) -> Result<String, String> {
         match runtime {
             Runtime::Rule => Ok("rule/1".to_owned()),
+            Runtime::Graph(graph) => {
+                use nucleus::geist::graph::Processor;
+                let mut pins = Fields::new();
+                for (name, node) in &graph.nodes {
+                    let key = match &node.processor {
+                        Processor::Provider { name, .. } => self.provider_key(name)?,
+                        Processor::ServiceV1{provider,..} => self.runtime_key(&Runtime::Service{
+                            provider:provider.clone(),inputs:vec![],outputs:vec![]})?,
+                        Processor::StructuredV1{provider} => self.provider_key(provider)?,
+                        Processor::Model { artifact, outputs, .. } => self.runtime_key(&Runtime::Model {
+                            artifact: artifact.clone(), inputs: vec![], outputs: outputs.clone(),
+                        })?,
+                        Processor::Command { uid, revision, host } => digest(&(uid, revision, host))?,
+                        _ => continue,
+                    };
+                    pins.insert(name.clone(), key);
+                }
+                digest(&("geist.graph/2", pins))
+            }
             #[cfg(not(target_os = "linux"))]
             Runtime::Model { artifact, .. } => digest(&(artifact, self.attachment("laboratory")?)),
             #[cfg(not(target_os = "linux"))]
@@ -196,10 +215,12 @@ impl Context<'_> {
         draft: &Draft,
         frame: &mut Frame,
         state: &[f64],
+        instance: Option<(&Revision, u64)>,
     ) -> Result<(Fields<Value>, Vec<f64>), String> {
         let work = async {
             match &draft.runtime {
                 Runtime::Rule => Ok((Fields::new(), vec![])),
+                Runtime::Graph(graph) => self.graph(draft, graph, frame, state, instance).await,
                 Runtime::Model {
                     inputs, outputs, ..
                 }

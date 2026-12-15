@@ -326,6 +326,7 @@ impl Runtime {
         now: u64,
         step: u64,
         part: f64,
+        membership: &mut super::MembershipLog,
         stats: &mut Stats,
     ) -> Result<(), String> {
         let s = &p.settings;
@@ -496,6 +497,10 @@ impl Runtime {
                         forces[pin.port] = 0.;
                     }
                 }
+            }
+            if active != was || crossing {
+                membership.change(p, r, members[k + 1] as u64,
+                    Sweep { before: start, after: next, start: now, end: now + step }, active, crossing);
             }
             members[k] = f64::from(u8::from(active));
             layers.update(

@@ -10,6 +10,7 @@ fn sustained_decisions_and_work_rates() {
     let policy = measurement::policy();
     let schedule = performance::Schedule::default();
     let batches = performance::batches(&policy, schedule, || None, || false).unwrap();
+    let shared = performance::owner_batches(&measurement::frozen(), schedule, || None, || false).unwrap();
     let rates = performance::throughput(&policy, || false).unwrap();
     let planning = performance::bell_planning(|| false).unwrap();
     let stops = (0..100)
@@ -27,10 +28,11 @@ fn sustained_decisions_and_work_rates() {
         .collect::<Vec<_>>();
     let within = batches
         .iter()
-        .all(|b| b.decisions.p99_ns <= 1_000_000 && b.deadline_misses == 0 && b.refusals == 0);
+        .all(|b| b.decisions.p99_ns <= 1_000_000 && b.deadline_misses == 0 && b.refusals == 0)
+        && shared.iter().filter(|b| b.route == performance::Path::Prepared).all(|b| b.decision_budget_met);
     measurement::record(
         &json!({"profile":"release","policy":"frozen-angle-rate-target",
-        "seed":measurement::SEED,"schedule":schedule,"batches":batches,"rate_bell":rates[0],
+        "seed":measurement::SEED,"schedule":schedule,"batches":batches,"owners":shared,"rate_bell":rates[0],
         "rate_swing":rates[1],"bell_planning":planning,
         "stop_samples":stops,"decision_budget_met":within}),
     );

@@ -843,6 +843,9 @@ impl World {
         stop: &dyn Fn() -> bool,
     ) -> Result<Alternatives, String> {
         let terrain = self.terrain.as_ref().ok_or("select terrain first")?;
+        if brief.stock.iter().any(|b| self.standing(b.lot)) {
+            return Err("Select processed stock. A retained tree still belongs to the site".into());
+        }
         brief.validate(self, terrain, &donors)?;
         let selected = brief.select.take();
         let mut result = Alternatives {

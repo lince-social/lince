@@ -72,6 +72,15 @@ async fn run_with_timeout(
     timeout: Option<Duration>,
     directory: Option<&std::path::Path>,
 ) -> CommandResponse {
+    run_with_input(configuration, timeout, directory, None).await
+}
+
+pub(super) async fn run_with_input(
+    configuration: &Command,
+    timeout: Option<Duration>,
+    directory: Option<&std::path::Path>,
+    input: Option<&[u8]>,
+) -> CommandResponse {
     let mut command = match configuration {
         Command::Shell { script } => {
             let mut command = tokio::process::Command::new("sh");
@@ -94,6 +103,9 @@ async fn run_with_timeout(
         command.env("LINCE_COMMAND_UNLIMITED", "1");
     } else {
         command.env_remove("LINCE_COMMAND_UNLIMITED");
+    }
+    if input.is_some() {
+        command.stdin(std::process::Stdio::piped());
     }
     command
         .kill_on_drop(true)
@@ -119,11 +131,21 @@ async fn run_with_timeout(
     );
     let stdout = child.stdout.take().expect("piped stdout");
     let stderr = child.stderr.take().expect("piped stderr");
+    let stdin = child.stdin.take();
     let collect = async {
         tokio::try_join!(
             output(stdout, timeout.is_none()),
             output(stderr, timeout.is_none()),
             async { child.wait().await.map_err(|error| error.to_string()) },
+            async move {
+                use tokio::io::AsyncWriteExt;
+                if let Some(input) = input {
+                    let mut pipe = stdin.ok_or("Missing command input pipe")?;
+                    pipe.write_all(input).await.map_err(|e| e.to_string())?;
+                    pipe.shutdown().await.map_err(|e| e.to_string())?;
+                }
+                Ok::<(), String>(())
+            },
         )
     };
     let result = match timeout {
@@ -134,7 +156,7 @@ async fn run_with_timeout(
         None => collect.await,
     };
     match result {
-        Ok((stdout, stderr, status)) => CommandResponse {
+        Ok((stdout, stderr, status, ())) => CommandResponse {
             command: String::new(),
             ok: status.success(),
             stdout,

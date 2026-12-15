@@ -45,6 +45,7 @@ impl Host for Forecast {
 
 fn binding(signal: Option<String>) -> GeistBinding {
     GeistBinding {
+        inputs: Default::default(), epoch: None,
         uid: "inventory.predict".into(),
         revision: 7,
         operation: GeistOperation::Decide,
@@ -69,6 +70,7 @@ async fn setup(engine: &Engine, target: &str) -> (String, String) {
                 source_kind: "geist".into(),
                 schedule: String::new(),
                 source: serde_json::to_string(&Producer {
+                    arguments:Default::default(),
                     uid: "inventory.predict".into(),
                     revision: 7,
                     budget_ms: 60_000,
@@ -613,3 +615,73 @@ async fn restart_after_receipt_commit_does_not_repeat_model_or_sample() {
     assert_eq!(samples, 1);
     assert_eq!(host.seen.lock().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn fresh_calculation_is_lazy_and_memoized_without_signal_publication() {
+    let engine = support::karma::engine().await;
+    let host=Arc::new(Forecast::default());
+    engine.set_karma_geist_host(host.clone());
+    let source=support::plain(&engine,"inventory",0.).await;
+    let target=support::plain(&engine,"destination",0.).await;
+    let signal=engine.act(Action::CreateSignal {
+        slug:"estimate".into(),head:"Estimate".into(),source_kind:"geist".into(),schedule:String::new(),
+        source:serde_json::to_string(&Producer{uid:"inventory.predict".into(),revision:7,budget_ms:60_000,
+            ttl_ms:120_000,unit:None,minimum_confidence_ppm:900_000,
+            arguments:BTreeMap::from([("stock".into(),nucleus::karma::GeistInput::Reading{
+                function:"quantity".into(),reference:"inventory".into(),window_seconds:None})])}).unwrap(),
+    },None).await.unwrap().created.unwrap();
+    support::declare_rule(&engine,&target,Cadence::every_days(1),&Utc::now().to_rfc3339(),
+        Some("@inventory * (query_geist(@estimate) + query_geist(@estimate))"),
+        Some("!=0"),Some("value"),vec![Consequence::SetQuantity{value:None}]).await;
+    let other=support::plain(&engine,"skipped",0.).await;
+    support::declare_rule(&engine,&other,Cadence::every_days(1),&Utc::now().to_rfc3339(),
+        Some("@inventory < 0 && query_geist(@estimate) > 0"),Some("!=0"),Some("value"),
+        vec![Consequence::SetQuantity{value:None}]).await;
+    engine.append_user(&source,2.).await.unwrap();
+    let effects=engine.run_due_effects().await.unwrap();
+    assert_eq!(effects.len(),1,"{effects:?}");
+    assert!(effects[0].ok,"{}",effects[0].result);
+    assert!(engine.run_due_effects().await.unwrap().is_empty());
+    assert_eq!(host.seen.lock().unwrap().len(),1);
+    assert_eq!(host.seen.lock().unwrap()[0].inputs["stock"],
+        LiteralValue::Decimal{value:DecimalValue::from_integer(2)});
+    assert_eq!(store::facts::level(&engine.store.pool,&target).await.unwrap(),DecimalValue::from_integer(28));
+    assert_eq!(store::facts::level(&engine.store.pool,&other).await.unwrap(),DecimalValue::from_integer(0));
+    assert!(store::karma::events::signal(&engine.store.pool,&signal,None,Utc::now().timestamp_millis())
+        .await.unwrap().is_none());
+}
+
+
+#[tokio::test]
+async fn startup_owner_boundary_and_job_events_freeze_one_matching_generation() {
+    use nucleus::karma::occurrence::EventKind;
+    let engine=support::karma::engine().await;
+    let host=Arc::new(Forecast::default());
+    engine.set_karma_geist_host(host.clone());
+    let target=support::plain(&engine,"goal",0.).await;
+    for (label,kind,trigger) in [
+        ("owner", EventKind::Owner,TriggerSource::Owner{channel:id("sample")}),
+        ("timer", EventKind::Boundary,TriggerSource::Boundary{channel:id("sample")}),
+        ("job", EventKind::Job,TriggerSource::Job{channel:id("sample")}),
+    ] {
+        activate(&engine,program(&format!("test.{label}"),trigger,vec![]),&target).await;
+        let at=Utc::now();
+        assert!(!store::karma::events::host_event(&engine.store.pool,Some("other"),kind,"sample",label,at)
+            .await.unwrap());
+        assert!(store::karma::events::host_event(&engine.store.pool,None,kind,"sample",label,at)
+            .await.unwrap());
+        drain(&engine).await;
+        assert!(!store::karma::events::host_event(&engine.store.pool,None,kind,"sample",label,Utc::now())
+            .await.unwrap());
+        let effects=engine.run_due_effects().await.unwrap();
+        assert_eq!(effects.len(),1,"{effects:?}");
+        assert!(effects[0].ok,"{}",effects[0].result);
+    }
+    activate(&engine,program("test.startup",TriggerSource::Startup,vec![]),&target).await;
+    engine.fire_karma_startup("boot_1",Utc::now()).await.unwrap();
+    engine.fire_karma_startup("boot_1",Utc::now()).await.unwrap();
+    drain(&engine).await;
+    assert_eq!(engine.run_due_effects().await.unwrap().len(),1);
+    assert_eq!(host.seen.lock().unwrap().len(),4);
+}
+

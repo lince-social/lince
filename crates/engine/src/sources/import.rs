@@ -900,7 +900,7 @@ impl Engine {
                     },
                 )
                 .transpose()?;
-            self.validate_automatic_rule(&declared, declared_condition.as_ref(), actor)
+            self.validate_automatic_rule(target, &declared, declared_condition.as_ref(), actor)
                 .await?;
             let cadence = rule["cadence"]
                 .as_str()

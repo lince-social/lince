@@ -240,6 +240,16 @@ fn command(w: &mut World, list: NodeIdx, k: &Rc<Castle>, r: &form::Row) {
     look::label(w, row, look::BODY, INK, &command_line(r));
     let (k1, r1) = (k.clone(), r.clone());
     look::button(w, row, "Edit command", move |w| k1.commands.edit(w, &r1));
+    if w.ext::<super::BehaviorEditor>().is_some() && r.data["host"].is_string() {
+        let selected=k.command;
+        let open=k.behaviors;
+        let info:Arc<str>=json!({"uid":r.data["uid"],"revision":r.revision,
+            "host":r.data["host"],"name":r.head}).to_string().into();
+        look::button(w,row,"Use in behavior",move|w|{
+            w.set(selected,Some(info.clone()));
+            w.set(open,true);
+        });
+    }
     let unlimited = form::jbool(&r.data, "unlimited");
     let (k2, id) = (k.clone(), r.id);
     look::button(

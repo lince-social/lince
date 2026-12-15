@@ -401,6 +401,20 @@ impl Activity {
         self.run.ports.get(self.global(end)).copied()
     }
 
+    /// A parameter is fixed for the duration of a run. It can be initialized
+    /// before the first event, including after Reset, and never by set_input.
+    pub fn initialize_parameter(&mut self, end: End, value: Value) -> Result<(), String> {
+        let port = self.port_of(end).map_err(|e| e.to_string())?;
+        if self.now() != 0 || self.run.last.is_some() || self.trace.written() != 0
+            || port.causality != Causality::Parameter || !value.fits(port.ty)
+            || value.as_real().is_some_and(|n|!n.is_finite()) {
+            return Err("Choose a typed, finite parameter before starting the activity".into());
+        }
+        let index = self.global(end);
+        self.run.ports[index] = value;
+        Ok(())
+    }
+
     /// A node's state slots.
     pub fn state_of(&self, node: NodeId) -> &[Value] {
         match self.nodes.get(node as usize) {
@@ -425,13 +439,25 @@ impl Activity {
 
     /// Handles every event due up to and including `t`, within the budget.
     pub fn run_to(&mut self, t: Time) -> Advanced {
-        self.process(t, false)
+        self.process::<false>(t, false)
+    }
+
+    /// For a private proposal that will be discarded on refusal. The normal
+    /// machine deliberately wraps integer arithmetic. A numerical decision
+    /// cannot accept such a wrap, division by zero or a hidden non-finite
+    /// intermediate, even if it is overwritten later in the same run.
+    pub fn try_run_to(&mut self, t: Time) -> Result<Advanced, String> {
+        let result = self.process::<true>(t, false);
+        if self.guard_trips() != 0 {
+            return Err("Activity exceeded its microstep or numeric limits".into());
+        }
+        Ok(result)
     }
 
     /// Handles the events of the next due instant alone (Step).
     pub fn step(&mut self) -> Advanced {
         match self.next_due() {
-            Some(t) => self.process(t, true),
+            Some(t) => self.process::<false>(t, true),
             None => Advanced {
                 reached: self.run.now,
                 work: 0,
@@ -487,7 +513,7 @@ impl Activity {
         )
     }
 
-    fn process(&mut self, t: Time, one_instant: bool) -> Advanced {
+    fn process<const STRICT: bool>(&mut self, t: Time, one_instant: bool) -> Advanced {
         let mut work = 0u32;
         let mut instant: Option<Time> = None;
         let mut guarded: Option<Time> = None;
@@ -518,7 +544,7 @@ impl Activity {
                 }
                 continue;
             }
-            if self.dispatch(head) {
+            if self.dispatch::<STRICT>(head) {
                 self.run.last = Some(head.stamp);
                 work += 1;
             }
@@ -550,7 +576,7 @@ impl Activity {
     }
 
     /// Handles one event; false for a timer entry that went stale.
-    fn dispatch(&mut self, p: Pending) -> bool {
+    fn dispatch<const STRICT: bool>(&mut self, p: Pending) -> bool {
         let ni = p.node as usize;
         let (form, source, sb, pb, tb) = {
             let n = &self.nodes[ni];
@@ -582,6 +608,10 @@ impl Activity {
             &self.run.state[sb..sb + f.state.len()],
             &mut self.scratch,
         );
+        if STRICT && !form.numeric_result_valid(&self.scratch) {
+            self.run.guard_trips += 1;
+            return false;
+        }
         for reaction in f.reactions.iter().filter(|r| r.trigger == trigger) {
             if let Some(g) = reaction.guard
                 && self.scratch[g as usize].as_bool() != Some(true)

@@ -7,6 +7,8 @@ use lince_laboratory::geist::{
 use serde::{Deserialize, Serialize};
 
 use project::Candidate as Trial;
+mod exchange;
+mod grants;
 
 // The internally tagged command buffers JSON keys as strings. Decode its
 // project payload with serde_json's map-key handling so native u64 identities
@@ -26,6 +28,30 @@ enum Edit {
     Inspect {
         head: Option<Digest>,
     },
+    Export {
+        head: Digest,
+        format: exchange::Format,
+    },
+    Draft {
+        #[serde(deserialize_with = "project_payload")]
+        package: Box<project::SitePackage>,
+        ledger_branch: u64,
+    },
+    Page {
+        query: project::SiteQuery,
+        cursor: Option<project::SiteCursor>,
+    },
+    Grant {
+        head: Digest,
+        query: project::SiteQuery,
+        until_ms: i64,
+        ticket: String,
+    },
+    Region {
+        grant: String,
+        cursor: Option<project::SiteCursor>,
+    },
+    Revoke { grant:String },
     Preview {
         #[serde(deserialize_with = "project_payload")]
         input: Box<project::Request>,
@@ -38,6 +64,9 @@ enum Edit {
     Keep {
         candidate: String,
         ticket: String,
+        #[serde(default, deserialize_with = "project_payload")]
+        replay: Option<Box<project::Request>>,
+        parent: Option<Digest>,
     },
     Undo {
         head: Digest,
@@ -46,21 +75,63 @@ enum Edit {
 }
 
 pub(super) fn commands() -> Value {
-    json!({"operations":project::operations(),"commands":["example","inspect","preview","continue","keep","undo"],"input":project::Request::example()})
+    json!({"operations":project::operations(),"commands":["example","inspect","export","draft","page","grant","region","revoke","preview","continue","keep","undo"],
+        "input":project::Request::example(),"region":grants::describe(),
+        "projections":["Parts","Nearby","Watershed","Balances","Family","Installation","Observations","Stock","Terrain","Construction","Region"]})
 }
 pub(super) fn is_read(operation: &Value) -> bool {
     matches!(
         operation.get("do").and_then(Value::as_str),
-        Some("inspect" | "example")
+        Some("inspect" | "page" | "region" | "example" | "export")
     )
 }
 pub(super) fn review(operation: &Value) -> Result<bool, String> {
     let op: Edit = serde_json::from_value(operation.clone()).map_err(error)?;
-    Ok(matches!(op, Edit::Keep { .. } | Edit::Undo { .. }))
+    Ok(matches!(op, Edit::Keep { .. } | Edit::Undo { .. } | Edit::Grant { .. } | Edit::Revoke { .. }))
 }
 
 fn identity(value: &impl Serialize) -> Result<Digest, String> {
     nucleus::json::sha256(value).map_err(error)
+}
+
+/// One admission lock bounds simultaneous cold decodes. Only the compact
+/// projections survive the request. A cursor never contains raw scene data.
+#[derive(Default)]
+pub(super) struct Pages {
+    entries: std::collections::VecDeque<((Digest, Digest, Digest), project::SiteIndex)>,
+}
+
+impl Pages {
+    fn page(
+        &mut self, actor: Digest, head: Digest, query: project::SiteQuery,
+        cursor: Option<project::SiteCursor>, load: impl FnOnce() -> Result<project::Reply, String>,
+        cancel: &Cancel,
+    ) -> Result<Value, String> {
+        let key = (actor, head, identity(&query)?);
+        self.entries.retain(|((owner, revision, _), index)| {
+            !index.expired() && (*owner != actor || *revision == head)
+        });
+        let existing = self.entries.iter().position(|(k, _)| k == &key);
+        if let Some(i) = existing {
+            if let Some(entry) = self.entries.remove(i) {
+                self.entries.push_back(entry);
+            }
+        } else {
+            if cursor.is_some() {
+                return Err("Site selection expired. Start a new page".into());
+            }
+            let index = project::SiteIndex::new(actor, head, &load()?, &query, || cancel.is_cancelled())?;
+            while self.entries.len() >= 16 || self.entries.iter().map(|(_, p)| p.bytes()).sum::<usize>()
+                + index.bytes() > 48 << 20
+            {
+                self.entries.pop_front().ok_or("Site index exceeds available memory")?;
+            }
+            self.entries.push_back((key, index));
+        }
+        let index = &self.entries.back().ok_or("Unavailable site projection")?.1;
+        let page = index.page(actor, head, &query, cursor, existing.is_some())?;
+        serde_json::to_value(page).map_err(error)
+    }
 }
 
 impl Context<'_> {
@@ -73,7 +144,7 @@ impl Context<'_> {
             return Err("Choose a scenario branch".into());
         }
         let edit: Edit = serde_json::from_value(operation).map_err(error)?;
-        if !matches!(edit, Edit::Inspect { .. } | Edit::Example) {
+        if !matches!(edit, Edit::Inspect { .. } | Edit::Example | Edit::Page { .. } | Edit::Export { .. } | Edit::Region { .. }) {
             self.engine
                 .require_permission(self.actor, "record:update")
                 .await
@@ -82,6 +153,7 @@ impl Context<'_> {
         let principal = self.actor.map(str::to_owned);
         let actor = identity(&(&self.host.cell, &principal, &branch))?;
         let service = self.host.resources.engine.clone();
+        let pages = self.host.resources.pages.clone();
         let handle = tokio::runtime::Handle::current();
         self.store
             .run(move |store, launcher, cancel| {
@@ -97,8 +169,88 @@ impl Context<'_> {
                 };
                 let mut journal = Branch::open(&path)?;
                 let parent = journal.head()?;
+                let read = || {
+                    let engine=service.upgrade().ok_or("Unavailable site")?;
+                    handle.block_on(engine.require_permission(principal.as_deref(),"record:read")).map_err(error)
+                };
                 let input = match edit {
                     Edit::Example => return Ok(json!(project::Request::example())),
+                    Edit::Grant{head,query,until_ms,ticket}=>{
+                        read()?;
+                        if parent!=Some(head){return Err("Refresh the current site".into());}
+                        let manifest=journal.manifest(head)?;
+                        validate(&manifest)?;
+                        if manifest.products.contains_key(&Product::Empty){return Err("Unavailable site".into());}
+                        return grants::grant(&store,actor,head,query,until_ms,&ticket,||{
+                            read()?;
+                            validate(&manifest)?;
+                            if journal.head()?!=Some(head){return Err("Refresh the current site".into());}
+                            Ok(())
+                        });
+                    }
+                    Edit::Revoke{grant}=>{
+                        let mut pages=pages.lock().map_err(error)?;
+                        return grants::revoke(&store,&mut pages,actor,&grant);
+                    }
+                    Edit::Region{grant,cursor}=>{
+                        let mut pages=pages.lock().map_err(error)?;
+                        let head=parent.ok_or("Unavailable region")?;
+                        return grants::region(&store,&mut pages,actor,head,&grant,cursor,cancel,
+                            ||project::Reply::load(&journal,head),
+                            ||{
+                                read()?;
+                                if journal.head()?!=Some(head) || journal.manifest(head)?.actor!=actor {
+                                    return Err("Unavailable region".into());
+                                }
+                                Ok(())
+                            }
+                        );
+                    }
+                    Edit::Export { head, format } => {
+                        let permission = || {
+                            let engine = service.upgrade().ok_or("Unavailable site")?;
+                            handle.block_on(engine.require_permission(principal.as_deref(), "record:read"))
+                                .map_err(error)
+                        };
+                        permission()?;
+                        if parent != Some(head) || journal.manifest(head)?.actor != actor {
+                            return Err("Open the current site before exporting".into());
+                        }
+                        let state = project::Reply::load(&journal, head)?;
+                        let value = exchange::export(state,head,format,cancel)?;
+                        permission()?;
+                        if cancel.is_cancelled() || journal.head()? != Some(head) {
+                            return Err("The site changed while exporting".into());
+                        }
+                        return Ok(value);
+                    }
+                    Edit::Draft { package, ledger_branch } => {
+                        if parent.is_some() {
+                            return Err("Choose a new private branch to preview the archived site".into());
+                        }
+                        package.draft(branch.clone(), ledger_branch)?
+                    }
+                    Edit::Page { query, cursor } => {
+                        let permission = || {
+                            let engine = service.upgrade().ok_or("Unavailable site")?;
+                            handle.block_on(engine.require_permission(principal.as_deref(), "record:read"))
+                                .map_err(error)
+                        };
+                        permission()?;
+                        let head = parent.ok_or("Unavailable site")?;
+                        let manifest = journal.manifest(head)?;
+                        if manifest.actor != actor || manifest.products.contains_key(&Product::Empty) {
+                            return Err("Unavailable site".into());
+                        }
+                        let value = pages.lock().map_err(error)?.page(
+                            actor, head, query, cursor, || project::Reply::load(&journal, head), cancel,
+                        )?;
+                        permission()?;
+                        if cancel.is_cancelled() || journal.head()? != Some(head) {
+                            return Err("Site projection changed".into());
+                        }
+                        return Ok(value);
+                    }
                     Edit::Inspect { head } => {
                         let Some(revision) = head.or(parent) else {
                             return Ok(json!({"head":null}));
@@ -114,24 +266,39 @@ impl Context<'_> {
                         };
                         return Ok(json!({"head":revision,"manifest":manifest,"state":state}));
                     }
-                    Edit::Keep { candidate, ticket } => {
+                    Edit::Keep { candidate, ticket, replay, parent: reviewed_parent } => {
                         if ticket.trim().is_empty() {
                             return Err("Supply an adoption ticket".into());
                         }
-                        let trial: Trial = archive::load(&store.artifact(&candidate)?)?
-                            .ok_or("Missing scenario candidate")?;
-                        if trial.branch != branch || digest(&trial)? != candidate {
+                        let verified = if let Some(request) = replay {
+                            if !request.contains_frames() {
+                                return Err("Choose a frame-backed preview for replay".into());
+                            }
+                            project::Verified::preview(
+                                launcher, cancel, branch.clone(), reviewed_parent, *request,
+                            )?
+                        } else {
+                            let trial: Trial = archive::load(&store.artifact(&candidate)?)?
+                                .ok_or("Missing candidate. Replay frame-backed previews from their source")?;
+                            if trial.branch != branch || digest(&trial)? != candidate {
+                                return Err("Stale or damaged candidate".into());
+                            }
+                            trial.verify(launcher, cancel)?
+                        };
+                        let trial = verified.candidate();
+                        if digest(trial)? != candidate {
                             return Err("Stale or damaged candidate".into());
                         }
                         let transaction = identity(&(actor, ticket))?;
                         let parent = trial.parent;
-                        let next = trial.verify(launcher, cancel)?.keep(
+                        let next = verified.keep(
                             &mut journal,
                             actor,
                             transaction,
                             validate,
                         )?;
-                        return Ok(json!({"head":next,"parent":parent,"candidate":candidate}));
+                        return Ok(json!({"head":next,"parent":parent,"candidate":candidate,
+                            "frame_replay":trial.input.contains_frames()}));
                     }
                     Edit::Undo { head, ticket } => {
                         if ticket.trim().is_empty() {
@@ -158,8 +325,12 @@ impl Context<'_> {
                     branch,
                 };
                 let candidate = digest(&trial)?;
-                archive::write(&store.artifact(&candidate)?, &trial)?;
-                Ok(json!({"candidate":candidate,"parent":parent,"state":trial.reply}))
+                let frame_replay = trial.input.contains_frames();
+                if !frame_replay {
+                    archive::write(&store.artifact(&candidate)?, &trial)?;
+                }
+                Ok(json!({"candidate":candidate,"parent":parent,"state":trial.reply,
+                    "frame_replay":frame_replay}))
             })
             .await
     }

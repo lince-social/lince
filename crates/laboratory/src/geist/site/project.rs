@@ -4,6 +4,10 @@
 mod capture;
 mod catchment;
 mod controls;
+mod corrections;
+mod evidence;
+mod estimator;
+mod exchange;
 mod geometry;
 mod ground;
 mod homestead;
@@ -12,12 +16,17 @@ mod measured;
 mod photos;
 mod planning;
 mod publication;
+mod ranking;
 mod scenario;
 mod terrain;
 mod worker;
 pub use capture::*;
 pub use catchment::*;
 pub use controls::*;
+pub use corrections::*;
+pub use evidence::*;
+pub use estimator::*;
+pub use exchange::*;
 pub use geometry::*;
 pub use ground::*;
 pub use homestead::*;
@@ -25,7 +34,8 @@ pub use inventory::*;
 pub use measured::*;
 pub use photos::*;
 pub use planning::*;
-pub use publication::{DesignCommand, Finish, NativeReview, Verified};
+pub use publication::{DesignCommand, Finish, NativeReview, OccupiedReview, Verified};
+pub use ranking::*;
 pub use scenario::*;
 pub use terrain::*;
 pub use worker::{METHOD, run};
@@ -93,6 +103,12 @@ pub struct World {
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub weighed_models: BTreeMap<u64, ModelWeighing>,
     pub ledger: Option<Ledger>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub corrections: BTreeMap<u64, Adjustment>,
+    /// Opening observations, plan and posted dependencies survive subsequent
+    /// edits whose receipt list contains only the most recent operation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub construction: Option<Box<Installed>>,
     pub terrain: Option<Terrain>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site_source: Option<SiteSource>,
@@ -139,6 +155,8 @@ impl World {
             measured: BTreeMap::new(),
             weighed_models: BTreeMap::new(),
             ledger: None,
+            corrections: BTreeMap::new(),
+            construction: None,
             terrain: None,
             site_source: None,
             reservations: BTreeMap::new(),
@@ -175,6 +193,8 @@ impl World {
         self.validate_parts()?;
         self.validate_measurements()?;
         self.validate_model_weighings()?;
+        self.validate_corrections()?;
+        self.validate_installation()?;
         match &self.ledger {
             Some(ledger) => {
                 ledger.audit()?;
@@ -350,6 +370,9 @@ impl World {
     }
 
     fn lease(&mut self, revision: u64, at_s: u64, change: Change) -> Result<(), String> {
+        if change.inputs.iter().any(|i| self.standing(i.lot)) {
+            return Err("A standing tree is retained site evidence. Choose a revised harvest plan before cutting it".into());
+        }
         let key = change.transaction;
         let pin = self.pin(&change)?;
         if self.reservations.get(&key).is_some_and(|p| p != &pin) {
@@ -393,6 +416,7 @@ pub enum Operation {
     },
     SurveyInventory(Box<Inventory>),
     Reweigh(Box<MeasuredItem>),
+    CorrectStock(Box<Correction>),
     StockModel(Box<ModelInventory>),
     InspectLot {
         lot: u64,
@@ -430,10 +454,17 @@ pub enum Operation {
     },
     Plan(Box<Brief>),
     PlanFromParts(Box<PartBrief>),
+    FromSurvey(Box<super::Study>),
     Build {
         study: Box<super::Study>,
         select: Option<Digest>,
     },
+    Replan {
+        prior: Box<super::Study>,
+        study: Box<super::Study>,
+        select: Option<Digest>,
+    },
+    Rank(Box<Rank>),
     /// Obtain an exact training and control schema without changing the world.
     Offer(Vec<Field>),
     Drive(Box<Drive>),
@@ -454,6 +485,7 @@ pub fn operations() -> &'static [&'static str] {
         "InspectPart",
         "SurveyInventory",
         "Reweigh",
+        "CorrectStock",
         "StockModel",
         "InspectLot",
         "Revert",
@@ -467,7 +499,10 @@ pub fn operations() -> &'static [&'static str] {
         "Upstream",
         "Plan",
         "PlanFromParts",
+        "FromSurvey",
         "Build",
+        "Replan",
+        "Rank",
         "Offer",
         "Drive",
         "Drawings",
@@ -495,6 +530,19 @@ pub struct Request {
 }
 
 impl Request {
+    /// A preview with a source frame must be replayed from the caller's
+    /// original input. The editable branch only keeps derived observations.
+    pub fn contains_frames(&self) -> bool {
+        self.steps.iter().any(|step| match &step.operation {
+            Operation::IdentifySource(source) => source.contains_frames(),
+            Operation::Observe(obs) => obs.source.contains_frames(),
+            Operation::ReconcileCapture(rec) => rec.incoming.source.contains_frames(),
+            Operation::SurveyTerrain(survey) => matches!(&survey.elevations,
+                Elevations::Ground { source, .. } if source.contains_frames()),
+            _ => false,
+        })
+    }
+
     pub fn new(world: World, operations: Vec<Operation>) -> Self {
         let steps = operations
             .into_iter()
@@ -573,6 +621,10 @@ pub enum Outcome {
     Observed(Review),
     Inspected(Inspection),
     Traced(LotHistory),
+    Corrected {
+        adjustment: Adjustment,
+        posted: bool,
+    },
     Geometry {
         parts: Vec<u64>,
     },
@@ -584,7 +636,9 @@ pub enum Outcome {
     Terrain(Grading),
     Upstream(Catchment),
     Plan(Alternatives),
+    Study(Box<super::Study>),
     Construction(Construction),
+    Ranked(Ranking),
     Offered(Snapshot),
     Driven(Trial),
     Drawings(Vec<portable::Drawing>),
@@ -645,11 +699,13 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
         let step = steps[i].take().ok_or("duplicate project step")?;
         let operation = digest(&step)?;
         let outcome = world
-            .apply(step.operation, &stop)
+            .apply(step.operation, &step.after, &receipts, &stop)
             .map_err(|e| format!("step {} · {e}", step.id))?;
         let changed = match &outcome {
             Outcome::Audit(_)
+            | Outcome::Study(_)
             | Outcome::Identified(_)
+            | Outcome::Ranked(_)
             | Outcome::Traced(_)
             | Outcome::Inspected(_)
             | Outcome::Upstream(_)
@@ -657,6 +713,7 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
             | Outcome::Offered(_)
             | Outcome::Drawings(_) => false,
             Outcome::Driven(t) => !t.changed.is_empty(),
+            Outcome::Corrected { posted, .. } => *posted,
             Outcome::ComparedSite(t) => !t.changed.is_empty(),
             Outcome::Plan(p) => p.installed.is_some(),
             Outcome::Construction(p) => p.selected.is_some(),
@@ -689,7 +746,9 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
 }
 
 impl World {
-    fn apply(&mut self, op: Operation, stop: &dyn Fn() -> bool) -> Result<Outcome, String> {
+    fn apply(
+        &mut self, op: Operation, after: &BTreeSet<u64>, receipts: &[Receipt], stop: &dyn Fn() -> bool,
+    ) -> Result<Outcome, String> {
         let transaction = match op {
             Operation::IdentifySource(source) => {
                 return source.fingerprint().map(Outcome::Identified);
@@ -714,6 +773,10 @@ impl World {
             Operation::Reweigh(item) => {
                 self.reweigh(*item)?;
                 None
+            }
+            Operation::CorrectStock(correction) => {
+                let (adjustment, posted) = self.correct(*correction)?;
+                return Ok(Outcome::Corrected { adjustment, posted });
             }
             Operation::StockModel(inventory) => {
                 self.stock_model(*inventory)?;
@@ -782,8 +845,17 @@ impl World {
             Operation::PlanFromParts(brief) => {
                 return self.plan_from_parts(*brief, stop).map(Outcome::Plan);
             }
+            Operation::FromSurvey(brief) => {
+                return self.study_from_capture(&brief).map(Box::new).map(Outcome::Study);
+            }
             Operation::Build { study, select } => {
-                return self.build(&study, select, stop).map(Outcome::Construction);
+                return self.build(None, &study, select, stop).map(Outcome::Construction);
+            }
+            Operation::Replan { prior, study, select } => {
+                return self.build(Some(&prior), &study, select, stop).map(Outcome::Construction);
+            }
+            Operation::Rank(rank) => {
+                return rank.rank(self.revision, after, receipts, stop).map(Outcome::Ranked);
             }
             Operation::Offer(fields) => {
                 return Snapshot::capture(&self.feature(&fields)?).map(Outcome::Offered);

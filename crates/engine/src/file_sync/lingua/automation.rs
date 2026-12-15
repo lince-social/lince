@@ -525,7 +525,7 @@ impl Engine {
                 )
                 .await?;
             }
-            Box::pin(self.validate_automatic_rule(&consequences, condition.as_ref(), actor))
+            Box::pin(self.validate_automatic_rule(target, &consequences, condition.as_ref(), actor))
                 .await?;
             let before = current.clone();
             if let Some(current) = current {

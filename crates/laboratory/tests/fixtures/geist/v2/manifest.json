@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "encoder": "geist-fixture-utf8-2",
+  "hash": "blake3",
+  "order": [
+    "id",
+    "path",
+    "version",
+    "bytes",
+    "digest"
+  ],
+  "files": [
+    {
+      "id": "scenes",
+      "path": "../v1/manifest.json",
+      "version": 1,
+      "bytes": 2103,
+      "digest": "e0e8261bdfe1b44a443b0fa772aa1a701fe37130708df5b034e643bd72979622"
+    },
+    {
+      "id": "die",
+      "path": "../v1/die-neck.json",
+      "version": 1,
+      "bytes": 350,
+      "digest": "3c8a0d1b773dc1f1d502a5510076fc15fd1981bc40c14674062de92069ceb35c"
+    },
+    {
+      "id": "wind",
+      "path": "../v1/wind-live.json",
+      "version": 1,
+      "bytes": 284,
+      "digest": "c0f00657f656c480fb01ccee30e542b1d97d0fcc45e7da097c5201562c217451"
+    },
+    {
+      "id": "denied",
+      "path": "../v1/wind-refused.json",
+      "version": 1,
+      "bytes": 284,
+      "digest": "b5eace07003e52bc6a599f8aab0b530447c627df904eac030b6b85601bce59f5"
+    },
+    {
+      "id": "binding",
+      "path": "connection.json",
+      "version": 2,
+      "bytes": 1297,
+      "digest": "e3a820651872ef27b5d137789b5ffb58e476c2c76ff79c868de692c36a7b3d63"
+    },
+    {
+      "id": "media",
+      "path": "stream.json",
+      "version": 2,
+      "bytes": 709,
+      "digest": "ed9fc3e15179ad99c0fef97b4ec5427d639b84f3f9b99ef4105d40fc7f489617"
+    },
+    {
+      "id": "script",
+      "path": "scripted.json",
+      "version": 2,
+      "bytes": 1576,
+      "digest": "ea13e940ee39d4bd30131fd2cc1cf5424e061ec7335930549be3dbaca966dc54"
+    }
+  ]
+}

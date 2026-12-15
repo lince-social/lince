@@ -8,7 +8,7 @@ fn study(input: Value) -> Value {
 }
 
 fn board() -> Value {
-    json!({"operation":"board","source":{"id":1,"schema":1,"revision":1,"design":{
+    json!({"operation":"board","probe":null,"source":{"id":1,"schema":1,"revision":1,"design":{
         "parts":{},"instances":{},"modules":{},"nets":{},"wires":{},
         "board":{"min":[0,0],"max":[50000000,50000000],"copper":{}}}},
         "revision":1,"edits":[],"nets":[],"pins":[],
@@ -30,6 +30,7 @@ fn revised(mut request: Value, reply: &Value) -> Result<Value, String> {
     }
     request["source"] = result["document"].clone();
     request["revision"] = result["revision"].clone();
+    request["source_digest"] = result["digest"].clone();
     request["edits"] = json!([]);
     Ok(request)
 }
@@ -46,7 +47,7 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, e: Editor) {
                 p,
                 look::SMALL,
                 look::MUTED,
-                "Choose a starting input or supply a native document. Review the material, dimensions, limits and fidelity. Each study works on a private copy.",
+                "Choose a starting input or supply a native document. Review the material, dimensions, limits and fidelity. Each study works on a private copy. The die example uses a synthetic deck and reference. Replace both with the selected process and measurements. To probe a board chain, enter [net, circuit] in probe with the two ordered instance.terminal names.",
             );
             let beam = json!({"operation":"beam","grain_rad":0.0,"load_n":100.0,"length_m":1.0,"width_m":0.05,"depth_m":0.1});
             let form = input(w, p, "Study input", &beam.to_string());
@@ -56,7 +57,17 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, e: Editor) {
                 ("Board", board()),
                 (
                     "Die",
-                    json!({"operation":"die","layout":Layout::default(),"reference_ohm":504.0,"tolerance_ohm":0.001}),
+                    json!({"operation":"die","layout":Layout::default(),"reference_ohm":504.0,"tolerance_ohm":0.001,
+                        "process":{"name":"Synthetic two-terminal sheet","revision":1,"grid_nm":10,
+                            "minimum_width_cells":2,"minimum_space_cells":1,"layers":[1,2,3],
+                            "sheet_ohm":100.0,"contact_ohm":2.0,"via_ohm":0.0,"via_f":1e-15,
+                            "capacitance_f_per_m2":0.001,"temperature_coefficient_per_k":0.001,
+                            "reference_temperature_k":300.0,"temperature_k":300.0,"terminals":["A","B"],
+                            "vias":[{"at":[0,5],"from_layer":2,"to_layer":3},{"at":[50,5],"from_layer":2,"to_layer":3}]},
+                        "circuit":{"source_v":1.0,"source_ohm":50.0,"load_ohm":10000.0,
+                            "frequency_hz":1000000.0,"elapsed_s":1e-9,"terminals":["A","B"],
+                            "reference_f":2.05e-15,"tolerance_f":1e-18}
+                    }),
                 ),
                 (
                     "Fastener",

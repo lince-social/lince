@@ -59,6 +59,10 @@ pub struct Score {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Ranking {
     pub task: Digest,
+    #[serde(default)]
+    pub reused_prefix_steps: usize,
+    #[serde(default)]
+    pub model_steps: usize,
     pub scores: Vec<Score>,
     pub best: Option<usize>,
     pub best_trajectory: Vec<Vec<f64>>,
@@ -86,6 +90,15 @@ pub struct Verified {
 pub trait Preview {
     fn root(&self) -> Result<(Digest, Digest), String>;
     fn trial(&mut self, steps: &[Step]) -> Result<Vec<Vec<f64>>, String>;
+}
+
+fn compare_steps(a: &Step, b: &Step) -> std::cmp::Ordering {
+    a.duration_ns.cmp(&b.duration_ns).then_with(|| {
+        a.action.iter().chain(&a.events).zip(b.action.iter().chain(&b.events))
+            .map(|(a, b)| a.total_cmp(b))
+            .find(|v| !v.is_eq())
+            .unwrap_or(std::cmp::Ordering::Equal)
+    })
 }
 
 impl Plan {
@@ -220,13 +233,38 @@ impl Plan {
         let mut scores = Vec::with_capacity(self.candidates.len());
         let mut best = None;
         let mut lowest = f64::INFINITY;
-        for (index, candidate) in self.candidates.iter().enumerate() {
+        // Traverse identical prefixes consecutively. This cache lives only
+        // within one deterministic root, model, generation, and call. Keep
+        // the state trajectory and up to 8 MiB of exact register snapshots.
+        let mut order: Vec<_> = (0..self.candidates.len()).collect();
+        order.sort_unstable_by(|&a, &b| {
+            self.candidates[a].steps.iter().zip(&self.candidates[b].steps)
+                .map(|(a, b)| compare_steps(a, b))
+                .find(|v| !v.is_eq())
+                .unwrap_or_else(|| a.cmp(&b))
+        });
+        let registers = machine.state().len();
+        let depth = horizons.len().min((1 << 20) / registers.max(1));
+        let mut memories = vec![0.; depth * registers];
+        let mut previous: &[Step] = &[];
+        let mut reusable = 0;
+        let (mut model_steps, mut reused_prefix_steps) = (0, 0);
+        for index in order {
+            let candidate = &self.candidates[index];
             if stop() {
                 return Err("Planning cancelled".into());
             }
-            machine.restore(&self.memory)?;
+            let prefix = previous.iter().zip(&candidate.steps).take(reusable)
+                .take_while(|(a, b)| compare_steps(a, b).is_eq()).count();
+            if prefix == 0 {
+                machine.restore(&self.memory)?;
+            } else {
+                machine.restore(&memories[(prefix - 1) * registers..prefix * registers])?;
+            }
+            reused_prefix_steps += prefix;
+            reusable = prefix;
             let mut prediction = || -> Result<f64, String> {
-                for (k, step) in candidate.steps.iter().enumerate() {
+                for (k, step) in candidate.steps.iter().enumerate().skip(prefix) {
                     if k.is_multiple_of(32) && stop() {
                         return Err("Planning cancelled".into());
                     }
@@ -240,16 +278,22 @@ impl Plan {
                     {
                         return Err(format!("Unfamiliar state or action at step {}", k + 1));
                     }
+                    model_steps += 1;
                     machine.infer(&input, &mut states[k])?;
+                    if k < depth {
+                        memories[k * registers..(k + 1) * registers].copy_from_slice(machine.state());
+                        reusable = k + 1;
+                    }
                 }
                 self.cost(data, &candidate.steps, &states, Some(horizons))
             };
             let cost = prediction();
+            previous = &candidate.steps;
             if stop() {
                 return Err("Planning cancelled".into());
             }
             if let Ok(value) = cost
-                && value < lowest
+                && (value < lowest || (value == lowest && best.is_some_and(|i| index < i)))
             {
                 lowest = value;
                 best = Some(index);
@@ -261,8 +305,11 @@ impl Plan {
                 declined: cost.err(),
             });
         }
+        scores.sort_unstable_by_key(|s| s.index);
         Ok(Ranking {
             task: fingerprint(self, 64 << 20)?.0,
+            reused_prefix_steps,
+            model_steps,
             scores,
             best,
             best_trajectory,

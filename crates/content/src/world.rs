@@ -803,6 +803,7 @@ impl Host for World {
             self.ime_dirty = true;
         }
         if self.pressed.is_some_and(|p| p.1 == n) {
+            self.native_event(n, crate::NativeEvent::Cancelled);
             self.pressed = None;
         }
         self.scroll_extents.remove(&n);
@@ -1657,6 +1658,9 @@ impl World {
     /// Makes a node clickable.
     #[track_caller]
     pub fn on_click(&mut self, n: NodeIdx, action: Action) {
+        if self.pressed.is_some_and(|p|p.1==n) {
+            self.native_event(n, crate::NativeEvent::Cancelled);
+        }
         let h = self.rows.handlers.entry(n).or_default();
         self.rows
             .declarations
@@ -2120,6 +2124,9 @@ impl World {
             return;
         }
         let old = self.focus.map(|f| f.1);
+        if let Some(node) = old && self.pressed.is_some_and(|p| p.1 == node) {
+            self.native_event(node, crate::NativeEvent::Cancelled);
+        }
         self.focus_by_keyboard = by_keyboard;
         self.repaint_focus_ring(old);
         self.repaint_focus_ring(new.map(|f| f.1));

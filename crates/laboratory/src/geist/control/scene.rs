@@ -68,8 +68,51 @@ pub struct Scene {
     targets: Vec<Target>,
     schema: Schema,
     values: Vec<f64>,
+    initial: std::sync::Arc<[f64]>,
+    dependencies: std::sync::Arc<[doc::Field]>,
     scratch: Vec<f64>,
     constraint: fn(&Document) -> Result<(), String>,
+}
+
+/// Include the selected definition chain and every frame, attachment
+/// and relation on which that occurrence depends. Journal field versions
+/// detect even a write followed by an undo back to the same value.
+fn dependencies(doc: &Document, selections: &[Selection]) -> Result<Vec<doc::Field>, String> {
+    use doc::Field;
+    let mut reads = BTreeSet::from([Field::Calibration, Field::Link]);
+    let mut pending = Vec::new();
+    for selection in selections {
+        let at = &selection.occurrence;
+        let slot = at.placement;
+        pending.push(slot);
+        let mut definition = doc.placements.get(&slot).ok_or("Missing selected placement")?.definition;
+        let mut path = Vec::new();
+        for child in &at.path {
+            let d = doc.definitions.get(&definition).ok_or("Missing definition")?;
+            definition = d.slots.get(child).ok_or("Missing selected child")?.definition;
+            reads.insert(Field::Definition(definition));
+            path.push(*child);
+            reads.insert(Field::Hidden(slot, path.clone()));
+            reads.insert(Field::Override(slot, path.clone()));
+            reads.insert(Field::Behavior(slot, path.clone()));
+        }
+    }
+    while let Some(slot) = pending.pop() {
+        if !reads.insert(Field::Placed(slot)) { continue; }
+        let p = doc.placements.get(&slot).ok_or("Missing placement dependency")?;
+        reads.extend([
+            Field::Definition(p.definition), Field::Pose(slot), Field::Record(slot), Field::Parent(slot),
+            Field::Unit(slot), Field::Hidden(slot, vec![]), Field::Behavior(slot, vec![]),
+            Field::Support(slot), Field::Mount(slot), Field::Relations(slot), Field::Shape(slot), Field::Wall(slot),
+        ]);
+        pending.extend(p.parent);
+        pending.extend(p.mount.filter(|m| m.attached).map(|m| m.support));
+        pending.extend(p.relations.iter().map(|r| r.with));
+        if reads.len() > 65_536 {
+            return Err("The selected dependency graph exceeds the review budget".into());
+        }
+    }
+    Ok(reads.into_iter().collect())
 }
 
 fn label(text: &str) -> String {
@@ -166,6 +209,16 @@ fn identify(
 }
 
 impl Scene {
+    /// Resolve numeric scene ports back to the exact ordered occurrences
+    /// authorized by the host. Only ports below outputs.len() accept edits.
+    pub fn selections(&self) -> impl ExactSizeIterator<Item = &Selection> {
+        self.targets.iter().map(|t| &t.selection)
+    }
+
+    pub fn selection_ports(&self, selection: usize) -> impl Iterator<Item = usize> + '_ {
+        self.targets.get(selection).into_iter().flat_map(|t| t.ports.iter().map(|p| p.0))
+    }
+
     /// Resolve selections in the order the host offered them. Every writable
     /// column doubles as a reading so demonstrations can be captured directly.
     pub fn new(store: &ModelStore, selections: &[Selection]) -> Result<Self, String> {
@@ -247,6 +300,8 @@ impl Scene {
             schema,
             scratch: vec![0.; values.len()],
             constraint: |_| Ok(()),
+            initial: values.clone().into(),
+            dependencies: dependencies(doc, selections)?.into(),
             values,
         })
     }
@@ -262,6 +317,41 @@ impl Scene {
         self.base == store.revision()
             && self.seen == store.seen()
             && self.document.id == store.document().id
+    }
+
+    pub fn reads_current(&self, store: &ModelStore) -> bool {
+        self.document.id == store.document().id && store.seen() >= self.seen
+            && self.dependencies.iter().all(|field| store.version(field) <= self.seen)
+    }
+
+    /// A concurrent edit wholly outside this read set can be preserved.
+    /// Rebuild on the actual current document, then require exact agreement
+    /// of selected values, transformed coordinates and native constraints.
+    pub fn rebase(&self, store: &ModelStore) -> Result<Self, String> {
+        if !self.reads_current(store) {
+            return Err("A selected part or support changed. Preview it again".into());
+        }
+        let selected: Vec<_> = self.targets.iter().map(|t| t.selection.clone()).collect();
+        let mut candidate = Scene::new(store, &selected)?.constrained(self.constraint);
+        if candidate.schema != self.schema || candidate.initial != self.initial
+            || candidate.dependencies != self.dependencies
+        {
+            return Err("The selected role, frame, or topology changed".into());
+        }
+        let writes: Vec<_> = self.targets().iter().enumerate()
+            .filter_map(|(port, &value)| (value != self.initial[port]).then_some(Command { port, value }))
+            .collect();
+        candidate.stage(&writes)?;
+        if candidate.values != self.values {
+            return Err("The recomputed preview differs from the reviewed state".into());
+        }
+        for target in &self.targets {
+            let id = target.selection.occurrence.placement;
+            if candidate.document.placements.get(&id) != self.document.placements.get(&id) {
+                return Err("Placement or dependent geometry changed. Rehearse the new design".into());
+            }
+        }
+        Ok(candidate)
     }
 
     pub fn matches(&self, selections: &[Selection]) -> bool {

@@ -218,7 +218,7 @@ impl Master {
 
     fn transaction(&mut self, point: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
         let before = self.checkpoint();
-        match self.settle(point, inputs) {
+        match self.settle(point, inputs, &mut Vec::with_capacity(self.wires.len()), None) {
             Ok(done) => {
                 self.now = point;
                 Ok(done)
@@ -259,7 +259,13 @@ impl Master {
         staged.retain(|&(i, _)| !blocked.contains(&self.wires[i].from));
     }
 
-    fn settle(&mut self, point: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
+    fn settle(
+        &mut self,
+        point: Time,
+        inputs: &[Input],
+        staged: &mut Vec<(usize, Input)>,
+        mut graph: Option<&mut Feedthrough>,
+    ) -> Result<Advanced, SettleError> {
         for input in inputs {
             self.entries[input.domain as usize]
                 .domain
@@ -268,7 +274,6 @@ impl Master {
         }
         let mut work = 0_u32;
         let mut last = None;
-        let mut staged = Vec::with_capacity(self.wires.len());
         for _ in 0..self.max_rounds {
             for (id, e) in self.entries.iter_mut().enumerate() {
                 if e.mode != Mode::Running {
@@ -328,9 +333,13 @@ impl Master {
             // change it now, withhold that output until both inputs settle.
             // Include transitive dependencies through unchanged intermediates.
             if staged.len() > 1 {
-                self.defer_feedthrough(&mut staged);
+                if let Some(graph) = graph.as_deref_mut() {
+                    graph.defer(staged);
+                } else {
+                    self.defer_feedthrough(staged);
+                }
             }
-            for &(index, input) in &staged {
+            for &(index, input) in staged.iter() {
                 self.entries[input.domain as usize]
                     .domain
                     .set_input(input.port, input.value)
@@ -551,5 +560,205 @@ mod tests {
         master.advance_to(60 * SECOND - 1);
         assert_eq!(master.wakes(), wakes);
         assert_eq!(master.next_due(), Some(60 * SECOND));
+    }
+}
+
+/// A node represents one delivered wire. An edge says that delivery may
+/// change the downstream output at this same communication point.
+struct Feedthrough {
+    downstream: Vec<Vec<usize>>,
+    blocked: Vec<bool>,
+    visited: Vec<bool>,
+    pending: Vec<usize>,
+}
+
+impl Feedthrough {
+    fn new(master: &Master) -> Option<Self> {
+        use std::collections::BTreeMap;
+        let n = master.wires.len();
+        let mut outgoing = BTreeMap::<_, Vec<usize>>::new();
+        for (i, w) in master.wires.iter().enumerate() {
+            outgoing.entry(w.from).or_default().push(i);
+        }
+        let mut downstream = vec![Vec::new(); n];
+        let mut count = 0usize;
+        let mut dependencies = BTreeMap::new();
+        for (i, wire) in master.wires.iter().enumerate() {
+            let (d, port) = wire.to;
+            let pairs = dependencies.entry(d).or_insert_with(|| {
+                master.entries[d as usize].domain.feedthrough()
+            });
+            for &(input, output) in pairs.iter() {
+                if input == port && let Some(edges) = outgoing.get(&(d, output)) {
+                    count = count.checked_add(edges.len())?;
+                    if count > 1_048_576 {
+                        return None;
+                    }
+                    downstream[i].extend_from_slice(edges);
+                }
+            }
+        }
+        Some(Self {
+            downstream,
+            blocked: vec![false; n],
+            visited: vec![false; n],
+            pending: Vec::with_capacity(n),
+        })
+    }
+
+    fn defer(&mut self, staged: &mut Vec<(usize, Input)>) {
+        self.blocked.fill(false);
+        self.visited.fill(false);
+        self.pending.clear();
+        for &(i, _) in staged.iter() {
+            self.visited[i] = true;
+            self.pending.push(i);
+        }
+        while let Some(i) = self.pending.pop() {
+            for &next in &self.downstream[i] {
+                self.blocked[next] = true;
+                if !self.visited[next] {
+                    self.visited[next] = true;
+                    self.pending.push(next);
+                }
+            }
+        }
+        staged.retain(|&(i, _)| !self.blocked[i]);
+    }
+}
+
+struct Undo {
+    slots: Vec<Snapshot>,
+    delivered: Vec<Option<Value>>,
+    staged: Vec<(usize, Input)>,
+    graph: Feedthrough,
+}
+
+/// The exclusive borrow pins topology, modes and offsets. To edit any of
+/// them, drop the boundary and prepare a new one. A checked fallback is
+/// explicit and cannot be mistaken for admission to a bounded step.
+pub struct PreparedBoundary<'a> {
+    master: &'a mut Master,
+    inputs: Vec<(DomainId, PortId)>,
+    written: Vec<bool>,
+    undo: Option<Undo>,
+}
+
+impl std::ops::Deref for PreparedBoundary<'_> {
+    type Target = Master;
+    fn deref(&self) -> &Master { self.master }
+}
+
+impl Master {
+    pub fn prepare_boundary(
+        &mut self,
+        mut inputs: Vec<(DomainId, PortId)>,
+    ) -> Result<PreparedBoundary<'_>, SettleError> {
+        if inputs.len() > 4096 {
+            return Err(SettleError::TooManyInputs);
+        }
+        self.one_writer(&[])?;
+        inputs.sort_unstable();
+        for (i, &(domain, port)) in inputs.iter().enumerate() {
+            if i > 0 && inputs[i - 1] == (domain, port)
+                || self.wires.iter().any(|w| w.to == (domain, port))
+            {
+                return Err(SettleError::DuplicateWriter(domain, port));
+            }
+            let p = self.entries.get(domain as usize)
+                .and_then(|e| e.domain.ports().get(port as usize))
+                .ok_or(SettleError::Delivery(domain, StepError::NoSuchPort(port)))?;
+            if p.causality != Causality::Input {
+                return Err(SettleError::Delivery(domain, StepError::NotAnInput(port)));
+            }
+        }
+        let undo = (|| {
+            let mut slots = Vec::with_capacity(self.entries.len());
+            for entry in &self.entries {
+                let mut saved = entry.domain.get_state();
+                if !entry.domain.save_into(&mut saved) {
+                    return None;
+                }
+                slots.push(saved);
+            }
+            Some(Undo {
+                slots,
+                delivered: self.delivered.clone(),
+                staged: Vec::with_capacity(self.wires.len()),
+                graph: Feedthrough::new(self)?,
+            })
+        })();
+        Ok(PreparedBoundary {
+            master: self,
+            written: vec![false; inputs.len()],
+            inputs,
+            undo,
+        })
+    }
+}
+
+impl PreparedBoundary<'_> {
+    pub fn bounded(&self) -> bool { self.undo.is_some() }
+
+    pub fn batch(&mut self, inputs: &[Input]) -> Result<Advanced, SettleError> {
+        self.written.fill(false);
+        for &input in inputs {
+            let id = (input.domain, input.port);
+            let i = self.inputs.binary_search(&id).map_err(|_| SettleError::Incompatible)?;
+            if self.written[i] {
+                return Err(SettleError::DuplicateWriter(id.0, id.1));
+            }
+            self.written[i] = true;
+            self.master.validate_input(input)?;
+        }
+        self.point(self.master.now, inputs)
+    }
+
+    pub fn try_advance_to(&mut self, until: Time) -> Result<Advanced, SettleError> {
+        if until < self.master.now {
+            return Err(SettleError::Past);
+        }
+        let mut work = 0u32;
+        loop {
+            let due = self.master.next_due().filter(|&t| t <= until);
+            let point = due.unwrap_or(until).max(self.master.now);
+            let advanced = self.point(point, &[])?;
+            if due.is_some() {
+                self.master.wakes = self.master.wakes.saturating_add(1);
+            }
+            work = work.saturating_add(advanced.work);
+            if point == until {
+                return Ok(Advanced { reached: until, work });
+            }
+        }
+    }
+
+    fn point(&mut self, at: Time, inputs: &[Input]) -> Result<Advanced, SettleError> {
+        let Some(undo) = &mut self.undo else {
+            return self.master.transaction(at, inputs);
+        };
+        for (entry, saved) in self.master.entries.iter().zip(&mut undo.slots) {
+            if !entry.domain.save_into(saved) {
+                return Err(SettleError::Incompatible);
+            }
+        }
+        undo.delivered.copy_from_slice(&self.master.delivered);
+        match self.master.settle(at, inputs, &mut undo.staged, Some(&mut undo.graph)) {
+            Ok(done) => {
+                self.master.now = at;
+                Ok(done)
+            }
+            Err(err) => {
+                self.master.delivered.copy_from_slice(&undo.delivered);
+                for (i, (entry, saved)) in self.master.entries.iter_mut().zip(&undo.slots).enumerate() {
+                    if entry.domain.set_state(saved).is_err() || entry.domain.now() != saved.time
+                        || entry.domain.state_hash() != saved.hash
+                    {
+                        return Err(SettleError::Restore(i as DomainId));
+                    }
+                }
+                Err(err)
+            }
+        }
     }
 }

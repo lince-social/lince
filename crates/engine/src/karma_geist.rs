@@ -70,9 +70,11 @@ impl Engine {
 
 mod delivery;
 mod programs;
+mod readings;
 mod signals;
+mod units;
 
-pub use signals::Producer;
+pub use signals::{Producer, Projection};
 
 use store::karma::geist::Origin;
 
@@ -250,6 +252,25 @@ impl Engine {
             return Err(invalid("Karma invocation is no longer active on this Cell"));
         }
         match &request.origin {
+            Origin::Operand { reference, context, key, .. } => {
+                let source: crate::commands::QueryContext = serde_json::from_str(context)?;
+                let signal = request.binding.signal.as_ref().ok_or_else(|| invalid("Missing operand"))?;
+                let rule = store::recurrence::get(&self.store.pool, &request.rule).await?
+                    .ok_or_else(|| invalid("Rule removed during calculation"))?;
+                if rule.is_paused() || rule.revision != source.revision || rule.actor_uid != request.actor
+                    || rule.uid != source.rule_uid || source.event.id != request.occurrence
+                    || u64::try_from(rule.revision).ok() != Some(request.generation)
+                    || request.target != signal.uid || self.resolve(reference).await? != signal.uid
+                    || *key != readings::key(&source, &signal.uid)?
+                    || !rule.condition.as_ref().and_then(|c| c.parsed().ok()).is_some_and(|c|
+                        c.reads_ref().iter().any(|t| t.func == "query_geist" && t.slug == *reference)) {
+                    return Err(invalid("Rule operand changed before the calculation completed"));
+                }
+                self.require_karma_execution(Some(&rule.record_uid)).await?;
+                self.validate_saved_rule(&rule.record_uid,&rule.consequences,rule.condition.as_ref(),actor).await?;
+                crate::karma_history::validate_geist_arguments(&request.binding,rule.condition.as_ref())?;
+                self.authorize_karma_rule(&rule, actor).await?;
+            }
             Origin::Rule { position } => {
                 let rule = store::recurrence::get(&self.store.pool, &request.rule)
                     .await?
@@ -265,7 +286,7 @@ impl Engine {
                         "Rule, target or activation changed before delivery",
                     ));
                 }
-                self.validate_saved_rule(&rule.consequences, rule.condition.as_ref(), actor)
+                self.validate_saved_rule(&rule.record_uid, &rule.consequences, rule.condition.as_ref(), actor)
                     .await?;
                 self.authorize_karma_rule(&rule, actor).await?;
                 if compare_values {
@@ -332,6 +353,10 @@ impl Engine {
                 reading.function.as_str(),
                 "startup" | "freq" | "value" | "query_command"
             ) {
+                continue;
+            }
+            if reading.function == "query_geist" {
+                self.recheck_geist_reading(request, reading).await?;
                 continue;
             }
             let current = crate::karma_transfers::scope(

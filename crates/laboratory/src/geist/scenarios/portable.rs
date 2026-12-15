@@ -770,3 +770,75 @@ impl Experiment {
             .expect("valid initial scenario")
     }
 }
+
+/// A named, bounded correspondence. Names on the destination may differ,
+/// but order still follows the source model's coordinates. This is a
+/// private transfer trial and carries no installed identity or live lease.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Transfer {
+    pub source: Experiment,
+    pub variant: String,
+    pub role: String,
+    pub destination: Experiment,
+    pub destination_variant: String,
+    pub destination_role: String,
+    pub observe: Vec<String>,
+    pub control: Vec<String>,
+    /// A changed assumption must be acknowledged by its exact new text.
+    pub accepted_assumptions: Option<String>,
+}
+
+impl Transfer {
+    pub fn bind(self) -> Result<Experiment, String> {
+        self.source.validate()?;
+        self.destination.validate()?;
+        if self.source.period_ns != self.destination.period_ns {
+            return Err("Transfer requires identical decision periods".into());
+        }
+        if self.source.assumptions != self.destination.assumptions
+            && self.accepted_assumptions.as_deref() != Some(self.destination.assumptions.as_str())
+        {
+            return Err("Review and accept the new operating assumptions before transferring".into());
+        }
+        let src = self.source.variants.iter().find(|v| v.name == self.variant)
+            .and_then(|v| v.roles.iter().find(|r| r.name == self.role))
+            .ok_or("Missing original role")?;
+        let deployment = src.deployment(&self.source.start.schema, self.source.period_ns)?;
+        let mut dst = self.destination;
+        let variant = dst.variants.iter_mut().find(|v| v.name == self.destination_variant)
+            .ok_or("Missing destination variant")?;
+        let prior = variant.roles.iter_mut().find(|r| r.name == self.destination_role)
+            .ok_or("Missing destination role")?;
+        if self.observe.iter().any(|n| !prior.observe.contains(n))
+            || self.control.iter().any(|n| !prior.control.contains(n))
+        {
+            return Err("Transfer would extend the destination's role grant".into());
+        }
+        let proposed = Role {
+            name: prior.name.clone(),
+            observe: self.observe,
+            control: self.control,
+            driver: Driver::Policy {
+                model: deployment.model,
+                binding: Some(deployment.binding),
+            },
+        };
+        let offer = proposed.schema(&dst.start.schema)?;
+        let pins = &deployment.schema;
+        if offer.inputs.len() != pins.inputs.len() || offer.outputs.len() != pins.outputs.len()
+            || offer.inputs.iter().zip(&pins.inputs).any(|(new, old)| {
+                new.kind != old.kind || new.unit != old.unit || new.min < old.min || new.max > old.max
+            })
+            || offer.outputs.iter().zip(&pins.outputs).any(|(new, old)| {
+                new.kind != old.kind || new.unit != old.unit
+            })
+        {
+            return Err("Changed dimensions, units, kinds or operating range require a new mapping".into());
+        }
+        proposed.deployment(&dst.start.schema, dst.period_ns)?;
+        *prior = proposed;
+        dst.validate()?;
+        Ok(dst)
+    }
+}

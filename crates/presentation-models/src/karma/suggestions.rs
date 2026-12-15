@@ -61,6 +61,8 @@ impl Index {
             "sum_neg(",
             "signal(",
             "query_command(",
+            "query_geist(",
+            "signal_available(",
             "freq(",
             "extension(",
         ]
@@ -107,6 +109,15 @@ impl Index {
                         Some(format!("extension(@{slug}, {namespace}, {name})"))
                     })
             }));
+            for record in records.iter().filter(|item| item["kind"] == "signal") {
+                if let Some(name) = record["slug"].as_str().or_else(|| record["uid"].as_str()) {
+                    elements.push(format!("signal(@{name})"));
+                    elements.push(format!("signal_available(@{name})"));
+                    if record["source_kind"] == "geist" {
+                        elements.push(format!("query_geist(@{name})"));
+                    }
+                }
+            }
             elements.extend(frequencies.iter().filter_map(|frequency| {
                 frequency["slug"]
                     .as_str()

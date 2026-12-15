@@ -7,6 +7,10 @@ pub struct Errors {
     pub samples: u64,
     pub rmse: Vec<f64>,
     pub persistence_rmse: Vec<f64>,
+    #[serde(default)]
+    pub linear_rmse: Option<Vec<f64>>,
+    #[serde(default)]
+    pub event_recall: Option<f64>,
     pub misses: u64,
     pub false_events: u64,
     pub matched_events: u64,
@@ -29,6 +33,7 @@ struct Totals {
     count: u64,
     squared: Vec<f64>,
     baseline: Vec<f64>,
+    linear: Option<Vec<f64>>,
     misses: u64,
     false_events: u64,
     matched: u64,
@@ -36,11 +41,12 @@ struct Totals {
 }
 
 impl Totals {
-    fn new(n: usize) -> Self {
+    fn new(n: usize, linear: bool) -> Self {
         Self {
             count: 0,
             squared: vec![0.; n],
             baseline: vec![0.; n],
+            linear: linear.then(|| vec![0.; n]),
             misses: 0,
             false_events: 0,
             matched: 0,
@@ -60,6 +66,9 @@ impl Totals {
             samples: self.count,
             rmse: rmse(self.squared),
             persistence_rmse: rmse(self.baseline),
+            linear_rmse: self.linear.filter(|v| v.iter().all(|x| x.is_finite())).map(rmse),
+            event_recall: (self.matched + self.misses != 0)
+                .then(|| self.matched as f64 / (self.matched + self.misses) as f64),
             misses: self.misses,
             false_events: self.false_events,
             matched_events: self.matched,
@@ -77,9 +86,11 @@ pub(super) fn measure(
 ) -> Result<Vec<Horizon>, String> {
     let data = &request.data;
     let n = data.schema.inputs.len();
+    let linear = super::linear::Linear::fit(data, splits, stop)?;
+    let mut reference = vec![0.; n];
     let mut residuals = vec![vec![Vec::new(); n]; request.horizon];
     let mut totals: Vec<[Totals; 3]> = (0..request.horizon)
-        .map(|_| std::array::from_fn(|_| Totals::new(n)))
+        .map(|_| std::array::from_fn(|_| Totals::new(n, linear.is_some())))
         .collect();
     let mut counts = vec![0_usize; request.horizon];
     let mut input = Vec::with_capacity(data.width());
@@ -106,6 +117,7 @@ pub(super) fn measure(
             }
             machine.restore(&prior)?;
             predicted.copy_from_slice(&root.before);
+            reference.copy_from_slice(&root.before);
             let (mut real_event, mut forecast_event) = (None, None);
             for (h, row) in rows[start..].iter().take(request.horizon).enumerate() {
                 if h.is_multiple_of(64) && stop() {
@@ -119,11 +131,18 @@ pub(super) fn measure(
                     prior.copy_from_slice(machine.state());
                 }
                 let t = &mut totals[h][split];
+                if let Some(model) = &linear {
+                    input[..n].copy_from_slice(&reference);
+                    model.step(&input, &mut reference);
+                }
                 t.count += 1;
                 for (j, (&y, &truth)) in predicted.iter().zip(&row.after).enumerate() {
                     let error = (y - truth).abs();
                     t.squared[j] += error * error;
                     t.baseline[j] += (root.before[j] - truth).powi(2);
+                    if let Some(squared) = &mut t.linear {
+                        squared[j] += (reference[j] - truth).powi(2);
+                    }
                     if !t.squared[j].is_finite() || !t.baseline[j].is_finite() {
                         return Err("Forecast error exceeds numeric range".into());
                     }

@@ -5,10 +5,12 @@ use lince_laboratory::geist::learning::{
     package::{self, Prepared},
 };
 pub const SEED: u64 = 27;
-pub fn policy() -> Prepared {
+pub fn frozen() -> Vec<u8> {
     let network = Network::new(Schema::AngleRateTarget, SEED);
-    let frozen = package::export_network(&network, SEED, false, 0).unwrap();
-    Prepared::open(&frozen).unwrap()
+    package::export_network(&network, SEED, false, 0).unwrap()
+}
+pub fn policy() -> Prepared {
+    Prepared::open(&frozen()).unwrap()
 }
 
 pub fn record(value: &serde_json::Value) {

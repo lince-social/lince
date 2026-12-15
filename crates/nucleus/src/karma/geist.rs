@@ -24,6 +24,16 @@ pub struct GeistSignal {
     pub minimum_confidence_ppm: u32,
 }
 
+/// A consequence can disclose a literal, the carried value, or a named
+/// reading already demanded by the successful branch of this Condition.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "from", rename_all = "kebab-case", deny_unknown_fields)]
+pub enum GeistInput {
+    Carry,
+    Reading { function: String, reference: String, window_seconds: Option<i64> },
+    Literal { value: super::LiteralValue },
+}
+
 /// The binding revision pins roles, allowed operations, model and local authority.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -35,6 +45,10 @@ pub struct GeistBinding {
     pub review: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signal: Option<GeistSignal>,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub inputs: std::collections::BTreeMap<String, GeistInput>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub epoch: Option<u64>,
 }
 
 impl GeistBinding {
@@ -54,6 +68,19 @@ impl GeistBinding {
             || !(1..=300_000).contains(&self.budget_ms)
         {
             return Err("Choose a binding revision and a dispatch budget of 1–300000 ms".into());
+        }
+        if self.epoch == Some(0) || self.inputs.len() > 128
+            || self.inputs.iter().any(|(k,v)| {
+                k.is_empty() || k.len() > 128 || k.contains(['~','/']) || k.contains(char::is_control)
+                    || match v {
+                        GeistInput::Literal { value } => value.value_type().is_err()
+                            || crate::json::encoded_len(value).map_or(true,|n|n>65536),
+                        GeistInput::Reading { function, reference, .. } =>
+                            function.is_empty() || function.len() > 128 || reference.is_empty() || reference.len() > 256,
+                        GeistInput::Carry => false,
+                    }
+            }) {
+            return Err("Choose named inputs, a current activation and bounded values".into());
         }
         if let Some(signal) = &self.signal
             && (!crate::valid_uid(&signal.uid, "r")

@@ -78,6 +78,11 @@ pub struct Inspection {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stock: Option<StockRef>,
     pub inertia_kg_m2: Option<[f64; 3]>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mass_g: Option<u64>,
+    /// Proxy weight at standard gravity, independent of a scene's chosen field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standard_weight_n: Option<f64>,
     pub hypotheses: Vec<Hypothesis>,
     pub questions: Vec<String>,
 }
@@ -332,12 +337,16 @@ impl World {
             .collect::<BTreeSet<_>>()
             .into_iter()
             .collect();
+        let mass_g = part.stock.and_then(|s| self.ledger.as_ref()?.lot(s.lot))
+            .map(|lot| lot.mass()).transpose()?;
         Ok(Inspection {
             part: id,
             revision: part.revision,
             source,
             stock: part.stock,
             inertia_kg_m2: part.inertia(self)?,
+            mass_g,
+            standard_weight_n: mass_g.map(|g| g as f64 * 0.00980665),
             hypotheses: part.hypotheses.clone(),
             questions,
         })

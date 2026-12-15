@@ -15,6 +15,7 @@ use std::collections::BTreeSet;
 use std::io::{BufWriter, Read, Write};
 
 mod prediction;
+pub mod transfer;
 use prediction::Teacher;
 #[cfg(test)]
 mod tests;
@@ -79,6 +80,10 @@ pub struct ExampleSource {
     pub sequence: u64,
     pub issued_at_ms: i64,
     pub receipt: String,
+    /// Private, read-only conversion graph used to construct these columns.
+    /// Exporting the numerical policy never includes owner readings or tokens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encoder: Option<String>,
     pub disposition: String,
     pub corrected: bool,
     pub note: String,
@@ -100,11 +105,15 @@ pub struct Project {
     // Keep this absent in ordinary projects for version-one compatibility.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     teacher: Option<Box<Teacher>>,
+    /// The independent dynamics survive private forecast training and
+    /// restart. Portable policies never contain this world or its inputs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    reference_world: Option<Box<World>>,
 }
 
 /// One sidecar-free distribution format. Observations are those explicitly
 /// chosen as the example in preview. Use Model::bytes for weights alone.
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Package {
     version: u8,
@@ -292,6 +301,7 @@ impl Project {
             session: None,
             notes: String::new(),
             teacher: None,
+            reference_world: None,
         })
     }
     pub fn binding(&self) -> &Binding {
@@ -534,6 +544,8 @@ impl Project {
         for origin in &self.sources {
             if origin.note.len() > 4096
                 || origin.receipt.len() != 64
+                || origin.encoder.as_ref().is_some_and(|s|s.len()!=64 ||
+                    !s.bytes().all(|c|c.is_ascii_hexdigit()))
                 || last.is_some_and(|row| row >= origin.row)
                 || origin.row_digest != self.row_digest(origin.row)?
             {

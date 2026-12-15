@@ -311,9 +311,17 @@ async fn source_slots_reject_substitutions_duplicates_and_incompatible_clients()
     .unwrap();
     let count = source["fields"].as_object().unwrap().len();
     assert!(count > 2);
-    let kinds = (0..count)
+    let mut kinds = (0..count)
         .map(|i| format!("unfamiliar-{i}"))
         .collect::<Vec<_>>();
+    let mut resolved = None;
+    for entry in source["fields"].as_object().unwrap().values() {
+        if let Some(key) = entry["resolved"].as_str() {
+            let slot = entry["slot"].as_u64().unwrap() as usize;
+            kinds[slot] = key.into();
+            resolved = Some(slot);
+        }
+    }
     let item = |kind: &str| json!({"kind":kind,"create":{"owner":"desktop","member":"workspace/add-item","version":1,"args":{"kind":kind}}});
     let rows = kinds.iter().rev().map(|k| item(k)).collect::<Vec<_>>();
     let mut catalog = json!({"version":1,"native":{"items":kinds},"items":rows});
@@ -327,6 +335,23 @@ async fn source_slots_reject_substitutions_duplicates_and_incompatible_clients()
     let clean = call(&engine, json!({"do":"coverage"})).await.unwrap();
     assert_eq!(clean["families"]["items"]["status"], "described");
     drop(lease);
+    let mut wrong_type = catalog.clone();
+    wrong_type["controls"] = json!({"oneOf":[{"properties":{
+        "op":{"const":"text"},"args":{"properties":{"text":{"type":"integer"}}}
+    }}]});
+    let incompatible = attach("desktop", &wrong_type);
+    let result = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    let mismatches = &result["families"]["controls"]["field_comparison"]["wrongly_typed"];
+    assert_eq!(mismatches["text"].as_array().unwrap().len(), 1);
+    drop(incompatible);
+    let slot = resolved.expect("At least one independently resolved store entry");
+    let mut forged = catalog.clone();
+    forged["native"]["items"][slot] = json!("substitution");
+    forged["items"][count-1-slot] = item("substitution");
+    let spoof = attach("desktop", &forged);
+    let refused = call(&engine,json!({"do":"coverage"})).await.unwrap();
+    assert_eq!(refused["families"]["items"]["status"],"invalid");
+    drop(spoof);
     catalog["items"][0] = item("unrelated");
     catalog["items"][1]["create"]["args"]["kind"] = json!("another-target");
     let lease = attach("desktop", &catalog);
@@ -492,4 +517,104 @@ async fn native_index_pages_declared_operations_without_mounting_the_owner() {
             .attach("native".into(), Arc::new(NewFeature::default()))
             .is_err()
     );
+}
+
+#[tokio::test]
+async fn graph_motion_and_media_have_independent_versioned_source_rows() {
+    let (engine, _root) = host().await;
+    let coverage = call(&engine, json!({"do":"coverage"})).await.unwrap();
+    for (family, member, owner) in [
+        ("graph-sources","event","geist"),
+        ("graph-channels","owner","geist"),
+        ("state-boundaries","effect","geist"),
+        ("group-selectors","query","desktop"),
+        ("desktop-reads","bench/group","desktop"),
+        ("desktop-reads","bench/position","desktop"),
+        ("bench","bench/target","desktop"),
+        ("bench","bench/group","desktop"),
+        ("processors","provider","geist"),
+        ("conversions","crossing","geist"),
+        ("lifetimes","sequence","geist"),
+        ("media-formats","audio","geist"),
+        ("delivery","window","geist"),
+        ("karma-inputs","reading","engine"),
+        ("karma-actions","decide","engine"),
+        ("motions","add_momentum","desktop"),
+        ("desktop-reads","event","desktop"),
+        ("desktop-events","activated","desktop"),
+        ("media","media/start","desktop"),
+        ("bench","bench/motion","desktop"),
+        ("experiments","drawing","laboratory"),
+    ] {
+        let data = &coverage["families"][family];
+        assert_eq!(data["owner"], owner);
+        if matches!(owner, "geist" | "engine") {
+            assert_eq!(data["status"], "described", "{family}: {data}");
+        }
+        let page = call(&engine, json!({"do":"discover","owner":"native","query":{
+            "family":family,"member":member,"inventory":coverage["inventory"]
+        }})).await.unwrap();
+        assert_eq!(page["entries"].as_array().unwrap().len(), 1);
+        let row = &page["entries"][0];
+        assert_eq!(row["owner"], owner);
+        assert_eq!(row["version"], 1);
+        assert_eq!(row["contract"]["verification"]["fixture"], "unmeasured");
+        if family == "motions" {
+            assert_eq!(row["contract"]["arguments"]["impulse_ns"]["unit"], "N·s");
+        }
+    }
+}
+
+#[derive(Default)]
+struct GroupService(AtomicU64);
+
+#[async_trait::async_trait]
+impl Owner for GroupService {
+    async fn handle(&self, actor: Option<&str>, request: Intent) -> Result<Value, String> {
+        assert!(actor.is_none());
+        match request {
+            Intent::Describe(_) => Ok(json!({"version":1,"members":["bench/group"]})),
+            Intent::Discover(_) => Ok(json!({"subjects":["fixture"]})),
+            Intent::Read(call) => Ok(call.args["_records"].clone()),
+            Intent::Check(call) => Ok(json!({"guard":call.args["_records"],"review":true})),
+            Intent::Apply { call,guard,.. } if guard.is_array() && guard == call.args["_records"] => {
+                self.0.fetch_add(1,Ordering::AcqRel);
+                Ok(json!({"accepted":guard}))
+            }
+            Intent::Apply { .. } => Err("Changed selection".into()),
+            Intent::Release(_) => Ok(Value::Null),
+        }
+    }
+}
+
+#[tokio::test]
+async fn protein_group_reselects_on_review_and_refuses_caller_supplied_members() {
+    let (engine, _root) = host().await;
+    let service = Arc::new(GroupService::default());
+    let _lease = engine.behaviors.attach("desktop".into(),service.clone()).unwrap();
+    let first = record(&engine).await;
+    let op = json!({"owner":"desktop","member":"bench/group","version":1,"subject":"fixture",
+        "args":{"selection":"*","group":{"id":"live","listed":"query"},
+            "subscription":{"query":{"source":"record"},"capacity":4095}}});
+    let read = json!({"do":"read","call":op});
+    let visible = call(&engine,read.clone()).await.unwrap();
+    assert!(visible.as_array().unwrap().contains(&json!(first)));
+    let mut fake = read.clone();
+    fake["call"]["args"]["_records"] = json!([first]);
+    assert!(call(&engine,fake).await.is_err());
+
+    let id = enable(&engine, json!({"name":"Live group","runtime":"rule","budget_ms":30000,
+        "reads":{},"actions":[{"call":op,"review":true}]})).await;
+    let run = |ticket:&str| json!({"do":"invoke","binding":id,"ticket":ticket,"review":true});
+    let accept = |ticket:&str| json!({"do":"review","binding":id,"ticket":ticket,"accept":true});
+    assert_eq!(call(&engine,run("before")).await.unwrap()["status"],"proposed");
+    let second = record(&engine).await;
+    assert!(call(&engine,read).await.unwrap().as_array().unwrap().contains(&json!(second)));
+    assert!(call(&engine,accept("before")).await.is_err());
+    assert_eq!(service.0.load(Ordering::Acquire),0);
+    assert_eq!(call(&engine,run("after")).await.unwrap()["status"],"proposed");
+    let receipt = call(&engine,accept("after")).await.unwrap();
+    assert_eq!(receipt["status"],"committed");
+    assert_eq!(call(&engine,run("after")).await.unwrap(),receipt);
+    assert_eq!(service.0.load(Ordering::Acquire),1);
 }

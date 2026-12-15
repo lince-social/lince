@@ -2,6 +2,8 @@
 //! as a binding. A direct user change needs no installed controller.
 use super::*;
 use nucleus::geist::Revision;
+mod simulation;
+mod layers;
 
 #[derive(Clone, PartialEq)]
 struct Pending {
@@ -20,7 +22,39 @@ struct Fields {
     pending: Signal<Option<Arc<Pending>>>,
 }
 
+/// Use the same generation, ticket and stale-input checks as a direct
+/// native edit. Keeping a trial never installs an automatic behavior.
+pub(super) fn review_room(w: &mut World, p: NodeIdx, editor: Editor,
+                         branch: NodeIdx, args: NodeIdx, part: NodeIdx) {
+    let fields = Fields { branch, args, part, editor, pending: w.signal(None::<Arc<Pending>>) };
+    let row = look::wrap_row(w, p);
+    for (label, action) in [
+        ("Review site and room", "keep"),
+        ("Confirm reviewed change", "confirm"),
+        ("Review undo", "undo"),
+    ] {
+        look::button(w, row, label, move |w| {
+            if action == "keep" && !parse(w, args).is_ok_and(|v| v["occupied"].is_object()) {
+                editor.say(w, "Load an occupied study before reviewing.");
+                return;
+            }
+            if let Err(message) = fields.submit(w, action) {
+                editor.say(w, message);
+            }
+        });
+    }
+    look::button(w, row, "Discard review", move |w| {
+        if let Some(n) = w.peek(editor.generation) {
+            w.set(editor.generation, n.wrapping_add(1));
+        }
+        w.set(fields.pending, None);
+        editor.say(w, "Review closed.");
+    });
+}
+
 pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
+    simulation::controls(w, p, editor);
+    layers::controls(w, p, editor);
     accordion(
         w,
         p,
@@ -69,11 +103,19 @@ pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
                     return;
                 };
                 if let Some(id) = reply["candidate"].as_str() {
+                    if reply["frame_replay"] == true && !reply["head"].is_array() {
+                        editor.say(w, "Keep the derived site evidence before using this trial. The original frames stay with the source.");
+                        return;
+                    }
                     let Ok(current) = parse(w, args) else {
                         editor.say(w, "Check the current Workspace projection.");
                         return;
                     };
-                    let mut next = json!({"candidate":id});
+                    let mut next = if reply["head"].is_array() {
+                        json!({"head":reply["head"]})
+                    } else {
+                        json!({"candidate":id})
+                    };
                     for field in ["workspace", "bounds", "proxy_m", "revision"] {
                         if let Some(value) = current.get(field) {
                             next[field] = value.clone();
@@ -469,7 +511,12 @@ impl Fields {
             member: member.into(),
             subject: look::field_text(w, self.branch),
             version: 1,
-            part: vec![],
+            part: if member == "imported" || member.starts_with("imported/") {
+                let path = look::field_text(w, self.part);
+                if path.trim().is_empty() { vec![] } else {
+                    path.split('/').map(|k|k.trim().to_owned()).collect()
+                }
+            } else { vec![] },
             args,
         }
     }
@@ -484,12 +531,20 @@ impl Fields {
                 .flatten()
                 .filter(|p| p.generation == generation)
                 .ok_or("Review the current design change first")?;
-            let call = self.call(w, &pending.call.member, parse(w, self.args)?);
+            let current = parse(w, self.args)?;
+            let args = if pending.call.member == "undo" && current["occupied"].is_object() {
+                pending.call.args.clone()
+            } else {
+                current
+            };
+            let call = self.call(w, &pending.call.member, args);
             if call != pending.call {
                 return Err("Design arguments changed. Review again.".into());
             }
             let binding = Revision {
-                uid: pending.ticket.clone(),
+                uid: if call.member.starts_with("simulation/") {
+                    format!("manual-simulation-{}", nucleus::json::sha256_hex(&call.subject).map_err(|e|e.to_string())?)
+                } else {pending.ticket.clone()},
                 revision: 1,
             };
             let intent = Intent::Apply {
@@ -511,7 +566,9 @@ impl Fields {
                     return Err("Inspect the current scene first".into());
                 }
                 let args = json!({"head":reply["head"]});
-                put(w, self.args, &args);
+                if !parse(w, self.args).is_ok_and(|v| v["occupied"].is_object()) {
+                    put(w, self.args, &args);
+                }
                 args
             } else if action == "writeback" {
                 let id = look::field_text(w, self.part)
@@ -562,7 +619,13 @@ impl Fields {
                 match result {
                     Ok((value, text)) => {
                         if confirm {
-                            editor.say(w, if call.member=="writeback"{"Workspace position accepted. Use the original scene history to undo."}else{"Scene and site journal updated."});
+                            editor.say(w, if call.member.starts_with("simulation/") {
+                                "Private simulation updated. Inspect the receipt below."
+                            } else if call.member.starts_with("desk/") {
+                                "Desk updated. Read it again to see available actions and edits left."
+                            } else if call.member.starts_with("imported/") {
+                                "Updated the selected copy. Use Inspect copy to see its elements."
+                            } else if call.member=="writeback"{"Workspace position accepted. Use the original scene history to undo."}else{"Scene and site journal updated."});
                         } else {
                             let guard = value["guard"].clone();
                             w.set(

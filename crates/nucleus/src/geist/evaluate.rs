@@ -81,6 +81,18 @@ impl Domain {
                 !min.exact_numeric_cmp(*max).is_gt()
             }
             Self::Boolean => true,
+            Self::Nullable(domain) => !matches!(**domain, Self::Nullable(_)) && domain.validate().is_ok(),
+            Self::Unsigned { min, max } => min <= max,
+            Self::Real32 { min, max } => min.is_finite() && max.is_finite() && min <= max,
+            Self::Tensor { shape, element } => {
+                super::graph::elements(shape).is_some() && matches!(element.as_ref(),
+                    Self::Real32 { .. } | Self::Number { .. } | Self::Integer { .. } |
+                    Self::Unsigned { .. } | Self::Boolean) && element.validate().is_ok()
+            }
+            Self::Media(format) => format.layout().is_ok(),
+            Self::Variant(choices) => !choices.is_empty() && choices.len() <= 256
+                && choices.iter().all(|(k, d)| key(k) && d.validate().is_ok()),
+            Self::Reference { owner, kind } => key(owner) && key(kind),
             Self::Choice(set) => !set.is_empty() && set.len() <= 65536,
             Self::Text { bytes } => *bytes <= 4 << 20,
             Self::Object(shape) => {
@@ -114,6 +126,19 @@ impl Domain {
                     })
             }
             Self::Boolean => value.is_boolean(),
+            Self::Nullable(domain) => value.is_null() || domain.accepts(value),
+            Self::Unsigned { min, max } => value.as_u64().is_some_and(|n| (*min..=*max).contains(&n)),
+            Self::Real32 { min, max } => numeric(value).is_ok_and(|x|
+                x >= f64::from(*min) && x <= f64::from(*max) && (x == 0. || x as f32 != 0.)),
+            Self::Tensor { shape, element } => value.as_array().is_some_and(|a|
+                super::graph::elements(shape) == Some(a.len()) && a.iter().all(|v| element.accepts(v))),
+            Self::Media(format) => serde_json::from_value::<super::stream::Reference>(value.clone())
+                .is_ok_and(|r| r.format == *format && r.validate().is_ok()),
+            Self::Variant(choices) => value.as_object().is_some_and(|m| m.len() == 1 &&
+                m.iter().all(|(k,v)| choices.get(k).is_some_and(|d| d.accepts(v)))),
+            Self::Reference { owner, kind } => value.as_object().is_some_and(|m| m.len() == 3 &&
+                value["owner"].as_str() == Some(owner.as_str()) &&
+                value["kind"].as_str() == Some(kind.as_str()) && value["id"].as_str().is_some_and(key)),
             Self::Text { bytes } => value.as_str().is_some_and(|s| s.len() <= *bytes as usize),
             Self::Choice(set) => set.contains(value),
             Self::List { max, element } => value
@@ -146,6 +171,14 @@ impl Call {
 
 impl Draft {
     pub fn validate(&self) -> Result<(), String> {
+        self.validate_routes()?;
+        if let Runtime::Graph(graph) = &self.runtime { graph.prepare(self)?; }
+        Ok(())
+    }
+
+    /// Hosts retaining a compiled graph validate its surrounding owner routes
+    /// separately. The compiled key includes every field of the draft.
+    pub fn validate_routes(&self) -> Result<(), String> {
         if !key(&self.name)
             || !(1..=300_000).contains(&self.budget_ms)
             || self.reads.len() > 256
@@ -162,7 +195,8 @@ impl Draft {
                 .chain(&self.karma)
                 .chain(&self.fiotes)
                 .any(|s| !key(s))
-            || (self.actions.is_empty() && self.result.is_none() && self.memory.is_empty())
+            || (self.actions.is_empty() && self.result.is_none() && self.memory.is_empty()
+                && !matches!(&self.runtime, Runtime::Graph(g) if !g.signals.is_empty()))
         {
             return Err("Choose a named, bounded behavior with a result or change".into());
         }
@@ -197,9 +231,12 @@ impl Draft {
                     return Err(format!("Missing or overlapping command slot {path}"));
                 }
             }
+            super::mechanics::validate(action,None)?;
+            super::mechanics::validate_sources(action,&self.runtime)?;
         }
         let (name, inputs, outputs) = match &self.runtime {
             Runtime::Rule => return Ok(()),
+            Runtime::Graph(_) => return Ok(()),
             Runtime::Model {
                 artifact,
                 inputs,
@@ -259,6 +296,14 @@ impl Frame {
         self.data["model"] = Value::Object(values.into_iter().collect());
     }
 
+    pub(super) fn expression_view(&self) -> Self {
+        Self { data:self.data.clone(),left:self.left,bytes:self.bytes }
+    }
+
+    pub(super) fn field(&self, pointer: &str) -> Option<&Value> {
+        self.data.pointer(pointer)
+    }
+
     fn flag(&mut self, e: &Expr) -> Result<bool, String> {
         self.eval(e)?
             .as_bool()
@@ -274,6 +319,12 @@ impl Frame {
         use Expr::*;
         match expr {
             Literal(x) => copy(&mut self.bytes, x),
+            Record(fields) => fields.iter().map(|(name, value)| {
+                self.bytes = self.bytes.checked_sub(name.len()).ok_or("Record budget exhausted")?;
+                Ok((name.clone(), self.eval(value)?))
+            }).collect::<Result<_,String>>().map(Value::Object),
+            Sequence(items) => items.iter().map(|item| self.eval(item))
+                .collect::<Result<_,String>>().map(Value::Array),
             Read(p) => {
                 let v = self
                     .data
@@ -367,13 +418,20 @@ impl Frame {
     }
 
     pub fn resolve(&mut self, draft: &Draft) -> Result<Resolved, String> {
+        self.resolve_indexed(draft).map(|(result, _)| result)
+    }
+
+    /// Route identity follows the declared action, even when an earlier
+    /// predicate was false. The compact result itself stays wire-compatible.
+    pub fn resolve_indexed(&mut self, draft: &Draft) -> Result<(Resolved, Vec<usize>), String> {
         let mut actions = Vec::with_capacity(draft.actions.len());
-        for Action {
+        let mut indices = Vec::new();
+        for (index, Action {
             call,
             when,
             slots,
             review,
-        } in &draft.actions
+        }) in draft.actions.iter().enumerate()
         {
             if let Some(test) = when
                 && !self.flag(test)?
@@ -382,18 +440,23 @@ impl Frame {
             }
             let mut call = call.clone();
             for (path, slot) in slots {
-                let value = self.eval(&slot.value)?;
-                if !slot.domain.accepts(&value) {
-                    return Err(format!("Outside the delegated domain for {path}"));
-                }
+                let mut value = self.eval(&slot.value)?;
+                slot.domain.normalize(&mut value)
+                    .map_err(|why|format!("Outside the delegated domain for {path}: {why}"))?;
                 *call.args.pointer_mut(path).ok_or("Missing command slot")? = value;
             }
+            indices.push(index);
             actions.push((call, *review));
         }
         let mut memory: Fields<Value> =
             serde_json::from_value(self.data["memory"].clone()).map_err(|e| e.to_string())?;
         for (name, expr) in &draft.memory {
-            memory.insert(name.clone(), self.eval(expr)?);
+            let mut value = self.eval(expr)?;
+            if let Runtime::Graph(g) = &draft.runtime {
+                let cell = g.state.get(name).ok_or_else(||format!("Unknown state {name}"))?;
+                cell.domain.normalize(&mut value).map_err(|why|format!("Invalid state update for {name}: {why}"))?;
+            }
+            memory.insert(name.clone(), value);
         }
         let result = draft
             .result
@@ -411,12 +474,7 @@ impl Frame {
         } else {
             None
         };
-        Ok(Resolved {
-            actions,
-            memory,
-            result,
-            confidence_ppm,
-        })
+        Ok((Resolved { actions, memory, result, confidence_ppm }, indices))
     }
 }
 

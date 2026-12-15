@@ -2,7 +2,7 @@
 //! events. The only visible decision is replacement of the head. A crash
 //! before that point leaves an unreferenced checkpoint, never a partial one.
 use super::{
-    Digest, Lifetime, Method, Project, Queue, Status, Value, forecast::Dataset, json, ppo,
+    Digest, Lifetime, Method, Project, Queue, Status, Value, forecast::journal::Recording, json, ppo,
 };
 use crate::geist::{
     control::{model::Model, project::Session},
@@ -59,6 +59,8 @@ struct Progress {
     notes: String,
     session: Option<Session>,
     ppo: Option<ppo::Checkpoint>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    settling: Option<super::super::train::settle::Checkpoint>,
     latent: Option<super::super::train::latent::Checkpoint>,
     sequence: Option<super::super::train::Checkpoint>,
     provider: Option<super::super::service::Continuation>,
@@ -69,6 +71,7 @@ pub(super) struct Run {
     pub project: Project,
     pub method: Method,
     pub ppo: Option<ppo::Checkpoint>,
+    pub settling: Option<super::super::train::settle::Checkpoint>,
     pub latent: Option<super::super::train::latent::Checkpoint>,
     pub sequence: Option<super::super::train::Checkpoint>,
     pub provider: Option<super::super::service::Continuation>,
@@ -240,7 +243,7 @@ impl Queue {
         method: Method,
         lifetime: Lifetime,
         parent: Option<(String, u64)>,
-        recording: Option<&Dataset>,
+        recording: Option<&Recording>,
     ) -> Result<Value, String> {
         let id = new_id()?;
         project.validate_session()?;
@@ -284,6 +287,7 @@ impl Queue {
             project,
             method,
             ppo: None,
+            settling: None,
             latent: None,
             sequence: None,
             provider: None,
@@ -302,7 +306,7 @@ impl Job {
         File::open(self.dir.join(name)).map_err(err)
     }
 
-    pub fn data(&self, head: &Head) -> Result<Option<Dataset>, String> {
+    pub fn data(&self, head: &Head) -> Result<Option<Recording>, String> {
         head.observations
             .map(|hash| unpack(self.open("observations")?, hash))
             .transpose()
@@ -381,6 +385,7 @@ impl Job {
                 method,
                 project,
                 ppo: progress.ppo,
+                settling: progress.settling,
                 latent: progress.latent,
                 sequence: progress.sequence,
                 provider: progress.provider,
@@ -391,6 +396,7 @@ impl Job {
                 method,
                 project,
                 ppo: None,
+                settling: None,
                 latent: None,
                 sequence: None,
                 provider: None,
@@ -463,6 +469,7 @@ impl Job {
             notes: std::mem::take(&mut run.project.notes),
             session: run.project.session.take(),
             ppo: run.ppo.take(),
+            settling: run.settling.take(),
             latent: run.latent.take(),
             sequence: run.sequence.take(),
             provider: run.provider.take(),

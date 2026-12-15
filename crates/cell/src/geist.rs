@@ -2,18 +2,26 @@
 //! window that happened to create them. Only the owner can commit a change.
 mod activation;
 mod archive;
+#[cfg(all(feature = "measure", target_os = "linux"))]
+pub mod metering;
 #[cfg(target_os = "linux")]
 pub mod bridge;
 mod composition;
 mod coverage;
 mod decisions;
+mod graph;
+mod events;
+#[cfg(test)]
+mod event_tests;
 #[cfg(target_os = "linux")]
 mod lab;
 #[cfg(not(target_os = "linux"))]
 #[path = "geist/portable.rs"]
 mod lab;
 mod lifecycle;
+mod rules;
 mod owners;
+mod subscription;
 mod providers;
 mod remote;
 pub(crate) mod services;
@@ -37,10 +45,13 @@ fn now() -> i64 {
 
 pub(crate) struct Host {
     changed: tokio::sync::Notify,
+    scheduler: activation::Counters,
     retired: tokio::sync::watch::Sender<()>,
     root: PathBuf,
     cell: String,
     resources: lab::Resources,
+    graphs: graph::Cache,
+    events: events::Index,
 }
 
 pub fn install(engine: &Arc<Engine>, cell_uid: String, root: PathBuf) -> Result<(), String> {
@@ -56,9 +67,13 @@ pub(crate) fn prepare(
         root,
         cell: cell_uid,
         resources: lab::Resources::new(engine),
+        graphs: Default::default(),
+        events: Default::default(),
         changed: Default::default(),
+        scheduler: Default::default(),
         retired: tokio::sync::watch::channel(()).0,
     });
+    host.restore_events()?;
     engine.install_geist(host.clone())?;
     engine.set_karma_geist_host(host.clone());
     Ok(host)
@@ -90,12 +105,27 @@ impl Context<'_> {
     fn retire(&self, binding: &Revision) {
         self.host.retired.send_replace(());
         self.host.resources.retire(self.actor, binding);
+        self.host.graphs.retire(self.actor, binding);
+        if self.actor.is_none() { self.host.events.remove(binding); }
     }
 
     async fn validate(&self, draft: &Draft) -> Result<String, String> {
-        draft.validate()?;
+        self.validate_access(draft, true).await
+    }
+
+    async fn validate_access(&self, draft: &Draft, preflight:bool) -> Result<String, String> {
+        draft.validate_routes()?;
         if nucleus::json::encoded_len(draft).map_err(error)? > 4 << 20 {
             return Err("Keep large artifacts outside the draft".into());
+        }
+        if let Runtime::Graph(graph) = &draft.runtime {
+            self.host.graphs.prepare(self.actor, draft, graph)?;
+            events::contracts(self.engine, draft, graph)?;
+            for node in graph.nodes.values() {
+                if let nucleus::geist::graph::Processor::Command { uid, revision, host } = &node.processor {
+                    self.engine.validate_geist_command(self.actor, uid, *revision, host).await.map_err(error)?;
+                }
+            }
         }
         for a in &draft.actions {
             if a.call.owner == "geist"
@@ -115,6 +145,9 @@ impl Context<'_> {
             {
                 return Err("A model may not rewrite a pinned operation or subject".into());
             }
+            if a.call.owner=="desktop" && a.call.member=="media/start" && !a.slots.is_empty() {
+                return Err("Fix the media source and grants before authorization".into());
+            }
             if a.call.owner == "laboratory"
                 && a.slots.keys().any(|path| {
                     let fixed = |p: &str| {
@@ -128,6 +161,7 @@ impl Context<'_> {
                         "model" => {
                             fixed("/provider")
                                 || fixed("/infer_artifact")
+                                || fixed("/controller")
                                 || path == "/study"
                                 || fixed("/study/method")
                                 || fixed("/study/trust_local")
@@ -141,7 +175,7 @@ impl Context<'_> {
                     "Choose the Laboratory deployment, provider, method and enforcement before granting access".into(),
                 );
             }
-            owners::check(self.engine, self.actor, &a.call).await?;
+            if preflight { owners::check_action(self.engine, self.actor, &a.call, a).await?; }
         }
         self.grant_key(draft)
     }
@@ -193,35 +227,48 @@ impl Context<'_> {
     }
 
     async fn install(&self, draft: Draft, replace: Option<Revision>) -> Result<Value, String> {
-        self.validate(&draft).await?;
+        self.publish_revision(draft,replace,None).await
+    }
+
+    async fn publication_key(&self, previous:&Head, draft:&Draft, grant:&str)->Result<String,String>{
+        let endpoints=owners::Endpoints::resolve(self.engine,self.actor,draft,None).await?;
+        endpoints.current(self.engine)?;
+        digest(&("geist.approval.v2",&previous.binding,previous.epoch,&previous.rules,grant,&endpoints))
+    }
+
+    async fn revision_plan(&self, binding:&Revision, draft:&Draft)->Result<Value,String>{
+        let old=self.store.get(binding)?;
+        let grant=self.validate(draft).await?;
+        let approval=self.publication_key(&old,draft,&grant).await?;
+        let previous=&old.draft;
+        let plans=self.uses(binding).await?;
+        Ok(json!({"binding":binding,"current_status":old.status,"approval":approval,
+            "changed":{"actions":previous.actions!=draft.actions,"observations":previous.reads!=draft.reads,
+                "runtime":previous.runtime!=draft.runtime,"deadline":previous.budget_ms!=draft.budget_ms,
+                "activation":previous.wake!=draft.wake,"karma":previous.karma!=draft.karma,"fiotes":previous.fiotes!=draft.fiotes},
+            "affected":plans,"migrate_state":false,"starts_enabled":false,
+            "plan":nucleus::geist::graph::explain(draft)?}))
+    }
+
+    async fn publish_revision(&self, draft:Draft, replace:Option<Revision>, approval:Option<&str>)
+        -> Result<Value,String> {
+        let grant=self.validate(&draft).await?;
         let uid = replace
             .as_ref()
             .map(|r| r.uid.clone())
             .unwrap_or_else(|| nucleus::new_uid("geist"));
-        let _lock = self.store.lock(&uid)?;
-        let (revision, sequence) = if let Some(ref previous) = replace {
-            let mut old = self.store.get(previous)?;
-            self.store.withdraw(&mut old)?;
-            if old.pending.is_some() {
-                return Err("Reconcile the previous owner effect before replacing it".into());
-            }
-            old.invalidate(Status::Released)?;
-            self.store.save(&old)?;
-            self.retire(&old.binding);
-            self.host.changed.notify_one();
-            owners::release(self.engine, self.actor, &old).await?;
-            (
-                previous
-                    .revision
-                    .checked_add(1)
-                    .ok_or("Revision exhausted")?,
-                old.sequence,
-            )
-        } else {
-            (1, 0)
-        };
+        let previous=replace.as_ref().map(|r|self.store.get(r)).transpose()?;
+        if approval.is_none() && previous.as_ref().is_some_and(|p|
+            matches!(p.draft.runtime,Runtime::Graph(_)) || matches!(draft.runtime,Runtime::Graph(_))) {
+            return Err("Compare the saved and proposed behavior before changing a shared connection".into());
+        }
+        let revision=previous.as_ref().map_or(Ok(1),|old|
+            old.binding.revision.checked_add(1).ok_or("Revision exhausted"))?;
+        let sequence=previous.as_ref().map_or(0,|old|old.sequence);
         let binding = Revision { uid, revision };
-        let head = Head {
+        let mut head = Head {
+            progress: Default::default(),
+            rules: Default::default(),
             binding: binding.clone(),
             memory: draft.initial.clone(),
             draft,
@@ -234,15 +281,43 @@ impl Context<'_> {
             endpoints: Default::default(),
             started_by: None,
         };
-        archive::write(
-            &self
-                .store
-                .folder(&binding.uid)
-                .join(format!("draft-{revision}.json")),
-            &head.draft,
-        )?;
+        // Warm and validate before withdrawing any current authorization.
+        // The new revision has no authority until deliberately enabled.
+        if previous.is_some() {
+            self.prepare_graph(&head).await?;
+            #[cfg(target_os="linux")]
+            if matches!(head.draft.runtime, Runtime::Model{..}) {
+                self.prepare_numeric(&head.draft.runtime,head.draft.budget_ms.max(5000)).await?;
+            }
+        }
+        let _lock=self.store.lock(&binding.uid)?;
+        let mut prior=replace.as_ref().map(|r|self.store.get(r)).transpose()?;
+        if let Some(old)=prior.as_ref() {
+            if let Some(approval)=approval && self.publication_key(old,&head.draft,&grant).await?!=approval {
+                return Err("Approval expired. Compare the current revision again".into());
+            }
+            if old.pending.as_ref().is_some_and(|t|self.store.trace(&old.binding,t)
+                .ok().flatten().is_none_or(|t|t.unresolved().is_some() ||
+                    !matches!(t.status.as_str(),"evaluating"|"proposed"|"prepared"))) {
+                return Err("Reconcile the previous owner effect before replacing it".into());
+            }
+            head.sequence=old.sequence;
+        }
+        if self.grant_key(&head.draft)?!=grant {return Err("Provider changed during preparation".into());}
+        archive::write(&self.store.folder(&binding.uid).join(format!("draft-{revision}.json")),&head.draft)?;
+        // A reader sees one complete head. Stale replies cannot address a
+        // different revision while retire wakes any outstanding providers.
         self.store.save(&head)?;
-        Ok(head.summary())
+        let mut result=head.summary();
+        if let Some(old)=prior.as_mut() {
+            self.retire(&old.binding);
+            self.host.reschedule(self.actor,&old.binding);
+            if let Err(reason)=self.store.withdraw(old) { result["withdrawal"]=json!(reason); }
+            if let Err(reason)=owners::release(self.engine,self.actor,old).await {
+                result["release"]=json!({"status":"incomplete","reason":reason});
+            }
+        }
+        Ok(result)
     }
 
     async fn change(&self, id: Revision, change: Change) -> Result<Value, String> {
@@ -262,12 +337,30 @@ impl Context<'_> {
                 h.endpoints =
                     owners::Endpoints::resolve(self.engine, self.actor, &h.draft, None).await?;
                 let grant = self.validate(&h.draft).await?;
+                self.prepare_graph(&h).await?;
                 let reads = owners::sample(self.engine, self.actor, &h.draft).await?;
                 h.endpoints.current(self.engine)?;
                 h.invalidate(Status::Enabled)?;
                 h.grant = Some(grant);
+                if let Runtime::Graph(g) = &h.draft.runtime {
+                    for (name,state) in &g.state {
+                        if state.reset_on_resume { h.memory.insert(name.clone(), h.draft.initial[name].clone()); }
+                    }
+                    if let Some(trigger) = &g.trigger {
+                        if self.actor.is_some() || !reads[&trigger.source]["events"].as_array()
+                            .is_some_and(|all|all.iter().any(|name|name == trigger.event.as_str())) {
+                            return Err("This source does not offer the selected native event".into());
+                        }
+                    }
+                }
                 self.arm(&h, &reads)?;
-                self.store.save(&h)?;
+                // Reserve the event route before granting authority. A racing
+                // capture must still match the persisted epoch to run.
+                if self.actor.is_none() { self.host.events.register(&h)?; }
+                if let Err(reason) = self.store.save(&h) {
+                    if self.actor.is_none() { self.host.events.remove(&id); }
+                    return Err(reason);
+                }
             }
             _ => {
                 let status = match change {
@@ -290,17 +383,23 @@ impl Context<'_> {
                 }
                 self.store.save(&h)?;
                 self.retire(&h.binding);
-                self.host.changed.notify_one();
+                self.host.reschedule(self.actor,&h.binding);
                 owners::release(self.engine, self.actor, &h).await?;
             }
         }
-        self.host.changed.notify_one();
+        if h.status==Status::Enabled && h.draft.wake.is_some() {
+            self.host.reschedule(self.actor,&h.binding);
+        }
         Ok(h.summary())
     }
 }
 
 #[async_trait::async_trait]
 impl engine::geist::Host for Host {
+    fn listens(&self, subject:&str) -> bool { self.events.interested(subject) }
+    async fn dispatch_event(&self, engine: &Engine, event: engine::geist::NativeEvent) -> Result<Value,String> {
+        self.deliver_gesture(engine, event).await
+    }
     async fn request(
         &self,
         engine: &Engine,
@@ -329,8 +428,58 @@ impl engine::geist::Host for Host {
             Describe { owner, member } => owners::describe(engine, actor, owner, member).await,
             Discover { owner, query } => owners::discover(engine, actor, owner, query).await,
             Coverage => coverage::report(engine, actor).await,
+            RegisterOwner { attachment, declaration } => {
+                coverage::operator(actor)?;
+                let owner = declaration.owner.clone();
+                coverage::idle(&ctx, &owner)?;
+                let attachment = engine.behaviors.register_declaration(&attachment, *declaration).await?;
+                Ok(json!({"owner":owner,"attachment":attachment,"registered":true}))
+            }
+            WithdrawOwner { owner, attachment } => {
+                coverage::operator(actor)?;
+                coverage::idle(&ctx, &owner)?;
+                engine.behaviors.withdraw_declaration(&owner, &attachment)?;
+                Ok(json!({"owner":owner,"withdrawn":true}))
+            }
+            Uses { binding } => ctx.uses(&binding).await,
+            OutputSignal { binding, slug, head, ttl_ms, minimum_confidence_ppm, unit, draft, output, arguments } =>
+                ctx.output_signal(binding,slug,head,ttl_ms,minimum_confidence_ppm,unit,draft,output,arguments).await,
+            Rule { binding,condition,threshold,target,operation,review,ticket,inputs } =>
+                ctx.create_rule(binding,condition,threshold,target,operation,review,ticket,inputs).await,
+            LinkRule { binding,rule,revision,allow } => ctx.link_rule(&binding,&rule,revision,allow).await,
+            #[cfg(not(target_os="linux"))]
+            Read { call } if lab::is_kernel(&call) => ctx.kernel(call).await,
             Read { call } => owners::read(engine, actor, &call).await,
             Offer { call, write } => owners::offer(engine, actor, call, write).await,
+            Plan { draft } => nucleus::geist::graph::explain(&draft),
+            Rehearse { draft, snapshot } => nucleus::geist::graph::rehearse(&draft, *snapshot),
+            RevisionPlan { binding, draft } => ctx.revision_plan(&binding,&draft).await,
+            Switch { binding, draft, approval } => ctx.publish_revision(*draft,Some(binding),Some(&approval)).await,
+            Find { query, status } => {
+                if query.len()>256 {return Err("Use a shorter search".into());}
+                let term=query.to_lowercase();
+                let mut list=ctx.store.list()?;
+                if let Some(items)=list.as_array_mut() {
+                    items.retain(|item|status.as_ref().is_none_or(|s|item["status"]==s.as_str())
+                        && [&item["name"],&item["binding"]["uid"]].iter()
+                            .any(|v|v.as_str().is_some_and(|s|s.to_lowercase().contains(&term))));
+                }
+                Ok(list)
+            }
+            Migrate { draft, mapping } => {
+                let updated=nucleus::geist::graph::migrate(&draft,*mapping)?;
+                Ok(json!({"draft":updated,"plan":nucleus::geist::graph::explain(&updated)?,
+                    "enabled":false,"applied":false}))
+            }
+            ImportBinding { document } => {
+                let draft = nucleus::geist::graph::import(document.as_bytes())?;
+                Ok(json!({"draft":draft, "plan":nucleus::geist::graph::explain(&draft)?,"enabled":false}))
+            }
+            Retarget { draft, role, members } => {
+                let Runtime::Graph(g) = &draft.runtime else { return Err("Choose a graph to retarget".into()) };
+                let updated = g.role_revision(&role,members,&draft)?;
+                Ok(json!({"draft":updated,"plan":nucleus::geist::graph::explain(&updated)?,"enabled":false}))
+            }
             Validate { draft } => {
                 let seal = ctx.validate(&draft).await?;
                 let reads = owners::sample(engine, actor, &draft).await?;
@@ -345,7 +494,7 @@ impl engine::geist::Host for Host {
                 event,
                 review,
             } => {
-                if ticket.starts_with("karma:")
+                if ticket.starts_with("event:") || ticket.starts_with("karma:")
                     || ticket.starts_with("wake:")
                     || (ticket.starts_with("child:") && !composition::delegated())
                 {
@@ -360,6 +509,7 @@ impl engine::geist::Host for Host {
                 ticket,
                 accept,
             } => ctx.review(binding, ticket, accept).await,
+            Redeliver { binding, ticket, evidence } => ctx.redeliver(binding, ticket, evidence).await,
             Reconcile {
                 binding,
                 ticket,
@@ -371,6 +521,9 @@ impl engine::geist::Host for Host {
                 let h = ctx.store.get(&binding)?;
                 let mut value = serde_json::to_value(&h).map_err(error)?;
                 value["activation"] = ctx.activity(&h)?;
+                if actor.is_none() && !engine::operation_origin::is_fiote() {
+                    value["scheduler"] = self.scheduler.report();
+                }
                 Ok(value)
             }
             History { binding, after } => ctx.store.history(&ctx.store.get(&binding)?, after),
@@ -452,12 +605,28 @@ impl karma_geist::Host for Host {
             revision: request.binding.revision,
         };
         let h = ctx.store.get(&id).map_err(fail)?;
-        if !h.draft.karma.contains(&request.rule) {
+        if !h.permits(request) {
             return Err(EngineError::Forbidden(
                 "This Rule has no grant for the binding".into(),
             ));
         }
         let ticket = format!("karma:{}", request.id);
+        if request.binding.epoch.is_some_and(|expected| h.epoch != expected)
+            && ctx.store.trace(&id, &ticket).map_err(fail)?.is_none() {
+            return Err(fail("The requested activation generation has retired".into()));
+        }
+        if matches!(request.origin, store::karma::geist::Origin::Operand { .. }) {
+            let pure = match &h.draft.runtime {
+                Runtime::Rule | Runtime::Model { .. } => true,
+                Runtime::Graph(g) => g.retain && g.signals.is_empty() && g.channel.is_none() && g.trigger.is_none() && g.nodes.values().all(|n|
+                    n.processor.observation_only()),
+                _ => false,
+            };
+            if !pure || !h.draft.actions.is_empty() || !h.draft.memory.is_empty()
+                || !h.draft.initial.is_empty() || !h.model.is_empty() {
+                return Err(fail("Fresh operands require a read-only stateless calculation".into()));
+            }
+        }
         match request.binding.operation {
             GeistOperation::Experiment | GeistOperation::Train
                 if !h
@@ -472,7 +641,11 @@ impl karma_geist::Host for Host {
             }
             _ => {}
         }
-        if request.binding.signal.is_some() && !h.draft.actions.is_empty() {
+        if let Some(signal)=&request.binding.signal {
+            rules::exact_result(&h.draft,signal.unit.as_deref()).map_err(fail)?;
+        }
+        if request.binding.signal.is_some() && (!h.draft.actions.is_empty()
+            || matches!(&h.draft.runtime, Runtime::Graph(g) if !g.retain || !g.signals.is_empty())) {
             return Err(fail("A Signal producer must be observation-only".into()));
         }
         let event = json!({"inputs":request.inputs,"target":request.target,"rule":request.rule,
@@ -512,10 +685,12 @@ impl Context<'_> {
         let denied = || "The operator must grant this action in Laboratory".to_string();
         match request {
             Provider { .. }
+            | RegisterOwner { .. } | WithdrawOwner { .. }
+            | Rule { .. } | LinkRule { .. } | Uses { .. } | OutputSignal { .. }
             | ProviderFor { .. }
             | Change { .. }
             | Review { .. }
-            | Reconcile { .. }
+            | Redeliver { .. } | Reconcile { .. } | RevisionPlan { .. } | Switch { .. }
             | Connect { .. }
             | Trigger { .. }
             | Install {
@@ -524,7 +699,7 @@ impl Context<'_> {
             Preview { draft, .. }
                 if matches!(
                     draft.runtime,
-                    Runtime::Structured { .. } | Runtime::Service { .. }
+                    Runtime::Structured { .. } | Runtime::Service { .. } | Runtime::Graph(_)
                 ) =>
             {
                 Err(denied())

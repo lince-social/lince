@@ -1,0 +1,300 @@
+//! Drive the installed Cell through real owner leases. The owner intentionally
+//! rejects one destination before application in the recovery fixture.
+use super::*;
+use engine::geist::{Intent,Owner};
+use nucleus::geist::graph::Graph;
+use std::sync::{Mutex,atomic::{AtomicBool,Ordering}};
+
+#[derive(Default)]
+struct Hinge {
+    applied: Mutex<Vec<(String,String)>>,
+    fail: AtomicBool,
+}
+
+fn guard()->Value { json!({"events":["activated"],"instance":"sample"}) }
+
+#[async_trait::async_trait]
+impl Owner for Hinge {
+    async fn handle(&self, _:Option<&str>, intent:Intent)->Result<Value,String> {
+        match intent {
+            Intent::Describe(_) | Intent::Discover(_) => Ok(json!({"member":"hinge","units":"N m s"})),
+            Intent::Check(_) => Ok(json!({"guard":guard(),"review":false})),
+            Intent::Read(_) => Ok(guard()),
+            Intent::Release(_) => Ok(Value::Null),
+            Intent::Apply{call,ticket,..} => {
+                if call.subject=="right" && self.fail.swap(false,Ordering::SeqCst) {
+                    return Err("Owner disconnected before commit".into());
+                }
+                let mut list=self.applied.lock().unwrap();
+                if list.iter().any(|(_,id)| id==&ticket) { return Err("Repeated effect".into()); }
+                list.push((call.subject,ticket.clone()));
+                Ok(json!({"key":ticket,"applied":true}))
+            }
+        }
+    }
+}
+
+fn hinge(name:&str)->Value {
+    json!({"call":{"owner":"jig","member":"impulse","subject":name,"version":1,"args":{"value":0.2}}})
+}
+
+async fn enable(ctx:&Context<'_>,draft:Value)->Revision {
+    let saved=ctx.install(serde_json::from_value(draft).unwrap(),None).await.unwrap();
+    let binding:Revision=serde_json::from_value(saved["binding"].clone()).unwrap();
+    ctx.change(binding.clone(),Change::Enable).await.unwrap();
+    binding
+}
+
+#[tokio::test]
+async fn mounted_event_is_one_decision() {
+    let root=tempfile::tempdir().unwrap();
+    let engine=Arc::new(Engine::open_memory().await.unwrap());
+    let host=prepare(&engine,"cell".into(),root.path().into()).unwrap();
+    let ctx=host.context(&engine,None).unwrap();
+    let hinge_owner=Arc::new(Hinge::default());
+    let lease=engine.behaviors.attach("jig".into(),hinge_owner.clone()).unwrap();
+    let emit=lease.emitter();
+    let mut graph=json!(Graph::direct());
+    graph["trigger"]=json!({"source":"button","event":"activated","max_age_ms":10000,
+        "fields":{"note":{"text":{"bytes":80}}}});
+    let source=json!({"owner":"jig","member":"event","subject":"button","version":1,"part":["go"]});
+    let id=enable(&ctx,json!({"name":"Act once","runtime":{"graph":graph},"budget_ms":10000,
+        "reads":{"button":source},"actions":[hinge("left")]})).await;
+    assert!(emit.listens(&engine,"button"));
+    let payload=json!({"note":"private sample for this decision"});
+    let capture=||emit.capture(serde_json::from_value(source.clone()).unwrap(),guard(),"activated",payload.clone()).unwrap();
+    let first=capture();
+    let mut duplicate=capture();
+    duplicate.at_ms=first.at_ms;
+    duplicate.occurrence.clone_from(&first.occurrence);
+    let a=emit.deliver(&engine,first).await.unwrap();
+    assert_eq!(a[0]["status"],"committed","{a}");
+    let b=emit.deliver(&engine,duplicate).await.unwrap();
+    assert_eq!(a[0]["ticket"],b[0]["ticket"]);
+    let key=a[0]["ticket"].as_str().unwrap();
+    let record=ctx.replay(&id,key).unwrap();
+    assert!(record["matches"].is_null());
+    assert!(!record.to_string().contains("private sample"));
+    assert_eq!(hinge_owner.applied.lock().unwrap().len(),1);
+    assert!(ctx.invoke(id.clone(),"manual".into(),json!({}),false,None).await.is_err());
+    let late=capture();
+    ctx.change(id,Change::Release).await.unwrap();
+    assert!(!emit.listens(&engine,"button"));
+    drop(lease);
+    assert!(emit.deliver(&engine,late).await.is_err());
+}
+
+#[tokio::test]
+async fn recover_only_unapplied() {
+    let root=tempfile::tempdir().unwrap();
+    let engine=Arc::new(Engine::open_memory().await.unwrap());
+    let host=prepare(&engine,"cell".into(),root.path().into()).unwrap();
+    let ctx=host.context(&engine,None).unwrap();
+    let owner=Arc::new(Hinge::default());
+    owner.fail.store(true,Ordering::SeqCst);
+    let _lease=engine.behaviors.attach("jig".into(),owner.clone()).unwrap();
+    let mut graph=json!(Graph::direct());
+    graph["retain"]=json!(true);
+    graph["groups"]=json!([{"key":"independent","actions":[0,1],"atomic":false,
+        "lifetime":"once","retry_unapplied":true}]);
+    let id=enable(&ctx,json!({"name":"Interruption","runtime":{"graph":graph},"budget_ms":30000,
+        "reads":{},"actions":[hinge("left"),hinge("right")]})).await;
+    let ticket="first".to_owned();
+    assert!(ctx.invoke(id.clone(),ticket.clone(),Value::Null,false,None).await.is_err());
+    let before=ctx.store.trace(&id,&ticket).unwrap().unwrap();
+    assert_eq!(before.status,"uncertain");
+    assert_eq!(before.effects.len(),1);
+    let after=ctx.redeliver(id.clone(),ticket.clone(),"Right hinge ledger has no entry".into()).await.unwrap();
+    assert_eq!(after["status"],"committed");
+    assert_eq!(after["children"][0]["attempts"].as_array().unwrap().len(),1);
+    assert_eq!(after["children"][1]["attempts"].as_array().unwrap().len(),2);
+    let list=owner.applied.lock().unwrap().clone();
+    assert_eq!(list,vec![("left".into(),before.children[0].key.clone()),
+        ("right".into(),before.children[1].key.clone())]);
+    assert!(ctx.redeliver(id.clone(),ticket.clone(),"already done".into()).await.is_err());
+    assert!(ctx.invoke(id,ticket,json!("conflict"),false,None).await.is_err());
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn isolated_provider_sessions() {
+    use tokio::io::{AsyncReadExt,AsyncWriteExt};
+    use tokio::net::{UnixListener,UnixStream};
+    async fn receive(stream:&mut UnixStream)->Value {
+        let n=stream.read_u32().await.unwrap();
+        assert!(n<65536);
+        let mut data=vec![0;n as usize];
+        stream.read_exact(&mut data).await.unwrap();
+        nucleus::geist::graph::decode(&data).unwrap()
+    }
+    async fn send(stream:&mut UnixStream,msg:Value) {
+        let mut data=serde_json::to_vec(&msg).unwrap();
+        stream.write_u32(data.len() as u32).await.unwrap();
+        stream.write_all(&data).await.unwrap();
+        data.fill(0);
+    }
+    let root=tempfile::tempdir().unwrap();
+    let engine=Arc::new(Engine::open_memory().await.unwrap());
+    let host=prepare(&engine,"cell".into(),root.path().into()).unwrap();
+    let ctx=host.context(&engine,None).unwrap();
+    let socket=root.path().join("worker");
+    let listener=UnixListener::bind(&socket).unwrap();
+    ctx.provider(None,"demo".into(),Some(socket.display().to_string())).await.unwrap();
+    let server=tokio::spawn(async move {
+        let mut previous=Value::Null;
+        for round in 0..2 {
+            let (mut stream,_)=listener.accept().await.unwrap();
+            let hello=receive(&mut stream).await;
+            assert_ne!(hello["session"],previous);
+            previous=hello["session"].clone();
+            send(&mut stream,hello).await;
+            for n in 0..2 {
+                let mut req=receive(&mut stream).await;
+                assert_eq!(req["session"],previous);
+                req["outputs"]=json!({"ready":true});
+                if round==1 && n==1 { req["ticket"]=json!("another"); }
+                send(&mut stream,req).await;
+            }
+        }
+    });
+    let mut graph=json!(Graph::direct());
+    graph["nodes"]["activation"]["processor"]=json!({"kind":"provider","revision":"one",
+        "name":"demo","persistent":true,"read_only":true});
+    let id=enable(&ctx,json!({"name":"Session","budget_ms":5000,"runtime":{"graph":graph},
+        "reads":{},"result":{"read":"/model/ready"}})).await;
+    for n in 0..4 {
+        if n==2 {
+            ctx.change(id.clone(),Change::Pause).await.unwrap();
+            ctx.change(id.clone(),Change::Resume).await.unwrap();
+        }
+        let result=ctx.invoke(id.clone(),format!("test-{n}"),Value::Null,false,None).await;
+        if n==3 { assert!(result.is_err()); } else {
+            let t=result.unwrap();
+            assert_eq!(t.decision.result,true);
+            assert_eq!(t.usage.unwrap().calls,1);
+        }
+    }
+    server.await.unwrap();
+}
+
+
+#[tokio::test]
+async fn switching_is_inert_and_requires_the_same_grant() {
+    let root=tempfile::tempdir().unwrap();
+    let engine=Arc::new(Engine::open_memory().await.unwrap());
+    let host=prepare(&engine,"cell".into(),root.path().into()).unwrap();
+    let ctx=host.context(&engine,None).unwrap();
+    let _lease=engine.behaviors.attach("jig".into(),Arc::new(Hinge::default())).unwrap();
+    let mut graph=json!(Graph::direct());
+    graph["roles"]=json!({"axis":{"kind":"hinge","owner":"jig","maximum":1,
+        "members":["left"],"actions":[0]}});
+    let id=enable(&ctx,json!({"name":"Rebind","runtime":{"graph":graph},"budget_ms":30000,
+        "reads":{},"actions":[hinge("left")]})).await;
+    let old=ctx.store.get(&id).unwrap().draft;
+    let Runtime::Graph(g)=&old.runtime else { unreachable!() };
+    let next=g.role_revision("axis",vec!["right".into()],&old).unwrap();
+    let plan=ctx.revision_plan(&id,&next).await.unwrap();
+    let approval=plan["approval"].as_str().unwrap();
+    let mut malformed=next.clone();
+    malformed.actions[0].call.subject="unbound".into();
+    assert!(ctx.publish_revision(malformed,Some(id.clone()),Some(approval)).await.is_err());
+    assert_eq!(ctx.store.get(&id).unwrap().status,Status::Enabled);
+    ctx.change(id.clone(),Change::Pause).await.unwrap();
+    ctx.change(id.clone(),Change::Resume).await.unwrap();
+    assert!(ctx.publish_revision(next.clone(),Some(id.clone()),Some(approval)).await.is_err());
+    assert_eq!(ctx.store.get(&id).unwrap().status,Status::Enabled);
+    let approved=ctx.revision_plan(&id,&next).await.unwrap();
+    let result=ctx.publish_revision(next,Some(id.clone()),approved["approval"].as_str()).await.unwrap();
+    let new:Revision=serde_json::from_value(result["binding"].clone()).unwrap();
+    assert_eq!(new.revision,id.revision+1);
+    assert!(ctx.store.get(&id).is_err());
+    let head=ctx.store.get(&new).unwrap();
+    assert_eq!(head.status,Status::Inert);
+    assert!(head.grant.is_none());
+    assert_eq!(head.draft.actions[0].call.subject,"right");
+}
+
+
+#[tokio::test]
+async fn ack_order_does_not_change_action_memory_or_replay_a_success() {
+    let root=tempfile::tempdir().unwrap();
+    let engine=Arc::new(Engine::open_memory().await.unwrap());
+    let host=prepare(&engine,"cell".into(),root.path().into()).unwrap();
+    let ctx=host.context(&engine,None).unwrap();
+    let owner=Arc::new(Hinge::default());
+    owner.fail.store(true,Ordering::SeqCst);
+    let _lease=engine.behaviors.attach("jig".into(),owner.clone()).unwrap();
+    let mut graph=json!(Graph::direct());
+    graph["retain"]=json!(true);
+    graph["groups"]=json!([{"key":"two","actions":[0,1],"atomic":false,
+        "lifetime":"once","retry_unapplied":true}]);
+    graph["state"]=json!({"observed":{"domain":"boolean"},"worker":{"domain":"boolean","boundary":"inference"},
+        "first":{"domain":"boolean","boundary":{"effect":{"action":0}}},
+        "second":{"domain":"boolean","boundary":{"effect":{"action":1}}}});
+    let id=enable(&ctx,json!({"name":"Contacts","runtime":{"graph":graph},"budget_ms":30000,
+        "initial":{"observed":false,"worker":false,"first":false,"second":false},
+        "memory":{"observed":{"literal":true},"worker":{"literal":true},
+            "first":{"literal":true},"second":{"literal":true}},
+        "reads":{},"actions":[hinge("right"),hinge("left")]})).await;
+    let ticket="two".to_owned();
+    assert!(ctx.invoke(id.clone(),ticket.clone(),Value::Null,false,None).await.is_err());
+    let pending=ctx.store.get(&id).unwrap();
+    assert_eq!(pending.memory["observed"],true);
+    assert_eq!(pending.memory["worker"],false);
+    assert_eq!(pending.memory["first"],false);
+    assert_eq!(pending.memory["second"],true);
+    let t=ctx.store.trace(&id,&ticket).unwrap().unwrap();
+    assert_eq!(t.unresolved(),Some(0));
+    assert_eq!(t.children[1].receipt,Some(0));
+    let reply=ctx.redeliver(id.clone(),ticket,"Owner confirms first contact had no effect".into()).await.unwrap();
+    assert_eq!(reply["children"][0]["receipt"],1);
+    assert_eq!(reply["children"][1]["receipt"],0);
+    assert_eq!(reply["status"],"committed");
+    let after=ctx.store.get(&id).unwrap();
+    assert_eq!(after.memory["first"],true);
+    assert_eq!(after.progress.inference,0);
+    assert_eq!(after.progress.observation,1);
+    assert_eq!(after.progress.effects["0"],1);
+    assert_eq!(after.progress.effects["1"],1);
+    assert_eq!(owner.applied.lock().unwrap().len(),2);
+}
+
+#[tokio::test]
+async fn one_native_occurrence_visits_each_current_binding_once() {
+    let root=tempfile::tempdir().unwrap();
+    let engine=Arc::new(Engine::open_memory().await.unwrap());
+    let host=prepare(&engine,"cell".into(),root.path().into()).unwrap();
+    let ctx=host.context(&engine,None).unwrap();
+    let owner=Arc::new(Hinge::default());
+    let lease=engine.behaviors.attach("jig".into(),owner.clone()).unwrap();
+    let emit=lease.emitter();
+    let source=json!({"owner":"jig","member":"event","subject":"button","version":1,"part":["go"]});
+    let mut graph=json!(Graph::direct());
+    graph["trigger"]=json!({"source":"button","event":"activated","max_age_ms":10000});
+    let mut ids=vec![];
+    for i in 0..9 {
+        let name=format!("hinge-{i}");
+        ids.push(enable(&ctx,json!({"name":name,"runtime":{"graph":graph},"budget_ms":10000,
+            "reads":{"button":source},"actions":[hinge(&name)]})).await);
+    }
+    let one=ids.remove(3);
+    let capture=||emit.capture(serde_json::from_value(source.clone()).unwrap(),guard(),"activated",json!({})).unwrap();
+    let delayed=capture();
+    ctx.change(one.clone(),Change::Pause).await.unwrap();
+    let first=emit.deliver(&engine,capture()).await.unwrap();
+    ids.sort_by(|a,b|a.uid.cmp(&b.uid));
+    assert_eq!(first.as_array().unwrap().len(),ids.len());
+    for (i,id) in ids.iter().enumerate() {
+        assert_eq!(first[i]["binding"],json!(id));
+        assert_eq!(first[i]["status"],"committed");
+        ctx.change(id.clone(),Change::Release).await.unwrap();
+    }
+    assert!(!emit.listens(&engine,"button"));
+    ctx.change(one.clone(),Change::Resume).await.unwrap();
+    assert_eq!(emit.deliver(&engine,delayed).await.unwrap(),json!([]));
+    let next=emit.deliver(&engine,capture()).await.unwrap();
+    assert_eq!(next.as_array().unwrap().len(),1);
+    assert_eq!(next[0]["binding"],json!(one));
+    assert_eq!(owner.applied.lock().unwrap().len(),9);
+}
+

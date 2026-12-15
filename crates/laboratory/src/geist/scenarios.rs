@@ -2,6 +2,7 @@
 pub mod bridge;
 pub mod chair;
 pub mod portable;
+pub mod study;
 
 use super::goals::{Constraint, Target, Unit, Verdict};
 use super::runtime::{self, Decision, Room, VisitPlan, VisitTrial, Will};

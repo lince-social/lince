@@ -18,7 +18,7 @@ use std::{
 
 mod drawing;
 mod freedoom;
-mod simulation;
+pub(crate) mod simulation;
 pub(crate) mod surface;
 pub const DRAWING: &str = "spaces.drawing";
 pub const DRAWING_ENTRY: store::Entry = store::Entry {

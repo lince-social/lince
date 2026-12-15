@@ -115,7 +115,7 @@ async fn a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop() {
     let mut tick = read(root.path()).unwrap().into_values().next().unwrap();
     tick.next = 0;
     archive::write(&path, &tick).unwrap();
-    host.run_schedule(&engine, &tick, &mut Fields::new())
+    host.run_schedule(&engine, &tick, &ReadBatch::default())
         .await
         .unwrap();
     let mut next: Scheduled = archive::load(&path).unwrap().unwrap();
@@ -128,7 +128,7 @@ async fn a_reviewed_start_owns_bounded_ticks_until_rule_revision_or_stop() {
     rule(&engine, Some(&start), "@arrival", "@clock = 0").await;
     next.next = 0;
     archive::write(&path, &next).unwrap();
-    host.run_schedule(&engine, &next, &mut Fields::new())
+    host.run_schedule(&engine, &next, &ReadBatch::default())
         .await
         .unwrap();
     let held: Scheduled = archive::load(&path).unwrap().unwrap();

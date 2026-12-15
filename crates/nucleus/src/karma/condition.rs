@@ -15,6 +15,7 @@ use crate::{
 };
 
 mod numeric;
+mod units;
 pub(crate) use numeric::arithmetic;
 use numeric::{compare, remainder};
 
@@ -245,7 +246,7 @@ impl Condition {
                 Expr::Fn(name, args)
                     if is_reading(name)
                         || name == "distance"
-                        || name == "query_command"
+                        || matches!(name.as_str(), "query_command" | "query_geist" | "signal_available")
                         || name == "startup" =>
                 {
                     let count = if is_agreement_reading(name) || name == "distance" {
@@ -289,6 +290,9 @@ impl Condition {
             return Err(ConditionError::Parse(
                 "this reads nothing, so nothing could ever make it true".into(),
             ));
+        }
+        if readings.iter().filter(|token| token.func == "query_geist").count() > 16 {
+            return Err(ConditionError::Parse("Choose at most sixteen fresh behavior readings".into()));
         }
         if readings.iter().filter(|token| token.func == "freq").count() > 1 {
             return Err(ConditionError::Parse(

@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
 
+mod reuse;
+pub use reuse::{Planner, Reuse};
+
 type Cell = [usize; 2];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -141,8 +144,19 @@ impl Study {
                 "survey has unresolved identities or check points outside tolerance".into(),
             );
         }
+        self.observe_registered(survey.subjects, protected)
+    }
+
+    /// Reuse the calibrated measurements retained by the project owner.
+    /// Reassociation, permission to cut and grade invalidation follow the
+    /// exact same rules as a survey supplied by the camera worker.
+    pub(super) fn observe_registered(
+        &mut self,
+        subjects: Vec<survey::Subject>,
+        protected: &BTreeSet<u64>,
+    ) -> Result<(), String> {
         let mut trees = Vec::new();
-        for subject in survey.subjects.into_iter().filter(|s| s.class == "tree") {
+        for subject in subjects.into_iter().filter(|s| s.class == "tree") {
             let mut matches = self.trees.iter().filter(|t| {
                 let distance = (t.base_m[0] - subject.at_m[0]).hypot(t.base_m[1] - subject.at_m[1]);
                 distance <= self.brief.max_position_error_m + 3. * (t.sigma_m + subject.sigma_m)
@@ -1560,6 +1574,7 @@ fn panels(
     Ok(panels)
 }
 
+#[derive(Clone)]
 struct Grade {
     earth: Earthworks,
     soil: Option<earth::Envelope>,
@@ -1736,6 +1751,7 @@ fn evaluate(
     expanded: &mut usize,
     stop: &dyn Fn() -> bool,
     material_g: u64,
+    planner: &mut Planner,
 ) -> Result<Plan, String> {
     let [x, y] = layout.site;
     let target = s.elevations_m[s.index([x.saturating_sub(1), y])];
@@ -1761,7 +1777,7 @@ fn evaluate(
         if attempts.len() > 8 {
             return Err("layout evaluation budget exhausted".into());
         }
-        match realize(s, layout, branch, before, &needs, selection, material_g) {
+        match realize(s, layout, branch, before, &needs, selection, material_g, planner) {
             Err(reason) if reason == MATERIAL_LIMIT => Err(reason),
             Ok(plan) => {
                 result = Some(plan);
@@ -1797,6 +1813,7 @@ fn realize(
     needs: &[Need],
     selected: &[usize],
     material_g: u64,
+    planner: &mut Planner,
 ) -> Result<Plan, String> {
     let [x, y] = layout.site;
     let target = s.elevations_m[s.index([x.saturating_sub(1), y])];
@@ -1838,7 +1855,7 @@ fn realize(
     } else {
         Vec::new()
     };
-    let grade = grade(s, layout, target, &reservations, before)?;
+    let grade = planner.grade(s, layout, target, &reservations, before)?;
     let mut work = Work {
         draw: Draw::default(),
         material_g,
@@ -1947,7 +1964,7 @@ fn realize(
     }
     let panels = panels(&mut work, layout, target, &access)?;
     work.ledger.audit()?;
-    let support = support(&s.brief, &members, &work.ledger)?;
+    let support = planner.support(s, &members, &work.ledger)?;
     work.step(
         "Remove temporary bracing and inspect".into(),
         "Survey",
@@ -2001,7 +2018,15 @@ pub fn run_budgeted(
     stop: impl Fn() -> bool,
     material_g: u64,
 ) -> Result<Report, String> {
+    Planner::default().run_budgeted(study, stop, material_g)
+}
+
+fn run_internal(
+    study: &Study, stop: impl Fn() -> bool, material_g: u64, planner: &mut Planner,
+) -> Result<Report, String> {
+    if stop() { return Err("study cancelled".into()); }
     let accuracy = study.validate()?;
+    planner.begin(study)?;
     let source = digest(study)?;
     let grid = HeightGrid::new(study.size[0], study.size[1], 1., study.elevations_m.clone())?;
     let before = Water::derive(&grid);
@@ -2120,6 +2145,7 @@ pub fn run_budgeted(
                     &mut report.expanded,
                     &stop,
                     material_g,
+                    planner,
                 ) {
                     Ok(plan) => report.alternatives.push(plan),
                     Err(reason) if reason == "study cancelled" || reason == MATERIAL_LIMIT => {

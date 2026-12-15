@@ -4,6 +4,7 @@
 //! trials additionally use the native rigid world's contact workspace.
 pub(super) mod coupled;
 mod layers;
+use super::action::{self, Effect, Timeline};
 use super::redesign::{self, Schedule};
 use super::{Area, Body, Plant, Role, Scope, doc, fields, finite, nonnegative};
 use crate::geist::{
@@ -17,9 +18,84 @@ use lince_dynamics::geom::Frame;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+pub struct MediumReading {
+    pub field: String,
+    pub mass_kg: f64,
+    pub velocity_m_s: [f64; 3],
+    pub reaction_ns: [f64; 3],
+    pub energy_change_j: f64,
+}
+
+/// Geometry may have been crossed between samples. The actual owner can
+/// first admit or retire a continuous effect at observed_ns.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+pub struct Membership {
+    pub selection: usize,
+    pub generation: u64,
+    pub entered: bool,
+    pub transient: bool,
+    pub at_ns: u64,
+    pub observed_ns: u64,
+}
+
+#[derive(Clone)]
+struct MembershipLog {
+    slots: Box<[Membership]>,
+    count: u64,
+}
+
+impl MembershipLog {
+    fn new(plant: &Plant) -> Self {
+        let slots = if plant.settings.area.is_some() { 256 } else { 0 };
+        Self { slots: vec![Membership::default(); slots].into_boxed_slice(), count: 0 }
+    }
+
+    fn push(&mut self, value: Membership) {
+        if self.slots.is_empty() { return; }
+        if let Some(slot) = self.slots.get_mut(self.count as usize) {
+            *slot = value;
+        }
+        self.count += 1;
+    }
+
+    fn change(&mut self, p: &Plant, role: &Role, generation: u64, sweep: Sweep,
+        active: bool, transient: bool,
+    ) {
+        let Some(area) = &p.settings.area else { return };
+        let body = p.body(role);
+        let mut event = |entered| {
+            let at_ns = sweep.window(area, body.listed, body.excluded, !entered)
+                .map(|interval| {
+                    let f = interval[usize::from(!entered)];
+                    sweep.start + ((sweep.end - sweep.start) as f64 * f.clamp(0., 1.)).round() as u64
+                }).unwrap_or(sweep.end);
+            self.push(Membership { selection: role.selection, generation, entered,
+                transient, at_ns, observed_ns: sweep.end });
+        };
+        if active || transient { event(true); }
+        if !active { event(false); }
+    }
+
+    fn read(&self, report: &mut Stats) {
+        let retained = self.count.min(self.slots.len() as u64);
+        report.membership.extend_from_slice(&self.slots[..retained as usize]);
+        report.membership.sort_unstable_by_key(|m| (m.at_ns, m.entered || m.transient, m.selection, !m.entered));
+        report.membership_gaps = self.count - retained;
+    }
+}
+
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 pub struct Stats {
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub membership: Vec<Membership>,
+    #[serde(default)]
+    pub membership_gaps: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub media: Vec<MediumReading>,
     pub steps: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub motions: Vec<action::MotionReport>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub linkage: Option<Response>,
     pub entries: u64,
@@ -97,7 +173,16 @@ fn bound(x: [f64; 3], limit: f64, stats: &mut Stats) -> Result<[f64; 3], String>
 impl Role {
     pub(super) fn point(&self, position: &[f64]) -> [f64; 3] {
         if !self.free {
-            return self.origin;
+            let mut p = self.origin;
+            for (axis, &v) in self.axes.iter().zip(position) {
+                if let Some(direction) = axis.rail_world {
+                    let travel = (v - axis.start) * self.parent_scale;
+                    for i in 0..3 {
+                        p[i] += direction[i] * travel;
+                    }
+                }
+            }
+            return p;
         }
         let delta = std::array::from_fn(|i| (position[i] - self.axes[i].start) * self.parent_scale);
         let turned = doc::rotate(self.parent_q, delta);
@@ -118,12 +203,24 @@ impl Plant {
 }
 
 #[derive(Clone)]
+struct Rollback {
+    held: Vec<f64>,
+    applied: Vec<f64>,
+    layers: Layers,
+    timeline: Vec<action::State>,
+    stats: Stats,
+}
+
+#[derive(Clone)]
 pub(in crate::geist::control) struct Solver {
     plant: Arc<Plant>,
     held: Vec<f64>,
     n: usize,
     layers: Layers,
     schedule: Schedule,
+    timeline: Timeline,
+    membership: MembershipLog,
+    checkpoint: Option<Box<Rollback>>,
     pub stats: Stats,
     coupled: Option<Box<coupled::Runtime>>,
 }
@@ -131,10 +228,22 @@ pub(in crate::geist::control) struct Solver {
 impl Solver {
     pub fn new(plant: &Plant) -> Result<Self, String> {
         let n = plant.dimensions();
+        let timeline = Timeline::new(plant);
+        let layers = Layers::new(plant)?;
+        let checkpoint = plant.rig.is_none().then(|| Box::new(Rollback {
+            held: vec![0.; 2 * plant.drives()],
+            applied: vec![0.; plant.actions()],
+            layers: layers.clone(),
+            timeline: timeline.state.clone(),
+            stats: Stats::default(),
+        }));
         Ok(Self {
             plant: Arc::new(plant.clone()),
             n,
-            layers: Layers::new(plant)?,
+            layers,
+            timeline,
+            membership: MembershipLog::new(plant),
+            checkpoint,
             schedule: Schedule::new(plant)?,
             held: vec![0.; 2 * plant.drives()],
             coupled: None,
@@ -146,6 +255,9 @@ impl Solver {
         self.stats = Stats::default();
         self.held.fill(0.);
         self.schedule.reset(&self.plant);
+        self.timeline.reset(&self.plant);
+        self.membership.count = 0;
+        self.layers.reset_media();
         self.layers.release();
         let mut cursor = 0;
         for (index, r) in self.plant.roles.iter().enumerate() {
@@ -155,6 +267,10 @@ impl Solver {
             state[k] = f64::from(u8::from(active));
             state[k + 1] = state[k];
             self.stats.entries += u64::from(active);
+            if active {
+                self.membership.push(Membership { selection: r.selection,
+                    generation: 1, entered: true, ..Membership::default() });
+            }
             self.layers.reset_role(&self.plant, index, point, active)?;
             cursor += r.axes.len();
         }
@@ -172,8 +288,34 @@ impl Solver {
         Ok(())
     }
 
+    pub fn submit_motion(&mut self, cue: action::Cue, now: u64, state: &[f64]) -> Result<(), String> {
+        self.timeline.submit(&self.plant, cue, now, &state[2 * self.n..])
+    }
+
+    pub fn release_motion(&mut self, selection: usize) -> Result<(), String> {
+        let i = self.plant.roles.iter().position(|r| r.selection == selection).ok_or("Unknown motion target")?;
+        self.timeline.cancel(i);
+        Ok(())
+    }
+
+    pub fn passive(&mut self) {
+        for i in 0..self.timeline.state.len() {
+            self.timeline.cancel(i);
+            self.timeline.state[i].report.cancelled = 0;
+        }
+    }
+
+    pub fn motion_report(&self, selection: usize) -> Option<action::MotionReport> {
+        self.timeline.state.iter().find(|s| s.report.selection == selection).map(|s| s.report)
+    }
+
     pub fn evidence(&self) -> Result<Stats, String> {
         let mut report = self.stats.clone();
+        self.membership.read(&mut report);
+        report.media = self.layers.media(&self.plant);
+        if !self.plant.settings.program.empty() || self.timeline.state.iter().any(|s| s.report.accepted > 0) {
+            report.motions = self.timeline.state.iter().map(|s| s.report).collect();
+        }
         if let (Some(runtime), Some(setup), Some(summary)) =
             (&self.coupled, &self.plant.rig, &mut report.linkage)
         {
@@ -206,10 +348,36 @@ impl Solver {
         inputs: &[super::Channel],
         stop: &dyn Fn() -> bool,
     ) -> Result<(), String> {
-        if !self.schedule.due(&self.plant, end) {
-            return self.integrate(x, levels, start, end, stop);
+        if self.coupled.is_none() && !self.schedule.due(&self.plant, end) {
+            // No rebuild can mutate the schedule in this interval. All
+            // changing solver state has a reserved backup. The caller owns
+            // the unpublished next-state buffer and discards it on error.
+            let mut save = self.checkpoint.take().ok_or("Missing physical rollback slots")?;
+            save.held.copy_from_slice(&self.held);
+            save.layers.restore(&self.layers);
+            save.timeline.copy_from_slice(&self.timeline.state);
+            save.stats = self.stats.clone();
+            let log_start = self.membership.count;
+            let result = self.integrate(x, &mut save.applied, start, end, stop).and_then(|()| {
+                if x.len() == inputs.len() && x.iter().zip(inputs).all(|(&v, c)| c.accepts(v)) {
+                    Ok(())
+                } else {
+                    Err("Physical state exceeded its offered range".into())
+                }
+            });
+            if result.is_err() {
+                self.membership.count = log_start;
+                std::mem::swap(&mut save.held, &mut self.held);
+                std::mem::swap(&mut save.layers, &mut self.layers);
+                std::mem::swap(&mut save.timeline, &mut self.timeline.state);
+                std::mem::swap(&mut save.stats, &mut self.stats);
+            } else {
+                levels.copy_from_slice(&save.applied);
+            }
+            self.checkpoint = Some(save);
+            return result;
         }
-        // Changes are rare. Branch only their enclosing decision interval.
+        // Rebuilds and the coupled contact solver use the checked path.
         // The caller already supplies a private next-state buffer. On a
         // refused rebuild retain the live world, controls and schedule.
         let mut candidate = self.clone();
@@ -254,6 +422,7 @@ impl Solver {
             let step = self
                 .schedule
                 .limit(&self.plant, now, (end - now).min(1_000_000))?;
+            let step = self.timeline.limit(now, step);
             let dt = step as f64 * 1e-9;
             let part = step as f64 / (end - start) as f64;
             if let Some(runtime) = &mut self.coupled {
@@ -269,6 +438,7 @@ impl Solver {
                     now,
                     step,
                     part,
+                    &mut self.membership,
                     &mut self.stats,
                 )?;
             } else {
@@ -293,7 +463,17 @@ impl Solver {
                         drive.fill(0.);
                         pulse.fill(0.);
                     }
-                    if r.free {
+                    let effect = if let Some(cue) = self.timeline.start(index, now, in_scope) {
+                        self.timeline.state[index].step(cue, action::Input {
+                            plant: &self.plant, role: r, body, pos, rates: rate, drive, pulse, now, step,
+                        })?
+                    } else {
+                        Effect::Mechanical
+                    };
+                    if effect == Effect::Path {
+                        // A kinematic constraint supplies the full motion.
+                        // Neither gravity nor a second pose writer advances it.
+                    } else if r.free {
                         let q = fields::quaternion(triple(&pos[3..]))?;
                         let lever = doc::rotate(q, body.lever_m);
                         let force = bound(triple(drive), s.max_force_n, stats)?;
@@ -313,7 +493,11 @@ impl Solver {
                         let field = doc::rotate(inverse(r.parent_q), field);
                         let impulse = bound(triple(pulse), s.max_impulse_ns, stats)?;
                         let moment_nm = moment(lever, force)?;
-                        let turn = moment(lever, impulse)?;
+                        let turn = if effect == Effect::CentreImpulse {
+                            [0.; 3]
+                        } else {
+                            moment(lever, impulse)?
+                        };
                         let torque = bound(
                             std::array::from_fn(|i| drive[3 + i] + moment_nm[i]),
                             s.max_torque_nm,
@@ -376,7 +560,14 @@ impl Solver {
                                 dt,
                             )?;
                             let proposed = pos[i] + distance;
-                            pos[i] = proposed.clamp(axis.channel.min, axis.channel.max);
+                            let [lo, hi] = s.program.stops_m.get(&r.selection)
+                                .filter(|_| s.program.drives[&r.selection].axis == i)
+                                .copied().unwrap_or([axis.channel.min, axis.channel.max]);
+                            pos[i] = proposed.clamp(lo, hi);
+                            if effect == Effect::Feedback(i) {
+                                let report = &mut self.timeline.state[index].report;
+                                report.position_error = report.target.map(|target| target - pos[i]);
+                            }
                             if pos[i] != proposed {
                                 rate[i] = 0.;
                                 stats.bounded += 1;
@@ -385,6 +576,12 @@ impl Solver {
                             levels[j] += part * drive[i];
                             levels[n + j] += pulse[i];
                         }
+                    }
+                    if let Effect::Feedback(j) = effect {
+                        drive[j] = 0.;
+                    }
+                    if r.free {
+                        self.timeline.state[index].contact(&s.program, r, body, pos, rate, point, now + step)?;
                     }
                     pulse.fill(0.);
                     let next = r.point(pos);
@@ -413,7 +610,12 @@ impl Solver {
                     }
                     if (!active && in_scope) || crossing {
                         stats.exits += 1;
+                        self.timeline.cancel(index);
                         drive.fill(0.);
+                    }
+                    if active != in_scope || crossing {
+                        self.membership.change(&self.plant, r, members[k + 1] as u64,
+                            Sweep { before: point, after: next, start: now, end: now + step }, active, crossing);
                     }
                     members[k] = f64::from(u8::from(active));
                     self.layers.update(
@@ -431,7 +633,7 @@ impl Solver {
                     cursor += count;
                 }
             }
-            self.layers.collect(gains, part);
+            self.layers.collect(gains, part, dt)?;
             now += step;
             self.schedule.settle(
                 &self.plant,
@@ -442,6 +644,7 @@ impl Solver {
                     members,
                     held: &mut self.held,
                     layers: &mut self.layers,
+                    timeline: &mut self.timeline,
                     outcomes,
                     applied,
                     stats: &mut self.stats,

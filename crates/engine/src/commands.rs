@@ -103,6 +103,54 @@ impl Definition {
 }
 
 impl Engine {
+    async fn pinned_geist_command(
+        &self, actor: Option<&str>, uid: &str, revision: i64, host: &str,
+    ) -> Result<Definition, EngineError> {
+        self.require_permission(actor, "organ:update").await?;
+        self.require_karma_execution(None).await?;
+        self.refuse_unreadable_karma_inputs(actor, &[uid.to_owned()]).await?;
+        let definition = self.command_definition(uid).await?;
+        if definition.uid != uid || definition.revision != revision
+            || definition.host.as_deref() != Some(host)
+            || store::cells::local(&self.store.pool).await?.is_none_or(|local| local.uid != host) {
+            return Err(invalid("Command revision or execution host changed"));
+        }
+        Ok(definition)
+    }
+
+    pub async fn validate_geist_command(
+        &self, actor: Option<&str>, uid: &str, revision: i64, host: &str,
+    ) -> Result<(), EngineError> {
+        self.pinned_geist_command(actor, uid, revision, host).await.map(drop)
+    }
+
+    /// Explicitly selected stdin protocol. Neither argv nor the saved definition
+    /// contain observed values. Keep the private data out of Command history.
+    pub async fn invoke_geist_command(
+        &self, actor: Option<&str>, uid: &str, revision: i64, host: &str,
+        request: &[u8], budget: std::time::Duration,
+    ) -> Result<serde_json::Value, EngineError> {
+        if request.len() > 65_536 || budget.is_zero() {
+            return Err(invalid("Command input or time allowance exceeded"));
+        }
+        let _permit = self.command_capacity.try_acquire()
+            .map_err(|_| invalid("Command capacity exhausted"))?;
+        let pinned = self.pinned_geist_command(actor, uid, revision, host).await?;
+        let response = if nucleus::execution::current().is_some() {
+            self.controlled_command_response(uid, uid)?
+                .ok_or_else(|| invalid("Missing controlled Command reply"))?
+        } else {
+            let directory = self.command_directory.lock().map_err(invalid)?.clone();
+            runner::run_with_input(&pinned.configuration, Some(budget), directory.as_deref(), Some(request)).await
+        };
+        let current = self.pinned_geist_command(actor, uid, revision, host).await?;
+        if !response.ok || current.configuration != pinned.configuration {
+            return Err(invalid("Command failed or its definition changed. Inspect external effects before retrying"));
+        }
+        nucleus::geist::graph::decode(response.stdout.as_bytes())
+            .map_err(|_| invalid("Expected one bounded Command response"))
+    }
+
     pub fn supply_command_responses(
         &self,
         responses: Vec<CommandResponse>,

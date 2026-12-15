@@ -225,7 +225,7 @@ impl Engine {
         result
     }
 
-    pub(crate) async fn refuse_unreadable_karma_inputs(
+    pub async fn refuse_unreadable_karma_inputs(
         &self,
         actor: Option<&str>,
         inputs: &[String],

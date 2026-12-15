@@ -432,6 +432,13 @@ pub trait Stepping {
         Vec::new()
     }
     fn get_state(&self) -> Snapshot;
+    /// Opt in only for bounded, allocation-free input, advance and rollback
+    /// with a stable port layout and feedthrough graph. The supplied snapshot
+    /// was allocated by this domain at installation. Returning false keeps
+    /// the owner on the checked path. Never change domain state here.
+    fn save_into(&self, _slot: &mut Snapshot) -> bool {
+        false
+    }
     fn set_state(&mut self, snapshot: &Snapshot) -> Result<(), StepError>;
     /// A hash of the whole state, the same on every run for the same state.
     fn state_hash(&self) -> u64;

@@ -252,6 +252,10 @@ fn format_state_contract(state: &StateContract) -> impl Display + '_ {
 fn format_trigger_source(source: &TriggerSource) -> impl Display + '_ {
     from_fn(move |out| match source {
         TriggerSource::Manual => out.write_str("manual"),
+        TriggerSource::Startup => out.write_str("startup"),
+        TriggerSource::Owner { channel } => write!(out,"owner({})",channel.as_str()),
+        TriggerSource::Boundary { channel } => write!(out,"boundary({})",channel.as_str()),
+        TriggerSource::Job { channel } => write!(out,"job({})",channel.as_str()),
         TriggerSource::Fact { record, concept } => write!(
             out,
             "fact({}, {})",

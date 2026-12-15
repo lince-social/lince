@@ -8,6 +8,7 @@ use lince_workspace::{Workspace, keys::Bindings, model::{Op,Setting}};
 use nucleus::geist::{Request,Revision};
 use std::{collections::BTreeMap, sync::Mutex};
 mod controls_tests;
+mod media_tests;
 mod files_tests;
 mod display_tests;
 mod events_tests;
@@ -300,6 +301,9 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
         }};
     }
     group!(controls,out,controls_tests::exercise(&mut out));
+    group!(square,out,media_tests::mounted(&mut out));
+    group!(media,out,media_tests::pipeline(&mut out));
+    group!(instructions,out,media_tests::instructions(&mut out));
     group!(files,out,files_tests::exercise(stage.w(),&mut out));
     group!(display,out,display_tests::exercise(stage.w(),&mut out));
     group!(events,out,Box::pin(events_tests::exercise(&mut out)).await);

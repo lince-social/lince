@@ -142,7 +142,14 @@ pub(super) fn exercise(cases:&mut Cases) {
             let checked=handle(w,Intent::Check(lost.clone()),false).unwrap();
             assert!(handle(w,apply(&lost,checked["guard"].clone()),false).is_err());
             assert!(captured.borrow().is_empty());
-            observe(cases,"controls",member,&json!([delivered,registered]),"unknown registration and changed guard");
+            cases.save("controls",member,json!({"kind":"mounted Content",
+                "digest":nucleus::json::sha256_hex(&json!([delivered,registered])).unwrap(),
+                "refusal":"unknown registration and changed guard",
+                "operations":{
+                    "Fn":{"digest":nucleus::json::sha256_hex(&delivered).unwrap(),"refusal":"retired part and changed guard"},
+                    "Id":{"digest":nucleus::json::sha256_hex(&registered).unwrap(),"refusal":"unknown registration and changed guard"}
+                }
+            }));
         } else {
             observe(cases,"controls",member,&delivered,"retired part and changed guard");
         }

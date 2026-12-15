@@ -45,6 +45,25 @@ async fn request(owner:&dyn Owner,out:&mut Receipts,stream:&str,member:&str,args
         evidence(out,"replies",kind,row);
     }
     evidence(out,"services",member,&result);
+    let operation = match member {
+        "call" => {
+            let command=&call.args["operation"];
+            Some(command.as_str().or_else(||command.as_object()?.keys().next().map(String::as_str))
+                .expect("Missing call operation"))
+        }
+        "description_asset" => Some(match call.args["request"]["operation"].as_str() {
+            Some("put") => "Put", Some("get") => "Get",
+            _ => panic!("Unrecognized asset request"),
+        }),
+        _ => None,
+    };
+    if let Some(arm)=operation {
+        let proof=out.get_mut(&format!("services/{member}")).unwrap();
+        proof["operations"][arm]=json!({
+            "digest":nucleus::json::sha256_hex(&json!([arm,rows])).unwrap(),
+            "refusal":"member substitution and retired stream generation"
+        });
+    }
     rows.clone()
 }
 

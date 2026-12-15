@@ -1,0 +1,143 @@
+{
+  "links": {
+    "Operation.End": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks End against the active stream. End the active call and inspect its terminal snapshot.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Inspect": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Inspect against the active stream. Check that an empty thread initially has no active call.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Join": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Join against the active stream. The second participant is added to the existing call.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Leave": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Leave against the active stream. Remove the guest from the meeting while the host remains.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Poll": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Poll against the active stream. Read pending signalling messages at the receiving session.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Signal": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Signal against the active stream. Send a signalling message addressed to the other identity.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Start": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Start against the active stream. The host starts the loopback call and receives the new call identity.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    },
+    "Operation.Tracks": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/positive",
+        "refusal": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "call",
+      "operation": "f149f328cf63f27f6f8b0b7482f6ea85db7bd1282c77af2e182bce736334a48c",
+      "reason": "The transport session checks Tracks against the active stream. Publish the participant track state without opening capture devices.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/calls.rs::call_for_session",
+        "engine/src/calls.rs::coordinate_call"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"b5f445ee183b2919eb271af1b764ec37d07d9c2ce299251f2a3d8a7d661b4782","at":"engine/src/calls.rs::Operation","targets":{"Inspect":"Operation.Inspect","Start":"Operation.Start","Join":"Operation.Join","Poll":"Operation.Poll","Tracks":"Operation.Tracks","Signal":"Operation.Signal","Leave":"Operation.Leave","End":"Operation.End"}}
+  ]
+}

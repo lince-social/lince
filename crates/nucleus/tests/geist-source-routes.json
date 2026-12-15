@@ -1,0 +1,41 @@
+{
+  "links": {
+    "Request.Get": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "8bed68c8ecfb0cb4b877344be1730d3db048b5594e27a2693f4d974f8eacabe3/positive",
+        "refusal": "8bed68c8ecfb0cb4b877344be1730d3db048b5594e27a2693f4d974f8eacabe3/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "description_asset",
+      "operation": "8bed68c8ecfb0cb4b877344be1730d3db048b5594e27a2693f4d974f8eacabe3",
+      "reason": "The transport session checks Get against the active stream. Retrieve the same drawing by Record and digest, then compare the data.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/description_assets.rs::description_asset",
+        "engine/src/description_assets.rs::description_asset_inner"
+      ]
+    },
+    "Request.Put": {
+      "cases": {
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts",
+        "positive": "8bed68c8ecfb0cb4b877344be1730d3db048b5594e27a2693f4d974f8eacabe3/positive",
+        "refusal": "8bed68c8ecfb0cb4b877344be1730d3db048b5594e27a2693f4d974f8eacabe3/refusal"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "description_asset",
+      "operation": "8bed68c8ecfb0cb4b877344be1730d3db048b5594e27a2693f4d974f8eacabe3",
+      "reason": "The transport session checks Put against the active stream. Store a private drawing on the authorized Record and inspect its digest.",
+      "via": [
+        "transport/src/session.rs::handle_protocol",
+        "engine/src/description_assets.rs::description_asset",
+        "engine/src/description_assets.rs::description_asset_inner"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"f86228814abe340153a615e60d6d42f1fd32f8da10b8149c5a6bdc5ed20876c3","at":"nucleus/src/description_asset.rs::Request","targets":{"Put":"Request.Put","Get":"Request.Get"}}
+  ]
+}

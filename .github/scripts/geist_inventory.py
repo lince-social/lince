@@ -321,6 +321,9 @@ def report():
         if targets.keys()!=expected_members or not expected_members:
             reasons.append(f"incomplete source review {source_id}")
             continue
+        # Multiple arms of one source type may share a transport envelope.
+        # Each such arm needs its own observed dispatch and refusal.
+        multiplex = Counter(mapping.get("operation") for mapping in targets.values())
         valid = True
         for member, mapping in targets.items():
             via = mapping.get("via")
@@ -344,6 +347,14 @@ def report():
             elif actual.get(key,{}).get("direct_positive_and_negative") is not True:
                 missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
                 valid = False
+            elif multiplex[key] > 1:
+                observations = actual[key].get("observations") or {}
+                arms = (observations.get("evidence") or {}).get("operations", {})
+                arm = arms.get(member, {})
+                if not (re.fullmatch("[0-9a-f]{64}", arm.get("digest", ""))
+                        and isinstance(arm.get("refusal"), str) and arm["refusal"].strip()):
+                    missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
+                    valid = False
         if valid:
             reviewed[source_id] = record
     save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed,

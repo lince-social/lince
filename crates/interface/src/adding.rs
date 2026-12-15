@@ -1018,6 +1018,15 @@ impl Ext {
         self.undos_settled(stage);
     }
 
+    /// Consume requests on an isolated test Stage before any real placements are made.
+    #[cfg(test)]
+    pub(crate) fn queued_additions(&mut self) -> Vec<Request> {
+        self.rx.try_iter().map(|job| match job {
+            Job::Add(request, None) => request,
+            _ => panic!("expected a centred placement request"),
+        }).collect()
+    }
+
     /// The extension and the handle that feeds it. `sink` is the journal's sender the Stage was
     /// also given (`None`: nothing is saved).
     pub fn new(

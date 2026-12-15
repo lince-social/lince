@@ -4,6 +4,8 @@ use ::simulation::{fixtures, scenario::Scenario};
 use lince_life::karma::sim;
 use lince_spaces::simulation::{Castle, Draft, Types};
 
+const MAX_DRAFT_BYTES: usize = 3 * 1024 * 1024;
+
 fn prepared(scenario: Scenario, current: bool) -> Draft {
     let through = scenario
         .start_ms
@@ -75,30 +77,34 @@ const TYPES: Types = Types {
 };
 pub(crate) fn transfer(w: &mut World, request: lince_component_hosts::TransferSimulationRequest, apply: bool) -> Result<(), String> {
     let draft = entry::draft(request).map_err(|e| e.to_string())?;
-    if apply {
-        place(w, draft);
-    }
-    Ok(())
+    place(w, draft, apply)
 }
 
-fn place(w: &mut World, draft: Draft) {
-    if let Ok(text) = serde_json::to_string(&draft) {
-        store::add(
-            w,
-            vec![NewItem {
-                placement: new_placement(
-                    Content::Native {
-                        kind: SIMULATION.into(),
-                    },
-                    [32., 32.],
-                    SIMULATION_ENTRY.size,
-                    "Simulation",
-                ),
-                area: None,
-                settings: vec![("simulation.castle".into(), Value::Text(text.into()))],
-            }],
-        );
+fn place(w: &mut World, draft: Draft, apply: bool) -> Result<(), String> {
+    let text = serde_json::to_string(&draft).map_err(|e| e.to_string())?;
+    // A larger setting would reopen as the default scenario.
+    if text.len() > MAX_DRAFT_BYTES {
+        return Err("Choose a smaller simulation draft".into());
     }
+    if !apply {
+        return Ok(());
+    }
+    let item = NewItem {
+        placement: new_placement(
+            Content::Native {
+                kind: SIMULATION.into(),
+            },
+            [32., 32.],
+            SIMULATION_ENTRY.size,
+            "Simulation",
+        ),
+        area: None,
+        settings: vec![("simulation.castle".into(), Value::Text(text.into()))],
+    };
+    if !store::add(w, vec![item]) {
+        return Err("The workspace could not queue this simulation draft".into());
+    }
+    Ok(())
 }
 pub(super) fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
     w.set_ext(Rc::new(lince_component_hosts::OpenSimulation(Rc::new(
@@ -115,9 +121,8 @@ pub(super) fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
                         && s.cells[0].database.is_none();
                     Ok(prepared(s, current))
                 });
-            match result {
-                Ok(d) => place(w, d),
-                Err(e) => w.notices.push(e.into()),
+            if let Err(e) = result.and_then(|d| place(w, d, true)) {
+                w.notices.push(e.into());
             }
         },
     ))));
@@ -145,7 +150,9 @@ pub(super) fn install(w: &mut World, uids: Arc<Mutex<Interner>>) {
             } else if msg.payload.downcast_ref::<ItemId>().is_none() {
                 return;
             }
-            place(w, draft);
+            if let Err(e) = place(w, draft, true) {
+                w.notices.push(e.into());
+            }
         })
     });
 }
@@ -160,7 +167,7 @@ pub(super) fn declare(
     let draft = saved
         .iter()
         .find_map(|(k, v)| match v {
-            Value::Text(t) if &**k == "simulation.castle" && t.len() <= 3 * 1024 * 1024 => {
+            Value::Text(t) if &**k == "simulation.castle" && t.len() <= MAX_DRAFT_BYTES => {
                 serde_json::from_str::<Draft>(t).ok()
             }
             _ => None,

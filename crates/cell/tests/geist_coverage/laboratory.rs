@@ -252,7 +252,9 @@ async fn learning(t: &mut Training<'_>, project: &Value) {
     let data = capture.clone().run(||false).unwrap();
     assert_eq!(data.rows.len(),64);
     let journal = Journal::from_capture(data.clone()).unwrap();
-    let encoder = Model::rule("x0,x1",2,2).unwrap();
+    // The forecast learns the complete owner state, including target and wind.
+    // Encode just its moving coordinates to avoid constant latent dimensions.
+    let encoder = Model::rule("x0,x1",data.schema.inputs.len(),2).unwrap();
     let latent = t.submit(json!({"CreateForecast":{"data":data,"config":config(),
         "method":{"Latent":{"encoder":encoder}},"lifetime":"View"}}),None).await;
     t.finish(&latent,None,false).await;

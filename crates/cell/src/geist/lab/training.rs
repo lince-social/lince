@@ -1,8 +1,9 @@
 use super::*;
-use lince_laboratory::geist::control::{jobs, project::Project, store::Snapshot, train::Config};
+use lince_laboratory::geist::control::{jobs, project::Project, store::Snapshot, train::Config, trial};
 use nucleus::geist::Expr;
 use serde::Deserialize;
 mod authority;
+mod arguments;
 mod columns;
 use crate::geist::training::{GRANT, Grant};
 pub(super) use authority::Running;
@@ -10,6 +11,7 @@ pub(super) use authority::Running;
 pub(super) fn commands() -> Value {
     json!({"jobs":["Wait","Prepare","DescribeProvider","Create","CreateSettling","CreateForecast","CreateForecastLog","CaptureForecast","Forecast","TrainInForecast","Estimate","Enqueue","Start","Step","Pause","Resume","Cancel","Close","Fork","Inspect","List","Evaluate","Compare","Export","Offer","Delete"],
         "methods":["Demonstrations","FineTune","Rule","Sequence","Reward","Ppo","Settling","Latent","External","Provider"],
+        "arguments":arguments::describe(),
         "config":Config::default(),"model":["Import","AdmitCampaign","Campaign","Transfer","transfer_job","OfflineRule","Verify","Infer","Profile",
             "Controller","controller","ComparePair","Measure","Preferences","Settling","EvaluateSettling","Latent","VerifyPlan","Compare","Record","Transitions","Evaluate","Label","Fit","Forecast","Ppo","job","export","subject","rule","study","study_output","infer_artifact","library"]})
 }

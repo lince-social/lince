@@ -153,7 +153,9 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         }
         "settings" => &owner["workspace"]["$defs"]["Setting"],
         "properties" => &owner["component"]["$defs"]["Property"],
-        "jobs" | "methods" | "model" => return Some(json!({"enum":owner["commands"][name]})),
+        "jobs" | "methods" | "model" => return Some(json!({
+            "enum":owner["commands"][name], "owner_arguments":owner["commands"]["arguments"][name],
+        })),
         "site" => return Some(json!({"enum":owner["site"]["operations"]})),
         "site-edits" => return Some(json!({"enum":owner["site"]["commands"]})),
         "media" => return Some(json!({"enum":owner["media"]["actions"]})),
@@ -460,6 +462,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
         let mut family = json!({"owner":owner,"source":row["declaration"],"version":1,
             "index":{"do":"discover","owner":"native","query":{"family":name}},
             "field_comparison":{"checked":review.checked_fields,"unresolved":review.unresolved_fields,
+                "checked_native_signatures":review.native_signatures, "pending":review.pending,
                 "wrongly_typed":review.incompatible},
             "declared":required,"unmatched":missing,"status":status,"additional":additional,
             "duplicate":duplicate,"native_duplicate":native_duplicate,"invalid":invalid});

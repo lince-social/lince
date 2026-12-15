@@ -254,6 +254,12 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         #[cfg(target_os = "linux")]
         assert_eq!(row["status"], "described", "{family} {row}");
     }
+    #[cfg(target_os = "linux")]
+    for (family, minimum) in [("jobs", 20), ("methods", 2), ("model", 21)] {
+        let fields=&result["families"][family]["field_comparison"];
+        assert!(fields["checked_native_signatures"].as_u64().unwrap() >= minimum, "{family} {fields}");
+        assert_eq!(fields["unresolved"],0,"{family} {fields}");
+    }
     assert!(result["handlers"]["shared"]["cell/src/geist/decisions.rs"].is_array());
     for family in ["bench", "design"] {
         assert_eq!(result["families"][family]["status"], "unavailable");
@@ -345,6 +351,15 @@ async fn source_slots_reject_substitutions_duplicates_and_incompatible_clients()
     let result = call(&engine, json!({"do":"coverage"})).await.unwrap();
     let mismatches = &result["families"]["controls"]["field_comparison"]["wrongly_typed"];
     assert_eq!(mismatches["text"].as_array().unwrap().len(), 1);
+    drop(incompatible);
+    let mut indirect = wrong_type.clone();
+    indirect["controls"]["$defs"]=json!({"bad":{"type":"integer"}});
+    indirect["controls"]["oneOf"][0]["properties"]["args"]["properties"]["text"]=
+        json!({"anyOf":[{"type":"null"},{"$ref":"#/$defs/bad"}]});
+    let incompatible=attach("desktop",&indirect);
+    let result=call(&engine,json!({"do":"coverage"})).await.unwrap();
+    let fields=&result["families"]["controls"]["field_comparison"];
+    assert_eq!(fields["wrongly_typed"]["text"].as_array().unwrap().len(),1);
     drop(incompatible);
     let slot = resolved.expect("At least one independently resolved store entry");
     let mut forged = catalog.clone();

@@ -219,7 +219,8 @@ SUPPORT = ("protein", "headless", "provider", "worker", "scheduler", "upgrade",
 ARTIFACTS = ("engineering.json", "private-experiment.json", "membership.json",
              "fixture-trace.json", "correction.json", "job.json", "record.json", "matrix.json",
              "study-restarts.json", "protein.json", "geist.json", "interface.json",
-             "occupied-journey.json", "coverage-cases.jsonl", "desktop-cases.json")
+             "occupied-journey.json", "coverage-cases.jsonl", "coverage-cases.contracts.json",
+             "coverage-cases.failures.json", "desktop-cases.json")
 LIFECYCLE = {
     CELL+"owners.rs": "describe discover read offer check apply release",
     CELL+"subscription.rs": "resolve projection",
@@ -357,6 +358,7 @@ def reconcile(output, report, evidence):
     desktop_case = "attached_desktop_reports_only_observed_native_receipts"
     desktop_test = programs.get("test-interface-lince_interface", {})
     attached_ok = (desktop_test.get("outcome") == "pass"
+                   and desktop.get("failures") == []
                    and desktop_test.get("cases", {}).get("geist::coverage_tests::" + desktop_case) == "ok"
                    and outcomes.get(desktop_case, {}).get("fixture_confirmed") is True
                    and desktop_case in cases.get("interface/src/geist/coverage_tests.rs", [])
@@ -372,6 +374,9 @@ def reconcile(output, report, evidence):
         missing.append("desktop/missing-attached-owner-verdict")
     report["attached_native"] = dict(verified=attached_ok, revision=revision, file="desktop-cases.json",
                                      inventory=connected.get("inventory"), gaps=desktop.get("gaps", []))
+    failed_groups = load("coverage-cases.failures.json")
+    if failed_groups != []:
+        missing.append("native/failed-or-unreported-owner-groups")
     path = output / "coverage-cases.jsonl"
     if path.is_file():
         for line in path.read_text().splitlines():
@@ -394,6 +399,7 @@ def reconcile(output, report, evidence):
                          and proof.get("member") == entry["declaration"]
                          and proof.get("family") == entry["family"]
                          and proof.get("cases") == entry["expected_cases"]
+                         and failed_groups == []
                          and programs.get("test-cell-geist_coverage", {}).get("outcome") == "pass"
                          and all(proof.get("contract", {}).get(k) is True for k in ("positive", "refusal")))
                 if entry["owner"] in {"desktop", "design"}:

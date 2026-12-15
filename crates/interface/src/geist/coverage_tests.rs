@@ -268,16 +268,45 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
             member:Some(family.into())}).await.unwrap();
     }
     let mut cases=Cases::default();
-    controls_tests::exercise(&mut cases);
-    files_tests::exercise(stage.w(),&mut cases);
-    display_tests::exercise(stage.w(),&mut cases);
-    Box::pin(events_tests::exercise(&mut cases)).await;
-    shortcuts(stage.w(),&mut cases);
-    workspace_commands(stage.w(),&mut cases);
-    presentation_tests::exercise(&mut stage,&mut cases);
-    library_tests::exercise(stage.w(),&mut cases);
-    Box::pin(simulation_tests::exercise(&engine,&mut cases)).await;
-    store_cases(stage.w(),&mut cases,&names);
+    let mut failures=Vec::<String>::new();
+    // A broken fixture must fail the test. Keep its partial answers out
+    // of the report and still exercise every other attached owner.
+    macro_rules! group {
+        ($name:ident, $out:ident, $work:expr) => {{
+            use futures::FutureExt;
+            let task=async {
+                let mut $out=Cases::default();
+                $work;
+                $out
+            };
+            match std::panic::AssertUnwindSafe(Box::pin(task)).catch_unwind().await {
+                Ok(result)=>{
+                    for ((family,member),proof) in result.receipts {
+                        cases.save(&family,&member,proof);
+                    }
+                    cases.gaps.extend(result.gaps);
+                }
+                Err(panic)=>{
+                    let name=stringify!($name);
+                    let reason=panic.downcast_ref::<&str>().copied()
+                        .or_else(||panic.downcast_ref::<String>().map(String::as_str))
+                        .unwrap_or("non-text panic");
+                    eprintln!("Attached owner group {name} failed: {reason}");
+                    failures.push(format!("{name}: {reason}"));
+                }
+            }
+        }};
+    }
+    group!(controls,out,controls_tests::exercise(&mut out));
+    group!(files,out,files_tests::exercise(stage.w(),&mut out));
+    group!(display,out,display_tests::exercise(stage.w(),&mut out));
+    group!(events,out,Box::pin(events_tests::exercise(&mut out)).await);
+    group!(shortcuts,out,shortcuts(stage.w(),&mut out));
+    group!(workspace,out,workspace_commands(stage.w(),&mut out));
+    group!(presentation,out,presentation_tests::exercise(&mut stage,&mut out));
+    group!(library,out,library_tests::exercise(stage.w(),&mut out));
+    group!(simulation,out,Box::pin(simulation_tests::exercise(&engine,&mut out)).await);
+    group!(store,out,store_cases(stage.w(),&mut out,&names));
     let mut query=json!({"limit":128,"inventory":report["inventory"]});
     let mut receipts=Vec::new();
     while !query.is_null() {
@@ -295,10 +324,14 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
         }
         query=page["next_query"].clone();
     }
-    assert!(cases.receipts.is_empty(),"Unclassified desktop receipts {:?}",cases.receipts.keys());
-    assert!(!receipts.is_empty());
+    if !cases.receipts.is_empty() {
+        failures.push(format!("Unclassified desktop receipts {:?}",cases.receipts.keys()));
+    }
     if let Some(path)=std::env::var_os("LINCE_GEIST_DESKTOP_CASES") {
         let file=std::fs::OpenOptions::new().write(true).create_new(true).open(path).unwrap();
-        serde_json::to_writer(file,&json!({"coverage":report,"cases":receipts,"gaps":cases.gaps})).unwrap();
+        serde_json::to_writer(file,&json!({"coverage":report,"cases":receipts,"gaps":cases.gaps,
+            "failures":failures})).unwrap();
     }
+    assert!(failures.is_empty(),"Failed attached owners {failures:?}");
+    assert!(!receipts.is_empty());
 }

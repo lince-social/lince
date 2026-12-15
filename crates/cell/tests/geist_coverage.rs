@@ -13,6 +13,9 @@ mod canvas;
 #[cfg(target_os="linux")]
 #[path = "geist_coverage/laboratory.rs"]
 mod laboratory;
+#[cfg(target_os="linux")]
+#[path = "geist_coverage/engineering.rs"]
+mod engineering;
 #[path = "geist_coverage/graph.rs"]
 mod graph;
 #[path = "geist_coverage/kernel.rs"]
@@ -42,13 +45,36 @@ async fn send(engine: &Engine, value: Value) -> Result<Value,String> {
     engine.geist(None, request).await.map_err(|e| e.to_string())
 }
 
+// Never report a receipt from a partially run group. A panic is terminal
+// for that group and for this test, but its siblings still get exercised.
+async fn isolate<T>(
+    failures:&mut Vec<String>, name:&str, work:impl std::future::Future<Output=T>,
+)->Option<T> {
+    use futures::FutureExt;
+    match std::panic::AssertUnwindSafe(Box::pin(work)).catch_unwind().await {
+        Ok(value)=>Some(value),
+        Err(panic)=>{
+            let error=panic.downcast_ref::<&str>().copied()
+                .or_else(||panic.downcast_ref::<String>().map(String::as_str))
+                .unwrap_or("non-text panic");
+            eprintln!("Owner group {name} failed: {error}");
+            failures.push(format!("{name}: {error}"));
+            None
+        }
+    }
+}
+
 async fn drives_independent_native_contracts_and_records_exact_owner_receipts() {
     let (engine, home) = host().await;
     let path = std::env::var_os("LINCE_GEIST_COVERAGE_CASES")
         .map(PathBuf::from).unwrap_or_else(|| home.path().join("cases.jsonl"));
-    let out = OpenOptions::new().write(true).create_new(true).open(path).unwrap();
+    let out = OpenOptions::new().write(true).create_new(true).open(&path).unwrap();
     let mut output = std::io::BufWriter::new(out);
     let report = send(&engine,json!({"do":"coverage"})).await.unwrap();
+    // Keep contract diagnostics even if a subsequent owner fixture fails.
+    let contracts=OpenOptions::new().write(true).create_new(true)
+        .open(path.with_extension("contracts.json")).unwrap();
+    serde_json::to_writer(contracts,&report["families"]).unwrap();
     let inventory = &report["inventory"];
     let seed = engine.act(Action::CreateRecord {
         slug: Some("receipt-sample".into()), kind: nucleus::RecordKind::Plain, head: "Receipt sample".into(),
@@ -60,17 +86,36 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let mut direct = 0;
     let mut invalid = Vec::new();
     let mut approvals = cases::Coverage::default();
-    let principal = review::Principal::create(&engine).await;
-    let mut supervisor = Box::pin(management::exercise()).await;
-    let mut extension = Box::pin(extension_receipts()).await;
-    let mut projections = Box::pin(records::exercise()).await;
-    let mut parameters = typed::exercise();
-    media::exercise(&mut parameters);
-    graph::exercise(&mut parameters);
-    Box::pin(canvas::exercise(&mut parameters)).await;
+    let principal=isolate(&mut invalid,"principal",review::Principal::create(&engine)).await;
+    let mut supervisor=isolate(&mut invalid,"supervisor",management::exercise()).await.unwrap_or_default();
+    let mut extension=isolate(&mut invalid,"extensions",extension_receipts()).await.unwrap_or_default();
+    let mut parameters=management::Receipts::new();
+    macro_rules! group {
+        ($name:ident, $out:ident, $work:expr) => {{
+            let result=isolate(&mut invalid,stringify!($name),async {
+                let mut $out=management::Receipts::new();
+                $work;
+                $out
+            }).await;
+            if let Some(receipts)=result {
+                for (key,proof) in receipts {
+                    if parameters.insert(key.clone(),proof).is_some() {
+                        invalid.push(format!("Duplicate owner proof for {key}"));
+                    }
+                }
+            }
+        }};
+    }
+    group!(records,out,out.extend(Box::pin(records::exercise()).await));
+    group!(typed,out,out.extend(typed::exercise()));
+    group!(media,out,media::exercise(&mut out));
+    group!(graph,out,graph::exercise(&mut out));
+    group!(canvas,out,Box::pin(canvas::exercise(&mut out)).await);
     #[cfg(target_os="linux")]
-    Box::pin(laboratory::exercise(&mut parameters)).await;
-    Box::pin(services::exercise(&mut parameters,home.path().join("services"))).await;
+    group!(laboratory,out,Box::pin(laboratory::exercise(&mut out)).await);
+    #[cfg(target_os="linux")]
+    group!(engineering,out,Box::pin(engineering::exercise(&mut out)).await);
+    group!(services,out,Box::pin(services::exercise(&mut out,home.path().join("services"))).await);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {
         let page = send(&engine, discover(query)).await.unwrap();
@@ -103,10 +148,9 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
             if !positive || !refusal || row["source_linked"] != true {
                 invalid.push(format!("{family}::{member}"));
             }
-            let validation = approvals.check(&engine, row).await;
-            let result = if let Some(proof) = projections.remove(&format!("{family}/{member}")) {
-                Ok(proof)
-            } else if let Some(proof) = parameters.remove(&format!("{family}/{member}")) {
+            let label=format!("{family}/{member}");
+            let validation=isolate(&mut invalid,&label,approvals.check(&engine,row)).await.unwrap_or_default();
+            let result = if let Some(proof) = parameters.remove(&label) {
                 Ok(proof)
             } else if family=="owner-modes" || family=="geist" && matches!(member,"register-owner"|"withdraw-owner") {
                 extension.remove(member).ok_or_else(||"No direct extension exercise for this member".to_owned())
@@ -117,9 +161,15 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
                     | "add-quantity-exact" | "inspect-canvases" | "inspect-karma-commands"
                     | "roster-status" | "mailbox-saved-status" | "mailbox-outbound") {
                 let tag = page["routes"][family]["tag"].as_str();
-                Box::pin(review::exercise(&engine, &seed, &principal, row, tag)).await
+                if let Some(principal)=&principal {
+                    isolate(&mut invalid,&label,review::exercise(&engine,&seed,principal,row,tag))
+                        .await.unwrap_or_else(||Err("Action fixture panicked".into()))
+                } else {
+                    Err("Missing private principal".into())
+                }
             } else {
-                cases::exercise(&engine, &seed, family, member).await
+                isolate(&mut invalid,&label,cases::exercise(&engine,&seed,family,member))
+                    .await.unwrap_or_else(||Err("Owner fixture panicked".into()))
             };
             let (owner, gap) = match result {
                 Ok(evidence) => {
@@ -139,10 +189,12 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
         query = page["next_query"].clone();
     }
     output.flush().unwrap();
+    let failures=OpenOptions::new().write(true).create_new(true)
+        .open(path.with_extension("failures.json")).unwrap();
+    serde_json::to_writer(failures,&invalid).unwrap();
     assert!(direct > 0);
     assert!(supervisor.is_empty(), "Supervisor exercises absent from the source inventory");
     assert!(extension.is_empty(), "Extension exercises absent from the source inventory");
-    assert!(projections.is_empty(), "Record exercises absent from the source inventory");
     assert!(parameters.is_empty(),"Typed fixtures absent from source inventory {:?}",parameters.keys());
     assert_eq!(keys.len() as u64, report["declared"].as_u64().unwrap());
     assert!(invalid.is_empty(), "Missing handler, invalid contract or failed receipt: {invalid:?}");

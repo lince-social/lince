@@ -64,7 +64,7 @@ impl MembershipLog {
     ) {
         let Some(area) = &p.settings.area else { return };
         let body = p.body(role);
-        let mut event = |entered| {
+        let mut event = |entered: bool| {
             let at_ns = sweep.window(area, body.listed, body.excluded, !entered)
                 .map(|interval| {
                     let f = interval[usize::from(!entered)];

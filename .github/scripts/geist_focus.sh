@@ -19,6 +19,7 @@ case "$LANE" in
     ;;
   core)
     exercise -p nucleus --test geist_graph -- --test-threads=1
+    exercise -p nucleus --lib -- trust_analysis::remote::tests --test-threads=1
     exercise -p engine --test command_queries --test karma_geist -- --test-threads=1
     exercise -p lince-karma --test karma_occurrence -- --test-threads=1
     exercise -p lince-simulation --test karma_preview -- --test-threads=1

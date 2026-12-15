@@ -32,6 +32,27 @@ fn review() -> Review {
 }
 
 #[test]
+fn remote_job_changes_require_an_action_under_the_same_reader_permission() {
+    use crate::trust_analysis::commands::Command as Analysis;
+    let value = review();
+    let hash = value.hash().unwrap();
+    let job = value.nonce.clone();
+    for (request, changes) in [
+        (Command::Preview { draft: value.draft.clone() }, true),
+        (Command::Start { review: Box::new(value), expected_review: hash.clone() }, true),
+        (Command::Cancel { job: job.clone() }, true),
+        (Command::Forget { job: job.clone() }, true),
+        (Command::Poll { job: job.clone() }, false),
+        (Command::Verify { job: job.clone() }, false),
+        (Command::Inspect { job, artifact: hash }, false),
+    ] {
+        let action = Analysis::Remote { request };
+        assert_eq!(action.permission(), "record:read");
+        assert_eq!(action.is_mutation(), changes);
+    }
+}
+
+#[test]
 fn outgoing_questions_do_not_contain_reader_policy_but_the_review_binds_it() {
     let original = review();
     let mut changed = original.clone();

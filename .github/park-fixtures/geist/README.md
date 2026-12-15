@@ -2,6 +2,8 @@
 
 Run the **Geist native display** workflow at the revision under review. It builds the instrumented release in an Actions checkout, then runs independent Mesa rehearsals on the downloaded executable. The setup refuses a local checkout. Its hooks observe the ordinary Laboratory, Square, Cell, Stage and Wayland paths. The resulting executable is a private test driver. Never install it as the desktop.
 
+The CI rehearsals use the Debian image pinned by `.github/test-desktop.sh` and require Mesa 26.3 or newer for Lavapipe fence support. Each rehearsal runs without a network and receives only the verified bundle, fixture scripts, suite name, revision and a fresh writable reports directory.
+
 ## Prepare the artifact
 
 After the workflow succeeds, use its run number, the full commit hash under review and the display archive SHA256 from the producing job summary. The same downloader runs on the rehearsal machines and the laptop. It checks the workflow, revision, outer artifact digest, inner archive and release manifest. The runner verifies its own source and reader against the hashes baked into the release.
@@ -15,6 +17,8 @@ Set `bundle` to `payload/isolated` inside the new `target/geist-audit/$run/displ
 ## Reserve the reference laptop
 
 Stop unrelated activity and downloads. Only one measurement runs at a time. Use the 1920 × 1080, 60 Hz display at scale 1. The runner checks the Wayland socket owner and compositor, runs each generated case in its own scratch HOME and XDG directories, and allows only one matching fullscreen window. The private window ignores external input. All presses travel through Stage’s scripted pointer route. The audio and video source is synthetic, with no playback device. No camera, microphone or live provider is used.
+
+On NixOS, the runner queries the active generation once before timing. It finds the release's required 64-bit libraries and keyboard data there, uses the system Intel Vulkan driver and font configuration and passes the system loader paths through to the bounded Laboratory process. `machine.json` records these system paths. No login environment or profile is forwarded.
 
 The private case places a 1920 × 1080 Square or a 744 × 1000 Laboratory. The latter leaves room for the 720 × 384 camera and its controls. The reader checks the camera against its scroll ancestors and the output before and after motion. Software runs additionally compare the live and proxy camera pixels with the starting scene. Only region sizes and change counts survive.
 

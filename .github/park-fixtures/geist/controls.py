@@ -45,6 +45,25 @@ def trace(mode):
 
 
 class Controls(unittest.TestCase):
+    def test_nix_library_selection(self):
+        with tempfile.TemporaryDirectory() as folder:
+            base = Path(folder)
+            ld = base/"nix-ld"
+            ld.mkdir()
+            selected = [base/"i686",base/"native"]
+            for kind,root in enumerate(selected,1):
+                libs = root/"lib"
+                libs.mkdir(parents=True)
+                for name in ("libvulkan.so.1","libfontconfig.so.1","libxkbcommon.so.0","libwayland-client.so.0"):
+                    (libs/name).write_bytes(b"\x7fELF"+bytes([kind,1])+bytes(12)+b"\x3e\x00")
+            expected = selected[1]/"lib"
+            (ld/"libinput.so.10").write_bytes((expected/"libvulkan.so.1").read_bytes())
+            self.assertEqual(run.nix_libraries("soname libinput.so.10",selected,[ld]),[ld,expected])
+            with self.assertRaises(SystemExit):
+                run.nix_libraries("soname libmissing.so.1",selected,[ld])
+            with self.assertRaises(SystemExit):
+                run.nix_libraries("soname ../libinput.so.10",selected,[ld])
+
     def test_artifact(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)

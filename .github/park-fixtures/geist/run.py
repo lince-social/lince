@@ -163,6 +163,68 @@ def parent_socket(args):
     return path.resolve()
 
 
+def nix_libraries(build,roots,preferred):
+    # The release records its own DT_NEEDED entries in CI. Vulkan and the
+    # Wayland client can also be loaded dynamically. Select native x86-64
+    # objects from the active system, never arbitrary store versions.
+    required = {s.split()[1] for s in build.splitlines() if s.startswith("soname ")}
+    if any(not re.fullmatch(r"[a-zA-Z0-9+_.-]+",name) for name in required):
+        raise SystemExit("Invalid release library name")
+    required.update(("libvulkan.so.1","libxkbcommon.so.0","libwayland-client.so.0","libfontconfig.so.1"))
+    optional = {"libwayland-cursor.so.0","libasound.so.2","libpipewire-0.3.so.0","libpulse.so.0",
+                "libseat.so.1","libinput.so.10","libudev.so.1","libdbus-1.so.3"}
+    remaining = required | optional
+    paths = []
+    for directory in dict.fromkeys([*preferred,*(r/"lib" for r in roots)]):
+        if not remaining:
+            break
+        if not directory.is_dir():
+            continue
+        for candidate in sorted(remaining):
+            lib = directory/candidate
+            if not lib.is_file():
+                continue
+            with lib.open("rb") as source:
+                header = source.read(20)
+            if header[:6]!=b"\x7fELF\x02\x01" or header[18:20]!=b"\x3e\x00":
+                continue
+            remaining.remove(candidate)
+            if not paths or paths[-1]!=directory:
+                paths.append(directory)
+    if remaining & required:
+        raise SystemExit("Missing display libraries in the active system: "+", ".join(sorted(remaining & required)))
+    return paths
+
+
+def system_environment(build):
+    system = Path("/run/current-system/sw")
+    ld = system/"share/nix-ld/lib"
+    if not (ld/"ld.so").is_file():
+        return {"PATH":"/usr/bin:/bin"}
+    path = str(system/"bin")+":/bin"
+    # Only query the current generation. Do this once outside any measured
+    # process, with a private home and no inherited credentials.
+    with tempfile.TemporaryDirectory(prefix="geist-host-",dir="/tmp") as tmp:
+        listed = subprocess.check_output([str(system/"bin/nix-store"),"--query","--requisites",
+                                          str(Path("/run/current-system").resolve())],
+                    env=dict(PATH=path,HOME=tmp,TMPDIR=tmp,LANG="C.UTF-8"),cwd=tmp,text=True,timeout=30)
+    roots = sorted({Path(p) for p in listed.splitlines() if Path(p).parent==Path("/nix/store")})
+    mesa = Path("/run/opengl-driver")
+    icd = mesa/"share/vulkan/icd.d/intel_icd.x86_64.json"
+    fonts = Path("/etc/fonts/fonts.conf")
+    xkb = next((p/"share/X11/xkb" for p in [system,*roots]
+                if (p/"share/X11/xkb/rules/evdev").is_file()),None)
+    if not icd.is_file() or not fonts.is_file() or xkb is None:
+        raise SystemExit("Missing Intel ICD, system font configuration or keyboard layout data")
+    loader = ld/"ld.so"
+    preferred = [ld,system/"lib",mesa/"lib",loader.resolve().parent]
+    libs = nix_libraries(build,roots,preferred)
+    search = ":".join(str(p) for p in dict.fromkeys([*preferred,*libs]))
+    return dict(PATH=path,NIX_LD=str(loader),NIX_LD_LIBRARY_PATH=search,LD_LIBRARY_PATH=search,
+                VK_DRIVER_FILES=str(icd),XKB_CONFIG_ROOT=str(xkb),FONTCONFIG_FILE=str(fonts),
+                FONTCONFIG_PATH=str(fonts.parent),XDG_DATA_DIRS=f"{system}/share:{mesa}/share")
+
+
 def throttle():
     values = {}
     for file in Path("/sys/devices/system/cpu").glob("cpu*/thermal_throttle/*throttle_count"):
@@ -173,7 +235,7 @@ def throttle():
     return values
 
 
-def execute(args, plan, display, out):
+def execute(args, plan, display, runtime, out):
     out.mkdir(mode=0o700)
     write(out/"plan.json",plan)
     script = out/"test.case"
@@ -196,6 +258,7 @@ def execute(args, plan, display, out):
             env["XDG_"+key] = str(where)
         if display:
             (home/"allow-test-window").touch(mode=0o600)
+            env.update(runtime)
             env.update(LINCE_WS110_PARK="private-1080",WAYLAND_DISPLAY=str(display))
         else:
             env["VK_DRIVER_FILES"] = str(next(Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json")))
@@ -279,18 +342,20 @@ def main():
     with (target/"geist-display.lock").open("a") as lock:
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
         display = parent_socket(args)
+        build = (args.bundle/"build").read_text()
+        runtime = system_environment(build) if display else {}
         cpu = next((line.split(":",1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                     if line.startswith("model name")),"unknown")
         memory = int(Path("/proc/meminfo").read_text().splitlines()[0].split()[1])
         write(args.out/"machine.json",dict(cpu=cpu,total_kib=memory,kernel=platform.release(),host=args.host,
-              revision=args.revision,short=args.short,build=(args.bundle/"build").read_text(),
+              revision=args.revision,short=args.short,build=build,runtime=runtime,
               digests=(args.bundle/"SHA256SUMS").read_text()))
         results, failures = [], []
         for p in plans(args):
             p.update(host=args.host,short=args.short,revision=args.revision,cpu=cpu,total_kib=memory)
             try:
                 print("Starting",p["name"],flush=True)
-                result = execute(args,p,display,args.out/p["name"])
+                result = execute(args,p,display,runtime,args.out/p["name"])
                 results.append(result)
                 print(json.dumps(result),flush=True)
             except (ValueError,OSError,KeyError,TypeError,StopIteration) as e:

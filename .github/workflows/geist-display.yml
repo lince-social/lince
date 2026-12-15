@@ -62,6 +62,7 @@ jobs:
             rustc -Vv
             echo 'release, measure,instinct,park, opt-level=3, panic=unwind, debug=false, thin LTO, mold'
             echo "RUSTFLAGS=$RUSTFLAGS CARGO_INCREMENTAL=$CARGO_INCREMENTAL"
+            readelf -d lince | sed -n 's/.*(NEEDED).*\[\([^]]*\)\].*/soname \1/p'
             cd "$FIXTURES"
             sha256sum run.py verify.py | sed 's/^/script /'
           } > build
@@ -121,21 +122,12 @@ jobs:
           CASE: ${{ matrix.case }}
         run: |
           set -euo pipefail
-          bash .github/actions/linux-build/ubuntu.sh --update mesa-vulkan-drivers libfontconfig1 \
-            fonts-dejavu-core python3-pil libpipewire-0.3-0 libasound2t64 libpulse0 libspeechd2 libseat1 \
-            libwayland-client0 libwayland-server0 libxkbcommon0 libinput10 ffmpeg
-          cd target/isolated
-          sha256sum --check SHA256SUMS
-          test "$(cat revision)" = "$LINCE_REVISION"
-          ldd ./lince
-          cd ../..
-          /usr/bin/python3 -IB "$FIXTURES/run.py" --host software --suite "$CASE" --short \
-              --bundle target/isolated --revision "$LINCE_REVISION" --out "target/rehearsal-$CASE"
+          bash "$FIXTURES/rehearse.sh" "$CASE" "$LINCE_REVISION"
       - name: Preserve the counts and private trial logs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: geist-rehearsal-${{ matrix.case }}
-          path: target/rehearsal-${{ matrix.case }}
+          path: target/display-evidence/rehearsal-${{ matrix.case }}
           if-no-files-found: warn
           retention-days: 7

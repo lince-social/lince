@@ -61,6 +61,17 @@ replace(ui / "window.rs", "    let stage_wake = stage_ends.wake.clone();", """
 replace(runtime.with_suffix(".rs"), "#[cfg(test)]\nmod idle;", "pub mod idle;")
 append(runtime / "idle.rs", (fixtures / "idle.rs").read_text())
 
+# This instrumented executable is also the Laboratory's child process. The
+# normal launcher already forwards LD_LIBRARY_PATH. NixOS also needs the
+# interpreter selected in the private runner. Never inherit the full env.
+replace(Path("crates/worker/src/launcher.rs"), '            command.env("LD_LIBRARY_PATH", path);', """
+            command.env("LD_LIBRARY_PATH", path);
+            if std::env::var("LINCE_WS110_PARK").as_deref()==Ok("private-1080") {
+                for key in ["NIX_LD","NIX_LD_LIBRARY_PATH"] {
+                    if let Some(value)=std::env::var_os(key) { command.env(key,value); }
+                }
+            }""")
+
 # Keep only the most recent 8192 records. One process carries one display trial.
 replace(stage / "mod.rs", "Ring::new(524288)", "Ring::new(8192)", 2)
 replace(stage / "mod.rs", "            host: self.host.stats(),", """

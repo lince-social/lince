@@ -2,7 +2,7 @@
 set -euo pipefail
 
 test "$GITHUB_ACTIONS" = true
-case "$1" in motion|live|studies|media|proxy|adoption|idle) ;; *) exit 2 ;; esac
+case "$1" in requirements|motion|live|studies|media|proxy|adoption|idle) ;; *) exit 2 ;; esac
 test "$(cat target/isolated/revision)" = "$2"
 (cd target/isolated && sha256sum --check SHA256SUMS)
 
@@ -25,6 +25,7 @@ mkdir target/display-evidence
 docker run --rm --network none --user "$(id -u):$(id -g)" --workdir /trial \
     --env HOME=/tmp --env GITHUB_ACTIONS=true \
     --mount "type=bind,source=$FIXTURES,target=/trial/.github/park-fixtures/geist,readonly" \
+    --mount "type=bind,source=$PWD/crates/interface/cases,target=/trial/crates/interface/cases,readonly" \
     --mount "type=bind,source=$PWD/target/isolated,target=/bundle,readonly" \
     --mount "type=bind,source=$PWD/target/display-evidence,target=/trial/target" \
     lince-geist-display bash -eu -c '

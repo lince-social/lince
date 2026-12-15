@@ -309,6 +309,13 @@ def measure(plan, result, usage):
             require(at and at>=press["stage_ns"],"Unpresented adoption acknowledgement")
             times.append(at-press["stage_ns"])
         summary.update(cold_ns=times[0],p95_ns=percentile(times[1:]),adoptions=len(times))
+    elif mode=="requirements":
+        clicks = [s["detail"]["at"] for s in steps if s["step"].startswith("click ")]
+        require(clicks and all(0<=x<1920 and 0<=y<1080 for x,y in clicks),
+                "Missing or off-screen UI control press")
+        summary.update(clicks=len(clicks),focus_assertions=sum(s["step"].endswith(" focused") for s in steps),
+                       frames=len(rows),presented=sum(bool(r[SHOWN]) for r in rows))
+        require(summary["presented"],"No UI frame reached the host")
     elif mode=="idle":
         baseline,idle = one("control"),one("idle")
         def delta(case):

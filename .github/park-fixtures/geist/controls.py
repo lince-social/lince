@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import run
+import requirements
 import verify
 
 
@@ -45,6 +46,40 @@ def trace(mode):
 
 
 class Controls(unittest.TestCase):
+    def test_mandatory_order_and_nested_no_capture(self):
+        cases = list(run.plans(SimpleNamespace(suite="requirements")))
+        self.assertEqual(cases[0]["fixture"],"protein-filter")
+        plan = dict(cases[0],host="park")
+        script = run.case(plan)
+        paints = [s for s in script.splitlines() if s.endswith(" painted")]
+        self.assertEqual(len(paints),7)
+        self.assertTrue(script.index('expect button "Kind" painted')<script.index('type "plain"'))
+        steps = [dict(step=s,detail=dict(skipped="this host gives no picture")) for s in paints]
+        data = dict(steps=steps)
+        self.assertFalse(requirements.readback(plan,data,None,None)["pixels_checked"])
+        steps[-1]["detail"]["crop"]="should-not-be-present.png"
+        with self.assertRaises(ValueError):
+            requirements.readback(plan,data,None,None)
+        steps.pop()
+        with self.assertRaises(ValueError):
+            requirements.readback(plan,data,None,None)
+
+    def test_mandatory_paint_requires_real_pixels(self):
+        def make(name,ids,count):
+            steps = [dict(step="expect label painted",detail=dict(pixels=20)) for _ in range(count)]
+            return dict(case=name,rules=[dict(id=x) for x in ids],steps=steps,passed=True,
+                        steps_run=count,steps_total=count)
+        cases = [make(requirements.MANDATORY,("protein-readable-text","protein-laboratory"),4),
+                 make(requirements.GEOMETRY[0],("edit-panel-geometry",),2),
+                 make(requirements.GEOMETRY[1],(),2)]
+        report = dict(suite="edit",host="headless",stopped=False,passed=3,total=3,failed=0,cases=cases)
+        requirements.check_suite(report)
+        with self.assertRaises(ValueError):
+            requirements.check_suite(dict(report,cases=cases[::-1]))
+        cases[0]["steps"][1]["detail"]=dict(skipped="this host gives no picture")
+        with self.assertRaises(ValueError):
+            requirements.check_suite(report)
+
     def test_nix_library_selection(self):
         with tempfile.TemporaryDirectory() as folder:
             base = Path(folder)

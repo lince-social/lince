@@ -64,7 +64,9 @@ jobs:
             echo "RUSTFLAGS=$RUSTFLAGS CARGO_INCREMENTAL=$CARGO_INCREMENTAL"
             readelf -d lince | sed -n 's/.*(NEEDED).*\[\([^]]*\)\].*/soname \1/p'
             cd "$FIXTURES"
-            sha256sum run.py verify.py | sed 's/^/script /'
+            sha256sum run.py verify.py requirements.py | sed 's/^/script /'
+            cd "$GITHUB_WORKSPACE/crates/interface/cases"
+            sha256sum protein-filter.case edit-panel.case edit-panel-narrow.case | sed 's/^/script /'
           } > build
           cd "$GITHUB_WORKSPACE/target/isolated"
           sha256sum lince revision build > SHA256SUMS
@@ -98,7 +100,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [motion, live, studies, media, proxy, adoption, idle]
+        case: [requirements, motion, live, studies, media, proxy, adoption, idle]
     steps:
       - uses: actions/checkout@v4
         with:

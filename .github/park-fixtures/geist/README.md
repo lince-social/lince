@@ -2,7 +2,7 @@
 
 Run the **Geist native display** workflow at the revision under review. It builds the instrumented release in an Actions checkout, then runs independent Mesa rehearsals on the downloaded executable. The setup refuses a local checkout. Its hooks observe the ordinary Laboratory, Square, Cell, Stage and Wayland paths. The resulting executable is a private test driver. Never install it as the desktop.
 
-The CI rehearsals use the Debian image pinned by `.github/test-desktop.sh` and require Mesa 26.3 or newer for Lavapipe fence support. Each rehearsal runs without a network and receives only the verified bundle, fixture scripts, suite name, revision and a fresh writable reports directory.
+The CI rehearsals use the Debian image pinned by `.github/test-desktop.sh` and require Mesa 26.3 or newer for Lavapipe fence support. Each rehearsal runs without a network and receives only the verified bundle, fixture scripts, native case sources, suite name, revision and a fresh writable reports directory.
 
 ## Prepare the artifact
 
@@ -43,6 +43,7 @@ Omit both selectors to cover 1, 10 and 100 roles with five pairs at each scale. 
 
 | Suite | What is measured |
 | --- | --- |
+| `requirements` | Protein Area filter and keyboard interaction first, then edit geometry, Laboratory and the selected Square’s Record properties. In CI the exact native edit suite runs first at its original sizes. The 1080p variants exercise the 420 and 360 logical pixel widths, 40 px top inset and 8 px gap, including with the behavior editor expanded. |
 | `live` | The Synchronize room and trained swing move while independent owners advance at 50 Hz. The controller and passive solver share input schedules. The production swing binding reads the artifact from the Laboratory result. The worker publishes completed pose pairs. The native driver interpolates them at 60 Hz and submits immutable images. |
 | `motion` | Prepared playback with the ordinary Laboratory timeline and Next step control. Defaults to room. `--study` selects room, clock, wind, swing, chair, bridge, rain, hill or home. Each pair compares that study’s alternate and main view at the same camera. Some alternate views are cutaways, offsets or different time samples. Only the live pair isolates activation cost. |
 | `studies` | All prepared timelines except room, each with its native name recorded. Copies share geometry. A single viewport’s capacity is determined using the largest frame in both variants. Above that cap the owner receives a real oversized request and the trial reports both the rejected count and the largest admitted whole-copy population. |
@@ -51,6 +52,8 @@ Omit both selectors to cover 1, 10 and 100 roles with five pairs at each scale. 
 | `adoption` | One cold and 100 warm Keep result operations separated by real Undo operations. Each press must reach a presented frame covering the changed status transaction. Storage acknowledgement and durability use the separate owner probe. |
 | `idle` | Matched untouched and armed intervals on a mounted frontend. The kernel holds 1,000 greetings for a minute. After sampling frontend wakes, advance the clock to the boundary, check all 1,000 activations, cancel and check release. |
 | `all` | All suites in series. The full matrix takes several hours. |
+
+Review `geist-rehearsal-requirements/ui-protein-filter/suite.json` and each `glyphs/manifest.json` with its numbered PNGs. The CI renderer reads only the generated desktop. Each retained image is a successful native paint check’s crop, including both choices, the closed and selected condition, typed value, result title and the binding inspector’s Protein controls. Inspect the glyphs directly as well as their contrast counts. The nested run never captures pixels. Its evidence covers native presses, focus, selections, layout and host presentations.
 
 Read `summary.json` together with each trial’s `plan.json`, `usage.json`, `metrics.json` and raw `result.json`. The runner returns a failure for missing evidence, a wrong owner outcome or a budget miss. A discarded frame and a second attempt at the same target cannot erase a skipped target. `machine.json` identifies the build, host and CPU. Process RSS is the measured process peak. Viewport allocation data covers Stage’s scale geometry and targets. Neither figure establishes a total device memory peak. The driver stores no media samples in JSON.
 

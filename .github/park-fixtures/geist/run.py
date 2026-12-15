@@ -16,6 +16,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import requirements
 import verify
 
 MEDIA = ("single", "multiple", "stalled", "hidden")
@@ -34,6 +35,9 @@ STUDIES = {
 
 def plans(args):
     suite = args.suite
+    if suite in ("requirements", "all"):
+        for fixture in requirements.FIXTURES:
+            yield dict(name="ui-"+fixture, mode="requirements", fixture=fixture)
     if suite in ("media", "all"):
         for mode in MEDIA:
             yield dict(name=mode, mode=mode)
@@ -69,6 +73,8 @@ def plans(args):
 
 def case(plan):
     mode = plan["mode"]
+    if mode=="requirements":
+        return requirements.case(plan)
     lines = ["case ws110_geist_" + plan["name"].replace("-", "_"),
              'data "shared-scene"', "output 1920x1080 scale 1",
              "timeout 90", "patience 0", "settle 10", "resources"]
@@ -114,8 +120,11 @@ def write(path, data):
 
 def runner_digests():
     folder = Path(__file__).resolve().parent
-    for filename in ("run.py","verify.py"):
+    for filename in ("run.py","verify.py","requirements.py"):
         yield hashlib.sha256((folder/filename).read_bytes()).hexdigest(),filename
+    for source in requirements.SOURCES:
+        filename = source+".case"
+        yield hashlib.sha256((requirements.FOLDER/filename).read_bytes()).hexdigest(),filename
 
 
 def verify_bundle(bundle, revision):
@@ -262,6 +271,10 @@ def execute(args, plan, display, runtime, out):
             env.update(LINCE_WS110_PARK="private-1080",WAYLAND_DISPLAY=str(display))
         else:
             env["VK_DRIVER_FILES"] = str(next(Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json")))
+            if plan["mode"]=="requirements":
+                if plan["fixture"]=="protein-filter":
+                    requirements.native(args.bundle/"lince",home,env,out)
+                env["GEIST_PRIVATE_CROPS"]="ci-synthetic"
         if plan["short"]:
             env["GEIST_SHORT"] = "1"
         limit = 480 if plan["mode"] == "adoption" else 240
@@ -294,7 +307,11 @@ def execute(args, plan, display, runtime, out):
                 print((out/"drive.log").read_text(errors="replace")[-1200:],file=sys.stderr)
             raise ValueError(f"Driver exited {proc.returncode}")
         result = json.loads((out/"result.json").read_text())
+        if plan["mode"]=="requirements":
+            controls = requirements.readback(plan,result,root,out)
         metrics = verify.measure(plan,result,usage)
+        if plan["mode"]=="requirements":
+            metrics.update(controls)
         def picture(name):
             pic = next(Path(s["detail"]["picture"]) for s in result["steps"] if s["step"]==f'snapshot "{name}"')
             if not pic.resolve().is_relative_to(root):
@@ -314,7 +331,7 @@ def main():
     parser.add_argument("--host",choices=["software","niri","park"],required=True)
     parser.add_argument("--socket",help="Wayland socket if not inherited")
     parser.add_argument("--isolated",action="store_true")
-    parser.add_argument("--suite",choices=["all","motion","live","studies","media","proxy","adoption","idle"],required=True)
+    parser.add_argument("--suite",choices=["all","requirements","motion","live","studies","media","proxy","adoption","idle"],required=True)
     parser.add_argument("--study",choices=STUDIES)
     parser.add_argument("--scale",type=int,choices=(1,10,100))
     parser.add_argument("--repetition",type=int,choices=range(1,6))

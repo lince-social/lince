@@ -55,6 +55,31 @@ replace(driver / "suite.rs", "    let picture = o.host == DriveHost::Headless &&
 replace(driver / "run.rs", "            Step::Place(name) => self.place(name),", """
             Step::Place(name) if name.starts_with("display/") => self.display(name),
             Step::Place(name) => self.place(name),""")
+# Reuse the driver's own headless RGB crop. Never read pixels from a
+# compositor, and never save a full frame as evidence of a legible label.
+replace(driver / "run.rs", "        if standing_out >= needed {", """
+        if standing_out >= needed {
+            if display::ENABLED.load(Ordering::Acquire)
+                && self.r.picture
+                && std::env::var("GEIST_PRIVATE_CROPS").as_deref()==Ok("ci-synthetic")
+                && std::env::var("GEIST_HOST").as_deref()==Ok("software")
+                && std::env::var("LINCE_GEIST_DISPLAY").as_deref()==Ok("requirements")
+                && std::env::var_os("LINCE_WS110_PARK").is_none()
+                && std::env::var_os("WAYLAND_DISPLAY").is_none()
+                && std::env::var_os("DISPLAY").is_none()
+            {
+                let label: &str = &seen.found.name;
+                if !matches!(label, "Add a condition"|"Text contains"|"Kind"|"Record kind"|"Title"
+                    |"Done editing"|"General"|"Rules and models"|"Behavior status"|"Filter by Records"
+                    |"Selected item"|"Area and group selectors"|"Behavior draft") {
+                    return Err("Unexpected label in synthetic UI capture".into());
+                }
+                static SEQUENCE: std::sync::atomic::AtomicUsize=std::sync::atomic::AtomicUsize::new(0);
+                let n=SEQUENCE.fetch_add(1, Ordering::Relaxed);
+                let path=self.write_png(&format!("fixture-label-{n}"),x1-x0,y1-y0,&crop)?;
+                return Ok(Some(json!({"pixels":standing_out,"background":background,
+                    "crop":path,"label":label,"size":[x1-x0,y1-y0]})));
+            }""")
 replace(ui / "window.rs", "    let stage_wake = stage_ends.wake.clone();", """
     let _ = crate::driver::run::display::WAKES.set((content_ends.wake.clone(),stage_ends.wake.clone()));
     let stage_wake = stage_ends.wake.clone();""")

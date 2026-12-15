@@ -15,6 +15,7 @@ env:
   LINCE_CI_LINKER: mold
   RUSTFLAGS: '-D warnings'
   RUST_MIN_STACK: '33554432'
+  BUILD_TARGET: x86_64-unknown-linux-gnu
   FIXTURES: ${{ github.workspace }}/.github/park-fixtures/geist
 
 jobs:
@@ -40,19 +41,21 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: ${{ steps.rust.outputs.version }}
+          targets: ${{ env.BUILD_TARGET }}
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
         id: cache
         with:
-          scope: geist-display-measure
-          fallback-scope: park-laptop-wf-measure
+          scope: geist-display-measure-native
+          target: ${{ env.BUILD_TARGET }}
+          fallback-scope: linux-release
       - name: Build the isolated instrumented release
         id: package
         run: |
           set -euo pipefail
-          cargo build --locked -p lince --bin lince --release --features measure,instinct,park
+          cargo build --locked -p lince --bin lince --release --features measure,instinct,park --target "$BUILD_TARGET"
           mkdir -p target/isolated
-          install -m755 target/release/lince target/isolated/lince
+          install -m755 "target/$BUILD_TARGET/release/lince" target/isolated/lince
           cd target/isolated
           printf '%s\n' "$LINCE_REVISION" > revision
           {
@@ -78,11 +81,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - uses: actions/cache/save@v4
-        if: steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != ''
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
         continue-on-error: true
         with:
           path: ${{ steps.cache.outputs.paths }}
-          key: ${{ steps.cache.outputs.key }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}
 
   rehearse:
     needs: binary

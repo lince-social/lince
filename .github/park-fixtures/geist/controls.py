@@ -23,7 +23,8 @@ def trace(mode):
     presses = [dict(seq=i,stage_ns=rows[i][verify.SUBMIT],flip_ns=rows[i][verify.FLIP],
                     presented_ns=rows[i][verify.SHOWN]) for i in (15,45,75,105)]
     data = dict(case=f"ws110_geist_{mode}",passed=True,steps_run=3,steps_total=3,ws110_host="headless",
-                host=dict(display_device=dict(name="llvmpipe",device_type="CPU",driver_version=1)),
+                host=dict(display_device=dict(name="llvmpipe",device_type="CPU",driver_version=1),
+                          display_allocations=[dict(owner="arena",allocations=1,count=1,peak_bytes=32,bytes=32)]),
                 scripted_press=dict(traces=4,capacity=8192,samples=presses,
                                     outputs=[dict(total=120,data=rows,period_ns=16_666_667)]),
                 output_traces=dict(uninterrupted=True,outputs=[dict(width=1920,height=1080,scale=1)]))
@@ -33,8 +34,11 @@ def trace(mode):
     live = dict(roles=10,enabled=True,warm_batches=25,batches=100,events=1000,peak_angle_rad=0.02)
     movement = dict(before=dict(presses=0),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
                     issued=4,expected_frames=120,skipped=0,owner=live if mode=="live" else None)
-    scale = dict(memory=[1,1000,1,1024],views=[dict(size=[720,384],frames=120,triangles=240)])
+    scale = dict(memory=[1,1000,1,1024],camera=[100,100,720,384],visible=[100,100,720,384],
+                 views=[dict(size=[720,384],frames=120,triangles=240)])
+    data.update(steps_run=4,steps_total=4)
     data["steps"] = [dict(step=f'place "display/{mode}"',detail=movement),
+                     dict(step='place "display/scale"',detail=scale.copy()),
                      dict(step='place "display/scale"',detail=scale),
                      dict(step="settle 10",detail=dict(rest=True,outputs=[[1920,1080,16_666_667,False]]))]
     return plan,data,dict(peak_kib=1000)
@@ -100,6 +104,12 @@ class Controls(unittest.TestCase):
                 verify.measure(*args)
             owner[key] = previous
         data["scripted_press"]["outputs"][0]["data"][32][verify.INSTANCES] = 49
+        with self.assertRaises(ValueError):
+            verify.measure(*args)
+
+    def test_visible_camera(self):
+        args = trace("live")
+        args[1]["steps"][2]["detail"]["visible"] = [100,100,720,50]
         with self.assertRaises(ValueError):
             verify.measure(*args)
 

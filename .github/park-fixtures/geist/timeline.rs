@@ -147,6 +147,25 @@ pub(crate) fn info(w: &mut World) -> Result<serde_json::Value, String> {
     }))
 }
 
+type Region = (u32,[f32;4]);
+
+pub(crate) fn regions(w: &mut World) -> Result<(u32,Vec<Region>), String> {
+    use lince_content::{rows::NIL,style::Overflow};
+    let layer = w.ext::<Controls>().ok_or("No study")?.layer;
+    let (item,slot,bounds) = w.region_of(layer).ok_or("No camera region")?;
+    let mut clips = vec![(slot,bounds)];
+    let mut ancestor = w.rows.parent[layer as usize];
+    while ancestor!=NIL {
+        if w.layout_of(ancestor).overflow != [Overflow::Visible;2]
+            && let Some((_,slot,bounds))=w.region_of(ancestor)
+        {
+            clips.push((slot,bounds));
+        }
+        ancestor = w.rows.parent[ancestor as usize];
+    }
+    Ok((item,clips))
+}
+
 pub(crate) fn advance(w: &mut World, at: usize, picture:Option<Arc<Picture>>, press:bool) {
     if let Some(c) = w.ext::<Controls>() {
         if picture.is_some() { w.set(c.live,picture); }

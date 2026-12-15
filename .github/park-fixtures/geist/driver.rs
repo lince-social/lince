@@ -125,6 +125,16 @@ impl Run<'_> {
             "display/motion" | "display/live" => return self.motion(command=="display/live"),
             "display/proxy" => return self.proxy(),
             "display/scale" => {
+                let (item,regions) = find::ask(self.poster()?,timeline::regions)??;
+                let mut visible = self.output();
+                let mut camera = None;
+                for (slot,bounds) in regions {
+                    let (placed,hidden) = self.r.adder.locate(0,item,slot,bounds)
+                        .ok_or("No Stage placement for the camera")?;
+                    if hidden { return Err("Hidden Laboratory".into()); }
+                    camera.get_or_insert(placed);
+                    visible = meets(visible,placed).ok_or("The camera is outside the visible panel")?;
+                }
                 let (reply, rx) = std::sync::mpsc::channel();
                 self.send(StageCtl::ProbeScale { reply });
                 let probe = rx.recv_timeout(Duration::from_secs(5)).map_err(|_| "Missing viewport")?;
@@ -133,7 +143,7 @@ impl Run<'_> {
                         "instances":v.instances.len(),
                         "triangles":v.instances.iter().map(|i| i.mesh.indices.len()/3).sum::<usize>()})
                 }).collect::<Vec<_>>();
-                json!({"views":views,"memory":probe.memory})
+                json!({"views":views,"memory":probe.memory,"camera":camera,"visible":visible})
             }
             _ => return Err("Unknown display case".into()),
         };

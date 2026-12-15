@@ -67,6 +67,7 @@ replace(stage / "mod.rs", "            host: self.host.stats(),", """
             host: {
                 let mut info = self.host.stats();
                 info["display_device"] = serde_json::json!(self.gfx.gpu().map(|gpu|gpu.info()));
+                info["display_allocations"] = serde_json::json!(crate::gpu::ledger::snapshot());
                 let read = |i:usize| DISPLAY_MEDIA[i].load(std::sync::atomic::Ordering::Relaxed);
                 info["display_media"] = serde_json::json!({
                     "peak_upload_bytes":read(0), "peak_queued":read(1),
@@ -141,9 +142,19 @@ replace(view.with_suffix(".rs"), "                    w.set(position, (before + 
                     display::pressed(w,delta);
                     w.set(position, (before + delta).clamp(0., last as f64));""")
 
-# Place a 1:1 Square, leaving every other component's normal geometry alone.
+# Compare both sides at one camera size. The panel pads its body by 12
+# logical pixels on each side. Preserve its actual controls, layout and clips.
 replace(ui / "store.rs", "            e.size,\n            e.name,",
-        "            if kind == crate::sands::SQUARE { [1920.,1080.] } else { e.size },\n            e.name,")
+        """            if !crate::driver::run::display::ENABLED.load(std::sync::atomic::Ordering::Acquire) {
+                e.size
+            } else if kind == crate::sands::SQUARE {
+                [1920.,1080.]
+            } else if kind == crate::driver::panel::KIND {
+                [744.,1000.]
+            } else {
+                e.size
+            },
+            e.name,""")
 replace(media / "pipeline.rs", "    video_out: Pool,", """
     pub(super) video_out: Pool,
     pub(super) display_peak: [usize;4],""")

@@ -47,6 +47,20 @@ def screen(path):
     return dict(mirrored_regions=len(matches),single_frame=True)
 
 
+def changed(before,after,visible):
+    # Compare camera pixels only, excluding the caption, slider and buttons.
+    from PIL import Image, ImageChops
+    import math
+    x,y,width,height = visible
+    region = math.ceil(x),math.ceil(y),math.floor(x+width),math.floor(y+height)
+    with Image.open(before) as a, Image.open(after) as b:
+        require(a.size==b.size==(1920,1080),"Wrong native screenshot dimensions")
+        delta = ImageChops.difference(a.crop(region).convert("RGB"),b.crop(region).convert("RGB"))
+    moved = sum(max(rgb)>16 for rgb in delta.getdata())
+    require(moved>0,"Camera did not change on screen")
+    return dict(changed_pixels=moved,region=region)
+
+
 def media(plan, start, end, rows, device, summary):
     mode = plan["mode"]
     s, probe = end["session"], end["probe"]
@@ -150,6 +164,11 @@ def measure(plan, result, usage):
     measured = plan["host"]!="software" and not plan["short"]
     gpu = result["host"]["display_device"]
     require(gpu and gpu["name"] and gpu["device_type"]!="none","No Vulkan device")
+    allocations = result["host"]["display_allocations"]
+    owners = {a["owner"]:a for a in allocations}
+    require(owners and len(owners)==len(allocations)
+            and all(a["peak_bytes"]>=a["bytes"] and a["allocations"]>=a["count"] for a in allocations),
+            "Incomplete GPU owner totals")
     if plan["host"]=="software":
         require("llvmpipe" in gpu["name"].lower(),"Software rehearsal did not use Lavapipe")
     elif measured:
@@ -173,6 +192,8 @@ def measure(plan, result, usage):
         if usage["peak_kib"]>8192*1024:
             summary["misses"].append("peak process memory over 8192 MiB")
     summary.update(period_ns=period,gpu=gpu["name"],driver=gpu["driver_version"],
+                   allocation_counts={a["owner"]:a["allocations"] for a in allocations},
+                   owner_peaks={a["owner"]:a["peak_bytes"] for a in allocations},
                    gpu_throttled_frames=sum(int(r[LIMITED]) for r in rows),
                    gpu_p95_ns=percentile(r[GPU] for r in rows if r[GPU]))
     steps = result["steps"]
@@ -189,6 +210,17 @@ def measure(plan, result, usage):
     summary["rest"] = bool(rest["rest"] and not any(x[-1] for x in rest["outputs"]))
     if not summary["rest"]:
         summary["misses"].append("continuous source or missing rest after release")
+
+    if mode in ("motion","live","proxy"):
+        scales = matches("scale")
+        require(len(scales)==2,"Need camera bounds before and after")
+        for scale in scales:
+            x,y,w,h = scale["camera"]
+            left,top,width,height = scale["visible"]
+            require(0<=left<left+width<=1920.001 and 0<=top<top+height<=1080.001
+                    and left<=x+w/2<=left+width and top<=y+h/2<=top+height,
+                    "Camera center clipped by the panel")
+        summary.update(camera=scales[-1]["camera"],visible=scales[-1]["visible"])
 
     if mode in ("motion","live"):
         m = one(mode)
@@ -288,7 +320,12 @@ def measure(plan, result, usage):
         if measured and any(a>b for a,b in zip(summary["armed"],summary["control"])):
             summary["misses"].append("extra frontend wakes or frames over idle control")
     else:
-        media(plan,one("start"),one("end"),rows,result["host"]["display_media"],summary)
+        device = result["host"]["display_media"]
+        media(plan,one("start"),one("end"),rows,device,summary)
+        if mode!="hidden":
+            require(summary["owner_peaks"].get("window_uploads",0)>=device["peak_upload_bytes"]
+                    and summary["owner_peaks"].get("window_copies",0)>=device["texture_payload_bytes"],
+                    "Stage upload or texture is missing from the Vulkan allocation ledger")
     return summary
 
 

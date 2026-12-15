@@ -98,8 +98,13 @@ def case(plan):
             if button != "Welcome":
                 lines += [f'click button "{button}" in "Laboratory"', 'wait for label "Laboratory status" value "Draft *"']
             lines += ['click button "Run experiment"', f'wait for label "Geist scene view" value "{label}"',
-                      'wait for button "Next step" in "Laboratory"', "settle 10", 'place "display/scale"',
-                      f'place "display/{mode}"', "sleep 0.25", 'place "display/scale"']
+                      'wait for button "Next step" in "Laboratory"', "settle 10", 'place "display/scale"']
+            pixels = software and (mode=="proxy" or mode=="live" and plan["side"]=="enabled")
+            if pixels:
+                lines.append('snapshot "before"')
+            lines += [f'place "display/{mode}"', "sleep 0.25", 'place "display/scale"']
+            if pixels:
+                lines.append('snapshot "after"')
     return "\n".join(lines + ["settle 10", "resources", ""])
 
 
@@ -227,11 +232,16 @@ def execute(args, plan, display, out):
             raise ValueError(f"Driver exited {proc.returncode}")
         result = json.loads((out/"result.json").read_text())
         metrics = verify.measure(plan,result,usage)
-        if plan["mode"] == "single" and not display:
-            pic = next(Path(s["detail"]["picture"]) for s in result["steps"] if s["step"] == 'snapshot "generated"')
+        def picture(name):
+            pic = next(Path(s["detail"]["picture"]) for s in result["steps"] if s["step"]==f'snapshot "{name}"')
             if not pic.resolve().is_relative_to(root):
                 raise ValueError("Screenshot outside private profile")
-            metrics["pixels"] = verify.screen(pic)
+            return pic
+        if not display:
+            if plan["mode"] == "single":
+                metrics["pixels"] = verify.screen(picture("generated"))
+            if plan["mode"] == "proxy" or plan["mode"] == "live" and plan["side"]=="enabled":
+                metrics["pixels"] = verify.changed(picture("before"),picture("after"),metrics["visible"])
         write(out/"metrics.json",metrics)
         return metrics
 

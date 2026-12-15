@@ -165,11 +165,14 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         for value in online.encoder.iter_mut().flatten() {
             *value = random(O);
         }
-        for value in online.dynamics.iter_mut().flatten() {
-            *value = random(L + A);
+        // Adjacent observations share the same encoder. Start the transition
+        // near persistence so multi-step forecasts do not repeatedly mix the
+        // latent axes before the predictor has learned the dynamics.
+        for (i, row) in online.dynamics.iter_mut().enumerate() {
+            row[i] = 1.0;
         }
         for value in online.actions.iter_mut().flatten() {
-            *value = random(L + A);
+            *value = 0.05 * random(L + A);
         }
         Ok(Self {
             config,

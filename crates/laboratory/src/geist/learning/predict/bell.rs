@@ -216,6 +216,41 @@ fn fixture(id: u8) -> Bell {
 struct Shadow {
     model: Model,
     readout: Readout,
+    direct: Readout,
+}
+
+// Fit the local odd transition in the same normalized coordinates as the
+// encoder. The impulse is applied at the beginning of the interval. Its
+// effect on the observed velocity is available before predicting any state.
+fn features([x, v]: [f32; 2], sign: f32) -> [f32; 8] {
+    let w = v + sign * (IMPULSE / Pendulum::default().inertia() / 0.5) as f32;
+    let x3 = x * x * x;
+    [x, v, sign, x3, x * x * w, x * w * w, w * w * w, x3 * x * x]
+}
+
+// A decision interval may contain an entire threshold excursion. Interpolate
+// the two predicted endpoints at the owner's event cadence, using the right
+// derivative at an impulse. No intermediate owner state enters the forecast.
+fn interpolate(state: &mut Bell, next: Motion, sign: i8, clearance: &mut f64) {
+    let x = state.motion.angle;
+    let slope =
+        0.02 * (state.motion.rate + f64::from(sign) * IMPULSE / Pendulum::default().inertia());
+    let dx = next.angle - x;
+    let a = slope + 0.02 * next.rate - 2.0 * dx;
+    let b = dx - slope - a;
+    for ms in 1..=20 {
+        let before = state.motion.angle;
+        let t = f64::from(ms) / 20.0;
+        state.motion.angle = if ms == 20 {
+            next.angle
+        } else {
+            x + t * (slope + t * (b + t * a))
+        };
+        state.record(before, u16::from(state.tick) * 20 + ms);
+        *clearance = clearance.min(state.motion.angle - NEIGHBOR);
+    }
+    state.motion = next;
+    state.tick += 1;
 }
 
 impl Shadow {
@@ -243,7 +278,10 @@ impl Shadow {
             model.train_step(&batch).map_err(|e| e.to_string())?;
         }
         let readout = latent_readout(&model, &train)?;
-        Ok((Self { model, readout }, train.len() as u64 * 20))
+        let direct = Readout::fit(train.iter().map(|t| {
+            (features(t.observation, t.action[0]), t.next_observation)
+        }))?;
+        Ok((Self { model, readout, direct }, train.len() as u64 * 20))
     }
 
     fn rank(
@@ -252,10 +290,20 @@ impl Shadow {
         plans: &[BellPlan],
         out: &mut Vec<BellScore>,
     ) -> Result<(), String> {
+        self.predict(start, plans, out, false)
+    }
+
+    fn predict(
+        &self,
+        start: Bell,
+        plans: &[BellPlan],
+        out: &mut Vec<BellScore>,
+        latent_baseline: bool,
+    ) -> Result<(), String> {
         out.clear();
-        let root = self
-            .model
-            .encode(&start.observed())
+        let root = latent_baseline
+            .then(|| self.model.encode(&start.observed()))
+            .transpose()
             .map_err(|e| e.to_string())?;
         for &plan in plans {
             if !plan.legal(start) {
@@ -267,22 +315,23 @@ impl Shadow {
             state.contact |= state.motion.angle <= NEIGHBOR;
             while state.tick < DEADLINE {
                 let sign = plan.at(state.tick - start.tick);
-                latent = self
-                    .model
-                    .predict(&latent, &[f32::from(sign)])
-                    .map_err(|e| e.to_string())?;
-                let [angle, rate] = self.readout.state(latent);
+                let [angle, rate] = if let Some(z) = &mut latent {
+                    *z = self
+                        .model
+                        .predict(z, &[f32::from(sign)])
+                        .map_err(|e| e.to_string())?;
+                    self.readout.state(*z)
+                } else {
+                    self.direct.state(features(state.observed(), f32::from(sign)))
+                };
                 if !angle.is_finite() || !rate.is_finite() {
                     return Err("non-finite bell readout".into());
                 }
-                let old = state.motion.angle;
-                state.motion = Motion {
+                let next = Motion {
                     angle: f64::from(angle) * 0.1,
                     rate: f64::from(rate) * 0.5,
                 };
-                state.tick += 1;
-                state.record(old, u16::from(state.tick) * 20);
-                clearance = clearance.min(state.motion.angle - NEIGHBOR);
+                interpolate(&mut state, next, sign, &mut clearance);
             }
             out.push(state.score(plan, clearance));
         }
@@ -366,7 +415,7 @@ impl Calibration {
             "held_clearance_coverage":(total>0.0).then(||covered as f64/total),
             "held_false_safe_contact":contact, "held_false_safe_wrong_strikes":wrong_strikes,
             "held_false_safe_both":both,
-            "owner_sample_ms":1, "prediction_sample_ms":20,
+            "owner_sample_ms":1, "prediction_sample_ms":20, "prediction_event_sample_ms":1,
         })
     }
 
@@ -459,18 +508,30 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
     let plans = plans();
     let (shadow, mut steps) = Shadow::train(&plans, stop)?;
     let mut ranked = Vec::with_capacity(19);
+    let mut baseline = Vec::with_capacity(19);
     let mut validation = Calibration::default();
     let mut held = Calibration::default();
+    let mut latent_validation = Calibration::default();
+    let mut latent_held = Calibration::default();
     for id in 6..14 {
         let start = fixture(id);
         shadow.rank(start, &plans, &mut ranked)?;
         search::shortlist(start, &plans, &ranked)?;
+        shadow.predict(start, &plans, &mut baseline, true)?;
+        baseline.sort_unstable_by_key(|s| s.plan.id);
         let report = if id < 10 { &mut validation } else { &mut held };
+        let comparator = if id < 10 {
+            &mut latent_validation
+        } else {
+            &mut latent_held
+        };
         for &prediction in &ranked {
             if stop() {
                 return Err("bell comparison cancelled".into());
             }
-            report.record(id, start, prediction, simulate(start, prediction.plan)?);
+            let owner = simulate(start, prediction.plan)?;
+            report.record(id, start, prediction, owner);
+            comparator.record(id, start, baseline[prediction.plan.id], owner);
             steps += 2_000;
         }
     }
@@ -488,7 +549,9 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
             .encode(&start.observed())
             .map_err(|e| e.to_string())?;
         let mut points = Vec::with_capacity(trace.len());
+        let mut predicted = start.observed();
         for (i, row) in trace.iter().enumerate() {
+            predicted = shadow.direct.state(features(predicted, row.action[0]));
             z = shadow
                 .model
                 .predict(&z, &row.action)
@@ -500,7 +563,7 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
             points.push((
                 (i + 1) * 20,
                 row.action[0],
-                shadow.readout.state(z)[0] * 0.1,
+                predicted[0] * 0.1,
                 row.next_observation[0] * 0.1,
                 super::mse(z, target),
             ));
@@ -569,6 +632,14 @@ pub fn bell(stop: &impl Fn() -> bool) -> Result<Report, String> {
             "passive": passive, "owner":live, "applied":applied,
             "calibration":validation, "held_out":held, "predicted_and_checked":comparisons,
             "event_calibration":calibration,"worst_false_safe":worst,
+            "ranker":"direct polynomial transition", "training_starts":[0,1,2,3,4,5],
+            "transition_weights":shadow.direct,
+            "latent_baseline":{
+                "event_calibration":latent_validation.evaluate(&latent_held),
+                "held_false_safe":latent_held.false_safe,
+                "held_missed":latent_held.missed,
+                "worst":latent_held.worst,
+            },
             "contact_probe":probe,
             "owner_search_steps":owner_search_steps,
             "shortlist_verification_steps":complete.then_some(shortlist_verification_steps),
@@ -590,4 +661,25 @@ fn identical_latent_targets_can_disagree_on_a_bell_contact() {
     assert_eq!(probe["latent_mse"], 0.);
     assert_eq!(probe["predicted"]["contact"], false);
     assert_eq!(probe["owner"]["contact"], true);
+}
+
+#[cfg(test)]
+#[test]
+fn ranker_interpolates_thresholds_even_when_both_endpoints_miss_them() {
+    let mut state = Bell::default();
+    state.tick = 2;
+    state.motion.angle = STRIKE - 0.0001;
+    // Incoming rate is negative. The impulse reverses it to +0.05.
+    state.motion.rate = -0.15;
+    let next = Motion { angle: state.motion.angle, rate: -0.05 };
+    let mut clearance = state.motion.angle - NEIGHBOR;
+    interpolate(&mut state, next, 1, &mut clearance);
+    assert_eq!(state.first_strike_ms, Some(43));
+    assert_eq!(state.strikes, 1);
+    assert_eq!(state.motion, next);
+    state.motion.angle = NEIGHBOR + 0.0001;
+    let next = Motion { angle: state.motion.angle, rate: 0.05 };
+    interpolate(&mut state, next, 0, &mut clearance);
+    assert!(state.contact && clearance < 0.);
+    assert_eq!(state.first_strike_ms, Some(43));
 }

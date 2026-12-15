@@ -30,8 +30,15 @@ case "$LANE" in
     exercise -p lince-cell --test geist_coverage -- --test-threads=1
     ;;
   laboratory)
+    exercise -p geist --lib -- --test-threads=1
     python3 -IB .github/scripts/geist_examples.py
     exercise -p lince-laboratory --lib --test geist --test geist_plan --test geist_control --test geist_project --test geist_learning -- --test-threads=1
+    ;;
+  learning)
+    export CARGO_PROFILE_RELEASE_LTO=thin
+    exercise -p geist --lib -- --test-threads=1
+    exercise --release -p lince-laboratory --lib -- geist::learning:: --test-threads=1
+    exercise --release -p lince-laboratory --test geist_learning -- --include-ignored --show-output --test-threads=1
     ;;
   studies)
     export CARGO_PROFILE_RELEASE_LTO=thin

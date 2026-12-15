@@ -542,6 +542,14 @@ fn check_forecast(updates: u16) {
     assert_eq!(owner.len() as u64, horizon);
     assert!(owner.iter().all(|e| e.as_f64() == Some(0.0)));
     check_particle_windows(&report.evidence, &model, &rows, spec);
+    if updates == 2_000 {
+        assert!(
+            report.feasible,
+            "eight-step latent forecast must beat persistence: {} vs {}",
+            report.evidence["latent_mse"][7],
+            report.evidence["persistence_latent_mse"][7]
+        );
+    }
 }
 
 fn close(value: &Value, expected: f64) {
@@ -777,6 +785,10 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
     let report = result(&capture);
     assert!(report.feasible && report.artifact.is_none());
     check_bell_calibration(&report.evidence);
+    assert_eq!(report.evidence["held_out"]["false_safe"], 0);
+    assert_eq!(report.evidence["held_out"]["missed"], 0);
+    assert_eq!(report.evidence["event_calibration"]["held_recall"], 1.0);
+    assert_eq!(report.evidence["event_calibration"]["prediction_event_sample_ms"], 1);
     let comparisons = report.evidence["predicted_and_checked"].as_array().unwrap();
     let calibration = &report.evidence["event_calibration"];
     let probe = &report.evidence["contact_probe"];
@@ -870,6 +882,7 @@ fn bell_predictions_never_replace_owner_contact_measurements() {
         verified_steps
     );
     assert_eq!(report.evidence["shortlist_missed"], missed);
+    assert_eq!((missed, cumulative_delay), (0, 0));
 }
 
 fn compare_checkpoint(reinforcement: bool) {

@@ -1,0 +1,48 @@
+{
+  "operation": "die",
+  "layout": {
+    "resistor": {
+      "grid_nm": 10,
+      "layer": 1,
+      "strip": [0, 0, 50, 10],
+      "contact_layer": 2,
+      "contacts": [[0, 5], [50, 5]],
+      "sheet_ohm": 100.0,
+      "contact_ohm": 2.0
+    },
+    "cuts": []
+  },
+  "process": {
+    "name": "Five squares with two terminal vias",
+    "revision": 1,
+    "layers": [1, 2, 3],
+    "grid_nm": 10,
+    "minimum_width_cells": 2,
+    "minimum_space_cells": 1,
+    "sheet_ohm": 100.0,
+    "contact_ohm": 2.0,
+    "via_ohm": 0.25,
+    "via_f": 1e-18,
+    "capacitance_f_per_m2": 0.001,
+    "temperature_coefficient_per_k": 0.001,
+    "reference_temperature_k": 300.0,
+    "temperature_k": 310.0,
+    "terminals": ["Vin", "Vout"],
+    "vias": [
+      {"at": [0, 5], "from_layer": 2, "to_layer": 3},
+      {"at": [50, 5], "from_layer": 2, "to_layer": 3}
+    ]
+  },
+  "circuit": {
+    "source_v": 1.0,
+    "source_ohm": 50.0,
+    "load_ohm": 10000.0,
+    "frequency_hz": 1000000.0,
+    "elapsed_s": 1e-9,
+    "terminals": ["Vin", "Vout"],
+    "reference_f": 5.2e-17,
+    "tolerance_f": 1e-23
+  },
+  "reference_ohm": 509.5,
+  "tolerance_ohm": 0.001
+}

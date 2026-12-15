@@ -19,7 +19,7 @@ pub fn describe() -> Value {
     json!({"method":METHOD.name, "operations":["board","die","bolt","replace-body","beam","reach","experiment"],
         "experiments":["drawing","area","experiment","transfer","trace","signals","crossing","contact","repair","contact_trace"],
         "electrical":{"board_probe":"[net ID, circuit], terminals are instance.terminal in pin order",
-            "die":"Supply process, circuit and independent reference_ohm and tolerance_ohm. Omission limits the report to a teaching sheet.",
+            "die":"Supply a process and circuit, reference_ohm with tolerance_ohm, and circuit.reference_f with circuit.tolerance_f. A matching teaching sheet alone cannot pass electrical verification.",
             "response":"Lumped load with series resistance and parallel parasitic capacitance"},
         "edits":["part","module","instance","net","wire","copper","outline","assign","place",
             "connect","disconnect","route","unroute"],
@@ -307,17 +307,20 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
                 _ => return Err("Supply a positive reference with a nonnegative absolute tolerance".into()),
             };
             let agrees = comparison.map(|(e,t)| e <= t);
+            let electrical_pass = response.as_ref().is_some_and(|r|
+                agrees == Some(true) && r.capacitance_agrees == Some(true)
+                    && r.resistance_agrees != Some(false));
             let status = match &response {
                 None => "Missing process deck. Teaching sheet only.",
                 Some(_) if agrees.is_none() => "Missing independent resistance reference.",
                 Some(r) if r.capacitance_agrees.is_none() => "Missing independent parasitic reference.",
-                Some(r) if agrees == Some(true) && r.capacitance_agrees == Some(true)
-                    && r.resistance_agrees != Some(false) => "Within supplied tolerances.",
+                Some(_) if electrical_pass => "Within supplied tolerances.",
                 Some(_) => "Outside supplied tolerances.",
             };
             json!({"layout":layout, "process":process, "circuit":circuit, "response":response,
                 "extraction":extraction,"reference_ohm":reference_ohm,"absolute_error_ohm":comparison.map(|v|v.0),
-                "tolerance_ohm":tolerance_ohm,"matches_reference":agrees, "status":status,
+                "tolerance_ohm":tolerance_ohm,"matches_reference":agrees,
+                "electrical_pass":electrical_pass, "status":status,
                 "fidelity":"Two end bars, solved sheet cells and an optional declared stack with series vias and a lumped RC response."})
         }
         Request::Bolt {
@@ -422,7 +425,35 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(run(&input)["matches_reference"], true);
+        assert_eq!(run(&input)["electrical_pass"], false);
         input["reference_ohm"] = json!(505.0);
         assert_eq!(run(&input)["matches_reference"], false);
+    }
+
+    #[test]
+    fn die_acceptance_requires_the_stack_and_both_independent_references() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../tests/fixtures/geist/v1/die-process.json"))
+                .unwrap();
+        let run = |input: &Value| evaluate(&serde_json::to_vec(input).unwrap(), &[]);
+        let report = |input: &Value| serde_json::from_slice::<Value>(&run(input).unwrap()).unwrap();
+        let result = report(&fixture);
+        // Five squares at 101 ohms plus 4 ohms of contacts and 0.5 ohms of vias.
+        assert_eq!(result["extraction"]["area_nm2"], 50_000);
+        assert_eq!(result["response"]["series_ohm"], 509.5);
+        assert_eq!(result["electrical_pass"], true);
+        let mut open = fixture.clone();
+        open["process"]["vias"].as_array_mut().unwrap().pop();
+        assert!(run(&open).is_err());
+        let mut missing = fixture.clone();
+        missing["circuit"]["reference_f"] = Value::Null;
+        missing["circuit"]["tolerance_f"] = Value::Null;
+        assert_eq!(report(&missing)["electrical_pass"], false);
+        let mut mismatched = fixture;
+        mismatched["circuit"]["reference_f"] = json!(5.0e-17);
+        let failed = report(&mismatched);
+        assert_eq!(failed["matches_reference"], true);
+        assert_eq!(failed["response"]["capacitance_agrees"], false);
+        assert_eq!(failed["electrical_pass"], false);
     }
 }

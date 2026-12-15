@@ -1,6 +1,6 @@
 //! Private engineering candidates, evaluated by the production worker.
 use super::*;
-use lince_laboratory::geist::engineering::{document::METHOD, layout::Layout};
+use lince_laboratory::geist::engineering::document::METHOD;
 use management::Receipts;
 
 fn record(out: &mut Receipts, family: &str, member: &str, value: &Value, refusal: &str) {
@@ -204,7 +204,9 @@ pub(super) async fn exercise(out: &mut Receipts) {
     board(&engine, out).await;
     for (request, field, invalid, reason) in [
         (
-            json!({"operation":"die","layout":Layout::default(),"reference_ohm":504.0,"tolerance_ohm":0.001}),
+            serde_json::from_str::<Value>(include_str!(
+                "../../../laboratory/tests/fixtures/geist/v1/die-process.json"
+            )).unwrap(),
             "tolerance_ohm",
             json!(-1.0),
             "negative tolerance",
@@ -245,7 +247,14 @@ pub(super) async fn exercise(out: &mut Receipts) {
         match op {
             "bolt" => assert_eq!(result["occurrence"]["face"], 8),
             "beam" => assert!((result["deflection_m"].as_f64().unwrap() - 4e-5).abs() < 1e-12),
-            "die" => assert_eq!(result["matches_reference"], true),
+            "die" => {
+                assert_eq!(result["matches_reference"], true);
+                assert_eq!(result["electrical_pass"], true);
+                assert_eq!(result["response"]["capacitance_agrees"], true);
+                assert_eq!(result["response"]["series_ohm"], 509.5);
+                let output = result["response"]["dc_out_v"].as_f64().unwrap();
+                assert!((output - 10_000. / (10_000. + 50. + 509.5)).abs() < 1e-12);
+            }
             "reach" => {
                 assert_eq!(result["required_nm"], 6.0);
                 assert_eq!(result["feasible"], false);

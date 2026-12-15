@@ -189,16 +189,16 @@
      pub(in crate::window) fn record(
 --- a/crates/stage/src/stage/mod.rs
 +++ b/crates/stage/src/stage/mod.rs
-@@ -934,7 +934,7 @@
-                 governor: FlatGovernor::new(desc.period_ns, 1.0),
-                 recent: RecentFrames::default(),
-                 #[cfg(feature = "measure")]
--                recs: Ring::new(8192),
-+                recs: Ring::new(524288),
-                 dirty: true,
-                 last_class: FrameClass::FullFlat,
-                 flipped_turn: 0,
-@@ -1002,7 +1002,7 @@
+@@ -472,7 +472,7 @@
+             governor: FlatGovernor::new(desc.period_ns, 1.0),
+             recent: RecentFrames::default(),
+             #[cfg(feature = "measure")]
+-            recs: Ring::new(8192),
++            recs: Ring::new(524288),
+             dirty: true,
+             last_class: FrameClass::FullFlat,
+             flipped_turn: 0,
+@@ -1111,7 +1111,7 @@
              #[cfg(feature = "measure")]
              pending_inputs: VecDeque::with_capacity(64),
              #[cfg(feature = "measure")]

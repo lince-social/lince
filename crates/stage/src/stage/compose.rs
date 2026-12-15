@@ -397,6 +397,7 @@ fn flush_table_null<T: Pod>(
     #[cfg(feature = "measure")]
     {
         n.nodes_written += table.dirty().slots();
+        n.single_table = (n.nodes_written == 1).then_some(table.id() as u8);
     }
     let regions = table.flush(sink)?;
     #[cfg(feature = "measure")]
@@ -426,6 +427,7 @@ fn flush_table<T: Pod>(
     #[cfg(feature = "measure")]
     {
         n.nodes_written += table.dirty().slots();
+        n.single_table = (n.nodes_written == 1).then_some(table.id() as u8);
     }
     #[cfg(not(feature = "measure"))]
     let _ = n;

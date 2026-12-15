@@ -85,7 +85,7 @@ pub enum MissReason {
     ClientNotReady,
 }
 
-/// The last decision about the first frame of a local reply or picture.
+/// The last decision about a local reply, picture or same-turn repaint.
 /// Compare the requested latch with FrameRec::t_latch to isolate timer
 /// wake delay from GPU queue and callback pacing. No control data is kept.
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -99,6 +99,7 @@ pub struct LocalLatch {
     pub waiting: bool,
     pub answered: bool,
     pub first_upload: bool,
+    pub repeat: bool,
     pub damaged: bool,
     pub eligible: bool,
 }
@@ -109,6 +110,9 @@ pub struct FrameCounts {
     pub txns_applied: u32,
     /// Table slots written (roots, inners, clips, raster entries).
     pub nodes_written: u32,
+    /// The TableId of a single write. No slot addresses or values are kept.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub single_table: Option<u8>,
     pub commands: u32,
     pub prims_drawn: u32,
     /// Edge instances in the views’ draw lists before any damage filtering.

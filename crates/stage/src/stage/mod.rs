@@ -456,20 +456,48 @@ pub struct OutputState {
 }
 
 impl OutputState {
-    /// A button edge can still be awaiting Content when the previous
-    /// callback arms the output. A fresh picture may also have queued
-    /// its target allocation without having a ready GPU pass yet.
+    fn new(desc: &OutputDesc, timer: OwnedFd, unpaced: bool) -> Self {
+        let mut clock = FrameClock::new(desc.period_ns, desc.phase);
+        clock.present_latency_ns = desc.present_latency_ns;
+        clock.at_once_when_idle = desc.shows_at_once_when_idle;
+        clock.unpaced = unpaced;
+        Self {
+            desc: desc.clone(),
+            clock,
+            timer,
+            damage: OutputDamage::new(desc.width, desc.height),
+            views: Vec::new(),
+            #[cfg(feature = "measure")]
+            local_latch: None,
+            governor: FlatGovernor::new(desc.period_ns, 1.0),
+            recent: RecentFrames::default(),
+            #[cfg(feature = "measure")]
+            recs: Ring::new(8192),
+            dirty: true,
+            last_class: FrameClass::FullFlat,
+            flipped_turn: 0,
+        }
+    }
+
+    fn repeats(&self, turn: u64) -> bool {
+        self.flipped_turn != 0 && self.flipped_turn == turn
+    }
+
+    /// A button reply, a first picture or more damage to a turn already
+    /// on screen can arrive on either side of the parent callback. A late
+    /// repaint can block a new button for one whole extra parent refresh.
     fn latch_local(
         &mut self,
         ctx: &ArmCtx,
         action: TimerAction,
         button: ButtonReply,
         first_upload: bool,
+        repeat: bool,
         local: bool,
     ) -> TimerAction {
         let waiting = button.waiting(ctx.now, self.clock.period_ns);
         let answered = button.ready(ctx.now, self.clock.period_ns, self.flipped_turn);
-        if !(waiting || answered || first_upload) {
+        if !(waiting || answered || first_upload || (local && repeat)) {
             return action;
         }
         // Texture uploads add their damage during recording. An already
@@ -504,6 +532,7 @@ impl OutputState {
                     waiting,
                     answered,
                     first_upload,
+                    repeat,
                     damaged,
                     eligible,
                 },
@@ -1017,26 +1046,7 @@ impl<H: Host> Stage<H> {
                 epoll::EventFlags::IN,
             )
             .map_err(|e| io_err("epoll_ctl", e))?;
-            let mut clock = FrameClock::new(desc.period_ns, desc.phase);
-            clock.present_latency_ns = desc.present_latency_ns;
-            clock.at_once_when_idle = desc.shows_at_once_when_idle;
-            clock.unpaced = cfg.unpaced;
-            outputs.push(OutputState {
-                desc: desc.clone(),
-                clock,
-                timer,
-                damage: OutputDamage::new(desc.width, desc.height),
-                views: Vec::new(),
-                #[cfg(feature = "measure")]
-                local_latch: None,
-                governor: FlatGovernor::new(desc.period_ns, 1.0),
-                recent: RecentFrames::default(),
-                #[cfg(feature = "measure")]
-                recs: Ring::new(8192),
-                dirty: true,
-                last_class: FrameClass::FullFlat,
-                flipped_turn: 0,
-            });
+            outputs.push(OutputState::new(desc, timer, cfg.unpaced));
             if let Some(idle) = status.idle.get(i) {
                 idle.store(true, Ordering::Relaxed);
             }
@@ -1525,7 +1535,7 @@ impl<H: Host> Stage<H> {
             let first_upload = nested && self.spatial.scale.first_upload();
             let waiting = self.button_reply.waiting(now, period);
             let idle = out.clock.state == ClockState::Idle && out.flipped_turn != 0;
-            let repeat = idle && out.flipped_turn == self.covers_turn;
+            let repeat = out.repeats(self.covers_turn);
             let local = nested
                 && (repeat
                     || waiting
@@ -1543,7 +1553,7 @@ impl<H: Host> Stage<H> {
             let out = &mut self.outputs[o];
             let mut action = out.clock.on_turn_damage(&ctx, local && repeat, button_until);
             if nested {
-                action = out.latch_local(&ctx, action, self.button_reply, first_upload, local);
+                action = out.latch_local(&ctx, action, self.button_reply, first_upload, repeat, local);
             }
             set_timer(&out.timer, action);
             self.status.idle[o].store(false, Ordering::Relaxed);
@@ -1938,12 +1948,13 @@ impl<H: Host> Stage<H> {
             action = out.clock.compose_idle();
         } else if !discarded && out.clock.present_latency_ns != 0 {
             let first_upload = self.spatial.scale.first_upload();
+            let repeat = out.repeats(self.covers_turn);
             let local = !continuous
                 && !external
                 && (first_upload || !callbacks)
                 && self.surfaces.to_latch.is_empty()
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. });
-            action = out.latch_local(&ctx, action, self.button_reply, first_upload, local);
+            action = out.latch_local(&ctx, action, self.button_reply, first_upload, repeat, local);
         }
         set_timer(&out.timer, action);
         self.status.flips[o].fetch_add(1, Ordering::Relaxed);
@@ -3734,6 +3745,67 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::{ButtonReply, Sweep};
+
+    #[test]
+    fn a_pending_same_turn_repaint_reserves_the_parent_slot_without_a_press() {
+        use super::{ArmCtx, FrameClass, OutputDesc, OutputState, TimerAction};
+        use rustix::time::{TimerfdClockId, TimerfdFlags, timerfd_create};
+
+        const P: u64 = 16_666_667;
+        let desc = OutputDesc {
+            name: "nested".into(),
+            width: 1920,
+            height: 1080,
+            period_ns: P,
+            scale: 1.0,
+            phase: Some(100 * P),
+            present_latency_ns: P,
+            needs_present_wait: false,
+            reports_presentation: true,
+            shows_at_once_when_idle: true,
+        };
+        for after_flip in [false, true] {
+            let timer = timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC).unwrap();
+            let mut out = OutputState::new(&desc, timer, false);
+            assert!(!out.repeats(0));
+            let mut ctx = ArmCtx {
+                now: 100 * P,
+                class: FrameClass::FullFlat,
+                orbit_phase: None,
+                governor_predicted: 0,
+                other_outputs_cpu: 0,
+                gpu_free_at: 0,
+                paced_until: 0,
+            };
+            out.clock.on_damage(&ctx);
+            let ts = out.clock.target().unwrap();
+            out.clock.frame_submitted(true);
+            out.flipped_turn = 37;
+            ctx.now = ts + 1_000_000;
+            let mut action = out.clock.on_flip(ts, &ctx);
+            let TimerAction::Set(late) = action else { panic!("unarmed repaint") };
+            let early = ts + P / 4;
+            assert!(late > early);
+            if after_flip {
+                action = out.clock.on_turn_damage(&ctx, true, None);
+                assert_eq!(action, TimerAction::Keep);
+            }
+            let none = ButtonReply::default();
+            let next = out.repeats(38);
+            let same = out.repeats(37);
+            assert_eq!(out.latch_local(&ctx, action, none, false, next, true), action);
+            assert_eq!(out.latch_local(&ctx, action, none, false, same, false), action);
+            out.damage.current = Default::default();
+            assert_eq!(out.latch_local(&ctx, action, none, false, same, true), action);
+            out.damage.add_full();
+            assert_eq!(
+                out.latch_local(&ctx, action, none, false, same, true),
+                TimerAction::Set(early)
+            );
+            assert_eq!(out.clock.target(), Some(ts + P));
+            assert!(out.clock.on_timer(early));
+        }
+    }
 
     #[test]
     fn native_button_reply_tracks_only_its_first_turn_until_each_flip() {

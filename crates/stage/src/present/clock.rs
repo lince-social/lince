@@ -533,25 +533,26 @@ impl FrameClock {
 
     /// Arms an idle output: at the late latch, or at once on a host that shows a frame as
     /// soon as it gets one (the target is still the vblank the frame is expected at).
-    fn arm_from_idle(&mut self, ctx: &ArmCtx, join: bool) -> TimerAction {
+    fn arm_from_idle(&mut self, ctx: &ArmCtx, repeat: bool, button_until: Option<Ns>) -> TimerAction {
         if self.at_once_when_idle && self.phase_known && ctx.now >= ctx.paced_until {
             let (latest, target) = self.pick(ctx, 0);
             // A nested window can have only one commit awaiting its parent's callback.
             // A repaint of the turn already on screen, just across a refresh boundary,
             // can take that slot for a whole period while a button reply is in flight.
-            // Let the reply join that repaint. Keep at least three quarters of the
-            // period for submission (more when the normal lead requires it), never
-            // change the target and never wait on Content or restart an armed timer.
-            let latch = if join
+            // A repeated turn can coalesce only near a known flip. A fresh
+            // button is timed from dispatch, even after a long idle gap.
+            // Neither can move the target or restart an armed timer.
+            let recent = repeat && ctx.now.saturating_sub(self.last_vblank) <= self.period_ns * 2;
+            let latch = if (recent || button_until.is_some_and(|until| until > ctx.now))
                 && !self.unpaced
                 && self.present_latency_ns != 0
                 && ctx.class != FrameClass::Spatial
                 && ctx.orbit_phase.is_none()
-                && ctx.now.saturating_sub(self.last_vblank) <= self.period_ns * 2
             {
                 target
                     .saturating_sub(self.period_ns - self.period_ns / 4)
                     .min(latest)
+                    .min(button_until.unwrap_or(latest))
                     .max(ctx.now)
             } else {
                 ctx.now
@@ -568,15 +569,20 @@ impl FrameClock {
 
     /// `on_damage(o)`: damage was recorded for this output (or its class changed).
     pub fn on_damage(&mut self, ctx: &ArmCtx) -> TimerAction {
-        self.on_turn_damage(ctx, false)
+        self.on_turn_damage(ctx, false, None)
     }
 
-    /// `join` is a local repaint of the same turn, or one armed while
-    /// waiting for the reply to a button edge just sent to Content.
-    pub(crate) fn on_turn_damage(&mut self, ctx: &ArmCtx, join: bool) -> TimerAction {
+    /// `repeat` identifies a repaint of the local turn already on screen.
+    /// A button sent to Content has its own fixed deadline for joining it.
+    pub(crate) fn on_turn_damage(
+        &mut self,
+        ctx: &ArmCtx,
+        repeat: bool,
+        button_until: Option<Ns>,
+    ) -> TimerAction {
         self.needs_frame = true;
         match self.state {
-            ClockState::Idle => self.arm_from_idle(ctx, join),
+            ClockState::Idle => self.arm_from_idle(ctx, repeat, button_until),
             ClockState::Armed {
                 latch,
                 target,
@@ -1381,7 +1387,7 @@ mod tests {
             let paint = ctx(now, FrameClass::FullFlat);
             let (latest, target) = c.pick(&paint, 0);
             assert_eq!(target, 102 * P);
-            let TimerAction::Set(latch) = c.on_turn_damage(&paint, true) else {
+            let TimerAction::Set(latch) = c.on_turn_damage(&paint, true, None) else {
                 panic!("the repaint needs a timer");
             };
             assert!(latch > now && latch <= latest);
@@ -1396,6 +1402,40 @@ mod tests {
                 c.on_flip(target, &ctx(target, FrameClass::FullFlat)),
                 TimerAction::Clear
             );
+        }
+    }
+
+    #[test]
+    fn native_button_after_two_idle_periods_can_join_the_original_target() {
+        let mut base = clock(400, 2_500);
+        base.at_once_when_idle = true;
+        base.present_latency_ns = P;
+        base.last_vblank = 100 * P;
+        let boundary = 102 * P;
+        let paint = ctx(boundary + MS / 2, FrameClass::FullFlat);
+        let (latest, target) = base.pick(&paint, 0);
+        assert_eq!(target, boundary + P);
+        for repeat in [false, true] {
+            for deadline in [None, Some(paint.now)] {
+                let mut c = base.clone();
+                let timer = c.on_turn_damage(&paint, repeat, deadline);
+                assert_eq!(timer, TimerAction::Set(paint.now));
+                assert_eq!(c.target(), Some(target));
+            }
+            for sent in [boundary - MS / 2, boundary + MS / 4] {
+                let until = sent + P / 4;
+                let mut c = base.clone();
+                let latch = (boundary + P / 4).min(until).min(latest);
+                let timer = c.on_turn_damage(&paint, repeat, Some(until));
+                assert_eq!(timer, TimerAction::Set(latch));
+                let reply = ctx(boundary + 2 * MS, FrameClass::FullFlat);
+                assert!(!c.on_timer(reply.now));
+                assert_eq!(c.on_damage(&reply), TimerAction::Keep);
+                let early = c.local_latch(&reply, TimerAction::Keep, true);
+                assert_eq!(early, TimerAction::Set(reply.now));
+                assert_eq!(c.target(), Some(target));
+                assert!(c.on_timer(reply.now));
+            }
         }
     }
 
@@ -1527,7 +1567,7 @@ mod tests {
         c.last_vblank = 100 * P;
         let paint = ctx(101 * P + MS, FrameClass::FullFlat);
         let (latest, target) = c.pick(&paint, 0);
-        let TimerAction::Set(latch) = c.on_turn_damage(&paint, true) else {
+        let TimerAction::Set(latch) = c.on_turn_damage(&paint, true, None) else {
             panic!("the repaint needs a timer");
         };
         assert!(latch >= paint.now && latch <= latest);
@@ -1536,10 +1576,10 @@ mod tests {
         assert_eq!(c.on_damage(&paint), TimerAction::Set(paint.now));
         c.compose_idle();
         let idle = ctx(104 * P, FrameClass::FullFlat);
-        assert_eq!(c.on_turn_damage(&idle, true), TimerAction::Set(idle.now));
+        assert_eq!(c.on_turn_damage(&idle, true, None), TimerAction::Set(idle.now));
         c.compose_idle();
         c.present_latency_ns = 0;
-        assert_eq!(c.on_turn_damage(&paint, true), TimerAction::Set(paint.now));
+        assert_eq!(c.on_turn_damage(&paint, true, None), TimerAction::Set(paint.now));
     }
 
     #[test]

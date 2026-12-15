@@ -29,6 +29,7 @@ cd "$HOME"
 grep -F 'a_nested_repaint_can_include_the_button_reply_without_moving_its_target ... ok' stage.log
 grep -F 'an_idle_or_new_turn_is_immediate_and_a_repeat_never_waits_past_the_lead ... ok' stage.log
 for name in native_button_reply_tracks_only_its_first_turn_until_each_flip \
+    native_button_after_two_idle_periods_can_join_the_original_target \
     native_button_reply_keeps_its_target_on_both_sides_of_the_parent_callback \
     a_ready_reply_can_use_the_rest_of_the_chosen_refresh \
     a_failed_staging_pin_stays_retryable \

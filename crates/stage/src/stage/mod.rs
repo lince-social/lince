@@ -1524,11 +1524,10 @@ impl<H: Host> Stage<H> {
             let nested = out.clock.present_latency_ns != 0;
             let first_upload = nested && self.spatial.scale.first_upload();
             let waiting = self.button_reply.waiting(now, period);
-            let join = out.clock.state == ClockState::Idle
-                && out.flipped_turn != 0
-                && (out.flipped_turn == self.covers_turn || waiting);
+            let idle = out.clock.state == ClockState::Idle && out.flipped_turn != 0;
+            let repeat = idle && out.flipped_turn == self.covers_turn;
             let local = nested
-                && (join
+                && (repeat
                     || waiting
                     || first_upload
                     || self.button_reply.ready(now, period, out.flipped_turn))
@@ -1539,8 +1538,10 @@ impl<H: Host> Stage<H> {
                 && !self.surfaces.captures.wants_frame(o)
                 && (first_upload || !self.surfaces.images.wants_frame(o))
                 && !self.continuous(o);
+            let button_until = (local && idle && waiting)
+                .then(|| self.button_reply.sent_at.saturating_add(period / 4));
             let out = &mut self.outputs[o];
-            let mut action = out.clock.on_turn_damage(&ctx, local && join);
+            let mut action = out.clock.on_turn_damage(&ctx, local && repeat, button_until);
             if nested {
                 action = out.latch_local(&ctx, action, self.button_reply, first_upload, local);
             }

@@ -516,7 +516,7 @@ async fn operator_grant_binds_private_photo_to_fixed_settings() {
     image::RgbaImage::from_pixel(2,2,image::Rgba([11,22,33,255])).save(&path).unwrap();
     assert!(open_photo(&path,[1,1]).is_err());
     let spec=Spec {size:[16,16],frames:1,source:Some("local-video".into()),..Spec::default()};
-    let request=||Request {spec:spec.clone(),until:now_ns()+60_000_000_000,scores:false,
+    let request=||Request {spec:spec.clone(),until:now_ns()+60_000_000_000,scores:false,playback:false,
         source:Source::Generated,photo:Some(path.clone()),stop:Arc::new(AtomicBool::new(false))};
     let withdrawn=request();
     let stop=withdrawn.stop.clone();

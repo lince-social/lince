@@ -9,6 +9,7 @@ pub(super) use rail::Motor;
 mod tools;
 use super::{Bench, Castle, Done, Lifetime, Session, World, control, run, settle};
 use engine::geist::Intent;
+use lince_content::reactive::RtExt;
 use lince_scene::Pid;
 use nucleus::geist::{Call, Revision};
 pub(super) use preview::Proposal;

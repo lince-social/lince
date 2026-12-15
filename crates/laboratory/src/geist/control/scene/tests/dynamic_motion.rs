@@ -137,9 +137,19 @@ fn nested_area_controls_share_limits_and_real_body_readback_across_solvers() {
         )
         .unwrap();
         let last = result.frames.last().unwrap();
-        let v = |name| last.state[channel(&schema.inputs, name)];
+        let v = |name: &str| last.state[channel(&schema.inputs, name)];
         assert_eq!(v("role1.field.draft.active"), 1.);
         assert_eq!(v("role1.field.blocked.active"), 0.);
+        assert_eq!(v("role1.field.draft.gain"), 1.);
+        assert_eq!(v("role1.field.blocked.gain"), 0.);
+        assert_eq!(v("role1.field.room.gain"), 1.);
+        let readback = scene
+            .clone()
+            .settle_motion_with_evidence(&plant, &last.state)
+            .unwrap();
+        for field in readback.fields {
+            assert_eq!(field.gain, v(&format!("role{}.field.{}.gain", field.selection, field.field)));
+        }
         assert_eq!(v("role1.force.sum.x"), 3.);
         assert_eq!(v("role1.force.resultant.x"), 2.);
         assert_eq!(v("role1.force.resultant.y"), 0.);
@@ -177,6 +187,7 @@ fn swept_nested_areas_need_simultaneous_occupancy_and_a_fresh_decision() {
     let mut sim = trial::Simulation::new(&p.problem, None).unwrap();
     let schema = sim.schema().unwrap();
     let gain = channel(&schema.outputs, "field.arriving.gain");
+    let applied = channel(&schema.inputs, "role1.field.arriving.gain");
     let cmd = [Command {
         port: gain,
         value: 1.,
@@ -195,14 +206,17 @@ fn swept_nested_areas_need_simultaneous_occupancy_and_a_fresh_decision() {
         sim.state()[channel(&schema.inputs, "role1.field.arriving.active")],
         1.
     );
+    assert_eq!(sim.state()[applied], 0.);
     sim.advance().unwrap();
     assert_eq!(sim.state()[6], 0.);
     assert_eq!(sim.levels()[gain], 0.);
     sim.apply(&cmd).unwrap();
     sim.advance().unwrap();
+    assert_eq!(sim.state()[applied], 1.);
     assert!((sim.state()[6] - 0.001).abs() < 1e-12);
     sim.release().unwrap();
     sim.advance().unwrap();
+    assert_eq!(sim.state()[applied], 0.);
     assert!((sim.state()[6] - 0.001).abs() < 1e-12);
 }
 

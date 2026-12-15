@@ -534,8 +534,8 @@ pub(super) fn prepare<B: Bench>(
                     "inactive in"
                 };
                 text.push_str(&format!(
-                    " · role {} {} {} · {} entries",
-                    field.selection, active, field.field, field.generation
+                    " · role {} {} {} · {} entries · gain {:.4}",
+                    field.selection, active, field.field, field.generation, field.gain
                 ));
             }
             for force in readback.forces.iter().take(4) {

@@ -2,6 +2,8 @@
 use super::Plant;
 use serde::Serialize;
 
+pub(super) const FIELD_WIDTH: usize = 3;
+
 #[derive(Debug, Default, Serialize)]
 pub struct Readback {
     pub bodies: Vec<BodyReading>,
@@ -25,6 +27,9 @@ pub struct FieldReading {
     pub field: String,
     pub active: bool,
     pub generation: u64,
+    /// End-of-boundary gain before force limits. A driven field stays at
+    /// zero on late entrants until they receive a fresh control decision.
+    pub gain: f64,
 }
 
 /// Root coordinates, last integration step. Gravity and impulses are separate.
@@ -76,15 +81,16 @@ impl Plant {
         }
         let end = start;
         if self.settings.force_sources() != 0 {
-            let width = 2 * self.settings.fields.len() + 6;
+            let width = FIELD_WIDTH * self.settings.fields.len() + 6;
             let start = end - self.roles.len() * width;
             for (r, values) in self.roles.iter().zip(state[start..end].chunks_exact(width)) {
-                for (name, pair) in self.settings.fields.keys().zip(values.chunks_exact(2)) {
+                for (name, field) in self.settings.fields.keys().zip(values.chunks_exact(FIELD_WIDTH)) {
                     out.fields.push(FieldReading {
                         selection: r.selection,
                         field: name.clone(),
-                        active: pair[0] != 0.,
-                        generation: pair[1] as u64,
+                        active: field[0] != 0.,
+                        generation: field[1] as u64,
+                        gain: field[2],
                     });
                 }
                 out.forces.push(ForceReading {

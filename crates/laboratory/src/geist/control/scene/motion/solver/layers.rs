@@ -1,6 +1,6 @@
 //! Resolve named Areas once. Membership follows parent order and force
 //! accumulation follows name order, independent of JSON object order.
-use super::super::{Channel, Field};
+use super::super::{Channel, Field, readback::FIELD_WIDTH};
 use super::{Area, Body, Plant, Stats, bound, bound_factor, doc, finite, membership, nonnegative};
 
 type Interval = Option<[f64; 2]>;
@@ -74,6 +74,18 @@ struct Member {
     generation: u64,
     window: Interval,
     gain: f64,
+}
+
+impl Member {
+    fn gain_for(&self, layer: &Layer) -> f64 {
+        if !self.active {
+            0.
+        } else if layer.drive.is_some() {
+            self.gain
+        } else {
+            1.
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -242,6 +254,7 @@ impl Layers {
                 let key = format!("{role}.field.{name}");
                 inputs.push(Channel::boolean(format!("{key}.active")));
                 inputs.push(Channel::integer(format!("{key}.generation"), 0, i32::MAX));
+                inputs.push(Channel::real(format!("{key}.gain"), "1", 0., 1.));
             }
             for stage in ["sum", "resultant"] {
                 for axis in ["x", "y", "z"] {
@@ -262,20 +275,21 @@ impl Layers {
     }
 
     pub(super) fn width(&self) -> usize {
-        self.subjects.len() * (self.layers.len() * 2 + 6)
+        self.subjects.len() * (self.layers.len() * FIELD_WIDTH + 6)
     }
 
     pub(super) fn read(&self, into: &mut [f64]) {
         for (s, values) in self
             .subjects
             .iter()
-            .zip(into.chunks_exact_mut(2 * self.layers.len() + 6))
+            .zip(into.chunks_exact_mut(FIELD_WIDTH * self.layers.len() + 6))
         {
-            for (m, pair) in s.members.iter().zip(values.chunks_exact_mut(2)) {
-                pair[0] = f64::from(u8::from(m.active));
-                pair[1] = m.generation as f64;
+            for ((m, layer), field) in s.members.iter().zip(&self.layers).zip(values.chunks_exact_mut(FIELD_WIDTH)) {
+                field[0] = f64::from(u8::from(m.active));
+                field[1] = m.generation as f64;
+                field[2] = m.gain_for(layer);
             }
-            let n = 2 * self.layers.len();
+            let n = FIELD_WIDTH * self.layers.len();
             values[n..n + 3].copy_from_slice(&s.sum);
             values[n + 3..].copy_from_slice(&s.resultant);
         }
@@ -461,7 +475,7 @@ impl Layers {
             if !m.active || !active {
                 continue;
             }
-            let gain = if layer.drive.is_some() { m.gain } else { 1. };
+            let gain = m.gain_for(layer);
             if gain == 0. {
                 continue;
             }

@@ -15,6 +15,7 @@ const STRIKE: f64 = 0.05;
 const NEIGHBOR: f64 = -0.08;
 const IMPULSE: f64 = 0.20;
 const COOLDOWN: u8 = 10;
+const PLAN_COUNT: usize = 19;
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Bell {
@@ -32,40 +33,10 @@ pub struct BellPlan {
     pub pushes: [i8; 3],
 }
 
-impl BellPlan {
-    fn at(self, offset: u8) -> i8 {
-        match offset {
-            0 => self.pushes[0],
-            10 => self.pushes[1],
-            25 => self.pushes[2],
-            _ => 0,
-        }
-    }
-
-    fn legal(self, start: Bell) -> bool {
-        if self.id >= 19 || self.pushes.iter().all(|&p| p != 0) {
-            return false;
-        }
-        let mut last = start.last_push;
-        for (sign, when) in self.pushes.into_iter().zip(INDICES) {
-            if sign == 0 {
-                continue;
-            }
-            let tick = start.tick.saturating_add(when);
-            if !(-1..=1).contains(&sign)
-                || tick >= DEADLINE
-                || last.is_some_and(|t| tick.saturating_sub(t) < COOLDOWN)
-            {
-                return false;
-            }
-            last = Some(tick);
-        }
-        true
-    }
-}
-
-pub fn plans() -> Vec<BellPlan> {
-    let mut result = Vec::with_capacity(19);
+// The plan index identifies the entire action sequence in a saved trial.
+// Generate the same stable order once for simulation, ranking and replay.
+static PLANS: std::sync::LazyLock<Vec<BellPlan>> = std::sync::LazyLock::new(|| {
+    let mut result = Vec::with_capacity(PLAN_COUNT);
     for count in 0..=2 {
         for a in [0, -1, 1] {
             for b in [0, -1, 1] {
@@ -82,6 +53,43 @@ pub fn plans() -> Vec<BellPlan> {
         }
     }
     result
+});
+
+impl BellPlan {
+    fn effort(self) -> f64 {
+        self.pushes.iter().filter(|&&p| p != 0).count() as f64 * IMPULSE
+    }
+
+    fn at(self, offset: u8) -> i8 {
+        match offset {
+            0 => self.pushes[0],
+            10 => self.pushes[1],
+            25 => self.pushes[2],
+            _ => 0,
+        }
+    }
+
+    fn legal(self, start: Bell) -> bool {
+        if PLANS.get(self.id) != Some(&self) {
+            return false;
+        }
+        let mut last = start.last_push;
+        for (sign, when) in self.pushes.into_iter().zip(INDICES) {
+            if sign == 0 {
+                continue;
+            }
+            let tick = start.tick.saturating_add(when);
+            if tick >= DEADLINE || last.is_some_and(|t| tick.saturating_sub(t) < COOLDOWN) {
+                return false;
+            }
+            last = Some(tick);
+        }
+        true
+    }
+}
+
+pub fn plans() -> Vec<BellPlan> {
+    PLANS.to_vec()
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -162,7 +170,7 @@ impl Bell {
             contact: self.contact,
             first_strike_ms: self.first_strike_ms,
             clearance_rad: clearance,
-            effort_nm_s: plan.pushes.iter().filter(|&&x| x != 0).count() as f64 * IMPULSE,
+            effort_nm_s: plan.effort(),
         }
     }
 }

@@ -1,9 +1,7 @@
 //! Every live choice comes from the owner's legal plans. An optional
 //! prediction can select a subset for comparison, never for execution.
-use super::{Bell, BellPlan, BellScore, DEADLINE, simulate};
+use super::{Bell, BellPlan, BellScore, DEADLINE, PLAN_COUNT, simulate};
 use serde::Serialize;
-
-const PLAN_COUNT: usize = 19;
 
 pub(super) struct Search {
     pub checked: [Option<BellScore>; PLAN_COUNT],
@@ -68,7 +66,16 @@ pub(super) fn shortlist(
             || plans.get(id) != Some(&score.plan)
             || seen[id]
             || !score.clearance_rad.is_finite()
-            || !score.effort_nm_s.is_finite()
+            || score.effort_nm_s != score.plan.effort()
+            || score.strikes < start.strikes
+            || (score.strikes > 0) != score.first_strike_ms.is_some()
+            || (start.contact || score.clearance_rad <= 0.) && !score.contact
+            || match start.first_strike_ms {
+                Some(ms) => score.first_strike_ms != Some(ms),
+                None => score.first_strike_ms.is_some_and(|ms| {
+                    ms <= u16::from(start.tick) * 20 || ms > u16::from(DEADLINE) * 20
+                }),
+            }
         {
             return Err("invalid or duplicate bell prediction".into());
         }
@@ -159,6 +166,30 @@ pub(super) fn advance(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn plan_identity_and_previous_strikes_survive_replanning() {
+        let plans = super::super::plans();
+        let start = Bell {
+            tick: 99,
+            strikes: 1,
+            first_strike_ms: Some(100),
+            ..Bell::default()
+        };
+        let mut mislabeled = plans[0];
+        mislabeled.pushes[0] = 1;
+        assert!(simulate(start, mislabeled).is_err());
+        let owner = Search::run(start, &plans, |_| true, &|| false).unwrap();
+        let mut scores: Vec<_> = owner.checked.iter().flatten().copied().collect();
+        scores.sort_by_key(|s| s.rank());
+        shortlist(start, &plans, &scores).unwrap();
+        let first = scores[0];
+        scores[0].first_strike_ms = Some(20);
+        assert!(shortlist(start, &plans, &scores).is_err());
+        scores[0] = first;
+        scores[0].effort_nm_s += 1.;
+        assert!(shortlist(start, &plans, &scores).is_err());
+    }
 
     #[test]
     fn every_bell_decision_survives_an_unavailable_adviser() {

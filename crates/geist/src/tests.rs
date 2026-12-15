@@ -109,6 +109,17 @@ fn learns_against_frozen_teacher_without_constant_embeddings() {
 }
 
 #[test]
+fn a_stationary_latent_has_no_artificial_damping_before_fitting() {
+    let model = WorldModel::<2, 8, 1>::new(Config::default(), 42).unwrap();
+    let observation = [-0.8, 0.25];
+    let initial = model.encode(&observation).unwrap();
+    assert!(initial.iter().any(|x| x.abs() > 0.1));
+    for latent in model.rollout(&observation, &[[0.]; 100]).unwrap() {
+        assert_eq!(latent, initial);
+    }
+}
+
+#[test]
 fn collapsed_embeddings_have_zero_observed_spread_and_a_finite_gradient() {
     let mut model = WorldModel::<2, 8, 1>::new(Config::default(), 42).unwrap();
     let identical = vec![batch()[0]; 257];

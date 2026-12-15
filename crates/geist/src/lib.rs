@@ -202,6 +202,9 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         Ok(latent)
     }
 
+    /// Learn an affine transition in the nonlinear encoder's coordinates.
+    /// Applying tanh a second time here would shrink nonzero coordinates
+    /// even with identity dynamics and no action, compounding at each step.
     pub fn predict(&self, latent: &[f32; L], action: &[f32; A]) -> Result<[f32; L], Error> {
         finite(latent.iter().chain(action).copied())?;
         let affine: [f32; L] = std::array::from_fn(|i| {
@@ -218,7 +221,7 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
                     .sum::<f32>()
         });
         finite(affine)?;
-        Ok(affine.map(f32::tanh))
+        Ok(affine)
     }
 
     pub fn rollout(
@@ -280,7 +283,7 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
             for i in 0..L {
                 let difference = predictions[n][i] - targets[n][i];
                 prediction_loss += difference.powi(2) * scale;
-                let derivative = 2.0 * difference * scale * (1.0 - predictions[n][i].powi(2));
+                let derivative = 2.0 * difference * scale;
                 gradient.predictor_bias[i] += derivative;
                 for j in 0..L {
                     gradient.dynamics[i][j] += derivative * latent[j];

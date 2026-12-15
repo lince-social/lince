@@ -423,6 +423,7 @@ fn main() {
         ),
         ("controls", "interface/src/geist/control.rs", "Operation"),
         ("files", "files/src/runs.rs", "FileOp"),
+        ("display", "desktop-settings/src/model.rs", "DisplayAction"),
         ("jobs", "laboratory/src/geist/control/jobs.rs", "Operation"),
         (
             "methods",
@@ -463,7 +464,7 @@ fn main() {
             })
             .unwrap_or_else(|| panic!("Missing declaration {relative}::{ty}"));
         let style = match family {
-            "desktop-events" | "organ" | "castle" | "mesh" | "imported" | "desk" | "files" =>
+            "desktop-events" | "organ" | "castle" | "mesh" | "imported" | "desk" | "files" | "display" =>
                 Some("kebab-case".to_owned()),
             "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" =>
                 Some("snake_case".to_owned()),
@@ -527,6 +528,7 @@ fn main() {
         ("imported", "interface/src/geist/design/edits.rs", "ImportedAction"),
         ("desk", "interface/src/geist/design/edits.rs", "DeskAction"),
         ("files", "interface/src/geist/files.rs", "Operation"),
+        ("display", "interface/src/geist/display.rs", "Operation"),
     ] {
         let ty = sources.get(file).iter().find_map(|i|match i {
             Item::Enum(ty) if ty.ident==adapter => Some(ty),
@@ -659,6 +661,7 @@ fn main() {
     result.insert("simulation-reads".into(), simulation_reads);
     result.insert("desktop-reads".into(), guards(&mut sources, &[
         ("interface/src/geist.rs","handle"),
+        ("interface/src/geist/display.rs","handles"),
         ("interface/src/driver/bench_castle/owner.rs","handles"),
         ("interface/src/geist/features.rs","handles"),
     ]));
@@ -960,6 +963,9 @@ fn handlers(sources: &mut Sources) -> Value {
         ),
         ("desktop", "interface/src/geist/document.rs", "read invoke"),
         ("desktop", "interface/src/geist/files.rs", "describe discover operation invoke receipt run"),
+        ("desktop", "interface/src/geist/display.rs", "describe handles invoke dispatch snapshot requested heads"),
+        ("desktop", "interface/src/desktop_settings/arrangement.rs", "carry_out perform publish"),
+        ("desktop", "stage/src/stage/displays.rs", "test_arrangement try_arrangement keep_arrangement revert_arrangement confirmable_arrangement"),
         ("desktop", "interface/src/adapter/files.rs", "change"),
         ("desktop", "interface/src/adapter/files/operations.rs", "prepare_change reviewed commit"),
         (

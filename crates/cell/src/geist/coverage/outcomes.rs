@@ -147,6 +147,26 @@ fn layout(owner: &str, family: &str, member: &str) -> &'static [Output] {
         (_, "organ" | "castle" | "transfer-simulation" | "selection",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
         ],
+        (_, "desktop-reads", "display") => &[
+            ("/heads","connected displays",None,"produced"),
+            ("/preview","nullable reference",None,"produced"),
+        ],
+        (_, "display", "identify") => &[("/outcome/labels_requested","count",None,"requested")],
+        (_, "display", "test") => &[
+            ("/outcome/tested","flag",None,"checked"),
+            ("/outcome/changes","count",None,"checked"),
+            ("/outcome/applied","flag",None,"checked"),
+        ],
+        (_, "display", "preview") => &[
+            ("/outcome/changes","count",None,"applied"),
+            ("/outcome/preview","reference",None,"applied"),
+            ("/outcome/trial_ns","integer",Some("ns"),"applied"),
+        ],
+        (_, "display", "keep") => &[
+            ("/outcome/kept","flag",None,"applied"),
+            ("/outcome/preferences","text",None,"requested"),
+        ],
+        (_, "display", "revert") => &[("/outcome/reverted","flag",None,"applied")],
         (_, "files", "new-file" | "new-folder") => &[
             ("/outcome/created","relative path",None,"applied"),
         ],

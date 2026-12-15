@@ -125,7 +125,7 @@ fn client(name: &str) -> Result<&'static str, String> {
     if inventory()[name]["parent"]["family"] == "engine" { return Ok("engine"); }
     Ok(match name {
         "media-adapters" | "media-instructions" | "media-patches" | "media-events" | "area-events" | "selection" => "desktop",
-        "presentation" | "document" | "workspace" | "settings" | "controls" | "component" | "files"
+        "presentation" | "document" | "workspace" | "settings" | "controls" | "component" | "files" | "display"
         | "properties" | "shortcuts" | "items" | "builders" | "bench" | "media" | "desktop-reads" | "desktop-events" | "motions" | "group-selectors" => "desktop",
         "organ" | "castle" | "placement" | "transfer-simulation" | "mesh" => "desktop",
         "design" | "desk" | "imported" | "simulation" | "simulation-edits" | "simulation-reads" => "design",

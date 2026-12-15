@@ -201,6 +201,7 @@ heap-audit = ["measure"]
 jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
 
 [dev-dependencies]
+lince-wire = { path = "../wire", features = ["test-clock"] }
 tempfile = "=3.27.0"
 
 [lints]

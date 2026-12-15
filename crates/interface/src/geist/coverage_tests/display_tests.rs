@@ -1,0 +1,111 @@
+//! Real Stage arrangement transactions with two opt-in virtual connectors.
+//! No GPU, physical display, or user preferences participate in these checks.
+use super::*;
+use crate::desktop_settings::StageSide;
+use lince_stage::harness::{NullStageConfig, spawn_null};
+use lince_stage::stage::displays::ARRANGEMENT_TRIAL_NS;
+use lince_wire::time::test_clock::VirtualClock;
+
+fn read(stage:&mut dyn StageSide) -> Value {
+    display::invoke(stage,Intent::Read(desktop("display",Value::Null)),true).unwrap().0
+}
+
+fn run(stage:&mut dyn StageSide, member:&str, args:Value, cases:&mut Cases) -> Value {
+    let call = desktop(&format!("display/{member}"),args);
+    assert!(display::handles(&Intent::Check(call.clone())));
+    let before = read(stage);
+    let (offer,none) = display::invoke(stage,Intent::Check(call.clone()),true).unwrap();
+    assert!(none.is_none());
+    assert_eq!(read(stage),before);
+    assert_eq!(offer["review"],matches!(member,"preview"|"keep"|"revert"));
+    let stale = display::invoke(stage,apply(&call,json!("retired")),true).err().unwrap();
+    assert_eq!(read(stage),before);
+    let (confirmed,effect) = display::invoke(stage,apply(&call,offer["guard"].clone()),true).unwrap();
+    assert!(effect.is_some());
+    if !cases.receipts.contains_key(&("display".into(),member.into())) {
+        cases.save("display",member,json!({"kind":"Stage arrangement on virtual outputs",
+            "refusal":stale,"review":offer["review"],"receipt":confirmed["outcome"]}));
+    }
+    confirmed["outcome"].clone()
+}
+
+pub(super) fn exercise(_w:&mut World, cases:&mut Cases) {
+    let (ends,_content,_dynamics) = lince_wire::channels().unwrap();
+    let clock = VirtualClock::new();
+    let mut config = NullStageConfig { clock:Some(clock.clone()),..Default::default() };
+    let mut second = config.outputs[0].clone();
+    second.name = "B".into();
+    config.outputs.push(second);
+    let (stage,_grants,receipts) = spawn_null(config,ends,move |stage| {
+        let mut receipts = Cases::default();
+        let args = json!({"heads":[{"name":"B","scale":1.5,"position":[800,0]}]});
+        let request = desktop("display/preview",args.clone());
+        assert!(display::invoke(stage,Intent::Check(request.clone()),true).is_err());
+        stage.host_mut().simulate_display_controls();
+        assert!(display::invoke(stage,Intent::Check(request.clone()),false).is_err());
+        let initial = read(stage);
+        assert_eq!(initial["heads"].as_array().unwrap().len(),2);
+        assert!(initial["preview"].is_null());
+        let mut bad_read = desktop("display",Value::Null);
+        bad_read.version = 2;
+        assert!(display::invoke(stage,Intent::Read(bad_read),true).is_err());
+        receipts.save("desktop-reads","display",json!({"kind":"Stage display readback",
+            "count":2,"refusal":"unsupported reading revision"}));
+        for invalid in [
+            json!({"heads":[{"name":"A"}]}),
+            json!({"heads":[{"name":"N","enabled":false},{"name":"B","enabled":false}]}),
+            json!({"heads":[{"name":"B"},{"name":"B"}]}),
+            json!({"heads":[{"name":"B","scale":0.1}]}),
+            json!({"heads":[{"name":"B","quarter_turns":4}]}),
+            json!({"heads":[{"name":"B","mode":"invalid"}]}),
+            json!({"heads":[{"name":"B","position":[0,0],"automatic_position":true}]})
+        ] {
+            let test = desktop("display/test",invalid);
+            assert!(display::invoke(stage,Intent::Check(test),true).is_err());
+            assert_eq!(read(stage),initial);
+        }
+        let identify = run(stage,"identify",Value::Null,&mut receipts);
+        assert!(identify["labels_requested"].is_u64());
+        let test = run(stage,"test",args.clone(),&mut receipts);
+        assert_eq!(test["changes"],2);
+        assert_eq!(read(stage),initial);
+        let trial = run(stage,"preview",args.clone(),&mut receipts);
+        assert_eq!(read(stage)["heads"][1]["scale"],1.5);
+        assert_eq!(read(stage)["heads"][1]["position"],json!([800,0]));
+        let key = json!({"preview":trial["preview"]});
+        assert!(trial["preview"].is_string());
+        let keep = desktop("display/keep",key.clone());
+        let offer = display::invoke(stage,Intent::Check(keep.clone()),true).unwrap().0;
+        let delayed = apply(&keep,offer["guard"].clone());
+        run(stage,"revert",key.clone(),&mut receipts);
+        assert_eq!(read(stage),initial);
+
+        // A preview with identical values in the very same clock tick still
+        // requires a fresh operator decision.
+        let repeat = run(stage,"preview",args.clone(),&mut receipts);
+        assert_ne!(repeat["preview"],trial["preview"]);
+        assert!(display::invoke(stage,delayed,true).is_err());
+        clock.advance(ARRANGEMENT_TRIAL_NS);
+        assert!(read(stage)["preview"].is_null());
+        assert!(!stage.keep_arrangement());
+        assert_eq!(read(stage),initial);
+
+        // A failed rollback cannot turn the retry interval into another
+        // chance to keep a partial set of display changes.
+        run(stage,"preview",args.clone(),&mut receipts);
+        stage.host_mut().refuse_next_display_change();
+        assert!(stage.revert_arrangement().is_err());
+        assert!(!stage.keep_arrangement());
+        assert!(stage.revert_arrangement().unwrap());
+        assert_eq!(read(stage),initial);
+        let final_trial = run(stage,"preview",args,&mut receipts);
+        let kept = run(stage,"keep",json!({"preview":final_trial["preview"]}),&mut receipts);
+        assert_eq!(kept["kept"],true);
+        assert!(read(stage)["preview"].is_null());
+        assert_eq!(read(stage)["heads"][1]["scale"],1.5);
+        assert!(!stage.revert_arrangement().unwrap());
+        receipts.receipts
+    }).unwrap();
+    stage.stop().unwrap();
+    for ((family,member),receipt) in receipts { cases.save(&family,&member,receipt); }
+}

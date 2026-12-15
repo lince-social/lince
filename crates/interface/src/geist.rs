@@ -3,6 +3,7 @@
 pub(crate) mod area;
 mod control;
 pub(crate) mod design;
+mod display;
 mod document;
 mod features;
 mod files;
@@ -89,7 +90,9 @@ impl Owner for Desktop {
             if sender.is_closed() && !release {
                 return;
             }
-            if features::handles(&intent) {
+            if display::handles(&intent) {
+                display::dispatch(w, intent, session, sender);
+            } else if features::handles(&intent) {
                 features::dispatch(w, intent, sender);
             } else if crate::driver::bench_castle::owner::handles(&intent) {
                 // Release belongs to every desktop route. The bench handles

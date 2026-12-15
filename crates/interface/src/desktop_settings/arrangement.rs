@@ -82,107 +82,87 @@ fn trial_seconds() -> u64 {
     lince_stage::stage::displays::ARRANGEMENT_TRIAL_NS / 1_000_000_000
 }
 
+/// The Stage owns the trial. Neither the editor nor a delegated caller
+/// starts a second clock or persists anything before confirmation.
+pub(crate) enum Effect {
+    Identified(Vec<lince_desktop_settings::identify::Identified>),
+    Tested(usize),
+    Previewed(Vec<model::Head>, usize),
+    Kept,
+    Reverted,
+}
+
+pub(crate) fn perform(stage: &mut dyn StageSide, action: DisplayAction) -> Result<Effect, String> {
+    match action {
+        DisplayAction::Identify => Ok(Effect::Identified(stage.identified())),
+        DisplayAction::Test(heads) => stage.arrangement(&heads, false).map(Effect::Tested),
+        DisplayAction::Preview(heads) => {
+            let changes = stage.arrangement(&heads, true)?;
+            Ok(Effect::Previewed(heads, changes))
+        }
+        DisplayAction::Keep => stage.keep_arrangement().then_some(Effect::Kept)
+            .ok_or_else(|| "The preview has ended. Start a new preview to keep an arrangement.".into()),
+        DisplayAction::Revert => stage.revert_arrangement()?.then_some(Effect::Reverted)
+            .ok_or_else(|| "No arrangement is being previewed.".into()),
+    }
+}
+
+pub(crate) fn publish(poster: &lince_content::jobs::Poster, effect: Effect) {
+    poster.post(move |w| {
+        let Some(me) = w.ext::<Installed>() else { return };
+        let message = match effect {
+            Effect::Identified(displays) => {
+                me.component.identify(w, &displays);
+                match displays.len() {
+                    0 => "No display has a visible workspace.".to_owned(),
+                    1 => format!("The display shows its number and name for {} seconds.", SHOW_NS / 1_000_000_000),
+                    n => format!("{n} displays show their numbers and names for {} seconds.", SHOW_NS / 1_000_000_000),
+                }
+            }
+            Effect::Tested(0) => "The displays show this arrangement already.".into(),
+            Effect::Tested(1) => "One change is available. Preview it to see whether the display accepts it.".into(),
+            Effect::Tested(n) => format!("{n} changes are available. Preview them to see whether the displays accept them."),
+            Effect::Previewed(heads, _) => {
+                *me.previewed.borrow_mut() = heads;
+                format!("Previewing for {} seconds. Choose “Keep arrangement” to keep it. Otherwise every display goes back by itself.", trial_seconds())
+            }
+            Effect::Kept => {
+                let heads = me.previewed.take();
+                work(w, &me, park(move |doc: &mut Doc| put_choices(doc, &heads)),
+                    Answer::Saved(Section::Displays, KEPT));
+                return;
+            }
+            Effect::Reverted => {
+                me.previewed.borrow_mut().clear();
+                "The displays are back to their previous arrangement.".into()
+            }
+        };
+        me.component.say(w, Section::Displays, &message);
+    });
+}
+
+pub(crate) fn enqueue(w: &World, job: StageJob) -> Result<(), String> {
+    let me = w.ext::<Installed>().ok_or(NO_HOST)?;
+    let adder = me.adder.as_ref().ok_or(NO_HOST)?;
+    adder.desktop(job).then_some(()).ok_or_else(|| NO_HOST.into())
+}
+
 /// Carries out what the editor asked about the displays together.
 pub(super) fn carry_out(w: &mut World, me: &Rc<Installed>, action: DisplayAction) {
-    let Some(adder) = me.adder.clone() else {
-        return me.component.say(w, Section::Displays, NO_HOST);
-    };
     let poster = w.poster();
-    let job: StageJob = Box::new(move |stage: &mut dyn StageSide| {
-        let say = |said: String, then: Box<dyn FnOnce(&mut World, &Rc<Installed>) + Send>| {
-            poster.post(move |w: &mut World| {
-                let Some(me) = w.ext::<Installed>() else {
-                    return;
-                };
-                then(w, &me);
-                if !said.is_empty() {
-                    me.component.say(w, Section::Displays, &said);
-                }
-            });
-        };
-        let nothing = || -> Box<dyn FnOnce(&mut World, &Rc<Installed>) + Send> {
-            Box::new(|_: &mut World, _: &Rc<Installed>| {})
-        };
-        match action {
-            DisplayAction::Identify => {
-                let displays = stage.identified();
-                let said = match displays.len() {
-                    0 => "No display that is on shows a workspace to put a label on.".to_string(),
-                    1 => format!(
-                        "The display shows its number and name for {} seconds.",
-                        SHOW_NS / 1_000_000_000
-                    ),
-                    n => format!(
-                        "{n} displays show their numbers and names for {} seconds.",
-                        SHOW_NS / 1_000_000_000
-                    ),
-                };
-                say(
-                    said,
-                    Box::new(move |w: &mut World, me: &Rc<Installed>| {
-                        me.component.identify(w, &displays)
-                    }),
-                );
-            }
-            DisplayAction::Test(heads) => {
-                let said = match stage.arrangement(&heads, false) {
-                    Ok(0) => "The displays show this arrangement already.".to_string(),
-                    Ok(1) => "This arrangement can be asked for: 1 change. Nothing was changed; whether the display takes it shows in a preview.".to_string(),
-                    Ok(n) => format!("This arrangement can be asked for: {n} changes. Nothing was changed; whether the displays take them shows in a preview."),
-                    Err(why) => format!("Not possible: {why}"),
-                };
-                say(said, nothing());
-            }
-            DisplayAction::Preview(heads) => match stage.arrangement(&heads, true) {
-                Ok(_) => say(
-                    format!(
-                        "Previewing for {} seconds. Choose \"Keep arrangement\" to keep it; otherwise every display goes back by itself.",
-                        trial_seconds()
-                    ),
-                    Box::new(move |_: &mut World, me: &Rc<Installed>| {
-                        *me.previewed.borrow_mut() = heads
-                    }),
-                ),
-                Err(why) => say(format!("Not changed: {why}"), nothing()),
-            },
-            DisplayAction::Keep => {
-                if stage.keep_arrangement() {
-                    say(
-                        String::new(),
-                        Box::new(|w: &mut World, me: &Rc<Installed>| {
-                            let heads = me.previewed.take();
-                            work(
-                                w,
-                                me,
-                                park(move |doc: &mut Doc| put_choices(doc, &heads)),
-                                Answer::Saved(Section::Displays, KEPT),
-                            );
-                        }),
-                    );
-                } else {
-                    say(
-                        "No arrangement is being previewed: nothing to keep.".to_string(),
-                        Box::new(|_: &mut World, me: &Rc<Installed>| {
-                            me.previewed.borrow_mut().clear()
-                        }),
-                    );
-                }
-            }
-            DisplayAction::Revert => {
-                let said = match stage.revert_arrangement() {
-                    Ok(true) => "The displays are going back to what they showed.".to_string(),
-                    Ok(false) => "No arrangement is being previewed.".to_string(),
-                    Err(why) => format!("Not all back yet; it is tried again every second: {why}"),
-                };
-                say(
-                    said,
-                    Box::new(|_: &mut World, me: &Rc<Installed>| me.previewed.borrow_mut().clear()),
-                );
-            }
+    let job: StageJob = Box::new(move |stage| {
+        let finishing = matches!(action, DisplayAction::Keep | DisplayAction::Revert);
+        match perform(stage,action) {
+            Ok(effect) => publish(&poster,effect),
+            Err(why) => poster.post(move |w| {
+                let Some(me) = w.ext::<Installed>() else { return };
+                if finishing { me.previewed.borrow_mut().clear(); }
+                me.component.say(w, Section::Displays, &why);
+            }),
         }
     });
-    if !adder.desktop(job) {
-        me.component.say(w, Section::Displays, NO_HOST);
+    if let Err(why) = enqueue(w,job) {
+        me.component.say(w, Section::Displays, &why);
     }
 }
 

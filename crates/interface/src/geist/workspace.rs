@@ -50,8 +50,10 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
-        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
+        "controls":control::verbs(),"presentation":presentation::describe(),"reads":["display","workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
         "media":media::describe(),
+        "display":display::describe(),
+        "display_address":"Read display for connected head names and the current preview. Preview and Keep are separate reviewed requests. Keep and Revert take the preview identifier.",
         "files":files::describe(),
         "file_address":"Select an Explorer placement and a folder from its file_roots. Use its part and relative paths. A move can include a second root part. Every change needs review.",
         "selection":["select"],

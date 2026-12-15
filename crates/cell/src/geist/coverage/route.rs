@@ -4,6 +4,7 @@ use super::*;
 
 pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
     match (owner, family) {
+        ("desktop", "display") if member != "identify" => &[("desktop", "park")],
         ("desktop", "presentation" | "shortcuts" | "workspace" | "settings" | "files") =>
             &[("desktop", "nested"), ("desktop", "park")],
         ("desktop" | "design", _) =>
@@ -26,6 +27,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
             "interface/src/geist/document.rs::invoke",
         ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
         ("desktop", "files") => "interface/src/geist/files.rs::invoke",
+        ("desktop", "display") => "interface/src/geist/display.rs::invoke",
         ("desktop", "organ" | "castle" | "transfer-simulation") => "interface/src/geist/features.rs::invoke",
         ("desktop", "placement" | "mesh") => "interface/src/canvas_host/topology/behavior.rs::perform",
         ("desktop", "controls") => "interface/src/geist/control.rs::invoke",
@@ -77,6 +79,7 @@ fn subject(family: &str) -> &str {
         "placement" | "mesh" => "placement and selected mesh",
         "organ" => "local component library",
         "files" => "mounted File Explorer and writable grant",
+        "display" => "current arrangement of connected displays",
         "castle" => "saved selection",
         "transfer-simulation" => "transfer preview",
         "imported" => "private scene branch and copy path",
@@ -105,7 +108,7 @@ fn subject(family: &str) -> &str {
 pub(super) fn address(family: &str, member: &str) -> Option<String> {
     match family {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
-        | "files"
+        | "files" | "display"
         | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
         "simulation-edits" => Some(format!("simulation/edit/{member}")),
         "simulation-reads" => Some(member.into()),
@@ -172,6 +175,8 @@ fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
         ("form-triggers" | "form-effects" | "port-causality", _) => Some("kernel/src/form.rs::check"),
         ("items", _) => Some("interface/src/store.rs::declare_in"),
         ("files", _) => Some("interface/src/adapter/files/operations.rs::commit"),
+        ("display", _) => Some("interface/src/desktop_settings/arrangement.rs::perform"),
+        ("desktop-reads", "display") => Some("interface/src/geist/display.rs::snapshot"),
         _ => None,
     }
 }
@@ -204,10 +209,28 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     };
     let entry = match (family, member) {
         ("design", "desk") => "interface/src/geist/design/edits.rs::invoke",
+        ("desktop-reads", "display") => "interface/src/geist/display.rs::invoke",
         _ => path(owner, family),
     };
     add("owner", entry)?;
     if let Some(handler) = scoped_handler(family, member) { add("dispatch", handler)?; }
+    if family == "display" || (family == "desktop-reads" && member == "display") {
+        add("Stage job","interface/src/geist/display.rs::dispatch")?;
+        add("current preview","stage/src/stage/displays.rs::confirmable_arrangement")?;
+    }
+    if family == "display" {
+        add("manual change","interface/src/desktop_settings/arrangement.rs::carry_out")?;
+        add("request","interface/src/geist/display.rs::requested")?;
+        add("receipt","interface/src/desktop_settings/arrangement.rs::publish")?;
+        match member {
+            "identify" => {},
+            "test" => add("validate","stage/src/stage/displays.rs::test_arrangement")?,
+            "preview" => add("trial","stage/src/stage/displays.rs::try_arrangement")?,
+            "keep" => add("confirm","stage/src/stage/displays.rs::keep_arrangement")?,
+            "revert" => add("restore","stage/src/stage/displays.rs::revert_arrangement")?,
+            _ => return Err(format!("Classify display operation {member}")),
+        }
+    }
     if family == "files" {
         add("manual change","interface/src/adapter/files.rs::change")?;
         add("discovery","interface/src/geist/files.rs::discover")?;

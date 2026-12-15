@@ -341,6 +341,18 @@ impl Catalogue {
         // A partial template is intentionally visible for parameter editing.
         self.operations("desktop", v, &["workspace","presentation","component","document",
             "organ","castle","placement","mesh","transfer-simulation"]);
+        if entries(v,"reads").any(|r|r=="display") {
+            self.push("Current displays and preview",call("display",""));
+            for (member,args) in [
+                ("display/identify", Value::Null),
+                ("display/test", json!({"heads":[{"name":""}]})),
+                ("display/preview", json!({"heads":[{"name":""}]})),
+                ("display/keep", json!({"preview":""})),
+                ("display/revert", json!({"preview":""})),
+            ] {
+                self.push("",Call {args,..call(member,"")});
+            }
+        }
         let Some(uid) = v["uid"].as_str() else { return };
         if uid.starts_with("window/") {
             self.push(v["title"].as_str().unwrap_or(uid), call("window", uid));

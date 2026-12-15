@@ -44,6 +44,11 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "typed Geist request or permitted binding composition",
             "private revision, review, release and recovery",
         ),
+        "desktop" if family=="display" => (
+            "currently connected outputs and preview deadline",
+            "empty subject and part, display read or display/<op>",
+            "reviewed temporary change followed by separate confirmation for persistence",
+        ),
         "desktop" if family=="files" => (
             "File Explorer placement and root hash",
             "files/<op> within the current writable grant",
@@ -80,7 +85,7 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "port-conversions" => "laboratory ports, checked Link",
         "simulation" | "simulation-reads" => "design simulation/<op> on a named private session",
         "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
-        "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" =>
+        "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" | "display" =>
             "desktop <family>/<op> with the approved native address",
         "imported" => "design imported/<op> on a private document branch, with a copy UID and optional element path",
         "desk" => "design desk/<op> on the live desk grant UID and an offered local target",
@@ -143,10 +148,16 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "desktop-events" => ("output", "event", "native input and mounted incarnation", "owner gesture"),
         "area-events" => ("output", "event", "current area and member incarnations", "committed crossing"),
         "media-events" => ("output", "event", "source grant and score disclosure", "Square pulse"),
+        "desktop-reads" if member=="display" => ("output", "value", "empty subject and part on attached desktop", "connected outputs and active trial"),
         "desktop-reads" => ("output", "value", "visible local subject", "native inspector"),
         "media" => ("input", "event", "local Square and source grant", "media controls"),
         "organ" | "castle" => ("input", "event", "local library and selection", "native library"),
         "files" => ("input", "event", "local operator and writable grant", "file manager"),
+        "display" if member=="identify" => ("input", "event", "attached desktop", "monitor labels"),
+        "display" if member=="preview" => ("input", "event", "reviewed Park trial", "temporary arrangement"),
+        "display" if member=="keep" => ("input", "event", "reviewed Park confirmation before deadline", "current trial"),
+        "display" if member=="revert" => ("input", "event", "current Park trial before deadline", "restore displays"),
+        "display" => ("input", "event", "Park output configuration", "test arrangement"),
         "placement" | "mesh" => ("input", "event", "current placement", "native placement editor"),
         "transfer-simulation" => ("input", "event", "authorized Transfer projection", "native simulation"),
         "imported" => ("input", "event", "private branch and selected occurrence", "document edit"),

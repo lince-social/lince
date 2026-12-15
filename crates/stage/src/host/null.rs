@@ -42,6 +42,8 @@ pub struct NullHost {
     outs: Vec<Out>,
     /// Frames presented, per output (for tests).
     pub presented: Vec<u64>,
+    simulated: Option<Vec<super::OutputState>>,
+    refuse_next_change: bool,
 }
 
 impl std::fmt::Debug for NullHost {
@@ -111,7 +113,23 @@ impl NullHost {
             descs,
             outs,
             presented,
+            simulated: None,
+            refuse_next_change: false,
         })
+    }
+
+    /// Opt into simulated arrangement controls in an isolated Stage fixture.
+    /// Ordinary null sessions still expose no display configuration rights.
+    pub fn simulate_display_controls(&mut self) {
+        self.simulated = Some(self.descs.iter().map(|output| super::OutputState {
+            enabled:true, scale:output.scale, position:None, adaptive_sync:false,
+            adaptive_sync_capable:true, rotation:super::magnify::QuarterTurn::Normal,
+        }).collect());
+    }
+
+    /// Exercise recovery after a failed virtual modeset without touching a device.
+    pub fn refuse_next_display_change(&mut self) {
+        self.refuse_next_change = true;
     }
 
     /// Changes what output `o` describes (its mode, scale or phase), as a mode set would; the
@@ -129,6 +147,35 @@ impl NullHost {
 impl Host for NullHost {
     fn outputs(&self) -> &[OutputDesc] {
         &self.descs
+    }
+
+    fn output_state(&self, o: OutputId) -> Option<super::OutputState> {
+        self.simulated.as_ref()?.get(o).copied()
+    }
+
+    fn change_output(&mut self, o: OutputId, change:super::OutputChange) -> Result<(),String> {
+        use super::OutputChange;
+        if std::mem::take(&mut self.refuse_next_change) {
+            return Err("The virtual display refused this change".into());
+        }
+        let states = self.simulated.as_mut().ok_or("No simulated display controls")?;
+        if change == OutputChange::Enabled(false)
+            && !states.iter().enumerate().any(|(i,s)| i != o && s.enabled) {
+            return Err("Keep at least one display enabled".into());
+        }
+        let state = states.get_mut(o).ok_or("Display disconnected")?;
+        match change {
+            OutputChange::Enabled(on) => state.enabled = on,
+            OutputChange::Scale(scale) => {
+                if !(0.5..=4.).contains(&scale) { return Err("Scale outside display range".into()); }
+                state.scale = scale;
+                self.descs[o].scale = scale;
+            }
+            OutputChange::Position(position) => state.position = position,
+            OutputChange::AdaptiveSync(on) => state.adaptive_sync = on,
+            OutputChange::Rotation(turn) => state.rotation = turn,
+        }
+        Ok(())
     }
 
     fn sources(&self) -> Vec<BorrowedFd<'_>> {

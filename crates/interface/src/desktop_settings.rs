@@ -51,7 +51,7 @@ use crate::adding::Adder;
 use crate::desktop::{Action, Program};
 use crate::input_settings::InputSettings;
 
-mod arrangement;
+pub(crate) mod arrangement;
 mod rules;
 
 /// The scale of a display for which none is chosen ("the display's own"): what the displays'
@@ -143,6 +143,9 @@ pub trait StageSide {
     fn arrangement(&mut self, heads: &[model::Head], preview: bool) -> Result<usize, String>;
     /// Keeps the arrangement being previewed; whether one was.
     fn keep_arrangement(&mut self) -> bool;
+    /// Present only during the exact preview that can still be kept.
+    fn confirmable_arrangement(&self) -> Option<(u64,u64)>;
+    fn display_state(&self, output: usize) -> Option<lince_stage::host::OutputState>;
     /// Puts every display back as it was before the preview, now; whether one was previewed.
     fn revert_arrangement(&mut self) -> Result<bool, String>;
     /// The touch screens and tablets the host reads now; `None` where the host reads none of its
@@ -374,6 +377,14 @@ impl<H: Host> StageSide for Stage<H> {
         } else {
             self.test_arrangement(&asks)
         }
+    }
+
+    fn confirmable_arrangement(&self) -> Option<(u64,u64)> {
+        Stage::confirmable_arrangement(self)
+    }
+
+    fn display_state(&self, output: usize) -> Option<lince_stage::host::OutputState> {
+        Stage::output_state(self,output)
     }
 
     fn keep_arrangement(&mut self) -> bool {

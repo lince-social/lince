@@ -76,6 +76,10 @@ pub(crate) enum Step {
 pub(crate) struct ArrangementTrial {
     /// What puts each change back, in the order the changes were made: undone from the end.
     pub undo: Vec<Step>,
+    /// A retry after a partial rollback must never be accepted as a preview.
+    reverting: bool,
+    /// Distinct even for two identical trials in one virtual clock tick.
+    generation: u64,
     /// When everything goes back unless kept.
     pub deadline: Ns,
 }
@@ -265,8 +269,12 @@ impl<H: Host> Stage<H> {
         if steps.is_empty() {
             return Err("The displays show this arrangement already.".into());
         }
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         self.seat.arrangement_trial = Some(ArrangementTrial {
+            generation: NEXT.fetch_add(1, Ordering::Relaxed),
             undo: Vec::with_capacity(steps.len()),
+            reverting: false,
             deadline: now_ns().saturating_add(ARRANGEMENT_TRIAL_NS),
         });
         for &(step, back) in &steps {
@@ -292,7 +300,19 @@ impl<H: Host> Stage<H> {
     /// "Keep": the deadline is disarmed and the displays stay as they are. Whether an
     /// arrangement was being tried.
     pub fn keep_arrangement(&mut self) -> bool {
+        // A queued confirmation can run before the next tick after expiry.
+        self.arrangement_trial_tick(now_ns());
+        if self.seat.arrangement_trial.as_ref().is_some_and(|t| t.reverting) {
+            return false;
+        }
         self.seat.arrangement_trial.take().is_some()
+    }
+
+    /// Only a complete and unexpired preview can receive confirmation.
+    pub fn confirmable_arrangement(&self) -> Option<(u64,Ns)> {
+        self.seat.arrangement_trial.as_ref()
+            .filter(|t| !t.reverting && now_ns() < t.deadline)
+            .map(|t| (t.generation,t.deadline))
     }
 
     /// "Revert": puts every display back as it was before the trial, now, newest change first.
@@ -317,6 +337,8 @@ impl<H: Host> Stage<H> {
                 refused.reverse();
                 self.seat.arrangement_trial = Some(ArrangementTrial {
                     undo: refused,
+                    reverting: true,
+                    generation: trial.generation,
                     deadline: now_ns().saturating_add(NS_PER_SEC),
                 });
                 Err(why)

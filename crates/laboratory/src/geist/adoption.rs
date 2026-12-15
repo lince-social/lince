@@ -645,10 +645,7 @@ mod tests {
         use std::time::Instant;
         for count in [1usize, 10, 100] {
             let dir = tempfile::tempdir().unwrap();
-            let mut prepare = Vec::new();
-            let mut decision = Vec::new();
-            let mut acknowledgement = Vec::new();
-            let mut reopen = Vec::new();
+            let mut samples = Vec::with_capacity(101);
             let mut parent = None;
             for i in 0..=100u64 {
                 let mut payload = vec![0u8; count * 4096];
@@ -661,53 +658,60 @@ mod tests {
                     reservations: BTreeMap::new(),
                     products: BTreeMap::from([(Product::Evidence, payload)]),
                 };
+                let submitted = Instant::now();
                 let mut b = Branch::open(dir.path()).unwrap();
                 let start = Instant::now();
-                let mut ready = start;
-                let mut durable = start;
-                let root = b
-                    .commit(
-                        &change,
-                        |_| Ok(()),
-                        |phase| {
-                            match phase {
-                                Phase::Prepared => ready = Instant::now(),
-                                Phase::Head => durable = Instant::now(),
-                                _ => (),
-                            }
-                            Ok(())
-                        },
-                    )
-                    .unwrap();
+                let mut validated = None;
+                let mut durable = None;
+                let mut published = None;
+                let root = b.commit(
+                    &change,
+                    |manifest| {
+                        assert_eq!(manifest.source, change.source);
+                        assert_eq!(manifest.actor, change.actor);
+                        assert_eq!(manifest.transaction, change.transaction);
+                        assert_eq!(manifest.parent, parent);
+                        validated = Some(Instant::now());
+                        Ok(())
+                    },
+                    |phase| {
+                        match phase {
+                            Phase::Head => durable = Some(Instant::now()),
+                            Phase::Published => published = Some(Instant::now()),
+                            _ => (),
+                        }
+                        Ok(())
+                    },
+                ).unwrap();
                 let ack = Instant::now();
+                let ready = validated.unwrap();
+                let synced = durable.unwrap();
+                let visible = published.unwrap();
                 drop(b);
-                let b = Branch::open(dir.path()).unwrap();
-                assert_eq!(b.head().unwrap(), Some(root));
-                let reopened = Instant::now();
-                let times = [ready - start, durable - ready, ack - ready, reopened - ack]
-                    .map(|t| t.as_nanos());
-                if i == 0 {
-                    println!("cold {count} pages prepare, durable, ack, reopen ns {times:?}");
-                } else {
-                    prepare.push(times[0]);
-                    decision.push(times[1]);
-                    acknowledgement.push(times[2]);
-                    reopen.push(times[3]);
-                }
+                let mut reopened = Branch::open(dir.path()).unwrap();
+                assert_eq!(reopened.head().unwrap(), Some(root));
+                assert_eq!(reopened.published(change.actor, change.transaction).unwrap(), Some(root));
+                let recovered = Instant::now();
+                assert_eq!(reopened.publish(&change, |_| panic!("retry revalidated")).unwrap(), root);
+                let retried = Instant::now();
+                samples.push(serde_json::json!({
+                    "open_ns": (start-submitted).as_nanos(),
+                    "prepare_ns": (ready-start).as_nanos(),
+                    "durable_ns": (synced-ready).as_nanos(),
+                    "publish_ns": (visible-synced).as_nanos(),
+                    "ack_ns": (ack-ready).as_nanos(),
+                    "total_ns": (ack-submitted).as_nanos(),
+                    "reopen_ns": (recovered-ack).as_nanos(),
+                    "retry_ns": (retried-recovered).as_nanos()
+                }));
                 parent = Some(root);
             }
-            for (phase, mut values) in [
-                ("prepare", prepare),
-                ("durable", decision),
-                ("ack", acknowledgement),
-                ("reopen", reopen),
-            ] {
-                values.sort_unstable();
-                println!(
-                    "{count} pages {phase} ns p50={} p95={} p99={} worst={}",
-                    values[49], values[94], values[98], values[99]
-                );
-            }
+            let cold = samples.remove(0);
+            println!("GEIST_HOST {}", serde_json::json!({
+                "scope":"adoption","pages":count,"bytes":count*4096,"cold":cold,
+                "samples":samples,"writer":"exclusive","queue_ns":0,"conflicts":0,
+                "validations":101,"recovered_receipts":101,"duplicate_retries":101
+            }));
         }
     }
 

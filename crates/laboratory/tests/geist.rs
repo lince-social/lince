@@ -452,6 +452,20 @@ fn integrated_studies_one_worker_binary() {
         // Keep the exact capture measured by the final matrix row. Repeated
         // evidence may be identical while elapsed time and enforcement differ.
         let c = fresh;
+        if let Subject::Learn(Study::Swing { seed, epochs, reinforcement }) = &c.input.subject {
+            let Evidence::Learning(report) = &c.report.evidence else {
+                panic!("Missing controller comparison");
+            };
+            let data = &report.evidence;
+            assert_eq!(report.summary, c.report.summary);
+            println!("GEIST_SWING {}", serde_json::json!({
+                "seed":seed, "epochs":epochs, "reinforcement":reinforcement,
+                "successes":data["learned"]["successes"],
+                "reference":data["reference"]["successes"],
+                "recommended":data["recommended"], "summary":report.summary,
+                "trace":matrix.trials.last().unwrap().trace_digest
+            }));
+        }
         if !c.report.feasible {
             failures.push(c.report.summary.clone());
         }

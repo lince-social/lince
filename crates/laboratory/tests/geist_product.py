@@ -29,6 +29,8 @@ PLAN = "test-laboratory-geist_plan"
 DISPATCH = "test-cell-geist_dispatch"
 COVERAGE = "test-cell-geist_coverage"
 JOURNEY = "captured_site_through_a_fresh_occupied_branch_and_authorized_undo"
+HOST = "test-laboratory-geist_host"
+HOST_PROBE = runpy.run_path(str(Path(__file__).with_name("geist_host.py")))
 METERS = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
 MEASURE = METERS | {"test-laboratory-geist_seeds"}
 STAGES = [f"{n:02}" for n in range(1, 17)]
@@ -301,6 +303,30 @@ def collect_tests(status, output, report, selected):
         path = output / "matrix.json"
         path.write_text(rows[0])
         trials = matrix["trials"]
+        labels = {}
+        for line in content.splitlines():
+            if not line.startswith("GEIST_SWING "):
+                continue
+            study = json.loads(line.split(" ", 1)[1])
+            ppo = study["reinforcement"]
+            name = "reinforce" if ppo else "learn"
+            label = "Swing reinforcement (PPO)" if ppo else "Swing supervised"
+            paired = [row for row in trials if row["fixture"] == label and row["seed"] == 7]
+            require(type(ppo) is bool and name not in labels and study["seed"] == 7
+                    and study["epochs"] == 4 and len(paired) == 2
+                    and all(t["trace_digest"] == study["trace"] for t in paired)
+                    and study["recommended"] in {"energy", "learned"}, study)
+            for trial in paired:
+                scores = {m["reference"]: m["observed"] for m in trial["measurements"]}
+                require(study["successes"] == [scores[f"held starts at {n} degrees"] for n in (10, 20, 30)]
+                        and scores["matched energy reference"] == 48
+                        and study["reference"] == [16, 16, 16], study)
+            expected = (f"Learned policy passed {sum(study['successes'])}/48 trials, "
+                        f"energy control passed 48/48. Prefer {study['recommended']}")
+            require(expected == study["summary"], study)
+            labels[name] = expected
+        require(set(labels) == {"learn", "reinforce"}, "Missing swing controller evidence")
+        (output / "training-labels.json").write_text(json.dumps(labels, indent=2))
         checks = [m for trial in trials for m in trial["measurements"]]
         verdicts = {label: sum(m["verdict"] == label for m in checks)
                     for label in sorted({m["verdict"] for m in checks})}
@@ -349,7 +375,15 @@ def host_counters():
         pair = line.split()
         if len(pair) == 2 and pair[1].isdecimal():
             stats[pair[0]] = int(pair[1])
+    throttle = {}
+    for kind in ("core", "package"):
+        for counter in Path("/sys/devices/system/cpu").glob(
+                f"cpu[0-9]*/thermal_throttle/{kind}_throttle_count"):
+            value = lines(counter)
+            if value and value[0].isdecimal():
+                throttle[f"{counter.parents[1].name}-{kind}"] = int(value[0])
     return {"cpu": cpu, "logical_cores": os.cpu_count(), "cgroup_cpu": stats or None,
+            "throttle_counts": throttle or None,
             "gpu": "unused in the headless decision loop", "clock": "monotonic"}
 
 
@@ -734,6 +768,11 @@ def main():
     require(not any(output.iterdir()), "Use a fresh evidence directory for each run")
     build = json.loads((bundle / "suite.json").read_text())
     meters = MEASURE
+    if HOST in args.only:
+        require(args.performance and args.only == [HOST]
+                and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
+                "Run the host profiles separately with --performance and LINCE_GEIST_EXCLUSIVE=1")
+        meters = {HOST}
     if args.performance and DISPATCH in args.only:
         require(args.only == [DISPATCH] and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
                 "Run dispatch timing alone with LINCE_GEIST_EXCLUSIVE=1")
@@ -762,7 +801,9 @@ def main():
         try:
             # Unix socket names include the entire path. Keep temporary Cell
             # profiles short even when the evidence directory is deeply nested.
-            with tempfile.TemporaryDirectory(prefix="geist-", dir="/tmp") as raw:
+            # Measure the repository disk. /tmp can be a memory filesystem.
+            base = output if name == HOST else Path("/tmp")
+            with tempfile.TemporaryDirectory(prefix="geist-", dir=base) as raw:
                 root = Path(raw)
                 env = scratch(root)
                 if (args.full and not args.only and not args.performance
@@ -774,7 +815,7 @@ def main():
                     env["LINCE_GEIST_COVERAGE_CASES"] = str(output / "coverage-cases.jsonl")
                 if name == "test-interface-lince_interface":
                     env["LINCE_GEIST_DESKTOP_CASES"] = str(output / "desktop-cases.json")
-                if name == DISPATCH and name in meters:
+                if name in {DISPATCH, HOST} and name in meters:
                     env["LINCE_GEIST_EXCLUSIVE"] = "1"
                 if name in meters:
                     measurement = output / (name + ".json")
@@ -789,18 +830,25 @@ def main():
                 if argv:
                     with (output / (name + ".log")).open("w") as log:
                         limit = 21600 if name == DISPATCH and name in meters else (
+                            21600 if name == "test-laboratory-geist_timing" else
                             7200 if args.full or name in meters else 1800)
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
                                                 timeout=limit)
                     status["exit_code"] = result.returncode
+                    if name in {HOST, "test-laboratory-lince_laboratory"} and (name == HOST or args.full):
+                        profile = measurement if name == HOST else output / "host-correctness.json"
+                        status["host_failures"] = HOST_PROBE["collect"](
+                            output / (name + ".log"), profile, reference=name == HOST)
                     if name in meters and measurement.exists():
                         status["measurement"] = measurement.name
                         status["measurement_sha256"] = digest(measurement)
                     if name.startswith("test-"):
                         collect_tests(status, output, report, args.plan_stage)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
+                    require(not status.get("host_failures"), status.get("host_failures"))
                     if name in meters:
-                        require("measurement" in status and status["tests"]["passed"] == 1,
+                        expected = len(HOST_PROBE["CASES"]) if name == HOST else 1
+                        require("measurement" in status and status["tests"]["passed"] == expected,
                                 "Missing measurement or test verdict")
                 else:
                     journey(bundle / "lince-headless", env, root, output)
@@ -833,6 +881,11 @@ def main():
         if not name.startswith("test-"):
             continue
         flags = ["--test-threads=1"]
+        if name == HOST:
+            if args.performance and name in meters:
+                stage(name, [bundle / name, *flags, "--ignored", "--show-output",
+                             "--exact", *HOST_PROBE["CASES"]])
+            continue
         if name == DISPATCH:
             # Equivalence belongs to the whole regular pass. Measuring
             # this same executable requires a separate exclusive dispatch.
@@ -885,12 +938,12 @@ def main():
         drive("interface", "all")
         if "lince" in build["programs"]:
             stage("study-restarts", [sys.executable, "-IB", Path(__file__).with_name("geist_studies.py"),
-                                     bundle / "lince", "--output", output / "study-restarts.json"])
+                                     bundle / "lince", "--output", output / "study-restarts.json",
+                                     "--training", output / "training-labels.json"])
     measured = {r["case"] for r in report["runs"] if r["outcome"] == "pass"}
-    if METERS.issubset(measured):
-        report["hardware_budgets"] = "passed on recorded host"
-    elif args.performance and any(r["case"] in METERS and r["outcome"] == "fail" for r in report["runs"]):
-        report["hardware_budgets"] = "not confirmed on recorded host"
+    if args.performance and (meters - {"test-laboratory-geist_seeds"}):
+        report["measured_programs"] = sorted(meters & measured)
+        report["hardware_budgets"] = "review the individual measured budgets on this host"
     if args.compare_matrix and (output / "matrix.json").is_file():
         report["comparison"] = compare_matrices(args.compare_matrix, output / "matrix.json")
     gaps = join_report(output, report)

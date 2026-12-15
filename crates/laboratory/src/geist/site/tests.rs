@@ -785,6 +785,7 @@ fn measure_context_cold_warm_and_one_visible_delta() {
             warm.push(t.elapsed().as_nanos());
             assert_eq!(first.encoded, original.encoded);
         }
+        let ordered = warm.clone();
         warm.sort_unstable();
         assert_eq!(host.stats.cache_hits, 100);
         let slot = selected[0].placement;
@@ -807,9 +808,13 @@ fn measure_context_cold_warm_and_one_visible_delta() {
         assert!(delta.encoded.len() < original.encoded.len());
         assert!(original.encoded.len() <= 32_768 && delta.tokens <= 32_768);
         assert_eq!(host.stats.cache_hits, 100);
-        eprintln!(
-            "{}",
+        assert_eq!(original.tokens, original.encoded.len());
+        assert!(original.tokens + q.reply_tokens <= q.token_limit);
+        println!(
+            "GEIST_HOST {}",
             serde_json::json!({
+                "scope":"context","samples_ns":ordered,
+                "reply_tokens":q.reply_tokens,"token_limit":q.token_limit,
                 "placements":count, "build_ns":index.as_nanos(), "cold_ns":cold.as_nanos(),
                 "warm_p50_ns":warm[49], "warm_p95_ns":warm[94], "warm_p99_ns":warm[98],
                 "warm_worst_ns":warm[99], "warm_target_met":warm[94]<=50_000_000,

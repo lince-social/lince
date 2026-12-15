@@ -27,6 +27,10 @@ for line in Path(sys.argv[1]).read_text().splitlines():
         name = f"test-{package}-{target['name']}"
         if kind == "bin":
             continue
+        # Keep the regular library tests and their optimized hardware cases
+        # side by side, including when a single combined bundle was requested.
+        if kind == "lib" and package == "laboratory" and "release" in path.parts:
+            name = "test-laboratory-geist_host"
     elif target["name"] in {"lince", "lince-laboratory-worker", "lingua", "particle"}:
         name = target["name"]
         # Building the extra meters in a regular checkout links a release
@@ -48,7 +52,7 @@ for line in Path(sys.argv[1]).read_text().splitlines():
 required = {"lince-laboratory-worker", "test-laboratory-geist", "test-laboratory-geist_learning"}
 if "--measurements" in sys.argv:
     required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations",
-                     "test-laboratory-geist_seeds", "test-cell-geist_dispatch"})
+                     "test-laboratory-geist_seeds", "test-laboratory-geist_host", "test-cell-geist_dispatch"})
 else:
     required.update({"test-laboratory-geist_plan", "lingua", "particle", "lince", "lince-headless",
                      "test-cell-geist", "test-engine-karma_geist", "test-cell-geist_karma",

@@ -99,7 +99,7 @@ jobs:
           assemble build -p geist --example particle || failed=1
           assemble build -p lingua || failed=1
           if [[ "${{ inputs.measurement }}" == "true" ]]; then
-            assemble test --release --no-run -p lince-laboratory --test geist_timing --test geist_allocations --test geist_seeds || failed=1
+            assemble test --release --no-run -p lince-laboratory --lib --test geist_timing --test geist_allocations --test geist_seeds || failed=1
           fi
           exit "$failed"
       - name: Prepare the regular suite and record the archive digest
@@ -134,6 +134,14 @@ jobs:
           set -eo pipefail
           mkdir -p target/geist-actions
           bash .github/test-desktop.sh target/geist-suite/lince 2>&1 | tee target/geist-actions/desktop.log
+          if [[ "${{ inputs.acceptance }}" == true ]]; then
+            docker run --rm --network none --user "$(id -u):$(id -g)" --env HOME=/tmp \
+              --mount "type=bind,source=$PWD/target/geist-suite/lince,target=/usr/local/bin/lince,readonly" \
+              --mount "type=bind,source=$PWD/crates/laboratory/tests,target=/tests,readonly" \
+              --mount "type=bind,source=$PWD/target/geist-actions,target=/target" \
+              lince-desktop-test python3 -IB /tests/geist_studies.py /usr/local/bin/lince \
+                --training /target/training-labels.json --host headless --output /target/rendered-studies.json
+          fi
       - name: Retire this run's owner counter key
         if: always()
         run: rm -f "$RUNNER_TEMP/geist-audit-key"
@@ -195,7 +203,7 @@ jobs:
           cargo build --locked --release -p lince-laboratory --bin lince-laboratory-worker \
             --message-format=json-render-diagnostics > target/release.jsonl
           cargo test --locked --release --no-run -p lince-laboratory \
-            --test geist --test geist_learning --test geist_timing --test geist_allocations --test geist_seeds \
+            --lib --test geist --test geist_learning --test geist_timing --test geist_allocations --test geist_seeds \
             --message-format=json-render-diagnostics | tee -a target/release.jsonl \
             | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
           # This binary is measured only on the isolated reference machine.

@@ -15,7 +15,7 @@ import tomllib
 
 
 ROOT = Path("target").resolve()
-METERS = {"geist_timing", "geist_allocations", "geist_seeds"}
+METERS = {"geist_timing", "geist_allocations", "geist_seeds", "geist_host"}
 SEED = "test-laboratory-geist_seeds"
 TRIAL = "test-laboratory-geist"
 STAGES = [f"{i:02}" for i in range(1, 17)]
@@ -63,7 +63,7 @@ def files(folder):
 
 def targets():
     # The generated plan and new owner-side integration programs enter the same
-    # unfiltered pass. The three meters belong exclusively to optimized builds.
+    # unfiltered pass. The meters belong exclusively to optimized builds.
     programs = [p for p in sorted(Path("crates").glob("*/tests/*geist*.rs"))
                 if p.stem not in METERS]
     # Command routing is a legacy entry point into the same dispatch path.
@@ -249,7 +249,18 @@ def seeds(path):
             and data["seeds"] == [7, 17, 27] and len(data["final_starts"]) == 48
             and len(runs) == len(expected) and {(r["method"], r["seed"]) for r in runs} == expected,
             "Missing seed, method or held-out cohort")
+    original = load(Path("crates/laboratory/tests/fixtures/geist/v1/swing-a27d8c2b7.json"))
+    require(data["historical_starts"] == original and len(original) == 48, "Changed regression cohort")
+    for run in runs:
+        old = run["historical_regression"]
+        require(len(old["scores"]) == old["trials"] == 48
+                and old["passed"] == sum(s["feasible"] for s in old["scores"])
+                and old["solver_steps"] == sum(s["steps"] for s in old["scores"])
+                and old["solver_steps"] <= old["step_limit"] == 960000,
+                "Historical exam totals disagree with per-start outcomes")
     return [dict(method=r["method"], seed=r["seed"], passed=r["passed"], feasible=r["feasible"],
+                 historical_passed=r["historical_regression"]["passed"],
+                 historical_steps=r["historical_regression"]["solver_steps"],
                  recommended=r["recommended"], reference=r["reference"]) for r in runs]
 
 

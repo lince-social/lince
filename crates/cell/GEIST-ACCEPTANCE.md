@@ -80,8 +80,21 @@ The full run also opens each study twice using separate desktop processes with a
 
 ```sh
 python3 -IB crates/laboratory/tests/geist_studies.py "$desktop_program" \
+  --training "$full_report/training-labels.json" \
   --host headless --output target/geist-rendered-studies.json
 ```
+
+### Isolated host profiles
+
+On the reference machine, use the verified optimized suite for the three host cases. Keep the output on the local SSD under `target/`. The runner places the private adoption branch under the same directory so that commits exercise the actual disk. Use a fresh extraction when relocating the shipped loader. Run each profile on its own while the other agents and downloads are idle.
+
+```sh
+LINCE_GEIST_EXCLUSIVE=1 python3 -IB crates/laboratory/tests/geist_product.py "$optimized_bundle" \
+  --performance --only test-laboratory-geist_host --revision "$revision" \
+  --output target/geist-host --relocate
+```
+
+The report retains raw observations for 100 warm reads at each population and 100 warm adoptions for each payload size, with cold work separate. The kernel test checks the idle minute, dispatch and cancellation. The display driver measures visible response and additional frontend wakes separately. The regular CI run also validates the sample counts, page limits, clock and recovery without applying hardware latency thresholds.
 
 ## Reading the results
 

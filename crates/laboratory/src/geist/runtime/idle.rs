@@ -156,6 +156,14 @@ fn measure_greeting_idle_and_release() {
         assert_eq!(bank.clock.next_due(), Some(AT));
         let initial = bank.clock.wakes();
         let before = Instant::now();
+        // The regular case checks the full simulated interval in CI.
+        // The isolated release run additionally keeps the live bank armed
+        // for a real minute. Frontend wakes are measured in the Park driver.
+        let wall = count == ADMISSION_LIMIT
+            && std::env::var("LINCE_GEIST_EXCLUSIVE").as_deref() == Ok("1");
+        if wall {
+            std::thread::sleep(std::time::Duration::from_secs(60));
+        }
         bank.run_until(AT - 1).unwrap();
         let idle_ns = before.elapsed().as_nanos();
         let idle_wakes = bank.clock.wakes() - initial;
@@ -184,11 +192,11 @@ fn measure_greeting_idle_and_release() {
         assert_eq!((remaining, next_due), (0, None));
         bank.run_until(AT + SECOND).unwrap();
         assert_eq!(bank.evaluations, count);
-        eprintln!(
-            "{}",
+        println!(
+            "GEIST_HOST {}",
             serde_json::json!({
                 "scope": "headless kernel and local policy",
-                "roles": count, "admission_limit": ADMISSION_LIMIT,
+                "roles": count, "admission_limit": ADMISSION_LIMIT, "wall_minute": wall,
                 "idle_simulated_ns": AT - 1, "kernel_wakes_while_idle": idle_wakes,
                 "idle_evaluations": idle_evaluations, "evaluations_after_trigger": bank.evaluations,
                 "setup_ns": setup_ns, "idle_wall_ns": idle_ns,

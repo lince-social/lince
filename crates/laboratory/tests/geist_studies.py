@@ -30,8 +30,8 @@ STUDIES = (
     ("bell", "Plan bell", "Bell rang 1 times*"),
     ("sequential", "Build in order", "Hillside · *"),
     ("exception", "Allow exceptions", "Hillside · *"),
-    ("learn", "Train swing", "Learned policy passed 37/48 trials, energy control passed 48/48. Prefer energy*"),
-    ("reinforce", "Reinforce", "Learned policy passed 0/48 trials, energy control passed 48/48. Prefer energy*"),
+    ("learn", "Train swing", None),
+    ("reinforce", "Reinforce", None),
 )
 
 
@@ -45,10 +45,12 @@ def header(name, key, timeout):
             f'data "experiment-{key}"\n')
 
 
-def cases():
+def cases(training):
     open_panel = ('wait for button "Geist" in "Laboratory"\n'
                   'click button "Geist" in "Laboratory"\n')
     for key, title, result in STUDIES:
+        if result is None:
+            result = training[key] + "*"
         name = f"geist_extended_{key}"
         yield name, (header(name, key, 320)
                      + 'place "Laboratory"\n' + open_panel
@@ -82,6 +84,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("program", type=Path)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--training", type=Path, required=True,
+                        help="The validated training-labels.json from the same product run")
     parser.add_argument("--host", choices=("null", "headless"), default="null")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -92,7 +96,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="gst-", dir="/tmp") as tmp:
         root = Path(tmp)
         files = {}
-        for name, text in cases():
+        training = json.loads(args.training.read_text())
+        for name, text in cases(training):
             if name in files:
                 raise ValueError(f"Duplicate case {name}")
             files[name] = root / f"{name}.case"

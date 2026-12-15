@@ -25,21 +25,40 @@ pub(crate) struct Request {
     pid: Pid,
     item: ItemId,
     change: Change,
+    fingerprint: String,
     commit: Option<Commit>,
     reply: Reply,
 }
 
 pub(crate) fn post(
-    w: &World, pid: Pid, item: ItemId, change: Change, commit: Option<Commit>, reply: Reply,
+    w: &World,
+    pid: Pid,
+    item: ItemId,
+    change: Change,
+    fingerprint: String,
+    commit: Option<Commit>,
+    reply: Reply,
 ) {
     let Some(service) = w.ext::<Service>() else {
-        let _ = reply.send(Err("Open a saved scene before controlling a placement".into()));
+        let _ = reply.send(Err(
+            "Open a saved scene before controlling a placement".into()
+        ));
         return;
     };
-    let job = Job::Behavior(Request { pid, item, change, commit, reply });
+    let job = Job::Behavior(Request {
+        pid,
+        item,
+        change,
+        fingerprint,
+        commit,
+        reply,
+    });
     if let Err(e) = service.0.try_send(job)
-        && let Job::Behavior(request) = e.into_inner() {
-        let _ = request.reply.send(Err("Scene worker busy or closed".into()));
+        && let Job::Behavior(request) = e.into_inner()
+    {
+        let _ = request
+            .reply
+            .send(Err("Scene worker busy or closed".into()));
     }
 }
 
@@ -63,12 +82,58 @@ fn variant(edit: &Edit, scale: u32, rgb: Option<u32>) -> Result<(u32, Option<u32
 fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
     let (view, version, scene) = host.read()?;
     let pid = req.pid;
-    let p = scene.placements.get(&pid)
-        .filter(|p| Some(p.workspace) == view.active && setting(&scene, pid, crate::practice::KEY).is_none())
+    let p = scene
+        .placements
+        .get(&pid)
+        .filter(|p| {
+            Some(p.workspace) == view.active && setting(&scene, pid, crate::practice::KEY).is_none()
+        })
         .ok_or("Open the original placement in the active workspace")?;
-    let guard = json!([pid.ulid(),p.workspace.ulid(),req.item,version.to_string()]);
+    if req.reply.is_closed()
+        || req
+            .commit
+            .as_ref()
+            .is_some_and(|c| c.expires_at_ms <= now())
+    {
+        return Err("Placement request expired".into());
+    }
+    // Read only a live picker grant. Include the exact bytes in the same
+    // guard as the operation, subject and journal version. A review neither
+    // saves a package nor reports success before the journal responds.
+    let image = if let Change::Placement(PlacementEdit::ImportTexture { source, .. }) = &req.change
+    {
+        if !source.starts_with("file:") {
+            return Err("Choose a granted image".into());
+        }
+        Some(
+            tokio::runtime::Handle::current()
+                .block_on(
+                    host.cell
+                        .engine
+                        .fetch_bytes(None, source, item::MAX_TEXTURE_FILE),
+                )
+                .map_err(|_| "Choose a readable image of at most 8 MiB")?,
+        )
+    } else {
+        None
+    };
+    let digest = image
+        .as_deref()
+        .map(|bytes| blake3::hash(bytes).to_hex().to_string());
+    let guard = json!(
+        nucleus::json::sha256_hex(&(
+            pid.ulid(),
+            p.workspace.ulid(),
+            req.item,
+            version,
+            &req.fingerprint,
+            digest
+        ))
+        .map_err(|e| e.to_string())?
+    );
     if let Some(c) = &req.commit
-        && (c.guard != guard || req.reply.is_closed() || c.expires_at_ms <= now()) {
+        && (c.guard != guard || req.reply.is_closed() || c.expires_at_ms <= now())
+    {
         return Err("Scene changed or placement request expired".into());
     }
     let ops = match &req.change {
@@ -83,12 +148,32 @@ fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
                 "material":facts.material,"light":facts.light,"group":p.group.map(Pid::ulid),
                 "mesh":copies::shown(&scene,p).map(|(_,scale,rgb)|json!({"scale_permille":scale,"colour":rgb}))}));
         }
+        Change::Placement(PlacementEdit::ImportTexture { .. }) => {
+            let pixels = item::decode_texture(image.as_deref().ok_or("Missing texture")?)?;
+            let Some(commit) = &req.commit else {
+                return Ok(
+                    json!({"guard":guard,"review":true,"size":[pixels.width(),pixels.height()]}),
+                );
+            };
+            if req.reply.is_closed() || commit.expires_at_ms <= now() {
+                return Err("Texture request expired".into());
+            }
+            let id = item::save_texture(&host.assets, pixels)?;
+            item::checked_ops(
+                &scene,
+                pid,
+                &PlacementEdit::Texture(id.into()),
+                &host.assets,
+            )?
+        }
         Change::Placement(edit) => item::checked_ops(&scene, pid, edit, &host.assets)?,
         Change::Mesh(edit) => {
-            let (_,scale,rgb) = copies::shown(&scene, p).ok_or("Choose a model placement")?;
-            let (scale,rgb) = variant(edit, scale, rgb)?;
+            let (_, scale, rgb) = copies::shown(&scene, p).ok_or("Choose a model placement")?;
+            let (scale, rgb) = variant(edit, scale, rgb)?;
             if req.commit.is_none() {
-                return Ok(json!({"guard":guard,"review":true,"scale_permille":scale,"colour":rgb}));
+                return Ok(
+                    json!({"guard":guard,"review":true,"scale_permille":scale,"colour":rgb}),
+                );
             }
             copies::edit(&scene, p.workspace, &[pid], scale, rgb, &host.assets)?
         }
@@ -104,7 +189,13 @@ fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
     let flushed = if ops.is_empty() {
         true
     } else {
-        host.commit(version, ops, Vec::new(), &scene, Box::new(move || now() < expires))?
+        host.commit(
+            version,
+            ops,
+            Vec::new(),
+            &scene,
+            Box::new(move || now() < expires),
+        )?
     };
     if let Change::Placement(edit) = &req.change {
         item::reload(&scene, pid, edit);
@@ -120,8 +211,14 @@ mod tests {
 
     #[test]
     fn changing_an_instance_preserves_the_independent_mesh_property() {
-        assert_eq!(variant(&Edit::Colour(0xabcdef), 1250, None).unwrap(), (1250, Some(0xabcdef)));
-        assert_eq!(variant(&Edit::UniformScalePermille(600), 1250, Some(0)).unwrap(), (600, Some(0)));
+        assert_eq!(
+            variant(&Edit::Colour(0xabcdef), 1250, None).unwrap(),
+            (1250, Some(0xabcdef))
+        );
+        assert_eq!(
+            variant(&Edit::UniformScalePermille(600), 1250, Some(0)).unwrap(),
+            (600, Some(0))
+        );
         assert!(variant(&Edit::Colour(u32::MAX), 1000, None).is_err());
         assert!(variant(&Edit::UniformScalePermille(0), 1000, None).is_err());
     }

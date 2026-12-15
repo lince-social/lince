@@ -231,22 +231,12 @@ pub(super) fn dispatch(w: &mut World, intent: Intent, reply: Reply) {
                 || !name.rsplit_once('.').is_some_and(|(_, ext)| matches!(ext.to_ascii_lowercase().as_str(), "png"|"jpg"|"jpeg"|"webp")) {
                 return Err("Choose an image granted through the file picker".into());
             }
-            let host = w.ext::<lince_component_hosts::ItemPlacement>().ok_or("No texture host")?;
-            let guard = json!([call.subject,id,crate::workspace::active(w).map(Pid::ulid)]);
-            let Some(c) = commit else { return Ok(Err(json!({"review":true,"guard":guard}))) };
-            if guard != c.guard || c.expires_at_ms <= nucleus::execution::now().timestamp_millis() {
-                return Err("Placement changed or texture request expired".into());
-            }
-            let Change::Placement(edit) = change else { unreachable!() };
-            (host.edit)(w, id, edit);
-            return Ok(Err(json!({"owner":"desktop","ticket":c.ticket,
-                "outcome":{"queued":true,"readback":"placement"}})));
         }
-        Ok(Ok((pid,id,change,commit)))
+        let fingerprint=nucleus::json::sha256_hex(&call).map_err(|e|e.to_string())?;
+        Ok((pid,id,change,fingerprint,commit))
     })();
     match result {
-        Ok(Ok((pid,id,change,commit))) => behavior::post(w, pid, id, change, commit, reply),
-        Ok(Err(value)) => { let _ = reply.send(Ok(value)); }
+        Ok((pid,id,change,fingerprint,commit)) => behavior::post(w, pid, id, change, fingerprint, commit, reply),
         Err(why) => { let _ = reply.send(Err(why)); }
     }
 }

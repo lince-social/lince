@@ -11,6 +11,7 @@ mod controls_tests;
 mod component_tests;
 mod bench_tests;
 mod transfer_tests;
+mod placement_tests;
 mod media_tests;
 mod files_tests;
 mod display_tests;
@@ -305,6 +306,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
         }};
     }
     group!(controls,out,controls_tests::exercise(&mut out));
+    group!(placement,out,Box::pin(placement_tests::exercise(&mut out)).await);
     group!(transfer,out,transfer_tests::exercise(&mut out));
     group!(bench,out,Box::pin(bench_tests::exercise(&mut out)).await);
     group!(component,out,Box::pin(component_tests::exercise(&mut out)).await);

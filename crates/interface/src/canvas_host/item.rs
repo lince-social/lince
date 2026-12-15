@@ -40,7 +40,7 @@ use lince_scene::{
 use std::rc::Rc;
 
 /// The old texture limits: a picture file of at most 8 MiB, kept at most 1,024 px a side.
-const MAX_TEXTURE_FILE: u64 = 8 * 1024 * 1024;
+pub(super) const MAX_TEXTURE_FILE: u64 = 8 * 1024 * 1024;
 const MAX_TEXTURE_SIDE: u32 = 1024;
 
 /// The old Item controls' default depth, and its limits.
@@ -192,6 +192,10 @@ fn import_texture(
 /// `<assets>/<new 32-hex id>/source.png`, made at most 1,024 px a side (the old
 /// `textures::package`); the id, or why not. Runs on a worker.
 pub(crate) fn package_texture(assets: &std::path::Path, bytes: &[u8]) -> Result<String, String> {
+    save_texture(assets,decode_texture(bytes)?)
+}
+
+pub(super) fn decode_texture(bytes:&[u8])->Result<image::RgbaImage,String>{
     if bytes.len() as u64 > MAX_TEXTURE_FILE {
         return Err("Texture files are limited to 8 MiB.".into());
     }
@@ -215,7 +219,10 @@ pub(crate) fn package_texture(assets: &std::path::Path, bytes: &[u8]) -> Result<
     if decoded.width() > MAX_TEXTURE_SIDE || decoded.height() > MAX_TEXTURE_SIDE {
         decoded = decoded.thumbnail(MAX_TEXTURE_SIDE, MAX_TEXTURE_SIDE);
     }
-    let pixels = decoded.into_rgba8();
+    Ok(decoded.into_rgba8())
+}
+
+pub(super) fn save_texture(assets:&std::path::Path,pixels:image::RgbaImage)->Result<String,String>{
     let id = format!("{:032x}", Pid::generate().0);
     let dir = assets.join(&id);
     let written = std::fs::create_dir_all(&dir)

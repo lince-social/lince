@@ -12,6 +12,11 @@ exercise() {
   cargo test --locked --no-fail-fast "$@" || failed=1
 }
 case "$LANE" in
+  compile)
+    python3 -IB .github/scripts/geist_examples.py
+    cargo check --locked --keep-going --tests \
+      -p lince-interface -p lince-cell -p lince-laboratory -p lince-simulation
+    ;;
   core)
     exercise -p nucleus --test geist_graph -- --test-threads=1
     exercise -p engine --test command_queries --test karma_geist -- --test-threads=1

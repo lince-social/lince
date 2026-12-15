@@ -123,9 +123,18 @@ jobs:
           LINCE_GEIST_SOURCE_AUDIT: ${{ github.sha }}
         run: |
           args=()
-          if [[ "${{ inputs.acceptance }}" == true ]]; then args+=(--full); fi
+          missing=0
+          if [[ "${{ inputs.acceptance }}" == true ]]; then
+            args+=(--full)
+            if bash .github/scripts/geist_ephemeris.sh; then
+              export LINCE_DE440S="$RUNNER_TEMP/de440s.bsp"
+            else
+              missing=1
+            fi
+          fi
           python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
             --revision "$GITHUB_SHA" --output target/geist-actions "${args[@]}"
+          exit "$missing"
       - name: Exercise the desktop with software rendering
         id: desktop
         if: ${{ !cancelled() && steps.publish.outcome == 'success' }}

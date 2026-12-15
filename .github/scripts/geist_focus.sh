@@ -31,6 +31,11 @@ case "$LANE" in
     export LINCE_GEIST_AUDIT_DIGEST
     export LINCE_GEIST_COVERAGE_CASES="$PWD/target/geist-focus/coverage-cases.jsonl"
     export LINCE_GEIST_OWNER_RECEIPTS=test-cell-geist_coverage
+    if bash .github/scripts/geist_ephemeris.sh; then
+      export LINCE_DE440S="$RUNNER_TEMP/de440s.bsp"
+    else
+      failed=1
+    fi
     python3 -IB .github/scripts/geist_inventory.py plan
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"

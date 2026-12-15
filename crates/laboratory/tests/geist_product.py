@@ -814,6 +814,8 @@ def main():
                         and os.environ.get("LINCE_GEIST_SOURCE_AUDIT") == report["revision"]
                         and (name == "headless" or name.startswith("test-"))):
                     env["LINCE_GEIST_OWNER_RECEIPTS"] = name
+                    if name == COVERAGE and "LINCE_DE440S" in os.environ:
+                        env["LINCE_DE440S"] = os.environ["LINCE_DE440S"]
                 if name == COVERAGE:
                     env["LINCE_GEIST_COVERAGE_CASES"] = str(output / "coverage-cases.jsonl")
                 if name == "test-interface-lince_interface":

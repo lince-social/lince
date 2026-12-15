@@ -1,0 +1,78 @@
+name: Geist focused verification
+on:
+  workflow_dispatch:
+    inputs:
+      lanes:
+        description: JSON list of independent test groups
+        type: string
+        required: true
+        default: '["core","laboratory","studies","owners","cell","interface"]'
+permissions:
+  contents: read
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
+  CARGO_TARGET_DIR: ${{ github.workspace }}/target
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_DEV_DEBUG: '0'
+  CARGO_PROFILE_TEST_DEBUG: '0'
+  CARGO_TERM_COLOR: never
+  RUST_MIN_STACK: '33554432'
+  LINCE_CI_LINKER: mold
+  LINCE_BUILD_ENVIRONMENT: '1'
+  LINCE_REVISION: ${{ github.sha }}
+  GIT_REVISION: ${{ github.sha }}
+jobs:
+  exercise:
+    name: Geist ${{ matrix.lane }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(inputs.lanes) }}
+    env:
+      LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rust-version
+        id: toolchain
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.toolchain.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: geist-${{ matrix.lane }}
+          fallback-scope: ${{ matrix.lane == 'studies' && 'geist-release' || 'geist-joined' }}
+      - name: Exercise selected owners and preserve every failure
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p target/geist-focus target/geist-actions
+          git rev-parse HEAD > target/geist-focus/revision
+          bash .github/scripts/geist_focus.sh 2>&1 | tee target/geist-focus/execution.log
+      - name: Remove private key and retain source declarations
+        if: always() && matrix.lane == 'owners'
+        run: |
+          rm -f "$RUNNER_TEMP/geist-audit-key"
+          mkdir -p target/geist-focus
+          shopt -s nullglob
+          for file in target/debug/build/lince-cell-*/out/*geist*.json target/geist-*.json* target/geist-actions/*.jsonl; do
+            cp "$file" target/geist-focus/
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: geist-focus-${{ matrix.lane }}-${{ github.sha }}
+          path: target/geist-focus
+          retention-days: 5
+          if-no-files-found: warn
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() && steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != '' }}
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ job.status == 'failure' && format('{0}-partial-{1}-{2}', steps.cache.outputs.key, github.run_id, github.run_attempt) || steps.cache.outputs.key }}

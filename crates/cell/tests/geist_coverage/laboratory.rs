@@ -3,6 +3,8 @@
 //! result. Training proofs additionally need a committed checkpoint.
 use super::*;
 use management::Receipts;
+#[path="laboratory/studies.rs"]
+mod studies;
 use lince_laboratory::geist::control::{
     Channel, Schema, forecast::{Capture, journal::Journal},
     jobs::{Lifetime, Method, Operation, Queue, starter}, model::Model,
@@ -348,4 +350,5 @@ pub(super) async fn exercise(out:&mut Receipts) {
     Box::pin(learning(&mut training,&project)).await;
     #[cfg(unix)]
     Box::pin(provider(&mut training,&project)).await;
+    studies::exercise(out);
 }

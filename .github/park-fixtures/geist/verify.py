@@ -226,6 +226,78 @@ def memory(plan,samples,summary):
     summary.update(warm_opens=warm,studies=plan["studies"],plateau=plateau)
 
 
+def workflow(plan,detail,rows,presses,summary):
+    info = detail["info"]
+    count = 4 if plan["short"] else 100
+    copies = info["admitted"]
+    require(info["requested"]==plan["copies"] and copies==min(plan["copies"],info["limit"]//info["peak_per_copy"])
+            and copies>0 and info["rejected_instances"]==((copies+1)*info["peak_per_copy"]
+                if copies<plan["copies"] else 0),"Wrong comparison population or missing refusal")
+    if plan["study"]=="board":
+        require((info["main"],info["alternate"],info["samples"])==("Rerouted board","Original board",1),
+                "Not the before and after board views")
+    table = {f[SERIAL]:f for f in rows}
+    phases = {}
+    prior_turn = prior_serial = prior_seq = 0
+    for name,n in (("cold",2),("warm",count),("mixed",count)):
+        operations = detail[name]
+        require(len(operations)==n,"Wrong count of "+name+" view changes")
+        targets,cpu,flips,displays,work = set(),[],[],[],[]
+        for i,(begin,turn,serial,done,side,instances,triangles) in enumerate(operations):
+            clicks = [p for p in presses if begin<=p["stage_ns"]<=done]
+            require(len(clicks)==1,"Expected exactly one press per view change")
+            p = clicks[0]
+            f = table[serial]
+            require(turn>prior_turn and serial>prior_serial and p["seq"]>prior_seq
+                    and f[PASSES] and f[SCENE] and f[COVERED]>=p["seq"] and f[TURN]>=turn
+                    and f[TARGET] and f[CPU]>0 and f[SHOWN] and f[FLIP]>=p["stage_ns"]
+                    and f[SHOWN]>=p["stage_ns"],"Missing submitted, confirmed comparison frame")
+            require(side==int(i%2==0) and instances==f[INSTANCES] and instances>0
+                    and instances%copies==0 and triangles>0 and triangles%copies==0,
+                    "Wrong board, view, instance count or triangle workload")
+            if i==0:
+                first = p["stage_ns"]
+            prior_turn,prior_serial,prior_seq = turn,serial,p["seq"]
+            if not f[LATE]:
+                targets.add(f[TARGET])
+            cpu.append(f[CPU])
+            flips.append(f[FLIP]-p["stage_ns"])
+            displays.append(f[SHOWN]-p["stage_ns"])
+            work.append([instances,triangles])
+        require(work==work[:2]*(n//2),"Changed workload inside a fixed comparison")
+        last = table[prior_serial][SHOWN]
+        phases[name]=dict(first_ns=first,last_ns=last,elapsed_ns=last-first,workloads=work[:2],
+                          presses=n,distinct_on_time=len(targets),cpu_p50_ns=percentile(cpu,50),
+                          flip_p95_ns=percentile(flips),visible_p95_ns=percentile(displays))
+        if summary["measured"] and name!="cold":
+            if len(targets)*100<n*99:
+                summary["misses"].append(name+" comparisons under 99% distinct on-time targets")
+            if phases[name]["cpu_p50_ns"]>1_000_000 or phases[name]["flip_p95_ns"]>33_000_000:
+                summary["misses"].append(name+" comparison CPU or press budget")
+    warm,mixed = phases["warm"],phases["mixed"]
+    require(warm["workloads"]==mixed["workloads"] and warm["last_ns"]<mixed["first_ns"],
+            "Warm and Mixed did not use the same ordered view changes")
+    load = detail["load"]
+    require(load["population"]==100000 and load["setup_ns"]>0 and load["period_ns"]==50_000_000
+            and load["cache_hits"]==0,"Expected indexed, uncached regional work")
+    overlapped = total = 0
+    prior = 0
+    for due,started,finished,visited,members,size in load["queries"]:
+        require(warm["last_ns"]<due<=started<finished and started>=prior and visited>0
+                and members==64 and 0<size<=32768,"Invalid comparison query or baseline contamination")
+        prior = finished
+        if mixed["first_ns"]<=started and finished<=mixed["last_ns"]:
+            overlapped += 1
+            total += size
+    require(overlapped>0,"No real regional query completed during the measured Mixed interval")
+    ratio = mixed["elapsed_ns"]/warm["elapsed_ns"]
+    summary.update(requested=plan["copies"],admitted=copies,study=plan["study"],
+                   views=[info["alternate"],info["main"]],phases=phases,mixed_over_warm=ratio,
+                   overlapped_queries=overlapped,overlapped_bytes=total,missed_queries=load["missed"])
+    if summary["measured"] and ratio>1.25:
+        summary["misses"].append("mixed view changes exceeded 1.25 times warm elapsed time")
+
+
 def measure(plan, result, usage):
     mode = plan["mode"]
     require(result["case"]=="ws110_geist_"+plan["name"].replace("-","_") and result["passed"]
@@ -282,7 +354,7 @@ def measure(plan, result, usage):
     if not summary["rest"]:
         summary["misses"].append("continuous source or missing rest after release")
 
-    if mode in ("motion","live","proxy"):
+    if mode in ("motion","live","proxy","workflow"):
         scales = matches("scale")
         require(len(scales)==2,"Need camera bounds before and after")
         for scale in scales:
@@ -292,6 +364,10 @@ def measure(plan, result, usage):
                     and left<=x+w/2<=left+width and top<=y+h/2<=top+height,
                     "Camera center clipped by the panel")
         summary.update(camera=scales[-1]["camera"],visible=scales[-1]["visible"])
+        if mode=="workflow" and plan["study"]=="board":
+            require(all(abs(a-b)<0.1 for key in ("camera","visible")
+                        for a,b in zip(scales[0][key],scales[1][key])),
+                    "The board moved or scrolled during the pixel comparison")
 
     if mode in ("motion","live"):
         m = one(mode)
@@ -383,6 +459,8 @@ def measure(plan, result, usage):
             require(at and at>=press["stage_ns"],"Unpresented adoption acknowledgement")
             times.append(at-press["stage_ns"])
         summary.update(cold_ns=times[0],p95_ns=percentile(times[1:]),adoptions=len(times))
+    elif mode=="workflow":
+        workflow(plan,one("workflow"),rows,trace["samples"],summary)
     elif mode=="memory":
         memory(plan,matches("memory"),summary)
     elif mode=="requirements":

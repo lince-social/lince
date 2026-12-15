@@ -50,6 +50,34 @@ def trace(mode):
 
 
 class Controls(unittest.TestCase):
+    def test_warm_mixed_before_after(self):
+        rows = [frame(i*6) for i in range(10)]
+        presses = [dict(seq=r[verify.COVERED],stage_ns=r[verify.SUBMIT]) for r in rows]
+        swaps = [[r[verify.LATCH],r[verify.TURN],r[verify.SERIAL],r[verify.SHOWN],int(i%2==0),50,200]
+                 for i,r in enumerate(rows)]
+        start = rows[6][verify.TARGET]
+        load = dict(population=100000,setup_ns=1234,period_ns=50_000_000,cache_hits=0,missed=0,
+                    queries=[[start,start+1,start+2,100,64,12000]])
+        info = dict(requested=10,admitted=10,limit=16384,peak_per_copy=5,rejected_instances=0,
+                    main="Rerouted board",alternate="Original board",samples=1)
+        detail = dict(cold=swaps[:2],warm=swaps[2:6],mixed=swaps[6:],load=load,info=info)
+        plan = dict(copies=10,short=True,study="board")
+        def check():
+            summary=dict(measured=False)
+            verify.workflow(plan,detail,rows,presses,summary)
+            return summary["mixed_over_warm"]
+        self.assertEqual(check(),1.)
+        for owner,key,bad in ((load,"cache_hits",1),(load["queries"][0],3,0),
+                (load["queries"][0],0,rows[3][verify.TARGET]),(swaps[5],6,300),
+                (rows[3],verify.SHOWN,0),(rows[7],verify.COVERED,0)):
+            previous,owner[key]=owner[key],bad
+            with self.assertRaises(ValueError):
+                check()
+            owner[key]=previous
+        load["queries"]=[]
+        with self.assertRaises(ValueError):
+            check()
+
     def test_memory_pairs_and_releases(self):
         plan = next(run.plans(SimpleNamespace(suite="memory",study=None)))
         script = run.case(dict(plan,host="software"))

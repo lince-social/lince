@@ -31,6 +31,7 @@ STUDIES = {
     "hill": ("Hillside", "Whole hillside"),
     "home": ("Furnished hillside", "Site and visit"),
 }
+COMPARISONS = {"board":("Inspect design","Rerouted board"),**STUDIES}
 
 
 def plans(args):
@@ -52,6 +53,11 @@ def plans(args):
             yield dict(name=f"proxy-{size}", mode="proxy", population=size)
     if suite in ("adoption", "all"):
         yield dict(name="adoption", mode="adoption")
+    if suite in ("workflow","all"):
+        for name in ([args.study] if args.study else COMPARISONS):
+            scales = [1,10,100] if not args.short else ([1,100] if name=="board" else [1])
+            for copies in ([args.scale] if args.scale else scales):
+                yield dict(name=f"workflow-{name}-{copies}",mode="workflow",study=name,copies=copies)
     for category in ("motion","live"):
         if suite not in (category,"all") and not (suite=="studies" and category=="motion"):
             continue
@@ -116,17 +122,24 @@ def case(plan):
                 lines += ['click button "Keep result"', 'wait for label "Laboratory status" value "Kept *"',
                           'place "display/adoption"', "sleep 0.12"]
         else:
-            button,label = STUDIES[plan.get("study","room")]
+            button,label = COMPARISONS[plan.get("study","room")]
             if mode=="live" and plan["study"]=="room":
                 button = "Synchronize"
             if button != "Welcome":
                 lines += [f'click button "{button}" in "Laboratory"', 'wait for label "Laboratory status" value "Draft *"']
+            target = label if mode=="workflow" else "Next step"
             lines += ['click button "Run experiment"', f'wait for label "Geist scene view" value "{label}"',
-                      'wait for button "Next step" in "Laboratory"', "settle 10", 'place "display/scale"']
-            pixels = software and (mode=="proxy" or mode=="live" and plan["side"]=="enabled")
+                      f'hover button "{target}" in "Laboratory"', "settle 10", 'place "display/scale"']
+            board = mode=="workflow" and plan["study"]=="board"
+            pixels = software and (board or mode=="proxy" or mode=="live" and plan["side"]=="enabled")
             if pixels:
                 lines.append('snapshot "before"')
-            lines += [f'place "display/{mode}"', "sleep 0.25", 'place "display/scale"']
+            lines += [f'place "display/{mode}"', "sleep 0.25"]
+            if board and software:
+                lines += ['click button "Original board" in "Laboratory"',
+                          'wait for label "Geist scene view" value "Original board"',
+                          'hover button "Rerouted board" in "Laboratory"', 'settle 5']
+            lines.append('place "display/scale"')
             if pixels:
                 lines.append('snapshot "after"')
     return "\n".join(lines + ["settle 10", "resources", ""])
@@ -338,7 +351,8 @@ def execute(args, plan, display, runtime, out):
         if not display:
             if plan["mode"] == "single":
                 metrics["pixels"] = verify.screen(picture("generated"))
-            if plan["mode"] == "proxy" or plan["mode"] == "live" and plan["side"]=="enabled":
+            if (plan["mode"]=="proxy" or plan["mode"]=="live" and plan["side"]=="enabled"
+                    or plan["mode"]=="workflow" and plan["study"]=="board"):
                 metrics["pixels"] = verify.changed(picture("before"),picture("after"),metrics["visible"])
         write(out/"metrics.json",metrics)
         return metrics
@@ -349,8 +363,8 @@ def main():
     parser.add_argument("--host",choices=["software","niri","park"],required=True)
     parser.add_argument("--socket",help="Wayland socket if not inherited")
     parser.add_argument("--isolated",action="store_true")
-    parser.add_argument("--suite",choices=["all","requirements","memory","motion","live","studies","media","proxy","adoption","idle"],required=True)
-    parser.add_argument("--study",choices=STUDIES)
+    parser.add_argument("--suite",choices=["all","requirements","memory","workflow","motion","live","studies","media","proxy","adoption","idle"],required=True)
+    parser.add_argument("--study",choices=COMPARISONS)
     parser.add_argument("--only",help="Repeat one named media, proxy or requirements case")
     parser.add_argument("--scale",type=int,choices=(1,10,100))
     parser.add_argument("--repetition",type=int,choices=range(1,6))
@@ -359,11 +373,14 @@ def main():
     parser.add_argument("--bundle",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     args = parser.parse_args()
-    if args.study and (args.suite not in ("live","motion","memory")
+    if args.study and (args.suite not in ("live","motion","memory","workflow")
+                       or args.study=="board" and args.suite!="workflow"
                        or args.suite in ("live","memory") and args.study not in ("room","swing")):
-        parser.error("Choose motion playback or a room or swing live or memory trial")
-    if (args.scale or args.repetition) and (args.suite not in ("motion","live") or args.short):
-        parser.error("--scale and --repetition select full motion or live trials only")
+        parser.error("Select a workflow, a moving study or a room or swing live or memory trial")
+    if args.repetition and (args.suite not in ("motion","live") or args.short):
+        parser.error("--repetition selects full motion or live trials only")
+    if args.scale and (args.suite not in ("motion","live","workflow") or args.short):
+        parser.error("--scale selects a full motion, live or workflow trial")
     trials = list(plans(args))
     if args.only is not None:
         if args.suite not in ("media","proxy","requirements") or not any(c["name"]==args.only for c in trials):

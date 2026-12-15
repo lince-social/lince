@@ -26,16 +26,16 @@ def append(path, body):
     path.write_text(path.read_text() + "\n" + body + "\n")
 
 
-def instrument(module, file):
+def instrument(module, *files):
     # The Rust cache snapshots tracked sources. Include new file hashes there too.
-    data = (fixtures / file).read_bytes()
+    data = b"\n".join((fixtures / file).read_bytes() for file in files)
     module.mkdir(parents=True, exist_ok=True)
     with (module / "display.rs").open("xb") as target:
         target.write(data)
     append(module.with_suffix(".rs"), f"// {hashlib.sha256(data).hexdigest()}\npub(crate) mod display;")
 
 
-instrument(driver / "run", "driver.rs")
+instrument(driver / "run", "driver.rs", "workflow.rs")
 instrument(view, "timeline.rs")
 instrument(media, "media.rs")
 append(driver / "geist.rs", "pub(crate) use view::display;")
@@ -188,7 +188,7 @@ replace(view.with_suffix(".rs"), "(!timeline.frames.is_empty()).then(|| Arc::new
         "(!timeline.frames.is_empty()).then(|| Arc::new(display::expand(timeline,capture)))")
 replace(view.with_suffix(".rs"), "            let layer = w.scale_layer(body, SIZE);", """
             let layer = w.scale_layer(body, SIZE);
-            display::attach(w,layer,position,timeline.clone());""")
+            display::attach(w,layer,position,alternate,timeline.clone());""")
 replace(view.with_suffix(".rs"), "                w.update_scale_view(layer, Arc::clone(view));", """
                 let picture = display::picture(w, Arc::clone(view));
                 w.update_scale_view(layer, picture);""")

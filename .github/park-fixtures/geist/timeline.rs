@@ -63,7 +63,7 @@ fn compose(views:&[Arc<ScaleView>],copies:usize)->Arc<ScaleView> {
 
 pub(super) fn expand(mut scene: Timeline, capture:&Capture) -> Timeline {
     let mode = std::env::var("LINCE_GEIST_DISPLAY");
-    if !matches!(mode.as_deref(),Ok("motion" | "live")) { return scene; }
+    if !matches!(mode.as_deref(),Ok("motion" | "live" | "workflow")) { return scene; }
     if mode.as_deref()==Ok("live") && let Evidence::Learning(r) = &capture.report.evidence
         && let Some(bytes) = &r.artifact {
         assert!(MODEL.set(bytes.clone()).is_ok());
@@ -91,6 +91,7 @@ pub(super) fn expand(mut scene: Timeline, capture:&Capture) -> Timeline {
             frame.main.clone()
         };
         frame.main = tile(&source,copies);
+        if mode.as_deref()==Ok("workflow") { frame.alternate = tile(&frame.alternate,copies); }
     }
     scene
 }
@@ -99,29 +100,44 @@ struct Controls {
     timeline: Arc<Timeline>,
     layer: NodeIdx,
     position: Signal<f64>,
+    alternate: Signal<bool>,
+    changed: Cell<u64>,
     live: Signal<Option<Arc<Picture>>>,
     clicks: Cell<u64>,
     final_samples: Cell<u64>,
 }
 
-pub(super) fn attach(w: &mut World, layer: NodeIdx, position: Signal<f64>, timeline: Arc<Timeline>) {
+pub(super) fn attach(w: &mut World, layer: NodeIdx, position: Signal<f64>, alternate: Signal<bool>, timeline: Arc<Timeline>) {
     // A measurement must never pin the last picture after its view closes.
-    if !matches!(std::env::var("LINCE_GEIST_DISPLAY").as_deref(),Ok("motion"|"live"|"proxy")) { return; }
+    if !matches!(std::env::var("LINCE_GEIST_DISPLAY").as_deref(),Ok("motion"|"live"|"proxy"|"workflow")) { return; }
     if let Some(view) = LIMIT.get().and_then(|a|a.excessive.as_ref()) {
         // The ordinary Stage owner must actually refuse the next whole copy.
         w.update_scale_view(layer, view.clone());
     }
     let live = w.signal(None::<Arc<Picture>>);
-    w.set_ext(Rc::new(Controls { timeline, layer, position, live, clicks: Cell::new(0), final_samples:Cell::new(0) }));
+    w.set_ext(Rc::new(Controls { timeline, layer, position, alternate, changed: Cell::new(0),
+        live, clicks: Cell::new(0), final_samples:Cell::new(0) }));
 }
 
 pub(super) fn picture(w:&mut World,fallback:Arc<ScaleView>)->Arc<ScaleView> {
     let Some(c) = w.ext::<Controls>() else { return fallback; };
+    c.changed.set(lince_content::DISPLAY_TURN.load(Ordering::Relaxed));
     if let Some(p) = w.get(c.live) { return p.image.clone(); }
     if w.peek(c.position).unwrap_or_default() as usize + 1 == c.timeline.frames.len() {
         c.final_samples.set(c.final_samples.get()+1);
     }
     fallback
+}
+
+pub(crate) fn selected(w:&mut World, alternate:bool, after:u64) -> Result<(u64,Arc<ScaleView>),String> {
+    let c = w.ext::<Controls>().ok_or("Laboratory timeline closed")?;
+    let changed = c.changed.get();
+    if changed<=after || w.peek(c.alternate)!=Some(alternate) {
+        return Err("Waiting for the selected view".into());
+    }
+    let index = w.peek(c.position).ok_or("No timeline position")? as usize;
+    let frame = c.timeline.frames.get(index).ok_or("Invalid timeline position")?;
+    Ok((changed,if alternate {frame.alternate.clone()} else {frame.main.clone()}))
 }
 
 pub(super) fn caption(w:&mut World,fallback:Arc<str>)->Arc<str> {

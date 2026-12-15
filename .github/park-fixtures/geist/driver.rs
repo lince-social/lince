@@ -157,6 +157,7 @@ impl Run<'_> {
                 )
             }
             "display/motion" | "display/live" => return self.motion(command=="display/live"),
+            "display/workflow" => return self.workflow(),
             "display/proxy" => return self.proxy(),
             "display/scale" => {
                 let (item,regions) = find::ask(self.poster()?,timeline::regions)??;

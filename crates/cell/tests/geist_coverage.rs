@@ -32,6 +32,8 @@ mod management;
 mod media;
 #[path = "geist_coverage/records.rs"]
 mod records;
+#[path = "geist_coverage/transfers.rs"]
+mod transfers;
 #[path = "geist_coverage/program.rs"]
 mod program;
 #[path = "geist_coverage/karma.rs"]
@@ -117,6 +119,9 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
         }};
     }
     group!(records,out,out.extend(Box::pin(records::exercise()).await));
+    group!(terms,out,Box::pin(transfers::terms(&mut out)).await);
+    group!(predicates,out,Box::pin(transfers::predicates(&mut out)).await);
+    group!(previews,out,Box::pin(transfers::previews(&mut out)).await);
     group!(typed,out,out.extend(typed::exercise()));
     group!(media,out,media::exercise(&mut out));
     group!(graph,out,graph::exercise(&mut out));

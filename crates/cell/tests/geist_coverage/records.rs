@@ -121,5 +121,46 @@ pub(super) async fn exercise() -> Receipts {
         read(&engine,&mut entries,"date-comparisons",op,work("start",op,day),
             work("invalid",op,day),&[a]).await;
     }
+    let label=store::concepts::ensure(pool,"private-state").await.unwrap();
+    let effect=execute(&engine,Action::TransitionRecord {
+        subject:a.into(),retract:vec![],assert:vec![label.clone()],quantity:Some(12.),
+    }).await;
+    assert_eq!(store::records::quantity(pool,a).await.unwrap().unwrap().to_f64(),12.);
+    read(&engine,&mut entries,"predicates","concept_in",predicate(json!({"concept_in":label})),
+        predicate(json!({"concept_in":false})),&[a]).await;
+    read(&engine,&mut entries,"predicates","under",
+        predicate(json!({"under":{"record":a,"kind":label,"include_self":true}})),
+        predicate(json!({"under":{"record":false,"kind":label}})),&[a]).await;
+    entries.insert("engine/transition-record".into(),metadata(&effect,"unknown argument and repeated review"));
+    let effect=execute(&engine,Action::AddQuantityGroupExact {
+        changes:[(a.into(),nucleus::DecimalValue::from_integer(-2)),
+            (b.into(),nucleus::DecimalValue::from_integer(2))].into(),
+    }).await;
+    for (id,expected) in [(a,10),(b,6)] {
+        let quantity=store::records::quantity(pool,id).await.unwrap().unwrap();
+        assert!(quantity.exact_numeric_cmp(nucleus::DecimalValue::from_integer(expected)).is_eq());
+    }
+    entries.insert("engine/add-quantity-group-exact".into(),metadata(&effect,"unknown argument and repeated review"));
+    let component=nucleus::component::ComponentState::Text{text:"Private".into()};
+    let present=Action::PresentComponent{target:a.into(),component:component.clone()};
+    assert!(engine.act(present.clone(),None).await.is_err());
+    let mut subscriber=engine.subscribe_components();
+    let effect=execute(&engine,present).await;
+    let delivered=subscriber.try_recv().unwrap();
+    assert_eq!(delivered.slot,format!("{a}:{}",component.kind()));
+    assert_eq!(delivered.component,component);
+    assert!(subscriber.try_recv().is_err());
+    entries.insert("engine/present-component".into(),metadata(&json!([effect,delivered]),"absent native receiver"));
+    let person=engine.act(Action::CreateRecord{slug:None,kind:nucleus::RecordKind::Person,
+        head:"Owner".into(),body:String::new(),quantity:1.},None).await.unwrap().created.unwrap();
+    engine.set_signer(engine::trust::Signer::generate(&person,"owner")).await.unwrap();
+    let limit=|id:&str|Action::SetRecordStockLimit{record:b.into(),person:person.clone(),
+        minimum:Some(store::exact::zero()),expected_version:0,request_id:id.into()};
+    let effect=execute(&engine,limit("reserve")).await;
+    assert!(engine.act(limit("superseded"),None).await.is_err());
+    let observed=store::transfer_stock::get(pool,b).await.unwrap().unwrap();
+    assert_eq!(observed.minimum,store::exact::zero());
+    assert_eq!(observed.version,1);
+    entries.insert("engine/set-record-stock-limit".into(),metadata(&effect,"superseded limit version"));
     entries
 }

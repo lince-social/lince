@@ -6,6 +6,16 @@ use std::collections::BTreeMap;
 
 pub(super) type Receipts = BTreeMap<String,Value>;
 
+async fn local_read(engine:&Engine, receipts:&mut Receipts, command:&str) -> Value {
+    let request=json!({"do":command});
+    let rejected=serde_json::from_value(request.clone()).unwrap();
+    assert!(engine.geist(Some("unregistered-principal"),rejected).await.is_err());
+    let value=send(engine,request).await.unwrap();
+    receipts.insert(command.to_owned(),json!({"kind":"local supervisor reading",
+        "digest":nucleus::json::sha256_hex(&value).unwrap(),"refusal":"no authenticated reading grant"}));
+    value
+}
+
 async fn pair(
     receipts: &mut Receipts,
     engine: &Engine,
@@ -31,6 +41,9 @@ async fn pair(
 pub(super) async fn exercise() -> Receipts {
     let (engine, _storage) = host().await;
     let mut receipts = Receipts::new();
+    let coverage=local_read(&engine,&mut receipts,"coverage").await;
+    assert!(coverage["declared"].as_u64().is_some_and(|count|count>0));
+    assert_eq!(coverage["families"]["engine"]["owner"],"engine");
     let uid = engine.act(Action::CreateRecord {
         slug: None, kind: nucleus::RecordKind::Plain, head: "Private edit".into(),
         body: String::new(), quantity: 3.0,
@@ -78,6 +91,18 @@ pub(super) async fn exercise() -> Receipts {
         |r|r["enabled"]==false && r["applied"]==false &&
             r["draft"]["runtime"]["graph"]["parent"].is_string()).await;
     let graph = &migrated["draft"];
+    let mut scope=graph.clone();
+    scope["runtime"]["graph"]["roles"]=json!({
+        "source":{"owner":"protein","kind":"record","members":[uid],"maximum":1,"reads":["before"]},
+        "destination":{"owner":"engine","kind":"record","members":[uid],"maximum":1,"actions":[0]}
+    });
+    let replacement=nucleus::new_uid("r");
+    pair(&mut receipts,&engine,
+        json!({"do":"retarget","draft":scope,"role":"destination","members":[replacement]}),
+        json!({"do":"retarget","draft":scope,"role":"destination","members":[uid,replacement]}),
+        "new population exceeds the declared role",
+        |r|r["enabled"]==false && r["draft"]["reads"]["before"]["subject"]==uid
+            && r["draft"]["actions"][0]["call"]["subject"]==replacement).await;
     let plan = &migrated["plan"];
     let mut malformed=graph.clone();
     malformed["runtime"]["graph"]["exports"]["ready"]["node"]=json!("absent");
@@ -100,6 +125,9 @@ pub(super) async fn exercise() -> Receipts {
         json!({"do":"install","draft":invalid}), "changed owner version",
         |r|r["status"]=="inert" && r["binding"]["revision"]==1).await;
     let id = &saved["binding"];
+    let list=local_read(&engine,&mut receipts,"list").await;
+    assert_eq!(list.as_array().unwrap().len(),1);
+    assert_eq!(list[0]["binding"],*id);
     let mut alternate = id.clone();
     alternate["revision"] = json!(2);
     assert_eq!(quantity().await,3.);
@@ -142,5 +170,26 @@ pub(super) async fn exercise() -> Receipts {
         json!({"do":"switch","binding":id,"draft":replacement,"approval":"stale"}),"stale approval",
         |r|r["status"]=="inert" && r["binding"]==alternate).await;
     assert_eq!(quantity().await,6.);
+    #[cfg(unix)]
+    {
+        let person=engine.act(Action::CreateRecord{slug:None,kind:nucleus::RecordKind::Person,
+            head:"Local provider principal".into(),body:String::new(),quantity:1.},None).await.unwrap().created.unwrap();
+        let path=_storage.path().join("provider.sock");
+        let _listener=tokio::net::UnixListener::bind(&path).unwrap();
+        for (command,principal) in [("provider",Value::Null),("provider-for",json!(person))] {
+            let mut request=json!({"do":command,"name":"private","socket":path});
+            if principal.is_string() {request["person"]=principal.clone();}
+            let mut rejected=request.clone();
+            if principal.is_string() {rejected["person"]=json!(uid);}
+            else {rejected["socket"]=json!("relative.sock");}
+            pair(&mut receipts,&engine,request.clone(),rejected,
+                if principal.is_string() {"plain record cannot receive a provider"} else {"relative socket"},
+                |v|v["attached"]==true && v["provider"]=="private" && v["person"]==principal).await;
+            request["socket"]=Value::Null;
+            let retired=send(&engine,request).await.unwrap();
+            assert_eq!(retired["attached"],false);
+            assert_eq!(retired["person"],principal);
+        }
+    }
     receipts
 }

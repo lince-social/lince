@@ -678,7 +678,7 @@ fn a_child_reply_still_depends_on_its_parent_and_its_own_deadline() {
 #[test]
 fn final_comparisons_are_matched_and_disjoint_from_earlier_trials() {
     let mut occupied = BTreeSet::new();
-    for split in [Split::Train, Split::Validation, Split::Stress] {
+    for split in [Split::Train, Split::Validation, Split::Stress, Split::Final] {
         for s in training::starts(split) {
             assert!(occupied.insert((s.motion.angle.to_bits(), s.motion.rate.to_bits())));
         }
@@ -690,6 +690,13 @@ fn final_comparisons_are_matched_and_disjoint_from_earlier_trials() {
             assert_eq!(s.split, Split::Final);
             assert_ne!(s.motion, Motion::default());
             assert!(occupied.insert((s.motion.angle.to_bits(), s.motion.rate.to_bits())));
+            // Earlier published starts occupy the full or half grid.
+            for x in [
+                (s.motion.angle.to_degrees() + 5.) / 10.,
+                (s.motion.rate + 0.1) / 0.2,
+            ] {
+                assert!(((x * 16_777_216.).fract() - 0.25).abs() < 1e-7);
+            }
         }
     }
     for reinforcement in [false, true] {

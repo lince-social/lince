@@ -91,7 +91,7 @@ impl RolloutEvidence {
                 || !row.reward.is_finite()
                 || !row.advantage.is_finite()
                 || row.advantage != gae
-                || row.value != value(&self.critic, &row.x)
+                || row.value != value(&self.critic, &critic_features(&row.x, i))
                 || row.applied_nm != row.chosen.torque()
                 || row.segment_end != ((i + 1).is_multiple_of(BATCH) || i + 1 == n)
                 || (i + 1 < n && (row.failure || row.horizon))

@@ -55,6 +55,31 @@ impl Network {
         Self { schema, weights }
     }
 
+    /// Initialize a bank of trainable phase projections. For small swings
+    /// the angle and rate / sqrt(g / length) have comparable amplitudes.
+    /// Orientations cover a full cycle, independent of the requested target
+    /// and the optimizer seed. The remaining units, hidden layer and action
+    /// head stay seeded. Neither training method starts with teacher labels.
+    pub(super) fn swing(seed: u64) -> Self {
+        let mut policy = Self::new(Schema::AngleRateTarget, seed);
+        let target_scale = std::f32::consts::FRAC_PI_6;
+        let rate_scale = 2.0 / 9.81_f32.sqrt();
+        for (i, row) in policy.weights.chunks_exact_mut(4).take(24).enumerate() {
+            let (phase, gain, threshold) = if i < 16 {
+                (i as f32 / 16., 12., target_scale)
+            } else {
+                ((i - 16) as f32 / 8., 4., 0.)
+            };
+            let (s, c) = (phase * std::f32::consts::TAU).sin_cos();
+            row.copy_from_slice(&[gain * c, 0., gain * rate_scale * s, -gain * threshold]);
+        }
+        // Start stochastic collection with support for all three choices.
+        for weight in &mut policy.weights[5 * H + W3..5 * H + B3] {
+            *weight *= 0.05;
+        }
+        policy
+    }
+
     pub fn schema(&self) -> Schema {
         self.schema
     }

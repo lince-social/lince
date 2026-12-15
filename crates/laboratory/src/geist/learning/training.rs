@@ -17,7 +17,7 @@ pub use trace::RolloutEvidence;
 const BATCH: usize = 128;
 const RUNS: usize = 8;
 const TRAIN: usize = 64 * 3;
-const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/splits-2/checkpoint-2";
+const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/phase-1/critic-2/splits-3/checkpoint-3";
 const CHECKPOINT_LIMIT: usize = 2_000_000;
 const DATA_SEED: u64 = 0x6d92_c7b1_f973_c15a;
 
@@ -90,23 +90,20 @@ pub fn starts(split: Split) -> Vec<Start> {
 }
 
 /// A new training horizon gets a new frozen exam. Keep matched starts across
-/// optimization seeds and methods for the same horizon. The first cohort
-/// belongs to the base fixture. Subsequent half-grid starts cannot include
-/// any of those training, validation, stress or regression cases.
+/// optimization seeds and methods for the same horizon. Quarter-grid starts
+/// exclude training, validation, stress, regression and both earlier exams
+/// (the original grid and the half-grid fit).
 pub fn final_starts(epochs: u8) -> Result<Vec<Start>, String> {
     if !(1..=20).contains(&epochs) {
         return Err("choose 1 to 20 epochs".into());
     }
-    if epochs == 1 {
-        return Ok(starts(Split::Final));
-    }
-    let mut generator = Random(DATA_SEED ^ (u64::from(epochs) << 48));
+    let mut generator = Random(DATA_SEED ^ (u64::from(epochs) << 48) ^ 0x3691_5fbe_44af_fa79);
     let mut out = Vec::with_capacity(48);
     for target_degrees in TARGETS {
         for _ in 0..16 {
             let seed = generator.next();
             let mut rng = Random(seed);
-            let mut uniform = || f64::from(rng.uniform()) + 0.5 / 16_777_216.0;
+            let mut uniform = || f64::from(rng.uniform()) + 0.25 / 16_777_216.0;
             let motion = Motion {
                 angle: (10.0 * uniform() - 5.0).to_radians(),
                 rate: 0.2 * uniform() - 0.1,
@@ -344,8 +341,23 @@ pub struct Rollout {
     pub advantage: f32,
 }
 
-fn value(critic: &[f32; 5], x: &[f32; 6]) -> f32 {
-    critic[4] + critic[..4].iter().zip(x).map(|(a, b)| a * b).sum::<f32>()
+/// The critic starts from the discounted cost of maintaining the current
+/// energy error until the scored horizon. This is action independent. The
+/// coefficients learn from actual rewards, including work and failures.
+/// With only linear angle and signed rate features, equal and opposite rates
+/// would cancel and a stationary pendulum could have the same estimated value
+/// as a successful swing.
+fn critic_features(x: &[f32; 6], decision: usize) -> [f32; 5] {
+    let target = x[3] * std::f32::consts::FRAC_PI_6;
+    let gap = (9.81 * (x[1] - target.cos()) - 2.0 * x[2].powi(2)).abs();
+    let remaining = swing::DECISIONS.saturating_sub(decision);
+    let seconds = (swing::PERIOD_NS as f32 * 1e-9) * (1. - 0.99_f32.powi(remaining as i32))
+        / (1. - 0.99);
+    [gap * seconds, gap * gap, x[2].abs(), x[3], 1.]
+}
+
+fn value(critic: &[f32; 5], features: &[f32; 5]) -> f32 {
+    critic.iter().zip(features).map(|(a, b)| a * b).sum()
 }
 
 /// Collect complete trajectories under a frozen policy before any update.
@@ -384,7 +396,7 @@ pub fn rollout(
             mask: o.mask,
             chosen,
             old_log_p: log[i],
-            value: value(critic, &x),
+            value: value(critic, &critic_features(&x, rows.len())),
             applied_nm: 0.0,
             reward: 0.0,
             failure: false,
@@ -487,9 +499,13 @@ impl Trainer {
             seed,
             epochs,
             reinforcement,
-            actor: Network::new(schema, seed),
+            actor: Network::swing(seed),
             adam: Adam::new(schema),
-            critic: [0.0; 5],
+            critic: if reinforcement {
+                [-1., 0., 0., 0., 0.]
+            } else {
+                [0.; 5]
+            },
             history: Vec::new(),
             best: None,
             cursor: 0,
@@ -585,6 +601,14 @@ impl Trainer {
         let mut adam = self.adam.clone();
         let mut critic = self.critic;
         let mut cost = 0.0;
+        // One frozen scale per rollout batch, before either optimizer pass.
+        // Keep the raw advantages in the replay and the value targets.
+        let mean = data.iter().map(|r| r.advantage).sum::<f32>() / data.len() as f32;
+        let variance = data
+            .iter()
+            .map(|r| (r.advantage - mean).powi(2))
+            .sum::<f32>() / data.len() as f32;
+        let scale = (variance + 1e-8).sqrt().recip();
         for _ in 0..2 {
             rng.shuffle(&mut data);
             for batch in data.chunks(BATCH) {
@@ -598,18 +622,20 @@ impl Trainer {
                     let (mut p, log) = distribution(cache.logits, r.mask)?;
                     let i = r.chosen as usize;
                     let ratio = (log[i] - r.old_log_p).exp();
-                    let unclipped = ratio * r.advantage;
-                    let clipped = ratio.clamp(0.8, 1.2) * r.advantage;
+                    let advantage = (r.advantage - mean) * scale;
+                    let unclipped = ratio * advantage;
+                    let clipped = ratio.clamp(0.8, 1.2) * advantage;
                     cost -= f64::from(unclipped.min(clipped));
                     if unclipped <= clipped {
                         p[i] -= 1.0;
                         actor.backward(&r.x, &cache, p.map(|d| d * unclipped), grad);
                     }
-                    let error = value(&critic, &r.x) - (r.advantage + r.value);
-                    for (j, g) in critic_grad[..4].iter_mut().enumerate() {
-                        *g += error * r.x[j];
+                    let index = (r.at_ns / swing::PERIOD_NS) as usize;
+                    let basis = critic_features(&r.x, index);
+                    let error = value(&critic, &basis) - (r.advantage + r.value);
+                    for (g, x) in critic_grad.iter_mut().zip(basis) {
+                        *g += error * x;
                     }
-                    critic_grad[4] += error;
                 }
                 adam.apply(&mut actor, grad, batch.len())?;
                 for (v, g) in critic.iter_mut().zip(critic_grad) {
@@ -907,6 +933,23 @@ impl Trainer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn critic_distinguishes_motion_from_rest_and_discounts_to_the_horizon() {
+        let trainer = Trainer::new(7, 4, true).unwrap();
+        let target = std::f32::consts::FRAC_PI_6;
+        let rest = [0., 1., 0., 1., 1., 1.];
+        let mut moving = rest;
+        moving[2] = (9.81 * (1. - target.cos()) / 2.).sqrt();
+        let advantage = |x, i| value(&trainer.critic, &critic_features(&x, i));
+        assert!(advantage(rest, 0) < -2.);
+        assert!(advantage(moving, 0).abs() < 1e-5);
+        moving[2] *= -1.;
+        assert!(advantage(moving, 0).abs() < 1e-5);
+        let last = advantage(rest, swing::DECISIONS - 1);
+        assert!((last + 0.02 * 9.81 * (1. - target.cos())).abs() < 1e-6);
+        assert_eq!(advantage(rest, swing::DECISIONS), 0.);
+    }
 
     fn rejects_before_and_after_serialization(state: &Trainer) {
         assert!(state.checkpoint().is_err());

@@ -282,6 +282,20 @@ impl<H: Host> Stage<H> {
 }
 
 impl Layers {
+    /// A newly mounted picture can join an already armed flat frame as
+    /// soon as the memory worker returns. Reserve the first upload while
+    /// the target is still in flight. Repeated cameras and timed runs
+    /// already have their own lead and must keep their cadence.
+    pub(crate) fn first_upload(&self) -> bool {
+        (self.gpu.is_some() || self.wait.is_some())
+            && self.views.values().any(|e| {
+                e.dirty
+                    && e.submitted.is_none()
+                    && e.run.is_none()
+                    && (e.layer.is_some() || e.wait.is_some())
+            })
+    }
+
     /// As in record(), an unbound run can be claimed by the next output
     /// that shows it. A bound run only does work on the chosen output.
     pub(super) fn needs_pass(&self, o: usize) -> bool {

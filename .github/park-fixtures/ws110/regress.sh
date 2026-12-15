@@ -27,6 +27,7 @@ grep -F 'a_nested_repaint_can_include_the_button_reply_without_moving_its_target
 grep -F 'an_idle_or_new_turn_is_immediate_and_a_repeat_never_waits_past_the_lead ... ok' stage.log
 for name in native_button_reply_tracks_only_its_first_turn_until_each_flip \
     native_button_reply_keeps_its_target_on_both_sides_of_the_parent_callback \
+    first_upload_reprices_an_armed_flat_frame_without_retargeting_it \
     native_button_latch_respects_gpu_availability_and_program_pacing
 do
     grep -F "$name ... ok" stage.log

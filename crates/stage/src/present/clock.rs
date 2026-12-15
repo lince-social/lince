@@ -605,11 +605,11 @@ impl FrameClock {
         }
     }
 
-    /// A button reply can arrive on either side of the parent callback.
-    /// If the output has already chosen a target, give that first visible
-    /// reply the same submission window as a coalesced idle repaint.
+    /// A button reply or its new image can arrive on either side of the
+    /// parent callback. The first upload can raise the GPU estimate without
+    /// changing the frame class, so evaluate the current lead again here.
     /// Do not start a new frame, postpone an earlier latch or move the target.
-    pub(crate) fn button_latch(&mut self, ctx: &ArmCtx, action: TimerAction) -> TimerAction {
+    pub(crate) fn local_latch(&mut self, ctx: &ArmCtx, action: TimerAction) -> TimerAction {
         let ClockState::Armed {
             latch,
             target,
@@ -629,7 +629,10 @@ impl FrameClock {
         {
             return action;
         }
-        let lead = (self.period_ns - self.period_ns / 4).min(self.period_ns - NS_PER_MS);
+        let lead = self
+            .lead_for(ctx)
+            .max(self.period_ns - self.period_ns / 4)
+            .min(self.period_ns - NS_PER_MS);
         let early = target
             .saturating_sub(lead)
             .max(ctx.now)
@@ -1409,14 +1412,45 @@ mod tests {
                 assert_eq!(action, TimerAction::Keep);
             }
             let early = ts + P / 4;
-            assert_eq!(c.button_latch(&input, action), TimerAction::Set(early));
+            assert_eq!(c.local_latch(&input, action), TimerAction::Set(early));
             assert_eq!(c.target(), Some(target));
-            assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+            assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
             assert!(!c.on_timer(early - 1));
             assert!(c.on_timer(early));
             c.frame_submitted(false);
             assert_eq!(c.on_flip(target, &ctx(target, class)), TimerAction::Clear);
         }
+    }
+
+    #[test]
+    fn first_upload_reprices_an_armed_flat_frame_without_retargeting_it() {
+        let mut c = clock(400, 2_600);
+        c.at_once_when_idle = true;
+        c.present_latency_ns = P;
+        let class = FrameClass::FullFlat;
+        let ts = c.last_vblank;
+        let mut input = ctx(ts + MS, class);
+        let TimerAction::Set(late) = c.arm(&input, ts + 1) else {
+            panic!("missing ordinary flat latch");
+        };
+        // A target started on the memory worker. Even when its GPU
+        // estimate is still zero it could be ready at composition.
+        let early = ts + P / 4;
+        assert!(late > early);
+        assert_eq!(c.on_damage(&input), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(early));
+        // The worker returns in time for this same frame. Account for
+        // the new estimate, including when it is larger than the reserve.
+        input.now = ts + 2 * MS;
+        input.governor_predicted = 12_000_000;
+        let earlier = ts + P - c.lead_for(&input);
+        assert!(input.now < earlier && earlier < early);
+        assert_eq!(c.on_damage(&input), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(earlier));
+        assert_eq!(c.target(), Some(ts + P));
+        input.governor_predicted = 0;
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert!(c.on_timer(earlier));
     }
 
     #[test]
@@ -1426,28 +1460,28 @@ mod tests {
         let class = FrameClass::FullFlat;
         let ts = c.last_vblank;
         let mut input = ctx(ts + MS, class);
-        assert_eq!(c.button_latch(&input, TimerAction::Clear), TimerAction::Clear);
+        assert_eq!(c.local_latch(&input, TimerAction::Clear), TimerAction::Clear);
         let normal = ts + 10 * MS;
         c.state = ClockState::Armed {
             latch: normal,
             target: ts + P,
             class,
         };
-        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
         c.present_latency_ns = P;
         input.orbit_phase = Some(0);
-        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
         input.orbit_phase = None;
         input.class = FrameClass::Spatial;
-        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
         input.class = class;
         input.gpu_free_at = ts + 6 * MS;
         input.paced_until = ts + 7 * MS;
-        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 7 * MS));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 7 * MS));
         input.paced_until = 0;
-        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 6 * MS));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 6 * MS));
         input.now = ts + 8 * MS;
-        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
         assert_eq!(c.target(), Some(ts + P));
     }
 

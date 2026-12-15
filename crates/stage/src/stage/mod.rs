@@ -444,6 +444,8 @@ pub struct OutputState {
     pub(crate) recent: RecentFrames,
     #[cfg(feature = "measure")]
     pub recs: Ring<FrameRec>,
+    #[cfg(feature = "measure")]
+    local_latch: Option<(Ns, crate::measure::LocalLatch)>,
     /// Damage was added since the clock last looked.
     dirty: bool,
     /// Class of the last composed frame: the prediction for the next one while a continuous
@@ -451,6 +453,60 @@ pub struct OutputState {
     last_class: FrameClass,
     /// The newest Content turn contained in the last frame that flipped (C12.3).
     pub flipped_turn: u64,
+}
+
+impl OutputState {
+    /// A button edge can still be awaiting Content when the previous
+    /// callback arms the output. A fresh picture may also have queued
+    /// its target allocation without having a ready GPU pass yet.
+    fn latch_local(
+        &mut self,
+        ctx: &ArmCtx,
+        action: TimerAction,
+        button: ButtonReply,
+        first_upload: bool,
+        local: bool,
+    ) -> TimerAction {
+        let waiting = button.waiting(ctx.now, self.clock.period_ns);
+        let answered = button.ready(ctx.now, self.clock.period_ns, self.flipped_turn);
+        if !(waiting || answered || first_upload) {
+            return action;
+        }
+        let eligible = local && !self.damage.current.is_empty();
+        #[cfg(feature = "measure")]
+        let before = self.clock.state;
+        let action = if eligible {
+            self.clock.local_latch(ctx, action)
+        } else {
+            action
+        };
+        #[cfg(feature = "measure")]
+        if let ClockState::Armed { latch, target, .. } = before
+            && let ClockState::Armed {
+                latch: requested, ..
+            } = self.clock.state
+            && (self.local_latch.is_none_or(|(at, _)| at != target)
+                || action != TimerAction::Keep)
+        {
+            let wait = |at: Ns| at.saturating_sub(ctx.now).min(u64::from(u32::MAX)) as u32;
+            self.local_latch = Some((
+                target,
+                crate::measure::LocalLatch {
+                    decided_ns: ctx.now,
+                    original_ns: latch,
+                    requested_ns: requested,
+                    gpu_wait_ns: wait(ctx.gpu_free_at),
+                    pacing_wait_ns: wait(ctx.paced_until),
+                    gpu_hint_ns: ctx.governor_predicted,
+                    waiting,
+                    answered,
+                    first_upload,
+                    eligible,
+                },
+            ));
+        }
+        action
+    }
 }
 
 impl std::fmt::Debug for OutputState {
@@ -967,6 +1023,8 @@ impl<H: Host> Stage<H> {
                 timer,
                 damage: OutputDamage::new(desc.width, desc.height),
                 views: Vec::new(),
+                #[cfg(feature = "measure")]
+                local_latch: None,
                 governor: FlatGovernor::new(desc.period_ns, 1.0),
                 recent: RecentFrames::default(),
                 #[cfg(feature = "measure")]
@@ -1459,12 +1517,17 @@ impl<H: Host> Stage<H> {
             // using what actually flipped, independently of which timer woke us.
             let out = &self.outputs[o];
             let period = out.clock.period_ns;
-            let ready = self.button_reply.ready(now, period, out.flipped_turn);
+            let nested = out.clock.present_latency_ns != 0;
+            let first_upload = nested && self.spatial.scale.first_upload();
+            let waiting = self.button_reply.waiting(now, period);
             let join = out.clock.state == ClockState::Idle
                 && out.flipped_turn != 0
-                && (out.flipped_turn == self.covers_turn || self.button_reply.waiting(now, period));
-            let local = (join || ready)
-                && out.clock.present_latency_ns != 0
+                && (out.flipped_turn == self.covers_turn || waiting);
+            let local = nested
+                && (join
+                    || waiting
+                    || first_upload
+                    || self.button_reply.ready(now, period, out.flipped_turn))
                 && !cursor
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
                 && self.surfaces.to_latch.is_empty()
@@ -1472,8 +1535,8 @@ impl<H: Host> Stage<H> {
                 && !self.continuous(o);
             let out = &mut self.outputs[o];
             let mut action = out.clock.on_turn_damage(&ctx, local && join);
-            if local && ready && !out.damage.current.is_empty() {
-                action = out.clock.button_latch(&ctx, action);
+            if nested {
+                action = out.latch_local(&ctx, action, self.button_reply, first_upload, local);
             }
             set_timer(&out.timer, action);
             self.status.idle[o].store(false, Ordering::Relaxed);
@@ -1855,6 +1918,8 @@ impl<H: Host> Stage<H> {
         if !matches!(out.clock.state, ClockState::FlipPending { .. }) {
             return;
         }
+        #[cfg(feature = "measure")]
+        let previous_latch = out.local_latch.take();
         if !discarded && let Some(c) = out.recent.find(16, serial) {
             out.flipped_turn = out.flipped_turn.max(c.covers_turn);
         }
@@ -1863,15 +1928,18 @@ impl<H: Host> Stage<H> {
         let mut action = out.clock.on_flip(ts, &ctx);
         if !presentable {
             action = out.clock.compose_idle();
-        } else if !discarded
-            && !continuous
-            && !callbacks
-            && !out.damage.current.is_empty()
-            && self.button_reply.ready(now, out.clock.period_ns, out.flipped_turn)
-            && self.surfaces.to_latch.is_empty()
-            && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
-        {
-            action = out.clock.button_latch(&ctx, action);
+        } else if !discarded && out.clock.present_latency_ns != 0 {
+            let local = !continuous
+                && !callbacks
+                && self.surfaces.to_latch.is_empty()
+                && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. });
+            action = out.latch_local(
+                &ctx,
+                action,
+                self.button_reply,
+                self.spatial.scale.first_upload(),
+                local,
+            );
         }
         set_timer(&out.timer, action);
         self.status.flips[o].fetch_add(1, Ordering::Relaxed);
@@ -1880,6 +1948,12 @@ impl<H: Host> Stage<H> {
         if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
             rec.t_flip = ts;
             rec.continuous = continuous && presentable && !discarded;
+            if let Some((at, latch)) = previous_latch
+                && at == rec.target_vblank
+                && latch.decided_ns <= rec.t_latch
+            {
+                rec.n.local_latch = Some(latch);
+            }
         }
         if out.clock.state == ClockState::Idle {
             out.governor.on_idle();

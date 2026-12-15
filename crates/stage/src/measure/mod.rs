@@ -85,6 +85,23 @@ pub enum MissReason {
     ClientNotReady,
 }
 
+/// The last decision about the first frame of a local reply or picture.
+/// Compare the requested latch with FrameRec::t_latch to isolate timer
+/// wake delay from GPU queue and callback pacing. No control data is kept.
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct LocalLatch {
+    pub decided_ns: Ns,
+    pub original_ns: Ns,
+    pub requested_ns: Ns,
+    pub gpu_wait_ns: u32,
+    pub pacing_wait_ns: u32,
+    pub gpu_hint_ns: u32,
+    pub waiting: bool,
+    pub answered: bool,
+    pub first_upload: bool,
+    pub eligible: bool,
+}
+
 /// Work counters of one frame.
 #[derive(Clone, Copy, Debug, Default, Serialize)]
 pub struct FrameCounts {
@@ -106,6 +123,8 @@ pub struct FrameCounts {
     pub poses_sampled: u32,
     /// Bytes of picture bands copied into textures (at most `stage::images::IMAGE_UPLOAD_BYTES`).
     pub image_bytes: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub local_latch: Option<LocalLatch>,
 }
 
 /// One composed frame.

@@ -1,0 +1,118 @@
+"""Prepare an instrumented test build in a disposable Actions checkout only."""
+import hashlib
+import os
+from pathlib import Path
+
+if os.environ.get("GITHUB_ACTIONS") != "true" or Path(os.environ["GITHUB_WORKSPACE"]).resolve() != Path.cwd():
+    raise SystemExit("This setup only runs inside the Actions checkout")
+
+fixtures = Path(__file__).resolve().parent
+ui = Path("crates/interface/src")
+stage = Path("crates/stage/src/stage")
+runtime = Path("crates/laboratory/src/geist/runtime")
+media = ui / "geist/media"
+driver = ui / "driver"
+view = driver / "geist/view"
+
+
+def replace(path, old, new, n=1):
+    text = path.read_text()
+    if text.count(old) != n:
+        raise SystemExit(f"{path} no longer matches the instrumentation site {old!r}")
+    path.write_text(text.replace(old, new))
+
+
+def append(path, body):
+    path.write_text(path.read_text() + "\n" + body + "\n")
+
+
+def instrument(module, file):
+    # The Rust cache snapshots tracked sources. Include new file hashes there too.
+    data = (fixtures / file).read_bytes()
+    module.mkdir(parents=True, exist_ok=True)
+    with (module / "display.rs").open("xb") as target:
+        target.write(data)
+    append(module.with_suffix(".rs"), f"// {hashlib.sha256(data).hexdigest()}\npub(crate) mod display;")
+
+
+instrument(driver / "run", "driver.rs")
+instrument(view, "timeline.rs")
+instrument(media, "media.rs")
+append(driver / "geist.rs", "pub(crate) use view::display;")
+
+replace(driver / "suite.rs", "    let picture = o.host == DriveHost::Headless && !native;", """
+    if experiment && case.name.starts_with("ws110_geist_") {
+        crate::driver::run::display::ENABLED.store(true,std::sync::atomic::Ordering::Release);
+    }
+    let picture = o.host == DriveHost::Headless && !native;""")
+replace(driver / "run.rs", "            Step::Place(name) => self.place(name),", """
+            Step::Place(name) if name.starts_with("display/") => self.display(name),
+            Step::Place(name) => self.place(name),""")
+replace(ui / "window.rs", "    let stage_wake = stage_ends.wake.clone();", """
+    let _ = crate::driver::run::display::WAKES.set((content_ends.wake.clone(),stage_ends.wake.clone()));
+    let stage_wake = stage_ends.wake.clone();""")
+replace(runtime.with_suffix(".rs"), "#[cfg(test)]\nmod idle;", "pub mod idle;")
+append(runtime / "idle.rs", (fixtures / "idle.rs").read_text())
+
+# Keep only the most recent 8192 records. One process carries one display trial.
+replace(stage / "mod.rs", "Ring::new(524288)", "Ring::new(8192)", 2)
+replace(Path("crates/stage/src/input/latency.rs"), "pub const TRACES: usize = 262144;",
+        "pub const TRACES: usize = 8192;")
+append(stage / "mod.rs", """
+pub static DISPLAY_SUBMISSIONS: [std::sync::atomic::AtomicU64;8192] =
+    [const { std::sync::atomic::AtomicU64::new(0) };8192];""")
+replace(stage / "spatial/scale.rs", "                e.submitted = Some(e.target.clone());", """
+                if e.target.size == [720,384] {
+                    crate::stage::DISPLAY_SUBMISSIONS[(serial as usize)%8192]
+                        .store(serial,std::sync::atomic::Ordering::Relaxed);
+                }
+                e.submitted = Some(e.target.clone());""")
+replace(ui / "window/measure/press.rs", "f.covers_input,f.t_gpu_done]", """f.covers_input,f.t_gpu_done,
+                f.covers_turn,f.gpu_total_ns,f.gpu_throttled,
+                lince_stage::stage::DISPLAY_SUBMISSIONS[(f.serial as usize)%8192]
+                    .load(std::sync::atomic::Ordering::Relaxed)==f.serial]""")
+append(Path("crates/content/src/lib.rs"), """
+pub static DISPLAY_TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);""")
+replace(Path("crates/content/src/content.rs"), "        self.w.jobs_landed();", """
+        crate::DISPLAY_TURN.store(self.turn,std::sync::atomic::Ordering::Relaxed);
+        self.w.jobs_landed();""")
+replace(driver / "geist.rs", "                        w.set(header, Arc::from(headline));", """
+                        if headline.starts_with("Kept ") && !headline.contains("unchanged") {
+                            crate::driver::run::display::ADOPTION.store(
+                                lince_content::DISPLAY_TURN.load(std::sync::atomic::Ordering::Relaxed),
+                                std::sync::atomic::Ordering::Release);
+                        }
+                        w.set(header, Arc::from(headline));""")
+replace(view.with_suffix(".rs"), "(!timeline.frames.is_empty()).then(|| Arc::new(timeline))",
+        "(!timeline.frames.is_empty()).then(|| Arc::new(display::expand(timeline)))")
+replace(view.with_suffix(".rs"), "            let layer = w.scale_layer(body, SIZE);", """
+            let layer = w.scale_layer(body, SIZE);
+            display::attach(w,layer,position,timeline.clone());""")
+replace(view.with_suffix(".rs"), "                    w.set(position, (before + delta).clamp(0., last as f64));", """
+                    display::pressed(w,delta);
+                    w.set(position, (before + delta).clamp(0., last as f64));""")
+
+# Place a 1:1 Square, leaving every other component's normal geometry alone.
+replace(ui / "store.rs", "            e.size,\n            e.name,",
+        "            if kind == crate::sands::SQUARE { [1920.,1080.] } else { e.size },\n            e.name,")
+replace(media / "pipeline.rs", "    video_out: Pool,", "    pub(super) video_out: Pool,")
+append(media / "pipeline.rs", """
+impl Pipeline {
+    pub(super) fn display_slots(&self) -> [usize;4] {
+        [self.video_in.in_use(), self.video_out.in_use(), self.audio_in.in_use(), self.audio_out.in_use()]
+    }
+}""")
+worker = media / "worker.rs"
+replace(worker, "struct Times {", "struct Times {\n    display: super::display::Probe,")
+replace(worker, "            result: reserved(),", """            display: super::display::Probe::new(frames),
+            result: reserved(),""")
+replace(worker, "            report.presented += 1;", """
+            self.display.presented(index,event.output,event.serial,event.at_ns);
+            report.presented += 1;""")
+replace(worker, "    let ready=now_ns();", "    times.display.attach(source.pipeline())?;\n    let ready=now_ns();")
+replace(worker, "                report.processed = Some(index);", """
+                times.display.observe(source.pipeline(), &result)?;
+                report.processed = Some(index);""")
+replace(worker, "    source.pipeline().revoke();", """
+    source.pipeline().revoke();
+    times.display.finish(source.pipeline())?;""")

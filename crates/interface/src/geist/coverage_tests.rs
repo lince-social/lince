@@ -7,6 +7,10 @@ use lince_content::harness::{StageDouble,headless_content};
 use lince_workspace::{Workspace, keys::Bindings, model::{Op,Setting}};
 use nucleus::geist::{Request,Revision};
 use std::{collections::BTreeMap, sync::Mutex};
+mod controls_tests;
+mod library_tests;
+mod simulation_tests;
+mod presentation_tests;
 
 #[derive(Default)]
 struct Cases {
@@ -252,8 +256,12 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
             member:Some(family.into())}).await.unwrap();
     }
     let mut cases=Cases::default();
+    controls_tests::exercise(&mut cases);
     shortcuts(stage.w(),&mut cases);
     workspace_commands(stage.w(),&mut cases);
+    presentation_tests::exercise(&mut stage,&mut cases);
+    library_tests::exercise(stage.w(),&mut cases);
+    Box::pin(simulation_tests::exercise(&engine,&mut cases)).await;
     store_cases(stage.w(),&mut cases,&names);
     let mut query=json!({"limit":128,"inventory":report["inventory"]});
     let mut receipts=Vec::new();
@@ -263,7 +271,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
             let family=row["family"].as_str().unwrap();
             let member=row["declaration"].as_str().unwrap();
             if let Some(proof)=cases.receipts.remove(&(family.into(),member.into())) {
-                assert_eq!(row["owner"],"desktop");
+                assert!(row["owner"]=="desktop" || row["owner"]=="design");
                 assert_eq!(row["source_linked"],true);
                 receipts.push(json!({"key":row["key"],"inventory":report["inventory"],
                     "family":family,"member":member,"cases":row["expected_cases"],

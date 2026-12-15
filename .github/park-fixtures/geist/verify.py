@@ -1,0 +1,256 @@
+"""Verify real Stage submissions, presentation receipts and owner effects."""
+import sys
+
+SERIAL, TARGET, LATCH, SUBMIT, FLIP, SHOWN, CPU, LATE, CONTINUOUS, PASSES, COVERED, GPU_DONE, TURN, GPU, LIMITED, SCENE = range(16)
+
+
+def require(test, why):
+    if not test:
+        raise ValueError(why)
+
+
+def percentile(values, pct=95):
+    values = sorted(values)
+    if values:
+        return values[(len(values)*pct+99)//100-1]
+    return None
+
+
+def deadlines(rows, expected):
+    # A second attempt for one target cannot replace a skipped refresh.
+    targets = {r[TARGET] for r in rows if r[TARGET]}
+    met = {r[TARGET] for r in rows if r[TARGET] and r[SHOWN] and not r[LATE] and r[SCENE]}
+    due = max(expected,len(targets))
+    return dict(expected=due,targets=len(targets),skipped=due-len(targets),on_time=len(met),
+                on_time_ratio=len(met)/due,scene_draws=sum(int(r[SCENE]) for r in rows))
+
+
+def screen(path):
+    # Independent software readback. Each mirrored horizontal interval loses
+    # red, each downwards interval gains green and its blue frame index stays fixed.
+    from PIL import Image
+    with Image.open(path) as raw:
+        require(raw.size == (1920,1080),"Wrong software output size")
+        pic = raw.convert("RGB")
+    matches = []
+    for y in range(140,880,38):
+        for x in range(200,1660,47):
+            r,g,b = pic.getpixel((x,y))
+            right,down = pic.getpixel((x+24,y)),pic.getpixel((x,y+24))
+            if (r-right[0] >= 10 and down[1]-g >= 10
+                    and abs(right[1]-g) <= 2 and abs(down[0]-r) <= 2
+                    and abs(right[2]-b) <= 2 and abs(down[2]-b) <= 2):
+                matches.append(b)
+    require(len(matches) > 200, "No large mirrored generated frame on the software output")
+    require(max(matches.count(b) for b in set(matches)) > len(matches)*0.9,"Mixed picture indices")
+    return dict(mirrored_regions=len(matches),single_frame=True)
+
+
+def media(plan, start, end, rows, summary):
+    mode = plan["mode"]
+    s, probe = end["session"], end["probe"]
+    require(start["oversize_refused"] and start["rgba_bytes"]==49_766_400,"Invalid RGBA admission")
+    require(s["state"]=="ended" and s["source"]=="generated-v1" and s["audio"]=="private"
+            and s["playback"] is None and not s["retained"],"Source failed or escaped the private route")
+    require(end["released"]==1 and end["idle"]=="idle" and end["workers"]==0,"Incomplete Square release")
+    require(s["settings"]["size"]==[1920,1080] and s["settings"]["frames"]==600
+            and s["settings"]["max_age_ms"]==(500 if plan["host"]=="software" else 50),"Wrong source clock")
+    require(probe["mode"]==mode and probe["slots_after_revoke"]==[0]*4,"Revoked slot survived")
+    require(int(s["passes"])==600 and all(int(s[k])==0 for k in ("gaps","expired_events","refused","max_skew_ns")),
+            "Lost input, skew, expired event or duplicate processing")
+    require(int(s["pulses"])==5 and end["karma"]=={"deliveries":5,"applied":5,"exact":True},
+            "Five pulse edges must cause five committed Rule effects")
+    require(probe["shared_auxiliary"]==(600 if mode=="multiple" else 0),"Auxiliary sample copy or gap")
+    for route in ("private_audio","video"):
+        c = s[route]
+        require(int(c["published"])==600 and int(c["skipped"])==int(c["gaps"])==0 and c["peak_depth"]<=1,
+                "Ordered media loss")
+    require(s["preview"]["peak_depth"]<=2 and max(probe["peak_slots_at_result"])<=3,"Slot budget exceeded")
+    samples = probe["results"]
+    require([r[0] for r in samples]==list(range(600)),"Processing gap or duplicate")
+    origin = samples[0][1] - 1_000_000_000//60
+    for n,captured,done in samples:
+        require(captured == origin+(n+1)*1_000_000_000//60 and captured<=done, "Capture clock drift")
+    frames = {r[SERIAL]:r for r in rows}
+    displayed = probe["presentations"]
+    require(len(displayed)==int(s["host_presentations"]), "Missing presentation record")
+    times, delays, timely, within = [], [], set(), 0
+    previous = -1
+    for i,out,serial,at in displayed:
+        f = frames.get(serial)
+        require(previous < i < 600 and out==0 and f and f[SHOWN]==at and f[PASSES]>0,
+                "Wrong display, unconfirmed frame or duplicate host receipt")
+        previous = i
+        _,captured,done = samples[i]
+        require(done <= at, "Negative presentation time")
+        times.append(at-captured)
+        delays.append(at-done)
+        if at-captured <= 50_000_000:
+            within += 1
+            if not f[LATE] and f[TARGET]:
+                timely.add(f[TARGET])
+    require(within==int(s["presented_within_50_ms"]),"Counter mismatch for presented frames")
+    if displayed:
+        require(percentile(times)==int(s["p95_capture_to_host_presentation_ns"])
+                and percentile(delays)==int(s["p95_completion_to_host_presentation_ns"]),
+                "Inconsistent media percentiles")
+    if mode=="hidden":
+        require(not displayed and int(s["staged_bytes"])==0,"A hidden Square uploaded a picture")
+    elif mode=="stalled":
+        require(probe["stall_index"] is not None and int(s["preview"]["skipped"])>0,
+                "Missing stalled preview or replacement")
+    else:
+        require(displayed,"No Square presentation")
+        if summary["measured"]:
+            if len(timely)<594:
+                summary["misses"].append("fewer than 594 of 600 pictures met distinct display deadlines")
+            if percentile(times)>50_000_000:
+                summary["misses"].append("capture to presentation over 50 ms")
+    summary.update(passes=600,pulses=5,displayed=len(times),on_time=len(timely),within_50ms=within,
+                   capture_to_completion_p95_ns=percentile(done-t for _,t,done in samples),
+                   completion_to_display_p95_ns=percentile(delays),capture_to_display_p95_ns=percentile(times),
+                   staged_bytes=int(s["staged_bytes"]),reserved_bytes=int(s["reserved_bytes"]),
+                   queue_peak=s["preview"]["peak_depth"],preview_skipped=int(s["preview"]["skipped"]),
+                   slots_after_revoke=probe["slots_after_revoke"],aux_shared=probe["shared_auxiliary"])
+
+
+def measure(plan, result, usage):
+    mode = plan["mode"]
+    require(result["case"]=="ws110_geist_"+plan["name"].replace("-","_") and result["passed"]
+            and result["steps_run"]==result["steps_total"], "Native case did not complete")
+    require(result["ws110_host"]==("headless" if plan["host"]=="software" else "nested"), "Wrong host")
+    measured = plan["host"]!="software" and not plan["short"]
+    summary = dict(case=plan["name"],host=plan["host"],mode=mode,measured=measured,
+                   reference=measured and plan["host"]=="park",peak_kib=usage["peak_kib"],misses=[])
+    trace = result["scripted_press"]
+    require(len(trace["outputs"])==1 and trace["traces"]<trace["capacity"],"Input trace gap")
+    output = trace["outputs"][0]
+    rows = output["data"]
+    require(rows and len(rows)==output["total"] and len({r[SERIAL] for r in rows})==len(rows),
+            "Missing or overwritten frame evidence")
+    require(result["output_traces"]["uninterrupted"], "Host interruption")
+    screen_info = result["output_traces"]["outputs"][0]
+    require([screen_info["width"],screen_info["height"]]==[1920,1080] and screen_info["scale"]==1,
+            "Wrong display dimensions")
+    period = output["period_ns"]
+    if measured:
+        require(abs(period-16_666_667)<60_000, "Expected a 60 Hz display")
+        if usage["peak_kib"]>8192*1024:
+            summary["misses"].append("peak process memory over 8192 MiB")
+    summary.update(period_ns=period,gpu_throttled_frames=sum(int(r[LIMITED]) for r in rows),
+                   gpu_p95_ns=percentile(r[GPU] for r in rows if r[GPU]))
+    steps = result["steps"]
+
+    def matches(command):
+        return [s["detail"] for s in steps if s["step"]==f'place "display/{command}"']
+
+    def one(command):
+        details = matches(command)
+        require(len(details)==1,"Expected one "+command)
+        return details[0]
+
+    rest = [s["detail"] for s in steps if s["step"].startswith("settle ")][-1]
+    summary["rest"] = bool(rest["rest"] and not any(x[-1] for x in rest["outputs"]))
+    if not summary["rest"]:
+        summary["misses"].append("continuous source or missing rest after release")
+
+    if mode=="motion":
+        m = one("motion")
+        start,end = m["start_ns"],m["end_ns"]
+        clicks = [p for p in trace["samples"] if start<=p["stage_ns"]<end]
+        expected = 4 if plan["short"] else 120
+        require(len(clicks)==m["issued"]==expected and m["after"]["presses"]-m["before"]["presses"]==expected,
+                "Not all scripted presses reached the actual control")
+        require(len({p["seq"] for p in clicks})==expected,"Duplicate input receipt")
+        if measured:
+            require(all(p["flip_ns"] and p["presented_ns"] for p in clicks),"Missing input-to-frame evidence")
+        latencies = [p["flip_ns"]-p["stage_ns"] for p in clicks if p["flip_ns"]]
+        require(latencies and min(latencies)>=0,"Invalid press latency")
+        views = [v for v in matches("scale")[-1]["views"] if v["size"]==[720,384]]
+        require(len(views)==1 and views[0]["frames"]>1 and views[0]["triangles"]>0,"No submitted moving view")
+        cpu = [r[CPU] for r in rows if start<=r[LATCH]<end and r[CPU]]
+        require(cpu,"Missing Stage CPU")
+        metrics = deadlines([r for r in rows if start<=r[TARGET]<end],m["expected_frames"])
+        require(metrics["scene_draws"]>0,"No measured scene draws")
+        summary.update(**metrics,presses=len(clicks),matched=len(latencies),p95_ns=percentile(latencies),
+                       cpu_p50_ns=percentile(cpu,50),skipped_requests=m["skipped"],
+                       triangles=[m["after"]["triangles_min"],m["after"]["triangles_max"]],
+                       scale_memory=matches("scale")[-1]["memory"],side=plan["side"])
+        if measured:
+            if summary["on_time_ratio"]<0.99:
+                summary["misses"].append("under 99% distinct on-time scene targets")
+            if summary["cpu_p50_ns"]>1_000_000:
+                summary["misses"].append("median Stage CPU over 1 ms")
+            if summary["p95_ns"]>33_000_000:
+                summary["misses"].append("press to flip over 33 ms")
+    elif mode=="proxy":
+        p = one("proxy")
+        require(p["hits"]==len(p["requests"])-1==(2 if plan["short"] else 100),"Missing cache hits")
+        require(p["population"]==plan["population"] and p["bytes"]<=32768 and p["tokens"]<=33024,
+                "Wrong context size")
+        times = []
+        for restore,start,_,turn in p["requests"]:
+            require(any(restore<=r[TURN]<turn and r[SHOWN] and r[SCENE] for r in rows),"Missing restoration")
+            shown = next((r[SHOWN] for r in rows if r[TURN]>=turn and r[SCENE] and r[SHOWN]),None)
+            require(shown and shown>=start and shown-start<1_000_000_000,"No fresh proxy presentation")
+            times.append(shown-start)
+        require(any(v["instances"]==64 for v in matches("scale")[-1]["views"]),"Wrong proxy geometry")
+        summary.update(cold_ns=times[0],hits=p["hits"],p95_ns=percentile(times[1:]),bytes=p["bytes"])
+        if measured and summary["p95_ns"]>100_000_000:
+            summary["misses"].append("cached proxy over 100 ms")
+    elif mode=="adoption":
+        clicks = [s for s in steps if s["step"]=='click button "Keep result"']
+        markers = matches("adoption")
+        require(len(clicks)==len(markers)==(3 if plan["short"] else 101),"Incomplete adoption series")
+        times = []
+        for step,marker in zip(clicks,markers):
+            presses = [p for p in trace["samples"] if step["t_start_ns"]<=p["stage_ns"]<step["t_end_ns"]+100_000_000]
+            require(len(presses)==1,"Missing or ambiguous adoption press")
+            press = presses[0]
+            at = next((r[SHOWN] for r in rows if r[TURN]>=marker["turn"] and r[COVERED]>=press["seq"]
+                       and r[SHOWN] and r[PASSES]),None)
+            require(at and at>=press["stage_ns"],"Unpresented adoption acknowledgement")
+            times.append(at-press["stage_ns"])
+        summary.update(cold_ns=times[0],p95_ns=percentile(times[1:]),adoptions=len(times))
+    elif mode=="idle":
+        baseline,idle = one("control"),one("idle")
+        def delta(case):
+            return [b-a for a,b in zip(case["initial"],case["final"])]
+        require(idle["over_limit_refused"] and idle["active_at_due"]==1000
+                and idle["idle_evaluations"]==idle["kernel_wakes"]==idle["remaining"]==0,
+                "Greeting demand or release mismatch")
+        summary.update(control=delta(baseline),armed=delta(idle),wall_ns=idle["wall_ns"])
+        if measured and any(a>b for a,b in zip(summary["armed"],summary["control"])):
+            summary["misses"].append("extra frontend wakes or frames over idle control")
+    else:
+        media(plan,one("start"),one("end"),rows,summary)
+    return summary
+
+
+def aggregate(results):
+    cases = {r["case"]:r for r in results}
+    misses = [f"{r['case']}: {m}" for r in results for m in r["misses"]]
+    added = []
+    for r in results:
+        if r.get("side")=="enabled":
+            passive = cases.get(r["case"].removesuffix("enabled")+"passive")
+            require(passive,"Missing matched passive scene")
+            extra = r["cpu_p50_ns"]-passive["cpu_p50_ns"]
+            added.append(extra)
+            if r["measured"] and extra>1_000_000:
+                misses.append(r["case"]+": extra Stage CPU over 1 ms")
+    return dict(cases=results,misses=misses,worst_added_cpu_ns=max(added,default=None),
+                lowest_on_time_ratio=min((r["on_time_ratio"] for r in results if r["mode"]=="motion"),default=None),
+                worst_press_p95_ns=max((r["p95_ns"] for r in results if r["mode"]=="motion"),default=None))
+
+
+if __name__ == "__main__":
+    require(sys.argv[1:]==["--self-test"],"Expected --self-test")
+    assert percentile(range(1,101))==95 and percentile([4,1,2,3],50)==2
+    def row(target,late=False,shown=1,scene=True):
+        values = [0]*16
+        values[TARGET],values[LATE],values[SHOWN],values[SCENE] = target,late,shown,scene
+        return values
+    sample = deadlines([row(1),row(1),row(2,True),row(3,shown=0),row(4,scene=False)],5)
+    assert sample["on_time"]==1 and sample["targets"]==4 and sample["skipped"]==1
+    assert deadlines([row(1,True),row(1)],1)["on_time_ratio"]==1

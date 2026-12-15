@@ -1,0 +1,114 @@
+name: Geist native display
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CARGO_INCREMENTAL: '0'
+  CARGO_PROFILE_RELEASE_LTO: thin
+  LINCE_BUILD_ENVIRONMENT: '1'
+  LINCE_REVISION: ${{ github.sha }}
+  LINCE_CI_LINKER: mold
+  RUSTFLAGS: '-D warnings'
+  RUST_MIN_STACK: '33554432'
+  FIXTURES: ${{ github.workspace }}/.github/park-fixtures/geist
+
+jobs:
+  binary:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply private-window guards and measurement hooks
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$LINCE_REVISION"
+          git apply .github/park-fixtures/ws110/bridge.patch
+          python3 -IB "$FIXTURES/install.py"
+          python3 -IB "$FIXTURES/verify.py" --self-test
+      - uses: ./.github/actions/rust-version
+        id: rust
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.rust.outputs.version }}
+      - uses: ./.github/actions/linux-build
+      - uses: ./.github/actions/rust-artifacts
+        id: cache
+        with:
+          scope: geist-display-measure
+          fallback-scope: park-laptop-wf-measure
+      - name: Build the isolated instrumented release
+        run: |
+          set -euo pipefail
+          cargo build --locked -p lince --bin lince --release --features measure,instinct,park
+          mkdir -p target/isolated
+          install -m755 target/release/lince target/isolated/lince
+          cd target/isolated
+          printf '%s\n' "$LINCE_REVISION" > revision
+          { rustc -Vv; echo 'release, measure,instinct,park, thin LTO, mold'; } > build
+          sha256sum lince revision build > SHA256SUMS
+          tar -cf - lince revision build SHA256SUMS | pigz -1 > ../geist-display.tar.gz
+          cd ..
+          sha256sum geist-display.tar.gz > geist-display.tar.gz.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: geist-display
+          path: target/geist-display.tar.gz*
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/cache/save@v4
+        if: steps.cache.outputs.hit != 'true' && steps.cache.outputs.key != ''
+        continue-on-error: true
+        with:
+          path: ${{ steps.cache.outputs.paths }}
+          key: ${{ steps.cache.outputs.key }}
+
+  rehearse:
+    needs: binary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        case: [motion, studies, media, proxy, adoption, idle]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: geist-display
+          path: target/isolated
+      - name: Verify and rehearse using Mesa software rendering
+        env:
+          CASE: ${{ matrix.case }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers libfontconfig1 \
+            fonts-dejavu-core python3-pil libpipewire-0.3-0 libasound2t64 libpulse0 libspeechd2 libseat1 \
+            libwayland-client0 libwayland-server0 libxkbcommon0 libinput10 ffmpeg
+          cd target/isolated
+          sha256sum --check geist-display.tar.gz.sha256
+          tar xzf geist-display.tar.gz
+          sha256sum --check SHA256SUMS
+          test "$(cat revision)" = "$LINCE_REVISION"
+          ldd ./lince
+          cd ../..
+          /usr/bin/python3 -IB "$FIXTURES/run.py" --host software --suite "$CASE" --short \
+              --bundle target/isolated --revision "$LINCE_REVISION" --out "target/rehearsal-$CASE"
+      - name: Preserve the counts and private trial logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geist-display-software-${{ matrix.case }}
+          path: target/rehearsal-${{ matrix.case }}
+          if-no-files-found: warn
+          retention-days: 7

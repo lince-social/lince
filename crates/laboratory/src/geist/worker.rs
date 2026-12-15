@@ -209,12 +209,13 @@ impl Subject {
             },
             _ => None,
         };
-        let suite = match horizon {
-            Some(epochs) => {
+        let suite = match (self, horizon) {
+            (Self::Lesson(lesson), _) => lesson.suite()?,
+            (_, Some(epochs)) => {
                 let starts = learning::training::final_starts(epochs)?;
                 super::fingerprint(&("withheld/hinge/swing", starts), 32_768)?.0
             }
-            None => digest(format!("withheld/{}/1", p.role).as_bytes()),
+            (_, None) => digest(format!("withheld/{}/1", p.role).as_bytes()),
         };
         let actions = p
             .actions

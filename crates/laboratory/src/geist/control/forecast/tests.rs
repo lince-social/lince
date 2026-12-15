@@ -61,11 +61,36 @@ fn a_passive_or_actuated_simulation_feeds_the_same_prediction_project() {
     assert_eq!(data.rows[0].applied, [0.5]);
     assert_eq!(data.rows[1].source, Source::Held);
     assert_eq!(data.rows[1].applied, [0.5]);
+    assert_eq!(data.rows[2].source, Source::Released);
     assert_eq!(data.rows[2].applied, [0.]);
+    assert_eq!(data.rows[3].source, Source::Passive);
     let project = data.project(Config::default()).unwrap();
     assert_eq!(project.rows.len(), 12);
     assert_eq!(project.rows[0].input.last(), Some(&0.5));
     assert!(project.binding().actions.is_empty());
+}
+
+#[test]
+fn categorical_capture_records_the_requested_class_in_owner_units() {
+    let mut problem = Project::new(World::default()).unwrap().problem;
+    problem.goal.horizon = 2;
+    problem.binding.outputs = 3;
+    let route = &mut problem.binding.actions[0];
+    route.decode = crate::geist::control::Decode::ArgMax(3);
+    route.scale = 0.5;
+    route.offset = -0.5;
+    let capture = Capture {
+        problem,
+        teacher: Some(Model::rule("0, 1, 2", 2, 3).unwrap()),
+        episodes: 1,
+        seed: 5,
+    };
+    let data = capture.run(|| false).unwrap();
+    for row in data.rows {
+        assert_eq!(row.source, Source::Applied);
+        assert_eq!(row.proposed.as_deref(), Some(&[0.5][..]));
+        assert_eq!(row.applied, [0.5]);
+    }
 }
 
 #[test]

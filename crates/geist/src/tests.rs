@@ -109,6 +109,16 @@ fn learns_against_frozen_teacher_without_constant_embeddings() {
 }
 
 #[test]
+fn collapsed_embeddings_have_zero_observed_spread_and_a_finite_gradient() {
+    let mut model = WorldModel::<2, 8, 1>::new(Config::default(), 42).unwrap();
+    let identical = vec![batch()[0]; 257];
+    let report = model.train_step(&identical).unwrap();
+    assert_eq!(report.latent_std, 0.);
+    assert!(report.variance_loss > 0.);
+    assert!(report.gradient_norm.is_finite());
+}
+
+#[test]
 fn invalid_batch_does_not_mutate_parameters_or_teacher() {
     let mut model = WorldModel::<2, 3, 1>::new(Config::default(), 42).unwrap();
     let before = model.clone();

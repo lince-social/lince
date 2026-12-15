@@ -254,17 +254,19 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
             latents.push(latent);
             targets.push(self.target(&transition.next_observation)?);
         }
-        let means: [f32; L] =
-            std::array::from_fn(|i| latents.iter().map(|z| z[i]).sum::<f32>() / count);
-        let stds: [f32; L] = std::array::from_fn(|i| {
-            (latents
+        let means: [f32; L] = std::array::from_fn(|i| {
+            (latents.iter().map(|z| f64::from(z[i])).sum::<f64>() / batch.len() as f64) as f32
+        });
+        let variances: [f32; L] = std::array::from_fn(|i| {
+            latents
                 .iter()
                 .map(|z| (z[i] - means[i]).powi(2))
                 .sum::<f32>()
                 / count
-                + 1e-4)
-                .sqrt()
         });
+        // Regularization keeps the gradient finite at zero variance. Report
+        // the actual spread so a collapsed encoder cannot pass a spread gate.
+        let stds = variances.map(|v| (v + 1e-4).sqrt());
         let variance_loss = stds
             .iter()
             .map(|s| (self.config.variance_floor - s).max(0.0))
@@ -309,7 +311,7 @@ impl<const O: usize, const L: usize, const A: usize> WorldModel<O, L, A> {
         let metrics = Metrics {
             prediction_loss,
             variance_loss,
-            latent_std: stds.iter().sum::<f32>() / L as f32,
+            latent_std: variances.iter().map(|v| v.sqrt()).sum::<f32>() / L as f32,
             gradient_norm,
         };
         finite([

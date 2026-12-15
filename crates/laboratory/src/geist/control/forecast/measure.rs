@@ -2,7 +2,7 @@
 //! The forecast worker accepts the very same Dataset as owner or log imports.
 use super::{Dataset, Digest, Model, Source, Split, Transition, World, fingerprint};
 use crate::geist::control::{
-    Controller, Decision, Decode, Feature, Mode,
+    Controller, Decision, Feature, Mode,
     trial::{Problem, Simulation},
 };
 use serde::{Deserialize, Serialize};
@@ -95,16 +95,10 @@ impl Capture {
                         leased_until = at_ns
                             .checked_add(p.binding.hold_ns)
                             .ok_or("Lease overflow")?;
-                        if let Some(c) = &controller
-                            && p.binding
-                                .actions
-                                .iter()
-                                .all(|r| !matches!(r.decode, Decode::ArgMax(_)))
-                        {
+                        if let Some(c) = &controller {
                             let mut attempt = ordinary.clone();
                             for route in &p.binding.actions {
-                                attempt[route.port] =
-                                    c.output()[route.output] * route.scale + route.offset;
+                                attempt[route.port] = route.proposal(c.output());
                             }
                             proposed = Some(attempt);
                         }
@@ -115,6 +109,12 @@ impl Capture {
                         Source::Released
                     }
                     Decision::Pass | Decision::Waiting if at_ns < leased_until => Source::Held,
+                    Decision::Pass | Decision::Waiting if leased_until != 0 => {
+                        // The router expires an old hold before a same-time
+                        // decision. A new Pass must retain that release edge.
+                        leased_until = 0;
+                        Source::Released
+                    }
                     _ => Source::Passive,
                 };
                 sim.advance_until(&stop)?;

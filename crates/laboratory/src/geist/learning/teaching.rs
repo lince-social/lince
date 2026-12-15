@@ -126,6 +126,11 @@ impl Lesson {
         ))
     }
 
+    pub(crate) fn suite(&self) -> Result<Digest, String> {
+        let starts = comparison_starts(self.id()?, self.target_degrees);
+        crate::geist::fingerprint(&("withheld/hinge/lesson", starts), 32_768).map(|pair| pair.0)
+    }
+
     fn reconstruct(&self, actions: &[Pulse]) -> Result<Cursor, String> {
         let mut cursor = Cursor::new(self.target_degrees)?;
         for &pulse in actions {
@@ -584,6 +589,8 @@ mod tests {
         assert_eq!(take.target_degrees, 20);
         let bytes = serde_json::to_vec(&take).unwrap();
         let reopened: Lesson = serde_json::from_slice(&bytes).unwrap();
+        let suite = Subject::Lesson(take.clone()).offer().unwrap().suite;
+        assert_eq!(Subject::Lesson(reopened.clone()).offer().unwrap().suite, suite);
         assert!(reopened.cursor.is_none());
         assert_eq!(take.summary(), reopened.summary());
         assert_eq!(
@@ -607,6 +614,7 @@ mod tests {
         take.rewind(2).unwrap();
         assert_eq!(take.position().unwrap().motion, recorded.frames[7].before);
         take.press(1, 2).unwrap();
+        assert_ne!(Subject::Lesson(take.clone()).offer().unwrap().suite, suite);
         assert_eq!(take.previous.as_ref().unwrap().actions, reopened.actions);
         assert_ne!(take.actions, reopened.actions);
         assert_eq!(take.hand_from(), 0);

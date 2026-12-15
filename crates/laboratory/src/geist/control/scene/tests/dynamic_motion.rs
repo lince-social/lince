@@ -12,6 +12,38 @@ fn settings(value: serde_json::Value) -> motion::Settings {
 }
 
 #[test]
+fn ppo_keeps_sampled_choice_and_owner_bounded_action_separate() {
+    use crate::geist::control::train::{Config, ppo};
+    let (doc, ids) = relation::arm_mechanism();
+    let (_dir, store) = store(doc);
+    let scene = Scene::new(&store, &[Selection::control(Occurrence::top(ids.base))]).unwrap();
+    let plant = scene.physical(settings(json!({"max_force_n":2.}))).unwrap();
+    let problem = plant.project(1_000_000, 4).unwrap().problem;
+    let mut choices = vec![vec![0.; problem.binding.outputs]; 2];
+    // Each component fits its channel. Only the owner can see that the
+    // two together exceed the body's force cap.
+    choices[0][..2].copy_from_slice(&[2., 2.]);
+    choices[1][..2].copy_from_slice(&[2., -2.]);
+    let report = ppo::Request {
+        problem,
+        config: Config { hidden: vec![4], epochs: 1, batch: 4, episodes: 1, ..Default::default() },
+        settings: ppo::Settings { episodes: 1, choices: choices.clone(), ..Default::default() },
+        resume: None,
+    }
+    .run(|| false)
+    .unwrap();
+    assert_eq!(report.first_trajectory.len(), 4);
+    for sample in &report.first_trajectory {
+        assert_eq!(sample.decision, Decision::Applied);
+        let requested = &choices[sample.chosen];
+        assert!((sample.applied[0].hypot(sample.applied[1]) - 2.).abs() < 1e-12);
+        for i in 0..2 {
+            assert!((sample.applied[i] - requested[i] / std::f64::consts::SQRT_2).abs() < 1e-12);
+        }
+    }
+}
+
+#[test]
 fn root_area_and_drive_share_the_same_bound_with_or_without_named_fields() {
     let (_dir, _store, scene, rig) = contact_scene(&[[5., 0., 0.], [0.; 3]]);
     for mechanism in [None, Some(rig)] {

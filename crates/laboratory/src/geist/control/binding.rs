@@ -83,7 +83,9 @@ impl Route {
             decode: Decode::Exact,
         }
     }
-    fn decode(&self, ch: &Channel, y: &[f64]) -> Result<Command, String> {
+    /// Map a validated output vector into the owner's units before applying
+    /// channel bounds. Keep this common to execution and training receipts.
+    pub(super) fn proposal(&self, y: &[f64]) -> f64 {
         let mut x = y[self.output];
         if let Decode::ArgMax(n) = self.decode {
             let group = &y[self.output..self.output + n];
@@ -95,7 +97,10 @@ impl Route {
             }
             x = best as f64;
         }
-        let x = x * self.scale + self.offset;
+        x * self.scale + self.offset
+    }
+    fn decode(&self, ch: &Channel, y: &[f64]) -> Result<Command, String> {
+        let x = self.proposal(y);
         if !x.is_finite() {
             return Err(format!("Nonfinite output for {}", ch.name));
         }

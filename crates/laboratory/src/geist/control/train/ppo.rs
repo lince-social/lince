@@ -403,8 +403,11 @@ impl Request {
                     }
                 }
                 let decision = router.finish(&mut sim, time_ns, &settings.choices[chosen])?;
+                sim.advance_until(stop)?;
+                // Integration resolves the shared force limit, masks an
+                // out-of-scope role and consumes each impulse only once.
+                // Preserve the sampled index separately for the surrogate.
                 let applied = sim.levels().to_vec();
-                sim.advance()?;
                 let horizon = i + 1 == p.goal.horizon;
                 let (cost, violation) = trial::penalty(&mut sim, &p.goal, horizon)?;
                 let reward = -cost;

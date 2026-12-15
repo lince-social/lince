@@ -3,9 +3,9 @@ Keep the plan honest as it grows. Every stage should leave behind a usable examp
 
 ## Verify the integrated revision
 
-**Current state.** The first pass has source paths for all sixteen stages. The [implementation register](Geist.lingua) identifies the open work for the shared binding. Wait for the owner’s signal before implementing or dispatching Geist. Define the fixtures with 01 and keep code present, source reviewed, executed and verified as separate states. Record a missing implementation as a development gap and an unexecuted case as unmeasured.
+**Current state.** The first pass has source paths for all sixteen stages. The [implementation register](Geist.lingua) identifies the open work for the shared binding. Define the fixtures with 01 and keep code present, source reviewed, executed and verified as separate states. Record a missing implementation as a development gap and an unexecuted case as unmeasured.
 
-**After the signal.** Build only in Actions. Run hardware-independent checks there, including full integration, software rendering, replay and regression comparisons. Reserve the laptop for verified artifacts and measurements that require its hardware. Use scratch HOME and XDG folders. Allow only one performance run on the machine and stop other local work and downloads for its duration. Add results to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Repeat failed checks on the corrected revision and complete the combined acceptance run.
+**Execution.** Build only in Actions. Run hardware-independent checks there, including full integration, software rendering, replay and regression comparisons. Reserve the laptop for verified artifacts and measurements that require its hardware. Use scratch HOME and XDG folders. Allow only one performance run on the machine and stop other local work and downloads for its duration. Add results to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Repeat failed checks on the corrected revision and complete the combined acceptance run.
 
 ## Confirm the shared fixtures first
 
@@ -226,7 +226,7 @@ These milestones organize demonstrations by subject. Follow the A–F integratio
 
 ## Performance is part of each integration
 
-Use the [Workspace budgets](08a-workspace.lingua) on Linux, i7-1165G7, 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Keep headless, nested and physical evidence separate. The Workspace limits apply to a showcase with Geist enabled. The narrower targets below are proposed first test budgets for the specified fixtures. Record misses and measured capacity before changing a target. These targets cover new Geist runs. The accepted Workspace exceptions remain closed.
+Use the [Workspace budgets](../../../crates/cell/GEIST-ACCEPTANCE.md#workspace-reference) on Linux, i7-1165G7, 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Keep headless, nested and physical evidence separate. The Workspace limits apply to a showcase with Geist enabled. The narrower targets below are proposed first test budgets for the specified fixtures. Record misses and measured capacity before changing a target. These targets cover new Geist runs. The accepted Workspace exceptions remain closed.
 
 | Workload | Test and target | What prevents excess work |
 | --- | --- | --- |

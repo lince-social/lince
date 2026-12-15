@@ -72,7 +72,7 @@ The unit of coverage is an **operation, observation or event on a particular kin
 
 Implement the full scope below, including every partial or missing path. Reuse the work already written and inspect its actual wiring. An isolated implementation, a fixed example, a mock, a registration with no handler or a permanent refusal leaves the corresponding work open. If an owner lacks a required operation, implement it there and connect it in the same goal. If a real constraint prevents completion, name the precise blocked operation and continue the independent work. Keep every original example, acceptance condition and performance budget.
 
-**Current phase · design recorded, implementation paused.** The first pass supplied paths for all sixteen stages. The [shared multimodal contract](01-controls.lingua) adds implementation work to those stages. Resume only on the owner’s signal. Keep the [earlier observations](../../../crates/cell/GEIST-ACCEPTANCE.md) tied to their revisions.
+**Current phase · integration and verification.** Exercise the [shared multimodal contract](01-controls.lingua) through the product. Fix missing connections and repeat failed checks on the corrected revision. Keep the [earlier observations](../../../crates/cell/GEIST-ACCEPTANCE.md) tied to their revisions.
 
 **Where work runs.** Build every application, helper and probe in GitHub Actions. Run hardware-independent tests there in parallel. Download and verify the matching artifacts for checks that require the laptop. Use scratch HOME and XDG directories. Give each performance measurement exclusive use of the machine, including setup and cooldown. Pause other local work, agents, tests and downloads until the recording ends. This applies across Geist and Workspace.
 
@@ -141,19 +141,19 @@ Freeze the identities, operation descriptors, model and owner interfaces, activa
 | E · Applications | 14 and 15, independently | Start 14 after D and add learned ranking after C. Start 15 after B and C and add regional cases after D. | Complete two site alternatives where feasible, the room, the bridge and the chair. Use D for the regional variants of 15. |
 | F · One system | 01–16 in the product | A–E and all owner families | Finish every production connection, including headless startup, adoption, reopening, undo and replay across scales. Reconcile the complete inventory. Run the combined journeys, fault cases and performance measurements on the integrated revision. |
 
-### Refactor and verification order after the signal
+### Refactor and verification order
 
 1. **Start 01 and 16 together.** Pin a baseline on `main`. Freeze the shared [connection contract](01-controls.lingua), migration examples and [acceptance cases](16-verification.lingua) before extending the runtimes. Reconcile native operations with their client or headless handlers. Repeat the cross-profile comparisons after `3c6ba4010` with the same fixtures and seeds.
 2. **Build A in parallel.** Connect motion and Karma in [02](02-time.lingua) and [08](08-karma.lingua), authoring in [06](06-goals.lingua), and callable adapters and media in [09](09-deployment.lingua). Prove the carriage, Command-backed calculation and video-to-Square paths through the same host. Compare direct, button, Rule and model access to one new operation. Reuse one behavior from an object and from a Rule. Keep the unfamiliar control, headless Rule, direct and Fiote comparisons, revocation and replay.
 3. **Split B and C.** Use the same wind trace for redesign and learning. In C, train the [return-to-rest controller](07-training.lingua) and separately reproduce the three failed swing training seeds against the reference controller. Separate infeasible designs, learning failures and missing measurements in the trial matrix.
-4. **Start D after B.** Run capture and material accounting independently while C continues. Open [Workspace 110](08a-workspace.lingua) alongside 08–09. It can use separate CI jobs and the next free hardware slot. No Geist stage depends on it.
+4. **Start D after B.** Run capture and material accounting independently while C continues.
 5. **Bring E into F.** Start 14 after D and the core of 15 after B and C. In 15, compare the [same chair](15-scenarios.lingua) under a Frequency, a button and a voice-driven model. Finish the regional comparisons after D. Repeat the joined journeys, recovery, authority checks and isolated measurements from [16](16-verification.lingua) on the same corrected revision. Record isolated, paired and full results separately.
 
 For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
 
 ## Implementation register
 
-**All 16 stages have initial code paths. All 16 still need integrated verification.** The register describes the baseline at `e29466e33`. Eight stages extend the shared controls, multimodal behavior and Karma integration directly. The other eight integrate those changes with existing owners and need fixes wherever behavior or performance falls short. These are work assignments. Check the source and evidence before counting any stage complete. Keep every original acceptance condition. Add observations to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. A passing example closes only that example.
+**All 16 stages still need integrated verification.** The register describes the work from the baseline at `e29466e33` through the initial shared binding at `aea0e1fdb`. Eight stages extend the shared controls, multimodal behavior and Karma integration directly. The other eight integrate those changes with existing owners and need fixes wherever behavior or performance falls short. These are work assignments. Check the source and evidence before counting any stage complete. Keep every original acceptance condition. Add observations to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. A passing example closes only that example.
 
 Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
 
@@ -199,7 +199,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 - [06 From a request to an experiment](06-goals.lingua) follows a request through Fiote and the equivalent direct controls.
 - [07 Teaching policies in Laboratory](07-training.lingua) covers demonstrations, neural outputs, reinforcement learning and human or model feedback.
 - [08 Karma and backend activation](08-karma.lingua) connects model Signals and consequences to the Cell and develops formulas and state machines that can run after the teacher is gone.
-- [Workspace 110 alongside 08 and 09](08a-workspace.lingua) follows up on travel latency and the combined workload. The sixteen Geist stages keep their numbering.
 - [09 Using existing models and skills](09-deployment.lingua) connects external and specialized models, validates their meanings and separates training from deployment.
 - [10 Predicting and choosing futures](10-prediction.lingua) connects the existing action-conditioned Geist predictor to experiments and planning.
 

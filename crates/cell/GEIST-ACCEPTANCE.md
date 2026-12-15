@@ -16,6 +16,45 @@ The [active plan](../../institute/trails/geist/Geist.lingua) specifies the fixtu
 | Prediction and learning | `a27d8c2b7` | Optimized integration, learning and seed programs from the same run | All 27 tests passed. Of 1,100 measurements, 1,034 passed, 62 missed their targets and four lacked a measurement. Supervised policies reached 37, 48 and 48 of 48 starts for seeds 7, 17 and 27. PPO reached zero for each seed. The energy controller reached all 48. |
 | Profile comparison | `a27d8c2b7` | Local matrices and mixed worker replay | Each build separately replayed all 32 pairs. All 1,100 measurements agreed across builds. The 38 unequal trace digests included reordered nested JSON keys and differently rounded deflections. Pairing the optimized harness with the desktop worker exposed mismatches in assembly and occupied site replay. |
 
+## Workspace reference
+
+Workspace 110 passed on `4d146626ddaba144b592ca2714fb185b106e7efd` with [Actions binaries](https://github.com/lince-social/lince/actions/runs/49558749754). The replay used physical Park on HDMI-A-1 at 1,920 × 1,080 and 60 Hz. Both release and measure completed all 90 intervals across ten workflows, three scales and Cold, Warm and Mixed conditions. Each executed 111,171 steps, 74,448 assertions and 26,528 scripted presses. All 999 durable outcomes matched. No paired interval failed.
+
+The instrumented build met 252,449 of 252,450 observed targets. The worst interval still met 99.048% after allowing for skipped travel slots. The highest interval median Stage CPU was 0.548 ms and the worst scripted input p95 was 31.781 ms. Mixed/Warm peaked at 1.06332× including the 50 ms travel wait and 1.06459× excluding it. Peak RSS was 826,108 KiB in release and 4,574,332 KiB in measure. Both builds had zero visible continuous redraw demand at all 90 rest snapshots. These observations cover scripted Stage receipt to parent flip and instantaneous rest. Physical mouse latency and sustained idle wakeups require separate measurements.
+
+The local paired report is `target/workspace-audit/park/110-verification/spaired.json`. The retained replay and trace archives share SHA-256 manifest `a238ebef3f794b13e6ee16ee056e9a220718a7dc3366a5d04c0ca0fe0cbd271b`. The [original procedure and earlier failures](https://github.com/lince-social/lince/blob/4d146626ddaba144b592ca2714fb185b106e7efd/institute/trails/geist/08a-workspace.lingua) describe the setup.
+
+### Budgets and workflows
+
+Use Linux, i7-1165G7, 16 GiB, Iris Xe and physical Park at 1,920 × 1,080 and 60 Hz. Build and run independent checks in Actions. Verify the downloaded revision and hashes. Use private HOME and XDG directories. Reserve the entire PC for one performance run at a time, with all other local work and downloads stopped.
+
+- Require at least 99% of distinct targets on time on each active output. Count skipped slots during motion and exclude idle gaps. Bound each W01 leg by its press and confirmation, including 240 inward and 180 outward slots. Repeated presentation callbacks earn one credit per target.
+- Require median Stage CPU at most 1 ms and scripted input p95 at most 33 ms per workflow interval. Measure Stage receipt to the parent compositor’s flip. Reconcile every expected press with the trace and the visible change. This leaves physical mouse latency unmeasured.
+- Require zero continuous redraw sources at rest. After 250 ms without non-clock activity inspect the visible Stage sources. Report any missing counts. Require peak application memory at most 8,192 MiB and Mixed/Warm at most 1.25× for each workflow and scale. Preserve declared overrides in every phase and report process-lifetime high water.
+- Keep any failing or unmeasured row open. Compare with its isolated run to identify interference. Retain the per-row evidence alongside the build revision and the fixes it verifies.
+
+| Workflow | What to check while other work continues |
+| --- | --- |
+| 15.W01 · Personal place | Travel out from the ball and back, edit a landmark and reopen with the same selection, dimensions and placement. |
+| 15.W02 · Shared place | Use two local identities with separate edit and visit grants. Go offline, revoke and reconnect. Check restricted data and duplicate edits stay absent. |
+| 15.W03 · Specimen and operations | Edit a specimen and accept an inventory change independently. Reopen each and verify its own revision and receipt. |
+| 15.W04 · Delegation and focus | Continue a saved Fiote edit by hand, focus the pinned view and reconcile the resulting edit with its receipt. |
+| 15.W05 · Character | Pose, annotate, simplify and walk the same character. Verify the anchor and private annotation policy survive the transition. |
+| 15.W06 · Functional devices and board | Repair a layout and check terminals, 3D housing, sensor and lamp against the same revision. |
+| 15.W07 · Exploration | Enter, operate and leave an object. Check relative motion, camera, restored focus and unchanged outside objects. |
+| 15.W08 · Reusable objects | Reuse a lamp, hatch and pulse appearance. Edit an exposed control and compare the unchanged copies. |
+| 15.W09 · Observation | Use two independent local fixture feeds. Inspect one under a restricted grant and revoke. Check attribution and resource release. |
+| 15.W10 · World data | Align and replace a region, reuse a fragment and reopen offline with both sources credited and edits intact. |
+
+### Accepted performance exceptions
+
+The owner closed both stages on December 13, 2026. These exceptions apply only to the measurements below. The limits for 110 remain unchanged.
+
+- 112 · The mounted terminal, collisions, pinned call, playback, input, focus, exit, discard, remount and client exit passed on the 1,366 × 768 laptop display. In Actions build 49158780689, all 29 scripted presses reached the display at 30.75 ms p95. One slow frame at call startup left 81 of 82 targets on time, below 99 %. The owner accepted that startup miss. The later short-list draw fix in 30eaef914 passed pixel comparisons on Iris Xe. The timing above predates that fix.
+- 005a · At the 16,384-card limit, the physical 1,920 × 1,080 trials at 60 Hz delivered 1,199–1,200 of 1,200 frames on time. The owner accepted 1.10–1.15 ms median Stage CPU against 1 ms. The portable release in Actions run 49168694232 measured 1.125 ms and the laptop-specific build measured 1.104 ms. Dense replay in 67e33844d preserved every pixel across 16 redraws on Iris Xe, including movement, panning and restoration.
+
+Only revisit these two observations if related Geist work already exercises the same path or reveals a regression. Neither requires a separate optimization or timing run.
+
 ## Repeat the checks
 
 Use the [integration workflow](../../.github/workflows/geist.yml) and the [download instructions](../../institute/trails/geist/16-verification.lingua) with the exact revision. Run from that revision's sources. The runner verifies the binary hashes before any relocation. Extract a fresh copy for each relocated run. Each evidence directory must be empty and under `target/`.

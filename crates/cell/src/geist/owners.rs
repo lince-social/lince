@@ -166,7 +166,14 @@ fn unpack(call: &Call, tag: &str) -> Result<Value, String> {
 
 fn query(call: &Call) -> Result<Protein, String> {
     let mut p: Protein = serde_json::from_value(unpack(call, "source")?).map_err(error)?;
-    if *p.limit.get_or_insert(128) > 4096 {
+    // Both preview contracts reject pagination and produce a single
+    // decision. Let their native parser reject user-supplied limits.
+    let preview = matches!(p.source, protein::Source::TransferSettlementPreview
+        | protein::Source::TransferBulkCompletionPreview);
+    if !preview {
+        p.limit.get_or_insert(128);
+    }
+    if p.limit.is_some_and(|limit| limit > 4096) {
         return Err("Page large queries".into());
     }
     protein::validate(&p).map_err(error)?;
@@ -209,11 +216,32 @@ async fn read_owner(
 ) -> Result<Value, String> {
     call.validate()?;
     let value = match call.owner.as_str() {
-        "protein" => Value::Array(
-            protein::execute_for(&engine.store, &query(call)?, actor)
+        "protein" => {
+            let request = query(call)?;
+            if protein::depends_on_forecast(&request) {
+                let context = protein::calendar::context(&request, actor).map_err(error)?;
+                engine.request_projection(context).await.map_err(error)?;
+            }
+            // A delegated call has no transport-bound signing identity.
+            // It must never acquire the local actor's signing privileges.
+            let signer = if actor.is_none() && protein::uses_signer(&request) {
+                engine.signer_actor_uid().await
+            } else {
+                None
+            };
+            let nearby = protein::is_ephemeral(&request).then(|| engine.nearby_peers());
+            let mut rows = protein::execute_for_with_context(
+                &engine.store, &request, actor, signer.as_deref(),
+                protein::Context { nearby: nearby.as_deref() },
+            )
                 .await
-                .map_err(error)?,
-        ),
+                .map_err(error)?;
+            // Some projections (including Frequency and Auth) construct
+            // a complete snapshot without receiving the query. Enforce the
+            // caller's page bound before it becomes a Geist observation.
+            rows.truncate(request.limit.unwrap_or(1));
+            Value::Array(rows)
+        }
         "engine" => {
             let a = action(call)?;
             if !observation(&a) {

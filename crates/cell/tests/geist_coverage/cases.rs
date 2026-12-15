@@ -212,19 +212,41 @@ pub(super) async fn exercise(
         return projection(engine,uid,family,member).await;
     }
     if family == "protein" {
+        use protein::Predicate;
+        let preview = matches!(member, "transfer_settlement_preview" | "transfer_bulk_completion_preview");
+        let predicates = match member {
+            "timeline" => {
+                store::concepts::ensure(&engine.store.pool,"receipt-history").await.unwrap();
+                vec![Predicate::ClassifiedIn("receipt-history".into())]
+            }
+            "schedule" | "calendar" => vec![Predicate::RollingWindow(nucleus::projection::RollingWindow {
+                past_days: 1, future_days: 1, timezone:"UTC".into(),
+            })],
+            "transfer_settlement_preview" => vec![Predicate::UidEq(uid.into()),
+                Predicate::QuantityEq(nucleus::DecimalValue::from_integer(1))],
+            "transfer_bulk_completion_preview" => vec![Predicate::UidEq(uid.into()),
+                Predicate::OccurrenceIn(vec![uid.into()])],
+            _ => vec![],
+        };
         let mut call = json!({"do":"read","call":{"owner":"protein","version":1,
-            "member":member,"args":{"limit":1}}});
+            "member":member,"args":{"where":predicates}}});
+        if !preview { call["call"]["args"]["limit"] = json!(1); }
         if member == "record" { call["call"]["subject"] = json!(uid); }
-        let rows = send(engine,call.clone()).await.map_err(|_| {
-            if member == "record" { "fixture failed: authorized record projection" }
-            else { "Projection requires an additional origin or predicate" }
-        })?;
+        let rows = send(engine,call.clone()).await
+            .map_err(|e|format!("fixture failed: Protein {member}: {e}"))?;
         let count = rows.as_array().unwrap().len();
-        assert!(count <= 1);
+        assert!(count <= 1,"Protein {member} returned {count} rows for a one-row request");
         if member == "record" { assert_eq!(count,1); }
+        if preview {
+            // A real record with no matching transfer must reveal nothing.
+            assert_eq!(count,0);
+            call["call"]["args"]["limit"] = json!(1);
+            assert!(send(engine,call.clone()).await.is_err());
+        }
         call["call"]["args"]["limit"] = json!(4097);
         assert!(send(engine,call).await.is_err());
         return Ok(json!({"rows":count,"max":1,"refusal":"oversize page",
+            "absence_checked":preview,
             "digest":nucleus::json::sha256_hex(&rows).unwrap()}));
     }
     if family == "laboratory-members" && matches!(member, "library" | "jobs") {

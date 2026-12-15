@@ -111,7 +111,7 @@ impl Services {
     async fn authorized(&self, actor: Option<&str>, call: &Call) -> Result<Message,String> {
         let request=message(call)?;
         if actor.is_some() && matches!(&request,
-            Message::Command { .. } | Message::TerminalOpen { .. } | Message::TerminalInput { .. }
+            Message::Edit { .. } | Message::Command { .. } | Message::TerminalOpen { .. } | Message::TerminalInput { .. }
             | Message::TerminalResize { .. } | Message::TerminalClose { .. } | Message::FioteTerminal { .. }
             | Message::Speech { .. } | Message::Fiote { .. })
         {
@@ -270,7 +270,9 @@ impl Services {
         };
         let runtime = self.runtime.clone();
         tokio::spawn(async move {
-            let mut sync = SyncEvents::new(&runtime.engine);
+            // Cursor changes are signalled immediately. The slower periodic
+            // refresh is only needed for live time-dependent subscriptions.
+            let mut sync = SyncEvents::new(&runtime.engine).with_presence(session.presence_changes());
             let (out, mut output) = mpsc::channel(64);
             let (done, mut closed) = mpsc::channel(16);
             let mut client = Client {
@@ -284,6 +286,7 @@ impl Services {
             let idle = tokio::time::sleep(Duration::from_secs(3600));
             tokio::pin!(idle);
             loop {
+                let ephemeral=client.session.has_ephemeral_subscriptions();
                 let messages = tokio::select! {
                     pending=rx.recv()=>{
                         let Some(Pending{message,reply,expires,ancestry,origin})=pending else{break;};
@@ -295,7 +298,7 @@ impl Services {
                         let _=reply.send(result);
                         continue;
                     }
-                    event=sync.next(true)=>{
+                    event=sync.next(ephemeral)=>{
                         let Some(event)=event else{break;};
                         client.session.on_sync_event(event).await
                     }

@@ -4,6 +4,10 @@
 use super::*;
 use management::Receipts;
 use nucleus::geist::{Call,Revision};
+#[path = "calls.rs"]
+mod calls;
+#[path = "documents.rs"]
+mod documents;
 
 fn call(stream:&str,member:&str,args:Value)->Call {
     Call {owner:"services".into(),subject:stream.into(),part:vec![],version:1,member:member.into(),args}
@@ -114,7 +118,7 @@ async fn lanes(owner:&dyn Owner,out:&mut Receipts) {
     }
 }
 
-pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf) {
+pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut Vec<String>) {
     std::fs::create_dir(&directory).unwrap();
     let cell=Box::pin(cell::Cell::open_command(cell::CellOptions{
         data_dir:Some(directory),..Default::default()
@@ -147,8 +151,23 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf) {
     assert_eq!(created[0]["type"],"action_ok");
     let uid=created[0]["created"].as_str().unwrap();
     assert_eq!(store::records::quantity(&engine.store.pool,uid).await.unwrap().unwrap().to_f64(),3.);
-    Box::pin(subscriptions(owner,out,uid)).await;
-    Box::pin(lanes(owner,out)).await;
+    macro_rules! run {
+        ($name:ident,$proofs:ident,$step:expr) => {{
+            let result=isolate(failures,concat!("services/",stringify!($name)),async {
+                let mut $proofs=Receipts::new();
+                Box::pin($step).await;
+                $proofs
+            }).await;
+            if let Some(receipts)=result {
+                for (name,proof) in receipts { out.entry(name).or_insert(proof); }
+            }
+        }};
+    }
+    run!(subscriptions,proofs,subscriptions(owner,&mut proofs,uid));
+    run!(lanes,proofs,lanes(owner,&mut proofs));
+    run!(assets,proofs,documents::attachments(owner,&mut proofs,uid));
+    run!(documents,proofs,documents::exercise(engine,owner,&mut proofs,uid));
+    run!(calls,proofs,calls::exercise(engine,owner,&mut proofs));
     for (name,args) in [
         ("sync_inspect",json!({"id":"inspect"})),
         ("sync_history_policy",json!({"id":"policy","retention":nucleus::sync::Retention::default()})),
@@ -160,7 +179,7 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf) {
     }
     let previous=owner.handle(None,Intent::Check(local.clone())).await.unwrap();
     assert!(previous["guard"].is_string());
-    for stream in ["feed","sender","listener","private"] {
+    for stream in ["feed","sender","listener","private","assets","reader","writer","host","guest"] {
         owner.handle(None,Intent::Release(binding(stream))).await.unwrap();
     }
     assert!(owner.handle(None,apply(&local,previous["guard"].clone())).await.is_err());

@@ -137,7 +137,10 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(model,out,Box::pin(model::exercise(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(site,out,Box::pin(site::exercise(&mut out)).await);
-    group!(services,out,Box::pin(services::exercise(&mut out,home.path().join("services"))).await);
+    let mut transport_failures=Vec::new();
+    group!(services,out,Box::pin(services::exercise(&mut out,home.path().join("services"),
+        &mut transport_failures)).await);
+    invalid.extend(transport_failures);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {
         let page = send(&engine, discover(query)).await.unwrap();

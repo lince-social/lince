@@ -249,18 +249,35 @@ def seeds(path):
             and data["seeds"] == [7, 17, 27] and len(data["final_starts"]) == 48
             and len(runs) == len(expected) and {(r["method"], r["seed"]) for r in runs} == expected,
             "Missing seed, method or held-out cohort")
-    original = load(Path("crates/laboratory/tests/fixtures/geist/v1/swing-a27d8c2b7.json"))
-    require(data["historical_starts"] == original and len(original) == 48, "Changed regression cohort")
-    for run in runs:
-        old = run["historical_regression"]
-        require(len(old["scores"]) == old["trials"] == 48
-                and old["passed"] == sum(s["feasible"] for s in old["scores"])
-                and old["solver_steps"] == sum(s["steps"] for s in old["scores"])
-                and old["solver_steps"] <= old["step_limit"] == 960000,
-                "Historical exam totals disagree with per-start outcomes")
+    fixtures = Path("crates/laboratory/tests/fixtures/geist/v1")
+    all_starts = list(data["final_starts"])
+    for key, revision in (("historical", "a27d8c2b734bace655e32cf283b2f99cfcc90774"),
+                          ("previous", "e3003a9d6b3a95fd2d2e70e073c0f307289156de")):
+        original = load(fixtures / f"swing-{revision[:9]}.json")
+        require(data[key + "_revision"] == revision and data[key + "_starts"] == original
+                and len(original) == 48, f"Changed {key} swing cohort")
+        all_starts.extend(original)
+        for run in runs:
+            old = run[key + "_regression"]
+            scores = old["scores"]
+            require(len(scores) == old["trials"] == 48
+                    and old["successes"] == [sum(s["feasible"] for s in scores[i:i+16])
+                                             for i in (0, 16, 32)]
+                    and old["passed"] == sum(old["successes"])
+                    and all(0 < s["steps"] <= 20000 and (s["terminal_failure"]
+                            or (s["steps"] == 20000 and s["decisions"] == 1000)) for s in scores)
+                    and old["solver_steps"] == sum(s["steps"] for s in scores)
+                    and old["solver_steps"] <= old["step_limit"] == 960000,
+                    f"{key} swing totals disagree with per-start outcomes")
+    require(len({s["seed"] for s in all_starts}) == len(all_starts)
+            and len({(s["motion"]["angle"], s["motion"]["rate"]) for s in all_starts}) == len(all_starts)
+            and all(s["split"] == "Final" for s in all_starts),
+            "The three swing exams require independent held-out starts")
     return [dict(method=r["method"], seed=r["seed"], passed=r["passed"], feasible=r["feasible"],
                  historical_passed=r["historical_regression"]["passed"],
                  historical_steps=r["historical_regression"]["solver_steps"],
+                 previous_passed=r["previous_regression"]["passed"],
+                 previous_steps=r["previous_regression"]["solver_steps"],
                  recommended=r["recommended"], reference=r["reference"]) for r in runs]
 
 

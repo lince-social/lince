@@ -63,8 +63,10 @@ pub(crate) fn stamp(fact: &mut NewFact) {
 }
 
 /// The calling program cannot provide or override its Fiote identity.
-pub fn current_fiote() -> Option<(String,String)> {
-    ORIGIN.try_with(|origin|(origin.agent.clone(),origin.thread.clone())).ok()
+pub fn current_fiote() -> Option<(String, String)> {
+    ORIGIN
+        .try_with(|origin| (origin.agent.clone(), origin.thread.clone()))
+        .ok()
 }
 
 /// Only the local host constructs this receipt. It is never an Action
@@ -80,10 +82,16 @@ pub struct Handoff<'a> {
 
 impl Handoff<'_> {
     pub(crate) fn matches_origin(&self) -> bool {
-        ORIGIN.try_with(|origin| {
-            self.author == origin.agent && self.thread == origin.thread
-                && origin.message.as_deref().is_none_or(|id| id == self.message)
-        }).unwrap_or(true)
+        ORIGIN
+            .try_with(|origin| {
+                self.author == origin.agent
+                    && self.thread == origin.thread
+                    && origin
+                        .message
+                        .as_deref()
+                        .is_none_or(|id| id == self.message)
+            })
+            .unwrap_or(true)
     }
 }
 

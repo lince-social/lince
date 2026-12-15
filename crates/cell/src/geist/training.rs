@@ -9,7 +9,10 @@ use serde::Deserialize;
 pub(super) fn check_arguments(request: &Request) -> Result<(), String> {
     match request {
         Request::Train { operation, .. } => {
-            if operation.as_object().is_some_and(|fields| fields.len() != 1) {
+            if operation
+                .as_object()
+                .is_some_and(|fields| fields.len() != 1)
+            {
                 return Err("Choose one training operation".into());
             }
             if operation.get("Prepare").is_some_and(|p| !p.is_object()) {
@@ -48,14 +51,22 @@ fn check_model_fields(task: &Value) -> Result<(), String> {
         Ok(())
     };
     if fields.contains_key("infer_artifact") {
-        restrict(&["infer_artifact","input","state","budget_ms","prepare_only","retire"])?;
+        restrict(&[
+            "infer_artifact",
+            "input",
+            "state",
+            "budget_ms",
+            "prepare_only",
+            "retire",
+        ])?;
         for key in ["prepare_only", "retire"] {
             if fields.get(key).is_some_and(|value| !value.is_boolean()) {
                 return Err(format!("Use a boolean {key} flag"));
             }
         }
-        if fields.get("budget_ms").is_some_and(|v| !v.is_null()
-            && !v.as_u64().is_some_and(|ms| (1..=300_000).contains(&ms))) {
+        if fields.get("budget_ms").is_some_and(|v| {
+            !v.is_null() && !v.as_u64().is_some_and(|ms| (1..=300_000).contains(&ms))
+        }) {
             return Err("Model budget must be 1 to 300000 ms".into());
         }
         let prepare = task["prepare_only"] == true;
@@ -68,15 +79,20 @@ fn check_model_fields(task: &Value) -> Result<(), String> {
             return Err("Supply the model input and prior state as arrays".into());
         }
     } else if fields.contains_key("study_output") {
-        restrict(&["study_output","offset","limit"])?;
-        if !task["study_output"].is_string() || ["offset","limit"].iter().any(|key|
-            fields.get(*key).is_some_and(|v| !v.is_null() && !v.is_u64())) {
+        restrict(&["study_output", "offset", "limit"])?;
+        if !task["study_output"].is_string()
+            || ["offset", "limit"].iter().any(|key| {
+                fields
+                    .get(*key)
+                    .is_some_and(|v| !v.is_null() && !v.is_u64())
+            })
+        {
             return Err("Use a study output id and nonnegative byte positions".into());
         }
     } else if fields.contains_key("subject") {
-        restrict(&["subject","draft"])?;
+        restrict(&["subject", "draft"])?;
     } else if fields.contains_key("rule") {
-        restrict(&["rule","inputs","outputs"])?;
+        restrict(&["rule", "inputs", "outputs"])?;
         if !task["rule"].is_string() || !task["inputs"].is_u64() || !task["outputs"].is_u64() {
             return Err("Supply a rule and its input and output counts".into());
         }
@@ -86,8 +102,11 @@ fn check_model_fields(task: &Value) -> Result<(), String> {
         return Err("Supply named study fields for the method and worker enforcement".into());
     } else if let Some(transfer) = fields.get("transfer_job") {
         let fields = transfer.as_object().ok_or("Use named transfer fields")?;
-        if fields.len() != 3 || !transfer["id"].is_string()
-            || !fields.contains_key("target") || !fields.contains_key("options") {
+        if fields.len() != 3
+            || !transfer["id"].is_string()
+            || !fields.contains_key("target")
+            || !fields.contains_key("options")
+        {
             return Err("Transfer requires a job id, a target and options".into());
         }
     }
@@ -200,7 +219,8 @@ mod tests {
     #[test]
     fn authorization_and_dispatch_cannot_select_different_model_operations() {
         for task in [
-            json!({}), json!({"job":"valid","export":"other"}),
+            json!({}),
+            json!({"job":"valid","export":"other"}),
             json!({"controller":{},"study":{"trust_local":true}}),
             json!({"subject":{},"job":"masked"}),
             json!({"library":{},"infer_artifact":{},"input":[],"state":[]}),
@@ -212,17 +232,19 @@ mod tests {
             json!({"rule":"x0","inputs":1,"outputs":1,"Verify":{}}),
             json!({"Infer":{},"Profile":{}}),
         ] {
-            assert!(check_model_fields(&task).is_err(),"{task}");
+            assert!(check_model_fields(&task).is_err(), "{task}");
         }
         for task in [
-            json!({"study":{"trust_local":false}}), json!({"job":"existing"}),
+            json!({"study":{"trust_local":false}}),
+            json!({"job":"existing"}),
             json!({"infer_artifact":{},"input":[1.0],"state":[]}),
             json!({"infer_artifact":{},"prepare_only":true,"budget_ms":30000}),
             json!({"infer_artifact":{},"retire":true}),
             json!({"study_output":"abc","offset":null,"limit":65536}),
-            json!({"subject":{},"draft":{}}), json!({"rule":"x0","inputs":1,"outputs":1}),
+            json!({"subject":{},"draft":{}}),
+            json!({"rule":"x0","inputs":1,"outputs":1}),
         ] {
-            assert!(check_model_fields(&task).is_ok(),"{task}");
+            assert!(check_model_fields(&task).is_ok(), "{task}");
         }
     }
 
@@ -233,7 +255,10 @@ mod tests {
             ("study", study.clone()),
             ("model", json!({"study":study})),
             ("train", json!({"Create":{"project":[]}})),
-            ("train", json!({"TrainInForecast":{"project":{"teacher":[]}}})),
+            (
+                "train",
+                json!({"TrainInForecast":{"project":{"teacher":[]}}}),
+            ),
             ("train", json!({"Prepare":{},"List":null})),
         ] {
             let call = Call {

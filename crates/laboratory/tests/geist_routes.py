@@ -76,7 +76,8 @@ route("provider", "processors", "provider", CELL + "graph.rs", "graph exchange_n
       "isolated_provider_sessions guarded_shared_call "
       "a_headless_rule_transfers_a_structured_provider_to_independent_new_owners "
       "structured_peer_gets_only_selected_channels_and_replay_is_offline "
-      "cancellation_and_interruption_retire_provider_tickets_without_resending")
+      "cancellation_and_interruption_retire_provider_tickets_without_resending "
+      "cancelling_a_fiote_turn_withdraws_the_pending_provider_and_ignores_its_late_action")
 route("karma", "karma-actions", "decide start stop", "engine/src/geist.rs",
       "behavior_permission requires_behavior_review",
       "saved_rule_carries_exact_input_into_signal_and_second_rule_once "

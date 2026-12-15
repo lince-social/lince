@@ -15,6 +15,10 @@ mod transfer;
 #[path = "geist/room.rs"]
 mod room;
 
+#[cfg(target_os = "linux")]
+#[path = "geist/fiote_turn.rs"]
+mod fiote_turn;
+
 use engine::{Engine, actions::Action};
 use nucleus::{DecimalValue, geist::Request, karma::rule_field::RuleFieldInput};
 use serde_json::{Value, json};

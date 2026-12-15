@@ -118,4 +118,14 @@ async fn local_and_scoped_fiote_run_the_same_saved_welcome_task_and_revision() {
     assert_eq!(scoped["effects"], direct["effects"]);
     assert_eq!(tool(&helper, invoke("scoped")).await, reply);
     assert_eq!(room.runs.load(Ordering::Relaxed), 2);
+
+    // Go through the provider, the normal Fiote turn and its tool-result
+    // message. The provider chooses a behavior, never the scene or its grants.
+    let scripted = fiote_turn::invoke(&helper, invoke("turn")).await;
+    assert_eq!(scripted["binding"], binding);
+    assert_eq!(scripted["decision"], direct["decision"]);
+    assert_eq!(scripted["effects"], direct["effects"]);
+    assert_eq!(room.runs.load(Ordering::Relaxed), 3);
+    assert_eq!(fiote_turn::invoke(&helper, invoke("turn")).await, scripted);
+    assert_eq!(room.runs.load(Ordering::Relaxed), 3);
 }

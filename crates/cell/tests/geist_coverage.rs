@@ -8,6 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 #[path = "geist_coverage/cases.rs"]
 mod cases;
+#[path = "geist_coverage/graph.rs"]
+mod graph;
 #[path = "geist_coverage/kernel.rs"]
 mod kernel;
 #[path = "geist_coverage/management.rs"]
@@ -57,6 +59,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let mut projections = Box::pin(records::exercise()).await;
     let mut parameters = typed::exercise();
     media::exercise(&mut parameters);
+    graph::exercise(&mut parameters);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {
         let page = send(&engine, discover(query)).await.unwrap();

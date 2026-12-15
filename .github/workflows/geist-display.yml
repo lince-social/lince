@@ -32,6 +32,7 @@ jobs:
           git apply .github/park-fixtures/ws110/bridge.patch
           python3 -IB "$FIXTURES/install.py"
           python3 -IB "$FIXTURES/verify.py" --self-test
+          python3 -IB "$FIXTURES/controls.py"
       - uses: ./.github/actions/rust-version
         id: rust
       - uses: dtolnay/rust-toolchain@master

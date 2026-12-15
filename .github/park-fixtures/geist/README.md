@@ -1,0 +1,57 @@
+# Geist display trials
+
+Run the **Geist native display** workflow at the revision under review. It builds the instrumented release in an Actions checkout, then runs independent Mesa rehearsals on the downloaded executable. The setup refuses a local checkout. Its hooks observe the ordinary Laboratory, Square, Cell, Stage and Wayland paths. The resulting executable is a private test driver. Never install it as the desktop.
+
+## Prepare the artifact
+
+After the workflow succeeds, match the downloaded artifact digest to the Actions artifact metadata. Use the run’s complete commit hash for `revision`. Extract the verified archive in a fresh directory under `target` and check its internal manifest. Run the driver script from the same revision.
+
+```bash
+revision=$(gh run view "$run" --json headSha --jq .headSha)
+bundle="$PWD/target/geist-display-$run"
+mkdir -m700 "$bundle"
+gh run download "$run" -n geist-display --dir "$bundle"
+(
+    cd "$bundle"
+    sha256sum --check geist-display.tar.gz.sha256
+    tar xzf geist-display.tar.gz
+    sha256sum --check SHA256SUMS
+    test "$(cat revision)" = "$revision"
+)
+```
+
+## Reserve the reference laptop
+
+Stop unrelated activity and downloads. Only one measurement runs at a time. Use the 1920 × 1080, 60 Hz display at scale 1. The runner checks the Wayland socket owner and compositor, runs each generated case in its own scratch HOME and XDG directories, and allows only one matching fullscreen window. The private window ignores external input. All presses travel through Stage’s scripted pointer route. The audio and video source is synthetic, with no playback device. No camera, microphone or live provider is used.
+
+For a short Niri rehearsal use the following command. The output directory must be new. An explicit `--socket` accepts a Wayland socket if the parent process did not inherit the session environment.
+
+```bash
+driver=.github/park-fixtures/geist/run.py
+python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
+  --host niri --isolated --short --suite live --study room \
+  --out "target/niri-$run"
+```
+
+Use `--host park` in Park. For example, this runs a complete passive and active pair at 10 roles for the first swing repetition.
+
+```bash
+python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
+  --host park --isolated --suite live --study swing --scale 10 --repetition 1 \
+  --out "target/park-$run-swing-10-1"
+```
+
+Omit both selectors to cover 1, 10 and 100 roles with five pairs at each scale. A pair takes 140 seconds plus setup and teardown. Each trial has a 10 second warm-up and 60 measured seconds. Keep all repetitions, including failures. Record worst runs. A short trial and a Niri result remain separate from Park evidence. The Stage receipt to flip interval excludes physical switch and device latency. The host presentation callback marks the parent compositor’s report of display. These are nested measurements.
+
+| Suite | What is measured |
+| --- | --- |
+| `live` | The Synchronize room and trained swing move while independent owners advance at 50 Hz. The controller and passive solver share input schedules. The production swing binding reads the artifact from the Laboratory result. The worker publishes completed pose pairs. The native driver interpolates them at 60 Hz and submits immutable images. |
+| `motion` | Prepared playback with the ordinary Laboratory timeline and Next step control. Defaults to room. `--study` selects room, clock, wind, swing, chair, bridge, rain, hill or home. Each pair compares that study’s alternate and main view at the same camera. Some alternate views are cutaways, offsets or different time samples. Only the live pair isolates activation cost. |
+| `studies` | All prepared timelines except room, each with its native name recorded. Copies share geometry. A single viewport’s capacity is determined using the largest frame in both variants. Above that cap the owner receives a real oversized request and the trial reports both the rejected count and the largest admitted whole-copy population. |
+| `media` | Four 600-frame Square sessions with one preview, an additional compatible consumer, a stalled preview and a hidden display. Each requires 600 private stereo blocks, ordered processing, five saved Karma applications and zero remaining frame slots after release. Visible, unstalled runs additionally check confirmed 50 ms presentation deadlines. The software rehearsal uses a separate 500 ms freshness setting and a synthetic pixel check. |
+| `proxy` | The first authorized 64 placements at each population of 10k, 100k and 1M. One cold appearance precedes 100 cached submissions. Every submission must replace a different, actually submitted study frame. |
+| `adoption` | One cold and 100 warm Keep result operations separated by real Undo operations. Each press must reach a presented frame covering the changed status transaction. Storage acknowledgement and durability use the separate owner probe. |
+| `idle` | Matched untouched and armed intervals on a mounted frontend. The kernel holds 1,000 greetings for a minute. After sampling frontend wakes, advance the clock to the boundary, check all 1,000 activations, cancel and check release. |
+| `all` | All suites in series. The full matrix takes several hours. |
+
+Read `summary.json` together with each trial’s `plan.json`, `usage.json`, `metrics.json` and raw `result.json`. The runner returns a failure for missing evidence, a wrong owner outcome or a budget miss. A discarded frame and a second attempt at the same target cannot erase a skipped target. `machine.json` identifies the build, host and CPU. Process RSS is the measured process peak. Viewport allocation data covers Stage’s scale geometry and targets. Neither figure establishes a total device memory peak. The driver stores no media samples in JSON.

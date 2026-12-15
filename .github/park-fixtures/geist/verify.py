@@ -121,6 +121,13 @@ def measure(plan, result, usage):
             and result["steps_run"]==result["steps_total"], "Native case did not complete")
     require(result["ws110_host"]==("headless" if plan["host"]=="software" else "nested"), "Wrong host")
     measured = plan["host"]!="software" and not plan["short"]
+    gpu = result["host"]["display_device"]
+    require(gpu and gpu["name"] and gpu["device_type"]!="none","No Vulkan device")
+    if plan["host"]=="software":
+        require("llvmpipe" in gpu["name"].lower(),"Software rehearsal did not use Lavapipe")
+    elif measured:
+        require(gpu["vendor_id"]==0x8086 and "1165G7" in plan["cpu"]
+                and 14*1024**2<=plan["total_kib"]<=17*1024**2,"Not the reference laptop")
     summary = dict(case=plan["name"],host=plan["host"],mode=mode,measured=measured,
                    reference=measured and plan["host"]=="park",peak_kib=usage["peak_kib"],misses=[])
     trace = result["scripted_press"]
@@ -138,7 +145,8 @@ def measure(plan, result, usage):
         require(abs(period-16_666_667)<60_000, "Expected a 60 Hz display")
         if usage["peak_kib"]>8192*1024:
             summary["misses"].append("peak process memory over 8192 MiB")
-    summary.update(period_ns=period,gpu_throttled_frames=sum(int(r[LIMITED]) for r in rows),
+    summary.update(period_ns=period,gpu=gpu["name"],driver=gpu["driver_version"],
+                   gpu_throttled_frames=sum(int(r[LIMITED]) for r in rows),
                    gpu_p95_ns=percentile(r[GPU] for r in rows if r[GPU]))
     steps = result["steps"]
 

@@ -55,7 +55,11 @@ def plans(args):
         if suite == "studies":
             names.remove("room")
         for name in names:
-            scales = [args.scale] if args.scale else ([1] if args.short and name != "room" else [1,10,100])
+            scales = [1,10,100]
+            if args.short and name not in ("room","swing"):
+                scales = [1,100] if name=="hill" else [1]
+            if args.scale:
+                scales = [args.scale]
             for copies in scales:
                 for rep in ([args.repetition-1] if args.repetition else range(1 if args.short else 5)):
                     for side in ("passive","enabled"):
@@ -204,6 +208,12 @@ def execute(args, plan, display, out):
             if (run/filename).is_file():
                 shutil.copyfile(run/filename,out/filename)
         if proc.returncode:
+            if (out/"result.json").is_file():
+                failure = json.loads((out/"result.json").read_text()).get("failure") or {}
+                print("Driver failure",failure.get("line"),failure.get("step"),
+                      str(failure.get("reason"))[:300],file=sys.stderr)
+            if not display:
+                print((out/"drive.log").read_text(errors="replace")[-1200:],file=sys.stderr)
             raise ValueError(f"Driver exited {proc.returncode}")
         result = json.loads((out/"result.json").read_text())
         metrics = verify.measure(plan,result,usage)
@@ -251,12 +261,13 @@ def main():
         display = parent_socket(args)
         cpu = next((line.split(":",1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                     if line.startswith("model name")),"unknown")
-        write(args.out/"machine.json",dict(cpu=cpu,kernel=platform.release(),host=args.host,
+        memory = int(Path("/proc/meminfo").read_text().splitlines()[0].split()[1])
+        write(args.out/"machine.json",dict(cpu=cpu,total_kib=memory,kernel=platform.release(),host=args.host,
               revision=args.revision,short=args.short,build=(args.bundle/"build").read_text(),
               digests=(args.bundle/"SHA256SUMS").read_text()))
         results, failures = [], []
         for p in plans(args):
-            p.update(host=args.host,short=args.short,revision=args.revision)
+            p.update(host=args.host,short=args.short,revision=args.revision,cpu=cpu,total_kib=memory)
             try:
                 print("Starting",p["name"],flush=True)
                 result = execute(args,p,display,args.out/p["name"])

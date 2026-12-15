@@ -63,6 +63,12 @@ append(runtime / "idle.rs", (fixtures / "idle.rs").read_text())
 
 # Keep only the most recent 8192 records. One process carries one display trial.
 replace(stage / "mod.rs", "Ring::new(524288)", "Ring::new(8192)", 2)
+replace(stage / "mod.rs", "            host: self.host.stats(),", """
+            host: {
+                let mut info = self.host.stats();
+                info["display_device"] = serde_json::json!(self.gfx.gpu().map(|gpu|gpu.info()));
+                info
+            },""")
 replace(Path("crates/stage/src/input/latency.rs"), "pub const TRACES: usize = 262144;",
         "pub const TRACES: usize = 8192;")
 append(stage / "mod.rs", """

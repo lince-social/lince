@@ -5274,6 +5274,7 @@ impl<H: Host> Stage<H> {
                         ..
                     },
                 ) => {
+                    self.button_reply.sent(*seq, now_ns());
                     self.links.ui_tx.send(UiEvent::Pointer {
                         seq: *seq,
                         source: *source,
@@ -5302,6 +5303,7 @@ impl<H: Host> Stage<H> {
                         ..
                     },
                 ) => {
+                    self.button_reply.sent(*seq, now_ns());
                     self.links.ui_tx.send(UiEvent::Pointer {
                         seq: *seq,
                         source: *source,

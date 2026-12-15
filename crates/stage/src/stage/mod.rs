@@ -368,6 +368,41 @@ pub(crate) struct Composed {
 /// How many of an output's newest frames [`RecentFrames`] keeps: as deep as any event looks back.
 const RECENT_FRAMES: usize = 32;
 
+/// Only the first Content turn covering a native button edge can advance
+/// an existing latch. Each output retires that turn at its own flip.
+#[derive(Clone, Copy, Default)]
+struct ButtonReply {
+    seq: InputSeq,
+    sent_at: Ns,
+    turn: u64,
+}
+
+impl ButtonReply {
+    fn sent(&mut self, seq: InputSeq, now: Ns) {
+        if seq > self.seq {
+            *self = Self {
+                seq,
+                sent_at: now,
+                turn: 0,
+            };
+        }
+    }
+
+    fn answered(&mut self, covered: InputSeq, turn: u64) {
+        if self.seq != 0 && self.turn == 0 && covered >= self.seq {
+            self.turn = turn;
+        }
+    }
+
+    fn waiting(self, now: Ns, period: Ns) -> bool {
+        self.seq != 0 && self.turn == 0 && now.saturating_sub(self.sent_at) < period / 4
+    }
+
+    fn ready(self, now: Ns, period: Ns, flipped: u64) -> bool {
+        self.turn > flipped && now.saturating_sub(self.sent_at) < period.saturating_mul(2)
+    }
+}
+
 /// An output's newest composed frames, and how many it composed in all.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RecentFrames {
@@ -595,6 +630,7 @@ pub struct Stage<H: Host> {
     pub(crate) row_demand: Vec<u8>,
 
     input_seq: InputSeq,
+    button_reply: ButtonReply,
     #[cfg(feature = "measure")]
     pending_inputs: VecDeque<InputRec>,
     #[cfg(feature = "measure")]
@@ -999,6 +1035,7 @@ impl<H: Host> Stage<H> {
             next_glide_scan: 0,
             row_demand: Vec::new(),
             input_seq: 0,
+            button_reply: ButtonReply::default(),
             #[cfg(feature = "measure")]
             pending_inputs: VecDeque::with_capacity(64),
             #[cfg(feature = "measure")]
@@ -1421,17 +1458,23 @@ impl<H: Host> Stage<H> {
             // input dispatch before Content has replied. Classify it per output
             // using what actually flipped, independently of which timer woke us.
             let out = &self.outputs[o];
-            let repeat = out.clock.state == ClockState::Idle
-                && out.clock.present_latency_ns != 0
+            let period = out.clock.period_ns;
+            let ready = self.button_reply.ready(now, period, out.flipped_turn);
+            let join = out.clock.state == ClockState::Idle
                 && out.flipped_turn != 0
-                && out.flipped_turn == self.covers_turn
+                && (out.flipped_turn == self.covers_turn || self.button_reply.waiting(now, period));
+            let local = (join || ready)
+                && out.clock.present_latency_ns != 0
                 && !cursor
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
                 && self.surfaces.to_latch.is_empty()
                 && !self.surfaces_want_frame(o)
                 && !self.continuous(o);
             let out = &mut self.outputs[o];
-            let action = out.clock.on_turn_damage(&ctx, repeat);
+            let mut action = out.clock.on_turn_damage(&ctx, local && join);
+            if local && ready && !out.damage.current.is_empty() {
+                action = out.clock.button_latch(&ctx, action);
+            }
             set_timer(&out.timer, action);
             self.status.idle[o].store(false, Ordering::Relaxed);
             if action != TimerAction::Keep {
@@ -1812,18 +1855,27 @@ impl<H: Host> Stage<H> {
         if !matches!(out.clock.state, ClockState::FlipPending { .. }) {
             return;
         }
+        if !discarded && let Some(c) = out.recent.find(16, serial) {
+            out.flipped_turn = out.flipped_turn.max(c.covers_turn);
+        }
         out.clock.needs_frame =
             out.clock.needs_frame || continuous || callbacks || !out.damage.current.is_empty();
         let mut action = out.clock.on_flip(ts, &ctx);
         if !presentable {
             action = out.clock.compose_idle();
+        } else if !discarded
+            && !continuous
+            && !callbacks
+            && !out.damage.current.is_empty()
+            && self.button_reply.ready(now, out.clock.period_ns, out.flipped_turn)
+            && self.surfaces.to_latch.is_empty()
+            && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
+        {
+            action = out.clock.button_latch(&ctx, action);
         }
         set_timer(&out.timer, action);
         self.status.flips[o].fetch_add(1, Ordering::Relaxed);
         self.status.idle[o].store(out.clock.state == ClockState::Idle, Ordering::Relaxed);
-        if !discarded && let Some(c) = out.recent.find(16, serial) {
-            out.flipped_turn = out.flipped_turn.max(c.covers_turn);
-        }
         #[cfg(feature = "measure")]
         if let Some(rec) = out.recs.find_recent_mut(16, |r| r.serial == serial) {
             rec.t_flip = ts;
@@ -3097,6 +3149,7 @@ impl<H: Host> Stage<H> {
         }
         txn.items = updates;
         self.apply_txn_input(&txn);
+        self.button_reply.answered(txn.covers_input, txn.turn);
         self.covers_input = self.covers_input.max(txn.covers_input);
         self.covers_turn = self.covers_turn.max(txn.turn);
         self.counters.txns_applied += 1;
@@ -3602,7 +3655,27 @@ impl<H: Host> Stage<H> {
 
 #[cfg(test)]
 mod tests {
-    use super::Sweep;
+    use super::{ButtonReply, Sweep};
+
+    #[test]
+    fn native_button_reply_tracks_only_its_first_turn_until_each_flip() {
+        let mut reply = ButtonReply::default();
+        assert!(!reply.waiting(0, 16));
+        reply.sent(7, 100);
+        reply.answered(6, 39);
+        assert!(reply.waiting(103, 16));
+        assert!(!reply.waiting(104, 16));
+        assert!(!reply.ready(105, 16, 39));
+        reply.answered(8, 40);
+        reply.answered(9, 41);
+        assert!(reply.ready(107, 16, 39));
+        assert!(!reply.ready(108, 16, 40));
+        assert!(!reply.ready(132, 16, 39));
+        reply.sent(10, 133);
+        assert!(!reply.ready(134, 16, 39));
+        reply.answered(9, 42);
+        assert!(reply.waiting(135, 16));
+    }
 
     #[test]
     fn sweep_goes_back_and_forth_at_constant_speed() {

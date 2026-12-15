@@ -533,7 +533,7 @@ impl FrameClock {
 
     /// Arms an idle output: at the late latch, or at once on a host that shows a frame as
     /// soon as it gets one (the target is still the vblank the frame is expected at).
-    fn arm_from_idle(&mut self, ctx: &ArmCtx, repeat: bool) -> TimerAction {
+    fn arm_from_idle(&mut self, ctx: &ArmCtx, join: bool) -> TimerAction {
         if self.at_once_when_idle && self.phase_known && ctx.now >= ctx.paced_until {
             let (latest, target) = self.pick(ctx, 0);
             // A nested window can have only one commit awaiting its parent's callback.
@@ -542,7 +542,7 @@ impl FrameClock {
             // Let the reply join that repaint. Keep at least three quarters of the
             // period for submission (more when the normal lead requires it), never
             // change the target and never wait on Content or restart an armed timer.
-            let latch = if repeat
+            let latch = if join
                 && !self.unpaced
                 && self.present_latency_ns != 0
                 && ctx.class != FrameClass::Spatial
@@ -571,11 +571,12 @@ impl FrameClock {
         self.on_turn_damage(ctx, false)
     }
 
-    /// `repeat` applies only to a local repaint of the already displayed Content turn.
-    pub(crate) fn on_turn_damage(&mut self, ctx: &ArmCtx, repeat: bool) -> TimerAction {
+    /// `join` is a local repaint of the same turn, or one armed while
+    /// waiting for the reply to a button edge just sent to Content.
+    pub(crate) fn on_turn_damage(&mut self, ctx: &ArmCtx, join: bool) -> TimerAction {
         self.needs_frame = true;
         match self.state {
-            ClockState::Idle => self.arm_from_idle(ctx, repeat),
+            ClockState::Idle => self.arm_from_idle(ctx, join),
             ClockState::Armed {
                 latch,
                 target,
@@ -602,6 +603,47 @@ impl FrameClock {
             }
             ClockState::FlipPending { .. } => TimerAction::Keep,
         }
+    }
+
+    /// A button reply can arrive on either side of the parent callback.
+    /// If the output has already chosen a target, give that first visible
+    /// reply the same submission window as a coalesced idle repaint.
+    /// Do not start a new frame, postpone an earlier latch or move the target.
+    pub(crate) fn button_latch(&mut self, ctx: &ArmCtx, action: TimerAction) -> TimerAction {
+        let ClockState::Armed {
+            latch,
+            target,
+            class,
+        } = self.state
+        else {
+            return action;
+        };
+        if !self.phase_known
+            || !self.at_once_when_idle
+            || self.present_latency_ns == 0
+            || self.unpaced
+            || self.period_ns <= 2 * NS_PER_MS
+            || class == FrameClass::Spatial
+            || ctx.class == FrameClass::Spatial
+            || ctx.orbit_phase.is_some()
+        {
+            return action;
+        }
+        let lead = (self.period_ns - self.period_ns / 4).min(self.period_ns - NS_PER_MS);
+        let early = target
+            .saturating_sub(lead)
+            .max(ctx.now)
+            .max(ctx.gpu_free_at)
+            .max(ctx.paced_until);
+        if early >= latch {
+            return action;
+        }
+        self.state = ClockState::Armed {
+            latch: early,
+            target,
+            class,
+        };
+        TimerAction::Set(early)
     }
 
     /// A frame is wanted at or after `at` although nothing is damaged yet.
@@ -1341,6 +1383,72 @@ mod tests {
                 TimerAction::Clear
             );
         }
+    }
+
+    #[test]
+    fn native_button_reply_keeps_its_target_on_both_sides_of_the_parent_callback() {
+        for after_callback in [false, true] {
+            let mut c = clock(400, 2_600);
+            c.present_latency_ns = P;
+            c.at_once_when_idle = true;
+            let class = FrameClass::FullFlat;
+            let start = c.last_vblank;
+            c.on_damage(&ctx(start, class));
+            let ts = c.target().unwrap();
+            c.frame_submitted(true);
+            let mut input = ctx(ts + MS, class);
+            let mut action = c.on_flip(ts, &input);
+            let target = ts + P;
+            let TimerAction::Set(late) = action else {
+                panic!("missing repaint");
+            };
+            assert!(late > ts + P / 4);
+            if after_callback {
+                input.now = ts + 3 * MS;
+                action = c.on_damage(&input);
+                assert_eq!(action, TimerAction::Keep);
+            }
+            let early = ts + P / 4;
+            assert_eq!(c.button_latch(&input, action), TimerAction::Set(early));
+            assert_eq!(c.target(), Some(target));
+            assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+            assert!(!c.on_timer(early - 1));
+            assert!(c.on_timer(early));
+            c.frame_submitted(false);
+            assert_eq!(c.on_flip(target, &ctx(target, class)), TimerAction::Clear);
+        }
+    }
+
+    #[test]
+    fn native_button_latch_respects_gpu_availability_and_program_pacing() {
+        let mut c = clock(400, 2_600);
+        c.at_once_when_idle = true;
+        let class = FrameClass::FullFlat;
+        let ts = c.last_vblank;
+        let mut input = ctx(ts + MS, class);
+        assert_eq!(c.button_latch(&input, TimerAction::Clear), TimerAction::Clear);
+        let normal = ts + 10 * MS;
+        c.state = ClockState::Armed {
+            latch: normal,
+            target: ts + P,
+            class,
+        };
+        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        c.present_latency_ns = P;
+        input.orbit_phase = Some(0);
+        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        input.orbit_phase = None;
+        input.class = FrameClass::Spatial;
+        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        input.class = class;
+        input.gpu_free_at = ts + 6 * MS;
+        input.paced_until = ts + 7 * MS;
+        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 7 * MS));
+        input.paced_until = 0;
+        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 6 * MS));
+        input.now = ts + 8 * MS;
+        assert_eq!(c.button_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.target(), Some(ts + P));
     }
 
     #[test]

@@ -14,6 +14,7 @@ fn test_only(attrs: &[syn::Attribute]) -> bool {
 struct Scan {
     function: String,
     scope: Vec<String>,
+    functions: std::collections::BTreeSet<String>,
     candidates: Vec<Value>,
 }
 
@@ -29,12 +30,14 @@ impl Scan {
 impl<'a> Visit<'a> for Scan {
     fn visit_item_fn(&mut self, f: &'a syn::ItemFn) {
         if test_only(&f.attrs) { return; }
+        self.functions.insert(f.sig.ident.to_string());
         let prior = std::mem::replace(&mut self.function, f.sig.ident.to_string());
         syn::visit::visit_item_fn(self, f);
         self.function = prior;
     }
     fn visit_impl_item_fn(&mut self, f: &'a syn::ImplItemFn) {
         if test_only(&f.attrs) { return; }
+        self.functions.insert(f.sig.ident.to_string());
         let prior = std::mem::replace(&mut self.function, f.sig.ident.to_string());
         syn::visit::visit_impl_item_fn(self, f);
         self.function = prior;
@@ -120,7 +123,7 @@ pub(super) fn write(inventory: &serde_json::Map<String,Value>) {
         let contents = fs::read_to_string(&source).expect("read product file");
         let mut scan = Scan::default();
         let mut error = None;
-        if ["enum ", "Action::", "button", "attach", "Owner", "register_", "on_click", "on_activate"]
+        if ["enum ", "fn ", "Action::", "button", "attach", "Owner", "register_", "on_click", "on_activate"]
             .iter().any(|needle|contents.contains(*needle))
         {
             match syn::parse_file(&contents) {
@@ -135,7 +138,8 @@ pub(super) fn write(inventory: &serde_json::Map<String,Value>) {
                 .map(|(name,_)|name).collect::<Vec<_>>();
             entry["mapped"] = json!(families);
         }
-        let row = json!({"file":relative, "revision":revision, "error":error, "candidates":scan.candidates});
+        let row = json!({"file":relative, "revision":revision, "error":error,
+            "functions":scan.functions,"candidates":scan.candidates});
         serde_json::to_writer(&mut output,&row).expect("write source audit");
         writeln!(output).expect("finish source row");
     }

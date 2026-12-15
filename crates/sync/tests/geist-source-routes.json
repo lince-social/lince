@@ -1,0 +1,47 @@
+{
+  "links": {
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"13fa4a5a7cc8ed22da1e3fc90ff68889a319df34240f980b8b8a4f89e26a33af","at":"sync/src/directory.rs::action#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"b442359e26cfa8559072e3ad83060f3ed1ea76a78a23d59a82372159801275cf","at":"sync/src/directory.rs::folder_box#2","targets":{"look::make_button":"look.make_button"}},
+    {"source":"b64a770084a549c305aeacd0b81fa34e09f6dfb3b8ff39e520c5624a1bacfe67","at":"sync/src/lib.rs::button#1","targets":{"look::button":"look.button"}},
+    {"source":"6fb770704feacd50952d10f9366273c624a5da0188816fa1566d6406e29bfb5b","at":"sync/src/organ/discovery.rs::profile#0","targets":{"look::button":"look.button"}},
+    {"source":"3485304f95ba06afb589cd3c30986444e45b5b13b48f7c674ed9fb037362a7b1","at":"sync/src/organ/forms.rs::gated#0","targets":{"look::button":"look.button"}},
+    {"source":"2e920c9a867ed0ecf088a08b5293671d358b643cab1ff9f9b7ca8972016d6909","at":"sync/src/transfer.rs::cards#1","targets":{"look::make_button":"look.make_button"}}
+  ]
+}

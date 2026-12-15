@@ -1,0 +1,159 @@
+{
+  "links": {
+    "field.submit.on_submit": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
+      "via": [
+        "boards/src/kit.rs::on_submit",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "kit.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The package kit binds its own button row to a Content click action. The mounted part is the activation target.",
+      "via": [
+        "boards/src/kit.rs::button",
+        "boards/src/kit.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "node.click": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Content stores the closure on the row. Activate checks the live part and forwards to this same callback.",
+      "via": [
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"d38c5340843977e2c0ecfe180c5d5404357ec6d0794dd9b8983b22cdbb00448b","at":"boards/src/assertions/editor.rs::chip_rows#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"ed42a7799cbe18d045fbe0cee6ceb5abe08fc57715e5bdd6216b10bd18f68acc","at":"boards/src/assertions/editor.rs::suggestions#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"c6d7371344608e9d4c3f922f0b50564aceafea0e5bf53097bae72bbce968d9fc","at":"boards/src/assertions/view.rs::view#0","targets":{"kit::button":"kit.button"}},
+    {"source":"04f19283f356897927cab48cbd64c90756b180a239c96e1b7974c82aa67671fd","at":"boards/src/assertions/view.rs::chooser#1","targets":{"kit::button":"kit.button"}},
+    {"source":"7a848124a65f13f8aeb904046ddb2e5d95b0842a4d6fe0aa4b7161eade21cce3","at":"boards/src/assertions/view.rs::renumber_button#2","targets":{"kit::button":"kit.button"}},
+    {"source":"f8bd379f61cefd5326907bae36e1ae7250f3a88649f3e1861c736dd7df62e661","at":"boards/src/calendar.rs::named_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"fff31761ff8848046240db22d58438794e9fc9f000623ec4c352661427a786bd","at":"boards/src/calendar.rs::cell#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"db722891076b1865337a7e3614f8c254fb0f664a738451acf41bc18ce66e9c88","at":"boards/src/calendar.rs::cell#2","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"8858ff5b4dc2af957c73e56a9b630acfd3c7a8143a858d341c6fc955784571f1","at":"boards/src/date_picker.rs::date_button#0","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"b0a69c9c70aeb9f4d3412740569a5fa7c11797ee7e0e5353d9e79d9f61a6b7ca","at":"boards/src/date_picker.rs::date_choice#1","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"43ccbdfb14c8b8404cc0e5a72cdf21e4494969361d07700b91518557be84ec14","at":"boards/src/date_picker.rs::grid#2","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"0b5232722b11e7018841236c63ff5724f8e46de9aa9d8bfd21829313bdbfea37","at":"boards/src/kit.rs::make_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"fc8887c98f75a6b448ea496e8407303a33da87978da359ef3098357feb1d4019","at":"boards/src/kit.rs::on_submit#1","targets":{"Action::Fn":"field.submit.on_submit"}},
+    {"source":"330dc4d590281698915080a86196f0e9c1490ebe3bff352f4633070a95793fc2","at":"boards/src/notifications.rs::information_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"91b7ca94cc33e18ada1ed808420fdb6fc54c9b279a60f74b405492907317706c","at":"boards/src/ontology/mod.rs::panel_text_button#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"ef92f1cd1fd4797e8339e1b4a482903489d29924c0a0cd77f2b68e78e9e197da","at":"boards/src/ontology/mod.rs::panel_button#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"d196ae84845d17284822a3892b402a15268969ff40dea49dd06f632d433b00c3","at":"boards/src/ontology/mod.rs::vocabularies#2","targets":{"kit::button":"kit.button"}},
+    {"source":"6561735069ac783704cc8267c3442b80bc7f2775ca797ca4221c2b0325679042","at":"boards/src/ontology/mod.rs::vocabularies#3","targets":{"kit::button":"kit.button"}},
+    {"source":"a11b71a0c56aee66a177b35e747aa3926fc98b568ba121bd89ffd773d9cb4cb2","at":"boards/src/ontology/mod.rs::vocabularies#4","targets":{"kit::button":"kit.button"}},
+    {"source":"71f4c6061ecfe0b372a1f55990bbfafbd46466ec41493af61d9956abbf3dc245","at":"boards/src/ontology/mod.rs::concepts#5","targets":{"kit::button":"kit.button"}},
+    {"source":"d12a40750cb733589d5549fbd7620ad30a42ba18fe2427cea98f6c1168a93a58","at":"boards/src/ontology/mod.rs::concepts#6","targets":{"kit::button":"kit.button"}},
+    {"source":"2d02f3c42b726a2251ebf31391f30405014f0733ab82b0d5f3dc294e743fb939","at":"boards/src/ontology/mod.rs::concepts#7","targets":{"kit::button":"kit.button"}},
+    {"source":"b1ca12155cc66dde228c9253c6993e8997e12bd164574908796b8d88fa9f6fc8","at":"boards/src/ontology/mod.rs::concepts#8","targets":{"kit::button":"kit.button"}},
+    {"source":"b31dd6c7054c81922f5aab372a3874f922999faf7f1314f447325d519d12777b","at":"boards/src/ontology/mod.rs::concepts#9","targets":{"kit::button":"kit.button"}},
+    {"source":"7cfc25bef94bcd85ce621a6be14f157b5ee105b7287e82ea863aac3ae51bf42f","at":"boards/src/ontology/mod.rs::assertions#10","targets":{"kit::button":"kit.button"}},
+    {"source":"d7c4d57a66c39dd5eefd95c836ff1a1511c9e5dc3f622360f47c84f0dc5a12e6","at":"boards/src/ontology/mod.rs::assertions#11","targets":{"kit::button":"kit.button"}},
+    {"source":"1c65d95b04ecfb77fc4d7bb53120ba6305565529c851f349bd8f2e44fbd3c70b","at":"boards/src/ontology/mod.rs::assertions#12","targets":{"kit::button":"kit.button"}},
+    {"source":"f16a9975282813c886bae9645f2861324001c3b295e989c9cda87e9717d81da6","at":"boards/src/ontology/mod.rs::terms#13","targets":{"kit::button":"kit.button"}},
+    {"source":"ddfe09f5013c121463d96835f110acf58e2bf8c8b8a9ad15b19e174008c1f37a","at":"boards/src/ontology/mod.rs::terms#14","targets":{"kit::button":"kit.button"}},
+    {"source":"92a57c39b4ea95a0d3d1e46daac87f69292c714b1bca2a27333f6f09ed6ecb68","at":"boards/src/ontology/mod.rs::terms#15","targets":{"kit::button":"kit.button"}},
+    {"source":"1040ad6703fcc8a671793f51d63e5c521fe367fc392122888f606954e48cd8ff","at":"boards/src/ontology/mod.rs::terms#16","targets":{"kit::button":"kit.button"}},
+    {"source":"68e5347c6d22aa57c586981c0b6e2f939cb036e0b479dadc697ea12ab427dd36","at":"boards/src/ontology/mod.rs::terms#17","targets":{"kit::button":"kit.button"}},
+    {"source":"d6a4f9417c6d1c8a319f605b689636526ba74ce4f82693d90786a4ea6d6339e9","at":"boards/src/ontology/more.rs::publishing#0","targets":{"kit::button":"kit.button"}},
+    {"source":"31450a621982cdf23bed05c3519ddf72556426294351bc7a0849bdba72cfe180","at":"boards/src/ontology/more.rs::publishing#1","targets":{"kit::button":"kit.button"}},
+    {"source":"f03113892537aa181ec27d8f70907d1c16da1fe71205638facdc9329f61022e5","at":"boards/src/ontology/more.rs::publishing#2","targets":{"kit::button":"kit.button"}},
+    {"source":"994640ee0d6c6b3a4d65a1f57320dc4ed6f3d62f5ba2b3510e86ae07a6e956db","at":"boards/src/ontology/more.rs::publishing#3","targets":{"kit::button":"kit.button"}},
+    {"source":"f5084811fa14fe89d31446a24ec3350c9269fa52e1c1f3c1b1c870d327040f41","at":"boards/src/ontology/more.rs::publishing#4","targets":{"kit::button":"kit.button"}},
+    {"source":"4c2625421ab6b1523eb9656ebb7931c654de7278e928653913f5c0fac2c543fe","at":"boards/src/ontology/more.rs::publishing#5","targets":{"kit::button":"kit.button"}},
+    {"source":"474feb724ef452ca80dcf48a880b573ae8f9f152a58f2aa947419bcc6d73be00","at":"boards/src/ontology/more.rs::publishing#6","targets":{"kit::button":"kit.button"}},
+    {"source":"a38bf60073880fcee1ff3d1a82f03e3966e7433b47607e963cff13598de91527","at":"boards/src/ontology/more.rs::publishing#7","targets":{"kit::button":"kit.button"}},
+    {"source":"4ca675a7a9bfc5aee5b0cc9247ed81c9f153942e7ea484c5ed4c0b44d592358d","at":"boards/src/ontology/more.rs::publishing#8","targets":{"kit::button":"kit.button"}},
+    {"source":"4b5787149f6c2a51dd3812abbfffd1f070f2d4a65f9a4732796844a2925a5ff1","at":"boards/src/ontology/more.rs::publishing#9","targets":{"kit::button":"kit.button"}},
+    {"source":"45a86cb90066217bbb0323f0acd6e48dadf7d2a49cafbc973f264161d8698772","at":"boards/src/ontology/more.rs::context#10","targets":{"kit::button":"kit.button"}},
+    {"source":"df4fb63ec4eec2e058ff25313e5e799923260d1402a0072ded0ebd2974e787e9","at":"boards/src/ontology/more.rs::context#11","targets":{"kit::button":"kit.button"}},
+    {"source":"00d2dd6e3ae74f4bd1875afe43973dd43f32cb678e679a2800d2a66accf14bc8","at":"boards/src/ontology/more.rs::create_meaning#12","targets":{"kit::button":"kit.button"}},
+    {"source":"89fb361251909234113ed2a0b92b01892e85ff9d3711de1ab8b79025c46f6cbc","at":"boards/src/ontology/more.rs::inspect_meaning#13","targets":{"kit::button":"kit.button"}},
+    {"source":"064ce5bc3e86093055614ee9bbb44a39d449bbd7c686a75bcd3a4be1136e5cdb","at":"boards/src/ontology/more.rs::wording#14","targets":{"kit::button":"kit.button"}},
+    {"source":"4278f9cbd77da7079f3c3ac86263cc7c8904ad7cd8c30635921fa94b25adaee9","at":"boards/src/ontology/more.rs::wording#15","targets":{"kit::button":"kit.button"}},
+    {"source":"dffb2bc233703a7221265b9b05396a86082966e194d0a5a333f530a13bcbc0a0","at":"boards/src/ontology/more.rs::wording#16","targets":{"kit::button":"kit.button"}},
+    {"source":"8ece16ef98d19e52bb681cdf68c36c2259b30d2b860e6fb9cd53d6ea4c63766e","at":"boards/src/ontology/more.rs::wording#17","targets":{"kit::button":"kit.button"}},
+    {"source":"16fbc46aa651b193327564a95aa717f0bdd291edc9992e52ca2f4566af07c76d","at":"boards/src/ontology/more.rs::wording#18","targets":{"kit::button":"kit.button"}},
+    {"source":"048a94f658cb878c2b7d488c2cd5e79af5378c1c601ffff5081509b5bda2c68b","at":"boards/src/ontology/more.rs::wording#19","targets":{"kit::button":"kit.button"}},
+    {"source":"6284af6a075259a9a37fb69891ee1460345c296631454c5dd4d904ce319a4380","at":"boards/src/ontology/more.rs::features#20","targets":{"kit::button":"kit.button"}},
+    {"source":"d91b55d2010296482e24c4e6b50b7e88df3860b7e21e545015fd57601f3131f8","at":"boards/src/ontology/more.rs::features#21","targets":{"kit::button":"kit.button"}},
+    {"source":"57e7a9d22323ea8b4eeb64c71b68de544b1bdf105aab5304bd7ed848b5de39df","at":"boards/src/ontology/more.rs::features#22","targets":{"kit::button":"kit.button"}},
+    {"source":"46fc8aa32fe83271f672bd680d52e6b3adb34104e5e85e9046477303163b2da3","at":"boards/src/threads/composer.rs::taken#0","targets":{"kit::button":"kit.button"}},
+    {"source":"d513111c4cf12be1aa5029d7171b0148ce9f16987d203f165f24f52ae95d408e","at":"boards/src/threads/composer.rs::picker#1","targets":{"kit::button":"kit.button"}},
+    {"source":"b9253b5063113cf49f2e7e90f82824fb6c96831001c18af4bde6689c7b958a82","at":"boards/src/threads/message.rs::message#0","targets":{"kit::button":"kit.button"}},
+    {"source":"175f4da0d58080ba28ac820822d349c9718ad5849e2ad311cc9497312e7c867a","at":"boards/src/threads/message.rs::links#1","targets":{"kit::button":"kit.button"}},
+    {"source":"5c2380b9f4324b6a1278e6c57c8cd2da8f28c9368524ea87933a2329398230e5","at":"boards/src/threads/message.rs::content#2","targets":{"kit::button":"kit.button"}},
+    {"source":"e2430553021d198f8013d2f9f105c93f6a66688163cc7472153b4e4c45ef19bb","at":"boards/src/threads/message.rs::content#3","targets":{"kit::button":"kit.button"}},
+    {"source":"d8cc1b5e40d4dfc7d94be82275b914bd3fe85bfb943977e853af1b57fcd52784","at":"boards/src/threads/message.rs::question#4","targets":{"kit::button":"kit.button"}},
+    {"source":"dc194dd5e6d698697837363f559bcfbc39422848ade107f85be2fbbeed32df36","at":"boards/src/threads/message.rs::attachment#5","targets":{"kit::button":"kit.button"}},
+    {"source":"fe05a64c3e976daea6d7e677378f82a8582a246b012b444681f14961262bc69c","at":"boards/src/threads/message.rs::attachment#6","targets":{"kit::button":"kit.button"}},
+    {"source":"7e136843bfb8e03fbb1d0f2198da4fd46343298c28c412666ae1e8d0ecd36bc1","at":"boards/src/threads/message.rs::attachment#7","targets":{"kit::button":"kit.button"}},
+    {"source":"e1a46825b26c60a1763fc6f4670b6ce6203bfbecdaa993142eb5730ad96c9506","at":"boards/src/threads/message.rs::tool#8","targets":{"kit::button":"kit.button"}},
+    {"source":"be5cdde07f1f7e2ffec63afe1af967423ca2bdabd23d07e29ed92bf59ec7d817","at":"boards/src/threads/message.rs::transcript#9","targets":{"kit::button":"kit.button"}},
+    {"source":"e3f8e4b61f362ffe2604d82f7309f44d6b7b055d8160b1e3a13af44c194fa01a","at":"boards/src/threads/mod.rs::control#0","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"e86445cacfa2b6a4220a79c3f3b8e887d675d6df002ecb8181499fb85fa070dd","at":"boards/src/threads/mod.rs::bare_control#1","targets":{"lince_controls::look::make_button":"look.make_button"}},
+    {"source":"d6798d0cbf9fa918674c8c5d94b2afa41516ee28527006b9f0e25f217d8064df","at":"boards/src/threads/mod.rs::tabs#2","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"4dfdf70e62f959108548de0cf0ac29caf52137f4622552b9a39f4d9e02164ee9","at":"boards/src/threads/mod.rs::page#3","targets":{"kit::button":"kit.button"}},
+    {"source":"3bc07a9688f6d8bda505b22eb88cbbf5c53fe8d5d6f3837e313c633d2493c8e0","at":"boards/src/threads/mod.rs::page#4","targets":{"kit::button":"kit.button"}},
+    {"source":"5b854696c45f2516453b0a91437e0948d619e1b23c6f514435d33ddca5e2e72f","at":"boards/src/threads/mod.rs::page#5","targets":{"kit::button":"kit.button"}},
+    {"source":"c71c9aac880051cabc17e7330c5584672cc3c3fb02a479a9a4ff7b3c54ea4f46","at":"boards/src/threads/tools.rs::panel#0","targets":{"kit::button":"kit.button"}},
+    {"source":"835a2ff96e8d00ac3e9af6dfa4e213cc9481ebd73a497cfbb316076c7d9ff600","at":"boards/src/threads/tools.rs::panel#1","targets":{"kit::button":"kit.button"}},
+    {"source":"92e916bdc5f05befc44c827b7cbbc4dbf83bb5465a810f14065b810ddcd86357","at":"boards/src/threads/tools.rs::reference#2","targets":{"kit::button":"kit.button"}},
+    {"source":"a81a0dd7ca3c084209829788995c71df07e35c70fd2c5daf366e527e8233312a","at":"boards/src/threads/tools.rs::step_list#3","targets":{"kit::button":"kit.button"}},
+    {"source":"6c086f201e2410bd60a4052e143031ff8c2082871b86e097c39b0928777ada44","at":"boards/src/threads/tools.rs::question_form#4","targets":{"kit::button":"kit.button"}},
+    {"source":"6a28d8291a2a6ea0332799b39015470bceffa332d5b02e6aa24704781cd00bcb","at":"boards/src/threads/tools.rs::question_form#5","targets":{"kit::button":"kit.button"}},
+    {"source":"2a19b15a7cec71efc023c8bc00d32e1a8c120469c031ef66d0b99cc890c940de","at":"boards/src/threads/tools.rs::question_form#6","targets":{"kit::button":"kit.button"}},
+    {"source":"3ceb2db0f7700dfd494507a1c49d7067785b4a942ed5cf4fd843c85ec6a7b067","at":"boards/src/threads/tools.rs::question_form#7","targets":{"kit::button":"kit.button"}},
+    {"source":"f8974231a9ec48ba9117693c73ce273218ab8c03e02f6395d33781ed829c8ab1","at":"boards/src/threads/tools.rs::question_form#8","targets":{"kit::button":"kit.button"}},
+    {"source":"39679b59f0e85502c84e5b8b317bc466ed14dfa335f5783d8ac602fe6f9e288e","at":"boards/src/threads/tools.rs::attached#9","targets":{"kit::button":"kit.button"}},
+    {"source":"c583b89aef1f1328a45d2ed77c74293c125b00110364c92777673816b034d696","at":"boards/src/threads/tools.rs::attached#10","targets":{"kit::button":"kit.button"}},
+    {"source":"0831d21e5e89549f5a99b06048c7e0f07d2d7c57ead9c7687c0c637c37ecaa2d","at":"boards/src/threads/tools.rs::command_list#11","targets":{"kit::button":"kit.button"}},
+    {"source":"8339469baedadac7fe8273bf91f0b14a3469eb947210bccd29b39f58c96158a7","at":"boards/src/threads/tools.rs::command_list#12","targets":{"kit::button":"kit.button"}}
+  ]
+}

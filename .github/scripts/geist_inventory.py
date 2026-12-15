@@ -44,6 +44,38 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def source_routes(review):
+    # Aliases are package-local, named links to independently pinned cases.
+    # The full syntax fingerprint and the exact member set still belong to
+    # each individual declaration, including every repeated button site.
+    aliases = review["links"]
+    used = set()
+    for record in review["sources"]:
+        targets = record["targets"]
+        used.update(targets.values())
+        yield dict(record, targets={symbol: aliases[name] for symbol, name in targets.items()})
+    if used != set(aliases):
+        raise ValueError("Unused source links in " + str(sorted(set(aliases) - used)))
+
+
+def device_transport(source, mapping):
+    # syn also sees libinput reads and Wayland protocol writes named button.
+    # They never create Content controls. Restrict this distinction to the
+    # actual protocol call sites. A new site always needs its own review.
+    methods = {
+        "compositor/src/bin/virtual-pointer.rs": {"main"},
+        "compositor/src/seat.rs": {"pointer_button", "pointer_taken"},
+        "compositor/src/tablet.rs": {"tablet_tool_button"},
+        "host-drm/src/input/libinput.rs": {"convert", "tablet"},
+        "host-drm/src/input/mod.rs": {"handle"},
+    }
+    return (source["kind"] == "control" and source["symbol"] == "button"
+            and source["source"] in methods.get(source["file"], set())
+            and mapping.get("transport") == "raw pointer button"
+            and mapping["via"] == [source["file"] + "::" + source["source"]]
+            and not {"operation", "cases", "handler"}.intersection(mapping))
+
+
 def revision():
     expected = os.environ["GITHUB_SHA"]
     if not re.fullmatch("[a-f0-9]{40}", expected) or git("rev-parse", "HEAD").decode().strip() != expected:
@@ -161,6 +193,7 @@ def report():
     def source_name(kind, file, scope, symbol):
         return (kind, file, tuple(scope), symbol)
     declarations = {}
+    functions = set()
     for package, meta in perimeter.get("packages",{}).items():
         if "review" not in meta:
             continue
@@ -168,7 +201,7 @@ def report():
         if not review.is_file() or review.is_symlink() or sha(review.read_bytes()) != meta["review_sha256"]:
             reasons.append(f"stale route review for {package}")
             continue
-        for record in load(review):
+        for record in source_routes(load(review)):
             key = record["source"]
             if key in declarations or not re.fullmatch("[a-f0-9]{64}", key):
                 reasons.append(f"ambiguous or invalid source route {package}")
@@ -184,6 +217,7 @@ def report():
             if path in source_files or path not in expected or row.get("revision") != head:
                 reasons.append(f"duplicate, unknown or stale syntax result {path}")
             source_files.add(path)
+            functions.update(path + "::" + name for name in row.get("functions", []))
             if row.get("error"):
                 reasons.append(f"could not classify {path}")
             package = perimeter.get("ownership", {}).get(path)
@@ -225,7 +259,10 @@ def report():
                     entry["state"] = "compare against authorized runtime attachments"
                 if source_id in declarations:
                     owner, record = declarations[source_id]
-                    if owner != package or kind not in {"control","family"} or entry["mapped"]:
+                    location = path + "::" + (entry["source"] + "#" + str(entry["ordinal"])
+                                                if kind == "control" else entry["symbol"])
+                    if (owner != package or kind not in {"control","family"} or entry["mapped"]
+                            or record.get("at") != location):
                         reasons.append(f"source review does not match {source_id}")
                     else:
                         linked_candidates.append((entry, record))
@@ -275,6 +312,8 @@ def report():
     # above, and supplies targets for every source member or the single
     # control site. No wildcard, implied sibling or family-wide fallback.
     reviewed = {}
+    non_controls = []
+    missing_proof = {}
     for source, record in linked_candidates:
         source_id = source["source_id"]
         expected_members = {m["symbol"] for m in source.get("members", [source])}
@@ -284,16 +323,31 @@ def report():
             continue
         valid = True
         for member, mapping in targets.items():
+            via = mapping.get("via")
+            if (not isinstance(via, list) or not via or not set(via).issubset(functions)
+                    or not mapping.get("reason")):
+                reasons.append(f"missing source handler for {record['at']} {member}")
+                valid = False
+                continue
+            if device_transport(source, mapping):
+                non_controls.append(source_id)
+                continue
             key = mapping.get("operation")
             native = identities.get(key,{})
             links_to_owner = {item["handler"] for item in native.get("routes",[]) if item["linked"]}
-            if (not native or mapping.get("handler") not in links_to_owner or not mapping.get("reason")
-                    or mapping.get("cases")!=native.get("expected_cases")
-                    or actual.get(key,{}).get("direct_positive_and_negative") is not True):
+            if (not native or mapping.get("handler") not in links_to_owner
+                    or mapping.get("family") != native.get("family")
+                    or mapping.get("member") != native.get("declaration")
+                    or not mapping.get("cases") or mapping["cases"] != native.get("expected_cases")):
+                reasons.append(f"invalid native link for {record['at']} {member}")
+                valid = False
+            elif actual.get(key,{}).get("direct_positive_and_negative") is not True:
+                missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
                 valid = False
         if valid:
             reviewed[source_id] = record
-    save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed))
+    save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed,
+                                              raw_device_calls=non_controls, awaiting_owner_pair=missing_proof))
     unknown = [s for s in unknown if s["source"] not in reviewed]
     control_sites = [s for s in control_sites if s["source"] not in reviewed]
     # A successful call may return a queued operation or a private proposal.

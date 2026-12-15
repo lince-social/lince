@@ -1,0 +1,57 @@
+{
+  "links": {
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"8c07f664f1806c8afb4c2a68e06adc0f64d69e97a10afd4560ca766043295693","at":"instinct/src/habit.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"c51c8ec781d6755b62dcc98589ae6d04c8746732c6b1c5ae01739e40eb9c61f2","at":"instinct/src/habit.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"3e85547a9218ef068244418f61f71f742dbb6795bcf3ad7adc970924c3cb963f","at":"instinct/src/habit.rs::panel#2","targets":{"look::button":"look.button"}},
+    {"source":"19ff774073ce53a30e4f3a934787d2ce0b6bf5eb2e14049af5d480c975734056","at":"instinct/src/import.rs::controls#0","targets":{"look::button":"look.button"}},
+    {"source":"8540c96e4b6ed9f58d2c40a879d93487a6a7680e1d9d4c9ea36f426dfe7e1685","at":"instinct/src/import.rs::status#1","targets":{"look::button":"look.button"}},
+    {"source":"a350ac2ddfb76ad7d9e08006a9ffa0f5b814e7fca01e85415fc67e04e716957c","at":"instinct/src/import.rs::preview#2","targets":{"look::button":"look.button"}},
+    {"source":"5a8f8bdc9c7cb23d998b1f9cefa96a7ab443ded52a8cdf1ec5282a2eed75e5f6","at":"instinct/src/import.rs::preview#3","targets":{"look::button":"look.button"}},
+    {"source":"9d22b423e2c88dc3ddf416b6744830d72627dbff0853adec56f761709ad78c9a","at":"instinct/src/reader.rs::search_row#0","targets":{"look::button":"look.button"}},
+    {"source":"7763e71a20c4af6611cd726587065a30f0538366bd6c63a10c1268c99e536079","at":"instinct/src/reader.rs::search_row#1","targets":{"look::button":"look.button"}},
+    {"source":"05a100981b4dc070bc5f1ad16ba524e0161203cf88829df742cc51759689888c","at":"instinct/src/reader.rs::entry#2","targets":{"look::make_button":"look.make_button"}},
+    {"source":"0daec8c3f25b714381a6a644ed104dfd9d2d00bdfe1aedf9224a9c493ed900e7","at":"instinct/src/reader.rs::page_pane#3","targets":{"look::button":"look.button"}},
+    {"source":"c4ba128c75e8e619d2fc24a7baef8541c241ae5c56c15861491fb181a2544017","at":"instinct/src/reader.rs::jump#4","targets":{"look::button":"look.button"}},
+    {"source":"d972ae9e22685bf19104ab8b04f7267f5fc40c79caf3a16444f82cdd48e0a33f","at":"instinct/src/reader.rs::link#5","targets":{"look::button":"look.button"}},
+    {"source":"3a100a052192340c195ef74c1f40d7a41a9a77a9b61d7c97a46662d44d619448","at":"instinct/src/reader.rs::link#6","targets":{"look::button":"look.button"}},
+    {"source":"ece860a20c8d899fb49cbfc73ff183265bb4d3bb6d734e83eacd120f57b96b51","at":"instinct/src/reader.rs::link#7","targets":{"look::button":"look.button"}},
+    {"source":"2b9fa48c496bf045cd5dc0e8091caff769140831cc9b317f365e3150bc423a73","at":"instinct/src/reader.rs::footer#8","targets":{"look::button":"look.button"}}
+  ]
+}

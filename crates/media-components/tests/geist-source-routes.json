@@ -1,0 +1,72 @@
+{
+  "links": {
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"7ca7807e66af2dead70614d7f2a93d7b5c8bb47f060e4ec232ff463584dd5623","at":"media-components/src/area.rs::castle_button#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"1561904e54ecc8b5b8a92435a44edd4d6651d8d59d100acd6ac12b1425d0f218","at":"media-components/src/calls.rs::preview#2","targets":{"look::button":"look.button"}},
+    {"source":"fd081777c8dbad97c65f09964114bb55628cce150013eef6c79e18c08a02a88a","at":"media-components/src/calls.rs::preview#3","targets":{"look::button":"look.button"}},
+    {"source":"e3cbc07bdd92bf73f8b86bb58aa8c2d28e8bb5f6fa3a72496033bbb7458f6dff","at":"media-components/src/calls.rs::preview#4","targets":{"look::button":"look.button"}},
+    {"source":"f770fe50cb88d806d1746980fdcdb6d1bde9bdbfcff36b4c0c8ff4321efbf52f","at":"media-components/src/calls.rs::show#5","targets":{"look::button":"look.button"}},
+    {"source":"a7d71118c2feadd31047c72a7f804d4488cfd6403b80d338bebd170dd630a30a","at":"media-components/src/calls.rs::show#6","targets":{"look::button":"look.button"}},
+    {"source":"cbbcc89644a2b237f6178b07f9d94f9f79eefe1244697d037c88dc116b7e9a40","at":"media-components/src/credits.rs::credits#0","targets":{"look::button":"look.button"}},
+    {"source":"684493f92195a6cb9210077f62288771ceab3ddfcf5761fcba34559ac0229112","at":"media-components/src/credits.rs::credits#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"cef7e3d65def30de04bce2e2ac20e1c29941c0e802bf7aca9da136a08e418e9b","at":"media-components/src/recorder.rs::controls#0","targets":{"look::button":"look.button"}},
+    {"source":"9c6bceced4ef6982e31c29aea87b6e0ac05dc78ae06a1e5abf240157985a452e","at":"media-components/src/recorder.rs::controls#1","targets":{"look::button":"look.button"}},
+    {"source":"a388e3a047ca3bec1a13f6410fb481fc48d9b7c590a495b6f2bb650cd4e76aae","at":"media-components/src/recorder.rs::controls#2","targets":{"look::button":"look.button"}},
+    {"source":"30bc2c2f5902fc35f6b611a13ff5509bf19ad6047f28e9c3f140a4f52245bcf2","at":"media-components/src/recorder.rs::controls#3","targets":{"look::button":"look.button"}},
+    {"source":"f8ba35bbfc34ae9bebe63879ba4087f32b2fc85bad9df9a2de8f77eaaad58000","at":"media-components/src/recorder.rs::effects#4","targets":{"look::button":"look.button"}},
+    {"source":"c57ff64d3152175e6a67fa3d699ede751acd385caee24194b63c75f35bf2dd88","at":"media-components/src/recorder.rs::effects#5","targets":{"look::button":"look.button"}},
+    {"source":"b3867e181819b3afad1cd513269f9ec3295d583c26809c83753dcb3403a6d13f","at":"media-components/src/speech.rs::controls#1","targets":{"look::button":"look.button"}},
+    {"source":"f15d9eb7b984ffa9b38fecefda784cbbde7f256f4b4bdcc9d3181f63ad36e329","at":"media-components/src/speech.rs::controls#2","targets":{"look::button":"look.button"}},
+    {"source":"a1306b7334ed89b476f045d6ed4719a30bbc7f3dfa65af6fc6a4947d24c5902a","at":"media-components/src/speech.rs::controls#3","targets":{"look::button":"look.button"}},
+    {"source":"764d4914ad297d4800170688558e25a365f84570ac7ac4e5d8e616c40bd31969","at":"media-components/src/speech.rs::controls#4","targets":{"look::button":"look.button"}},
+    {"source":"5090886d110061f0dc0a5c141e6a5a221c7904858badd4d129b92e62fb5d9f59","at":"media-components/src/speech.rs::controls#5","targets":{"look::button":"look.button"}},
+    {"source":"8dcede3640859f7dc471324db087ac09ea3e5289d8fef7fe6e7967bd25fccdfa","at":"media-components/src/speech.rs::controls#6","targets":{"look::button":"look.button"}},
+    {"source":"347c58f6267c003a1ef42fe27c8b1154e93d19b9045555907008c2191ca46f4a","at":"media-components/src/speech.rs::controls#7","targets":{"look::button":"look.button"}},
+    {"source":"87db687240d751578a6a0b2054a42323efff24c7b165647b27509aa1e20eacfe","at":"media-components/src/speech.rs::controls#8","targets":{"look::button":"look.button"}},
+    {"source":"e22855ac8b8694aaa7f42867821f664002bde672d2b307f3b1f9f1f7dde46e23","at":"media-components/src/speech.rs::controls#9","targets":{"look::button":"look.button"}},
+    {"source":"ee6f22ad78d4329c11116428991a2f138f715f3c52312aee77fdae231117d639","at":"media-components/src/speech.rs::controls#10","targets":{"look::button":"look.button"}},
+    {"source":"a29e9295f36745a17829b473f4d2fad9adcdc4e9bf8f24e9ea496b0d9f702759","at":"media-components/src/video.rs::transport#1","targets":{"look::button":"look.button"}},
+    {"source":"048129a9470329d2a6bc2dead27e680f75d682c85c700062b6c67968c21f2371","at":"media-components/src/video.rs::builder#2","targets":{"look::button":"look.button"}},
+    {"source":"591621a7de19c9411de70b3088488f20bdbe6bf032306e2ad52fee95827dee9a","at":"media-components/src/video.rs::builder#3","targets":{"look::button":"look.button"}},
+    {"source":"7f21665ec30c32b19098f1f9d426399e2367312fb50a7c32ad9a81a1e3115343","at":"media-components/src/video.rs::builder#4","targets":{"look::button":"look.button"}},
+    {"source":"90848511f054b2186185d59731c8d2fd53cf63b5b035d561fc84a05b4964cffb","at":"media-components/src/video.rs::builder#5","targets":{"look::button":"look.button"}},
+    {"source":"e02cfcb64d8e8532d89ffb63d70f4191834d8ca427a06ab486a2d85a48e35b53","at":"media-components/src/video.rs::builder#6","targets":{"look::button":"look.button"}},
+    {"source":"025f7570dff1caffd489714685fabd9f61acedcbaa3473ec95bd7557bf9890cf","at":"media-components/src/video.rs::builder#7","targets":{"look::button":"look.button"}}
+  ]
+}

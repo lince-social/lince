@@ -1,0 +1,90 @@
+{
+  "links": {
+    "field.submit.on_submit": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
+      "via": [
+        "controls/src/look.rs::on_submit",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "node.click": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Content stores the closure on the row. Activate checks the live part and forwards to this same callback.",
+      "via": [
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"779cbec13de65b8e368114797f42875dc7ee8733f7d9a2e5cd0818888841e3a0","at":"controls/src/colour.rs::colour_picker#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"725d89946aa25bf371dde85cbdbdc941f1eda74e73bfc839a67f29014f2c61b0","at":"controls/src/dropdown.rs::dropdown#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"39b4f621bfd2c2cee27732dc79e6292ce139db6a0a85f98d18ca86f899cef9f4","at":"controls/src/dropdown.rs::menu#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"afcb7ffcb67e035565147ce012727f6d71fa72b5fce100ae9a8ab5c672a5b36d","at":"controls/src/dropdown.rs::long_menu#2","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"c831afa3d1f516d7bdb0878743984d0076b4707a73d59ea86ddf45d0b36af7df","at":"controls/src/icon.rs::icon_button#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"ff57ba017c1658abbde33e4e0202e277cb991df0e61197fdf3cb47a205b14270","at":"controls/src/icon.rs::icon_button_sized#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"d9d2c6e907cff8dd83bbd25e6124c8796f60e063faab0575f03440ae4795a87d","at":"controls/src/look.rs::make_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"ac16d4b69013b5018400376e0c3fe91ffc637c30430deb693d00a9704ee34ecb","at":"controls/src/look.rs::on_submit#1","targets":{"Action::Fn":"field.submit.on_submit"}},
+    {"source":"0b2b8326def3c92be6ee8642ff6cb5369ca8f04e0e9967fb98826cf4f054aa19","at":"controls/src/question.rs::question_form#0","targets":{"look::button":"look.button"}},
+    {"source":"3eb277133506f929032f44459512bea4c765c03b74b14e6a3c5a66bfacf10ae8","at":"controls/src/question.rs::question_form#1","targets":{"look::button":"look.button"}},
+    {"source":"17c82c43f42dabe40ca47f3640a4ca33fb7637d0a4f1e9902d81e3ca13f66f0d","at":"controls/src/schedule.rs::schedule_button#0","targets":{"look::button":"look.button"}},
+    {"source":"f31b8cf78e718e6b0a031e7847b020dfa50d5bda5141b33e45bf2bceea4a7a33","at":"controls/src/schedule.rs::editor#1","targets":{"look::button":"look.button"}},
+    {"source":"a117eb15e17b7df6745cabd5098cffa34e31ce4416bb66ea1d2ab502a8077efe","at":"controls/src/schedule.rs::editor#2","targets":{"look::button":"look.button"}},
+    {"source":"658851a76a6e653b13864054e0e1ddbf60771ed696b09b94d28a623419ffabc1","at":"controls/src/schedule.rs::editor#3","targets":{"look::button":"look.button"}},
+    {"source":"e2c6f7f6d1f1ce4b3f4385deb6058a680b33912d3f653124392ee10ecd02aff0","at":"controls/src/schedule.rs::editor#4","targets":{"look::button":"look.button"}},
+    {"source":"9d6f183386afd17af4d00fb8aa536da71d819012b4e4673e54cfc019ffb7e50c","at":"controls/src/schedule.rs::editor#5","targets":{"look::button":"look.button"}},
+    {"source":"e44ef99f8b7fee17e9bcaf4503b00366a1f779dd4b6bd96d1ee5d9e7f9e5bfbf","at":"controls/src/schedule.rs::editor#6","targets":{"look::button":"look.button"}}
+  ]
+}

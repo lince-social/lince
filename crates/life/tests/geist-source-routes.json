@@ -1,0 +1,160 @@
+{
+  "links": {
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "node.click": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Content stores the closure on the row. Activate checks the live part and forwards to this same callback.",
+      "via": [
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "sim::button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The Rule simulation control binds the open state toggle to its concretely mounted part.",
+      "via": [
+        "life/src/karma/sim.rs::button",
+        "life/src/karma.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "super::button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The Rule simulation control binds the open state toggle to its concretely mounted part.",
+      "via": [
+        "life/src/karma.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"a1cf8fc6346849daa52d9edd2508edd5d05694bb80d620502516ad97b91d8081","at":"life/src/castle/cards.rs::builder#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"b6fc693a900c2ba20e200a31ee929d725f31d24dd9827865c72c6710b3d8b233","at":"life/src/castle/cards.rs::hovering#1","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"cb655c97c25f1fa205cca0d177f5b23b17c099c2df5e8362f56311fe4d08277e","at":"life/src/castle/mod.rs::peek#0","targets":{"look::button":"look.button"}},
+    {"source":"a05972d944b1630f25f8540c7002d630192ee96e19c2f17d71dd484513c2a33d","at":"life/src/castle/mod.rs::peek#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"49ce753e43002fffb2e5a9a9d0db8d6d49cc0e6003eb9ac8583dd5cbcfe521cb","at":"life/src/castle/mod.rs::upcoming_list#2","targets":{"lince_content::rows::Action::Fn":"node.click"}},
+    {"source":"d2bb88ee32e62d2ae4172dc0778a7bb885086095b51b57e130df7a37291ecbc4","at":"life/src/castle/mod.rs::controls_button#3","targets":{"look::make_button":"look.make_button"}},
+    {"source":"b0c4d1edc8de766ec1b085616f04759324d7cdb73817b7f5dd9ec1e1e8b11217","at":"life/src/castle/mod.rs::controls_button#4","targets":{"look::make_button":"look.make_button"}},
+    {"source":"aa1c34dbb5361d38b0853747189dd8181373d8baf26f3b1798f34f2feae1abdd","at":"life/src/castle/panel.rs::panel#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"9994330355b0a094d5cea353f92a6b82c7c9a7e4cab0e77cf3c2c9dde4a30c78","at":"life/src/castle/panel.rs::button#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"b1165ca86a33a1fa209976dd524e6bf37d145bb1c58e7d294cd40d0ea0f50f8d","at":"life/src/castle/panel.rs::toggle#2","targets":{"look::make_button":"look.make_button"}},
+    {"source":"7cf6fc0fb9b8ae70cc99648ffaaa952d3f0ce9ae471c696f9a08afdd88f8bdf4","at":"life/src/castle/preview.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"d1402693af17072ee9086f1a29289722005ae8cd52b96b92371fcffd911d4d39","at":"life/src/castle/preview.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"bcacc878cd64a6a8ffa571ee912bfe616094be14af63007e1421492c3cebc075","at":"life/src/castle/timer.rs::body#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"3166758bb2d098c9519152f25a8955e017528b922f1d389987f8701702524a36","at":"life/src/castle/timer.rs::intervals#1","targets":{"look::button":"look.button"}},
+    {"source":"8a76ac6004bd81112fc0fa74dc4ec773ec90036b1a6644b357709bbe534e9b2b","at":"life/src/frequency.rs::icon#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"dbe4e7ec2ad760f7a1121289389be0c4b79b4a605fa4fa8bd7db41632dcf455e","at":"life/src/karma.rs::button#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"29da43cf4b7b3945c99424d105d3c1615f0e93276dd7357d600a8146676a0092","at":"life/src/karma.rs::icon#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"7e963830ee3552a7e66b53d55378f3e98458ca8862df451623cfce39c915dd60","at":"life/src/karma.rs::header#2","targets":{"sim::button":"sim::button"}},
+    {"source":"7f94b9afdd10dfe897129d670846aa72ee05df391a1653ced4aa97f699508779","at":"life/src/karma.rs::headings#3","targets":{"look::make_button":"look.make_button"}},
+    {"source":"2d5a2d189ab1df901f5190511fbc33abad1943e4b0015afff4af135b354027a3","at":"life/src/karma.rs::headings#4","targets":{"look::make_button":"look.make_button"}},
+    {"source":"86e8e7967865912ffb62db5770c8af468934f689ad5c4288b4bdc74913586aac","at":"life/src/karma.rs::rule_cells#5","targets":{"look::make_button":"look.make_button"}},
+    {"source":"c8c8072a6fe34e8314284d44111901adcaa26b5821e61c6e8bcfe2eda7463027","at":"life/src/karma.rs::rule_cells#6","targets":{"look::make_button":"look.make_button"}},
+    {"source":"21639657adb1330a1f09e5fe3115334e485e941ddaea17cb8a0073e28004b877","at":"life/src/karma/ailuros.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"2a2fe4c2a72ee980bd394fa11158c2aa118ec72f0d54efa6e59210e44d07fc9a","at":"life/src/karma/ailuros.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"587c35a46736ce9a40420b9874842c82f057215f8d754acd4c35a21019274f4d","at":"life/src/karma/ailuros.rs::device#2","targets":{"look::button":"look.button"}},
+    {"source":"c21a6d2212897828188368e36aa54e756a35721800be45254475979ede24a7e6","at":"life/src/karma/ailuros.rs::device#3","targets":{"look::button":"look.button"}},
+    {"source":"b5da03391b74779ed5e03ce0accfad3a7266de1e120840b0eb0f423c8da080a7","at":"life/src/karma/ailuros.rs::device#4","targets":{"look::button":"look.button"}},
+    {"source":"39ace09678aaf3c6407fb4474b54045e81a67342a8267751f48599cdd9508092","at":"life/src/karma/ailuros.rs::device#5","targets":{"look::button":"look.button"}},
+    {"source":"a2bf01a7c761fb6fdf08cd89e693e07a241cf26ecfd970b37b4155fdd94a72ac","at":"life/src/karma/ailuros.rs::device#6","targets":{"look::button":"look.button"}},
+    {"source":"95e8db3c81c8b29b4d875a9176fa2166525bcfebcc5012c9909857223eb52daf","at":"life/src/karma/ailuros.rs::device#7","targets":{"look::button":"look.button"}},
+    {"source":"23796a9d4a3baf52fc3a5cbd61b015a43bc0feba2d88b52bac260a9e2db7a9d3","at":"life/src/karma/ailuros.rs::editor#8","targets":{"look::button":"look.button"}},
+    {"source":"a4586add3e661bcaa44f6e0375598495f426bda46f14bd1c0ee957584e0f1c81","at":"life/src/karma/ailuros.rs::editor#9","targets":{"look::button":"look.button"}},
+    {"source":"53f6e5ff637bb3dd7c46418a7a8c10b9b2acb285ed0de8b3b2f34f05aa114e33","at":"life/src/karma/commands.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"41be7e62648ab569c0f1d42ca4253b186bcf5ad2a75408d8dc8d5fa8289cda09","at":"life/src/karma/commands.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"6a6cd8bc5a598a58209fb6ab79906afbb1b47e6bd2358ee6bb4fa65b365e30a3","at":"life/src/karma/commands.rs::command#2","targets":{"look::button":"look.button"}},
+    {"source":"f24e8c2aa254ab5cac2b773dd2c5ac7e58629d5c3f45d8fe477ef91da36da251","at":"life/src/karma/commands.rs::command#3","targets":{"look::button":"look.button"}},
+    {"source":"60f56f0ef0a6f34591925af812529b38dd5731a3761825674a4eed8c0cea07ad","at":"life/src/karma/commands.rs::command#4","targets":{"look::button":"look.button"}},
+    {"source":"4c790dc5d24094434b7dbfdb697a81b0ff69c1f72f56502018d868b6e58606ae","at":"life/src/karma/commands.rs::editor#5","targets":{"look::button":"look.button"}},
+    {"source":"9acf1e1692fa934bce0522c8a603303a686c7a83ec27318f882db1d30a32b90b","at":"life/src/karma/commands.rs::editor#6","targets":{"look::button":"look.button"}},
+    {"source":"27d984c72f3ae01a2e4cfe63986e23ca4833bf90a7e56de32bd5cba917574d7d","at":"life/src/karma/commands.rs::editor#7","targets":{"look::button":"look.button"}},
+    {"source":"1a1eb1baea3c8a8a77812d2cbe051b55ebb26794dfa00b84871d016c03219038","at":"life/src/karma/firmware.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"7df66a0b16e4c33e9eccc792179ba94920abb26551edc2c18796591e1bd089a8","at":"life/src/karma/firmware.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"9fd5c69129c6e33064436565113f59afbdce70df3f76e5b4b3e05197a35622fc","at":"life/src/karma/firmware.rs::panel#2","targets":{"look::button":"look.button"}},
+    {"source":"588248e73f779bd2b8daeca27b7089c1f4565632b73152b3b4bf728d3b15a862","at":"life/src/karma/firmware.rs::panel#3","targets":{"look::button":"look.button"}},
+    {"source":"ac7f7d9b89d188540b7029520005b579a06aa64e8ed3a4d0fcb12383015f352a","at":"life/src/karma/firmware.rs::panel#4","targets":{"look::button":"look.button"}},
+    {"source":"c46787aec9b3c2a6d1a7b5b16fa506c7e9fd266ca98c55f02f971f004061a21b","at":"life/src/karma/firmware.rs::panel#5","targets":{"look::button":"look.button"}},
+    {"source":"0ac14556a21935a3d3d3f17c20f9e857ac19b83c89193a3db2fc60c9f3a54e32","at":"life/src/karma/firmware.rs::panel#6","targets":{"look::button":"look.button"}},
+    {"source":"8d0d43fd9ca8cdc0411bf2e1d7af9c6134d783d7ea42a60399d3941c60d92e7a","at":"life/src/karma/firmware.rs::panel#7","targets":{"look::button":"look.button"}},
+    {"source":"9a6071a0d429a0f59ded1a12c5b7b46d2557ba46d23725c5af612b8c5172e7e0","at":"life/src/karma/firmware.rs::panel#8","targets":{"look::button":"look.button"}},
+    {"source":"c1bb2cb8a2c74928c7e25447becd7fa4414878ba451d324721b36e95bcc53b53","at":"life/src/karma/history.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"6202b2c9ae7aaa651555df432a3cc108d13ed0411ba73f8ad67d8155e87e546e","at":"life/src/karma/schedules.rs::panel#0","targets":{"look::button":"look.button"}},
+    {"source":"f8e9c4b100b6a4e8a212c1ec2820cd7e2f6005ee334d8e527f6b0f5d982491d3","at":"life/src/karma/schedules.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"0756ee27c33df45a12194bacf97f09e44a9dcb85ac6cd7039f3170c3363072b6","at":"life/src/karma/schedules.rs::schedule#2","targets":{"look::button":"look.button"}},
+    {"source":"97f2206104b38c6ca22d4adc3a987df01b75506b86664ec86df4279c9ecea7a8","at":"life/src/karma/schedules.rs::schedule#3","targets":{"look::button":"look.button"}},
+    {"source":"969b6ec5963c9a8423525473e7027a512b31491d9641b84a96a173157d1e5f7e","at":"life/src/karma/schedules.rs::schedule#4","targets":{"look::button":"look.button"}},
+    {"source":"0c62e1d0136d74ef17d2261ce126e19fe950b044cfb5dc2df20f8d899e524075","at":"life/src/karma/schedules.rs::schedule#5","targets":{"look::button":"look.button"}},
+    {"source":"6d823c8d5ea6f51306cf07a45cb81b10f3ee3e12c8dac99f3fcde5b9c3ad912e","at":"life/src/karma/schedules.rs::editor#6","targets":{"look::button":"look.button"}},
+    {"source":"63d0738cd0c6caba7251224db9226113884c8b1a84f52c772435bac3aa7528f0","at":"life/src/karma/schedules.rs::editor#7","targets":{"look::button":"look.button"}},
+    {"source":"159665a7738ed7aae670733dafb7a5d710f56f68be95d12a85dd1b3ea20a93b5","at":"life/src/karma/schedules.rs::section#8","targets":{"look::button":"look.button"}},
+    {"source":"e59af0b9015020953d391468a0db49f9bf5cc0a929a4156bf603ea6d2ad253f4","at":"life/src/karma/schedules.rs::section#9","targets":{"look::button":"look.button"}},
+    {"source":"b88e1593744d6e266cec4c3d217fd32cf5ca08fb85a341a32e0e3b04d49698c0","at":"life/src/karma/schedules.rs::section#10","targets":{"look::button":"look.button"}},
+    {"source":"a8aeaa43690778c1f28c167e84f002109ada7e6c765708fa82824f9befe91016","at":"life/src/karma/schedules.rs::section#11","targets":{"look::button":"look.button"}},
+    {"source":"da2d7167c352dccf479403fe880c1682491392e09501a08878d881cf3488bd22","at":"life/src/karma/sim.rs::button#0","targets":{"super::button":"super::button"}},
+    {"source":"c46661cbb6bf955643b07ab297ad9a6cb353e00f650bfebb74353811fcf76a04","at":"life/src/karma/sim.rs::panel#1","targets":{"look::button":"look.button"}},
+    {"source":"4e8a03ad37f0a34b2cacbdf92d7ebcfa91114117dc9ca1b4a91b114f566bf4a4","at":"life/src/karma/sim.rs::panel#2","targets":{"look::button":"look.button"}},
+    {"source":"e9f0fca04d273f3296685927ab25dbcec68a6c8dbbf35e30b56c39611b9f67c3","at":"life/src/karma/suggest.rs::open_list#0","targets":{"look::make_button":"look.make_button"}}
+  ]
+}

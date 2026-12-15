@@ -1,0 +1,44 @@
+{
+  "links": {
+    "compositor/src/bin/virtual-pointer.rs::main": {
+      "reason": "The standalone Wayland pointer client sends a raw button state to its virtual pointer.",
+      "transport": "raw pointer button",
+      "via": [
+        "compositor/src/bin/virtual-pointer.rs::main"
+      ]
+    },
+    "compositor/src/seat.rs::pointer_button": {
+      "reason": "The compositor forwards the current physical pointer button state to the seat resource.",
+      "transport": "raw pointer button",
+      "via": [
+        "compositor/src/seat.rs::pointer_button"
+      ]
+    },
+    "compositor/src/seat.rs::pointer_taken": {
+      "reason": "Seat teardown balances a pressed pointer button at the protocol boundary.",
+      "transport": "raw pointer button",
+      "via": [
+        "compositor/src/seat.rs::pointer_taken"
+      ]
+    },
+    "compositor/src/tablet.rs::tablet_tool_button": {
+      "reason": "The tablet protocol forwards a tool button state to a Wayland resource.",
+      "transport": "raw pointer button",
+      "via": [
+        "compositor/src/tablet.rs::tablet_tool_button"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"7d3254d357f6a61b34e75735a4d2ffafb3cbebe8c2b7bc0e5f760a578429dc32","at":"compositor/src/bin/virtual-pointer.rs::main#0","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"094ec74f256dc4fd468145005102eee930b360761f184080efdf45e6b2b216f8","at":"compositor/src/bin/virtual-pointer.rs::main#1","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"ab3d351814ae739d7fede04216697ebb4e953335229169b30a59c050b71c4854","at":"compositor/src/bin/virtual-pointer.rs::main#2","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"e6c885be13071502c5633eaa29e325c2e2863e06fd1e70d01899d465a0ba4c4b","at":"compositor/src/bin/virtual-pointer.rs::main#3","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"1ce81cc48744c6931dca3a8e2b21c34cf3ac2cd5e2f2f0ac551990e09d40dee3","at":"compositor/src/bin/virtual-pointer.rs::main#4","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"e18ff8299abac1b3e3c5c7ac147c8e258c6ed2f2ea1b91fb63e1b85fedbdba6f","at":"compositor/src/bin/virtual-pointer.rs::main#5","targets":{"button":"compositor/src/bin/virtual-pointer.rs::main"}},
+    {"source":"c8da4204abc4af86cbe32f8efb650b5470ae023fe3c336b18d427bc9ed51a7ca","at":"compositor/src/seat.rs::pointer_button#0","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
+    {"source":"e4d5f5aa72db196a956c70aae7287ba30d917293c8c5c6c002ec2c88a663b851","at":"compositor/src/seat.rs::pointer_button#1","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
+    {"source":"234e386a8737853ccfc876f648a233bd618c59a94fab98738faf71704ebce813","at":"compositor/src/seat.rs::pointer_taken#2","targets":{"button":"compositor/src/seat.rs::pointer_taken"}},
+    {"source":"1941e51b758479458aea3b0ca2d7d166fdc3622f247e4a6def3840e5d07a0b3c","at":"compositor/src/tablet.rs::tablet_tool_button#0","targets":{"button":"compositor/src/tablet.rs::tablet_tool_button"}}
+  ]
+}

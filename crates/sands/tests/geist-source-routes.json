@@ -1,0 +1,46 @@
+{
+  "links": {
+    "look.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The label node installs its callback through make_button. Activate resolves the live item and part and calls that exact handler.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "look.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The supplied node becomes focusable and receives the click closure. Activation checks its current permission and incarnation.",
+      "via": [
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"5fc6f6f00bc73b829abb4449853677d509a9b648883ca02a6d313b3a74c95019","at":"sands/src/overview.rs::overview#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"a732b172525051fab0fba654e6b74ffafa0c6bfc7d8ae3dd384dcc451761fce5","at":"sands/src/sand.rs::build#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"6782b19f3900e84c789950127ba836fe7c17f3f695ae3853b2eb6c213bfb80d4","at":"sands/src/settings.rs::changing#0","targets":{"look::button":"look.button"}},
+    {"source":"01a26e99edfb9757aab881e4c37dc3bdbb7bbaedb920283813475e2ff3e2ff38","at":"sands/src/settings.rs::build#1","targets":{"look::button":"look.button"}},
+    {"source":"65dee971b3531d618ebae1120ab4d8bbd4483950e5d53583fd862c72012af319","at":"sands/src/settings.rs::text_areas#2","targets":{"look::button":"look.button"}}
+  ]
+}

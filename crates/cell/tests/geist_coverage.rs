@@ -12,10 +12,14 @@ mod cases;
 mod kernel;
 #[path = "geist_coverage/management.rs"]
 mod management;
+#[path = "geist_coverage/media.rs"]
+mod media;
 #[path = "geist_coverage/records.rs"]
 mod records;
 #[path = "geist_coverage/review.rs"]
 mod review;
+#[path = "geist_coverage/typed.rs"]
+mod typed;
 
 async fn host() -> (Arc<Engine>, tempfile::TempDir) {
     let root = tempfile::tempdir().unwrap();
@@ -51,6 +55,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let mut supervisor = Box::pin(management::exercise()).await;
     let mut extension = Box::pin(extension_receipts()).await;
     let mut projections = Box::pin(records::exercise()).await;
+    let mut parameters = typed::exercise();
+    media::exercise(&mut parameters);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {
         let page = send(&engine, discover(query)).await.unwrap();
@@ -85,6 +91,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
             }
             let validation = approvals.check(&engine, row).await;
             let result = if let Some(proof) = projections.remove(&format!("{family}/{member}")) {
+                Ok(proof)
+            } else if let Some(proof) = parameters.remove(&format!("{family}/{member}")) {
                 Ok(proof)
             } else if family=="owner-modes" || family=="geist" && matches!(member,"register-owner"|"withdraw-owner") {
                 extension.remove(member).ok_or_else(||"No direct extension exercise for this member".to_owned())
@@ -121,6 +129,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     assert!(supervisor.is_empty(), "Supervisor exercises absent from the source inventory");
     assert!(extension.is_empty(), "Extension exercises absent from the source inventory");
     assert!(projections.is_empty(), "Record exercises absent from the source inventory");
+    assert!(parameters.is_empty(),"Typed fixtures absent from source inventory {:?}",parameters.keys());
     assert_eq!(keys.len() as u64, report["declared"].as_u64().unwrap());
     assert!(invalid.is_empty(), "Missing handler, invalid contract or failed receipt: {invalid:?}");
 }

@@ -1,0 +1,151 @@
+{
+  "links": {
+    "field.submit.find_bar": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
+      "via": [
+        "components/src/editor.rs::find_bar",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "field.submit.number": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
+      "via": [
+        "components/src/protein/panel.rs::number",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "field.submit.properties": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
+      "via": [
+        "components/src/protein/panel.rs::properties",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "field.submit.todo_in": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/positive",
+        "refusal": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "submit",
+      "operation": "d8b28c30f84e033ac0e6e3d62c904bd7b90d1158bba23b5d70a0dd7cfbd89d5e",
+      "reason": "The field owns the on_submit callback. Submit reads the current field and delivers its action.",
+      "via": [
+        "components/src/todo.rs::todo_in",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "node.click": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Content stores the closure on the row. Activate checks the live part and forwards to this same callback.",
+      "via": [
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "parts.button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The component helper attaches a click callback to the concrete part. Activate redispatches that bound action.",
+      "via": [
+        "components/src/parts.rs::button",
+        "components/src/parts.rs::named_button",
+        "components/src/parts.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "parts.make_button": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The component helper attaches a click callback to the concrete part. Activate redispatches that bound action.",
+      "via": [
+        "components/src/parts.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"9b523c5e6f11faa8ebe4bb1dfa13efa60fc25ae1ad91a2ef6da8e1e63c552e16","at":"components/src/card.rs::bar_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"6e0a7fd36d52f642ab20e6500419fbfc1842a5f4b7921f1fc878d6cbb8f513d2","at":"components/src/card.rs::record_card_body#1","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"512397291bd359029ec69870b863baba19a92edcbaa5ba495b19e9a1b4023a46","at":"components/src/castles.rs::button#1","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"fcf67f1418de486095b37f84a4429752e9220a411af70e8a3d51589b33dc2a46","at":"components/src/castles.rs::castles_component#2","targets":{"crate::parts::make_button":"parts.make_button"}},
+    {"source":"7081030032e83f18498d2357d886db94e38fa2ee6888a5b125561e83b38fd0a6","at":"components/src/editor.rs::find_bar#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"ca9e0b734cad502d76857297b0c333ab965107f49cee7042e18f39967850aa11","at":"components/src/editor.rs::find_bar#1","targets":{"Action::Fn":"node.click"}},
+    {"source":"31342e9d130c2719d17532f192400eab5ad8a7a7c8109faa3162e49915924bbc","at":"components/src/editor.rs::find_bar#2","targets":{"Action::Fn":"field.submit.find_bar"}},
+    {"source":"fe35e6dc7a79fa50246b0a065fb0c73f80dc8882464196974979f2eda7e45602","at":"components/src/editor.rs::find_bar#3","targets":{"Action::Fn":"field.submit.find_bar"}},
+    {"source":"6d05df0a5e7d345b743f4f73b8f5307fd1e13f064e37e8220b3b63b70b52212a","at":"components/src/editor.rs::find_bar#4","targets":{"Action::Fn":"field.submit.find_bar"}},
+    {"source":"999e8e63f887b8a820fe4298e3c08023d7011fe81f5110f6c0f5ec85d07a83ad","at":"components/src/kanban.rs::blueprint_parts#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"382a8ce82a7981d0968e828c66ec524a8b5ebf004ca3293cab247cde93c3ec8a","at":"components/src/kanban.rs::blueprint_parts#1","targets":{"Action::Fn":"node.click"}},
+    {"source":"4e976ea4d106e84ccf0d2028fb9c1467535fc82e2c5bcb6e4c4938fe7f2e4beb","at":"components/src/kanban.rs::blueprint_parts#2","targets":{"Action::Fn":"node.click"}},
+    {"source":"b372cc1679ec4d8d64e289e6f36114a5cacdf485858869c4e32d0beb05a47a41","at":"components/src/kanban.rs::column_status#3","targets":{"Action::Fn":"node.click"}},
+    {"source":"c0c5181778473aff246f915ea74f328f27f8edd107338c9d3f3f53b54bb87f67","at":"components/src/kanban.rs::settings_panel#4","targets":{"Action::Fn":"node.click"}},
+    {"source":"40c27f1d0769a2ae184441b5c354b005e61d54d52d7b3584cc583b848cc0f1ea","at":"components/src/kanban.rs::settings_panel#5","targets":{"Action::Fn":"node.click"}},
+    {"source":"6c7eb17b2687806fd2e2202722d7348859f1f8a584207a58b9437baa787872aa","at":"components/src/parts.rs::make_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"811d7425aae56a92bbbd3ddf3f12a2236e12c133693837db6c940e04b02eebe5","at":"components/src/protein.rs::action_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"4bfbc97adfa9f3df199f12107237f0c7e4b20872f43e1bb8aedf9a444004fa0f","at":"components/src/protein/panel.rs::plain_button#0","targets":{"Action::Fn":"node.click"}},
+    {"source":"adada66d7ce03de99f27cfec144fa2d2f3a481833e13674dad8f6ce7f8bc73d0","at":"components/src/protein/panel.rs::button#1","targets":{"Action::Fn":"node.click"}},
+    {"source":"a92581552e326e799ab452d9c9023b69d18a8557097ef20e32ef5ea8473f8d6a","at":"components/src/protein/panel.rs::number#2","targets":{"Action::Fn":"field.submit.number"}},
+    {"source":"13c9bbb9090096add8cb128345d7ff998921b0561c8e55b7a9cf54170c6c0391","at":"components/src/protein/panel.rs::properties#3","targets":{"Action::Fn":"field.submit.properties"}},
+    {"source":"fea28eed93026b8c6e679fb4935f778354f4ca9fda9378a04e89d6e249621ce7","at":"components/src/terminal.rs::terminal_castle#1","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"1e5208221e39def8cf08bf20306a344b72e9d1babf55de3fc52b2b15c0746386","at":"components/src/terminal.rs::terminal_castle#2","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"8381a5945620bd30c740fae86f12dcfd971436601b6376389dd01b0dab9a98ed","at":"components/src/terminal.rs::terminal_castle#3","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"ba0b845661402a4ff96bf25a52b88865bb337ce250c91adeee28768fcf541413","at":"components/src/terminal.rs::terminal_castle#4","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"b5421367bfdfa62377047a31de4a6e1d14254f23290bce7b57a214ac6cdc7a80","at":"components/src/terminal.rs::terminal_castle#5","targets":{"crate::parts::button":"parts.button"}},
+    {"source":"905b0b1610c849ad27ea38be70f6cc5d39696e64c63ea6a023fa9fb35d541192","at":"components/src/todo.rs::todo_in#0","targets":{"parts::button":"parts.button"}},
+    {"source":"5b5bdffe353996894439a45bb25f86a127882dcbe03854c6605db4df5a8ba161","at":"components/src/todo.rs::todo_in#1","targets":{"Action::Fn":"field.submit.todo_in"}},
+    {"source":"af8357f5b2eb3470110e80a893e01ececcf94c37310b67f859e46c41c1a16172","at":"components/src/todo.rs::todo_in#2","targets":{"Action::Fn":"node.click"}}
+  ]
+}

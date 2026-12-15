@@ -1,0 +1,31 @@
+{
+  "links": {
+    "host-drm/src/input/libinput.rs::convert": {
+      "reason": "libinput supplies an integer button code for a pointer event.",
+      "transport": "raw pointer button",
+      "via": [
+        "host-drm/src/input/libinput.rs::convert"
+      ]
+    },
+    "host-drm/src/input/libinput.rs::tablet": {
+      "reason": "libinput supplies a tablet button code for a hardware event.",
+      "transport": "raw pointer button",
+      "via": [
+        "host-drm/src/input/libinput.rs::tablet"
+      ]
+    },
+    "host-drm/src/input/mod.rs::handle": {
+      "reason": "The hardware event path updates seat button state before any Content hit resolution.",
+      "transport": "raw pointer button",
+      "via": [
+        "host-drm/src/input/mod.rs::handle"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"44309c0ff7143e69bd564b85aaf7dfe5eb66d2e9bfcbd8fd5ff6fe0dff5453f2","at":"host-drm/src/input/libinput.rs::convert#0","targets":{"button":"host-drm/src/input/libinput.rs::convert"}},
+    {"source":"3e6492a4e001f26bfeb822210039f7c8ec7097d29891814df70c1b09231d4dcb","at":"host-drm/src/input/libinput.rs::tablet#1","targets":{"button":"host-drm/src/input/libinput.rs::tablet"}},
+    {"source":"4649e99803625acbc97b8a5be91fa21a9d42cc663094d3c267a8afc02a933826","at":"host-drm/src/input/mod.rs::handle#1","targets":{"button":"host-drm/src/input/mod.rs::handle"}},
+    {"source":"25b9611f34ef53ab4adbc3151831e5fda9596805737f376d271dc28deb4b9169","at":"host-drm/src/input/mod.rs::handle#2","targets":{"button":"host-drm/src/input/mod.rs::handle"}}
+  ]
+}

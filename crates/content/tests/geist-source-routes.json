@@ -1,0 +1,45 @@
+{
+  "links": {
+    "node.click": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Content stores the closure on the row. Activate checks the live part and forwards to this same callback.",
+      "via": [
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action"
+      ]
+    },
+    "template.action": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Instantiating the template stores a registered action and its argument pair. Activate resolves the current registration and refuses an unknown id.",
+      "via": [
+        "content/src/template.rs::instantiate",
+        "content/src/template.rs::logic_click_action",
+        "content/src/world.rs::register_action",
+        "content/src/behavior.rs::perform_action"
+      ]
+    }
+  },
+  "sources": [
+    {"source":"e6c76e15ab3e532ba427e208e86a9e7715bd07c15135831404c5f011b4e8889d","at":"content/src/markdown.rs::md_block_in#0","targets":{"crate::rows::Action::Fn":"node.click"}},
+    {"source":"f296461e55bbc59463555d2e188d7d329bfdbf550a106ed13bb92a27eb1c9b53","at":"content/src/markdown.rs::md_block_in#1","targets":{"crate::rows::Action::Fn":"node.click"}},
+    {"source":"f87f6147889d9e88ae9ebff91561aba08b58130e156255dcc6b674c38a02273d","at":"content/src/template.rs::instantiate#0","targets":{"Action::Id":"template.action"}},
+    {"source":"1dba71ead4db07b751197536de88de7bb17abcaf0c9b26cfd45a8faa83cbcafd","at":"content/src/template.rs::instantiate#1","targets":{"Action::Id":"template.action"}},
+    {"source":"5a726f1380350b67ac77a78c068c4273dbda93854aa9988b8d1afc3a04e69a9d","at":"content/src/template.rs::logic_click_action#2","targets":{"register_action":"template.action"}}
+  ]
+}

@@ -512,7 +512,9 @@ fn automation(w:&mut World,p:NodeIdx,e:Editor) {
     let channel=input(w,p,"Program event channel","button");
     let event=choose(w,p,"Publish when",&["Owner event arrives","Timer reaches a boundary","Training completes"]);
     look::button(w,p,"Connect this event to Karma Programs",move|w|e.update(w,|w,d|{
-        graph(d)?["channel"]=json!({"kind":["owner","boundary","job"][w.peek(event).unwrap_or_default()],
+        let kind = ["owner", "boundary", "job"].get(w.peek(event).unwrap_or_default())
+            .ok_or("Choose a Program event")?;
+        graph(d)?["channel"]=json!({"kind":kind,
             "name":look::field_text(w,channel)});
         Ok(())
     }));

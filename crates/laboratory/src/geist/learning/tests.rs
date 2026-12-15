@@ -247,6 +247,37 @@ fn internal_export_is_independent_of_training_state() {
 }
 
 #[test]
+fn categorical_onnx_export_preserves_native_scores_and_masked_choices() {
+    for schema in [Schema::AngleRateTarget,Schema::WithAvailability] {
+        let actor=Network::new(schema,33);
+        let frozen=package::export_network(&actor,33,false,1).unwrap();
+        let (manifest,payload)=package::export_onnx(&frozen).unwrap();
+        let shift=manifest.output_name.strip_prefix("decision_logits_div_2_pow_")
+            .unwrap().parse::<i32>().unwrap();
+        assert!(shift>0);
+        for vector in &manifest.vectors {
+            let scaled=vector.logits;
+            assert!(scaled.iter().all(|score|score.abs()<=1.));
+            let raw=actor.scores(vector.observation.features()).unwrap();
+            assert_eq!(scaled.map(|score|score*2_f32.powi(shift)),raw);
+            assert_eq!(vector.choice,swing::decode(raw,vector.observation.mask).unwrap());
+        }
+        let mut damaged=manifest.clone();
+        damaged.vectors[1].logits[0]+=2e-6;
+        assert!(package::import(damaged,payload.clone()).is_err());
+        let transfer=package::import(manifest,payload).unwrap();
+        let original=Prepared::open(&frozen).unwrap();
+        let imported=Prepared::open(transfer.artifact.as_deref().unwrap()).unwrap();
+        for i in -32..=32 {
+            let mut o=observation();
+            o.motion.rate=f64::from(i)*0.01;
+            o.mask=[true,i>=0,i<=0];
+            assert_eq!(imported.choose(o).unwrap(),original.choose(o).unwrap());
+        }
+    }
+}
+
+#[test]
 fn imported_graph_is_validated_and_attachments_cannot_exchange_tickets() {
     let (mut manifest, payload) = package::affine_example();
     manifest.period_ns = 50_000_000;

@@ -205,11 +205,11 @@ fn lower(m: &Manifest, model: &ModelProto) -> Result<Graph, String> {
 pub(super) fn prepare(m: &Manifest, bytes: &[u8], check_runtime: bool) -> Result<Graph, String> {
     let model = ModelProto::decode(bytes).map_err(|e| e.to_string())?;
     let graph = lower(m, &model)?;
-    for v in &m.vectors {
+    for (index,v) in m.vectors.iter().enumerate() {
         let scores = graph.run(m.inputs.features(v.observation)?)?;
         let mask = super::model_mask(v.observation.mask, m.clockwise_torque);
         if !close(&scores, &v.logits) || decode(scores, mask)? != v.choice {
-            return Err("prepared policy disagrees with the golden example".into());
+            return Err(format!("prepared policy disagrees with golden vector {index}: expected {:?}, got {scores:?}",v.logits));
         }
     }
     if !check_runtime {
@@ -223,7 +223,7 @@ pub(super) fn prepare(m: &Manifest, bytes: &[u8], check_runtime: bool) -> Result
         .and_then(InferenceModelExt::into_optimized)
         .and_then(IntoRunnable::into_runnable)
         .map_err(|e| e.to_string())?;
-    for v in &m.vectors {
+    for (index,v) in m.vectors.iter().enumerate() {
         let x = m.inputs.features(v.observation)?;
         let tensor = Tensor::from_shape(&[1, m.inputs.len()], &x[..m.inputs.len()])
             .map_err(|e| e.to_string())?;
@@ -240,7 +240,7 @@ pub(super) fn prepare(m: &Manifest, bytes: &[u8], check_runtime: bool) -> Result
         if !close(&actual, &v.logits)
             || decode([actual[0], actual[1], actual[2]], mask)? != v.choice
         {
-            return Err("ONNX or prepared policy disagrees with the golden example".into());
+            return Err(format!("ONNX runtime disagrees with golden vector {index}: expected {:?}, got {actual:?}",v.logits));
         }
     }
     Ok(graph)
@@ -270,18 +270,44 @@ fn tensor(name: &str, width: i64) -> ValueInfoProto {
     }
 }
 
+/// The contract is a masked categorical decision, never a probability.
+/// Bound its three scores by the largest final-layer row sum including
+/// bias, since every input to that layer is tanh. One common binary shift
+/// preserves all score orderings and ties. This also gives the independent
+/// f32 kernels a common output range for the absolute golden tolerance.
+fn score_shift(weights:&[f32],bias:&[f32])->Result<(u32,f32),String> {
+    let bound=weights.chunks_exact(weights.len()/bias.len()).zip(bias)
+        .map(|(row,b)|row.iter().chain([b]).map(|x|f64::from(x.abs())).sum::<f64>())
+        .fold(0.,f64::max);
+    let mut shift=0;
+    let mut scale=1_f32;
+    while f64::from(scale)*bound>1. {
+        shift+=1;
+        scale*=0.5;
+        if !scale.is_normal() {
+            return Err("Score bound exceeds the categorical export range".into());
+        }
+    }
+    if weights.iter().chain(bias).any(|&v|v*scale/scale!=v) {
+        return Err("Categorical export would lose a final-layer coefficient".into());
+    }
+    Ok((shift,scale))
+}
+
 /// ONNX MatMul reads [input, output]. The native actor stores [output,
-/// input]. Keep the actual f32 weights, affine logits and hidden activations.
+/// input]. The output name records the conversion for other runtimes.
 pub(super) fn dense(network: &super::Network) -> Result<(Manifest, Vec<u8>), String> {
     let inputs = super::schema(network);
+    let layers = network.layers()?;
+    let (shift,scale)=score_shift(layers[2].0,layers[2].1)?;
+    let output_name=format!("decision_logits_div_2_pow_{shift}");
     let mut graph = GraphProto {
         name: "swing".into(),
         input: vec![tensor("observation",inputs.len() as i64)],
-        output: vec![tensor("logits",3)],
+        output: vec![tensor(&output_name,3)],
         ..Default::default()
     };
     let mut prior = String::from("observation");
-    let layers = network.layers()?;
     for (i, (weights, bias)) in layers.into_iter().enumerate() {
         let m = bias.len();
         let n = weights.len() / m;
@@ -289,14 +315,15 @@ pub(super) fn dense(network: &super::Network) -> Result<(Manifest, Vec<u8>), Str
         let b = format!("bias{i}");
         let product = format!("product{i}");
         let last = i + 1 == layers.len();
-        let output = if last { "logits".into() } else { format!("affine{i}") };
+        let factor = if last { scale } else { 1. };
+        let output = if last { output_name.clone() } else { format!("affine{i}") };
         graph.initializer.push(TensorProto {
             name:w.clone(),dims:vec![n as i64,m as i64],data_type:1,
-            float_data:(0..weights.len()).map(|j|weights[(j % m) * n + j / m]).collect(),
+            float_data:(0..weights.len()).map(|j|weights[(j % m) * n + j / m]*factor).collect(),
             ..Default::default()
         });
         graph.initializer.push(TensorProto {
-            name:b.clone(),dims:vec![m as i64],data_type:1,float_data:bias.to_vec(),
+            name:b.clone(),dims:vec![m as i64],data_type:1,float_data:bias.iter().map(|b|b*factor).collect(),
             ..Default::default()
         });
         graph.node.push(NodeProto {
@@ -330,14 +357,18 @@ pub(super) fn dense(network: &super::Network) -> Result<(Manifest, Vec<u8>), Str
     ] {
         let observation=Observation {motion:Motion{angle,rate},target_rad:goal.to_radians(),elapsed_ns,mask};
         let x=observation.features();
-        let logits=network.scores(x)?;
+        let native=network.scores(x)?;
+        let logits=native.map(|v|v*scale);
+        if logits.map(|v|v/scale)!=native {
+            return Err("Categorical export would lose a golden score".into());
+        }
         vectors.push(Golden {observation,features:x[..inputs.len()].to_vec(),
-            logits,choice:decode(logits,mask)?});
+            logits,choice:decode(native,mask)?});
     }
     let manifest=Manifest {
         version:1,payload_bytes:payload.len(),digest:digest(&payload),
         runtime:"tract-onnx-0.23.10/opset13/f32".into(),role:Role::HingeController,
-        inputs,input_name:"observation".into(),output_name:"logits".into(),
+        inputs,input_name:"observation".into(),output_name,
         classes:Pulse::ALL,magnitude_nm:0.5,clockwise_torque:false,
         period_ns:super::swing::PERIOD_NS,max_latency_ns:0,
         reset_each_call:true,pass_on_missing:true,vectors,

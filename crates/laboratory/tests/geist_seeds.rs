@@ -139,6 +139,7 @@ fn candidate(
     let artifact = report.artifact.as_deref().unwrap();
     let policy = Prepared::open(artifact).unwrap();
     let (manifest,payload)=package::export_onnx(artifact).unwrap();
+    let onnx_scores=manifest.output_name.clone();
     let onnx_digest=digest(&payload);
     let transfer=learning::run(Study::Import {manifest,payload},||false).unwrap();
     assert_eq!(transfer.simulated_steps,0);
@@ -161,7 +162,7 @@ fn candidate(
         "passed":passed, "feasible":report.feasible, "recommended":evidence["recommended"],
         "selected_epoch":evidence["selected_epoch"], "epochs":evidence["epochs"],
         "histogram":evidence["histogram"], "policy_digest":digest(artifact),
-        "onnx_digest":onnx_digest, "onnx_golden":transfer.evidence["golden"],
+        "onnx_digest":onnx_digest, "onnx_golden":transfer.evidence["golden"], "onnx_scores":onnx_scores,
         "passive":evidence["passive"], "reference":evidence["reference"],
         "learned":evidence["learned"], "regression":evidence["regression"],
         "historical_regression":regression,

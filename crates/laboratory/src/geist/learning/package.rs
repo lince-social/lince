@@ -26,6 +26,8 @@ pub use onnx::affine_example;
 
 /// Export a frozen swing policy as one static ONNX decision graph. No
 /// optimizer, teacher, critic, recordings or live grants enter the model.
+/// Masked decisions use one power-of-two scaling of the three scores, named
+/// in the output port. They cannot reconstruct a stochastic training policy.
 /// Importers must verify the returned vectors before admitting a controller.
 pub fn export_onnx(bytes: &[u8]) -> Result<(Manifest, Vec<u8>), String> {
     let body = unpack(bytes)?;

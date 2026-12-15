@@ -16,6 +16,19 @@ const MAX_EVENTS:u32=1_024;
 const HORIZON:u64=3_600_000_000_000;
 
 pub fn describe() -> Value {
+    use lince_kernel::{PortId,Time,form::{NodeIx,TimerIx}};
+    let program = crate::geist_owner_arguments!(struct Program {
+        name:String,ports:Vec<PortSpec>,state:Vec<State>,timers:u16,nodes:Vec<Node>,
+        reactions:Vec<Reaction>,samples:Vec<Arrival>,until_ns:u64,
+    });
+    let link = crate::geist_owner_arguments!(struct Link {
+        from:Endpoint,to:Endpoint,allow_scale:bool,delay_ns:u64,sample:Option<Value>,
+        terminals:Option<[[f64;2];2]>,
+    });
+    let effects = crate::geist_owner_arguments!(Effect {
+        "arm" => Arm {timer:TimerIx,after:NodeIx},
+        "emit" => Emit {port:PortId,value:NodeIx,delay:Time},
+    });
     let form=json!({"name":"Timed carriage position",
         "ports":[
             {"name":"position","causality":"input","ty":{"real":{"unit":"mm"}}},
@@ -31,6 +44,7 @@ pub fn describe() -> Value {
     let ports=json!({"from":{"name":"distance","ty":{"real":{"unit":"m"}}},
         "to":{"name":"target","ty":{"real":{"unit":"mm"}}},"allow_scale":true,"sample":0.2});
     json!({"version":1,"mode":"observation","required_permission":"record:read",
+        "arguments":{"members":{"form":program,"ports":link},"form-effects":effects},
         "subject":"empty","part":[],"recovery":"Fresh isolated run for each observation",
         "form-ops":["const","input","state","add","sub","mul","div","neg","lt","le","eq","ne",
             "and","or","not","select","real"],

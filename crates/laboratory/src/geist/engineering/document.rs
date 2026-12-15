@@ -16,7 +16,35 @@ pub const METHOD: lince_worker::Method = lince_worker::Method {
 /// Wire names published by this method. Cell reconciles these with the
 /// request and edit declarations, and checks the live worker registry.
 pub fn describe() -> Value {
+    let operations = crate::geist_owner_arguments!(Request {
+        "board" => Board {source:Value,revision:u64,edits:Vec<Edit>,pins:Vec<Pin>,nets:BTreeSet<Id>,
+            limits:rules::Limits,stackup:Option<routing::Stackup>,probe:Option<(Id,Circuit)>,source_digest:Option<String>},
+        "die" => Die {layout:Layout,process:Option<Process>,circuit:Option<Circuit>,
+            reference_ohm:Option<f64>,tolerance_ohm:Option<f64>},
+        "experiment" => Experiment {study:crate::geist::scenarios::study::Study},
+        "bolt" => Bolt {occurrence:Bolt,history:Vec<BTreeMap<u64,BTreeSet<u64>>>,chosen:Option<u64>,
+            length_mm:f64,grip_mm:f64,pocket_mm:f64},
+        "replace-body" => ReplaceBody {body:Body,mass_kg:f64,inertia:[f64;3],center_m:[f64;3]},
+        "beam" => Beam {grain_rad:f64,load_n:f64,length_m:f64,width_m:f64,depth_m:f64},
+        "reach" => Reach {radius_m:f64,payload_kg:f64,acceleration_rad_s2:f64,limit_nm:f64},
+    });
+    let edits = crate::geist_owner_arguments!(Edit {
+        "part" => Part {id:Id,value:Option<ecad::Part>},
+        "module" => Module {id:Id,value:Option<ecad::Module>},
+        "instance" => Instance {id:Id,value:Option<ecad::Instance>},
+        "net" => Net {id:Id,value:Option<ecad::Net>},
+        "wire" => Wire {id:Id,value:Option<ecad::Wire>},
+        "copper" => Copper {id:Id,value:Option<ecad::Copper>},
+        "outline" => Outline {min:Point,max:Point},
+        "assign" => Assign {instance:Id,part:Id},
+        "place" => Place {instance:Id,at:Point,quarter_turns:u8},
+        "connect" => Connect {pin:Pin,net:Id},
+        "disconnect" => Disconnect {pin:Pin},
+        "route" => Route {route:routing::Route},
+        "unroute" => Unroute {net:Id},
+    });
     json!({"method":METHOD.name, "operations":["board","die","bolt","replace-body","beam","reach","experiment"],
+        "arguments":{"operations":operations,"edits":edits,"experiments":crate::geist::scenarios::study::arguments()},
         "experiments":["drawing","area","experiment","transfer","trace","signals","crossing","contact","repair","contact_trace"],
         "electrical":{"board_probe":"[net ID, circuit], terminals are instance.terminal in pin order",
             "die":"Supply a process and circuit, reference_ohm with tolerance_ohm, and circuit.reference_f with circuit.tolerance_f. A matching teaching sheet alone cannot pass electrical verification.",

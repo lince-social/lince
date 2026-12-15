@@ -156,8 +156,10 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         "jobs" | "methods" | "model" => return Some(json!({
             "enum":owner["commands"][name], "owner_arguments":owner["commands"]["arguments"][name],
         })),
-        "site" => return Some(json!({"enum":owner["site"]["operations"]})),
-        "site-edits" => return Some(json!({"enum":owner["site"]["commands"]})),
+        "site" | "site-edits" => {
+            let key=if name=="site" {"operations"} else {"commands"};
+            return Some(json!({"enum":owner["site"][key],"owner_arguments":owner["site"]["arguments"][key]}));
+        }
         "media" => return Some(json!({"enum":owner["media"]["actions"]})),
         "media-events" => return Some(json!({"enum":owner["media"]["events"]})),
         "area-events" => return Some(json!({"enum":owner["area_events"]})),
@@ -167,9 +169,10 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         "desktop-events" => return Some(json!({"enum":owner["events"]})),
         "group-selectors" => return Some(json!({"enum":owner["bench"]["group"]["selectors"]})),
         "motions" => return Some(json!({"enum":owner["bench"]["motion"]["operations"]})),
-        "laboratory-members" => return Some(json!({"enum":owner["members"]})),
+        "laboratory-members" => return Some(json!({"enum":owner["members"],
+            "owner_arguments":owner["logic"]["arguments"]["members"]})),
         "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" =>
-            return Some(json!({"enum":owner["logic"][name]})),
+            return Some(json!({"enum":owner["logic"][name],"owner_arguments":owner["logic"]["arguments"][name]})),
         "simulation" | "simulation-edits" | "simulation-reads" => {
             let v = &owner["simulation"];
             let members = v["reads"].as_array()?.iter().chain(v["actions"].as_array()?)
@@ -194,7 +197,7 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
                 "experiments" => "experiments",
                 _ => "edits",
             };
-            return Some(json!({"enum":spec[key]}));
+            return Some(json!({"enum":spec[key],"owner_arguments":spec["arguments"][key]}));
         }
         "design" => return Some(json!({"enum":owner["members"]})),
         "bench" => {

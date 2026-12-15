@@ -48,6 +48,22 @@ use crate::geist::{control::store::Snapshot, fingerprint, scenarios::portable};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
+/// Named arguments of the Site operations, checked against their native variants.
+pub fn operation_arguments() -> serde_json::Value {
+    crate::geist_owner_arguments!(Operation {
+        "InspectPart" => InspectPart {part:u64},
+        "InspectLot" => InspectLot {lot:u64},
+        "Revert" => Revert {camera:String,subject:u64},
+        "Reserve" => Reserve {expected:u64,at_s:u64,change:Change},
+        "Release" => Release {transaction:u64,holder:u64},
+        "Expire" => Expire {at_s:u64},
+        "Post" => Post {expected:Option<u64>,at_s:u64,change:Change,edit:Geometry},
+        "Upstream" => Upstream {outlet:usize,slices:u16},
+        "Build" => Build {study:Box<super::Study>,select:Option<Digest>},
+        "Replan" => Replan {prior:Box<super::Study>,study:Box<super::Study>,select:Option<Digest>},
+    })
+}
+
 const INPUT_LIMIT: u64 = 16 << 20;
 const OUTPUT_LIMIT: u64 = 24 << 20;
 const MAX_OPERATIONS: usize = 256;

@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use project::Candidate as Trial;
 mod exchange;
 mod grants;
+mod arguments;
 
 // The internally tagged command buffers JSON keys as strings. Decode its
 // project payload with serde_json's map-key handling so native u64 identities
@@ -77,6 +78,7 @@ enum Edit {
 
 pub(super) fn commands() -> Value {
     json!({"operations":project::operations(),"commands":["example","inspect","export","draft","page","grant","region","revoke","preview","continue","keep","undo"],
+        "arguments":arguments::describe(),
         "input":project::Request::example(),"region":grants::describe(),
         "projections":["Parts","Nearby","Watershed","Balances","Family","Installation","Observations","Stock","Terrain","Construction","Region"]})
 }

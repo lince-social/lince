@@ -3,6 +3,9 @@
 #[path = "geist/lifecycle.rs"]
 mod lifecycle;
 #[cfg(target_os = "linux")]
+#[path = "geist/restart.rs"]
+mod restart;
+#[cfg(target_os = "linux")]
 #[path = "geist/teaching.rs"]
 mod teaching;
 
@@ -255,7 +258,11 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         assert_eq!(row["status"], "described", "{family} {row}");
     }
     #[cfg(target_os = "linux")]
-    for (family, minimum) in [("jobs", 20), ("methods", 2), ("model", 21)] {
+    for (family, minimum) in [
+        ("jobs",20), ("methods",2), ("model",21), ("site",21), ("site-edits",23),
+        ("engineering",34), ("engineering-edits",24), ("experiments",14),
+        ("form-effects",5), ("laboratory-members",14),
+    ] {
         let fields=&result["families"][family]["field_comparison"];
         assert!(fields["checked_native_signatures"].as_u64().unwrap() >= minimum, "{family} {fields}");
         assert_eq!(fields["unresolved"],0,"{family} {fields}");

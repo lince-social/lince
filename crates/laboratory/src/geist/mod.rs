@@ -2,6 +2,33 @@
 //! A worker receives an immutable, bounded specimen and can only return a candidate.
 use std::io::{self, Write};
 
+/// Publish the named fields of a native method. Destructuring every field
+/// without a rest pattern forces changes to the owner type to be reflected
+/// here. These are Rust signatures. JSON acceptance is checked separately.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! geist_owner_arguments {
+    ($owner:ident { $($key:literal => $variant:ident { $($field:ident:$ty:ty),+ $(,)? }),+ $(,)? }) => {{
+        let mut signatures=serde_json::json!({});
+        $(
+            const _: fn($owner) = |request| {
+                if let $owner::$variant { $($field),+ } = request {
+                    $(let _: $ty = $field;)+
+                }
+            };
+            signatures[$key]=serde_json::json!({$( (stringify!($field)):stringify!($ty) ),+});
+        )+
+        signatures
+    }};
+    (struct $owner:ident { $($field:ident:$ty:ty),+ $(,)? }) => {{
+        const _: fn($owner) = |request| {
+            let $owner { $($field),+ } = request;
+            $(let _: $ty = $field;)+
+        };
+        serde_json::json!({$( (stringify!($field)):stringify!($ty) ),+})
+    }};
+}
+
 pub mod adoption;
 pub mod archive;
 pub mod control;

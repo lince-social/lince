@@ -682,6 +682,9 @@ fn main() {
             _=>None,
         }).unwrap_or_else(||panic!("Missing argument definition {file}::{symbol}"));
         assert!(result[family]["fields"][key].is_object(), "Unlinked payload {family} {key}");
+        // This guard has a concrete payload. The source position is
+        // retained in metadata, never presented as an argument named "native".
+        result[family]["fields"][key].as_object_mut().unwrap().remove("native");
         result[family]["metadata"][key] = json!({"symbol":symbol,"form":"named",
             "declaration":format!("{file}::{symbol}"),"fields":{}});
         for field in &item.fields {

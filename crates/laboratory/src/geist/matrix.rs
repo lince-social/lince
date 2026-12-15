@@ -1876,11 +1876,19 @@ impl Rows {
                 );
                 self.measure(
                     10,
-                    "particle capture and 72 eight-step windows",
+                    "particle capture and 72 validation plus 72 held eight-step windows",
                     "steps",
                     Equal,
-                    24. * 16. + 72. * 8.,
+                    32. * 16. + 2. * 72. * 8.,
                     report.simulated_steps as f64,
+                );
+                self.measure(
+                    10,
+                    "disjoint validation cohort",
+                    "windows",
+                    Equal,
+                    72.,
+                    number("/validation/windows"),
                 );
                 self.measure(10, "latent spread", "std", Above, 1e-6, number("/std"));
                 self.measure(
@@ -1940,6 +1948,18 @@ impl Rows {
                         physical
                             .zip(data["linear_mse"][i].as_f64())
                             .map(|(sum, baseline)| sum * 0.5 - baseline),
+                    );
+                    self.measure(
+                        10,
+                        &format!("validation choice vs stronger baseline at horizon {horizon}"),
+                        "state MSE difference",
+                        AtMost,
+                        0.,
+                        data["chosen_state_mse"][i]
+                            .as_f64()
+                            .zip(data["linear_mse"][i].as_f64())
+                            .zip(data["persistence_state_mse"][i].as_f64())
+                            .map(|((chosen, direct), stationary)| chosen - direct.min(stationary)),
                     );
                 }
                 let delta = number("/latent_mse/7")
@@ -2467,6 +2487,10 @@ mod learning_rows {
             row(&rows, "owner recurrence at horizon 8").verdict,
             Verdict::Pass
         );
+        let choice = "validation choice vs stronger baseline at horizon 8";
+        assert_eq!(row(&rows, choice).verdict, Verdict::Pass);
+        run.evidence["chosen_state_mse"][7] = json!(1.);
+        assert_eq!(row(&observe(&study, &run), choice).verdict, Verdict::Fail);
         run.evidence["actions"][0][0] = json!(1.);
         assert_eq!(row(&observe(&study, &run), label).verdict, Verdict::Fail);
 

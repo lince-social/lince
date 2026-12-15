@@ -275,45 +275,54 @@ fn mse<const N: usize>(a: [f32; N], b: [f32; N]) -> f64 {
         / N as f64
 }
 
-pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report, String> {
-    if !(1..=2000).contains(&updates) {
-        return Err("forecast requires 1 to 2000 updates".into());
-    }
-    let mut train = Vec::new();
-    let mut held = Vec::new();
-    for id in 0..24 {
-        let (captured, _) = particle(id, 0.5, LimitPolicy::Refuse)?;
-        let rows = transitions(&captured, PERIOD_NS)?;
-        if id < 16 {
-            train.extend(rows);
-        } else {
-            held.extend(rows);
-        }
-    }
-    let err = |e: ::geist::Error| e.to_string();
-    let mut model = Model::new(Config::default(), MODEL_SEED).map_err(err)?;
-    for _ in 0..updates {
+fn capture(ids: std::ops::Range<u16>, stop: &impl Fn() -> bool) -> Result<Vec<Row>, String> {
+    let mut rows = Vec::with_capacity(ids.len() * 16);
+    for id in ids {
         if stop() {
             return Err("forecast cancelled".into());
         }
-        model.train_step(&train).map_err(err)?;
+        let (captured, _) = particle(id, 0.5, LimitPolicy::Refuse)?;
+        rows.extend(transitions(&captured, PERIOD_NS)?);
     }
-    let metrics = model.evaluate(&held).map_err(err)?;
-    let readout = latent_readout(&model, &train)?;
-    let autoregressive = Readout::fit(
-        train
-            .iter()
-            .map(|t| (linear(t.observation, t.action[0]), t.next_observation)),
-    )?;
-    let mut latent = [0.0; 8];
-    let mut physical = [[0.0; 2]; 8];
-    let mut reconstruction = [[0.0; 2]; 8];
-    let mut persistence = [0.0; 8];
-    let mut stationary_error = [0.0; 8];
-    let mut linear_error = [0.0; 8];
-    let mut simulation_error = [0.0; 8];
-    let mut count = 0.0;
-    for trajectory in held.chunks_exact(16) {
+    Ok(rows)
+}
+
+const CANDIDATES: [&str; 3] = ["persistence", "linear", "latent"];
+type FieldErrors = [[f64; 2]; 8];
+
+#[derive(Default)]
+struct Curves {
+    count: usize,
+    latent: [f64; 8],
+    persistence: [f64; 8],
+    reconstruction: FieldErrors,
+    simulation: [f64; 8],
+    state: [FieldErrors; 3],
+    max_absolute: [FieldErrors; 3],
+    outside: [[usize; 2]; 8],
+}
+
+impl Curves {
+    fn errors(&self) -> [[f64; 8]; 3] {
+        self.state
+            .map(|fields| fields.map(|[x, v]| 0.5 * (x + v) / self.count as f64))
+    }
+}
+
+fn curves(
+    rows: &[Row],
+    model: &Model,
+    readout: &Readout,
+    autoregressive: &Readout,
+    calibration: Option<(usize, &FieldErrors)>,
+    stop: &impl Fn() -> bool,
+) -> Result<Curves, String> {
+    let err = |e: ::geist::Error| e.to_string();
+    let mut scores = Curves::default();
+    for trajectory in rows.chunks_exact(16) {
+        if stop() {
+            return Err("forecast cancelled".into());
+        }
         for window in trajectory.windows(8) {
             let start = window[0].observation;
             let base = model.encode(&start).map_err(err)?;
@@ -337,20 +346,72 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
                 {
                     return Err("Particle readout left its finite range".into());
                 }
-                latent[i] += mse(current, actual);
-                for (j, &x) in decoded.iter().enumerate() {
-                    physical[i][j] += f64::from(x - row.next_observation[j]).powi(2);
-                    reconstruction[i][j] +=
-                        f64::from(decoded_target[j] - row.next_observation[j]).powi(2);
+                scores.latent[i] += mse(current, actual);
+                scores.persistence[i] += mse(base, actual);
+                scores.simulation[i] += mse(simulator, row.next_observation);
+                for (j, truth) in row.next_observation.into_iter().enumerate() {
+                    scores.reconstruction[i][j] += f64::from(decoded_target[j] - truth).powi(2);
+                    for (k, candidate) in [start, estimate, decoded].into_iter().enumerate() {
+                        let error = f64::from(candidate[j] - truth).abs();
+                        scores.state[k][i][j] += error * error;
+                        let peak = &mut scores.max_absolute[k][i][j];
+                        *peak = peak.max(error);
+                        if let Some((chosen, bounds)) = calibration
+                            && k == chosen
+                            && error > bounds[i][j]
+                        {
+                            scores.outside[i][j] += 1;
+                        }
+                    }
                 }
-                persistence[i] += mse(base, actual);
-                stationary_error[i] += mse(start, row.next_observation);
-                linear_error[i] += mse(estimate, row.next_observation);
-                simulation_error[i] += mse(simulator, row.next_observation);
             }
-            count += 1.0;
+            scores.count += 1;
         }
     }
+    if scores.count == 0 {
+        return Err("forecast needs complete trajectories".into());
+    }
+    Ok(scores)
+}
+
+pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report, String> {
+    if !(1..=2000).contains(&updates) {
+        return Err("forecast requires 1 to 2000 updates".into());
+    }
+    let train = capture(0..16, stop)?;
+    let err = |e: ::geist::Error| e.to_string();
+    let mut model = Model::new(Config::default(), MODEL_SEED).map_err(err)?;
+    for _ in 0..updates {
+        if stop() {
+            return Err("forecast cancelled".into());
+        }
+        model.train_step(&train).map_err(err)?;
+    }
+    let readout = latent_readout(&model, &train)?;
+    let autoregressive = Readout::fit(
+        train
+            .iter()
+            .map(|t| (linear(t.observation, t.action[0]), t.next_observation)),
+    )?;
+    // Select a single model over the whole rollout before capturing the
+    // reference exam. Break equal scores in favour of the simpler model.
+    let validation = capture(24..32, stop)?;
+    let selection = curves(&validation, &model, &readout, &autoregressive, None, stop)?;
+    let averages = selection.errors().map(|curve| curve.iter().sum::<f64>() / 8.);
+    let chosen = (0..CANDIDATES.len())
+        .min_by(|&i, &j| averages[i].total_cmp(&averages[j]))
+        .ok_or("no particle predictors")?;
+    let bounds = &selection.max_absolute[chosen];
+    let held = capture(16..24, stop)?;
+    let metrics = model.evaluate(&held).map_err(err)?;
+    let scores = curves(
+        &held,
+        &model,
+        &readout,
+        &autoregressive,
+        Some((chosen, bounds)),
+        stop,
+    )?;
     let probe = model.rollout(&[0.3, 0.0], &[[0.2]; 8]).map_err(err)?;
     let held_probe = model
         .rollout(
@@ -358,12 +419,11 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
             &std::array::from_fn::<_, 8, _>(|i| held[i].action),
         )
         .map_err(err)?;
-    let average = |x: f64| x / count;
+    let average = |x: f64| x / scores.count as f64;
     // Compare the physical readouts in the same coordinates. A lower
     // latent loss alone cannot promote the predictor or authorize a force.
-    let decoded = physical.map(|[x, v]| average(0.5 * (x + v)));
-    let direct = linear_error.map(average);
-    let stationary = stationary_error.map(average);
+    let errors = scores.errors();
+    let [stationary, direct, decoded] = errors;
     let best = std::array::from_fn::<_, 8, _>(|i| {
         if stationary[i] <= direct[i].min(decoded[i]) {
             "persistence"
@@ -375,23 +435,32 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
     });
     Ok(Report {
         summary: format!(
-            "Eight-step particle forecast over {} held windows. The {} predictor had the lowest final error. Decoded MSE {:.2e}, linear {:.2e}. The simulator retains control.",
-            count as usize, best[7], decoded[7], direct[7],
+            "Validation chose {}. In {} held windows {} had the lowest final error. Decoded MSE {:.2e}, linear {:.2e}. The simulator retains control.",
+            CANDIDATES[chosen], scores.count, best[7], decoded[7], direct[7],
         ),
-        feasible: metrics.latent_std > 1e-6 && latent[7] < persistence[7],
-        simulated_steps: (train.len() + held.len()) as u64 + count as u64 * 8,
+        feasible: metrics.latent_std > 1e-6 && scores.latent[7] < scores.persistence[7],
+        simulated_steps: (train.len() + validation.len() + held.len()) as u64
+            + (selection.count + scores.count) as u64 * 8,
         evidence: serde_json::json!({
             "updates":updates, "held_one_step":metrics.prediction_loss, "std":metrics.latent_std,
-            "variance_penalty":metrics.variance_loss, "latent_mse":latent.map(average),
-            "position_velocity_mse":physical.map(|e|e.map(average)),
-            "target_reconstruction_mse":reconstruction.map(|e|e.map(average)),
+            "variance_penalty":metrics.variance_loss, "latent_mse":scores.latent.map(average),
+            "position_velocity_mse":scores.state[2].map(|e|e.map(average)),
+            "target_reconstruction_mse":scores.reconstruction.map(|e|e.map(average)),
             "training_trajectories":(0..16).collect::<Vec<_>>(),
-            "held_trajectories":(16..24).collect::<Vec<_>>(), "held_windows":count as usize,
+            "held_trajectories":(16..24).collect::<Vec<_>>(), "held_windows":scores.count,
+            "validation":{
+                "trajectories":(24..32).collect::<Vec<_>>(), "windows":selection.count,
+                "candidates":CANDIDATES, "mean_state_mse":averages, "chosen":CANDIDATES[chosen],
+                "observed_max_absolute":bounds,
+            },
+            "chosen_state_mse":errors[chosen],
+            "chosen_position_velocity_mse":scores.state[chosen].map(|e|e.map(average)),
+            "outside_validation_max":scores.outside,
             "target_readout":readout, "linear_readout":autoregressive,
-            "persistence_latent_mse":persistence.map(average), "linear_mse":direct,
+            "persistence_latent_mse":scores.persistence.map(average), "linear_mse":direct,
             "persistence_state_mse":stationary, "decoded_state_mse":decoded,
             "lowest_state_error":best, "authority":"owner simulator",
-            "owner_mse":simulation_error.map(average), "example_probe":probe, "held_probe":held_probe,
+            "owner_mse":scores.simulation.map(average), "example_probe":probe, "held_probe":held_probe,
             "held_start":held[0].observation, "actions":held[..8].iter().map(|t|t.action).collect::<Vec<_>>(),
         }),
         artifact: None,

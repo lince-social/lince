@@ -522,7 +522,7 @@ fn check_forecast(updates: u16) {
     let report = result(&capture);
     assert_eq!(
         report.simulated_steps,
-        trajectories * 16 + windows * horizon
+        (trajectories + 8) * 16 + 2 * windows * horizon
     );
     assert!(report.artifact.is_none());
     let mut rows = Vec::new();
@@ -624,11 +624,22 @@ fn check_particle_windows(
         evidence["held_trajectories"],
         serde_json::json!((first..end).collect::<Vec<_>>())
     );
+    let validation = &evidence["validation"];
+    assert_eq!(
+        validation["trajectories"],
+        serde_json::json!((end..end + 8).collect::<Vec<_>>())
+    );
+    assert_eq!(validation["candidates"], serde_json::json!(["persistence", "linear", "latent"]));
     let mse =
         |a: [f32; 8], b: [f32; 8]| (0..8).map(|k| f64::from(a[k] - b[k]).powi(2)).sum::<f64>() / 8.;
     let mut errors = [[0.; 8]; 8];
     let mut windows = 0_u32;
-    for id in first..end {
+    let mut validation_errors = [0_f64; 3];
+    let mut validation_windows = 0_u32;
+    let mut bounds = [[0_f64; 2]; 8];
+    let mut outside = [[0_u32; 2]; 8];
+    let mut chosen_mse = [[0_f64; 2]; 8];
+    for id in (end..end + 8).chain(first..end) {
         let phase = id as f32 * 0.73;
         let mut states = vec![[phase.sin() * 0.7, phase.cos() * 0.3]];
         let forces: [[f32; 1]; 16] =
@@ -647,10 +658,26 @@ fn check_particle_windows(
                 let actual = model.target(&truth).unwrap();
                 let f = features(estimate, actions[k][0]);
                 estimate = std::array::from_fn(|j| decode(&linear, f, j) as f32);
+                if id >= end {
+                    for j in 0..2 {
+                        let linear = f64::from(estimate[j] - truth[j]);
+                        validation_errors[0] += f64::from(states[start][j] - truth[j]).powi(2);
+                        validation_errors[1] += linear.powi(2);
+                        validation_errors[2] +=
+                            f64::from(decode(&target, prediction, j) as f32 - truth[j]).powi(2);
+                        bounds[k][j] = bounds[k][j].max(linear.abs());
+                    }
+                    continue;
+                }
                 let row = &mut errors[k];
                 row[0] += mse(prediction, actual);
                 row[1] += mse(base, actual);
                 for j in 0..2 {
+                    let residual = f64::from(estimate[j] - truth[j]).abs();
+                    if residual > bounds[k][j] {
+                        outside[k][j] += 1;
+                    }
+                    chosen_mse[k][j] += residual * residual;
                     row[2] += f64::from(estimate[j] - truth[j]).powi(2) * 0.5;
                     row[3 + j] +=
                         f64::from(decode(&target, prediction, j) as f32 - truth[j]).powi(2);
@@ -658,9 +685,23 @@ fn check_particle_windows(
                     row[7] += f64::from(states[start][j] - truth[j]).powi(2) * 0.5;
                 }
             }
-            windows += 1;
+            if id >= end {
+                validation_windows += 1;
+            } else {
+                windows += 1;
+            }
         }
     }
+    assert_eq!(validation_windows, 72);
+    assert_eq!(validation["windows"], validation_windows);
+    assert!(validation_errors[1] < validation_errors[0] && validation_errors[1] < validation_errors[2]);
+    assert_eq!(validation["chosen"], "linear");
+    for (k, total) in validation_errors.into_iter().enumerate() {
+        close(&validation["mean_state_mse"][k], total / (16. * f64::from(validation_windows)));
+    }
+    assert_eq!(validation["observed_max_absolute"], serde_json::json!(bounds));
+    assert_eq!(evidence["outside_validation_max"], serde_json::json!(outside));
+    assert_eq!(evidence["chosen_state_mse"], evidence["linear_mse"]);
     assert_eq!(spec["held_windows"], windows);
     assert_eq!(evidence["held_windows"], windows);
     assert_eq!(evidence["authority"], "owner simulator");
@@ -681,6 +722,7 @@ fn check_particle_windows(
         // recover it on every held horizon at f32 precision.
         assert!(avg[2] < 1e-12);
         for j in 0..2 {
+            close(&evidence["chosen_position_velocity_mse"][k][j], chosen_mse[k][j] / f64::from(windows));
             close(&evidence["position_velocity_mse"][k][j], avg[3 + j]);
             close(&evidence["target_reconstruction_mse"][k][j], avg[5 + j]);
         }

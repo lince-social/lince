@@ -39,6 +39,13 @@ instrument(driver / "run", "driver.rs")
 instrument(view, "timeline.rs")
 instrument(media, "media.rs")
 append(driver / "geist.rs", "pub(crate) use view::display;")
+live = (fixtures / "live.rs").read_bytes()
+(view / "display").mkdir()
+(view / "display/live.rs").write_bytes(live)
+append(view.with_suffix(".rs"), f"// live {hashlib.sha256(live).hexdigest()}")
+performance = runtime.parent / "learning/performance"
+append(performance / "shared.rs", (fixtures / "hinge.rs").read_text())
+append(performance.with_suffix(".rs"), "pub use shared::VisibleHinges;")
 
 replace(driver / "suite.rs", "    let picture = o.host == DriveHost::Headless && !native;", """
     if experiment && case.name.starts_with("ws110_geist_") {
@@ -60,9 +67,21 @@ replace(Path("crates/stage/src/input/latency.rs"), "pub const TRACES: usize = 26
         "pub const TRACES: usize = 8192;")
 append(stage / "mod.rs", """
 pub static DISPLAY_SUBMISSIONS: [std::sync::atomic::AtomicU64;8192] =
-    [const { std::sync::atomic::AtomicU64::new(0) };8192];""")
+    [const { std::sync::atomic::AtomicU64::new(0) };8192];
+pub static DISPLAY_COUNTS: [std::sync::atomic::AtomicUsize;8192] =
+    [const { std::sync::atomic::AtomicUsize::new(0) };8192];
+pub static DISPLAY_REJECTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);""")
+append(stage / "spatial/scale.rs", "pub const DISPLAY_LIMIT: usize = CAP[2] as usize;")
+append(stage / "spatial.rs", "pub use scale::DISPLAY_LIMIT;")
+replace(stage / "spatial/scale.rs", "            self.counters.requests_ignored += 1;", """
+            if view.instances.len() > DISPLAY_LIMIT {
+                crate::stage::DISPLAY_REJECTED.store(view.instances.len(),std::sync::atomic::Ordering::Release);
+            }
+            self.counters.requests_ignored += 1;""")
 replace(stage / "spatial/scale.rs", "                e.submitted = Some(e.target.clone());", """
                 if e.target.size == [720,384] {
+                    crate::stage::DISPLAY_COUNTS[(serial as usize)%8192]
+                        .store(e.target.instances.len(),std::sync::atomic::Ordering::Relaxed);
                     crate::stage::DISPLAY_SUBMISSIONS[(serial as usize)%8192]
                         .store(serial,std::sync::atomic::Ordering::Relaxed);
                 }
@@ -70,7 +89,9 @@ replace(stage / "spatial/scale.rs", "                e.submitted = Some(e.target
 replace(ui / "window/measure/press.rs", "f.covers_input,f.t_gpu_done]", """f.covers_input,f.t_gpu_done,
                 f.covers_turn,f.gpu_total_ns,f.gpu_throttled,
                 lince_stage::stage::DISPLAY_SUBMISSIONS[(f.serial as usize)%8192]
-                    .load(std::sync::atomic::Ordering::Relaxed)==f.serial]""")
+                    .load(std::sync::atomic::Ordering::Relaxed)==f.serial,
+                lince_stage::stage::DISPLAY_COUNTS[(f.serial as usize)%8192]
+                    .load(std::sync::atomic::Ordering::Relaxed)]""")
 append(Path("crates/content/src/lib.rs"), """
 pub static DISPLAY_TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);""")
 replace(Path("crates/content/src/content.rs"), "        self.w.jobs_landed();", """
@@ -84,10 +105,15 @@ replace(driver / "geist.rs", "                        w.set(header, Arc::from(he
                         }
                         w.set(header, Arc::from(headline));""")
 replace(view.with_suffix(".rs"), "(!timeline.frames.is_empty()).then(|| Arc::new(timeline))",
-        "(!timeline.frames.is_empty()).then(|| Arc::new(display::expand(timeline)))")
+        "(!timeline.frames.is_empty()).then(|| Arc::new(display::expand(timeline,capture)))")
 replace(view.with_suffix(".rs"), "            let layer = w.scale_layer(body, SIZE);", """
             let layer = w.scale_layer(body, SIZE);
             display::attach(w,layer,position,timeline.clone());""")
+replace(view.with_suffix(".rs"), "                w.update_scale_view(layer, Arc::clone(view));", """
+                let picture = display::picture(w, Arc::clone(view));
+                w.update_scale_view(layer, picture);""")
+replace(view.with_suffix(".rs"), "                    text.frames[i].caption.clone()",
+        "                    display::caption(w,text.frames[i].caption.clone())")
 replace(view.with_suffix(".rs"), "                    w.set(position, (before + delta).clamp(0., last as f64));", """
                     display::pressed(w,delta);
                     w.set(position, (before + delta).clamp(0., last as f64));""")

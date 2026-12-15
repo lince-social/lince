@@ -122,7 +122,7 @@ impl Run<'_> {
                     command == "display/control", if short() { 1 } else { 60 }, sample,
                 )
             }
-            "display/motion" => return self.motion(),
+            "display/motion" | "display/live" => return self.motion(command=="display/live"),
             "display/proxy" => return self.proxy(),
             "display/scale" => {
                 let (reply, rx) = std::sync::mpsc::channel();
@@ -140,7 +140,7 @@ impl Run<'_> {
         Ok(Some(outcome))
     }
 
-    fn motion(&mut self) -> Told {
+    fn motion(&mut self, controlled:bool) -> Told {
         let target = Target {
             role:Some(Role::Button), name:"Next step".into(), nth:None, within:Some("Laboratory".into()),
         };
@@ -158,30 +158,40 @@ impl Run<'_> {
         };
         let pending = Arc::new(AtomicBool::new(false));
         let (mut skipped,mut clicks) = (0usize,0usize);
-        let origin = now_ns();
+        let mut live = if controlled {
+            Some(timeline::Live::prepare(before["main"]=="Before decision",warm,frames)?)
+        } else { None };
+        let origin = now_ns()+10_000_000;
+        if let Some(group) = &live { group.start(origin)?; }
         let scheduled = |n:usize| origin + n as u64 * 1_000_000_000 / 60;
         self.check_duration(Duration::from_secs((warm + frames) as u64 / 60 + 1))?;
         for index in 0..=warm+frames {
             let at = scheduled(index);
             thread::sleep(Duration::from_nanos(at.saturating_sub(now_ns())));
             if index == warm + frames { break; }
-            if index >= warm && (index - warm) % stride == offset {
+            let press = index >= warm && (index - warm) % stride == offset;
+            if press {
                 let button = lince_wire::button::LEFT;
                 self.pointer(point, PointerCtl::Press {button});
                 self.pointer(point, PointerCtl::Release {button});
                 clicks += 1;
-            } else if now_ns() >= scheduled(index+1) || pending.swap(true,Ordering::AcqRel) {
+                if !controlled { continue; }
+            }
+            if now_ns() >= scheduled(index+1) || pending.swap(true,Ordering::AcqRel) {
                 skipped += usize::from(index >= warm);
             } else {
                 let ready = pending.clone();
+                let picture = live.as_mut().and_then(|group|group.pose(at,index>=warm));
                 poster.post(move |w| {
-                    timeline::advance(w,index);
+                    timeline::advance(w,index,picture,press);
                     ready.store(false,Ordering::Release);
                 });
             }
         }
+        let owner = live.map(timeline::Live::finish).transpose()?;
         let after = find::ask(&poster, timeline::info)??;
         Ok(Some(json!({"before":before,"after":after,"issued":clicks,"skipped":skipped,
+            "owner":owner,
             "origin_ns":origin,"start_ns":scheduled(warm),"end_ns":scheduled(warm+frames),
             "expected_frames":frames,"at":point})))
     }

@@ -1,7 +1,8 @@
 """Verify real Stage submissions, presentation receipts and owner effects."""
 import sys
 
-SERIAL, TARGET, LATCH, SUBMIT, FLIP, SHOWN, CPU, LATE, CONTINUOUS, PASSES, COVERED, GPU_DONE, TURN, GPU, LIMITED, SCENE = range(16)
+(SERIAL, TARGET, LATCH, SUBMIT, FLIP, SHOWN, CPU, LATE, CONTINUOUS, PASSES,
+ COVERED, GPU_DONE, TURN, GPU, LIMITED, SCENE, INSTANCES) = range(17)
 
 
 def require(test, why):
@@ -154,8 +155,29 @@ def measure(plan, result, usage):
     if not summary["rest"]:
         summary["misses"].append("continuous source or missing rest after release")
 
-    if mode=="motion":
-        m = one("motion")
+    if mode in ("motion","live"):
+        m = one(mode)
+        info = m["after"]
+        requested,admitted = info["requested"],info["admitted"]
+        peak,limit = info["peak_per_copy"],info["limit"]
+        require(requested==plan["copies"] and 0<admitted==min(requested,limit//max(1,peak)),
+                "Incorrect number of admitted scenes")
+        require(info["rejected_instances"]==((admitted+1)*peak if admitted<requested else 0),
+                "No owner refusal above declared capacity")
+        if mode=="live":
+            owner = m["owner"]
+            enabled = plan["side"]=="enabled"
+            require(owner and owner["roles"]==admitted and owner["enabled"]==enabled
+                    and owner["warm_batches"]==(25 if plan["short"] else 500)
+                    and owner["batches"]==(100 if plan["short"] else 3000),
+                    "Incomplete live controller series")
+            require((owner["events"]>0)==enabled and (owner["peak_angle_rad"]>0)==enabled,
+                    "Live policy or passive release did not reach the expected hinge")
+            if measured and (owner["missed"] or owner["stale"]):
+                summary["misses"].append("missed 20 ms owner boundary or stale display sample")
+            summary["owner"] = owner
+        else:
+            require(m["owner"] is None,"Playback ran a live controller")
         start,end = m["start_ns"],m["end_ns"]
         clicks = [p for p in trace["samples"] if start<=p["stage_ns"]<end]
         expected = 4 if plan["short"] else 120
@@ -170,9 +192,14 @@ def measure(plan, result, usage):
         require(len(views)==1 and views[0]["frames"]>1 and views[0]["triangles"]>0,"No submitted moving view")
         cpu = [r[CPU] for r in rows if start<=r[LATCH]<end and r[CPU]]
         require(cpu,"Missing Stage CPU")
-        metrics = deadlines([r for r in rows if start<=r[TARGET]<end],m["expected_frames"])
+        interval = [r for r in rows if start<=r[TARGET]<end]
+        metrics = deadlines(interval,m["expected_frames"])
         require(metrics["scene_draws"]>0,"No measured scene draws")
+        require(all(info["instances_min"]<=r[INSTANCES]<=info["instances_max"]
+                    and r[INSTANCES]%admitted==0 for r in interval if r[SCENE]),"Wrong rendered scale")
         summary.update(**metrics,presses=len(clicks),matched=len(latencies),p95_ns=percentile(latencies),
+                       requested=requested,admitted=admitted,limit=limit,rejected_instances=info["rejected_instances"],
+                       study=plan["study"],views=[info["main"],info["alternate"]],
                        cpu_p50_ns=percentile(cpu,50),skipped_requests=m["skipped"],
                        triangles=[m["after"]["triangles_min"],m["after"]["triangles_max"]],
                        scale_memory=matches("scale")[-1]["memory"],side=plan["side"])
@@ -189,9 +216,12 @@ def measure(plan, result, usage):
         require(p["population"]==plan["population"] and p["bytes"]<=32768 and p["tokens"]<=33024,
                 "Wrong context size")
         times = []
-        for restore,start,_,turn in p["requests"]:
-            require(any(restore<=r[TURN]<turn and r[SHOWN] and r[SCENE] for r in rows),"Missing restoration")
-            shown = next((r[SHOWN] for r in rows if r[TURN]>=turn and r[SCENE] and r[SHOWN]),None)
+        for ix,(restore,start,_,turn) in enumerate(p["requests"]):
+            stop = p["requests"][ix+1][0] if ix+1<len(p["requests"]) else 2**64
+            require(any(restore<=r[TURN]<turn and r[SHOWN] and r[SCENE] and r[INSTANCES]!=64 for r in rows),
+                    "Missing restoration")
+            shown = next((r[SHOWN] for r in rows if turn<=r[TURN]<stop and r[SCENE]
+                          and r[SHOWN] and r[INSTANCES]==64),None)
             require(shown and shown>=start and shown-start<1_000_000_000,"No fresh proxy presentation")
             times.append(shown-start)
         require(any(v["instances"]==64 for v in matches("scale")[-1]["views"]),"Wrong proxy geometry")
@@ -235,20 +265,21 @@ def aggregate(results):
         if r.get("side")=="enabled":
             passive = cases.get(r["case"].removesuffix("enabled")+"passive")
             require(passive,"Missing matched passive scene")
+            require(passive["admitted"]==r["admitted"],"Different comparison populations")
             extra = r["cpu_p50_ns"]-passive["cpu_p50_ns"]
             added.append(extra)
             if r["measured"] and extra>1_000_000:
                 misses.append(r["case"]+": extra Stage CPU over 1 ms")
     return dict(cases=results,misses=misses,worst_added_cpu_ns=max(added,default=None),
-                lowest_on_time_ratio=min((r["on_time_ratio"] for r in results if r["mode"]=="motion"),default=None),
-                worst_press_p95_ns=max((r["p95_ns"] for r in results if r["mode"]=="motion"),default=None))
+                lowest_on_time_ratio=min((r["on_time_ratio"] for r in results if "side" in r),default=None),
+                worst_press_p95_ns=max((r["p95_ns"] for r in results if "side" in r),default=None))
 
 
 if __name__ == "__main__":
     require(sys.argv[1:]==["--self-test"],"Expected --self-test")
     assert percentile(range(1,101))==95 and percentile([4,1,2,3],50)==2
     def row(target,late=False,shown=1,scene=True):
-        values = [0]*16
+        values = [0]*17
         values[TARGET],values[LATE],values[SHOWN],values[SCENE] = target,late,shown,scene
         return values
     sample = deadlines([row(1),row(1),row(2,True),row(3,shown=0),row(4,scene=False)],5)

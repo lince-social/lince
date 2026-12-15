@@ -77,7 +77,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        case: [motion, studies, media, proxy, adoption, idle]
+        case: [motion, live, studies, media, proxy, adoption, idle]
     steps:
       - uses: actions/checkout@v4
         with:

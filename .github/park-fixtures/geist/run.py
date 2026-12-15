@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import signal
 import shutil
 import socket
 import struct
@@ -43,16 +44,22 @@ def plans(args):
             yield dict(name=f"proxy-{size}", mode="proxy", population=size)
     if suite in ("adoption", "all"):
         yield dict(name="adoption", mode="adoption")
-    if suite in ("motion", "studies", "all"):
-        names = [args.study] if suite == "motion" else list(STUDIES)
+    for category in ("motion","live"):
+        if suite not in (category,"all") and not (suite=="studies" and category=="motion"):
+            continue
+        names = list(STUDIES) if category=="motion" else ["room","swing"]
+        if args.study:
+            names = [args.study]
+        elif suite=="motion":
+            names = ["room"]
         if suite == "studies":
             names.remove("room")
         for name in names:
-            scales = [1] if args.short and name != "room" else [1,10,100]
+            scales = [args.scale] if args.scale else ([1] if args.short and name != "room" else [1,10,100])
             for copies in scales:
-                for rep in range(1 if args.short else 5):
+                for rep in ([args.repetition-1] if args.repetition else range(1 if args.short else 5)):
                     for side in ("passive","enabled"):
-                        yield dict(name=f"{name}-{copies}-{rep+1}-{side}", mode="motion",
+                        yield dict(name=f"{category}-{name}-{copies}-{rep+1}-{side}", mode=category,
                                    study=name, copies=copies, rep=rep+1, side=side)
 
 
@@ -82,6 +89,8 @@ def case(plan):
                           'place "display/adoption"', "sleep 0.12"]
         else:
             button,label = STUDIES[plan.get("study","room")]
+            if mode=="live" and plan["study"]=="room":
+                button = "Synchronize"
             if button != "Welcome":
                 lines += [f'click button "{button}" in "Laboratory"', 'wait for label "Laboratory status" value "Draft *"']
             lines += ['click button "Run experiment"', f'wait for label "Geist scene view" value "{label}"',
@@ -179,8 +188,13 @@ def execute(args, plan, display, out):
         before = throttle()
         with (out/"drive.log").open("wb") as log:
             with subprocess.Popen(cmd,cwd=home,env=env,stdout=log,stderr=log,start_new_session=True) as proc:
-                _,status,rusage = os.wait4(proc.pid,0)
-                proc.returncode = os.waitstatus_to_exitcode(status)
+                try:
+                    _,status,rusage = os.wait4(proc.pid,0)
+                    proc.returncode = os.waitstatus_to_exitcode(status)
+                except BaseException:
+                    if proc.poll() is None:
+                        os.killpg(proc.pid, signal.SIGTERM)
+                    raise
         after = throttle()
         usage = dict(exit=proc.returncode,peak_kib=rusage.ru_maxrss,system_s=rusage.ru_stime,
                      user_s=rusage.ru_utime,bytes_read=rusage.ru_inblock*512,
@@ -207,14 +221,24 @@ def main():
     parser.add_argument("--host",choices=["software","niri","park"],required=True)
     parser.add_argument("--socket",help="Wayland socket if not inherited")
     parser.add_argument("--isolated",action="store_true")
-    parser.add_argument("--suite",choices=["all","motion","studies","media","proxy","adoption","idle"],required=True)
-    parser.add_argument("--study",choices=STUDIES,default="room")
+    parser.add_argument("--suite",choices=["all","motion","live","studies","media","proxy","adoption","idle"],required=True)
+    parser.add_argument("--study",choices=STUDIES)
+    parser.add_argument("--scale",type=int,choices=(1,10,100))
+    parser.add_argument("--repetition",type=int,choices=range(1,6))
     parser.add_argument("--short",action="store_true",help="Rehearsal only")
     parser.add_argument("--revision",required=True)
     parser.add_argument("--bundle",type=Path,required=True)
     parser.add_argument("--out",type=Path,required=True)
     args = parser.parse_args()
+    if args.study and (args.suite not in ("live","motion")
+                       or args.suite=="live" and args.study not in ("room","swing")):
+        parser.error("Choose motion playback or a room or swing live controller")
+    if (args.scale or args.repetition) and (args.suite not in ("motion","live") or args.short):
+        parser.error("--scale and --repetition select full motion or live trials only")
     os.umask(0o077)
+    def interrupted(*_):
+        raise KeyboardInterrupt
+    signal.signal(signal.SIGTERM, interrupted)
     args.bundle = args.bundle.resolve()
     args.out = args.out.resolve()
     verify_bundle(args.bundle,args.revision)

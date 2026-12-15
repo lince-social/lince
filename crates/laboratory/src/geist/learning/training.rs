@@ -360,6 +360,30 @@ fn value(critic: &[f32; 5], features: &[f32; 5]) -> f32 {
     critic.iter().zip(features).map(|(a, b)| a * b).sum()
 }
 
+fn sample(
+    actor: &Network,
+    x: [f32; 6],
+    mask: [bool; 3],
+    rng: &mut Random,
+) -> Result<(Pulse, f32), String> {
+    let (p, log) = distribution(actor.scores(x)?, mask)?;
+    let draw = rng.uniform();
+    let mut through = 0.;
+    // Round-off can leave the cumulative mass just below one. Never
+    // assign the remainder to a masked or zero-probability choice.
+    let mut last = None;
+    for (i, probability) in p.into_iter().enumerate() {
+        if probability > 0. {
+            last = Some((Pulse::ALL[i], log[i]));
+            through += probability;
+            if draw < through {
+                break;
+            }
+        }
+    }
+    last.ok_or_else(|| "no available swing control".into())
+}
+
 /// Collect complete trajectories under a frozen policy before any update.
 /// Generalized advantage estimation never crosses an episode or segment.
 pub fn rollout(
@@ -377,16 +401,7 @@ pub fn rollout(
     let mut rows = Vec::with_capacity(swing::DECISIONS);
     let episode = swing::trial(start, Conditions::Nominal, 1_000_000, true, |o| {
         let x = o.features();
-        let (p, log) = distribution(actor.scores(x)?, o.mask)?;
-        let u = rng.uniform();
-        let i = if u < p[0] {
-            0
-        } else if u < p[0] + p[1] {
-            1
-        } else {
-            2
-        };
-        let chosen = Pulse::ALL[i];
+        let (chosen, old_log_p) = sample(actor, x, o.mask, &mut rng)?;
         rows.push(Rollout {
             version,
             seed: start.seed,
@@ -395,7 +410,7 @@ pub fn rollout(
             x,
             mask: o.mask,
             chosen,
-            old_log_p: log[i],
+            old_log_p,
             value: value(critic, &critic_features(&x, rows.len())),
             applied_nm: 0.0,
             reward: 0.0,
@@ -1029,6 +1044,12 @@ mod tests {
         );
         let mut changed = resumed.clone();
         changed.rollout.as_mut().unwrap().sampling_seed ^= 1;
+        rejects_before_and_after_serialization(&changed);
+        let mut changed = resumed.clone();
+        changed.rollout.as_mut().unwrap().rows[0].old_log_p -= 0.1;
+        rejects_before_and_after_serialization(&changed);
+        let mut changed = resumed.clone();
+        changed.rollout.as_mut().unwrap().actor = Network::new(Schema::AngleRateTarget, 19);
         rejects_before_and_after_serialization(&changed);
         let mut changed = resumed.clone();
         changed.batches[0].steps -= 1;

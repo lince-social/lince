@@ -71,6 +71,32 @@ impl RolloutEvidence {
         {
             return Err("invalid PPO trace end".into());
         }
+        // Check the retained behavior policy against the original sampling
+        // stream. A checksum alone cannot establish which action it drew.
+        let mut rng = Random(self.sampling_seed);
+        let mut observation = Observation {
+            motion: self.start.motion,
+            target_rad: f64::from(self.start.target_degrees).to_radians(),
+            elapsed_ns: None,
+            mask: [true; 3],
+        };
+        let mut last_active = None;
+        for (i, row) in self.rows.iter().enumerate() {
+            let at_ns = i as u64 * swing::PERIOD_NS;
+            observation.elapsed_ns = last_active.map(|when: u64| at_ns - when);
+            let expected = observation.features();
+            if row.at_ns != at_ns
+                || row.mask != observation.mask
+                || (i == 0 && row.x != expected)
+                || row.x[3..] != expected[3..]
+                || sample(&self.actor, row.x, row.mask, &mut rng)? != (row.chosen, row.old_log_p)
+            {
+                return Err(format!("inconsistent PPO behavior at decision {i}"));
+            }
+            if row.chosen != Pulse::Pass {
+                last_active = Some(at_ns);
+            }
+        }
         let mut next = 0.;
         let mut gae = 0.;
         for (i, row) in self.rows.iter().enumerate().rev() {
@@ -82,8 +108,6 @@ impl RolloutEvidence {
             if row.version != self.version
                 || row.seed != self.start.seed
                 || row.sampling_seed != self.sampling_seed
-                || row.at_ns != i as u64 * swing::PERIOD_NS
-                || !row.mask[0]
                 || !row.mask[row.chosen as usize]
                 || !row.x.iter().all(|v| v.is_finite())
                 || !row.old_log_p.is_finite()

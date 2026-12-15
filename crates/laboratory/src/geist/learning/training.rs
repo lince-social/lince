@@ -17,7 +17,7 @@ pub use trace::RolloutEvidence;
 const BATCH: usize = 128;
 const RUNS: usize = 8;
 const TRAIN: usize = 64 * 3;
-const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/phase-2/critic-3/splits-4/checkpoint-4";
+const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/phase-3/critic-3/splits-5/checkpoint-5";
 const CHECKPOINT_LIMIT: usize = 2_000_000;
 const DATA_SEED: u64 = 0x6d92_c7b1_f973_c15a;
 
@@ -90,20 +90,20 @@ pub fn starts(split: Split) -> Vec<Start> {
 }
 
 /// A new training horizon gets a new frozen exam. Keep matched starts across
-/// optimization seeds and methods for the same horizon. Three-quarter-grid
-/// starts exclude training, validation, stress, regression and earlier exams
-/// on the full, half and quarter grids.
+/// optimization seeds and methods for the same horizon. The one-eighth
+/// offset excludes training, validation, stress, regression and every earlier
+/// exam on the full, half, quarter and three-quarter grids.
 pub fn final_starts(epochs: u8) -> Result<Vec<Start>, String> {
     if !(1..=20).contains(&epochs) {
         return Err("choose 1 to 20 epochs".into());
     }
-    let mut generator = Random(DATA_SEED ^ (u64::from(epochs) << 48) ^ 0x91ce_a624_51f3_70d5);
+    let mut generator = Random(DATA_SEED ^ (u64::from(epochs) << 48) ^ 0x8c21_4179_a0b7_96fd);
     let mut out = Vec::with_capacity(48);
     for target_degrees in TARGETS {
         for _ in 0..16 {
             let seed = generator.next();
             let mut rng = Random(seed);
-            let mut uniform = || f64::from(rng.uniform()) + 0.75 / 16_777_216.0;
+            let mut uniform = || f64::from(rng.uniform()) + 0.125 / 16_777_216.0;
             let motion = Motion {
                 angle: (10.0 * uniform() - 5.0).to_radians(),
                 rate: 0.2 * uniform() - 0.1,

@@ -435,8 +435,8 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
     });
     Ok(Report {
         summary: format!(
-            "Validation chose {}. In {} held windows {} had the lowest final error. Decoded MSE {:.2e}, linear {:.2e}. The simulator retains control.",
-            CANDIDATES[chosen], scores.count, best[7], decoded[7], direct[7],
+            "Eight-step particle forecast over {} held windows. Validation chose {}. The {} predictor had the lowest final error. Decoded MSE {:.2e}, linear {:.2e}. The simulator retains control.",
+            scores.count, CANDIDATES[chosen], best[7], decoded[7], direct[7],
         ),
         feasible: metrics.latent_std > 1e-6 && scores.latent[7] < scores.persistence[7],
         simulated_steps: (train.len() + validation.len() + held.len()) as u64

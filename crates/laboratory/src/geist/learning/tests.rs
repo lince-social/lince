@@ -716,12 +716,12 @@ fn final_comparisons_are_matched_and_disjoint_from_earlier_trials() {
             assert_eq!(s.split, Split::Final);
             assert_ne!(s.motion, Motion::default());
             assert!(occupied.insert((s.motion.angle.to_bits(), s.motion.rate.to_bits())));
-            // Earlier published starts occupy the full, half or quarter grid.
+            // All earlier published starts are multiples of a quarter grid step.
             for x in [
                 (s.motion.angle.to_degrees() + 5.) / 10.,
                 (s.motion.rate + 0.1) / 0.2,
             ] {
-                assert!(((x * 16_777_216.).fract() - 0.75).abs() < 1e-7);
+                assert!(((x * 16_777_216.).fract() - 0.125).abs() < 1e-7);
             }
         }
     }

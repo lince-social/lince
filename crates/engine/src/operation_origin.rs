@@ -67,6 +67,26 @@ pub fn current_fiote() -> Option<(String,String)> {
     ORIGIN.try_with(|origin|(origin.agent.clone(),origin.thread.clone())).ok()
 }
 
+/// Only the local host constructs this receipt. It is never an Action
+/// supplied by a native tool, a generated binding or a Karma program.
+pub struct Handoff<'a> {
+    pub fiote: &'a str,
+    pub author: &'a str,
+    pub thread: &'a str,
+    pub message: &'a str,
+    pub chain: &'a [String],
+    pub request_id: &'a str,
+}
+
+impl Handoff<'_> {
+    pub(crate) fn matches_origin(&self) -> bool {
+        ORIGIN.try_with(|origin| {
+            self.author == origin.agent && self.thread == origin.thread
+                && origin.message.as_deref().is_none_or(|id| id == self.message)
+        }).unwrap_or(true)
+    }
+}
+
 /// Check for delegated work without copying the origin's private identifiers.
 pub fn is_fiote() -> bool {
     ORIGIN.try_with(|_| ()).is_ok()

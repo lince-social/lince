@@ -2137,6 +2137,39 @@ impl Engine {
         Ok(facts)
     }
 
+    /// Attach the validated delegation chain to a new child conversation.
+    /// Do not give tools write access to the Fiote extension namespace.
+    /// Keep attribution, record permissions and fact publication intact.
+    pub async fn record_fiote_handoff(
+        &self,
+        child: &str,
+        source: crate::operation_origin::Handoff<'_>,
+    ) -> Result<(), EngineError> {
+        let chain = source.chain;
+        if !source.matches_origin() || child == source.thread
+            || !(2..=5).contains(&chain.len())
+            || chain[chain.len() - 2] != source.fiote
+            || chain.iter().collect::<HashSet<_>>().len() != chain.len()
+        {
+            return Err(EngineError::Forbidden("Invalid Fiote delegation chain".into()));
+        }
+        let action = Action::SetExtension {
+            target: child.to_owned(),
+            namespace: "lince.fiote-handoff".into(),
+            fds: serde_json::json!({
+                "chain": chain,
+                "request_id": source.request_id,
+                "source": {"fiote": source.fiote, "author": source.author,
+                    "thread": source.thread, "message": source.message}
+            }),
+        };
+        self.access_scope(
+            true,
+            Box::pin(self.act_authorized(action, None, Utc::now(), None)),
+        ).await?;
+        Ok(())
+    }
+
     pub async fn act_at(
         &self,
         action: Action,

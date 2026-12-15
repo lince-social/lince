@@ -150,6 +150,22 @@ async fn handoff_actual_native_tools_launch_child_preserve_attribution_attachmen
     assert_eq!(receipts.len(), 1);
     let receipt = &receipts[0];
     assert_eq!(receipt.state, "completed", "{receipt:?}");
+    let child_thread = receipt.thread.as_ref().unwrap();
+    // Direct tool writes must still fail even after a successful handoff.
+    for namespace in ["lince.fiote-handoff", "lince.fiote", "lince.fiote.settings"] {
+        let denied = engine::operation_origin::fiote_from_message(
+            &record, &thread, Some(&receipt.source.message),
+            host.engine.act(Action::SetExtension {
+                target: child_thread.clone(), namespace: namespace.into(), fds: json!({"chain":[]})
+            }, None),
+        ).await;
+        assert!(matches!(denied, Err(engine::EngineError::Forbidden(_))));
+    }
+    let stored = store::records::get_extension(&host.engine.store.pool, child_thread, "lince.fiote-handoff")
+        .await.unwrap().unwrap();
+    assert_eq!(stored["source"], json!(receipt.source));
+    assert_eq!(stored["chain"], json!(receipt.chain));
+    assert_eq!(stored["request_id"], receipt.request_id);
     assert_eq!(
         std::fs::read_to_string(root.path().join("handoff.txt")).unwrap(),
         "world"

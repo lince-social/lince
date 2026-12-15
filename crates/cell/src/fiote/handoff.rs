@@ -254,10 +254,10 @@ impl Host {
             }, None).await.map_err(|e| e.to_string())?.created.ok_or("The child conversation was not created.")?;
             receipt.thread = Some(thread.clone());
             save(&path, &receipt)?;
-            self.engine.act(Action::SetExtension {
-                target: thread.clone(), namespace: "lince.fiote-handoff".into(),
-                fds: serde_json::json!({"chain":chain,"source":source,"request_id":request.request_id}),
-            }, None).await.map_err(|e| e.to_string())?;
+            self.engine.record_fiote_handoff(&thread, engine::operation_origin::Handoff {
+                fiote: &source.fiote, author: &source.author, thread: &source.thread,
+                message: &source.message, chain: &chain, request_id: &request.request_id,
+            }).await.map_err(|e| e.to_string())?;
             self.engine.act(Action::ReportFioteChild {
                 parent: source.thread.clone(), thread: thread.clone(), task: source.message.clone(), state: "working".into(),
             }, None).await.map_err(|e| e.to_string())?;

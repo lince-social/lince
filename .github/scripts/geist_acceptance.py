@@ -252,7 +252,8 @@ def seeds(path):
     fixtures = Path("crates/laboratory/tests/fixtures/geist/v1")
     all_starts = list(data["final_starts"])
     for key, revision in (("historical", "a27d8c2b734bace655e32cf283b2f99cfcc90774"),
-                          ("previous", "e3003a9d6b3a95fd2d2e70e073c0f307289156de")):
+                          ("previous", "e3003a9d6b3a95fd2d2e70e073c0f307289156de"),
+                          ("fourth", "d145adf886406d7ecb8560d5de538c4bcb223fcd")):
         original = load(fixtures / f"swing-{revision[:9]}.json")
         require(data[key + "_revision"] == revision and data[key + "_starts"] == original
                 and len(original) == 48, f"Changed {key} swing cohort")
@@ -266,18 +267,21 @@ def seeds(path):
                     and old["passed"] == sum(old["successes"])
                     and all(0 < s["steps"] <= 20000 and (s["terminal_failure"]
                             or (s["steps"] == 20000 and s["decisions"] == 1000)) for s in scores)
+                    and old["onnx_matches"] == sum(s["decisions"] for s in scores)
                     and old["solver_steps"] == sum(s["steps"] for s in scores)
                     and old["solver_steps"] <= old["step_limit"] == 960000,
                     f"{key} swing totals disagree with per-start outcomes")
     require(len({s["seed"] for s in all_starts}) == len(all_starts)
             and len({(s["motion"]["angle"], s["motion"]["rate"]) for s in all_starts}) == len(all_starts)
             and all(s["split"] == "Final" for s in all_starts),
-            "The three swing exams require independent held-out starts")
+            "The four retained swing exams require independent held-out starts")
     return [dict(method=r["method"], seed=r["seed"], passed=r["passed"], feasible=r["feasible"],
                  historical_passed=r["historical_regression"]["passed"],
                  historical_steps=r["historical_regression"]["solver_steps"],
                  previous_passed=r["previous_regression"]["passed"],
                  previous_steps=r["previous_regression"]["solver_steps"],
+                 fourth_passed=r["fourth_regression"]["passed"],
+                 fourth_steps=r["fourth_regression"]["solver_steps"],
                  recommended=r["recommended"], reference=r["reference"]) for r in runs]
 
 

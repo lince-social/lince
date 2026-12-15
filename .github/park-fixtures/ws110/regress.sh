@@ -2,7 +2,7 @@
 set -euo pipefail
 umask 077
 
-# Build against the unmodified product. Only run the two test executables
+# Build against the unmodified product. Only run the three test executables
 # after switching to a scratch profile with no inherited desktop settings.
 test_binary() {
     local package=$1 features=$2

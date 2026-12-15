@@ -247,7 +247,7 @@ fn commit(s: &mut Session) -> Result<String, String> {
     let p = s.possession.as_mut().ok_or("nothing is possessed")?;
     let store = s.store.as_mut().ok_or("the store is closed")?;
     let next = s.commits.checked_add(1).ok_or("too many placements")?;
-    let done = p.try_commit(store, &format!("possess-commit-{next}"))?;
+    let done = p.commit(store, &format!("possess-commit-{next}"))?;
     s.commits = next;
     s.possession = None;
     let text = format!(

@@ -258,14 +258,9 @@ impl Possession {
         self.accepted
     }
 
-    /// Commit: the final pose, snapped, published as one guarded move over the captured root.
-    pub fn commit(mut self, store: &mut ModelStore, request: &str) -> Result<Committed, String> {
-        self.publish(store, request)
-    }
-
-    /// Keep a panel's captured root and preview intact on refusal. The
-    /// accepted edit still goes through the ordinary guarded publication.
-    pub(crate) fn try_commit(
+    /// Publish the snapped pose as one guarded move. Keep the panel's
+    /// captured root and preview intact on refusal so it can retry.
+    pub fn commit(
         &mut self,
         store: &mut ModelStore,
         request: &str,

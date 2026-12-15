@@ -156,6 +156,23 @@ fn pinned_size(bytes: u64) -> u64 {
         .next_power_of_two()
 }
 
+/// Keep the existing ring movable until the full replacement is available.
+/// The worker may still have one on the way after a failed fallback.
+fn prepare_pin<T>(
+    pinned: &mut bool,
+    capacity: u64,
+    bytes: u64,
+    allocate: impl FnOnce(u64) -> GpuResult<T>,
+) -> GpuResult<Option<T>> {
+    if *pinned {
+        return Ok(None);
+    }
+    let want = pinned_size(bytes);
+    let replacement = (want > capacity).then(|| allocate(want)).transpose()?;
+    *pinned = true;
+    Ok(replacement)
+}
+
 /// A buffer made to become the staging ring pinned at `bytes` ([`StagingRing::pin_with`]), on any
 /// thread: mapped, so its pages are given where it is made (render's DR-76). The 3D workstream's
 /// memory worker makes it before a World's sets name the ring (its DW-26), so neither the
@@ -186,15 +203,12 @@ impl StagingRing {
     /// DR-70; a spatial session keeps the 16 MiB ring it always had). Returns whether the buffer
     /// changed.
     pub fn pin(&mut self, bytes: u64) -> GpuResult<bool> {
-        if self.pinned {
+        let Some(buffer) = prepare_pin(&mut self.pinned, self.buffer.size(), bytes, |size| {
+            new_ring(&self.gpu, size)
+        })? else {
             return Ok(false);
-        }
-        self.pinned = true;
-        let want = pinned_size(bytes);
-        if want <= self.buffer.size() {
-            return Ok(false);
-        }
-        self.replace(want)?;
+        };
+        self.put(buffer);
         Ok(true)
     }
 
@@ -400,6 +414,25 @@ impl StagingSlice<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_failed_staging_pin_stays_retryable() {
+        let mut pinned = false;
+        let want = 15 << 20;
+        let failed = prepare_pin::<u64>(&mut pinned, MIN_STAGING_BYTES, want, |_| {
+            Err(GpuError::Exhausted("staging ring"))
+        });
+        assert!(failed.is_err());
+        assert!(!pinned);
+        let buffer = prepare_pin(&mut pinned, MIN_STAGING_BYTES, want, Ok).unwrap();
+        assert_eq!(buffer, Some(16 << 20));
+        assert!(pinned);
+        let again = prepare_pin::<u64>(&mut pinned, MIN_STAGING_BYTES, want, |_| unreachable!());
+        assert!(again.unwrap().is_none());
+        let mut enough = false;
+        let kept = prepare_pin::<u64>(&mut enough, 16 << 20, want, |_| unreachable!());
+        assert!(kept.unwrap().is_none() && enough);
+    }
 
     /// A device's ring pinned with a buffer made on another thread (the 3D workstream's DW-26):
     /// the buffer takes the ring's place and serves a frame; a second buffer, or a later `pin`,

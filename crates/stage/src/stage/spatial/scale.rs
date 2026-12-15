@@ -282,6 +282,10 @@ impl<H: Host> Stage<H> {
 }
 
 impl Layers {
+    pub(crate) fn has_buffers(&self) -> bool {
+        self.gpu.is_some()
+    }
+
     /// A newly mounted picture can join an already armed flat frame as
     /// soon as the memory worker returns. Reserve the first upload while
     /// the target is still in flight. Repeated cameras and timed runs

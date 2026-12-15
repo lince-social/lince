@@ -472,11 +472,14 @@ impl OutputState {
         if !(waiting || answered || first_upload) {
             return action;
         }
-        let eligible = local && !self.damage.current.is_empty();
+        // Texture uploads add their damage during recording. An already
+        // armed first picture therefore need not have a rectangle yet.
+        let damaged = !self.damage.current.is_empty();
+        let eligible = local && (damaged || first_upload);
         #[cfg(feature = "measure")]
         let before = self.clock.state;
         let action = if eligible {
-            self.clock.local_latch(ctx, action)
+            self.clock.local_latch(ctx, action, answered)
         } else {
             action
         };
@@ -501,6 +504,7 @@ impl OutputState {
                     waiting,
                     answered,
                     first_upload,
+                    damaged,
                     eligible,
                 },
             ));
@@ -1531,7 +1535,9 @@ impl<H: Host> Stage<H> {
                 && !cursor
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. })
                 && self.surfaces.to_latch.is_empty()
-                && !self.surfaces_want_frame(o)
+                && !self.program_callbacks_owed(o)
+                && !self.surfaces.captures.wants_frame(o)
+                && (first_upload || !self.surfaces.images.wants_frame(o))
                 && !self.continuous(o);
             let out = &mut self.outputs[o];
             let mut action = out.clock.on_turn_damage(&ctx, local && join);
@@ -1913,7 +1919,8 @@ impl<H: Host> Stage<H> {
         let ctx = self.arm_ctx(o, now);
         let continuous = self.continuous(o);
         let presentable = self.presentable(o);
-        let callbacks = self.surfaces_want_frame(o);
+        let external = self.program_callbacks_owed(o) || self.surfaces.captures.wants_frame(o);
+        let callbacks = external || self.surfaces.images.wants_frame(o);
         let out = &mut self.outputs[o];
         if !matches!(out.clock.state, ClockState::FlipPending { .. }) {
             return;
@@ -1929,17 +1936,13 @@ impl<H: Host> Stage<H> {
         if !presentable {
             action = out.clock.compose_idle();
         } else if !discarded && out.clock.present_latency_ns != 0 {
+            let first_upload = self.spatial.scale.first_upload();
             let local = !continuous
-                && !callbacks
+                && !external
+                && (first_upload || !callbacks)
                 && self.surfaces.to_latch.is_empty()
                 && matches!(self.seat.grab, input::Grab::None | input::Grab::Content { .. });
-            action = out.latch_local(
-                &ctx,
-                action,
-                self.button_reply,
-                self.spatial.scale.first_upload(),
-                local,
-            );
+            action = out.latch_local(&ctx, action, self.button_reply, first_upload, local);
         }
         set_timer(&out.timer, action);
         self.status.flips[o].fetch_add(1, Ordering::Relaxed);

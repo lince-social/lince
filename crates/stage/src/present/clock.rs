@@ -609,7 +609,12 @@ impl FrameClock {
     /// parent callback. The first upload can raise the GPU estimate without
     /// changing the frame class, so evaluate the current lead again here.
     /// Do not start a new frame, postpone an earlier latch or move the target.
-    pub(crate) fn local_latch(&mut self, ctx: &ArmCtx, action: TimerAction) -> TimerAction {
+    pub(crate) fn local_latch(
+        &mut self,
+        ctx: &ArmCtx,
+        action: TimerAction,
+        answered: bool,
+    ) -> TimerAction {
         let ClockState::Armed {
             latch,
             target,
@@ -629,10 +634,16 @@ impl FrameClock {
         {
             return action;
         }
-        let lead = self
-            .lead_for(ctx)
-            .max(self.period_ns - self.period_ns / 4)
-            .min(self.period_ns - NS_PER_MS);
+        // Until Content answers, allow a short interval to coalesce
+        // related repaints. Once the first reply is ready, use the
+        // remaining window for building it and handing it to the host.
+        let lead = if answered {
+            self.period_ns - NS_PER_MS
+        } else {
+            self.lead_for(ctx)
+                .max(self.period_ns - self.period_ns / 4)
+                .min(self.period_ns - NS_PER_MS)
+        };
         let early = target
             .saturating_sub(lead)
             .max(ctx.now)
@@ -1412,14 +1423,37 @@ mod tests {
                 assert_eq!(action, TimerAction::Keep);
             }
             let early = ts + P / 4;
-            assert_eq!(c.local_latch(&input, action), TimerAction::Set(early));
+            assert_eq!(c.local_latch(&input, action, false), TimerAction::Set(early));
             assert_eq!(c.target(), Some(target));
-            assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+            assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
             assert!(!c.on_timer(early - 1));
             assert!(c.on_timer(early));
             c.frame_submitted(false);
             assert_eq!(c.on_flip(target, &ctx(target, class)), TimerAction::Clear);
         }
+    }
+
+    #[test]
+    fn a_ready_reply_can_use_the_rest_of_the_chosen_refresh() {
+        let mut c = clock(400, 2_600);
+        c.at_once_when_idle = true;
+        c.present_latency_ns = P;
+        let ts = c.last_vblank;
+        let mut input = ctx(ts - MS, FrameClass::FullFlat);
+        input.paced_until = ts;
+        let action = c.arm(&input, ts + 1);
+        assert_eq!(c.target(), Some(ts + P));
+        let first = c.local_latch(&input, action, false);
+        assert_eq!(first, TimerAction::Set(ts + P / 4));
+        input.gpu_free_at = ts + 2 * MS;
+        let second = c.local_latch(&input, first, true);
+        assert_eq!(second, TimerAction::Set(ts + 2 * MS));
+        input.gpu_free_at = ts;
+        let earlier = c.local_latch(&input, second, true);
+        assert_eq!(earlier, TimerAction::Set(ts + MS));
+        assert_eq!(c.target(), Some(ts + P));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
+        assert!(c.on_timer(ts + MS));
     }
 
     #[test]
@@ -1438,7 +1472,7 @@ mod tests {
         let early = ts + P / 4;
         assert!(late > early);
         assert_eq!(c.on_damage(&input), TimerAction::Keep);
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(early));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Set(early));
         // The worker returns in time for this same frame. Account for
         // the new estimate, including when it is larger than the reserve.
         input.now = ts + 2 * MS;
@@ -1446,10 +1480,10 @@ mod tests {
         let earlier = ts + P - c.lead_for(&input);
         assert!(input.now < earlier && earlier < early);
         assert_eq!(c.on_damage(&input), TimerAction::Keep);
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(earlier));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Set(earlier));
         assert_eq!(c.target(), Some(ts + P));
         input.governor_predicted = 0;
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
         assert!(c.on_timer(earlier));
     }
 
@@ -1460,28 +1494,28 @@ mod tests {
         let class = FrameClass::FullFlat;
         let ts = c.last_vblank;
         let mut input = ctx(ts + MS, class);
-        assert_eq!(c.local_latch(&input, TimerAction::Clear), TimerAction::Clear);
+        assert_eq!(c.local_latch(&input, TimerAction::Clear, false), TimerAction::Clear);
         let normal = ts + 10 * MS;
         c.state = ClockState::Armed {
             latch: normal,
             target: ts + P,
             class,
         };
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
         c.present_latency_ns = P;
         input.orbit_phase = Some(0);
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
         input.orbit_phase = None;
         input.class = FrameClass::Spatial;
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
         input.class = class;
         input.gpu_free_at = ts + 6 * MS;
         input.paced_until = ts + 7 * MS;
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 7 * MS));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Set(ts + 7 * MS));
         input.paced_until = 0;
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Set(ts + 6 * MS));
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Set(ts + 6 * MS));
         input.now = ts + 8 * MS;
-        assert_eq!(c.local_latch(&input, TimerAction::Keep), TimerAction::Keep);
+        assert_eq!(c.local_latch(&input, TimerAction::Keep, false), TimerAction::Keep);
         assert_eq!(c.target(), Some(ts + P));
     }
 

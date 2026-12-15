@@ -682,13 +682,20 @@ impl<H: Host> Stage<H> {
             return;
         }
 
+        // Opening a Scale view asks the memory worker for the staging
+        // ring before its geometry. While those requests are in flight a
+        // flat frame must not allocate and fault in a second 16 MiB ring.
+        // land_memory pins before binding any new geometry descriptors.
         let worlds = super::spatial::output_is_spatial(&self.spatial, &self.outputs[o])
             || !self.spatial.flat.is_empty()
-            || !self.spatial.scale.views.is_empty()
+            || self.spatial.scale.has_buffers()
             || self.spatial.worlds.iter().any(|w| w.gpu.is_some());
         if worlds && let super::gfx::Gfx::Vulkan(vk) = &mut self.gfx {
             let vk = &mut **vk;
-            let _ = vk.frames.pin_staging(WORLD_STAGING_BYTES, &mut vk.bindings);
+            if vk.frames.pin_staging(WORLD_STAGING_BYTES, &mut vk.bindings).is_err() {
+                self.defer(o, t_latch);
+                return;
+            }
         }
 
         self.on_mail();

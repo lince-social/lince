@@ -1764,7 +1764,23 @@ impl<H: Host> Stage<H> {
                 spatial.memory.parked.push(d);
                 return false;
             };
-            let _ = frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings);
+            // The ring usually arrived first on the worker. With the
+            // worker disabled, or after an allocation failure there,
+            // pin it now. A failed fallback cannot publish a descriptor
+            // naming a ring that can still move. Retire its ticket via
+            // the same failure handling as a failed memory job.
+            let d = if d.made.is_ok()
+                && let Err(error) =
+                    frames.pin_staging(super::compose::WORLD_STAGING_BYTES, bindings)
+            {
+                spatial.memory.stats.failed += 1;
+                memory::Done {
+                    made: Err(error),
+                    ..d
+                }
+            } else {
+                d
+            };
             let staging = frames.staging_ring().buffer.handle;
             let empty = bindings.textures.empty_view();
             if spatial.scale.wait.is_some_and(|w| w.ticket == d.ticket) {

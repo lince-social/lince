@@ -99,6 +99,7 @@ pub struct LocalLatch {
     pub waiting: bool,
     pub answered: bool,
     pub first_upload: bool,
+    pub damaged: bool,
     pub eligible: bool,
 }
 

@@ -107,6 +107,12 @@ def write(path, data):
     path.write_text(json.dumps(data,indent=2,sort_keys=True) + "\n")
 
 
+def runner_digests():
+    folder = Path(__file__).resolve().parent
+    for filename in ("run.py","verify.py"):
+        yield hashlib.sha256((folder/filename).read_bytes()).hexdigest(),filename
+
+
 def verify_bundle(bundle, revision):
     if not re.fullmatch("[0-9a-f]{40}",revision) or (bundle/"revision").read_text().strip() != revision:
         raise SystemExit("Wrong artifact revision")
@@ -124,6 +130,10 @@ def verify_bundle(bundle, revision):
         files.remove(filename)
     if files:
         raise SystemExit(f"Unchecked artifact members {files}")
+    records = [(line.split()[1:]) for line in (bundle/"build").read_text().splitlines()
+               if line.startswith("script ")]
+    if records != [list(digest) for digest in runner_digests()]:
+        raise SystemExit("Runner or verifier differs from this Actions build")
 
 
 def parent_socket(args):

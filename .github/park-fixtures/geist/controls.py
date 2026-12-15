@@ -46,7 +46,8 @@ class Controls(unittest.TestCase):
             root = Path(folder)
             revision = "d"*40
             lines = []
-            for name,data in (("revision",revision),("build","measure"),("lince","dummy")):
+            build = "measure\n"+"".join(f"script {digest}  {name}\n" for digest,name in run.runner_digests())
+            for name,data in (("revision",revision),("build",build),("lince","dummy")):
                 (root/name).write_text(data)
                 lines.append(hashlib.sha256(data.encode()).hexdigest()+"  "+name)
             (root/"SHA256SUMS").write_text("\n".join(lines))
@@ -54,6 +55,13 @@ class Controls(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 run.verify_bundle(root,"e"*40)
             (root/"lince").write_text("changed")
+            with self.assertRaises(SystemExit):
+                run.verify_bundle(root,revision)
+            (root/"lince").write_text("dummy")
+            bad = build.replace("verify.py","other.py")
+            (root/"build").write_text(bad)
+            lines[1] = hashlib.sha256(bad.encode()).hexdigest()+"  build"
+            (root/"SHA256SUMS").write_text("\n".join(lines))
             with self.assertRaises(SystemExit):
                 run.verify_bundle(root,revision)
 

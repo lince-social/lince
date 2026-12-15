@@ -4,21 +4,13 @@ Run the **Geist native display** workflow at the revision under review. It build
 
 ## Prepare the artifact
 
-After the workflow succeeds, match the downloaded artifact digest to the Actions artifact metadata. Use the run’s complete commit hash for `revision`. Extract the verified archive in a fresh directory under `target` and check its internal manifest. Run the driver script from the same revision.
+After the workflow succeeds, use its run number, the full commit hash under review and the display archive SHA256 from the producing job summary. The same downloader runs on the rehearsal machines and the laptop. It checks the workflow, revision, outer artifact digest, inner archive and release manifest. The runner verifies its own source and reader against the hashes baked into the release.
 
 ```bash
-revision=$(gh run view "$run" --json headSha --jq .headSha)
-bundle="$PWD/target/geist-display-$run"
-mkdir -m700 "$bundle"
-gh run download "$run" -n geist-display --dir "$bundle"
-(
-    cd "$bundle"
-    sha256sum --check geist-display.tar.gz.sha256
-    tar xzf geist-display.tar.gz
-    sha256sum --check SHA256SUMS
-    test "$(cat revision)" = "$revision"
-)
+python3 -IB .github/scripts/geist_download.py "$run" display "$revision" --archive-sha256 "$digest"
 ```
+
+Set `bundle` to `payload/isolated` inside the new `target/geist-audit/$run/display-…` directory printed by the downloader. Preserve `verified.json` with the results.
 
 ## Reserve the reference laptop
 

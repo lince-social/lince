@@ -12,6 +12,8 @@ use crate::geist::{
 use lince_journal::model::ModelStore;
 use lince_scene::doc::Document;
 
+mod support;
+use support::*;
 mod user_sites;
 #[cfg(target_os = "linux")]
 mod journey;
@@ -108,41 +110,6 @@ fn denied_keep_cancellation_tamper_and_reopen() {
     );
 }
 
-fn observation(at: u64, cloud: &[[f64; 3]]) -> Operation {
-    let source = Source::Cloud {
-        samples: cloud
-            .iter()
-            .enumerate()
-            .map(|(i, &at_m)| Sample {
-                primitive: i as u64 + 1,
-                at_m,
-            })
-            .collect(),
-        voxel_m: 0.1,
-        sigma_m: 0.01,
-        appearance_only: false,
-    };
-    let pin = Capture {
-        digest: source.fingerprint().unwrap(),
-        camera: "custom feed".into(),
-        domain: "test".into(),
-        exposure_ns: [at, at + 1],
-        offset_ns: 0,
-        sync_error_ns: 0,
-        received_ns: at + 2,
-        calibration: 7,
-        grant: 1,
-        coverage_mm: [[0, 0], [10000, 10000]],
-    };
-    Operation::Observe(Box::new(Observation {
-        pin,
-        now_ns: at + 2,
-        max_age_ns: 10,
-        match_radius_m: 0.5,
-        source,
-    }))
-}
-
 #[test]
 fn unseen_class_mask_ambiguous_recapture_and_manual_override() {
     let r = Request::new(
@@ -195,19 +162,6 @@ fn unseen_class_mask_ambiguous_recapture_and_manual_override() {
     assert!(undo.world.parts.is_empty());
 }
 
-fn terrain() -> Terrain {
-    Terrain {
-        size: [10, 10],
-        origin_m: [0., 0.],
-        cell_m: 1.,
-        heights_m: vec![0.; 100],
-        protected: BTreeSet::new(),
-        drainage: BTreeSet::new(),
-        max_extra_drain_cells: 0,
-        max_ponding_m: 20.,
-    }
-}
-
 #[test]
 fn catchment_pages_cross_edges_and_expire_with_the_grant() {
     let mut ground = terrain();
@@ -245,31 +199,6 @@ fn catchment_pages_cross_edges_and_expire_with_the_grant() {
     };
     assert_eq!(p.contributors.len(), 100);
     assert_eq!(p.area_m2, Some(100.));
-}
-
-fn world_with_stock(component: Component, grams: u64) -> World {
-    let mut world = World::empty("private test", "east north up metres", 1);
-    let loc = |name: &str, xy| Location {
-        name: name.into(),
-        east_north_mm: xy,
-        capacity_g: 50_000_000,
-        custodian: 7,
-    };
-    world.ledger = Some(
-        Ledger::new(
-            1,
-            2,
-            BTreeMap::from([
-                (1, loc("stock", [500, 500])),
-                (2, loc("destination", [4000, 3000])),
-                (3, loc("residue", [8500, 8500])),
-            ]),
-            vec![Lot::single(42, "measured", 1, component, grams)],
-        )
-        .unwrap(),
-    );
-    world.terrain = Some(terrain());
-    world
 }
 
 #[test]
@@ -406,63 +335,6 @@ fn arbitrary_terrain_update_preserves_components_and_flow_state() {
         )
         .is_err()
     );
-}
-
-fn frame_brief(world: &World) -> Brief {
-    Brief {
-        name: "custom footbridge support".into(),
-        footprint: [5, 2],
-        candidate_sites: vec![],
-        rotate: true,
-        elements: vec![Element {
-            id: 14,
-            name: "spine".into(),
-            offset_mm: [0, 0, 0],
-            size_mm: [4200, 100, 100],
-            axis: 0,
-            component: Component::Custom(17),
-            grade: 1,
-            after: BTreeSet::new(),
-        }],
-        bed: None,
-        stock: vec![Billet {
-            lot: 42,
-            revision: digest(world.ledger.as_ref().unwrap().lot(42).unwrap()).unwrap(),
-            section_mm: [100, 100],
-            length_mm: 4500,
-            allowance_mm: 0,
-            defects_mm: vec![],
-            grade: 1,
-        }],
-        max_rise_m: 0.1,
-        max_ponding_m: 0.1,
-        max_nodes: 100,
-        max_alternatives: 3,
-        kerf_mm: 4,
-        trim_mm: 100,
-        holder: 7,
-        destination: 2,
-        residue: 3,
-        at_s: 1,
-        transaction: 10,
-        access_from: None,
-        carry_g: None,
-        select: None,
-    }
-}
-
-fn measured_billet() -> World {
-    let mut world = world_with_stock(Component::Custom(17), 22_500);
-    world.materials.insert(
-        17,
-        Material {
-            name: "test stock".into(),
-            density_kg_m3: [500., 500.],
-            evidence: [1; 32],
-            tolerance_g: 0,
-        },
-    );
-    world
 }
 
 #[test]

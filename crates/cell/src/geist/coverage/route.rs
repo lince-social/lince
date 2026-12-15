@@ -64,6 +64,9 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("geist", "delivery" | "media-formats" | "media-pixels" | "media-samples" | "overflow") =>
             "nucleus/src/geist/stream.rs::validate",
         ("geist", _) => "nucleus/src/geist/graph.rs::prepare",
+        ("engine", "karma" | "inputs" | "triggers") => "karma/src/program/evaluate.rs::evaluate_program",
+        ("engine", "canvas" | "canvas-components" | "canvas-settings" | "mutation" | "scene" | "scene-operations") =>
+            "engine/src/canvas.rs::canvas_action",
         ("engine", _) => "engine/src/actions/dispatch.rs::dispatch_action",
         _ => unreachable!("Classify owner before deriving a route"),
     }
@@ -177,6 +180,8 @@ fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
         ("files", _) => Some("interface/src/adapter/files/operations.rs::commit"),
         ("display", _) => Some("interface/src/desktop_settings/arrangement.rs::perform"),
         ("desktop-reads", "display") => Some("interface/src/geist/display.rs::snapshot"),
+        ("engine", "canvas") => Some("engine/src/canvas.rs::canvas_action"),
+        ("karma" | "inputs" | "triggers", _) => Some("karma/src/program/evaluate/node.rs::evaluate_node"),
         _ => None,
     }
 }
@@ -214,6 +219,32 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     };
     add("owner", entry)?;
     if let Some(handler) = scoped_handler(family, member) { add("dispatch", handler)?; }
+    if matches!(family,"karma"|"inputs"|"triggers") {
+        add("program proof","karma/src/program/proof.rs::prove_program")?;
+        if family=="inputs" {
+            add("input contract","karma/src/program/proof/operation/sources.rs::validate_input_source")?;
+        } else if family=="triggers" {
+            add("trigger contract","karma/src/program/proof/operation/sources.rs::validate_trigger_source")?;
+        }
+        if family=="triggers" || (family=="inputs" && member!="parameter") {
+            add("frozen occurrence","karma/src/program/evaluate/node.rs::boundary_value")?;
+        }
+    }
+    if matches!(family,"canvas"|"canvas-components"|"canvas-settings"|"mutation"|"scene"|"scene-operations") {
+        add("host registration","engine/src/canvas.rs::register_canvas")?;
+        add("validation","nucleus/src/canvas/validation/requests.rs::validate")?;
+        if family!="canvas" || member!="registry" {
+            add("host request","engine/src/canvas.rs::dispatch")?;
+            if !matches!(family,"scene"|"scene-operations") && !(family=="canvas" && member=="scene") {
+                add("readback","nucleus/src/canvas/state.rs::handle")?;
+            }
+        }
+        if matches!(family,"mutation"|"canvas-components"|"canvas-settings")
+            || (family=="canvas" && member=="mutate") {
+            add("guard and receipt","nucleus/src/canvas/state.rs::mutate")?;
+            add("native edit","nucleus/src/canvas/state/mutation.rs::apply")?;
+        }
+    }
     if family == "display" || (family == "desktop-reads" && member == "display") {
         add("Stage job","interface/src/geist/display.rs::dispatch")?;
         add("current preview","stage/src/stage/displays.rs::confirmable_arrangement")?;

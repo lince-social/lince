@@ -2,21 +2,6 @@
 //! native model and registered metric samples. All inputs are synthetic.
 use super::*;
 
-fn pin(source: &Source, camera: &str, t: u64) -> Capture {
-    Capture {
-        digest: source.fingerprint().unwrap(),
-        camera: camera.into(),
-        domain: "field clock".into(),
-        exposure_ns: [t, t + 1],
-        offset_ns: 0,
-        sync_error_ns: 0,
-        received_ns: t + 2,
-        calibration: 19,
-        grant: 1,
-        coverage_mm: [[0, 0], [10_000, 10_000]],
-    }
-}
-
 fn ground(points: Vec<Sample>, appearance_only: bool) -> Operation {
     let source = Source::Cloud {
         samples: points,
@@ -37,59 +22,6 @@ fn ground(points: Vec<Sample>, appearance_only: bool) -> Operation {
             max_spread_m: 0.03,
         },
     }))
-}
-
-fn inventory() -> Inventory {
-    let loc = |name: &str, xy| Location {
-        name: name.into(),
-        east_north_mm: xy,
-        capacity_g: 50_000,
-        custodian: 7,
-    };
-    Inventory {
-        branch: 41,
-        geometry: 27,
-        materials: BTreeMap::from([(
-            17,
-            Material {
-                name: "pressed reed".into(),
-                density_kg_m3: [495., 505.],
-                evidence: [14; 32],
-                tolerance_g: 1,
-            },
-        )]),
-        locations: BTreeMap::from([
-            (1, loc("shelf", [2300, 1000])),
-            (2, loc("assembly", [4500, 1000])),
-            (3, loc("recovery", [9500, 9500])),
-        ]),
-        items: vec![],
-        loose: vec![Lot::single(
-            42,
-            "weighed reed",
-            1,
-            Component::Custom(17),
-            22_500,
-        )],
-    }
-}
-
-fn harvest(scene: &World) -> PartBrief {
-    let mut brief = frame_brief(scene);
-    brief.stock.clear();
-    brief.candidate_sites = vec![[0, 0]];
-    brief.rotate = false;
-    PartBrief {
-        brief,
-        donors: vec![PartBillet {
-            part: 71,
-            revision: 2,
-            axis: 0,
-            allowance_mm: 20,
-            defects_mm: vec![],
-            grade: 1,
-        }],
-    }
 }
 
 fn choose(scene: &Reply, brief: &mut PartBrief) {
@@ -133,35 +65,7 @@ fn measured_selection_becomes_a_cut_with_a_mask_and_a_bidirectional_audit() {
     let survey = ground(points, false);
     // Disconnected returns and one unselected background point. The
     // operation derives extents directly from the selected memberships.
-    let source = Source::Masked {
-        source: Box::new(Source::Cloud {
-            samples: vec![
-                Sample {
-                    primitive: 9001,
-                    at_m: [0.05, 0.95, 0.],
-                },
-                Sample {
-                    primitive: 9107,
-                    at_m: [4.55, 1.05, 0.1],
-                },
-                Sample {
-                    primitive: 111,
-                    at_m: [2.3, 1., 0.05],
-                },
-                Sample {
-                    primitive: 404,
-                    at_m: [8., 9., 8.],
-                },
-            ],
-            voxel_m: 0.002,
-            sigma_m: 0.001,
-            appearance_only: false,
-        }),
-        masks: vec![Membership {
-            name: "pressed reed billet".into(),
-            primitives: BTreeSet::from([9001, 9107, 111]),
-        }],
-    };
+    let source = rack_capture();
     let mut overlap = source.clone();
     if let Source::Masked { masks, .. } = &mut overlap {
         masks.push(Membership {
@@ -527,45 +431,7 @@ fn experiment_uses_site_material_and_only_keeps_authorized_commands() {
     ));
     // An independent environmental estimate deliberately differs from the
     // held stock. Reading order also differs from selection order.
-    let drawing = portable::Drawing {
-        name: "rack position under load".into(),
-        assumptions: "Absolute support command. Observations include a deflection estimate.".into(),
-        readings: vec![
-            ("load".into(), "kg".into(), 0., 100., 0.),
-            ("deck".into(), "m".into(), 0., 10., 0.),
-        ],
-        actions: vec![
-            ("height".into(), "m".into(), 0., 8., 0.),
-            ("added load".into(), "kg".into(), 0., 2., 0.),
-        ],
-        dynamics: "x0+x3,x2+0.5".into(),
-        step_ms: 10,
-        horizon: 2,
-        release: Some(1),
-        events: vec![],
-        targets: vec![("deck".into(), 1, 2, [3., 4.])],
-        variants: BTreeMap::from([(
-            "adjust".into(),
-            // The solver visits assessor first. Both actors command their
-            // own port zero, but only the caretaker has a site write grant.
-            vec![
-                portable::Rule {
-                    actor: "caretaker".into(),
-                    read: vec!["load".into()],
-                    change: vec!["height".into()],
-                    text: "x0/10+0.5".into(),
-                    gate: false,
-                },
-                portable::Rule {
-                    actor: "assessor".into(),
-                    read: vec!["deck".into()],
-                    change: vec!["added load".into()],
-                    text: "1".into(),
-                    gate: false,
-                },
-            ],
-        )]),
-    };
+    let drawing = rack_drawing();
     let mut study = SiteExperiment {
         program: SiteProgram::Drawing(drawing),
         fields: vec![

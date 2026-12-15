@@ -19,6 +19,9 @@ mod engineering;
 #[cfg(target_os="linux")]
 #[path = "geist_coverage/model.rs"]
 mod model;
+#[cfg(target_os="linux")]
+#[path = "geist_coverage/site.rs"]
+mod site;
 #[path = "geist_coverage/graph.rs"]
 mod graph;
 #[path = "geist_coverage/kernel.rs"]
@@ -29,6 +32,8 @@ mod management;
 mod media;
 #[path = "geist_coverage/records.rs"]
 mod records;
+#[path = "geist_coverage/program.rs"]
+mod program;
 #[path = "geist_coverage/review.rs"]
 mod review;
 #[path = "geist_coverage/services.rs"]
@@ -113,6 +118,9 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(typed,out,out.extend(typed::exercise()));
     group!(media,out,media::exercise(&mut out));
     group!(graph,out,graph::exercise(&mut out));
+    group!(sources,out,program::sources(&mut out));
+    group!(controls,out,program::controls(&mut out));
+    group!(candidates,out,program::candidates(&mut out));
     group!(canvas,out,Box::pin(canvas::exercise(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(laboratory,out,Box::pin(laboratory::exercise(&mut out)).await);
@@ -120,6 +128,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(engineering,out,Box::pin(engineering::exercise(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(model,out,Box::pin(model::exercise(&mut out)).await);
+    #[cfg(target_os="linux")]
+    group!(site,out,Box::pin(site::exercise(&mut out)).await);
     group!(services,out,Box::pin(services::exercise(&mut out,home.path().join("services"))).await);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
     while !query.is_null() {

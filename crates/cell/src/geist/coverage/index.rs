@@ -186,6 +186,9 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
             ("input", "value", "permitted projection", "native read"),
         "replies" => ("output", "event", "private service session", "service events"),
         "services" => ("input", "event", "service session and review", "service message"),
+        "karma" => ("transform", "occurrence", "approved Program and typed inputs", "frozen evaluator"),
+        "inputs" => ("input", "value", "declared Program read and current grant", "frozen Program input"),
+        "triggers" => ("input", "event", "declared Program channel", "frozen trigger"),
         "controls" | "selection" => ("input", "event", "active modal and manual input priority", "native interaction"),
         "shortcuts" => ("input", "event", "command scope and current selection", "key bindings"),
         "engineering" | "engineering-edits" | "experiments" =>

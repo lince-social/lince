@@ -740,6 +740,14 @@ fn handlers(sources: &mut Sources) -> Value {
     let mut links = json!({});
     for (owner, file, symbols) in [
         ("shared", "engine/src/geist.rs", "geist attach owner"),
+        ("engine", "karma/src/program/proof.rs", "prove_program"),
+        ("engine", "karma/src/program/proof/operation/sources.rs", "validate_input_source validate_trigger_source"),
+        ("engine", "karma/src/program/evaluate.rs", "evaluate_program"),
+        ("engine", "karma/src/program/evaluate/node.rs", "evaluate_node boundary_value"),
+        ("engine", "engine/src/canvas.rs", "register_canvas canvas_action dispatch"),
+        ("engine", "nucleus/src/canvas/validation/requests.rs", "validate"),
+        ("engine", "nucleus/src/canvas/state.rs", "handle mutate"),
+        ("engine", "nucleus/src/canvas/state/mutation.rs", "apply"),
         ("desktop", "interface/src/store.rs", "declare_in declare_base forget"),
         ("geist", "cell/src/geist.rs", "request"),
         ("geist", "nucleus/src/geist/stream/replies.rs", "begin receive expire close"),

@@ -67,6 +67,12 @@ replace(stage / "mod.rs", "            host: self.host.stats(),", """
             host: {
                 let mut info = self.host.stats();
                 info["display_device"] = serde_json::json!(self.gfx.gpu().map(|gpu|gpu.info()));
+                let read = |i:usize| DISPLAY_MEDIA[i].load(std::sync::atomic::Ordering::Relaxed);
+                info["display_media"] = serde_json::json!({
+                    "peak_upload_bytes":read(0), "peak_queued":read(1),
+                    "texture_payload_bytes":read(2), "row_bytes":read(3),
+                    "upload_bytes_after_release":self.status.stream_bytes.load(std::sync::atomic::Ordering::Relaxed),
+                });
                 info
             },""")
 replace(Path("crates/stage/src/input/latency.rs"), "pub const TRACES: usize = 262144;",
@@ -76,7 +82,18 @@ pub static DISPLAY_SUBMISSIONS: [std::sync::atomic::AtomicU64;8192] =
     [const { std::sync::atomic::AtomicU64::new(0) };8192];
 pub static DISPLAY_COUNTS: [std::sync::atomic::AtomicUsize;8192] =
     [const { std::sync::atomic::AtomicUsize::new(0) };8192];
-pub static DISPLAY_REJECTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);""")
+pub static DISPLAY_REJECTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+static DISPLAY_MEDIA: [std::sync::atomic::AtomicUsize;4] =
+    [const { std::sync::atomic::AtomicUsize::new(0) };4];""")
+replace(stage / "media.rs", "        let layout = s.source.poll(&mut |m| unused.push(m));", """
+        let layout = s.source.poll(&mut |m| unused.push(m));
+        super::DISPLAY_MEDIA[1].fetch_max(s.source.queued(),Ordering::Relaxed);""")
+replace(stage / "media.rs", "            s.alive += 1;", """
+            s.alive += 1;
+            super::DISPLAY_MEDIA[0].fetch_max(
+                self.status.stream_bytes.load(Ordering::Relaxed) as usize,Ordering::Relaxed);
+            super::DISPLAY_MEDIA[2].fetch_max(layout.bytes(),Ordering::Relaxed);
+            super::DISPLAY_MEDIA[3].fetch_max(layout.row_bytes(),Ordering::Relaxed);""")
 append(stage / "spatial/scale.rs", "pub const DISPLAY_LIMIT: usize = CAP[2] as usize;")
 append(stage / "spatial.rs", "pub use scale::DISPLAY_LIMIT;")
 replace(stage / "spatial/scale.rs", "            self.counters.requests_ignored += 1;", """
@@ -127,11 +144,37 @@ replace(view.with_suffix(".rs"), "                    w.set(position, (before + 
 # Place a 1:1 Square, leaving every other component's normal geometry alone.
 replace(ui / "store.rs", "            e.size,\n            e.name,",
         "            if kind == crate::sands::SQUARE { [1920.,1080.] } else { e.size },\n            e.name,")
-replace(media / "pipeline.rs", "    video_out: Pool,", "    pub(super) video_out: Pool,")
+replace(media / "pipeline.rs", "    video_out: Pool,", """
+    pub(super) video_out: Pool,
+    pub(super) display_peak: [usize;4],""")
+replace(media / "pipeline.rs", "        let mut pipeline = Self {", """
+        let mut pipeline = Self {
+            display_peak:[0;4],""")
+# With synchronous processing the high-water point is inside the processor,
+# while both inputs and the output destinations are held. The queued preview
+# is replaced only once the processor returns. Count one output destination
+# per successful write before the replacement allows old storage to retire.
+replace(media / "pipeline.rs", "        self.stats.passes += 1;", """
+        self.stats.passes += 1;
+        let [vi,vo,ai,ao] = self.display_slots();
+        let simultaneous = [vi,vo+1,ai,ao+1];
+        if display_bytes(simultaneous,self.size()) > display_bytes(self.display_peak,self.size()) {
+            self.display_peak = simultaneous;
+        }""")
 append(media / "pipeline.rs", """
+fn display_bytes([vi,vo,ai,ao]:[usize;4], [w,h]:[u32;2]) -> usize {
+    (vi+vo)*w as usize*h as usize*4 + (ai+ao)*AUDIO_BYTES
+}
+
 impl Pipeline {
     pub(super) fn display_slots(&self) -> [usize;4] {
         [self.video_in.in_use(), self.video_out.in_use(), self.audio_in.in_use(), self.audio_out.in_use()]
+    }
+    pub(super) fn display_memory(&self) -> serde_json::Value {
+        serde_json::json!({
+            "peak_slots":self.display_peak, "peak_bytes":display_bytes(self.display_peak,self.size()),
+            "photo_bytes":self.photo.rgba().len(), "audio_bytes":AUDIO_BYTES*SLOTS*2,
+        })
     }
 }""")
 worker = media / "worker.rs"

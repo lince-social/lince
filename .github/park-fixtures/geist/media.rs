@@ -32,11 +32,17 @@ impl Probe {
 
     pub(super) fn attach(&self, pipe: &mut Pipeline) -> Result<(), String> {
         match self.mode.as_str() {
-            "multiple" => pipe.video_out.attach("verifier".into(), Capacity {
-                items: 2,
-                bytes: 2 * u64::from(pipe.size()[0]) * u64::from(pipe.size()[1]) * 4,
-                overflow: Overflow::Latest,
-            }),
+            "multiple" => {
+                let [width,height] = pipe.size();
+                let queue = Capacity {
+                    items: 2, bytes: 2 * u64::from(width) * u64::from(height) * 4,
+                    overflow: Overflow::Latest,
+                };
+                if pipe.video_out.attach("extra-preview".into(),queue).is_ok() {
+                    return Err("Extra queued preview exceeded the three-slot reservation".into());
+                }
+                Ok(())
+            }
             "single" | "stalled" | "hidden" => Ok(()),
             _ => Err("Unknown generated source trial".into()),
         }
@@ -58,6 +64,7 @@ impl Probe {
             || video[..4] != [255,180,0,255]
             || video[8..12] != [(width - 3) as u8,0,index as u8,255]
             || video[right..right+4] != [index as u8,(index >> 8) as u8,0,255]
+            || result.rising != high
             || (result.score - f64::from(input) / 32767.).abs() > 1e-12
             || result.caption.parse::<u32>() != Ok(index)
             || sound.chunks_exact(4).any(|p| p[..2] != (input/2).to_le_bytes()
@@ -66,9 +73,16 @@ impl Probe {
             return Err("Unexpected generated output".into());
         }
         if self.mode == "multiple" {
-            let other = pipe.video_out.take("verifier").map_err(|_| "Missing second consumer")?;
-            if !other.shares_storage(&result.video) || other.bytes().is_none() {
-                return Err("Second consumer copied or lost the picture".into());
+            // Synchronous fan-out under the same grant and quota. A second
+            // asynchronous queue was refused during admission.
+            let other = result.video.clone();
+            let bytes = other.resolve(result.video.description(), time.epoch, lince_wire::now_ns(),
+                                      result.expires_ns).ok_or("Second consumer missed the picture")?;
+            if !other.shares_storage(&result.video)
+                || bytes[right..right+2] != (index as u16).to_le_bytes()
+                || u32::try_from(self.auxiliary) != Ok(index)
+            {
+                return Err("Second consumer copied, reordered or lost the picture".into());
             }
             self.auxiliary += 1;
         }
@@ -101,6 +115,8 @@ impl Probe {
         }
         FINISHED.set(json!({
             "mode": self.mode, "shared_auxiliary": self.auxiliary,
+            "extra_queue_refused":self.mode=="multiple", "pool":pipe.display_memory(),
+            "pulse_edges":pipe.stats().pulses, "decoder_readback_bytes":pipe.stats().readback_bytes,
             "stall_index": self.stalling, "peak_slots_at_result": self.peak,
             "slots_after_revoke": slots, "results": self.results,
             "presentations": self.presented,

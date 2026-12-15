@@ -105,6 +105,45 @@ class Controls(unittest.TestCase):
         after["rejected_instances"] = 55
         self.assertEqual(verify.measure(plan,data,usage)["admitted"],10)
 
+    def test_media(self):
+        start = dict(oversize_refused=True,rgba_bytes=49_766_400)
+        plan = dict(mode="multiple",host="software")
+        rows = [frame(i) for i in range(600)]
+        captures = [1_000_000_000+i*1_000_000_000//60 for i in range(1,601)]
+        for row,at in zip(rows,captures):
+            row[verify.SHOWN] = at+20_000_000
+        probe = dict(mode="multiple",slots_after_revoke=[0]*4,pulse_edges=5,extra_queue_refused=True,
+                     shared_auxiliary=600,decoder_readback_bytes=0,peak_slots_at_result=[0,1,0,1],
+                     pool=dict(peak_slots=[1,1,1,1],peak_bytes=16_595_200,audio_bytes=19_200,photo_bytes=16),
+                     results=[[i,at,at+1_000_000] for i,at in enumerate(captures)],
+                     presentations=[[i,0,i+1,row[verify.SHOWN]] for i,row in enumerate(rows)])
+        ordered = dict(published=600,skipped=0,gaps=0,peak_depth=1)
+        session = dict(state="ended",source="generated-v1",audio="private",playback=None,retained=False,
+                       settings=dict(size=[1920,1080],frames=600,max_age_ms=500),passes=600,gaps=0,
+                       expired_events=0,refused=0,max_skew_ns=0,score=None,score_until_ns=None,pulses=None,
+                       reserved_bytes=49_785_616,private_audio=ordered,video=ordered,preview=ordered,
+                       max_capture_to_completion_ns=1_000_000,p95_capture_to_completion_ns=1_000_000,
+                       host_presentations=600,staged_bytes=8_294_400*600,uploads_without_presentation=0,
+                       presented_within_50_ms=600,p95_capture_to_host_presentation_ns=20_000_000,
+                       p95_completion_to_host_presentation_ns=19_000_000,stage_drops=0,wait_for_upload_ns=0)
+        end = dict(session=session,probe=probe,released=1,idle="idle",workers=0,
+                   karma=dict(deliveries=5,applied=5,exact=True))
+        device = dict(texture_payload_bytes=8_294_400,row_bytes=7680,peak_upload_bytes=24_883_200,
+                      peak_queued=1,upload_bytes_after_release=0)
+        summary = dict(measured=True,misses=[])
+        args = plan,start,end,rows,device,summary
+        verify.media(*args)
+        self.assertEqual(summary["on_time"],600)
+        self.assertEqual(summary["misses"],[])
+        for obj,key,value in ((device,"upload_bytes_after_release",8_294_400),(probe,"pulse_edges",4),
+                              (probe,"shared_auxiliary",599),(probe["pool"],"peak_slots",[1,4,1,1]),
+                              (session,"pulses",5),(session,"gaps",1),(session,"staged_bytes",0),
+                              (end["karma"],"applied",4),(rows[13],verify.SHOWN,0)):
+            previous,obj[key] = obj[key],value
+            with self.assertRaises(ValueError):
+                verify.media(*args)
+            obj[key] = previous
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -47,7 +47,7 @@ def screen(path):
     return dict(mirrored_regions=len(matches),single_frame=True)
 
 
-def media(plan, start, end, rows, summary):
+def media(plan, start, end, rows, device, summary):
     mode = plan["mode"]
     s, probe = end["session"], end["probe"]
     require(start["oversize_refused"] and start["rgba_bytes"]==49_766_400,"Invalid RGBA admission")
@@ -59,9 +59,27 @@ def media(plan, start, end, rows, summary):
     require(probe["mode"]==mode and probe["slots_after_revoke"]==[0]*4,"Revoked slot survived")
     require(int(s["passes"])==600 and all(int(s[k])==0 for k in ("gaps","expired_events","refused","max_skew_ns")),
             "Lost input, skew, expired event or duplicate processing")
-    require(int(s["pulses"])==5 and end["karma"]=={"deliveries":5,"applied":5,"exact":True},
+    require(probe["pulse_edges"]==5 and end["karma"]=={"deliveries":5,"applied":5,"exact":True},
             "Five pulse edges must cause five committed Rule effects")
+    require(all(s[k] is None for k in ("score","score_until_ns","pulses")),
+            "Expired score projection remained readable")
+    require(probe["extra_queue_refused"]==(mode=="multiple"),"Unexpected preview admission")
     require(probe["shared_auxiliary"]==(600 if mode=="multiple" else 0),"Auxiliary sample copy or gap")
+    pool = probe["pool"]
+    vi,vo,ai,ao = pool["peak_slots"]
+    frame_bytes = 1920*1080*4
+    require(vi==ai==ao==1 and 1<=vo<=3 and pool["peak_bytes"]==(vi+vo)*frame_bytes+(ai+ao)*3200,
+            "Wrong in-flight slot accounting")
+    require(pool["photo_bytes"]==16 and pool["audio_bytes"]==6*3200
+            and int(s["reserved_bytes"])==start["rgba_bytes"]+pool["photo_bytes"]+pool["audio_bytes"]
+            and probe["decoder_readback_bytes"]==0,"Unexpected extra frame or readback")
+    require(device["upload_bytes_after_release"]==0,"Stage retained an upload slot after release")
+    if mode=="hidden":
+        require(not any(device.values()),"Hidden preview reserved Stage storage")
+    else:
+        require(device["texture_payload_bytes"]==frame_bytes and device["row_bytes"]==1920*4
+                and device["peak_upload_bytes"]==3*frame_bytes and 1<=device["peak_queued"]<=3,
+                "Wrong Stage texture, upload memory or queue depth")
     for route in ("private_audio","video"):
         c = s[route]
         require(int(c["published"])==600 and int(c["skipped"])==int(c["gaps"])==0 and c["peak_depth"]<=1,
@@ -72,9 +90,16 @@ def media(plan, start, end, rows, summary):
     origin = samples[0][1] - 1_000_000_000//60
     for n,captured,done in samples:
         require(captured == origin+(n+1)*1_000_000_000//60 and captured<=done, "Capture clock drift")
+    completions = [done-captured for _,captured,done in samples]
+    require(max(completions)==int(s["max_capture_to_completion_ns"])
+            and percentile(completions)==int(s["p95_capture_to_completion_ns"])
+            and max(completions)<s["settings"]["max_age_ms"]*1_000_000,
+            "Invalid completion clock or expired result")
     frames = {r[SERIAL]:r for r in rows}
     displayed = probe["presentations"]
     require(len(displayed)==int(s["host_presentations"]), "Missing presentation record")
+    require(int(s["staged_bytes"])==frame_bytes*(len(displayed)+int(s["uploads_without_presentation"])),
+            "Unaccounted upload or presentation")
     times, delays, timely, within = [], [], set(), 0
     previous = -1
     for i,out,serial,at in displayed:
@@ -98,7 +123,7 @@ def media(plan, start, end, rows, summary):
     if mode=="hidden":
         require(not displayed and int(s["staged_bytes"])==0,"A hidden Square uploaded a picture")
     elif mode=="stalled":
-        require(probe["stall_index"] is not None and int(s["preview"]["skipped"])>0,
+        require(probe["stall_index"] is not None and int(s["preview"]["skipped"])>0 and vo==3,
                 "Missing stalled preview or replacement")
     else:
         require(displayed,"No Square presentation")
@@ -108,9 +133,11 @@ def media(plan, start, end, rows, summary):
             if percentile(times)>50_000_000:
                 summary["misses"].append("capture to presentation over 50 ms")
     summary.update(passes=600,pulses=5,displayed=len(times),on_time=len(timely),within_50ms=within,
-                   capture_to_completion_p95_ns=percentile(done-t for _,t,done in samples),
+                   capture_to_completion_p95_ns=percentile(completions),
                    completion_to_display_p95_ns=percentile(delays),capture_to_display_p95_ns=percentile(times),
-                   staged_bytes=int(s["staged_bytes"]),reserved_bytes=int(s["reserved_bytes"]),
+                   staged_bytes=int(s["staged_bytes"]),reserved_bytes=int(s["reserved_bytes"]),pool=pool,stage=device,
+                   stage_drops=int(s["stage_drops"]),upload_wait_ns=int(s["wait_for_upload_ns"]),
+                   uploads_without_presentation=int(s["uploads_without_presentation"]),
                    queue_peak=s["preview"]["peak_depth"],preview_skipped=int(s["preview"]["skipped"]),
                    slots_after_revoke=probe["slots_after_revoke"],aux_shared=probe["shared_auxiliary"])
 
@@ -261,7 +288,7 @@ def measure(plan, result, usage):
         if measured and any(a>b for a,b in zip(summary["armed"],summary["control"])):
             summary["misses"].append("extra frontend wakes or frames over idle control")
     else:
-        media(plan,one("start"),one("end"),rows,summary)
+        media(plan,one("start"),one("end"),rows,result["host"]["display_media"],summary)
     return summary
 
 

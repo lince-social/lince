@@ -53,7 +53,13 @@ fn historical_regression(policy: &Prepared, starts: &[Start]) -> Value {
     })
 }
 
-fn candidate(seed: u64, reinforcement: bool, cohort: &Value, historical: &[Start]) -> Value {
+fn candidate(
+    seed: u64,
+    reinforcement: bool,
+    cohort: &Value,
+    historical: &[Start],
+    previous: &[Start],
+) -> Value {
     let mut trainer = Trainer::new(seed, EPOCHS, reinforcement).unwrap();
     let mut blocks = Vec::new();
     let (mut reserved, mut actual, mut regenerated) = (0_u64, 0_u64, 0_u64);
@@ -124,6 +130,7 @@ fn candidate(seed: u64, reinforcement: bool, cohort: &Value, historical: &[Start
     let artifact = report.artifact.as_deref().unwrap();
     let policy = Prepared::open(artifact).unwrap();
     let regression = historical_regression(&policy, historical);
+    let previous_regression = historical_regression(&policy, previous);
     let replay_steps = if reinforcement {
         let trace: RolloutEvidence = serde_json::from_value(evidence["rollout"].clone()).unwrap();
         assert_eq!(trace.start.split, Split::Train);
@@ -142,6 +149,7 @@ fn candidate(seed: u64, reinforcement: bool, cohort: &Value, historical: &[Start
         "passive":evidence["passive"], "reference":evidence["reference"],
         "learned":evidence["learned"], "regression":evidence["regression"],
         "historical_regression":regression,
+        "previous_regression":previous_regression,
         "stress":evidence["stress"], "half_step_replay":evidence["half_step_replay"],
         "rollout":evidence["rollout"], "stochastic_replay_steps":replay_steps,
     })
@@ -206,11 +214,15 @@ fn matched_swing_policies_across_seeds() {
     assert_eq!(starts.len(), 48);
     let historical: Vec<Start> =
         serde_json::from_str(include_str!("fixtures/geist/v1/swing-a27d8c2b7.json")).unwrap();
+    let previous: Vec<Start> =
+        serde_json::from_str(include_str!("fixtures/geist/v1/swing-e3003a9d6.json")).unwrap();
     assert_eq!(historical.len(), 48);
-    for (i, s) in historical.iter().enumerate() {
+    assert_eq!(previous.len(), 48);
+    let regressions = historical.iter().chain(&previous);
+    for (i, s) in regressions.clone().enumerate() {
         assert_eq!(s.split, Split::Final);
-        assert_eq!(s.target_degrees, swing::TARGETS[i / 16]);
-        for other in historical[..i].iter().chain(&starts) {
+        assert_eq!(s.target_degrees, swing::TARGETS[(i % 48) / 16]);
+        for other in regressions.clone().take(i).chain(&starts) {
             assert_ne!(s.seed, other.seed);
             assert_ne!(s.motion, other.motion);
         }
@@ -221,7 +233,7 @@ fn matched_swing_policies_across_seeds() {
     for reinforcement in [false, true] {
         let first = runs.len();
         for seed in SEEDS {
-            runs.push(candidate(seed, reinforcement, &cohort, &historical));
+            runs.push(candidate(seed, reinforcement, &cohort, &historical, &previous));
         }
         comparisons.push(across_seeds(&runs[first..]));
     }
@@ -237,6 +249,8 @@ fn matched_swing_policies_across_seeds() {
         "step_budget_per_candidate":BUDGET, "final_starts":cohort, "untrained":untrained(&starts),
         "historical_revision":"a27d8c2b734bace655e32cf283b2f99cfcc90774",
         "historical_starts":historical,
+        "previous_revision":"e3003a9d6b3a95fd2d2e70e073c0f307289156de",
+        "previous_starts":previous,
         "comparisons":comparisons, "runs":runs,
     }));
 }

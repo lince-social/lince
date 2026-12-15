@@ -156,6 +156,58 @@ pub struct Episode {
     pub score: Score,
 }
 
+impl Episode {
+    /// Validate a complete fixed-cadence capture before either trainer
+    /// converts it to f32. Compare the original solver readings first so
+    /// rounding cannot hide a gap, reset or misaligned observation.
+    pub(super) fn validate_capture(&self) -> Result<(), String> {
+        let count = self.frames.len();
+        if !TARGETS.contains(&self.start.target_degrees)
+            || !(1..=DECISIONS).contains(&count)
+            || count != usize::from(self.score.decisions)
+            || (!self.score.terminal_failure && count != DECISIONS)
+            || !self.start.motion.rate.is_finite()
+            || !self.start.motion.angle.is_finite()
+        {
+            return Err("incomplete swing capture".into());
+        }
+        let mut state = self.start.motion;
+        let mut previous = state;
+        let mut last_active = None;
+        for (i, f) in self.frames.iter().enumerate() {
+            let at = i as u64 * PERIOD_NS;
+            let observed = if matches!(self.conditions, Conditions::Delayed) { previous } else { state };
+            let partial_end = self.score.terminal_failure && i + 1 == count;
+            if f.at_ns != at
+                || (!partial_end && f.duration_ns != PERIOD_NS)
+                || !(1..=PERIOD_NS).contains(&f.duration_ns)
+                || f.before != state
+                || !f.after.angle.is_finite()
+                || !f.after.rate.is_finite()
+                || f.observation.motion != observed
+                || f.observation.target_rad != f64::from(self.start.target_degrees).to_radians()
+                || f.observation.elapsed_ns != last_active.map(|t: u64| at - t)
+                || !f.observation.mask[0]
+                || !f.applied_nm.is_finite()
+                || f.applied_nm.abs() > Pulse::Positive.torque()
+                || (f.accepted && (!f.observation.mask[f.requested as usize]
+                    || f.applied_nm != f.requested.torque()))
+                || !f.work_j.is_finite()
+                || f.work_j < 0.
+                || !f.reward.is_finite()
+            {
+                return Err(format!("invalid swing capture at decision {i}"));
+            }
+            if f.applied_nm != 0. {
+                last_active = Some(at);
+            }
+            previous = state;
+            state = f.after;
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Peak {
     pub at_s: f64,

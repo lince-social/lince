@@ -64,11 +64,7 @@ pub fn transitions(rows: &[Applied], period_ns: u64) -> Result<Vec<Transition<2,
 }
 
 pub fn from_swing(episode: &Episode, revision: Digest) -> Result<Vec<Transition<2, 1>>, String> {
-    if episode.frames.len() > super::swing::DECISIONS
-        || episode.frames.len() != usize::from(episode.score.decisions)
-    {
-        return Err("incomplete swing capture".into());
-    }
+    episode.validate_capture()?;
     // Preserve the trajectory leading up to a failure. The final subperiod
     // has a different duration, so it cannot enter this fixed-time model.
     let mut frames = episode.frames.as_slice();
@@ -313,6 +309,7 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
     let mut physical = [[0.0; 2]; 8];
     let mut reconstruction = [[0.0; 2]; 8];
     let mut persistence = [0.0; 8];
+    let mut stationary_error = [0.0; 8];
     let mut linear_error = [0.0; 8];
     let mut simulation_error = [0.0; 8];
     let mut count = 0.0;
@@ -347,6 +344,7 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
                         f64::from(decoded_target[j] - row.next_observation[j]).powi(2);
                 }
                 persistence[i] += mse(base, actual);
+                stationary_error[i] += mse(start, row.next_observation);
                 linear_error[i] += mse(estimate, row.next_observation);
                 simulation_error[i] += mse(simulator, row.next_observation);
             }
@@ -361,11 +359,24 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
         )
         .map_err(err)?;
     let average = |x: f64| x / count;
+    // Compare the physical readouts in the same coordinates. A lower
+    // latent loss alone cannot promote the predictor or authorize a force.
+    let decoded = physical.map(|[x, v]| average(0.5 * (x + v)));
+    let direct = linear_error.map(average);
+    let stationary = stationary_error.map(average);
+    let best = std::array::from_fn::<_, 8, _>(|i| {
+        if stationary[i] <= direct[i].min(decoded[i]) {
+            "persistence"
+        } else if direct[i] <= decoded[i] {
+            "linear"
+        } else {
+            "latent"
+        }
+    });
     Ok(Report {
         summary: format!(
-            "Eight-step particle forecast over {} held windows, latent MSE {:.6}",
-            count as usize,
-            average(latent[7]),
+            "Eight-step particle forecast over {} held windows. The {} predictor had the lowest final error. Decoded MSE {:.2e}, linear {:.2e}. The simulator retains control.",
+            count as usize, best[7], decoded[7], direct[7],
         ),
         feasible: metrics.latent_std > 1e-6 && latent[7] < persistence[7],
         simulated_steps: (train.len() + held.len()) as u64 + count as u64 * 8,
@@ -377,7 +388,9 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
             "training_trajectories":(0..16).collect::<Vec<_>>(),
             "held_trajectories":(16..24).collect::<Vec<_>>(), "held_windows":count as usize,
             "target_readout":readout, "linear_readout":autoregressive,
-            "persistence_latent_mse":persistence.map(average), "linear_mse":linear_error.map(average),
+            "persistence_latent_mse":persistence.map(average), "linear_mse":direct,
+            "persistence_state_mse":stationary, "decoded_state_mse":decoded,
+            "lowest_state_error":best, "authority":"owner simulator",
             "owner_mse":simulation_error.map(average), "example_probe":probe, "held_probe":held_probe,
             "held_start":held[0].observation, "actions":held[..8].iter().map(|t|t.action).collect::<Vec<_>>(),
         }),

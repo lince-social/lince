@@ -617,7 +617,7 @@ fn check_particle_windows(
     );
     let mse =
         |a: [f32; 8], b: [f32; 8]| (0..8).map(|k| f64::from(a[k] - b[k]).powi(2)).sum::<f64>() / 8.;
-    let mut errors = [[0.; 7]; 8];
+    let mut errors = [[0.; 8]; 8];
     let mut windows = 0_u32;
     for id in first..end {
         let phase = id as f32 * 0.73;
@@ -646,6 +646,7 @@ fn check_particle_windows(
                     row[3 + j] +=
                         f64::from(decode(&target, prediction, j) as f32 - truth[j]).powi(2);
                     row[5 + j] += f64::from(decode(&target, actual, j) as f32 - truth[j]).powi(2);
+                    row[7] += f64::from(states[start][j] - truth[j]).powi(2) * 0.5;
                 }
             }
             windows += 1;
@@ -653,11 +654,23 @@ fn check_particle_windows(
     }
     assert_eq!(spec["held_windows"], windows);
     assert_eq!(evidence["held_windows"], windows);
+    assert_eq!(evidence["authority"], "owner simulator");
     for (k, row) in errors.into_iter().enumerate() {
         let avg = row.map(|s| s / f64::from(windows));
         close(&evidence["latent_mse"][k], avg[0]);
         close(&evidence["persistence_latent_mse"][k], avg[1]);
         close(&evidence["linear_mse"][k], avg[2]);
+        let decoded = (avg[3] + avg[4]) / 2.;
+        close(&evidence["decoded_state_mse"][k], decoded);
+        close(&evidence["persistence_state_mse"][k], avg[7]);
+        let winner = [("persistence", avg[7]), ("linear", avg[2]), ("latent", decoded)]
+            .into_iter()
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .unwrap();
+        assert_eq!(evidence["lowest_state_error"][k], winner.0);
+        // The fixture has an affine recurrence. The direct predictor must
+        // recover it on every held horizon at f32 precision.
+        assert!(avg[2] < 1e-12);
         for j in 0..2 {
             close(&evidence["position_velocity_mse"][k][j], avg[3 + j]);
             close(&evidence["target_reconstruction_mse"][k][j], avg[5 + j]);

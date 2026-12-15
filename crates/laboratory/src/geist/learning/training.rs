@@ -17,7 +17,7 @@ pub use trace::RolloutEvidence;
 const BATCH: usize = 128;
 const RUNS: usize = 8;
 const TRAIN: usize = 64 * 3;
-const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/phase-1/critic-2/splits-3/checkpoint-3";
+const ENGINE: &str = "hinge-rk4-1ms/energy-1/adam-1/phase-2/critic-3/splits-4/checkpoint-4";
 const CHECKPOINT_LIMIT: usize = 2_000_000;
 const DATA_SEED: u64 = 0x6d92_c7b1_f973_c15a;
 
@@ -90,20 +90,20 @@ pub fn starts(split: Split) -> Vec<Start> {
 }
 
 /// A new training horizon gets a new frozen exam. Keep matched starts across
-/// optimization seeds and methods for the same horizon. Quarter-grid starts
-/// exclude training, validation, stress, regression and both earlier exams
-/// (the original grid and the half-grid fit).
+/// optimization seeds and methods for the same horizon. Three-quarter-grid
+/// starts exclude training, validation, stress, regression and earlier exams
+/// on the full, half and quarter grids.
 pub fn final_starts(epochs: u8) -> Result<Vec<Start>, String> {
     if !(1..=20).contains(&epochs) {
         return Err("choose 1 to 20 epochs".into());
     }
-    let mut generator = Random(DATA_SEED ^ (u64::from(epochs) << 48) ^ 0x3691_5fbe_44af_fa79);
+    let mut generator = Random(DATA_SEED ^ (u64::from(epochs) << 48) ^ 0x91ce_a624_51f3_70d5);
     let mut out = Vec::with_capacity(48);
     for target_degrees in TARGETS {
         for _ in 0..16 {
             let seed = generator.next();
             let mut rng = Random(seed);
-            let mut uniform = || f64::from(rng.uniform()) + 0.25 / 16_777_216.0;
+            let mut uniform = || f64::from(rng.uniform()) + 0.75 / 16_777_216.0;
             let motion = Motion {
                 angle: (10.0 * uniform() - 5.0).to_radians(),
                 rate: 0.2 * uniform() - 0.1,
@@ -225,28 +225,13 @@ fn compare(
 }
 
 fn labels(episode: &Episode, out: &mut Vec<Label>, histogram: &mut [u32; 3]) -> Result<(), String> {
-    if episode.start.split != Split::Train
-        || episode.frames.is_empty()
-        || episode.frames.len() != usize::from(episode.score.decisions)
-        || episode.frames.len() > swing::DECISIONS
-        || (!episode.score.terminal_failure && episode.frames.len() != swing::DECISIONS)
-    {
+    if episode.start.split != Split::Train {
         return Err("only complete training episodes can teach a policy".into());
     }
-    for (i, f) in episode.frames.iter().enumerate() {
+    episode.validate_capture()?;
+    for f in &episode.frames {
         let x = f.observation.features();
-        let partial_end = episode.score.terminal_failure && i + 1 == episode.frames.len();
-        if f.at_ns != i as u64 * swing::PERIOD_NS
-            || !f.observation.mask[0]
-            || f.observation.target_rad != f64::from(episode.start.target_degrees).to_radians()
-            || (i == 0 && f.before != episode.start.motion)
-            || !f.applied_nm.is_finite()
-            || (f.accepted && f.applied_nm != f.requested.torque())
-            || (!partial_end && f.duration_ns != swing::PERIOD_NS)
-            || !(1..=swing::PERIOD_NS).contains(&f.duration_ns)
-            || (i > 0 && episode.frames[i - 1].after != f.before)
-            || !x.iter().all(|s| s.is_finite())
-        {
+        if !x.iter().all(|s| s.is_finite()) {
             return Err("invalid demonstration chronology or features".into());
         }
         if f.accepted && f.observation.mask[f.requested as usize] {
@@ -351,9 +336,19 @@ fn critic_features(x: &[f32; 6], decision: usize) -> [f32; 5] {
     let target = x[3] * std::f32::consts::FRAC_PI_6;
     let gap = (9.81 * (x[1] - target.cos()) - 2.0 * x[2].powi(2)).abs();
     let remaining = swing::DECISIONS.saturating_sub(decision);
-    let seconds = (swing::PERIOD_NS as f32 * 1e-9) * (1. - 0.99_f32.powi(remaining as i32))
-        / (1. - 0.99);
-    [gap * seconds, gap * gap, x[2].abs(), x[3], 1.]
+    let dt = swing::PERIOD_NS as f32 * 1e-9;
+    let seconds = dt * (1. - 0.99_f32.powi(remaining as i32)) / (1. - 0.99);
+    // A small energy error can be removed over a few decisions. Use a
+    // quadratic basin for the initial value estimate within four pulses
+    // of the target. Keep the measured absolute-error reward unchanged.
+    let peak_rate = (2. * 9.81 * (1. - target.cos())).sqrt();
+    let width = Pulse::Positive.torque() as f32 * peak_rate * (seconds - dt).clamp(0., 4. * dt);
+    let cost = if gap < width {
+        0.5 * gap * gap / width
+    } else {
+        gap - 0.5 * width
+    };
+    [cost * seconds, gap * gap, x[2].abs(), x[3], 1.]
 }
 
 fn value(critic: &[f32; 5], features: &[f32; 5]) -> f32 {
@@ -514,7 +509,7 @@ impl Trainer {
             seed,
             epochs,
             reinforcement,
-            actor: Network::swing(seed),
+            actor: if reinforcement { Network::reinforcement(seed) } else { Network::swing(seed) },
             adam: Adam::new(schema),
             critic: if reinforcement {
                 [-1., 0., 0., 0., 0.]
@@ -961,6 +956,11 @@ mod tests {
         assert!(advantage(moving, 0).abs() < 1e-5);
         moving[2] *= -1.;
         assert!(advantage(moving, 0).abs() < 1e-5);
+        // One pulse short of the target costs less than carrying that
+        // entire error for the discounted lifetime of the episode.
+        moving[2] += 0.005;
+        let gap = (9.81 * (1. - target.cos()) - 2. * moving[2].powi(2)).abs();
+        assert!(advantage(moving, 0) < 0. && advantage(moving, 0).abs() < gap);
         let last = advantage(rest, swing::DECISIONS - 1);
         assert!((last + 0.02 * 9.81 * (1. - target.cos())).abs() < 1e-6);
         assert_eq!(advantage(rest, swing::DECISIONS), 0.);

@@ -121,6 +121,32 @@ fn splits_are_disjoint_and_rollout_bootstraps_once_per_segment() {
 }
 
 #[test]
+fn forecast_and_policy_training_validate_the_original_clock_and_delayed_reading() {
+    let start = training::starts(Split::Train)[0];
+    let capture = swing::trial(start, Conditions::Delayed, 1_000_000, true, |_| {
+        Ok(Pulse::Pass)
+    }).unwrap();
+    let revision = [3; 32];
+    assert!(predict::from_swing(&capture, revision).is_ok());
+    let reject = |episode: swing::Episode| {
+        assert!(predict::from_swing(&episode, revision).is_err());
+        let policy = Network::new(Schema::AngleRateTarget, 7);
+        assert!(training::fine_tune(policy, &[episode], 7, 1, || false).is_err());
+    };
+    let mut changed = capture.clone();
+    changed.frames[1].observation.motion = changed.frames[1].before;
+    reject(changed);
+    let mut changed = capture.clone();
+    let prior = changed.frames[1].before.rate;
+    changed.frames[1].before.rate = prior.next_up();
+    assert_eq!(prior as f32, prior.next_up() as f32);
+    reject(changed);
+    let mut changed = capture;
+    changed.frames.last_mut().unwrap().after.angle = f64::NAN;
+    reject(changed);
+}
+
+#[test]
 fn demonstration_can_be_corrected_without_training_on_evaluation_data() {
     let start = training::starts(Split::Train)[0];
     let demo = swing::trial(start, Conditions::Nominal, 1_000_000, true, |o| {
@@ -690,12 +716,12 @@ fn final_comparisons_are_matched_and_disjoint_from_earlier_trials() {
             assert_eq!(s.split, Split::Final);
             assert_ne!(s.motion, Motion::default());
             assert!(occupied.insert((s.motion.angle.to_bits(), s.motion.rate.to_bits())));
-            // Earlier published starts occupy the full or half grid.
+            // Earlier published starts occupy the full, half or quarter grid.
             for x in [
                 (s.motion.angle.to_degrees() + 5.) / 10.,
                 (s.motion.rate + 0.1) / 0.2,
             ] {
-                assert!(((x * 16_777_216.).fract() - 0.25).abs() < 1e-7);
+                assert!(((x * 16_777_216.).fract() - 0.75).abs() < 1e-7);
             }
         }
     }

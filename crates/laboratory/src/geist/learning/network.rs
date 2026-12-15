@@ -80,6 +80,23 @@ impl Network {
         policy
     }
 
+    /// Resolve the direction of motion even when one pulse is enough to
+    /// reverse it. A controller insensitive to these rates can get stuck at
+    /// the static displacement of a constant torque. All projections and
+    /// their connections to the policy remain trainable.
+    pub(super) fn reinforcement(seed: u64) -> Self {
+        let mut policy = Self::swing(seed);
+        let dt = super::swing::PERIOD_NS as f32 * 1e-9;
+        let pulse_speed = dt * Pulse::Positive.torque() as f32;
+        for (row, pulses) in policy.weights.chunks_exact_mut(4).skip(24).zip([1., -1., 10., -10.]) {
+            row.copy_from_slice(&[0., 0., 2. / (pulses * pulse_speed), 0.]);
+        }
+        // Equal prior mass for inaction and an intervention. Within the
+        // latter, both directions begin with the same prior.
+        policy.weights[5 * H + B3 + Pulse::Pass as usize] = std::f32::consts::LN_2;
+        policy
+    }
+
     pub fn schema(&self) -> Schema {
         self.schema
     }

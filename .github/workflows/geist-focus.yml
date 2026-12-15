@@ -46,7 +46,7 @@ jobs:
         id: cache
         with:
           scope: geist-${{ matrix.lane }}
-          fallback-scope: ${{ matrix.lane == 'studies' && 'geist-release' || 'geist-joined' }}
+          fallback-scope: ${{ (matrix.lane == 'studies' || matrix.lane == 'learning' || matrix.lane == 'host') && 'geist-release' || 'geist-joined' }}
       - name: Exercise selected owners and preserve every failure
         shell: bash
         run: |

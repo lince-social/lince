@@ -104,7 +104,7 @@ def binaries(directory, lane, revision, expected):
         for program, meta in suite["programs"].items():
             require(Path(program).name == program and program in hashes and os.access(dest / program, os.X_OK),
                     f"Missing executable {program}")
-            if lane == "release":
+            if lane in {"release", "focus-host"}:
                 require(meta["profile"]["opt_level"] == "3" and not meta["profile"]["debug_assertions"],
                         f"Unoptimized executable {program}")
     actual = {p.relative_to(dest).as_posix(): digest(p) for p in dest.rglob("*")
@@ -139,7 +139,9 @@ def main():
     payload.mkdir()
     unpack_zip(archive, payload)
     info.update(run=args.run, revision=revision)
-    if args.lane in {"release", "suite", "display"}:
+    if args.lane == "focus-host":
+        require((payload / "revision").read_text().strip() == revision, "Wrong host revision")
+    if args.lane in {"release", "suite", "display", "focus-host"}:
         info.update(binaries(payload, args.lane, revision, args.archive_sha256))
     elif args.lane.startswith("focus-"):
         require((payload / "revision").read_text().strip() == revision, "Wrong focused revision")

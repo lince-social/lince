@@ -59,6 +59,20 @@ case "$LANE" in
     export LINCE_GEIST_MEASUREMENT="$PWD/target/geist-focus/seeds.json"
     exercise --release -p lince-laboratory --test geist_seeds -- --ignored --test-threads=1
     ;;
+  host)
+    # Rebuild and exercise only the optimized library needed for the
+    # reference disk and idle profiles. Its release flags match integration.
+    export CARGO_PROFILE_RELEASE_LTO=thin
+    bash .github/actions/linux-build/ubuntu.sh patchelf
+    cargo test --locked --release --lib --no-run -p lince-laboratory \
+      --message-format=json-render-diagnostics | tee target/host.jsonl \
+      | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
+    python3 -IB .github/scripts/geist_bundle.py target/host.jsonl --host-only
+    target/geist-suite/test-laboratory-geist_host geist::adoption:: --test-threads=1
+    tar -C target -cf - geist-suite | pigz -1 > target/geist-focus/geist-focus-host.tar.gz
+    (cd target/geist-focus && sha256sum geist-focus-host.tar.gz > geist-focus-host.tar.gz.sha256)
+    cat target/geist-focus/geist-focus-host.tar.gz.sha256 >> "$GITHUB_STEP_SUMMARY"
+    ;;
   cell)
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"

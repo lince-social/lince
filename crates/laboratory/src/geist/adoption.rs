@@ -231,9 +231,11 @@ impl<'a> Branch<'a> {
         Ok(branch)
     }
 
-    // Published heads form one immutable chain. A receipt is written only after
-    // HEAD is durable. The next opener repairs a crash in the intervening gap
-    // before allowing another writer. Thus retries need no walk of the history.
+    // HEAD is itself the durable receipt for the latest decision. The
+    // transaction index is derived only after that decision. A crash before
+    // the next preparation can lose the index entry but cannot lose HEAD.
+    // Reopen repairs the entry before admitting a writer. The durable intent
+    // barrier syncs this entry before a successor can ever replace HEAD.
     fn receipt(&self, transaction: Digest) -> Result<Option<Digest>, String> {
         let name = format!("receipt-{}", blake3::Hash::from_bytes(transaction));
         match read(&self.dir.join(name), 32) {
@@ -262,15 +264,26 @@ impl<'a> Branch<'a> {
         match self.receipt(transaction)? {
             Some(h) if h == root => Ok(()),
             Some(_) => Err("conflicting receipt".into()),
-            None => self.write(
-                &format!("receipt-{}", blake3::Hash::from_bytes(transaction)),
-                &root,
-            ),
+            None => {
+                if self.read_head()? != Some(root) {
+                    return Err("Cannot index an unpublished generation".into());
+                }
+                // HEAD is replaced by rename and never edited in place. Link
+                // its immutable, synced bytes instead of issuing two extra
+                // write barriers for a second copy of the same 32 bytes.
+                let index = format!("receipt-{}", blake3::Hash::from_bytes(transaction));
+                if fs::hard_link(self.dir.join("HEAD"), self.dir.join(&index)).is_err() {
+                    // Branches on filesystems without hard links retain the
+                    // original format and durability guarantees.
+                    self.write(&index, &root)?;
+                }
+                Ok(())
+            }
         }
     }
 
     fn cleanup(&self) -> Result<(), String> {
-        for name in ["writing", "intent"] {
+        for name in ["writing", "intent", "prepared-head"] {
             match fs::remove_file(self.dir.join(name)) {
                 Ok(()) => (),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => (),
@@ -287,12 +300,18 @@ impl<'a> Branch<'a> {
     }
 
     fn write(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
+        self.stage(name, bytes)?;
+        self.sync()
+    }
+
+    // Every file has durable content. The last write of the preparation
+    // group syncs all of its directory entries before validation can begin.
+    fn stage(&self, name: &str, bytes: &[u8]) -> Result<(), String> {
         let path = self.dir.join("writing");
         let mut file = File::create(&path).map_err(io_error)?;
         file.write_all(bytes).map_err(io_error)?;
         file.sync_all().map_err(io_error)?;
-        fs::rename(path, self.dir.join(name)).map_err(io_error)?;
-        self.sync()
+        fs::rename(path, self.dir.join(name)).map_err(io_error)
     }
 
     fn blob(&self, hash: Digest, cap: usize) -> Result<Vec<u8>, String> {
@@ -310,7 +329,7 @@ impl<'a> Branch<'a> {
         if self.dir.join(&name).try_exists().map_err(io_error)? {
             self.blob(hash, bytes.len())?;
         } else {
-            self.write(&name, bytes)?;
+            self.stage(&name, bytes)?;
         }
         Ok(hash)
     }
@@ -492,16 +511,23 @@ impl<'a> Branch<'a> {
             at(Phase::Stored(*kind))?;
         }
         let root = self.put(&bytes)?;
+        // This private pointer is not a decision. Prepare and sync it with
+        // the objects before the final authority check. Journal recovery
+        // never consults it and still requires the native receipt.
+        self.write("prepared-head", &root)?;
         at(Phase::Prepared)?;
         if let Err(e) = decide(self, &manifest, root) {
             self.cleanup()?;
             return Err(e);
         }
-        self.write("HEAD", &root)?;
-        at(Phase::Head)?;
-        self.acknowledge(root, manifest.transaction)?;
-        self.cleanup()?;
+        fs::rename(self.dir.join("prepared-head"), self.dir.join("HEAD")).map_err(io_error)?;
+        let cleanup = self.cleanup();
+        // One directory sync makes the already-synced pointer authoritative.
+        // Always attempt it even if retiring the prepare record failed.
         self.sync()?;
+        at(Phase::Head)?;
+        cleanup?;
+        self.acknowledge(root, manifest.transaction)?;
         at(Phase::Published)?;
         at(Phase::Acknowledged)?;
         Ok(root)
@@ -713,6 +739,48 @@ mod tests {
                 "validations":101,"recovered_receipts":101,"duplicate_retries":101
             }));
         }
+    }
+
+    #[test]
+    fn lost_transaction_index_repairs_before_replacement_without_admitting_staged_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut change = Proposal {
+            parent: None,
+            actor: [8; 32],
+            transaction: [9; 32],
+            source: [7; 32],
+            reservations: BTreeMap::new(),
+            products: [(Product::Evidence,vec![6;4096])].into(),
+        };
+        let first = {
+            let mut branch = Branch::open(dir.path()).unwrap();
+            branch.publish(&change, |_|Ok(())).unwrap()
+        };
+        // The directory sync already made HEAD durable. Simulate losing
+        // only the secondary name, followed by a failed revalidation.
+        let index = dir.path().join(format!("receipt-{}",blake3::Hash::from_bytes(change.transaction)));
+        fs::remove_file(&index).unwrap();
+        let mut branch = Branch::open(dir.path()).unwrap();
+        assert_eq!(branch.published(change.actor,change.transaction).unwrap(),Some(first));
+        assert_eq!(branch.publish(&change, |_|panic!("lost reply re-applied an edit")).unwrap(),first);
+        let original = change.transaction;
+        change.transaction = [10;32];
+        change.parent = Some(first);
+        change.products.insert(Product::Evidence,vec![7;4096]);
+        let prepared = digest(&encode(&change.manifest().unwrap()).unwrap());
+        assert!(branch.publish(&change, |_|Err("grant revoked".into())).is_err());
+        assert_eq!(branch.head().unwrap(),Some(first));
+        assert!(branch.manifest(prepared).is_err());
+        assert!(!dir.path().join("prepared-head").exists());
+        assert!(branch.published(change.actor,change.transaction).unwrap().is_none());
+        let second = branch.publish(&change, |_|Ok(())).unwrap();
+        assert_eq!(prepared,second);
+        drop(branch);
+        let recovered = Branch::open(dir.path()).unwrap();
+        assert_eq!(recovered.head().unwrap(),Some(second));
+        assert_eq!(recovered.published(change.actor,original).unwrap(),Some(first));
+        assert_eq!(recovered.product(first,Product::Evidence).unwrap(),vec![6;4096]);
+        assert_eq!(recovered.product(second,Product::Evidence).unwrap(),vec![7;4096]);
     }
 
     #[test]

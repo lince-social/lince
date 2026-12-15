@@ -50,7 +50,14 @@ for line in Path(sys.argv[1]).read_text().splitlines():
     shutil.copy2(path,root / name)
 
 required = {"lince-laboratory-worker", "test-laboratory-geist", "test-laboratory-geist_learning"}
-if "--measurements" in sys.argv:
+if "--host-only" in sys.argv:
+    required = {"test-laboratory-geist_host"}
+    if set(manifest["programs"]) != required:
+        raise SystemExit("Expected exactly the optimized host library")
+    profile = manifest["programs"]["test-laboratory-geist_host"]["profile"]
+    if profile["opt_level"] != "3" or profile["debug_assertions"]:
+        raise SystemExit("Unoptimized host library")
+elif "--measurements" in sys.argv:
     required.update({"test-laboratory-geist_timing", "test-laboratory-geist_allocations",
                      "test-laboratory-geist_seeds", "test-laboratory-geist_host", "test-cell-geist_dispatch"})
 else:

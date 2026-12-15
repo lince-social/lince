@@ -44,6 +44,8 @@ mod catalogue;
 mod recovery;
 #[path = "geist_coverage/access.rs"]
 mod access;
+#[path = "geist_coverage/identity.rs"]
+mod identity;
 #[path = "geist_coverage/program.rs"]
 mod program;
 #[path = "geist_coverage/karma.rs"]
@@ -140,6 +142,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(food,out,Box::pin(catalogue::food(&mut out)).await);
     group!(recovery,out,Box::pin(recovery::exercise(&mut out)).await);
     group!(permissions,out,Box::pin(access::permissions(&mut out)).await);
+    group!(identity,out,Box::pin(identity::exercise(&mut out)).await);
     group!(people,out,Box::pin(access::people(&mut out)).await);
     group!(visibility,out,Box::pin(access::visibility(&mut out)).await);
     group!(predicates,out,Box::pin(transfers::predicates(&mut out)).await);

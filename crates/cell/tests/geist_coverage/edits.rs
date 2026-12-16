@@ -64,7 +64,7 @@ pub(super) async fn text(out:&mut Receipts) {
         target:uid.clone(),head:Some("New title".into()),body:Some("First".into()),
     }).await;
     let text=engine.doc_text(&uid).await.unwrap();
-    assert_eq!(text,("New title".into(),"First".into()));
+    assert_eq!(text,("New title".to_owned(),"First".to_owned()));
     save(out,"engine/edit-record-text",&direct,&json!(text));
     let snapshot=engine.collab_snapshot(&uid).await.unwrap();
     let mut doc=TextReplica::from_snapshot(&snapshot).unwrap();
@@ -73,7 +73,7 @@ pub(super) async fn text(out:&mut Receipts) {
         update_base64:doc.take_update().unwrap().unwrap(),
     })).await;
     let text=engine.doc_text(&uid).await.unwrap();
-    assert_eq!(text,("New title".into(),"First revision".into()));
+    assert_eq!(text,("New title".to_owned(),"First revision".to_owned()));
     save(out,"engine.record-change/text",&changed,&json!(text));
 }
 
@@ -130,4 +130,111 @@ pub(super) async fn assertions(out:&mut Receipts) {
     let rows=store::assertions::for_subjects(pool,std::slice::from_ref(&uid)).await.unwrap();
     assert!(rows.iter().all(|r|r.uid!=assertion));
     save(out,"engine.record-change/retract_assertion",&changed,&json!({"removed":assertion}));
+}
+
+pub(super) async fn draft(out:&mut Receipts) {
+    let (engine,_home)=host().await;
+    create(&engine).await;
+    let draft=engine::record_creation::Draft {
+        head:"Field notes".into(),body:"Private text".into(),
+        slug:Some("field-notes".into()),quantity:"3.125".into(),..Default::default()
+    };
+    let uid=draft.uid.clone();
+    let created=execute(&engine,Action::CreateRecordDraft {draft}).await;
+    assert_eq!(created["created"],uid);
+    let row=store::records::get(&engine.store.pool,&uid).await.unwrap().unwrap();
+    assert_eq!(row.head,"Field notes");
+    assert_eq!(row.body,"Private text");
+    assert_eq!(row.quantity.to_string(),"3.125");
+    save(out,"engine/create-record-draft",&created,&json!([row.uid,row.slug,row.quantity]));
+    let shape=json!({"status":"verified","position":3});
+    let changed=execute(&engine,Action::SetExtension {
+        target:uid.clone(),namespace:"private.fixture".into(),fds:shape.clone(),
+    }).await;
+    let actual=store::records::get_extension(&engine.store.pool,&uid,"private.fixture").await.unwrap().unwrap();
+    assert_eq!(actual,shape);
+    save(out,"engine/set-extension",&changed,&actual);
+}
+
+pub(super) async fn component(out:&mut Receipts) {
+    use nucleus::component::{ComponentState,Composition,Document,Part};
+    let (engine,_home)=host().await;
+    create(&engine).await;
+    let name="Private composition";
+    let body=Document::encode(Composition {
+        name:name.into(),origin:None,parts:vec![Part {
+            id:"content".into(),settings:Default::default(),events:Vec::new(),position:[0,0],size:[160,64],
+            component:ComponentState::Text {text:"Readback".into()},
+        }],
+    }).unwrap();
+    let created=execute(&engine,Action::CreateCustomComponent {head:name.into(),body:body.clone()}).await;
+    let uid=created["created"].as_str().unwrap();
+    let row=store::records::get(&engine.store.pool,uid).await.unwrap().unwrap();
+    assert_eq!(row.head,name);
+    assert_eq!(row.body,body);
+    assert_eq!(Document::decode(&row.body).unwrap().composition.parts.len(),1);
+    save(out,"engine/create-custom-component",&created,&json!([row.uid,row.body]));
+}
+
+pub(super) async fn extensions(out:&mut Receipts) {
+    use nucleus::record_extension::{Field,FieldKind,Request as Extension,Schema,SCHEMA_NAMESPACE,VALUES_NAMESPACE};
+    let (engine,_home)=host().await;
+    let uid=create(&engine).await;
+    let pool=&engine.store.pool;
+    let read=|target:Option<&str>,request:&Extension|json!({"do":"read","call":{
+        "owner":"engine","version":1,"member":"record-extensions","args":{"target":target,"request":request},
+    }});
+    let mut schema=Schema {name:"Private form".into(),fields:vec![Field {
+        id:"note".into(),name:"Note".into(),kind:FieldKind::Text,archived:false,choices:vec![],
+    }]};
+    let request=Extension::Create {id:nucleus::new_uid("op"),schema:schema.clone()};
+    assert!(send(&engine,read(None,&request)).await.is_err());
+    let created=execute(&engine,Action::RecordExtensions {target:None,request}).await;
+    let id=created["created"].as_str().unwrap();
+    let current=store::records::get_extension(pool,id,SCHEMA_NAMESPACE).await.unwrap().unwrap();
+    assert_eq!(current["revision"],1);
+    assert_eq!(current["schema"],json!(schema));
+    save(out,"engine.record-extensions/create",&created,&current);
+
+    schema.fields[0].name="Annotation".into();
+    let request=Extension::Save {id:nucleus::new_uid("op"),expected_revision:1,schema:schema.clone()};
+    assert!(send(&engine,read(Some(id),&request)).await.is_err());
+    let saved=execute(&engine,Action::RecordExtensions {target:Some(id.into()),request}).await;
+    let current=store::records::get_extension(pool,id,SCHEMA_NAMESPACE).await.unwrap().unwrap();
+    assert_eq!(current["revision"],2);
+    assert_eq!(current["schema"],json!(schema));
+    save(out,"engine.record-extensions/save",&saved,&current);
+
+    let request=Extension::Apply {
+        id:nucleus::new_uid("op"),schema:id.into(),expected_revision:0,expected_schema_revision:2,
+        values:[("note".into(),json!("Verified"))].into(),remove:false,
+    };
+    assert!(send(&engine,read(Some(&uid),&request)).await.is_err());
+    assert!(store::records::get_extension(pool,&uid,VALUES_NAMESPACE).await.unwrap().is_none());
+    let applied=execute(&engine,Action::RecordExtensions {target:Some(uid.clone()),request}).await;
+    let extension=store::records::get_extension(pool,&uid,VALUES_NAMESPACE).await.unwrap().unwrap();
+    save(out,"engine.record-extensions/apply",&applied,&extension);
+
+    let request=Extension::Inspect {catalog:false,schemas:vec![id.into()]};
+    let inspect=read(Some(&uid),&request);
+    let action=Action::RecordExtensions {target:Some(uid.clone()),request};
+    assert!(action.observes_state());
+    assert!(!action.requires_behavior_review());
+    assert!(engine.authorize_action(&action,Some("absent-login")).await.is_err());
+    assert!(engine.geist(Some("absent-login"),serde_json::from_value(inspect.clone()).unwrap()).await.is_err());
+    let observed=send(&engine,inspect).await.unwrap();
+    let data=&observed["data"];
+    assert_eq!(data["record"],uid);
+    assert_eq!(data["schemas"][0]["uid"],id);
+    assert_eq!(data["schemas"][0]["revision"],2);
+    assert_eq!(data["values"][id]["fields"]["note"],"Verified");
+    assert_eq!(data["values"][id]["revision"],1);
+    assert_eq!(store::records::get_extension(pool,&uid,VALUES_NAMESPACE).await.unwrap().unwrap(),extension);
+    let proof=json!({"kind":"authorized record extension reading",
+        "readback":nucleus::json::sha256_hex(data).unwrap(),
+        "refusal":"missing actor permission, Create, Save and Apply refused at the read address",
+    });
+    for key in ["engine/record-extensions","engine.record-extensions/inspect"] {
+        out.insert(key.into(),proof.clone());
+    }
 }

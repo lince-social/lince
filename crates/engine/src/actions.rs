@@ -1466,6 +1466,9 @@ impl Action {
                 }
             )
             || matches!(self,Action::Identity {request} if !request.is_mutation())
+            || matches!(self,Action::RecordExtensions {
+                request: nucleus::record_extension::Request::Inspect { .. }, ..
+            })
             || matches!(self,Action::TrustAnalysis {request,..} if !request.is_mutation())
             || matches!(self,Action::Vocabulary {request} if !request.is_mutation())
     }

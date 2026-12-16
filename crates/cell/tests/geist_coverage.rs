@@ -156,6 +156,9 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(record_text,out,Box::pin(edits::text(&mut out)).await);
     group!(work_edits,out,Box::pin(edits::work(&mut out)).await);
     group!(assertion_edits,out,Box::pin(edits::assertions(&mut out)).await);
+    group!(draft_edits,out,Box::pin(edits::draft(&mut out)).await);
+    group!(custom_component,out,Box::pin(edits::component(&mut out)).await);
+    group!(extension_edits,out,Box::pin(edits::extensions(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(train_request,out,Box::pin(management::laboratory_request(&mut out,"train")).await);
     #[cfg(target_os="linux")]

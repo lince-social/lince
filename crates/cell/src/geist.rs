@@ -466,9 +466,18 @@ impl engine::geist::Host for Host {
             Rehearse { draft, snapshot } => nucleus::geist::graph::rehearse(&draft, *snapshot),
             RevisionPlan { binding, draft } => ctx.revision_plan(&binding,&draft).await,
             Switch { binding, draft, approval } => ctx.publish_revision(*draft,Some(binding),Some(&approval)).await,
-            Find { query, status } => {
+            Find { query, status, selection } => {
                 if query.len()>256 {return Err("Use a shorter search".into());}
                 let term=query.to_lowercase();
+                if let Some(selection) = selection {
+                    // Capture task-local authority before leaving the request
+                    // executor. Archive I/O never runs on the input dispatcher.
+                    let origin = engine::operation_origin::current_fiote();
+                    let store = ctx.store.clone();
+                    return tokio::task::spawn_blocking(move || {
+                        store.for_subject(origin, &selection, &term, status.as_deref())
+                    }).await.map_err(error)?;
+                }
                 let mut list=ctx.store.list()?;
                 if let Some(items)=list.as_array_mut() {
                     items.retain(|item|status.as_ref().is_none_or(|s|item["status"]==s.as_str())

@@ -37,6 +37,21 @@ fn behavior_editor_follows_the_selected_occurrence_and_refuses_an_empty_selectio
         stage.place(panel, [48., 12.], [300., 576.], Lod::Live);
         stage.pump();
         let w = stage.w();
+        for title in [
+            "Observe",
+            "Behaviors on this item",
+            "Attach rule or model",
+            "Teach",
+            "Find a solution",
+        ] {
+            assert!(
+                w.rows
+                    .semantics
+                    .iter()
+                    .any(|(&n, s)| w.rows.is_live(n) && s.name.as_deref() == Some(title)),
+                "missing selection shortcut {title}"
+            );
+        }
         let drafts: Vec<_> = w
             .rows
             .semantics

@@ -4,8 +4,9 @@ mod controller;
 mod guided;
 mod reuse;
 
-pub(super) fn controls(w: &mut World, p: NodeIdx, e: Editor) {
-    accordion(w, p, "geist-training", "Train and compare", move |w, p| {
+pub(super) fn controls(w: &mut World, p: NodeIdx, e: Editor, selection:bool) {
+    let title=if selection {"Teach"}else{"Train and compare"};
+    accordion(w, p, "geist-training", title, move |w, p| {
         training(w, p, e)
     });
     accordion(w, p, "geist-site", "Design alternatives", move |w, p| {

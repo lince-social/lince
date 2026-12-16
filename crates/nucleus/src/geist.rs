@@ -210,6 +210,17 @@ pub enum Change {
     Remove,
 }
 
+/// A selection is an exact owner identity. A reused screen label, a different
+/// owner with the same id, or a substring in an argument never selects a binding.
+#[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct BindingSelection {
+    pub owner: String,
+    pub subject: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+
 /// A direct operator and an automation use the same draft. Management
 /// operations are kept outside the model's decision language.
 #[derive(Clone, Debug, Deserialize, Serialize, JsonSchema)]
@@ -268,7 +279,13 @@ pub enum Request {
     Migrate { draft: Box<Draft>, mapping: Box<graph::Migration> },
     RevisionPlan { binding: Revision, draft: Box<Draft> },
     Switch { binding: Revision, draft: Box<Draft>, approval: String },
-    Find { query: String, #[serde(default)] status: Option<String> },
+    Find {
+        query: String,
+        #[serde(default)]
+        status: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        selection: Option<BindingSelection>,
+    },
     Retarget { draft: Box<Draft>, role: String, members: Vec<String> },
     Validate {
         draft: Box<Draft>,

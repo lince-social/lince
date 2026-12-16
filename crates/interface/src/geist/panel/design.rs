@@ -53,14 +53,14 @@ pub(super) fn review_room(w: &mut World, p: NodeIdx, editor: Editor,
     });
 }
 
-pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor) {
+pub(super) fn controls(w: &mut World, p: NodeIdx, editor: Editor, entry:Option<NodeIdx>) {
     simulation::controls(w, p, editor);
     layers::controls(w, p, editor);
     accordion(
         w,
-        p,
+        entry.unwrap_or(p),
         "geist-scenario-training",
-        "Scenario experiments",
+        if entry.is_some() {"Find a solution"}else{"Scenario experiments"},
         move |w, p| experiments(w, p, editor),
     );
     accordion(

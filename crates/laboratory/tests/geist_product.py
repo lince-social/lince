@@ -95,6 +95,7 @@ JOINS = {
     "06": ("budget_identity_and_cycle_fail_before_collection",
            "editing_the_draft_or_any_target_keeps_late_receipts_read_only",
            "behavior_editor_follows_the_selected_occurrence_and_refuses_an_empty_selection",
+           "selection_pages_use_owner_and_occurrence_and_release_only_the_chosen_revision",
            "proposal_obeys_the_live_revision_cancellation_and_operator_grant",
            "observing_the_same_room_keeps_targets_and_charges_prior_work",
            "scripted_and_native_entry_share_the_same_resolver_and_grant",

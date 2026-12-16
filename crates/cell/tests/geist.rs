@@ -2,6 +2,8 @@
 //! unknown to the Cell at compile time. No fixtures share the operator's data.
 #[path = "geist/lifecycle.rs"]
 mod lifecycle;
+#[path = "geist/selection.rs"]
+mod selection;
 #[cfg(target_os = "linux")]
 #[path = "geist/restart.rs"]
 mod restart;

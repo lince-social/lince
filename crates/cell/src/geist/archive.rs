@@ -1,6 +1,7 @@
 //! Private, durable binding heads. Decisions are separate from the head so
 //! reopening a binding does not load its entire observation history.
 use super::*;
+mod selection;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
@@ -300,9 +301,7 @@ impl Private {
     pub fn save(&self, head: &Head) -> Result<(), String> {
         write(&self.head(&head.binding.uid), head)
     }
-    pub fn list(&self) -> Result<Value, String> {
-        let mut result = Vec::new();
-        let origin = engine::operation_origin::current_fiote();
+    fn visible_heads(&self, origin: Option<(String, String)>, mut visit: impl FnMut(&Head)) -> Result<(), String> {
         let dir = self.0.join("bindings");
         if dir.try_exists().map_err(error)? {
             for path in fs::read_dir(dir).map_err(error)? {
@@ -312,10 +311,15 @@ impl Private {
                         h.draft.fiotes.iter().any(|f| f == agent || f == thread)
                     })
                 {
-                    result.push(h.summary());
+                    visit(&h);
                 }
             }
         }
+        Ok(())
+    }
+    pub fn list(&self) -> Result<Value, String> {
+        let mut result = Vec::new();
+        self.visible_heads(engine::operation_origin::current_fiote(), |h| result.push(h.summary()))?;
         result.sort_by(|a, b| {
             a["binding"]["uid"]
                 .as_str()

@@ -15,6 +15,7 @@ mod design;
 mod engineering;
 mod experiments;
 mod replies;
+mod selection;
 mod learning;
 mod site;
 
@@ -259,11 +260,12 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) -> Editor {
         "Choose a feature or open a saved behavior.",
     ));
     look::status(w, p, "Behavior status", move |w| w.get(status));
+    let entry = target.map(|_|look::column(w,p,6.));
     let choice = look::column(w, p, 6.);
     let behavior = input(w, p, "Behavior draft", &draft.to_string());
     let event = input(w, p, "Input event", "{}");
     let preview = look::wrap_row(w, p);
-    let policy = look::column(w, p, 6.);
+    let policy = look::column(w, entry.unwrap_or(p), 6.);
     let model = input(w, policy, "Artifact ID or provider", "");
     let binding = input(w, p, "Saved binding", "null");
     let ticket = input(w, p, "Decision ticket", "");
@@ -288,6 +290,9 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) -> Editor {
         response,
         page: w.signal(0),
     };
+    if let Some(parent) = entry {
+        selection::tools(w, parent, editor, reads);
+    }
     browse(w, choice, editor, uid.as_deref());
     for (name, cmd) in [
         ("Validate", "validate"),
@@ -304,12 +309,12 @@ fn build(w: &mut World, p: NodeIdx, target: Option<Placed>) -> Editor {
             })
         });
     }
-    policy_controls(w, policy, editor);
+    policy_controls(w, policy, editor, entry.is_some());
     manage(w, lifecycle, editor);
-    learning::controls(w, tools, editor);
+    learning::controls(w, entry.unwrap_or(tools), editor, entry.is_some());
     engineering::controls(w, tools, editor);
     experiments::controls(w, tools, editor, uid.as_deref());
-    design::controls(w, tools, editor);
+    design::controls(w, tools, editor, entry);
     accordion(w, tools, "geist-custom", "All operations", move |w, p| {
         let request = input(w, p, "Geist request", r#"{"do":"describe"}"#);
         let row = look::wrap_row(w, p);
@@ -568,8 +573,9 @@ fn saved_choices(v: &Value) -> Vec<(String, Value)> {
     options
 }
 
-fn policy_controls(w: &mut World, p: NodeIdx, e: Editor) {
-    accordion(w, p, "geist-policy", "Rule or model", move |w, p| {
+fn policy_controls(w: &mut World, p: NodeIdx, e: Editor, selection: bool) {
+    let title = if selection {"Attach rule or model"} else {"Rule or model"};
+    accordion(w, p, "geist-policy", title, move |w, p| {
         let query = input(w, p, "Library filter and feature mapping", "{}");
         e.command(w,p,"Browse models and providers",move|w|Ok(json!({"do":"read","call":{"owner":"laboratory","member":"library","version":1,"args":parse(w,query)?}})));
         look::paragraph(

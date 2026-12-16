@@ -7,7 +7,7 @@ use super::*;
 /// never includes a private picker, credential, export path or live view.
 pub(super) fn mounted(rows:&mut serde_json::Map<String,Value>) {
     for family in ["space-configuration","space-map","space-navigation","space-view",
-        "simulation-native","simulation-command"] {
+        "simulation-native","simulation-command","fiote-voice"] {
         let row=&mut rows[family];
         let members=row["fields"].as_object().unwrap().keys().cloned().collect::<Vec<_>>();
         for id in members {
@@ -23,6 +23,8 @@ pub(super) fn mounted(rows:&mut serde_json::Map<String,Value>) {
                     |("space-map","Save")|("space-navigation","Save"|"Region")
                     |("space-view","Locate"|"Download")=>{private=true;json!({})}
                 ("simulation-native"|"simulation-command",_)=>json!({"command":"Command"}),
+                ("fiote-voice","Devices"|"EndConversation"|"Check"|"Example"|"Forget"
+                    |"SaveExamples"|"Import"|"Listen"|"Read")=>{private=true;json!({})}
                 _=>panic!("Classify the public fields of {family}/{id}"),
             };
             let meta=&mut row["metadata"][&id];

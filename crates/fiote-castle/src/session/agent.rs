@@ -31,6 +31,9 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         caption(w, body, "Select a Fiote to configure its agent.");
         return;
     }
+    // The executable, environment, authentication and launch controls
+    // are one form. Protect the drafts as well as the action buttons.
+    let body = operator_group(w, body);
     let current = &s["agent"];
     for (key, label) in [
         ("command", "Agent executable"),
@@ -199,6 +202,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
 }
 
 pub(super) fn session(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
+    let body = operator_group(w, body);
     let session = &s["agent_session"];
     let thread = text(session, "thread");
     let selected = p.thread.borrow().clone();

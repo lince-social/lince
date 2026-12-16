@@ -51,6 +51,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     offer.as_object_mut().expect("feature schemas").extend(
+        voice::describe().as_object().expect("Fiote voice schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
         insight::describe().as_object().expect("Insight schemas").clone()
     );
     offer.as_object_mut().expect("feature schemas").extend(

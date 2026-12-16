@@ -49,6 +49,11 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "empty subject and part, display read or display/<op>",
             "reviewed temporary change followed by separate confirmation for persistence",
         ),
+        "desktop" if family=="fiote-voice" => (
+            "local Fiote placement with Assistant open",
+            "placement UID, empty part and null arguments",
+            "select a one-time voice permission and review within 60 seconds. Only the Assistant receives the private selection",
+        ),
         "desktop" if matches!(family,"insight"|"insight-control"|"insight-panel"|"insight-update") => (
             "current local Information, Record or Sync state",
             "no subject or part, named fields only",
@@ -128,6 +133,7 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "desktop <family>/<op> on the current saved placement UID with empty part",
         "area-drawing" =>
             "desktop area-drawing/<op> in the active workspace with logical pixel offsets from the view centre",
+        "fiote-voice"=>"desktop fiote-voice/<Operation> on the local Fiote UID with empty part and null arguments",
         "insight"|"insight-control"|"insight-panel"|"insight-update"=>
             "desktop <family>/<op>, empty subject and part. The outer operation is fixed by the member",
         "space-configuration"|"space-map"|"space-navigation"|"space-view"=>
@@ -236,6 +242,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "topology" if member=="undo"=>("input","event","review of global-scene-history and exact editor","whole scene undo or redo"),
         "board-arrangement" | "topology"=>("input","event","local review on saved placement","scene edit"),
         "area-drawing"=>("input","event","local review in the active workspace","complete drawing"),
+        "fiote-voice"=>("input","event","one protected Assistant selection plus review","native voice queue"),
         "insight-panel" if matches!(member,"park-waits"|"checks-disabled")=>
             ("output","value","current Information service","status line visibility"),
         "insight-control"=>("input","event","local review of the exact declared change","Record control"),
@@ -397,6 +404,14 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
             "Use subject global-scene-history with an empty part. This command affects the whole scene.",
         ("workspace","run-command")=>
             "Use subject global-scene-history for edit.undo and edit.redo. Other global commands require empty subject. Leave part empty for all commands.",
+        ("fiote-voice","Listen")=>
+            "Prepare the listening mode, microphone and current recipient on the Assistant page in Park. Listening may send speech to a provider at its rates. Releasing the binding stops its active listener.",
+        ("fiote-voice","Import")=>
+            "Choose a wake reference through the Assistant picker. File access stays in this local session.",
+        ("fiote-voice","Read")=>
+            "Allow the latest completed reply on the selected speaker in Park. A replacement reply cancels approval.",
+        ("fiote-voice",_)=>
+            "Use one Assistant permission and review with null arguments within 60 seconds. A queued operation can still fail. See the Assistant for results.",
         ("insight-panel","park-waits"|"checks-disabled")=>
             "Read this status line's visibility. It has no activation or update effect.",
         ("insight-control",_)|("insight","record-control")=>

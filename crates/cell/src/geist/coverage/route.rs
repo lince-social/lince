@@ -6,6 +6,8 @@ pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(
     match (owner, family) {
         ("desktop","sync-organ") if matches!(member,"Cameras"|"ScanCamera") =>
             &[("desktop","park")],
+        ("desktop","fiote-voice") if matches!(member,"Devices"|"EndConversation"|"Check"|"Example"|"Listen"|"Read") =>
+            &[("desktop","park")],
         ("desktop","insight-panel") if matches!(member,"download"|"restart") =>
             &[("desktop","nested"),("desktop","null")],
         ("desktop","insight-update") if member=="download-and-restart" =>
@@ -53,6 +55,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "files") => "interface/src/geist/files.rs::invoke",
         ("desktop", "display") => "interface/src/geist/display.rs::invoke",
         ("desktop","topology"|"board-arrangement")=>"interface/src/geist/canvas.rs::invoke",
+        ("desktop","fiote-voice")=>"interface/src/geist/voice.rs::invoke",
         ("desktop","area-drawing")=>"interface/src/geist/canvas.rs::draw",
         ("desktop","insight"|"insight-control"|"insight-panel"|"insight-update")=>
             "interface/src/geist/insight.rs::invoke",
@@ -131,6 +134,7 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "topology" => "saved topology placement in the active workspace",
         "area-drawing" => "active workspace UID and complete outline in logical pixels",
         "insight-control" => "Record UID and index in its current declared controls",
+        "fiote-voice" => "mounted local Fiote Assistant with one protected selection",
         "insight" if member=="record-control" => "current Record control selection",
         "insight" if member.starts_with("sync-") => "local sync diagnostic history",
         "insight"|"insight-panel"|"insight-update" => "local Information service",
@@ -181,7 +185,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
         | "files" | "display"
         | "board-arrangement" | "topology" | "area-drawing"
-        | "insight" | "insight-control" | "insight-panel" | "insight-update"
+        | "insight" | "insight-control" | "insight-panel" | "insight-update" | "fiote-voice"
         | "space-configuration" | "space-map" | "space-navigation" | "space-view"
         | "simulation-native" | "simulation-command"
         | "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session"
@@ -324,6 +328,26 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         _ => path(owner, family),
     };
     add("owner", entry)?;
+    if family=="fiote-voice" {
+        add("protected Assistant","fiote-castle/src/session.rs::builder")?;
+        add("operator selection","fiote-castle/src/session/voice/permission.rs::mount")?;
+        add("one-use permission","fiote-castle/src/session/voice/permission.rs::reserve")?;
+        if member=="Import" {
+            add("file selection","fiote-castle/src/session/assistant.rs::pick")?;
+            add("picker receipt","fiote-castle/src/session/assistant.rs::mount")?;
+            add("private grant","fiote-castle/src/session/voice/permission.rs::selected")?;
+        }
+        add("live voice state","fiote-castle/src/session/voice/permission.rs::ready")?;
+        add("consume","fiote-castle/src/session/voice/permission.rs::dispatch")?;
+        if member=="EndConversation" {
+            add("end active conversation","fiote-castle/src/session/voice.rs::end_conversation")?;
+        } else {
+            add("native voice request","fiote-castle/src/session/voice.rs::queue_voice")?;
+            add("on release","fiote-castle/src/session/voice/permission.rs::release")?;
+        }
+        add("native queue","interface/src/adapter/fiote.rs::fiote_run")?;
+        add("audio owner","interface/src/adapter/fiote/audio.rs::run")?;
+    }
     if matches!(family,"space-configuration"|"space-map"|"space-navigation"|"space-view") {
         add("mounted endpoint","interface/src/geist/spaces.rs::endpoint")?;
         add("review","interface/src/geist/spaces.rs::check")?;

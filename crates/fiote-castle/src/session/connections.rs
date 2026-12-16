@@ -35,6 +35,7 @@ fn input(p: &Rc<Panel>, w: &mut World, parent: NodeIdx, key: &str, label: &str, 
     );
 }
 fn editor(p: &Rc<Panel>, w: &mut World, body: NodeIdx, profile: &Value) {
+    let body = operator_group(w, body);
     input(p, w, body, "id", "Connection ID", &profile["id"]);
     input(p, w, body, "name", "Connection name", &profile["name"]);
     let c = &profile["connection"];
@@ -273,7 +274,7 @@ pub(super) fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx, s: &Value) {
         let seed = profile.clone();
         p.button(w, bar, "Edit", move |p, w| edit(p, w, seed.clone()));
         let connection = id.clone();
-        p.button(w,bar,"Connect",move|p,w|{
+        p.operator_button(w,bar,"Connect",move|p,w|{
             let key=p.value(w,"connection.key");p.call(w,"Connections",p.fields(json!({"request":{"operation":"select","id":connection,"api_key":(!key.is_empty()).then_some(key)}})));
         });
         for (label, op) in [

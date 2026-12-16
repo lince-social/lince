@@ -41,6 +41,8 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     });
 }
 fn card(p: &Rc<Panel>, w: &mut World, body: NodeIdx, question: &Value) {
+    // Answers, permission choices and sign-in URLs share the same scope.
+    let body = operator_group(w, body);
     let id = text(question, "id");
     look::label(
         w,

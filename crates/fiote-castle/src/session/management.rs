@@ -203,6 +203,8 @@ const SYSTEM_LINES: f32 = 5.;
 /// sign-in, the working directory.
 fn profile(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Arc<Status>) {
     identity(p, w, body);
+    let navigation = body;
+    let body = operator_group(w, body);
     let s = &status.visible;
     let settings = &s["settings"];
     look::label(w, body, HEADING, look::INK, "Provider and model");
@@ -330,7 +332,7 @@ fn profile(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Arc<Status>) {
             caption(w, body, message);
         }
     }
-    p.button(w, body, "AI connections", |p, w| {
+    p.button(w, navigation, "AI connections", |p, w| {
         w.set(p.page, Page::Connections)
     });
     let directory = &s["working_directory"];
@@ -557,7 +559,7 @@ fn runs(p: &Rc<Panel>, w: &mut World, body: NodeIdx, status: &Arc<Status>) {
         caption(w, body, text(conn, "url"));
         if let Some(secret) = status.tokens.get(thread) {
             let token = secret.clone();
-            p.button(w, body, "Copy tool token", move |_, w| w.copy_text(&token));
+            p.operator_button(w, body, "Copy tool token", move |_, w| w.copy_text(&token));
         }
     }
 }

@@ -3,6 +3,7 @@
 use super::*;
 use lince_content::bus::MutationId;
 use serde::{Deserialize, Serialize};
+pub mod permission;
 pub const INPUT: &str = "fiote.input ";
 #[derive(Serialize, Deserialize)]
 pub struct Command {
@@ -58,6 +59,8 @@ pub(super) struct State {
 #[derive(Default)]
 pub(super) struct Jobs {
     input: Cell<Option<MutationId>>,
+    listening: Cell<Option<MutationId>>,
+    generation: Cell<u64>,
     output: Cell<Option<MutationId>>,
     setup: Cell<Option<MutationId>>,
     scopes: RefCell<BTreeMap<MutationId, lince_content::reactive::ScopeId>>,
@@ -84,6 +87,12 @@ impl Panel {
         self.voice.borrow_mut().automatic = false;
     }
     pub(super) fn voice_job(self: &Rc<Self>, w: &mut World, op: Operation) {
+        if let Err(message) = self.queue_voice(w, op) {
+            w.set(self.voice_status, message.into());
+        }
+    }
+    fn queue_voice(self: &Rc<Self>, w: &mut World, op: Operation) -> Result<MutationId, String> {
+        let listening = matches!(op, Operation::Listen { .. });
         let read = matches!(op, Operation::Read { .. });
         let slot = if read {
             &self.jobs.output
@@ -91,16 +100,11 @@ impl Panel {
             &self.jobs.input
         };
         if slot.get().is_some() {
-            w.set(
-                self.voice_status,
-                "Finish or stop the active operation first".into(),
-            );
-            return;
+            return Err("Finish or stop the active operation first".into());
         }
         let st = self.voice.borrow();
         if read && st.muted {
-            w.set(self.voice_status, "Spoken replies are muted".into());
-            return;
+            return Err("Spoken replies are muted".into());
         }
         let cmd = Command {
             owner: self.item.to_string(),
@@ -110,14 +114,17 @@ impl Panel {
             op,
         };
         drop(st);
-        let Ok(s) = serde_json::to_string(&cmd) else {
-            return;
-        };
+        let s = serde_json::to_string(&cmd).map_err(|_| "Cannot prepare this voice request")?;
         let id = w.run(Some(self.item), None, &format!("{INPUT}{s}"));
+        if listening {
+            self.jobs.listening.set(Some(id));
+        }
         slot.set(Some(id));
         self.track(w, id, if read { 1 } else { 0 });
+        Ok(id)
     }
     fn track(self: &Rc<Self>, w: &mut World, id: MutationId, kind: u8) {
+        self.jobs.generation.set(self.jobs.generation.get().wrapping_add(1));
         let p = self.clone();
         let parent = w.kept_scope(self.item);
         let scope = w.new_scope_in(parent);
@@ -208,6 +215,9 @@ impl Panel {
         self.track(w, id, 2);
     }
     fn release_job(&self, w: &mut World, id: MutationId) {
+        if self.jobs.listening.get() == Some(id) {
+            self.jobs.listening.set(None);
+        }
         w.forget_run(id);
         if let Some(scope) = self.jobs.scopes.borrow_mut().remove(&id) {
             w.dispose(scope);
@@ -218,6 +228,27 @@ impl Panel {
             self.release_job(w, id);
             w.set(self.voice_status, "Stopped".into());
         }
+    }
+    fn end_conversation(&self, w: &mut World) -> Result<MutationId, String> {
+        let command = Command {
+            owner: self.item.to_string(),
+            view: self.view.clone(),
+            microphone: None,
+            speaker: None,
+            op: Operation::EndConversation,
+        };
+        let body = serde_json::to_string(&command).map_err(|_| "Cannot prepare the end request")?;
+        self.stop_voice(w, &self.jobs.output);
+        self.jobs.generation.set(self.jobs.generation.get().wrapping_add(1));
+        let id = w.run(Some(self.item), None, &format!("{INPUT}{body}"));
+        let status = self.voice_status;
+        w.on_run_end(id, move |w, state| {
+            if w.rt.signal_alive(status.id) && let RunState::Failed(err) = state {
+                w.set(status, err.clone());
+            }
+            w.forget_run(id);
+        });
+        Ok(id)
     }
     pub(super) fn spoken(self: &Rc<Self>, w: &mut World, receipt: &Value, reply: &str) {
         let id = text(receipt, "request_id");
@@ -241,6 +272,7 @@ impl Panel {
 pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
     let note = p.voice_status;
     look::status(w, body, "Assistant audio", move |w| w.get(note));
+    permission::mount(p, w, body);
     let panel = p.clone();
     w.effect(move |w| {
         w.get(panel.voice_changed);
@@ -302,7 +334,7 @@ fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         p.button(w, body, label, move |p, w| p.voice_job(w, op.clone()));
     }
     p.button(w, body, "Import wake reference", |p, w| {
-        p.pick(w, assistant::Pick::Wake)
+        p.pick(w, assistant::Pick::Wake(None))
     });
     p.button(w, body, "Check wake reference", |p, w| {
         p.speech(w, json!("Inspect"))
@@ -344,25 +376,8 @@ fn show(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
         |p, w| p.stop_voice(w, &p.jobs.input),
     );
     p.button(w, body, "End voice conversation", |p, w| {
-        p.stop_voice(w, &p.jobs.output);
-        let command = Command {
-            owner: p.item.to_string(),
-            view: p.view.clone(),
-            microphone: None,
-            speaker: None,
-            op: Operation::EndConversation,
-        };
-        if let Ok(body) = serde_json::to_string(&command) {
-            let id = w.run(Some(p.item), None, &format!("{INPUT}{body}"));
-            let status = p.voice_status;
-            w.on_run_end(id, move |w, state| {
-                if w.rt.signal_alive(status.id)
-                    && let RunState::Failed(err) = state
-                {
-                    w.set(status, err.clone());
-                }
-                w.forget_run(id);
-            });
+        if let Err(message) = p.end_conversation(w) {
+            w.set(p.voice_status, message.into());
         }
     });
     if let Some(v) = st.recovery {

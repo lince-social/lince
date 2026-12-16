@@ -213,7 +213,7 @@ fn layout(owner: &str, family: &str, member: &str) -> &'static [Output] {
             ("/outcome/member","reference",None,"applied"),
             ("/outcome/revision","count",None,"applied"),
         ],
-        (_,"insight"|"insight-panel"|"insight-update",_)=>&[
+        (_,"insight"|"insight-panel"|"insight-update"|"fiote-voice",_)=>&[
             ("/outcome/queued","flag",None,"accepted"),
             ("/outcome/member","reference",None,"accepted"),
         ],

@@ -40,7 +40,7 @@ fn operations() -> &'static Keys {
             "placement","mesh","transfer-simulation","imported","desk","files","display",
             "desktop-preferences","desktop-opening","desktop-mode","desktop-session",
             "board-arrangement","topology","area-drawing",
-            "insight","insight-control","insight-panel","insight-update",
+            "insight","insight-control","insight-panel","insight-update","fiote-voice",
             "space-configuration","space-map","space-navigation","space-view",
             "simulation-native","simulation-command",
             "studio","controller","controller-file","controller-service",

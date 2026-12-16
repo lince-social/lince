@@ -21,6 +21,7 @@ mod spaces_tests;
 mod preferences_tests;
 mod files_tests;
 mod insight_tests;
+mod voice_tests;
 mod display_tests;
 mod events_tests;
 mod library_tests;
@@ -419,6 +420,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     }
     group!(controls,out,controls_tests::exercise(&mut out));
     group!(insight,out,Box::pin(insight_tests::exercise(&mut out)).await);
+    group!(voice,out,voice_tests::exercise(&mut out));
     group!(placement,out,Box::pin(placement_tests::exercise(&mut out)).await);
     group!(transfer,out,transfer_tests::exercise(&mut out));
     group!(bench,out,Box::pin(bench_tests::exercise(&mut out)).await);

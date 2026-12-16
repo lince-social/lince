@@ -58,7 +58,7 @@ pub(super) struct Entry {
 #[derive(Copy, Clone)]
 pub(super) enum Pick {
     Files,
-    Wake,
+    Wake(Option<u64>),
     Decision,
     Voice,
 }
@@ -261,7 +261,8 @@ pub(super) fn mount(p: &Rc<Panel>, w: &mut World, body: NodeIdx) {
             Some(Pick::Files)=>{let mut files=panel.entry.files.borrow_mut();for g in grants.iter().take(16usize.saturating_sub(files.len())){
                 files.push(Attachment{name:g.name.to_string(),mime:mime(&g.name).into(),source:g.source.to_string()});}drop(files);w.notify(panel.entry_changed.id);}
             Some(pick)=>if let Some(g)=grants.first(){match pick{
-                Pick::Wake=>panel.voice_job(w,voice::Operation::Import{path:g.source.to_string()}),
+                Pick::Wake(None)=>panel.voice_job(w,voice::Operation::Import{path:g.source.to_string()}),
+                Pick::Wake(Some(ticket))=>voice::permission::selected(w,&panel,ticket,g.source.to_string()),
                 Pick::Voice=>panel.speech(w,json!({"Voice":{"request":{"Install":{"job":"","source":g.source}}}})),
                 Pick::Decision=>panel.speech(w,json!({"InstallDecision":{"job":"","source":g.source}})),Pick::Files=>(),
             }},

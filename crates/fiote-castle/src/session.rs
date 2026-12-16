@@ -126,6 +126,11 @@ fn caption(w: &mut World, body: NodeIdx, s: &str) {
         look::paragraph(w, body, look::SMALL, look::MUTED, s);
     }
 }
+fn operator_group(w: &mut World, parent: NodeIdx) -> NodeIdx {
+    let body = look::stack(w, parent);
+    w.part_key(body, "geist-authority");
+    body
+}
 fn named(name: &str, fields: Value) -> Value {
     if fields.is_null() {
         Value::String(name.into())
@@ -188,13 +193,24 @@ impl Panel {
         let p = self.clone();
         look::button(w, row, label, move |w| act(&p, w));
     }
+    fn operator_button(
+        self: &Rc<Self>,
+        w: &mut World,
+        row: NodeIdx,
+        label: &str,
+        act: impl Fn(&Rc<Self>, &mut World) + 'static,
+    ) {
+        let p = self.clone();
+        let button = look::button(w, row, label, move |w| act(&p, w));
+        w.part_key(button, "geist-authority");
+    }
     fn call(self: &Rc<Self>, w: &mut World, name: &str, fields: Value) {
         self.request(w, PREFIX, named(name, fields));
     }
     fn browser(self: &Rc<Self>, w: &mut World, body: NodeIdx, label: &str, url: &str) {
         let url = url.to_owned();
         if let Some(browser) = w.ext::<Browser>() {
-            self.button(w, body, label, move |p, w| (browser.0)(w, &url, p.status));
+            self.operator_button(w, body, label, move |p, w| (browser.0)(w, &url, p.status));
         }
     }
     fn send_button(
@@ -205,7 +221,16 @@ impl Panel {
         name: &'static str,
         fields: Value,
     ) {
-        self.button(w, row, label, move |p, w| p.call(w, name, fields.clone()));
+        let protected = matches!(name, "AgentPermission" | "AgentAuthenticate" | "AgentCancelLogin"
+            | "OpenTools" | "CloseTools" | "Configure" | "BrowserStart" | "BrowserPoll"
+            | "BrowserCancel" | "RetryAssignment" | "Behavior")
+            || name == "Connections" && fields["request"]["operation"] != "inspect";
+        let send = move |p: &Rc<Self>, w: &mut World| p.call(w, name, fields.clone());
+        if protected {
+            self.operator_button(w, row, label, send);
+        } else {
+            self.button(w, row, label, send);
+        }
     }
     fn confirm(
         self: &Rc<Self>,
@@ -222,7 +247,7 @@ impl Panel {
             label.into()
         };
         let label = label.to_owned();
-        self.button(w, row, &title, move |p, w| {
+        self.operator_button(w, row, &title, move |p, w| {
             if armed {
                 p.confirmed.take();
                 p.call(w, name, fields.clone());
@@ -395,11 +420,11 @@ impl Panel {
                     let token = token.clone();
                     let url=text(connection,"url").to_owned();
                     let secret=token.clone();
-                    p.button(w,body,"Copy MCP connection",move|_,w|{
+                    p.operator_button(w,body,"Copy MCP connection",move|_,w|{
                         let config=json!({"type":"http","name":"lince","url":url,"headers":[{"name":"Authorization","value":format!("Bearer {secret}")}]});
                         w.copy_text(&config.to_string());
                     });
-                    p.button(w, body, "Copy private tool token", move |_, w| {
+                    p.operator_button(w, body, "Copy private tool token", move |_, w| {
                         w.copy_text(&token)
                     });
                 }
@@ -606,8 +631,16 @@ impl Panel {
                 },
             );
             w.effect(move |w| {
-                let open = w.get(page) != Page::Conversations;
+                let current = w.get(page);
+                let open = current != Page::Conversations;
                 w.untrack(|w| {
+                    // Closing the Assistant cancels capture and discards
+                    // wake examples. Ordinary navigation stays available.
+                    if current == Page::Assistant {
+                        w.part_key(manage, "geist-authority");
+                    } else {
+                        w.rows.part_keys.remove(&manage);
+                    }
                     let name: Arc<str> = if open {
                         "Back to conversations".into()
                     } else {
@@ -738,6 +771,9 @@ impl Panel {
                 let p = panel.clone();
                 w.untrack(|w| {
                     let tabs = look::wrap_row(w, top);
+                    if w.peek(page) == Some(Page::Assistant) {
+                        w.part_key(tabs, "geist-authority");
+                    }
                     for page in [
                         Page::Manage,
                         Page::Agent,
@@ -808,7 +844,8 @@ impl Panel {
                     if let Some((record, id)) = w.read(login) {
                         if let Some(terminal) = w.ext::<lince_component_hosts::FioteLoginTerminal>()
                         {
-                            (terminal.0)(w, pages, &record, &id);
+                            let login = operator_group(w, pages);
+                            (terminal.0)(w, login, &record, &id);
                         } else {
                             caption(w, pages, "Private agent login terminal unavailable");
                         }
@@ -828,8 +865,9 @@ impl Panel {
                     questions::mount(&panel, w, pages);
                 }
                 if page == Page::Assistant {
-                    assistant::mount(&panel, w, pages);
-                    voice::mount(&panel, w, pages);
+                    let private = operator_group(w, pages);
+                    assistant::mount(&panel, w, private);
+                    voice::mount(&panel, w, private);
                 }
             });
             let panel = p.clone();

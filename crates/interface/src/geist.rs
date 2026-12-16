@@ -16,6 +16,7 @@ mod motion;
 mod presentation;
 pub(crate) mod preferences;
 mod sync;
+mod voice;
 mod spaces;
 pub(crate) mod simulation;
 mod workspace;
@@ -64,6 +65,7 @@ pub(crate) fn attach(
 pub(crate) fn install(w: &mut World) {
     media::install(w);
     sync::install(w);
+    voice::install(w);
     spaces::install(w);
     w.set_ext(Rc::new(presentation::Windows::default()));
     w.set_ext(Rc::new(control::Names::default()));
@@ -117,6 +119,7 @@ impl Owner for Desktop {
                 if let Intent::Release(binding) = &intent {
                     media::release(w, binding);
                     sync::release(w, binding);
+                    voice::release(w, binding);
                     simulation::release(w, binding);
                 }
                 crate::driver::bench_castle::owner::dispatch(w, intent, sender,press.as_deref());
@@ -205,6 +208,7 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
         }
         Intent::Release(binding) => Ok(json!({"holds":0,"released_media":media::release(w, &binding),
             "released_sync":sync::release(w,&binding),
+            "released_voice":voice::release(w,&binding),
             "released_simulation":simulation::release(w,&binding)})),
     }
 }
@@ -219,6 +223,8 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
     }
     if insight::handles(&call.member) {
         insight::invoke(w,&call,session,apply)
+    } else if call.member.starts_with("fiote-voice/") {
+        voice::invoke(w,&call,session,binding)
     } else if call.member.starts_with("organ/") || call.member.starts_with("castle/")
         || call.member.starts_with("transfer-simulation/") {
         features::invoke(w, &call, apply)

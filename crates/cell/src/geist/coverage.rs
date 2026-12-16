@@ -137,7 +137,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         "board-arrangement" | "topology" | "area-drawing" => "desktop",
         "insight"|"insight-control"|"insight-panel"|"insight-update" => "desktop",
         "space-configuration"|"space-map"|"space-navigation"|"space-view"
-        |"simulation-native"|"simulation-command"=>"desktop",
+        |"simulation-native"|"simulation-command"|"fiote-voice"=>"desktop",
         "media-request" | "speech" | "video" | "call" | "call-start" => "desktop",
         "design" | "desk" | "imported" | "simulation" | "simulation-edits" | "simulation-reads" => "design",
         "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" => "laboratory",
@@ -161,6 +161,7 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
             "enum":owner[name],"owner_arguments":owner["sync_arguments"][name]})),
         "space-configuration"|"space-map"|"space-navigation"|"space-view"=>return Some(json!({
             "enum":owner[name],"owner_arguments":owner["space_arguments"].get(name)?})),
+        "fiote-voice"=>return Some(json!({"enum":owner[name]})),
         "simulation-native"|"simulation-command"=>{
             let key=if name=="simulation-native"{"simulation_operation_schema"}else{"simulation_command_schema"};
             let mut schema=owner.get(key)?.as_object()?.clone();

@@ -10,6 +10,7 @@ use project::Candidate as Trial;
 mod exchange;
 mod grants;
 mod arguments;
+mod candidates;
 
 // The internally tagged command buffers JSON keys as strings. Decode its
 // project payload with serde_json's map-key handling so native u64 identities
@@ -113,6 +114,7 @@ fn identity(value: &impl Serialize) -> Result<Digest, String> {
 #[derive(Default)]
 pub(super) struct Pages {
     entries: std::collections::VecDeque<((Digest, Digest, Digest), project::SiteIndex)>,
+    persisted: std::collections::VecDeque<candidates::Stamp>,
 }
 
 impl Pages {
@@ -380,7 +382,7 @@ impl Context<'_> {
                 let candidate = digest(&trial)?;
                 let frame_replay = trial.input.contains_frames();
                 if !frame_replay {
-                    archive::write(&store.artifact(&candidate)?, &trial)?;
+                    candidates::persist(&pages, &store.artifact(&candidate)?, actor, &candidate, &trial)?;
                 }
                 Ok(json!({"candidate":candidate,"parent":parent,"state":trial.reply,
                     "frame_replay":frame_replay}))

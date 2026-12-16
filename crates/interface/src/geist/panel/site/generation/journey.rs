@@ -185,6 +185,31 @@ fn proxy_series(panel: &mut Panel, opened: &Value, region: &Value) -> Value {
     stats
 }
 
+// Exercise reuse and repair through the real panel in the untimed run.
+// Keeping the first file open prevents inode recycling hiding a rewrite.
+fn repeated_region(panel: &mut Panel, root: &Path, opened: &Value, region: &Value) {
+    use std::{fs, os::unix::fs::MetadataExt};
+    let owner = nucleus::json::sha256_hex(&None::<&str>).unwrap();
+    let candidate = region["candidate"].as_str().unwrap();
+    assert!(candidate.len() == 64 && candidate.bytes().all(|b| b.is_ascii_hexdigit()));
+    let path = root.join("cell").join(owner).join("artifacts").join(candidate);
+    let first = fs::File::open(&path).unwrap();
+    let inode = first.metadata().unwrap().ino();
+    let bytes = fs::read(&path).unwrap();
+    let mut review = || {
+        assert_eq!(panel.submit("New project").as_ref(), opened);
+        assert_eq!(panel.submit("Review region").as_ref(), region);
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    };
+    review();
+    assert_eq!(fs::metadata(&path).unwrap().ino(), inode);
+    fs::write(&path, b"interrupted").unwrap();
+    review();
+    assert_ne!(fs::metadata(&path).unwrap().ino(), inode);
+    fs::remove_file(&path).unwrap();
+    review();
+}
+
 async fn placements(timed: bool) {
     let worker = std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the prebuilt worker");
     let scratch = tempfile::tempdir().unwrap();
@@ -201,6 +226,9 @@ async fn placements(timed: bool) {
     let offer = &outcome(&region)["Generated"];
     assert_eq!(offer["lower_m"], json!([30., 20., 1.]));
     assert!(offer["recipe"].is_null());
+    if !timed {
+        repeated_region(&mut panel, scratch.path(), &opened, &region);
+    }
     let series = timed.then(|| proxy_series(&mut panel, &opened, &region));
     // Fiote can use the same private selection. It cannot publish it.
     let proposal = project::Operation::Generate { request: Box::new(Generation {

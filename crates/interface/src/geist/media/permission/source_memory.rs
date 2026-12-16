@@ -199,9 +199,14 @@ struct Cycle {
     peak_kib: u64,
 }
 
-// Return current and process-lifetime high-water RSS. A separate fresh
-// process retains even transient decoder spikes between our observations.
-fn resident() -> (u64, u64) {
+// A later VmHWM can be smaller than an earlier observed VmRSS. Keep
+// both at every sample, including transient peaks between decoder calls.
+fn observe(peak: &mut u64, rss: u64, hwm: u64) -> u64 {
+    *peak = (*peak).max(rss).max(hwm);
+    rss
+}
+
+fn resident(peak: &mut u64) -> u64 {
     let status = fs::read_to_string("/proc/self/status").unwrap();
     let kib = |key: &str| {
         let line = status
@@ -214,10 +219,10 @@ fn resident() -> (u64, u64) {
         assert!(size > 0);
         size
     };
-    (kib("VmRSS:"), kib("VmHWM:"))
+    observe(peak, kib("VmRSS:"), kib("VmHWM:"))
 }
 
-async fn cycle(dir: &Path, size: Size, generation: u64, measure: bool) -> Cycle {
+async fn cycle(dir: &Path, size: Size, generation: u64, mut peak: Option<&mut u64>) -> Cycle {
     let spec = size.spec();
     let request = Request {
         spec: spec.clone(),
@@ -248,7 +253,8 @@ async fn cycle(dir: &Path, size: Size, generation: u64, measure: bool) -> Cycle 
     assert_eq!(pipe.size(), size.video);
     let photo_blake3 = pipe.photo_revision().to_owned();
     let reserved_bytes = pipe.reserved_bytes();
-    let mut open_kib = if measure { resident().0 } else { 0 };
+    let mut sample = || peak.as_deref_mut().map_or(0, resident);
+    let mut open_kib = sample();
     let mut video_blake3 = Vec::new();
     let mut pcm_frames = 0;
     let mut verified_video_bytes = 0;
@@ -289,9 +295,7 @@ async fn cycle(dir: &Path, size: Size, generation: u64, measure: bool) -> Cycle 
             assert_eq!(pair[2..], (right / 2).to_le_bytes());
             pcm_frames += 1;
         }
-        if measure {
-            open_kib = open_kib.max(resident().0);
-        }
+        open_kib = open_kib.max(sample());
         if index + 1 == WINDOWS {
             let pipeline = session.pipeline();
             let stats = pipeline.stats();
@@ -306,7 +310,8 @@ async fn cycle(dir: &Path, size: Size, generation: u64, measure: bool) -> Cycle 
         }
     }
     drop(session);
-    let (closed_kib, peak_kib) = if measure { resident() } else { (0, 0) };
+    let closed_kib = sample();
+    let peak_kib = peak.map_or(0, |p| *p);
     Cycle {
         generation,
         windows: WINDOWS,
@@ -352,13 +357,24 @@ async fn recorded_media_checks_distinct_frames_patch_and_pcm() {
     );
     for generation in 1..=2 {
         check_cycle(
-            &cycle(dir.path(), SMALL, generation, false).await,
+            &cycle(dir.path(), SMALL, generation, None).await,
             &source,
             SMALL,
         );
     }
     assert!(plateau(100, 125));
     assert!(!plateau(100, 126));
+}
+
+#[test]
+fn recorded_media_peak_preserves_open_samples_and_transient_high_water() {
+    let mut peak = 0;
+    assert_eq!(observe(&mut peak, 70_348, 70_296), 70_348);
+    assert_eq!(observe(&mut peak, 40_340, 70_296), 40_340);
+    assert_eq!(peak, 70_348);
+    assert_eq!(observe(&mut peak, 71_088, 105_480), 71_088);
+    assert_eq!(observe(&mut peak, 40_340, 71_088), 40_340);
+    assert_eq!(peak, 105_480);
 }
 
 #[derive(Serialize, Deserialize)]
@@ -395,17 +411,13 @@ async fn decode_and_drain_private_recording_child() {
     let mut cycles = Vec::with_capacity(OPENS);
     // Do not decode or preload any of the sources before sampling baseline.
     // Preserve the kernel high-water mark, including any startup overhang.
-    let (baseline_kib, startup_peak_kib) = resident();
+    let mut peak_kib = 0;
+    let baseline_kib = resident(&mut peak_kib);
+    let startup_peak_kib = peak_kib;
     for generation in 1..=OPENS {
-        cycles.push(cycle(&dir, FULL, generation as u64, true).await);
+        cycles.push(cycle(&dir, FULL, generation as u64, Some(&mut peak_kib)).await);
     }
-    let (final_kib, hwm) = resident();
-    let peak_kib = cycles
-        .iter()
-        .flat_map(|c| [c.open_kib, c.closed_kib, c.peak_kib])
-        .chain([baseline_kib, startup_peak_kib, final_kib, hwm])
-        .max()
-        .unwrap();
+    let final_kib = resident(&mut peak_kib);
     serde_json::to_writer(
         File::create_new(output).unwrap(),
         &Readings {
@@ -471,11 +483,16 @@ fn isolated_recorded_media_memory() {
     );
     let samples: Readings = serde_json::from_reader(File::open(readings_path).unwrap()).unwrap();
     assert_eq!(samples.cycles.len(), OPENS);
+    let mut previous = samples.startup_peak_kib;
+    assert!(previous >= samples.baseline_kib);
     for (i, row) in samples.cycles.iter().enumerate() {
         check_cycle(row, &source, FULL);
         assert_eq!(row.generation, i as u64 + 1);
         assert!(row.open_kib > 0 && row.closed_kib > 0 && row.peak_kib > 0);
+        assert!(row.peak_kib >= previous.max(row.open_kib).max(row.closed_kib));
+        previous = row.peak_kib;
     }
+    assert!(samples.peak_kib >= previous.max(samples.final_kib));
     let growth_bytes = (samples.peak_kib - samples.baseline_kib) * 1024;
     let limit_bytes = source["decoded_bytes"].as_u64().unwrap() * 4;
     let source_pass = growth_bytes <= limit_bytes;
@@ -494,7 +511,7 @@ fn isolated_recorded_media_memory() {
         "version":1, "case":"recorded-media-memory", "exclusive":true,
         "scope":"Headless GIF, PNG and stereo PCM file input through private ordered delivery and preview leases",
         "clock":"Virtual 60 Hz sample clock. No CPU timing or physical display measurement.",
-        "accounting":"Linux VmRSS before file acquisition through release after ten opens. Peak includes process VmHWM. No worker process or GPU.",
+        "accounting":"Linux VmRSS before file acquisition through release after ten opens. Peak is the running maximum of every VmRSS and VmHWM sample. No worker process or GPU.",
         "worker_processes":0, "gpu_bytes":0,
         "source":source, "warm_opens":WARM,
         "baseline_kib":samples.baseline_kib, "startup_peak_kib":samples.startup_peak_kib,

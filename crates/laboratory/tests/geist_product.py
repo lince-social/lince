@@ -294,6 +294,9 @@ JOINS = {
            "experiment_uses_site_material_and_only_keeps_authorized_commands",
            "breakaway_and_coasting_match_the_closed_form_sliding_block"),
     "16": ("recorded_media_checks_distinct_frames_patch_and_pcm",
+           "recorded_media_peak_preserves_open_samples_and_transient_high_water",
+           "only_the_same_durable_private_candidate_is_reused",
+           "unsafe_candidate_paths_invalidate_prior_success",
            "equal_dispatch_outputs_and_release",
            JOURNEY,
            "independent_hillside_users_keep_identical_products_through_fiote_and_both_editors",
@@ -503,6 +506,28 @@ def require(condition, detail):
         raise AssertionError(str(detail))
 
 
+def recorded_placement(data):
+    """Recompute the warm press distribution independently of workflow milestones."""
+    series = data["proxy"]
+    times = series["warm_ns"]
+    require(data["physical_display"] is False and series["seed"] == 23
+            and re.fullmatch("[0-9a-f]{64}", series["candidate"])
+            and series["warm_count"] == len(times) == 100
+            and all(type(ns) is int and ns > 0 for ns in [series["cold_ns"], *times]),
+            "Missing private placement observations")
+    ranked = sorted(times)
+    for field, rank in (("p50_ns", 50), ("p95_ns", 95), ("p99_ns", 99), ("worst_ns", 100)):
+        require(series[field] == ranked[rank - 1], f"Inconsistent warm placement {field}")
+    milestones = [data[k] for k in ("first_clickable_proxy_us", "refined_geometry_us",
+                                    "verified_position_trial_us", "adopted_us")]
+    require(all(type(us) is int and us > 0 for us in milestones)
+            and milestones == sorted(milestones), "Invalid placement workflow milestones")
+    ok = ranked[94] <= 100_000_000
+    require(series["p95_limit_ns"] == 100_000_000 and series["budget_pass"] is ok,
+            "Inconsistent placement deadline verdict")
+    return dict(p95_ns=ranked[94], misses=[] if ok else ["placement_p95"])
+
+
 def recorded_media_memory(data):
     """Recompute the decoded-source and plateau limits from measured observations."""
     require(data["version"] == 1 and data["case"] == "recorded-media-memory"
@@ -579,8 +604,14 @@ def host_counters():
             value = lines(counter)
             if value and value[0].isdecimal():
                 throttle[f"{counter.parents[1].name}-{kind}"] = int(value[0])
+    # Keep the system-wide stall counters at the test boundaries. A delta
+    # supplies context for a miss and never excuses it or changes a limit.
+    pressure = {}
+    for line in lines("/proc/pressure/io"):
+        if match := re.fullmatch(r"(some|full) .* total=([0-9]+)", line):
+            pressure[match[1]] = int(match[2])
     return {"cpu": cpu, "logical_cores": os.cpu_count(), "cgroup_cpu": stats or None,
-            "throttle_counts": throttle or None,
+            "throttle_counts": throttle or None, "system_io_stall_us": pressure or None,
             "gpu": "unused in the headless decision loop", "clock": "monotonic"}
 
 
@@ -1163,6 +1194,12 @@ def run_suite(handoff):
                     f"Expected an optimized release meter for {name}")
     require(not args.revision or args.revision == build["revision"], "Wrong suite revision")
     prepare(build, bundle, args.relocate)
+    if meters and args.relocate:
+        # Relocation can dirty over a gigabyte just before the first press.
+        # Finish writes to these private executables before starting the meter.
+        for name in build["programs"]:
+            with (bundle / name).open("rb") as executable:
+                os.fsync(executable.fileno())
     worker = args.worker.resolve() if args.worker else bundle / worker_name
     report = {"revision":build["revision"], "machine":platform.platform(),
               "hardware_budgets":"unmeasured", "full":args.full, "only":args.only, "runs":[],
@@ -1240,12 +1277,16 @@ def run_suite(handoff):
                         status["measurement_sha256"] = digest(measurement)
                         if args.media_memory:
                             status["memory"] = recorded_media_memory(json.loads(measurement.read_bytes()))
+                        if args.placement:
+                            status["placement"] = recorded_placement(json.loads(measurement.read_bytes()))
                     if name.startswith("test-"):
                         collect_tests(status, output, report, args.plan_stage)
                     require(result.returncode == 0, f"{name} exited {result.returncode}")
                     require(not status.get("host_failures"), status.get("host_failures"))
                     if args.media_memory:
                         require(not status["memory"]["misses"], status["memory"]["misses"])
+                    if args.placement:
+                        require(not status["placement"]["misses"], status["placement"]["misses"])
                     if name in meters:
                         expected = len(HOST_PROBE["CASES"]) if name == HOST else 1
                         require("measurement" in status and status["tests"]["passed"] == expected,

@@ -9,7 +9,7 @@ use std::{
     path::Path,
 };
 
-const MAX_BYTES: u64 = 64 << 20;
+pub(super) const MAX_BYTES: u64 = 64 << 20;
 
 pub(super) fn digest(data: &impl Serialize) -> Result<String, String> {
     nucleus::json::sha256_hex(data).map_err(error)
@@ -30,6 +30,12 @@ pub(super) fn private(dir: &Path) -> Result<(), String> {
 }
 
 pub(super) fn write<T: Serialize>(path: &Path, data: &T) -> Result<(), String> {
+    write_file(path, data).map(drop)
+}
+
+/// Return the exact file we published only after both durability barriers.
+/// Reopening by name here could identify a concurrent writer's replacement.
+pub(super) fn write_file<T: Serialize>(path: &Path, data: &T) -> Result<fs::File, String> {
     let parent = path.parent().ok_or("Missing store root")?;
     private(parent)?;
     let mut tmp = tempfile::NamedTempFile::new_in(parent).map_err(error)?;
@@ -42,14 +48,14 @@ pub(super) fn write<T: Serialize>(path: &Path, data: &T) -> Result<(), String> {
         return Err("Behavior data exceeds 64 MiB".into());
     }
     tmp.as_file().sync_all().map_err(error)?;
-    tmp.persist(path).map_err(error)?;
+    let file = tmp.persist(path).map_err(error)?;
     #[cfg(unix)]
     fs::File::open(parent)
         .and_then(|f| f.sync_all())
         .map_err(error)?;
     #[cfg(all(feature = "measure", target_os = "linux"))]
     metering::persisted();
-    Ok(())
+    Ok(file)
 }
 
 pub(super) fn load<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, String> {

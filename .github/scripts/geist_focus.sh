@@ -103,8 +103,9 @@ PY
     grep -q 'test result: ok. 1 passed;' target/geist-focus/rehearsal.log
     target/geist-suite/test-interface-lince_interface --test-threads=1 --exact \
       geist::media::permission::source_memory::recorded_media_checks_distinct_frames_patch_and_pcm \
+      geist::media::permission::source_memory::recorded_media_peak_preserves_open_samples_and_transient_high_water \
       | tee target/geist-focus/recorded-media.log
-    grep -q 'test result: ok. 1 passed;' target/geist-focus/recorded-media.log
+    grep -q 'test result: ok. 2 passed;' target/geist-focus/recorded-media.log
     ;;
   host)
     # Rebuild and exercise only the optimized library needed for the

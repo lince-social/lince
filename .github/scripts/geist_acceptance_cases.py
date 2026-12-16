@@ -79,6 +79,38 @@ class MeasurementIsolation(unittest.TestCase):
                     select(only, marker)
 
 
+class PlacementEvidence(unittest.TestCase):
+    def setUp(self):
+        product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"
+        self.check = runpy.run_path(str(product))["recorded_placement"]
+        self.series = dict(seed=23, candidate="a" * 64, cold_ns=250_000_000, warm_count=100,
+                           warm_ns=[101_000_000] * 5 + [100_000_000] * 95,
+                           p50_ns=100_000_000, p95_ns=100_000_000, p99_ns=101_000_000,
+                           worst_ns=101_000_000, p95_limit_ns=100_000_000, budget_pass=True)
+        self.data = dict(physical_display=False, proxy=self.series, first_clickable_proxy_us=40,
+                         refined_geometry_us=90, verified_position_trial_us=110, adopted_us=200)
+        self.assertEqual(self.check(self.data)["misses"], [])
+
+    def test_six_slow_presses_fail_even_with_a_fast_median(self):
+        self.series["warm_ns"][-1] += 1
+        with self.assertRaisesRegex(AssertionError, "p95_ns"):
+            self.check(self.data)
+        self.series["p95_ns"] += 1
+        with self.assertRaisesRegex(AssertionError, "verdict"):
+            self.check(self.data)
+        self.series["budget_pass"] = False
+        self.assertEqual(self.check(self.data)["misses"], ["placement_p95"])
+
+    def test_a_missing_press_or_reversed_adoption_cannot_pass(self):
+        self.data["adopted_us"] = 95
+        with self.assertRaisesRegex(AssertionError, "milestones"):
+            self.check(self.data)
+        self.data["adopted_us"] = 200
+        self.series["warm_ns"].pop()
+        with self.assertRaisesRegex(AssertionError, "observations"):
+            self.check(self.data)
+
+
 class MediaEvidence(unittest.TestCase):
     def setUp(self):
         product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"
@@ -109,6 +141,16 @@ class MediaEvidence(unittest.TestCase):
     def test_wrong_video_in_one_cycle(self):
         self.data["cycles"][-1]["video_blake3"].reverse()
         with self.assertRaisesRegex(AssertionError, "cycle 10"):
+            self.check(self.data)
+
+    def test_peak_cannot_forget_an_open_window_or_a_previous_cycle(self):
+        first, second = self.data["cycles"][:2]
+        first["peak_kib"] = first["open_kib"] - 52
+        with self.assertRaisesRegex(AssertionError, "observations in cycle 1"):
+            self.check(self.data)
+        first["peak_kib"] = self.data["peak_kib"]
+        second["peak_kib"] = second["open_kib"]
+        with self.assertRaisesRegex(AssertionError, "observations in cycle 2"):
             self.check(self.data)
 
     def test_warm_and_mixed_are_independent(self):

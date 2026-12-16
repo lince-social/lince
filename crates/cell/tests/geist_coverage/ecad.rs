@@ -1,6 +1,6 @@
 //! Compare real bench connectivity and a pinned local catalogue against
 //! worker candidates, including invalid requests at every command boundary.
-use super::{Engine, Receipts, Value, json, pair, record, run};
+use super::{Engine, Receipts, json, pair, record, run};
 use lince_ecad::{
     Board, Design, Document, Instance, Module, Pin, Role,
     catalogue::{Catalogue, Fork, Key, LocalEdit, fixture},

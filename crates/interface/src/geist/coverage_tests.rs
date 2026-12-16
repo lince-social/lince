@@ -307,6 +307,26 @@ fn restored_builder(w: &mut World, slot: usize, family: &store::ComponentKinds) 
         "refusal":"unregistered kind rejected and retired placement unavailable"}))
 }
 
+async fn run_group(name: &str, work: impl std::future::Future<Output = Cases>) -> Result<Cases, String> {
+    use futures::FutureExt;
+    use std::{io::Write, time::{Duration, Instant}};
+    // Write directly so successful groups are visible while libtest
+    // continues capturing the desktop owner's remaining diagnostics.
+    let started = Instant::now();
+    let _ = writeln!(std::io::stderr(), "Attached owner group {name} started");
+    let task = std::panic::AssertUnwindSafe(Box::pin(work)).catch_unwind();
+    let outcome = match tokio::time::timeout(Duration::from_secs(600), task).await {
+        Ok(Ok(result)) => Ok(result),
+        Ok(Err(panic)) => Err(panic.downcast_ref::<&str>().copied()
+            .or_else(||panic.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("non-text panic").to_owned()),
+        Err(_) => Err("owner operation exceeded 10 minutes".to_owned()),
+    };
+    let status = if outcome.is_ok() { "passed" } else { "failed" };
+    let _ = writeln!(std::io::stderr(), "Attached owner group {name} {status} in {:.2?}", started.elapsed());
+    outcome
+}
+
 #[tokio::test]
 async fn attached_desktop_reports_only_observed_native_receipts() {
     let dir=tempfile::tempdir().unwrap();
@@ -338,24 +358,20 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     // of the report and still exercise every other attached owner.
     macro_rules! group {
         ($name:ident, $out:ident, $work:expr) => {{
-            use futures::FutureExt;
             let task=async {
                 let mut $out=Cases::default();
                 $work;
                 $out
             };
-            match std::panic::AssertUnwindSafe(Box::pin(task)).catch_unwind().await {
+            match run_group(stringify!($name), task).await {
                 Ok(result)=>{
                     for ((family,member),proof) in result.receipts {
                         cases.save(&family,&member,proof);
                     }
                     cases.gaps.extend(result.gaps);
                 }
-                Err(panic)=>{
+                Err(reason)=>{
                     let name=stringify!($name);
-                    let reason=panic.downcast_ref::<&str>().copied()
-                        .or_else(||panic.downcast_ref::<String>().map(String::as_str))
-                        .unwrap_or("non-text panic");
                     eprintln!("Attached owner group {name} failed: {reason}");
                     failures.push(format!("{name}: {reason}"));
                 }

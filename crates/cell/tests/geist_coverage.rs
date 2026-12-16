@@ -52,6 +52,10 @@ mod program;
 mod karma;
 #[path = "geist_coverage/frequencies.rs"]
 mod frequencies;
+#[path = "../../engine/tests/support/karma.rs"]
+mod signed_cell;
+#[path = "geist_coverage/previews.rs"]
+mod previews;
 #[path = "geist_coverage/review.rs"]
 mod review;
 #[path = "geist_coverage/services.rs"]
@@ -77,17 +81,30 @@ async fn isolate<T>(
     failures:&mut Vec<String>, name:&str, work:impl std::future::Future<Output=T>,
 )->Option<T> {
     use futures::FutureExt;
-    match std::panic::AssertUnwindSafe(Box::pin(work)).catch_unwind().await {
-        Ok(value)=>Some(value),
-        Err(panic)=>{
-            let error=panic.downcast_ref::<&str>().copied()
-                .or_else(||panic.downcast_ref::<String>().map(String::as_str))
-                .unwrap_or("non-text panic");
-            eprintln!("Owner group {name} failed: {error}");
-            failures.push(format!("{name}: {error}"));
-            None
+    use std::time::{Duration, Instant};
+    // Each named group gets a separate deadline. Per-declaration checks
+    // share this protection but are only logged on failure or a slow call.
+    let started = Instant::now();
+    let group = !name.contains('/');
+    if group { eprintln!("Owner group {name} started"); }
+    let task = std::panic::AssertUnwindSafe(Box::pin(work)).catch_unwind();
+    let result = tokio::time::timeout(Duration::from_secs(600), task).await;
+    let elapsed = started.elapsed();
+    let reason = match result {
+        Ok(Ok(value)) => {
+            if group || elapsed >= Duration::from_secs(5) {
+                eprintln!("Owner group {name} passed in {elapsed:.2?}");
+            }
+            return Some(value);
         }
-    }
+        Ok(Err(panic)) => panic.downcast_ref::<&str>().copied()
+            .or_else(||panic.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("non-text panic").to_owned(),
+        Err(_) => "owner operation exceeded 10 minutes".to_owned(),
+    };
+    eprintln!("Owner group {name} failed after {elapsed:.2?} - {reason}");
+    failures.push(format!("{name}: {reason}"));
+    None
 }
 
 async fn drives_independent_native_contracts_and_records_exact_owner_receipts() {
@@ -159,6 +176,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(karma_routing,out,Box::pin(karma::routing(&mut out)).await);
     group!(quantity_preview,out,Box::pin(karma::quantity_preview(&mut out)).await);
     group!(karma_signal,out,Box::pin(karma::signal(&mut out)).await);
+    group!(record_move,out,Box::pin(previews::record_move(&mut out)).await);
+    group!(instinct,out,previews::instinct(&mut out).await);
     group!(frequencies,out,Box::pin(frequencies::exercise(&mut out)).await);
     group!(karma_schedule,out,Box::pin(karma::schedule(&mut out)).await);
     #[cfg(target_os="linux")]
@@ -177,6 +196,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
         &mut transport_failures)).await);
     invalid.extend(transport_failures);
     let discover = |query:Value| json!({"do":"discover","owner":"native","query":query});
+    let verification = std::time::Instant::now();
     while !query.is_null() {
         let page = send(&engine, discover(query)).await.unwrap();
         assert_eq!(page["inventory"], *inventory);
@@ -246,6 +266,8 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
                 "owner":owner, "validation":validation, "gap":gap});
             writeln!(output,"{record}").unwrap();
         }
+        output.flush().unwrap();
+        eprintln!("Native coverage processed {} declarations in {:.2?}", keys.len(), verification.elapsed());
         query = page["next_query"].clone();
     }
     output.flush().unwrap();
@@ -398,6 +420,11 @@ fn main() -> std::process::ExitCode {
     #[cfg(target_os="linux")]
     if std::env::args().nth(1).as_deref() == Some(lince_worker::CHILD_COMMAND) {
         return lince_worker::child::main_with(lince_laboratory::METHODS);
+    }
+    if std::env::args().nth(1).as_deref() == Some(previews::INSTINCT_CHILD) {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+        runtime.block_on(previews::instinct_child());
+        return ExitCode::SUCCESS;
     }
     let args:Vec<_> = std::env::args().skip(1).collect();
     let mut filters = Vec::new();

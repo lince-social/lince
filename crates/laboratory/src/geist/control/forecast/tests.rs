@@ -226,6 +226,304 @@ fn unseen_observations_and_owner_refusals_withdraw_a_candidate() {
 }
 
 #[test]
+fn rankings_require_consistent_scores_winner_and_trajectory_before_preview() {
+    let data = readings();
+    let plan = Plan {
+        generation: data.schema.digest().unwrap(),
+        start_id: [9; 32],
+        start: vec![0.],
+        memory: vec![],
+        goals: vec![Goal {
+            port: 0,
+            target: 0.5,
+            min: -3.,
+            max: 3.,
+            weight: 0.,
+            terminal_weight: 1.,
+            max_error: 0.01,
+        }],
+        effort: 0.,
+        minimum_validation_episodes: 1,
+        candidates: [0., 1., -1.]
+            .into_iter()
+            .map(|x| Candidate {
+                label: format!("level {x}"),
+                steps: vec![Step {
+                    action: vec![x],
+                    events: vec![],
+                    duration_ns: 10,
+                }],
+            })
+            .collect(),
+    };
+    let rank = Request {
+        data: data.clone(),
+        model: Model::rule("x0+x1", 2, 1).unwrap(),
+        config: Config::default(),
+        horizon: 1,
+        event: None,
+        plan: Some(plan.clone()),
+    }
+    .run(|| false)
+    .unwrap()
+    .ranking
+    .unwrap();
+    assert_eq!(rank.best, Some(0));
+    assert_eq!(
+        rank.scores
+            .iter()
+            .map(|s| s.cost.unwrap())
+            .collect::<Vec<_>>(),
+        [0.25, 0.25, 2.25]
+    );
+
+    // This private process responds differently. Choosing its true winner
+    // as the reported forecast winner would conceal a 0.25 regret.
+    struct Counter {
+        version: (Digest, Digest),
+        calls: usize,
+    }
+    impl Preview for Counter {
+        fn root(&self) -> Result<(Digest, Digest), String> {
+            Ok(self.version)
+        }
+        fn trial(&mut self, steps: &[Step]) -> Result<Vec<Vec<f64>>, String> {
+            self.calls += 1;
+            Ok(vec![vec![-0.5 * steps[0].action[0]]])
+        }
+    }
+    let mut owner = Counter {
+        version: (plan.generation, plan.start_id),
+        calls: 0,
+    };
+    let mut refuse = |bad: Ranking| {
+        assert!(
+            plan.verify(&data, Some(&bad), 3, &mut owner, || false)
+                .is_err()
+        );
+        assert_eq!(owner.calls, 0);
+    };
+    for best in [Some(1), Some(2), Some(usize::MAX), None] {
+        refuse(Ranking {
+            best,
+            ..rank.clone()
+        });
+    }
+    for (cost, reason) in [
+        (Some(2.25), Some("refused")),
+        (None, None),
+        (None, Some(" ")),
+        (Some(f64::NAN), None),
+        (Some(-1.), None),
+    ] {
+        let mut bad = rank.clone();
+        bad.scores[2].cost = cost;
+        bad.scores[2].declined = reason.map(str::to_owned);
+        refuse(bad);
+    }
+    for best_trajectory in [vec![], vec![vec![]], vec![vec![f64::NAN]], vec![vec![2.]]] {
+        refuse(Ranking {
+            best_trajectory,
+            ..rank.clone()
+        });
+    }
+    let mut withdrawn = rank.clone();
+    withdrawn.best = None;
+    for row in &mut withdrawn.scores {
+        row.cost = None;
+        row.declined = Some("No support".into());
+    }
+    refuse(withdrawn);
+    let mut stale = rank.clone();
+    stale.task = [0; 32];
+    refuse(stale);
+    let mut swapped = rank.clone();
+    swapped.scores.swap(1, 2);
+    refuse(swapped);
+
+    // A report from before prefix counters still verifies. No failed or
+    // cancelled attempt may spend a trial or poison the next request.
+    let mut wire = serde_json::to_value(&rank).unwrap();
+    for field in ["model_steps", "reused_prefix_steps"] {
+        wire.as_object_mut().unwrap().remove(field);
+    }
+    let prior: Ranking = serde_json::from_value(wire).unwrap();
+    assert!(
+        plan.verify(&data, Some(&prior), 3, &mut owner, || true)
+            .is_err()
+    );
+    assert_eq!(owner.calls, 0);
+    let verified = plan
+        .verify(&data, Some(&prior), 3, &mut owner, || false)
+        .unwrap();
+    assert_eq!(owner.calls, 3);
+    assert_eq!(verified.selected, Some(2));
+    assert_eq!(verified.regret, Some(0.25));
+}
+
+#[test]
+fn same_hover_request_compares_native_learned_and_withdrawn_predictions() {
+    use crate::geist::control::train;
+
+    let mut problem = Project::new(World::hover()).unwrap().problem;
+    problem.goal.horizon = 1;
+    problem.goal.jitter = 0.;
+    let snapshot = problem.validate().unwrap();
+    let plan = Plan {
+        generation: snapshot.schema.digest().unwrap(),
+        start_id: Reference::start_id(&problem).unwrap(),
+        start: snapshot.values.into_iter().map(Option::unwrap).collect(),
+        memory: vec![],
+        goals: vec![Goal {
+            port: 1,
+            target: 0.2,
+            min: -0.5,
+            max: 0.5,
+            weight: 0.,
+            terminal_weight: 1.,
+            max_error: 0.02,
+        }],
+        effort: 0.,
+        minimum_validation_episodes: 6,
+        candidates: [0., 2., 4.]
+            .into_iter()
+            .map(|force| Candidate {
+                label: format!("{force} N"),
+                steps: vec![Step {
+                    action: vec![force],
+                    events: vec![],
+                    duration_ns: problem.binding.period_ns,
+                }],
+            })
+            .collect(),
+    };
+    let reference = |ranking: Option<Ranking>, trials| Reference {
+        problem: problem.clone(),
+        plan: plan.clone(),
+        ranking,
+        trials,
+    };
+    let native = reference(None, 3).run(|| false).unwrap();
+    // At 0.2 kg and 20 ms the three final speeds are -0.1962,
+    // +0.0038 and +0.2038 m/s under the same 9.81 m/s² acceleration.
+    for (row, v) in native.scores.iter().zip([-0.1962_f64, 0.0038, 0.2038]) {
+        assert!((row.cost.unwrap() - (v - 0.2).powi(2)).abs() < 1e-12);
+    }
+    assert_eq!(native.selected, Some(2));
+
+    // Every label is an actual owner observation. A height of zero is
+    // reserved for the decision itself. Fit a linear transition on the
+    // outer pair of heights, then calibrate and test on disjoint starts.
+    let mut data = Dataset {
+        schema: snapshot.schema,
+        event_channels: vec![],
+        period_ns: Some(problem.binding.period_ns),
+        ordinary: vec![0.],
+        rows: vec![],
+    };
+    let mut config = Config {
+        hidden: vec![],
+        epochs: 200,
+        batch: 6,
+        learning_rate: 0.05,
+        ..Config::default()
+    };
+    for (split, magnitude) in [
+        (Split::Train, 0.1),
+        (Split::Validation, 0.04),
+        (Split::Test, 0.03),
+    ] {
+        for height in [-magnitude, magnitude] {
+            for force in ["0", "2", "4"] {
+                let mut branch = problem.clone();
+                let World::Hover { board, .. } = &mut branch.world else {
+                    unreachable!()
+                };
+                board.height_m = height;
+                let seed = (data.rows.len() + 1) as u64;
+                let capture = Capture {
+                    problem: branch,
+                    teacher: Some(Model::rule(force, 2, 1).unwrap()),
+                    episodes: 1,
+                    seed,
+                }
+                .run(|| false)
+                .unwrap();
+                assert_eq!(capture.schema, data.schema);
+                assert_eq!(capture.rows[0].before[0], height);
+                assert_eq!(capture.rows[0].applied, [force.parse::<f64>().unwrap()]);
+                config.splits.insert(seed, split);
+                data.rows.extend(capture.rows);
+            }
+        }
+    }
+    let fit = train::fit(
+        &data.examples().unwrap(),
+        &config,
+        None,
+        None,
+        config.epochs,
+        || false,
+    )
+    .unwrap();
+    assert!(fit.complete && fit.has_validation && fit.test.is_some());
+    let predict = |model| {
+        Request {
+            data: data.clone(),
+            config: config.clone(),
+            model,
+            horizon: 1,
+            event: None,
+            plan: Some(plan.clone()),
+        }
+        .run(|| false)
+        .unwrap()
+    };
+    let learned = predict(fit.model);
+    let poor = predict(Model::rule("x0,0,x2", 4, 3).unwrap());
+    assert_eq!(learned.source, poor.source);
+    assert_eq!(learned.generation, plan.generation);
+    assert_eq!(learned.horizons[0].validation_episodes, 6);
+    let speed_rmse = |report: &Report| report.horizons[0].test.as_ref().unwrap().rmse[1];
+    assert!(speed_rmse(&learned) < 0.02);
+    assert!(speed_rmse(&poor) > 0.1);
+    let ranked = learned.ranking.unwrap();
+    assert_eq!(ranked.best, Some(2));
+    let checked = reference(Some(ranked.clone()), 3).run(|| false).unwrap();
+    assert_eq!(checked.selected, native.selected);
+    assert_eq!(checked.regret, Some(0.));
+    assert_eq!(checked.false_safe, 0);
+    assert_eq!(checked.proposal.unwrap().action, [4.]);
+
+    let declined = poor.ranking.unwrap();
+    assert_eq!(declined.best, None);
+    assert!(
+        declined
+            .scores
+            .iter()
+            .all(|s| s.cost.is_none() && s.declined.is_some())
+    );
+    let limited = reference(Some(declined.clone()), 2).run(|| false).unwrap();
+    assert_eq!(limited.scores.len(), 1);
+    assert_eq!(limited.selected, Some(0));
+    assert!(!limited.exhaustive && limited.proposal.is_none());
+    let retried = reference(Some(declined), 3).run(|| false).unwrap();
+    assert!(retried.exhaustive);
+    assert_eq!(retried.selected, native.selected);
+    assert_eq!(retried.missed_feasible, 3);
+    assert_eq!(retried.regret, None);
+
+    // Reusing an earlier successful ranking after a physical change is
+    // rejected even though the input/output names and units are intact.
+    let mut changed = reference(Some(ranked), 3);
+    let World::Hover { board, .. } = &mut changed.problem.world else {
+        unreachable!()
+    };
+    board.mass_kg *= 2.;
+    assert!(changed.run(|| false).is_err());
+}
+
+#[test]
 fn exact_search_works_before_any_training_and_rechecks_the_action_limit() {
     use crate::geist::control::{project::Project, trial::World};
     let mut problem = Project::new(World::default()).unwrap().problem;

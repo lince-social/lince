@@ -316,6 +316,50 @@ impl Plan {
         })
     }
 
+    /// A ranking can arrive from a saved or external forecast. Check its
+    /// internal consistency before consuming a single private owner trial.
+    /// Even a consistent prediction has no authority over the actual result.
+    fn check_ranking(&self, data: &Dataset, ranking: &Ranking) -> Result<Option<usize>, String> {
+        if ranking.task != fingerprint(self, 64 << 20)?.0
+            || ranking.scores.len() != self.candidates.len()
+        {
+            return Err("Stale ranking".into());
+        }
+        let mut best = None;
+        let mut lowest = f64::INFINITY;
+        for (index, row) in ranking.scores.iter().enumerate() {
+            if row.index != index {
+                return Err("Stale ranking".into());
+            }
+            match (row.cost, row.declined.as_deref()) {
+                (Some(value), None) if value.is_finite() && value >= 0. => {
+                    // Scores are in canonical index order. Preserve the
+                    // earlier candidate on a tie, just as in rank().
+                    if value < lowest {
+                        lowest = value;
+                        best = Some(index);
+                    }
+                }
+                (None, Some(reason)) if !reason.trim().is_empty() => {}
+                _ => return Err("Each prediction needs either a cost or a refusal".into()),
+            }
+        }
+        if ranking.best != best {
+            return Err("The forecast winner disagrees with its ranked costs".into());
+        }
+        if let Some(index) = best {
+            // Calibration can exclude a trajectory but never changes its
+            // cost. Replay the objective on the submitted winning states.
+            let steps = &self.candidates[index].steps;
+            if self.cost(data, steps, &ranking.best_trajectory, None)? != lowest {
+                return Err("The forecast trajectory disagrees with its winning cost".into());
+            }
+        } else if !ranking.best_trajectory.is_empty() {
+            return Err("A declined forecast cannot supply a winning trajectory".into());
+        }
+        Ok(best)
+    }
+
     /// Run without a learned predictor, or screen the highest-ranked plans
     /// and the ordinary baseline. The budget is a hard cap on owner trials.
     pub fn verify(
@@ -334,21 +378,22 @@ impl Plan {
             return Err("Choose a positive private trial budget".into());
         }
         let mut order: Vec<_> = (1..count).collect();
-        if let Some(r) = ranking {
-            if r.task != fingerprint(self, 64 << 20)?.0
-                || r.scores.len() != count
-                || r.scores
-                    .iter()
-                    .enumerate()
-                    .any(|(i, s)| s.index != i || s.cost.is_some_and(|v| !v.is_finite() || v < 0.))
-            {
-                return Err("Stale ranking".into());
+        let predicted_best = if let Some(r) = ranking {
+            let best = self.check_ranking(data, r)?;
+            if budget < count {
+                // A partial shortlist may use the ordinary fallback and
+                // ranked candidates. Retrying all declined alternatives
+                // requires enough budget for independent exhaustive search.
+                order.retain(|&i| r.scores[i].cost.is_some());
             }
             order.sort_by(|&a, &b| {
                 let cost = |i: usize| r.scores[i].cost.unwrap_or(f64::INFINITY);
                 cost(a).total_cmp(&cost(b)).then(a.cmp(&b))
             });
-        }
+            best
+        } else {
+            None
+        };
         let (mut false_safe, mut missed_feasible) = (0, 0);
         let mut worst_false_safe = None;
         let mut best_mistake = f64::INFINITY;
@@ -396,9 +441,8 @@ impl Plan {
             .filter(|s| s.action != data.ordinary)
             .cloned();
         let exhaustive = scores.len() == count;
-        let regret = ranking
+        let regret = predicted_best
             .filter(|_| exhaustive)
-            .and_then(|r| r.best)
             .and_then(|id| {
                 scores
                     .iter()

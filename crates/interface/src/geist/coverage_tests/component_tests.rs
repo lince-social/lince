@@ -180,7 +180,10 @@ async fn edit(engine: &engine::Engine, pid: Pid, cases: &mut Cases) {
                 TokenValue::Color([16, 64, 128, 255])
             ),
             ("set", "add-flow-group") => {
-                assert_eq!(edits.added.values().next().unwrap().parent, "root/0")
+                assert_eq!(edits.added.len(), 1);
+                let (key, added) = edits.added.iter().next().unwrap();
+                assert!(Pid::from_ulid(key.strip_prefix("user/").unwrap()).is_some());
+                assert_eq!(added.parent, "root/0");
             }
             ("duplicate", _) => assert_eq!(current.placements.len(), 2),
             ("undo", _) => assert_eq!(current.placements.len(), 1),

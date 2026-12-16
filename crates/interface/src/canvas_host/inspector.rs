@@ -385,7 +385,7 @@ impl Work {
                 property: Property::AddFlowGroup,
                 ..
             } => Change::InsertPart {
-                part: uid("group", Pid::generate()),
+                part: format!("user/{}", Pid::generate().ulid()),
                 definition: AddedPart {
                     parent: part,
                     component: None,

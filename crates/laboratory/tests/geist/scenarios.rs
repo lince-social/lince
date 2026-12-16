@@ -345,6 +345,26 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
     assert!(older.stream.is_none());
     assert_eq!(older.inspection_stream().as_ref(), &original);
 
+    // Studio replays on a fresh ticket. The comparison uses the original
+    // measurements, while the session pays for every modern disturbance.
+    let replay = |saved: &worker::Capture| {
+        let mut session = Session::new(live.resolve(live.draft()).unwrap()).unwrap();
+        let steps = session.remaining().steps;
+        let result = saved.replay_with_worker(&launcher, &mut session, &Cancel::new().unwrap());
+        assert_eq!(steps - session.remaining().steps, capture.report.steps);
+        result
+    };
+    assert!(capture.report.steps > restored.report.steps);
+    for saved in [&restored, &restore(&source_only).unwrap(), &capture] {
+        let before = serde_json::to_vec(saved).unwrap();
+        let expected = digest(&serde_json::to_vec(&saved.report.evidence).unwrap());
+        assert_eq!(replay(saved).unwrap(), expected);
+        assert_eq!(serde_json::to_vec(saved).unwrap(), before);
+    }
+    let mut changed_steps = restored.clone();
+    changed_steps.report.steps += 1;
+    assert_eq!(replay(&changed_steps).unwrap_err(), "Replay diverged");
+
     // Internally consistent hashes cannot certify a forged outcome in
     // any format, or a changed density even on a stone left on shore.
     for mut forged in [legacy, source_only, capture.clone()] {
@@ -353,6 +373,7 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
         };
         report.trials[1].released.wheel_drops = 4;
         assert!(restore(&forged).is_err());
+        assert_eq!(replay(&forged).unwrap_err(), "Replay diverged");
     }
     let mut changed = capture;
     let Evidence::Bridge(report) = &mut changed.report.evidence else {

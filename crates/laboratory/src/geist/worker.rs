@@ -882,15 +882,46 @@ impl Capture {
             self.checkpoint(),
             self.input.draft.budget.material_g,
         )?;
-        // Earlier bridge captures omitted the stream or per-plan removals.
-        // Compare every observation in the archive's original wire format.
+        self.align_replay(&mut replayed)?;
+        Ok(encode(&replayed)? == encode(&self.report)?)
+    }
+
+    /// Earlier bridges omitted the stream or per-plan removals. Project only
+    /// the temporary comparison into the archived format, never the stored
+    /// capture or the cost settled by the worker.
+    fn align_replay(&self, replayed: &mut Report) -> Result<(), String> {
         if let (Evidence::Bridge(saved), Evidence::Bridge(fresh)) =
             (&self.report.evidence, &mut replayed.evidence)
         {
+            if replayed.steps != fresh.simulated_steps {
+                return Err("Inconsistent bridge replay cost".into());
+            }
             fresh.replay_format(saved);
             replayed.steps = fresh.simulated_steps;
         }
-        Ok(encode(&replayed)? == encode(&self.report)?)
+        Ok(())
+    }
+
+    /// Run the pinned inputs on a new worker ticket. Return the digest in
+    /// the original evidence format only if the recorded observations match.
+    pub fn replay_with_worker(
+        &self,
+        launcher: &Launcher,
+        session: &mut Session,
+        cancel: &Cancel,
+    ) -> Result<Digest, String> {
+        let mut fresh = self.redispatch(launcher, session, cancel)?.report;
+        self.align_replay(&mut fresh)?;
+        let old = super::fingerprint(&self.report.evidence, RESPONSE_LIMIT as u64)?;
+        if fresh.source != self.report.source
+            || fresh.feasible != self.report.feasible
+            || fresh.steps != self.report.steps
+            || fresh.material_g != self.report.material_g
+            || super::fingerprint(&fresh.evidence, RESPONSE_LIMIT as u64)? != old
+        {
+            return Err("Replay diverged".into());
+        }
+        Ok(old.0)
     }
 
     fn checkpoint(&self) -> Option<&[u8]> {

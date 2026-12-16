@@ -92,6 +92,14 @@ Pass the whole returned `next_query` to the next discovery. Its inventory digest
 
 For a new owner, **Operations** supplies the templates. **Browse** supplies subjects. A returned call can specify its own version, subject, part path and arguments. Choose a member before a separate subject ID. **Mount and browse** asks the desktop to expose a placement's current controls. An anonymous control uses a live identity to prevent two controls with identical labels from exchanging grants. Rebind it after removal.
 
+### Controls reserved for you
+
+In Physical Workspace, select the device and grant capture yourself. Starting an adapter, copying its private credentials, opening an output and sending a question or frame to Fiote also require direct input. A rule with an older control path cannot reuse it to do any of these things. You can still review actions such as **Disable capture**, **Disconnect**, **Blank surfaces** and **Stop adapters**.
+
+## Replay a saved experiment
+
+Use **Reopen result** and **Replay result** in Laboratory to run the saved inputs in a new worker. The evidence digest identifies the observations recorded when you kept the result. For an older stone bridge, the worker also runs the newer stone-removal trials. These count against the current step budget. Only the trials present in the saved format enter the comparison, and the original evidence stays intact.
+
 ## Teach from decisions
 
 1. Use **History** on the chosen revision. In **Train and compare** set the feature schema, period and recorded input and target expressions. A demonstration frame includes `/reads`, `/model`, `/event/event`, `/event/requested`, `/event/effects`, `/event/result` and `/event/status`.

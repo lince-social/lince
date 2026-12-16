@@ -1167,7 +1167,13 @@ def run_suite(handoff):
     report = {"revision":build["revision"], "machine":platform.platform(),
               "hardware_budgets":"unmeasured", "full":args.full, "only":args.only, "runs":[],
               "suite_sha256":digest(bundle / "suite.json")}
-    if args.worker or (args.performance and worker.is_file()):
+    if DISPATCH in meters:
+        # Cell uses Launcher::this_program for its numerical worker. Hash
+        # the actual executable after relocation. The dispatch measurement
+        # separately identifies the Python source used by the command paths.
+        report["worker_program"] = DISPATCH
+        report["worker_sha256"] = digest(bundle / DISPATCH)
+    elif args.worker or (args.performance and worker.is_file()):
         report["worker_sha256"] = digest(worker)
     elif desktop_meter:
         report["desktop_meter"] = desktop_meter

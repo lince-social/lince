@@ -1286,23 +1286,14 @@ impl Studio {
                 let session = self.session.as_mut().ok_or("No experiment")?;
                 let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
                 let launcher = super::launcher(scratch.path())?;
-                let replay = old.redispatch(&launcher, session, &stop.cancel)?;
-                let previous =
-                    serde_json::to_vec(&old.report.evidence).map_err(|e| e.to_string())?;
-                if serde_json::to_vec(&replay.report.evidence).map_err(|e| e.to_string())?
-                    != previous
-                    || replay.report.feasible != old.report.feasible
-                    || replay.report.steps != old.report.steps
-                {
-                    return Err("Replay diverged".into());
-                }
+                let evidence = old.replay_with_worker(&launcher, session, &stop.cancel)?;
                 let mode = match &old.report.evidence {
                     Evidence::Room(_) | Evidence::Household(_) => "restored visit",
                     _ => "pinned input",
                 };
                 Ok(format!(
                     "Replayed offline · {mode} · evidence {}",
-                    short(digest(&previous))
+                    short(evidence)
                 ))
             }
             Action::Redeploy | Action::Continue => {

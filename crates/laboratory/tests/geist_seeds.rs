@@ -24,25 +24,21 @@ fn successes(result: &Value) -> u64 {
     counts.iter().map(|v| v.as_u64().unwrap()).sum()
 }
 
-// Replay the precise published starts on the selected deployment bytes.
-// This separate regression budget cannot affect training or selection.
-fn historical_regression(policy: &Prepared, imported: &Prepared, starts: &[Start]) -> Value {
+// Every comparison below is a separate, post-selection simulation budget.
+// Retain all outcomes so both the cohort and its actual cost are auditable.
+fn score_replay(
+    starts: &[Start],
+    condition: Conditions,
+    mut choose: impl FnMut(swing::Observation) -> Result<swing::Pulse, String>,
+) -> Value {
     let started = Instant::now();
     let mut successes = [0_u32; 3];
     let mut steps = 0_u64;
     let mut scores = Vec::with_capacity(starts.len());
-    let mut matched = 0_u64;
+    assert_eq!(starts.len(), 48);
     for (i, &start) in starts.iter().enumerate() {
-        let episode = swing::trial(start, Conditions::Nominal, 1_000_000, false, |o| {
-            // One integrated trajectory. The imported deployment drives it
-            // and the frozen native actor must agree at every applied step.
-            let expected = policy.choose(o)?;
-            let actual = imported.choose(o)?;
-            assert_eq!(actual,expected,"decision {matched} at {start:?}");
-            matched += 1;
-            Ok(actual)
-        })
-        .unwrap();
+        assert_eq!(start.target_degrees, swing::TARGETS[i / 16]);
+        let episode = swing::trial(start, condition, 1_000_000, false, &mut choose).unwrap();
         let score = episode.score;
         if !score.terminal_failure {
             assert_eq!(score.steps, 20_000);
@@ -53,18 +49,52 @@ fn historical_regression(policy: &Prepared, imported: &Prepared, starts: &[Start
         scores.push(score);
     }
     assert!((1..=960_000).contains(&steps));
-    assert_eq!(matched,scores.iter().map(|s|u64::from(s.decisions)).sum::<u64>());
     json!({
         "passed":successes.iter().sum::<u32>(), "successes":successes,
         "trials":scores.len(), "solver_steps":steps, "step_limit":960_000,
-        "elapsed_ms":started.elapsed().as_millis(), "scores":scores,"onnx_matches":matched,
+        "elapsed_ms":started.elapsed().as_millis(), "scores":scores,
     })
+}
+
+fn deployment_replay(policy: &Prepared, imported: &Prepared, starts: &[Start]) -> Value {
+    let mut matched = 0_u64;
+    let mut result = score_replay(starts, Conditions::Nominal, |o| {
+        // One trajectory per start. Drive it from the imported deployment and
+        // independently verify the native choice at every decision.
+        let expected = policy.choose(o)?;
+        let actual = imported.choose(o)?;
+        assert_eq!(actual, expected, "decision {matched} at {o:?}");
+        matched += 1;
+        Ok(actual)
+    });
+    let decisions = result["scores"].as_array().unwrap().iter()
+        .map(|s| s["decisions"].as_u64().unwrap()).sum::<u64>();
+    assert_eq!(matched, decisions);
+    result["onnx_matches"] = json!(matched);
+    result
+}
+
+fn stress_baselines(starts: &[Start], runs: &[Value]) -> Vec<Value> {
+    [Conditions::Delayed, Conditions::Heavy, Conditions::Gust, Conditions::Damped]
+        .into_iter()
+        .enumerate()
+        .map(|(i, condition)| {
+            let passive = score_replay(starts, condition, |_| Ok(swing::Pulse::Pass));
+            let reference = score_replay(starts, condition, |o| Ok(swing::teacher(o)));
+            for run in runs {
+                let comparison = &run["stress"][i];
+                assert_eq!(comparison[0], json!(condition));
+                assert_eq!(comparison[1]["trials"], starts.len() as u64);
+            }
+            json!({"condition":condition, "passive":passive, "reference":reference})
+        })
+        .collect()
 }
 
 fn candidate(
     seed: u64,
     reinforcement: bool,
-    cohort: &Value,
+    fresh: &[Start],
     historical: &[Start],
     previous: &[Start],
     fourth: &[Start],
@@ -121,7 +151,7 @@ fn candidate(
     let evidence = &report.evidence;
     assert_eq!(evidence["seed"], seed);
     assert_eq!(evidence["reinforcement"], reinforcement);
-    assert_eq!(&evidence["final_starts"], cohort);
+    assert_eq!(evidence["final_starts"], json!(fresh));
     assert_eq!(evidence["learned"]["trials"], 48);
     assert_eq!(evidence["passive"]["successes"], json!([0, 0, 0]));
     assert_eq!(evidence["reference"]["successes"], json!([16, 16, 16]));
@@ -144,9 +174,13 @@ fn candidate(
     let transfer=learning::run(Study::Import {manifest,payload},||false).unwrap();
     assert_eq!(transfer.simulated_steps,0);
     let imported=Prepared::open(transfer.artifact.as_deref().unwrap()).unwrap();
-    let regression = historical_regression(&policy,&imported,historical);
-    let previous_regression = historical_regression(&policy,&imported,previous);
-    let fourth_regression = historical_regression(&policy,&imported,fourth);
+    let fresh_regression = deployment_replay(&policy, &imported, fresh);
+    assert_eq!(fresh_regression["successes"], evidence["learned"]["successes"]);
+    assert_eq!(fresh_regression["solver_steps"], evidence["learned"]["steps"]);
+    assert_eq!(fresh_regression["passed"], passed);
+    let regression = deployment_replay(&policy, &imported, historical);
+    let previous_regression = deployment_replay(&policy, &imported, previous);
+    let fourth_regression = deployment_replay(&policy, &imported, fourth);
     let replay_steps = if reinforcement {
         let trace: RolloutEvidence = serde_json::from_value(evidence["rollout"].clone()).unwrap();
         assert_eq!(trace.start.split, Split::Train);
@@ -165,6 +199,7 @@ fn candidate(
         "onnx_digest":onnx_digest, "onnx_golden":transfer.evidence["golden"], "onnx_scores":onnx_scores,
         "passive":evidence["passive"], "reference":evidence["reference"],
         "learned":evidence["learned"], "regression":evidence["regression"],
+        "fresh_regression":fresh_regression,
         "historical_regression":regression,
         "previous_regression":previous_regression,
         "fourth_regression":fourth_regression,
@@ -248,13 +283,20 @@ fn matched_swing_policies_across_seeds() {
             assert_ne!(s.motion, other.motion);
         }
     }
-    let cohort = json!(starts);
+    let stress = training::starts(Split::Stress);
+    for (i, s) in stress.iter().enumerate() {
+        assert_eq!(s.split, Split::Stress);
+        for other in regressions.clone().chain(&starts).chain(&stress[..i]) {
+            assert_ne!(s.seed, other.seed);
+            assert_ne!(s.motion, other.motion);
+        }
+    }
     let mut runs = Vec::new();
     let mut comparisons = Vec::new();
     for reinforcement in [false, true] {
         let first = runs.len();
         for seed in SEEDS {
-            runs.push(candidate(seed, reinforcement, &cohort, &historical, &previous, &fourth));
+            runs.push(candidate(seed, reinforcement, &starts, &historical, &previous, &fourth));
         }
         comparisons.push(across_seeds(&runs[first..]));
     }
@@ -262,12 +304,14 @@ fn matched_swing_policies_across_seeds() {
         assert_eq!(run["reference"], runs[0]["reference"]);
         assert_eq!(run["passive"], runs[0]["passive"]);
     }
+    let baselines = stress_baselines(&stress, &runs);
     // A failed physical target is an experimental result. Preserve each
     // verdict, including the individual regressions and stress cohorts.
     measurement::record(&json!({
         "schema":1, "profile":"release", "fixture":"swing", "seeds":SEEDS, "epochs":EPOCHS,
         "targets_deg":swing::TARGETS, "period_ns":swing::PERIOD_NS, "solver_step_ns":1_000_000,
-        "step_budget_per_candidate":BUDGET, "final_starts":cohort, "untrained":untrained(&starts),
+        "step_budget_per_candidate":BUDGET, "final_starts":starts, "untrained":untrained(&starts),
+        "stress_starts":stress, "stress_baselines":baselines,
         "historical_revision":"a27d8c2b734bace655e32cf283b2f99cfcc90774",
         "historical_starts":historical,
         "previous_revision":"e3003a9d6b3a95fd2d2e70e073c0f307289156de",

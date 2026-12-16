@@ -241,6 +241,55 @@ def trials(path):
                 missed_or_absent=misses, stages=matrix["coverage"])
 
 
+def swing_scores(item, label, *, deployed):
+    scores = item["scores"]
+    require(len(scores) == item["trials"] == 48
+            and item["successes"] == [sum(s["feasible"] for s in scores[i:i+16])
+                                      for i in (0, 16, 32)]
+            and item["passed"] == sum(item["successes"])
+            and all(type(s["feasible"]) is bool and type(s["terminal_failure"]) is bool
+                    and type(s["steps"]) is int and 0 < s["steps"] <= 20000
+                    and type(s["decisions"]) is int and 0 <= s["decisions"] <= 1000
+                    and (not s["feasible"] if s["terminal_failure"] else
+                         (s["steps"] == 20000 and s["decisions"] == 1000)) for s in scores)
+            and item["solver_steps"] == sum(s["steps"] for s in scores)
+            and item["solver_steps"] <= item["step_limit"] == 960000,
+            f"{label} swing totals disagree with per-start outcomes")
+    if deployed:
+        require(item["onnx_matches"] == sum(s["decisions"] for s in scores),
+                f"Incomplete deployed replay for {label}")
+
+
+def verify_stress(data, all_starts):
+    starts = data["stress_starts"]
+    combined = all_starts + starts
+    require(len(starts) == 48 and all(s["split"] == "Stress" for s in starts)
+            and len({s["seed"] for s in combined}) == len(combined)
+            and len({(s["motion"]["angle"], s["motion"]["rate"])
+                     for s in combined}) == len(combined)
+            and all(s["target_degrees"] == (10, 20, 30)[i % 48 // 16]
+                    for i, s in enumerate(combined)),
+            "Expected distinct swing starts and the fixed three target groups")
+    order = ["Delayed", "Heavy", "Gust", "Damped"]
+    comparisons = data["stress_baselines"]
+    require([s["condition"] for s in comparisons] == order, "Missing disturbance baseline")
+    for pair in comparisons:
+        for key in ("passive", "reference"):
+            swing_scores(pair[key], f"{pair['condition']} {key}", deployed=False)
+    for run in data["runs"]:
+        require([name for name, _ in run["stress"]] == order
+                and all(result["trials"] == 48 and 0 < result["steps"] <= 960000
+                        and len(result["successes"]) == 3
+                        and all(type(n) is int and 0 <= n <= 16 for n in result["successes"])
+                        for _, result in run["stress"]), "Inconsistent stress comparison")
+        fresh = run["fresh_regression"]
+        swing_scores(fresh, "fresh", deployed=True)
+        require(fresh["successes"] == run["learned"]["successes"]
+                and fresh["solver_steps"] == run["learned"]["steps"]
+                and fresh["passed"] == run["passed"],
+                "Exported and trained results disagree on fresh starts")
+
+
 def seeds(path):
     data = load(path)
     expected = {(name, seed) for name in ("PPO", "supervised") for seed in (7, 17, 27)}
@@ -260,22 +309,14 @@ def seeds(path):
         all_starts.extend(original)
         for run in runs:
             old = run[key + "_regression"]
-            scores = old["scores"]
-            require(len(scores) == old["trials"] == 48
-                    and old["successes"] == [sum(s["feasible"] for s in scores[i:i+16])
-                                             for i in (0, 16, 32)]
-                    and old["passed"] == sum(old["successes"])
-                    and all(0 < s["steps"] <= 20000 and (s["terminal_failure"]
-                            or (s["steps"] == 20000 and s["decisions"] == 1000)) for s in scores)
-                    and old["onnx_matches"] == sum(s["decisions"] for s in scores)
-                    and old["solver_steps"] == sum(s["steps"] for s in scores)
-                    and old["solver_steps"] <= old["step_limit"] == 960000,
-                    f"{key} swing totals disagree with per-start outcomes")
+            swing_scores(old, key, deployed=True)
     require(len({s["seed"] for s in all_starts}) == len(all_starts)
             and len({(s["motion"]["angle"], s["motion"]["rate"]) for s in all_starts}) == len(all_starts)
             and all(s["split"] == "Final" for s in all_starts),
             "The four retained swing exams require independent held-out starts")
+    verify_stress(data, all_starts)
     return [dict(method=r["method"], seed=r["seed"], passed=r["passed"], feasible=r["feasible"],
+                 fresh_onnx_matches=r["fresh_regression"]["onnx_matches"],
                  historical_passed=r["historical_regression"]["passed"],
                  historical_steps=r["historical_regression"]["solver_steps"],
                  previous_passed=r["previous_regression"]["passed"],

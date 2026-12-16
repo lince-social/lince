@@ -72,13 +72,13 @@ The unit of coverage is an **operation, observation or event on a particular kin
 
 Implement the full scope below, including every partial or missing path. Reuse the work already written and inspect its actual wiring. An isolated implementation, a fixed example, a mock, a registration with no handler or a permanent refusal leaves the corresponding work open. If an owner lacks a required operation, implement it there and connect it in the same goal. If a real constraint prevents completion, name the precise blocked operation and continue the independent work. Keep every original example, acceptance condition and performance budget.
 
-**Current phase · integration and verification.** Exercise the [shared multimodal contract](01-controls.lingua) through the product. Fix missing connections and repeat failed checks on the corrected revision. Keep the [earlier observations](../../../crates/cell/GEIST-ACCEPTANCE.md) tied to their revisions.
+**Current phase · integration and verification.** Exercise the [shared multimodal contract](../geist-reference/01-controls.lingua) through the product. Fix missing connections and repeat failed checks on the corrected revision. Keep the [earlier observations](../../../crates/cell/GEIST-ACCEPTANCE.md) tied to their revisions.
 
 **Where work runs.** Build every application, helper and probe in GitHub Actions. Run hardware-independent tests there in parallel. Download and verify the matching artifacts for checks that require the laptop. Use scratch HOME and XDG directories. Give each performance measurement exclusive use of the machine, including setup and cooldown. Pause other local work, agents, tests and downloads until the recording ends. This applies across Geist and Workspace.
 
 ## How the parts run together
 
-The [binding in 01](01-controls.lingua) is the shared definition. Resolve roles, check units, authority and timing, and reserve storage once per installation revision. Each running instance gets independent state. Use a single owner for each clock and effect. A behavior can span these paths.
+The [binding in 01](../geist-reference/01-controls.lingua) is the shared definition. Resolve roles, check units, authority and timing, and reserve storage once per installation revision. Each running instance gets independent state. Use a single owner for each clock and effect. A behavior can span these paths.
 
 | What happens | Who runs it | What crosses to another path |
 | --- | --- | --- |
@@ -122,7 +122,7 @@ These sixteen outcomes are cumulative. Each row includes the owner implementatio
 | Materials and autonomous construction | Plan, build, revise and keep real editable alternatives with balanced material accounts, terrain, provenance and explicit exceptions. | 04, 05, 13–15 |
 | Universal integration | Reach each outcome from the applicable clients and headless services. Connect a new feature and a compatible new model or rule without changing either to recognize the other. Account for every native operation. | 01–16 |
 
-**Universal integration applies to every row.** The separate coverage obligation in [01](01-controls.lingua) and [16](16-verification.lingua) includes the controls, services and training tools that implement Geist itself. Every feature owner supplies the same information to selection, Laboratory, Fiote, Karma and programmatic clients. A grant to train or operate a feature never includes the power to enlarge that grant, rewrite its evaluator or hide its history.
+**Universal integration applies to every row.** The separate coverage obligation in [01](../geist-reference/01-controls.lingua) and [16](16-verification.lingua) includes the controls, services and training tools that implement Geist itself. Every feature owner supplies the same information to selection, Laboratory, Fiote, Karma and programmatic clients. A grant to train or operate a feature never includes the power to enlarge that grant, rewrite its evaluator or hide its history.
 
 ## Build order
 
@@ -143,7 +143,7 @@ Freeze the identities, operation descriptors, model and owner interfaces, activa
 
 ### Refactor and verification order
 
-1. **Start 01 and 16 together.** Pin a baseline on `main`. Freeze the shared [connection contract](01-controls.lingua), migration examples and [acceptance cases](16-verification.lingua) before extending the runtimes. Reconcile native operations with their client or headless handlers. Repeat the cross-profile comparisons after `3c6ba4010` with the same fixtures and seeds.
+1. **Start 01 and 16 together.** Pin a baseline on `main`. Freeze the shared [connection contract](../geist-reference/01-controls.lingua), migration examples and [acceptance cases](16-verification.lingua) before extending the runtimes. Reconcile native operations with their client or headless handlers. Repeat the cross-profile comparisons after `3c6ba4010` with the same fixtures and seeds.
 2. **Build A in parallel.** Connect motion and Karma in [02](../geist-reference/02-time.lingua) and [08](../geist-reference/08-karma.lingua), authoring in [06](../geist-reference/06-goals.lingua), and callable adapters and media in [09](09-deployment.lingua). Prove the carriage, Command-backed calculation and video-to-Square paths through the same host. Compare direct, button, Rule and model access to one new operation. Reuse one behavior from an object and from a Rule. Keep the unfamiliar control, headless Rule, direct and Fiote comparisons, revocation and replay.
 3. **Split B and C.** Use the same wind trace for redesign and learning. In C, train the [return-to-rest controller](../geist-reference/07-training.lingua) and separately reproduce the three failed swing training seeds against the reference controller. Separate infeasible designs, learning failures and missing measurements in the trial matrix.
 4. **Start D after B.** Run capture and material accounting independently while C continues.
@@ -161,24 +161,19 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 
 | Stage | Next work | Point and implementation |
 | --- | --- | --- |
-| 01 | Extend | **Generate the model offer, Karma choices and interface Behaviors from the same readings, events and operations.** Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
 | 09 | Extend | **Use the same typed inputs, outputs and conversions with a Command, service or prepared model.** Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
 | 10 | Integrate | Learn from settled transitions and compare cached and independent forecasts against the simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
 | 16 | Extend | **Check access and effects across callers, migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
 
 ### Scope of this pass
 
-The six integrations above have source paths. The cross-owner case in `cell/tests/geist/transfer.rs` connects independently supplied features to a structured provider through a headless Rule. The operator and Fiote join is in `cell/tests/geist/room.rs`. The occupied visit in `laboratory/tests/geist/occupied_visit.rs` joins inventory, clock, chair and both visit branches, including a restart at 3.15 s. The complete runner keeps a named case list for all sixteen stages. Its inventory pages, owner routes, private rehearsal, trial matrix and timing reports remain separate evidence.
+The cross-owner case in `cell/tests/geist/transfer.rs` connects independently supplied features to a structured provider through a headless Rule. The operator and Fiote join is in `cell/tests/geist/room.rs`. The occupied visit in `laboratory/tests/geist/occupied_visit.rs` joins inventory, clock, chair and both visit branches, including a restart at 3.15 s. The complete runner keeps a named case list for all sixteen stages. Its inventory pages, owner routes, private rehearsal, trial matrix and timing reports remain separate evidence.
 
 A declaration can be discovered without its client. Invocation needs a live owner, current subject, matching revision, required authority and any operator review. Identity proof, secret entry and approvals stay with a person. A new model format needs a compatible runtime or an attached provider. A new owner supplies real read and action handlers through the shared contract. Do not infer exhaustive coverage of all clients from a single registry or run.
 
 Timed coupled changes retain joint frames and topology. They admit one prepared change per role and use declared contact boxes. The insertion experiment has its own topology transfer. The occupied room samples an independent clock at shared times. The chair fixture assumes sliding friction at 80% of the static coefficient. These are modeling assumptions. The die solver reports DC extraction against a supplied reference. Keep physical qualification and target hardware budgets unmeasured until independent observations are available.
 
 ## Detailed stages
-
-### What a decision can change
-
-- [01 Existing controls and delegated decisions](01-controls.lingua) covers existing handles, offers, typed decisions, permissions and receipts.
 
 ### How a solution is found and used
 

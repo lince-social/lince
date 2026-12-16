@@ -90,6 +90,7 @@ case "$LANE" in
     export LINCE_GEIST_DESKTOP_CASES="$PWD/target/geist-focus/desktop-cases.json"
     exercise -p lince-stage --lib -- closing_the_focus --test-threads=1
     exercise -p lince-interface --lib -- geist 'commands::tests' 'automation::tests' 'canvas_host::topology::behavior' 'driver::bench_castle' 'driver::observed_layer' --test-threads=1
+    exercise -p lince-interface --lib -- independent_hillside_users_keep_identical_products_through_fiote_and_both_editors --ignored --show-output --test-threads=1
     ;;
   *) echo "Unknown Geist test group" >&2; exit 2 ;;
 esac

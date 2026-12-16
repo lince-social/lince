@@ -3,6 +3,12 @@
 use super::*;
 use crate::driver::geist::studio::Studio;
 
+pub(crate) fn state(w: &World, item: ItemId) -> (u64, bool, Arc<str>) {
+    let active = w.ext::<Studios>().unwrap().0.borrow()[&item].upgrade().unwrap();
+    let p = &active.panel;
+    (w.peek(p.generation).unwrap(), w.peek(p.busy).unwrap(), w.peek(p.status).unwrap())
+}
+
 pub(crate) struct Inbox {
     studio: Studio,
     panel: Rc<Mounted>,

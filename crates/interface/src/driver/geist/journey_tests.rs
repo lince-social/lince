@@ -1,0 +1,243 @@
+//! Separate synthetic users on independent Cells. Interact only through the
+//! mounted editor and fetch the stored result after explicit Keep.
+use super::*;
+use fiote::{
+    config::{Request, Settings},
+    provider::{Message, Provider, Reply, ToolDefinition},
+};
+use lince_content::{harness::{StageDouble,headless_content}, rows::Role, vocab::Lod};
+use lince_laboratory::geist::{
+    adoption::{Branch, Product as Artifact}, archive, digest, site, worker::{Evidence, Subject},
+};
+use nucleus::json::sha256_hex;
+use serde_json::{Value, json};
+use std::{path::Path, sync::atomic::{AtomicUsize, Ordering}, time::{Duration, Instant}};
+use transport::fiote::Service;
+
+const SUGGESTION: &str = r#"{"study":"hillside","plots":{"bounds":"1 2 17 9","sun":"2.75"}}"#;
+const BRIEF: &str = "Plan a hillside house between 1 m and 17 m east and 2 m and 9 m north. Keep at least 2.75 hours of garden sun.";
+
+#[derive(Default)]
+struct Advisor(AtomicUsize);
+
+#[async_trait::async_trait]
+impl Provider for Advisor {
+    async fn complete(&self, _: &str, messages: &[Message], tools: &[ToolDefinition])
+        -> Result<Reply, String>
+    {
+        if !tools.is_empty() || self.0.fetch_add(1,Ordering::Relaxed) != 0 {
+            return Err("Unexpected tool grant or repeated inference".into());
+        }
+        let [Message::User(prompt)] = messages else { return Err("Unexpected history".into()) };
+        assert!(prompt.contains(BRIEF) && prompt.contains("hillside") && prompt.contains("plots"));
+        assert!(!prompt.contains("private operator note"));
+        Ok(Reply {text:SUGGESTION.into(), ..Default::default()})
+    }
+}
+
+async fn agent(engine: &Arc<engine::Engine>, root: &Path, provider: Arc<Advisor>)
+    -> (Arc<cell::fiote::Host>, String)
+{
+    use engine::actions::Action;
+    let dir = root.join("fiote");
+    let host = cell::fiote::Host::open(engine.clone(),dir.clone()).await.unwrap()
+        .with_provider(provider);
+    let actor = engine.act(Action::CreateAgent {head:"Planner".into(), operated_by:None},None)
+        .await.unwrap().created.unwrap();
+    let thread = engine.act(Action::CreateThread {target:actor.clone(),head:"Survey".into()},None)
+        .await.unwrap().created.unwrap();
+    let catalog = fiote::adapters::Catalog::load(&dir).await.unwrap();
+    let (entry,auth) = catalog.descriptors.iter().find_map(|d| {
+        d.auth_methods.iter().find(|m|m.kind == fiote::adapters::AuthKind::None).map(|m|(d,m))
+    }).unwrap();
+    let settings = Settings {
+        enabled:true, provider:entry.id.clone(), auth_method:auth.id.clone(),
+        model:"test-model".into(), endpoint:"http://127.0.0.1:11434/".into(),
+        directory:root.into(), ..Default::default()
+    };
+    host.handle(Request::Configure { record:actor, settings, api_key:None }).await.unwrap();
+    (Arc::new(host),thread)
+}
+
+struct Editor(StageDouble);
+
+impl Editor {
+    fn open(root: &Path, backend: Option<crate::scene_doc::network::Backend>) -> Self {
+        let (content,block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
+        let mut stage = StageDouble::new(content,block,[1700.,8192.]);
+        let w = stage.w();
+        crate::geist::install(w);
+        crate::driver::bench_castle::install(w,root);
+        if let Some(backend) = backend {
+            crate::driver::furnish_room::live::install(w,backend,root);
+        }
+        w.add_item(1,"Laboratory",Rc::new(|w,_,root| {
+            let page = look::column(w,root,4.);
+            let header = w.signal(Arc::from("Laboratory"));
+            show(w,page,header);
+        }));
+        stage.place(1,[0.,0.],[1650.,8100.],Lod::Live);
+        stage.attach();
+        stage.pump();
+        Self(stage)
+    }
+
+    fn field(&mut self, name: &str, value: &str) {
+        let n = self.0.find(Role::TextInput,name).unwrap_or_else(|| panic!("Missing {name}"));
+        self.0.w().enter_field(n,value,true).unwrap();
+        self.0.pump();
+        assert_eq!(self.0.w().field_text(n), Some(value));
+    }
+
+    fn press(&mut self, name: &str) -> Arc<str> {
+        let (before, busy, _) = owner::capture_tests::state(self.0.w(),1);
+        assert!(!busy);
+        self.0.click(Role::Button,name).unwrap();
+        let started = Instant::now();
+        loop {
+            self.0.pump();
+            let (revision,busy,text) = owner::capture_tests::state(self.0.w(),1);
+            assert!(started.elapsed() < Duration::from_secs(120),"{name} timed out: {text}");
+            if revision == before+1 && !busy {
+                assert!(!text.starts_with("Geist ·"),"{name}: {text}");
+                return text;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+    }
+}
+
+fn saved(path: &Path) -> (u64, Value) {
+    let branch = Branch::open(path).unwrap();
+    let head = branch.head().unwrap().unwrap();
+    let manifest = branch.manifest(head).unwrap();
+    let capture = archive::reopen(&branch,head).unwrap();
+    let choice: usize = serde_json::from_slice(&branch.product(head,Artifact::Selection).unwrap()).unwrap();
+    let task = capture.input.subject.resolve(capture.input.draft.clone()).unwrap();
+    let report = &capture.report;
+    assert_eq!(report.ticket.task,task.id().unwrap());
+    assert_eq!(manifest.source,task.offer().base);
+    assert_eq!(manifest.actor,digest(b"geist/1/local-operator"));
+    assert!(report.feasible && report.steps>0);
+    let (Subject::Site(study),Evidence::Site(designs)) =
+        (&capture.input.subject,&report.evidence) else { panic!("Expected a hillside plan") };
+    assert_eq!(study.brief.min_hours,2.75);
+    assert_eq!(study.sites,vec![[2,3],[11,3]]);
+    assert!(designs.alternatives.len()>=2);
+    let plan = &designs.alternatives[choice];
+    let tree = plan.members[0].tree;
+    let source = study.trees.iter().find(|t|t.id==tree).unwrap();
+    assert_eq!(manifest.reservations[&tree],source.revision);
+    assert!(!source.primitives.is_empty() && plan.scenario.pinned_to(&study.capture));
+    assert!(!plan.scenario.follows_capture(tree));
+    assert_eq!(plan.scenario.calibration,study.calibration);
+    assert!(plan.garden_hours>=study.brief.min_hours);
+    assert_eq!(plan.reservations,manifest.reservations);
+    assert_eq!(report.ticket.trial,1);
+    let mut products = std::collections::BTreeMap::new();
+    for part in [Artifact::Scene,Artifact::Ledger,Artifact::State,Artifact::Selection] {
+        let bytes = branch.product(head,part).unwrap();
+        assert_eq!(digest(&bytes),manifest.products[&part]);
+        products.insert(format!("{part:?}"),manifest.products[&part]);
+    }
+    // Elapsed time, matrix rows and the local publication transaction may
+    // differ. Every semantic product and the complete report evidence agree.
+    (tree,json!({
+        "task":task.id().unwrap(),"draft":sha256_hex(task.draft()).unwrap(),
+        "offer":sha256_hex(task.offer()).unwrap(),"source":manifest.source,
+        "owner":manifest.actor,"survey_grant":study.grant,"calibration":study.calibration,
+        "methods":capture.input.draft.methods,"requested":capture.input.draft.products,
+        "assumptions":plan.assumptions,"reservations":manifest.reservations,
+        "trial":report.ticket.trial,"steps":report.steps,"index":choice,
+        "alternatives":designs.alternatives.len(),"sun_hours":plan.garden_hours,
+        "cost_minor":plan.cost_minor,"mask":sha256_hex(&source.primitives).unwrap(),
+        "motion_and_geometry":sha256_hex(&report.evidence).unwrap(),"products":products
+    }))
+}
+
+async fn finish(mode: &str) -> Value {
+    let scratch = tempfile::tempdir().unwrap();
+    let root = scratch.path();
+    let data = root.join("geist");
+    let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+    let operator = engine.act(engine::actions::Action::CreateRecord {
+        kind:nucleus::RecordKind::Person, slug:None, head:mode.into(),
+        body:"private operator note".into(), quantity:0.,
+    },None).await.unwrap().created.unwrap();
+    let provider = Arc::new(Advisor::default());
+    let (host,thread) = if mode=="fiote" {
+        let (host,thread) = agent(&engine,root,provider.clone()).await;
+        (Some(host),thread)
+    } else {(None,String::new())};
+    let backend = crate::scene_doc::network::Backend::default();
+    backend.attach(tokio::runtime::Handle::current(),&cell::CellRuntime {
+        speech:None, commands:Default::default(), engine:engine.clone(),
+        store:engine.store.clone(), lanes:Default::default(), wire:Default::default(),
+        information:None, fiote:host.clone(),
+    });
+    let mut editor = Editor::open(root,Some(backend));
+    let preview = match mode {
+        "fiote" => {
+            editor.field("Geist person UID",&operator);
+            editor.field("Geist Fiote conversation UID",&thread);
+            editor.field("Goal for Fiote",BRIEF);
+            editor.press("Ask Fiote for a draft")
+        }
+        "direct" => {
+            editor.field("Plot bounds in metres (west south east north)","1 2 17 9");
+            editor.field("Minimum garden sun in hours","2.75");
+            editor.press("Plan a hillside home")
+        }
+        "expert" => {
+            let mut sample = site::Study::default();
+            sample.brief.min_hours = 2.75;
+            let subject = serde_json::to_string(&Subject::Site(Box::new(sample))).unwrap();
+            editor.field("Subject JSON including optional model payload",&subject);
+            editor.press("Load private subject")
+        }
+        _ => unreachable!(),
+    };
+    assert!(preview.starts_with("Draft ") && preview.contains("2.75 h garden sun"));
+    assert_eq!(editor.press("Show scope"),preview);
+    assert_eq!(Branch::open(&data).unwrap().head().unwrap(),None);
+    let first = editor.press("Run experiment");
+    let second = editor.press("Next result");
+    assert_ne!(first,second);
+    assert!(first.contains("Garden") && second.contains("Garden"));
+    let kept = editor.press("Keep result");
+    assert!(kept.starts_with("Kept "));
+    let (tree,outcome) = saved(&data);
+    editor.field("Inventory · stock, lot 4, tree 4, area house, step 3, costs or furniture",
+        &format!("tree {tree}"));
+    let survey = editor.press("Inspect inventory");
+    assert!(survey.contains("calibration 1") && survey.contains("source mask replaced"),"{survey}");
+    editor.0.w().remove_item(1);
+    drop(editor);
+    if let Some(host) = host { host.stop_all().await; }
+    drop(engine);
+    let mut offline = Editor::open(root,None);
+    assert!(offline.press("Reopen result").starts_with("Reopened "));
+    assert!(offline.press("Replay result").starts_with("Replayed offline"));
+    assert_eq!(saved(&data).1,outcome);
+    offline.0.w().remove_item(1);
+    let calls = provider.0.load(Ordering::Relaxed);
+    assert_eq!(calls,usize::from(mode=="fiote"));
+    json!({"route":mode,"synthetic_operator":sha256_hex(&operator).unwrap(),
+        "provider_requests":calls,"evidence":outcome})
+}
+
+#[tokio::test(flavor="multi_thread",worker_threads=2)]
+#[ignore = "requires the prebuilt bounded worker"]
+async fn independent_hillside_users_keep_identical_products_through_fiote_and_both_editors() {
+    std::env::var_os("LINCE_GEIST_TEST_WORKER").expect("Select the bounded Lince worker");
+    let mut users = std::collections::BTreeSet::new();
+    let mut traces = Vec::new();
+    for path in ["fiote","direct","expert"] {
+        let trace = Box::pin(finish(path)).await;
+        assert!(users.insert(trace["synthetic_operator"].as_str().unwrap().to_owned()));
+        traces.push(trace);
+    }
+    assert_eq!(traces[0]["evidence"],traces[1]["evidence"]);
+    assert_eq!(traces[0]["evidence"],traces[2]["evidence"]);
+    println!("GEIST_HILLSIDE {}",json!(traces));
+}

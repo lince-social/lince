@@ -7498,6 +7498,7 @@ dependencies = [
  "lince-ecad",
  "lince-editor",
  "lince-files",
+ "lince-fiote",
  "lince-fiote-castle",
  "lince-hand-input",
  "lince-host-drm",

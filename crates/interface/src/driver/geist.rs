@@ -5,6 +5,8 @@ mod inventory;
 pub(crate) mod owner;
 mod preferences;
 mod studio;
+#[cfg(test)]
+mod journey_tests;
 use lince_laboratory::geist::{
     goals::{Edit, Method, Product},
     learning::feedback::Preference,
@@ -24,6 +26,23 @@ use std::sync::{Arc, mpsc};
 use std::{cell::RefCell, rc::Rc};
 use studio::{Action, Choice, Studio};
 use tokio::sync::watch;
+
+// A libtest harness cannot execute the worker entry point. Only tests
+// may substitute one of the packaged binaries that implements it.
+fn launcher(scratch: &std::path::Path) -> Result<lince_worker::Launcher, String> {
+    #[cfg(test)]
+    if let Some(worker) = std::env::var_os("LINCE_GEIST_TEST_WORKER") {
+        let path = std::path::Path::new(&worker);
+        if !path.is_absolute() || !path.is_file()
+            || !matches!(path.file_name().and_then(|x| x.to_str()),
+                Some("lince-laboratory-worker" | "lince-interface"))
+        {
+            return Err("Select a prebuilt Laboratory worker or the packaged interface.".into());
+        }
+        return Ok(lince_worker::Launcher::new(worker, vec![lince_worker::CHILD_COMMAND.into()], scratch));
+    }
+    lince_worker::Launcher::this_program(scratch).map_err(|e|e.to_string())
+}
 
 #[derive(Clone)]
 struct Stop {
@@ -386,6 +405,13 @@ fn studies(w: &mut World, page: NodeIdx, button: &Button) {
         "Record recovery",
         Box::new(move |w| Action::Recover(look::field_text(w, at))),
     );
+    look::paragraph(w, page, look::SMALL, look::MUTED,
+        "Plan a home on the sample hillside. Choose the house plots to compare. The two 4 m square plots begin at (2, 3) and (11, 3) m. The survey covers 20 × 14 m. The garden and timber still use the full survey.");
+    let bounds = look::field(w, page, "Plot bounds in metres (west south east north)", "0 0 20 14", 48);
+    let sun = look::field(w, page, "Minimum garden sun in hours", "3", 12);
+    button(w, page, "Plan a hillside home", Box::new(move |w| Action::Patch(serde_json::json!({
+        "study":"hillside", "plots":{"bounds":look::field_text(w,bounds),"sun":look::field_text(w,sun)}
+    }).to_string())));
     let query = look::field(
         w,
         page,

@@ -165,6 +165,11 @@ pub(super) fn inspect(
                 .ok_or("No tree with that survey identity.")?;
             inv.tree(&mut out, tree);
             out.line(format_args!(
+                "Survey {} · calibration {} · registration {} · {}",
+                short(study.capture.digest), study.calibration, study.registration.revision,
+                study.registration.frame
+            ));
+            out.line(format_args!(
                 "Survey revision {} · {} source primitives · {} defects",
                 tree.revision,
                 tree.primitives.len(),

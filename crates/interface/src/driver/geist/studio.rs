@@ -12,7 +12,6 @@ use lince_laboratory::geist::{
     short, site, wind,
     worker::{self, Capture, Evidence, Subject},
 };
-use lince_worker::Launcher;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -180,11 +179,44 @@ pub(super) enum Action {
 struct Suggestion {
     study: Choice,
     #[serde(default)]
+    plots: Option<Plots>,
+    #[serde(default)]
     pair: Option<wind::Proposal>,
     #[serde(default)]
     torque_only: bool,
     #[serde(default)]
     edits: Vec<goals::Edit>,
+}
+
+/// Limit the offered house sites without replacing the survey, the tree
+/// population or the authority to draw stock. The whole four-metre pad
+/// must fit inside the chosen rectangle.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Plots {
+    bounds: String,
+    sun: String,
+}
+
+impl Plots {
+    fn apply(self, study: &mut site::Study) -> Result<(), String> {
+        let limits = self.bounds.split_whitespace().map(str::parse::<usize>)
+            .collect::<Result<Vec<_>,_>>()
+            .map_err(|_|"Use whole metres for west, south, east and north")?;
+        let [west,south,east,north]: [usize;4] = limits.try_into()
+            .map_err(|_|"Enter four bounds in metres")?;
+        if west>=east || south>=north || east>study.size[0] || north>study.size[1] {
+            return Err("Choose a rectangle within the survey".into());
+        }
+        let hours = self.sun.trim().parse::<f64>().ok()
+            .filter(|v| (0.0..=24.).contains(v)).ok_or("Choose 0 to 24 hours of garden sun")?;
+        study.sites.retain(|&[x,y]| x>=west && y>=south && x+4<=east && y+4<=north);
+        if study.sites.is_empty() {
+            return Err("No surveyed house plot fits inside this rectangle".into());
+        }
+        study.brief.min_hours = hours;
+        Ok(())
+    }
 }
 
 fn narrow(s: &Subject, draft: &mut Draft) -> Result<(), String> {
@@ -209,11 +241,17 @@ fn patch(text: &str) -> Result<(Subject, Draft), String> {
     }
     let answer: Suggestion =
         serde_json::from_str(text).map_err(|e| format!("Invalid draft · {e}"))?;
-    let subject = match (answer.study, answer.pair) {
+    let mut subject = match (answer.study, answer.pair) {
         (Choice::Wind, Some(pair)) => Subject::WindTrial(pair),
         (choice, None) => choice.subject(),
         _ => return Err("Only Wind accepts a design and controller pair".into()),
     };
+    if let Some(plots) = answer.plots {
+        let Subject::Site(s) = &mut subject else {
+            return Err("Choose a hillside study before limiting plots".into());
+        };
+        plots.apply(s)?;
+    }
     let mut draft = subject.draft();
     if !answer.edits.is_empty() {
         let edits = serde_json::to_vec(&answer.edits).map_err(|e| e.to_string())?;
@@ -325,11 +363,11 @@ impl Studio {
                 "Frame and moving bob · 9 cycles · period within 1% · amplitude within 5%".into()
             }
             Subject::Household(s) | Subject::Site(s) => format!(
-                "{:?} · {} surveyed trees · {} protected · {} candidate sites",
+                "{:?} · {} surveyed trees · {} protected · {} candidate sites · ≥{:.2} h garden sun",
                 s.mode,
                 s.trees.len(),
                 s.trees.iter().filter(|t| t.protected).count(),
-                s.sites.len()
+                s.sites.len(), s.brief.min_hours
             ),
             _ => format!(
                 "Subject · {}",
@@ -423,6 +461,9 @@ impl Studio {
             serde_json::json!(choices),
             serde_json::json!(brief)
         );
+        let prompt = format!(
+            r#"For the hillside sample, optional "plots":{{"bounds":"0 0 20 14","sun":"3"}} limits the 4 m square house pads by west, south, east and north in whole metres and sets the minimum garden sun hours. {prompt}"#
+        );
         let mut cancelled = stop.provider.subscribe();
         handle.block_on(async {
             tokio::select! {
@@ -490,7 +531,7 @@ impl Studio {
         }
         let parent = Branch::open(&self.dir)?.head()?;
         let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
-        let launcher = Launcher::this_program(temp.path()).map_err(|e| e.to_string())?;
+        let launcher = super::launcher(temp.path())?;
         let capture = worker::dispatch(
             &launcher,
             self.session.as_mut().ok_or("No experiment")?,
@@ -1237,7 +1278,7 @@ impl Studio {
                 let old = self.result.as_ref().ok_or("Run or reopen a trial first.")?;
                 let session = self.session.as_mut().ok_or("No experiment")?;
                 let scratch = tempfile::tempdir().map_err(|e| e.to_string())?;
-                let launcher = Launcher::this_program(scratch.path()).map_err(|e| e.to_string())?;
+                let launcher = super::launcher(scratch.path())?;
                 let replay = old.redispatch(&launcher, session, &stop.cancel)?;
                 let previous =
                     serde_json::to_vec(&old.report.evidence).map_err(|e| e.to_string())?;

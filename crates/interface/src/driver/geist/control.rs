@@ -19,7 +19,6 @@ use lince_laboratory::geist::{
     },
     digest, short,
 };
-use lince_worker::Launcher;
 pub(super) use panel::build;
 use std::{path::Path, sync::Arc};
 
@@ -171,7 +170,7 @@ fn bounded<T: serde::Serialize>(data: &T) -> Result<String, String> {
 
 fn call(task: Task, stop: &Stop) -> Result<worker::Answer, String> {
     let scratch = tempfile::tempdir().map_err(error)?;
-    let launcher = Launcher::this_program(scratch.path()).map_err(error)?;
+    let launcher = super::launcher(scratch.path())?;
     worker::dispatch(&launcher, task, &stop.cancel)
 }
 

@@ -198,6 +198,7 @@ JOINS = {
            "moved_retained_tree_invalidates_access_but_not_the_timber_batch",
            "a_bed_or_pile_cannot_close_the_only_outlet_of_a_neighbouring_cell"),
     "15": ("generated_audio_drives_reusable_motion_with_clearance_and_history",
+           "same_occurrence_moves_from_square_frequency_and_authorized_audio",
            "final_utterance_score_requires_identity_grant_and_deadline",
            "operator_grant_binds_private_photo_to_fixed_settings",
            "an_attached_camera_allows_only_one_silent_view",
@@ -214,6 +215,7 @@ JOINS = {
            "breakaway_and_coasting_match_the_closed_form_sliding_block"),
     "16": ("equal_dispatch_outputs_and_release",
            JOURNEY,
+           "independent_hillside_users_keep_identical_products_through_fiote_and_both_editors",
            "occupied_review_has_a_separate_authorized_visit",
            "post_install_control_replays_timed_steps_through_a_new_headless_owner",
            "native_query_to_exact_change_is_reviewable_replayable_and_idempotent",
@@ -293,6 +295,21 @@ def collect_tests(status, output, report, selected):
         for stage in ([selected] if selected and selected != "16" else STAGES):
             require(any(k.startswith("g" + stage + "::") and v == "ok" for k, v in outcomes),
                     "No passing reference case for stage " + stage)
+    if program == "test-interface-lince_interface" and report["full"]:
+        rows = [json.loads(line.split(" ", 1)[1]) for line in content.splitlines()
+                if line.startswith("GEIST_HILLSIDE ")]
+        require(len(rows) == 1, "Missing or repeated mounted hillside trial")
+        users = rows[0]
+        require([u["route"] for u in users] == ["fiote", "direct", "expert"]
+                and [u["provider_requests"] for u in users] == [1, 0, 0]
+                and len({u["synthetic_operator"] for u in users}) == 3,
+                "Hillside routes did not use separate operators or the approved provider count")
+        proof = users[0]["evidence"]
+        require(all(u["evidence"] == proof for u in users)
+                and proof["alternatives"] >= 2 and proof["sun_hours"] >= 2.75
+                and set(proof["products"]) == {"Scene", "Ledger", "State", "Selection"},
+                "Mounted hillside tasks, grants, quality or publications differ")
+        (output / "hillside-users.json").write_text(json.dumps(users, indent=2))
     if program == "test-interface-geist_fixtures" and report["full"]:
         traces = [json.loads(line.split(" ", 1)[1]) for line in content.splitlines()
                   if line.startswith("GEIST_FIXTURE ")]

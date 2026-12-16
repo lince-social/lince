@@ -14,8 +14,12 @@ exercise() {
 case "$LANE" in
   compile)
     python3 -IB .github/scripts/geist_examples.py
+    export LINCE_GEIST_SOURCE_AUDIT="$GITHUB_SHA"
+    python3 -IB .github/scripts/geist_inventory_cases.py
+    python3 -IB .github/scripts/geist_inventory.py plan
     cargo check --locked --keep-going --tests \
-      -p lince-interface -p lince-cell -p lince-laboratory -p lince-simulation
+      -p lince-interface -p lince-cell -p lince-laboratory -p lince-simulation || failed=1
+    python3 -IB .github/scripts/geist_inventory.py changes
     ;;
   core)
     exercise -p nucleus --test geist_graph -- --test-threads=1

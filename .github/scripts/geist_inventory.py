@@ -175,6 +175,55 @@ def plan():
                                                "Cargo.toml","Cargo.lock","crates",".github").decode().splitlines())))
 
 
+def syntax_key(package, path, content, entry):
+    declaration = {k: v for k, v in entry.items() if k != "mapped"}
+    return sha(json.dumps([package, path, content, declaration], sort_keys=True).encode())
+
+
+def changes():
+    """Early review feedback only. The joined product still requires exact owner receipts."""
+    head = revision()
+    perimeter = load(PLAN)
+    if perimeter["revision"] != head:
+        raise ValueError("Stale source plan")
+    signatures = {}
+    pending = {}
+    functions = set()
+    with SYNTAX.open() as stream:
+        for row in map(json.loads, stream):
+            path = row["file"]
+            functions.update(path + "::" + name for name in row["functions"])
+            owner = perimeter["ownership"][path]
+            digest = perimeter["source_hashes"][path]
+            for entry in row["candidates"]:
+                if entry["kind"] not in {"control", "family"} or entry["mapped"]:
+                    continue
+                key = syntax_key(owner, path, digest, entry)
+                at = path + "::" + (entry["source"] + "#" + str(entry["ordinal"])
+                                     if entry["kind"] == "control" else entry["symbol"])
+                pending[key] = {"at": at, "symbol": entry["symbol"], "kind": entry["kind"]}
+                signatures.setdefault(at, []).append(key)
+    stale = []
+    missing_handlers = []
+    for package in perimeter["packages"].values():
+        if "review" not in package:
+            continue
+        for record in source_routes(load(Path(package["review"]))):
+            at, digest = record["at"], record["source"]
+            if digest not in signatures.get(at, []) or pending.pop(digest, None) is None:
+                stale.append({"at": at, "old": digest, "candidates": signatures.get(at, [])})
+            targets = list(record.get("targets", {}).values())
+            if "supporting" in record:
+                targets.append(record["supporting"])
+            for target in targets:
+                for via in set(target["via"]) - functions:
+                    missing_handlers.append({"at": at, "via": via})
+    save(TARGET / "geist-source-changes.json", dict(revision=head, stale=stale,
+         missing_handlers=missing_handlers, unreviewed=pending))
+    print(f"Source review needs {len(stale)} updates and {len(missing_handlers)} handler links. "
+          f"{len(pending)} candidates still need review or owner registration.")
+
+
 def report():
     OUT.mkdir(exist_ok=True, parents=True)
     head = revision()
@@ -267,8 +316,7 @@ def report():
                 kind = entry["kind"]
                 # Changing even one enum arm or declaration creates a fresh
                 # identity. A new click site cannot inherit a sibling's proof.
-                declaration = {k:v for k,v in entry.items() if k!="mapped"}
-                source_id = sha(json.dumps([package,path,content,declaration],sort_keys=True).encode())
+                source_id = syntax_key(package, path, content, entry)
                 if source_id in seen_candidates:
                     reasons.append(f"ambiguous source candidate {source_id}")
                 seen_candidates.add(source_id)
@@ -511,4 +559,4 @@ def report():
 if __name__ == "__main__":
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise SystemExit("Run source reconciliation only in the isolated Actions checkout")
-    {"plan":plan,"report":report}[sys.argv[1]]()
+    {"plan":plan,"changes":changes,"report":report}[sys.argv[1]]()

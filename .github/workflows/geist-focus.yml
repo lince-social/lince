@@ -55,7 +55,7 @@ jobs:
           git rev-parse HEAD > target/geist-focus/revision
           bash .github/scripts/geist_focus.sh 2>&1 | tee target/geist-focus/execution.log
       - name: Remove private key and retain source declarations
-        if: always() && matrix.lane == 'owners'
+        if: always() && (matrix.lane == 'owners' || matrix.lane == 'compile')
         run: |
           rm -f "$RUNNER_TEMP/geist-audit-key"
           mkdir -p target/geist-focus

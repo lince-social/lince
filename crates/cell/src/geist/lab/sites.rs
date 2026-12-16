@@ -55,6 +55,7 @@ enum Edit {
     },
     Revoke { grant:String },
     Preview {
+        head: Option<Digest>,
         #[serde(deserialize_with = "project_payload")]
         input: Box<project::Request>,
     },
@@ -83,7 +84,7 @@ pub(super) fn commands() -> Value {
         "generation":{
             "offer":{"Generate":{"request":{"prompt":"Place a bench near the garden path",
                 "seed":23,"bounds_m":[[22,10,3],[34,18,7]],"assets":["bench"]}}},
-            "apply":"Preview the offer first. In the same unchanged world, repeat it with request.guard from Generated and request.recipe from cache, an author or a provider. Keep only after reviewing the private estimate.",
+            "apply":"Preview the offer first. On a saved site use continue with its exact head, or supply the same head and starting world to preview. Repeat with request.guard from Generated and request.recipe from cache, an author or a provider. Keep only after reviewing the private estimate.",
             "recipe":"place bench as seat size 1.8 0.5 0.6 at 5 3",
             "units":"The box uses east, north, elevation in metres. Sizes and local landmarks use east, up, north from its southwest floor corner. Each landmark supplies centre then size.",
             "relations":["at <x> <z>","against north|south|east|west","near <key or landmark>","on <key>"],
@@ -171,14 +172,17 @@ impl Context<'_> {
         self.store
             .run(move |store, launcher, cancel| {
                 let path = store.0.join("sites").join(digest(&branch)?);
-                let validate = |m: &Manifest| {
-                    if m.actor != actor || cancel.is_cancelled() {
-                        return Err("Adoption cancelled or owner changed".into());
-                    }
+                let update = || {
                     let engine = service.upgrade().ok_or("Cell went away")?;
                     handle
                         .block_on(engine.require_permission(principal.as_deref(), "record:update"))
                         .map_err(error)
+                };
+                let validate = |m: &Manifest| {
+                    if m.actor != actor || cancel.is_cancelled() {
+                        return Err("Adoption cancelled or owner changed".into());
+                    }
+                    update()
                 };
                 let mut journal = Branch::open(&path)?;
                 let parent = journal.head()?;
@@ -321,7 +325,28 @@ impl Context<'_> {
                             journal.restore(head, actor, identity(&(actor, ticket))?, validate)?;
                         return Ok(json!({"head":next,"undid":head}));
                     }
-                    Edit::Preview { input } => *input,
+                    Edit::Preview { head, input } => {
+                        // A detached project can carry valid placement guards of
+                        // its own. Bind the offer to the actual saved selection
+                        // before exposing it to a potentially slow generator.
+                        let generates = input.steps.iter()
+                            .any(|s| matches!(s.operation, project::Operation::Generate { .. }));
+                        if (generates || head.is_some()) && head != parent {
+                            return Err("Refresh the current scenario".into());
+                        }
+                        if generates && let Some(root) = head {
+                            read()?;
+                            let manifest = journal.manifest(root)?;
+                            validate(&manifest)?;
+                            if !manifest.products.contains_key(&Product::Empty)
+                                && identity(&project::Reply::load(&journal, root)?.world)?
+                                    != identity(&input.world)?
+                            {
+                                return Err("Refresh the original placement scene".into());
+                            }
+                        }
+                        *input
+                    }
                     Edit::Continue { head, operations } => {
                         if parent != Some(head) || journal.manifest(head)?.actor != actor {
                             return Err("Refresh the current scenario".into());
@@ -331,6 +356,13 @@ impl Context<'_> {
                 };
                 drop(journal);
                 let reply = project::run(launcher, &input, cancel)?;
+                if input.steps.iter().any(|s| matches!(s.operation, project::Operation::Generate { .. })) {
+                    update()?;
+                    read()?;
+                    if cancel.is_cancelled() || Branch::open(&path)?.head()? != parent {
+                        return Err("Placement cancelled or site changed".into());
+                    }
+                }
                 let trial = Trial {
                     input,
                     reply,
@@ -366,7 +398,7 @@ mod tests {
             project::Request::new(world, vec![project::Operation::InspectPart { part: id }]);
         let preview = json!({"do":"preview","input":input});
         assert!(!review(&preview).unwrap());
-        let Edit::Preview { input } = serde_json::from_value(preview).unwrap() else {
+        let Edit::Preview { input, .. } = serde_json::from_value(preview).unwrap() else {
             panic!("Expected a preview");
         };
         let initial = project::execute(*input, || false).unwrap();

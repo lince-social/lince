@@ -202,7 +202,13 @@ impl Site {
     }
 
     fn trial(self, w: &mut World, input: Value) -> Result<(), String> {
-        let request = json!({"do":"site","branch":filled(w,self.branch)?,"operation":{"do":"preview","input":input}});
+        let branch = filled(w, self.branch)?;
+        let reviewed = w.peek(self.reviewed).flatten();
+        let head = reviewed.as_ref().filter(|r| r.sent.branch == branch)
+            .and_then(|r| r.reply.get("head").or_else(|| r.reply.get("parent")))
+            .filter(|v| v.is_array());
+        let request = json!({"do":"site","branch":branch,
+            "operation":{"do":"preview","head":head,"input":input}});
         self.submit(w, request, Some(input))
     }
 

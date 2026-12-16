@@ -339,6 +339,40 @@ async fn generation(engine: &Engine, out: &mut Receipts) {
     assert_eq!(seat.stock, None);
     assert_eq!(reply.world.parts[&7].centre_m, world.parts[&7].centre_m);
     assert_eq!(reply.world.revision, world.revision + 1);
+
+    // A valid private request alone does not identify a saved branch. Keep
+    // the original world, then advance its head while a proposal is held.
+    let branch = "garden generation";
+    let base = Request::new(world, vec![Operation::Audit]);
+    let create = command(engine, branch, &json!({"do":"preview","input":base})).await.unwrap();
+    let keep = |trial: &Value, ticket: &str| json!({
+        "do":"keep","ticket":ticket,"candidate":trial["candidate"]
+    });
+    let saved = command(engine, branch, &keep(&create, "start garden")).await.unwrap();
+    let head = &saved["head"];
+    let mut proposal = json!({"do":"preview","input":initial});
+    let missing = command(engine, branch, &proposal).await.unwrap_err();
+    assert!(missing.contains("Refresh the current scenario"), "{missing}");
+    proposal["head"] = head.clone();
+    let pin = command(engine, branch, &proposal).await.unwrap();
+    assert_eq!(pin["parent"], *head);
+    assert_eq!(pin["state"], json!(offered));
+    let revised = Operation::Edit(Geometry::place(Part::proxy(
+        9, "Path", [29., 12., 3.25], [1., 2., 0.5],
+    )));
+    let change = command(engine, branch, &json!({
+        "do":"continue","head":head,"operations":[revised]
+    })).await.unwrap();
+    let newer = command(engine, branch, &keep(&change, "revise garden")).await.unwrap();
+    assert_ne!(newer["head"], *head);
+    let stale = command(engine, branch, &proposal).await.unwrap_err();
+    assert!(stale.contains("Refresh the current scenario"), "{stale}");
+    proposal["head"] = newer["head"].clone();
+    let substituted = command(engine, branch, &proposal).await.unwrap_err();
+    assert!(substituted.contains("Refresh the original placement scene"), "{substituted}");
+    let current = command(engine, branch, &json!({"do":"inspect"})).await.unwrap();
+    assert_eq!(current["head"], newer["head"]);
+    assert_eq!(current["state"]["world"]["parts"]["9"]["name"], "Path");
 }
 
 async fn capture(engine: &Engine, out: &mut Receipts) {

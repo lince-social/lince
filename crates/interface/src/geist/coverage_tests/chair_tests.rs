@@ -19,6 +19,22 @@ mod identity {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/tests/support/karma.rs"));
 }
 
+// trial::run_episode retains the first and last solved states and at most
+// 120 regularly spaced samples. Playback also carries the initial pose.
+fn samples(comparison:&Value, ticks:u64, step_ns:u64) -> &[Value] {
+    let samples = comparison["samples"].as_array().unwrap();
+    let stride = ticks.div_ceil(120);
+    let expected = std::iter::once(0).chain((0..ticks)
+        .filter(|i| i%stride==0 || i+1==ticks).map(|i| (i+1)*step_ns)).collect::<Vec<_>>();
+    assert_eq!(samples.len(),expected.len());
+    for (pair,at) in samples.iter().zip(expected) {
+        assert_eq!(pair[0]["at_ns"],at);
+        assert_eq!(pair[1]["at_ns"],at);
+        assert_eq!(pair[1]["xyz_m"],json!([0.0,0.0,1.0]));
+    }
+    samples
+}
+
 fn jump(trace: &Value) -> String {
     let comparison = &trace["effects"][0]["outcome"]["comparison"];
     let report = &comparison["motion"]["motions"][0];
@@ -26,24 +42,26 @@ fn jump(trace: &Value) -> String {
     assert_eq!(report["impulse_ns"], json!([0.0,0.0,12.0]));
     assert_eq!(report["launch_velocity_m_s"], json!([0.0,0.0,1.0]));
     assert_eq!(report["angular_impulse_nms"], json!([0.0,0.0,0.0]));
-    let samples = comparison["samples"].as_array().unwrap();
-    assert_eq!(samples.len(),301);
+    let samples = samples(comparison,300,1_000_000);
     let mut top = 1.0f64;
     let mut landed = None;
-    for (n,pair) in samples.iter().enumerate() {
-        assert_eq!(pair[0]["at_ns"],n*1_000_000);
-        assert_eq!(pair[1]["xyz_m"],json!([0.,0.,1.]));
+    for pair in samples {
         let z = pair[0]["xyz_m"][2].as_f64().unwrap();
         assert!(z >= 1.);
         top = top.max(z);
-        if n > 1 && z == 1. { landed.get_or_insert(n); }
+        let at=pair[0]["at_ns"].as_u64().unwrap();
+        if at > 1_000_000 && z == 1. { landed.get_or_insert(at); }
+        if landed.is_some() { assert_eq!(z,1.); }
     }
     assert!((top-1.-0.05097).abs() <= 0.001);
-    assert!((top-report["peak_z_m"].as_f64().unwrap()).abs() < 1e-6);
+    // The solver records every tick. The nearest retained sample may miss
+    // the apex by half a 3 ms interval under 9.81 m/s² gravity.
+    let peak=report["peak_z_m"].as_f64().unwrap();
+    assert!(peak>=top && peak-top <= 0.5*9.81*0.0015f64.powi(2)+1e-6);
     let at = report["landed_at_ns"].as_u64().unwrap();
     assert!((at as f64 - 203_870_000.).abs() <= 2_000_000.);
-    assert_eq!(at,landed.unwrap() as u64 * 1_000_000);
-    nucleus::json::sha256_hex(samples).unwrap()
+    assert!((at..at+3_000_000).contains(&landed.unwrap()));
+    nucleus::json::sha256_hex(&samples).unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

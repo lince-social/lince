@@ -12,34 +12,45 @@ pub(super) fn trajectory(trace: &Value) -> String {
     assert_eq!(motion["accepted"],3);
     assert_eq!(motion["cancelled"],0);
     close(motion["accumulated_turn_rad"].as_f64().unwrap(), TAU);
-    let samples = comparison["samples"].as_array().unwrap();
-    assert_eq!(samples.len(),601);
-    let path = [[0.,0.], [1.,0.], [2.,0.], [1.,1.], [0.,2.], [0.,1.], [0.,0.]];
+    let samples = samples(comparison,600,20_000_000);
+    let path = [[0.,0.], [2.,0.], [0.,2.], [0.,0.]];
+    for pair in samples {
+        let sample = &pair[0];
+        let seconds = sample["at_ns"].as_u64().unwrap() as f64 / 1e9;
+        let leg = ((seconds/4.) as usize).min(2);
+        let t = seconds/4. - leg as f64;
+        for axis in 0..2 {
+            close(sample["xyz_m"][axis].as_f64().unwrap(),
+                path[leg][axis]*(1.-t)+path[leg+1][axis]*t);
+        }
+        close(sample["xyz_m"][2].as_f64().unwrap(),1.);
+        let angle=seconds*TAU/12.;
+        close(sample["forward"][0].as_f64().unwrap(),angle.cos());
+        close(sample["forward"][1].as_f64().unwrap(),angle.sin());
+    }
     // Two displays sample the same sealed clock. Unwrap the measured
     // orientation, including the turn crossing -pi, before comparing.
     for hz in [30u64, 120] {
         let (mut yaw, mut prior, mut read) = (0., 0., 0);
         for frame in 0..=12*hz {
             let at = frame * 1_000_000_000 / hz;
-            let pair = &samples[(at / 20_000_000) as usize];
+            // Match playback's latest completed sample, never a future pose.
+            let pair = &samples[samples.partition_point(|p|p[0]["at_ns"].as_u64().unwrap()<=at)-1];
             let sample = &pair[0];
+            let shown = sample["at_ns"].as_u64().unwrap();
+            assert!(at-shown < 100_000_000);
             let f = &sample["forward"];
             let angle = f[1].as_f64().unwrap().atan2(f[0].as_f64().unwrap());
             yaw += (angle - prior + PI).rem_euclid(TAU) - PI;
             prior = angle;
+            close(yaw,shown as f64 * TAU / 12e9);
             if at % 2_000_000_000 != 0 { continue; }
-            assert_eq!(sample["at_ns"], at);
-            let [x,y] = path[read];
-            for (axis, expected) in [x,y,1.].into_iter().enumerate() {
-                close(sample["xyz_m"][axis].as_f64().unwrap(), expected);
-            }
-            close(yaw, read as f64 * TAU / 6.);
-            assert_eq!(pair[1]["xyz_m"],json!([0.0,0.0,1.0]));
             read += 1;
         }
         assert_eq!(read,7);
+        close(yaw,TAU);
     }
-    nucleus::json::sha256_hex(samples).unwrap()
+    nucleus::json::sha256_hex(&samples).unwrap()
 }
 
 pub(super) async fn schedule(f: &mut Fixture, action: &Call, expected: &str, late: NativeEvent) {

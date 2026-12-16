@@ -54,7 +54,7 @@ Register a feature’s readings, events and operations once. Use that descriptio
 - **Out of a Consequence.** Offer every delegable operation at the same level of detail available to a model. Each argument can come from a different source. A Rule can pass a video to a Square even though its Condition only checked a number. A fixed action needs no model.
 - **From the interface.** An activation, value change or Area entry can use the same action picker. Choose whether to run the action directly, evaluate a Rule or ask a policy. The event identifies what happened. The chosen binding determines what is allowed to follow.
 
-Build [one chair](15-scenarios.lingua) that can follow a predictable triangular path, jump on a button press or respond playfully to the player’s voice. Change who decides and keep the motion controls reusable on another object. Prove the same reuse on a presentation and a backend Record.
+Build [one chair](../geist-reference/15-scenarios.lingua) that can follow a predictable triangular path, jump on a button press or respond playfully to the player’s voice. Change who decides and keep the motion controls reusable on another object. Prove the same reuse on a presentation and a backend Record.
 
 ### One behavior, several ways to use it
 
@@ -147,7 +147,7 @@ Freeze the identities, operation descriptors, model and owner interfaces, activa
 2. **Build A in parallel.** Connect motion and Karma in [02](../geist-reference/02-time.lingua) and [08](../geist-reference/08-karma.lingua), authoring in [06](../geist-reference/06-goals.lingua), and callable adapters and media in [09](09-deployment.lingua). Prove the carriage, Command-backed calculation and video-to-Square paths through the same host. Compare direct, button, Rule and model access to one new operation. Reuse one behavior from an object and from a Rule. Keep the unfamiliar control, headless Rule, direct and Fiote comparisons, revocation and replay.
 3. **Split B and C.** Use the same wind trace for redesign and learning. In C, train the [return-to-rest controller](../geist-reference/07-training.lingua) and separately reproduce the three failed swing training seeds against the reference controller. Separate infeasible designs, learning failures and missing measurements in the trial matrix.
 4. **Start D after B.** Run capture and material accounting independently while C continues.
-5. **Bring E into F.** Start 14 after D and the core of 15 after B and C. In 15, compare the [same chair](15-scenarios.lingua) under a Frequency, a button and a voice-driven model. Finish the regional comparisons after D. Repeat the joined journeys, recovery, authority checks and isolated measurements from [16](16-verification.lingua) on the same corrected revision. Record isolated, paired and full results separately.
+5. **Bring E into F.** Start 14 after D and the core of 15 after B and C. In 15, compare the [same chair](../geist-reference/15-scenarios.lingua) under a Frequency, a button and a voice-driven model. Finish the regional comparisons after D. Repeat the joined journeys, recovery, authority checks and isolated measurements from [16](16-verification.lingua) on the same corrected revision. Record isolated, paired and full results separately.
 
 For a first conversation about the experience, read 06, 14 and 15. For backend activation read 01 and 08. For neural training and a controller that can be distilled into a formula, read 07 and 08. For the original ambition of asking Fiote for an immediate representation anywhere in a Space, read 10–12. A fast editable preview can arrive before detailed geometry, prediction and physical validation.
 
@@ -164,7 +164,6 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 | 01 | Extend | **Generate the model offer, Karma choices and interface Behaviors from the same readings, events and operations.** Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
 | 09 | Extend | **Use the same typed inputs, outputs and conversions with a Command, service or prepared model.** Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
 | 10 | Integrate | Learn from settled transitions and compare cached and independent forecasts against the simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
-| 15 | Extend | **Make one chair follow a triangle, jump on activation and respond to speech through reusable controls.** Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
 | 16 | Extend | **Check access and effects across callers, migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
 
 ### Scope of this pass
@@ -188,7 +187,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 
 ### A whole place as the subject
 
-- [15 Other ways a world can act](15-scenarios.lingua) explores stones building a bridge, a chair resisting a push and further experiments.
 - [16 Integration and evidence](16-verification.lingua) describes how to verify individual capabilities and the complete experience.
 
 ## What already exists

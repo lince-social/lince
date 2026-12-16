@@ -245,7 +245,12 @@ async fn read_owner(
             let status = (protein::depends_on_forecast(&request)
                 && rows.last().is_some_and(|row| row["kind"] == "projection-status"))
                 .then(|| rows.pop().unwrap());
-            rows.truncate(request.limit.unwrap_or(1));
+            // The Transfer owner prepends a viewer context independently
+            // of the page size. Charging it as data loses the first result
+            // of a one-row page, even on an exact UID query.
+            let context = request.source == protein::Source::Transfer
+                && rows.first().is_some_and(|row| row["kind"] == "transfer_context");
+            rows.truncate(request.limit.unwrap_or(1) + usize::from(context));
             rows.extend(status);
             Value::Array(rows)
         }

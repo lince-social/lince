@@ -1,7 +1,7 @@
 //! Two generated identities in a private Cell. A successful preview must
 //! name the occurrence that was signed and leave the stock untouched.
 use super::*;
-use engine::actions::TransferReservePoint;
+use engine::actions::{TransferOccurrenceClaimRole,TransferReservePoint};
 use management::Receipts;
 use nucleus::transfer::AgreementType;
 use protein::Predicate;
@@ -21,10 +21,16 @@ fn save(out:&mut Receipts,key:&str,readback:&Value,refusal:&str) {
 async fn filter(engine:&Engine,out:&mut Receipts,uid:&str,yes:Predicate,no:Predicate) {
     let predicate=json!(yes);
     let key=predicate.as_object().unwrap().keys().next().unwrap();
-    let rows=send(engine,read("transfer",vec![yes])).await.unwrap();
-    assert_eq!(rows.as_array().unwrap().len(),1,"{key} should match this Transfer");
-    assert_eq!(rows[0]["uid"],uid,"{key}");
-    assert_eq!(send(engine,read("transfer",vec![no])).await.unwrap(),json!([]),"{key}");
+    let mut page=read("transfer",vec![yes]);
+    page["call"]["args"]["limit"]=json!(1);
+    let rows=send(engine,page).await.unwrap();
+    assert_eq!(rows.as_array().unwrap().len(),2,"{key} needs viewer context and the matching Transfer");
+    assert_eq!(rows[0]["kind"],"transfer_context");
+    assert_eq!(rows[1]["kind"],"transfer");
+    assert_eq!(rows[1]["uid"],uid,"{key}");
+    let excluded=send(engine,read("transfer",vec![no])).await.unwrap();
+    assert_eq!(excluded.as_array().unwrap().len(),1,"{key} should exclude the Transfer");
+    assert_eq!(excluded[0]["kind"],"transfer_context");
     let mut malformed=read("transfer",vec![]);
     malformed["call"]["args"]["where"]=json!([{(key):false}]);
     assert!(send(engine,malformed).await.is_err());
@@ -90,11 +96,14 @@ pub(super) async fn previews(out:&mut Receipts) {
     let (draft,sender,receiver,item,_)=seed(&engine,false).await;
     fixture::agree(&engine,&draft,&sender,"send").await;
     fixture::agree(&engine,&draft,&receiver,"receive").await;
-    fixture::activate(&engine,&draft,&receiver,"receive","receive-start").await;
     let occurrence=fixture::activate(&engine,&draft,&sender,"give","send-start").await;
     let before=store::records::quantity(&engine.store.pool,&item).await.unwrap().unwrap();
     let command=read("transfer_settlement_preview",vec![Predicate::UidEq(occurrence.clone()),
         Predicate::QuantityEq(nucleus::DecimalValue::from_integer(1))]);
+    fixture::claim(&engine,&occurrence,&sender,TransferOccurrenceClaimRole::Delivery,"send-delivery").await;
+    assert_eq!(send(&engine,command.clone()).await.unwrap(),json!([]),"one claim cannot settle");
+    fixture::claim(&engine,&occurrence,&receiver,TransferOccurrenceClaimRole::Receipt,"receive-claim").await;
+    engine.set_signer(sender.signer.clone()).await.unwrap();
     let settled=send(&engine,command.clone()).await.unwrap();
     assert_eq!(settled[0]["occurrence"],occurrence);
     assert_eq!(settled[0]["person"],sender.uid);

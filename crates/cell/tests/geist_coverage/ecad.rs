@@ -3,7 +3,7 @@
 use super::{Engine, Receipts, Value, json, pair, record, run};
 use lince_ecad::{
     Board, Design, Document, Instance, Module, Pin, Role,
-    catalogue::{Catalogue, Fork, Key, fixture},
+    catalogue::{Catalogue, Fork, Key, LocalEdit, fixture},
     prototype::{Prototype, demo_document},
 };
 use std::collections::BTreeMap;
@@ -51,10 +51,6 @@ async fn bench(engine: &Engine, out: &mut Receipts) {
             "Seat" => {
                 assert_eq!(topology.pin_hole[&Pin { instance: 1, terminal: 11 }], "bb.E1");
                 assert_eq!(result["changes"].as_array().unwrap().len(), 4);
-                let mut stale = request.clone();
-                stale["prototype_revision"] = json!(0);
-                assert!(run(engine, &stale).await.is_err());
-                record(out, "engineering", "prototype", &result, "stale prototype revision");
             }
             "Attach" => assert_eq!(topology.hole_net["bb.E1"], topology.hole_net["socket.post1"]),
             "Reconnect" => {
@@ -76,6 +72,18 @@ async fn bench(engine: &Engine, out: &mut Receipts) {
             request[field] = result[field].clone();
         }
     }
+    // A separate parent-operation receipt checks continuation on a real child
+    // candidate, including the stale source, prototype revision and digest.
+    request["command"] = json!({"Solder":{"ends":["perf.A1","perf.B1"],"connected":false}});
+    for field in ["revision", "prototype_revision", "prototype_id", "source_digest", "prototype_digest"] {
+        let mut stale = request.clone();
+        stale[field] = if field.ends_with("digest") { json!("stale") } else { json!(0) };
+        assert!(run(engine, &stale).await.is_err(), "stale {field}");
+    }
+    let restored = run(engine, &request).await.unwrap();
+    assert_ne!(restored["hole_net"]["perf.A1"], restored["hole_net"]["perf.B1"]);
+    assert_eq!(restored["previous_prototype_digest"], request["prototype_digest"]);
+    record(out, "engineering", "prototype", &restored, "stale bench or source");
 }
 
 async fn catalogue(engine: &Engine, out: &mut Receipts) {
@@ -101,6 +109,13 @@ async fn catalogue(engine: &Engine, out: &mut Receipts) {
     }).unwrap();
     let initial = json!({"operation":"catalogue-fork","part":1,"source":source,"revision":source.revision(),
         "fork":fork,"fork_version":fork.version()});
+    let pad = |p: &str, to: &str| LocalEdit::Pad { pin:p.into(), pad:to.into() };
+    for edits in [vec![pad("1","2")], vec![pad("1","2"),pad("2","1"),pad("2","1")]] {
+        let (mut trial, mut doc) = (fork.clone(), source.clone());
+        assert!(trial.edit_all(&mut doc, 1, edits).is_err());
+        assert_eq!(trial.save().unwrap(), fork.save().unwrap());
+        assert_eq!(doc.save().unwrap(), source.save().unwrap());
+    }
     for (edit, bad, reason) in [
         (json!({"ModelPin":{"pin":"1","model_pin":"K"}}),
          json!({"ModelPin":{"pin":"1","model_pin":"A"}}), "duplicate model terminal"),
@@ -142,9 +157,23 @@ async fn catalogue(engine: &Engine, out: &mut Receipts) {
             }
         }
         if member == "ModelPin" {
-            query["fork_version"] = json!(updated.version());
-            assert!(run(engine, &query).await.is_err());
-            record(out, "engineering", "catalogue-fork", &result, "stale catalogue fork");
+            query["source"] = result["document"].clone();
+            query["source_digest"] = result["digest"].clone();
+            query["edit"] = json!({"Field":{"name":"assembly","value":"west"}});
+            for field in ["revision", "fork", "fork_digest", "fork_version"] {
+                query[field] = result[field].clone();
+            }
+            for field in ["revision", "fork_version", "source_digest", "fork_digest"] {
+                let mut stale = query.clone();
+                stale[field] = if field.ends_with("digest") { json!("stale") } else { json!(0) };
+                assert!(run(engine, &stale).await.is_err(), "stale {field}");
+            }
+            let next = run(engine, &query).await.unwrap();
+            let persisted = Fork::reopen(&serde_json::to_vec(&next["fork"]).unwrap()).unwrap();
+            assert_eq!(persisted.version(), updated.version() + 1);
+            assert_eq!(persisted.local().fields[&Key::Field("assembly".into())], "west");
+            assert_eq!(persisted.part().unwrap().terminals[&1].model_pin.as_deref(), Some("K"));
+            record(out, "engineering", "catalogue-fork", &next, "stale catalogue fork or source");
         }
         record(out, "ecad-fork", &member, &result, reason);
     }

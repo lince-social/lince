@@ -155,17 +155,50 @@ fn assert_observed(b:&Bench<'_>,count:u64,x:f64,k:f64,bias:f64){
     assert!((value-(x*k+bias)).abs()<=TOLERANCE && value.abs()<=0.5);
 }
 
+// Reconcile the actual wire counts at both ends. A forwarded command uses
+// pipes and a Unix socket. A direct service has no stdin/stdout hop. Count
+// a frame's full assembly only once, separately from transport and model IO.
+fn check_transport(route:Route,runner:&Stats,peer:&Stats,n:u64) {
+    assert_eq!(peer["calls"],if route.service(){n}else{0});
+    assert_eq!(peer["frame_assembly_copy_bytes"],peer["socket_write_bytes"]);
+    if route.service() {
+        assert!(peer["socket_read_bytes"]>4*n && peer["socket_write_bytes"]>4*n);
+    } else {
+        assert_eq!(peer["socket_read_bytes"]+peer["socket_write_bytes"],0);
+    }
+    if route.command() {
+        assert_eq!(runner["process_launches"],n);
+        assert!(runner["stdin_bytes"]>0 && runner["stdout_bytes"]>0);
+        assert!(runner["worker_peak_rss_bytes"]>0);
+        assert_eq!(runner["frame_assembly_copy_bytes"],runner["socket_write_bytes"]);
+        assert_eq!(runner["socket_write_bytes"],peer["socket_read_bytes"]);
+        assert_eq!(runner["socket_read_bytes"],peer["socket_write_bytes"]);
+    } else {
+        assert!(runner.is_empty());
+    }
+}
+
 // Each route sees a cold activation, a valid sequence and a valid reading
 // whose result exceeds the actuator grant. Refusal must not write even once.
 async fn equivalence(b:&Bench<'_>,route:Route,k:f64,bias:f64) {
     *b.axis.0.lock().unwrap()=Axis::default();
     let before=b.service.stats();
     let mut active=Active::start(b,route).await;
+    let mut runners=Stats::new();
+    let mut peak=0;
     for (i,x) in FIXTURE.into_iter().enumerate(){
         active.invoke(b,i as u64,x).await.unwrap();
         assert_observed(b,i as u64+1,x,k,bias);
+        if route.command() {
+            let counters=load(&b.root.join("invocation.stats"));
+            peak=peak.max(counters["worker_peak_rss_bytes"]);
+            add(&mut runners,counters);
+        }
     }
     let n=FIXTURE.len() as u64;
+    if route.command() { assert_eq!(runners["worker_peak_rss_bytes"],peak); }
+    let peer=b.service.after(before["calls"]+if route.service(){n}else{0});
+    check_transport(route,&runners,&delta(peer,before.clone()),n);
     assert!(active.invoke(b,n,0.875).await.is_err());
     assert_eq!(b.axis.0.lock().unwrap().applications,n);
     active.stop(b).await;
@@ -277,6 +310,9 @@ async fn measure(b:&Bench<'_>,route:Route,k:f64,bias:f64,rep:usize)->Value {
     let series=rows.into_json();
     let single=singles.into_json();
     let cold_peer=delta(cold_server,start_service);
+    check_transport(route,&cold_stats,&cold_peer,1);
+    check_transport(route,&runners,&single_server,SINGLE);
+    check_transport(route,&provider,&server,CALLS);
     json!({"path":format!("{route:?}"),"repetition":rep,"activation_ns":activation_ns,
         "cold_invocation_ns":cold.total,"cold_processor_ns":cold.node,
         "cold_cell":cold_counts,"cold_runner":cold_stats,"cold_server":cold_peer,
@@ -380,6 +416,9 @@ pub(super) async fn equal_dispatch_outputs_and_release(performance:bool) {
                 "Python stats writes are included. Counter reads between decisions contribute to subsequent lateness.",
                 "Startup runs from Python source import to readiness. Worker ready includes interpreter launch.",
                 "CPU counters have kernel tick resolution. Server CPU is separate from finished subprocess CPU.",
+                "Host and peer peaks are lifetime VmHWM. One-shot peaks use the maximum Linux ru_maxrss through result encoding.",
+                "Socket counts include frame headers. Client and server measure the same exchange at opposite ends.",
+                "Frame assembly and model copies count explicit buffers only. Payload size, codec internals and kernel traffic are separate.",
                 "Archive writes count completed file and directory sync pairs. Kernel writes include unrelated runtime IO.",
                 "Graph timing covers the Cell processor. CellArtifact reports the ordinary model call. Prepared reports the bound tick.",
                 "Each path uses synthetic scheduled owner time. Real wake and backlog contribute to missed deadlines.",

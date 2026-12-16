@@ -6,6 +6,9 @@ local socket, and --client PATH forwards a stdin request to the same service.
 Pass --linear PATH to the calculator to load {"weights":[[...]],"bias":[...]}.
 Column order and row order are lexically sorted input and output keys. The
 optional --stats PATH contains counters only and never any customer values.
+Pipe and socket byte counts identify actual transfers at each boundary. Socket
+counts include the four-byte length prefix. Frame assembly counts just the
+explicit copy into the outgoing contiguous buffer, excluding codec internals.
 A listener without --linear also accepts the granted media-v1 profile.
 It copies or mirrors RGBA, stamps the reference image, halves the stereo
 signal and reports the peak and ordinal. No input data is saved.
@@ -26,7 +29,8 @@ VERSION = 2
 MAX = 8 << 20
 COUNTERS = dict(process_launches=1, connections=0, calls=0, model_loads=0,
                 input_bytes=0, output_bytes=0, inference_ns=0, failures=0,
-                conversion_ns=0, startup_ns=0)
+                conversion_ns=0, startup_ns=0, stdin_bytes=0, stdout_bytes=0,
+                socket_read_bytes=0, socket_write_bytes=0, frame_assembly_copy_bytes=0)
 
 
 def require(test):
@@ -64,15 +68,20 @@ def exact(stream, n):
 def read_frame(stream, limit):
     size, = struct.unpack(">I", exact(stream, 4))
     require(0 < size <= limit)
+    encoded = exact(stream, size)
     COUNTERS["input_bytes"] += size
-    return decode(exact(stream, size))
+    COUNTERS["socket_read_bytes"] += 4 + size
+    return decode(encoded)
 
 
 def send_frame(stream, message, limit):
     raw = encode(message)
     require(len(raw) <= limit)
+    frame = struct.pack(">I", len(raw)) + raw
+    stream.sendall(frame)
     COUNTERS["output_bytes"] += len(raw)
-    stream.sendall(struct.pack(">I", len(raw)) + raw)
+    COUNTERS["socket_write_bytes"] += len(frame)
+    COUNTERS["frame_assembly_copy_bytes"] += len(frame)
 
 
 def scalar(x):
@@ -260,6 +269,8 @@ def main():
     raw = sys.stdin.buffer.read(65537)
     require(len(raw) <= 65536)
     req = decode(raw)
+    COUNTERS["stdin_bytes"] += len(raw)
+    COUNTERS["input_bytes"] += len(raw)
     if args.client:
         with socket.socket(socket.AF_UNIX) as client:
             client.settimeout(min(300, req["remaining_ms"] / 1000))
@@ -268,11 +279,16 @@ def main():
             send_frame(client, req, 65536)
             response = read_frame(client, 65536)
     else:
-        COUNTERS["input_bytes"] += len(raw)
         response = apply(req, model)
     result = encode(response)
     require(len(result) <= 65536)
     COUNTERS["output_bytes"] += len(result)
+    COUNTERS["stdout_bytes"] += len(result)
+    if args.stats and sys.platform.startswith("linux"):
+        # One-shot workers disappear before a supervisor can poll /proc.
+        # Take the kernel high water mark after producing the output.
+        import resource
+        COUNTERS["worker_peak_rss_bytes"] = 1024 * resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
     publish(args.stats)
     sys.stdout.buffer.write(result)
 

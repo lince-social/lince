@@ -65,7 +65,7 @@ impl Series {
 
 #[derive(Clone, Copy)]
 pub(super) struct Host {
-    cpu:u64, children:u64, rss:u64, writes:u64, write_bytes:u64, fds:usize,
+    cpu:u64, children:u64, rss:u64, peak_rss:u64, writes:u64, write_bytes:u64, fds:usize,
 }
 impl Host {
     pub fn read(pid:u32)->Self {
@@ -78,7 +78,8 @@ impl Host {
             .parse::<u64>().unwrap();
         Self {
             cpu:ticks(14)+ticks(15), children:ticks(16)+ticks(17),
-            rss:read("status","VmRSS:")*1024, writes:read("io","syscw:"),
+            rss:read("status","VmRSS:")*1024, peak_rss:read("status","VmHWM:")*1024,
+            writes:read("io","syscw:"),
             write_bytes:read("io","write_bytes:"),
             fds:fs::read_dir(root.join("fd")).unwrap().count(),
         }
@@ -89,6 +90,8 @@ impl Host {
         json!({"cpu_ns":cpu(self.cpu,start.cpu),
             "finished_children_cpu_ns":cpu(self.children,start.children),
             "start_rss_bytes":start.rss,"end_rss_bytes":self.rss,
+            "process_peak_rss_bytes":self.peak_rss,
+            "rise_in_high_water_mark_bytes":self.peak_rss.saturating_sub(start.peak_rss),
             "start_fds":start.fds,"end_fds":self.fds,
             "write_syscalls":self.writes.saturating_sub(start.writes),
             "storage_write_bytes":self.write_bytes.saturating_sub(start.write_bytes)})
@@ -107,7 +110,13 @@ pub(super) fn load(path:&Path)->Stats {
 }
 pub(super) type Stats=std::collections::BTreeMap<String,u64>;
 pub(super) fn add(total:&mut Stats,stats:Stats) {
-    for (key,n) in stats { *total.entry(key).or_default()+=n; }
+    for (key,n) in stats {
+        // Sequential one-shot workers never coexist. Summing their peaks
+        // would look like growth proportional to the number of invocations.
+        let peak = key == "worker_peak_rss_bytes";
+        let slot = total.entry(key).or_default();
+        if peak { *slot = (*slot).max(n); } else { *slot += n; }
+    }
 }
 pub(super) fn delta(end:Stats,start:Stats)->Stats {
     end.into_iter().map(|(k,v)|{

@@ -1,7 +1,7 @@
 //! Engineering work on operator-supplied native documents. Each request
 //! evaluates a private candidate. Receiving the result never commits a board,
 //! exports fabrication files, changes the source, or waives a finding.
-use super::{Body, Bolt, cantilever_deflection, layout::Layout, reach};
+use super::{Body, Bolt, cantilever_deflection, joint::Joint, layout::Layout, reach};
 use lince_ecad::{self as ecad, Design, Document, Id, Pin, Point, routing, rules};
 use super::process::{Circuit, Process};
 use serde::Deserialize;
@@ -23,7 +23,7 @@ pub fn describe() -> Value {
             reference_ohm:Option<f64>,tolerance_ohm:Option<f64>},
         "experiment" => Experiment {study:crate::geist::scenarios::study::Study},
         "bolt" => Bolt {occurrence:Bolt,history:Vec<BTreeMap<u64,BTreeSet<u64>>>,chosen:Option<u64>,
-            length_mm:f64,grip_mm:f64,pocket_mm:f64},
+            length_mm:f64,grip_mm:f64,pocket_mm:f64,joint:Option<Box<Joint>>},
         "replace-body" => ReplaceBody {body:Body,mass_kg:f64,inertia:[f64;3],center_m:[f64;3]},
         "beam" => Beam {grain_rad:f64,load_n:f64,length_m:f64,width_m:f64,depth_m:f64},
         "reach" => Reach {radius_m:f64,payload_kg:f64,acceleration_rad_s2:f64,limit_nm:f64},
@@ -46,6 +46,9 @@ pub fn describe() -> Value {
     json!({"method":METHOD.name, "operations":["board","die","bolt","replace-body","beam","reach","experiment"],
         "arguments":{"operations":operations,"edits":edits,"experiments":crate::geist::scenarios::study::arguments()},
         "experiments":["drawing","area","experiment","transfer","trace","signals","crossing","contact","repair","contact_trace"],
+        "fastener":{"joint_example":Joint::default(),
+            "frame":"Bolt follows +z from the countersink throat. Measure grip and pocket from the throat. Place washers beyond the grip and the moving round lug beside the head.",
+            "loads":"Single static friction interface with assumed preload. Thread strength and fatigue are outside this check."},
         "electrical":{"board_probe":"[net ID, circuit], terminals are instance.terminal in pin order",
             "die":"Supply a process and circuit, reference_ohm with tolerance_ohm, and circuit.reference_f with circuit.tolerance_f. A matching teaching sheet alone cannot pass electrical verification.",
             "response":"Lumped load with series resistance and parallel parasitic capacitance"},
@@ -98,6 +101,7 @@ enum Request {
         length_mm: f64,
         grip_mm: f64,
         pocket_mm: f64,
+        joint: Option<Box<Joint>>,
     },
     ReplaceBody {
         body: Body,
@@ -358,10 +362,13 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
             length_mm,
             grip_mm,
             pocket_mm,
+            joint,
         } => {
             let (updated, mass) =
                 occurrence.rebuild(&history, chosen, length_mm, grip_mm, pocket_mm)?;
-            json!({"previous":occurrence,"occurrence":updated,"mass_kg":mass})
+            let fit = joint.map(|j|j.check(&updated,grip_mm,pocket_mm)).transpose()?;
+            json!({"previous":occurrence,"occurrence":updated,"mass_kg":mass,"fit":fit,
+                "fidelity":"Shank mass only. Optional seating, planar swept clearance and static friction under assumed preload."})
         }
         Request::ReplaceBody {
             body,

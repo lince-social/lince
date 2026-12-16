@@ -213,7 +213,8 @@ pub(super) async fn exercise(out: &mut Receipts) {
         ),
         (
             json!({"operation":"bolt","occurrence":{"occurrence":1,"face":6,"length_mm":10.0,
-           "radius_mm":2.0,"density_kg_m3":7800.0},"history":[{"6":[8]}],
+           "radius_mm":3.0,"density_kg_m3":7800.0},"history":[{"6":[7,8]}],"chosen":8,
+           "joint":lince_laboratory::geist::engineering::joint::Joint::default(),
            "length_mm":12.0,"grip_mm":9.0,"pocket_mm":15.0}),
             "length_mm",
             json!(20.0),
@@ -245,7 +246,22 @@ pub(super) async fn exercise(out: &mut Receipts) {
         rejected[field] = invalid;
         let result = pair(&engine, &request, &rejected, reason).await;
         match op {
-            "bolt" => assert_eq!(result["occurrence"]["face"], 8),
+            "bolt" => {
+                assert_eq!(result["occurrence"]["face"],8);
+                let fit=&result["fit"];
+                assert_eq!(fit["face"],8);
+                assert_eq!(fit["spare_length_mm"],2.);
+                assert_eq!(fit["slip_margin_n"],15.);
+                assert_eq!(fit["folding_clearance_mm"],1.);
+                assert_eq!(fit["holds_under_assumptions"],true);
+                let mut changed=request.clone();
+                changed["joint"]["fold"]["pivot_mm"][0]=json!(12.);
+                let conflict=run(&engine,&changed).await.unwrap();
+                assert_eq!(conflict["fit"]["folding_clearance_mm"],-1.);
+                assert_eq!(conflict["fit"]["holds_under_assumptions"],false);
+                changed["chosen"]=Value::Null;
+                assert!(run(&engine,&changed).await.is_err());
+            }
             "beam" => assert!((result["deflection_m"].as_f64().unwrap() - 4e-5).abs() < 1e-12),
             "die" => {
                 assert_eq!(result["matches_reference"], true);

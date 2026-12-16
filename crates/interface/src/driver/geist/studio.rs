@@ -527,13 +527,19 @@ impl Studio {
                         )
                     })
                     .unwrap_or_default();
+                let edges=visit.override_edges.iter().take(8)
+                    .map(|(at,high)|format!("{}{:.0}",if *high {"↑"} else {"↓"},*at as f64/1e6))
+                    .collect::<Vec<_>>().join(" ");
+                let rises=visit.driver_rises_ns.iter().take(8)
+                    .map(|at|format!("{:.0}",*at as f64/1e6)).collect::<Vec<_>>().join(" ");
                 format!(
-                    "{cause}{tracking}\nFirst difference {:?} ns · replay {} · checkpoint {}\nLeft {:.4} rad · ordinary {:.4} rad",
+                    "{cause}{tracking}\nFirst difference {:?} ns · replay {} · checkpoint {}\nLeft {:.4} rad · ordinary {:.4} rad\nOverride edges in ms ({}) {edges}\nDelivered rises in ms ({}) {rises}",
                     c.difference_ns,
                     c.replay_equal,
                     c.checkpoint_equal,
                     c.actual.left.angle,
-                    c.ordinary.left.angle
+                    c.ordinary.left.angle,
+                    visit.override_edges.len(),visit.driver_rises_ns.len()
                 )
             }
             Evidence::Wind(w) => w
@@ -674,6 +680,21 @@ impl Studio {
                 c.frame_peak_rad.to_degrees()
             ),
             Evidence::Engineering(e) => {
+                let joint=e.fit.as_ref().map_or_else(||"No fastener fit supplied".to_owned(),|fit|
+                    format!("Bolt {} · face {} · washers {:.2} mm · sweep gap {:.2} mm at {:.1}°\nAssumed clamp {:.1} N · slip margin {:.1} N · holds {}",
+                        fit.occurrence,fit.face,fit.stack_mm,fit.folding_clearance_mm,
+                        fit.closest_angle_rad.to_degrees(),fit.joint.assumed_preload_n,
+                        fit.slip_margin_n,fit.holds_under_assumptions));
+                let die=e.operating_point.as_ref().map_or_else(
+                    ||"No process deck supplied. Sheet estimate only.".to_owned(),
+                    |p|format!("{} · {:.1} K · {:.3} Ω · {:.2} aF · {:.4} V DC\nResistance and capacitance references {}",
+                        p.probe.process.name,p.probe.process.temperature_k,p.response.series_ohm,
+                        p.response.shunt_f*1e18,p.response.dc_out_v,
+                        if p.verified() {"matched"} else {"missing or outside tolerance"}));
+                let loads=e.shoulder_load.iter().map(|load|
+                    format!("{:.1} kg requires {:.2} N·m · limit {:.2} N·m · feasible {}",
+                        load.payload_kg,load.required_nm,load.limit_nm,load.feasible))
+                    .collect::<Vec<_>>().join("\n");
                 let limits = e
                     .capabilities
                     .iter()
@@ -681,8 +702,10 @@ impl Studio {
                     .collect::<Vec<_>>()
                     .join("\n");
                 format!(
-                    "Jaw {:.2} mm · sheet {:.3} Ω + contacts {:.3} Ω · {} cells · {:.4} mA at 1 V\n{limits}",
+                    "Jaw {:.2} mm\n{loads}\n{joint}\nBoard movement {:.3} mm · copper {:.6} → {:.6} Ω\nNominal sheet {:.3} Ω + contacts {:.3} Ω · {} cells · {:.4} mA at 1 V\n{die}\n{limits}",
                     e.jaw_m * 1000.,
+                    (e.board.x_nm as f64-e.board.original_x_nm as f64)*1e-6,
+                    e.board.before_ohm,e.board.after_ohm,
                     e.extraction.sheet_ohm,
                     e.extraction.contacts_ohm,
                     e.extraction.cells,
@@ -701,12 +724,16 @@ impl Studio {
                     h.visit.replay_equal
                 )
             }
-            Evidence::Area(a) => format!(
-                "{:?} · hover error {:.3} mm · stale reply refused {}",
-                a.members,
-                a.hover_error_m * 1000.,
-                a.delayed_reply_refused
-            ),
+            Evidence::Area(a) => {
+                let field=a.field.as_ref().map_or_else(String::new,|f|format!(
+                    "\nMoving sensor {:.2} → {:.2} → {:.2} N\nOpposing fields {:.2} N · stronger pair {:.2} → {:.2} N after cap\nConservative drag {:.2} N · reaction {:.2} N · open system {:.3} N·s",
+                    f.sensor_n[0][1],f.sensor_n[1][1],f.sensor_n[2][1],
+                    f.sum_n[1],f.saturation_before_n[1],f.saturation_after_n[1],
+                    f.drag_n,a.drag_reaction_n,f.injected_ns));
+                format!("Listed {:?} · inside {:?} · both {:?} · either {:?}\nFirst visitor {} · stale reply refused {} · force after release {:.2} N{field}\nBuoyancy {:.3} → {:.3} N · separate transfer {:.3} kg",
+                    a.members[0],a.members[1],a.members[2],a.members[3],a.first_visitor,
+                    a.delayed_reply_refused,a.released_force_n,a.buoyancy_n[0],a.buoyancy_n[1],a.transferred_kg)
+            }
         };
         Ok(format!(
             "{} · {status}\n{} steps · {} ms · {} g drawn · {} · trial {}\n{detail}",

@@ -601,10 +601,17 @@ fn run_from(
                 &default
             };
             let e = engineering::inspect_trial(assembly, Some(input.ticket.task), &stop)?;
+            let electrical=e.operating_point.as_ref().map_or_else(
+                ||"No process supplied. Sheet only.".to_owned(),
+                |point|format!("{:.3} Ω · {:.2} aF · reference {}",
+                    point.response.series_ohm,point.response.shunt_f*1e18,
+                    if point.verified() {"matched"} else {"unverified"}));
             (
-                e.shoulder_residual < 1e-7 && e.return_error_m <= 1e-9 && e.copper_delta_ohm > 0.,
+                e.shoulder_residual < 1e-7 && e.return_error_m <= 1e-9 && e.copper_delta_ohm > 0.
+                    && e.fit.as_ref().is_none_or(|fit|fit.holds_under_assumptions)
+                    && e.operating_point.as_ref().is_none_or(|point|point.verified()),
                 format!(
-                    "Arm residual {:.3e} · copper change {:.6} Ω · strip {:.2} Ω",
+                    "Arm residual {:.3e} · copper change {:.6} Ω · nominal strip {:.2} Ω · {electrical}",
                     e.shoulder_residual, e.copper_delta_ohm, e.strip_ohm
                 ),
                 engineering::STEPS,

@@ -375,6 +375,19 @@ impl Stepping for Vertical {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FieldReadings {
+    /// World force at 0, 0.5 and 1 s. The sensor travels along world +y
+    /// at 0.1 m/s, following a wave travelling twice as fast in local +x.
+    pub sensor_n: [[f64;3];3],
+    pub sum_n: [f64;3],
+    pub saturation_before_n: [f64;3],
+    pub saturation_after_n: [f64;3],
+    pub drag_n: f64,
+    pub injected_ns: f64,
+    pub reservoir_change_kg: f64,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct AreaEvidence {
     pub summary: String,
     pub feasible: bool,
@@ -388,6 +401,8 @@ pub struct AreaEvidence {
     pub hover_error_m: f64,
     pub brake_distance_m: f64,
     pub force_n: [f64; 3],
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub field: Option<FieldReadings>,
     pub buoyancy_n: [f64; 2],
     pub drag_reaction_n: f64,
     pub transferred_kg: f64,
@@ -541,15 +556,27 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
         (1, field.field(point, SECOND, wave(4.0))?, 5.0),
         (2, field.field(point, SECOND, wave(-3.0))?, 5.0),
     ];
-    let (_, force_n) = membership::combine(&mut fields, 2.0)?;
+    let (sum_n, force_n) = membership::combine(&mut fields, 2.0)?;
     fields.reverse();
-    order_independent &= force_n == membership::combine(&mut fields, 2.0)?.1;
+    order_independent &= (sum_n,force_n) == membership::combine(&mut fields, 2.0)?;
+    let mut stronger = [
+        (1, field.field(point, SECOND, wave(4.0))?, 5.0),
+        (2, field.field(point, SECOND, wave(-1.0))?, 5.0),
+    ];
+    let (saturation_before_n,saturation_after_n)=membership::combine(&mut stronger,2.)?;
+    let mut sensor_n=[[0.;3];3];
+    for (i,row) in sensor_n.iter_mut().enumerate() {
+        *row=field.field([0.,i as f64*0.05,1.],i as u64*SECOND/2,wave(4.))?;
+    }
     let buoyancy_n = [
         membership::buoyancy(&[(1000.0, 0.002)])?,
         membership::buoyancy(&[(1000.0, 0.001), (1200.0, 0.001)])?,
     ];
     let mut drag_reaction_n = 0.0;
     let drag = membership::drag(4.0, 0.5, 1.0, true, Some(&mut drag_reaction_n))?;
+    // A second, intentionally open system supplies the same force for
+    // 20 ms with no medium reaction. Keep its impulse separate.
+    let injected_ns = membership::drag(4.,0.5,1.,false,None)? * 0.020;
     let (mut density, mut reservoir) = (1000.0, 1.0);
     let transferred_kg = membership::exchange_mass(0.005, &mut density, 1200.0, &mut reservoir)?;
     let brake_distance_m = stop_distance(2.0, 4.0, 0).ok_or("braking model")?;
@@ -568,6 +595,9 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
         && delayed_reply_refused
         && hover_error_m < 0.001
         && (force_n[1] - 1.0).abs() < 1e-12
+        && sensor_n.iter().zip([4.,3.6,3.2]).all(|(v,y)|v[0].abs()<1e-12 && (v[1]-y).abs()<1e-12)
+        && (saturation_before_n[1]-3.).abs()<1e-12 && (saturation_after_n[1]-2.).abs()<1e-12
+        && (injected_ns+0.04).abs()<1e-12
         && (drag + drag_reaction_n).abs() < 1e-12
         && (buoyancy_n[1] - 21.582).abs() < 1e-12
         && (density * 0.005 + reservoir - 6.0).abs() < 1e-9;
@@ -587,6 +617,8 @@ pub fn area_trial() -> Result<AreaEvidence, &'static str> {
         hover_error_m,
         brake_distance_m,
         force_n,
+        field:Some(FieldReadings{sensor_n,sum_n,saturation_before_n,saturation_after_n,
+            drag_n:drag,injected_ns,reservoir_change_kg:reservoir-1.}),
         buoyancy_n,
         drag_reaction_n,
         transferred_kg,

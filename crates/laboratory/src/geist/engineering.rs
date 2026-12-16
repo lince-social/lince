@@ -2,6 +2,7 @@
 //! A schematic can never act as a die layout and an animation cannot certify a load.
 pub mod document;
 pub mod insertion;
+pub mod joint;
 pub mod layout;
 pub mod process;
 use lince_ecad::{self as ecad, routing, rules};
@@ -57,9 +58,9 @@ pub fn coverage() -> Vec<Capability> {
         ),
         (
             "CAD",
-            "repair split mounting face",
+            "repair split mounting face and check a fastener",
             Functional,
-            "requires owner correspondence",
+            "named occurrence, swept round lug, straight bore and assumed clamp friction",
         ),
         (
             "timber",
@@ -535,11 +536,15 @@ pub struct Inspection {
     pub copper_delta_ohm: f64,
     pub board: BoardChange,
     pub bolts: [Bolt; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fit: Option<Box<joint::Fit>>,
     pub grain_deflection_m: [f64; 2],
     pub shoulder_load: [Reach; 2],
     pub strip_ohm: f64,
     pub layout: layout::Layout,
     pub extraction: layout::Extraction,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub operating_point: Option<Box<process::Measurement>>,
     pub jaw_m: f64,
     pub jaw_residual: f64,
     pub bolt_kg: f64,
@@ -611,8 +616,12 @@ pub struct Assembly {
     pub shoulder_rad: f64,
     pub jaw_m: f64,
     pub bolt_mm: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub joint: Option<Box<joint::Joint>>,
     pub board_dx_nm: i64,
     pub layout: layout::Layout,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub probe: Option<Box<process::Probe>>,
 }
 
 impl Default for Assembly {
@@ -621,8 +630,10 @@ impl Default for Assembly {
             shoulder_rad: 0.25,
             jaw_m: 0.012,
             bolt_mm: 45.,
+            joint: Some(Box::default()),
             board_dx_nm: 1_000_000,
             layout: layout::Layout::default(),
+            probe: Some(Box::new(process::Probe::five_squares())),
         }
     }
 }
@@ -725,6 +736,8 @@ pub(super) fn inspect_trial(
     }
     let b = board(request.board_dx_nm)?;
     let extraction = request.layout.extract()?;
+    let operating_point = request.probe.as_ref()
+        .map(|probe|probe.evaluate(&request.layout).map(Box::new)).transpose()?;
     let bolt = Bolt {
         occurrence: 1,
         face: 2,
@@ -738,6 +751,8 @@ pub(super) fn inspect_trial(
         ..bolt.clone()
     };
     let (repaired, bolt_kg) = bolt.rebuild(&[map], Some(3), request.bolt_mm, 42., 48.)?;
+    let fit = request.joint.as_ref()
+        .map(|joint|joint.check(&repaired,42.,48.).map(Box::new)).transpose()?;
     let grain_deflection_m = [
         cantilever_deflection(0., 10., 1., 0.04, 0.06)?,
         cantilever_deflection(std::f64::consts::FRAC_PI_2, 10., 1., 0.04, 0.06)?,
@@ -760,9 +775,11 @@ pub(super) fn inspect_trial(
         jaw_residual,
         layout: request.layout.clone(),
         extraction,
+        operating_point,
         copper_delta_ohm: b.after_ohm - b.before_ohm,
         board: b,
         bolts: [repaired, sibling],
+        fit,
         grain_deflection_m,
         shoulder_load,
         bolt_kg,
@@ -782,10 +799,18 @@ mod tests {
         let evidence = inspect().unwrap();
         assert!(evidence.shoulder_residual < 1e-7 && evidence.return_error_m < 1e-9);
         assert_eq!(evidence.strip_ohm, 504.);
+        let operating=evidence.operating_point.as_ref().unwrap();
+        assert!(operating.verified());
+        assert!((operating.response.series_ohm-509.5).abs()<1e-6);
+        assert!((operating.response.shunt_f-52e-18).abs()<1e-23);
         assert!((evidence.jaw_m - 0.012).abs() < 1e-8);
         assert!(evidence.jaw_residual < 1e-8);
         assert_eq!(evidence.bolts[0].length_mm, 45.);
         assert_eq!(evidence.bolts[1].length_mm, 40.);
+        let fit=evidence.fit.as_ref().unwrap();
+        assert_eq!(fit.occurrence,evidence.bolts[0].occurrence);
+        assert_eq!(fit.face,evidence.bolts[0].face);
+        assert!(fit.holds_under_assumptions);
         assert!(evidence.shoulder_load[0].feasible);
         assert!(!evidence.shoulder_load[1].feasible);
         assert!(

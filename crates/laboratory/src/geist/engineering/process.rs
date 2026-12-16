@@ -64,6 +64,58 @@ pub struct Response {
     pub capacitance_agrees: Option<bool>,
 }
 
+/// The temperature, layer stack and independent references travel with
+/// the assembly. A sheet-only design can omit this part entirely.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Probe {
+    pub process: Process,
+    pub circuit: Circuit,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Measurement {
+    pub probe: Probe,
+    pub response: Response,
+}
+
+impl Measurement {
+    pub fn verified(&self) -> bool {
+        self.response.resistance_agrees == Some(true)
+            && self.response.capacitance_agrees == Some(true)
+    }
+}
+
+impl Probe {
+    pub fn evaluate(&self,layout:&Layout) -> Result<Measurement,String> {
+        let (_,response)=self.process.extract(layout,&self.circuit)?;
+        Ok(Measurement {probe:self.clone(),response})
+    }
+
+    /// Synthetic acceptance reference. At 310 K five squares contribute
+    /// 505 Ω. Two contacts add 4 Ω and two vias add 0.5 Ω. The 500-cell
+    /// plate gives 50 aF and two vias give 2 aF. These are independent of
+    /// the solved mesh and never substituted for its extracted quantities.
+    pub fn five_squares() -> Self {
+        let terminals=["Vin".to_owned(),"Vout".to_owned()];
+        Self {
+            process:Process{
+                name:"Five squares with two terminal vias".into(),revision:1,
+                layers:vec![1,2,3],grid_nm:10,minimum_width_cells:2,minimum_space_cells:1,
+                sheet_ohm:100.,contact_ohm:2.,via_ohm:0.25,via_f:1e-18,capacitance_f_per_m2:0.001,
+                temperature_coefficient_per_k:0.001,reference_temperature_k:300.,temperature_k:310.,
+                terminals:terminals.clone(),
+                vias:[[0,5],[50,5]].map(|at|Via{at,from_layer:2,to_layer:3}).to_vec(),
+            },
+            circuit:Circuit{
+                source_v:1.,source_ohm:50.,load_ohm:10_000.,frequency_hz:1e6,elapsed_s:1e-9,
+                terminals,reference_ohm:Some(509.5),tolerance_ohm:Some(1e-6),
+                reference_f:Some(52e-18),tolerance_f:Some(1e-23),
+            },
+        }
+    }
+}
+
 impl Circuit {
     pub fn solve(&self, series_ohm: f64, shunt_f: f64) -> Result<Response, String> {
         if !(0.0..=1e15).contains(&series_ohm) || !(0.0..=1.).contains(&shunt_f)

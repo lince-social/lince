@@ -498,9 +498,44 @@ impl Rows {
                 self.flag(3, "stale reply refused", a.delayed_reply_refused);
                 self.flag(3, "storage order independent", a.order_independent);
                 self.measure(3, "hover error", "m", Below, 0.001, a.hover_error_m.abs());
+                if let Some(field)=&a.field {
+                    self.measure(3,"opposing fields","N",Equal,1.,a.force_n[1]);
+                    self.measure(3,"uncapped sum","N",Equal,3.,field.saturation_before_n[1]);
+                    self.measure(3,"bounded sum","N",Equal,2.,field.saturation_after_n[1]);
+                    self.measure(3,"moving sensor error","N",AtMost,1e-12,
+                        (field.sensor_n[2][1]-3.2).abs());
+                    self.measure(3,"buoyancy change error","N",AtMost,1e-12,
+                        (a.buoyancy_n[1]-a.buoyancy_n[0]-1.962).abs());
+                    self.measure(3,"fluid reaction imbalance","N",Equal,0.,
+                        field.drag_n+a.drag_reaction_n);
+                    self.measure(3,"open-system impulse","N s",Equal,-0.04,field.injected_ns);
+                    self.measure(3,"transferred mass","kg",Equal,1.,a.transferred_kg);
+                    self.measure(3,"mass imbalance","kg",AtMost,1e-12,
+                        (field.reservoir_change_kg+a.transferred_kg).abs());
+                }
                 "Area"
             }
             (Subject::Engineering | Subject::Assembly(_), Evidence::Engineering(e)) => {
+                if let Some(fit)=&e.fit {
+                    self.flag(5,"selected fastener repaired independently",
+                        fit.occurrence==e.bolts[0].occurrence && fit.face==e.bolts[0].face
+                        && e.bolts[1].occurrence!=fit.occurrence && e.bolts[1].length_mm==40.);
+                    self.measure(5,"folding clearance","mm",AtLeast,0.,fit.folding_clearance_mm);
+                    self.measure(5,"washer stack spare length","mm",AtLeast,0.,fit.spare_length_mm);
+                    self.measure(5,"assumed friction margin","N",AtLeast,0.,fit.slip_margin_n);
+                    self.flag(5,"bore and countersink clear under load",fit.holds_under_assumptions);
+                }
+                if let Some(point)=&e.operating_point {
+                    self.flag(5,"die process and both references",point.verified());
+                    if matches!(subject,Subject::Engineering) {
+                        self.measure(5,"310 K series resistance error","ohm",AtMost,1e-6,
+                            (point.response.series_ohm-509.5).abs());
+                        self.measure(5,"plate and via capacitance error","F",AtMost,1e-23,
+                            (point.response.shunt_f-52e-18).abs());
+                        self.measure(5,"DC divider voltage error","V",AtMost,1e-10,
+                            (point.response.dc_out_v-10_000./10_559.5).abs());
+                    }
+                }
                 // Older captures predate the moving insertion. Retain their
                 // original rows when validating their stored measurements.
                 if let Some(transfer) = e.pin_transfer {

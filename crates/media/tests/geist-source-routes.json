@@ -1,0 +1,77 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "9b53221a88621d453e5314290ce276ae1afca26ab3411a353744a07db1010646",
+      "at": "media/src/native/preview.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Devices",
+        "Microphone",
+        "SharedAudio",
+        "Camera",
+        "Screen",
+        "Speaker",
+        "Volume",
+        "StopMicrophone",
+        "StopSharedAudio",
+        "StopCamera",
+        "StopScreen",
+        "Pattern",
+        "Stop"
+      ],
+      "via": [
+        "media/src/native/preview.rs::command",
+        "media/src/native/preview.rs::send",
+        "media/src/native/preview.rs::spawn"
+      ],
+      "reason": "The isolated native capture preview worker decodes these private packets only within a running preview. Its device lease is controlled by the caller.",
+      "parents": []
+    },
+    {
+      "source": "ac3511eef63ee573d82f8b358abb7ea286e0474b9ea36c577c3848858f704677",
+      "at": "media/src/native/session.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Attendance",
+        "Signal",
+        "Capture",
+        "Feed",
+        "Renew",
+        "Stop"
+      ],
+      "via": [
+        "media/src/native/session.rs::command",
+        "media/src/native/session.rs::send",
+        "media/src/native/session.rs::spawn"
+      ],
+      "reason": "A real-time media session translates authorized call state, remote signaling and renewed leases into worker messages carrying the current session identity.",
+      "parents": [
+        [
+          "services",
+          "call"
+        ]
+      ]
+    },
+    {
+      "source": "0cdd5d7d57665d7300097116df329a1dafa55f7e2123ce230fd1413389925a4b",
+      "at": "media/src/native/session.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Signal",
+        "Tracks",
+        "Connection",
+        "Error",
+        "Ended"
+      ],
+      "via": [
+        "media/src/native/session.rs::emit",
+        "media/src/native/session.rs::tracks",
+        "media/src/native/session.rs::poll"
+      ],
+      "reason": "These are notifications from a running media transport about its tracks, signaling and connection status.",
+      "parents": []
+    }
+  ]
+}

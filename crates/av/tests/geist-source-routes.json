@@ -1,0 +1,148 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "d54bb4bfb97ccbd36b49f129738e306655ad2d4ee4bb4075193c1ef91ab00b66",
+      "at": "av/src/audio/service.rs::AudioEvent",
+      "role": "outcome",
+      "members": [
+        "OutputOpened",
+        "OutputClosed",
+        "OutputFailed",
+        "InputOpened",
+        "InputClosed",
+        "InputFailed"
+      ],
+      "via": [
+        "av/src/audio/service.rs::open_output",
+        "av/src/audio/service.rs::output",
+        "av/src/audio/service.rs::attach"
+      ],
+      "reason": "The mixer reports first and last consumer changes, successful device opens and device failures. The observer cannot open a microphone.",
+      "parents": []
+    },
+    {
+      "source": "ba6bd2d38f0f458f05b187f463638ab6c0f2e6123036148cf40afa4df9c66087",
+      "at": "av/src/audio/service.rs::TakeEvent",
+      "role": "outcome",
+      "members": [
+        "Started",
+        "Done",
+        "Failed"
+      ],
+      "via": [
+        "av/src/audio/service.rs::gather",
+        "av/src/audio/service.rs::end"
+      ],
+      "reason": "These progress and completion events are produced by a bounded audio take with its own capture authority.",
+      "parents": []
+    },
+    {
+      "source": "66caf5f01874c258824bfa9627270641abb254829bcb21af47ef2e37fe13a0e0",
+      "at": "av/src/camera.rs::CameraEvent",
+      "role": "outcome",
+      "members": [
+        "Opened",
+        "Released",
+        "Failed"
+      ],
+      "via": [
+        "av/src/camera.rs::run",
+        "av/src/camera.rs::tell"
+      ],
+      "reason": "Device acquisition emits opened, failed and released notifications to existing consumers under the source lease.",
+      "parents": []
+    },
+    {
+      "source": "015675886c9d8d0556c7f0533412de5fb2cc0dc75ce9d736ed58be9d17cd9469",
+      "at": "av/src/feed/ingress.rs::Operation",
+      "role": "payload",
+      "members": [
+        "Describe",
+        "Open",
+        "Request",
+        "Subscribe",
+        "Update",
+        "Close"
+      ],
+      "via": [
+        "av/src/feed/ingress.rs::offer",
+        "av/src/feed/ingress.rs::open",
+        "av/src/feed/ingress.rs::close"
+      ],
+      "reason": "A provider advertises its supported protocol verbs in the feed offer. The value itself carries neither a source handle nor permission to open a stream.",
+      "parents": []
+    },
+    {
+      "source": "71e2cd3560b74194959f9fc8d2303eb937b8feb45c5620db3fb872ffd40429a9",
+      "at": "av/src/player.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Play",
+        "Pause",
+        "Seek",
+        "Volume",
+        "Mute",
+        "Attach",
+        "Settle",
+        "Close"
+      ],
+      "via": [
+        "av/src/player.rs::play",
+        "av/src/player.rs::seek",
+        "av/src/player.rs::set_muted",
+        "av/src/player.rs::settle",
+        "av/src/source.rs::turn"
+      ],
+      "reason": "A Player writes these private control packets into its decoder queue. Attach carries an in-process stream, and settling and closure are lifetime operations.",
+      "parents": []
+    },
+    {
+      "source": "30822b04c36367bec7e6c307e427fe6bcfed9be679fd37d1d274f31ffd77d2c0",
+      "at": "av/src/player.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Ready",
+        "State",
+        "Failed",
+        "SoundFailed"
+      ],
+      "via": [
+        "av/src/source.rs::open",
+        "av/src/source.rs::drop_sound"
+      ],
+      "reason": "Prepared playback state and sound failures arrive from an opened decoding thread.",
+      "parents": []
+    },
+    {
+      "source": "5ae843308a80b858d6b8f7a1d55c4336f5c3fe6de731dd09d62c62496f04b7ea",
+      "at": "av/src/vision_watch.rs::Predicate",
+      "role": "parameter",
+      "members": [
+        "Zone",
+        "CrossX",
+        "Present",
+        "Count",
+        "Dwell"
+      ],
+      "via": [
+        "av/src/vision_watch.rs::new",
+        "av/src/vision_watch.rs::push",
+        "interface/src/named_feed_event.rs::predicate",
+        "interface/src/named_feed_event.rs::apply"
+      ],
+      "reason": "The named event editor parses the criterion from a field. The watch evaluates this typed criterion on admitted samples, with the cadence, confirmation and Frame budget owned by the watch.",
+      "parents": [
+        [
+          "controls",
+          "replace"
+        ],
+        [
+          "controls",
+          "activate"
+        ]
+      ]
+    }
+  ]
+}

@@ -37,5 +37,29 @@
   },
   "sources": [
     {"source":"f86228814abe340153a615e60d6d42f1fd32f8da10b8149c5a6bdc5ed20876c3","at":"nucleus/src/description_asset.rs::Request","targets":{"Put":"Request.Put","Get":"Request.Get"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "81832d7aacfb33f6f52409cf96cae08e7c0390ced0163444b8caf633ffcd6313",
+      "at": "nucleus/src/rows.rs::ListOp",
+      "role": "payload",
+      "members": [
+        "Insert",
+        "Remove",
+        "Move",
+        "Splice"
+      ],
+      "via": [
+        "nucleus/src/rows/diff.rs::list_ops",
+        "interface/src/adapter/translate.rs::delta"
+      ],
+      "reason": "The diff of two authorized query results expresses membership and order. Consumers cannot mutate a stored Record by changing the diff.",
+      "parents": [
+        [
+          "replies",
+          "row_delta"
+        ]
+      ]
+    }
   ]
 }

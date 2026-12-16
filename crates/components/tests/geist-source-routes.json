@@ -147,5 +147,58 @@
     {"source":"905b0b1610c849ad27ea38be70f6cc5d39696e64c63ea6a023fa9fb35d541192","at":"components/src/todo.rs::todo_in#0","targets":{"parts::button":"parts.button"}},
     {"source":"5b5bdffe353996894439a45bb25f86a127882dcbe03854c6605db4df5a8ba161","at":"components/src/todo.rs::todo_in#1","targets":{"Action::Fn":"field.submit.todo_in"}},
     {"source":"af8357f5b2eb3470110e80a893e01ececcf94c37310b67f859e46c41c1a16172","at":"components/src/todo.rs::todo_in#2","targets":{"Action::Fn":"node.click"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "2a1b48136ae05ba2fae3ce1e468f589ff1ed38688bda7275c930cd971b66c708",
+      "at": "components/src/composition.rs::Setting",
+      "role": "parameter",
+      "members": [
+        "Literal",
+        "Expr"
+      ],
+      "via": [
+        "components/src/composition.rs::setting",
+        "components/src/composition.rs::template_parts",
+        "components/src/composition.rs::compile_parts"
+      ],
+      "reason": "Expression or literal selects the source of a template property, compiled against the owning composition before it mounts.",
+      "parents": [
+        [
+          "canvas-components",
+          "composition"
+        ]
+      ]
+    },
+    {
+      "source": "7773091cf27f9317c4d5b55ee38ebf432e504344e556b0bc9aa62b7da123fccc",
+      "at": "components/src/terminal.rs::SessionEvent",
+      "role": "internal protocol",
+      "members": [
+        "Input",
+        "Resize",
+        "Close",
+        "Timeout"
+      ],
+      "via": [
+        "components/src/terminal.rs::wait_input",
+        "interface/src/adapter/terminal.rs::write_input"
+      ],
+      "reason": "A live terminal queues input and size changes, end of input or a wait timeout. Session identity remains at the terminal service boundary.",
+      "parents": [
+        [
+          "services",
+          "terminal_input"
+        ],
+        [
+          "services",
+          "terminal_resize"
+        ],
+        [
+          "services",
+          "terminal_close"
+        ]
+      ]
+    }
   ]
 }

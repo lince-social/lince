@@ -74,5 +74,134 @@
     {"source":"1dba71ead4db07b751197536de88de7bb17abcaf0c9b26cfd45a8faa83cbcafd","at":"content/src/template.rs::instantiate#1","targets":{"Action::Id":"template.action"}},
     {"source":"5a726f1380350b67ac77a78c068c4273dbda93854aa9988b8d1afc3a04e69a9d","at":"content/src/template.rs::logic_click_action#2","targets":{"register_action":"template.action"}},
     {"source":"c6141e0f6bdd4ef7b7c538484ebaddabc09ab58fa7b3214765a03fa4fb3296f5","at":"content/src/rows.rs::Action","targets":{"Id":"Action.Id","Fn":"Action.Fn"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "a440996609e58381e152c615ef087526fe8011feea4df4a47d2168ca60918266",
+      "at": "content/src/bus.rs::ListOp",
+      "role": "payload",
+      "members": [
+        "Insert",
+        "Remove",
+        "Move",
+        "Splice"
+      ],
+      "via": [
+        "interface/src/adapter/translate.rs::delta"
+      ],
+      "reason": "Incremental row patches carry changes to result membership. The adapter translates a revisioned owner delta to the local row representation.",
+      "parents": [
+        [
+          "replies",
+          "row_delta"
+        ]
+      ]
+    },
+    {
+      "source": "a18834750c4d447d44cead206070afcfe4a4d92c6c1da4fb439cbe9cfa82efd7",
+      "at": "content/src/bus.rs::Request",
+      "role": "internal protocol",
+      "members": [
+        "Subscribe",
+        "SetDemand",
+        "Unsubscribe",
+        "Resync",
+        "Mutate",
+        "Change",
+        "TextOps",
+        "Summaries",
+        "Create",
+        "Delete",
+        "Action",
+        "Fetch",
+        "CancelFetch",
+        "SaveFile",
+        "Run",
+        "Stop"
+      ],
+      "via": [
+        "interface/src/adapter/mod.rs::request",
+        "interface/src/practice/route.rs::route"
+      ],
+      "reason": "A request is a local envelope from a mounted item to its backend. Subscriptions, edits, actions and file delivery are routed with caller and session state. The practice router separates simulated requests.",
+      "parents": []
+    },
+    {
+      "source": "74c3303e6639097c1d27d3bdba9a0e3740d8a5781b58c9380d1ffb6a4f9368d5",
+      "at": "content/src/drag.rs::PreviewDragEvent",
+      "role": "outcome",
+      "members": [
+        "Over",
+        "Ended"
+      ],
+      "via": [
+        "content/src/drag.rs::preview_drag_over",
+        "content/src/drag.rs::preview_drag_ended"
+      ],
+      "reason": "The preview recipient observes an ongoing hover or its end inside a previously authorized drag.",
+      "parents": []
+    },
+    {
+      "source": "a51cb8d71df3889e07ff5f07b30d0165c2fb57d7d261d4ed2b6d30e38910c078",
+      "at": "content/src/text/field.rs::Edit",
+      "role": "outcome",
+      "members": [
+        "None",
+        "View",
+        "Text",
+        "Submit",
+        "FocusNext",
+        "Blur",
+        "Copy",
+        "Cut",
+        "Paste",
+        "Undo",
+        "Redo"
+      ],
+      "via": [
+        "content/src/text/field.rs::key",
+        "content/src/content.rs::edit_field"
+      ],
+      "reason": "The field interprets a key and returns changes to focus, clipboard, text or history to the Content event handler. Selection, modality and input ownership are checked before dispatch.",
+      "parents": [
+        [
+          "controls",
+          "key"
+        ]
+      ]
+    },
+    {
+      "source": "ede4f44708be134ec86d8f7df749792c69a35b9fe81d13b275a123119465cd39",
+      "at": "content/src/world.rs::ShellEvent",
+      "role": "internal protocol",
+      "members": [
+        "WindowUnmounted",
+        "AreaCrossing",
+        "AreaMembership",
+        "PopupDismissed",
+        "Tooltip",
+        "Mode",
+        "DeleteRequest",
+        "CanvasZoom",
+        "WorkspaceShown",
+        "Selection",
+        "FileGranted",
+        "FileRefused",
+        "CommandRefused",
+        "Dropped",
+        "EffectChecked",
+        "TextureFailed",
+        "TileGroup",
+        "Switcher",
+        "Scratch",
+        "Subject"
+      ],
+      "via": [
+        "content/src/content.rs::handle_event",
+        "interface/src/files.rs::install"
+      ],
+      "reason": "Content translates shell feedback for existing handlers, including dismissal and picker results. A packet cannot manufacture a grant.",
+      "parents": []
+    }
   ]
 }

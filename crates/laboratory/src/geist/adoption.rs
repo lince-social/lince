@@ -1,7 +1,7 @@
 //! Atomic publication for private scenarios. All writers use this directory's lock.
-//! A private change is decided by HEAD. For a joined scene change the
-//! journal's durable receipt decides, and HEAD is repaired from that receipt
-//! before the scenario may be read or written again.
+//! A private change is decided by a checksummed, durable root. For a
+//! joined scene change the model journal's receipt decides. Both paths
+//! repair HEAD before the scenario may be read or written again.
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -107,6 +107,8 @@ pub enum Phase {
     #[cfg(test)]
     AfterJournal,
     #[cfg(test)]
+    Recorded,
+    #[cfg(test)]
     Renamed,
     Head,
     Published,
@@ -117,7 +119,7 @@ pub struct Branch<'a> {
     dir: &'a Path,
     // Drop releases all volatile reservations even when preparation unwinds.
     _lock: File,
-    // An error after rename can leave a visible but unconfirmed decision.
+    // An error during a decision can leave a visible but unconfirmed write.
     // Require recovery under a fresh lease before serving even a retry.
     awaiting_sync: bool,
     #[cfg(test)]
@@ -224,8 +226,9 @@ impl<'a> Branch<'a> {
             Err(e) if e.kind() == io::ErrorKind::NotFound => {}
             Err(e) => return Err(io_error(e)),
         }
-        // A prepare file cannot decide a commit. HEAD already points at either the complete
-        // old tree or the complete new one. Verify it before releasing an abandoned intent.
+        branch.recover_private()?;
+        // The preparation alone never decides a commit. Verify all products
+        // under the recovered root before releasing an abandoned intent.
         if let Some(hash) = branch.head()? {
             let manifest = branch.manifest(hash)?;
             for h in manifest.products.values() {
@@ -245,11 +248,74 @@ impl<'a> Branch<'a> {
         Ok(branch)
     }
 
-    // HEAD is itself the durable receipt for the latest decision. The
-    // transaction index is derived only after that decision. A crash before
-    // the next preparation can lose the index entry but cannot lose HEAD.
-    // Reopen repairs the entry before admitting a writer. The preparation
-    // barrier syncs this entry before a successor can ever replace HEAD.
+    // A private decision occupies one fixed slot. Its name, the complete
+    // immutable tree, and the previous HEAD and receipt are all durable
+    // before a writer may overwrite the slot. Thus a short or torn write
+    // leaves an independently recoverable predecessor. The slot includes
+    // the root itself, so even a lost rename and a subsequent abandoned
+    // preparation cannot hide an acknowledged decision.
+    fn decision_record(root: Digest) -> [u8; 64] {
+        let mut bytes = [0; 64];
+        bytes[..32].copy_from_slice(&root);
+        let check = blake3::derive_key("Lince Geist private branch decision v1", &root);
+        bytes[32..].copy_from_slice(&check);
+        bytes
+    }
+
+    fn decision_slot(&self) -> Result<File, String> {
+        File::options()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.dir.join("private-decision"))
+            .map_err(io_error)
+    }
+
+    fn recover_private(&self) -> Result<(), String> {
+        let bytes = match read(&self.dir.join("private-decision"), 64) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => return Err(io_error(e)),
+        };
+        if bytes.len() != 64 {
+            return Ok(());
+        }
+        let mut root = [0; 32];
+        root.copy_from_slice(&bytes[..32]);
+        if bytes.as_slice() != Self::decision_record(root) {
+            return Ok(());
+        }
+        let current = self.read_head()?;
+        if current == Some(root) {
+            return Ok(());
+        }
+        let manifest = self.prepared(root)?;
+        if manifest.products.contains_key(&Product::Journal) {
+            return Err("A private decision cannot commit a scene edit".into());
+        }
+        let prior = self.receipt(manifest.transaction)?;
+        if manifest.parent != current {
+            // A joined scene publication may have succeeded the last
+            // private head. Its journal decision always takes precedence.
+            if prior == Some(root) {
+                return Ok(());
+            }
+            return Err("private decision does not follow the current head".into());
+        }
+        if prior.is_some_and(|recorded| recorded != root) {
+            return Err("conflicting receipt".into());
+        }
+        for object in manifest.products.values() {
+            self.blob(*object, LIMIT)?;
+        }
+        // A process can exit after the write but before sync_data. Recover
+        // under the lease with a full pointer and directory barrier before
+        // allowing any caller to rely on that decision.
+        self.write("HEAD", &root)
+    }
+
+    // The current receipt is derived from the recovered head. A subsequent
+    // prepare must sync both before replacing the decision record.
     fn receipt(&self, transaction: Digest) -> Result<Option<Digest>, String> {
         let name = format!("receipt-{}", blake3::Hash::from_bytes(transaction));
         match read(&self.dir.join(name), 32) {
@@ -534,19 +600,35 @@ impl<'a> Branch<'a> {
         // This private pointer is not a decision. Prepare and sync it with
         // the objects before the final authority check. Journal recovery
         // never consults it and still requires the native receipt.
+        // Only a private publication uses the decision slot. Create the
+        // name before the preparation barrier. Do not touch its contents
+        // until both the barrier and the last authority check succeed.
+        let decision = if manifest.products.contains_key(&Product::Journal) {
+            None
+        } else {
+            Some(self.decision_slot()?)
+        };
         self.write("prepared-head", &root)?;
         at(Phase::Prepared)?;
         if let Err(e) = decide(self, &manifest, root) {
             self.cleanup()?;
             return Err(e);
         }
-        fs::rename(self.dir.join("prepared-head"), self.dir.join("HEAD")).map_err(io_error)?;
         self.awaiting_sync = true;
+        if let Some(mut slot) = decision {
+            slot.write_all(&Self::decision_record(root)).map_err(io_error)?;
+            slot.sync_data().map_err(io_error)?;
+            #[cfg(test)]
+            at(Phase::Recorded)?;
+        }
+        fs::rename(self.dir.join("prepared-head"), self.dir.join("HEAD")).map_err(io_error)?;
         #[cfg(test)]
         at(Phase::Renamed)?;
-        // The rename consumes the prepared pointer. There is no second
-        // intent to unlink or sync on the publication path.
-        self.sync()?;
+        // The sealed root can rebuild a lost HEAD. A joined edit instead
+        // retains its directory barrier and native journal protocol.
+        if manifest.products.contains_key(&Product::Journal) {
+            self.sync()?;
+        }
         self.awaiting_sync = false;
         at(Phase::Head)?;
         self.acknowledge(root, manifest.transaction)?;
@@ -778,7 +860,7 @@ mod tests {
             let mut branch = Branch::open(dir.path()).unwrap();
             branch.publish(&change, |_|Ok(())).unwrap()
         };
-        // The directory sync already made HEAD durable. Simulate losing
+        // The decision already made this root durable. Simulate losing
         // only the secondary name, followed by a failed revalidation.
         let index = dir.path().join(format!("receipt-{}",blake3::Hash::from_bytes(change.transaction)));
         fs::remove_file(&index).unwrap();
@@ -805,6 +887,94 @@ mod tests {
         assert_eq!(recovered.product(second,Product::Evidence).unwrap(),vec![7;4096]);
     }
 
+    fn private_change(id: u8, parent: Option<Digest>) -> Proposal {
+        Proposal {
+            parent,
+            actor: [1; 32],
+            transaction: [id; 32],
+            source: [2; 32],
+            reservations: BTreeMap::new(),
+            products: BTreeMap::from([(Product::Evidence, vec![id; 4096])]),
+        }
+    }
+
+    #[test]
+    fn lost_rename_and_overwritten_preparation_recover_the_one_validated_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let mut branch = Branch::open(path).unwrap();
+        let first = branch.publish(&private_change(1, None), |_| Ok(())).unwrap();
+        let change = private_change(2, Some(first));
+        let second = branch.publish(&change, |_| Ok(())).unwrap();
+        let unapproved = private_change(3, Some(second));
+        let wrong = digest(&encode(&unapproved.manifest().unwrap()).unwrap());
+        assert!(branch.commit(&unapproved, |_| panic!("not yet validated"), |phase| {
+            if phase == Phase::Prepared { Err("stop before validation".into()) } else { Ok(()) }
+        }).is_err());
+        drop(branch);
+        // Recreate loss of the rename and secondary receipt. Never edit a
+        // hard-linked HEAD in place, or this would also change its receipt.
+        let receipt = path.join(format!("receipt-{}", blake3::Hash::from_bytes(change.transaction)));
+        fs::remove_file(receipt).unwrap();
+        fs::remove_file(path.join("HEAD")).unwrap();
+        fs::write(path.join("HEAD"), first).unwrap();
+        assert_eq!(fs::read(path.join("prepared-head")).unwrap(), wrong);
+        let mut branch = Branch::open(path).unwrap();
+        assert_eq!(branch.head().unwrap(), Some(second));
+        assert_eq!(branch.published(change.actor, change.transaction).unwrap(), Some(second));
+        assert_eq!(branch.publish(&change, |_| panic!("repeated validation")).unwrap(), second);
+        assert!(branch.manifest(wrong).is_err());
+        assert_eq!(branch.product(first, Product::Evidence).unwrap(), vec![1; 4096]);
+    }
+
+    #[test]
+    fn an_incomplete_decision_never_adopts_staged_products() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let mut branch = Branch::open(path).unwrap();
+        let first = branch.publish(&private_change(1, None), |_| Ok(())).unwrap();
+        let proposal = private_change(2, Some(first));
+        assert!(branch.publish(&proposal, |_| Err("revoked".into())).is_err());
+        drop(branch);
+        let next = digest(&encode(&proposal.manifest().unwrap()).unwrap());
+        let mut candidate = Branch::decision_record(next);
+        let slot = path.join("private-decision");
+        for bytes in [0, 1, 31, 32, 33, 63] {
+            fs::write(&slot, &candidate[..bytes]).unwrap();
+            let recovered = Branch::open(path).unwrap();
+            assert_eq!(recovered.head().unwrap(), Some(first));
+            assert!(recovered.manifest(next).is_err());
+        }
+        candidate[53] ^= 1;
+        fs::write(&slot, candidate).unwrap();
+        let recovered = Branch::open(path).unwrap();
+        assert_eq!(recovered.head().unwrap(), Some(first));
+        assert!(recovered.manifest(next).is_err());
+        drop(recovered);
+        // A pre-existing branch with only HEAD upgrades on the next commit.
+        fs::remove_file(slot).unwrap();
+        let mut legacy = Branch::open(path).unwrap();
+        assert_eq!(legacy.publish(&proposal, |_| Ok(())).unwrap(), next);
+    }
+
+    #[test]
+    fn a_stale_slot_cannot_roll_back_a_later_head_or_cross_to_another_parent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        let mut branch = Branch::open(path).unwrap();
+        let first = branch.publish(&private_change(1, None), |_| Ok(())).unwrap();
+        let second = branch.publish(&private_change(2, Some(first)), |_| Ok(())).unwrap();
+        let latest = branch.publish(&private_change(3, Some(second)), |_| Ok(())).unwrap();
+        drop(branch);
+        fs::write(path.join("private-decision"), Branch::decision_record(first)).unwrap();
+        assert_eq!(Branch::open(path).unwrap().head().unwrap(), Some(latest));
+        let invalid = private_change(4, Some(first)).manifest().unwrap();
+        let other = Branch::open(path).unwrap().put(&encode(&invalid).unwrap()).unwrap();
+        fs::write(path.join("private-decision"), Branch::decision_record(other)).unwrap();
+        assert!(Branch::open(path).is_err());
+        assert_eq!(fs::read(path.join("HEAD")).unwrap(), latest);
+    }
+
     #[test]
     fn recovery_has_one_visible_decision() {
         for phase in [
@@ -813,6 +983,7 @@ mod tests {
             Phase::Stored(Product::Ledger),
             Phase::Stored(Product::Evidence),
             Phase::Prepared,
+            Phase::Recorded,
             Phase::Renamed,
             Phase::Head,
             Phase::Published,
@@ -851,14 +1022,14 @@ mod tests {
                 )
                 .is_err()
             );
-            if phase == Phase::Renamed {
+            if matches!(phase, Phase::Recorded | Phase::Renamed) {
                 assert!(b.head().is_err());
                 assert!(b.publish(&p, |_| panic!("uncertain decision revalidated")).is_err());
             }
             drop(b);
             let mut b = Branch::open(dir.path()).unwrap();
             let current = b.head().unwrap().unwrap();
-            let committed = matches!(phase, Phase::Renamed | Phase::Head | Phase::Published | Phase::Acknowledged);
+            let committed = matches!(phase, Phase::Recorded | Phase::Renamed | Phase::Head | Phase::Published | Phase::Acknowledged);
             assert_eq!(
                 b.product(current, Product::Ledger).unwrap(),
                 [if committed { 9 } else { 5 }]

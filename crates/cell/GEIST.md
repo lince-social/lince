@@ -43,6 +43,8 @@ To save the example replace `preview` with `install` and omit `event`. Copy the 
 
 Replay evaluates retained observations and outputs offline. When a graph uses `retain: false`, replay returns the redacted receipt and `No input retention`. The recomputed result and match verdict are both null. No external calls are made. If an acknowledgement is lost, inspect the actual owner and use `reconcile` with evidence. Several independent owners cannot commit as a single transaction. An uncertain dispatch is never silently sent twice.
 
+A private native event evaluated locally with one Engine action records its ticket and a fingerprint of the intended action before dispatch. Cell checks that the source and deadline are still valid after the write. If the process stops after dispatch and before recording the result, the `history` request shows the unresolved attempt. Check the affected object before confirming whether the effect happened. Recovery can read older two-file receipts. Keep clients on the same version while a binding is active.
+
 ## Make the binding respond to a backend event
 
 Choose an existing Rule or Program. Its stable UID and the binding's UID identify different objects. Give the draft the source UID in its `karma` list. In Laboratory, open **Karma activation**, enter **Karma Program UID** and choose **Allow Program in draft**. Save the draft, enable it and keep the new binding UID and revision.

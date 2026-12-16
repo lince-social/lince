@@ -74,6 +74,7 @@ JOINS = {
            "attached_desktop_reports_only_observed_native_receipts",
            "physical_credentials_capture_and_external_requests_stay_with_the_operator",
            "private_native_pulses_recover_dispatch_without_repeating_the_effect",
+           "interrupted_private_attempt_never_decodes_a_partial_or_damaged_frame",
            "a_delegated_bracket_design_matches_the_native_move_and_replays_once",
            "closing_the_focus_proposes_only_one_program_window",
            "mounted_file_change_waits_for_review_and_commits_once_through_the_cell",

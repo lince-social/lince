@@ -2,6 +2,7 @@
 //! reopening a binding does not load its entire observation history.
 use super::*;
 mod selection;
+mod intent;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{
     fs,
@@ -264,15 +265,15 @@ impl Private {
     pub fn folder(&self, id: &str) -> PathBuf {
         self.0.join("bindings").join(file_key(id))
     }
-    // A native event can rely on the index and the intent without an
-    // intermediate head replacement. Publish both directory chains before
-    // the first capture, including on upgrades of already enabled bindings.
+    // Publish the sequence and history trees and the reusable dispatch
+    // slot before the first capture, including on upgrades of live bindings.
     pub(super) fn prepare_events(&self, id: &Revision) -> Result<(), String> {
         let binding = self.folder(&id.uid);
         let sequence = binding.join("sequence");
         let receipts = binding.join("history").join(id.revision.to_string());
         private(&sequence)?;
         private(&receipts)?;
+        self.prepare_intent(id)?;
         #[cfg(unix)]
         for dir in std::iter::once(sequence.as_path()).chain(receipts.ancestors()) {
             fs::File::open(dir).and_then(|f| f.sync_all()).map_err(error)?;
@@ -289,9 +290,7 @@ impl Private {
     pub fn get(&self, id: &Revision) -> Result<Head, String> {
         self.get_for_adoption(id).map(|(head, _)| head)
     }
-    /// An interrupted adoption can be one decision ahead of current.json.
-    /// Its successor must checkpoint the recovered state before relying on
-    /// the same single-step recovery again.
+    /// Distinguish a saved head from decisions recovered through receipts.
     pub(super) fn get_for_adoption(&self, id: &Revision) -> Result<(Head, bool), String> {
         let head: Head = load(&self.head(&id.uid))?.ok_or("Unknown binding")?;
         if &head.binding != id || head.status == Status::Removed {
@@ -303,43 +302,67 @@ impl Private {
         Ok((head, current))
     }
     /// Under the binding lock, persist a recovered terminal predecessor
-    /// before reserving another ticket. Even two consecutive interruptions
-    /// must leave at most one uncheckpointed decision.
+    /// before reserving another ticket or reusing a dispatch slot.
     pub(super) fn before_reservation(&self, id: &Revision) -> Result<Head, String> {
         let (head, current) = self.get_for_adoption(id)?;
         if !current && head.pending.is_none() {
+            // A rename may have been visible to a second client just before
+            // the first one died during the directory barrier.
+            if matches!(&head.draft.runtime, Runtime::Graph(g) if !g.retain && g.trigger.is_some()) {
+                self.prepare_events(id)?;
+            }
             self.save(&head)?;
         }
         Ok(head)
     }
     fn recover(&self, mut head: Head) -> Result<Head, String> {
-        let id = &head.binding;
-        // The sequence index is reserved before the first immutable decision.
-        // Recover the two possible interruptions around the head replacement
-        // without reissuing a write to an owner.
-        if head.pending.is_none()
-            && let Some(n) = head.sequence.checked_add(1)
-            && let Some((revision, ticket)) = load::<(Revision, String)>(
-                &self.folder(&id.uid).join("sequence").join(n.to_string()),
-            )?
-            && revision == *id
-            && let Some(t) = self.trace(id, &ticket)?
-            && t.epoch == head.epoch
-            && t.sequence == n
-        {
-            head.sequence = n;
-            head.pending = Some(ticket);
-        }
-        if let Some(ticket) = &head.pending
-            && let Some(t) = self.trace(id, ticket)?
-        {
+        let id = head.binding.clone();
+        let intent = match &head.draft.runtime {
+            Runtime::Graph(g) if !g.retain && g.trigger.is_some() => self.event_intent(&id)?,
+            _ => None,
+        };
+        // A client can see its predecessor's head rename before the directory
+        // barrier finishes. After a second interruption, follow contiguous
+        // receipts in order until the first outstanding attempt. Never issue
+        // an owner request during recovery.
+        loop {
+            let t = if let Some(ticket) = &head.pending {
+                let Some(t) = self.trace(&id, ticket)? else { break };
+                if t.sequence != head.sequence {
+                    return Err("Pending decision sequence changed".into());
+                }
+                t
+            } else {
+                let Some(n) = head.sequence.checked_add(1) else { break };
+                let ticket = if let Some(t) = intent.as_ref()
+                    && t.sequence == n && t.epoch == head.epoch
+                {
+                    // An abandoned older reservation may use this number.
+                    // The sealed attempt identifies the actual ticket.
+                    t.ticket.clone()
+                } else {
+                    let Some((revision, ticket)) = self.entry(&head, n)? else { break };
+                    if revision != id { break; }
+                    ticket
+                };
+                let Some(t) = self.trace(&id, &ticket)? else { break };
+                if t.epoch != head.epoch || t.sequence != n { break; }
+                head.sequence = n;
+                head.pending = Some(ticket);
+                t
+            };
             head.advance(&t);
             match t.status.as_str() {
                 "committed" | "passed" if t.epoch == head.epoch => head.accept(&t)?,
                 "committed" | "passed" if head.status != Status::Enabled => head.pending = None,
                 "rejected" | "declined" | "partial" | "withdrawn" => head.pending = None,
-                _ => {}
+                _ => break,
             }
+        }
+        if head.pending.is_none()
+            && intent.is_some_and(|t| t.epoch == head.epoch && t.sequence > head.sequence)
+        {
+            return Err("Missing predecessor of a native dispatch intent".into());
         }
         Ok(head)
     }
@@ -387,6 +410,12 @@ impl Private {
     pub fn trace(&self, id: &Revision, ticket: &str) -> Result<Option<Trace>, String> {
         let path = self.event(id, ticket);
         let captured: Option<Trace> = load(&path)?;
+        if captured.as_ref().is_some_and(|t| &t.binding != id || t.ticket != ticket) {
+            return Err("Receipt does not match its binding or ticket".into());
+        }
+        if captured.is_none() && ticket.starts_with("event:") {
+            return Ok(self.event_intent(id)?.filter(|t| t.ticket == ticket));
+        }
         // No effect can precede a prepared decision. If the evaluator died
         // or its future was dropped, close that ticket without contacting
         // the provider again. Re-read after taking its cross-process lease.
@@ -407,7 +436,7 @@ impl Private {
     }
     pub fn reserve(&self, t: &Trace) -> Result<(), String> {
         self.reserve_index(t)?;
-        self.record(t)
+        self.write_receipt(t)
     }
     pub(super) fn reserve_index(&self, t: &Trace) -> Result<(), String> {
         let path = self
@@ -417,8 +446,24 @@ impl Private {
         write(&path, &(&t.binding, &t.ticket))
     }
     pub fn record(&self, t: &Trace) -> Result<(), String> {
+        // An unreviewed local event can start with only a dispatch intent.
+        // Checkpoint its index before the first regular receipt, including
+        // on preflight refusal or reconciliation after an interrupted call.
+        if t.ephemeral && t.ticket.starts_with("event:")
+            && !self.event(&t.binding, &t.ticket).try_exists().map_err(error)?
+        {
+            self.reserve_index(t)?;
+        }
+        self.write_receipt(t)
+    }
+
+    fn write_receipt(&self, t: &Trace) -> Result<(), String> {
         let path = self.event(&t.binding, &t.ticket);
         if !t.ephemeral { return write(&path, t); }
+        write(&path, &Self::redacted(t))
+    }
+
+    fn redacted(t: &Trace) -> Trace {
         // The receipt is sufficient for deduplication and reconciliation. Do
         // not serialize private payloads, model state, arguments or diagnostics.
         let mut redacted = t.clone();
@@ -434,7 +479,7 @@ impl Private {
         redacted.decision.confidence_ppm = None;
         redacted.effects.fill(Value::Null);
         redacted.reason = t.reason.as_ref().map(|_| "Private decision".into());
-        write(&path, &redacted)
+        redacted
     }
 
     /// Retiring the grant must also retire outstanding proposals. An effect
@@ -461,11 +506,7 @@ impl Private {
         let scoped = engine::operation_origin::current_fiote().is_some();
         let mut records = Vec::new();
         for n in after.saturating_add(1)..=head.sequence.min(after.saturating_add(128)) {
-            let path = self
-                .folder(&head.binding.uid)
-                .join("sequence")
-                .join(n.to_string());
-            if let Some((id, ticket)) = load::<(Revision, String)>(&path)?
+            if let Some((id, ticket)) = self.entry(head, n)?
                 && (!scoped || id == head.binding)
                 && let Some(t) = self.trace(&id, &ticket)?
             {

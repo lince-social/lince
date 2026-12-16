@@ -134,13 +134,29 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_eq!(trace.children[0].attempts.len(), 1);
     assert_eq!(trace.children[0].receipt, Some(0));
 
-    // The Engine committed but Cell died before publishing its acknowledgement.
-    // Keep the real sequence index and attempt, with the old on-disk head.
+    // Reopen the earlier two-file format first. It has the index and
+    // dispatching receipt but no dedicated slot.
+    let receipts = binding.join("history").join(id.revision.to_string());
+    let intent = receipts.join("event-intent");
+    let sealed = std::fs::read(&intent).unwrap();
+    assert!(!sealed.is_empty());
+    std::fs::remove_file(&intent).unwrap();
     trace.status = "dispatching".into();
     trace.effects.clear();
     trace.children[0].receipt = None;
     ctx.store.record(&trace).unwrap();
     ctx.store.save(&initial).unwrap();
+    assert_eq!(ctx.store.get(&id).unwrap().pending.as_deref(), Some(ticket));
+
+    // Interrupt the single-action path after its owner effect, before
+    // writing either the ordinary history receipt or the sequence index.
+    let receipt_path = receipts.join(nucleus::fact::sha256_hex(ticket.as_bytes()));
+    let first_index = binding.join("sequence/1");
+    std::fs::remove_file(&receipt_path).unwrap();
+    std::fs::remove_file(&first_index).unwrap();
+    std::fs::write(&intent, &sealed).unwrap();
+    ctx.store.prepare_events(&id).unwrap();
+    assert_eq!(std::fs::read(&intent).unwrap(), sealed);
     let recovered = ctx.store.get(&id).unwrap();
     assert_eq!(recovered.pending.as_deref(), Some(ticket));
     assert_eq!(recovered.sequence, 1);
@@ -150,11 +166,20 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_eq!(ctx.store.list().unwrap(), json!([recovered.summary()]));
     let history = ctx.store.history(&recovered, 0).unwrap();
     assert_eq!(history[0]["uncertain_destination"], trace.children[0].key);
+    // An abandoned reservation for the same sequence cannot hide it.
+    let mut abandoned = trace.clone();
+    abandoned.ticket = "event:abandoned".into();
+    ctx.store.reserve_index(&abandoned).unwrap();
+    assert_eq!(ctx.store.get(&id).unwrap().pending.as_deref(), Some(ticket));
+    assert!(ctx.store.trace(&id, &abandoned.ticket).unwrap().is_none());
     let blocked = emit.deliver(&engine, interrupted).await.unwrap();
     assert!(blocked[0]["refused"].as_str().unwrap().contains("requires reconciliation"));
     assert_eq!(level().await.unwrap(), DecimalValue::from_integer(1));
     let confirmed = ctx.reconcile(id.clone(), ticket.into(), true, "Checked the counter".into()).unwrap();
     assert_eq!(confirmed["status"], "committed");
+    assert!(receipt_path.exists());
+    assert_eq!(archive::load::<(Revision, String)>(&first_index).unwrap(),
+        Some((id.clone(), ticket.to_owned())));
     assert!(ctx.store.get_for_adoption(&id).unwrap().1);
 
     // Crash after the terminal receipt and once more after its successor.
@@ -169,6 +194,31 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     assert_eq!(next[0]["effects"], 1);
     assert_ne!(next[0]["ticket"], ticket);
     assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));
+
+    // A client saw the first head just before another interruption. Even if
+    // neither head survived, the first receipt must lead to the second intent.
+    let next_ticket = next[0]["ticket"].as_str().unwrap();
+    let second_path = receipts.join(nucleus::fact::sha256_hex(next_ticket.as_bytes()));
+    let terminal = std::fs::read(&second_path).unwrap();
+    let second_index = binding.join("sequence/2");
+    let index_bytes = std::fs::read(&second_index).unwrap();
+    ctx.store.save(&initial).unwrap();
+    std::fs::remove_file(&second_path).unwrap();
+    std::fs::remove_file(&second_index).unwrap();
+    let outstanding = ctx.store.before_reservation(&id).unwrap();
+    assert_eq!(outstanding.sequence, 2);
+    assert_eq!(outstanding.pending.as_deref(), Some(next_ticket));
+    assert_eq!(outstanding.progress.effects["0"], 1);
+    assert_eq!(ctx.store.history(&outstanding, 0).unwrap()[1]["status"], "dispatching");
+    let previous = std::fs::read(&first_index).unwrap();
+    std::fs::remove_file(&first_index).unwrap();
+    assert!(ctx.store.before_reservation(&id).unwrap_err().contains("Missing predecessor"));
+    std::fs::write(&first_index, previous).unwrap();
+    std::fs::write(&second_index, index_bytes).unwrap();
+    std::fs::write(&second_path, std::fs::read(&receipt_path).unwrap()).unwrap();
+    assert!(ctx.store.trace(&id, next_ticket).is_err());
+    std::fs::write(&second_path, terminal).unwrap();
+    assert_eq!(ctx.store.get(&id).unwrap().progress.effects["0"], 2);
     ctx.store.save(&checkpoint).unwrap();
     let mut head = ctx.store.before_reservation(&id).unwrap();
     assert!(head.pending.is_none());
@@ -195,8 +245,7 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     trace.expires_at_ms = now() - 1;
     head.sequence = trace.sequence;
     head.pending = Some(trace.ticket.clone());
-    ctx.store.reserve_index(&trace).unwrap();
-    let reason = ctx.begin_dispatch(&head, &mut trace, 0).await.unwrap_err();
+    let reason = ctx.begin_dispatch(&head, &mut trace, 0, true).await.unwrap_err();
     assert_eq!(reason, "Decision expired");
     assert_eq!(trace.status, "prepared");
     assert!(trace.children[0].attempts.is_empty());
@@ -215,8 +264,7 @@ async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
     changed.sequence = 4;
     changed.expires_at_ms = now() + 10_000;
     changed.reads.insert("button".into(), json!({"events":["activated"],"instance":"old"}));
-    ctx.store.reserve_index(&changed).unwrap();
-    let reason = ctx.begin_dispatch(&head, &mut changed, 0).await.unwrap_err();
+    let reason = ctx.begin_dispatch(&head, &mut changed, 0, true).await.unwrap_err();
     assert_eq!(reason, "The native event source changed before dispatch");
     assert!(changed.children[0].attempts.is_empty());
     assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));

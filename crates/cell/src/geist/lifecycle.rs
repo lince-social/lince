@@ -62,7 +62,7 @@ impl Context<'_> {
         source: &Invocation,
     ) -> Result<Trace, String> {
         let _lock = self.store.lock(&id.uid)?;
-        let mut h = self.store.get(&id)?;
+        let mut h = self.store.before_reservation(&id)?;
         let op = source.binding.operation;
         let fingerprint = digest(&(&id, &event, source.binding.review, &source.input_digest))?;
         if let Some(t) = self.store.trace(&id, &ticket)? {

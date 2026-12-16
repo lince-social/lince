@@ -267,11 +267,9 @@ impl Context<'_> {
         }
         trace.admitted=true;
         trace.status = if hold { "proposed" } else { "prepared" }.into();
-        // A private, local, single-action event has no resumable proposal
-        // or provider work. Under the adoption lock its first durable receipt
-        // can be the dispatch intent itself (or a rejection). An index alone
-        // proves no effect. Once the intent exists, get/list recover the
-        // pending decision from exactly one sequence past the saved head.
+        // Only this path can defer the separate index until its first
+        // receipt. Its durable intent holds both the ticket and the attempt.
+        // No other destination or provider can run in between.
         let direct_event = !external && !hold && trace.ephemeral && trace.ticket.starts_with("event:")
             && current.endpoints == endpoints
             && matches!(&current.draft.runtime, Runtime::Graph(g) if g.trigger.is_some())
@@ -282,16 +280,14 @@ impl Context<'_> {
         current.sequence = trace.sequence;
         if external {
             self.store.record(&trace)?;
-        } else if direct_event {
-            self.store.reserve_index(&trace)?;
-        } else {
+        } else if !direct_event {
             self.store.reserve(&trace)?;
             self.store.save(&current)?;
         }
         if hold {
             return Ok(trace);
         }
-        self.commit(current, trace, false, karma).await
+        self.commit(current, trace, false, karma, direct_event).await
     }
 
     async fn evaluate(
@@ -488,7 +484,7 @@ impl Context<'_> {
             && t.decision.actions.iter().any(|(c,_)|c.owner=="geist") {
             return Err("No reserved budget for deferred child operations".into());
         }
-        let work=self.commit(h,t,true,None);
+        let work=self.commit(h,t,true,None,false);
         if let Some(left)=allowance {
             composition::bounded(&left,expires,work).await.map(|v|json!(v))
         } else {
@@ -520,13 +516,17 @@ impl Context<'_> {
     /// Publish the attempt before the effect, then check the live owner
     /// and absolute deadline again. A slow disk can consume the remaining
     /// lifetime. Until we call the owner this attempt is known to be unsent.
-    pub(super) async fn begin_dispatch(&self, h: &Head, t: &mut Trace, index: usize) -> Result<(), String> {
+    pub(super) async fn begin_dispatch(&self, h: &Head, t: &mut Trace, index: usize, direct_event: bool) -> Result<(), String> {
         let prior = std::mem::replace(&mut t.status, "dispatching".into());
         if let Some(child) = t.children.get_mut(index) {
             child.attempts.push(nucleus::new_uid("attempt"));
         }
-        self.store.record(t)?;
         let fence = async {
+            if direct_event {
+                self.store.dispatch_intent(t)?;
+            } else {
+                self.store.record(t)?;
+            }
             fresh(t.expires_at_ms)?;
             // A Square can restart behind the same Desktop attachment. Its
             // generation is carried by the event guard, not the attachment.
@@ -559,6 +559,7 @@ impl Context<'_> {
         t: &mut Trace,
         reviewed: bool,
         karma: Option<&Invocation>,
+        direct_event: bool,
     ) -> Result<(), String> {
         if matches!(&h.draft.runtime, Runtime::Graph(g) if g.held())
             && engine::geist::current_press().is_none_or(|press| t.event["occurrence"]!=press) {
@@ -670,7 +671,7 @@ impl Context<'_> {
                 return Err("The Laboratory deployment changed before dispatch".into());
             }
             fresh(t.expires_at_ms)?;
-            self.begin_dispatch(h, t, index).await?;
+            self.begin_dispatch(h, t, index, direct_event).await?;
             let call = &t.decision.actions[index].0;
             let dispatch = owners::apply(self.engine, self.actor, ready, call, t, index);
             let response = match ancestry {
@@ -688,7 +689,9 @@ impl Context<'_> {
                     t.status="uncertain".into();
                 }
             }
-            self.store.record(t)?;
+            // A single private action has no subsequent effect to guard.
+            // Commit its receipt once, with the terminal disposition.
+            if !direct_event { self.store.record(t)?; }
         }
         if let Some(reason)=interrupted {return Err(reason);}
         if t.unresolved().is_some() {return Err("Another destination needs reconciliation".into());}
@@ -698,7 +701,7 @@ impl Context<'_> {
                 self.engine.revalidate_karma_geist(source).await.map_err(error)?;
             }
             let index = t.effects.len();
-            self.begin_dispatch(h, t, index).await?;
+            self.begin_dispatch(h, t, index, false).await?;
             let ids = self.engine.publish_geist_outputs(self.actor, karma_geist::Projection {
                 binding: &h.binding, epoch: h.epoch, budget_ms: h.draft.budget_ms,
                 ticket: &t.ticket, input_digest: &t.fingerprint, observed_at_ms: t.issued_at_ms,
@@ -716,7 +719,7 @@ impl Context<'_> {
             let key=child.key.clone();
             let ancestry=self.scheduled_source(h,&t.ticket).await?
                 .map(|i|i.ancestry).unwrap_or_else(store::karma::geist::ancestry);
-            self.begin_dispatch(h, t, index).await?;
+            self.begin_dispatch(h, t, index, false).await?;
             let submitted=store::karma::geist::ANCESTRY.scope(ancestry,store::karma::events::host_event(
                 &self.engine.store.pool,self.actor,kind,name,&key,nucleus::execution::now())).await.map_err(error)?;
             if submitted { self.engine.notify_karma_deadline_change(); }
@@ -732,8 +735,9 @@ impl Context<'_> {
         mut t: Trace,
         reviewed: bool,
         karma: Option<&Invocation>,
+        direct_event: bool,
     ) -> Result<Trace, String> {
-        if let Err(e) = self.dispatch(&h, &mut t, reviewed, karma).await {
+        if let Err(e) = self.dispatch(&h, &mut t, reviewed, karma, direct_event).await {
             if t.status == "dispatching" || t.unresolved().is_some() {
                 t.status = "uncertain".into();
                 t.reason = Some(e.clone());

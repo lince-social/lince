@@ -425,7 +425,7 @@ pub(super) async fn equal_dispatch_outputs_and_release(performance:bool) {
                 "Host and peer peaks are lifetime VmHWM. One-shot peaks use the maximum Linux ru_maxrss through result encoding.",
                 "Socket counts include frame headers. Client and server measure the same exchange at opposite ends.",
                 "Frame assembly and model copies count explicit buffers only. Payload size, codec internals and kernel traffic are separate.",
-                "Archive writes count completed file and directory sync pairs. Kernel writes include unrelated runtime IO.",
+                "Archive writes count durable records, including a directory sync for each new name. Kernel writes include unrelated runtime IO.",
                 "Graph timing covers the Cell processor. CellArtifact reports the ordinary model call. Prepared reports the bound tick.",
                 "Each path uses synthetic scheduled owner time. Real wake and backlog contribute to missed deadlines.",
                 "Durations are nested and must not be added. Missing fields mean that phase is not separately instrumented."

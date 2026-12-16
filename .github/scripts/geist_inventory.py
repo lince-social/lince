@@ -292,6 +292,86 @@ def changes():
           f"{len(pending)} candidates still need review or owner registration.")
 
 
+def reconcile_sources(linked_candidates, identities, actual, functions, native_routes, links, suite, reasons):
+    # Each optional package review identifies its source by the fingerprint
+    # above, and supplies targets for every source member or the single
+    # control site. No wildcard, implied sibling or family-wide fallback.
+    reviewed = {}
+    supporting = {}
+    parents = defaultdict(list)
+    for native in identities.values():
+        parents[native["family"], native["declaration"]].append(native)
+    non_controls = []
+    missing_proof = {}
+    for source, record in linked_candidates:
+        source_id = source["source_id"]
+        if "supporting" in record:
+            try:
+                detail = classify_supporting_type(source, record, functions, parents)
+            except (KeyError, TypeError, ValueError) as exc:
+                reasons.append(f"invalid supporting type {record['at']}: {exc}")
+                continue
+            # Independent invocations retain the unmodified positive/negative
+            # tests below. Private outcomes never count towards that numerator.
+            missing = [key for key in detail["parent_keys"]
+                       if actual.get(key, {}).get("direct_positive_and_negative") is not True]
+            if missing:
+                for key in missing:
+                    missing_proof.setdefault(key, []).append(dict(source=source_id,
+                                                                  member=source["symbol"]))
+            else:
+                supporting[source_id] = detail
+            continue
+        expected_members = {m["symbol"] for m in source.get("members", [source])}
+        targets = record.get("targets", {})
+        if targets.keys()!=expected_members or not expected_members:
+            reasons.append(f"incomplete source review {source_id}")
+            continue
+        # Multiple arms of one source type may share a transport envelope.
+        # Each such arm needs its own observed dispatch and refusal.
+        target_links = list(target_routes(targets))
+        multiplex = Counter(mapping.get("operation") for _, mapping in target_links)
+        valid = True
+        for member, mapping in target_links:
+            via = mapping.get("via")
+            if (not isinstance(via, list) or not via or not set(via).issubset(functions)
+                    or not mapping.get("reason")):
+                reasons.append(f"missing source handler for {record['at']} {member}")
+                valid = False
+                continue
+            if device_transport(source, mapping):
+                non_controls.append(source_id)
+                continue
+            key = mapping.get("operation")
+            native = identities.get(key,{})
+            links_to_owner = {item["handler"] for item in native.get("routes",[]) if item["linked"]}
+            if (not native or mapping.get("handler") not in links_to_owner
+                    or mapping.get("family") != native.get("family")
+                    or mapping.get("member") != native.get("declaration")
+                    or not mapping.get("cases") or mapping["cases"] != native.get("expected_cases")):
+                reasons.append(f"invalid native link for {record['at']} {member}")
+                valid = False
+            elif actual.get(key,{}).get("direct_positive_and_negative") is not True:
+                missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
+                valid = False
+            elif multiplex[key] > 1:
+                observations = actual[key].get("observations") or {}
+                arms = (observations.get("evidence") or {}).get("operations", {})
+                arm = arms.get(member, {})
+                if not (re.fullmatch("[0-9a-f]{64}", arm.get("digest", ""))
+                        and isinstance(arm.get("refusal"), str) and arm["refusal"].strip()):
+                    missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
+                    valid = False
+        if valid:
+            reviewed[source_id] = record
+    try:
+        bind_fiote_authority(reviewed, native_routes, links, suite)
+    except ValueError as exc:
+        reasons.append(str(exc))
+    return dict(sources=reviewed, supporting_types=supporting,
+                raw_device_calls=non_controls, awaiting_owner_pair=missing_proof)
+
+
 def report():
     OUT.mkdir(exist_ok=True, parents=True)
     head = revision()
@@ -463,83 +543,10 @@ def report():
         actual[key] = row
     if actual.keys() != identities.keys():
         reasons.append("missing operation evidence")
-    # Each optional package review identifies its source by the fingerprint
-    # above, and supplies targets for every source member or the single
-    # control site. No wildcard, implied sibling or family-wide fallback.
-    reviewed = {}
-    supporting = {}
-    parents = defaultdict(list)
-    for native in identities.values():
-        parents[native["family"], native["declaration"]].append(native)
-    non_controls = []
-    missing_proof = {}
-    for source, record in linked_candidates:
-        source_id = source["source_id"]
-        if "supporting" in record:
-            try:
-                detail = classify_supporting_type(source, record, functions, parents)
-            except (KeyError, TypeError, ValueError) as exc:
-                reasons.append(f"invalid supporting type {record['at']}: {exc}")
-                continue
-            # Independent invocations retain the unmodified positive/negative
-            # tests below. Private outcomes never count towards that numerator.
-            missing = [key for key in detail["parent_keys"]
-                       if actual.get(key, {}).get("direct_positive_and_negative") is not True]
-            if missing:
-                for key in missing:
-                    missing_proof.setdefault(key, []).append(dict(source=source_id,
-                                                                  member=source["symbol"]))
-            else:
-                supporting[source_id] = detail
-            continue
-        expected_members = {m["symbol"] for m in source.get("members", [source])}
-        targets = record.get("targets", {})
-        if targets.keys()!=expected_members or not expected_members:
-            reasons.append(f"incomplete source review {source_id}")
-            continue
-        # Multiple arms of one source type may share a transport envelope.
-        # Each such arm needs its own observed dispatch and refusal.
-        routes = list(target_routes(targets))
-        multiplex = Counter(mapping.get("operation") for _, mapping in routes)
-        valid = True
-        for member, mapping in routes:
-            via = mapping.get("via")
-            if (not isinstance(via, list) or not via or not set(via).issubset(functions)
-                    or not mapping.get("reason")):
-                reasons.append(f"missing source handler for {record['at']} {member}")
-                valid = False
-                continue
-            if device_transport(source, mapping):
-                non_controls.append(source_id)
-                continue
-            key = mapping.get("operation")
-            native = identities.get(key,{})
-            links_to_owner = {item["handler"] for item in native.get("routes",[]) if item["linked"]}
-            if (not native or mapping.get("handler") not in links_to_owner
-                    or mapping.get("family") != native.get("family")
-                    or mapping.get("member") != native.get("declaration")
-                    or not mapping.get("cases") or mapping["cases"] != native.get("expected_cases")):
-                reasons.append(f"invalid native link for {record['at']} {member}")
-                valid = False
-            elif actual.get(key,{}).get("direct_positive_and_negative") is not True:
-                missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
-                valid = False
-            elif multiplex[key] > 1:
-                observations = actual[key].get("observations") or {}
-                arms = (observations.get("evidence") or {}).get("operations", {})
-                arm = arms.get(member, {})
-                if not (re.fullmatch("[0-9a-f]{64}", arm.get("digest", ""))
-                        and isinstance(arm.get("refusal"), str) and arm["refusal"].strip()):
-                    missing_proof.setdefault(key, []).append(dict(source=source_id, member=member))
-                    valid = False
-        if valid:
-            reviewed[source_id] = record
-    try:
-        bind_fiote_authority(reviewed, routes, links, suite)
-    except ValueError as exc:
-        reasons.append(str(exc))
-    save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed, supporting_types=supporting,
-                                              raw_device_calls=non_controls, awaiting_owner_pair=missing_proof))
+    review = reconcile_sources(linked_candidates, identities, actual, functions, routes, links, suite, reasons)
+    save(OUT / "reviewed-sources.json", dict(revision=head, **review))
+    reviewed = review["sources"]
+    supporting = review["supporting_types"]
     unknown = [s for s in unknown if s["source"] not in reviewed and s["source"] not in supporting]
     control_sites = [s for s in control_sites if s["source"] not in reviewed]
     # A successful call may return a queued operation or a private proposal.

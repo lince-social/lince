@@ -1,4 +1,4 @@
-"""Negative source review fixtures for the isolated Actions checkout."""
+"""Source review fixtures for the isolated Actions checkout."""
 import copy
 import runpy
 import unittest
@@ -28,6 +28,60 @@ class MultiTarget(unittest.TestCase):
         self.review["links"]["remove"]["operation"] = "a"
         with self.assertRaises(ValueError):
             list(API["source_routes"](self.review))
+
+
+class PrivateButton(unittest.TestCase):
+    def setUp(self):
+        self.panel = "fiote-castle/src/session.rs"
+        self.catalog = "interface/src/geist/control.rs::catalog"
+        self.source = dict(source_id="a" * 64, kind="control", symbol="look::button", file=self.panel)
+        handler = "interface/src/geist/control.rs::invoke"
+        cases = dict(positive="activated", refusal="denied")
+        mapping = dict(operation="key", family="controls", member="activate", handler=handler,
+                       cases=cases, via=[self.catalog], reason="Private button uses the guarded catalogue.")
+        self.record = dict(at=self.panel + "::operator_button#1", targets={"look::button": mapping})
+        self.operations = {"key": dict(family="controls", declaration="activate", expected_cases=cases,
+                                       routes=[dict(linked=True, handler=handler)])}
+        self.evidence = {"key": dict(direct_positive_and_negative=True)}
+        self.routes = {"controls": {"handlers": {self.panel: ["operator_button"]}}}
+        name = "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls"
+        self.links = {"case_sources": {"interface/src/geist/coverage_tests/voice_tests.rs": [name]}}
+        self.run = dict(case="test-interface-lince_interface", outcome="pass", log_sha256="b" * 64,
+                        cases={"geist::coverage_tests::voice_tests::" + name: "ok"})
+        self.reasons = []
+
+    def reconcile(self):
+        return API["reconcile_sources"]([(self.source, self.record)], self.operations, self.evidence,
+                                        {self.catalog}, self.routes, self.links, {"runs": [self.run]},
+                                        self.reasons)
+
+    def test_expanding_target_links_preserves_the_native_handler_registry(self):
+        review = self.reconcile()
+        self.assertEqual(self.reasons, [])
+        authority = review["sources"][self.source["source_id"]]["authority"]
+        self.assertIs(authority["delegable"], False)
+        self.assertEqual(authority["guard"], "geist-authority")
+        self.assertEqual(authority["log_sha256"], self.run["log_sha256"])
+
+    def test_private_case_cannot_replace_a_missing_mounted_activation_pair(self):
+        self.evidence["key"]["direct_positive_and_negative"] = False
+        review = self.reconcile()
+        self.assertEqual(review["sources"], {})
+        self.assertEqual(review["awaiting_owner_pair"]["key"],
+                         [dict(source=self.source["source_id"], member="look::button")])
+        self.assertIn("Missing the reviewed Fiote operator button", self.reasons)
+
+    def test_successful_individual_case_cannot_hide_a_failed_program(self):
+        self.run["outcome"] = "fail"
+        self.reconcile()
+        self.assertNotIn("authority", self.record)
+        self.assertIn("Missing the mounted Fiote operator-only refusal case", self.reasons)
+
+    def test_ordinary_activation_cannot_replace_a_missing_private_handler(self):
+        self.routes["controls"]["handlers"].clear()
+        self.reconcile()
+        self.assertNotIn("authority", self.record)
+        self.assertIn("The Fiote operator button must retain its private catalogue guard", self.reasons)
 
 
 class Standalone(unittest.TestCase):

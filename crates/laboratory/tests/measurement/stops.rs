@@ -157,11 +157,13 @@ pub(super) fn run() -> Stops {
         .collect();
     let samples = |f: fn(&Stop) -> u64| percentiles(launcher_samples.iter().map(f).collect());
     let budget_ns = ns(CANCELLATION_BUDGET);
-    let mut stops = launcher_samples.iter().chain([&first_launcher]);
-    let launcher_acknowledgement_met = stops
-        .clone()
-        .all(|s| s.launcher_acknowledgement_ns <= budget_ns);
-    let launcher_release_met = stops.all(|s| s.sublease_released_ns <= budget_ns);
+    let stops = || {
+        launcher_samples
+            .iter()
+            .chain(std::iter::once(&first_launcher))
+    };
+    let launcher_acknowledgement_met = stops().all(|s| s.launcher_acknowledgement_ns <= budget_ns);
+    let launcher_release_met = stops().all(|s| s.sublease_released_ns <= budget_ns);
     let cooperative_return_met = cooperative
         .iter()
         .chain([&first_cooperative])

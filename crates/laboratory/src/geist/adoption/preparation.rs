@@ -8,32 +8,45 @@ use std::thread;
 // The previous single-file writer also used "writing".
 pub(super) const SCRATCH: [&str; 3] = ["writing", "writing-1", "writing-2"];
 
-// A later sync of the branch itself cannot publish its own name. Make
-// newly created components reachable before the first decision can succeed.
+#[cfg(not(unix))]
 pub(super) fn provision(dir: &Path) -> io::Result<()> {
-    if dir.try_exists()? {
+    fs::create_dir_all(dir)
+}
+
+#[cfg(unix)]
+pub(super) fn provision(dir: &Path) -> io::Result<()> {
+    provision_with(dir, |parent| File::open(parent)?.sync_all())
+}
+
+// Create the lease file only after every component is durable. On a retry
+// or a race another opener may have stopped just after mkdir. Fence the
+// deepest existing name again before adding a child. Creating top down
+// this way leaves at most one unfenced component at any interruption.
+#[cfg(unix)]
+fn provision_with(dir: &Path, mut sync: impl FnMut(&Path) -> io::Result<()>) -> io::Result<()> {
+    if dir.join("lease").try_exists()? {
         return Ok(());
     }
-    #[cfg(unix)]
-    let parents = {
-        let mut parents = Vec::new();
-        for ancestor in dir.ancestors().skip(1) {
-            let parent = if ancestor.as_os_str().is_empty() {
-                Path::new(".")
-            } else {
-                ancestor
-            };
-            parents.push(parent);
-            if parent.try_exists()? {
-                break;
-            }
-        }
-        parents
+    let mut fence = |path: &Path| match path.parent() {
+        Some(parent) if parent.as_os_str().is_empty() => sync(Path::new(".")),
+        Some(parent) => sync(parent),
+        None => Ok(()),
     };
-    fs::create_dir_all(dir)?;
-    #[cfg(unix)]
-    for parent in parents {
-        File::open(parent)?.sync_all()?;
+    let mut pending = Vec::new();
+    for path in dir.ancestors().take_while(|p| !p.as_os_str().is_empty()) {
+        if path.try_exists()? {
+            fence(path)?;
+            break;
+        }
+        pending.push(path);
+    }
+    for path in pending.into_iter().rev() {
+        if let Err(e) = fs::create_dir(path)
+            && (e.kind() != io::ErrorKind::AlreadyExists || !path.is_dir())
+        {
+            return Err(e);
+        }
+        fence(path)?;
     }
     Ok(())
 }
@@ -139,5 +152,39 @@ impl Branch<'_> {
         }
         self.sync()?;
         at(Phase::Prepared)
+    }
+}
+
+#[cfg(all(test, unix))]
+#[test]
+fn interrupted_provisioning_retries_each_unfenced_name_before_creating_the_lease() {
+    for interrupted in 0..3 {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().join("site");
+        let second = first.join("scene");
+        let branch = second.join("private");
+        let parents = [root.path(), first.as_path(), second.as_path()];
+        let error = provision_with(&branch, |parent| {
+            if parent == parents[interrupted] {
+                return Err(io::Error::other("interrupted sync"));
+            }
+            File::open(parent)?.sync_all()
+        })
+        .unwrap_err();
+        assert_eq!(error.to_string(), "interrupted sync");
+        assert!(!branch.join("lease").exists());
+        if interrupted < 2 {
+            assert!(!branch.exists());
+        }
+        let mut seen = Vec::new();
+        provision_with(&branch, |parent| {
+            seen.push(parent.to_owned());
+            File::open(parent)?.sync_all()
+        })
+        .unwrap();
+        assert_eq!(seen.as_slice(), &parents[interrupted..]);
+        let lease = Branch::open(&branch).unwrap();
+        provision_with(&branch, |_| panic!("repeated initial provisioning")).unwrap();
+        assert!(lease.head().unwrap().is_none());
     }
 }

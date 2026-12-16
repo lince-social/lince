@@ -109,14 +109,14 @@ The default **acceptance** run builds the ordinary suite and a separate optimize
 2. After the regular matrix is available, run the optimized harness with `--full --only test-laboratory-geist --compare-matrix` followed by the regular matrix path. Repeat with `--worker` pointing at the regular desktop program. Use fresh output directories. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) gives the command. Inspect the earlier 38 unequal digests, 62 missed targets, four absent measurements and failed swing seeds separately. Never loosen a comparison to absorb a mismatch.
 3. Register new cases in the runner and workflow together. Verify that filtering out a required case prevents a complete verdict. Keep incomplete hardware rows visible until measured.
 
-Dispatch **Geist integration** from `main` and record the exact run ID and commit. For the complete hardware-independent pass, run the following in the Actions checkout after the assembly step, using a fresh output directory.
+Dispatch **Geist integration** from `main` with **acceptance** enabled and record the exact run ID and commit. The regular job supplies the revision audit, temporary receipt key and pinned DE440s ephemeris. Its full pass collects owner receipts in `target/geist-actions`. A standalone run elsewhere can reproduce individual examples. For stage 02 use the assembled suite and its full revision.
 
 ```bash
 python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
-  --revision "$GITHUB_SHA" --output target/geist-full --full
+  --revision "$revision" --output target/geist-example-02 --plan-stage 02
 ```
 
-For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
+Replace `02` with the corresponding two-digit number. Stage 16 links all examples. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
 
 For a reference measurement use the optimized release from that integration run. Set `run` to its Actions run ID. Use a clean copy of the same revision's sources. Download before reserving the reference machine. The [downloader](../../../.github/scripts/geist_download.py) checks the workflow, revision, outer artifact, tarball, manifest and individual files. It prints the directory which contains `verified.json`. Set `verified` to that directory.
 
@@ -265,7 +265,7 @@ Start with a small deterministic calculation and a supported model. Fix the inpu
 
 Measure cold startup and warm calls separately. Include a trivial echo to expose the cost of dispatch. Count process launches, model loads, connections, bytes copied and durable writes. Record queue, startup, conversion, inference, validation and application times, end-to-end p50, p95 and p99, missed deadlines, CPU use and retained memory at rest. Compare the Command client and direct client with the same server already warm. Verify the server’s model load count before attributing a difference to the client. Avoid attributing differences between distinct runtimes to shell overhead.
 
-Use the existing 50 Hz targets for controllers. Compare single calls and sustained runs separately. Never put a process launch or blocking service request on a solver tick. An occasional Rule can use the simplest authorized route that meets its own deadline. Record the measured reason for changing routes. Run equivalence checks in CI and measure performance exclusively on the reference machine, one run at a time.
+Read `prepared_budget_met` in `test-cell-geist_dispatch.json`. For both echo and affine, all five Prepared repetitions must deliver all 3,000 scheduled calls to the owner after 500 warm-ups, with end-to-end p99 at most 1 ms and zero late or missed 20 ms deadlines. Report single calls and the other five routes separately. Never put a process launch or blocking service request on a solver tick. An occasional Rule can use the simplest authorized route that meets its own deadline. Record the measured reason for changing routes. Run equivalence checks in CI and measure performance exclusively on the reference machine, one run at a time.
 
 ## A repeatable acceptance run
 

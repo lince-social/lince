@@ -41,7 +41,7 @@ To save the example replace `preview` with `install` and omit `event`. Copy the 
 {"do":"change","binding":{"uid":"REPLACE","revision":1},"change":"release"}
 ```
 
-Replay evaluates recorded observations and outputs offline. If an acknowledgement is lost, inspect the actual owner and use `reconcile` with evidence. Several independent owners cannot commit as a single transaction. An uncertain dispatch is never silently sent twice.
+Replay evaluates retained observations and outputs offline. When a graph uses `retain: false`, replay returns the redacted receipt and `No input retention`. The recomputed result and match verdict are both null. No external calls are made. If an acknowledgement is lost, inspect the actual owner and use `reconcile` with evidence. Several independent owners cannot commit as a single transaction. An uncertain dispatch is never silently sent twice.
 
 ## Make the binding respond to a backend event
 
@@ -157,13 +157,13 @@ Under **Design alternatives**, start a private branch from a selected scene or s
 
 ## Verification
 
-Dispatch **Geist integration** from `main`. Record the run ID and commit. The workflow publishes revision-specific executables, libraries and test logs. Local builds can reproduce failures. Use one revision for the final integration pass. In the Actions checkout after assembly, use a fresh evidence directory.
+Dispatch **Geist integration** from `main` with **acceptance** enabled. Record the run ID and commit. The regular job uses the source audit, a temporary key and the pinned DE440s ephemeris. It collects authenticated owner receipts in `target/geist-actions`. Keep the suite, optimized bundle, logs and comparison reports from the same revision. To reproduce a single stage's reference examples with an assembled suite, set `revision` to its full commit hash and run
 
 ```sh
 python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite \
-  --revision "$GITHUB_SHA" --full --output target/geist-evidence
+  --revision "$revision" --plan-stage 02 --output target/geist-example-02
 ```
 
 For reference hardware, use the optimized bundle from the **acceptance** run. Follow the [download and timing instructions](GEIST-ACCEPTANCE.md#repeat-the-checks) and verify the revision and hashes before use. Reserve the PC for one performance measurement at a time. Physical Park measurements are deferred. The private preview and the offscreen GPU checks work in Niri.
 
-Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. Use `--plan-stage 02` in place of `--full` to exercise just stage 02's reference examples. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.
+Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. Replace `02` with the desired stage number. This local invocation cannot certify the complete owner inventory. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.

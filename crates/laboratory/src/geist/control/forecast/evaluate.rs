@@ -134,6 +134,11 @@ pub(super) fn measure(
                 if let Some(model) = &linear {
                     input[..n].copy_from_slice(&reference);
                     model.step(&input, &mut reference);
+                    // Compare like for like. The ridge comparator receives
+                    // the same fixed task inputs as the learned model.
+                    for &i in &data.invariant_inputs {
+                        reference[i] = input[i];
+                    }
                 }
                 t.count += 1;
                 for (j, (&y, &truth)) in predicted.iter().zip(&row.after).enumerate() {

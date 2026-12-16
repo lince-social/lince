@@ -1,5 +1,7 @@
 use super::*;
 
+mod invariants;
+
 fn readings() -> Dataset {
     let schema = Schema {
         identity: "Unseen stock counter".into(),
@@ -33,6 +35,7 @@ fn readings() -> Dataset {
     }
     Dataset {
         schema,
+        invariant_inputs: vec![],
         event_channels: vec![],
         period_ns: Some(10),
         ordinary: vec![0.],
@@ -416,6 +419,7 @@ fn same_hover_request_compares_native_learned_and_withdrawn_predictions() {
     // outer pair of heights, then calibrate and test on disjoint starts.
     let mut data = Dataset {
         schema: snapshot.schema,
+        invariant_inputs: Dataset::native_invariants(&problem.world).to_vec(),
         event_channels: vec![],
         period_ns: Some(problem.binding.period_ns),
         ordinary: vec![0.],

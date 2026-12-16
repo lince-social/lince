@@ -63,6 +63,8 @@ pub struct Episode {
 #[serde(deny_unknown_fields)]
 pub struct Journal {
     pub schema: Schema,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invariant_inputs: Vec<usize>,
     pub event_channels: Vec<Channel>,
     #[serde(default)]
     pub impulse_channels: Vec<Channel>,
@@ -152,7 +154,7 @@ impl Journal {
             )?;
         }
         Ok(Self {
-            schema: data.schema, event_channels: data.event_channels,
+            schema: data.schema, invariant_inputs: data.invariant_inputs, event_channels: data.event_channels,
             impulse_channels: vec![], max_segments: 1, ordinary: data.ordinary,
             period_ns: data.period_ns, episodes,
         })
@@ -202,6 +204,7 @@ impl Journal {
             }
         }
         let data = Dataset {
+            invariant_inputs: self.invariant_inputs.clone(),
             schema, ordinary, event_channels: self.event_channels.clone(),
             period_ns: self.period_ns, rows: vec![],
         };
@@ -304,7 +307,7 @@ impl Journal {
             return Err("Supply a brief source note, ordinary levels and at most 1 MiB of readings".into());
         }
         let generation = schema.digest()?;
-        let mut log = Self {schema,ordinary,period_ns,max_segments:1,
+        let mut log = Self {schema,ordinary,period_ns,max_segments:1,invariant_inputs:vec![],
             event_channels:vec![],impulse_channels:vec![],episodes:vec![]};
         let mut pending:Option<Vec<f64>> = None;
         let mut used=BTreeSet::new();

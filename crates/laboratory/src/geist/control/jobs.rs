@@ -227,7 +227,8 @@ impl Queue {
     }
 
     fn admit_offer(&self,id:&str,slot:&mut Block<'_>,cancel:&Cancel)->Result<Project,String> {
-        let run=self.job(id)?.read()?;
+        let job=self.job(id)?;
+        let run=job.read()?;
         if matches!(run.method, Method::Settling) {
             let assessment=run.assess(slot,cancel,run.head.status==Status::Completed)?;
             if assessment["complete"]!=true {
@@ -235,6 +236,19 @@ impl Queue {
             }
         }
         let mut project=run.project;
+        if let Some(recording) = job.data(&run.head)? {
+            let data = recording.dataset()?;
+            if !data.invariant_inputs.is_empty() {
+                if run.head.status != Status::Completed || data.schema != project.snapshot()?.schema {
+                    return Err("Finish the forecast on its original owner generation".into());
+                }
+                // This is an inert candidate. Keep the sealed optimizer
+                // paired with the original weights in the private job.
+                let raw = project.model.take().ok_or("Missing forecast model")?;
+                project.model = Some(data.transition_model(raw)?);
+                project.session = None;
+            }
+        }
         if matches!(project.problem.world,World::Prediction{..}) {
             if run.head.status!=Status::Completed {
                 return Err("Complete the forecast-trained policy before independent replay".into());

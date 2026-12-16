@@ -54,6 +54,7 @@ impl Reference {
         }
         let data = Dataset {
             schema: snapshot.schema()?,
+            invariant_inputs: Dataset::native_invariants(&self.problem.world).to_vec(),
             ordinary: snapshot.levels().to_vec(),
             event_channels: vec![],
             period_ns: Some(self.problem.binding.period_ns),

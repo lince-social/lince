@@ -514,6 +514,98 @@ fn read_only_and_payloadless_recordings_produce_inert_training_inputs() {
 }
 
 #[test]
+fn measured_forecast_reopens_with_the_same_fixed_inputs_in_candidate_world_and_export() {
+    use lince_laboratory::geist::control::{
+        forecast::{Capture, Report},
+        jobs::{self, Lifetime, Operation, Queue},
+        train::Split,
+    };
+    let _worker = WORKER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let scratch = tempfile::tempdir().unwrap();
+    let launcher = Launcher::new(
+        std::env::var_os("LINCE_GEIST_TEST_WORKER")
+            .unwrap_or_else(|| env!("CARGO_BIN_EXE_lince-laboratory-worker").into()),
+        vec![CHILD_COMMAND.into()],
+        scratch.path(),
+    );
+    let root = scratch.path().join("private observations");
+    let cancel = Cancel::new().unwrap();
+    let call = |op| Queue::open(&root).unwrap().execute(op, &launcher, &cancel, None);
+    let mut project = Project::new(World::hover()).unwrap();
+    project.problem.goal.horizon = 8;
+    project.problem.goal.jitter = 0.025;
+    let config = Config {
+        epochs: 2,
+        hidden: vec![],
+        splits: (1..=8).map(|episode| (episode, match episode {
+            1..=4 => Split::Train,
+            5..=6 => Split::Validation,
+            _ => Split::Test,
+        })).collect(),
+        ..Config::default()
+    };
+    let draft = call(Operation::CaptureForecast {
+        capture: Box::new(Capture {
+            problem: project.problem.clone(),
+            teacher: Some(Model::rule("2", 2, 1).unwrap()),
+            episodes: 8,
+            seed: 1,
+        }),
+        config: Box::new(config),
+        method: jobs::Method::Demonstrations,
+        lifetime: Lifetime::View,
+    }).unwrap();
+    let id = draft["id"].as_str().unwrap().to_owned();
+    let active = call(Operation::Start { id: id.clone() }).unwrap();
+    assert_eq!(active["status"], "Running");
+    let queue = Queue::open(&root).unwrap();
+    assert!(queue.candidate(&id, &launcher, &cancel).is_err());
+    assert!(call(Operation::Export { id: id.clone() }).is_err());
+    let complete = call(Operation::Step { id: id.clone() }).unwrap();
+    assert_eq!(complete["status"], "Completed");
+    let sealed = queue.project(&id).unwrap();
+    assert!(sealed.session.is_some());
+    let report: Report = serde_json::from_value(call(Operation::Forecast {
+        id: id.clone(), horizon: 4, event: None, plan: None,
+    }).unwrap()).unwrap();
+    assert_eq!(report.invariant_inputs, [2]);
+    assert_eq!(report.horizons[3].test.as_ref().unwrap().rmse[2], 0.);
+
+    // Candidate resolution, the learned world, Offer and Export must all
+    // agree with the model evaluated by the confined forecasting worker.
+    let candidate = queue.candidate(&id, &launcher, &cancel).unwrap();
+    assert!(candidate.session.is_none() && candidate.binding().actions.is_empty());
+    let executable = candidate.deployment().unwrap();
+    let model_digest = |model: &Model| *blake3::hash(&serde_json::to_vec(model).unwrap()).as_bytes();
+    assert_eq!(model_digest(&executable.model), report.model);
+    assert_ne!(model_digest(sealed.model().unwrap()), report.model);
+    let world = call(Operation::TrainInForecast {
+        id: id.clone(), project: Box::new(project), method: jobs::Method::Reward,
+        lifetime: Lifetime::View, events: vec![],
+    }).unwrap();
+    let child = queue.project(world["id"].as_str().unwrap()).unwrap();
+    let World::Prediction { transition, .. } = child.problem.world else {
+        panic!("Expected the learned transition to back the private world")
+    };
+    assert_eq!(model_digest(&transition), report.model);
+    let offered = call(Operation::Offer { id: id.clone() }).unwrap();
+    assert_eq!(offered["deployment"], serde_json::to_value(&executable).unwrap());
+    let exported = call(Operation::Export { id: id.clone() }).unwrap();
+    let package = Package::open(&serde_json::to_vec(&exported).unwrap()).unwrap();
+    assert_eq!(package.deployment.digest().unwrap(), executable.digest().unwrap());
+    let answer = worker::dispatch(&launcher, Task::Infer {
+        model: package.deployment.model,
+        input: vec![0., 0., 1.25, 2.],
+        state: vec![],
+    }, &cancel).unwrap();
+    let ResultData::Inference { output, .. } = answer.result else { panic!("Missing prediction") };
+    assert_eq!(output[2], 1.25);
+    let reopened = Queue::open(&root).unwrap().project(&id).unwrap();
+    assert!(reopened.session.is_some());
+    assert_eq!(model_digest(reopened.model().unwrap()), model_digest(sealed.model().unwrap()));
+}
+
+#[test]
 fn queue_keeps_durable_progress_and_reopens_a_trainable_binding() {
     use lince_laboratory::geist::control::jobs::{self, Lifetime, Operation, Queue};
     let _worker = WORKER

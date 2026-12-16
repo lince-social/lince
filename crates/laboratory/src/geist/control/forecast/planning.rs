@@ -174,6 +174,9 @@ impl Plan {
             if !accepts(&data.schema.inputs, state) {
                 return Err("Predicted or measured state left the declared domain".into());
             }
+            if data.invariant_inputs.iter().any(|&i| state[i] != self.start[i]) {
+                return Err("A fixed owner input changed during the trajectory".into());
+            }
             let dt = step.duration_ns as f64 * 1e-9;
             let effort = step
                 .action

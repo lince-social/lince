@@ -151,6 +151,7 @@ impl Capture {
         }
         let data = Dataset {
             schema,
+            invariant_inputs: Dataset::native_invariants(&p.world).to_vec(),
             event_channels: vec![],
             period_ns: Some(duration_ns),
             ordinary,

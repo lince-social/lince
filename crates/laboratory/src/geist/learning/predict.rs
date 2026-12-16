@@ -295,6 +295,7 @@ pub fn particle_journal(
     };
     let generation=schema.digest()?;
     let mut journal=Journal {
+        invariant_inputs:vec![],
         schema,event_channels:vec![],impulse_channels:vec![],ordinary:vec![0.],
         period_ns:Some(PERIOD_NS),max_segments:1,episodes:Vec::with_capacity(ids.len()),
     };

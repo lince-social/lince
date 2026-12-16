@@ -58,6 +58,10 @@ pub struct Transition {
 #[serde(deny_unknown_fields)]
 pub struct Dataset {
     pub schema: Schema,
+    /// Observation indices the simulator explicitly holds throughout one
+    /// trial. A constant training sample alone never grants this property.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invariant_inputs: Vec<usize>,
     pub event_channels: Vec<Channel>,
     /// None adds a final model coordinate for elapsed seconds.
     pub period_ns: Option<u64>,
@@ -80,6 +84,59 @@ fn accepts(channels: &[Channel], values: &[f64]) -> bool {
 }
 
 impl Dataset {
+    fn native_invariants(owner: &World) -> &'static [usize] {
+        match owner {
+            World::Hinge { .. } => &[2, 3], // target and wind
+            World::Hover { .. } => &[2],    // target
+            _ => &[],
+        }
+    }
+
+    fn check_invariants(&self) -> Result<(), String> {
+        if self.invariant_inputs.is_empty() {
+            return Ok(());
+        }
+        // Changes to mass or damping give a distinct revision but preserve
+        // the typed roles. Generation checks still apply independently.
+        for owner in [World::default(), World::hover()] {
+            if self.invariant_inputs != Self::native_invariants(&owner) {
+                continue;
+            }
+            let native = owner.snapshot()?.schema;
+            if self.schema.identity == native.identity
+                && self.schema.inputs == native.inputs
+                && self.schema.outputs == native.outputs
+                && self.event_channels.is_empty()
+                && self.period_ns.is_some()
+            {
+                return Ok(());
+            }
+        }
+        Err("The owner does not declare these invariant forecast inputs".into())
+    }
+
+    /// Use the same executable transition for evaluation, planning, private
+    /// policy training and export. Preserve the original model and checkpoint.
+    /// Only the current input supplies fixed channels, never a future label.
+    pub(super) fn transition_model(&self, model: Model) -> Result<Model, String> {
+        if self.invariant_inputs.is_empty() {
+            return Ok(model);
+        }
+        let n = self.schema.inputs.len();
+        let fixed = self.invariant_inputs.len();
+        let read = self.invariant_inputs.iter()
+            .map(|i| format!("x{i}")).collect::<Vec<_>>().join(",");
+        let merge = (0..n).map(|i| {
+            let source = self.invariant_inputs.iter().position(|&p| p == i).map_or(i, |j| n + j);
+            format!("x{source}")
+        }).collect::<Vec<_>>().join(",");
+        let carry = Model::rule(&read, self.width(), fixed)?;
+        Model::chain(vec![
+            Model::parallel(vec![model, carry])?,
+            Model::rule(&merge, n + fixed, n)?,
+        ])
+    }
+
     pub fn interface(&self) -> Result<Interface,String> {
         self.validate()?;
         Ok(Interface {
@@ -118,6 +175,7 @@ impl Dataset {
 
     fn contract(&self) -> Result<(), String> {
         self.schema.validate()?;
+        self.check_invariants()?;
         Schema {
             identity: "events".into(),
             revision: 1,
@@ -163,6 +221,8 @@ impl Dataset {
                 || row.uncertainty_ns > row.duration_ns / 2
                 || !accepts(&self.schema.inputs, &row.before)
                 || !accepts(&self.schema.inputs, &row.after)
+                || !self.invariant_inputs.is_empty() && (row.source == Source::Manual
+                    || self.invariant_inputs.iter().any(|&i| row.before[i] != row.after[i]))
                 || row.proposed.as_ref().is_some_and(|v| {
                     v.len() != self.schema.outputs.len() || v.iter().any(|x| !x.is_finite())
                 })
@@ -217,6 +277,7 @@ impl Dataset {
             return Err("Transition shape or clock changed".into());
         }
         let n = self.schema.inputs.len() + self.schema.outputs.len();
+        let transition = self.transition_model(transition)?;
         if self.width() == n {
             return Ok(transition);
         }
@@ -308,12 +369,14 @@ pub struct Report {
     pub source: Digest,
     pub model: Digest,
     pub generation: Digest,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub invariant_inputs: Vec<usize>,
     pub horizons: Vec<Horizon>,
     pub ranking: Option<Ranking>,
 }
 
 impl Request {
-    pub fn run(self, stop: impl Fn() -> bool) -> Result<Report, String> {
+    pub fn run(mut self, stop: impl Fn() -> bool) -> Result<Report, String> {
         let examples = self.data.examples()?;
         self.config.validate()?;
         let partitions = self.config.partitions(&examples)?;
@@ -328,6 +391,7 @@ impl Request {
             return Err("Invalid prediction horizon, event channel or threshold".into());
         }
         self.model.verify_import()?;
+        self.model = self.data.transition_model(self.model)?;
         let mut machine = self.model.prepare()?;
         if machine.shape() != (self.data.width(), n)
             || machine
@@ -379,6 +443,7 @@ impl Request {
             source: fingerprint(&self.data, 96 << 20)?.0,
             model: fingerprint(&self.model, 32 << 20)?.0,
             generation: self.data.schema.digest()?,
+            invariant_inputs: self.data.invariant_inputs,
             horizons,
             ranking,
         })

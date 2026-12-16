@@ -38,6 +38,11 @@ fn operations() -> &'static Keys {
             "presentation","document","component","controls","bench","media",
             "shortcuts","services","design","laboratory-members","organ","castle",
             "placement","mesh","transfer-simulation","imported","desk","files","display",
+            "desktop-preferences","desktop-opening","desktop-mode","desktop-session",
+            "board-arrangement","topology","area-drawing",
+            "insight","insight-control","insight-panel","insight-update",
+            "space-configuration","space-map","space-navigation","space-view",
+            "simulation-native","simulation-command",
             "studio","controller","controller-file","controller-service",
             "media-request","speech","video","call","call-start",
             "simulation","simulation-edits","simulation-reads"].into_iter()
@@ -47,7 +52,10 @@ fn operations() -> &'static Keys {
             for member in inventory()[family]["fields"].as_object().expect("Source operations").keys() {
                 let Some(address) = route::address(family,member) else { continue };
                 let key = route::key(owner,family,member).expect("Static operation key");
-                let scope = if family == "desktop-reads" { "desktop-read" } else { owner };
+                let scope = if family=="desktop-reads" || matches!((family,member.as_str()),
+                    ("topology","read")|("insight-panel","park-waits"|"checks-disabled")) {
+                    "desktop-read"
+                } else {owner};
                 assert!(keys.entry(scope.to_owned()).or_default().insert(address,key).is_none(),
                     "Resolve ambiguous owner address in {family}");
             }

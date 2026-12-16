@@ -49,6 +49,22 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "empty subject and part, display read or display/<op>",
             "reviewed temporary change followed by separate confirmation for persistence",
         ),
+        "desktop" if matches!(family,"insight"|"insight-control"|"insight-panel"|"insight-update") => (
+            "current local Information, Record or Sync state",
+            "no subject or part, named fields only",
+            "review the current state. Update operations additionally consume a protected one-use decision",
+        ),
+        "desktop" if matches!(family,"space-configuration"|"space-map"|"space-navigation"|"space-view"
+            |"simulation-native"|"simulation-command") => (
+            "active local panel, current Cell and selected placement",
+            "placement UID with no part",
+            "review each native request. Queue acceptance does not establish completion",
+        ),
+        "desktop" if matches!(family,"desktop-preferences"|"desktop-opening"|"desktop-mode"|"desktop-session") => (
+            "local desktop, operator approval and current settings",
+            "empty subject and part, named fields, outer op fixed by the member",
+            "recheck settings and session on commit. A queued change still needs the editor to process it",
+        ),
         "desktop" if family=="files" => (
             "File Explorer placement and root hash",
             "files/<op> within the current writable grant",
@@ -104,6 +120,20 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
         "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" | "display" =>
             "desktop <family>/<op> with the approved native address",
+        "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session" =>
+            "desktop <family>/<op>, empty subject and part, args without an outer op",
+        "topology" =>
+            "desktop topology/<op> on the saved placement. Undo instead requires global-scene-history and args.editor",
+        "board-arrangement" =>
+            "desktop <family>/<op> on the current saved placement UID with empty part",
+        "area-drawing" =>
+            "desktop area-drawing/<op> in the active workspace with logical pixel offsets from the view centre",
+        "insight"|"insight-control"|"insight-panel"|"insight-update"=>
+            "desktop <family>/<op>, empty subject and part. The outer operation is fixed by the member",
+        "space-configuration"|"space-map"|"space-navigation"|"space-view"=>
+            "desktop <family>/<Op>, mounted placement UID, no part, named public fields or null after direct preparation",
+        "simulation-native"|"simulation-command"=>
+            "desktop <family>/<Op> on the Simulation Castle, no part, command in args",
         id if sync_panel::families().contains(&id) =>
             "Sync panel args for a public command, null after private preparation on that panel",
         "media-request" | "speech" | "video" | "call" =>
@@ -202,6 +232,38 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "display" if member=="keep" => ("input", "event", "reviewed Park confirmation before deadline", "current trial"),
         "display" if member=="revert" => ("input", "event", "current Park trial before deadline", "restore displays"),
         "display" => ("input", "event", "Park output configuration", "test arrangement"),
+        "topology" if member=="read"=>("output","value","current topology placement","saved scene"),
+        "topology" if member=="undo"=>("input","event","review of global-scene-history and exact editor","whole scene undo or redo"),
+        "board-arrangement" | "topology"=>("input","event","local review on saved placement","scene edit"),
+        "area-drawing"=>("input","event","local review in the active workspace","complete drawing"),
+        "insight-panel" if matches!(member,"park-waits"|"checks-disabled")=>
+            ("output","value","current Information service","status line visibility"),
+        "insight-control"=>("input","event","local review of the exact declared change","Record control"),
+        "insight" if member=="record-control"=>
+            ("input","event","local review of the exact declared change","Record control"),
+        "insight" if member.starts_with("sync-")=>
+            ("input","event","local review of the current history","sync diagnostics"),
+        "insight"|"insight-panel"|"insight-update"=>
+            ("input","event","direct one-use permission and local review","update service"),
+        "space-configuration"|"space-map"|"space-navigation"|"space-view"=>
+            ("input","event","review on the mounted local panel","Space command"),
+        "simulation-native"|"simulation-command"=>
+            ("input","event","review on the mounted Simulation Castle","queued simulation"),
+        "desktop-preferences" if matches!(member,"program"|"external") =>
+            ("input","event","local review and privately prepared program draft","program preference"),
+        "desktop-preferences" if matches!(member,"tablet"|"forget-tablet"|"display") =>
+            ("input","event","Park device and local review","device preference"),
+        "desktop-preferences" if member=="mode" =>
+            ("input","event","Park display, review required for trial and change","display mode"),
+        "desktop-preferences" if member=="arrangement" =>
+            ("input","event","local Identify, Park tests and changes, reviewed preview and keep","display arrangement"),
+        "desktop-preferences" => ("input","event","local review","desktop setting"),
+        "desktop-opening" if matches!(member,"probe"|"reapply") =>
+            ("input","event","reviewed Park window selection","opening rules"),
+        "desktop-opening" => ("input","event","local review","opening rules"),
+        "desktop-mode" if member=="list" => ("input","event","Park display","available modes"),
+        "desktop-mode" => ("input","event","reviewed Park mode and current trial","display mode"),
+        "desktop-session" => ("input","event","reviewed Park session","revoke session authority"),
         "placement" | "mesh" => ("input", "event", "current placement", "native placement editor"),
         "transfer-simulation" => ("input", "event", "authorized Transfer projection", "native simulation"),
         "imported" => ("input", "event", "private branch and selected occurrence", "document edit"),
@@ -327,6 +389,36 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         }
     }
     let semantics = match (family, member) {
+        ("topology","read")=>
+            "Use next_offset to page each category in groups of 64. Restart if the workspace or scene version changes.",
+        ("topology","undo")=>
+            "Undo affects the whole scene. Use subject global-scene-history, args.editor for the current topology editor UID and args.redo for direction. A placement grant alone cannot change history.",
+        ("shortcuts","edit.undo"|"edit.redo")=>
+            "Use subject global-scene-history with an empty part. This command affects the whole scene.",
+        ("workspace","run-command")=>
+            "Use subject global-scene-history for edit.undo and edit.redo. Other global commands require empty subject. Leave part empty for all commands.",
+        ("insight-panel","park-waits"|"checks-disabled")=>
+            "Read this status line's visibility. It has no activation or update effect.",
+        ("insight-control",_)|("insight","record-control")=>
+            "Use the index in the current Record declaration. The owner resolves the exact allowed action again on apply.",
+        ("insight","sync-clear")=>
+            "Clear only the retained diagnostics reviewed. A later entry invalidates the review. Pending sync work is separate.",
+        ("insight","sync-keep"|"sync-history")=>
+            "Change retention for local sync diagnostics only. Preserve the entry limit and untouched policy fields.",
+        ("insight",_)|("insight-panel",_)|("insight-update",_)=>
+            "Allow once on the Information page and review within 60 seconds. Even Check can install when automatic updates are enabled. A request does not confirm an installation or restart.",
+        ("space-configuration"|"space-map"|"space-navigation"|"space-view",_)
+            if inventory()[family]["metadata"][member]["private_preparation"]==true=>
+            "Prepare on the mounted panel and review within 60 seconds. Only null crosses this binding.",
+        ("space-view","Feed"|"Paint")=>"Refresh the current mounted view with its current scope and camera.",
+        ("simulation-native",_)=>"Use null for the matching current draft or job, or supply the matching Start or Control command.",
+        ("simulation-command",_)=>"Supply the exact native command. Release cancels this binding's active job and observation.",
+        ("desktop-preferences","program"|"external") =>
+            "Only the prepared row ID crosses the binding. Confirm the exact saved draft locally.",
+        ("desktop-preferences","arrangement") =>
+            "The selected display operation supplies its own authority and outcome. Only Identify runs outside Park.",
+        ("desktop-mode","keep"|"revert") =>
+            "Supply the named output and its current display.mode_preview. The trial expires automatically.",
         (id, _) if sync_panel::families().contains(&id) && sync_panel::private(id,member) =>
             "Prepare the exact private operation on this panel and review within 60 seconds. Pass null only.",
         (id, _) if sync_panel::families().contains(&id) =>

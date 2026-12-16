@@ -952,12 +952,12 @@
     {"source":"ebe21a6affc26176959b91950ff08b8a683b12719bcd9ed11ad803c183989af3","at":"interface/src/globe_place.rs::declare#0","targets":{"look::button":"look.button"}},
     {"source":"f62ae92a5a3dfae7e975db4c71e825829a55f366028231a8f79612d2adfdf6ec","at":"interface/src/lab_form.rs::open#0","targets":{"look::button":"look.button"}},
     {"source":"27751cf24668865aaa7c2cad08615426b4ea622bf7f050f5aac6a05dc9e8bebc","at":"interface/src/lab_form.rs::open#1","targets":{"look::button":"look.button"}},
-    {"source":"964eb5329125a2d25b64c2beb70c268862012bd3ea84ab490d1dd75ba10b9367","at":"interface/src/media/capture.rs::page#0","targets":{"look::button":"look.button"}},
-    {"source":"5f0e4364c9c3b6f52fa5cb71777c49c6a9bafd0d16fb256f536130b886360fc1","at":"interface/src/media/capture.rs::page#1","targets":{"look::button":"look.button"}},
-    {"source":"dfed42358143004a2f8ee0577690683244643ae914e129b7d5174eda73d19bd0","at":"interface/src/media/capture.rs::page#2","targets":{"look::button":"look.button"}},
-    {"source":"443dccf15fff7b77fb3bdb8d521f169cbf5f1eddee5c87d86b98be75586e4fb7","at":"interface/src/media/capture.rs::page#3","targets":{"look::button":"look.button"}},
-    {"source":"1b314ee8acd6db61c2c17d49a0032a1b6eebb80254ca182bb5fa5c8860ab2d3c","at":"interface/src/media/capture.rs::page#4","targets":{"look::button":"look.button"}},
-    {"source":"34a9e1cf8feb420883dfe141eb7cb29d0a1c3c32fd5ad7031cd0fc8d6c5efd9a","at":"interface/src/media/capture.rs::page#5","targets":{"look::button":"look.button"}},
+    {"source":"28c5ec67f20961236bfdfa7668c9756019e2775b61ad3291aa7e7423da90f2c7","at":"interface/src/media/capture.rs::page#0","targets":{"look::button":"look.button"}},
+    {"source":"0abbff62a22a0ff0fadb554e3810ce886120e50034e71921effc33dbbcdb009b","at":"interface/src/media/capture.rs::page#1","targets":{"look::button":"look.button"}},
+    {"source":"73d939807f2451d4a8487b0331c7ec91ef95764a8bfac11e19ec0a888e619d0c","at":"interface/src/media/capture.rs::page#2","targets":{"look::button":"look.button"}},
+    {"source":"8e861b85184170cdb6cc291e40d3f848b3bb844907b446e321c8c3cff884042c","at":"interface/src/media/capture.rs::page#3","targets":{"look::button":"look.button"}},
+    {"source":"91d38b989490def5b8ea603d7b3e38ec106dfc491759607a5eba0264d7963230","at":"interface/src/media/capture.rs::page#4","targets":{"look::button":"look.button"}},
+    {"source":"7d6718b6040bf70855194c7204b912b66ed18d1cd77cb4828bee65a21d378480","at":"interface/src/media/capture.rs::page#5","targets":{"look::button":"look.button"}},
     {"source":"2627de9e20d1f550675dbb9313e0bae1450c1dfa1a4ed006049957a95f8d06f4","at":"interface/src/observe_follow.rs::section#0","targets":{"look::button":"look.button"}},
     {"source":"89fb87625b45257dbc32fa68baff0e1a7759e944468b008feafb667e9aae56d4","at":"interface/src/observe_follow.rs::draw#1","targets":{"look::button":"look.button"}},
     {"source":"86812e0c1ee134fa5ba1d937eb05fc127d7797883f54aa75ac8e70ba9ddd3a7b","at":"interface/src/observe_follow.rs::draw#2","targets":{"look::button":"look.button"}},
@@ -1062,11 +1062,11 @@
     {"at":"interface/src/geist/panel/site.rs::advanced#47","source":"a005ed608141aa17a733dc2750ce811f6821efd3f6cc12ed86a979f7b7b982d7","targets":{"button":"site.button"}},
     {"at":"interface/src/geist/panel/site.rs::advanced#48","source":"db07b7fe21ae34d0ca191dbb9cfd37a878e693447b92e5eb56801ab16fff878c","targets":{"button":"site.button"}},
     {"at":"interface/src/geist/panel/site.rs::advanced#49","source":"41f0bdc4e816fb29eb6977c234f458505e6905bf7d381f7b49296304741b72a8","targets":{"button":"site.button"}},
-    {"at":"interface/src/geist/panel/site/generation.rs::form#0","source":"2f197db60099bf73c9aec0028c5a2ab5500ef4183e9bfbcf6c89ee2c09f7221d","targets":{"button":"site.button"}},
-    {"at":"interface/src/geist/panel/site/generation.rs::form#1","source":"50d8cd4c725e7a62b5c908adf36635ecc564d8c0c353514c869e0d9f529ac93b","targets":{"button":"site.button"}},
-    {"at":"interface/src/geist/panel/site/generation.rs::form#2","source":"d89c8e70064643f7ad43eaaa707adc1eed99a28bb5e5606309225422b85dbb39","targets":{"button":"site.button"}},
-    {"at":"interface/src/geist/panel/site/generation.rs::summary#3","source":"b4befe4478570e60324be58ac6d4228347b7ba9beb1c76a1cb786241bacfae9d","targets":{"look::make_button":"look.make_button"}},
-    {"at":"interface/src/geist/panel/site/generation.rs::summary#4","source":"17b5e232bae461dba15340b1d0c507b199c1d459b20309681ecc1dfc8db26450","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/geist/panel/site/generation.rs::form#0","source":"7a9eaf63a5d44a6f0594deaa4aecdf5f8cb445d4b6a8dd447b784094afe2bff1","targets":{"button":"site.button"}},
+    {"at":"interface/src/geist/panel/site/generation.rs::form#1","source":"1cd22596c2d2c616b2eb4fcbd68dc5870f09b4f4794a9fd873e38e38df9aa1af","targets":{"button":"site.button"}},
+    {"at":"interface/src/geist/panel/site/generation.rs::form#2","source":"bc3f724f8e0a8e0a712f13fe6057524610080e9b2efe5dc677a8ec005b039bfb","targets":{"button":"site.button"}},
+    {"at":"interface/src/geist/panel/site/generation.rs::summary#3","source":"1e0371c321bd3c53fde0068119eb486881a64aa532fafeecf75783e242d09b7f","targets":{"look::make_button":"look.make_button"}},
+    {"at":"interface/src/geist/panel/site/generation.rs::summary#4","source":"ed87cd4aea09c60b8e98f6d3ae21c70b2e57fff8cac59d499bb0935c261a04aa","targets":{"look::button":"look.button"}},
     {"at":"interface/src/media/embedded.rs::show#0","source":"1d2da200a4e731bcd057e0dc755ff2a15adc6b11af070f8c528ff03833d0f28e","targets":{"look::button":"look.button"}},
     {"at":"interface/src/media/embedded.rs::show#1","source":"4f862438b4bf7787233d3ae2b1ca2ec4859c966892289c81ec1a80a8980361e5","targets":{"look::button":"look.button"}},
     {"at":"interface/src/media/embedded.rs::show#2","source":"9e693e2214ebff1f682965bd5f5f33c9c5670be47a0f7a217b6fa8fe757f5335","targets":{"look::button":"look.button"}},
@@ -1107,6 +1107,258 @@
     {"at":"interface/src/driver/observed_layer/promotion.rs::controls#0","source":"e4687500a2f371e1ac1755088133033263fdbb2e4afc7d92cd9f7c38791c4167","targets":{"look::button":"look.button"}},
     {"at":"interface/src/geist/sync.rs::mount#0","source":"b1fb2293e6268ceadb5c20e925b765804bc28ba2e90d453fda3a077926309e87","targets":{"look::button":"look.operator"}},
     {"at":"interface/src/geist/sync.rs::mount#1","source":"84096d537dadee26630e7ad0788847cc8a59375a5955455696d2489bd7d64c42","targets":{"look::button":"look.operator"}},
-    {"at":"interface/src/geist/sync.rs::mount#2","source":"115a7a0013a52b366ff66c72174b6bc1cc4163abd6448894fb8c74fc7c5f9ec5","targets":{"look::button":"look.operator"}}
+    {"at":"interface/src/geist/sync.rs::mount#2","source":"115a7a0013a52b366ff66c72174b6bc1cc4163abd6448894fb8c74fc7c5f9ec5","targets":{"look::button":"look.operator"}},
+    {"at":"interface/src/geist/spaces.rs::mount#0","source":"e4ae06a7ebed9c839abdf6b44c10144b7a3b41949ef2a32a5b17df118194f95f","targets":{"look::button":"look.operator"}},
+    {"at":"interface/src/geist/spaces.rs::mount#1","source":"cbdb17161f28105fa3a280893a07634681321478fccddbbb4a6fd3a6a11e8fcf","targets":{"look::button":"look.operator"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "b32b97c892383d95967e58c8348e9226b07c698c20697fa690c388b766c1d4ab",
+      "at": "interface/src/adapter/computed.rs::Event",
+      "role": "internal protocol",
+      "members": [
+        "Sync",
+        "Notices"
+      ],
+      "via": [
+        "interface/src/adapter/computed.rs::computed_event",
+        "interface/src/adapter/computed.rs::data",
+        "interface/src/adapter/computed.rs::projection"
+      ],
+      "reason": "The adapter invalidates derived subscriptions when Sync or Notices changes. Recompute from the current Cell instead of accepting a caller-supplied change notice.",
+      "parents": []
+    },
+    {
+      "source": "16d8c48c8efe0bd9080f0d806dce831bde71237b5c21336c3f236216640045b8",
+      "at": "interface/src/adapter/fiote/listening.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Notice",
+        "Segment",
+        "WokenSegment"
+      ],
+      "via": [
+        "interface/src/adapter/fiote/listening.rs::listen"
+      ],
+      "reason": "The listening host emits status and audio segments from the active microphone generation after gating. Only that host owns the capture and cancellation lifecycle.",
+      "parents": [
+        [
+          "services.speech",
+          "ListeningSegment"
+        ],
+        [
+          "services.speech",
+          "WokenSegment"
+        ]
+      ]
+    },
+    {
+      "source": "35af1159b511a582bbcd23576a93491e96caa110f87991cd07ce14866246c5dc",
+      "at": "interface/src/adapter/spaces/simulation/runner.rs::Control",
+      "role": "internal protocol",
+      "members": [
+        "Run",
+        "Pause",
+        "Step",
+        "Through",
+        "Stop"
+      ],
+      "via": [
+        "interface/src/adapter/spaces/simulation/runner.rs::drive_with_controls"
+      ],
+      "reason": "These bounded worker messages carry an accepted Run, Pause, Step, Through or Stop from the Simulation Castle. The command interface validates the active run before forwarding them.",
+      "parents": []
+    },
+    {
+      "source": "5ac1cc33b7e5981172e24d49ff4fa88e7d720d9c9f3b90166c234c8cc0632cf8",
+      "at": "interface/src/canvas_host/inspector.rs::Request",
+      "role": "internal protocol",
+      "members": [
+        "Manual",
+        "Review",
+        "Commit"
+      ],
+      "via": [
+        "interface/src/canvas_host/inspector.rs::submit",
+        "interface/src/canvas_host/inspector.rs::execute",
+        "interface/src/geist/document.rs::dispatch_component"
+      ],
+      "reason": "The inspector chooses Manual for local interaction, Review for a checked component request, and Commit after verifying the current guard, ticket and expiry. The caller cannot select a delivery path.",
+      "parents": [
+        [
+          "component",
+          "apply"
+        ],
+        [
+          "component",
+          "reset"
+        ],
+        [
+          "component",
+          "remove"
+        ],
+        [
+          "component",
+          "duplicate"
+        ],
+        [
+          "component",
+          "undo"
+        ],
+        [
+          "component",
+          "save"
+        ],
+        [
+          "component",
+          "set"
+        ]
+      ]
+    },
+    {
+      "source": "26aff28957db4d93d397409fb6057ee370fc6034d0349b86b899c61d546bd71d",
+      "at": "interface/src/canvas_host/physical/adapter.rs::Message",
+      "role": "internal protocol",
+      "members": [
+        "Clock",
+        "Observation",
+        "Interaction"
+      ],
+      "via": [
+        "interface/src/canvas_host/physical/adapter.rs::prepare",
+        "interface/src/canvas_host/physical/adapter.rs::start",
+        "interface/src/canvas_host/physical/adapter.rs::apply"
+      ],
+      "reason": "The physical bridge prepares authenticated clock, observation, frame and interaction inputs against the device, session, surface and revision. Only the bridge may pair validated evidence with an image.",
+      "parents": []
+    },
+    {
+      "source": "ad4b67751dd0edb62ddfc60dce75e3bc86881099947611646cd4cf0682fb066d",
+      "at": "interface/src/config.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Fixtures",
+        "Headless",
+        "E2e",
+        "Window",
+        "Drive",
+        "Help"
+      ],
+      "via": [
+        "interface/src/config.rs::parse",
+        "interface/src/config.rs::product"
+      ],
+      "reason": "Binary launch options select the fixture, headless, end-to-end, desktop, driver or help entry point before an owner exists. They do not authorize a new process from a binding.",
+      "parents": []
+    },
+    {
+      "source": "52d88a736df7b34566ba1a66688ff9a59d72ce0851aee34b13b7ff74288345ad",
+      "at": "interface/src/demeter/controller.rs::Effect",
+      "role": "outcome",
+      "members": [
+        "Request",
+        "Status",
+        "OpenRecord",
+        "ShoppingProtein",
+        "OpenShoppingRule",
+        "Sources"
+      ],
+      "via": [
+        "interface/src/demeter/controller.rs::act",
+        "interface/src/demeter/controller.rs::reply"
+      ],
+      "reason": "A checked Demeter action or host response produces requests, status, record navigation, shopping selections and source details. These are the resulting presentation updates.",
+      "parents": []
+    },
+    {
+      "source": "7600cf7d7e49cf6a40ab66cf4accacb7b7a2a888b3d5a6b60eb3c6cb710f4cec",
+      "at": "interface/src/desktop_settings/arrangement.rs::Effect",
+      "role": "outcome",
+      "members": [
+        "Identified",
+        "Tested",
+        "Previewed",
+        "Kept",
+        "Reverted"
+      ],
+      "via": [
+        "interface/src/desktop_settings/arrangement.rs::perform",
+        "interface/src/desktop_settings/arrangement.rs::publish"
+      ],
+      "reason": "These are the display owner's results after identification, testing, preview or acknowledgement. The published results identify which trial completed and the next set of available displays.",
+      "parents": [
+        [
+          "display",
+          "identify"
+        ],
+        [
+          "display",
+          "test"
+        ],
+        [
+          "display",
+          "preview"
+        ],
+        [
+          "display",
+          "keep"
+        ],
+        [
+          "display",
+          "revert"
+        ]
+      ]
+    },
+    {
+      "source": "43343043d0780f1840b15e68d29f7da2a8ec3783e5fb6530bb551eea2c3f9b23",
+      "at": "interface/src/driver/panel/instrument.rs::Task",
+      "role": "internal protocol",
+      "members": [
+        "Calculate",
+        "ConvertAudio",
+        "StreamAudio",
+        "Confined"
+      ],
+      "via": [
+        "interface/src/driver/panel/instrument.rs::show",
+        "interface/src/driver/panel/instrument.rs::refresh"
+      ],
+      "reason": "An instrument registration chooses a calculation, audio conversion, audio stream or confined worker function pointer. Refresh dispatches the selected function with its input and cancellation flag.",
+      "parents": []
+    },
+    {
+      "source": "9fd9aa84111e2319b13c08908545b3d3e602ddb5f792561f59b83ce3bb5d14aa",
+      "at": "interface/src/geist/canvas.rs::Edit",
+      "role": "internal protocol",
+      "members": [
+        "Board",
+        "Topology"
+      ],
+      "via": [
+        "interface/src/geist/canvas.rs::invoke",
+        "interface/src/geist/canvas.rs::placement",
+        "interface/src/canvas_host/topology/behavior/canvas.rs::perform"
+      ],
+      "reason": "The desktop routes the already typed Board or Topology method through a shared placement worker. Each operation is registered under its own owner. The wrapper only resolves the editor and history scope.",
+      "parents": []
+    },
+    {
+      "source": "6fed2229adf6751bd95c5afd652a7b5e3b056605469940c2b315482a8c600ce0",
+      "at": "interface/src/tray.rs::Message",
+      "role": "internal protocol",
+      "members": [
+        "Start",
+        "Close",
+        "Show",
+        "Quit",
+        "Available"
+      ],
+      "via": [
+        "interface/src/tray.rs::decide",
+        "interface/src/tray.rs::take"
+      ],
+      "reason": "The session host decides whether closing ends a session or hides the window. Start and availability come from the tray listener. Showing a window can require a compositor activation token.",
+      "parents": []
+    }
   ]
 }

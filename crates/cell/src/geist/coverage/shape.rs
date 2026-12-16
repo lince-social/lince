@@ -124,6 +124,46 @@ fn reference(root: &Value, spec: &Value, ty: &str) -> bool {
     false
 }
 
+// Repeated names such as Action and Command acquire document-local numeric
+// suffixes. Require both the local reference and the exact member set of
+// its source type, including aliases imported as a different Rust name.
+fn nested_reference(root:&Value, spec:&Value, declaration:&str, target:&Value) -> bool {
+    let mut field=spec;
+    for _ in 0..16 {
+        let Some(arms)=["anyOf","oneOf","allOf"].into_iter()
+            .find_map(|k|field.get(k).and_then(Value::as_array)) else {break;};
+        let mut values=arms.iter().filter(|v|v["type"]!="null");
+        let Some(only)=values.next() else {return false;};
+        if values.next().is_some() {return false;}
+        field=only;
+    }
+    let Some(path)=field["$ref"].as_str() else {return false;};
+    let Some(symbol)=target["symbol"].as_str() else {return false;};
+    if path=="#" {
+        if target["source"]!=declaration {return false;}
+    } else {
+        let Some(key)=path.strip_prefix("#/$defs/").or_else(||path.strip_prefix("#/definitions/"))
+            else {return false;};
+        let Some(suffix)=key.strip_prefix(symbol) else {return false;};
+        if !suffix.is_empty() && !suffix.parse::<u32>().is_ok_and(|n|n>=2 && n.to_string()==suffix) {
+            return false;
+        }
+    }
+    let Some(definition)=resolve(root,field) else {return false;};
+    let (expected,mut actual)=if let Some(keys)=target["variants"].as_array() {
+        (keys,variants(definition,target["tag"].as_str().unwrap_or_default()))
+    } else if let Some(keys)=target["properties"].as_array() {
+        let Some(fields)=definition["properties"].as_object() else {return false;};
+        if explicit_type(definition)!=Some("object") {return false;}
+        (keys,fields.keys().cloned().collect())
+    } else {return false;};
+    let mut required=expected.iter().filter_map(Value::as_str).collect::<Vec<_>>();
+    if required.len()!=expected.len() || required.is_empty() {return false;}
+    required.sort_unstable();
+    actual.sort_unstable();
+    actual==required
+}
+
 // Only the unconstrained JSON value schema (possibly annotated) matches
 // serde_json::Value. A missing declaration or a typed object does not.
 fn free_json(ty: &str, shape: &Value) -> bool {
@@ -148,6 +188,7 @@ fn wire_alias(ty:&str,field:&Value,source:&str) -> Option<&'static str> {
     match (underlying(ty),field["codec"].as_str()) {
         ("DecimalValue",Some("decimal_operand")) if source=="protein-authority/src/query/predicate.rs::Predicate" => Some("string"),
         ("CanonicalHash",None) => Some("string"),
+        ("nucleus::karma::CivilDateTime",None) if source=="engine/src/actions.rs::Action" => Some("string"),
         ("DurationMs",None) if source=="karma/src/program/ast/operation.rs::NodeOperation" => Some("integer"),
         ("DocumentId",None) if source=="nucleus/src/canvas/scene/operation.rs::Request" => Some("string"),
         ("ItemId",None) if source=="workspace/src/model.rs::Op" => Some("integer"),
@@ -269,6 +310,15 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
                 if resolved.is_some_and(decimal_wire) { result.codec_signatures+=1; }
                 else { result.incompatible.entry(id.clone()).or_default()
                     .push(format!("Field {name} requires the exact decimal scale and value")); }
+                continue;
+            }
+            if !codec && let Some(target)=row["nested_shapes"].get(&ty) {
+                if spec.is_some_and(|v|nested_reference(schema,v,source,target)) {
+                    result.named_references+=1;
+                } else {
+                    result.incompatible.entry(id.clone()).or_default()
+                        .push(format!("Field {name} must reference {}",target["source"]));
+                }
                 continue;
             }
             if !codec && expected.is_none() && spec.is_some_and(|v| reference(schema, v, &ty)) {
@@ -416,6 +466,33 @@ mod tests {
         assert!(free_json("Option<Value>", &json!({"default":null})));
         assert!(!free_json("Value", &json!({"type":"object"})));
         assert!(!free_json("Point", &json!({})));
+    }
+
+    #[test]
+    fn numbered_local_references_must_match_the_correct_owner() {
+        let row=json!({"declaration":"owner.rs::Action","tag":"op",
+            "fields":{"trust":{"request":"ClaimCommand"}},
+            "metadata":{"trust":{"form":"named","fields":{"request":{}}}},
+            "nested_shapes":{"ClaimCommand":{"source":"claim.rs::Command",
+                "symbol":"Command","tag":"kind","variants":["preview","publish"]}}});
+        let mut schema=json!({"$defs":{
+            "Command":{"oneOf":[{"properties":{"kind":{"const":"other"}}}]},
+            "Command2":{"oneOf":[{"properties":{"kind":{"const":"publish"}}},
+                {"properties":{"kind":{"const":"preview"}}}]}
+        },"properties":{"op":{"const":"trust"},"request":{"$ref":"#/$defs/Command2"}}});
+        assert_eq!(review(&row,&schema).named_references,1);
+        for wrong in ["#/$defs/Command","#/$defs/Command3","#","external.json#/$defs/Command2"] {
+            schema["properties"]["request"]["$ref"]=json!(wrong);
+            assert!(review(&row,&schema).incompatible.contains_key("trust"));
+        }
+        schema["properties"]["request"]["$ref"]=json!("#/$defs/Command2");
+        schema["$defs"]["Command2"]["oneOf"][0]["properties"]["kind"]["const"]=json!("preview");
+        assert!(review(&row,&schema).incompatible.contains_key("trust"));
+        let target=json!({"source":"ask.rs::Consent","symbol":"Consent","properties":["ask","answer"]});
+        let root=json!({"$defs":{"Consent":{"type":"object","properties":{"ask":{},"receive":{}}},
+            "Consent2":{"type":"object","properties":{"ask":{},"answer":{}}}}});
+        assert!(nested_reference(&root,&json!({"$ref":"#/$defs/Consent2"}),"other",&target));
+        assert!(!nested_reference(&root,&json!({"$ref":"#/$defs/Consent"}),"other",&target));
     }
 
     #[test]

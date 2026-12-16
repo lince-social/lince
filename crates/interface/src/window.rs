@@ -135,6 +135,10 @@ impl BatchSink for SceneSink {
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         Some(self.tx.undo(redo))
     }
+    fn undo_at(&mut self,redo:bool,version:u64,live:Box<dyn FnOnce()->bool+Send>)
+        ->Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
+        Some(self.tx.undo_at(redo,version,live))
+    }
 }
 
 /// A colour of the saved scene (`0xRRGGBBAA`) in the wire's literal form (`r | g << 8 | b << 16
@@ -1903,7 +1907,13 @@ pub fn run_on(
         .map_err(io::Error::other)?;
     let _geist = content_poster
         .clone()
-        .map(|poster| crate::geist::attach(&backend.cell().engine, poster, park_session))
+        .map(|poster| {
+            let lease=crate::geist::attach(&backend.cell().engine,poster.clone(),park_session)?;
+            if let Some(channel)=backend.cell().information.clone() {
+                poster.post(move |w|crate::geist::insight::install(w,channel,park_session));
+            }
+            Ok::<_,String>(lease)
+        })
         .transpose()
         .map_err(io::Error::other)?;
     if let Some(host) = backend.cell().fiote.clone() {

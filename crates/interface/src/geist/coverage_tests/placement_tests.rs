@@ -8,6 +8,8 @@ use lince_content::vocab::Lod;
 use lince_journal::{Journal, Options};
 use lince_scene::{Batch, Content, NewPlacement, NewWorkspace, Placement, SceneOp, WorldPos, ZAt};
 use std::path::Path;
+#[path="canvas_tests.rs"]
+mod canvas_tests;
 const MODEL: &str = "00000000000000000000000000000001";
 const PLANE: &[u8] = include_bytes!("../../depth_fixture/base.gltf");
 
@@ -269,6 +271,7 @@ async fn exercise_edits(engine: &engine::Engine, ids: [Pid; 4], assets: &Path, c
 }
 
 pub(super) async fn exercise(cases: &mut Cases) {
+    canvas_tests::drawings(cases);
     let folder = tempfile::tempdir().unwrap();
     let assets = folder.path().join("assets");
     std::fs::create_dir_all(assets.join(MODEL)).unwrap();
@@ -291,6 +294,10 @@ pub(super) async fn exercise(cases: &mut Cases) {
     let _desktop = attach(&engine, stage.w().poster(), true).unwrap();
     let ids: [Pid; 4] = std::array::from_fn(|_| Pid::generate());
     let ws = Pid::generate();
+    let root = folder.path().join("journal");
+    let (journal, _, mut senders) = Journal::open(&root, Options::default()).unwrap();
+    let mut writer = senders.remove(0);
+    let lane=crate::adding::SharedSink::new(Box::new(senders.remove(0)));
     let (send, _content, _dynamics) = lince_wire::channels().unwrap();
     let (runner, _grants, adder) =
         lince_stage::harness::spawn_null_with(Default::default(), send, move |s| {
@@ -298,16 +305,13 @@ pub(super) async fn exercise(cases: &mut Cases) {
             let view = s.add_view(0, canvas);
             s.set_camera(view, [0., 0.], 1.);
             s.set_workspace_pid(canvas, ws);
-            let (mut ext, adder) = crate::adding::Ext::new(None, canvas, ws, None).unwrap();
+            let (mut ext, adder) = crate::adding::Ext::new(None, canvas, ws, Some(lane)).unwrap();
             ext.spaces_mut()
                 .placed(ws, canvas, lince_scene::Cameras::default());
             ext.spaces_mut().set_order(s, &[ws]);
             (adder, ext)
         })
         .unwrap();
-    let root = folder.path().join("journal");
-    let (journal, _, mut senders) = Journal::open(&root, Options::default()).unwrap();
-    let mut writer = senders.remove(0);
     let mut ops = vec![SceneOp::AddWorkspace(Box::new(NewWorkspace {
         workspace: lince_scene::Workspace::new(ws, "Study", 0),
         settings: vec![],
@@ -343,6 +347,7 @@ pub(super) async fn exercise(cases: &mut Cases) {
         crate::areas::placed(stage.w(), id, pid);
         stage.place(id, [i as f32 * 120., 0.], [100., 60.], Lod::Live);
     }
+    let fixture=canvas_tests::seed(&mut stage,ws,&mut ops);
     writer.push(Batch { group: 0, ops });
     writer.flush_blocking(Duration::from_secs(5)).unwrap();
     let (send, receive) = tokio::sync::mpsc::channel(16);
@@ -359,7 +364,10 @@ pub(super) async fn exercise(cases: &mut Cases) {
         None,
     )
     .unwrap();
-    let work = exercise_edits(&engine, ids, &assets, cases);
+    let work = async {
+        exercise_edits(&engine, ids, &assets, cases).await;
+        Box::pin(canvas_tests::exercise(&engine,ids,&fixture,&assets,cases)).await;
+    };
     tokio::pin!(work);
     loop {
         tokio::select! {
@@ -373,6 +381,7 @@ pub(super) async fn exercise(cases: &mut Cases) {
     drop(senders);
     journal.close();
     let (journal, recovered, senders) = Journal::open(&root, Options::default()).unwrap();
+    canvas_tests::verify(&recovered.scene,&fixture,ws,ids[0]);
     assert_eq!(recovered.scene.rooms[&ids[1]].name.as_ref(), "Study");
     assert_eq!(
         recovered.scene.placements[&ids[2]].room.unwrap().room,

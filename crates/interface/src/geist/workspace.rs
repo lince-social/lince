@@ -28,6 +28,7 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .filter(|c| member.is_none_or(|m| m == format!("command/{}", c.id)))
         .map(|c| {
             json!({"member":format!("command/{}",c.id),"name":c.name,
+            "subject":if matches!(c.id.as_ref(),"edit.undo"|"edit.redo"){canvas::HISTORY}else{""},
             "scope":format!("{:?}",c.scope),"reason":commands::unavailable(&c.id,c.scope,session)})
         })
         .collect();
@@ -50,6 +51,18 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     offer.as_object_mut().expect("feature schemas").extend(
+        insight::describe().as_object().expect("Insight schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
+        simulation::describe().as_object().expect("Simulation schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
+        canvas::describe().as_object().expect("canvas schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
+        spaces::describe().as_object().expect("Space schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
         sync::describe().as_object().expect("Sync schemas").clone()
     );
     offer.as_object_mut().expect("feature schemas").extend(
@@ -57,6 +70,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
     );
     offer.as_object_mut().expect("feature schemas").extend(
         crate::driver::geist::owner::describe().as_object().expect("studio schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
+        preferences::describe().as_object().expect("desktop settings schemas").clone()
     );
     let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
         "controls":control::verbs(),"presentation":presentation::describe(),"reads":["display","workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
@@ -131,6 +147,7 @@ pub(super) fn read(w: &World) -> Result<Value, String> {
     Ok(
         json!({"active":crate::workspace::active(w).map(Pid::ulid),"workspaces":workspaces,"trash":trash,
         "lesson":w.peek(m.lesson).flatten().as_ref().map(lesson_state),
+        "desktop_preferences":preferences::read(w),
         "selected":selected,"windows":presentation::list(w)?,"settings":m.settings_now(w),"edit":w.peek(m.edit),"bindings":w.peek(m.bindings)}),
     )
 }
@@ -150,6 +167,7 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
         json!({"uid":uid,"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
         "file_roots":files::discover(w,id)?,
         "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
+        "simulation":simulation::discover(w,id),
         "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}),
     )
 }
@@ -219,6 +237,9 @@ fn targets(w: &World, args: &Value) -> Result<Vec<ItemId>, String> {
 
 fn resolve(w: &World, call: &Call) -> Result<Op, String> {
     if let Some(command) = call.member.strip_prefix("command/") {
+        if !call.args.is_null() {
+            return Err("A desktop shortcut takes no arguments".into());
+        }
         return Ok(Op::RunCommand(commands::path_of(command).into()));
     }
     let member = call
@@ -325,6 +346,14 @@ pub(super) fn invoke(
         }
         Op::RunCommand(path) => {
             let id = commands::id_of(path).ok_or("Choose a registered command")?;
+            let target=if matches!(id,"edit.undo"|"edit.redo"){canvas::HISTORY}else{""};
+            if !call.part.is_empty() || call.subject!=target {
+                return Err(if target.is_empty() {
+                    "A desktop command requires an unqualified desktop grant"
+                } else {
+                    "Undo and redo require a grant for the whole scene history"
+                }.into());
+            }
             if id.starts_with("workspace.") || id.starts_with("item.workspace-")
                 || id.starts_with("item.move-to-workspace-")
             {

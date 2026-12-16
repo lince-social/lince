@@ -14,6 +14,10 @@ use lince_controls::look::{self, INK, SMALL};
 use std::rc::Rc;
 use std::sync::Arc;
 
+/// Bind an operator-edited command to one subsequent reviewed application.
+/// The behavior itself never receives the executable or its arguments.
+pub struct Prepare(pub Rc<dyn Fn(&mut World,Change)->Result<(),String>>);
+
 fn fields(w: &mut World, parent: NodeIdx, form: &Form, lockable: bool) {
     ui::text(
         w,
@@ -84,6 +88,7 @@ fn program_line(r: &ProgramRow) -> String {
 /// One command of either list: its line, the switch that shows its editor, and the editor.
 fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, id: &Arc<str>, external: bool) -> NodeIdx {
     let col = look::column(w, parent, 2.0);
+    w.part_key(col,"geist-authority");
     let (external_rows, program_rows) = (sh.external_rows, sh.program_rows);
     let found = if external {
         w.peek(external_rows)
@@ -177,6 +182,21 @@ fn row(w: &mut World, parent: NodeIdx, sh: &Rc<Shared>, id: &Arc<str>, external:
                     );
                 },
             );
+            if let Some(prepare)=w.ext::<Prepare>() {
+                let target=key.clone();
+                let host=s.clone();
+                look::button(w,row,"Prepare for one behavior review",move |w| {
+                    use crate::model::{Command,Setting};
+                    let outcome=Command::of(&kept.form.peek(w)).and_then(|command| {
+                        let id=target.clone();
+                        (prepare.0)(w,if external {Change::External{id,command}} else {Change::Program{id,command}})
+                    });
+                    match outcome {
+                        Ok(())=>host.say(w,section,"Prepared for 60 seconds. Keep this command open until reviewed."),
+                        Err(why)=>host.say(w,section,&why),
+                    }
+                });
+            }
             if !external {
                 let all = s.clone();
                 ui::reload(w, row, &s, section, "Reload session programs", move |w| {

@@ -124,13 +124,32 @@
       "via": [
         "interface/src/adapter/insight.rs::start"
       ]
+    },
+    "look.operator": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The operator can press this button in the mounted panel. The control catalogue excludes the entire geist-authority subtree before exposing any activation. A behavior cannot arm or confirm its own grant.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action",
+        "interface/src/geist/control.rs::catalog"
+      ]
     }
   },
   "sources": [
     {"source":"da81558a30dc9b4fe0b2e14b5987a791472e6b75bbec7a8633a26452fe5b1a5a","at":"insight/src/influence.rs::report#0","targets":{"look::button":"look.button"}},
     {"source":"0bf4b8256c7c9696333167a539f99e9ee45eed1ea6147bc2959c0c5b4e8f5784","at":"insight/src/influence.rs::report#1","targets":{"look::button":"look.button"}},
     {"source":"0446d1ef17eef94d3573770ca22183d0e5b9984de7b17b0e8610635c957a9d8b","at":"insight/src/influence.rs::report#2","targets":{"look::button":"look.button"}},
-    {"source":"31d87b3c43d3c5b3e02f7c44efd82f894b58bec65a58125df65bfcb9794837e2","at":"insight/src/information.rs::action_button#1","targets":{"look::make_button":"look.make_button"}},
+    {"source":"282fd6265ecba451c481dd9cbea0e7a348ed1e7d80126bd344571927eaa73943","at":"insight/src/information.rs::action_button#1","targets":{"look::make_button":"look.make_button"}},
     {"source":"02c59e0ea98dce9ea5503974652bfd13d5f6335007970cb0d2441f76d42e6397","at":"insight/src/inspection.rs::toggles#0","targets":{"look::make_button":"look.make_button"}},
     {"source":"20c0233a4a747a0692bb2a9c009ab961c3a0591c65012a3f67af136eb4e970df","at":"insight/src/source.rs::line_rows#0","targets":{"look::button":"look.button"}},
     {"source":"71bbc81523af6eb472fb5bfee780214c7a40c0af28b99cd8c1bcac0318ef2637","at":"insight/src/source.rs::line_rows#1","targets":{"look::button":"look.button"}},
@@ -141,16 +160,16 @@
     {"source":"ceb1b15caec3a7d938916b188937bc0a5c0e051b1f23349a0a1b12d716eadff6","at":"insight/src/source.rs::source#6","targets":{"look::button":"look.button"}},
     {"source":"07165f88c28052591bb4b026353e114a082b674e5a9ea76356eefdd9c6486834","at":"insight/src/source.rs::source#7","targets":{"look::button":"look.button"}},
     {"source":"2f0a9b13e628bd144fae945471054c0fba9140f841707e28a0a1b564aa7f1888","at":"insight/src/source.rs::source#8","targets":{"look::button":"look.button"}},
-    {"source":"df20ee66102252d2b317476b70627c7dfdaa2ff854990de4af5fbe771cb988ae","at":"insight/src/source_card.rs::build#0","targets":{"look::button":"look.button"}},
-    {"source":"03bc691d653b25e57a1b015828ebdf4550fe83f21ac35b4f5452b22bc88b9b00","at":"insight/src/source_card.rs::build#1","targets":{"look::button":"look.button"}},
-    {"source":"99980630797fb82c231f216684b0798647cd8faadaed6309c9e311926c0f6bf7","at":"insight/src/source_card.rs::build#2","targets":{"look::button":"look.button"}},
-    {"source":"3fcc71ebfb930d38b69e3156037f02e5bc76156d8ee56a5793bb76c4df28aa0c","at":"insight/src/source_card.rs::build#3","targets":{"look::button":"look.button"}},
-    {"source":"851d686fae1dfb7bfcdab66443aa2c08152419b00e021de60749329a0cd097cf","at":"insight/src/source_card.rs::build#4","targets":{"look::button":"look.button"}},
-    {"source":"bf33bc70699a13cf2f42376e4442876da501252e816c001c45e4ea47c8aacc7a","at":"insight/src/source_card.rs::build#5","targets":{"look::button":"look.button"}},
-    {"source":"083c63e76d331f209769ad9c3e87aa523974038a174e661597808d20a67bd6a2","at":"insight/src/source_card.rs::build#6","targets":{"look::button":"look.button"}},
-    {"source":"80061c7bff73a69ced2081b721d9fca49f45229da7cf398d0d5583ecd9599fec","at":"insight/src/source_card.rs::build#7","targets":{"look::button":"look.button"}},
-    {"source":"fe4cd7f993abab3ce94d33d1aae0f4f771e7367b5c885b3831ab99d342091962","at":"insight/src/source_card.rs::build#8","targets":{"look::button":"look.button"}},
-    {"source":"4b346b4a25a982d62e491ee8ee0c3b06dc5d61acd43ebbbccbd005f247600a06","at":"insight/src/source_card.rs::build#9","targets":{"look::button":"look.button"}},
+    {"source":"db6944d62e52418a0f780e22d1c89fa2d6dd1840417ababe137a1f166c90aa97","at":"insight/src/source_card.rs::build#0","targets":{"look::button":"look.button"}},
+    {"source":"b0f46325d4cda9f71f009a75fc1ba060ea6362aca4fa2bb7f604ba0e4e6215eb","at":"insight/src/source_card.rs::build#1","targets":{"look::button":"look.button"}},
+    {"source":"c349fa7bf82b8ab69f9abc1d7905bff6ea29f2368f662dc62572367e658be23f","at":"insight/src/source_card.rs::build#2","targets":{"look::button":"look.button"}},
+    {"source":"8b5972fbdd81b3f2405072b07939257c0a6ded4762ced9860bb127f428c59fde","at":"insight/src/source_card.rs::build#3","targets":{"look::button":"look.button"}},
+    {"source":"fe353da6c1f4ba91164b757dd5c76a92491c1223a86bc4e12425944720b38258","at":"insight/src/source_card.rs::build#4","targets":{"look::button":"look.operator"}},
+    {"source":"5efa29bc27d5ead73546925cfe14bf1c44e8383b79bb195817dede7507216da3","at":"insight/src/source_card.rs::build#5","targets":{"look::button":"look.operator"}},
+    {"source":"351a0899be5602359fe63fbe0fbec62c4159493fd08920788e72d01db41f2ac9","at":"insight/src/source_card.rs::build#6","targets":{"look::button":"look.button"}},
+    {"source":"24c003083d8afa96796c5e22d60408df964bef26eac575659898115effeb9585","at":"insight/src/source_card.rs::build#7","targets":{"look::button":"look.button"}},
+    {"source":"f81b84bfa31b82fad271056e8332ccfdef3244b738203bc4a50a58d6defa6cff","at":"insight/src/source_card.rs::build#8","targets":{"look::button":"look.button"}},
+    {"source":"d3fb4516a5dd076072ce643ab90529caff85f0fc0b0a53e23db81dea500d9278","at":"insight/src/source_card.rs::build#9","targets":{"look::button":"look.button"}},
     {"source":"08e92f2ec73083a37c1a87f8ee2e50a5c2e722fb380dd4fa1aad75cc34752f2c","at":"insight/src/sources.rs::line_rows#0","targets":{"look::button":"look.button"}},
     {"source":"951a31c45053076e6d494e1368ef4e8253712446b7b54dbcda85e248f94a4f92","at":"insight/src/sources.rs::line_rows#1","targets":{"look::button":"look.button"}},
     {"source":"990c2ae4fbd59dc6c613d1c5096933c3cedf254ccffded66ca82164daf23f4e0","at":"insight/src/sources.rs::line_rows#2","targets":{"look::button":"look.button"}},

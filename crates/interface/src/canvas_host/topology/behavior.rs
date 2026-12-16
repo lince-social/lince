@@ -6,9 +6,12 @@ use lince_component_hosts::PlacementEdit;
 use lince_world::mesh_variants::Edit;
 use serde_json::{Value, json};
 use tokio::sync::oneshot;
+mod canvas;
+mod typed;
 
 pub(crate) enum Change {
     Read,
+    Canvas(Box<crate::geist::canvas::Edit>),
     Placement(PlacementEdit),
     Mesh(Edit),
 }
@@ -97,6 +100,9 @@ fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
     {
         return Err("Placement request expired".into());
     }
+    if let Change::Canvas(edit)=&req.change {
+        return canvas::perform(host,req,edit,&view,&scene,version,p.workspace);
+    }
     // Read only a live picker grant. Include the exact bytes in the same
     // guard as the operation, subject and journal version. A review neither
     // saves a package nor reports success before the journal responds.
@@ -137,6 +143,7 @@ fn perform(host: &mut Host, req: &Request) -> Result<Value, String> {
         return Err("Scene changed or placement request expired".into());
     }
     let ops = match &req.change {
+        Change::Canvas(_) => unreachable!("canvas worker already handled this request"),
         Change::Read => {
             let facts = item::facts(&scene, pid, req.item, &host.assets)?;
             let choices = facts.room_choices.iter().map(|c| json!({

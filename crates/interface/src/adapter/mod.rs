@@ -17,7 +17,7 @@ pub mod effects;
 pub(crate) mod files;
 mod fiote;
 pub mod ide;
-mod insight;
+pub(crate) mod insight;
 mod instinct;
 pub(crate) mod kanban;
 mod life;

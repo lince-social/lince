@@ -62,8 +62,7 @@ pub enum Change {
 pub struct Job {
     op: Change,
     poster: Poster,
-    state: Signal<View>,
-    status: Signal<Arc<str>>,
+    page: Option<(Signal<View>,Signal<Arc<str>>)>,
 }
 #[derive(Clone, Default, PartialEq, Eq)]
 struct View {
@@ -71,10 +70,41 @@ struct View {
     sessions: Vec<Session>,
 }
 struct Live(Signal<Vec<Session>>);
+/// Only stopping an existing capture is callable by a behavior. Display and
+/// input grants remain with the operator in the sharing editor.
+pub(crate) struct Stop(pub Rc<dyn Fn(&mut World,Job)->Result<(),String>>);
+
+impl Stop {
+    pub(crate) fn send(&self,w:&mut World,session:Session)->Result<(),String> {
+        if !sessions(w).contains(&session) {
+            return Err("The capture session ended".into());
+        }
+        let job=Job{op:Change::Stop(session),poster:w.poster(),page:None};
+        (self.0)(w,job)
+    }
+}
+
+#[cfg(test)]
+impl Job {
+    pub(crate) fn stopped(self)->Option<Session> {
+        if let (Change::Stop(s),None)=(self.op,self.page) {Some(s)} else {None}
+    }
+}
+
+pub(crate) fn sessions(w:&World)->Vec<Session> {
+    w.ext::<Live>().and_then(|live|w.peek(live.0)).unwrap_or_default()
+}
 
 pub fn install(w: &mut World) {
     let sessions = w.signal(Vec::new());
     w.set_ext(Rc::new(Live(sessions)));
+    w.set_ext(Rc::new(Stop(Rc::new(move |w,job| {
+        let adder=w.ext::<Placing>().and_then(|p|p.adder.clone()).ok_or("No capture host")?;
+        if !adder.capture(job) {
+            return Err("The capture host is unavailable".into());
+        }
+        Ok(())
+    }))));
     w.set_ext(Rc::new(lince_component_hosts::CapturePage(Rc::new(page))));
 }
 
@@ -104,8 +134,7 @@ fn page(w: &mut World, parent: NodeIdx) {
         if !adder.capture(Job {
             op,
             poster: w.poster(),
-            state,
-            status,
+            page:Some((state,status)),
         }) {
             w.set(status, "The display host is unavailable".into());
         }
@@ -320,8 +349,16 @@ fn selected<H: Host>(stage: &Stage<H>, programs: &Programs) -> Vec<Target> {
 }
 
 pub fn apply<H: Host>(stage: &mut Stage<H>, programs: Option<&mut Programs>, job: Job) {
-    let state = job.state;
-    let status = job.status;
+    let Some((state,status))=job.page else {
+        // A behavior can only withdraw a session. It never needs a list of
+        // selected windows, their titles, or the people using a shared window.
+        let Change::Stop(target)=job.op else {return;};
+        let Some(programs)=programs.filter(|p| !p.locked()) else {return;};
+        programs.stop_capture(&target);
+        let current=programs.sharing();
+        job.poster.post(move |w|publish(w,current));
+        return;
+    };
     let Some(programs) = programs.filter(|p| !p.locked()) else {
         job.poster.post(move |w| if w.rt.signal_alive(state.id) {
             w.set(state, View::default()); w.set(status, "Capture controls require an unlocked compositor. Your host controls its own capture sessions.".into());

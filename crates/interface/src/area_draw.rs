@@ -87,7 +87,7 @@ fn preview(tool: Tool, points: &[[f32; 2]]) -> Vec<Stroke> {
 
 /// The Area a finished drag asks for: `screen` is the element's size, `zoom` the canvas's.
 /// `Err`: why there is none.
-fn finished(
+pub(crate) fn finished(
     tool: Tool,
     points: &[[f32; 2]],
     screen: [f32; 2],

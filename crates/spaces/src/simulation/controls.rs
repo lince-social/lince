@@ -30,6 +30,7 @@ pub struct Castle {
     reported: Cell<Option<(MutationId, u64)>>,
     stop_requested: Cell<Option<MutationId>>,
     job: Signal<Option<MutationId>>,
+    starting: Cell<Option<Op>>,
     pub(super) note: Signal<Arc<str>>,
     pub(super) editor: Cell<Option<NodeIdx>>,
     pub(super) version: Signal<u64>,
@@ -54,6 +55,7 @@ impl Castle {
             reported: Cell::new(None),
             stop_requested: Cell::new(None),
             job: w.signal(None),
+            starting: Cell::new(None),
             note: w.signal("Press Run or Next event to begin".into()),
             editor: Cell::new(None),
             version: w.signal(0),
@@ -556,43 +558,101 @@ impl Castle {
             w.report_operation(self.item, "step a simulation");
         }
     }
-    pub(super) fn issue(self: &Rc<Self>, w: &mut World, op: Op) {
-        let active = w.peek(self.job).flatten();
-        let before = self.draft.borrow().clone();
-        let command = match active {
+    pub fn active(&self, w: &World) -> Option<MutationId> {
+        w.peek(self.job).flatten()
+    }
+
+    /// Resolve an operation against this Castle's own settings and active run.
+    /// Callers can pin the result without storing its private draft.
+    pub fn command(&self, w: &World, op: Op) -> Result<Command, String> {
+        let draft = self.draft.borrow();
+        match self.active(w) {
             Some(id) if matches!(op, Op::Run | Op::Pause | Op::Step | Op::Through | Op::Stop) => {
-                Command::Control {
-                    id,
-                    operation: op,
-                    through: before.through.clone(),
+                if !matches!(self.starting.get(), Some(Op::Run | Op::Step | Op::Through)) {
+                    return Err("Finish the active job first".into());
+                }
+                Ok(Command::Control { id, operation: op, through: draft.through.clone() })
+            }
+            Some(_) => Err("Finish the active job first".into()),
+            None if matches!(op, Op::Pause | Op::Stop) => Err("No simulation is running".into()),
+            None => Ok(Command::Start { draft: draft.clone(), operation: op }),
+        }
+    }
+
+    pub fn review(&self, w: &World, command: &Command) -> Result<(), String> {
+        match command {
+            Command::Observe { records } => {
+                let proposal: Value = serde_json::from_str(&self.draft.borrow().scenario)
+                    .map_err(|_| "Review the captured Records first")?;
+                let selected = proposal["proposal"]["records"].as_array().ok_or("No captured Records")?;
+                if !(1..=32).contains(&records.len()) || selected.len() != records.len()
+                    || selected.iter().zip(records).any(|(row,(uid, revision))|
+                        *revision < 1 || row["uid"] != uid.as_str() || row["revision"].as_i64() != Some(*revision))
+                {
+                    return Err("Observe only this Castle's captured Record revisions".into());
                 }
             }
-            Some(_) => {
-                w.set(self.note, "Finish the active job first".into());
-                return;
+            Command::Start { draft, operation } => {
+                if self.active(w).is_some() || matches!(operation, Op::Pause | Op::Stop)
+                    || *draft != *self.draft.borrow()
+                {
+                    return Err("Review the current idle Castle before starting".into());
+                }
+                if matches!(operation, Op::Replay | Op::Inspect | Op::InspectOther | Op::Reduce)
+                    && draft.run.is_none()
+                {
+                    return Err("Choose a saved run first".into());
+                }
+                if *operation == Op::Through { (self.types.instant)(&draft.through)?; }
+                if *operation == Op::SaveCase && draft.current_database {
+                    return Err("Run the current database setup to retain its snapshot".into());
+                }
             }
-            None => Command::Start {
-                draft: before.clone(),
-                operation: op,
-            },
+            Command::Control { id, operation, through } => {
+                if !matches!(self.command(w, *operation)?, Command::Control { id: live, through: ref date, .. }
+                    if live == *id && date == through)
+                {
+                    return Err("The running simulation or selected time changed".into());
+                }
+                if *operation == Op::Through { (self.types.instant)(through)?; }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn issue(self: &Rc<Self>, w: &mut World, op: Op) {
+        if let Err(reason) = self.command(w, op).and_then(|cmd| self.submit(w, &cmd)) {
+            w.set(self.note, reason.into());
+        }
+    }
+
+    /// Enqueue through the same adapter as the panel. A MutationId acknowledges
+    /// the request. Only the adapter's later answer can confirm an outcome.
+    pub fn submit(self: &Rc<Self>, w: &mut World, command: &Command) -> Result<MutationId, String> {
+        self.review(w, command)?;
+        let body = serde_json::to_string(command).map_err(|e| e.to_string())?;
+        if body.len() > 3 * 1024 * 1024 { return Err("Simulation setup is too large".into()); }
+        let (active, op, before) = match command {
+            Command::Start { draft, operation } => (None, *operation, draft.scenario.clone()),
+            Command::Control { id, operation, .. } => (Some(*id), *operation, String::new()),
+            Command::Observe { .. } => return Ok(w.run(Some(self.item), None, &format!("{PREFIX}{body}"))),
         };
         if op == Op::Stop {
             self.stop_requested.set(active);
         }
-        let Ok(body) = serde_json::to_string(&command) else {
-            return;
-        };
         let id = w.run(Some(self.item), None, &format!("{PREFIX}{body}"));
         if active.is_none() {
+            self.starting.set(Some(op));
             w.set(self.job, Some(id));
         }
         let c = self.clone();
         w.on_run_end(id, move |w, state| {
             let answer = state.reply().and_then(|r| r.get::<Arc<Answer>>());
             if active.is_none() && w.peek(c.job).flatten() == Some(id) {
+                c.starting.set(None);
                 w.set(c.job, None);
                 if let Some(a) = answer {
-                    if c.draft.borrow().scenario == before.scenario {
+                    if c.draft.borrow().scenario == before {
                         let mut d = c.draft.borrow_mut();
                         if let Some(run) = &a.selected_run {
                             d.run = Some(run.clone());
@@ -640,6 +700,7 @@ impl Castle {
             }
             w.forget_run(id);
         });
+        Ok(id)
     }
     /// The evidence's pages (with the page buttons in the same row) and the page shown.
     fn evidence(self: &Rc<Self>, w: &mut World, parent: NodeIdx) {

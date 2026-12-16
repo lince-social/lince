@@ -157,7 +157,11 @@ impl Panel {
         w.notify(self.redraw.id);
     }
 
-    fn request(self: &Rc<Self>, w: &mut World, request: Request) {
+    pub fn ready(&self, request: &Request) -> bool {
+        !self.pending.get() && (matches!(request, Request::Refresh) || self.snapshot.borrow().is_some())
+    }
+
+    pub fn request(self: &Rc<Self>, w: &mut World, request: Request) {
         if self.pending.get() {
             w.set(self.status, look::tr(Tr::WaitForRequest).into());
             return;
@@ -166,6 +170,7 @@ impl Panel {
             w.set(self.status, look::tr(Tr::LoadConfigurationFirst).into());
             return;
         }
+        let Some(request) = crate::behavior::review(w, self.item, self, request) else { return };
         let body = match serde_json::to_string(&request) {
             Ok(body) => body,
             Err(e) => {
@@ -484,6 +489,7 @@ impl Panel {
         let panel = self.clone();
         Rc::new(move |w, _, root| {
             let frame = crate::parts::sand_frame(w, root, look::tr(Tr::Configuration));
+            crate::behavior::mount(w, panel.item, frame, &panel);
             let row = crate::parts::row(w, frame);
             for (page, tr) in [
                 (Page::Cell, Tr::Cell),
@@ -543,6 +549,11 @@ impl Panel {
                     let Some(data) = data else {
                         return;
                     };
+                    if matches!(page, Page::Fiote | Page::Map) { return; }
+                    // Protect only the native configuration form. Mounted
+                    // extensions keep their own control and review policies.
+                    let body = look::column(w, body, 8.);
+                    w.part_key(body, "geist-authority");
                     match page {
                         Page::Cell => this.cell(w, body, &data),
                         Page::Discovery => this.discovery(w, body, &data),

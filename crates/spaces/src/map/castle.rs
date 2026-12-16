@@ -143,6 +143,8 @@ pub struct Castle {
     pub(super) picked: Signal<Option<Coordinate>>,
     pub(super) anchor: Cell<Option<Coordinate>>,
     changed: Signal<()>,
+    paint_mounted: Cell<bool>,
+    pub(super) feed_mounted: Cell<bool>,
     show_settings: Signal<bool>,
     high_contrast: Signal<bool>,
     download: Cell<Option<MutationId>>,
@@ -187,6 +189,8 @@ impl Castle {
             picked: w.signal(None),
             anchor: Default::default(),
             changed: w.signal(()),
+            paint_mounted: Cell::new(false),
+            feed_mounted: Cell::new(false),
             show_settings: w.signal(false),
             diag: w.signal(false),
             metrics: Default::default(),
@@ -236,7 +240,32 @@ impl Castle {
             w.set(self.picked, Some(point));
         }
     }
-    fn run(self: &Rc<Self>, w: &mut World, task: Task) {
+    pub fn single_record(&self, record: &str) -> bool {
+        matches!(self.saved.borrow().records.as_slice(), [uid] if uid == record)
+    }
+
+    pub fn download_matches(&self, w: &World, area: &Bounds, camera: &Camera) -> bool {
+        area.valid() && camera.valid() && camera.data_zoom(lince_map::geometry::MAX_DATA_ZOOM) >= 3
+            && w.peek(self.selection) == Some(Some(*area)) && w.peek(self.camera) == Some(*camera)
+    }
+
+    pub fn view_ready(&self, w: &World) -> bool {
+        w.peek(self.job) == Some(None) && w.peek(self.show_settings) == Some(false)
+    }
+
+    // A refresh reuses exactly the current authorized viewport or feed.
+    // Inputs cannot override its query, camera, invitation or bitmap size.
+    pub fn refresh(&self, w: &mut World, feed: bool, apply: bool) -> bool {
+        let active = w.peek(self.show_settings)==Some(false) &&
+            if feed { self.feed_mounted.get() } else { self.paint_mounted.get() };
+        if active && apply {
+            w.notify(if feed { self.feed.cursor.id } else { self.changed.id });
+        }
+        active
+    }
+
+    pub fn run(self: &Rc<Self>, w: &mut World, task: Task) {
+        let Some(task) = crate::behavior::review(w, self.item, self, task) else { return };
         if let Some(id) = w.get(self.job) {
             w.forget_run(id);
         }
@@ -306,6 +335,7 @@ impl Castle {
             let closed = LayoutStyle::column().fixed(0., 0.).clip();
             let body = w.node(frame, NodeKind::Scroll, open, Visual::NONE);
             let settings = w.node(frame, NodeKind::Scroll, closed, look::castle_visual());
+            crate::behavior::mount(w, p.item, body, &p);
             let controls = parts::row(w, body);
             for (name, step) in [("−", -1.), ("+", 1.)] {
                 let p = p.clone();
@@ -319,9 +349,10 @@ impl Castle {
                 c.move_to(w, Camera::default());
             });
             let c = p.clone();
-            parts::button(w, controls, "Locate me", false, move |w| {
+            let locate = parts::button(w, controls, "Locate me", false, move |w| {
                 c.run(w, Task::Locate)
             });
+            w.part_key(locate, "geist-authority");
             let pickers = p.feed_buttons(w, controls);
             let c = p.clone();
             let draw = parts::button(w, controls, "Draw area", false, move |w| {
@@ -481,7 +512,7 @@ impl Castle {
             );
             let download = parts::row(w, body);
             let c = p.clone();
-            parts::button(w, download, "Save selected area offline", false, move |w| {
+            let save = parts::button(w, download, "Save selected area offline", false, move |w| {
                 if let Some(area) = w.get(c.selection) {
                     let camera = w.get(c.camera);
                     if camera.data_zoom(lince_map::geometry::MAX_DATA_ZOOM) < 3 {
@@ -497,6 +528,7 @@ impl Castle {
                     w.set(c.status, "Draw an area first".into());
                 }
             });
+            w.part_key(save, "geist-authority");
             let c = p.clone();
             parts::button(w, download, "Cancel download", false, move |w| {
                 if let Some(id) = w.get(job).filter(|id| Some(*id) == c.download.get()) {
@@ -613,7 +645,12 @@ impl Castle {
                 return;
             };
             let id = w.run(Some(p.item), None, &format!("{VIEW}{body}"));
-            w.on_cleanup(move |w| w.forget_run(id));
+            p.paint_mounted.set(true);
+            let live = p.clone();
+            w.on_cleanup(move |w| {
+                live.paint_mounted.set(false);
+                w.forget_run(id);
+            });
             let c = p.clone();
             let last = RefCell::<Option<Arc<Picture>>>::default();
             w.effect(move |w| {

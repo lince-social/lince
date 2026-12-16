@@ -484,6 +484,16 @@ pub trait BatchSink: Send {
         let _ = redo;
         None
     }
+    /// A reviewed undo must still name the same scene at the point of
+    /// execution. A sink without atomic version checks cannot accept one.
+    fn undo_at(
+        &mut self,
+        _redo: bool,
+        _version: u64,
+        _live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> Option<std::sync::mpsc::Receiver<Option<crate::undo::Undone>>> {
+        None
+    }
 }
 
 /// A sink that keeps what it is given, for tests and for running without a journal.

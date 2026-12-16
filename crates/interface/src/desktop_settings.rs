@@ -127,6 +127,7 @@ pub trait StageSide {
     ) -> Result<lince_stage::host::OutputMode, String>;
     /// Keeps the mode being tried; whether one was.
     fn keep_mode(&mut self) -> bool;
+    fn confirmable_mode(&self) -> Option<(usize,u64,u64)>;
     /// Puts the mode before the trial back now; whether one was being tried.
     fn revert_mode(&mut self) -> Result<bool, String>;
     /// The displays that are on, as "Identify displays" labels them: each one's number, name,
@@ -289,6 +290,10 @@ impl<H: Host> StageSide for Stage<H> {
 
     fn keep_mode(&mut self) -> bool {
         self.keep_output_mode().is_some()
+    }
+
+    fn confirmable_mode(&self) -> Option<(usize,u64,u64)> {
+        self.confirmable_mode_trial()
     }
 
     fn revert_mode(&mut self) -> Result<bool, String> {
@@ -471,6 +476,7 @@ enum Answer {
 /// `data` is lince-interface's data directory, `physical`: Lince is the desktop on the displays.
 pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool) {
     let component = Component::install(w, Rc::new(carry_out));
+    crate::geist::preferences::install(w,&component);
     component.set_notes(w, Notes { physical });
     let page = component.clone();
     w.set_ext(Rc::new(lince_component_hosts::DesktopSettings(Rc::new(
@@ -487,6 +493,11 @@ pub fn install(w: &mut World, adder: Option<Adder>, data: &Path, physical: bool)
     w.set_ext(installed.clone());
     work(w, &installed, Write::Nothing, Answer::Quiet);
     rules::refresh(w);
+}
+
+pub(crate) fn validate_rule(rule:&lince_desktop_settings::opening::model::Rule,base:u64)->Result<(),String> {
+    let revision=base.checked_add(1).ok_or("The rule revision is exhausted")?;
+    rules::stored(rule,revision)?.validate()
 }
 
 /// The opening-rule Records changed, or their order did (`crate::opening`): the list shows them.

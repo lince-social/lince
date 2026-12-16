@@ -328,6 +328,31 @@ impl Drop for Runs {
     }
 }
 
+/// Exercise a finite owner operation on the same queue as a mounted panel.
+/// The fixture owns its Cell, its scratch directories, and the submitted ID.
+#[cfg(test)]
+pub(crate) async fn finish_for_test(
+    id: MutationId, work: impl FnOnce(RunCtx) -> Work + Send + 'static,
+) -> Outcome {
+    let (mut runs, mut heard) = Runs::new();
+    runs.start(id, false, work);
+    let (finished, outcome) = tokio::time::timeout(Duration::from_secs(120), heard.ends.recv())
+        .await.map_err(|_| Arc::<str>::from("Private adapter run timed out"))?
+        .ok_or_else(|| Arc::<str>::from("Adapter closed before reporting an outcome"))?;
+    if finished != id { return Err("Mismatched adapter run".into()); }
+    runs.ended(id, outcome).ok_or_else(|| Arc::<str>::from("Adapter stopped the run"))?.1
+}
+
+#[cfg(test)]
+pub(crate) async fn run_for_test(
+    engine: Arc<engine::Engine>, id: MutationId, spec: &str,
+) -> Outcome {
+    let run = parse(spec, None, &|_| None)
+        .ok_or_else(|| Arc::<str>::from("Unrecognized adapter run"))?
+        .map_err(Arc::<str>::from)?;
+    finish_for_test(id, move |ctx| run.start(engine, ctx)).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -339,8 +339,10 @@ impl Castle {
                 return;
             };
             let id = w.run(Some(p.item), None, &format!("{VIEW}{json}"));
+            p.feed_mounted.set(true);
             let c = p.clone();
             w.on_cleanup(move |w| {
+                c.feed_mounted.set(false);
                 w.forget_run(id);
                 w.set(c.feed.page, Arc::new(Page::default()));
             });

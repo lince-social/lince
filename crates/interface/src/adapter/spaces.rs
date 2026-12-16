@@ -5,6 +5,8 @@ pub(in crate::adapter) mod drawing;
 pub(crate) mod map;
 pub(crate) mod shader;
 pub(in crate::adapter) mod simulation;
+#[cfg(test)]
+pub(crate) use simulation::Fixture as SimulationFixture;
 
 use super::runs::{Run, RunCtx, Work};
 use crate::bus::Reply;

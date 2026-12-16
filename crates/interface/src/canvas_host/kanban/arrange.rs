@@ -54,19 +54,9 @@ pub(crate) fn send(w: &mut World, board: Pid, op: Op, status: Option<Signal<Arc<
 }
 
 pub(in crate::canvas_host) fn handle(host: &mut Host, req: Request) {
-    let result = (|| {
+    let result: Result<(),String> = (|| {
         let (_, version, scene) = host.read()?;
-        let board = scene
-            .placements
-            .get(&req.board)
-            .ok_or("This Kanban is closed.")?;
-        if snapshot::protected(&scene, board) {
-            return Err("This Kanban cannot be changed here.".to_owned());
-        }
-        let (ops, refresh) = match &req.op {
-            Op::Arrange => (arrange(&scene, req.board), Vec::new()),
-            Op::Source(organ) => source(&scene, req.board, organ.as_deref())?,
-        };
+        let (ops, refresh) = plan(&scene,req.board,&req.op)?;
         if ops.is_empty() {
             return Ok(());
         }
@@ -79,6 +69,19 @@ pub(in crate::canvas_host) fn handle(host: &mut Host, req: Request) {
                 w.set(status, Arc::from(e));
             }
         });
+    }
+}
+
+pub(in crate::canvas_host) fn plan(
+    scene:&Scene, id:Pid, op:&Op,
+) -> Result<(Vec<SceneOp>,Vec<NewItem>),String> {
+    let board=scene.placements.get(&id).ok_or("This Kanban is closed.")?;
+    if snapshot::protected(scene,board) {
+        return Err("This Kanban cannot be changed here.".into());
+    }
+    match op {
+        Op::Arrange => Ok((arrange(scene,id),Vec::new())),
+        Op::Source(organ) => source(scene,id,organ.as_deref()),
     }
 }
 

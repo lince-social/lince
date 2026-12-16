@@ -69,6 +69,7 @@ enum Msg {
     /// pushed before.
     Undo {
         redo: bool,
+        review: Option<(u64, Box<dyn FnOnce() -> bool + Send>)>,
         reply: mpsc::Sender<Option<Undone>>,
     },
 }
@@ -334,7 +335,17 @@ impl Sender {
     /// alone, or `None` when there was nothing to undo (P-71).
     pub fn undo(&mut self, redo: bool) -> mpsc::Receiver<Option<Undone>> {
         let (tx, rx) = mpsc::channel();
-        self.send(Msg::Undo { redo, reply: tx });
+        self.send(Msg::Undo { redo, review: None, reply: tx });
+        rx
+    }
+
+    /// Same queue and history as undo. Refuse when another edit, or the
+    /// expiry of the reviewed decision, came first on the writer.
+    pub fn undo_at(
+        &mut self, redo: bool, version: u64, live: Box<dyn FnOnce() -> bool + Send>,
+    ) -> mpsc::Receiver<Option<Undone>> {
+        let (tx, rx) = mpsc::channel();
+        self.send(Msg::Undo { redo, review: Some((version,live)), reply: tx });
         rx
     }
 }
@@ -358,6 +369,10 @@ impl lince_scene::BatchSink for Sender {
     }
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<Undone>>> {
         Some(Sender::undo(self, redo))
+    }
+    fn undo_at(&mut self,redo:bool,version:u64,live:Box<dyn FnOnce()->bool+Send>)
+        ->Option<mpsc::Receiver<Option<Undone>>> {
+        Some(Sender::undo_at(self,redo,version,live))
     }
 }
 
@@ -821,7 +836,11 @@ fn run<S: Storage>(
                     })();
                     let _ = reply.send(result);
                 }
-                Msg::Undo { redo, reply } => {
+                Msg::Undo { redo, review, reply } => {
+                    if review.is_some_and(|(version,live)| core.next_seq()!=version || !live()) {
+                        let _ = reply.send(None);
+                        continue;
+                    }
                     let (undone, result) = core.undo(t, wall, redo);
                     relabel(&mut core, &mut events, &mut waiting);
                     let _ = reply.send(undone);

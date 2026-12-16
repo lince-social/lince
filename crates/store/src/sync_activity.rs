@@ -139,6 +139,32 @@ pub async fn clear(pool: &SqlitePool) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// The latest retained diagnostic. Its sequence is never reused.
+///
+/// # Errors
+///
+/// Returns an error when the sequence query fails.
+pub async fn latest(pool:&SqlitePool)->Result<Option<i64>,StoreError> {
+    Ok(query_scalar("SELECT MAX(seq) FROM sync_activity").fetch_one(pool).await?)
+}
+
+/// Clear the reviewed history only if a new diagnostic has not arrived.
+/// The comparison and delete own the same writer transaction.
+///
+/// # Errors
+///
+/// Returns an error for a changed sequence or a failed transaction.
+pub async fn clear_reviewed(pool:&SqlitePool,through:Option<i64>)->Result<(),StoreError> {
+    let mut tx=write_tx(pool).await?;
+    let current:Option<i64>=query_scalar("SELECT MAX(seq) FROM sync_activity")
+        .fetch_one(&mut *tx).await?;
+    if current!=through {
+        return Err(protocol("Sync history changed. Review the new entries first."));
+    }
+    query("DELETE FROM sync_activity").execute(&mut *tx).await?;
+    tx.commit().await
+}
+
 /// Reads at most one descending page before the supplied sequence and within the age limit.
 ///
 /// # Errors

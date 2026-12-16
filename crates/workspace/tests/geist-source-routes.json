@@ -357,6 +357,150 @@
         "interface/src/geist/workspace.rs::tutorial",
         "interface/src/lesson.rs::tutorial"
       ]
+    },
+    "toolbar.Focus.focus.toggle": {
+      "cases": {
+        "positive": "a7d1a116cbc2cd45a2dba74ac7289f4d99424a0b1ec537ba070167a080288fd0/positive",
+        "refusal": "a7d1a116cbc2cd45a2dba74ac7289f4d99424a0b1ec537ba070167a080288fd0/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "focus.toggle",
+      "operation": "a7d1a116cbc2cd45a2dba74ac7289f4d99424a0b1ec537ba070167a080288fd0",
+      "reason": "The toolbar emits the same focus toggle wire command as the bound shortcut. The current keyboard owner decides whether to hold or release.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/commands.rs::stage_command"
+      ]
+    },
+    "toolbar.Tiling.tiling": {
+      "cases": {
+        "positive": "62a37783e3d08a25f6803734ac6e163436a03b1179021d28a06e89be20902cdd/positive",
+        "refusal": "62a37783e3d08a25f6803734ac6e163436a03b1179021d28a06e89be20902cdd/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "settings",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "tiling",
+      "operation": "62a37783e3d08a25f6803734ac6e163436a03b1179021d28a06e89be20902cdd",
+      "reason": "Read the current tiling setting and submit its inverse through the workspace settings owner.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/geist/workspace.rs::invoke"
+      ]
+    },
+    "toolbar.View.set-spatial": {
+      "cases": {
+        "positive": "7fc47b83696eb2735a0f5d41d1f94e4a454173f1bf3a63e423bd171ce72c41fa/positive",
+        "refusal": "7fc47b83696eb2735a0f5d41d1f94e4a454173f1bf3a63e423bd171ce72c41fa/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "workspace",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "set-spatial",
+      "operation": "7fc47b83696eb2735a0f5d41d1f94e4a454173f1bf3a63e423bd171ce72c41fa",
+      "reason": "Resolve the current workspace and toggle its spatial presentation through SetSpatial.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/geist/workspace.rs::invoke"
+      ]
+    },
+    "toolbar.Floor.activate": {
+      "cases": {
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "Activating this button opens the floor editor for its own workspace. The editor handles separate topology changes.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/canvas_host/topology.rs::floor_editor"
+      ]
+    },
+    "toolbar.Recenter.recenter": {
+      "cases": {
+        "positive": "c35f39942bdc222aea086f3a5dde5afcd0540e4778e763c3ae79e7c0df5ca81e/positive",
+        "refusal": "c35f39942bdc222aea086f3a5dde5afcd0540e4778e763c3ae79e7c0df5ca81e/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "recenter",
+      "operation": "c35f39942bdc222aea086f3a5dde5afcd0540e4778e763c3ae79e7c0df5ca81e",
+      "reason": "Submit the native Recenter camera operation for the current toolbar item and report the framing operation.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/geist/presentation.rs::invoke"
+      ]
+    },
+    "toolbar.BringHere.bring-here": {
+      "cases": {
+        "positive": "6807fe94dbc1a7413d05784603397f01a8412c09c6425f1243190d70c229252b/positive",
+        "refusal": "6807fe94dbc1a7413d05784603397f01a8412c09c6425f1243190d70c229252b/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "bring-here",
+      "operation": "6807fe94dbc1a7413d05784603397f01a8412c09c6425f1243190d70c229252b",
+      "reason": "Send the toolbar item's camera request to bring the current selection here. The toolbar also reports the move.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/geist/presentation.rs::invoke"
+      ]
+    },
+    "toolbar.ZoomOut.view.zoom-out": {
+      "cases": {
+        "positive": "6de5a9c5933a17cf019da6ba1a90b20b13ef7089760bb875ded5d983d4a7f10c/positive",
+        "refusal": "6de5a9c5933a17cf019da6ba1a90b20b13ef7089760bb875ded5d983d4a7f10c/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "view.zoom-out",
+      "operation": "6de5a9c5933a17cf019da6ba1a90b20b13ef7089760bb875ded5d983d4a7f10c",
+      "reason": "Zoom out by the reciprocal of the toolbar step through the view's camera control.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/commands.rs::stage_command"
+      ]
+    },
+    "toolbar.Percent.reset-zoom": {
+      "cases": {
+        "positive": "2cd0d72d89d92b391000ee3ee922645cd9b975287e5867466643ba0a70a39da6/positive",
+        "refusal": "2cd0d72d89d92b391000ee3ee922645cd9b975287e5867466643ba0a70a39da6/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "presentation",
+      "handler": "interface/src/geist/presentation.rs::invoke",
+      "member": "reset-zoom",
+      "operation": "2cd0d72d89d92b391000ee3ee922645cd9b975287e5867466643ba0a70a39da6",
+      "reason": "The zoom percentage is a button that requests ResetZoom. Its label follows the workspace zoom.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/geist/presentation.rs::invoke"
+      ]
+    },
+    "toolbar.ZoomIn.view.zoom-in": {
+      "cases": {
+        "positive": "f5fbf8b52224b1ac2ac479e5586891ea302bfd7f66630ffec5b847e6c69ba6f3/positive",
+        "refusal": "f5fbf8b52224b1ac2ac479e5586891ea302bfd7f66630ffec5b847e6c69ba6f3/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "shortcuts",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "view.zoom-in",
+      "operation": "f5fbf8b52224b1ac2ac479e5586891ea302bfd7f66630ffec5b847e6c69ba6f3",
+      "reason": "Zoom in by one toolbar step through the view's camera control.",
+      "via": [
+        "workspace/src/toolbar.rs::make_control",
+        "interface/src/commands.rs::stage_command"
+      ]
     }
   },
   "sources": [
@@ -701,6 +845,7 @@
     {"source":"cc0861886ffb3282e277779d0a5e62d66ee60f911053db24fe63c01299721e6b","at":"workspace/src/scene/views.rs::Action","targets":{"Open":"document.views","Reopen":"document.views","PickAt":"document.views","Pick":"document.views","Show":"document.views","Type":"document.views","Reexpress":"document.views","Undo":"document.views","Redo":"document.views"}},
     {"source":"885916678888e4cff4e8907c5dea164f1e7b1a36bd023726b8beb18e3ee6c944","at":"workspace/src/scene/presentations.rs::Action","targets":{"Open":"document.presentations","Reopen":"document.presentations","Present":"document.presentations","Close":"document.presentations","Select":"document.presentations","Input":"document.presentations","Type":"document.presentations","Population":"document.presentations","Cameras":"document.presentations"}},
     {"source":"40c03affa852c234f2916df3122820dd6c0ff8dd12872062831d3bf7394c0456","at":"workspace/src/item/properties.rs::page#3","targets":{"look::button":"look.button"}},
-    {"source":"db8243478b031e2931ce9f654ee59dc561fc1bb1e99fa3fce0ab3afeeeed3b1e","at":"workspace/src/tutorial.rs::TutorialOp","targets":{"Start":"workspace.tutorial","Mode":"workspace.tutorial","Close":"workspace.tutorial","Perform":"workspace.tutorial","Next":"workspace.tutorial","Skip":"workspace.tutorial","Continue":"workspace.tutorial","Retry":"workspace.tutorial","Keep":"workspace.tutorial","Discard":"workspace.tutorial"}}
+    {"source":"db8243478b031e2931ce9f654ee59dc561fc1bb1e99fa3fce0ab3afeeeed3b1e","at":"workspace/src/tutorial.rs::TutorialOp","targets":{"Start":"workspace.tutorial","Mode":"workspace.tutorial","Close":"workspace.tutorial","Perform":"workspace.tutorial","Next":"workspace.tutorial","Skip":"workspace.tutorial","Continue":"workspace.tutorial","Retry":"workspace.tutorial","Keep":"workspace.tutorial","Discard":"workspace.tutorial"}},
+    {"source":"75fbe484d4bc5fefad3209ecc4cedac19e617059bfeddf4ed8f6ec946a9952b6","at":"workspace/src/toolbar.rs::Control","targets":{"Focus":"toolbar.Focus.focus.toggle","Tiling":"toolbar.Tiling.tiling","View":"toolbar.View.set-spatial","Floor":"toolbar.Floor.activate","Recenter":"toolbar.Recenter.recenter","BringHere":"toolbar.BringHere.bring-here","ZoomOut":"toolbar.ZoomOut.view.zoom-out","Percent":"toolbar.Percent.reset-zoom","ZoomIn":"toolbar.ZoomIn.view.zoom-in"}}
   ]
 }

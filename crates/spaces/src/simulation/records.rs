@@ -1,4 +1,4 @@
-use super::{Castle, Command, Operation as Op, PREFIX, editing::text, sections::entry};
+use super::{Castle, Command, Operation as Op, editing::text, sections::entry};
 use lince_content::{
     reactive::RtExt,
     rows::{NodeIdx, Role, Semantics},
@@ -243,8 +243,7 @@ impl Castle {
             .iter()
             .filter_map(|r| Some((r["uid"].as_str()?.into(), r["revision"].as_i64()?)))
             .collect();
-        if let Ok(spec) = serde_json::to_string(&Command::Observe { records: selected }) {
-            let id = w.run(Some(self.item), None, &format!("{PREFIX}{spec}"));
+        if let Ok(id) = self.submit(w, &Command::Observe { records: selected }) {
             let n = w.bound_label(
                 parent,
                 LayoutStyle::default().w(Sizing::Fill(1.)),

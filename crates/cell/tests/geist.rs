@@ -359,6 +359,29 @@ async fn source_slots_reject_substitutions_duplicates_and_incompatible_clients()
     let clean = call(&engine, json!({"do":"coverage"})).await.unwrap();
     assert_eq!(clean["families"]["items"]["status"], "described");
     drop(lease);
+    // Even a full set of member names is insufficient when the only
+    // argument is an unresolvable reference. Repair just that reference.
+    let mut unresolved = catalog.clone();
+    unresolved["insight-update"] = json!({"oneOf":[
+        {"properties":{"op":{"const":"check"}}},
+        {"properties":{"op":{"const":"download-and-restart"}}},
+        {"properties":{"op":{"const":"automatic"},"on":{"$ref":"#/$defs/flag"}}}
+    ]});
+    let lease=attach("desktop",&unresolved);
+    let report=call(&engine,json!({"do":"coverage"})).await.unwrap();
+    let row=&report["families"]["insight-update"];
+    assert_eq!(row["status"],"unresolved","{row}");
+    assert_eq!(row["field_comparison"]["unresolved"],1);
+    assert_eq!(row["unmatched"],json!(["automatic"]));
+    assert_eq!(row["evidence"]["described"],2);
+    drop(lease);
+    unresolved["insight-update"]["$defs"]=json!({"flag":{"type":"boolean"}});
+    let lease=attach("desktop",&unresolved);
+    let report=call(&engine,json!({"do":"coverage"})).await.unwrap();
+    let row=&report["families"]["insight-update"];
+    assert_eq!(row["status"],"described","{row}");
+    assert_eq!(row["evidence"]["described"],3);
+    drop(lease);
     let mut wrong_type = catalog.clone();
     wrong_type["controls"] = json!({"oneOf":[{"properties":{
         "op":{"const":"text"},"args":{"properties":{"text":{"type":"integer"}}}

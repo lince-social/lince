@@ -6,12 +6,23 @@ pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(
     match (owner, family) {
         ("desktop","sync-organ") if matches!(member,"Cameras"|"ScanCamera") =>
             &[("desktop","park")],
+        ("desktop","insight-panel") if matches!(member,"download"|"restart") =>
+            &[("desktop","nested"),("desktop","null")],
+        ("desktop","insight-update") if member=="download-and-restart" =>
+            &[("desktop","nested"),("desktop","null")],
+        ("desktop","insight") if member=="download-update" =>
+            &[("desktop","nested"),("desktop","null")],
         ("desktop", "media-request") if member != "Library" => &[("desktop","park")],
         ("desktop", "speech") if member != "Inspect" => &[("desktop","park")],
         ("desktop", "call" | "call-start") => &[("desktop","park")],
         ("engine", _) if mounted_scene(family,member) =>
             &[("desktop", "nested"), ("desktop", "park"), ("desktop", "null")],
         ("desktop", "display") if member != "identify" => &[("desktop", "park")],
+        ("desktop", "desktop-mode" | "desktop-session") => &[("desktop","park")],
+        ("desktop", "desktop-preferences") if matches!(member,"mode"|"tablet"|"forget-tablet"|"display") =>
+            &[("desktop","park")],
+        ("desktop", "desktop-opening") if matches!(member,"probe"|"reapply") =>
+            &[("desktop","park")],
         ("desktop", "presentation" | "shortcuts" | "workspace" | "settings" | "files") =>
             &[("desktop", "nested"), ("desktop", "park")],
         ("desktop" | "design", _) =>
@@ -41,6 +52,16 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
         ("desktop", "files") => "interface/src/geist/files.rs::invoke",
         ("desktop", "display") => "interface/src/geist/display.rs::invoke",
+        ("desktop","topology"|"board-arrangement")=>"interface/src/geist/canvas.rs::invoke",
+        ("desktop","area-drawing")=>"interface/src/geist/canvas.rs::draw",
+        ("desktop","insight"|"insight-control"|"insight-panel"|"insight-update")=>
+            "interface/src/geist/insight.rs::invoke",
+        ("desktop","space-configuration"|"space-map"|"space-navigation"|"space-view")=>
+            "interface/src/geist/spaces.rs::invoke",
+        ("desktop","simulation-native"|"simulation-command")=>"interface/src/geist/simulation.rs::invoke",
+        ("desktop", "desktop-mode") => "interface/src/geist/preferences/mode.rs::invoke",
+        ("desktop", "desktop-preferences" | "desktop-opening" | "desktop-session") =>
+            "interface/src/geist/preferences.rs::invoke",
         ("desktop", name) if sync_panel::families().contains(&name) => "interface/src/geist/sync.rs::invoke",
         ("desktop", "studio" | "controller" | "controller-file" | "controller-service") =>
             "interface/src/driver/geist/owner.rs::invoke",
@@ -103,6 +124,24 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "organ" => "local component library",
         "files" => "mounted File Explorer and writable grant",
         "display" => "current arrangement of connected displays",
+        "board-arrangement" => "saved Kanban placement in the active workspace",
+        "topology" if member=="undo"=>"global-scene-history with the current editor UID in args.editor",
+        "shortcuts" if matches!(member,"edit.undo"|"edit.redo")=>"global-scene-history with empty part",
+        "workspace" if member=="run-command"=>"global-scene-history for undo and redo, otherwise empty subject and part",
+        "topology" => "saved topology placement in the active workspace",
+        "area-drawing" => "active workspace UID and complete outline in logical pixels",
+        "insight-control" => "Record UID and index in its current declared controls",
+        "insight" if member=="record-control" => "current Record control selection",
+        "insight" if member.starts_with("sync-") => "local sync diagnostic history",
+        "insight"|"insight-panel"|"insight-update" => "local Information service",
+        "space-configuration" => "mounted Configuration panel",
+        "space-map" => "mounted Map sources panel",
+        "space-navigation"|"space-view" => "mounted Map placement",
+        "simulation-native"|"simulation-command"=>"mounted Simulation Castle",
+        "desktop-preferences" => "local desktop preferences and prepared program drafts",
+        "desktop-opening" => "opening rules of the current desktop",
+        "desktop-mode" => "named Park output and its current trial",
+        "desktop-session" => "Park automation grant or active capture session",
         name if sync_panel::families().contains(&name) => "mounted Sync placement and matching panel page",
         "studio" | "controller" | "controller-file" | "controller-service" => "mounted Laboratory placement with Geist studio open",
         "media-request" | "speech" => "mounted media panel and current device session",
@@ -141,6 +180,11 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
     match family {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
         | "files" | "display"
+        | "board-arrangement" | "topology" | "area-drawing"
+        | "insight" | "insight-control" | "insight-panel" | "insight-update"
+        | "space-configuration" | "space-map" | "space-navigation" | "space-view"
+        | "simulation-native" | "simulation-command"
+        | "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session"
         | "studio" | "controller" | "controller-file" | "controller-service"
         | "media-request" | "speech" | "video" | "call" | "call-start"
         | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
@@ -171,10 +215,19 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
 }
 
 pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
+    if inventory()[family]["metadata"][member]["private_preparation"]==true {
+        return Some("Prepare the exact operation on the mounted panel. Only null args are allowed.");
+    }
     if sync_panel::families().contains(&family) && sync_panel::private(family,member) {
         return Some("Requires direct one-use preparation on the panel. Only null args cross the binding.");
     }
     match (family, member) {
+        ("topology","undo")=>Some("Requires a global-scene-history grant and review at the current scene version"),
+        ("shortcuts","edit.undo"|"edit.redo")=>Some("Requires explicit global-scene-history authority"),
+        ("workspace","run-command")=>Some("Undo and redo require explicit global-scene-history authority"),
+        ("insight","check-updates"|"download-update"|"automatic-updates")
+        | ("insight-panel","check"|"download"|"automatic"|"restart") | ("insight-update",_) =>
+            Some("One direct Information page permission for this operation and service state, valid up to 60 seconds"),
         ("replies", "notifications") => Some("Local operator only, unavailable to assistant turns"),
         ("services.fiote", "AgentPermission" | "AgentQuestionAnswer") =>
             Some("Only the operator can answer a pending question or grant permission in the direct session"),
@@ -263,9 +316,151 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         ("replies","notifications") => "cell/src/geist/services.rs::handle",
         ("design", "desk") => "interface/src/geist/design/edits.rs::invoke",
         ("desktop-reads", "display") => "interface/src/geist/display.rs::invoke",
+        ("desktop-preferences", "arrangement") => "interface/src/geist/display.rs::invoke",
+        ("desktop-preferences", "mode") => "interface/src/geist/preferences/mode.rs::invoke",
+        ("insight-panel","park-waits"|"checks-disabled") => "interface/src/geist/insight.rs::read",
+        ("insight-control",_)|("insight","record-control"|"sync-keep"|"sync-history"|"sync-clear")=>
+            "interface/src/geist/insight.rs::run",
         _ => path(owner, family),
     };
     add("owner", entry)?;
+    if matches!(family,"space-configuration"|"space-map"|"space-navigation"|"space-view") {
+        add("mounted endpoint","interface/src/geist/spaces.rs::endpoint")?;
+        add("review","interface/src/geist/spaces.rs::check")?;
+        if declaration["metadata"][member]["private_preparation"]==true {
+            add("local preparation","interface/src/geist/spaces.rs::mount")?;
+        } else {
+            add("public request","interface/src/geist/spaces.rs::parse")?;
+        }
+        add("native delivery","interface/src/geist/spaces.rs::dispatch")?;
+        add("mounted request",match (family,member) {
+            ("space-configuration",_)=>"spaces/src/configuration.rs::request",
+            ("space-map",_)=>"spaces/src/map.rs::request",
+            ("space-navigation",_)=>"spaces/src/map/navigation.rs::nav_job",
+            ("space-view","Feed"|"Paint")=>"spaces/src/map/castle.rs::refresh",
+            ("space-view",_)=>"spaces/src/map/castle.rs::run",
+            _=>unreachable!(),
+        })?;
+    }
+    if matches!(family,"simulation-native"|"simulation-command") {
+        add("native arguments","interface/src/geist/simulation.rs::describe")?;
+        add("mounted Castle","interface/src/geist/simulation.rs::register")?;
+        add("current draft","spaces/src/simulation/controls.rs::review")?;
+        add("queued command","spaces/src/simulation/controls.rs::submit")?;
+        add("cancel","interface/src/geist/simulation.rs::retire")?;
+    }
+    if matches!(family,"insight"|"insight-control"|"insight-panel"|"insight-update") {
+        add("typed request","interface/src/geist/insight.rs::argument")?;
+        if entry=="interface/src/geist/insight.rs::run" {
+            add("native action","interface/src/geist/insight.rs::data_action")?;
+            add("review","interface/src/adapter/insight.rs::prepare")?;
+            add("apply","interface/src/adapter/insight.rs::perform")?;
+            match member {
+                "sync-keep"|"sync-history"=>add("retention","engine/src/sync_service.rs::set_sync_history_policy")?,
+                "sync-clear"=>add("clear reviewed history","store/src/sync_activity.rs::clear_reviewed")?,
+                _=>{
+                    add("current control","interface/src/adapter/insight.rs::record_change")?;
+                    if member!="quantity" {add("allowed change","interface/src/adapter/insight.rs::declared_change")?;}
+                }
+            }
+        } else {
+            add("visible Information rows","insight/src/information.rs::controls")?;
+            if matches!(member,"park-waits"|"checks-disabled") {
+                add("visibility","interface/src/geist/insight/updates.rs::marker")?;
+            } else {
+                add("operator-only control","insight/src/information.rs::update_controls")?;
+                add("one-use permission","interface/src/geist/insight/updates.rs::install")?;
+                add("consume","interface/src/geist/insight/updates.rs::invoke")?;
+                if member=="restart" {
+                    add("save before restart","interface/src/insight.rs::restart_when_saved")?;
+                } else {
+                    add("update command","interface/src/adapter/insight.rs::update_command")?;
+                    add("native queue","cell/src/information.rs::request_reviewed")?;
+                    add("checked service","utils/src/self_update.rs::run_checked_watch_loop")?;
+                    add("candidate guard","cell/src/information.rs::accept")?;
+                    add("service","cell/src/information.rs::handle")?;
+                }
+            }
+        }
+    }
+    if family=="area-drawing" {
+        add("complete gesture","interface/src/area_draw.rs::finished")?;
+        add("area delivery","workspace/src/areas.rs::create")?;
+    }
+    if matches!(family,"topology"|"board-arrangement") {
+        add("placement dispatch","interface/src/geist/features.rs::dispatch")?;
+        add("placement and history scope","interface/src/geist/canvas.rs::placement")?;
+        add("scene owner","interface/src/canvas_host/topology/behavior.rs::perform")?;
+        add("reviewed canvas","interface/src/canvas_host/topology/behavior/canvas.rs::perform")?;
+        if family=="board-arrangement" {
+            add("board edits","interface/src/canvas_host/kanban/arrange.rs::plan")?;
+        } else {
+            add("typed topology","interface/src/canvas_host/topology/behavior/typed.rs::topology")?;
+            add("selection","interface/src/canvas_host/topology.rs::check_material_selection")?;
+            match member {
+                "read"=>add("scene projection","interface/src/canvas_host/topology/behavior/canvas.rs::read")?,
+                "collect-variants"=>{
+                    add("reviewed packages","interface/src/canvas_host/topology/copies.rs::inventory")?;
+                    add("retire","interface/src/canvas_host/topology/copies.rs::retire")?;
+                }
+                "mesh-copies"=>{
+                    add("target check","interface/src/canvas_host/topology/copies.rs::checked_targets")?;
+                    add("copy changes","interface/src/canvas_host/topology/copies.rs::edit_targets")?;
+                }
+                "undo"=>{
+                    add("reviewed undo","interface/src/adding.rs::undo_at")?;
+                    add("checked journal","journal/src/service.rs::undo_at")?;
+                }
+                _=>add("topology edits","interface/src/canvas_host/topology.rs::edit")?,
+            }
+        }
+    }
+    if matches!(family,"simulation"|"simulation-edits"|"simulation-reads") {
+        add("private arguments","interface/src/geist/design/simulation.rs::signatures")?;
+        add("bounded request","interface/src/geist/design/simulation.rs::parse")?;
+    }
+    if matches!(family,"desktop-mode"|"desktop-preferences"|"desktop-opening"|"desktop-session") {
+        add("operation arguments","interface/src/geist/preferences.rs::argument")?;
+        add("desktop options","interface/src/geist/preferences.rs::read")?;
+        match (family,member) {
+            ("desktop-session",_) =>
+                add("session authorization","interface/src/geist/preferences.rs::session_change")?,
+            ("desktop-mode",_) | ("desktop-preferences","mode") => {
+                add("Stage job","interface/src/geist/display.rs::dispatch")?;
+                add("display state","interface/src/geist/display.rs::snapshot")?;
+                add("available modes","stage/src/stage/input.rs::output_modes")?;
+                add("current mode trial","stage/src/stage/input.rs::confirmable_mode_trial")?;
+                if matches!(member,"mode"|"try") {
+                    add("temporary mode","stage/src/stage/input.rs::try_output_mode")?;
+                    add("expiry","stage/src/stage/input.rs::mode_trial_tick")?;
+                }
+                if matches!(member,"mode"|"keep") {
+                    add("confirm mode","stage/src/stage/input.rs::keep_output_mode")?;
+                }
+                if matches!(member,"mode"|"revert") {
+                    add("restore mode","stage/src/stage/input.rs::revert_output_mode")?;
+                }
+            }
+            ("desktop-preferences","arrangement") => {
+                add("arrangement","interface/src/geist/preferences.rs::arrangement")?;
+                add("Stage job","interface/src/geist/display.rs::dispatch")?;
+                add("arrangement effect","interface/src/desktop_settings/arrangement.rs::perform")?;
+            }
+            ("desktop-opening",_) | ("desktop-preferences","opening") => {
+                add("settings authorization","interface/src/geist/preferences/changes.rs::resolve")?;
+                add("opening rules","interface/src/geist/preferences/changes.rs::opening")?;
+            }
+            ("desktop-preferences","program"|"external") => {
+                add("settings authorization","interface/src/geist/preferences/changes.rs::resolve")?;
+                add("local draft","interface/src/geist/preferences/pending.rs::install")?;
+                add("current row","interface/src/geist/preferences/pending.rs::current")?;
+                add("operator selection","interface/src/geist/preferences/pending.rs::verify")?;
+            }
+            ("desktop-preferences",_) =>
+                add("settings authorization","interface/src/geist/preferences/changes.rs::resolve")?,
+            _=>{}
+        }
+    }
     if owner=="services" {
         add("transport signature","transport/src/protocol/arguments.rs::frame_arguments")?;
     }
@@ -434,7 +629,8 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     row["contract"]["action"] = json!({"member":address,"version":1,"owner":owner,
         "requires_parent":!declaration["parent"].is_null(),"direct_management":family=="geist"});
     let mode = match (owner,family,member) {
-        ("protein",_,_) | (_, "desktop-reads",_) |
+        ("protein",_,_) | (_, "desktop-reads",_) | (_,"topology","read") |
+        (_,"insight-panel","park-waits"|"checks-disabled") |
         (_, "laboratory-members","jobs"|"form"|"ports"|"inspect"|"output"|"library") |
         (_, "form-ops"|"form-effects"|"form-triggers"|"port-conversions"|"port-causality",_) |
         (_, "simulation", "status"|"quantity") | (_, "simulation-reads",_) => "read",

@@ -70,7 +70,7 @@ fn row(uid: &str, kind: &str, data: J) -> J {
 }
 
 /// The information service's state in the components' words.
-fn info(i: &cell::information::Information) -> Info {
+pub(crate) fn info(i: &cell::information::Information) -> Info {
     use cell::information::{Availability as A, UpdatePhase as P};
     let text = |s: &str| Arc::<str>::from(s);
     Info {
@@ -558,13 +558,11 @@ fn card_state(data: &J) -> J {
     json!({ "record": data["record"], "resource": data["resource"], "local": data["local"].is_object(), "cached": data["cached"], "related": related, "quantities": quantities, "actions": actions })
 }
 
-/// Applies the control Record `record` declares at that place of its own list (SV71): read again
-/// from the Record, so only what it declares now is done.
-async fn record_control(
-    engine: &engine::Engine,
-    record: &str,
-    control: Control,
-) -> Result<(), String> {
+/// Shared by the card and the behavior review. Only the current declaration
+/// at this index can supply an action. A caller never supplies action JSON.
+pub(crate) async fn record_change(
+    engine:&engine::Engine,record:&str,control:Control,
+) -> Result<engine::actions::Action,String> {
     let data = inspect(engine, record).await?;
     let uid = data["record"].as_str().unwrap_or(record);
     let action = match control {
@@ -580,11 +578,7 @@ async fn record_control(
         Control::Action(i) => declared_change(&data["controls"]["actions"][i as usize]["action"])
             .ok_or("This Record no longer declares that change.")?,
     };
-    engine
-        .act(action, None)
-        .await
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+    Ok(action)
 }
 
 /// Opening a source (SV7–SV19): the engine's own source command through the local Cell, its
@@ -716,29 +710,12 @@ impl super::Adapter {
     /// Does Insight action `action` and answers its receipt; a refusal carries the reason the
     /// page shows (IF11, IF17, IF38).
     pub(super) async fn insight_action(&mut self, id: MutationId, action: InsightAction) {
-        use cell::information::UpdateCommand;
-        let result = match action {
-            InsightAction::CheckUpdates => self.insight_update(UpdateCommand::Check),
-            InsightAction::AutomaticUpdates { on } => {
-                self.insight_update(UpdateCommand::Automatic(on))
-            }
-            InsightAction::DownloadUpdate => self.insight_update(UpdateCommand::DownloadAndRestart),
-            InsightAction::SyncKeep { days } => {
-                policy(&self.runtime.engine, |r| {
-                    r.seconds = u64::from(days) * 86_400
-                })
-                .await
-            }
-            InsightAction::SyncHistory { on } => {
-                policy(&self.runtime.engine, |r| r.enabled = on).await
-            }
-            InsightAction::SyncClear => {
-                store::sync_activity::clear(&self.runtime.engine.store.pool)
-                    .await
-                    .map_err(|e| e.to_string())
-            }
-            InsightAction::RecordControl { record, control } => {
-                record_control(&self.runtime.engine, &record, control).await
+        let result=if let Some(command)=update_command(&action) {
+            self.insight_update(command)
+        } else {
+            match prepare(&self.runtime.engine,&action).await {
+                Ok(change)=>perform(&self.runtime.engine,change).await,
+                Err(reason)=>Err(reason),
             }
         };
         self.receipt(
@@ -761,24 +738,51 @@ impl super::Adapter {
     }
 }
 
-/// Changes the sync history's policy, keeping what `change` leaves (IF37, IF39).
-async fn policy(
-    engine: &engine::Engine,
-    change: impl FnOnce(&mut nucleus::sync::Retention),
-) -> Result<(), String> {
-    let mut policy = engine
-        .sync_overview(None)
-        .await
-        .map_err(|e| e.to_string())?
-        .retention;
-    change(&mut policy);
-    if !policy.valid() {
-        return Err("Invalid sync history limits".into());
+/// The same three native requests are used by the page and by one-use
+/// operator decisions. The page owns the restart itself.
+pub(crate) fn update_command(action:&InsightAction)->Option<cell::information::UpdateCommand> {
+    use cell::information::UpdateCommand;
+    Some(match action {
+        InsightAction::CheckUpdates=>UpdateCommand::Check,
+        InsightAction::AutomaticUpdates{on}=>UpdateCommand::Automatic(*on),
+        InsightAction::DownloadUpdate=>UpdateCommand::DownloadAndRestart,
+        _=>return None,
+    })
+}
+
+#[derive(serde::Serialize)]
+pub(crate) enum Change {
+    Policy{before:nucleus::sync::Retention,after:nucleus::sync::Retention},
+    Clear{through:Option<i64>},
+    Record(Box<engine::actions::Action>),
+}
+
+pub(crate) async fn prepare(engine:&engine::Engine,action:&InsightAction)->Result<Change,String> {
+    let pool=&engine.store.pool;
+    Ok(match action {
+        InsightAction::SyncKeep{..}|InsightAction::SyncHistory{..}=>{
+            let before=store::sync_activity::retention(pool).await.map_err(|e|e.to_string())?;
+            let mut after=before;
+            if let InsightAction::SyncKeep{days}=action {after.seconds=u64::from(*days)*86_400;}
+            if let InsightAction::SyncHistory{on}=action {after.enabled=*on;}
+            if !after.valid() {return Err("Invalid sync history limits".into());}
+            Change::Policy{before,after}
+        }
+        InsightAction::SyncClear=>Change::Clear{through:store::sync_activity::latest(pool)
+            .await.map_err(|e|e.to_string())?},
+        InsightAction::RecordControl{record,control}=>Change::Record(Box::new(
+            record_change(engine,record,*control).await?)),
+        _=>return Err("Use an Information page update decision".into()),
+    })
+}
+
+pub(crate) async fn perform(engine:&engine::Engine,change:Change)->Result<(),String> {
+    match change {
+        Change::Policy{after,..}=>engine.set_sync_history_policy(after).await.map_err(|e|e.to_string()),
+        Change::Clear{through}=>store::sync_activity::clear_reviewed(&engine.store.pool,through)
+            .await.map_err(|e|e.to_string()),
+        Change::Record(action)=>engine.act(*action,None).await.map(|_|()).map_err(|e|e.to_string()),
     }
-    engine
-        .set_sync_history_policy(policy)
-        .await
-        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::sync::Arc;
 
 pub const PREFIX: &str = "spaces.simulation ";
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Folder {
     #[default]
     Private,
@@ -17,7 +17,7 @@ pub enum Folder {
     WithinOutput(String),
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Draft {
     pub scenario: String,
@@ -51,7 +51,7 @@ impl Default for Draft {
         }
     }
 }
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 pub enum Operation {
     Run,
     Pause,
@@ -75,7 +75,8 @@ pub enum Operation {
     SaveCase,
     Lingua,
 }
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub enum Command {
     Start {
         draft: Draft,

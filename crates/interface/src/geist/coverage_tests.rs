@@ -17,11 +17,15 @@ mod placement_tests;
 mod media_tests;
 mod media_controls_tests;
 mod sync_tests;
+mod spaces_tests;
+mod preferences_tests;
 mod files_tests;
+mod insight_tests;
 mod display_tests;
 mod events_tests;
 mod library_tests;
 mod simulation_tests;
+mod simulation_native_tests;
 mod design_tests;
 mod scene_tests;
 mod selection_tests;
@@ -89,9 +93,22 @@ fn shortcuts(w:&mut World, cases:&mut Cases) {
     let defaults = commands::stage_bindings(&table,&Bindings::default(),true);
     for (index,command) in table.iter().enumerate() {
         let id = command.id.as_ref();
-        let call = desktop(&format!("command/{id}"),Value::Null);
+        let mut call = desktop(&format!("command/{id}"),Value::Null);
         let path = commands::path_of(id);
         assert_eq!(commands::id_of(&path),Some(id));
+        let mut restricted=call.clone();
+        restricted.subject=Pid::generate().ulid();
+        assert!(handle(w,Intent::Check(restricted.clone()),true).is_err());
+        restricted.member="workspace/run-command".into();
+        restricted.args=json!(path);
+        assert!(handle(w,Intent::Check(restricted.clone()),true).is_err());
+        if matches!(id,"edit.undo"|"edit.redo") {
+            assert!(handle(w,Intent::Check(call.clone()),true).is_err());
+            call.subject=canvas::HISTORY.into();
+            restricted.subject=canvas::HISTORY.into();
+            let approved=handle(w,Intent::Check(restricted),true).unwrap();
+            assert_eq!(approved["review"],true);
+        }
         if commands::held(id) || commands::dragged(id) {
             // These controls are physical chords, never one-shot commands.
             // Check the real keyboard/pointer registration and its removal
@@ -361,9 +378,16 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     let mut failures=Vec::<String>::new();
     for family in [
         "media", "media-events", "desktop-reads", "desktop-events", "bench", "motions",
+        "space-configuration", "space-map", "space-navigation", "space-view",
         "group-selectors", "media-request", "speech", "video", "call", "call-start",
     ] {
-        let owner=&report["families"][family];
+        if !report["families"][family].is_object() {
+            failures.push(format!("Missing required desktop family {family}"));
+        }
+    }
+    for (family,owner) in report["families"].as_object().unwrap() {
+        if owner["status"] == "unavailable"
+            && !matches!(owner["owner"].as_str(),Some("desktop"|"design")) { continue; }
         if owner["status"] != "described" || owner["field_comparison"]["unresolved"] != 0 {
             failures.push(format!("{family} status {} fields {} mismatches {}",
                 owner["status"],owner["field_comparison"],owner["invalid"]));
@@ -394,6 +418,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
         }};
     }
     group!(controls,out,controls_tests::exercise(&mut out));
+    group!(insight,out,Box::pin(insight_tests::exercise(&mut out)).await);
     group!(placement,out,Box::pin(placement_tests::exercise(&mut out)).await);
     group!(transfer,out,transfer_tests::exercise(&mut out));
     group!(bench,out,Box::pin(bench_tests::exercise(&mut out)).await);
@@ -402,7 +427,9 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(square,out,media_tests::mounted(&mut out));
     group!(media,out,media_tests::pipeline(&mut out));
     group!(media_controls,out,media_controls_tests::exercise(&mut out));
+    group!(spaces,out,Box::pin(spaces_tests::exercise(&mut out)).await);
     group!(sync,out,Box::pin(sync_tests::exercise(&engine,&mut out)).await);
+    group!(preferences,out,preferences_tests::exercise(&mut out));
     group!(instructions,out,media_tests::instructions(&mut out));
     group!(files,out,files_tests::exercise(stage.w(),&mut out));
     group!(display,out,display_tests::exercise(stage.w(),&mut out));
@@ -412,6 +439,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(presentation,out,presentation_tests::exercise(&mut stage,&mut out));
     group!(library,out,library_tests::exercise(stage.w(),&mut out));
     group!(simulation,out,Box::pin(simulation_tests::exercise(&engine,&mut out)).await);
+    group!(simulation_native,out,Box::pin(simulation_native_tests::exercise(&mut out)).await);
     group!(design,out,Box::pin(design_tests::exercise(&mut stage,&engine,dir.path(),&mut out)).await);
     group!(store,out,store_cases(stage.w(),&mut out,&names));
     group!(document,out,Box::pin(document_tests::exercise(&mut out)).await);

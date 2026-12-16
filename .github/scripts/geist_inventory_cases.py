@@ -30,6 +30,21 @@ class MultiTarget(unittest.TestCase):
             list(API["source_routes"](self.review))
 
 
+class Standalone(unittest.TestCase):
+    def test_protocol_review_requires_a_library_without_resolved_consumers(self):
+        check = API["check_standalone"]
+        graph = [{"name": "host"}]
+        package = {"entry_points": ["crates/host/src/lib.rs"]}
+        check("host", package, graph)
+        for dependency in ("host", "host 0.1.0", "host 0.1.0 (path+file:///test)"):
+            with self.assertRaises(ValueError):
+                check("host", package, [*graph, {"name": "client", "dependencies": [dependency]}])
+        with self.assertRaises(ValueError):
+            check("host", package, [])
+        with self.assertRaises(ValueError):
+            check("host", {"entry_points": ["crates/host/src/main.rs"]}, graph)
+
+
 class Modules(unittest.TestCase):
     def test_nested_fixture_uses_the_same_boundary_as_its_parent(self):
         for file in ("geist/coverage_tests.rs", "geist/coverage_tests/chair_tests/voice.rs",

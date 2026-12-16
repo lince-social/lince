@@ -133,6 +133,11 @@ fn client(name: &str) -> Result<&'static str, String> {
         | "properties" | "shortcuts" | "items" | "builders" | "bench" | "media" | "desktop-reads" | "desktop-events" | "motions" | "group-selectors" => "desktop",
         "organ" | "castle" | "placement" | "transfer-simulation" | "mesh" => "desktop",
         "studio" | "controller" | "controller-file" | "controller-service" => "desktop",
+        "desktop-preferences" | "desktop-opening" | "desktop-mode" | "desktop-session" => "desktop",
+        "board-arrangement" | "topology" | "area-drawing" => "desktop",
+        "insight"|"insight-control"|"insight-panel"|"insight-update" => "desktop",
+        "space-configuration"|"space-map"|"space-navigation"|"space-view"
+        |"simulation-native"|"simulation-command"=>"desktop",
         "media-request" | "speech" | "video" | "call" | "call-start" => "desktop",
         "design" | "desk" | "imported" | "simulation" | "simulation-edits" | "simulation-reads" => "design",
         "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" => "laboratory",
@@ -154,6 +159,14 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
     let v = match name {
         id if sync_panel::families().contains(&id) => return Some(json!({
             "enum":owner[name],"owner_arguments":owner["sync_arguments"][name]})),
+        "space-configuration"|"space-map"|"space-navigation"|"space-view"=>return Some(json!({
+            "enum":owner[name],"owner_arguments":owner["space_arguments"].get(name)?})),
+        "simulation-native"|"simulation-command"=>{
+            let key=if name=="simulation-native"{"simulation_operation_schema"}else{"simulation_command_schema"};
+            let mut schema=owner.get(key)?.as_object()?.clone();
+            schema.insert("owner_arguments".into(),owner["simulation_arguments"].get(name)?.clone());
+            return Some(json!({"enum":owner[name],"owner_variants":schema}));
+        }
         "call-start" => {
             let names=owner[name]["enum"].as_array()?;
             let mut schemas=json!({});
@@ -167,8 +180,15 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
                 json!({"enum":owner["commands"].as_array()?.iter().filter_map(|c|c["member"].as_str()?.strip_prefix("command/")).collect::<Vec<_>>()}),
             );
         }
-        "settings" => &owner["workspace"]["$defs"]["Setting"],
-        "properties" => &owner["component"]["$defs"]["Property"],
+        "settings" | "properties" => {
+            // A nested owner still resolves references in the document
+            // that declared it. Setting::Inspect needs the Inspect enum.
+            let (group,key)=if name=="settings" {("workspace","Setting")} else {("component","Property")};
+            let defs=&owner[group]["$defs"];
+            let mut schema=defs.get(key)?.as_object()?.clone();
+            schema.insert("$defs".into(),defs.clone());
+            return Some(Value::Object(schema));
+        }
         "jobs" | "methods" | "model" => return Some(json!({
             "enum":owner["commands"][name], "owner_arguments":owner["commands"]["arguments"][name],
         })),
@@ -207,7 +227,7 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
                         _ => (op!="proposal" && !op.starts_with("edit/")).then_some(op),
                     }
                 }).collect::<Vec<_>>();
-            return Some(json!({"enum":members}));
+            return Some(json!({"enum":members,"owner_arguments":v["signatures"].get(name)?}));
         }
         "engineering" | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" => {
             let spec = &owner["engineering"];
@@ -344,6 +364,7 @@ fn registrations(
 struct Counts {
     declared: usize,
     described: usize,
+    unresolved_fields: usize,
     missing: usize,
     unavailable: usize,
     duplicate: usize,
@@ -465,6 +486,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
                 stale
                     || !ids.contains(*id)
                     || rejected.contains(*id)
+                    || review.pending.contains_key(id.as_str())
                     || duplicate.contains(id.as_str())
                     || native_duplicate.contains(id.as_str())
             })
@@ -478,10 +500,12 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
             "duplicate"
         } else if !invalid.is_empty() {
             "invalid"
-        } else if !missing.is_empty() {
+        } else if !expected.is_subset(&ids) {
             "missing"
         } else if !additional.is_empty() {
             "unclassified"
+        } else if review.unresolved_fields != 0 {
+            "unresolved"
         } else {
             "described"
         };
@@ -489,6 +513,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
             counts.declared += required.len();
             counts.duplicate += duplicate.len() + native_duplicate.len();
             counts.invalid += invalid.len();
+            counts.unresolved_fields += review.unresolved_fields;
             counts.additional += additional.len();
             counts.stale += usize::from(stale) * required.len();
             if unavailable {
@@ -575,6 +600,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
         .map(|(n, _)| n)
         .collect::<Vec<_>>();
     let status = if totals.missing != 0
+        || totals.unresolved_fields != 0
         || totals.invalid != 0
         || totals.duplicate != 0
         || totals.additional != 0
@@ -588,7 +614,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
     };
     let implementation = report::implementation(&families, &extensions, &totals)?;
     let summary = format!(
-        "{} of {} source operations described. {} missing, {} unavailable, {} duplicate, {} invalid, {} stale, {} additional. {} unclassified extensions. Runtime behavior is unmeasured.",
+        "{} of {} source operations described. {} missing, {} unavailable, {} duplicate, {} invalid, {} stale, {} additional. {} unresolved fields. {} unclassified extensions. Runtime behavior is unmeasured.",
         totals.described,
         totals.declared,
         totals.missing,
@@ -597,6 +623,7 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
         totals.invalid,
         totals.stale,
         totals.additional,
+        totals.unresolved_fields,
         unclassified.len()
     );
     Ok(

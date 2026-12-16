@@ -130,26 +130,47 @@ impl Adapter {
         let Some(body) = spec.strip_prefix(PREFIX) else {
             return false;
         };
+        self.runs.start(id, false, self.simulations.clone().work(self.runtime.clone(), id, body));
+        true
+    }
+}
+
+#[cfg(test)]
+pub(crate) struct Fixture(Service, cell::CellRuntime);
+
+#[cfg(test)]
+impl Fixture {
+    pub(crate) fn new(root: PathBuf, cell: cell::CellRuntime) -> Self {
+        Self(Service::new(Some(root)), cell)
+    }
+
+    pub(crate) fn work(&self, id: MutationId, spec: &str)
+        -> impl FnOnce(RunCtx) -> super::Work + Send + 'static + use<>
+    {
+        self.0.clone().work(self.1.clone(), id, spec.strip_prefix(PREFIX).unwrap())
+    }
+}
+
+impl Service {
+    fn work(self, cell: cell::CellRuntime, id: MutationId, body: &str)
+        -> impl FnOnce(RunCtx) -> super::Work + Send + 'static + use<>
+    {
         let cmd = if body.len() <= 3 * 1024 * 1024 {
             serde_json::from_str(body).map_err(|e| e.to_string())
         } else {
             Err("Simulation setup is too large".into())
         };
-        let service = self.simulations.clone();
-        let cell = self.runtime.clone();
-        self.runs.start(id, false, move |ctx| {
+        move |ctx| -> super::Work {
             Box::pin(async move {
-                let answer = service
+                let answer = self
                     .request(cell, id, cmd?, ctx)
                     .await
                     .map_err(|e| e.to_string())?;
                 Ok(Some(Reply::new(Arc::new(answer))))
             })
-        });
-        true
+        }
     }
-}
-impl Service {
+
     async fn request(
         self,
         cell: cell::CellRuntime,

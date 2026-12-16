@@ -43,6 +43,7 @@ pub struct NullHost {
     /// Frames presented, per output (for tests).
     pub presented: Vec<u64>,
     simulated: Option<Vec<super::OutputState>>,
+    modes: Vec<Vec<super::OutputMode>>,
     refuse_next_change: bool,
 }
 
@@ -114,6 +115,7 @@ impl NullHost {
             outs,
             presented,
             simulated: None,
+            modes: Vec::new(),
             refuse_next_change: false,
         })
     }
@@ -125,6 +127,16 @@ impl NullHost {
             enabled:true, scale:output.scale, position:None, adaptive_sync:false,
             adaptive_sync_capable:true, rotation:super::magnify::QuarterTurn::Normal,
         }).collect());
+        // A second refresh rate lets Stage exercise the real transactional
+        // trial and its rollback without replacing the headless frame buffers.
+        self.modes = self.descs.iter().map(|d| {
+            let rate = (1e12 / d.period_ns.max(1) as f64).round() as u32;
+            let alternate = if rate == 30_000 {60_000} else {30_000};
+            [rate,alternate].into_iter().map(|refresh_mhz| super::OutputMode {
+                width:d.width, height:d.height, refresh_mhz,
+                preferred:refresh_mhz==rate, current:refresh_mhz==rate,
+            }).collect()
+        }).collect();
     }
 
     /// Exercise recovery after a failed virtual modeset without touching a device.
@@ -151,6 +163,27 @@ impl Host for NullHost {
 
     fn output_state(&self, o: OutputId) -> Option<super::OutputState> {
         self.simulated.as_ref()?.get(o).copied()
+    }
+
+    fn output_modes(&self, o: OutputId) -> Vec<super::OutputMode> {
+        self.modes.get(o).cloned().unwrap_or_default()
+    }
+
+    fn set_output_mode(&mut self, o: OutputId, width:u32, height:u32, refresh_mhz:u32) -> Result<(),String> {
+        if std::mem::take(&mut self.refuse_next_change) {
+            return Err("The virtual display refused this mode".into());
+        }
+        let modes = self.modes.get_mut(o).ok_or("No simulated display controls")?;
+        let index = modes.iter().position(|m|
+            (m.width,m.height,m.refresh_mhz)==(width,height,refresh_mhz)
+        ).ok_or("Unknown simulated display mode")?;
+        for (i,mode) in modes.iter_mut().enumerate() {
+            mode.current = i==index;
+        }
+        let mut desc = self.descs[o].clone();
+        desc.period_ns = (1e12 / f64::from(refresh_mhz.max(1))).round() as u64;
+        self.set_output(o,desc);
+        Ok(())
     }
 
     fn change_output(&mut self, o: OutputId, change:super::OutputChange) -> Result<(),String> {

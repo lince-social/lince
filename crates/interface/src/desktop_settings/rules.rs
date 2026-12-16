@@ -101,7 +101,7 @@ fn shown(rule: &Rule) -> page::Rule {
 
 /// The editor's rule as the product's, at `revision`; a property the product does not list is
 /// refused.
-fn stored(rule: &page::Rule, revision: u64) -> Result<Rule, String> {
+pub(super) fn stored(rule: &page::Rule, revision: u64) -> Result<Rule, String> {
     let conditions = rule
         .conditions
         .iter()

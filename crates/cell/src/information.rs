@@ -36,14 +36,49 @@ pub struct Information {
 #[derive(Clone)]
 pub struct InformationChannel {
     pub state: watch::Receiver<Information>,
-    requests: mpsc::Sender<UpdateCommand>,
+    requests: mpsc::Sender<UpdateRequest>,
+}
+
+/// An approval for a particular candidate may not migrate to a later
+/// update while the request waits in the queue.
+pub struct UpdateRequest {
+    command:UpdateCommand,
+    reviewed:Option<(Box<Information>,std::time::Instant)>,
+}
+
+impl UpdateRequest {
+    pub fn accept(self, current:&Information)->Option<UpdateCommand> {
+        if let Some((reviewed,expiry))=self.reviewed
+            && (reviewed.as_ref()!=current || std::time::Instant::now()>=expiry) {
+            return None;
+        }
+        Some(self.command)
+    }
 }
 
 impl InformationChannel {
     pub fn request(&self, command: UpdateCommand) -> Result<(), String> {
         self.requests
-            .try_send(command)
+            .try_send(UpdateRequest{command,reviewed:None})
             .map_err(|error| error.to_string())
+    }
+
+    /// Connect an information source and its consumer without starting a
+    /// watcher. This path does not open any directory or start networking.
+    pub fn channel(state:watch::Receiver<Information>)->(Self,mpsc::Receiver<UpdateRequest>) {
+        let (requests,commands)=mpsc::channel(8);
+        (Self{state,requests},commands)
+    }
+
+    pub fn request_reviewed(&self,command:UpdateCommand,reviewed:&Information,
+        expiry:std::time::Instant)->Result<(),String> {
+        if &*self.state.borrow()!=reviewed || std::time::Instant::now()>=expiry
+            || reviewed.phase!=UpdatePhase::Idle {
+            return Err("The update decision expired or the service changed".into());
+        }
+        self.requests.try_send(UpdateRequest{
+            command,reviewed:Some((Box::new(reviewed.clone()),expiry)),
+        }).map_err(|_|"The update service is unavailable".into())
     }
 
     pub fn ready_to_restart(&self) -> bool {
@@ -130,8 +165,8 @@ fn spawn(
     updater: impl Updater,
 ) -> (InformationChannel, tokio::task::JoinHandle<()>) {
     let (updates, receiver) = watch::channel(state.clone());
-    let (requests, commands) = mpsc::channel(8);
-    let task = tokio::spawn(self_update::net::run_watch_loop(
+    let (channel, commands) = InformationChannel::channel(receiver);
+    let task = tokio::spawn(self_update::net::run_checked_watch_loop(
         Watcher {
             store,
             state,
@@ -140,14 +175,9 @@ fn spawn(
             next: tokio::time::Instant::now(),
         },
         commands,
+        |watcher,request|request.accept(&watcher.state),
     ));
-    (
-        InformationChannel {
-            state: receiver,
-            requests,
-        },
-        task,
-    )
+    (channel,task)
 }
 
 struct Watcher<U> {
@@ -353,6 +383,32 @@ mod tests {
         })
         .await
         .unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_queued_review_cannot_install_a_replacement_candidate() {
+        let store=store::Store::open_memory().await.unwrap();
+        let fake=fake();
+        let (mut channel,task)=spawn(store,state(),fake.clone());
+        let first=until(&mut channel,|state|state.update.is_some()).await;
+        fake.result.lock().unwrap().as_mut().unwrap().revision="replacement".into();
+        let deadline=std::time::Instant::now()+Duration::from_secs(30);
+        assert!(channel.request_reviewed(UpdateCommand::Check,&first,std::time::Instant::now()).is_err());
+        // Enqueue all three requests on a single-thread runtime before
+        // yielding. The intervening decision refers to the first release.
+        channel.request(UpdateCommand::Check).unwrap();
+        channel.request_reviewed(UpdateCommand::DownloadAndRestart,&first,deadline).unwrap();
+        channel.request(UpdateCommand::Check).unwrap();
+        let next=until(&mut channel,|state|state.phase==UpdatePhase::Idle
+            && fake.checks.load(Ordering::SeqCst)==3).await;
+        assert_eq!(next.update.as_ref().unwrap().revision,"replacement");
+        assert_eq!(fake.applies.load(Ordering::SeqCst),0);
+        assert!(channel.request_reviewed(UpdateCommand::DownloadAndRestart,&first,deadline).is_err());
+        channel.request_reviewed(UpdateCommand::DownloadAndRestart,&next,deadline).unwrap();
+        until(&mut channel,|state|state.phase==UpdatePhase::ReadyToRestart).await;
+        assert_eq!(fake.applies.load(Ordering::SeqCst),1);
+        drop(channel);
+        task.await.unwrap();
     }
 
     #[tokio::test]

@@ -451,6 +451,32 @@ fn x_of(scene: &Scene, card: Pid) -> f64 {
     scene.placements[&card].pos.to_units()[0]
 }
 
+#[test]
+fn reviewed_undo_refuses_an_intervening_change_or_expired_decision_on_the_writer() {
+    let dir=tempfile::tempdir().unwrap();
+    let (journal,_,mut senders)=Journal::open(dir.path(),quick()).unwrap();
+    let card=Pid(100);
+    let tx=&mut senders[0];
+    let wait=Duration::from_secs(5);
+    tx.push(canvas_with_card(card));
+    tx.push(moved(card,10.,1));
+    let (before,_)=tx.read_version().recv_timeout(wait).unwrap();
+    tx.push(moved(card,20.,2));
+    assert!(tx.undo_at(false,before,Box::new(||true)).recv_timeout(wait).unwrap().is_none());
+    let (current,scene)=tx.read_version().recv_timeout(wait).unwrap();
+    assert_eq!(x_of(&scene,card),20.);
+    assert!(tx.undo_at(false,current,Box::new(||false)).recv_timeout(wait).unwrap().is_none());
+    let undone=tx.undo_at(false,current,Box::new(||true)).recv_timeout(wait).unwrap().unwrap();
+    assert_eq!(undone.group,2);
+    let (next,scene)=tx.read_version().recv_timeout(wait).unwrap();
+    assert_eq!(x_of(&scene,card),10.);
+    assert!(tx.undo_at(true,current,Box::new(||true)).recv_timeout(wait).unwrap().is_none());
+    assert!(tx.undo_at(true,next,Box::new(||true)).recv_timeout(wait).unwrap().is_some());
+    assert_eq!(x_of(&tx.read_scene().recv_timeout(wait).unwrap(),card),20.);
+    drop(senders);
+    journal.close();
+}
+
 /// P-71: a user action undone, journaled, redone and undone again, each answered in queue order
 /// (right after the batch, with no wait between); the labels follow; a new action clears the
 /// redo; group 0 is never undone; what was undone is what recovery finds.

@@ -13,6 +13,7 @@ lince-map = { path = "../map", default-features = false }
 lince-wire = { path = "../wire" }
 lince-components = { path = "../components" }
 lince-controls = { path = "../controls" }
+schemars.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 lince-i18n.workspace = true

@@ -1,18 +1,23 @@
 //! A control lives on Content. Only a typed request and a bounded reply
 //! cross the mailbox. Re-resolve the placement and part on every call.
 pub(crate) mod area;
+pub(crate) mod canvas;
 mod control;
 pub(crate) mod design;
 mod display;
 mod document;
 mod features;
 mod files;
+pub(crate) mod insight;
 pub(crate) mod events;
 pub mod media;
 mod media_controls;
 mod motion;
 mod presentation;
+pub(crate) mod preferences;
 mod sync;
+mod spaces;
+pub(crate) mod simulation;
 mod workspace;
 #[cfg(test)]
 mod coverage_tests;
@@ -28,6 +33,7 @@ use std::{rc::Rc, sync::Arc, time::Duration};
 
 struct Desktop {
     files: files::Service,
+    insight: insight::Service,
     poster: Poster,
     capacity: tokio::sync::Semaphore,
     releases: Arc<tokio::sync::Semaphore>,
@@ -35,7 +41,7 @@ struct Desktop {
 }
 
 pub(crate) fn attach(
-    engine: &engine::Engine,
+    engine: &Arc<engine::Engine>,
     poster: Poster,
     session: bool,
 ) -> Result<Lease, String> {
@@ -43,6 +49,7 @@ pub(crate) fn attach(
         "desktop".into(),
         Arc::new(Desktop {
             files: files::Service::new(engine.file_grants.clone()),
+            insight: insight::Service::new(Arc::downgrade(engine)),
             poster: poster.clone(),
             capacity: tokio::sync::Semaphore::new(32),
             releases: Arc::new(tokio::sync::Semaphore::new(8)),
@@ -57,6 +64,7 @@ pub(crate) fn attach(
 pub(crate) fn install(w: &mut World) {
     media::install(w);
     sync::install(w);
+    spaces::install(w);
     w.set_ext(Rc::new(presentation::Windows::default()));
     w.set_ext(Rc::new(control::Names::default()));
     w.set_ext(Rc::new(lince_content::NativeEvents(events::gesture)));
@@ -74,6 +82,9 @@ impl Owner for Desktop {
         }
         if files::handles(&intent) {
             return self.files.run(&self.poster, intent).await;
+        }
+        if insight::background(&intent) {
+            return self.insight.run(intent).await;
         }
         // Normal owner requests cannot exhaust cancellation capacity. Keep
         // the reservation with the posted task, including after a timeout.
@@ -106,6 +117,7 @@ impl Owner for Desktop {
                 if let Intent::Release(binding) = &intent {
                     media::release(w, binding);
                     sync::release(w, binding);
+                    simulation::release(w, binding);
                 }
                 crate::driver::bench_castle::owner::dispatch(w, intent, sender,press.as_deref());
             } else {
@@ -156,6 +168,8 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
     match intent {
         Intent::Describe(member) => workspace::describe(member.as_deref(), session),
         Intent::Discover(query) => workspace::discover(w, &query),
+        Intent::Read(call) if call.member.starts_with("insight-panel/") =>
+            insight::read(w,&call,session),
         Intent::Read(call) => match call.member.as_str() {
             "control" => control::read(w, &call),
             "organ" | "castle" => features::read(w, &call),
@@ -190,7 +204,8 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
             Ok(json!({"ticket":ticket,"owner":"desktop","outcome":outcome}))
         }
         Intent::Release(binding) => Ok(json!({"holds":0,"released_media":media::release(w, &binding),
-            "released_sync":sync::release(w,&binding)})),
+            "released_sync":sync::release(w,&binding),
+            "released_simulation":simulation::release(w,&binding)})),
     }
 }
 
@@ -202,7 +217,9 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
     if w.pressed.is_some() {
         return Err("Manual input has priority".into());
     }
-    if call.member.starts_with("organ/") || call.member.starts_with("castle/")
+    if insight::handles(&call.member) {
+        insight::invoke(w,&call,session,apply)
+    } else if call.member.starts_with("organ/") || call.member.starts_with("castle/")
         || call.member.starts_with("transfer-simulation/") {
         features::invoke(w, &call, apply)
     } else if crate::driver::geist::owner::handles(&call.member) {
@@ -214,6 +231,14 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
         media::invoke(w, &call, binding)
     } else if media_controls::handles(&call.member) {
         media_controls::invoke(w,&call,session,apply)
+    } else if preferences::handles(&call.member) {
+        preferences::invoke(w,&call,session,apply)
+    } else if call.member.starts_with("area-drawing/") {
+        canvas::draw(w,&call,apply)
+    } else if call.member.starts_with("simulation-native/") || call.member.starts_with("simulation-command/") {
+        simulation::invoke(w,&call,binding)
+    } else if call.member.starts_with("space-") {
+        spaces::invoke(w,&call,apply)
     } else if call.member.starts_with("sync-") {
         sync::invoke(w,&call,session,binding)
     } else if call.member.starts_with("document/") {

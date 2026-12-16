@@ -121,7 +121,17 @@ impl Navigation {
     }
 }
 impl Castle {
-    fn nav_job(self: &Rc<Self>, w: &mut World, command: Command, fields: Option<[NodeIdx; 5]>) {
+    pub fn navigation_ready(&self, w: &World, command: &Command) -> bool {
+        let n = &self.navigation;
+        w.peek(n.job) == Some(None) && match command {
+            Command::Save {revision, ..} => n.snapshot.borrow().as_ref()
+                .is_some_and(|(current,_)| current == revision),
+            _ => true,
+        }
+    }
+
+    pub fn nav_job(self: &Rc<Self>, w: &mut World, command: Command, fields: Option<[NodeIdx; 5]>) {
+        let Some((command, fields)) = crate::behavior::review(w, self.item, self, (command,fields)) else { return };
         let n = &self.navigation;
         n.cancel(w);
         let generation = n.generation.get();
@@ -317,6 +327,8 @@ impl Castle {
             if !w.get(sig) {
                 return;
             }
+            let parent = look::column(w, parent, 8.);
+            w.part_key(parent, "geist-authority");
             let fields = [
                 "Geocoding base URL (Nominatim)",
                 "Routing base URL (OSRM)",

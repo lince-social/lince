@@ -158,6 +158,10 @@ pub enum Control {
     ChecksDisabled,
 }
 
+/// Only a direct press on the Information page may reserve an update.
+/// The host binds that one use to this exact service state and page.
+pub struct PrepareUpdate(pub Rc<dyn Fn(&mut World,Option<Control>,&Info)->Result<(),String>>);
+
 /// The controls the update part offers now (IF12–IF18), in order.
 pub fn controls(i: &Info, park: bool) -> Vec<Control> {
     let busy = matches!(i.phase, Phase::Checking | Phase::Downloading);
@@ -330,7 +334,17 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
             n
         },
     );
+    update_controls(w,st,page,info);
+    sync_activity(w, st, page);
+}
+
+/// The status lines and protected commands share the same live snapshot.
+pub fn update_controls(w:&mut World,st:&Rc<State>,page:NodeIdx,
+    info:lince_content::reactive::Memo<Option<Rc<Info>>>) {
     let actions = look::column(w, page, 10.0);
+    // A Check can also install an update. Do not expose any descendant,
+    // including the reservation buttons, to a generic control binding.
+    w.part_key(actions,"geist-authority");
     let (st1, st2) = (st.clone(), st.clone());
     look::keyed(
         w,
@@ -389,7 +403,51 @@ pub fn page(w: &mut World, st: &Rc<State>, page: NodeIdx) {
             }
         },
     );
-    sync_activity(w, st, page);
+    if w.ext::<PrepareUpdate>().is_none() {return;}
+    let permission=look::column(w,page,5.0);
+    w.part_key(permission,"geist-authority");
+    let expanded=w.signal(false);
+    action(w,permission,"One-time update permission",move |w|{
+        let show=!w.get(expanded);
+        w.set(expanded,show);
+    });
+    let reason=w.signal(Arc::<str>::from(""));
+    let st1=st.clone();
+    let choices=look::column(w,permission,4.0);
+    look::keyed(w,choices,move |w|{
+        if !w.get(expanded) {return Vec::new();}
+        let park=w.get(st1.park);
+        let Some(i)=w.read(info).filter(|i|i.connected) else {return Vec::new();};
+        let mut rows=controls(&i,park).into_iter().filter_map(|c|{
+            let label=match c {
+                Control::Restart=>"Allow Geist to save and restart once",
+                Control::Check if i.phase==Phase::Idle && (i.server || i.automatic)=>
+                    "Allow one check and automatic installation",
+                Control::Check if i.phase==Phase::Idle=>"Allow one check for updates",
+                Control::Download if i.phase==Phase::Idle=>"Allow one installation of the shown update",
+                Control::Automatic if i.phase==Phase::Idle && i.automatic=>"Allow turning off automatic updates",
+                Control::Automatic if i.phase==Phase::Idle=>"Allow automatic updates and installation",
+                _=>return None,
+            };
+            Some((Some(c),label))
+        }).collect::<Vec<_>>();
+        rows.push((None,"Cancel update permission"));
+        rows
+    },move |w,parent,(control,label):&(Option<Control>,&'static str)|{
+        let choice=*control;
+        action(w,parent,label,move |w|{
+            let Some(host)=w.ext::<PrepareUpdate>() else {return;};
+            let Some(i)=w.read(info) else {return;};
+            let text=match (host.0)(w,choice,&i) {
+                Ok(()) if choice.is_some()=> "Permission lasts up to 60 seconds. Keep this page open for review.".into(),
+                Ok(())=>"Permission cancelled.".into(),
+                Err(e)=>e,
+            };
+            w.set(reason,Arc::from(text));
+        })
+    });
+    w.bound_label(permission,LayoutStyle::default().w(Sizing::Fill(1.0)),look::text(SMALL,MUTED),
+        move |w|w.get(reason));
 }
 
 /// The summary line (IF28).
@@ -527,7 +585,7 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
             .or_else(|| w.read(summary).map(|s| s.enabled))
     };
     let now = stored.clone();
-    action_button(
+    let history=action_button(
         w,
         parent,
         None,
@@ -544,6 +602,7 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
             sync(w, &st2, InsightAction::SyncHistory { on: !on });
         },
     );
+    w.part_key(history,"geist-authority");
     let failed = look::column(w, parent, 0.0);
     look::keyed(
         w,
@@ -561,6 +620,7 @@ pub fn sync_activity(w: &mut World, st: &Rc<State>, parent: NodeIdx) {
         |w, parent, line: &Arc<str>| look::paragraph(w, parent, BODY, DANGER, line),
     );
     let buttons = look::column(w, parent, 8.0);
+    w.part_key(buttons,"geist-authority");
     for days in [1u32, 7, 30] {
         let st = st.clone();
         action(

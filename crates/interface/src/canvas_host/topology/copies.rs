@@ -200,6 +200,16 @@ pub(super) fn edit(
     rgb: Option<u32>,
     assets: &Path,
 ) -> Result<Vec<SceneOp>, String> {
+    let targets=checked_targets(s,ws,ids,k,rgb)?;
+    edit_targets(targets,k,rgb,assets)
+}
+
+pub(super) fn checked_targets(
+    s:&Scene,ws:Pid,ids:&[Pid],k:u32,rgb:Option<u32>,
+)->Result<BTreeMap<Pid,Text>,String>{
+    if rgb.is_some_and(|rgb|rgb>0x00ff_ffff) {
+        return Err("Use a 24-bit RGB colour.".into());
+    }
     if ids.is_empty() || ids.len() > 4096 || !(1..=100000).contains(&k) {
         return Err("Choose 1–4096 models and a scale between 1 and 100000 thousandths.".into());
     }
@@ -215,6 +225,12 @@ pub(super) fn edit(
             source(s, p).ok_or("A captured placement is not a model.")?,
         );
     }
+    Ok(targets)
+}
+
+pub(super) fn edit_targets(
+    targets:BTreeMap<Pid,Text>,k:u32,rgb:Option<u32>,assets:&Path,
+)->Result<Vec<SceneOp>,String>{
     let mut variants = BTreeMap::<Text, Text>::new();
     let mut ops = Vec::new();
     for (pid, from) in targets {
@@ -385,6 +401,11 @@ pub(super) fn collect(host: &mut Host) -> Result<(), String> {
 }
 
 fn collect_unused(assets: &Path, writer: &mut Sender) -> Result<(), String> {
+    retire(assets,writer,inventory(assets)?,||true)
+}
+
+pub(super) type Packages=BTreeMap<Text,(String,blake3::Hash)>;
+pub(super) fn inventory(assets:&Path)->Result<Packages,String>{
     let mut files = BTreeMap::<Text, _>::new();
     let list = fs::read_dir(assets).map_err(|e| e.to_string())?;
     for entry in list {
@@ -398,6 +419,12 @@ fn collect_unused(assets: &Path, writer: &mut Sender) -> Result<(), String> {
             files.insert(id.into(), file);
         }
     }
+    Ok(files)
+}
+
+pub(super) fn retire(
+    assets:&Path,writer:&mut Sender,files:Packages,live:impl Fn()->bool,
+)->Result<(),String>{
     if files.is_empty() {
         return Ok(());
     }
@@ -406,6 +433,9 @@ fn collect_unused(assets: &Path, writer: &mut Sender) -> Result<(), String> {
         .map_err(|_| "Save the scene before collecting models.")?;
     let ids: Vec<_> = files.keys().cloned().collect();
     for chunk in ids.chunks(16) {
+        if !live() {
+            return Err("The collection request expired.".into());
+        }
         let (tx, rx) = std::sync::mpsc::channel();
         let root = assets.to_owned();
         writer.retire_models(chunk.iter().cloned().collect(), move |unused| {
@@ -430,7 +460,7 @@ fn collect_unused(assets: &Path, writer: &mut Sender) -> Result<(), String> {
             .ok_or("The scene changed. Save before collecting models again.")??;
         for mut moved in batch {
             let expected = &files[&moved.id];
-            if verified(&moved.dir, &moved.id)?.as_ref() != Some(expected) {
+            if verified(&moved.dir, &moved.id)?.as_ref() != Some(expected) || !live() {
                 return Err("The model changed while collecting. Its files were kept.".into());
             }
             fs::remove_file(moved.dir.join(&expected.0)).map_err(|e| e.to_string())?;

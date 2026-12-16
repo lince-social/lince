@@ -18,12 +18,18 @@ fn save(cases:&mut Cases,member:&str,receipt:&Value,refusal:&str) {
 }
 
 async fn read(owner:&dyn Owner,member:&str,args:Value)->Value {
+    let mut substituted=args.clone();
+    substituted["kind"]=json!("status");
+    assert!(owner.handle(None,Intent::Read(local(member,substituted))).await.is_err());
     let source=Intent::Read(local(member,args));
     assert!(owner.handle(Some("guest"),source.clone()).await.is_err());
     owner.handle(None,source).await.unwrap()
 }
 
 async fn perform(owner:&dyn Owner,cases:&mut Cases,member:&str,args:Value,outcome:&str)->Value {
+    let mut substituted=args.clone();
+    substituted["kind"]=json!("stop");
+    assert!(owner.handle(None,Intent::Check(local(member,substituted))).await.is_err());
     let call=local(member,args);
     let offer=owner.handle(None,Intent::Check(call.clone())).await.unwrap();
     assert_eq!(offer["review"],true);
@@ -44,6 +50,11 @@ async fn perform(owner:&dyn Owner,cases:&mut Cases,member:&str,args:Value,outcom
 pub(super) async fn exercise(engine:&engine::Engine,cases:&mut Cases) {
     let attached=engine.behaviors.owner("design").unwrap();
     let owner=attached.as_ref();
+    let description=owner.handle(None,Intent::Describe(Some("simulation/action".into()))).await.unwrap();
+    let signatures=&description["simulation"]["signatures"];
+    assert_eq!(signatures["simulation"]["action"],json!({"action":"Action"}));
+    assert_eq!(signatures["simulation-edits"]["property"],json!({"mutation":"Mutation","record":"String"}));
+    assert_eq!(signatures["simulation-reads"]["simulation/proposal"],json!({"record":"String"}));
     let status=read(owner,"status",json!({})).await;
     assert_eq!(status["kind"],"closed");
     let create=perform(owner,cases,"action",json!({"action":{"action":"create-record",

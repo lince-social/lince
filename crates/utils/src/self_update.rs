@@ -22,7 +22,7 @@ pub enum AssetKind {
     Server,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateCommand {
     Check,
     DownloadAndRestart,
@@ -494,14 +494,27 @@ pub mod net {
     }
 
     pub async fn run_watch_loop(
-        mut watcher: impl UpdateWatcher,
-        mut commands: tokio::sync::mpsc::Receiver<UpdateCommand>,
+        watcher: impl UpdateWatcher,
+        commands: tokio::sync::mpsc::Receiver<UpdateCommand>,
+    ) {
+        run_checked_watch_loop(watcher,commands,|_,command|Some(command)).await;
+    }
+
+    /// Compare a queued decision with the service state immediately before
+    /// starting work. A scheduled check has no caller-supplied decision.
+    pub async fn run_checked_watch_loop<W:UpdateWatcher,Q:Send>(
+        mut watcher: W,
+        mut commands: tokio::sync::mpsc::Receiver<Q>,
+        accept: impl Fn(&W,Q)->Option<UpdateCommand> + Send,
     ) {
         loop {
             let deadline = watcher.deadline();
             let command = tokio::select! {
                 command = commands.recv() => match command {
-                    Some(command) => command,
+                    Some(request) => match accept(&watcher,request) {
+                        Some(command)=>command,
+                        None=>continue,
+                    },
                     None => return,
                 },
                 _ = async {

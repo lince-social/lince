@@ -117,6 +117,14 @@ pub struct Standing {
 /// shows that item).
 pub type Standings = Box<dyn FnOnce(Vec<Option<Standing>>) + Send>;
 
+type UndoReply = mpsc::Sender<Option<(usize,usize)>>;
+struct UndoReview {
+    version:u64,
+    workspace:Pid,
+    expires_at_ms:i64,
+    reply:UndoReply,
+}
+
 /// What the Stage thread does for the Program.
 enum Job {
     /// Where a control is on an output (the driver, `driver::run`): its box there in logical px
@@ -193,7 +201,8 @@ enum Job {
     /// Stage's command asks one; `told` hears when it has been applied and replayed.
     UndoAndTell {
         redo: bool,
-        told: mpsc::Sender<()>,
+        told: Option<mpsc::Sender<()>>,
+        review: Option<UndoReview>,
     },
     PhysicalBoards(crate::canvas_host::physical::board::Read),
     /// The flat and volume effects a projector shows a picture of (stage DR-114; gated): the
@@ -292,6 +301,7 @@ enum Job {
     Undone {
         undone: Option<lince_scene::Undone>,
         redo: bool,
+        reply:Option<UndoReply>,
     },
     /// What the desktop settings do on the Stage thread (`desktop_settings`): give the Stage
     /// what it keeps of a saved setting, name the outputs.
@@ -518,7 +528,16 @@ impl Adder {
     /// comes when it has been applied and replayed.
     pub(crate) fn undo_and_tell(&self, redo: bool) -> Option<mpsc::Receiver<()>> {
         let (told, answer) = mpsc::channel();
-        self.job(Job::UndoAndTell { redo, told }).then_some(answer)
+        self.job(Job::UndoAndTell { redo, told:Some(told), review:None }).then_some(answer)
+    }
+
+    /// A reviewed Topology undo is pinned to the active workspace and
+    /// checked on the journal lane immediately before applying history.
+    pub(crate) fn undo_at(&self,redo:bool,version:u64,workspace:Pid,expires_at_ms:i64)
+        ->Option<mpsc::Receiver<Option<(usize,usize)>>> {
+        let (reply,answer)=mpsc::channel();
+        let review=UndoReview{version,workspace,expires_at_ms,reply};
+        self.job(Job::UndoAndTell{redo,told:None,review:Some(review)}).then_some(answer)
     }
 
     pub(crate) fn canvas_spaces(
@@ -795,6 +814,10 @@ impl BatchSink for SharedSink {
     fn undo(&mut self, redo: bool) -> Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
         self.0.lock().ok().and_then(|mut s| s.undo(redo))
     }
+    fn undo_at(&mut self,redo:bool,version:u64,live:Box<dyn FnOnce()->bool+Send>)
+        ->Option<mpsc::Receiver<Option<lince_scene::Undone>>> {
+        self.0.lock().ok().and_then(|mut s|s.undo_at(redo,version,live))
+    }
 }
 
 /// The scene operations of a checked move: each saved placement at the top of the destination,
@@ -930,6 +953,27 @@ impl Ext {
         let Some(answer) = self.sink.as_mut().and_then(|s| s.undo(redo)) else {
             return;
         };
+        self.await_undo(redo,answer,None);
+    }
+
+    fn reviewed_undo<H:Host>(&mut self,stage:&mut Stage<H>,redo:bool,review:UndoReview) {
+        let view=self.canvas_view_now(stage);
+        let UndoReview{version,workspace,expires_at_ms,reply}=review;
+        let live=move || nucleus::execution::now().timestamp_millis()<expires_at_ms;
+        if self.moves_checking>0 || self.undos_pending() || view.locked
+            || view.active!=Some(workspace) || !live() {
+            let _=reply.send(None);
+            return;
+        }
+        let Some(answer)=self.sink.as_mut().and_then(|s|s.undo_at(redo,version,Box::new(live))) else {
+            let _=reply.send(None);
+            return;
+        };
+        self.await_undo(redo,answer,Some(reply));
+    }
+
+    fn await_undo(&mut self,redo:bool,answer:mpsc::Receiver<Option<lince_scene::Undone>>,
+        reply:Option<UndoReply>) {
         let me = self.me.clone();
         let spawned = std::thread::Builder::new()
             .name("undo".into())
@@ -938,7 +982,7 @@ impl Ext {
                     .recv_timeout(std::time::Duration::from_secs(5))
                     .ok()
                     .flatten();
-                me.job(Job::Undone { undone, redo });
+                me.job(Job::Undone { undone, redo, reply });
             });
         match spawned {
             Ok(_) => self.undos_in_flight += 1,
@@ -1491,14 +1535,18 @@ impl Ext {
                         let _ = reply.send(self.canvas_view_now(stage));
                     }
                 }
-                Job::UndoAndTell { redo, told } => {
+                Job::UndoAndTell { redo, told, review } => {
                     stage.apply_arrived();
                     for r in stage.take_undo_requests() {
                         self.undo(stage, r.redo);
                     }
-                    self.undo(stage, redo);
-                    self.after_undos.push(told);
-                    self.undos_settled(stage);
+                    if let Some(review)=review {
+                        self.reviewed_undo(stage,redo,review);
+                    } else if let Some(told)=told {
+                        self.undo(stage, redo);
+                        self.after_undos.push(told);
+                        self.undos_settled(stage);
+                    }
                 }
                 Job::CanvasSpaces(updates, new) => {
                     let mut created = Vec::new();
@@ -1562,7 +1610,11 @@ impl Ext {
                     }
                     self.moved(stage);
                 }
-                Job::Undone { undone, redo } => self.undone(stage, undone, redo),
+                Job::Undone { undone, redo, reply } => {
+                    let summary=undone.as_ref().map(|u|(u.applied.len(),u.conflicts.len()));
+                    self.undone(stage,undone,redo);
+                    if let Some(reply)=reply { let _=reply.send(summary); }
+                }
                 Job::Moved { m, verdict } => {
                     self.moves_checking = self.moves_checking.saturating_sub(1);
                     match verdict {

@@ -10,6 +10,32 @@ fn read(stage:&mut dyn StageSide) -> Value {
     display::invoke(stage,Intent::Read(desktop("display",Value::Null)),true).unwrap().0
 }
 
+fn settings(stage:&mut dyn StageSide,cases:&mut Cases,family:&str,name:&str,args:Value)->Value {
+    let call=desktop(&format!("{family}/{name}"),args);
+    assert!(display::handles(&Intent::Check(call.clone())));
+    assert!(display::invoke(stage,Intent::Check(call.clone()),false).is_err());
+    let before=read(stage);
+    let checked=display::invoke(stage,Intent::Check(call.clone()),true).unwrap().0;
+    assert_eq!(read(stage),before);
+    assert_eq!(checked["review"],!matches!(name,"list"|"mode"|"arrangement"));
+    let stale=display::invoke(stage,apply(&call,json!("expired")),true).err().unwrap();
+    assert_eq!(read(stage),before);
+    let (reply,changed)=display::invoke(stage,apply(&call,checked["guard"].clone()),true).unwrap();
+    assert_eq!(changed.is_some(),name=="arrangement");
+    cases.save(family,name,json!({"kind":"Stage mode on opt-in virtual outputs","refusal":stale,
+        "receipt":reply["outcome"],"review":checked["review"]}));
+    reply["outcome"].clone()
+}
+
+fn mode_trial(stage:&mut dyn StageSide,call:&Call)->Value {
+    let check=display::invoke(stage,Intent::Check(call.clone()),true).unwrap().0;
+    let trial=display::invoke(stage,apply(call,check["guard"].clone()),true).unwrap().0;
+    let preview=read(stage)["mode_preview"].clone();
+    assert!(preview.is_string());
+    assert_eq!(trial["outcome"]["preview"],preview);
+    preview
+}
+
 fn run(stage:&mut dyn StageSide, member:&str, args:Value, cases:&mut Cases) -> Value {
     let call = desktop(&format!("display/{member}"),args);
     assert!(display::handles(&Intent::Check(call.clone())));
@@ -64,6 +90,40 @@ pub(super) fn exercise(_w:&mut World, cases:&mut Cases) {
             assert!(display::invoke(stage,Intent::Check(test),true).is_err());
             assert_eq!(read(stage),initial);
         }
+        let alias=settings(stage,&mut receipts,"desktop-preferences","arrangement",
+            json!({"action":{"op":"test","heads":[{"name":"B","scale":1.5,"position":[800,0]}]}}));
+        assert_eq!(alias["changes"],2);
+        let list=settings(stage,&mut receipts,"desktop-mode","list",json!({"name":"B"}));
+        assert_eq!(list["modes"].as_array().unwrap().len(),2);
+        let alias=settings(stage,&mut receipts,"desktop-preferences","mode",json!({"ask":{"op":"list","name":"B"}}));
+        assert_eq!(alias,list);
+        let args_mode=json!({"name":"B","mode":"800x480@30"});
+        let ask=desktop("desktop-mode/try",args_mode.clone());
+        let tried=settings(stage,&mut receipts,"desktop-mode","try",args_mode);
+        assert_eq!(read(stage)["mode_output"],"B");
+        assert_eq!(tried["mode"]["refresh_mhz"],30000);
+        assert!(stage.modes("B").unwrap().iter().any(|m|m.current && m.refresh_mhz==30000));
+        let key=json!({"name":"B","preview":tried["preview"]});
+        let keep=desktop("desktop-mode/keep",key.clone());
+        let offer=display::invoke(stage,Intent::Check(keep.clone()),true).unwrap().0;
+        let wrong=desktop("desktop-mode/keep",json!({"name":"N","preview":tried["preview"]}));
+        assert!(display::invoke(stage,Intent::Check(wrong),true).is_err());
+        let undone=settings(stage,&mut receipts,"desktop-mode","revert",key);
+        assert_eq!(undone["reverted"],true);
+        assert_eq!(read(stage),initial);
+        let next=mode_trial(stage,&ask);
+        assert_ne!(next,tried["preview"]);
+        assert!(display::invoke(stage,apply(&keep,offer["guard"].clone()),true).is_err());
+        clock.advance(lince_stage::stage::input::MODE_TRIAL_NS);
+        assert!(read(stage)["mode_preview"].is_null());
+        assert!(!stage.keep_mode());
+        assert_eq!(read(stage),initial);
+        mode_trial(stage,&ask);
+        stage.host_mut().refuse_next_display_change();
+        assert!(stage.revert_mode().is_err());
+        assert!(!stage.keep_mode());
+        assert!(stage.revert_mode().unwrap());
+        assert_eq!(read(stage),initial);
         let identify = run(stage,"identify",Value::Null,&mut receipts);
         assert!(identify["labels_requested"].is_u64());
         let test = run(stage,"test",args.clone(),&mut receipts);
@@ -104,6 +164,11 @@ pub(super) fn exercise(_w:&mut World, cases:&mut Cases) {
         assert!(read(stage)["preview"].is_null());
         assert_eq!(read(stage)["heads"][1]["scale"],1.5);
         assert!(!stage.revert_arrangement().unwrap());
+        let preview=mode_trial(stage,&ask);
+        let kept=settings(stage,&mut receipts,"desktop-mode","keep",json!({"name":"B","preview":preview}));
+        assert_eq!(kept["kept"],true);
+        assert!(read(stage)["mode_preview"].is_null());
+        assert!(stage.modes("B").unwrap().iter().any(|m|m.current && m.refresh_mhz==30000));
         receipts.receipts
     }).unwrap();
     stage.stop().unwrap();

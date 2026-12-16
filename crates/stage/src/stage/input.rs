@@ -445,6 +445,8 @@ pub const MODE_TRIAL_NS: u64 = 15_000_000_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ModeTrial {
     pub output: usize,
+    generation: u64,
+    reverting: bool,
     /// The mode before: width, height, refresh in mHz.
     pub before: [u32; 3],
     /// When it comes back unless kept.
@@ -5669,8 +5671,12 @@ impl<H: Host> Stage<H> {
         if wanted.current {
             return Err("This display shows that mode already.".into());
         }
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static NEXT: AtomicU64 = AtomicU64::new(1);
         self.seat.mode_trial = Some(ModeTrial {
             output: o,
+            generation: NEXT.fetch_add(1, Ordering::Relaxed),
+            reverting: false,
             before: [before.width, before.height, before.refresh_mhz],
             deadline: now_ns().saturating_add(MODE_TRIAL_NS),
         });
@@ -5689,8 +5695,18 @@ impl<H: Host> Stage<H> {
         self.seat.mode_trial.map(|t| (t.output, t.deadline))
     }
 
+    /// A failed rollback or an elapsed deadline cannot be confirmed, even
+    /// before the host has processed its next timer event.
+    pub fn confirmable_mode_trial(&self) -> Option<(usize, u64, Ns)> {
+        self.seat.mode_trial
+            .filter(|t| !t.reverting && now_ns() < t.deadline)
+            .map(|t| (t.output, t.generation, t.deadline))
+    }
+
     /// Keeps the mode being tried: the deadline is disarmed. The output it was, if one was.
     pub fn keep_output_mode(&mut self) -> Option<usize> {
+        self.mode_trial_tick(now_ns());
+        self.confirmable_mode_trial()?;
         self.seat.mode_trial.take().map(|t| t.output)
     }
 
@@ -5708,6 +5724,7 @@ impl<H: Host> Stage<H> {
             Ok(()) => Ok(Some(trial.output)),
             Err(why) => {
                 self.seat.mode_trial = Some(ModeTrial {
+                    reverting: true,
                     deadline: now_ns().saturating_add(crate::time::NS_PER_SEC),
                     ..trial
                 });

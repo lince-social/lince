@@ -1,4 +1,5 @@
 {
+  "standalone_protocol": true,
   "links": {
     "Action.BrightnessDown": {
       "cases": {
@@ -243,6 +244,194 @@
     {"source":"7983677c556573a499159e78eaeb7a0c6b4cd794c0b0b53b13944ead75d18f9f","at":"host/src/external.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}}
   ],
   "supporting_types": [
+    {
+      "source": "e98db2a4495f7da1ea275ac9d07c941c7c5601d8881daeb0a23660232bffe4b8",
+      "at": "host/src/desktop.rs::DesktopAction",
+      "role": "internal protocol",
+      "members": [
+        "Unfocus",
+        "ToggleFocus",
+        "ToggleOverview",
+        "ToggleTiledView",
+        "RecentNext",
+        "RecentPrevious",
+        "CommitRecent",
+        "ToggleEdit",
+        "SelectPlacement",
+        "Focus",
+        "Move",
+        "Stack",
+        "ResizeColumn",
+        "ResizeItem",
+        "CycleColumnWidth",
+        "CycleItemWidth",
+        "Resize",
+        "CycleRowHeight",
+        "SetLayout",
+        "ToggleTiling",
+        "ToggleFloating",
+        "ToggleFullscreen",
+        "ToggleWindowedFullscreen",
+        "CreateCompactGroup",
+        "AddCompactMembers",
+        "NextCompactMember",
+        "PreviousCompactMember",
+        "MoveCompactMember",
+        "DetachCompactMember",
+        "DissolveCompactGroup",
+        "MarkScratch",
+        "ShowScratch",
+        "HideScratch",
+        "UnmarkScratch",
+        "Magnify",
+        "ToggleMaximized",
+        "Close",
+        "OpenOperation",
+        "OpenTerminal",
+        "OpenLauncher",
+        "External",
+        "Workspace",
+        "PreviousWorkspace",
+        "NextWorkspace",
+        "MoveWorkspaceEarlier",
+        "MoveWorkspaceLater",
+        "MoveToWorkspace",
+        "FocusOutput",
+        "MoveToOutput",
+        "MoveRowToOutput",
+        "MoveWorkspaceToOutput",
+        "InspectWindowRecord",
+        "ReapplyOpeningRules",
+        "Lock",
+        "Logout",
+        "ZoomOut",
+        "ZoomIn"
+      ],
+      "via": [
+        "host/src/desktop.rs::is_recent",
+        "host/src/desktop.rs::requires_host",
+        "host/src/bridge.rs::bridge",
+        "interface/src/commands.rs::table",
+        "interface/src/commands.rs::stage_command",
+        "interface/src/geist/workspace.rs::resolve"
+      ],
+      "reason": "This standalone host library groups desktop actions for a bridge. The locked workspace has no consumer of lince-host. The live desktop resolves the commands from its own shortcut table, including layout, placement, focus and session operations.",
+      "parents": []
+    },
+    {
+      "source": "57316dc7855acefeffcb5cd75fce3b077832967267d3bef7552a8c2a6826dee3",
+      "at": "host/src/desktop.rs::HostEvent",
+      "role": "outcome",
+      "members": [
+        "Capabilities",
+        "WindowOpened",
+        "WindowMetadata",
+        "WindowClosed",
+        "ActionFailed"
+      ],
+      "via": [
+        "host/src/bridge.rs::bridge",
+        "interface/src/geist/presentation.rs::inspect"
+      ],
+      "reason": "The host bridge reports capabilities, window lifecycle and failures. It has no product receiver in this revision. Inspect a current window through its presentation owner.",
+      "parents": []
+    },
+    {
+      "source": "1c2099d7cc20e337dcc440db2633f6cbce6fc142c63606b4d9be99cbc10989cc",
+      "at": "host/src/desktop.rs::HostRequest",
+      "role": "internal protocol",
+      "members": [
+        "ControlRevoke",
+        "StopCapture",
+        "OverviewHover",
+        "DropFinished",
+        "Close",
+        "Action",
+        "Inspect",
+        "ReapplyOpening",
+        "Workspace",
+        "CreateWorkspace",
+        "Display",
+        "Keyboard",
+        "Pointer",
+        "Absolute",
+        "AbsoluteReload",
+        "External",
+        "Programs",
+        "ProgramsReload",
+        "Magnification",
+        "MagnificationReload",
+        "ExternalReload",
+        "Exit"
+      ],
+      "via": [
+        "host/src/bridge.rs::bridge",
+        "interface/src/geist/workspace.rs::invoke",
+        "interface/src/geist/preferences.rs::invoke",
+        "interface/src/geist/presentation.rs::invoke"
+      ],
+      "reason": "The standalone transport groups session changes, windows, display and preference updates together with drag acknowledgements. Park uses its own typed workspace, presentation, display, command and desktop settings operations. Only the host can acknowledge a physical drop or hover.",
+      "parents": []
+    },
+    {
+      "source": "328902c722d2492b8af3b02373ced43421ba7a7ecb4117eac13a47186a29ff4b",
+      "at": "host/src/display.rs::DisplayAction",
+      "role": "internal protocol",
+      "members": [
+        "Test",
+        "Preview",
+        "Keep",
+        "Revert",
+        "Cancel",
+        "Identify"
+      ],
+      "via": [
+        "host/src/display.rs::configuration",
+        "host/src/display.rs::settings",
+        "interface/src/desktop_settings/arrangement.rs::perform",
+        "interface/src/geist/display.rs::invoke"
+      ],
+      "reason": "Output configurations and cancel tokens belong to an unused host protocol. The deployed arrangement owner performs the five reviewed actions and handles expiry or interruption locally.",
+      "parents": [
+        [
+          "display",
+          "identify"
+        ],
+        [
+          "display",
+          "test"
+        ],
+        [
+          "display",
+          "preview"
+        ],
+        [
+          "display",
+          "keep"
+        ],
+        [
+          "display",
+          "revert"
+        ]
+      ]
+    },
+    {
+      "source": "0e005c7c952f40e72e63182eaa9771aba5d2c125c71d0bb32032334ca2542b4f",
+      "at": "host/src/input/absolute.rs::AbsoluteCommand",
+      "role": "internal protocol",
+      "members": [
+        "Save",
+        "Reload"
+      ],
+      "via": [
+        "host/src/input/absolute.rs::id",
+        "host/src/input/absolute.rs::revision",
+        "host/src/input/absolute.rs::validate_absolute",
+        "interface/src/geist/preferences.rs::invoke"
+      ],
+      "reason": "The standalone tablet transport extracts request IDs and revisions for save or reload. The current Park adapter applies desktop-preferences/tablet or reload and validates device settings there.",
+      "parents": []
+    },
     {
       "source": "ca4b8a3e3037f912c62591b5a19020fa99b09cb023ae9d8f53da4107be9b3433",
       "at": "host/src/testing/mod.rs::Event",

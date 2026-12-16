@@ -153,6 +153,13 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     let mut deployments = BTreeSet::new();
     let mut direct = 0;
     let mut invalid = Vec::new();
+    for (family,row) in report["families"].as_object().unwrap() {
+        if row["status"]!="unavailable" &&
+            (row["status"]!="described" || row["field_comparison"]["unresolved"]!=0) {
+            invalid.push(format!("Family {family} status {} fields {} missing {}",
+                row["status"],row["field_comparison"],row["unmatched"]));
+        }
+    }
     let mut approvals = cases::Coverage::default();
     let principal=isolate(&mut invalid,"principal",review::Principal::create(&engine)).await;
     let mut supervisor=isolate(&mut invalid,"supervisor",management::exercise()).await.unwrap_or_default();

@@ -177,7 +177,11 @@ pub(super) fn declare(
             ..Default::default()
         });
     let kept = w.kept_scope(item);
-    let state = w.within(kept, |w| Castle::new(w, item, draft, TYPES));
+    let state = w.within(kept, |w| {
+        let panel = Castle::new(w, item, draft, TYPES);
+        crate::geist::simulation::register(w, item, &panel);
+        panel
+    });
     let wanted = w.rt.event_name(sim::SIMULATION_LIMITS_WANTED);
     let reply = w.rt.event_name(sim::SIMULATION_LIMITS);
     let c = state.clone();

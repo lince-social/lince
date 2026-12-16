@@ -238,6 +238,7 @@ mod tests {
         let owners=engine::geist::Registry::default();
         let lease=owners.attach("desktop".into(),Arc::new(super::super::Desktop {
             files:super::super::files::Service::new(Default::default()),
+            insight:super::super::insight::Service::new(std::sync::Weak::new()),
             poster:stage.w().poster(),session:false,capacity:Semaphore::new(1),
             releases:Arc::new(Semaphore::new(1)),
         })).unwrap();

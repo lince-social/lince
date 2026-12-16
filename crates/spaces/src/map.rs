@@ -88,7 +88,7 @@ pub struct Snapshot {
     pub warning: Option<String>,
 }
 
-struct Editor {
+pub struct Editor {
     item: ItemId,
     snapshot: RefCell<Option<Arc<Snapshot>>>,
     directory: RefCell<Option<Source>>,
@@ -126,10 +126,18 @@ impl Editor {
             archives: self.archives.borrow().clone(),
         })
     }
-    fn request(self: &Rc<Self>, w: &mut World, request: Request) {
+    pub fn ready(&self, request: &Request) -> bool {
+        self.job.get().is_none() && match request {
+            Request::Load => true,
+            Request::Save {revision, ..} => self.snapshot.borrow().as_ref()
+                .is_some_and(|current| current.revision == *revision),
+        }
+    }
+    pub fn request(self: &Rc<Self>, w: &mut World, request: Request) {
         if self.job.get().is_some() {
             return;
         }
+        let Some(request) = crate::behavior::review(w, self.item, self, request) else { return };
         let Ok(json) = serde_json::to_string(&request) else {
             return;
         };
@@ -236,6 +244,8 @@ impl Editor {
 
 pub fn settings(w: &mut World, parent: NodeIdx) {
     let item = w.rows.item[parent as usize];
+    let parent = look::column(w, parent, 8.);
+    w.part_key(parent, "geist-authority");
     look::label(w, parent, 18., look::INK, "Map sources");
     let fields = [
         "Supporting HTTPS tile server with {z}/{x}/{y}",
@@ -256,6 +266,7 @@ pub fn settings(w: &mut World, parent: NodeIdx) {
         status: w.signal("Loading map sources".into()),
         job: Cell::new(None),
     });
+    crate::behavior::mount(w, item, parent, &p);
     let panel = p.clone();
     w.on_shell(Rc::new(move |w, event| match event {
         ShellEvent::FileGranted { item, grants } if *item == panel.item => {

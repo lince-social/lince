@@ -49,6 +49,7 @@ pub(super) fn handles(intent:&Intent) -> bool {
 pub(super) fn describe() -> Value {
     json!({
         "reads":READS, "actions":ACTIONS,
+        "signatures":signatures(),
         "owner":"design", "version":1, "subject":"Private simulation name",
         "lifetime":"First reviewed action opens an in-memory Cell. Stop or release its binding to erase the session.",
         "grant":{"reads":"local record:read","actions":"local record:update","review":true},
@@ -67,6 +68,34 @@ pub(super) fn describe() -> Value {
         "pair":"Only the session's own loopback companion is available. External codes are refused.",
         "proposal":"Supply record and the fields of an Edit. Its kind is fixed by the member.",
         "edit_schema":schemars::schema_for!(proposal::Edit),
+    })
+}
+
+// Destructure the actual worker and the two private session inputs. The
+// caller selects a record alongside an Edit, never inside its mutation.
+fn signatures() -> Value {
+    use engine::{actions::Action,record_change::Mutation};
+    use proposal::Edit;
+    let requests=lince_laboratory::geist_owner_arguments!(Request {
+        "action" => Action { action:Action },
+        "pair" => Pair { code:String },
+        "quantity" => Quantity { record:String },
+    });
+    let mut edits=lince_laboratory::geist_owner_arguments!(Edit {
+        "property" => Property { mutation:Mutation },
+        "text" => Text { head:Option<String>, body:Option<String> },
+        "work" => Work { value:Value },
+    });
+    let session=lince_laboratory::geist_owner_arguments!(tuple Input {
+        "edit" => Edit(record:String,edit:proposal::Edit),
+        "proposal" => Proposal(record:String),
+    } in json!({}));
+    for fields in edits.as_object_mut().unwrap().values_mut() {
+        fields["record"]=session["edit"]["0"].clone();
+    }
+    json!({
+        "simulation":requests, "simulation-edits":edits,
+        "simulation-reads":{"simulation/proposal":{"record":session["proposal"]["0"]}},
     })
 }
 

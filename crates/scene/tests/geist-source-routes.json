@@ -52,7 +52,7 @@
       ]
     },
     {
-      "source": "0d86a6a8e89e9a50c31db1b507d9a76515715d10635666329befb0f68ebc2cb1",
+      "source": "8daecc75d3bee2db06c3fdfdc7826e6bca653e77ef53007641688a3653bac124",
       "at": "scene/src/op.rs::SceneOp",
       "role": "internal protocol",
       "members": [

@@ -386,12 +386,16 @@ fn build(w: &mut World, k: &Rc<Kept>, parent: NodeIdx, row: &Row) -> NodeIdx {
         Row::Record { label, uid } => look::button(w, parent, &label, move |w| {
             emit(w, scope, OPEN_RECORD_UID, uid.clone())
         }),
-        Row::Quantity { label, index } => look::button(w, parent, &label, move |w| {
-            apply(w, &k, Control::Quantity(index))
-        }),
-        Row::Change { label, index } => look::button(w, parent, &label, move |w| {
-            apply(w, &k, Control::Action(index))
-        }),
+        Row::Quantity { label, index } => {
+            let button=look::button(w,parent,&label,move |w|apply(w,&k,Control::Quantity(index)));
+            w.part_key(button,"geist-authority");
+            button
+        }
+        Row::Change { label, index } => {
+            let button=look::button(w,parent,&label,move |w|apply(w,&k,Control::Action(index)));
+            w.part_key(button,"geist-authority");
+            button
+        }
         Row::Offline(text) => look::paragraph(w, parent, SMALL, MUTED, &text),
         Row::Keep {
             label,

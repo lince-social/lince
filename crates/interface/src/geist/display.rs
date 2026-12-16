@@ -7,7 +7,7 @@ use lince_stage::host::magnify::QuarterTurn;
 
 #[derive(schemars::JsonSchema, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Change {
+pub(super) struct Change {
     name: String,
     enabled: Option<bool>,
     mode: Option<String>,
@@ -21,7 +21,7 @@ struct Change {
 
 #[derive(schemars::JsonSchema, serde::Deserialize)]
 #[serde(tag="op", rename_all="kebab-case", deny_unknown_fields)]
-enum Operation {
+pub(super) enum Operation {
     Identify,
     Test { heads: Vec<Change> },
     Preview { heads: Vec<Change> },
@@ -36,7 +36,8 @@ pub(super) fn describe() -> Value {
 pub(super) fn handles(intent: &Intent) -> bool {
     match intent {
         Intent::Read(call) => call.member == "display",
-        Intent::Check(call) | Intent::Apply{call,..} => call.member.starts_with("display/"),
+        Intent::Check(call) | Intent::Apply{call,..} => call.member.starts_with("display/")
+            || call.member=="desktop-preferences/arrangement" || preferences::mode::handles(&call.member),
         _ => false,
     }
 }
@@ -50,7 +51,7 @@ fn turns(turn:QuarterTurn) -> u8 {
     }
 }
 
-fn snapshot(stage:&dyn StageSide) -> Result<Value,String> {
+pub(super) fn snapshot(stage:&dyn StageSide) -> Result<Value,String> {
     let heads:Vec<_> = stage.outputs().iter().enumerate().map(|(i,output)| {
         let state = stage.display_state(i);
         json!({"name":output.name,"width":output.width,"height":output.height,
@@ -63,7 +64,13 @@ fn snapshot(stage:&dyn StageSide) -> Result<Value,String> {
     let preview = stage.confirmable_arrangement().map(|deadline|
         nucleus::json::sha256_hex(&("display.preview/1",deadline,&heads))
     ).transpose().map_err(|e| e.to_string())?;
-    Ok(json!({"heads":heads,"preview":preview}))
+    let (mode_preview,mode_output)=if let Some((index,generation,deadline))=stage.confirmable_mode() {
+        let name=heads.get(index).ok_or("The display was disconnected")?["name"].clone();
+        let key=nucleus::json::sha256_hex(&("display.mode/1",&name,index,generation,deadline))
+            .map_err(|e|e.to_string())?;
+        (json!(key),name)
+    } else {(Value::Null,Value::Null)};
+    Ok(json!({"heads":heads,"preview":preview,"mode_preview":mode_preview,"mode_output":mode_output}))
 }
 
 fn heads(stage:&dyn StageSide, changes:Vec<Change>) -> Result<Vec<Head>,String> {
@@ -98,12 +105,12 @@ fn heads(stage:&dyn StageSide, changes:Vec<Change>) -> Result<Vec<Head>,String> 
 }
 
 fn requested(stage:&dyn StageSide, call:&Call, current:&Value) -> Result<DisplayAction,String> {
-    let op = call.member.strip_prefix("display/").ok_or("Select a display operation")?;
-    let mut argument = if call.args.is_null() { json!({}) } else { call.args.clone() };
-    if argument.as_object_mut().ok_or("Supply display arguments")?.insert("op".into(),json!(op)).is_some() {
-        return Err("The display operation is fixed".into());
-    }
-    let action:Operation = serde_json::from_value(argument).map_err(|e|e.to_string())?;
+    let action:Operation=if call.member=="desktop-preferences/arrangement" {
+        preferences::arrangement(call)?
+    } else {
+        if !call.member.starts_with("display/") {return Err("Select a display operation".into());}
+        preferences::argument(call)?
+    };
     if let Operation::Keep{preview} | Operation::Revert{preview} = &action
         && current["preview"].as_str() != Some(preview.as_str()) {
         return Err("This preview ended or the display arrangement changed".into());
@@ -131,6 +138,9 @@ pub(super) fn invoke(stage:&mut dyn StageSide, intent:Intent, session:bool)
     if matches!(intent,Intent::Read(_)) {
         if call.member != "display" || !call.args.is_null() { return Err("Choose a display reading".into()); }
         return Ok((current,None));
+    }
+    if preferences::mode::handles(&call.member) {
+        return preferences::mode::invoke(stage,intent,session,&current).map(|v|(v,None));
     }
     let action = requested(stage,call,&current)?;
     if !session && !matches!(action,DisplayAction::Identify) {

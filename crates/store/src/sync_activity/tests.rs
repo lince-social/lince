@@ -63,6 +63,27 @@ async fn disabled_history_does_not_wait_for_the_writer_or_commit() {
 }
 
 #[tokio::test]
+async fn a_new_sync_entry_invalidates_the_previous_clearance() {
+    let store=Store::open_memory().await.unwrap();
+    let pool=&store.pool;
+    set_retention(pool,Retention{enabled:true,..Default::default()},10_000_000).await.unwrap();
+    let activity=Activity{instance:Instance::interface("local","records"),
+        direction:Direction::Outgoing,update:Update::Full};
+    let summary=Summary::new(Outcome::Refreshed,10);
+    append(pool,&activity,&summary,10_000_000).await.unwrap();
+    let first=latest(pool).await.unwrap();
+    assert!(first.is_some());
+    append(pool,&activity,&summary,10_000_001).await.unwrap();
+    assert!(clear_reviewed(pool,first).await.is_err());
+    assert_eq!(recent(pool,None,10_000_002).await.unwrap().len(),2);
+    clear_reviewed(pool,latest(pool).await.unwrap()).await.unwrap();
+    assert_eq!(latest(pool).await.unwrap(),None);
+    append(pool,&activity,&summary,10_000_003).await.unwrap();
+    assert!(clear_reviewed(pool,first).await.is_err());
+    assert!(clear_reviewed(pool,None).await.is_err());
+}
+
+#[tokio::test]
 async fn enabled_history_does_not_prune_when_nothing_has_expired() {
     let store = Store::open_memory().await.unwrap();
     set_retention(

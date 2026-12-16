@@ -9,6 +9,8 @@ include!("src/geist/coverage/families.rs");
 mod scan;
 #[path = "build/registration.rs"]
 mod registration;
+#[path = "build/references.rs"]
+mod references;
 
 // Most owners declare multiple operation families. Parse each source once.
 #[derive(Default)]
@@ -221,6 +223,15 @@ impl Members {
 
 impl<'ast> Visit<'ast> for Members {
     fn visit_expr_match(&mut self, expr: &'ast syn::ExprMatch) {
+        if matches!(&*expr.expr,Expr::Path(path) if path.path.is_ident("intent")) {
+            for arm in &expr.arms {
+                if let syn::Pat::TupleStruct(variant)=&arm.pat
+                    && variant.path.segments.last().is_some_and(|segment|segment.ident=="Read") {
+                    self.visit_expr(&arm.body);
+                }
+            }
+            return;
+        }
         if expr.expr.to_token_stream().to_string().replace(' ', "") != "call.member.as_str()" {
             syn::visit::visit_expr_match(self, expr);
             return;
@@ -429,6 +440,23 @@ fn main() {
         ("controls", "interface/src/geist/control.rs", "Operation"),
         ("files", "files/src/runs.rs", "FileOp"),
         ("display", "desktop-settings/src/model.rs", "DisplayAction"),
+        ("desktop-preferences", "desktop-settings/src/model.rs", "Change"),
+        ("desktop-opening", "desktop-settings/src/opening/model.rs", "Ask"),
+        ("desktop-mode", "desktop-settings/src/model.rs", "ModeAsk"),
+        ("desktop-session", "interface/src/geist/preferences.rs", "Session"),
+        ("board-arrangement", "interface/src/canvas_host/kanban/arrange.rs", "Op"),
+        ("topology", "interface/src/canvas_host/topology.rs", "Op"),
+        ("area-drawing", "workspace/src/areas.rs", "Tool"),
+        ("insight","insight/src/actions.rs","InsightAction"),
+        ("insight-control","insight/src/actions.rs","Control"),
+        ("insight-panel","insight/src/information.rs","Control"),
+        ("insight-update","utils/src/self_update.rs","UpdateCommand"),
+        ("space-configuration","spaces/src/configuration/model.rs","Request"),
+        ("space-map","spaces/src/map.rs","Request"),
+        ("space-navigation","spaces/src/map/navigation.rs","Command"),
+        ("space-view","spaces/src/map/castle.rs","Task"),
+        ("simulation-native","spaces/src/simulation.rs","Operation"),
+        ("simulation-command","spaces/src/simulation.rs","Command"),
         ("studio", "interface/src/driver/geist/studio.rs", "Action"),
         ("controller", "interface/src/driver/geist/control.rs", "Edit"),
         ("controller-file", "interface/src/driver/geist/control.rs", "FileAction"),
@@ -489,8 +517,12 @@ fn main() {
             })
             .unwrap_or_else(|| panic!("Missing declaration {relative}::{ty}"));
         let style = match family {
-            "desktop-events" | "organ" | "castle" | "mesh" | "imported" | "desk" | "files" | "display" =>
+            "desktop-events" | "organ" | "castle" | "mesh" | "imported" | "desk" | "files" | "display"
+            | "desktop-preferences" | "desktop-opening" | "desktop-mode"
+            | "board-arrangement" | "topology" | "area-drawing" =>
                 Some("kebab-case".to_owned()),
+            "insight"|"insight-control"|"insight-panel"|"insight-update"=>Some("kebab-case".into()),
+            "space-configuration"=>Some("PascalCase".into()),
             "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" =>
                 Some("snake_case".to_owned()),
             _ => attribute(&item.attrs, "rename_all"),
@@ -578,6 +610,16 @@ fn main() {
         ("desk", "interface/src/geist/design/edits.rs", "DeskAction"),
         ("files", "interface/src/geist/files.rs", "Operation"),
         ("display", "interface/src/geist/display.rs", "Operation"),
+        ("desktop-preferences", "interface/src/geist/preferences.rs", "Preferences"),
+        ("desktop-opening", "interface/src/geist/preferences.rs", "Opening"),
+        ("desktop-mode", "interface/src/geist/preferences.rs", "Mode"),
+        ("board-arrangement", "interface/src/geist/canvas.rs", "Board"),
+        ("topology", "interface/src/geist/canvas.rs", "Topology"),
+        ("area-drawing", "interface/src/geist/canvas.rs", "Drawing"),
+        ("insight","interface/src/geist/insight.rs","Action"),
+        ("insight-control","interface/src/geist/insight.rs","RecordControl"),
+        ("insight-panel","interface/src/geist/insight.rs","Panel"),
+        ("insight-update","interface/src/geist/insight.rs","Update"),
     ] {
         let ty = sources.get(file).iter().find_map(|i|match i {
             Item::Enum(ty) if ty.ident==adapter => Some(ty),
@@ -705,20 +747,41 @@ fn main() {
         let writer = simulation_actions["fields"].get(&name).is_some();
         assert_ne!(reader,writer,"Missing or ambiguous simulation mode {name}");
     }
-    assert!(!simulation_reads["fields"].as_object().unwrap().is_empty(),"No simulation proposal read");
-    for entry in simulation_reads["fields"].as_object_mut().unwrap().values_mut() {
-        entry["record"] = json!("String");
-    }
-    for entry in result["simulation-edits"]["fields"].as_object_mut().unwrap().values_mut() {
-        entry["record"] = json!("String");
+    let inputs=sources.get(simulation_file).iter().find_map(|i|match i {
+        Item::Enum(ty) if ty.ident=="Input"=>Some(ty),
+        _=>None,
+    }).expect("Private simulation inputs");
+    let record_type=|name:&str|inputs.variants.iter().find(|v|v.ident==name)
+        .and_then(|v|v.fields.iter().next()).expect("Simulation record argument")
+        .ty.to_token_stream().to_string();
+    let reads=simulation_reads["fields"].as_object_mut().unwrap();
+    assert_eq!(reads.len(),1,"Classify each private simulation read");
+    let entry=reads.get_mut("simulation/proposal").expect("No simulation proposal read");
+    let origin=std::mem::replace(entry,json!({"record":record_type("Proposal")}));
+    simulation_reads["metadata"]["simulation/proposal"]=json!({"symbol":"Proposal","form":"named",
+        "declaration":format!("{simulation_file}::Input"),"registration":origin,
+        "fields":{"record":{"optional":false}}});
+    let edits=&mut result["simulation-edits"];
+    let record=record_type("Edit");
+    for name in edits["fields"].as_object().unwrap().keys().cloned().collect::<Vec<_>>() {
+        assert!(edits["fields"][&name].get("record").is_none(),"Simulation Edit shadows its record");
+        edits["fields"][&name]["record"]=json!(record);
+        edits["metadata"][&name]["fields"]["record"]=json!({"optional":false});
     }
     result.insert("simulation-reads".into(), simulation_reads);
-    result.insert("desktop-reads".into(), guards(&mut sources, &[
+    let mut readings=guards(&mut sources, &[
         ("interface/src/geist.rs","handle"),
         ("interface/src/geist/display.rs","handles"),
         ("interface/src/driver/bench_castle/owner.rs","handles"),
         ("interface/src/geist/features.rs","handles"),
-    ]));
+    ]);
+    // A typed operation that reads has a single source slot. Verify the
+    // corresponding live dispatcher explicitly before folding its alias.
+    let topology=readings["fields"].as_object_mut().unwrap().remove("topology/read")
+        .expect("Register the typed topology read on the placement mailbox");
+    assert!(result["topology"]["fields"]["read"].is_object());
+    result["topology"]["metadata"]["read"]["registration"]=topology;
+    result.insert("desktop-reads".into(),readings);
     result.insert("laboratory-members".into(), guards(&mut sources, &[("cell/src/geist/lab.rs","command")]));
     result.insert("selection".into(), guards(&mut sources, &[("interface/src/geist/workspace.rs", "invoke")]));
     // These call sites use named structures instead of enum variant fields.
@@ -772,6 +835,8 @@ fn main() {
     result["laboratory-members"]["metadata"]["form"]["port"] =
         json!({"declaration":"wire/src/stepping.rs::Port","fields":layout});
     let out = PathBuf::from(env::var_os("OUT_DIR").expect("Cargo OUT_DIR"));
+    references::collect(&mut sources,&mut result);
+    references::mounted(&mut result);
     scan::write(&result);
     fs::write(
         out.join("geist-handlers.json"),
@@ -840,7 +905,7 @@ fn handlers(sources: &mut Sources) -> Value {
         ("desktop", "interface/src/geist/features.rs", "read invoke dispatch change"),
         ("desktop", "interface/src/canvas_host/topology/behavior.rs", "perform"),
         ("design", "interface/src/geist/design/edits.rs", "invoke desk desk_receipt inspect_copy copy_edit"),
-        ("design", "interface/src/geist/design/simulation.rs", "dispatch"),
+        ("design", "interface/src/geist/design/simulation.rs", "dispatch parse signatures"),
         ("design", "simulation/src/worker.rs", "handle"),
         ("design", "simulation/src/proposal.rs", "action"),
         ("laboratory", "laboratory/src/geist/logic.rs", "describe form ports"),
@@ -1071,6 +1136,37 @@ fn handlers(sources: &mut Sources) -> Value {
         ("desktop", "media-components/src/mounted.rs", "route"),
         ("desktop", "media-components/src/calls.rs", "reviewed"),
         ("desktop", "interface/src/geist/display.rs", "describe handles invoke dispatch snapshot requested heads"),
+        ("desktop", "interface/src/geist/preferences.rs", "describe argument invoke arrangement session_change read"),
+        ("desktop", "interface/src/geist/preferences/changes.rs", "resolve opening checked stamp"),
+        ("desktop", "interface/src/geist/preferences/pending.rs", "verify current install"),
+        ("desktop", "interface/src/geist/preferences/mode.rs", "invoke"),
+        ("desktop", "interface/src/geist/canvas.rs", "invoke draw describe placement"),
+        ("desktop","interface/src/geist/insight.rs","invoke describe read run background data_action argument"),
+        ("desktop","interface/src/geist/insight/updates.rs","install eligible invoke marker"),
+        ("desktop","interface/src/adapter/insight.rs","record_change declared_change prepare perform update_command info"),
+        ("desktop","interface/src/insight.rs","hear_restart restart_when_saved"),
+        ("desktop","insight/src/information.rs","controls update_controls"),
+        ("desktop","cell/src/information.rs","request_reviewed accept handle"),
+        ("desktop","utils/src/self_update.rs","run_checked_watch_loop"),
+        ("desktop","store/src/sync_activity.rs","clear_reviewed latest"),
+        ("desktop","engine/src/sync_service.rs","set_sync_history_policy"),
+        ("desktop","interface/src/geist/spaces.rs","describe invoke mount endpoint parse check dispatch"),
+        ("desktop","spaces/src/configuration.rs","request"),
+        ("desktop","spaces/src/map.rs","request"),
+        ("desktop","spaces/src/map/castle.rs","refresh run"),
+        ("desktop","spaces/src/map/navigation.rs","nav_job"),
+        ("desktop","interface/src/geist/simulation.rs","describe invoke register retire"),
+        ("desktop","spaces/src/simulation/controls.rs","review submit"),
+        ("desktop", "interface/src/canvas_host/kanban/arrange.rs", "plan"),
+        ("desktop", "interface/src/canvas_host/topology.rs", "edit check_material_selection"),
+        ("desktop","interface/src/canvas_host/topology/behavior/canvas.rs","perform read"),
+        ("desktop","interface/src/canvas_host/topology/behavior/typed.rs","topology"),
+        ("desktop","interface/src/canvas_host/topology/copies.rs","inventory retire checked_targets edit_targets"),
+        ("desktop","interface/src/adding.rs","undo_at"),
+        ("desktop","journal/src/service.rs","undo_at"),
+        ("desktop","interface/src/area_draw.rs","finished"),
+        ("desktop","workspace/src/areas.rs","create"),
+        ("desktop", "stage/src/stage/input.rs", "output_modes try_output_mode confirmable_mode_trial keep_output_mode revert_output_mode mode_trial_tick"),
         ("desktop", "interface/src/desktop_settings/arrangement.rs", "carry_out perform publish"),
         ("desktop", "stage/src/stage/displays.rs", "test_arrangement try_arrangement keep_arrangement revert_arrangement confirmable_arrangement"),
         ("desktop", "interface/src/adapter/files.rs", "change"),

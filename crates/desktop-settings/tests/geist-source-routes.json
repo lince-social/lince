@@ -52,6 +52,25 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "look.operator": {
+      "cases": {
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts",
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "The operator can press this button in the mounted panel. The control catalogue excludes the entire geist-authority subtree before exposing any activation. A behavior cannot arm or confirm its own grant.",
+      "via": [
+        "controls/src/look.rs::button",
+        "controls/src/look.rs::make_button",
+        "content/src/world.rs::on_click",
+        "content/src/behavior.rs::perform_action",
+        "interface/src/geist/control.rs::catalog"
+      ]
     }
   },
   "sources": [
@@ -85,6 +104,7 @@
     {"source":"5b431ebaa14e1b50950300f39bd157fd0d38a37988873e02747624ae7bab8494","at":"desktop-settings/src/ui.rs::accordion#1","targets":{"look::make_button":"look.make_button"}},
     {"source":"0a44eaaa65928adf27a5ef78b7c6ee4b0a6a9c072a7b34732dd2c66cef73e935","at":"desktop-settings/src/ui.rs::reload#2","targets":{"look::button":"look.button"}},
     {"source":"9cb90aed800ec9313cd455ce138244b2ed3b682043e272fcf2fb0e4f29ca55ac","at":"desktop-settings/src/ui.rs::actions#3","targets":{"look::button":"look.button"}},
-    {"source":"51c6eb594737fe78347615b4b6bf98046c1481bbbadde52270b57a2bc00b3414","at":"desktop-settings/src/ui.rs::actions#4","targets":{"look::button":"look.button"}}
+    {"source":"51c6eb594737fe78347615b4b6bf98046c1481bbbadde52270b57a2bc00b3414","at":"desktop-settings/src/ui.rs::actions#4","targets":{"look::button":"look.button"}},
+    {"at":"desktop-settings/src/commands.rs::row#0","source":"8220c7cc9795d05d4fde5e9fcfd97b53cb22fe8dec9ba51818f1782668cd724f","targets":{"look::button":"look.operator"}}
   ]
 }

@@ -181,9 +181,10 @@ type Reply = tokio::sync::oneshot::Sender<Result<Value, String>>;
 
 pub(super) fn handles(intent: &Intent) -> bool {
     match intent {
-        Intent::Read(c) => c.member == "placement",
+        Intent::Read(c) => c.member == "placement" || c.member == "topology/read",
         Intent::Check(c) | Intent::Apply { call:c, .. } =>
-            c.member.starts_with("placement/") || c.member.starts_with("mesh/"),
+            c.member.starts_with("placement/") || c.member.starts_with("mesh/")
+                || c.member.starts_with("board-arrangement/") || c.member.starts_with("topology/"),
         _ => false,
     }
 }
@@ -193,6 +194,9 @@ fn change(call: &Call) -> Result<Change, String> {
         return Ok(Change::Read);
     }
     let (prefix, op) = call.member.split_once('/').ok_or("Unknown scene edit")?;
+    if matches!(prefix,"board-arrangement"|"topology") {
+        return Ok(Change::Canvas(Box::new(canvas::invoke(call)?)));
+    }
     if prefix == "mesh" {
         use lince_world::mesh_variants::Edit;
         return Ok(Change::Mesh(match decode(op, &call.args)? {
@@ -213,6 +217,7 @@ fn change(call: &Call) -> Result<Change, String> {
 
 pub(super) fn dispatch(w: &mut World, intent: Intent, reply: Reply) {
     let result = (|| {
+        let reading=matches!(&intent,Intent::Read(_));
         let (call, commit) = match intent {
             Intent::Read(call) | Intent::Check(call) => (call, None),
             Intent::Apply { call, ticket, expires_at_ms, guard, .. } =>
@@ -223,9 +228,16 @@ pub(super) fn dispatch(w: &mut World, intent: Intent, reply: Reply) {
             || (call.member != "placement" && (w.pressed.is_some() || w.has_live_modal())) {
             return Err("Complete the current interaction or refresh the placement".into());
         }
-        let pid = Pid::from_ulid(&call.subject).ok_or("Choose a saved placement UID")?;
-        let id = item(w, &call.subject)?;
+        if !reading && call.member=="topology/read" {
+            return Err("Use the read channel for a Topology projection".into());
+        }
         let change = change(&call)?;
+        let subject=match &change {
+            Change::Canvas(edit)=>canvas::placement(&call,edit)?,
+            _=>call.subject.as_str(),
+        };
+        let pid = Pid::from_ulid(subject).ok_or("Choose a saved placement UID")?;
+        let id = item(w,subject)?;
         if let Change::Placement(PlacementEdit::ImportTexture { source, name }) = &change {
             if !source.starts_with("file:") || source.len() > 1024 || name.len() > 255
                 || !name.rsplit_once('.').is_some_and(|(_, ext)| matches!(ext.to_ascii_lowercase().as_str(), "png"|"jpg"|"jpeg"|"webp")) {

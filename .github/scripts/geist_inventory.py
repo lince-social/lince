@@ -151,6 +151,17 @@ def test_module(relative):
                for part in parts)
 
 
+def check_standalone(name, package, locked):
+    # A library with no product caller has no additional command surface.
+    # Cargo.lock resolves renamed and platform-specific dependencies too.
+    consumers = {p["name"] for p in locked
+                 if any(dep.split()[0] == name for dep in p.get("dependencies", ()))}
+    targets = package["entry_points"]
+    if (not any(p["name"] == name for p in locked) or consumers
+            or len(targets) != 1 or not targets[0].endswith("/lib.rs")):
+        raise ValueError(f"Review live {name} operations for consumers {sorted(consumers)} and targets {targets}")
+
+
 def plan():
     root = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
     packages = {}
@@ -177,6 +188,9 @@ def plan():
                            dependencies=sorted(config.get("dependencies", {})))
             review = path / "tests/geist-source-routes.json"
             if review.is_file():
+                if load(review).get("standalone_protocol"):
+                    check_standalone(name, package, tomllib.loads(Path("Cargo.lock").read_text())["package"])
+                    package["standalone_protocol"] = True
                 package.update(review=review.as_posix(), review_sha256=sha(review.read_bytes()))
             packages[name] = package
             # Inventory production code, including disabled targets. Keep test

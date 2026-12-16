@@ -207,8 +207,10 @@ impl Capture {
                 if [&selected.centered, &selected.offset, &selected.released]
                     .iter()
                     .any(|r| r.outcome != Outcome::Passive)
+                    || selected.arrangement.unresolved != 0
+                    || !self.replay()?
                 {
-                    return Err("bridge failed a required passive crossing".into());
+                    return Err("bridge failed a required passive crossing or replay".into());
                 }
                 products.insert(Product::Scene, encode(&selected.arrangement.placements)?);
                 products.insert(Product::State, encode(&selected.arrangement)?);

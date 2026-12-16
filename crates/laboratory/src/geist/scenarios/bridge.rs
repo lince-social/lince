@@ -423,18 +423,9 @@ struct Span {
     velocity: f64,
 }
 
-/// The cart is supported on flush bank approaches until each wheel enters
-/// the channel. Quasi-static bearing reactions and stresses are recomputed
-/// from individual wheel locations, including the two-bank transition.
-pub fn cross(
-    stream: &Stream,
-    placements: &[Placement],
-    offset_m: f64,
-    release: bool,
-) -> Result<Crossing, String> {
-    stream.validate()?;
-    if !offset_m.is_finite() || offset_m.abs() > 10_000. || placements.len() > stream.stones.len() {
-        return Err("bad traversal".into());
+fn spans(stream: &Stream, placements: &[Placement], release: bool) -> Result<Vec<Span>, String> {
+    if placements.len() > stream.stones.len() {
+        return Err("Too many slab placements".into());
     }
     let mut ids = BTreeSet::new();
     let mut spans = Vec::<Span>::new();
@@ -474,6 +465,76 @@ pub fn cross(
             velocity: 0.,
         });
     }
+    Ok(spans)
+}
+
+/// The normal 20 ms integration grid can step over an entire channel or a
+/// gap between held stones. Split at the deck edges in travel coordinates.
+/// For each axle add one interior sample wherever no regular tick lies in
+/// an interval. These samples participate in the same load and drift solve.
+fn traversal_times(stream: &Stream, spans: &[Span]) -> Result<Vec<(f64, f64)>, String> {
+    let travel = stream.width_m + stream.wheelbase_m;
+    let duration = travel / stream.speed_m_s;
+    let steps = (travel / (stream.speed_m_s * STEP_S)).ceil() as u64;
+    if steps > 100_000 {
+        return Err("cart crossing step budget exhausted".into());
+    }
+    let mut extra = Vec::new();
+    let mut edges = vec![0., stream.width_m];
+    for span in spans {
+        for edge in [span.x - span.length * 0.5, span.x + span.length * 0.5] {
+            let x = edge + stream.width_m * 0.5;
+            if x > 0. && x < stream.width_m {
+                edges.push(x);
+            }
+        }
+    }
+    edges.sort_by(f64::total_cmp);
+    edges.dedup();
+    for pair in edges.windows(2) {
+        for axle in [0., stream.wheelbase_m] {
+            let start = (pair[0] + axle) / stream.speed_m_s;
+            let end = (pair[1] + axle) / stream.speed_m_s;
+            let next = ((start / STEP_S).floor() + 1.) * STEP_S;
+            if next <= start || next >= end {
+                extra.push((start + end) * 0.5);
+            }
+        }
+    }
+    let regular = (0..=steps).map(|i| (i as f64 * STEP_S).min(duration));
+    if extra.is_empty() {
+        // Preserve the fixed-step arithmetic used by saved reference trials.
+        return Ok(regular
+            .map(|t| (t, (duration - t).clamp(0., STEP_S)))
+            .collect());
+    }
+    let mut times: Vec<_> = regular.chain(extra).collect();
+    times.sort_by(f64::total_cmp);
+    times.dedup();
+    if times.len() > 100_001 {
+        return Err("cart crossing step budget exhausted".into());
+    }
+    Ok(times
+        .iter()
+        .enumerate()
+        .map(|(i, &time)| (time, times.get(i + 1).map_or(0., |next| next - time)))
+        .collect())
+}
+
+/// The cart is supported on flush bank approaches until each wheel enters
+/// the channel. Quasi-static bearing reactions and stresses are recomputed
+/// from individual wheel locations, including the two-bank transition.
+pub fn cross(
+    stream: &Stream,
+    placements: &[Placement],
+    offset_m: f64,
+    release: bool,
+) -> Result<Crossing, String> {
+    stream.validate()?;
+    if !offset_m.is_finite() || offset_m.abs() > 10_000. {
+        return Err("bad traversal".into());
+    }
+    let mut spans = spans(stream, placements, release)?;
     let base = discharge(
         stream.width_m,
         stream.water_depth_m,
@@ -496,15 +557,8 @@ pub fn cross(
         restraint_ns: 0.,
     };
     let half = stream.width_m * 0.5;
-    let travel = stream.width_m + stream.wheelbase_m;
-    let steps = (travel / (stream.speed_m_s * STEP_S)).ceil() as u64;
-    if steps > 100_000 {
-        return Err("cart crossing step budget exhausted".into());
-    }
     let mut wheels = vec![Vec::with_capacity(4); spans.len()];
-    for tick in 0..=steps {
-        let time = (tick as f64 * STEP_S).min(travel / stream.speed_m_s);
-        let dt = (travel / stream.speed_m_s - time).clamp(0., STEP_S);
+    for (time, dt) in traversal_times(stream, &spans)? {
         let front = -half + time * stream.speed_m_s;
         trial.steps += 1;
         for loads in &mut wheels {

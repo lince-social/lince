@@ -694,3 +694,6 @@ mod occupied_visit;
 
 #[path = "geist/selection.rs"]
 mod selection;
+
+#[path = "geist/scenarios.rs"]
+mod scenarios;

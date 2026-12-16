@@ -34,9 +34,9 @@ def trace(mode):
                  instances_min=5*10,instances_max=5*10,triangles_min=240,triangles_max=240,
                  main="With behavior",alternate="Ordinary room",presses=4,final_samples=1)
     live = dict(roles=10,enabled=True,warm_batches=25,batches=100,events=1000,peak_angle_rad=0.02)
-    after.update(samples=120,activations=[[p["stage_ns"]+1,i,i,i+1,p["stage_ns"]+2]
+    after.update(samples=120,held_for_input=0,activations=[[p["stage_ns"]+1,i,i,i+1,p["stage_ns"]+2]
                                          for p in presses for i in [p["seq"]]])
-    movement = dict(before=dict(presses=0,final_samples=0,activations=[]),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
+    movement = dict(before=dict(presses=0,final_samples=0,activations=[],held_for_input=0),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
                     issued=4,expected_frames=120,skipped=0,owner=live if mode=="live" else None)
     scale = dict(memory=[1,1000,1,1024],camera=[100,100,720,384],visible=[100,100,720,384],
                  views=[dict(size=[720,384],frames=120,triangles=240)])
@@ -280,6 +280,25 @@ class Controls(unittest.TestCase):
             evidence=verify.aggregate(partial)
             self.assertEqual(evidence["cases"],partial)
             self.assertTrue(evidence["misses"])
+
+    def test_paused_playback_keeps_late_and_coalesced_presentations_out(self):
+        args = trace("motion")
+        movement = args[1]["steps"][0]["detail"]
+        movement["after"]["held_for_input"] = 4
+        rows = args[1]["scripted_press"]["outputs"][0]["data"]
+        for row in rows[105:109]:
+            row[verify.SCENE] = False
+        measured = verify.measure(*args)
+        self.assertEqual((measured["held_for_input"],measured["on_time"],measured["expected"]),(4,116,120))
+        for row in rows[109:]:
+            row[verify.SHOWN] = movement["end_ns"]
+        with self.assertRaises(ValueError):
+            verify.measure(*args)
+        args = trace("live")
+        actual = args[1]["steps"][0]["detail"]["after"]["activations"]
+        actual[1][3] = actual[0][3]
+        with self.assertRaises(ValueError):
+            verify.measure(*args)
 
     def test_wrong_clock_or_scene(self):
         args = trace("live")

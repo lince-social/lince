@@ -42,6 +42,17 @@ jobs:
         with:
           toolchain: ${{ steps.rust.outputs.version }}
           targets: ${{ env.BUILD_TARGET }}
+      - name: Reproduce a queued press across the playback end stop
+        run: |
+          set -euo pipefail
+          compiler=$(rustup which rustc)
+          mkdir -p "$GITHUB_WORKSPACE/target"
+          room=$(mktemp -d "$GITHUB_WORKSPACE/target/playback.XXXXXXXX")
+          export HOME="$room/home" XDG_RUNTIME_DIR="$room/runtime" XDG_CONFIG_HOME="$room/config"
+          export XDG_CACHE_HOME="$room/cache" XDG_STATE_HOME="$room/state" XDG_DATA_HOME="$room/data"
+          mkdir -m700 "$HOME" "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_STATE_HOME" "$XDG_DATA_HOME"
+          "$compiler" --edition=2024 -D warnings --test "$FIXTURES/playback.rs" -o "$room/playback"
+          "$room/playback"
       - uses: ./.github/actions/linux-build
       - uses: ./.github/actions/rust-artifacts
         id: cache

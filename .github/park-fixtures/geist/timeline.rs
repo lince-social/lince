@@ -4,6 +4,7 @@ use super::*;
 use lince_stage::stage::{DISPLAY_REJECTED, spatial::DISPLAY_LIMIT};
 use std::{cell::Cell, rc::Rc, sync::{OnceLock,atomic::Ordering}};
 mod live;
+pub(crate) mod playback;
 pub(crate) use live::{Live,Picture};
 
 static MODEL: OnceLock<Vec<u8>> = OnceLock::new();
@@ -103,6 +104,8 @@ struct Controls {
     alternate: Signal<bool>,
     changed: Cell<u64>,
     live: Signal<Option<Arc<Picture>>>,
+    controlled: bool,
+    playback: std::cell::RefCell<playback::Playback>,
     clicks: Cell<u64>,
     // Native button time, requested sample, drawn sample, Content turn, draw time.
     activations: std::cell::RefCell<Vec<[u64;5]>>,
@@ -119,13 +122,16 @@ pub(super) fn attach(w: &mut World, layer: NodeIdx, position: Signal<f64>, alter
     let live = w.signal(None::<Arc<Picture>>);
     w.set_ext(Rc::new(Controls { timeline, layer, position, alternate, changed: Cell::new(0),
         live, clicks: Cell::new(0), final_samples:Cell::new(0),
+        controlled:std::env::var("LINCE_GEIST_DISPLAY").as_deref()==Ok("live"),
+        playback:Default::default(),
         activations:std::cell::RefCell::new(Vec::with_capacity(120)) }));
 }
 
 pub(super) fn picture(w:&mut World,fallback:Arc<ScaleView>)->Arc<ScaleView> {
     let Some(c) = w.ext::<Controls>() else { return fallback; };
     c.changed.set(lince_content::DISPLAY_TURN.load(Ordering::Relaxed));
-    if let Some(a)=c.activations.borrow_mut().last_mut() && a[4]==0 {
+    if c.playback.borrow().can_paint(c.clicks.get() as usize,c.controlled)
+        && let Some(a)=c.activations.borrow_mut().last_mut() && a[4]==0 {
         a[2]=w.peek(c.position).unwrap_or_default() as u64;
         a[3]=c.changed.get();
         a[4]=lince_wire::now_ns();
@@ -176,6 +182,7 @@ pub(crate) fn info(w: &mut World) -> Result<serde_json::Value, String> {
         "rejected_instances":DISPLAY_REJECTED.load(Ordering::Acquire),
         "samples":counts.len(), "presses":c.clicks.get(), "main":t.main, "alternate":t.alternate,
         "activations":c.activations.borrow().as_slice(),
+        "held_for_input":c.playback.borrow().held,
         "final_samples":c.final_samples.get(),
         "triangles_min":counts.iter().map(|r|r.1).min(),
         "triangles_max":counts.iter().map(|r|r.1).max(),
@@ -203,10 +210,15 @@ pub(crate) fn regions(w: &mut World) -> Result<(u32,Vec<Region>), String> {
     Ok((item,clips))
 }
 
-pub(crate) fn advance(w: &mut World, at: usize, picture:Option<Arc<Picture>>, press:bool) {
+pub(crate) fn advance(w: &mut World, at: usize, picture:Option<Arc<Picture>>, issued:usize) {
     if let Some(c) = w.ext::<Controls>() {
+        let shown = lince_stage::stage::DISPLAY_PRESENTED_TURN.load(Ordering::Acquire);
+        let action = c.playback.borrow_mut().update(
+            issued, &c.activations.borrow(), shown, picture.is_some(),
+        );
+        if action == playback::Update::Hold { return; }
         if picture.is_some() { w.set(c.live,picture); }
-        if !press {
+        if action == playback::Update::Advance {
             w.set(c.position, at as f64);
         }
     }

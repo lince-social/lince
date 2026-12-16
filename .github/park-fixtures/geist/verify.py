@@ -46,7 +46,7 @@ def active_presses(clicks, movement, rows):
         frame = next((r for r in rows if r[SERIAL]>previous and r[SCENE]
                       and r[PASSES] and r[COVERED]>=press["seq"] and r[TURN]>=turn
                       and max(paint,press["answered_ns"])<=r[SUBMIT]<stop
-                      and r[SUBMIT]<=r[FLIP]<=r[SHOWN]),None)
+                      and r[SUBMIT]<=r[FLIP]<=r[SHOWN]<stop),None)
         require(frame,"No presented controller scene for this press")
         previous,prior_turn=frame[SERIAL],turn
         samples.append([press["seq"],turn,previous,frame[FLIP]-begin,frame[SHOWN]-begin])
@@ -455,8 +455,10 @@ def measure(plan, result, usage):
         latencies = [p["flip_ns"]-p["stage_ns"] for p in clicks if p["flip_ns"]]
         require(latencies and min(latencies)>=0,"Invalid press latency")
         scenes = active_presses(clicks,m,rows)
+        held = info["held_for_input"]-m["before"]["held_for_input"]
+        require(0<=held<=m["expected_frames"]-m["skipped"],"Invalid held playback count")
         summary.update(scene_flips=scenes,scene_flip_p95_ns=percentile(s[3] for s in scenes),
-                       scene_visible_p95_ns=percentile(s[4] for s in scenes))
+                       scene_visible_p95_ns=percentile(s[4] for s in scenes),held_for_input=held)
         views = [v for v in matches("scale")[-1]["views"] if v["size"]==[720,384]]
         require(len(views)==1 and views[0]["frames"]>1 and views[0]["triangles"]>0,"No submitted moving view")
         cpu = [r[CPU] for r in rows if start<=r[LATCH]<end and r[CPU]]

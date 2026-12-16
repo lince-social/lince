@@ -197,16 +197,10 @@ impl Run<'_> {
         if samples < 3 {
             return Err("Expected a moving study".into());
         }
-        let (warm, frames, stride, offset) = if short() {
-            (30usize,120usize,30usize,15usize)
-        } else {
-            (600,3600,30,15)
-        };
+        let mut clock = timeline::playback::Schedule::new(samples,short());
+        let (warm,frames) = (clock.warm,clock.frames);
         let pending = Arc::new(AtomicBool::new(false));
         let (mut skipped,mut clicks) = (0usize,0usize);
-        // Include the final state even for long sequences in the shorter
-        // rehearsal. Never leave Next step pressed against the end stop.
-        let mut phase = if short() { samples.saturating_sub(warm+8) } else { 0 };
         let mut live = if controlled {
             Some(timeline::Live::prepare(before["main"]=="Before decision",warm,frames)?)
         } else { None };
@@ -218,11 +212,7 @@ impl Run<'_> {
             let at = scheduled(index);
             thread::sleep(Duration::from_nanos(at.saturating_sub(now_ns())));
             if index == warm + frames { break; }
-            let press = index >= warm && (index - warm) % stride == offset;
-            if index+1 >= warm && (index+1-warm)%stride==offset && (index+phase)%samples==samples-1 {
-                phase+=1;
-            }
-            let sample = (index+phase)%samples;
+            let (press,sample) = clock.slot(index);
             if press {
                 let button = lince_wire::button::LEFT;
                 self.pointer(point, PointerCtl::Press {button});
@@ -236,7 +226,7 @@ impl Run<'_> {
                 let ready = pending.clone();
                 let picture = live.as_mut().and_then(|group|group.pose(at,index>=warm));
                 poster.post(move |w| {
-                    timeline::advance(w,sample,picture,press);
+                    timeline::advance(w,sample,picture,clicks);
                     ready.store(false,Ordering::Release);
                 });
             }

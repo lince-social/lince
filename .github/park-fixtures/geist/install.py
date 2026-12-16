@@ -39,10 +39,11 @@ instrument(driver / "run", "driver.rs", "workflow.rs")
 instrument(view, "timeline.rs")
 instrument(media, "media.rs")
 append(driver / "geist.rs", "pub(crate) use view::display;")
-live = (fixtures / "live.rs").read_bytes()
 (view / "display").mkdir()
-(view / "display/live.rs").write_bytes(live)
-append(view.with_suffix(".rs"), f"// live {hashlib.sha256(live).hexdigest()}")
+for part in ("live", "playback"):
+    body = (fixtures / f"{part}.rs").read_bytes()
+    (view / "display" / f"{part}.rs").write_bytes(body)
+    append(view.with_suffix(".rs"), f"// {part} {hashlib.sha256(body).hexdigest()}")
 performance = runtime.parent / "learning/performance"
 append(performance / "shared.rs", (fixtures / "hinge.rs").read_text())
 append(performance.with_suffix(".rs"), "pub use shared::VisibleHinges;")
@@ -139,9 +140,19 @@ pub static DISPLAY_SUBMISSIONS: [std::sync::atomic::AtomicU64;8192] =
     [const { std::sync::atomic::AtomicU64::new(0) };8192];
 pub static DISPLAY_COUNTS: [std::sync::atomic::AtomicUsize;8192] =
     [const { std::sync::atomic::AtomicUsize::new(0) };8192];
+pub static DISPLAY_PRESENTED_TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 pub static DISPLAY_REJECTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 static DISPLAY_MEDIA: [std::sync::atomic::AtomicUsize;4] =
     [const { std::sync::atomic::AtomicUsize::new(0) };4];""")
+# Only a presented camera submission can release a paused Next step.
+# Pointer acknowledgements and overlay-only flips cannot advance playback.
+replace(stage / "mod.rs", "            rec.t_presented = ts;", """
+            rec.t_presented = ts;
+            if o == 0 && serial != 0 && rec.t_flip != 0 && ts >= rec.t_flip && rec.n.passes > 0
+                && DISPLAY_SUBMISSIONS[(serial as usize)%8192].load(Ordering::Relaxed) == serial
+            {
+                DISPLAY_PRESENTED_TURN.fetch_max(rec.covers_turn, Ordering::Release);
+            }""")
 replace(stage / "media.rs", "        let layout = s.source.poll(&mut |m| unused.push(m));", """
         let layout = s.source.poll(&mut |m| unused.push(m));
         super::DISPLAY_MEDIA[1].fetch_max(s.source.queued(),Ordering::Relaxed);""")

@@ -454,7 +454,8 @@ fn same_names(
 }
 
 /// A local change to the fork's layer.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum LocalEdit {
     /// Maps a symbol pin to a model terminal, or clears it.
     ModelPin {
@@ -621,6 +622,45 @@ impl Fork {
     /// Changes the local layer and writes the part it makes into the document as one revision;
     /// every instance of the part sees it. Returns the document revision.
     pub fn edit(&mut self, doc: &mut Document, part_id: Id, edit: LocalEdit) -> Result<u64> {
+        self.edit_all(doc, part_id, [edit])
+    }
+
+    /// Validate the complete pin permutation before writing either revision.
+    /// Changing a fully mapped footprint one pin at a time cannot work because
+    /// every intermediate state would leave one pad unbound and one duplicated.
+    pub fn edit_all(
+        &mut self,
+        doc: &mut Document,
+        part_id: Id,
+        edits: impl IntoIterator<Item = LocalEdit>,
+    ) -> Result<u64> {
+        let version = self.version.checked_add(1).ok_or("fork revision overflow")?;
+        let mut local = self.local.clone();
+        let mut touched = BTreeSet::new();
+        for edit in edits {
+            self.apply_local(&mut local, &mut touched, edit)?;
+        }
+        if touched.is_empty() {
+            return Err("choose at least one fork edit".into());
+        }
+        let part = self.part_with(&local)?;
+        self.holds(doc, part_id)?;
+        let expected = doc.revision();
+        doc.edit(expected, move |d| {
+            d.parts.insert(part_id, part);
+            Ok(())
+        })?;
+        self.local = local;
+        self.version = version;
+        Ok(doc.revision())
+    }
+
+    fn apply_local(
+        &self,
+        local: &mut Definition,
+        touched: &mut BTreeSet<Key>,
+        edit: LocalEdit,
+    ) -> Result<()> {
         let (key, value) = match edit {
             LocalEdit::ModelPin { pin, model_pin } => {
                 (Key::Pin(pin, PinField::ModelPin), model_pin)
@@ -630,14 +670,21 @@ impl Fork {
                 Key::Pin(pin, PinField::Role),
                 Some(role_name(&role).to_string()),
             ),
-            LocalEdit::Field { name, value } => (Key::Field(name), value),
+            LocalEdit::Field { name, value } => {
+                if name.trim().is_empty() {
+                    return Err("choose a named catalogue field".into());
+                }
+                (Key::Field(name), value)
+            }
         };
         if let Key::Pin(pin, _) = &key
             && !self.ids.contains_key(pin)
         {
             return Err(format!("the part has no symbol pin {pin}"));
         }
-        let mut local = self.local.clone();
+        if !touched.insert(key.clone()) {
+            return Err(format!("duplicate edit to {}", key.describe()));
+        }
         match value
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
@@ -649,16 +696,7 @@ impl Fork {
                 local.fields.remove(&key);
             }
         }
-        let part = self.part_with(&local)?;
-        self.holds(doc, part_id)?;
-        let expected = doc.revision();
-        doc.edit(expected, move |d| {
-            d.parts.insert(part_id, part);
-            Ok(())
-        })?;
-        self.local = local;
-        self.version = self.version.saturating_add(1);
-        Ok(doc.revision())
+        Ok(())
     }
 
     /// Compares the pinned revision, `upstream` (the same part fetched again) and the local layer,
@@ -825,6 +863,7 @@ impl Fork {
     /// since the review), then pins the fork to the upstream revision with the merged fields as
     /// its local layer.
     pub fn accept(&mut self, review: Review, doc: &mut Document) -> Result<Accepted> {
+        let version = self.version.checked_add(1).ok_or("fork revision overflow")?;
         if review.fork_version != self.version {
             return Err("the fork changed since this review: compare again".into());
         }
@@ -856,7 +895,7 @@ impl Fork {
         };
         self.pinned = review.upstream;
         self.ids = review.ids;
-        self.version = self.version.saturating_add(1);
+        self.version = version;
         Ok(Accepted {
             revision: doc.revision(),
             part,
@@ -870,6 +909,7 @@ impl Fork {
     /// Undoes an accepted refresh: the guarded inverse, as a new document revision, applied only
     /// while the part and the fork are as the accept left them. Returns the document revision.
     pub fn undo(&mut self, accepted: Accepted, doc: &mut Document) -> Result<u64> {
+        let version = self.version.checked_add(1).ok_or("fork revision overflow")?;
         let current = doc
             .design()
             .parts
@@ -884,7 +924,6 @@ impl Fork {
             d.parts.insert(part_id, previous);
             Ok(())
         })?;
-        let version = self.version.saturating_add(1);
         *self = *accepted.previous_fork;
         self.version = version;
         Ok(doc.revision())

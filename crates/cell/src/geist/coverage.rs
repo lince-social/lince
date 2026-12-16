@@ -135,7 +135,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         | "conversions" | "lifetimes" | "delivery" | "overflow" | "media-formats" | "media-pixels"
         | "media-samples" | "graph-channels" | "state-boundaries" | "media-progress" | "owner-modes" => "geist",
         "jobs" | "methods" | "model" | "site" | "site-edits" | "studies" | "engineering"
-        | "engineering-edits" | "experiments" | "laboratory-members" => "laboratory",
+        | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" | "laboratory-members" => "laboratory",
         "aggregates" | "grouping" | "link-endpoints" | "link-directions" | "date-fields" | "date-comparisons" => "protein",
         "services" | "replies" => "services",
         "engine" | "canvas" | "mutation" | "scene" | "canvas-settings" | "canvas-components"
@@ -186,7 +186,7 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
                 }).collect::<Vec<_>>();
             return Some(json!({"enum":members}));
         }
-        "engineering" | "engineering-edits" | "experiments" => {
+        "engineering" | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" => {
             let spec = &owner["engineering"];
             let method = spec.get("method")?.as_str()?;
             if !owner["workers"].as_array()?.iter().any(|v| v == method) {
@@ -194,6 +194,8 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
             }
             let key = match name {
                 "engineering" => "operations",
+                "ecad-prototype" => "prototype_commands",
+                "ecad-fork" => "fork_edits",
                 "experiments" => "experiments",
                 _ => "edits",
             };

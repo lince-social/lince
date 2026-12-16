@@ -52,7 +52,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
             "laboratory/src/geist/logic.rs::form",
         ("laboratory", "port-conversions") => "laboratory/src/geist/logic.rs::ports",
         ("laboratory", "site" | "site-edits") => "cell/src/geist/lab/sites.rs::site",
-        ("laboratory", "engineering" | "engineering-edits") =>
+        ("laboratory", "engineering" | "engineering-edits" | "ecad-prototype" | "ecad-fork") =>
             "laboratory/src/geist/engineering/document.rs::evaluate",
         ("laboratory", "experiments") => "laboratory/src/geist/scenarios/study.rs::evaluate",
         ("laboratory", "studies") => "laboratory/src/geist/study.rs::run",
@@ -141,7 +141,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
         "site" | "site-edits" => Some("site".into()),
         "jobs" | "methods" => Some("train".into()),
         "model" => Some("model".into()),
-        "engineering" | "engineering-edits" | "experiments" | "studies" => Some("study".into()),
+        "engineering" | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" | "studies" => Some("study".into()),
         "scene" | "scene-operations" | "canvas" | "canvas-components" | "canvas-settings" | "mutation" =>
             Some("canvas".into()),
         _ => inventory()[family]["parent"]["member"].as_str().map(str::to_owned),

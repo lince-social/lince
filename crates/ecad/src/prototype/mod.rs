@@ -83,6 +83,7 @@ pub enum Tip {
     End,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub enum Command {
     Seat {
         instance: Id,

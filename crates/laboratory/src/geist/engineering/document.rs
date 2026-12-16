@@ -3,10 +3,13 @@
 //! exports fabrication files, changes the source, or waives a finding.
 use super::{Body, Bolt, cantilever_deflection, joint::Joint, layout::Layout, reach};
 use lince_ecad::{self as ecad, Design, Document, Id, Pin, Point, routing, rules};
+use ecad::{Role, catalogue::LocalEdit, prototype::{Command, Jumper, Seat, Tip}};
 use super::process::{Circuit, Process};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
+
+mod boards;
 
 pub const METHOD: lince_worker::Method = lince_worker::Method {
     name: "laboratory.geist.engineering/1",
@@ -19,6 +22,10 @@ pub fn describe() -> Value {
     let operations = crate::geist_owner_arguments!(Request {
         "board" => Board {source:Value,revision:u64,edits:Vec<Edit>,pins:Vec<Pin>,nets:BTreeSet<Id>,
             limits:rules::Limits,stackup:Option<routing::Stackup>,probe:Option<(Id,Circuit)>,source_digest:Option<String>},
+        "prototype" => Prototype {source:Value,revision:u64,source_digest:Option<String>,
+            prototype_id:Id,prototype:Option<Value>,prototype_revision:u64,prototype_digest:Option<String>,command:Command},
+        "catalogue-fork" => CatalogueFork {source:Value,revision:u64,source_digest:Option<String>,
+            part:Id,fork:Value,fork_version:u64,fork_digest:Option<String>,edit:LocalEdit,same_revision:Vec<LocalEdit>},
         "die" => Die {layout:Layout,process:Option<Process>,circuit:Option<Circuit>,
             reference_ohm:Option<f64>,tolerance_ohm:Option<f64>},
         "experiment" => Experiment {study:crate::geist::scenarios::study::Study},
@@ -43,8 +50,34 @@ pub fn describe() -> Value {
         "route" => Route {route:routing::Route},
         "unroute" => Unroute {net:Id},
     });
-    json!({"method":METHOD.name, "operations":["board","die","bolt","replace-body","beam","reach","experiment"],
-        "arguments":{"operations":operations,"edits":edits,"experiments":crate::geist::scenarios::study::arguments()},
+    let prototype_commands = crate::geist_owner_arguments!(Command {
+        "Seat" => Seat {instance:Id,pose:Seat},
+        "Unseat" => Unseat {instance:Id},
+        "Attach" => Attach {id:Id,wire:Jumper},
+        "Detach" => Detach {id:Id},
+        "Reconnect" => Reconnect {id:Id,tip:Tip,hole:String},
+        "Reshape" => Reshape {id:Id,bends:Vec<Point>,rgb:[u8;3]},
+        "Solder" => Solder {ends:[String;2],connected:bool},
+    });
+    let fork_edits = crate::geist_owner_arguments!(LocalEdit {
+        "ModelPin" => ModelPin {pin:String,model_pin:Option<String>},
+        "Pad" => Pad {pin:String,pad:String},
+        "Role" => Role {pin:String,role:Role},
+        "Field" => Field {name:String,value:Option<String>},
+    });
+    json!({"method":METHOD.name, "operations":["board","prototype","catalogue-fork","die","bolt","replace-body","beam","reach","experiment"],
+        "arguments":{"operations":operations,"edits":edits,"prototype_commands":prototype_commands,
+            "fork_edits":fork_edits,"experiments":crate::geist::scenarios::study::arguments()},
+        "prototype_commands":["Seat","Unseat","Attach","Detach","Reconnect","Reshape","Solder"],
+        "fork_edits":["ModelPin","Pad","Role","Field"],
+        "prototype":{"start":"Supply a saved source, its revision, a prototype_id, prototype_revision 1 and a command. To continue, include the returned prototype, prototype_revision and prototype_digest.",
+            "command":{"Seat":{"instance":1,"pose":{"anchor_terminal":11,"anchor_hole":"bb.E1","quarter_turns":0}}},
+            "jumper":{"ends":["bb.A1","socket.post1"],"bends":[],"rgb":[255,0,0]},
+            "tips":["Start","End"]},
+        "catalogue_fork":{"start":"Supply a saved source, its revision, the part ID, saved fork and fork_version. Continue from the returned document, fork and versions. The pinned catalogue remains unchanged.",
+            "edit":{"ModelPin":{"pin":"1","model_pin":"K"}},
+            "pad_swap":{"edit":{"Pad":{"pin":"1","pad":"2"}},"same_revision":[{"Pad":{"pin":"2","pad":"1"}}]},
+            "roles":["Passive","Input","Output","PowerSource","Supply","ReferenceSource","Reference"]},
         "experiments":["drawing","area","experiment","transfer","trace","signals","crossing","contact","repair","contact_trace"],
         "fastener":{"joint_example":Joint::default(),
             "frame":"Bolt follows +z from the countersink throat. Measure grip and pocket from the throat. Place washers beyond the grip and the moving round lug beside the head.",
@@ -68,6 +101,28 @@ fn keyed<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
 #[derive(Deserialize)]
 #[serde(tag = "operation", rename_all = "kebab-case", deny_unknown_fields)]
 enum Request {
+    Prototype {
+        source: Value,
+        revision: u64,
+        source_digest: Option<String>,
+        prototype_id: Id,
+        prototype: Option<Value>,
+        prototype_revision: u64,
+        prototype_digest: Option<String>,
+        command: Command,
+    },
+    CatalogueFork {
+        source: Value,
+        revision: u64,
+        source_digest: Option<String>,
+        part: Id,
+        fork: Value,
+        fork_version: u64,
+        fork_digest: Option<String>,
+        edit: LocalEdit,
+        #[serde(default)]
+        same_revision: Vec<LocalEdit>,
+    },
     Board {
         source: Value,
         revision: u64,
@@ -249,6 +304,17 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
     }
     let request: Request = serde_json::from_slice(input).map_err(|e| e.to_string())?;
     let result = match request {
+        Request::Prototype {
+            source, revision, source_digest, prototype_id, prototype,
+            prototype_revision, prototype_digest, command,
+        } => boards::Source::open(source, revision, source_digest)?.prototype(
+            prototype_id, prototype, prototype_revision, prototype_digest, command,
+        )?,
+        Request::CatalogueFork {
+            source, revision, source_digest, part, fork, fork_version, fork_digest, edit, same_revision,
+        } => boards::Source::open(source, revision, source_digest)?.catalogue(
+            part, fork, fork_version, fork_digest, edit, same_revision,
+        )?,
         Request::Board {
             source,
             revision,
@@ -263,11 +329,7 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
             if pins.len() > 256 || nets.len() > 64 || edits.len() > 1024 {
                 return Err("Split this board review into bounded changes".into());
             }
-            let mut doc =
-                Document::reopen(&serde_json::to_vec(&source).map_err(|e| e.to_string())?)?;
-            if doc.revision() != revision {
-                return Err("Stale source revision".into());
-            }
+            let boards::Source { mut doc, hash } = boards::Source::open(source, revision, source_digest)?;
             let stack = stackup.unwrap_or(routing::Stackup::FR4);
             if stack.board_nm <= 0
                 || stack.copper_nm <= 0
@@ -276,11 +338,6 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
                 || stack.permittivity <= 0.
             {
                 return Err("Invalid board material or layer dimensions".into());
-            }
-            let before = doc.save()?;
-            let hash = blake3::hash(&before).to_hex();
-            if source_digest.as_deref().is_some_and(|expected| expected != hash.as_str()) {
-                return Err("The source changed outside this study".into());
             }
             let mut reports = BTreeMap::new();
             for &net in &nets {
@@ -316,7 +373,7 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
                 && check.passes(&doc, limits));
             let after = doc.save()?;
             json!({"document":doc,"source_revision":revision,"revision":doc.revision(),
-                "source_digest":blake3::hash(&before).to_hex().to_string(),"digest":blake3::hash(&after).to_hex().to_string(),
+                "source_digest":hash,"digest":blake3::hash(&after).to_hex().to_string(),
                 "stackup":stack,"nets":reports,"pins":selected,"limits":limits,
                 "rules_pass":check.passes(&doc,limits),"findings":check.findings,
                 "response":response, "reference_supplied":reference_supplied,"electrical_pass":electrical_pass,

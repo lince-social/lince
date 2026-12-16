@@ -281,7 +281,11 @@ pub(super) async fn exercise(out: &mut Receipts) {
         record(out, "engineering", op, &result, reason);
     }
     experiments::exercise(&engine, out).await;
+    ecad::exercise(&engine, out).await;
 }
+
+#[path = "ecad.rs"]
+mod ecad;
 
 #[path = "experiments.rs"]
 mod experiments;

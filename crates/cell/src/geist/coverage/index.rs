@@ -78,6 +78,8 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
     };
     let container = match family {
         "engineering" | "engineering-edits" => "study.input.json",
+        "ecad-prototype" => "study.input.json.command",
+        "ecad-fork" => "study.input.json.edit",
         "experiments" => "study.input.json.study",
         "laboratory-members" => "laboratory call.member",
         "form-ops" | "form-effects" | "form-triggers" | "port-causality" =>
@@ -191,7 +193,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "triggers" => ("input", "event", "declared Program channel", "frozen trigger"),
         "controls" | "selection" => ("input", "event", "active modal and manual input priority", "native interaction"),
         "shortcuts" => ("input", "event", "command scope and current selection", "key bindings"),
-        "engineering" | "engineering-edits" | "experiments" =>
+        "engineering" | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" =>
             ("input", "value", "private simulation", "Laboratory study"),
         _ => ("input", "value", "concrete owner offer", "native operation"),
     };

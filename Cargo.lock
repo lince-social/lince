@@ -7073,6 +7073,7 @@ dependencies = [
  "crossterm",
  "engine",
  "futures",
+ "lince-ecad",
  "lince-fiote",
  "lince-laboratory",
  "lince-utils",

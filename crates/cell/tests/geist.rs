@@ -253,6 +253,8 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         ("model", "controller"),
         ("engineering", "replace-body"),
         ("engineering-edits", "route"),
+        ("ecad-prototype", "Seat"),
+        ("ecad-fork", "ModelPin"),
     ] {
         let row = &result["families"][family];
         assert!(row["declared"].as_array().unwrap().iter().any(|s| s == key));
@@ -263,6 +265,7 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
     for (family, minimum) in [
         ("jobs",20), ("methods",2), ("model",21), ("site",21), ("site-edits",23),
         ("engineering",34), ("engineering-edits",24), ("experiments",14),
+        ("ecad-prototype",14), ("ecad-fork",8),
         ("form-effects",5), ("laboratory-members",14),
     ] {
         let fields=&result["families"][family]["field_comparison"];

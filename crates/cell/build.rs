@@ -441,6 +441,8 @@ fn main() {
             "laboratory/src/geist/engineering/document.rs",
             "Edit",
         ),
+        ("ecad-prototype", "ecad/src/prototype/mod.rs", "Command"),
+        ("ecad-fork", "ecad/src/catalogue/refresh.rs", "LocalEdit"),
         ("site", "laboratory/src/geist/site/project.rs", "Operation"),
         ("site-edits", "cell/src/geist/lab/sites.rs", "Edit"),
     ];

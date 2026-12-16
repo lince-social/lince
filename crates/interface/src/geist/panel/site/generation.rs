@@ -135,8 +135,10 @@ pub(super) fn summary(w: &mut World, p: NodeIdx, s: Site, r: &Review, proposal: 
         r.ready.as_secs_f64() * 1000., view.size_m[0], view.size_m[2], view.seed));
     let plan = Plan::new(w, p, view.size_m);
     for (name, shape) in &view.landmarks_m {
-        plan.footprint(w, *shape, look::INK);
-        note(w, p, &format!("{name} · east {:.2} m · north {:.2} m", shape[0][0], shape[0][2]));
+        let hidden = view.occluded.contains(name);
+        let state = if hidden { " · last seen, now occluded" } else { "" };
+        plan.footprint(w, *shape, if hidden { look::WARNING } else { look::INK });
+        note(w, p, &format!("{name} · east {:.2} m · north {:.2} m{state}", shape[0][0], shape[0][2]));
     }
     if view.recipe.is_none() {
         note(w, p, "Region ready. No objects were added.");

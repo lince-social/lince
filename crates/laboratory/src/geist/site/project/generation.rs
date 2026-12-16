@@ -33,6 +33,9 @@ pub struct GenerationPreview {
     /// footprints are needed to suggest relations to existing objects.
     pub size_m: [f64; 3],
     pub landmarks_m: BTreeMap<String, [[f64; 3]; 2]>,
+    /// An occluded subject's last recorded footprint remains unavailable.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub occluded: BTreeSet<String>,
     pub recipe: Option<Digest>,
     pub handles: BTreeMap<String, u64>,
     pub preserved: BTreeSet<u64>,
@@ -75,23 +78,43 @@ impl World {
         let size_m = [0, 2, 1].map(|i| hi[i] - lo[i]);
         let mut landmarks = Vec::new();
         let mut landmarks_m = BTreeMap::new();
-        for part in self.contacts(input.bounds_m).filter(|p| !old.contains(&p.id)) {
+        let mut occluded = BTreeSet::new();
+        let mut retained = Vec::new();
+        let placed = self.contacts(input.bounds_m).filter(|p| !old.contains(&p.id))
+            .map(|p| (p.bounds(), 0., false));
+        // A promoted or removed track follows its editable replacement.
+        // Other observations still occupy space even before promotion.
+        let observed = self.observations.values().flat_map(|layer| layer.tracks.values())
+            .filter(|t| !t.promoted)
+            .map(|t| {
+                let bounds = [-0.5, 0.5].map(|sign| {
+                    [0, 1, 2].map(|i| t.at_m[i] + sign * t.extent_m[i])
+                });
+                (bounds, 3. * t.sigma_m, !t.visible)
+            });
+        for (bounds, uncertainty, hidden) in placed.chain(observed) {
+            if !(0..3).all(|i| bounds[0][i] < hi[i] && bounds[1][i] > lo[i]) {
+                continue;
+            }
             if landmarks.len() == recipe::MAX_LANDMARKS {
                 return Err("narrow the placement region to at most eight landmarks".into());
             }
             // Clip before projection. Nothing outside the box is sent in an offer.
-            let bounds = part.bounds();
-            let min = [0, 1, 2].map(|i| bounds[0][i].max(lo[i]));
-            let max = [0, 1, 2].map(|i| bounds[1][i].min(hi[i]));
+            let min = [0, 1, 2].map(|i| (bounds[0][i] - uncertainty).max(lo[i]));
+            let max = [0, 1, 2].map(|i| (bounds[1][i] + uncertainty).min(hi[i]));
             let centre = [0, 2, 1].map(|i| (min[i] + max[i]) * 0.5 - lo[i]);
             let size = [0, 2, 1].map(|i| max[i] - min[i]);
             let name = format!("landmark-{}", landmarks.len() + 1);
+            if hidden {
+                occluded.insert(name.clone());
+            }
+            retained.push([min, max]);
             landmarks.push((Text::from(name.as_str()), centre, size));
             landmarks_m.insert(name, [centre, size]);
         }
         let mut preview = GenerationPreview {
             guard, frame: self.frame.clone(), seed: input.seed, lower_m: lo, size_m, landmarks_m,
-            recipe: None, handles: BTreeMap::new(), preserved: BTreeSet::new(),
+            occluded, recipe: None, handles: BTreeMap::new(), preserved: BTreeSet::new(),
         };
         let Some(text) = input.recipe.as_deref() else { return Ok(preview) };
         // These local identifiers only address the supplied asset permit.
@@ -139,7 +162,7 @@ impl World {
                 }
             }
         }
-        check_placement(&edit.put, input.bounds_m, self, &old)?;
+        check_placement(&edit.put, input.bounds_m, &retained)?;
         if stop() {
             return Err("placement cancelled".into());
         }
@@ -180,7 +203,7 @@ fn preserve_edits(base: &Part, current: &Part, next: &mut Part) -> bool {
 /// Journal settles in local coordinates. Check again after conversion,
 /// preserving manual work and any revision-specific stock constraints.
 fn check_placement(
-    parts: &[Part], [lo, hi]: [[f64; 3]; 2], world: &World, replacing: &BTreeSet<u64>,
+    parts: &[Part], [lo, hi]: [[f64; 3]; 2], retained: &[[[f64; 3]; 2]],
 ) -> Result<(), String> {
     const EPS: f64 = 1e-6;
     for p in parts {
@@ -201,12 +224,11 @@ fn check_placement(
         if (min[2] - floor).abs() > EPS {
             return Err("refinement would float or sink".into());
         }
-        let overlaps = |q: &Part| {
-            let other = q.bounds();
+        let overlaps = |other: &[[f64; 3]; 2]| {
             (0..3).all(|i| other[0][i] < max[i] - EPS && other[1][i] > min[i] + EPS)
         };
-        if parts.iter().any(|q| p.id != q.id && overlaps(q))
-            || world.contacts([min, max]).any(|q| !replacing.contains(&q.id) && overlaps(q))
+        if parts.iter().any(|q| p.id != q.id && overlaps(&q.bounds()))
+            || retained.iter().any(overlaps)
         {
             return Err("refinement collides with existing geometry".into());
         }

@@ -76,6 +76,40 @@ fn workshop() -> Reply {
 }
 
 #[test]
+fn placement_reserves_unpromoted_and_occluded_subjects_once() {
+    let initial = Request::new(World::empty("workshop", "metres", 1), vec![view(10, true)]);
+    let first = execute(initial, || false).unwrap();
+    let unseen = execute(first.next(vec![view(20, false)]), || false).unwrap();
+    let offer = Generation {
+        prompt: "Place a desk in this workshop".into(),
+        seed: 1,
+        bounds_m: [[0.; 3], [8., 8., 4.]],
+        assets: BTreeSet::from(["desk".into()]),
+        previous_recipe: None,
+        guard: None,
+        recipe: None,
+    };
+    let place = |base: &Reply, g: Generation| {
+        let op = Operation::Generate { request: Box::new(g) };
+        let reply = execute(base.next(vec![op]), || false).unwrap();
+        let Outcome::Generated(preview) = reply.receipts[0].outcome.clone() else { panic!() };
+        (reply, preview)
+    };
+    for (base, hidden) in [(first, 0), (unseen, 1), (workshop(), 0)] {
+        let (_, preview) = place(&base, offer.clone());
+        assert_eq!(preview.landmarks_m.len(), 2);
+        assert_eq!(preview.occluded.len(), hidden);
+        let (result, applied) = place(&base, Generation {
+            guard: Some(preview.guard),
+            recipe: Some("place desk as surface size 1 1 1 at 2 1".into()),
+            ..offer.clone()
+        });
+        let desk = &result.world.parts[&applied.handles["surface"]];
+        assert!(!desk.intersects([[1.75, 0.75, 0.55], [2.25, 1.25, 1.45]]));
+    }
+}
+
+#[test]
 fn a_measured_shell_cannot_verify_a_hidden_mechanism() {
     let base = workshop();
     let alternatives = Geometry::revise(&base.world.parts[&2], |p| {

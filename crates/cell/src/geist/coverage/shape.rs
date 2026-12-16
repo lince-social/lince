@@ -136,13 +136,28 @@ pub(super) fn review(row:&Value, schema:&Value) -> Review {
     let mut result = Review { names: variants(schema,tag), ..Review::default() };
     for (id, fields) in row["fields"].as_object().into_iter().flatten() {
         let info = &row["metadata"][id];
-        if info["form"] != "named" { continue; }
-        let mut wire=member(schema,tag,id).and_then(|v|resolve(schema,v));
+        let positional = info["form"] == "tuple";
+        if !positional && info["form"] != "named" { continue; }
+        let mut payload=member(schema,tag,id);
         if let Some(content) = row["content"].as_str() {
-            wire=wire.and_then(|v|v["properties"].get(content)).and_then(|v|resolve(schema,v));
+            payload=payload.and_then(|v|resolve(schema,v)).and_then(|v|v["properties"].get(content));
         }
+        // A one-element Rust variant is a serde newtype, even when its
+        // argument is an array. Keep its original reference for comparison.
+        // Larger tuples use positional schemas in 2020-12 or draft 7.
+        let wire=payload.and_then(|v|resolve(schema,v));
+        let arity=fields.as_object().map_or(0, |f|f.len());
+        let positions=wire.and_then(|v|v["prefixItems"].as_array().or_else(||v["items"].as_array()));
         let signatures=schema.get("owner_arguments").and_then(Value::as_object);
         let declaration=signatures.and_then(|s|s.get(id)).and_then(Value::as_object);
+        if positional && arity > 1 && signatures.is_none() && let Some(body)=wire
+            && (positions.is_some_and(|args| args.len() != arity)
+                || ["minItems","maxItems"].into_iter().any(|k|
+                    body[k].as_u64().is_some_and(|count|count != arity as u64))
+                || explicit_type(body).is_some_and(|kind|kind != "array")) {
+            result.incompatible.entry(id.clone()).or_default()
+                .push(format!("Expected {arity} positional arguments"));
+        }
         if let Some(declaration)=declaration {
             for name in declaration.keys().filter(|name|fields.get(*name).is_none()) {
                 result.incompatible.entry(id.clone()).or_default()
@@ -164,7 +179,13 @@ pub(super) fn review(row:&Value, schema:&Value) -> Review {
             }
             let codec=!data["codec"].is_null() || data["custom_schema"]==true;
             let expected=primitive(&ty).filter(|_|!codec);
-            let spec=wire.and_then(|v|v["properties"].get(name));
+            let spec=if !positional {
+                wire.and_then(|v|v["properties"].get(name))
+            } else if arity == 1 {
+                payload
+            } else {
+                positions.and_then(|args|args.get(name.parse::<usize>().ok()?))
+            };
             let resolved=spec.and_then(|v|resolve(schema,v));
             let actual=resolved.and_then(explicit_type);
             if !codec && expected.is_none() && spec.is_some_and(|v| reference(schema, v, &ty)) {
@@ -192,7 +213,7 @@ pub(super) fn review(row:&Value, schema:&Value) -> Review {
                             .push(format!("Field {name} expects {a}, received {b}"));
                     }
                 }
-                (Some(_),None) if spec.is_none() && wire.is_some_and(|v|
+                (Some(_),None) if !positional && spec.is_none() && wire.is_some_and(|v|
                     v["additionalProperties"]==false && v["properties"].is_object()) => {
                     result.incompatible.entry(id.clone()).or_default()
                         .push(format!("Closed owner schema lacks field {name}"));
@@ -229,6 +250,43 @@ pub(super) fn fixed(name:&str) -> Result<Option<Review>,String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn positional_variants_keep_newtype_shape_order_and_arity() {
+        let row=json!({"tag":"op","content":"args",
+            "metadata":{"point":{"form":"tuple"},"pair":{"form":"tuple"},"samples":{"form":"tuple"}},
+            "fields":{"point":{"0":"Box<Point>"},"pair":{"0":"bool","1":"u32"},"samples":{"0":"Vec<f64>"}}});
+        let mut schema=json!({"$defs":{"Point":{"type":"object"}},"oneOf":[
+            {"properties":{"op":{"const":"point"},"args":{"$ref":"#/$defs/Point"}}},
+            {"properties":{"op":{"const":"pair"},"args":{"type":"array","minItems":2,"maxItems":2,
+                "prefixItems":[{"type":"boolean"},{"type":"integer"}]}}},
+            {"properties":{"op":{"const":"samples"},"args":{"type":"array","items":{"type":"number"}}}}
+        ]});
+        let valid=review(&row,&schema);
+        assert_eq!(valid.named_references,1);
+        assert_eq!(valid.checked_fields,3);
+        assert_eq!(valid.unresolved_fields,0);
+        assert!(valid.incompatible.is_empty());
+        let pair=&mut schema["oneOf"][1]["properties"]["args"];
+        *pair=json!({"type":"array","items":[{"type":"integer"},{"type":"boolean"}]});
+        assert_eq!(review(&row,&schema).incompatible["pair"].len(),2);
+        schema["oneOf"][1]["properties"]["args"]["items"]=json!([{"type":"boolean"}]);
+        assert!(review(&row,&schema).incompatible["pair"].iter().any(|m|m.contains("positional")));
+    }
+
+    #[test]
+    fn positional_external_tag_and_owner_signatures_must_match_the_payload() {
+        let row=json!({"metadata":{"Set":{"form":"tuple"}},"fields":{"Set":{"0":"u32","1":"bool"}}});
+        let wire=json!({"oneOf":[{"properties":{"Set":{"type":"array",
+            "items":[{"type":"integer"},{"type":"boolean"}]}}}]});
+        let check=review(&row,&wire);
+        assert_eq!(check.checked_fields,2);
+        assert!(check.incompatible.is_empty());
+        let mut owner=json!({"enum":["Set"],"owner_arguments":{"Set":{"0":"u32","1":"bool"}}});
+        assert_eq!(review(&row,&owner).native_signatures,2);
+        owner["owner_arguments"]["Set"]=json!({"0":"u32","2":"bool"});
+        assert_eq!(review(&row,&owner).incompatible["Set"].len(),2);
+    }
 
     #[test]
     fn references_resolve_the_declared_name_and_refuse_ambiguity() {

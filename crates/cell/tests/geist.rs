@@ -263,10 +263,11 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
     }
     #[cfg(target_os = "linux")]
     for (family, minimum) in [
-        ("jobs",20), ("methods",2), ("model",21), ("site",21), ("site-edits",23),
-        ("engineering",34), ("engineering-edits",24), ("experiments",14),
+        ("jobs",45), ("methods",4), ("model",41), ("site",41), ("site-edits",23),
+        ("engineering",34), ("engineering-edits",24), ("experiments",19),
         ("ecad-prototype",14), ("ecad-fork",8),
-        ("form-effects",5), ("laboratory-members",14),
+        ("form-ops",28), ("form-triggers",2), ("port-conversions",1),
+        ("form-effects",8), ("laboratory-members",14),
     ] {
         let fields=&result["families"][family]["field_comparison"];
         assert!(fields["checked_native_signatures"].as_u64().unwrap() >= minimum, "{family} {fields}");

@@ -13,6 +13,9 @@ use super::{
 const RUNS: usize = 64;
 const LIMIT: usize = 2 << 20;
 const CHECKS: usize = 96;
+// v1 labelled the Pareto frontier count as all feasible layouts. Regenerate
+// that exact history on reopen while reporting both populations in v2.
+const SCHEMA: u16 = 2;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Verdict {
@@ -236,7 +239,7 @@ impl Matrix {
             })
             .collect();
         Self {
-            schema: 1,
+            schema: SCHEMA,
             implementation_revision: match revision.trim() {
                 "" => "unknown".into(),
                 value if value.len() <= 128 => value.into(),
@@ -288,7 +291,7 @@ impl Matrix {
             "stock within reserved mass",
             report.material_g <= input.draft.budget.material_g,
         );
-        let fixture = rows.inspect(&input.subject, &report.evidence)?;
+        let fixture = rows.inspect(&input.subject, &report.evidence, self.schema)?;
         if let Evidence::Room(c) = &report.evidence
             && !input.draft.targets.is_empty()
         {
@@ -357,7 +360,7 @@ impl Matrix {
     }
 
     pub fn bytes(&self) -> Result<Vec<u8>, String> {
-        if self.schema != 1
+        if !(1..=SCHEMA).contains(&self.schema)
             || self.trials.len() > RUNS
             || self.coverage.len() != STAGES.len()
             || self.trials.iter().any(|t| t.measurements.len() > CHECKS)
@@ -382,6 +385,7 @@ impl Matrix {
     pub fn validate_latest(&self, capture: &Capture) -> Result<(), String> {
         let last = self.trials.last().ok_or("Missing trial measurement")?;
         let mut generated = Self::new(&self.implementation_revision);
+        generated.schema = self.schema;
         generated.record(capture)?;
         let mut observed = generated.trials.pop().ok_or("Empty measurement")?;
         // The independent record has no history. Reopen validates this link.
@@ -475,14 +479,14 @@ impl Relation {
 }
 
 impl Rows {
-    fn inspect(&mut self, subject: &Subject, evidence: &Evidence) -> Result<String, String> {
+    fn inspect(&mut self, subject: &Subject, evidence: &Evidence, schema: u16) -> Result<String, String> {
         use scenarios::bridge::Outcome;
         let name = match (subject, evidence) {
             (Subject::Room { will, plan }, Evidence::Room(c)) => {
                 if c.actual.visit.will != *will || c.actual.visit.plan != *plan {
                     return Err("Visit belongs to a different plan".into());
                 }
-                self.visit(c);
+                self.visit(c, schema);
                 return Ok(format!("Room {will:?}"));
             }
             (Subject::Area, Evidence::Area(a)) => {
@@ -718,12 +722,12 @@ impl Rows {
                 self.learn(study, r)
             }
             (Subject::Site(s), Evidence::Site(r)) => {
-                self.hillside(s, r)?;
+                self.hillside(s, r, schema)?;
                 return Ok(format!("Hillside {:?}", s.mode));
             }
             (Subject::Household(s), Evidence::Household(h)) => {
-                self.hillside(s, &h.site)?;
-                self.visit(&h.visit);
+                self.hillside(s, &h.site, schema)?;
+                self.visit(&h.visit, schema);
                 self.clock(&h.clock);
                 self.chair(&h.chair);
                 self.flag(
@@ -852,7 +856,7 @@ impl Rows {
         Ok(name.into())
     }
 
-    fn visit(&mut self, c: &scenarios::Comparison) {
+    fn visit(&mut self, c: &scenarios::Comparison, schema: u16) {
         use runtime::Will;
         let visit = &c.actual.visit;
         self.measure(
@@ -896,6 +900,26 @@ impl Rows {
                     _ => None,
                 });
                 self.measure(1, "signed welcome impulse", "N m s", Equal, 0.2, impulse);
+                if schema >= 2 {
+                    let at = |t| visit.samples.iter().find(|s| s.at_ns == t);
+                    self.measure(
+                        2, "welcome rate error at delivery", "rad/s", AtMost, 1e-12,
+                        at(2_700_000_000).map(|s| (s.left.rate - 0.20).abs()),
+                    );
+                    self.measure(
+                        2, "welcome impulse energy error", "J", AtMost, 1e-12,
+                        (visit.energy_j - 0.020).abs(),
+                    );
+                    self.flag(2, "masked firmware rise at three seconds",
+                        at(3_000_000_000).is_some_and(|s| s.firmware && !s.delivered)
+                            && !visit.driver_rises_ns.contains(&3_000_000_000));
+                    self.flag(2, "normal pulse after handover",
+                        at(4_000_000_000).is_some_and(|s| s.firmware && s.delivered && s.current_a > 0.)
+                            && visit.driver_rises_ns.contains(&4_000_000_000));
+                    self.flag(2, "passive hinge remains at rest",
+                        !c.ordinary.visit.samples.is_empty()
+                            && c.ordinary.visit.samples.iter().all(|s| s.left == runtime::Motion::default()));
+                }
                 let expected = (0_u64..8).map(|n| (2_700_000_000 + n * 100_000_000, n % 2 == 0));
                 self.flag(
                     15,
@@ -1023,7 +1047,7 @@ impl Rows {
         );
     }
 
-    fn hillside(&mut self, s: &site::Study, r: &site::Report) -> Result<(), String> {
+    fn hillside(&mut self, s: &site::Study, r: &site::Report, schema: u16) -> Result<(), String> {
         if fingerprint(s, 16 << 20)?.0 != r.source {
             return Err("Hillside source does not match".into());
         }
@@ -1087,8 +1111,11 @@ impl Rows {
             "count",
             AtLeast,
             1.,
-            r.frontier.len() as f64,
+            (if schema == 1 { r.frontier.len() } else { r.alternatives.len() }) as f64,
         );
+        if schema >= 2 {
+            self.measure(14, "nondominated layouts", "count", AtLeast, 1., r.frontier.len() as f64);
+        }
         self.flag(
             14,
             "frontier indexes retained alternatives",
@@ -1137,6 +1164,35 @@ impl Rows {
                 .0
         });
         if *synthetic == r.source {
+            if schema >= 2 {
+                use site::stock::Component::DryWood;
+                let layouts: std::collections::BTreeSet<_> = r.alternatives.iter()
+                    .map(|p| (p.layout.site, p.layout.rotated, p.layout.stepped)).collect();
+                self.measure(14, "distinct feasible synthetic layouts", "count", AtLeast, 2.,
+                    layouts.len() as f64);
+                let cut = plan.zip(beam).and_then(|(p, b)| p.ledger.postings().iter()
+                    .map(|r| &r.change)
+                    .find(|c| c.outputs.len() > 1 && c.outputs.iter().any(|o| o.lot.id == b.lot)));
+                self.measure(13, "squared stock at crosscut", "g", Equal, 22_500.,
+                    cut.map(|c| c.inputs.iter().filter(|p| p.component == DryWood)
+                        .map(|p| p.grams as f64).sum::<f64>()));
+                self.measure(13, "installed ridge mass", "g", Equal, 21_000.,
+                    plan.zip(beam).and_then(|(p, b)| p.ledger.lot(b.lot))
+                        .and_then(|l| l.grams.get(&DryWood)).map(|&v| v as f64));
+                for (product, label, expected) in [
+                    ("Trim", "ridge trim mass", 500.),
+                    ("Saw residue", "ridge saw residue mass", 40.),
+                    ("Offcut", "ridge offcut mass", 960.),
+                ] {
+                    let observed = cut.and_then(|c| c.outputs.iter().find(|o| o.lot.name == product))
+                        .and_then(|o| o.lot.grams.get(&DryWood)).map(|&v| v as f64);
+                    self.measure(13, label, "g", Equal, expected, observed);
+                }
+                self.measure(13, "compacted fill mass", "g", Equal, 14_400_000.,
+                    plan.map(|p| p.earth.fill_g as f64));
+                self.measure(13, "loose pile mass", "g", Equal, 4_800_000.,
+                    plan.map(|p| p.earth.pile_g as f64));
+            }
             let survey = site::score_grove(s)?;
             for (name, expected, measured) in [
                 ("matched bases", 12., survey.matched),
@@ -2208,7 +2264,10 @@ mod tests {
     use super::*;
 
     fn capture() -> Capture {
-        let subject = Subject::Tank;
+        capture_subject(Subject::Tank)
+    }
+
+    fn capture_subject(subject: Subject) -> Capture {
         let draft = subject.draft();
         let task = subject.resolve(draft.clone()).unwrap().id().unwrap();
         let input = worker::InputData {
@@ -2227,6 +2286,47 @@ mod tests {
             elapsed_ms: 12,
             enforcement: "fixture".into(),
         }
+    }
+
+    #[test]
+    fn reopened_hillside_separates_feasible_designs_from_frontier_and_checks_the_cut() {
+        let capture = capture_subject(Subject::Site(Box::default()));
+        let Evidence::Site(site) = &capture.report.evidence else { unreachable!() };
+        assert!(site.alternatives.len() >= 2);
+        let mut current = Matrix::new("current");
+        current.record(&capture).unwrap();
+        let current = Matrix::reopen(&current.bytes().unwrap()).unwrap();
+        current.validate_latest(&capture).unwrap();
+        let rows = Rows(current.trials[0].measurements.clone());
+        assert_eq!(row(&rows, "feasible layouts").observed, Some(site.alternatives.len() as f64));
+        assert_eq!(row(&rows, "nondominated layouts").observed, Some(site.frontier.len() as f64));
+        assert_eq!(row(&rows, "distinct feasible synthetic layouts").verdict, Verdict::Pass);
+        assert!(rows.0.iter().filter(|r| r.stage == 13).all(|r| r.verdict == Verdict::Pass));
+        assert_eq!(row(&rows, "ridge offcut mass").observed, Some(960.));
+
+        let mut prior = Matrix::new("retained");
+        prior.schema = 1;
+        prior.record(&capture).unwrap();
+        let mut prior = Matrix::reopen(&prior.bytes().unwrap()).unwrap();
+        prior.validate_latest(&capture).unwrap();
+        let old = Rows(prior.trials[0].measurements.clone());
+        assert_eq!(row(&old, "feasible layouts").observed, Some(site.frontier.len() as f64));
+        prior.schema = SCHEMA;
+        assert!(prior.validate_latest(&capture).is_err());
+    }
+
+    #[test]
+    fn visit_checks_physical_delivery_independently_of_requested_override_edges() {
+        let capture = capture_subject(Subject::room(runtime::Will::Welcome));
+        let Evidence::Room(mut comparison) = capture.report.evidence else { unreachable!() };
+        let mut rows = Rows::default();
+        rows.visit(&comparison, SCHEMA);
+        assert!(rows.0.iter().filter(|r| r.stage == 2).all(|r| r.verdict == Verdict::Pass));
+        comparison.actual.visit.driver_rises_ns.push(3_000_000_000);
+        let mut rows = Rows::default();
+        rows.visit(&comparison, SCHEMA);
+        assert_eq!(row(&rows, "masked firmware rise at three seconds").verdict, Verdict::Fail);
+        assert_eq!(row(&rows, "four flash pairs at 100 ms intervals").verdict, Verdict::Pass);
     }
 
     #[test]

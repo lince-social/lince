@@ -327,6 +327,17 @@ async fn rest(
         }
     }
 }
+#[cfg(test)]
+pub(crate) async fn compose_for_test(cell:CellRuntime,id:MutationId,request:Request)->Reply {
+    // Only a pure, in-memory composer can leave the detached fixture.
+    assert!(matches!(request,Request::Transfer(ui::transfer::Command::Compose{..})));
+    let (mut runs,mut heard)=super::runs::Runs::new();
+    runs.start(id,false,move |ctx|Box::pin(execute(cell,Sessions::default(),false,request,ctx)));
+    let (done,outcome)=tokio::time::timeout(Duration::from_secs(10),heard.ends.recv()).await.unwrap().unwrap();
+    assert_eq!(done,id);
+    outcome.unwrap().unwrap()
+}
+
 async fn execute(
     cell: CellRuntime,
     sessions: Sessions,

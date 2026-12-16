@@ -12,6 +12,12 @@ mod typed;
 #[derive(Default)]
 struct Registry(RefCell<BTreeMap<ItemId,Rc<Endpoint>>>);
 
+struct Preparation {
+    started: Instant,
+    source: Option<Arc<str>>,
+    delivery: Delivery,
+}
+
 struct Endpoint {
     panel: Rc<Panel>,
     scope: ScopeId,
@@ -19,7 +25,7 @@ struct Endpoint {
     full: bool,
     revision: Cell<u64>,
     armed: Cell<bool>,
-    held: RefCell<Option<(Instant,Delivery)>>,
+    held: RefCell<Option<Preparation>>,
     timer: Cell<Option<u64>>,
     stream: RefCell<Option<(Revision,ScopeId)>>,
 }
@@ -35,6 +41,10 @@ impl Endpoint {
         if let Some((_,scope)) = self.stream.take() && w.rt.scope_alive(scope) {
             w.dispose(scope);
         }
+    }
+    fn withdraw(&self,w:&mut World) {
+        self.revision.set(self.revision.get().saturating_add(1));
+        self.stop(w);
     }
     fn accepts(&self,w:&World,page:Page)->bool {
         w.peek(self.panel.page)==Some(page) || self.full &&
@@ -92,7 +102,7 @@ fn mount(w:&mut World,panel:&Rc<Panel>,body:NodeIdx,full:bool) {
         w.set(cancel.panel.status,"Preparation cleared".into());
     });
     let cancel=endpoint.clone();
-    look::button(w,row,"Stop behavior watch",move |w| cancel.stop(w));
+    look::button(w,row,"Stop behavior watch",move |w| cancel.withdraw(w));
     w.on_cleanup(move |w| {
         endpoint.clear(w);
         let mut slots = registry.0.borrow_mut();
@@ -117,7 +127,9 @@ fn prepare(w:&mut World,panel:&Rc<Panel>,delivery:Delivery) -> Option<Delivery> 
         return None;
     }
     slot.revision.set(slot.revision.get().saturating_add(1));
-    slot.held.replace(Some((Instant::now(),delivery)));
+    slot.held.replace(Some(Preparation {
+        started:Instant::now(),source:w.cell_source(panel.item).cloned(),delivery,
+    }));
     w.set(panel.status,format!("Prepared {}/{} once. Review this action with null arguments before expiry.",
         target.family,target.member).into());
     None
@@ -129,7 +141,7 @@ pub(super) fn release(w:&mut World,binding:&Revision) -> usize {
     let mut stopped=0;
     for endpoint in endpoints {
         if endpoint.stream.borrow().as_ref().is_some_and(|(current,_)|current==binding) {
-            endpoint.stop(w);
+            endpoint.withdraw(w);
             stopped+=1;
         }
     }
@@ -155,13 +167,17 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
         catalog::identify(request)
     } else {
         let held=slot.held.borrow();
-        let (at,delivery)=held.as_ref().ok_or("Prepare the exact action on this panel")?;
-        if at.elapsed()>=Duration::from_secs(60) || !w.rt.scope_alive(delivery.scope) {
+        let private=held.as_ref().ok_or("Prepare the exact action on this panel")?;
+        if private.started.elapsed()>=Duration::from_secs(60) || !w.rt.scope_alive(private.delivery.scope)
+            || private.source.as_ref()!=w.cell_source(id) {
             return Err("The private selection expired".into());
         }
-        catalog::identify(&delivery.request)
+        catalog::identify(&private.delivery.request)
     };
-    if !target.matches(family,name) || !slot.accepts(w,target.page) {
+    // A private preparation only authorizes its precise operation. A broad
+    // wrapper such as Workspace must never stand in for Login at review.
+    if !target.matches(family,name) || !slot.accepts(w,target.page)
+        || ordinary.is_none() && target.family!=family {
         return Err("Wrong panel or prepared operation".into());
     }
     let source=w.cell_source(id).cloned();
@@ -188,9 +204,9 @@ pub(super) fn invoke(w:&mut World,call:&Call,session:bool,binding:Option<Revisio
             })}
         }
         None=> {
-            let (_,delivery)=slot.held.take().ok_or("Preparation withdrawn")?;
+            let private=slot.held.take().ok_or("Preparation withdrawn")?;
             if let Some(timer)=slot.timer.take() { w.cancel_timer(timer); }
-            delivery
+            private.delivery
         }
     };
     slot.revision.set(next);

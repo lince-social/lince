@@ -16,6 +16,7 @@ mod transfer_tests;
 mod placement_tests;
 mod media_tests;
 mod media_controls_tests;
+mod sync_tests;
 mod files_tests;
 mod display_tests;
 mod events_tests;
@@ -401,6 +402,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(square,out,media_tests::mounted(&mut out));
     group!(media,out,media_tests::pipeline(&mut out));
     group!(media_controls,out,media_controls_tests::exercise(&mut out));
+    group!(sync,out,Box::pin(sync_tests::exercise(&engine,&mut out)).await);
     group!(instructions,out,media_tests::instructions(&mut out));
     group!(files,out,files_tests::exercise(stage.w(),&mut out));
     group!(display,out,display_tests::exercise(stage.w(),&mut out));

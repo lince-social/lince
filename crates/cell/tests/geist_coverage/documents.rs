@@ -44,7 +44,7 @@ pub(super) async fn attachments(owner:&dyn Owner,out:&mut Receipts,uid:&str) {
 
 pub(super) async fn exercise(engine:&Engine,owner:&dyn Owner,out:&mut Receipts,uid:&str) {
     let view=Action::SaveProtein{slug:"views.service-private".into(),head:"Live record".into(),
-        ast:json!({"source":"record","where":[{"uid_eq":uid}],"fields":["uid","body"]})};
+        ast:json!({"source":"record","where":[{"all":[{"uid_eq":uid}]}],"fields":["uid","body"]})};
     engine.act(view,None).await.unwrap();
     let opened=request(owner,out,"reader","subscribe_saved",json!({"id":"view","name":"views.service-private"})).await;
     assert_eq!(opened[0]["type"],"snapshot");

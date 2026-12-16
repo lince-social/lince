@@ -2,6 +2,19 @@
 
 The [active plan](../../institute/trails/geist/Geist.lingua) specifies the fixtures, assertions and versioned examples. Each result below belongs to the revision shown. Inspect a newer run's own reports before applying its findings to a deployment.
 
+## Verification in progress
+
+The work below uses Actions binaries. Each row records the scope of a single run. A later commit has to repeat its own integrated comparisons and measurements.
+
+| Run | What ran | What it established |
+| --- | --- | --- |
+| [49669362131](https://github.com/lince-social/lince/actions/runs/49669362131) · `98c009a1f` | Release host profiles on the i7-1165G7, Iris Xe, 16 GiB, btrfs SSD. Private directories, isolated headless processes. | 1,000 sleeping roles had zero evaluations or kernel wakes in 60.00022 s. The 100 warm first-page requests at each of 10,000 / 100,000 / 1,000,000 placements took 0.091071 / 0.092066 / 0.094201 ms p95 against 50 ms. Each inspected 64 candidates with 100 cache hits and no omissions. The request including its envelope used 10,517 / 10,522 / 10,515 bytes and the same count of fixture byte tokens. One visible edit required 386 bytes. The smallest axis gap was 0.5 m. Visible proxy timing remains separate. |
+| [49669362131](https://github.com/lince-social/lince/actions/runs/49669362131) · `98c009a1f` | Same release and isolation, 100 warm adoptions at each of 1 / 10 / 100 pages. Cold start recorded separately. | **Failed** the 5 ms acknowledgement budget with 22.447 / 23.232 / 21.543 ms p95. All three worst durability times stayed below 12 ms against 50 ms. Reopening and retrying preserved one receipt. `c3a5eb282` moved the write of the future head into preparation and made its immutable decision serve as the recoverable receipt. The follow-up needs a fresh measurement. |
+| [49670462601](https://github.com/lince-social/lince/actions/runs/49670462601) · `d145adf88` | Mounted interface owner exercise | 473 operations produced paired receipts. Thirteen shortcut and three builder gaps were explicitly reported. A passing test harness did not resolve these gaps. |
+| [49674783722](https://github.com/lince-social/lince/actions/runs/49674783722) · `b0431de8d` | Cell owners and optimized studies | 854 of 1,779 declarations had paired Cell receipts in this run, before reconciliation with mounted clients. Estimate, portable model, site and saved-filter fixtures failed. The 32 study pairs replayed. Of 1,118 observations, 1,084 passed, 30 missed and four were unavailable. Learning checks passed but the separate ONNX seed replay failed. |
+
+The first host run used release tar SHA-256 `7f680bbe784453e34897a01c53019d49e734e0978e1d237c18de837707d991e4`. The raw `test-laboratory-geist_host.json` SHA-256 is `92932ea21c76e9a1d0426d3c9d7a0963d1830eeb6fd65966fb485fab29aa670e`. The active budgets for Geist remain unchanged.
+
 ## Completed checks
 
 | Scope | Revision | Evidence | Result |

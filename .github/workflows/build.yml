@@ -395,6 +395,14 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
+          # Earlier jobs can finish after a newer main build. Keep their
+          # artifacts, but never release stale code over the current head.
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::Main advanced to $head. The verified binaries for $GITHUB_SHA remain in this run."
+            exit 0
+          fi
           TAG="$ROLLING_TAG"
 
           if ! gh release view "$TAG" --repo "$GH_REPO" >/dev/null 2>&1; then
@@ -475,6 +483,14 @@ jobs:
           if [ "${#assets[@]}" -eq 0 ]; then
             echo "No native binary archives found" >&2
             exit 1
+          fi
+          # Earlier jobs can finish after a newer main build. Keep their
+          # artifacts, but never release stale code over the current head.
+          head=$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq '.object.sha')
+          [[ "$head" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$head" != "$GITHUB_SHA" ]]; then
+            echo "::notice::Main advanced to $head. The verified binaries for $GITHUB_SHA remain in this run."
+            exit 0
           fi
           if ! gh release view main-binary --repo "$GH_REPO" >/dev/null 2>&1; then
             gh release create main-binary \

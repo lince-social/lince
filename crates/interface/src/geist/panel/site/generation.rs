@@ -163,8 +163,7 @@ pub(super) fn summary(w: &mut World, p: NodeIdx, s: Site, r: &Review, proposal: 
     }
 }
 
-#[cfg(test)]
-#[cfg(all(debug_assertions, target_os = "linux"))]
+#[cfg(all(test, target_os = "linux", any(debug_assertions, feature = "placement-test")))]
 mod journey;
 
 #[cfg(test)]

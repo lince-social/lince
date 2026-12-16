@@ -11,6 +11,8 @@ description = "The running Lince Cell: engine, wire and every supervisor that ke
 name = "cell"
 
 [features]
+# Allow a test harness without a worker entry point to pin a private Site worker.
+placement-test = []
 measure = ["engine/measure", "nucleus/measure", "protein/measure", "store/measure", "transport/measure"]
 default = []
 instinct = ["engine/instinct"]

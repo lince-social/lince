@@ -193,6 +193,7 @@ tikv-jemalloc-sys = { version = "=0.5.4", optional = true, features = ["stats"] 
 libsqlite3-sys = { version = "=0.40.0", default-features = false, optional = true }
 
 [features]
+placement-test = ["cell/placement-test"]
 measure = ["dep:libsqlite3-sys", "cell/measure", "engine/measure", "lince-av/measure", "lince-boards/measure", "lince-components/measure", "lince-compositor/measure", "lince-content/measure", "lince-dynamics/measure", "lince-editor/measure", "lince-host-drm/measure", "lince-journal/measure", "lince-life/measure", "lince-records/measure", "lince-stage/measure", "lince-wire/measure", "lince-workspace/measure", "lince-world/measure", "nucleus/measure", "protein/measure", "store/measure", "transport/measure"]
 # The memory audit's counting allocator (P-57): the live heap by the thread that allocated it, in
 # the run record's audits. An audit build only (a header per allocation).

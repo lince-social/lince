@@ -2,7 +2,11 @@
 //! owner calls. Only Save followed by Enable creates a live subscription.
 use super::*;
 mod mapping;
+#[cfg(test)]
+mod tests;
 use nucleus::geist::graph::Graph;
+
+const FLOOR_LABEL: &str = "Floor Z in the bench world frame (m)";
 
 fn choose(w:&mut World, p:NodeIdx, label:&str, choices:&[&str]) -> Signal<usize> {
     let selected = w.signal(0usize);
@@ -67,8 +71,9 @@ fn motion_controls(w:&mut World,p:NodeIdx,e:Editor,call:NodeIdx) {
     let turn = input(w,p,"Rotation about up in degrees, maximum ±360","120");
     let duration = input(w,p,"Duration in seconds, maximum 60","4");
     let impulse = input(w,p,"Upward impulse in N·s, maximum 12","12");
+    let floor = input(w,p,FLOOR_LABEL,"0");
     look::paragraph(w,p,look::SMALL,look::MUTED,
-        "Choose a bench under Discovered features. Movement runs in a private trial. The jump assumes a 12 kg body at rest on a floor. Start the triangle at (0, 0, 1) m. Each leg takes four seconds.");
+        "Choose a bench under Discovered features. Movement runs in a private trial. The jump starts with a 12 kg body at rest. Enter the height of its origin at floor contact, measured up the bench’s world Z axis. For a part at (0, 0, 1) m, enter 1 to jump from that height. The triangle starts there and takes four seconds per leg.");
     look::button(w,p,"Add motion to this behavior",move|w| {
         e.update(w,|w,d|{
             let name = target(w,call)?;
@@ -79,6 +84,7 @@ fn motion_controls(w:&mut World,p:NodeIdx,e:Editor,call:NodeIdx) {
                 Field::Turn => turn,
                 Field::Duration => duration,
                 Field::Impulse => impulse,
+                Field::Floor => floor,
             }))?;
             let action = json!({"call":{"owner":"desktop","member":"bench/motion",
                 "version":1,"subject":name,"args":args}});

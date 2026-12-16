@@ -204,15 +204,12 @@ impl Fixture {
 
     fn motion(&self, selection: &str, impulse: Option<f64>) -> Call {
         let kind = if impulse.is_some() { 1 } else { 2 };
-        let mut args = motion::program(kind, selection.into(), |field| {
-            assert!(matches!(field, motion::Field::Impulse));
-            impulse.unwrap().to_string()
+        let args = motion::program(kind, selection.into(), |field| match field {
+            motion::Field::Impulse => impulse.unwrap().to_string(),
+            // Use the form's world Z coordinate for the same elevated part.
+            motion::Field::Floor => "1".into(),
+            _ => panic!("Impulse or triangle read an unrelated field"),
         }).unwrap();
-        // The physical trial puts a floor under the initial pose. Preserve
-        // the occurrence, its exact ID and its 1 m world offset for the path.
-        if impulse.is_some() {
-            args["settings"]["program"]["floor_z_m"] = json!(1.0);
-        }
         Call { subject:self.bench.clone(), ..desktop("bench/motion", args) }
     }
 

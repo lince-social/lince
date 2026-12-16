@@ -8,6 +8,7 @@ pub(super) enum Field {
     Turn,
     Duration,
     Impulse,
+    Floor,
 }
 
 pub(super) fn program(kind: usize, selection: String, read: impl Fn(Field) -> String)
@@ -25,10 +26,11 @@ pub(super) fn program(kind: usize, selection: String, read: impl Fn(Field) -> St
     let mut settings = json!({});
     let (period_ns, periods) = if kind == 1 {
         let upward = number(Field::Impulse, 0., 12., "N·s")?;
+        let floor = number(Field::Floor, -1e5, 1e5, "m for the floor height")?;
         cues.push(json!({"id":1,"selection":0,"at_ns":0,
             "operation":{"add_momentum":{"space":"world","offset_m":[0,0,0],"impulse_ns":[0,0,upward]}}}));
         settings = json!({"max_impulse_ns":12,"body":{"mass_kg":12},"gravity_m_s2":[0,0,-9.81],
-            "program":{"floor_z_m":0}});
+            "program":{"floor_z_m":floor}});
         (1_000_000u64, 300u64)
     } else {
         let (points, angle, span) = match kind {
@@ -58,15 +60,21 @@ pub(super) fn program(kind: usize, selection: String, read: impl Fn(Field) -> St
 
 #[test]
 fn action_fields_are_independent_and_converted_to_owner_units() {
-    let impulse = |value: &str| program(1, "part".into(), |field| {
-        assert!(matches!(field, Field::Impulse));
-        value.into()
+    let impulse = |value: &str, floor: &str| program(1, "part".into(), |field| match field {
+        Field::Impulse => value.into(),
+        Field::Floor => floor.into(),
+        _ => panic!("Impulse read a move field"),
     });
-    let jump = impulse("12").unwrap();
+    let jump = impulse("12","1").unwrap();
+    assert_eq!(jump["settings"]["program"]["floor_z_m"],1.);
+    assert_eq!(impulse("1","-0.25").unwrap()["settings"]["program"]["floor_z_m"],-0.25);
     assert_eq!(jump["settings"]["program"]["cues"][0]["operation"]["add_momentum"]["impulse_ns"],
         json!([0,0,12.0]));
     for bad in ["", "NaN", "inf", "-0.1", "12.1"] {
-        assert!(impulse(bad).is_err());
+        assert!(impulse(bad,"0").is_err());
+    }
+    for bad in ["", "  ", "one", "1m", "inf", "-inf", "NaN", "-100001", "100001"] {
+        assert!(impulse("12",bad).is_err());
     }
     let path = program(2, "part".into(), |_| panic!("Fixed path read a manual input")).unwrap();
     assert_eq!(path["settings"]["program"]["cues"].as_array().unwrap().len(), 3);
@@ -75,7 +83,7 @@ fn action_fields_are_independent_and_converted_to_owner_units() {
         Field::Position(i) => ["0.1", "-1.2", "3"][i].into(),
         Field::Turn => angle.into(),
         Field::Duration => duration.into(),
-        Field::Impulse => panic!("Move object read an impulse"),
+        Field::Impulse | Field::Floor => panic!("Move object read an impulse field"),
     });
     let movement = pose("-180", "0.125").unwrap();
     let request = &movement["settings"]["program"]["cues"][0]["operation"]["move_object"];

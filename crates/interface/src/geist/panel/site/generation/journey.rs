@@ -65,12 +65,57 @@ impl Panel {
         }
     }
 
-    fn visible(&mut self, name: &str) {
-        let node = self.stage.find(Role::Button, name).unwrap_or_else(|| panic!("Missing {name}"));
-        let [x, y, width, height] = self.stage.node_rect(node).unwrap();
-        assert!(x >= 0. && y >= 0. && width > 1. && height > 1.);
-        assert!(x + width <= 1650. && y + height <= 8100.);
-        self.click(name);
+    fn select_footprint(&mut self, name: &str, id: u64, [width, depth]: [f32; 2]) -> Instant {
+        // The text button has the same accessible name as the footprint.
+        // Resolve the point from the requested site coordinates instead.
+        let (plan, fill) = {
+            let w = self.stage.w();
+            let mut plans = w.rows.part_keys.iter()
+                .filter(|(_, key)| key.as_ref() == "geist-site-placement-preview");
+            let plan = *plans.next().expect("Placement plan").0;
+            assert!(plans.next().is_none());
+            (plan, w.theme_of(1).colour(look::faded(look::ACCENT, 64)))
+        };
+        let [x, y, east, north] = self.stage.node_rect(plan).unwrap();
+        // The offered region is 12 by 8 m. The seat is 5 m east and 3 m north
+        // of the bottom left. Each edge snaps to a device pixel independently.
+        let scale = north / 8.;
+        assert!(scale > 0. && (east - scale * 12.).abs() <= 1.);
+        let point = [x + 5. * scale, y + 5. * scale];
+        let (item, target, _, _, _) = self.stage.hit(point).expect("Footprint hit");
+        assert_eq!(item, 1);
+        assert!(self.stage.visible(target.0));
+        let w = self.stage.w();
+        assert_eq!(w.rows.parent[target.0 as usize], plan);
+        let semantics = &w.rows.semantics[&target.0];
+        assert_eq!(semantics.role, Role::Button);
+        assert_eq!(semantics.name.as_deref(), Some(name));
+        let expected = [point[0] - width*scale/2., point[1] - depth*scale/2.,
+            width*scale, depth*scale];
+        let matches = |actual: [f32;4]| {
+            actual.iter().zip(expected).all(|(a,b)| (a-b).abs() <= 1.)
+        };
+        assert!(matches(self.stage.node_rect(target.0).unwrap()));
+        assert_ne!(fill >> 24, 0);
+        let prims = self.stage.prims(item);
+        let paints = |p: &lince_wire::Prim, [x,y]: [f32;2]| {
+            p.kind_bits() == lince_wire::Kind::Rect as u32
+                && self.stage.clip_shows(item, p.clip, point)
+                && (x+p.a[0]..x+p.a[0]+p.a[2]).contains(&point[0])
+                && (y+p.a[1]..y+p.a[1]+p.a[3]).contains(&point[1])
+        };
+        let index = prims.iter().rposition(|(p, o)| p.colour == fill && paints(p, *o)
+            && matches([o[0]+p.a[0],o[1]+p.a[1],p.a[2],p.a[3]]))
+            .expect("The highlighted footprint must be drawn in its visible clip");
+        assert!(!prims[index+1..].iter().any(|(p, o)| p.colour >> 24 == 255 && paints(p, *o)));
+        let shown = Instant::now();
+        // Clear the previous selection so a missing click handler cannot pass.
+        self.field("Part ID", "0");
+        assert!(self.stage.click_at(point));
+        self.stage.pump();
+        let field = self.stage.find(Role::TextInput, "Part ID").unwrap();
+        assert_eq!(self.stage.w().field_text(field), Some(id.to_string().as_str()));
+        shown
     }
 }
 
@@ -80,6 +125,64 @@ fn outcome(reply: &Value) -> &Value {
 
 fn site(op: Value) -> Request {
     Request::Site { branch: "orchard".into(), operation: op }
+}
+
+const SEAT: &str = "seat · 1.80 × 0.50 × 0.60 m";
+const WARM_PRESSES: usize = 100;
+const PROXY_LIMIT_NS: u64 = 100_000_000;
+
+fn proxy_stats(cold_ns: u64, warm_ns: &[u64]) -> Value {
+    assert_eq!(warm_ns.len(), WARM_PRESSES);
+    let mut ranked = warm_ns.to_vec();
+    ranked.sort_unstable();
+    let rank = |pct: usize| ranked[(ranked.len() * pct).div_ceil(100) - 1];
+    json!({
+        "clock":"Preview placements press to painted, unclipped footprint with a verified hit target",
+        "cold_ns":cold_ns, "warm_count":warm_ns.len(), "warm_ns":warm_ns,
+        "percentiles":"warm nearest rank", "p50_ns":rank(50), "p95_ns":rank(95),
+        "p99_ns":rank(99), "worst_ns":rank(100), "p95_limit_ns":PROXY_LIMIT_NS,
+        "budget_pass":rank(95) <= PROXY_LIMIT_NS
+    })
+}
+
+// This runs before either Fiote or the direct workflow generates a placement.
+// Preparing an empty, authorized region does not submit the recipe. Between
+// presses restore that exact base via private previews outside the stopwatch.
+// The mounted owner is warm. Every press still validates and runs the worker.
+fn proxy_series(panel: &mut Panel, opened: &Value, region: &Value) -> Value {
+    let mut cold = None;
+    let mut samples = Vec::with_capacity(WARM_PRESSES);
+    for trial in 0..=WARM_PRESSES {
+        assert!(panel.stage.find(Role::Button, SEAT).is_none());
+        let start = Instant::now();
+        let placed = panel.submit("Preview placements");
+        let generated = &outcome(&placed)["Generated"];
+        let id = generated["handles"]["seat"].as_u64().unwrap();
+        let shown = panel.select_footprint(SEAT, id, [1.8, 0.6]);
+        let ns = shown.duration_since(start).as_nanos() as u64;
+        assert!(placed["parent"].is_null());
+        assert!(placed["candidate"].is_string());
+        assert_eq!(generated["guard"], outcome(region)["Generated"]["guard"]);
+        assert!(generated["recipe"].is_array());
+        let part = &placed["state"]["world"]["parts"][id.to_string()];
+        assert_eq!(part["centre_m"], json!([35., 23., 1.25]));
+        assert_eq!(part["extent_m"], json!([1.8, 0.6, 0.5]));
+        if let Some((_, first)) = &cold {
+            assert_eq!(&placed, first, "Placement changed on warm press {trial}");
+            samples.push(ns);
+        } else {
+            cold = Some((ns, placed));
+        }
+        panel.field("Part ID", "1");
+        assert_eq!(panel.submit("New project").as_ref(), opened);
+        assert_eq!(panel.submit("Review region").as_ref(), region);
+    }
+    let (cold_ns, first) = cold.unwrap();
+    let mut stats = proxy_stats(cold_ns, &samples);
+    stats["candidate"] = first["candidate"].clone();
+    stats["seed"] = outcome(region)["Generated"]["seed"].clone();
+    stats["preparation"] = json!("Same reviewed private region, fresh worker submission each press");
+    stats
 }
 
 async fn placements(timed: bool) {
@@ -98,6 +201,7 @@ async fn placements(timed: bool) {
     let offer = &outcome(&region)["Generated"];
     assert_eq!(offer["lower_m"], json!([30., 20., 1.]));
     assert!(offer["recipe"].is_null());
+    let series = timed.then(|| proxy_series(&mut panel, &opened, &region));
     // Fiote can use the same private selection. It cannot publish it.
     let proposal = project::Operation::Generate { request: Box::new(Generation {
         prompt: "Place a bench near the path".into(), seed: 23,
@@ -120,14 +224,14 @@ async fn placements(timed: bool) {
     let start = timed.then(Instant::now);
     let placed = panel.submit("Preview placements");
     let id = outcome(&placed)["Generated"]["handles"]["seat"].as_u64().unwrap();
+    let shown = panel.select_footprint(SEAT, id, [1.8, 0.6]);
+    let proxy = start.map(|s| shown.duration_since(s));
     assert_eq!(outcome(&preview)["Generated"]["handles"]["seat"], id);
     let key = id.to_string();
     let first = &placed["state"]["world"]["parts"][&key];
     assert_eq!(first["centre_m"], json!([35.,23.,1.25]));
     assert_eq!(first, &preview["state"]["world"]["parts"][&key]);
     assert!(first["stock"].is_null());
-    panel.visible("seat · 1.80 × 0.50 × 0.60 m");
-    let proxy = start.map(|s| s.elapsed());
     panel.click("Parts and placement");
     panel.click("Load part");
     panel.field("Part name", "Orchard seat");
@@ -137,15 +241,16 @@ async fn placements(timed: bool) {
     panel.submit("Review region");
     panel.field("Proposed recipe", "place bench as seat size 2.1 0.5 0.8 at 5 3");
     let refined = panel.submit("Preview placements");
+    let shown = panel.select_footprint("seat · 2.10 × 0.50 × 0.80 m · retained edits", id, [2.1, 0.8]);
+    let geometry = start.map(|s| shown.duration_since(s));
     let new = &refined["state"]["world"]["parts"][&key];
     assert_eq!(new["name"], "Orchard seat");
     assert_eq!(new["extent_m"], json!([2.1,0.8,0.5]));
     assert_eq!(outcome(&refined)["Generated"]["handles"]["seat"], id);
-    panel.visible("seat · 2.10 × 0.50 × 0.80 m · retained edits");
-    let geometry = start.map(|s| s.elapsed());
     panel.click("Compare on this site");
     panel.click("Create position trial");
     let compared = panel.submit("Compare site");
+    let simulation = start.map(|s| s.elapsed());
     let report = &outcome(&compared)["ComparedSite"]["report"];
     assert!(report["assumptions"].as_str().unwrap().contains("actuator"));
     let active = &report["comparisons"][0]["frames"];
@@ -154,7 +259,6 @@ async fn placements(timed: bool) {
     assert_eq!(active[0]["after"][0], 35.25);
     assert_eq!(report["ordinary"]["frames"][0]["after"][0], 35.);
     assert_eq!(new, &compared["state"]["world"]["parts"][&key]);
-    let simulation = start.map(|s| s.elapsed());
     let empty = engine.geist(None, site(json!({"do":"inspect"}))).await.unwrap();
     assert!(empty["head"].is_null());
     let adopted = panel.submit("Keep");
@@ -170,12 +274,35 @@ async fn placements(timed: bool) {
     fresh.stage.w().remove_item(1);
     if let (Some(p), Some(g), Some(d), Some(k)) = (proxy, geometry, simulation, kept) {
         assert!(p < g && g < d && d < k);
-        eprintln!("GEIST_PLACEMENT {}", json!({"clock":"since preview press",
+        let series = series.unwrap();
+        assert_eq!(series["candidate"], placed["candidate"]);
+        let report = json!({"clock":"since independent workflow preview press",
             "scope":"headless mounted panel and private worker",
+            "physical_display":false, "proxy":series,
             "first_clickable_proxy_us":p.as_micros() as u64,
             "refined_geometry_us":g.as_micros() as u64,
-            "verified_position_trial_us":d.as_micros() as u64,"adopted_us":k.as_micros() as u64}));
+            "verified_position_trial_us":d.as_micros() as u64,"adopted_us":k.as_micros() as u64});
+        eprintln!("GEIST_PLACEMENT {report}");
+        let path = std::env::var_os("LINCE_GEIST_MEASUREMENT").unwrap();
+        let out = std::fs::File::create_new(path).unwrap();
+        serde_json::to_writer_pretty(out, &report).unwrap();
+        assert_eq!(report["proxy"]["budget_pass"], true,
+            "Warm placement p95 {} ns exceeded {PROXY_LIMIT_NS} ns", report["proxy"]["p95_ns"]);
     }
+}
+
+#[test]
+fn placement_percentiles_exclude_the_cold_press_and_keep_sample_order() {
+    let mut samples: Vec<_> = (1..=100).rev().map(|rank| PROXY_LIMIT_NS + rank - 95).collect();
+    let stats = proxy_stats(2 * PROXY_LIMIT_NS, &samples);
+    assert_eq!(stats["warm_ns"][0], PROXY_LIMIT_NS + 5);
+    assert_eq!(stats["p50_ns"], PROXY_LIMIT_NS - 45);
+    assert_eq!(stats["p95_ns"], PROXY_LIMIT_NS);
+    assert_eq!(stats["p99_ns"], PROXY_LIMIT_NS + 4);
+    assert_eq!(stats["worst_ns"], PROXY_LIMIT_NS + 5);
+    assert_eq!(stats["budget_pass"], true);
+    samples[5] += 1;
+    assert_eq!(proxy_stats(0, &samples)["budget_pass"], false);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -187,5 +314,7 @@ async fn mounted_placement_survives_refinement_simulation_and_private_adoption()
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "requires an isolated host and the prebuilt worker"]
 async fn isolated_placement_milestones() {
+    assert_eq!(std::env::var("LINCE_GEIST_EXCLUSIVE").as_deref(), Ok("1"));
+    assert!(std::env::var_os("LINCE_GEIST_MEASUREMENT").is_some());
     placements(true).await;
 }

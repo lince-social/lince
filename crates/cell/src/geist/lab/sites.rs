@@ -168,16 +168,16 @@ impl Context<'_> {
         let actor = identity(&(&self.host.cell, &principal, &branch))?;
         let service = self.host.resources.engine.clone();
         let pages = self.host.resources.pages.clone();
-        #[cfg(debug_assertions)]
+        #[cfg(any(debug_assertions, feature = "placement-test"))]
         let test_worker = self.host.site_test_worker.get().cloned();
         let handle = tokio::runtime::Handle::current();
         self.store
             .run(move |store, launcher, cancel| {
-                #[cfg(debug_assertions)]
+                #[cfg(any(debug_assertions, feature = "placement-test"))]
                 let test_launcher = test_worker.map(|worker| Launcher::new(
                     worker, vec![lince_worker::CHILD_COMMAND.into()], store.0.join("scratch"),
                 ));
-                #[cfg(debug_assertions)]
+                #[cfg(any(debug_assertions, feature = "placement-test"))]
                 let launcher = test_launcher.as_ref().unwrap_or(launcher);
                 let path = store.0.join("sites").join(digest(&branch)?);
                 let update = || {

@@ -51,7 +51,7 @@ pub(crate) struct Host {
     cell: String,
     resources: lab::Resources,
     discovery: coverage::mixed::Cursors,
-    #[cfg(all(debug_assertions, target_os = "linux"))]
+    #[cfg(all(target_os = "linux", any(debug_assertions, feature = "placement-test")))]
     site_test_worker: std::sync::OnceLock<PathBuf>,
     graphs: graph::Cache,
     events: events::Index,
@@ -63,7 +63,7 @@ pub fn install(engine: &Arc<Engine>, cell_uid: String, root: PathBuf) -> Result<
 
 /// Mounted Interface tests use a Rust test harness with no worker entry point.
 /// Install a fresh private Cell and select its Site worker exactly once.
-#[cfg(all(debug_assertions, target_os = "linux"))]
+#[cfg(all(target_os = "linux", any(debug_assertions, feature = "placement-test")))]
 #[doc(hidden)]
 pub fn install_for_site_test(
     engine: &Arc<Engine>, cell_uid: String, root: PathBuf, worker: PathBuf,
@@ -84,7 +84,7 @@ pub(crate) fn prepare(
         cell: cell_uid,
         resources: lab::Resources::new(engine),
         discovery: Default::default(),
-        #[cfg(all(debug_assertions, target_os = "linux"))]
+        #[cfg(all(target_os = "linux", any(debug_assertions, feature = "placement-test")))]
         site_test_worker: Default::default(),
         graphs: Default::default(),
         events: Default::default(),

@@ -40,7 +40,7 @@ pub(super) fn training(call: &Call) -> Result<Request, String> {
 /// Persistent contracts can survive a process restart. Live tickets cannot.
 /// Resolve each client once per activation and refresh its declarations only
 /// on an attachment change. Native reads and checks still run per decision.
-#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(super) struct Endpoints {
     instances: Fields<String>,
     contract: Option<String>,

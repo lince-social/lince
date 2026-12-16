@@ -85,6 +85,153 @@ async fn mounted_event_is_one_decision() {
 }
 
 #[tokio::test]
+async fn private_native_pulses_recover_dispatch_without_repeating_the_effect() {
+    use engine::actions::Action;
+    use nucleus::{DecimalValue, RecordKind};
+
+    let root = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Engine::open_memory().await.unwrap());
+    let host = prepare(&engine, "cell".into(), root.path().into()).unwrap();
+    let ctx = host.context(&engine, None).unwrap();
+    let counter = engine.act(Action::CreateRecord {
+        slug: None, kind: RecordKind::Plain, head: "Pulses".into(), body: String::new(), quantity: 0.,
+    }, None).await.unwrap().created.unwrap();
+    let level = || store::facts::level(&engine.store.pool, &counter);
+    let lease = engine.behaviors.attach("jig".into(), Arc::new(Hinge::default())).unwrap();
+    let emit = lease.emitter();
+    let source = json!({"owner":"jig","member":"event","subject":"button","version":1,"part":["go"]});
+    let mut graph = json!(Graph::direct());
+    graph["trigger"] = json!({"source":"button","event":"activated","max_age_ms":10000,
+        "fields":{"note":{"text":{"bytes":128}}}});
+    let id = enable(&ctx, json!({"name":"Count pulses","runtime":{"graph":graph},"budget_ms":10000,
+        "reads":{"button":source},"actions":[{"call":{"owner":"engine","member":"add-quantity",
+            "version":1,"subject":counter,"args":{"delta":1.0}}}]})).await;
+    let initial = ctx.store.get(&id).unwrap();
+    assert_eq!(initial.sequence, 0);
+    let binding = ctx.store.folder(&id.uid);
+    assert!(binding.join("sequence").is_dir());
+    assert!(binding.join("history").join(id.revision.to_string()).is_dir());
+    let marker = nucleus::new_uid("private");
+    let capture = || emit.capture(serde_json::from_value(source.clone()).unwrap(),
+        guard(), "activated", json!({"note":marker})).unwrap();
+    let first = capture();
+    let duplicate = || {
+        let mut copy = capture();
+        copy.at_ms = first.at_ms;
+        copy.occurrence.clone_from(&first.occurrence);
+        copy
+    };
+    let (again, interrupted) = (duplicate(), duplicate());
+    let receipt = emit.deliver(&engine, first).await.unwrap();
+    assert_eq!(receipt[0]["status"], "committed", "{receipt}");
+    assert_eq!(emit.deliver(&engine, again).await.unwrap(), receipt);
+    assert_eq!(level().await.unwrap(), DecimalValue::from_integer(1));
+    let ticket = receipt[0]["ticket"].as_str().unwrap();
+    let mut trace = ctx.store.trace(&id, ticket).unwrap().unwrap();
+    assert!(trace.ephemeral && trace.admitted && trace.event.is_null() && trace.reads.is_empty());
+    assert_eq!(trace.effects, vec![Value::Null]);
+    assert_eq!(trace.children.len(), 1);
+    assert_eq!(trace.children[0].attempts.len(), 1);
+    assert_eq!(trace.children[0].receipt, Some(0));
+
+    // The Engine committed but Cell died before publishing its acknowledgement.
+    // Keep the real sequence index and attempt, with the old on-disk head.
+    trace.status = "dispatching".into();
+    trace.effects.clear();
+    trace.children[0].receipt = None;
+    ctx.store.record(&trace).unwrap();
+    ctx.store.save(&initial).unwrap();
+    let recovered = ctx.store.get(&id).unwrap();
+    assert_eq!(recovered.pending.as_deref(), Some(ticket));
+    assert_eq!(recovered.sequence, 1);
+    assert_eq!(recovered.progress.observation, 1);
+    assert!(recovered.progress.effects.is_empty());
+    assert!(!ctx.store.get_for_adoption(&id).unwrap().1);
+    assert_eq!(ctx.store.list().unwrap(), json!([recovered.summary()]));
+    let history = ctx.store.history(&recovered, 0).unwrap();
+    assert_eq!(history[0]["uncertain_destination"], trace.children[0].key);
+    let blocked = emit.deliver(&engine, interrupted).await.unwrap();
+    assert!(blocked[0]["refused"].as_str().unwrap().contains("requires reconciliation"));
+    assert_eq!(level().await.unwrap(), DecimalValue::from_integer(1));
+    let confirmed = ctx.reconcile(id.clone(), ticket.into(), true, "Checked the counter".into()).unwrap();
+    assert_eq!(confirmed["status"], "committed");
+    assert!(ctx.store.get_for_adoption(&id).unwrap().1);
+
+    // Crash after the terminal receipt and once more after its successor.
+    // Reserving the successor must first checkpoint the recovered head.
+    ctx.store.save(&initial).unwrap();
+    assert!(!ctx.store.get_for_adoption(&id).unwrap().1);
+    let checkpoint = ctx.store.before_reservation(&id).unwrap();
+    assert_eq!(checkpoint.sequence, 1);
+    assert!(ctx.store.get_for_adoption(&id).unwrap().1);
+    let next = emit.deliver(&engine, capture()).await.unwrap();
+    assert_eq!(next[0]["status"], "committed", "{next}");
+    assert_eq!(next[0]["effects"], 1);
+    assert_ne!(next[0]["ticket"], ticket);
+    assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));
+    ctx.store.save(&checkpoint).unwrap();
+    let mut head = ctx.store.before_reservation(&id).unwrap();
+    assert!(head.pending.is_none());
+    assert_eq!(head.sequence, 2);
+    assert_eq!(head.progress.observation, 2);
+    assert_eq!(head.progress.inference, 0);
+    assert_eq!(head.progress.effects["0"], 2);
+    let history = ctx.store.history(&head, 0).unwrap();
+    assert_eq!(history.as_array().unwrap().len(), 2);
+    for i in 0..2 {
+        assert_eq!(history[i]["sequence"], i + 1);
+        assert_eq!(history[i]["status"], "committed");
+        assert_eq!(history[i]["dispositions"][0]["attempts"], 1);
+        assert_eq!(history[i]["dispositions"][0]["receipt"], 0);
+    }
+    assert_eq!(history[1]["ticket"], next[0]["ticket"]);
+
+    // The deadline elapsed while the intent was being made durable. No owner
+    // was contacted, so refusal must retire the attempt without uncertainty.
+    trace.sequence = 3;
+    trace.ticket = "event:expired".into();
+    trace.status = "prepared".into();
+    trace.children[0].attempts.clear();
+    trace.expires_at_ms = now() - 1;
+    head.sequence = trace.sequence;
+    head.pending = Some(trace.ticket.clone());
+    ctx.store.reserve_index(&trace).unwrap();
+    let reason = ctx.begin_dispatch(&head, &mut trace, 0).await.unwrap_err();
+    assert_eq!(reason, "Decision expired");
+    assert_eq!(trace.status, "prepared");
+    assert!(trace.children[0].attempts.is_empty());
+    let mut changed = trace.clone();
+    ctx.refuse(head, trace, reason).unwrap();
+    let head = ctx.store.get(&id).unwrap();
+    assert!(head.pending.is_none());
+    assert_eq!(head.progress.effects["0"], 2);
+    let refusal = ctx.store.history(&head, 2).unwrap();
+    assert_eq!(refusal[0]["status"], "rejected");
+    assert_eq!(refusal[0]["dispositions"][0]["attempts"], 0);
+    assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));
+
+    // The attachment still exists, but its capture guard no longer matches.
+    changed.ticket = "event:changed".into();
+    changed.sequence = 4;
+    changed.expires_at_ms = now() + 10_000;
+    changed.reads.insert("button".into(), json!({"events":["activated"],"instance":"old"}));
+    ctx.store.reserve_index(&changed).unwrap();
+    let reason = ctx.begin_dispatch(&head, &mut changed, 0).await.unwrap_err();
+    assert_eq!(reason, "The native event source changed before dispatch");
+    assert!(changed.children[0].attempts.is_empty());
+    assert_eq!(level().await.unwrap(), DecimalValue::from_integer(2));
+    let mut dirs = vec![root.path().to_path_buf()];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() { dirs.push(path); continue; }
+            let bytes = std::fs::read(path).unwrap();
+            assert!(!bytes.windows(marker.len()).any(|w| w == marker.as_bytes()));
+        }
+    }
+}
+
+#[tokio::test]
 async fn recover_only_unapplied() {
     let root=tempfile::tempdir().unwrap();
     let engine=Arc::new(Engine::open_memory().await.unwrap());

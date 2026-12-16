@@ -183,7 +183,7 @@ impl Context<'_> {
                 }
                 return finish(old);
             }
-            let mut current = self.store.get(&id)?;
+            let mut current = self.store.before_reservation(&id)?;
             if current.epoch != h.epoch
                 || current.sequence != h.sequence
                 || current.pending.is_some()
@@ -223,7 +223,11 @@ impl Context<'_> {
             }
             return finish(old);
         }
-        let mut current = self.store.get(&id)?;
+        let mut current = if external {
+            self.store.get(&id)?
+        } else {
+            self.store.before_reservation(&id)?
+        };
         if current.epoch != h.epoch
             || current.rules != h.rules
             || current.grant != h.grant
@@ -263,11 +267,23 @@ impl Context<'_> {
         }
         trace.admitted=true;
         trace.status = if hold { "proposed" } else { "prepared" }.into();
+        // A private, local, single-action event has no resumable proposal
+        // or provider work. Under the adoption lock its first durable receipt
+        // can be the dispatch intent itself (or a rejection). An index alone
+        // proves no effect. Once the intent exists, get/list recover the
+        // pending decision from exactly one sequence past the saved head.
+        let direct_event = !external && !hold && trace.ephemeral && trace.ticket.starts_with("event:")
+            && current.endpoints == endpoints
+            && matches!(&current.draft.runtime, Runtime::Graph(g) if g.trigger.is_some())
+            && matches!(trace.decision.actions.as_slice(), [(call, _)] if call.owner == "engine")
+            && trace.children.len() == 1;
         current.endpoints = endpoints;
         current.pending = Some(trace.ticket.clone());
         current.sequence = trace.sequence;
         if external {
             self.store.record(&trace)?;
+        } else if direct_event {
+            self.store.reserve_index(&trace)?;
         } else {
             self.store.reserve(&trace)?;
             self.store.save(&current)?;
@@ -501,6 +517,42 @@ impl Context<'_> {
         self.store.save(&h)
     }
 
+    /// Publish the attempt before the effect, then check the live owner
+    /// and absolute deadline again. A slow disk can consume the remaining
+    /// lifetime. Until we call the owner this attempt is known to be unsent.
+    pub(super) async fn begin_dispatch(&self, h: &Head, t: &mut Trace, index: usize) -> Result<(), String> {
+        let prior = std::mem::replace(&mut t.status, "dispatching".into());
+        if let Some(child) = t.children.get_mut(index) {
+            child.attempts.push(nucleus::new_uid("attempt"));
+        }
+        self.store.record(t)?;
+        let fence = async {
+            fresh(t.expires_at_ms)?;
+            // A Square can restart behind the same Desktop attachment. Its
+            // generation is carried by the event guard, not the attachment.
+            if t.effects.is_empty() && t.ticket.starts_with("event:")
+                && let Runtime::Graph(g) = &h.draft.runtime
+                && let Some(trigger) = &g.trigger
+            {
+                let call = h.draft.reads.get(&trigger.source).ok_or("Missing trigger")?;
+                let live = owners::read(self.engine, self.actor, call).await?;
+                if t.reads.get(&trigger.source) != Some(&live) {
+                    return Err("The native event source changed before dispatch".to_string());
+                }
+            }
+            h.endpoints.current(self.engine)?;
+            fresh(t.expires_at_ms)
+        }.await;
+        if let Err(reason) = fence {
+            if let Some(child) = t.children.get_mut(index) {
+                child.attempts.pop();
+            }
+            t.status = prior;
+            return Err(reason);
+        }
+        Ok(())
+    }
+
     async fn dispatch(
         &self,
         h: &Head,
@@ -618,11 +670,7 @@ impl Context<'_> {
                 return Err("The Laboratory deployment changed before dispatch".into());
             }
             fresh(t.expires_at_ms)?;
-            t.status = "dispatching".into();
-            if let Some(child) = t.children.get_mut(index) {
-                child.attempts.push(nucleus::new_uid("attempt"));
-            }
-            self.store.record(t)?;
+            self.begin_dispatch(h, t, index).await?;
             let call = &t.decision.actions[index].0;
             let dispatch = owners::apply(self.engine, self.actor, ready, call, t, index);
             let response = match ancestry {
@@ -649,11 +697,8 @@ impl Context<'_> {
             if let Some(source) = karma {
                 self.engine.revalidate_karma_geist(source).await.map_err(error)?;
             }
-            t.status = "dispatching".into();
-            if let Some(child) = t.children.get_mut(t.effects.len()) {
-                child.attempts.push(nucleus::new_uid("attempt"));
-            }
-            self.store.record(t)?;
+            let index = t.effects.len();
+            self.begin_dispatch(h, t, index).await?;
             let ids = self.engine.publish_geist_outputs(self.actor, karma_geist::Projection {
                 binding: &h.binding, epoch: h.epoch, budget_ms: h.draft.budget_ms,
                 ticket: &t.ticket, input_digest: &t.fingerprint, observed_at_ms: t.issued_at_ms,
@@ -666,13 +711,12 @@ impl Context<'_> {
         if let Some((kind,name))=events::channel(h,&t.ticket) {
             fresh(t.expires_at_ms)?;
             if let Some(request)=karma { self.engine.revalidate_karma_geist(request).await.map_err(error)?; }
-            let child=t.children.get_mut(t.effects.len()).ok_or("Missing occurrence destination")?;
-            child.attempts.push(nucleus::new_uid("attempt"));
+            let index = t.effects.len();
+            let child=t.children.get(index).ok_or("Missing occurrence destination")?;
             let key=child.key.clone();
-            t.status="dispatching".into();
-            self.store.record(t)?;
             let ancestry=self.scheduled_source(h,&t.ticket).await?
                 .map(|i|i.ancestry).unwrap_or_else(store::karma::geist::ancestry);
+            self.begin_dispatch(h, t, index).await?;
             let submitted=store::karma::geist::ANCESTRY.scope(ancestry,store::karma::events::host_event(
                 &self.engine.store.pool,self.actor,kind,name,&key,nucleus::execution::now())).await.map_err(error)?;
             if submitted { self.engine.notify_karma_deadline_change(); }

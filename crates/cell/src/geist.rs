@@ -462,6 +462,7 @@ impl Context<'_> {
                             .is_some_and(|all|all.iter().any(|name|name == trigger.event.as_str())) {
                             return Err("This source does not offer the selected native event".into());
                         }
+                        self.store.prepare_events(&id)?;
                     }
                 }
                 self.arm(&h, &reads)?;

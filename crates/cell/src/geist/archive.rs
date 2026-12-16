@@ -264,6 +264,22 @@ impl Private {
     pub fn folder(&self, id: &str) -> PathBuf {
         self.0.join("bindings").join(file_key(id))
     }
+    // A native event can rely on the index and the intent without an
+    // intermediate head replacement. Publish both directory chains before
+    // the first capture, including on upgrades of already enabled bindings.
+    pub(super) fn prepare_events(&self, id: &Revision) -> Result<(), String> {
+        let binding = self.folder(&id.uid);
+        let sequence = binding.join("sequence");
+        let receipts = binding.join("history").join(id.revision.to_string());
+        private(&sequence)?;
+        private(&receipts)?;
+        #[cfg(unix)]
+        for dir in std::iter::once(sequence.as_path()).chain(receipts.ancestors()) {
+            fs::File::open(dir).and_then(|f| f.sync_all()).map_err(error)?;
+            if Some(dir) == self.0.parent() { break; }
+        }
+        Ok(())
+    }
     pub fn provider(&self, name: &str) -> PathBuf {
         self.0.join("providers").join(file_key(name))
     }
@@ -271,10 +287,33 @@ impl Private {
         self.folder(id).join("current.json")
     }
     pub fn get(&self, id: &Revision) -> Result<Head, String> {
-        let mut head: Head = load(&self.head(&id.uid))?.ok_or("Unknown binding")?;
+        self.get_for_adoption(id).map(|(head, _)| head)
+    }
+    /// An interrupted adoption can be one decision ahead of current.json.
+    /// Its successor must checkpoint the recovered state before relying on
+    /// the same single-step recovery again.
+    pub(super) fn get_for_adoption(&self, id: &Revision) -> Result<(Head, bool), String> {
+        let head: Head = load(&self.head(&id.uid))?.ok_or("Unknown binding")?;
         if &head.binding != id || head.status == Status::Removed {
             return Err("Stale or removed binding".into());
         }
+        let checkpoint = head.pending.is_none().then_some(head.sequence);
+        let head = self.recover(head)?;
+        let current = Some(head.sequence) == checkpoint;
+        Ok((head, current))
+    }
+    /// Under the binding lock, persist a recovered terminal predecessor
+    /// before reserving another ticket. Even two consecutive interruptions
+    /// must leave at most one uncheckpointed decision.
+    pub(super) fn before_reservation(&self, id: &Revision) -> Result<Head, String> {
+        let (head, current) = self.get_for_adoption(id)?;
+        if !current && head.pending.is_none() {
+            self.save(&head)?;
+        }
+        Ok(head)
+    }
+    fn recover(&self, mut head: Head) -> Result<Head, String> {
+        let id = &head.binding;
         // The sequence index is reserved before the first immutable decision.
         // Recover the two possible interruptions around the head replacement
         // without reissuing a write to an owner.
@@ -317,7 +356,13 @@ impl Private {
                         h.draft.fiotes.iter().any(|f| f == agent || f == thread)
                     })
                 {
-                    visit(&h);
+                    if h.pending.is_none()
+                        && matches!(&h.draft.runtime, Runtime::Graph(g) if !g.retain && g.trigger.is_some())
+                    {
+                        visit(&self.recover(h)?);
+                    } else {
+                        visit(&h);
+                    }
                 }
             }
         }
@@ -361,12 +406,15 @@ impl Private {
         Ok(captured)
     }
     pub fn reserve(&self, t: &Trace) -> Result<(), String> {
+        self.reserve_index(t)?;
+        self.record(t)
+    }
+    pub(super) fn reserve_index(&self, t: &Trace) -> Result<(), String> {
         let path = self
             .folder(&t.binding.uid)
             .join("sequence")
             .join(t.sequence.to_string());
-        write(&path, &(&t.binding, &t.ticket))?;
-        self.record(t)
+        write(&path, &(&t.binding, &t.ticket))
     }
     pub fn record(&self, t: &Trace) -> Result<(), String> {
         let path = self.event(&t.binding, &t.ticket);

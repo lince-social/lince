@@ -68,6 +68,7 @@ impl Host {
                 && path == private.folder(&h.binding.uid) && h.status == Status::Enabled
                 && let Runtime::Graph(g) = &h.draft.runtime && g.trigger.is_some()
                 && h.draft.validate().is_ok() {
+                private.prepare_events(&h.binding)?;
                 self.events.register(&h)?;
             }
         }

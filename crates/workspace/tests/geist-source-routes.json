@@ -341,6 +341,22 @@
         "interface/src/scene_doc.rs::command",
         "interface/src/scene_doc/presentations.rs::run"
       ]
+    },
+    "workspace.tutorial": {
+      "cases": {
+        "positive": "b7449d39fbf6d45f5ca6ef3f933e7d4023c215766b25bc7270051fe76e37cce4/positive",
+        "refusal": "b7449d39fbf6d45f5ca6ef3f933e7d4023c215766b25bc7270051fe76e37cce4/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "workspace",
+      "handler": "interface/src/geist/workspace.rs::invoke",
+      "member": "tutorial",
+      "operation": "b7449d39fbf6d45f5ca6ef3f933e7d4023c215766b25bc7270051fe76e37cce4",
+      "reason": "Each card command travels through the Workspace model. The active lesson, offered option and exact arguments must still match on delivery.",
+      "via": [
+        "interface/src/geist/workspace.rs::tutorial",
+        "interface/src/lesson.rs::tutorial"
+      ]
     }
   },
   "sources": [
@@ -684,6 +700,7 @@
     {"source":"d7428883cd921d54396e56c8926fb7e9aeb99ce906132c7010807869429ff748","at":"workspace/src/scene/fiote_context.rs::Action","targets":{"Load":"document.fiote-context","ReadAs":"document.fiote-context","Select":"document.fiote-context","Whole":"document.fiote-context","Since":"document.fiote-context","Next":"document.fiote-context","Move":"document.fiote-context","Hand":"document.fiote-context"}},
     {"source":"cc0861886ffb3282e277779d0a5e62d66ee60f911053db24fe63c01299721e6b","at":"workspace/src/scene/views.rs::Action","targets":{"Open":"document.views","Reopen":"document.views","PickAt":"document.views","Pick":"document.views","Show":"document.views","Type":"document.views","Reexpress":"document.views","Undo":"document.views","Redo":"document.views"}},
     {"source":"885916678888e4cff4e8907c5dea164f1e7b1a36bd023726b8beb18e3ee6c944","at":"workspace/src/scene/presentations.rs::Action","targets":{"Open":"document.presentations","Reopen":"document.presentations","Present":"document.presentations","Close":"document.presentations","Select":"document.presentations","Input":"document.presentations","Type":"document.presentations","Population":"document.presentations","Cameras":"document.presentations"}},
-    {"source":"40c03affa852c234f2916df3122820dd6c0ff8dd12872062831d3bf7394c0456","at":"workspace/src/item/properties.rs::page#3","targets":{"look::button":"look.button"}}
+    {"source":"40c03affa852c234f2916df3122820dd6c0ff8dd12872062831d3bf7394c0456","at":"workspace/src/item/properties.rs::page#3","targets":{"look::button":"look.button"}},
+    {"source":"db8243478b031e2931ce9f654ee59dc561fc1bb1e99fa3fce0ab3afeeeed3b1e","at":"workspace/src/tutorial.rs::TutorialOp","targets":{"Start":"workspace.tutorial","Mode":"workspace.tutorial","Close":"workspace.tutorial","Perform":"workspace.tutorial","Next":"workspace.tutorial","Skip":"workspace.tutorial","Continue":"workspace.tutorial","Retry":"workspace.tutorial","Keep":"workspace.tutorial","Discard":"workspace.tutorial"}}
   ]
 }

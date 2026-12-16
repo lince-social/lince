@@ -74,6 +74,40 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
     Ok(offer)
 }
 
+fn lesson_state(card: &lince_workspace::tutorial::Lesson) -> Value {
+    json!({"title":card.title,"mode":card.mode,"instructions":card.instructions,
+        "status":card.status,"perform":card.can_perform,"retry":card.can_retry,
+        "continue":card.next_page,"closed":card.closed_summary,"practice":card.practice,
+        "target":card.target.as_ref().map(|target| &target.name)})
+}
+
+fn tutorial(
+    w:&World,
+    model:&lince_workspace::model::Model,
+    op:&lince_workspace::tutorial::TutorialOp,
+)->Result<Value,String> {
+    use lince_workspace::tutorial::TutorialOp as T;
+    let card=w.peek(model.lesson).flatten();
+    if let T::Start{page,..}=op {
+        let pages=w.peek(model.lesson_pages).unwrap_or_default();
+        let page=pages.iter().find(|candidate|candidate.page==*page)
+            .ok_or("Choose an available lesson page")?;
+        return Ok(json!([page.page,page.title,card.as_ref().map(lesson_state)]));
+    }
+    let card=card.ok_or("Start a lesson first")?;
+    let closed=card.closed_summary.is_some();
+    let available=match op {
+        T::Perform=>!closed && card.can_perform,
+        T::Retry=>!closed && card.can_retry,
+        T::Continue=>!closed && card.next_page.is_some(),
+        T::Keep|T::Discard=>closed,
+        T::Mode(_)|T::Next|T::Skip|T::Close=>!closed,
+        T::Start{..}=>unreachable!(),
+    };
+    if !available {return Err("The lesson no longer offers this action".into());}
+    Ok(lesson_state(&card))
+}
+
 pub(super) fn read(w: &World) -> Result<Value, String> {
     let m = model(w)?;
     let selected = w
@@ -89,6 +123,7 @@ pub(super) fn read(w: &World) -> Result<Value, String> {
         "uid":pids.get(row.id as usize).copied().map(Pid::ulid),"name":row.name,"days_left":row.days_left})).collect::<Vec<_>>();
     Ok(
         json!({"active":crate::workspace::active(w).map(Pid::ulid),"workspaces":workspaces,"trash":trash,
+        "lesson":w.peek(m.lesson).flatten().as_ref().map(lesson_state),
         "selected":selected,"windows":presentation::list(w)?,"settings":m.settings_now(w),"edit":w.peek(m.edit),"bindings":w.peek(m.bindings)}),
     )
 }
@@ -255,7 +290,8 @@ pub(super) fn invoke(
     };
     if call.member == "select" {
         let ids = targets(w, &call.args)?;
-        let guard = json!([active, selection(w)]);
+        let guard = nucleus::json::sha256_hex(&(call, active, selection(w), &ids))
+            .map_err(|e| e.to_string())?;
         if apply {
             w.select(ids);
         }
@@ -345,9 +381,10 @@ pub(super) fn invoke(
                 .and_then(|v| v.get(requester).cloned())
         ),
         Op::ReloadWorkspaceSettings => json!(m.settings_now(w)),
-        Op::CreateWorkspace | Op::OpenGallery | Op::AddItem { .. } | Op::Tutorial(_) => Value::Null,
+        Op::Tutorial(action) => tutorial(w, &m, action)?,
+        Op::CreateWorkspace | Op::OpenGallery | Op::AddItem { .. } => Value::Null,
     };
-    let guard = nucleus::json::sha256_hex(&(active, dependency)).map_err(|e| e.to_string())?;
+    let guard = nucleus::json::sha256_hex(&(call, active, dependency)).map_err(|e| e.to_string())?;
     let review = match &op {
         Op::RunCommand(path) => {
             let id = commands::id_of(path).ok_or("Choose a registered command")?;

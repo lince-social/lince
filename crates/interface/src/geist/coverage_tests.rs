@@ -23,6 +23,7 @@ mod simulation_tests;
 mod design_tests;
 mod scene_tests;
 mod selection_tests;
+mod tutorial_tests;
 mod document_tests;
 mod presentation_tests;
 mod saved_tests;
@@ -143,7 +144,6 @@ fn workspace_commands(w:&mut World,cases:&mut Cases) {
     }
     for op in [Op::OpenGallery,Op::ReloadWorkspaceSettings,Op::CreateWorkspace,
         Op::SaveBindings(Bindings::default()), Op::RunCommand("/view/overview".into()),
-        Op::Tutorial(lince_workspace::tutorial::TutorialOp::Close),
         Op::FolderChosen{requester:"fixture".into(),folder:"private".into()}]
     {
         let native = json!(op);
@@ -151,6 +151,7 @@ fn workspace_commands(w:&mut World,cases:&mut Cases) {
         let call = desktop(&format!("workspace/{member}"),native["args"].clone());
         cases.save("workspace",member,outbox(w,&call,op).unwrap());
     }
+    tutorial_tests::exercise(w,cases);
     let one = Pid::generate();
     w.add_item(1,"Queued item",Rc::new(|_,_,_|{}));
     crate::areas::placed(w,1,one);

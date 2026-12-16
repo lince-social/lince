@@ -33,11 +33,12 @@ fn primitive(ty:&str) -> Option<&'static str> {
     let v = underlying(ty);
     Some(match v {
         "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize" => "integer",
-        "String" | "str" | "char" => "string",
+        "String" | "str" | "char" | "PathBuf" => "string",
         "bool" => "boolean",
         "f32" | "f64" => "number",
         _ if v.starts_with("Vec<") || v.starts_with('[') => "array",
-        _ if v.starts_with("BTreeMap<") || v.starts_with("HashMap<") => "object",
+        _ if v.starts_with("BTreeMap<") || v.starts_with("HashMap<")
+            || v.starts_with("std::collections::BTreeMap<") => "object",
         _ => return None,
     })
 }
@@ -131,6 +132,55 @@ fn free_json(ty: &str, shape: &Value) -> bool {
             matches!(k.as_str(), "title" | "description" | "default" | "examples" | "deprecated"))))
 }
 
+fn decimal_wire(shape:&Value)->bool {
+    let Some(required)=shape["required"].as_array() else { return false; };
+    let fields=&shape["properties"];
+    explicit_type(shape)==Some("object") && shape["additionalProperties"]==false
+        && required.len()==2 && required.contains(&json!("scale")) && required.contains(&json!("value"))
+        && fields.as_object().is_some_and(|fields|fields.len()==2)
+        && explicit_type(&fields["scale"])==Some("integer")
+        && explicit_type(&fields["value"])==Some("string")
+}
+
+// These declarations explicitly select a different wire type. Never infer
+// a codec from the shape the client happened to return.
+fn wire_alias(ty:&str,field:&Value,source:&str) -> Option<&'static str> {
+    match (underlying(ty),field["codec"].as_str()) {
+        ("DecimalValue",Some("decimal_operand")) if source=="protein-authority/src/query/predicate.rs::Predicate" => Some("string"),
+        ("CanonicalHash",None) => Some("string"),
+        ("DurationMs",None) if source=="karma/src/program/ast/operation.rs::NodeOperation" => Some("integer"),
+        ("DocumentId",None) if source=="nucleus/src/canvas/scene/operation.rs::Request" => Some("string"),
+        ("ItemId",None) if source=="workspace/src/model.rs::Op" => Some("integer"),
+        ("u128",None) if source=="component-hosts/src/lib.rs::PlacementEdit" &&
+            field["serde"].as_array().is_some_and(|attrs|attrs.iter().any(|a|
+                a.as_str().is_some_and(|s|s.contains("deserialize_with") && s.contains("\"placement_key\"")))) =>
+            Some("string"),
+        _=>None,
+    }
+}
+
+// Keep the outstanding type visible without copying sample values,
+// defaults or remote descriptions into the diagnostic.
+fn wire_hint(spec:Option<&Value>,actual:Option<&str>)->String {
+    let Some(mut field)=spec else { return String::new(); };
+    for _ in 0..8 {
+        if let Some(name)=field["$ref"].as_str().and_then(|s|s.strip_prefix("#/$defs/"))
+            && name.len()<=112 && name.bytes().all(|c|c.is_ascii_alphanumeric() || b"_-.:".contains(&c)) {
+            return format!(" (local reference {name})");
+        }
+        if let Some(arms)=field["anyOf"].as_array().or_else(||field["oneOf"].as_array()) {
+            let mut variants=arms.iter().filter(|v|v["type"]!="null");
+            if let Some(arm)=variants.next() && variants.next().is_none() { field=arm; continue; }
+            return format!(" (union of {} arms)",arms.len());
+        }
+        break;
+    }
+    match actual {
+        Some(t @ ("integer"|"number"|"boolean"|"object"|"array"|"string"))=>format!(" (wire {t})"),
+        _=>" (unspecified wire type)".into(),
+    }
+}
+
 pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
     let tag = row["tag"].as_str().unwrap_or_default();
     let mut result = Review { names: variants(descriptor,tag), ..Review::default() };
@@ -208,6 +258,19 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
             };
             let resolved=spec.and_then(|v|resolve(schema,v));
             let actual=resolved.and_then(explicit_type);
+            let source=row["declaration"].as_str().unwrap_or_default();
+            if let Some(kind)=wire_alias(&ty,data,source) {
+                if actual==Some(kind) { result.codec_signatures+=1; }
+                else { result.incompatible.entry(id.clone()).or_default()
+                    .push(format!("Field {name} requires {kind} for {ty}")); }
+                continue;
+            }
+            if !codec && matches!(underlying(&ty),"DecimalValue"|"nucleus::DecimalValue"|"crate::DecimalValue") {
+                if resolved.is_some_and(decimal_wire) { result.codec_signatures+=1; }
+                else { result.incompatible.entry(id.clone()).or_default()
+                    .push(format!("Field {name} requires the exact decimal scale and value")); }
+                continue;
+            }
             if !codec && expected.is_none() && spec.is_some_and(|v| reference(schema, v, &ty)) {
                 result.named_references += 1;
                 continue;
@@ -245,7 +308,8 @@ pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
                         else if spec.is_none() {"missing field declaration"}
                         else if expected.is_none() {"structured or aliased type"}
                         else {"no unambiguous wire type"};
-                    result.pending.entry(id.clone()).or_default().push(format!("{name} ({ty}) {reason}"));
+                    let detail=wire_hint(spec,actual);
+                    result.pending.entry(id.clone()).or_default().push(format!("{name} ({ty}) {reason}{detail}"));
                     result.unresolved_fields+=1;
                 }
             }
@@ -352,6 +416,27 @@ mod tests {
         assert!(free_json("Option<Value>", &json!({"default":null})));
         assert!(!free_json("Value", &json!({"type":"object"})));
         assert!(!free_json("Point", &json!({})));
+    }
+
+    #[test]
+    fn typed_counters_decimal_and_opaque_ids_reject_wrong_wire_shapes() {
+        let decimal=json!(schemars::schema_for!(nucleus::DecimalValue));
+        let wire=resolve(&decimal,&decimal).unwrap();
+        assert!(decimal_wire(wire),"{wire}");
+        for (key,value) in [("value","integer"),("scale","string")] {
+            let mut changed=wire.clone();
+            changed["properties"][key]["type"]=json!(value);
+            assert!(!decimal_wire(&changed));
+        }
+        let row=json!({"fields":{"hash":{"digest":"CanonicalHash"}},
+            "metadata":{"hash":{"form":"named","fields":{"digest":{}}}}});
+        let mut schema=json!({"oneOf":[{"properties":{"hash":{"type":"object",
+            "properties":{"digest":{"type":"string"}}}}}]});
+        assert_eq!(review(&row,&schema).codec_signatures,1);
+        schema["oneOf"][0]["properties"]["hash"]["properties"]["digest"]["type"]=json!("integer");
+        assert!(review(&row,&schema).incompatible.contains_key("hash"));
+        assert_eq!(wire_hint(Some(&json!({"default":"private","description":"private"})),None),
+            " (unspecified wire type)");
     }
 
     #[test]

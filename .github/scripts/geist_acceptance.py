@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import re
+import runpy
 import sys
 import tarfile
 import tomllib
@@ -327,6 +328,32 @@ def seeds(path):
                  recommended=r["recommended"], reference=r["reference"]) for r in runs]
 
 
+def validate_handoff(folder, report):
+    # The two product processes submit separate logs. Re-read both pieces of
+    # evidence in the aggregate job rather than trusting a producer's flag.
+    root = Path(__file__).resolve().parents[2] / "crates/laboratory/tests"
+    mounted = runpy.run_path(str(root / "geist_routes.py"))["mounted_handoff"]
+    users = load(folder / "hillside-users.json")
+    journey = load(folder / "occupied-journey.json")
+    combined = report["combined"]
+    require(mounted(users, journey) and combined["mounted_handoff"] is True
+            and journey["revision"] == report["revision"]
+            and journey["source_program"] == "test-laboratory-lince_laboratory"
+            and journey["log_sha256"] == digest(folder / (journey["source_program"] + ".log")),
+            "Mounted and occupied hillside publications disagree")
+    return dict(continuation=journey["mounted"]["continuation"],
+                operators=[user["route"] for user in users],
+                workers=[s["workers"] for s in journey["schedules"]])
+
+
+def verify_comparisons(folder, record):
+    script = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_scores.py"
+    scores = runpy.run_path(str(script))["assess"](load(folder / "matrix.json"))
+    record["study_assessment"] = scores
+    require(scores["complete"] and scores["comparisons"] == record["matrix"]["verdicts"],
+            f"Unexplained worker observations: {scores['gaps']}")
+
+
 def aggregate(source, destination):
     source, destination = location(source), location(destination)
     destination.mkdir(parents=True, exist_ok=True)
@@ -371,6 +398,7 @@ def aggregate(source, destination):
                         "Software desktop did not complete")
                 require(set(report["stage_cases"]) == set(STAGES) and not record["unconfirmed"]
                         and all(report["stage_cases"].values()), "Missing or failed joins")
+                record["occupied"] = validate_handoff(folder, report)
                 coverage = load(folder / "coverage.json")
                 record["owners"] = coverage["by_owner"]
                 require(coverage["declared"] > 0 and record["owners"] and load(folder / "native-routes.json"),
@@ -397,6 +425,8 @@ def aggregate(source, destination):
                     require(report["worker_sha256"] == outputs["regular"]["desktop_sha256"],
                             "The desktop worker differs from the regular build")
                 require(record["manifest"] == outputs["seeds"]["manifest"], "Different optimized bundle")
+            if lane != "seeds":
+                verify_comparisons(folder, record)
             record["missing_or_failed"] = incomplete(required, runs)
             require(not record["missing_or_failed"] and meta["runner"] == "success", "Incomplete program run")
         except (OSError, ValueError, KeyError, IndexError, TypeError) as exc:
@@ -406,6 +436,10 @@ def aggregate(source, destination):
     status["native_coverage_complete"] = bool(status["ci_complete"] and source_review
         and source_review["verified"] is True and not any(source_review["gaps"].values())
         and not source_review["unexercised"] and not source_review["pending_classification"])
+    # Native receipt coverage and the actual occupied handoff must both join
+    # before the software sweep can be credited. Physical samples are separate.
+    status["software_complete"] = bool(status["native_coverage_complete"]
+                                       and outputs["regular"].get("occupied"))
     # Correctness of the runner is independent from a model hitting every target.
     # The hardware pass can never be certified by these software-only jobs.
     (destination / "acceptance.json").write_text(json.dumps(status, indent=2, allow_nan=False) + "\n")
@@ -424,7 +458,7 @@ def require_native_coverage(acceptance):
     # survive an open native source, control site or receipt.
     status = load(location(acceptance) / "acceptance.json")
     require(all(status.get(k) == v for k,v in identity().items()), "Stale acceptance")
-    require(status["ci_complete"] and status["native_coverage_complete"],
+    require(status["ci_complete"] and status["native_coverage_complete"] and status["software_complete"],
             "Incomplete native coverage. Inspect implementation.json and operation-evidence.jsonl.")
 
 

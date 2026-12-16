@@ -111,6 +111,68 @@ class MediaEvidence(unittest.TestCase):
         self.assertEqual(self.check(self.data)["misses"], ["source_pass"])
 
 
+class OccupiedEvidence(unittest.TestCase):
+    def setUp(self):
+        root = Path(__file__).resolve().parents[2] / "crates/laboratory/tests"
+        self.join = runpy.run_path(str(root / "geist_routes.py"))["mounted_handoff"]
+        self.compare = runpy.run_path(str(root / "geist_product.py"))["compare_matrices"]
+        proof = dict(study=[1]*32, source=[2]*32, capture=[3]*32, grant=7,
+                     calibration=1, index=1, choice=[4]*32, ledger=[5]*32)
+        evidence = dict(continuation=proof, calibration=1, survey_grant=7, index=1,
+                        alternatives=2, task=[6]*32, source=[7]*32, owner=[8]*32)
+        users, receipts = [], []
+        for n, route in enumerate(("fiote", "direct", "expert")):
+            users.append(dict(route=route, synthetic_operator=str(n), provider_requests=int(n == 0),
+                              head=[n+9]*32, evidence=evidence))
+            receipts.append(dict(route=route, actor=evidence["owner"], head=users[-1]["head"],
+                                 task=evidence["task"], source=evidence["source"]))
+        export = dict(head=[14]*32, reply=[15]*32, places=11)
+        trial = dict(source_digest=proof["capture"], calibration=1, idle=True,
+                     mounted=dict(receipts=receipts, continuation=proof),
+                     schedules=[dict(workers=workers, owner=dict(export, continuation=proof),
+                                     exported=export) for workers in (1, 2)])
+        # Break object aliases just as the two separately archived reports do.
+        self.users, self.trial = json.loads(json.dumps((users, trial)))
+        self.assertTrue(self.join(self.users, self.trial))
+
+    def test_each_editor_must_have_its_own_publication(self):
+        for user in self.users:
+            key = user.pop("head")
+            self.assertFalse(self.join(self.users, self.trial))
+            user["head"] = key
+        self.trial["mounted"]["receipts"][1]["actor"] = [22]*32
+        self.assertFalse(self.join(self.users, self.trial))
+
+    def test_wrong_choice_grant_or_capture_fails_in_either_recovery(self):
+        for schedule in self.trial["schedules"]:
+            proof = schedule["owner"]["continuation"]
+            for key in tuple(proof):
+                old = proof[key]
+                proof[key] = old + 1 if type(old) is int else [25]*32
+                self.assertFalse(self.join(self.users, self.trial), key)
+                proof[key] = old
+        self.trial["schedules"][0]["exported"]["reply"] = [23]*32
+        self.assertFalse(self.join(self.users, self.trial))
+
+    def test_cross_build_identity_includes_authority_and_inputs(self):
+        keys = ("fixture mode operation ticket source input_digest observations evaluator suite "
+                "authority roles enforcement seed steps trace_bytes trace_digest reported_feasible "
+                "measurements repeated_trace").split()
+        trial = {k: k for k in keys}
+        matrix = dict(implementation_revision="same", trials=[trial])
+        with tempfile.TemporaryDirectory() as root:
+            first, second = Path(root) / "a", Path(root) / "b"
+            first.write_text(json.dumps(matrix))
+            trial["elapsed_ms"] = 100
+            second.write_text(json.dumps(matrix))
+            self.assertFalse(self.compare(first, second)["differences"])
+            for key in keys:
+                trial[key] = "changed"
+                second.write_text(json.dumps(matrix))
+                self.assertEqual(self.compare(first, second)["differences"][0]["fields"], [key])
+                trial[key] = key
+
+
 class PartialEvidence(unittest.TestCase):
     def test_an_owner_gap_rejects_the_run_without_erasing_the_reference_matrix(self):
         # A missing owner receipt used to erase a valid reference matrix and

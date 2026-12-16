@@ -32,6 +32,7 @@ COVERAGE = "test-cell-geist_coverage"
 JOURNEY = "captured_site_through_a_fresh_occupied_branch_and_authorized_undo"
 HOST = "test-laboratory-geist_host"
 INTERFACE = "test-interface-lince_interface"
+LABORATORY = "test-laboratory-lince_laboratory"
 HOST_PROBE = runpy.run_path(str(Path(__file__).with_name("geist_host.py")))
 METERS = {"test-laboratory-geist_timing", "test-laboratory-geist_allocations"}
 MEASURE = METERS | {"test-laboratory-geist_seeds"}
@@ -39,7 +40,10 @@ STAGES = [f"{n:02}" for n in range(1, 17)]
 # Require real owner and integration cases independently of the extracted
 # reference examples. Each name must resolve to one retained Rust verdict.
 JOINS = {
-    "01": ("engine_selectors_stay_fixed_while_the_record_value_can_change",
+    "01": ("desktop_catalogue_preserves_history_and_projects_declared_aliases",
+           "native_desktop_entries_offer_calls_without_private_payloads",
+           "desktop_catalogue_uses_live_owner_descriptors",
+           "engine_selectors_stay_fixed_while_the_record_value_can_change",
            "canvas_slots_move_the_selected_placement_without_retargeting_the_request",
            "manual_and_welcome_reuse_one_selected_joint_without_resetting_its_cooldown",
            "selected_joint_reads_actions_keep_and_release_are_distinct",
@@ -202,7 +206,10 @@ JOINS = {
            "review_rechecks_record_permission_after_the_writer_loses_access",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
-    "10": ("rankings_require_consistent_scores_winner_and_trajectory_before_preview",
+    "10": ("trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export",
+           "only_proven_owner_inputs_can_be_fixed_across_a_forecast",
+           "measured_forecast_reopens_with_the_same_fixed_inputs_in_candidate_world_and_export",
+           "rankings_require_consistent_scores_winner_and_trajectory_before_preview",
            "same_hover_request_compares_native_learned_and_withdrawn_predictions",
            "placement_percentiles_exclude_the_cold_press_and_keep_sample_order",
            "fewer_verified_steps_cannot_hide_a_slow_or_disagreeing_bell_decision",
@@ -402,7 +409,7 @@ def collect_tests(status, output, report, selected):
                 and first["delivery"] == list(reversed(second["delivery"]))
                 and first["recovery"]["committed"] is False and second["recovery"]["committed"] is True
                 and first["undo"] == "conflict" and second["undo"] == "applied", record)
-        for key in ("room", "reply", "ledger", "visitor", "places"):
+        for key in ("room", "reply", "ledger", "visitor", "places", "continuation"):
             require(first["owner"][key] == second["owner"][key], f"Worker schedule changed {key}")
         for run in (first, second):
             owner = run["owner"]
@@ -471,8 +478,9 @@ def compare_matrices(first, second):
             "Cannot compare matrices from different revisions")
     trials = left["trials"]
     require(len(trials) == len(right["trials"]) > 0, "Different or empty trial lists")
-    fields = ("fixture", "operation", "authority", "seed", "input_digest", "trace_digest",
-              "trace_bytes", "steps", "reported_feasible", "measurements", "repeated_trace")
+    fields = ("fixture", "mode", "operation", "ticket", "source", "input_digest", "observations",
+              "evaluator", "suite", "authority", "roles", "enforcement", "seed", "steps",
+              "trace_bytes", "trace_digest", "reported_feasible", "measurements", "repeated_trace")
     differences = []
     for index, (a, b) in enumerate(zip(trials, right["trials"])):
         changed = [key for key in fields if a[key] != b[key]]
@@ -1074,6 +1082,13 @@ def journey(lince, env, directory, output):
 
 
 def main():
+    # The editor and Laboratory use different temporary profiles and workers.
+    # Keep just the private generated fixture alive across those two processes.
+    with tempfile.TemporaryDirectory(prefix="geist-handoff-", dir="/tmp") as handoff:
+        run_suite(handoff)
+
+
+def run_suite(handoff):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
     parser.add_argument("--output", required=True, type=Path)
@@ -1145,6 +1160,8 @@ def main():
     elif desktop_meter:
         report["desktop_meter"] = desktop_meter
         report["worker_sha256"] = digest(bundle / "lince")
+    combine = (args.full and not args.performance
+               and {INTERFACE, LABORATORY}.issubset(args.only or build["programs"]))
     def stage(name, argv=None):
         if args.only and name not in args.only:
             return
@@ -1160,6 +1177,8 @@ def main():
             with tempfile.TemporaryDirectory(prefix="geist-", dir=base) as raw:
                 root = Path(raw)
                 env = scratch(root)
+                if combine and name in (INTERFACE, LABORATORY):
+                    env["LINCE_GEIST_HILLSIDE_HANDOFF"] = handoff
                 if (args.full and not args.only and not args.performance
                         and os.environ.get("GITHUB_ACTIONS") == "true"
                         and os.environ.get("LINCE_GEIST_SOURCE_AUDIT") == report["revision"]
@@ -1194,7 +1213,7 @@ def main():
                         result = subprocess.run(argv, env=env, stdout=log, stderr=subprocess.STDOUT,
                                                 timeout=limit)
                     status["exit_code"] = result.returncode
-                    if name in {HOST, "test-laboratory-lince_laboratory"} and (name == HOST or args.full):
+                    if name in {HOST, LABORATORY} and (name == HOST or args.full):
                         profile = measurement if name == HOST else output / "host-correctness.json"
                         status["host_failures"] = HOST_PROBE["collect"](
                             output / (name + ".log"), profile, reference=name == HOST)

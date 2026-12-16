@@ -7,6 +7,8 @@ separate from live hardware, comparison across builds and user-sized scenes.
 from collections import defaultdict
 from decimal import Decimal, InvalidOperation
 import json
+from pathlib import Path
+import runpy
 
 
 # Keep operation keys independent of Cell's generated declarations. Within
@@ -225,7 +227,7 @@ SUPPORT = ("protein", "headless", "provider", "worker", "scheduler", "upgrade",
 ARTIFACTS = ("engineering.json", "private-experiment.json", "membership.json",
              "fixture-trace.json", "correction.json", "job.json", "record.json", "external-deployment.json", "matrix.json",
              "study-restarts.json", "protein.json", "geist.json", "interface.json",
-             "occupied-journey.json", "coverage-cases.jsonl", "coverage-cases.contracts.json",
+             "hillside-users.json", "occupied-journey.json", "coverage-cases.jsonl", "coverage-cases.contracts.json",
              "coverage-cases.failures.json", "desktop-cases.json")
 LIFECYCLE = {
     CELL+"owners.rs": "describe discover read offer check apply release",
@@ -275,6 +277,47 @@ def external_deployment(row):
                 and row["replay"] == {"binding":binding, "ticket":applied["ticket"]}
                 and row["offline_replay"] is True and row["external_calls"] == 0)
     except (KeyError, IndexError, TypeError, AttributeError, InvalidOperation):
+        return False
+
+
+def mounted_handoff(users, trial):
+    """Join the editor receipts to the plan recovered and replayed by both schedules."""
+    def digest(value):
+        return (isinstance(value, list) and len(value) == 32 and any(value)
+                and all(type(b) is int and 0 <= b < 256 for b in value))
+
+    try:
+        routes = ["fiote", "direct", "expert"]
+        kept = trial["mounted"]
+        proof = kept["continuation"]
+        evidence = users[0]["evidence"]
+        if ([u["route"] for u in users] != routes
+                or [u["provider_requests"] for u in users] != [1, 0, 0]
+                or len({u["synthetic_operator"] for u in users}) != len(routes)
+                or len(kept["receipts"]) != len(routes) or len(trial["schedules"]) != 2
+                or [s["workers"] for s in trial["schedules"]] != [1, 2]
+                or not all(digest(proof[k]) for k in ("study", "source", "capture", "choice", "ledger"))
+                or proof["capture"] != trial["source_digest"]
+                or proof["calibration"] != trial["calibration"]
+                or proof["calibration"] != evidence["calibration"]
+                or proof["grant"] != evidence["survey_grant"]
+                or proof["index"] != evidence["index"]
+                or not 0 <= proof["index"] < evidence["alternatives"]
+                or proof != evidence["continuation"] or trial["idle"] is not True):
+            return False
+        for user, receipt in zip(users, kept["receipts"], strict=True):
+            if (user["evidence"] != evidence or not digest(user["head"])
+                    or receipt != dict(route=user["route"], head=user["head"],
+                                       actor=evidence["owner"], task=evidence["task"],
+                                       source=evidence["source"])):
+                return False
+        for schedule in trial["schedules"]:
+            owner = schedule["owner"]
+            if owner["continuation"] != proof or any(
+                    owner[key] != schedule["exported"][key] for key in ("head", "reply", "places")):
+                return False
+        return True
+    except (KeyError, IndexError, TypeError, ValueError):
         return False
 
 
@@ -528,16 +571,21 @@ def reconcile(output, report, evidence):
     report["journeys"] = journeys
     report["operations"] = totals
     continuous = load("occupied-journey.json")
-    outstanding = ["target scene and isolated timing",
-                   "Fiote and mounted desktop outside the continuous occupied-site replay"]
+    outstanding = ["target scene and isolated timing"]
+    joined = mounted_handoff(load("hillside-users.json"), continuous)
+    if not joined:
+        missing.append("mounted-hillside/occupied-journey")
+        outstanding.append("mounted plan, authority or recovered choice not reconciled")
     if not continuous or continuous.get("revision") != revision or verdicts.get("occupied"):
         outstanding.append("same site across worker schedules and journal recovery")
     if uncovered or not declarations:
         outstanding.append("per-operation positive and refusal traces")
     if gaps or missing:
         outstanding.append("incomplete owner paths")
-    if not summary or any(item["verdict"] != "Pass" for item in summary):
-        outstanding.append("missing or out-of-tolerance observations")
+    scores = runpy.run_path(str(Path(__file__).with_name("geist_scores.py")))["assess"](matrix) if summary else {}
+    if not scores.get("complete"):
+        missing.append("matrix/unchecked-outcomes")
+        outstanding.append("missing or unexplained measurements")
     if "comparison" not in report or report["comparison"]["differences"]:
         outstanding.append("cross-profile agreement")
     report["combined"] = dict(
@@ -552,5 +600,6 @@ def reconcile(output, report, evidence):
                          for u in {m["unit"] for m in summary}},
         cross_build=report.get("comparison", "unmeasured"), hardware="unmeasured",
         continuous="occupied-journey.json" if continuous else None, missing_owner_trials=uncovered,
+        mounted_handoff=joined, study_assessment=scores,
         full_F="open" if outstanding else "passed", outstanding=outstanding)
     return missing + gaps

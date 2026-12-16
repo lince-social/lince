@@ -138,6 +138,9 @@ jobs:
           fi
           python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
             --revision "$GITHUB_SHA" --output target/geist-actions "${args[@]}"
+          if [[ "${{ inputs.acceptance }}" == true ]]; then
+            python3 -IB crates/laboratory/tests/geist_score_cases.py target/geist-actions/matrix.json
+          fi
           exit "$missing"
       - name: Exercise the desktop with software rendering
         id: desktop

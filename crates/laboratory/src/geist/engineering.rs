@@ -1,6 +1,7 @@
 //! Owner-specific edit and verification adapters. The evidence names the approximation.
 //! A schematic can never act as a die layout and an animation cannot certify a load.
 pub mod document;
+pub mod examples;
 pub mod insertion;
 pub mod joint;
 pub mod layout;

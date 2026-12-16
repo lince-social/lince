@@ -1,6 +1,6 @@
 //! Private engineering candidates, evaluated by the production worker.
 use super::*;
-use lince_laboratory::geist::engineering::document::METHOD;
+use lince_laboratory::geist::engineering::{document::METHOD, examples};
 use management::Receipts;
 
 fn record(out: &mut Receipts, family: &str, member: &str, value: &Value, refusal: &str) {
@@ -43,6 +43,79 @@ async fn pair(engine: &Engine, input: &Value, invalid: &Value, reason: &str) -> 
     valid
 }
 
+async fn panel_board(engine: &Engine) -> Value {
+    let input = examples::board();
+    let mut broken = input.clone();
+    broken["edits"][3]["route"]["steps"][0]["Track"]["to"][0] = json!(8_000_000);
+    let result = pair(engine, &input, &broken, "signal trace no longer meets R1").await;
+    let before = &input["source"]["design"];
+    let after = &result["document"]["design"];
+    assert_eq!(result["revision"], 2);
+    assert_eq!(after["parts"], before["parts"]);
+    assert_eq!(after["nets"], before["nets"]);
+    assert_eq!(after["wires"], before["wires"]);
+    assert_eq!(after["instances"]["1"], before["instances"]["1"]);
+    assert_eq!(after["instances"]["2"]["label"], "R1");
+    let x = |d: &Value| d["instances"]["2"]["board_at"][0].as_i64().unwrap();
+    assert_eq!(x(after) - x(before), 1_000_000);
+    for (i, net) in ["1", "2"].into_iter().enumerate() {
+        let measurements = &result["nets"][net];
+        assert_eq!(measurements["before"]["connected"], true);
+        assert_eq!(measurements["after"]["connected"], true);
+        let start = &measurements["before"]["forms"];
+        let end = &measurements["after"]["forms"];
+        assert!((start["length_m"].as_f64().unwrap() - 0.008).abs() < 1e-12);
+        assert!((end["length_m"].as_f64().unwrap() - 0.009).abs() < 1e-12);
+        assert!((end["resistance"].as_f64().unwrap()
+            / start["resistance"].as_f64().unwrap() - 9. / 8.).abs() < 1e-12);
+        let cross = &result["pins"][i];
+        assert_eq!(cross["pin"], input["pins"][i]);
+        assert_eq!(cross["package"], "R1");
+        assert_eq!(cross["footprint_pad"], net);
+        assert_eq!(cross["model_pin"], net);
+        assert_eq!(cross["board_at"][0], 11_000_000);
+    }
+    assert_eq!(result["rules_pass"], true);
+    assert_eq!(result["response"]["resistance_agrees"], true);
+    assert_eq!(result["response"]["capacitance_agrees"], true);
+    assert_eq!(result["electrical_pass"], true);
+    let mut restricted = input.clone();
+    restricted["limits"]["clearance"] = json!(3_100_000);
+    let failed = run(engine, &restricted).await.unwrap();
+    assert_eq!(failed["rules_pass"], false);
+    assert_eq!(failed["electrical_pass"], false);
+    assert!(failed["findings"].as_array().unwrap().iter().any(|f| {
+        f["rule"] == "Clearance" && f["measured_nm"] == 3_000_000.
+    }));
+    let mut changed = input;
+    changed["source_digest"] = result["source_digest"].clone();
+    changed["source"]["design"]["instances"]["2"]["label"] = json!("External");
+    assert!(run(engine, &changed).await.unwrap_err().contains("outside this study"));
+    result
+}
+
+async fn panel_die(engine: &Engine) -> Value {
+    let input = examples::die();
+    let mut broken = input.clone();
+    broken["layout"]["resistor"]["contacts"][1][0] = json!(49);
+    broken["process"]["vias"][1]["at"][0] = json!(49);
+    let result = pair(engine, &input, &broken, "contact moved off the end bar").await;
+    let extraction = &result["extraction"];
+    assert_eq!(extraction["area_nm2"], 50_000);
+    assert_eq!(extraction["sheet_ohm"], 500.);
+    assert_eq!(extraction["contacts_ohm"], 4.);
+    assert_eq!(result["response"]["series_ohm"], 504.);
+    assert_eq!(result["response"]["capacitance_agrees"], true);
+    assert_eq!(result["response"]["resistance_agrees"], true);
+    assert_eq!(result["electrical_pass"], true);
+    let mut changed = input;
+    changed["layout"]["cuts"] = json!([[10,0,20,3]]);
+    let other = run(engine, &changed).await.unwrap();
+    assert!(other["response"]["series_ohm"].as_f64().unwrap() > 504.);
+    assert_eq!(other["electrical_pass"], false);
+    result
+}
+
 // Start from a checked-in board, independently for each edit. An unchanged
 // digest or a dropped edit is a failure, even if the method returned success.
 async fn board(engine: &Engine, out: &mut Receipts) {
@@ -55,7 +128,8 @@ async fn board(engine: &Engine, out: &mut Receipts) {
     let base = pair(engine, &query, &stale, "board revision has advanced").await;
     assert_eq!(base["source_digest"], base["digest"]);
     assert_eq!(base["revision"], source["revision"]);
-    record(out, "engineering", "board", &base, "stale source revision");
+    let moved = panel_board(engine).await;
+    record(out, "engineering", "board", &json!([base,moved]), "stale revision or disconnected trace");
     query["source_digest"] = base["digest"].clone();
     let design = &source["design"];
     let mut part = design["parts"]["1"].clone();
@@ -212,10 +286,7 @@ pub(super) async fn exercise(out: &mut Receipts) {
             "negative tolerance",
         ),
         (
-            json!({"operation":"bolt","occurrence":{"occurrence":1,"face":6,"length_mm":10.0,
-           "radius_mm":3.0,"density_kg_m3":7800.0},"history":[{"6":[7,8]}],"chosen":8,
-           "joint":lince_laboratory::geist::engineering::joint::Joint::default(),
-           "length_mm":12.0,"grip_mm":9.0,"pocket_mm":15.0}),
+            examples::fastener(),
             "length_mm",
             json!(20.0),
             "fastener exceeds pocket",
@@ -270,6 +341,9 @@ pub(super) async fn exercise(out: &mut Receipts) {
                 assert_eq!(result["response"]["series_ohm"], 509.5);
                 let output = result["response"]["dc_out_v"].as_f64().unwrap();
                 assert!((output - 10_000. / (10_000. + 50. + 509.5)).abs() < 1e-12);
+                let panel = panel_die(&engine).await;
+                record(out, "engineering", op, &json!([result,panel]), "negative tolerance or broken contact");
+                continue;
             }
             "reach" => {
                 assert_eq!(result["required_nm"], 6.0);

@@ -95,7 +95,10 @@ async fn catalogue(engine: &Engine, out: &mut Receipts) {
     library.close().await.unwrap();
     let fork = Fork::new(fetched.package()).unwrap();
     let part = fork.part().unwrap();
-    let role = if part.terminals[&1].role == Role::Input { Role::Output } else { Role::Input };
+    // The KiCad LED symbol declares a passive cathode. It may be the
+    // reference point in a local circuit but cannot become a logic input.
+    assert_eq!(part.terminals[&1].role, Role::Passive);
+    let role = Role::ReferenceSource;
     let instance = |name: &str, x| Instance {
         label: name.into(), part: 1, module: 1, schematic_at: [x, 5000000],
         board_at: [x, 7000000], quarter_turns: 0,
@@ -133,6 +136,11 @@ async fn catalogue(engine: &Engine, out: &mut Receipts) {
         denied["edit"] = bad;
         if member == "Pad" {
             query["same_revision"] = json!([{"Pad":{"pin":"2","pad":"1"}}]);
+        } else if member == "Role" {
+            let mut incompatible = query.clone();
+            incompatible["edit"]["Role"]["role"] = json!(Role::Input);
+            let refusal = run(engine, &incompatible).await.unwrap_err();
+            assert!(refusal.contains("incompatible pin role"), "{refusal}");
         }
         let result = pair(engine, &query, &denied, reason).await;
         let updated = Fork::reopen(&serde_json::to_vec(&result["fork"]).unwrap()).unwrap();

@@ -118,6 +118,7 @@ pub struct Cancel {
     at: Mutex<Option<Instant>>,
     wake: UnixStream,
     wait: UnixStream,
+    dispatch: Option<std::sync::mpsc::SyncSender<Instant>>,
 }
 
 impl Cancel {
@@ -129,7 +130,18 @@ impl Cancel {
             at: Mutex::new(None),
             wake,
             wait,
+            dispatch: None,
         })
+    }
+
+    /// Observe when this run's job was sent to a ready worker. This marks
+    /// successful dispatch, not the first instruction of the job. Neither
+    /// a slow observer nor a dropped receiver may block the launcher.
+    pub fn observing_dispatch() -> io::Result<(Self, std::sync::mpsc::Receiver<Instant>)> {
+        let mut token = Self::new()?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        token.dispatch = Some(tx);
+        Ok((token, rx))
     }
 
     /// Asks the run to end; the first call's instant starts the ending's clock.
@@ -747,6 +759,9 @@ impl Worker {
                     Duration::ZERO,
                 );
             }
+        }
+        if let Some(tx) = &cancel.dispatch {
+            let _ = tx.try_send(Instant::now());
         }
         let wake = self.wait(Instant::now() + request.limits.wall, cancel, counters);
         let now = Instant::now();

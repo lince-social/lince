@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 
 mod shared;
-pub use shared::{OwnerBatch, Path, owner_batches};
+pub use shared::{Lifecycle, OwnerBatch, Path, Resources, owner_batches, owner_lifecycle};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Schedule {
@@ -376,6 +376,18 @@ pub fn throughput(model: &Prepared, stop: impl Fn() -> bool) -> Result<[Rate; 2]
         }
     }
     Ok([bells, rate(start, trials, steps, feasible)])
+}
+
+/// One nominal teacher trajectory from rest at the middle swing target.
+/// Charge decisions, integration and scoring. A truncated learned rollout
+/// cannot stand in for the full twenty seconds of this reference task.
+pub fn reference_swing() -> Result<Rate, String> {
+    let initial = swing::Start::rest(20);
+    let start = Instant::now();
+    let episode = swing::trial(initial, Conditions::Nominal, 1_000_000, false, |o| {
+        Ok(swing::teacher(o))
+    })?;
+    Ok(rate(start, 1, episode.score.steps.into(), episode.score.feasible.into()))
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]

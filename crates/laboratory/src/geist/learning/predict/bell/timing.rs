@@ -36,6 +36,33 @@ pub struct BellTiming {
     pub different_winners: u32,
     pub missed_feasible: u32,
     pub cumulative_delay_ms: u32,
+    pub decision: Decision,
+}
+
+/// This decision describes only the measured comparison. Even a successful
+/// run does not change which solver is allowed to issue the next impulse.
+#[derive(Serialize)]
+pub struct Decision {
+    pub authority: &'static str,
+    pub faster_including_verification: bool,
+    pub matched_owner_choices: bool,
+    pub met_all_deadlines: bool,
+    pub shortcut_qualified_in_trial: bool,
+}
+
+impl Decision {
+    fn assess(full: &Cost, advised: &Cost, different: u32, missed: u32, delay_ms: u32) -> Self {
+        let faster = advised.total_ns < full.total_ns;
+        let matched = different == 0 && missed == 0 && delay_ms == 0;
+        let on_time = advised.over_20_ms == 0;
+        Self {
+            authority: "exhaustive simulator",
+            faster_including_verification: faster,
+            matched_owner_choices: matched,
+            met_all_deadlines: on_time,
+            shortcut_qualified_in_trial: faster && matched && on_time,
+        }
+    }
 }
 
 /// In the scored study, comparison can reuse exhaustive results. Here the
@@ -92,17 +119,39 @@ pub fn bell_planning(stop: impl Fn() -> bool) -> Result<BellTiming, String> {
         }
         state.step(full.command(), &mut clearance)?;
     }
+    let exhaustive = cost(full_times);
+    let ranking_and_verification = cost(combined_times);
+    let decision = Decision::assess(
+        &exhaustive, &ranking_and_verification, different_winners, missed_feasible, cumulative_delay_ms,
+    );
     Ok(BellTiming {
         snapshots: state.tick,
         training_ns,
-        exhaustive: cost(full_times),
+        exhaustive,
         ranking: cost(rank_times),
         verification: cost(verification_times),
-        ranking_and_verification: cost(combined_times),
+        ranking_and_verification,
         owner_steps,
         verification_steps,
         different_winners,
         missed_feasible,
         cumulative_delay_ms,
+        decision,
     })
+}
+
+#[cfg(test)]
+#[test]
+fn fewer_verified_steps_cannot_hide_a_slow_or_disagreeing_bell_decision() {
+    let full = cost(vec![15_000_000; 2]);
+    let fast = cost(vec![10_000_000; 2]);
+    let assess = |trial: &Cost, changed, missed, delay| {
+        Decision::assess(&full, trial, changed, missed, delay).shortcut_qualified_in_trial
+    };
+    assert!(assess(&fast, 0, 0, 0));
+    assert!(!assess(&full, 0, 0, 0));
+    assert!(!assess(&cost(vec![20_000_001, 1]), 0, 0, 0));
+    assert!(!assess(&fast, 1, 0, 0));
+    assert!(!assess(&fast, 0, 1, 0));
+    assert!(!assess(&fast, 0, 0, 1));
 }

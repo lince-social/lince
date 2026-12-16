@@ -292,6 +292,40 @@ fn a_hostile_job_cannot_read_outside_its_inputs() {
 }
 
 #[test]
+fn cancellation_after_dispatch_requires_a_ready_worker_and_releases_its_lease() {
+    use lince_worker::launcher::Cause;
+
+    let scratch = tempfile::tempdir().unwrap();
+    let launcher = launcher(scratch.path());
+    let limits = limits(64 * MIB, Duration::from_secs(30));
+    let budget = Budget::new(limits.memory, limits.cores);
+    let job = || request("spin", Job::Probe(Probe::Spin), Vec::new(), limits);
+    let (token, notice) = Cancel::observing_dispatch().unwrap();
+    token.cancel();
+    let refused = launcher.run(job(), budget.reserve(&limits).unwrap(), &token, &mut Discard);
+    assert!(matches!(refused.outcome, Outcome::Refused(_)));
+    assert!(refused.enforcement.is_none() && notice.try_recv().is_err());
+
+    let (token, notice) = Cancel::observing_dispatch().unwrap();
+    let cancel = &token;
+    let report = std::thread::scope(|scope| {
+        let observing = scope.spawn(move || {
+            let sent = notice.recv_timeout(Duration::from_secs(15));
+            cancel.cancel();
+            assert!(sent.is_ok(), "missing dispatch for a ready worker");
+            assert!(notice.try_recv().is_err(), "duplicate dispatch notice");
+        });
+        let report = launcher.run(job(), budget.reserve(&limits).unwrap(), cancel, &mut Discard);
+        observing.join().unwrap();
+        report
+    });
+    assert_eq!(report.outcome, Outcome::Cancelled);
+    assert!(report.enforcement.is_some());
+    assert_eq!(report.ending.unwrap().cause, Cause::Cancelled);
+    assert_eq!(budget.free().memory, limits.memory);
+}
+
+#[test]
 fn ending_a_worker_releases_its_lease_within_the_cancellation_budget() {
     let scratch = tempfile::tempdir().expect("scratch");
     let launcher = launcher(scratch.path());

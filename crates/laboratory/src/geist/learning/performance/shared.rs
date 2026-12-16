@@ -169,6 +169,9 @@ impl Role {
     fn release(&mut self) -> Result<(), String> {
         if let Some(set) = &mut self.active {
             set.release(&mut self.owner)?;
+            if set.next_deadline().is_some() || !set.effective().is_empty() {
+                return Err("A released activation retained a deadline or an effective command".into());
+            }
         } else {
             self.owner.release()?;
         }
@@ -179,21 +182,25 @@ impl Role {
     }
 }
 
+fn hinge(i: usize) -> Result<(Problem, Schema), String> {
+    let world = World::Hinge {
+        body: Default::default(), start: Motion::default(), wind_nm: 0.,
+        target_rad: f64::from(swing::TARGETS[i % 3]).to_radians(),
+    };
+    let schema = world.snapshot()?.schema;
+    let mut binding = Binding::direct(&schema, PERIOD_NS);
+    binding.senses.truncate(3);
+    binding.outputs = 2;
+    binding.gate = Some(1);
+    Ok((Problem { world, binding, goal: Objective::default() }, schema))
+}
+
 fn owners(bytes: &[u8], route: Path, count: usize) -> Result<Vec<Role>, String> {
     let mut roles = Vec::with_capacity(count);
     let reference = (route == Path::Reference).then(|| Prepared::open(bytes)).transpose()?;
     let mut base = None;
     for i in 0..count {
-        let world = World::Hinge {
-            body: Default::default(), start: Motion::default(), wind_nm: 0.,
-            target_rad: f64::from(swing::TARGETS[i%3]).to_radians(),
-        };
-        let schema = world.snapshot()?.schema;
-        let mut binding = Binding::direct(&schema, PERIOD_NS);
-        binding.senses.truncate(3);
-        binding.outputs = 2;
-        binding.gate = Some(1);
-        let problem = Problem { world, binding, goal: Objective::default() };
+        let (problem, schema) = hinge(i)?;
         let owner = Hinge { plant: Simulation::new(&problem,None)?, checked: route == Path::Checked, writes: 0, levels: 0, first_reading: None };
         let active = if matches!(route, Path::Prepared | Path::Checked) {
             if base.is_none() {
@@ -211,24 +218,109 @@ fn owners(bytes: &[u8], route: Path, count: usize) -> Result<Vec<Role>, String> 
 
 fn delta(before: Option<u64>, after: Option<u64>) -> Option<u64> { after?.checked_sub(before?) }
 
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Resources {
+    pub deadlines: usize,
+    pub held_outputs: usize,
+    pub live_bytes: i64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub struct Lifecycle {
+    pub activated: Resources,
+    pub prepared_replacement: Resources,
+    pub replaced: Resources,
+    pub released: Resources,
+    pub retired: Resources,
+}
+
+/// Exercise two successive generations on the same owners, outside the
+/// clock harness. No per-sample timing vectors exist in this interval.
+pub fn owner_lifecycle(
+    bytes: &[u8],
+    count: usize,
+    live_bytes: impl Fn() -> i64,
+) -> Result<Lifecycle, String> {
+    if !matches!(count, 1 | 10 | 100) {
+        return Err("Choose a reference controller scale".into());
+    }
+    let inspect = |group: &[Role]| Resources {
+        deadlines: group.iter().filter_map(|r| r.active.as_ref()?.next_deadline()).count(),
+        held_outputs: group.iter().filter(|r| r.owner.plant.levels()[0] != 0.).count(),
+        live_bytes: live_bytes(),
+    };
+    let mut group = owners(bytes, Path::Prepared, count)?;
+    for role in &mut group {
+        role.decide(0)?;
+        role.advance()?;
+    }
+    let activated = inspect(&group);
+    let next = {
+        let (problem, schema) = hinge(0)?;
+        let model = Model::legacy(bytes.to_vec())?;
+        let base = Controller::attach(&schema, &problem.binding, &model, &group[0].owner, Mode::Live)?;
+        group.iter().enumerate().map(|(i, role)| {
+            install(&role.owner, &base, (count + i + 1) as u64)
+        }).collect::<Result<Vec<_>, _>>()?
+    };
+    let prepared_replacement = inspect(&group);
+    for (i, (role, replacement)) in group.iter_mut().zip(next).enumerate() {
+        role.release()?;
+        role.active = Some(replacement);
+        role.decide(PERIOD_NS)?;
+        let receipt = role.active.as_ref().ok_or("Missing replacement")?.receipts()[0];
+        if receipt.activation != (count + i + 1) as u64 || role.refused != 0 {
+            return Err("An obsolete controller issued the replacement decision".into());
+        }
+        role.advance()?;
+    }
+    let replaced = inspect(&group);
+    for role in &mut group {
+        role.release()?;
+    }
+    let released = inspect(&group);
+    drop(group);
+    Ok(Lifecycle { activated, prepared_replacement, replaced, released, retired: inspect(&[]) })
+}
+
 /// Force a hold before testing missing/expired input, replacement, withdrawal
 /// and explicit cancellation. Replacements are fully prepared before timing.
 fn interruptions(
-    route: Path, allocations: &impl Fn() -> Option<u64>,
+    bytes: &[u8], route: Path, allocations: &impl Fn() -> Option<u64>,
 ) -> Result<Option<u64>,String> {
     if !matches!(route,Path::Prepared | Path::Checked) { return Ok(None); }
-    let world = World::default();
-    let schema = world.snapshot()?.schema;
-    let binding = Binding::direct(&schema,PERIOD_NS);
-    let sim = Simulation::new(&Problem{ world,binding:binding.clone(),goal:Objective::default() },None)?;
+    let (problem, schema) = hinge(0)?;
+    let sim = Simulation::new(&problem,None)?;
     let mut owner = Hinge{ plant:sim,checked:route==Path::Checked,writes:0,levels:0,first_reading:None };
-    let model = Model::rule("0.25",4,1)?;
-    let base = Controller::attach(&schema,&binding,&model,&owner,Mode::Live)?;
+    let model = Model::legacy(bytes.to_vec())?;
+    let base = Controller::attach(&schema,&problem.binding,&model,&owner,Mode::Live)?;
     let mut a = install(&owner,&base,1)?;
     let mut b = install(&owner,&base,2)?;
-    a.tick(&mut owner,0)?;
+    // A deliberately shorter grant exercises expiry in isolation, while the
+    // model still has its normal 20 ms cadence. Hold the observation fixed.
+    let mut short = problem.binding.clone();
+    short.hold_ns = PERIOD_NS / 2;
+    let short_base = Controller::attach(&schema,&short,&model,&owner,Mode::Live)?;
+    let mut expiry = install(&owner,&short_base,3)?;
+    expiry.tick(&mut owner,0)?;
+    let torque = owner.plant.levels()[0];
+    if torque.abs() != 0.5 || expiry.next_deadline() != Some(short.hold_ns) {
+        return Err("The interruption fixture needs a real swing hold".into());
+    }
     let begin = allocations();
-    let mut at = 0;
+    expiry.tick(&mut owner,short.hold_ns - 1)?;
+    if owner.plant.levels()[0] != torque || expiry.receipts()[0].decision != Decision::Waiting {
+        return Err("Torque expired before the granted deadline".into());
+    }
+    expiry.tick(&mut owner,short.hold_ns)?;
+    if owner.plant.levels()[0] != 0. || expiry.receipts()[0].decision != Decision::Expired
+        || expiry.next_deadline() != Some(PERIOD_NS) {
+        return Err("Torque did not expire independently of the next decision".into());
+    }
+    expiry.release(&mut owner)?;
+    let mut at = PERIOD_NS;
+    a.tick(&mut owner,at)?;
+    if owner.plant.levels()[0] != torque { return Err("First hold failed".into()); }
     for bad in [None, Some(f64::NAN), Some(f64::INFINITY)] {
         let expected = if bad.is_none() {
             ObservationFault::Missing(0)
@@ -244,7 +336,7 @@ fn interruptions(
         owner.first_reading = None;
         at += PERIOD_NS;
         a.tick(&mut owner, at)?;
-        if owner.plant.levels()[0] != 0.25 || a.receipts()[0].observation_fault.is_some() {
+        if owner.plant.levels()[0] != torque || a.receipts()[0].observation_fault.is_some() {
             return Err("The controller failed to recover on a fresh reading".into());
         }
     }
@@ -255,13 +347,13 @@ fn interruptions(
     a.manual(0, false)?;
     at += PERIOD_NS;
     a.tick(&mut owner, at)?;
-    if owner.plant.levels()[0] != 0.25 { return Err("Manual release stalled control".into()); }
+    if owner.plant.levels()[0] != torque { return Err("Manual release stalled control".into()); }
     a.withdraw(1)?;
     at += PERIOD_NS;
     a.tick(&mut owner,at)?;
     if owner.plant.levels()[0] != 0. { return Err("Old lease survived replacement".into()); }
     b.tick(&mut owner,at)?;
-    if owner.plant.levels()[0] != 0.25 { return Err("Replacement failed".into()); }
+    if owner.plant.levels()[0] != torque { return Err("Replacement failed".into()); }
     b.release(&mut owner)?;
     if owner.plant.levels()[0] != 0. { return Err("Cancellation failed".into()); }
     Ok(delta(begin,allocations()))
@@ -339,7 +431,7 @@ fn measure(
         integration: distribution(&mut integration), minimum_slack_ns: slack, missed, skipped,
         duplicate, refusals, resets: group.iter().map(|r| r.resets).sum(), owner_calls,
         trace: *hash.finalize().as_bytes(), allocations: allocated, release_allocations,
-        interruption_allocations: interruptions(route,allocations)?,
+        interruption_allocations: interruptions(bytes,route,allocations)?,
         decision_budget_met: decision.p99_ns <= 1_000_000 && missed == 0 && skipped == 0
             && duplicate == 0 && refusals == 0 && hot_model_loads == 0,
     })

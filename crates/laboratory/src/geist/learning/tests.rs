@@ -822,6 +822,14 @@ fn shared_owner_reports_passive_checked_and_prepared_traces_without_wall_claims(
         assert_eq!(active.len(),3);
         assert!(active.iter().all(|r| r.trace == active[0].trace && r.allocations.is_none()
             && r.skipped == 0 && r.duplicate == 0 && !r.wall_paced));
+        let phases = performance::owner_lifecycle(&bytes, count, || 0).unwrap();
+        for state in [phases.activated, phases.prepared_replacement, phases.replaced] {
+            assert_eq!(state.deadlines, count);
+            assert!(state.held_outputs > 0);
+        }
+        for state in [phases.released, phases.retired] {
+            assert_eq!((state.deadlines, state.held_outputs), (0, 0));
+        }
     }
     assert!(performance::owner_batches(&bytes,schedule,||None,||true).is_err());
 }

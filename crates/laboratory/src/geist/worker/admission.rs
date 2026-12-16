@@ -35,6 +35,10 @@ pub struct Pressure {
     pub cancellations: u64,
     pub last_stop_ack_us: Option<u64>,
     pub last_worker_end_us: Option<u64>,
+    /// Keep the unrounded durations for local timing comparisons. The public
+    /// status report retains its existing microsecond fields.
+    #[serde(skip)]
+    pub last_cancellation: Option<lince_worker::launcher::Ending>,
     pub late_releases: u64,
     pub peak_worker_bytes: Option<u64>,
 }
@@ -124,6 +128,7 @@ impl Usage {
             stats.cancellations = stats.cancellations.saturating_add(1);
             stats.last_stop_ack_us = Some(micros(end.acknowledged));
             stats.last_worker_end_us = Some(micros(end.worker_ended));
+            stats.last_cancellation = Some(end);
             if !end.within_budget() {
                 stats.late_releases = stats.late_releases.saturating_add(1);
             }

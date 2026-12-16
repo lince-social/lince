@@ -3,7 +3,7 @@
   "sources": [],
   "supporting_types": [
     {
-      "source": "5314d90b02bd24e9bcde0782d0df03f87d5b04ab3d0d58549f5817e6beec3f27",
+      "source": "e0a23021f5ae11dd923c365a4807986520bd9d543165472dbf70a5e8f74d58fc",
       "at": "worker/src/launcher.rs::CancelEvent",
       "role": "outcome",
       "members": [

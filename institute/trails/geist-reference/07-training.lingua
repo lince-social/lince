@@ -76,7 +76,7 @@ Save the initial snapshots, scenario generator, seeds, model and solver versions
 
 ### Return a moving pendulum to rest
 
-Keep this separate from the swing experiment. Use the [one-metre pendulum](../geist/02-time.lingua) with zero damping. Start away from the downward vertical or with angular velocity. A person trains a policy inside Lince to settle it at the bottom. Grant only a signed torque about the hinge, bounded to ±0.5 N·m for one 20 ms interval. Gravity, inertia and the 1 ms physics step stay under the solver’s control. Withdrawing the policy removes its torque.
+Keep this separate from the swing experiment. Use the [one-metre pendulum](02-time.lingua) with zero damping. Start away from the downward vertical or with angular velocity. A person trains a policy inside Lince to settle it at the bottom. Grant only a signed torque about the hinge, bounded to ±0.5 N·m for one 20 ms interval. Gravity, inertia and the 1 ms physics step stay under the solver’s control. Withdrawing the policy removes its torque.
 
 These are two ways to supply the same observation to the same trained policy.
 

@@ -1,11 +1,27 @@
 Ailuros 13 Circuit simulation and instruments (@ailuros-13: 0, #part-of @ailuros-commodity) {
-Use the component models from 09 and schematic from 10. Begin with ideal wires. Later add the physical paths from 11 and 12 to explain a sensor reading that changes when the drives start. Let a person select the same terminal in both runs and inspect the difference.
+Use the [component models](Behavior.lingua) from 09 and the selected implementation from [10](10-schematics.lingua). Begin with ideal wires. Later add the physical paths from 11 and 12 to explain a sensor reading that changes when the drives start. Let a person select the same terminal in both runs and inspect the difference.
 
 ## Rust implementation in Lince
 
 - [ ] After 10, select **New experiment** on J1.2, choose RET as reference and add a virtual source and meter. Run the native solver, vary probe loading and compare traces in Lince. Use physical parasitics only when selected from 12. Offer a separate reference run with its own availability and result.
 - [ ] Refactor `crates/interface/src/driver/experiment.rs` to build `lince-network-instruments` experiments from selected sources. Map stable terminal IDs to solver nodes and back. Feed `lince-network-solver` and `lince-mixed-signal` from the same checked circuit. Save the recipe separately from generated decks and traces. Report unsupported models at their pins. Use `lince-worker` for ngspice comparisons.
 - [ ] Test `loaded_probe` through the editor. Require 2.5 V and 5/3 V within the stated tolerances without changing the sheet. Change R2, cancel a new run and reopen. Keep the earlier result identified as stale for the new input. Repeat the reference comparison with ngspice absent and present.
+
+## Deliver the native solver through the bench
+
+| In order | Source and operation | Acceptance before advancing |
+| --- | --- | --- |
+| 1 · Connected circuit | Select **As drawn** from the sheet or **As wired** from the [bench](Workbench.lingua). Resolve component values and bind both ends of every instrument to the chosen topology. | Pass `loaded_probe`, `ailuros_native_bench`, `bench_source` and `bench_wrong_row`. Explain an open return, missing reference or conflicting sources at the original pins. |
+| 2 · Extensible parts | Compile the [versioned model](Behavior.lingua) into primitives. Reuse the solver and add simultaneous parameter changes. | Pass `ailuros_component_behavior`, the [500 static checks](Potentiometer.lingua) and the charged capacitor test. A failed change publishes no partial result. |
+| 3 · Time and instruments | Bind the visible controls, scope, limits and checkpoints to accepted solver events. Include analog storage, a diode and a switch, then add a sampled receiver. | Pass `bench_scope`, `bench_limits`, [`diode_curve`](Behavior.lingua) and `sampled_gate` below. A different display rate leaves the readings and event order unchanged. |
+| 4 · Simulation detail | Compare the divider's terminal equivalent below, then [run the blinking lamp](Blink.lingua) as a circuit and as timed behavior. | Pass `divider_equivalent` and `blink_circuit`. Use [the shared Inspector](Fidelity.lingua) to pass `ailuros_simulation_detail` and `detail_transfer`. |
+| 5 · Connected devices | Add [simulated firmware](14-firmware.lingua) and the lines used by the purchased module. In Custom add **As routed** through [11](11-boards.lingua) and [12](12-power.lingua), then [17](17-simulation.lingua). | Recover the actual electrical levels behind a decoded event. Locate a changed reading in the device, contact path or copper. Repeat with the matching physical unit before relying on the prediction. |
+
+Build each step on the same editable experiment. Reuse the existing kernel clock for steps 2–5. The full machine model in 17 can follow later. At each step compare nominal and [tolerance bounds](Behavior.lingua) when available. Deliver DC and transient studies for the Commodity cases first. Add frequency response, noise and detailed device physics as their own qualified capabilities. Never require those studies to place a part. Only a supported study can clear a requirement that depends on it.
+
+**Continuous feedback.** Provide an editable inverting Schmitt trigger with supply, return, sense, output, thresholds and initial state. Bind it to a checked mixed-signal adapter. Keep its state and next monitored threshold in the checkpoint. The [lamp](Blink.lingua) requires this control in step 4. A list of passive elements in [the component model](Behavior.lingua) cannot encode the hysteresis on its own. Use `Group::advance` for the active crossing and return to the master for the drive update. Its present interface watches one threshold. For multiple active monitors, find the earliest event from a common starting state, collect simultaneous crossings, then commit once. Test two thresholds in one proposed interval, reversed declaration order, a tie and an interrupted proposal. Until supported, report the monitor limit before starting the run.
+
+**Sampled receiver.** Generalize the Schmitt receiver and switch in `crates/ecad/src/powered.rs`. For `sampled_gate` use a virtual input with no loading. Start low. At successive 1 ms ticks sample 2.8, 3.0, 2.8, 1.5 and 2.8 V. Set high at or above 3.0 V, low at or below 1.5 V and otherwise retain the previous state. Expect low, high, high, low, low. Drive a finite-resistance switch on the next microstep. Use 5 V, a 100 Ω load and a switch with 0.1 Ω on resistance and 10¹² Ω off resistance. Compare the load current with `5 / (100 + R_switch)` in amperes within 1 µA. Restore after the second sample, repeat and then remove the controller supply. Report the unpowered state according to the declared model. Never infer a valid logic level from an unavailable input.
 
 ## An independent electrical check
 
@@ -33,6 +49,14 @@ quit
 | 1 kΩ meter | 5/3 V | −10/3 mA |
 
 R2 in parallel with the meter gives 500 Ω. Compare both solvers with these values within 1 mV and 1 µA. Remove the meter and recover the first result without changing the three board nets.
+
+## Replace only what the next component can ignore
+
+For `divider_equivalent` include the ideal 5 V source inside the selected divider. Expose SENSE and RET to a second circuit. Calculate the open voltage of 2.500 V and the Thévenin resistance of 500 Ω from the two 1 kΩ resistors. Provide the resulting ideal voltage source and series resistor to the same electrical solver. Unload the internal group after switching.
+
+- [ ] Compare the original and substitute with an ideal probe, a 1 kΩ meter and a held-out 2 kΩ load. Expect 2.500 V, 5/3 V and 2.000 V respectively. At 2 kΩ require 1 mA through the load. Use 1 mV and 1 µA tolerances. The substitute must react to connecting and removing the meter.
+- [ ] At open circuit the load draws zero but the original source still delivers 2.5 mA. Requesting battery current must select a model that preserves it. An output-only equivalent cannot satisfy that request. Reject stale evidence after a resistor edit. Verify that a closed [timed lamp](Blink.lingua) also refuses a request for internal current until the circuit is active.
+- [ ] Expose which terminals, operating conditions and study types the substitution covers. Limit this test to DC. Measure work before claiming a saving. A two-resistor network is a useful correctness test even when changing models costs more than solving it.
 
 ## A model for the current Lince solver
 

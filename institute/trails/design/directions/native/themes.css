@@ -1,0 +1,789 @@
+/* Nocturne keeps the result alongside the working controls. */
+.dusk .window {
+  border-color: #363d45;
+  background: linear-gradient(140deg, #1b2027, var(--base) 56%);
+}
+.dusk .handle {
+  background: #14191e66;
+}
+.dusk .record-row {
+  padding: 10px 1px 15px;
+}
+.dusk .line {
+  gap: 7px;
+}
+.dusk .secondary:has(.record-row) {
+  gap: 12px;
+}
+.dusk .destinations {
+  scrollbar-width: thin;
+}
+.dusk .statusline.ok i {
+  box-shadow: 0 0 9px #64c79269;
+}
+.dusk .two-up:not(.with-result) details:not([open]) summary {
+  color: #cad2db;
+}
+.dusk .window.compact:has(.clock) {
+  width: 355px;
+}
+.dusk .window:has(.clock) .content {
+  padding: 5px;
+}
+.dusk .content:has(.record-row) .lookup {
+  display: grid;
+}
+.dusk .board-size {
+  background: #14191de6;
+}
+
+/* Paper uses one task per leaf. Long fields read like text on a ruled sheet. */
+.leaf {
+  color-scheme: light;
+  --bg: #dfded5;
+  --base: #fffdf7;
+  --over: #f6f3eb;
+  --well: #fbf9f2;
+  --ink: #282a23;
+  --mute: #716e61;
+  --line: #e1ded3;
+  --strong: #afa996;
+  --accent: #ac3922;
+  --on: #fffdfa;
+  --danger: #a12e26;
+  --live: #2e715c;
+  --tint: #f9e8dd;
+  --shadow: 0 26px 60px -20px #3c322328, 0 3px 8px #3529100a;
+  --round: 3px;
+  --r: 4px;
+  --space: 26px;
+  --font: Geist, sans-serif;
+  font-size: 15px;
+}
+.leaf .canvas:before {
+  background:
+    linear-gradient(125deg, #fffdf950, transparent 57%),
+    radial-gradient(ellipse at 78% 12%, #e8e8dd, transparent 70%);
+}
+.leaf .canvas:after {
+  background: repeating-linear-gradient(90deg, #77693206 0 1px, transparent 1px 8px);
+}
+.leaf .window {
+  width: 608px;
+  border-color: #c6c3b480;
+}
+.leaf .large {
+  width: 656px;
+}
+.leaf .board-size {
+  width: 1450px;
+}
+.leaf .expanded {
+  width: 100%;
+}
+.leaf .window.edit-panel {
+  width: min(420px, 100%);
+}
+.leaf .compact {
+  width: 396px;
+}
+.leaf .handle {
+  padding-block: 13px;
+  background: var(--base);
+  border-color: transparent;
+}
+.leaf .edit-panel .handle {
+  border-color: var(--line);
+}
+.leaf .object-name strong,
+.leaf h2,
+.leaf .big-number,
+.leaf .clock span,
+.leaf .plain-text {
+  font-family: Reader, Georgia, serif;
+  font-weight: 480;
+  letter-spacing: -0.035em;
+}
+.leaf .object-name strong {
+  font-size: 1.44em;
+  line-height: 1.3;
+  padding-top: 4px;
+}
+.leaf .object-name svg {
+  width: 20px;
+  height: 20px;
+}
+.leaf .content {
+  gap: 19px;
+}
+.leaf h2 {
+  font-size: 1.9em;
+}
+.leaf h3 {
+  font-family: Reader, serif;
+  font-weight: 530;
+  font-size: 1.26em;
+}
+.leaf .destinations {
+  flex-wrap: wrap;
+  gap: 1px 4px;
+  padding: 0 var(--space) 13px;
+}
+.leaf .destinations button {
+  padding: 6px 7px;
+  font-size: 0.91em;
+  font-weight: 465;
+  border-radius: 0;
+}
+.leaf .destinations button.active {
+  background: none;
+  border-bottom-color: currentColor;
+}
+.leaf .steps {
+  padding: 8px var(--space);
+  background: #f8f5ed;
+  border: 0;
+  gap: 10px;
+}
+.leaf .steps button {
+  padding: 5px 0;
+  gap: 6px;
+  max-width: 85%;
+  text-align: left;
+}
+.leaf .steps button.active {
+  background: none;
+}
+.leaf .steps button svg {
+  display: none;
+}
+.leaf .steps small {
+  font: 12px var(--mono);
+  color: inherit;
+  margin-right: 1px;
+}
+.leaf .steps button + button:before {
+  content: '/';
+  color: #afa996;
+  margin-right: 5px;
+}
+.leaf .leaf-turn {
+  padding: 12px var(--space);
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.leaf .leaf-turn span:not(button span) {
+  font: 12px var(--mono);
+  color: var(--mute);
+  white-space: nowrap;
+}
+.leaf .leaf-turn button {
+  color: var(--accent);
+  padding: 6px 0;
+}
+.leaf .leaf-turn button:last-child {
+  flex-direction: row-reverse;
+}
+.leaf .field > span {
+  font-size: 0.86em;
+  font-weight: 500;
+}
+.leaf .field input,
+.leaf .field textarea,
+.leaf .field select {
+  border: none;
+  background: none;
+  border-radius: 0;
+  border-bottom: 1px solid #c7c3b5;
+  font-size: 1.06em;
+  line-height: 1.55;
+  padding: 4px 1px;
+}
+.leaf textarea {
+  background: repeating-linear-gradient(transparent 0 27px, #e7e2d5 27px 28px) !important;
+  line-height: 28px !important;
+}
+.leaf input:focus,
+.leaf select:focus,
+.leaf textarea:focus {
+  outline: 0;
+  border-bottom-color: var(--accent);
+  box-shadow: 0 1px var(--accent);
+}
+.leaf .record-row b {
+  font:
+    500 1.27em/1.2 Reader,
+    serif;
+}
+.leaf .primary {
+  border-radius: 40px;
+  padding: 8px 17px;
+}
+.leaf .dock button {
+  padding: 4px 8px;
+}
+.leaf .dock {
+  border-radius: 24px;
+}
+.leaf .record-row {
+  padding-bottom: 19px;
+}
+.leaf .edit-panel .short {
+  grid-template-columns: 1fr 110px;
+}
+
+/* Vector uses an indexed tool strip, a compact property grid and a persistent preview. */
+.vector {
+  color-scheme: light;
+  --bg: #dce5ee;
+  --base: #f8fafc;
+  --over: #f0f4f8;
+  --well: #fff;
+  --ink: #112940;
+  --mute: #516479;
+  --line: #cbd6e0;
+  --strong: #879cb3;
+  --accent: #104dde;
+  --on: #fff;
+  --danger: #ae3025;
+  --live: #006848;
+  --tint: #dce8ff;
+  --shadow: 0 14px 36px #243b5217, 0 1px 2px #243b5212;
+  --round: 1px;
+  --r: 2px;
+  --space: 15px;
+  --font: Plex, system-ui, sans-serif;
+  font-size: 14px;
+}
+.vector .canvas:before {
+  background:
+    linear-gradient(#4162800b 1px, transparent 1px), linear-gradient(90deg, #4162800b 1px, transparent 1px),
+    linear-gradient(#41628010 1px, transparent 1px), linear-gradient(90deg, #41628010 1px, transparent 1px);
+  background-size:
+    16px 16px,
+    16px 16px,
+    80px 80px,
+    80px 80px;
+  background-position: center;
+}
+.vector .canvas:after {
+  background:
+    repeating-linear-gradient(90deg, #66869c66 0 1px, transparent 1px 16px) center top/100% 7px no-repeat,
+    repeating-linear-gradient(0deg, #66869c66 0 1px, transparent 1px 16px) left center/7px 100% no-repeat;
+}
+.vector .window {
+  width: 780px;
+  border-color: #7d93a7;
+}
+.vector .compact {
+  width: 420px;
+}
+.vector .large {
+  width: 1056px;
+}
+.vector .board-size,
+.vector .expanded {
+  width: 100%;
+}
+.vector .window.edit-panel {
+  width: min(420px, 100%);
+}
+.vector .handle {
+  padding: 4px 7px 4px 13px;
+  min-height: 39px;
+  color: white;
+  background: #123551;
+  border-color: #123551;
+}
+.vector .handle svg,
+.vector .handle button {
+  color: white;
+}
+.vector .handle button:hover,
+.vector .handle .active {
+  background: #355373;
+  border-color: transparent;
+}
+.vector .object-name {
+  font: 14px var(--mono);
+  letter-spacing: -0.025em;
+}
+.vector .object-name strong {
+  font-weight: 400;
+}
+.vector .chooser select {
+  background: #214c6c;
+  color: white;
+  border-color: #496b86;
+  min-height: 28px;
+}
+.vector .destinations {
+  padding: 0;
+  background: #e9eff6;
+  gap: 0;
+}
+.vector .destinations button {
+  padding: 7px 12px;
+  border: 0;
+  border-right: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 13px;
+}
+.vector .destinations button.active {
+  background: var(--base);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.vector .inspector {
+  display: grid;
+  grid-template-columns: minmax(156px, 21%) minmax(0, 1fr);
+  align-items: start;
+  background: #e8eef5;
+}
+.vector .outline {
+  display: flex;
+  position: sticky;
+  top: 0;
+  max-height: 60dvh;
+  gap: 1px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 6px;
+  border: none;
+}
+.vector .outline .sect {
+  height: auto;
+  flex: none;
+  justify-content: flex-start;
+  text-align: left;
+  padding: 7px;
+  color: var(--ink);
+  gap: 7px;
+  font-size: 13px;
+}
+.vector .sect small {
+  color: var(--mute);
+  font: 11px var(--mono);
+}
+.vector .sect svg {
+  display: none;
+}
+.vector .sect.active {
+  color: var(--accent);
+  background: var(--well);
+  outline-offset: -1px;
+  box-shadow: inset 2px 0 var(--accent);
+}
+.vector .inspect-body {
+  background: var(--base);
+  border-left: 1px solid var(--line);
+  min-height: 260px;
+}
+.vector .content {
+  gap: 9px;
+}
+.vector .field:not(.paragraph) {
+  display: grid;
+  grid-template-columns: minmax(100px, 38%) minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+.vector .row2 .field {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+.vector input:not([type='checkbox']),
+.vector select,
+.vector textarea {
+  font: 13px/1.4 var(--mono);
+  min-height: 29px;
+  padding: 5px 7px;
+}
+.vector textarea {
+  min-height: 85px;
+}
+.vector .code textarea {
+  min-height: 165px;
+}
+.vector .field input {
+  border-color: #bac9d9;
+}
+.vector .line button {
+  min-height: 29px;
+  padding: 5px 9px;
+  line-height: 1.23;
+}
+.vector h2 {
+  font-weight: 600;
+  font-size: 1.22em;
+}
+.vector .hint {
+  font-size: 13px;
+}
+.vector .readout {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+}
+.vector output,
+.vector .signature {
+  font: 12px/1.45 var(--mono);
+}
+.vector .record-row {
+  font-size: 14px;
+}
+.vector .record-row b {
+  font-weight: 600;
+}
+.vector .plot svg {
+  color: #24476d;
+  background-color: #eff6ff;
+}
+.vector .primary {
+  background: var(--accent);
+}
+.vector .secondary {
+  background: #f2f6fa;
+}
+.vector .report {
+  border-left: 3px solid var(--accent);
+}
+.vector .dock {
+  border-radius: 0;
+  border-color: var(--strong);
+}
+@container component (min-width:920px) {
+  .vector .inspect-body:has(.secondary) {
+    display: grid;
+    grid-template-columns: 1.02fr 1fr;
+  }
+  .vector .secondary {
+    border-top: 0;
+    border-left: 1px solid var(--line);
+  }
+}
+@container component (max-width:625px) {
+  .vector .inspector {
+    display: block;
+  }
+  .vector .outline {
+    flex-direction: row;
+    position: relative;
+    gap: 3px;
+    padding: 4px;
+  }
+  .vector .outline button {
+    max-width: 85%;
+  }
+  .vector .inspect-body {
+    border-left: 0;
+  }
+  .leaf .content,
+  .leaf .steps {
+    padding-inline: 16px;
+  }
+  .leaf .content {
+    gap: 14px;
+  }
+  .leaf .object-name strong {
+    font-size: 1.29em;
+  }
+  .leaf h2 {
+    font-size: 1.68em;
+  }
+  .leaf .destinations {
+    max-height: 130px;
+  }
+}
+@container component (max-width:395px) {
+  .vector .field:not(.short) {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 3px;
+  }
+  .leaf .handle {
+    padding-left: 14px;
+  }
+  .leaf .destinations {
+    padding-inline: 11px;
+  }
+  .leaf .destinations button {
+    font-size: 13px;
+  }
+  .leaf .leaf-turn {
+    padding: 9px 11px;
+  }
+}
+
+.leaf .dock .ic {
+  padding: 3px;
+  white-space: nowrap;
+}
+.leaf .chapter-nav,
+.chapter-nav label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.leaf .chapter-nav {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 7px var(--space);
+}
+.chapter-nav label {
+  font: 12px var(--mono);
+  white-space: nowrap;
+  color: var(--mute);
+}
+.chapter-nav select {
+  font: 500 14px var(--font);
+  width: auto;
+  background: none;
+  border-color: transparent;
+  color: var(--ink);
+  cursor: pointer;
+}
+.chapter-nav select:hover {
+  border-color: var(--line);
+}
+.vector .outline {
+  max-height: min(50dvh, 420px);
+}
+.stage.spatial .canvas:after {
+  background:
+    linear-gradient(#7891ad42 1px, transparent 1px), linear-gradient(90deg, #7891ad42 1px, transparent 1px);
+  background-size: 48px 48px;
+}
+
+.evidence {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 4px 0;
+}
+.evidence .quiet {
+  align-self: start;
+  padding: 4px 0;
+  color: var(--accent);
+}
+.evidence tr td:last-child {
+  font: 12px/1.6 var(--mono);
+  text-align: right;
+}
+.evidence .statusline {
+  color: var(--accent);
+}
+.evidence > .hint:last-child {
+  font-size: 0.83em;
+}
+.leaf .folio .content > .intro + .field {
+  margin-top: 3px;
+}
+
+/* Keep long action lists aligned, and give horizontally scrolling pages a direct picker. */
+.destinations button.page-menu {
+  position: sticky;
+  right: -1px;
+  margin-left: auto;
+  z-index: 1;
+  border: 1px solid var(--line);
+  background: var(--base);
+  color: var(--ink);
+  box-shadow: -10px 0 12px var(--base);
+}
+.destinations button.page-menu:hover {
+  background: var(--over);
+}
+.content > .line:has(> button:nth-child(4)):not(:has(.switch)) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  align-items: stretch;
+}
+.content > .line:has(> button:nth-child(4)) > button {
+  justify-content: flex-start;
+  text-align: left;
+}
+.leaf .content > .line:has(> button:nth-child(4)) {
+  grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr));
+  gap: 0 18px;
+}
+.leaf .content > .line:has(> button:nth-child(4)) > button:not(.primary) {
+  min-height: 38px;
+  border-width: 0 0 1px;
+  background: none;
+  padding: 7px 0;
+  border-radius: 0;
+}
+.vector .content > .line:has(> button:nth-child(4)) {
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  gap: 4px;
+}
+.content .line > .toggle-control,
+.content > .line:has(> button:nth-child(4)) > .toggle-control {
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  flex-grow: 1;
+}
+.toggle-control i {
+  width: 24px;
+  height: 14px;
+  border-radius: 8px;
+  background: var(--strong);
+  padding: 2px;
+  flex: none;
+}
+.toggle-control i:before {
+  content: '';
+  display: block;
+  width: 10px;
+  height: 10px;
+  border-radius: 6px;
+  background: white;
+}
+.toggle-control[aria-checked='true'] i {
+  background: var(--accent);
+}
+.toggle-control[aria-checked='true'] i:before {
+  margin-left: 10px;
+  background: var(--on);
+}
+.vector .toggle-control i,
+.vector .toggle-control i:before {
+  border-radius: 1px;
+}
+.menu-grid .toggle-control {
+  width: 100%;
+  justify-content: space-between;
+}
+.vector .menu-grid .line {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+}
+.vector .menu-grid button {
+  background: var(--base);
+  border-radius: 0;
+}
+.vector .menu-grid button:hover {
+  background: var(--tint);
+}
+.leaf .menu-grid button {
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  min-height: 40px;
+}
+.vector .inspector {
+  align-items: stretch;
+}
+.vector .outline {
+  align-self: start;
+}
+.leaf .line .subtle {
+  border-style: none;
+}
+.stage .danger:hover {
+  border-color: currentColor;
+}
+
+@container component (max-width:390px) {
+  .vector .menu-grid .line {
+    grid-template-columns: 1fr;
+  }
+  .content > .line:has(> button:nth-child(4)) {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.stage :is(.outline, .steps) .page-menu {
+  position: sticky;
+  right: 0;
+  padding: 5px;
+  min-width: 29px;
+  z-index: 1;
+  color: var(--ink);
+  background: var(--base);
+  border-color: var(--line);
+  box-shadow: -11px 0 9px var(--base);
+}
+.stage .outline .page-menu svg {
+  display: block;
+}
+.match span {
+  flex: 1;
+}
+.match span small {
+  display: block;
+  font-size: 12px;
+  color: var(--mute);
+  margin-top: 3px;
+  font-weight: 425;
+}
+.match:hover,
+.match:focus {
+  background: var(--over);
+}
+.stage .located {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rule-step .field {
+  grid-template-columns: 100%;
+}
+.stage .content .single {
+  justify-content: flex-start;
+}
+
+.spatial .canvas {
+  cursor: grab;
+  touch-action: none;
+}
+.spatial .canvas:active {
+  cursor: grabbing;
+}
+.spatial .canvas > .window {
+  cursor: auto;
+  touch-action: auto;
+}
+.spatial:not(.pinned) .window:not(.edit-panel):not(.expanded) {
+  transform: translate(var(--x), var(--y)) perspective(1650px) rotateX(var(--pitch)) rotateY(var(--yaw))
+    scale(calc(var(--scale) * 0.86));
+  box-shadow:
+    4px 0 0 var(--line),
+    7px 0 0 var(--strong),
+    0 40px 54px #08162929;
+}
+.stage.spatial .canvas:after {
+  transform: perspective(650px) translateY(80px) rotateX(calc(62deg + var(--pitch) * 0.42))
+    rotateZ(calc(-1 * var(--yaw))) scale(2.4);
+  mask-image: linear-gradient(transparent, #000 46%);
+}
+.spatial .orbit-tools {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  top: 7px;
+  display: flex;
+  gap: 3px;
+  background: var(--base);
+  border-radius: var(--r);
+  border: 1px solid var(--line);
+  padding: 3px;
+  box-shadow: 0 3px 16px #0002;
+  cursor: auto;
+}
+.spatial:has(.edit-panel) .orbit-tools,
+.spatial:has(.expanded) .orbit-tools,
+.spatial.pinned .orbit-tools {
+  display: none;
+}
+@container stage (max-width:610px) {
+  .spatial .orbit-tools button {
+    white-space: nowrap;
+  }
+  .spatial .orbit-tools {
+    max-width: 94%;
+  }
+}

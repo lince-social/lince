@@ -1,0 +1,97 @@
+How a component acquires behavior (@ailuros-behavior: 0, #part-of @ailuros-09) {
+A builder should be able to bring a previously unknown part to the [bench](Workbench.lingua) after installing Lince. If the installed evaluators can express its behavior, new data must suffice. The decisive test is whether a second builder can wire that part into a different circuit and predict a previously unrecorded result with the same executable.
+
+## What a library entry owns
+
+| Object | Example | What can change independently |
+| --- | --- | --- |
+| Family | Linear potentiometer | Interface, parameter definitions, controls and compatible model choices |
+| Orderable variant | A 10 kΩ panel part with a particular shaft and pin order | Manufacturer reference, tolerances, ratings, body, mating geometry, pin map, sourcing and evidence |
+| Model revision | Resistive track with a movable tap | Equations or primitive graph, valid conditions, supported analyses and validation data |
+| Occurrence | RV1 on the head | Selected variant and model, placement, bindings and permitted overrides |
+| Physical unit | The particular RV1 fitted at the bench | Measured resistance, calibration, installation dates, wear and repair history |
+| Experiment | Rotate RV1 and measure a loaded output | Initial conditions, control timeline, source, probes, limits, results and uncertainty |
+
+Share a family across many values and packages. A different manufacturer may supply the same nominal resistance with different tolerances and pin order. Distinguish the plastic knob, the shaft it mates with and the electrical device it drives. Fit, rotation range and electrical response can change independently. Allow the [Commodity](Commodity.lingua) view to use a measured envelope and a virtual control until a solid and mate are available.
+
+- [ ] In **New component**, start from an empty definition, a family, a local copy or a permitted import. Set dimensions, ports, ranges and units. Bind symbol pins, package contacts, sockets, optional PCB pads and model terminals by stable identities. Display missing or ambiguous bindings. No footprint is required to test a leaded part on a breadboard.
+- [ ] In **Behavior**, choose an existing evaluator or compose supported elements visually. Expose numeric parameters, switches, controls and curves. Plot a response against a selected test stimulus. Let a builder inspect the generated model, compare to a reference, save a draft and publish a revision to a personal or project library. Require a separate sharing decision for a community copy.
+- [ ] Provide an offline starting library with editable resistor, capacitor, inductor, switch, linear potentiometer, diode, LED and connector examples, a virtual supply and measuring instruments. Declare exactly what each supports. Each part uses the public authoring path. A connector may specify only contact groups. Simulated light output may be limited to a current indicator.
+- [ ] Add the [blinking lamp](Blink.lingua) trigger as a separate mixed-signal capability alongside the electrical primitives. Distinguish a sampled input from a continuous crossing in the editor. The trigger's state, threshold order, drive and supply behavior must be specified. Reuse the synthetic LED as a current indicator. A timed alternative replaces the assembled lamp only through [Simulation detail](Fidelity.lingua).
+- [ ] Treat supplier and community inputs as reviewable revisions. Pin the selected bytes, rights and dependencies locally. Compare the base, local edits and upstream proposal. An update to a shared family must list every affected placement and verdict before adoption. Keep previously built revisions reproducible. Test a revoked library connection and two occurrences with different settings.
+
+## What the same executable can do
+
+| Input | Native execution contract | Boundary |
+| --- | --- | --- |
+| A new value or ordering code | Resolve typed parameters against an existing model. | Reject missing required values, wrong units and unsupported ranges. |
+| A new circuit inside a part | Expand a finite network of admitted primitives, renaming private nodes per occurrence. | Keep connected electrical nodes in one solver group. A label or stored output curve alone supplies no circuit response. |
+| A new control law | Evaluate bounded, dimensionally checked expressions or a measured interpolation table to set parameters. | A change in knob angle may change two resistances. The circuit solver determines the resulting voltage and current. |
+| Stored energy or discrete state | Use supported capacitor, inductor, switch, logic and event models. Give each occurrence its own state. | Admit more complex state transitions only through a versioned evaluator with initialization, advancement and recovery tests. |
+| Specialized behavior | Bind an appropriate [firmware](14-firmware.lingua), [HDL](22-logic.lingua) or [FMI](FMI.lingua) provider with explicit capabilities. | A provider can require extra software. Report that dependency separately from support in a stock installation. |
+| An unsupported physical law | Keep the part available for placement, wiring and other valid analyses. | Require a new evaluator or a reviewed approximation before running affected studies. Never invent a response from the part name. |
+
+### First declarative model
+
+Use `ailuros.behavior/1` for the data-only JSON source in [the potentiometer example](Potentiometer.lingua). This is a model inside [the existing package](Package.lingua). The KiCad sheet owns connections between components. The model knows only its own external terminals, private nodes, inputs and elements. Keep this source profile distinct from the existing `lince-mixed-signal/1` and `spice-passive/1` readers. Admit it through an explicit schema and evaluator pairing. The evaluator ID in the example identifies the target numerical engine. The current reader cannot import this new profile.
+
+- [ ] Require a stable model ID, revision, schema, compatible interface revision, evaluator ID and version, ordered external ports, typed inputs, elements, analyses, validity limits and provenance. Use the manifest digest to pin the file. Validate against the independent terminal map supplied by the selected variant. Preserve unsupported versions for inspection.
+- [ ] Define numeric parameters with unit, lower and upper bounds and optional default. Numeric controls declare their range and initial value. A boolean control declares a boolean initial value. Use SI values on disk. Bind a nominal value to a typed field on the sheet by reference. An occurrence override takes precedence for the selected study only when explicitly enabled. A timed control starts at its declared initial value and holds each accepted setting until the next event. Represent a dimensionless ratio with unit `1`. Distinguish a component value, an occurrence override and a timed stimulus. Show which supplies the effective value. A measured override must name its source.
+- [ ] Start with literal numbers, input references and array expressions `add`, `sub`, `mul` and `div` with two operands each. Literals are dimensionless. Infer SI dimensions through the expression. Require compatible addition and subtraction, a finite result and a valid destination range. For a sampled curve declare input and output units, strictly increasing abscissas, linear interpolation and no extrapolation. The initial version only computes parameters from known inputs. An equation that depends on an unknown circuit voltage belongs in a solver that can solve it.
+- [ ] Use a fixed registry of primitive types with explicit terminal roles, allowed parameters, dimensions and initial state. Begin with the two-terminal resistor, capacitor and inductor. Add the native diode and finite-resistance switch with dedicated tests. Use a separate adapter for the existing `spice-passive/1` import subset. Record the supported subset for each backend. Never interpret arbitrary SPICE commands as expressions.
+- [ ] Reject duplicate identifiers, dangling references, recursion, unknown operators, non-finite values and excessive expansion before execution. Apply the limits below before allocating the expanded graph. No scripts, dynamic library paths, network access or unbounded loops in a declarative model. Opening a project never executes an imported model.
+
+### First reader and limits
+
+Use UTF-8 JSON. Reject duplicate keys and ambiguous or undeclared names. List internal nodes in an optional `private_nodes` array. An element pin refers to an external port or one of those nodes. Preserve terminal order. Define positive voltage as the first terminal relative to the second and positive current from the first to the second. Namespace internal nodes and element IDs by occurrence before connecting any external wires.
+
+| Primitive | Named fields for the first evaluator | Check |
+| --- | --- | --- |
+| `resistor` | `ohms` | Positive resistance. A wire is a contact relation. |
+| `capacitor` | `farads`, `initial_volts` | Positive capacitance. Require a finite initial voltage or an explicit equilibrium initialization. |
+| `inductor` | `henries`, `initial_amps` | Positive inductance. Require a finite initial current or an explicit equilibrium initialization. |
+| `switch` | `closed`, `on_ohms`, `off_ohms` | Boolean state, positive on resistance and finite off resistance at least as large. |
+| `diode` | `saturation_amps`, `thermal_volts` | Positive constants and anode first. Mark the limits of this exponential approximation. |
+
+Allow a primitive field to carry a quantity such as `{"value":100,"unit":"ohm"}`, an input name or a typed expression. Bare numeric operands in expressions are dimensionless. Boolean fields take a boolean or a boolean control. For the first sampled law use `["lookup","taper","position"]` with a named entry under `tables`. Test the entry `"taper":{"input_unit":"1","output_unit":"1","points":[[0,0],[0.5,0.1],[1,1]]}`. At 0.75 require 0.55 before solving the circuit. A value beyond either end is outside the model.
+
+Start with proposed per-definition caps of 128 KiB, 32 external ports, eight total input parameters and controls, 256 elements, 256 private nodes and 16 levels of expression nesting. Check the aggregate after expansion, including instrument loads. Respect the current native limit of 512 unknowns and 4096 elements per solver group. A branch current can use an unknown too. Test each limit and one over. Report which budget was exceeded and leave the document inspectable. Qualify larger parts through a distinct reviewed capability or a validated reduced model. Never split a coupled circuit just to fit the budget.
+
+## Give one device several behaviors
+
+A detailed [component definition](09-components.lingua) can participate in a circuit whose whole behavior is replaced for a particular use. Keep the [model selection](Package.lingua) for each child intact while its parent runs a substitute. With nesting, walk from the requested output toward its dependencies. Stop at the first selected model that can satisfy them. The original child models and their evidence remain available when a builder enters the assembly.
+
+- [ ] Allow one revision to offer a physical circuit, an equivalent for its external terminals and a [functional behavior](Fidelity.lingua) on named signals. Record the contract for each independently. A timer belongs to a checked kernel activity. Keep `ailuros.behavior/1` for its declared primitive network. Never run arbitrary scripts or pretend a timer is a diode model.
+- [ ] Compare the alternatives with the same stimuli. Where a measured trace is used for fitting, reserve separate observations for validation. Distinguish a builder's assumption from an equivalent verified for specific outputs. A failed comparison leaves the original model and other placements usable.
+- [ ] Test `nested_detail` with a room, two identical fixtures and a lamp in each. Use inexpensive light behavior in both. Request a current inside just one lamp. Expand only its necessary parents and coupled electrical group. Check that no parent still supplies the same output or duplicates the load. Release the request and restore the inherited choice.
+
+## From selection to simulation
+
+1. Extend the inert `BehaviorModel` and occurrence-local `Selection` in `crates/scene/src/doc/behavior.rs` through the [02](02-interfaces.lingua) interface mapping. Use the existing selection and guarded undo semantics. Store each definition once and give each instance distinct state. Extend the current required numeric default to represent a required input with no default. Keep a missing value unresolved. Preserve old projects through a versioned migration.
+2. Add validation and expansion in `lince-mixed-signal`. Resolve library assets and the KiCad pin map through `lince-ecad`. Let `lince-ailuros-project` join the two results. For each study return an immutable graph, an initial state, a map back from every solver element to its occurrence and model field, and precise reasons for every refused operation. Keep the geometry and library readers independent of simulation.
+3. At a control event, evaluate and validate all affected elements against one revision. Extend `crates/network-solver/src/lib.rs` beyond a single `Group::edit` with an atomic batch update. Carry forward the stored energy state once, solve the candidate and publish a single accepted result. Reject the whole change on a stale input, invalid value, impossible state transfer or convergence failure. No probe or rating check may observe half a potentiometer update.
+4. Let `lince-kernel` order simultaneous events. Preserve capacitor voltage and inductor current across compatible edits. When an incompatible topology or model replaces stored state, offer a declared transfer or a restart and explain the loss. Save the input log and model hashes. Restore the same occurrence, time, controls, stored state and pending events before replay.
+5. Feed meters, traces, heat sources and visual indicators from the same accepted state. Mark a reading stale with its age after a failed step. Changing a body colour leaves an electrical result current. Changing a terminal, resistance or lookup table invalidates every dependent result and its derived delivery. A result from an unchanged historical revision remains inspectable.
+
+## Show what can be trusted
+
+For each part and each requested analysis, show three separate answers in the Inspector. **Can it run?** List the supported method, version, inputs, missing capabilities and valid range. **What did it predict?** Show the result, unit, operating point, assumptions, numerical status and uncertainty. **What supports it?** Distinguish an analytic check, a comparison to another evaluator and a measurement on an identified unit. Each can pass, fail or remain untested independently.
+
+A 10 kΩ label can support an ideal DC calculation. It provides no measured tolerance, temperature coefficient, power limit or high-frequency response. Show these as unknown. A passed DC test cannot clear a thermal, timing or life requirement. Withhold the affected decision outside the declared range. Permit a deliberately simplified trial with its assumptions attached. Never treat an unavailable model as zero resistance, zero load or a successful check.
+
+### Compare real parts without hiding uncertainty
+
+Use `divider_tolerance` as a synthetic test for the [divider](13-circuits.lingua). Give each 1 kΩ resistor an independent ±1% limit. Use exactly 5 V, an ideal probe and no other uncertainty. Sweep all four combinations of endpoints. With 1010 Ω above and 990 Ω below, expect 2.475 V. With the values exchanged expect 2.525 V. Matching endpoints give 2.500 V. These are worst-case bounds for this monotone divider. A random sweep alone cannot establish those bounds.
+
+For this check treat each reading as a stated interval. A reading of 2.510 ± 0.002 V lies inside the prediction. A reading of 2.530 ± 0.002 V lies outside. A reading of 2.525 ± 0.002 V straddles the boundary and leaves this decision open. Test all three outcomes. Keep component spread, measurement uncertainty and numerical error separate. Apply the 1 mV solver tolerance only to the analytic comparison.
+
+For a real trial include measured supply, loading, temperature and instrument uncertainty. Fit the model on a named subset and reserve other units or settings for comparison. Record acceptance limits before looking at those results. If we tune the model after seeing them, move those observations into the fit set and collect fresh validation data. Require a new validation decision for changed conditions or a different model revision.
+
+### Regression checks
+
+- [ ] Verify `diode_curve` against `I = Is × (exp(V / Vt) − 1)` with a synthetic saturation current of 1 nA and thermal voltage of 25 mV. Apply −0.10, 0 and +0.10 V at the anode relative to the cathode. Compare signed current within 1 pA and reverse the orientation. Keep optical output, reverse breakdown and self-heating outside this claim.
+- [ ] Verify `model_isolation` by placing two instances with the same private node names. Drive only one. Confirm the second retains its own parameters and stored state after undo, reopen and replay.
+- [ ] Verify `model_refusal` with a swapped wiper pin, dimension mismatch, division by zero, unsupported evaluator, over-budget graph and missing dependency. Name the failing object and field, keep the previous revision and allow unrelated work.
+- [ ] Verify `family_update` by changing a track curve upstream while retaining a local package correction. Preview affected uses, reject one update and adopt another. Recompute only the studies whose inputs changed.
+- [ ] For each required physical claim, record the chosen variant, instrument, load, conditions, calibration, uncertainty and tolerance before checking held-out measurements. Preserve disagreements. Review ownership and reproducibility again under [Custom](Custom.lingua) before adopting a supplier's model.
+}

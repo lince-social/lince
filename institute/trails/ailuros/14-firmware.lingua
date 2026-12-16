@@ -58,6 +58,13 @@ rustc --edition=2024 --test sample.rs -o sample-test
 rustc --edition=2024 --crate-type=lib --target riscv32imc-unknown-none-elf sample.rs
 ```
 
+## Turn a virtual knob and watch Rust respond
+
+- [ ] For `bench_firmware` open a separate simulated circuit with a 3.3 V supply and [the 10 kΩ track](Potentiometer.lingua). Use an ideal unloaded wiper connected to the Laboratory ADC. Bind a small Rust program built for the supported RV32I subset. Have it sample on request, call `sample` above and set a virtual output high for counts of at least 2048.
+- [ ] At one third and two thirds travel the expected inputs are 1.1 V and 2.2 V. The Laboratory conversion `round(V × 4095 / 3.3)` gives 1365 and 2730. For sequences 1 and 2 require bytes `01 00 55 05` and `02 00 AA 0A` in hexadecimal. Observe low then high at the output. Probe the pad and its modeled load as well as the register.
+- [ ] Move the reusable execution and peripheral code from `crates/laboratory/src/firmware_mcu.rs` into a domain library shared by Laboratory and the project. Connect the selected terminals through `lince-mixed-signal`. Keep the Laboratory time quantum and simulated peripherals labelled. Inspect an input event, sampled voltage, conversion, instruction, output edge and circuit response on one timeline. Replaying a checkpoint must restore the CPU and circuit together.
+- [ ] Detach the wiper and mark the reading unavailable unless an explicit bias model determines it. Reject an unsupported peripheral access with its address. No installation, physical output, board calibration or claim of C3 timing belongs to this run. Compare against the wired target separately.
+
 ## Build the missing Lince path
 
 - [ ] Extend the firmware controls in Karma and the project support in `crates/ailuros`. Open the Cargo project in IDE Castle. Bind the selected occurrence to the verified board revision, pin map, bus, clock, memory and voltage domains. Follow a source assignment through the package pin, pad and net to its connector. Explain conflicts before compiling.

@@ -5,7 +5,7 @@ Keep the plan honest as it grows. Every stage should leave behind a usable examp
 
 **Current state.** The first pass has source paths for all sixteen stages. The [implementation register](Geist.lingua) identifies the open work for the shared binding. Define the fixtures with 01 and keep code present, source reviewed, executed and verified as separate states. Record a missing implementation as a development gap and an unexecuted case as unmeasured.
 
-**Execution.** Build only in Actions. Run hardware-independent checks there, including full integration, software rendering, replay and regression comparisons. Reserve the laptop for verified artifacts and measurements that require its hardware. Use scratch HOME and XDG folders. Allow only one performance run on the machine and stop other local work and downloads for its duration. Add results to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md). Repeat failed checks on the corrected revision and complete the combined acceptance run.
+**Execution.** Follow the [Geist execution policy](Geist.lingua). Run full integration, software rendering, replay and regression comparisons in parallel in GitHub Actions while using the laptop for incremental builds and targeted correctness checks. Verify each fix in CI and repeat failed checks on the corrected revision. Use verified Actions artifacts for hardware checks and final acceptance. Keep each performance run exclusive on the laptop from setup through cooldown. Complete the combined acceptance run and add results to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md).
 
 ## Confirm the shared fixtures first
 

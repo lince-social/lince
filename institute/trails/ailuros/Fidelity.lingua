@@ -1,0 +1,76 @@
+Choosing what runs at each scale (@ailuros-fidelity: 0, #part-of @ailuros-commodity) {
+A person walking through a house needs to see the lamp blink. The person replacing its battery may need to know how much current it draws. The person investigating a late blink needs to see the capacitor voltage. Give all three the same lamp, connected to the same design, with a choice of what Lince computes.
+
+Start in [Commodity](Commodity.lingua) with the [blinking lamp](Blink.lingua). Carry the controls into [Custom](Custom.lingua) for materials, heat and movement. Use the same Workspace operations for other devices. A new material, housing or circuit should never require a new kind of editor just to choose its simulation detail.
+
+## From the bench to a room and back
+
+1. Select a component, a subcircuit or the whole assembly. Open **Inspector → Simulation detail**. Show what is running, who consumes each output, which settings are inherited, which model was requested, which one is active and why. Show errors and measured cost beside the assumptions.
+2. In the detailed study choose **Use simpler behavior**. Select the outputs to keep and the conditions where the substitute may be used. Offer a measured property, a supported electrical equivalent or an authored behavior such as a timer. Preview the inputs, retained outputs, lost observations and cost. Let the builder compare the alternatives on the same input history.
+3. **Accept for this use** saves the choice and its basis. A builder may explicitly take a behavior as given for a scenario. Label it as assumed, even if it looks perfect. A validated approximation must point to its comparison, tolerance, range and source revision. Separate both from evidence about real hardware.
+4. **Place in Workspace** binds the lamp's light output to a simple luminous shape or a detailed housing. Keep a path back to the assembly and its [bench](Workbench.lingua). Duplicate it with shared definitions and private state. Changing one copy's policy must leave every other copy alone.
+5. **Enter** opens the selected internals for inspection. **Run in detail** previews the affected circuit and switches it when admitted. **Return** restores the previous view. Offer to resume the previous behavior, keep the study pinned or save a changed design as a new revision. A person can examine the drawing without starting a calculation.
+
+## Five independent controls
+
+| Inspector control | What it changes | Example |
+| --- | --- | --- |
+| Appearance | Shape, shading, labels and camera detail | Draw a glowing sphere while probing a full circuit. |
+| Loaded structure | Which source, internal geometry and inspection data are in memory | Release the PCB mesh and keep the editable source in the project. |
+| Behavior by domain | Active model for electrical, thermal, mechanical or control behavior | Use a timed light, detailed hinge and measured mass on the same device. |
+| Numerical settings | Method, tolerances, step limits and sampling of an active solver | Locate a threshold crossing accurately even when drawing at a lower frame rate. |
+| Active scope and budget | Which objects must keep responding, allowed work, memory and transition peak | Investigate one lamp while the rest of the home uses events. |
+
+Set defaults on the scene. Inherit them through nested assemblies and allow a local choice for each occurrence and domain. Display the source of each setting. The most specific explicit setting wins within the authorized scope. Show conflicts between a requested choice, a pinned study and its required outputs before changing anything. **Inherit** removes an override. Copying a view adds no second writer.
+
+Offer **Pin**, **Automatic** and **Inherit** in the Inspector. A request for an internal probe on a pinned timer must show the conflict and offer **Run in detail** as a temporary explicit override. On return restore the pin if its conditions still hold. Start with an explicit choice. Automatic selection is opt-in and uses only admitted alternatives. Allow a builder to associate entering or leaving a view with a request for more or less detail. Camera distance alone cannot alter an experiment. A visitor can simplify their own display without changing a shared run.
+
+## What can replace what?
+
+| Question | Smallest useful representation | What remains outside that answer |
+| --- | --- | --- |
+| What resistance should the circuit use? | A [property](06-materials.lingua) and dimensions resolved once into ohms, or a supported relation such as resistance versus temperature | The microscopic sample and its calculation can stay unloaded. |
+| What voltage will the next component see? | A [terminal equivalent](13-circuits.lingua) validated over the requested loads and frequencies | An unloaded voltage alone cannot predict the effect of attaching a meter. |
+| When will the light change? | A timed state with a power input, current phase and next edge | Internal currents, temperature and battery depletion need their own models. |
+| How much energy did the room use? | An accepted power model integrated over each operating interval | Average demand cannot establish peak current, startup or an individual fault. |
+
+- [ ] Keep a typed interface for each alternative. Record inputs, promised outputs, units, signs, reference nodes, timing, allowed conditions, error limits, provenance, state maps in each direction and measured resource costs. An object can have several valid alternatives for different questions. Avoid a single global quality number.
+- [ ] Resolve demand from every active consumer, including another device, an offscreen sensor, a meter, an assertion or a saved experiment. Replace a subtree only when the substitute supplies everything crossing its boundary that the run requires. A room may need only light. A connected battery study also needs a load. Treat a missing output as unavailable.
+- [ ] Keep one electrical solve for a coupled group. An equivalent replaces its internal elements at the declared terminals. A purely functional model may remove those terminals only after every dependent study agrees. Never leave the full circuit drawing current behind its substitute. Account for supply power, emitted signals and heat once each.
+- [ ] Keep separate controls for running a substitute, pausing, freezing a value, replaying a trace and stopping. A live functional lamp accepts new inputs while its detailed solver is absent. Release unused resources when the last consumer goes away. Preserve scheduled behavior that still matters outside the view.
+
+## Resolve only the affected work
+
+Keep the scene model choice inert as in `crates/scene/src/doc/behavior.rs`. Today `DocOp::Select` pins one model revision per occurrence, with at most 64 selections per placement. Use that choice for the device definition and explicit local overrides. Resolve the experiment's domain policies against it at run preparation. Persist domain, inheritance and pin settings as [study sources](Package.lingua). The running owner, memory reservation and pending timers belong to the run. Selecting a model or reopening a room starts nothing.
+
+- [ ] Test `detail_scope` with 256 placements of one shared lamp, inherited timer defaults and one explicit exception. No need to duplicate 256 descriptors inside one placement. Also put two lamps under one fixture. Verify the last supported override, then a refusal at 65 selections on one placement under the present codec. Preserve every existing choice. If a later codec extends this bound, test both versions and their migration.
+- [ ] Resolve required inputs and outputs when a connection, observer, study, policy or validity condition changes. Traverse affected dependencies until stable. Treat a coupled terminal group as one unit. Detect conflicting owners before dispatch. Keep a reverse index from an output to its consumers. Reusing a cached definition cannot share stored charge, pending events, observations or a physical lease across instances.
+- [ ] A visible probe, an attached electrical load and a request for measurement are distinct. Closing the scope removes its subscription. An attached load remains part of the topology. Detaching it changes the circuit. Verify that a hidden assertion keeps its requested output, that a second view starts no second solve and that removing the last internal request permits a return to the approved substitute only if its boundary still matches.
+- [ ] In `detail_binding` use stable source IDs and the kernel activity's next deadline. Wake on an input, a scheduled event or a change to the required outputs. Advance to the requested instant in bounded batches. If a batch ends early, resume from the reached instant and expose the backlog. Never report that the clock has reached an undelivered event. Test a simultaneous burst with a deliberately small event budget against the unrestricted order.
+
+## Switching a running object
+
+1. Capture the instance path, design and model revisions, current run, active connections, required outputs, simulated time and pending events. Assess the peak cost while both models are in memory. If the transition is unaffordable, defer it or keep the previous model. Show the reason.
+2. Prepare the replacement privately. At an accepted time on the kernel clock, settle due inputs in deterministic order. Map only supported state, including phase, stored charge or energy when promised. Show what is carried, estimated, reinitialized or lost. A timed blink by itself cannot reveal battery charge or past temperature.
+3. Check the candidate against the same boundary outputs and tolerances. Transfer ownership once, retire the old jobs and timers and reject late results. A failure or cancellation leaves the last valid owner in place when possible. Otherwise pause the affected group. An event exactly at the switch must be delivered once.
+4. On return use a validated reverse map, replay from a compatible checkpoint with a complete input history, or offer an explicit restart. Never resume an old capacitor voltage at a later time without accounting for the elapsed interval. Undo of a design choice cannot rewind a live device.
+5. Record the interval, alternatives, source hashes, reason, state mapping and error for each switch. Save the policy separately from the effective history in [the project](Package.lingua). Preserve the original evidence when a model or material changes. Mark dependent comparisons stale before the changed design can reuse them.
+
+**Automatic selection.** Choose the least costly qualified model that meets current needs. Require sustained pressure and separate entry and exit thresholds before switching for cost. New required outputs and invalid operating conditions take precedence over this delay. Upgrade when allowed, or pause and name the missing capability. If a pin conflicts with a requested study, offer to change the pin or cancel the request. Never silently lower the accuracy of a pinned study.
+
+For `detail_budget` use the existing RC policy as a deterministic example. Start in detail with automatic selection enabled, sufficient peak capacity and a reduced model that meets the required error. After 5 ms at the current level, supply a pressure reading of 90% and expect a switch to reduced. At 70% keep it there. At 45% before the next 5 ms dwell expires, defer the return. At 45% once the dwell expires, return to detail. Repeat with a request for internal solver steps while reduced. Require immediate detail or an explicit conflict with a pin. Treat these thresholds as one test configuration.
+
+The prepared Rust policy uses inclusive thresholds of 85% and 55% with a 5 ms minimum time at a level. Test 84, 85, 56 and 55 after the dwell, and test one nanosecond before and at expiry. Minimum residence alone does not establish sustained pressure. For the general policy record the pressure source, sampling interval, required duration beyond each threshold and memory peak separately. Replay the recorded demand sequence on the simulation clock. A single spike shorter than the configured duration must cause zero cost-driven switches. A lost validity condition takes effect immediately.
+
+## Build on the existing Rust work
+
+| Order | Reuse and extend | Acceptance |
+| --- | --- | --- |
+| 1 · Resolve a selection | Extend the descriptors and occurrence selections in `crates/scene/src/doc/behavior.rs`. Add policy resolution to the proposed `lince-ailuros-project` session. Use the [same controls](Authoring.lingua) for a standalone object and an instance inside a room. | `detail_scope` changes one override and verifies that another copy, an unrelated domain and the selected view keep their settings. |
+| 2 · Bind an output | Generalize `crates/ecad/src/functional.rs` and the lamp binding in `crates/interface/src/driver/sensor_lamp/housing.rs`. Use checked activities and the existing agenda in `lince-kernel`. | `detail_binding` runs an authored timer with the electrical solver unloaded, accepts a new input and resolves the original circuit on demand. |
+| 3 · Change a live model | Extend `crates/network-solver/src/transition.rs` and the communication boundaries in `crates/kernel/src/master/transaction.rs`. Keep state maps beside their evaluators. | `detail_transfer` covers both directions, simultaneous input, stale revisions, a missing reverse map, interruption and recovery. Pass the [two-lamp interface case](Blink.lingua). |
+| 4 · Admit alternatives | Extend `crates/ecad/src/equivalent.rs` and `crates/network-solver/src/policy.rs` beyond their prepared cases. Measure actual work separately from rendering. | `detail_budget` varies demand around both thresholds, denies an unaffordable transition and tests a pin, new probe and invalid load. Include the [256-lamp trial](Blink.lingua). |
+| 5 · Reuse across domains | In Custom apply the same selection and state rules to [materials](06-materials.lingua), [heat](07-structures.lingua) and [the moving machine](17-simulation.lingua). | A change to the timing material reaches the lamp. A simpler drive model must preserve the supply loading and shaft work required by the study. |
+
+The existing **Lamp housing** computes a fresh sample for its powered option. **Fidelity handoff** transfers state for specific circuits. **Simulation cost** exercises a prepared timer. Keep these as regressions. Completion requires a builder's own project to pass through the shared Inspector, portable save and offline reopen.
+}

@@ -20,6 +20,8 @@ On level ground, place a 20 N load midway between the two wheel tracks, 50 mm fr
 
 For ideal rolling use 50 mm wheel radius, 200 mm track width and a freely aligning caster. One forward turn of both wheels advances the axle midpoint 100π mm. From rest, turn the right wheel half a revolution forward and the left half a revolution back. The midpoint stays fixed and the heading changes left by (50π − (−50π)) / 200 = π/2 radians.
 
+For these synthetic cases allow 0.01 N per static reaction, 0.1 mm position error and 0.001 rad heading error. Check force and moment balance about the axle independently. Start the two rolling tests from separate resets with prescribed ideal motion. Treat a slipping contact run as a separate prediction. Run at the original and halved step. Require both ideal runs to meet the limits. Report any change in the slip prediction separately from measurements.
+
 ## Evidence
 
 Lower traction until the wheels slip and compare wheel travel with body travel. Halve the time step and report changes in distance and peak load. Restore a checkpoint and compare against uninterrupted playback on the same build. Simulate a heavier left pod, verify changed reactions and reject the stale checkpoint. Retain the traces for the later physical comparison in 20.

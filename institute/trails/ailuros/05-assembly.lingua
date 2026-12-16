@@ -29,6 +29,10 @@ In the top view, x increases to the right. The opening is 6.00 mm wide and the m
 | Shift J1 right 1 mm | 10.00 | 11.00 | −0.50 |
 | Shift cutout right 1 mm | 11.00 | 11.00 | +0.50 |
 
+Read nominal coordinates within 0.001 mm in this test. For a measured part classify a gap using its full interval, including geometric approximation and dimensional limits. A strictly positive lower bound establishes clearance, a negative upper bound establishes interference and an interval spanning zero requires refinement or a fit decision. Handle intended contact through the specified mate.
+
+For `removal_path` translate an axis-aligned 2 mm cube along x from centre 0 to 10 mm. Put a fixed 2 mm cube at 5 mm with matching y and z centres. Both endpoint poses clear. First contact is at 3 mm of travel, with overlap until 7 mm. Require the first contact within 0.001 mm even when previewing only the endpoints. Offset the obstruction by 3 mm in y and require 1 mm minimum clearance. Test the reversed insertion path too.
+
 In the [portable example](Package.lingua), `opening.json` defines the test envelope in the board frame. The centred plug follows the footprint origin along x. Read its x position from the PCB each time. The plate in 04 is a separate geometry test in the same package.
 
 ```json

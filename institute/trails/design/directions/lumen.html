@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <title>Lumen · Lince 3D</title>
+    <link rel="stylesheet" href="spatial/desktop.css" />
+    <script defer src="icons.js"></script>
+    <script defer src="instruments.js"></script>
+    <script defer src="directory.js"></script>
+    <script defer src="spatial/three.min.js"></script>
+    <script defer src="spatial/forms.js"></script>
+    <script defer src="spatial/worlds.js"></script>
+    <script defer src="spatial/records.js"></script>
+    <script defer src="spatial/desktop.js"></script>
+  </head>
+  <body data-place="lumen">
+    <main id="desktop">
+      <canvas
+        id="scene"
+        tabindex="0"
+        aria-label="Garden workspace. Drag to orbit, scroll to zoom. Press slash to find objects."
+      ></canvas>
+      <svg id="leaders" aria-hidden="true"></svg>
+      <div id="markers"></div>
+      <div id="shell"></div>
+      <div id="windows"></div>
+      <div id="tools"></div>
+      <div id="popup"></div>
+      <div id="message" role="status"></div>
+    </main>
+  </body>
+</html>

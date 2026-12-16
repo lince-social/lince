@@ -8,9 +8,15 @@ Use proprietary instruments, development kits, software and services when they h
 | Milestone in Lince | Work that unlocks it | What a builder must demonstrate |
 | --- | --- | --- |
 | Save the first sheet | [01](01-project.lingua), [package I/O](Package.lingua) and the [Project Castle](Authoring.lingua) | Create a blank circuit, save a named `.ailuros`, close Lince and reopen it through Files. No external electronics tools are needed. |
-| Build the bench circuit | [02](02-interfaces.lingua), [09](09-components.lingua) and [10](10-schematics.lingua) | Create a part and draw the sheet. Place the real contacts on a protoboard, diagnose a misplaced wire and undo it. Use measured envelopes and ratings while solid modeling is pending. |
+| Build the bench circuit | [02](02-interfaces.lingua), [09](09-components.lingua) and [10](10-schematics.lingua) | Create a part. Start from the sheet or [place leads in sockets](Workbench.lingua) and accept a proposed sheet. Diagnose a misplaced wire and undo it. Use measured envelopes and ratings while solid modeling is pending. |
 | Predict and measure | [12](12-power.lingua) and [13](13-circuits.lingua) | Calculate the power budget, run both probe loads and record a reading with its uncertainty. Open the saved prediction without the solver. |
+| Extend the library | [Behavior](Behavior.lingua), [interactive bench](Workbench.lingua) and [13](13-circuits.lingua) | Author the [potentiometer](Potentiometer.lingua) and a new variant after installation. Turn the knob under load, capture a capacitor charging, restore the run and share the project offline. |
+| Use a device in a room | Start [Simulation detail](Fidelity.lingua) with the occurrence controls in 01–02. Connect the results of 13 to Workspace. | Build [one blinking lamp](Blink.lingua). Turn off its internal solve while keeping the light responsive. From the room, reopen one copy and return to the running circuit. |
 | Connect the computer | Start the camera in [03](03-bench.lingua) after 02. Add [14](14-firmware.lingua) for the separate wired head, then [15](15-computing.lingua). | Edit Rust in IDE, build, install on a verified target and observe the sensor through Karma. Exchange the head with power off and recover the session. |
+
+Read this order as a sequence of demonstrations. For the first save, share the blank-project reader and writer with 10. Use `blank_project` in [01](01-project.lingua) before adding part placement. Complete its edit and recovery test as soon as 09 can place a part. Use 02 for connector identities before drawing symbols. After 10, test the static paths of 12 first. Connect them to [13](13-circuits.lingua) as DC, transient and mixed-signal studies arrive. Test `lamp_energy` after `blink_circuit`. Neither the room nor the circuit needs a material solver.
+
+The camera and replay work in 03 can proceed alongside the bench. Start the Rust source and target checks in 14 after 02 and 09. Join the simulated controller to the running circuit at step 5 of 13. Run the wired and enrolled head separately before claiming the swap in 15. Leave routed copper and coupled motion for Custom. Follow the [test sequence](Verification.lingua) and record the [performance baselines](Performance.lingua) as each operation becomes available.
 
 Begin the [dependency inventory](Openness.lingua) with the first imported asset. No Commodity operation requires the later PCB, a complete solids kernel, an FMI provider or a custom processor.
 
@@ -24,10 +30,22 @@ Begin the [dependency inventory](Openness.lingua) with the first imported asset.
 
 The example uses 5 V only in simulation. For the physical exercise, first compare continuity on an unpowered board. Select the real source, meter and component ratings separately. Record the actual resistances, supply, probe loading and uncertainty. Predict the midpoint from those values. Do not connect the synthetic circuit to the controller. Explain a disagreement before changing the prediction.
 
+## Before leaving the simulated bench
+
+- [ ] Run the same divider from both starting points. Confirm the two independent connectivity checks agree after repair. Use the meter to explain why observing a circuit can change it. Deliberately change a resistor value without moving a lead and check that the reading changes while continuity stays the same.
+- [ ] Give the second builder the new potentiometer in the project without access to the first builder's library. Have them wire a different load, predict a new voltage and compare it with the native solve. Replacing a part with an unsupported model must leave a visible gap in the affected study.
+- [ ] Pass `ailuros_native_bench` and `ailuros_component_behavior` in [Authoring](Authoring.lingua), the first four steps of [13](13-circuits.lingua), [`bench_portability`](Package.lingua) and the component checks in [Behavior](Behavior.lingua). Keep external comparisons and evidence from real units separate. An early camera experiment can proceed while this work is under way.
+
+## Take the lamp home
+
+- [ ] Make the [blinking lamp](Blink.lingua) from loose parts with typed values. Change the period on the circuit, compare lighter alternatives and bind one to a visible light in Workspace. No detailed housing or microscopic material calculation is needed.
+- [ ] Pass `ailuros_simulation_detail` through the installed interface, [`blink_room`](Blink.lingua), [`detail_budget`](Fidelity.lingua) and [`detail_reopen`](Package.lingua) before closing Commodity. Show that the circuit solver stops when the timer takes over and the lamp still reacts to its inputs. Open a fresh copy of the project on a second installation and verify the same choices.
+- [ ] Retain the circuit behind the light. When [Custom](Custom.lingua) adds a fabricated resistor or a board, repeat the comparison against the new revision. Carry over a prior result only where its inputs still match.
+
 ## From a reading to a working head
 
 1. Follow [03](03-bench.lingua) with a purchased camera on a computer already running Lince. Save a drawing while watching the feed. Power down to exchange the head. Identify the replacement and recover the drawing.
-2. Use [14](14-firmware.lingua) for a separate scalar sensor. Our first firmware target is a purchased ESP32-C3 RISC-V development board. Write the sensor path in Rust. Start with a wired observation, then join the existing Ailuros enrollment and Signal workflow. Test the camera and the scalar head according to their actual capabilities.
+2. Use [14](14-firmware.lingua) for a separate scalar sensor. Pass `bench_firmware` on the virtual controller and verify the real board separately. Our first firmware target is a purchased ESP32-C3 RISC-V development board. Write the sensor path in Rust. Start with a wired observation, then join the existing Ailuros enrollment and Signal workflow. Test the camera and the scalar head according to their actual capabilities.
 3. Use [15](15-computing.lingua) to record which unit owns each service and its data. Try a missing sensor and an older recording. Reconnecting must never silently reactivate a device.
 4. Give the project to a second builder. Ask them to locate J1.2, reproduce the circuit and identify a misplaced jumper using the saved information. A result from a recording must remain distinguishable from a measurement.
 

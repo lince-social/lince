@@ -74,7 +74,9 @@ Implement the full scope below, including every partial or missing path. Reuse t
 
 **Current phase · integration and verification.** Exercise the [shared multimodal contract](../geist-reference/01-controls.lingua) through the product. Fix missing connections and repeat failed checks on the corrected revision. Keep the [earlier observations](../../../crates/cell/GEIST-ACCEPTANCE.md) tied to their revisions.
 
-**Where work runs.** Build every application, helper and probe in GitHub Actions. Run hardware-independent tests there in parallel. Download and verify the matching artifacts for checks that require the laptop. Use scratch HOME and XDG directories. Give each performance measurement exclusive use of the machine, including setup and cooldown. Pause other local work, agents, tests and downloads until the recording ends. This applies across Geist and Workspace.
+**Where work runs.** Use all available GitHub Actions runners for independent builds and hardware-independent tests in parallel. At the same time, use the laptop’s available CPU and memory for incremental builds, targeted correctness tests and debugging. Prioritize checks that unblock the next fix. Coordinate local jobs to avoid duplicate compilation, lock contention and swapping. Keep Cargo outputs under the repository’s `target/` directory. Use scratch HOME and XDG directories for tests and captures.
+
+**Reference measurements.** Use verified GitHub Actions artifacts from the exact revision for hardware checks and final acceptance. Download them before reserving the laptop. Run one performance measurement at a time with exclusive use of the machine from setup through cooldown. Pause all other local work, including agents, builds, tests and downloads. Remote Actions jobs can continue. This applies across Geist and Workspace.
 
 ## How the parts run together
 

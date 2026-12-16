@@ -31,6 +31,8 @@ This board excerpt shows SENSE from J1.2 to a through via and on to R1.2. Contin
   (uuid "f6d207da-20a5-4e1d-a8bf-c285913c14c3"))
 ```
 
+Keep `lince_ecad::Point` in integer nanometres. Parse exact source decimals before scaling. The example J1.2 has board coordinates `[10000000, 7540000]`. Require exact equality on an unchanged KiCad round trip. Check range and precision before narrowing to the existing coordinate domain. If an edit would require unapproved rounding or overflow, leave the original bytes intact and explain the offending object. The tolerance on geometric exchange below applies to transformed comparisons.
+
 ## One board through every operation
 
 - [ ] Refactor Board routing, Board rules and Board fabrication to use one selected project revision. Keep B43 as a test. Draw outlines, cutouts and mounting holes. Place parts at arbitrary angles on either face.
@@ -38,6 +40,8 @@ This board excerpt shows SENSE from J1.2 to a through via and on to R1.2. Contin
 - [ ] Route by selecting a net or pad. Snap, bend, drag, push aside, lock, remove and undo individual tracks or whole routes. Show remaining connections from actual copper contact after every edit. Support through vias, plated and unplated holes, slots, rectangular and rounded pads, copper pours, thermal reliefs and keepouts.
 - [ ] Extend the top and bottom geometry in `ecad::routing` and `ecad::rules` to ordered copper and dielectric layers. Model layer spans, reference planes, differential pairs and length constraints. Apply the selected fabrication limits to widths, gaps, annular rings, drill sizes, masks and edge distances. Explain unsupported processes before release.
 - [ ] Share the finished board geometry, component heights and connector frames with the assembly. Identify interference throughout insertion. Supply the exact copper, material stack, holes and component poses to 12 and 19. Mark stale results when a pour needs refilling.
+
+For `board_frames` transform the PCB top view into a right-handed assembly frame. With a common origin at the upper left, x right and z outward from the top face, map `(x, y)` in mm to `(x, −y, 0)` in mm on that face. The bottom face is at negative stack thickness. Apply each footprint's side and rotation exactly once using the source format's coordinates. Compare the centres of all seven pads, the square first pad of J1, the via and the attachment frame after a round trip. Require the same layer spans and sides, with nominal position error at most 0.001 mm for this fixture. Repeat with a non-right-angle part and a shifted export origin. Compare transformed positions in [19](19-manufacturing.lingua) before testing the plug in [05](05-assembly.lingua).
 
 ## Evidence
 

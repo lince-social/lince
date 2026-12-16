@@ -69,6 +69,8 @@ PYTHON
 )
 ```
 
+This script checks counts, origins, drill diameters and assigned pin sets for the exported example. Complete `workshop_delivery` with independent reconstruction of copper islands, transformed pad centres, face orientation and the drill spans. Include `board_frames` from [11](11-boards.lingua). Deliberately reflect R1 across the horizontal axis through its unchanged origin and break a copper path without changing its net attributes. Both must fail even when the script's summaries still match.
+
 Both faces can report the same plated contact. Count each component pin once per net. Net assignments alone cannot prove physical continuity. Here the export reverses y relative to [11](11-boards.lingua). R1 and R2 have a mirrored transform with a 180° rotation in this file. Compare transformed pad positions in one frame. Equating raw angles across formats can reverse a footprint. On a real board verify stack materials, orderable part identifiers, variants, fabrication notes and the receiver's interpretation of every required field.
 
 If the selected shop requires separate files, generate its specified delivery on demand from the same revision. Use [Gerber X2](https://www.ucamco.com/en/gerber/downloads) layers with a job file, metric Excellon with separate plated and unplated drills, IPC-D-356A electrical test data and CSV placement and parts lists as required. Preserve the bounded XNC example. Record the selected dialect and coordinate conventions. Never hand-edit a second set of manufacturing sources. The mechanical handoff includes the accepted STEP solids, inspection drawings and process-specific files from [04](04-solids.lingua).

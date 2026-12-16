@@ -14,6 +14,14 @@ Begin with the interface limits from 02 and connections from 10. In Commodity in
 - [ ] Turn the estimates in `ecad::routing::inspect` into selectable path calculations. Include cable and contact resistance, vias, copper thickness, material and temperature. Identify the route, return and revision each estimate covers. Split branches into separate elements before solving. Deliver losses by location to 07 and the matching elements to 13. Replacing an estimated path with extracted elements must remove its old resistance.
 - [ ] Check each proposed powered-down swap against polarity, shared reference, voltage ranges, current budgets, isolation and startup order. Identify backfeeding through a signal pin and competing sources. A compatible plug alone cannot establish compatibility.
 
+## When a room also needs an energy budget
+
+Use [the lamp](Blink.lingua) with its original 1 s period. A timer that supplies only light has no answer for battery life. In **Simulation detail** request average battery power as a second output. Admit an interval model only for uninterrupted cycles at the validated supply, component values and initial phase.
+
+- [ ] Test `lamp_energy` analytically. In one complete cycle the ideal 5 V source supplies the LED branch with 10 mA for 0.5 s. It also charges C1 through R1 by `10 µF × (10/3 − 5/3) V`. The low phase discharges to RET. The resulting source energy is about 25.083333 mJ per cycle. Over 60 complete cycles expect 1.505 J within 1 mJ. Integrate the detailed source current independently and compare over the same number of complete cycles.
+- [ ] When the interval model takes over, count that energy once. Remove the old electrical load from the accounting. If asked about startup, an interrupted cycle, peak demand or the voltage of a shared rail, require a suitable model for the new question. Zero consumption is never implied by a missing power output.
+- [ ] Repeat after the [material change](06-materials.lingua) in Custom. Invalidate the earlier estimate even if the displayed lamp still looks the same. Recheck its period, charging contribution and applicable range before using the new estimate. The 2 s period gives 30 complete cycles in the same nominal minute. Expect 1.5025 J within 1 mJ. The LED uses the same total on time while the capacitor charges half as often.
+
 ## Inspect communication across modules
 
 - [ ] Show driver and receiver thresholds, pull-ups, bus loading, rise time, propagation delay and timing margins. Locate reference-plane gaps and return detours. For fast links, compare impedance, termination, pair skew and coupling with the selected link requirements. Escalate unresolved cases to waveform analysis or measurement.

@@ -11,13 +11,30 @@ Start with 01. Develop the material library alongside 04. Compare a folded sheet
 
 - [ ] Extend Laboratory's material importer and selection tools. Link a material grade to a lot, supplier evidence, composition, fabrication process, treatment, orientation, environment, date and permitted uses. Separate measured values, estimates and assumptions.
 - [ ] Where a structure is known, link an atomic or crystal specimen from `crates/specimen` to the material. Follow a prediction from unit cell or grain to a macroscopic property, stating the averaging assumptions and length scale. Require independent coupon evidence before applying that estimate to a manufactured part.
-- [ ] Support density, stiffness, strength, thermal expansion, heat capacity, conductivity, electrical resistivity and dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves and direction-dependent values where needed. Treat friction as a property of a pair under specified conditions.
+- [ ] Support density, stiffness, strength, thermal expansion, heat capacity, thermal conductivity, electrical conductivity or resistivity and dielectric properties with units, test conditions, uncertainty and valid ranges. Store curves and direction-dependent values where needed. Treat friction as a property of a pair under specified conditions.
 - [ ] Turn the coupon studies into reusable experiments. Record sample dimensions, conditioning, instrument calibration and raw observations. Fit a model on one set of samples and test it on others. Show residuals, sample variation and the effect of extrapolation. Keep a failed fit available for inspection.
 
 ## Design with the evidence
 
 - [ ] Assign materials by solid, region, ply or coating. Compare build orientations, infill, bend allowances, minimum features, stock availability, cost and recovery after disassembly. Let a designer change a layup and inspect the resulting thickness and direction axes.
-- [ ] Propagate an accepted revision through affected uses in 05, 07 and 08. Show changed mass, uncertainty and thermal or structural limits before adoption. Follow [Geist's material accounting](../geist/13-materials.lingua) when recording actual stock and offcuts for 19. Keep forecast consumption separate.
+- [ ] Propagate an accepted revision through affected uses in 05, 07, 08, 12 and 13. Show changed mass, uncertainty, resistance and thermal or structural limits before adoption. Follow [Geist's material accounting](../geist/13-materials.lingua) when recording actual stock and offcuts for 19. Keep forecast consumption separate.
+
+## Use the result without running the material study
+
+Choose **Use property** on a measurement, supplier value or completed material study. Preview the value, table or law at the requested conditions. Pin the accepted revision and evidence. Resolve the property once for a fixed operating point. For changing conditions, evaluate a validated table or relation within its limits. The circuit consumes that result while the original specimen, mesh and microscopic solver stay unloaded.
+
+- [ ] In `crates/specimen/src/properties/pack.rs` the existing conductivity units describe heat flow. Add separate types for electrical conductivity in S/m and resistivity in Ω·m. For a uniform isotropic conductor at DC, `ρ = 1 / σ` and `R = ρ L / A`. Reject zero or invalid conductivity for this conversion. Treat an insulator, a tensor or a frequency-dependent response with an appropriate model. Refuse a thermal value supplied in W/(m K).
+- [ ] In [12](12-power.lingua) generalize the fixed copper calculation in `crates/ecad/src/routing.rs` to take an accepted electrical property, geometry and temperature. Retain the current copper calculation as a reference. Record which material revision and dimensions produced each element. A circuit step reads the resolved resistance. Inspecting the originating specimen is an explicit choice.
+- [ ] Test `material_to_light` with a synthetic resistive strip replacing R1 in the [blinking lamp](Blink.lingua). At 20 °C use length 10 mm, width 1 mm and thickness 10 µm. The cross-section is 10⁻⁸ m². Hold all other parameters constant.
+
+| Material revision | Electrical conductivity | Derived R1 | Expected blink period |
+| --- | --- | --- | --- |
+| A | 13.8629436112 S/m | 72,134.752 Ω | 1 s |
+| B | 6.9314718056 S/m | 144,269.504 Ω | 2 s |
+
+Verify resistance within 0.01 Ω and each period within 1 ms. These properties are synthetic. A change in composition alone supplies no new conductivity. Require a measurement, a justified derivation or an explicitly assumed value. If a study is needed, run it separately and let the builder inspect the difference before adoption.
+
+Bind R1 to the property result on one branch. On accepting B, preview the resulting nominal value change on the sheet, the affected experiment and the stale timer comparison. Update the sheet through the guarded edit path. Do not add the strip a second time as a wire. Preserve A on another branch. Run the detailed circuit again, compare the new timer and accept it for that lamp. Require zero specimen evaluations during either circuit run and zero circuit steps while the live lamp uses its timer. A request outside the accepted temperature range must explain the missing property.
 
 ## Check the measurement path
 

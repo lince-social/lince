@@ -37,6 +37,8 @@ This is the complete JSON input to `cad.bracket/1` in `crates/laboratory/src/bra
 
 Expect `exact_mm3` = (3200 − 25π) × 8 ≈ 24,971.6815 mm³ and `centroid_z` = 4 mm. Use the analytical result for the comparison. Report the volume of the display mesh separately. For the history test, start from `Build::first(sketch)` in `bracket::history`. Give `cad.bracket-feature/1` that serialized `Build` as input and the bytes of `width=100` as the operation. The simple evaluator above returns a `Solid` without that history. Volume must increase by 6,400 mm³ and the bore must retain its identity. A further `bore=40` would consume the entire depth. Reject it and retain the previous solid.
 
+For this analytic plate use absolute limits of 0.001 mm for coordinates and diameters and 0.01 mm³ for volume, before and after precise exchange. Measure against the unrounded formulas. Check the bore axis and cylindrical surface as well as the volume. A triangulation inside the volume limit still leaves precise exchange unverified. Keep model precision separate from the manufacturing tolerances.
+
 ## Evidence
 
 In the assembly frame, constrain the left edge to x = 0. Widen the plate from 80 to 100 mm. The local bore centre stays at x = 0 while its assembly position moves from x = 40 to 50 mm. Reopen the project and inspect its STEP assembly in an independent reader. Check both frames, the 10 mm diameter and the volume within declared tolerances. The current faceted reader in `crates/laboratory/src/bracket/exchange.rs` can test triangle repair. Require a precise cylindrical face for this exchange.

@@ -15,12 +15,20 @@ Apply the [independence rule](Ailuros.lingua) as we design. Start with the funct
 | Built and repaired machine | Repeat 19 on the accepted mobile design. Complete the physical checks in 16–18 and [20](20-acceptance.lingua), then study service history in [21](21-endurance.lingua). | A working session after a pod exchange and evidence another builder can maintain the design |
 | Optional compute research | After the machine works, [22](22-logic.lingua) can inform [23](23-silicon.lingua). | Comparable measurements and an independent build for any implementation actually adopted |
 
+Carry a verified copy of the Commodity snapshot into each [Custom check](Verification.lingua). Work on 04 and the material library in 06 alongside the board. Use measured outlines until 11 owns the actual board edge, drill and placement data. Derive the opening in 05 against that revision. Repeat the bench checks first with ideal connections, then with the 06 and 12 path properties. Compare the [cost of the affected work](Performance.lingua) after a local edit with a clean recomputation.
+
+Use imposed loads for the first 07 study and the stationary release in 19. Use prescribed motion in 08 and replay in 16 for the first coupled run. Feed the resulting losses and reactions back to 07. Add the controller in 18 and repeat the coupled run before the mobile release in 19. Keep the identified physical trials and repair decision in 20 separate from simulation. Start the service history in 21 from that evidence. A stationary handoff remains useful while the mobile work is open.
+
 - [ ] Add the proposed native case `ailuros_custom`. Open the project saved by the Commodity workflow from a clean installation. Create the board and mount using [the same controls](Authoring.lingua), repair the J1 clash, run a thermal study, generate a workshop delivery and reopen the result offline. Check that all generated files belong to the inspected revision. Verify that a deliberately missing manufacturing check blocks release while leaving editing available.
 - [ ] Run the mobile acceptance procedure separately. A successful design handoff can precede the physical computer. Keep both outcomes visible. Neither projection, external FMI models nor our own silicon is required for a repairable Custom computer.
 
 ## First board and enclosure
 
 **Keep the experiment comparable.** Open the accepted [Commodity](Commodity.lingua) revision. In [11](11-boards.lingua) add a board to its KiCad project. Reuse the sheet and its component identities. Review physical package changes, power paths, footprints and harnesses. Compare routed connectivity with [10](10-schematics.lingua) and run the [same probes](13-circuits.lingua) again. Any intentional change to the circuit goes back through the shared sheet.
+
+**Keep the parts that earn their place.** Review each [purchased variant, model and fitted unit](Behavior.lingua) separately. For the [knob](Potentiometer.lingua), reuse the same stimulus and load. Compare As drawn, As wired and As routed with ideal interconnects first. Verify the same terminal groups and voltages. Then include measured contacts or extracted copper once per segment and identify the source of each change. Compare a held-out measurement with stated uncertainty. Keep an unsupported effect visible even if every continuity test passes.
+
+**Follow a property into the room.** Pass [`material_to_light`](06-materials.lingua) on the timing resistor. Check that one material revision doubles the blink period. Keep the old room behavior tied to its original inputs until the new approximation is accepted. Repeat [the energy calculation](12-power.lingua). Record the cost of the material study, circuit study and running light separately. A purchased resistor can keep its independently verified value throughout.
 
 **Design the parts together.** Use [04 solids](04-solids.lingua) and [05 assemblies](05-assembly.lingua) to place the connector, cut the opening and see whether a hand can reach the latch. Use [06 materials](06-materials.lingua) and [07 loads and heat](07-structures.lingua) to ask how much the mount moves and whether the head stays aligned when it warms up. A measured envelope is enough to start.
 
@@ -30,7 +38,7 @@ Apply the [independence rule](Ailuros.lingua) as we design. Start with the funct
 
 ## A computer that can move
 
-Develop the [wheeled base](08-dynamics.lingua), [sensing and stationary projection](16-sensing.lingua), [coupled experiments](17-simulation.lingua) and [local control](18-control.lingua) around the module we can now replace. Simulate first. Use inspected parts from 19 for physical trials. Projection can develop independently of mobility.
+Develop the [wheeled base](08-dynamics.lingua), [sensing and stationary projection](16-sensing.lingua), [coupled experiments](17-simulation.lingua) and [local control](18-control.lingua) around the module we can now replace. Simulate first. Repeat the [model changes](17-simulation.lingua) under load before relying on a cheaper drive or heat model. Use inspected parts from 19 for physical trials. Projection can develop independently of mobility.
 
 The useful result is the [desk, mobile and repaired machine](20-acceptance.lingua). A person can change a drive pod, keep the project and continue working. Use [21](21-endurance.lingua) to learn where time, energy and materials really go. Let those observations guide what to customize next.
 

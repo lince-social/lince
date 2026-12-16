@@ -20,11 +20,33 @@ Use [Ailuros Project in Workspace](Authoring.lingua) as the front door for Commo
 
 Follow the delivery order in [Commodity](Commodity.lingua) and [Custom](Custom.lingua). Each numbered stage through 23 identifies the Rust work, the control that exposes it and a test. Implement a complete usable operation at a time. A library function, a static viewer or a successful run of a prepared example leaves authoring unfinished.
 
+## How to implement and verify a change
+
+Start with the next operation on the [Commodity](Commodity.lingua) or [Custom](Custom.lingua) page. Use the numbered Record for the engineering question, editable inputs and expected result. Use [Authoring](Authoring.lingua) for the Rust boundary and the route through Workspace. Before writing the feature, choose its [tests and independent check](Verification.lingua) and fix its [workload and cost limits](Performance.lingua). Run the same operation from the installed interface and on a second design. A reader, a calculation, an editable tool and a physically qualified design are separate achievements. Report each at its demonstrated level.
+
+Keep one example growing through the phases. Follow J1.2 from an intended connection to a socket, a loaded reading, a board pad and a clash with the enclosure. Keep a second example for behavior over time. Change a material, see the resistance and blink period change, then run a room of lights without solving their circuits. Use both examples to catch regressions. Require the same operations on an unfamiliar design before calling the feature general.
+
+## A native circuit bench
+
+|> [ailuros-native-bench] In the installed Lince interface, a builder must be able to start with loose parts, wire and probe a circuit offline, change it while observing the simulation and save the editable experiment. Make the intended connections and the simulated physical connections independently inspectable. A wiring mistake must affect the physical model without changing the intended circuit.
+
+|> [ailuros-component-behavior] A builder must be able to author, share and simulate a previously unknown component without recompiling Lince when its behavior can be expressed with installed models. Resolve its interaction with the connected circuit. Identify unsupported behavior, assumptions and validation evidence separately for each requested analysis.
+
+Start with [a breadboard, a meter and a scope](Workbench.lingua). Make [component behavior](Behavior.lingua) editable through the same project. Test both requirements by [turning a knob under load](Potentiometer.lingua), changing the part itself and giving the result to someone with a clean installation. In Custom follow the same signals through the [board](11-boards.lingua), [controller](14-firmware.lingua) and [moving assembly](17-simulation.lingua).
+
+## Choose what runs at each scale
+
+|> [ailuros-simulation-detail] From Commodity onward, Lince must let a builder keep one editable design, choose the active behavior of each part or assembly independently of its appearance, and use a simpler behavior while the detailed simulation consumes no ongoing solver work. Preserve the outputs and timing other objects rely on. Returning to detail must explain what state can be recovered and offer an explicit restart where continuity cannot be justified.
+
+Build [one blinking lamp](Blink.lingua) on the bench. Inspect its current and power, then let a small sphere in a room blink on a timer. Enter one copy to experiment with its circuit while the others keep blinking. In Custom change the material in its timing resistor and follow the change all the way back to the room.
+
+Use the [Workspace controls for simulation detail](Fidelity.lingua) throughout the project. A designer can inspect a full assembly while using a simple behavior or watch a single dot while running the detailed electrical study. The choice belongs to the person and the experiment.
+
 ## One project from the first wire
 
 |> [ailuros-project-format] The official portable project format for Ailuros is .ailuros version 1. Lince must be able to create, edit, save and reopen a project through the same package contract at every engineering stage, from the first part and protoboard through PCB design, firmware, simulation, manufacture and repair.
 
-The [package specification](Package.lingua) defines what to save. [Project editing](01-project.lingua) defines how Lince creates it. The [Rust implementation plan](Authoring.lingua) assigns ownership and maps the two requirements to proposed interface tests. A feature is complete for Ailuros when another installation can recover its editable inputs, relationships and saved results from a project and explain anything still needed to repeat the work.
+The [package specification](Package.lingua) defines what to save. [Project editing](01-project.lingua) defines how Lince creates it. The [Rust implementation plan](Authoring.lingua) assigns ownership and maps the requirements to proposed interface tests. A feature is complete for Ailuros when another installation can recover its editable inputs, relationships and saved results from a project and explain anything still needed to repeat the work.
 
 During editing the Workspace journal keeps definitions, occurrences, design alternatives and accepted changes together. Keep the circuit in one editable format from the first protoboard. Add physical implementations as we build them. Do not maintain a simplified Commodity design beside a second Custom design.
 
@@ -33,8 +55,8 @@ During editing the Workspace journal keeps definitions, occurrences, design alte
 | What should work, and for whom? | Lingua requirements, revisions and acceptance conditions | Evidence with its inputs, limitations and decision |
 | What fits, moves or can be swapped? | Lince sketches, ordered features, assembly placements, mates and port bindings | Precise STEP AP242 solids and placements, toleranced PDF drawings and 3MF for additive fabrication |
 | Which terminals should connect? | [KiCad](https://docs.kicad.org/10.0/en/kicad/kicad.html) project, sheets and local libraries beginning in Commodity | Netlists, electrical checks and simulation inputs |
-| What actually connects? | Protoboard contacts and jumpers in Commodity. KiCad board placement, copper and stack in Custom. | Independent continuity comparison with the same sheet. One selected factory delivery from [19](19-manufacturing.lingua), preferably IPC-2581C. |
-| How does it behave? | Model parameters, material observations, physical ports and experiments | SPICE, CSV with units, JSON metadata and digital traces. Use the [FMI 3 integration plan](FMI.lingua) for optional external models. |
+| What actually connects? | [Protoboard contacts and jumpers](Workbench.lingua) in Commodity. KiCad board placement, copper and stack in Custom. | Independent continuity comparison with the same sheet. One selected factory delivery from [19](19-manufacturing.lingua), preferably IPC-2581C. |
+| How does it behave? | [Component models](Behavior.lingua), material observations, physical ports and experiments | SPICE, CSV with units, JSON metadata and digital traces. Use the [FMI 3 integration plan](FMI.lingua) for optional external models. |
 | What runs on the device? | Rust, Cargo lockfile, target profile, pin bindings and toolchain | Debug ELF, target-specific images and a verified installation record |
 | How will we design our own compute? | RISC-V instruction set, a Rust reference and synthesizable SystemVerilog | FPGA experiments and, if justified, process-specific [chip layout](23-silicon.lingua) |
 
@@ -64,11 +86,14 @@ KiCad's documented [sheet](https://dev-docs.kicad.org/en/file-formats/sexpr-sche
 
 ## What is available now?
 
-The [plate](04-solids.lingua), [passive circuit](13-circuits.lingua) and [digital block](22-logic.lingua) exercise individual evaluators. KiCad and ngspice can check the example externally. The [sample package](examples/Divider.ailuros) is a version 1 reference file. The decision fixes the development target. Integrated package editing, full KiCad round trips, the Rust and RISC-V device workflow and physical qualification remain work for Lince. Preserve the current ECAD JSON and ESP32-S3 projects through explicit migration paths.
+The [plate](04-solids.lingua), [passive circuit](13-circuits.lingua) and [digital block](22-logic.lingua) exercise individual evaluators. KiCad and ngspice can check the example externally. The [sample package](examples/Divider.ailuros) is a version 1 reference file. The existing Rust solver and instrument modules can exercise a loaded circuit. Prepared examples demonstrate timed lamps, electrical equivalents and model changes during a run. Combining those abilities on a circuit a builder made is [planned work](Fidelity.lingua). Authoring a model from data, binding a live control to it and saving the working bench through the installed interface are planned capabilities. Integrated package editing, full KiCad round trips, the Rust and RISC-V device workflow and physical qualification remain work for Lince. Preserve the current ECAD JSON and ESP32-S3 projects through explicit migration paths.
 
 ## What counts as finished
 
+Use the [verification record](Verification.lingua) to account for every applicable check and [measure the cost](Performance.lingua) on the build being proposed. Keep the original feature, its failure cases and any missing evidence visible when a smaller milestone ships.
+
 - [ ] **Author it.** Start from a blank project or someone else's part. Exercise the installed controls, save, reopen, undo and repeat with a second design. A fixed Laboratory example establishes only its own scope.
+- [ ] **Use it at another scale.** Run the [room test](Blink.lingua) with 256 copies. Show which model each uses, what it costs and which questions it can answer. Save, reopen and examine one circuit without waking the rest.
 - [ ] **Change it.** Follow one edit through the affected cutout, cable, copper, firmware and tests. Keep older evidence attached to its inputs. Interrupt an edit and recover the last accepted revision.
 - [ ] **Check it.** Keep requirements, predictions, measurements and decisions independently inspectable. Report uncertainty and missing evidence. A successful simulation leaves physical validation open.
 - [ ] **Keep building independently.** From Custom onward, have another builder change the design and repeat the required checks without the optional suppliers, tools or accounts. Trace each claim to [evidence for that revision](Openness.lingua).

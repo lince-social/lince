@@ -89,9 +89,9 @@ For a demand such as “the exact position of each tree”, ask for a positional
 
 ### From a moving feed to stable evidence
 
-Reuse the [09 stream](09-deployment.lingua). Key an observation by source, epoch, sequence range, calibration and transform revision. Cache immutable features by that key, estimator version, source digest and access scope. Keep only authorized data. Invalidate just the affected projections and tiles on a pose correction. A camera reconnect starts a new epoch. A persistent tree identity survives a new observation only through a checked association.
+Reuse the [09 stream](../geist/09-deployment.lingua). Key an observation by source, epoch, sequence range, calibration and transform revision. Cache immutable features by that key, estimator version, source digest and access scope. Keep only authorized data. Invalidate just the affected projections and tiles on a pose correction. A camera reconnect starts a new epoch. A persistent tree identity survives a new observation only through a checked association.
 
-Promote an accepted observation into a versioned evidence reference carrying the occurrence, measurement method, bounds, uncertainty, covered region and validity. Keep live freshness separate from the permitted use of a dated survey. A newer estimate can invalidate a pending cut. It cannot add another tree or change a posted balance. Use [13](13-materials.lingua) to record a reviewed correction. A raw frame lease cannot serve as saved evidence.
+Promote an accepted observation into a versioned evidence reference carrying the occurrence, measurement method, bounds, uncertainty, covered region and validity. Keep live freshness separate from the permitted use of a dated survey. A newer estimate can invalidate a pending cut. It cannot add another tree or change a posted balance. Use [13](../geist/13-materials.lingua) to record a reviewed correction. A raw frame lease cannot serve as saved evidence.
 
 ## A reproducible first reconstruction
 

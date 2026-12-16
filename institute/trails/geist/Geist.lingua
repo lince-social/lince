@@ -153,7 +153,7 @@ For a first conversation about the experience, read 06, 14 and 15. For backend a
 
 ## Implementation register
 
-The register lists open work. Keep the original numbers in the integration tables and tests so a regression can be traced to its specification. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) links completed checks to their revisions and results. Their numbered examples remain under `institute/trails/geist-reference/` and run with every integrated check.
+The register lists open work. Keep the original numbers in the integration tables and tests so a regression can be traced to its specification. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) links completed checks to their revisions and results. The integrated checks keep running all numbered examples. Completed specifications move to `institute/trails/geist-reference/`. Specifications linked from Ailuros retain their original paths as verified references.
 
 Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
 
@@ -167,9 +167,6 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 | 09 | Extend | **Use the same typed inputs, outputs and conversions with a Command, service or prepared model.** Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
 | 10 | Integrate | Learn from settled transitions and compare cached and independent forecasts against the simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
 | 11 | Integrate | Page through scoped world observations and dependencies, revalidate grants and invalidate changed evidence. See `journal/src/model/query/`, `journal/src/model/context/` and `interface/src/scene_doc/fiote_context.rs`. |
-| 12 | Integrate | Reconcile stream epochs with durable evidence, partition masks and promote or restore editable proxies. See `site/project/capture.rs`, `site/project/photos.rs`, `site/project/measured.rs` and `world/src/registration.rs`. |
-| 13 | Integrate | Survey terrain, reweigh and reserve stock, inspect a lot and reconcile material and geometry on adoption. See `site/project/ground.rs`, `site/project/inventory.rs` and `site/project/publication.rs`. |
-| 14 | Integrate | Replan affected steps on revised evidence and compare with a complete rebuild. See `site/project/planning.rs`, `interface/src/geist/panel/site.rs` and `interface/src/geist/design.rs`. |
 | 15 | Extend | **Make one chair follow a triangle, jump on activation and respond to speech through reusable controls.** Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
 | 16 | Extend | **Check access and effects across callers, migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
 
@@ -199,9 +196,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 ### A whole place as the subject
 
 - [11 A whole world within reach](11-context.lingua) develops focused access to large scenes through bounded queries, dependencies and local decisions.
-- [12 From captured appearance to an editable world](12-reconstruction.lingua) connects splats, cameras, independent objects, editable geometry and hidden mechanisms.
-- [13 Material accounting and terrain](13-materials.lingua) follows materials through transformations, inventory, earthworks and deliberate exceptions.
-- [14 From a hillside to a house and garden](14-homestead.lingua) brings these capabilities together in a design experiment based on a captured place.
 - [15 Other ways a world can act](15-scenarios.lingua) explores stones building a bridge, a chair resisting a push and further experiments.
 - [16 Integration and evidence](16-verification.lingua) describes how to verify individual capabilities and the complete experience.
 

@@ -1,4 +1,6 @@
 Geist 13 Material accounting and terrain (@geist-13: 0) {
+**Verified reference.** Kept here for direct links from Ailuros. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) contains the tested outcomes.
+
 When a world is allowed to transform, every affected quantity needs a destination. A tree may become a frame, chips, water vapor and remaining stock. A cut hillside may become a level pad, a berm and a pile of topsoil. The ability to alter reality deliberately makes accounting more important.
 
 ## Build and test independently

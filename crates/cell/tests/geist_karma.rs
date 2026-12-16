@@ -117,6 +117,151 @@ async fn level(engine: &Engine, uid: &str) -> DecimalValue {
     store::facts::level(&engine.store.pool, uid).await.unwrap()
 }
 
+fn engine_slot(member: &str, args: &Value, path: &str, domain: Value) -> Value {
+    json!({
+        "name":"Fixed selection","runtime":"rule","reads":{},"budget_ms":30000,
+        "actions":[{"call":{"owner":"engine","member":member,"version":1,"args":args},
+            "slots":{(path):{"domain":domain,"value":{"read":"/event/value"}}}}]
+    })
+}
+
+async fn refuse_selector(engine: &Engine, member: &str, args: &Value, path: &str, other: Value) {
+    let value = args.pointer(path).unwrap();
+    let draft = engine_slot(member, args, path, json!({"choice":[value,other]}));
+    let reason = request(engine, json!({"do":"install","draft":draft})).await.unwrap_err();
+    assert!(reason.contains("operation or subject"), "{member} {path}: {reason}");
+}
+
+#[tokio::test]
+async fn engine_selectors_stay_fixed_while_the_record_value_can_change() {
+    let (engine, _root) = host().await;
+    let stock = record(&engine, "inventory").await;
+    let other = record(&engine, "other").await;
+    let args = json!({"target":stock,"amount":"0"});
+    refuse_selector(&engine, "set-quantity-exact", &args, "/target", json!(other)).await;
+    // A malformed child must fail the same slot policy before native decoding.
+    refuse_selector(&engine, "set-quantity-exact", &json!({"target":{"uid":stock},"amount":"0"}),
+        "/target/uid", json!(other)).await;
+    refuse_selector(&engine, "transition-record", &json!({"subject":stock,"quantity":2}),
+        "/subject", json!(other)).await;
+    refuse_selector(&engine, "mailbox-retry-saved", &json!({"uid":stock}), "/uid", json!(other)).await;
+    let limit = json!({"record":stock,"person":other,"minimum":null,"expected_version":1,
+        "request_id":nucleus::new_uid("request")});
+    refuse_selector(&engine, "set-record-stock-limit", &limit, "/person", json!(stock)).await;
+    refuse_selector(&engine, "set-record-stock-limit", &limit, "/record", json!(other)).await;
+    let one = DecimalValue::from_integer(1);
+    let group = json!({"changes":{(&stock):one}});
+    refuse_selector(&engine, "add-quantity-group-exact", &group, "/changes", json!({(&other):one})).await;
+
+    let range = json!({"min":DecimalValue::from_integer(0),"max":DecimalValue::from_integer(10)});
+    let set = |args: &Value| engine_slot("set-quantity-exact", args, "/amount",
+        json!({"decimal-text":range}));
+    let mut named = set(&json!({"amount":"0"}));
+    named["actions"][0]["call"]["subject"] = json!("inventory");
+    for draft in [
+        named,
+        set(&json!({"target":"@inventory","amount":"0"})),
+        engine_slot("add-quantity-group-exact", &json!({"changes":{"inventory":one}}),
+            "/changes/inventory", json!({"decimal":range})),
+    ] {
+        let reason = request(&engine, json!({"do":"install","draft":draft})).await.unwrap_err();
+        assert!(reason.contains("Record UID"), "{reason}");
+    }
+
+    // Moving a slug to another Record must not move the saved grant.
+    // Neither the target nor the approved map key needs a duplicate call.subject.
+    let binding = enable(&engine, set(&args)).await;
+    for (target, slug) in [(&stock, "original"), (&other, "inventory")] {
+        engine.act(Action::SetSlug { target: target.clone(), slug: Some(slug.into()) }, None)
+            .await.unwrap();
+    }
+    let reply = request(&engine, json!({"do":"invoke","binding":binding,"ticket":"set",
+        "event":{"value":"3","target":other}})).await.unwrap();
+    assert_eq!(reply["status"], "committed", "{reply}");
+    assert_eq!(level(&engine, &stock).await, DecimalValue::from_integer(3));
+    let draft = engine_slot("add-quantity-group-exact", &group, &format!("/changes/{stock}"),
+        json!({"decimal":range}));
+    request(&engine, json!({"do":"install","draft":draft})).await.unwrap();
+    assert_eq!(level(&engine, &other).await, DecimalValue::from_integer(0));
+
+    // Direct actions still resolve the current slug through the native owner.
+    engine.act(Action::SetQuantityExact { target: "@inventory".into(), amount: "4".into() }, None)
+        .await.unwrap();
+    assert_eq!(level(&engine, &other).await, DecimalValue::from_integer(4));
+    assert_eq!(level(&engine, &stock).await, DecimalValue::from_integer(3));
+}
+
+#[tokio::test]
+async fn canvas_slots_move_the_selected_placement_without_retargeting_the_request() {
+    use nucleus::canvas::{Component, Descriptor, Geometry, Mutation, Placement, Request as Query,
+        Snapshot, State, Workspace};
+    let (engine, _root) = host().await;
+    let uid = record(&engine, "inventory").await;
+    let canvas = nucleus::new_uid("canvas");
+    let placement = nucleus::new_uid("placement");
+    let other = nucleus::new_uid("placement");
+    let mut receiver = engine.register_canvas(canvas.clone(), "Private".into(),
+        Vec::<Descriptor>::new()).unwrap();
+    let tile = |id: &str| Placement {
+        id: id.into(), workspace: 1, selected: false, group: None, metadata: Default::default(),
+        component: Component::Builtin { state: nucleus::component::ComponentState::Record {
+            record: uid.clone(), mode: Default::default(), start_call: None,
+        }},
+        geometry: Geometry { position: [10., 20.], size: [220., 180.] },
+    };
+    let mut state = State::new(Snapshot {
+        revision: 0, active_workspace: 1, next_offset: None,
+        workspaces: vec![Workspace { id: 1, name: "Main".into(), center: [0.; 2], zoom: 1., view: None }],
+        placements: vec![tile(&placement), tile(&other)],
+    }, Vec::<Descriptor>::new()).unwrap();
+    let task = tokio::spawn(async move {
+        while let Some(call) = receiver.recv().await {
+            if !call.is_cancelled() {
+                let result = state.handle(&call.request);
+                call.complete(result).unwrap();
+            }
+        }
+    });
+    let args = json!({"canvas":canvas,"request":Query::Mutate {
+        request_id: nucleus::new_uid("request"), expected_revision: 0,
+        mutation: Mutation::Move { placement: placement.clone(), workspace: 1, position: [10., 20.] },
+    }});
+    let mut changed = args["request"].clone();
+    changed["mutation"]["placement"] = json!(other);
+    for (path, replacement) in [
+        ("/canvas", json!(nucleus::new_uid("canvas"))),
+        ("/request", changed.clone()),
+        ("/request/operation", json!("inspect")),
+        ("/request/mutation", changed["mutation"].clone()),
+        ("/request/mutation/placement", json!(other)),
+        ("/request/mutation/workspace", json!(2)),
+        ("/request/mutation/operation", json!("remove")),
+    ] {
+        refuse_selector(&engine, "canvas", &args, path, replacement).await;
+    }
+    let motion = |args: &Value| engine_slot("canvas", args, "/request/mutation/position/0",
+        json!({"number":{"min":-500.0,"max":500.0,"unit":"px"}}));
+    let implicit = motion(&json!({"request":args["request"]}));
+    let refused = request(&engine, json!({"do":"install","draft":implicit})).await.unwrap_err();
+    assert!(refused.contains("fixed Canvas UID"), "{refused}");
+    let binding = enable(&engine, motion(&args)).await;
+    let reply = request(&engine, json!({"do":"invoke","binding":binding,"ticket":"move",
+        "event":{"value":75.0,"placement":other}})).await.unwrap();
+    assert_eq!(reply["status"], "committed", "{reply}");
+    // Passive inspection can still use the only live Canvas.
+    let snapshot = request(&engine, json!({"do":"read","call":{"owner":"engine","member":"canvas",
+        "version":1,"args":{"request":Query::Inspect {
+            workspace: None, selected_only: false, offset: 0, limit: 10,
+        }}}})).await.unwrap();
+    let observed: Snapshot = serde_json::from_value(snapshot["data"]["snapshot"].clone()).unwrap();
+    assert_eq!(observed.revision, 1);
+    for (id, x) in [(placement, 75.), (other, 10.)] {
+        let tile = observed.placements.iter().find(|p| p.id == id).unwrap();
+        assert_eq!(tile.geometry.position, [x, 20.]);
+    }
+    task.abort();
+}
+
 #[tokio::test]
 async fn saved_rule_carries_exact_input_into_signal_and_second_rule_once() {
     let (engine, _root) = host().await;

@@ -120,6 +120,90 @@ impl Host {
     }
 }
 
+// An Engine subject may live directly in args instead of Call.subject.
+// Match whole pointer segments, including replacement of a selector's parent.
+// Native owners still check the values, revisions and request identities.
+fn engine_selector(member: &str, path: &str) -> bool {
+    let mut keys = path.split('/').skip(1);
+    match (member, keys.next()) {
+        (_, Some("action" | "target" | "subject" | "record" | "uid"))
+        | ("set-record-stock-limit", Some("person"))
+        | ("canvas", Some("canvas")) => true,
+        // A group is keyed by Record UID. Only the amounts are parameters.
+        ("add-quantity-group-exact", Some("changes")) => keys.next().is_none(),
+        ("canvas", Some("request")) => match keys.next() {
+            None | Some("operation" | "workspace" | "placement") => true,
+            // Scene operations carry document and object handles. Move's
+            // displacement is the value, including its individual axes.
+            Some("query") => !matches!(
+                (keys.next(), keys.next(), keys.next()),
+                (Some("edit"), Some("operation"), Some("metres"))
+            ),
+            Some("mutation") => match keys.next() {
+                None | Some("operation" | "placement" | "placements" | "workspace"
+                    | "copy" | "group" | "receipt" | "records") => true,
+                Some("members") => matches!(keys.nth(1), None | Some("room" | "parent")),
+                Some("changes") => match keys.nth(1) {
+                    None | Some("change" | "part" | "id" | "members") => true,
+                    Some("behavior" | "link") => keys.next() != Some("enabled"),
+                    Some("definition") => keys.next() != Some("size"),
+                    Some("edit") => matches!(keys.next(), None | Some("parent" | "layout_parent")),
+                    Some("component") => keys.next() != Some("settings"),
+                    _ => false,
+                },
+                Some("component") => keys.next() != Some("settings"),
+                Some("metadata") => match keys.next() {
+                    None => true,
+                    Some("room_member") => matches!(keys.next(), None | Some("room" | "parent")),
+                    Some("binding") => matches!(keys.next(), None | Some("anchor")),
+                    _ => false,
+                },
+                _ => false,
+            },
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+fn validate_engine_selection(call: &Call) -> Result<(), String> {
+    // Engine resolves a slug on each use. For a saved write that can run
+    // without another review, the user must have selected a stable Record.
+    // The owner still resolves each UID and checks access at execution.
+    let uid = |s: &str| nucleus::valid_uid(s.trim_start_matches('@'), "r");
+    let selected = |field: &str| {
+        if call.subject.is_empty() {
+            call.args[field].as_str().is_some_and(uid)
+        } else {
+            uid(&call.subject)
+        }
+    };
+    let stable = match call.member.as_str() {
+        "set-quantity" | "set-quantity-exact" | "add-quantity" | "add-quantity-exact"
+        | "present-component" => selected("target"),
+        "transition-record" => selected("subject"),
+        "set-record-stock-limit" => selected("record") && call.args["person"].as_str().is_some_and(uid),
+        "add-quantity-group-exact" => call.args["changes"].as_object()
+            .is_some_and(|changes| changes.keys().all(|key| uid(key))),
+        "canvas" => {
+            // The only connected Canvas can change between invocations.
+            // Preserve implicit selection for inspection and direct interaction.
+            if !call.args["canvas"].as_str().is_some_and(|id| nucleus::valid_uid(id, "canvas"))
+                && serde_json::from_value::<nucleus::canvas::Request>(call.args["request"].clone())
+                    .map_err(error)?.is_mutation()
+            {
+                return Err("Choose a fixed Canvas UID for a saved mutation".into());
+            }
+            true
+        }
+        _ => true,
+    };
+    if !stable {
+        return Err(format!("Resolve each target of {} to its Record UID before saving. A slug can be reassigned.", call.member));
+    }
+    Ok(())
+}
+
 impl Context<'_> {
     fn retire(&self, binding: &Revision) {
         self.host.retired.send_replace(());
@@ -166,14 +250,11 @@ impl Context<'_> {
             {
                 return Err("Choose a fixed behavior and review policy".into());
             }
-            if a.call.owner == "engine"
-                && a.slots.keys().any(|p| {
-                    p == "/action"
-                        || matches!(p.as_str(), "/target" | "/subject" | "/uid" | "/record")
-                            && !a.call.subject.is_empty()
-                })
-            {
-                return Err("A model may not rewrite a pinned operation or subject".into());
+            if a.call.owner == "engine" {
+                if a.slots.keys().any(|path| engine_selector(&a.call.member, path)) {
+                    return Err("A model may not rewrite a pinned operation or subject".into());
+                }
+                validate_engine_selection(&a.call)?;
             }
             if a.call.owner=="desktop" && a.call.member=="media/start" && !a.slots.is_empty() {
                 return Err("Fix the media source and grants before authorization".into());

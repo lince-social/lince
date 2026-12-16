@@ -10,6 +10,8 @@ mod calls;
 mod documents;
 #[path = "service_hosts.rs"]
 mod hosts;
+#[path = "session.rs"]
+mod live;
 #[cfg(target_os = "linux")]
 #[path = "terminal.rs"]
 pub(super) mod pty;
@@ -189,6 +191,7 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
             }
         }};
     }
+    run!(session,proofs,live::exercise(engine,owner,&mut proofs));
     run!(subscriptions,proofs,subscriptions(owner,&mut proofs,uid));
     run!(workspace,proofs,hosts::workspace(engine,owner,&mut proofs));
     run!(assistant,proofs,hosts::assistant(cell.runtime(),&directory,&mut proofs));

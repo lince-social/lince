@@ -10,6 +10,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 mod controls_tests;
 mod component_tests;
 mod bench_tests;
+mod chair_tests;
 mod transfer_tests;
 mod placement_tests;
 mod media_tests;

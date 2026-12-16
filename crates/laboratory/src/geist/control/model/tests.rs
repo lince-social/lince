@@ -127,6 +127,109 @@ fn compositions_share_a_depth_and_memory_budget() {
 }
 
 #[test]
+fn retained_inputs_fit_four_levels_and_charge_the_shared_work_budget() {
+    let step = Model::rule("x0 + 1, x1 + 2, x2 + 3", 3, 3).unwrap();
+    let mut chain = step.clone();
+    for _ in 1..4 {
+        chain = Model::chain(vec![step.clone(), chain]).unwrap();
+    }
+    let plain = chain.prepare().unwrap().requirements();
+    let wired = chain.with_retained_inputs(&[0, 2]).unwrap();
+    let bytes = wired.bytes().unwrap();
+    let restored = Model::open(&bytes).unwrap();
+    assert_eq!(restored.bytes().unwrap(), bytes);
+    let mut vm = restored.prepare().unwrap();
+    assert_eq!(vm.requirements().components, plain.components);
+    assert!(vm.requirements().work >= plain.work + 2);
+    let mut budget = Requirements {
+        work: MAX_WORK - plain.work,
+        ..Default::default()
+    };
+    assert!(restored.compile(1, &mut budget).is_err());
+    let mut out = [0.; 3];
+    vm.infer(&[1., 2., 3.], &mut out).unwrap();
+    assert_eq!(out, [1., 10., 3.]);
+    vm.infer(&[4., 5., -0.], &mut out).unwrap();
+    assert_eq!(out, [4., 13., -0.]);
+    assert!(out[2].is_sign_negative());
+    assert!(Model::chain(vec![step, restored]).is_err());
+}
+
+#[test]
+fn retained_inputs_are_canonical_and_bounded_on_both_sides_of_the_wire() {
+    let rule = Model::rule("x1, x0", 2, 2).unwrap();
+    assert_eq!(
+        serde_json::to_string(&rule).unwrap(),
+        r#"{"version":1,"body":{"rule":{"inputs":2,"outputs":2,"text":"x1, x0"}}}"#
+    );
+    let wired = rule.clone().with_retained_inputs(&[1]).unwrap();
+    let again = wired.clone().with_retained_inputs(&[1]).unwrap();
+    assert_eq!(wired.bytes().unwrap(), again.bytes().unwrap());
+    assert!(wired.with_retained_inputs(&[0]).is_err());
+    for bad in [&[0, 0][..], &[1, 0], &[2]] {
+        assert!(rule.clone().with_retained_inputs(bad).is_err());
+        let mut raw = serde_json::to_value(&rule).unwrap();
+        raw["retained_inputs"] = serde_json::json!(bad);
+        if let Ok(decoded) = serde_json::from_value::<Model>(raw) {
+            assert!(decoded.prepare().is_err());
+            assert!(decoded.bytes().is_err());
+        }
+    }
+    for model in [Model::rule("x0, x0", 1, 2), Model::rule("x1", 2, 1)] {
+        assert!(model.unwrap().with_retained_inputs(&[1]).is_err());
+    }
+    let mut raw = serde_json::to_value(&rule).unwrap();
+    for bad in [
+        serde_json::json!([-1]),
+        serde_json::json!(vec![0; MAX_WIDTH + 1]),
+    ] {
+        raw["retained_inputs"] = bad;
+        assert!(serde_json::from_value::<Model>(raw.clone()).is_err());
+    }
+}
+
+#[test]
+fn retained_inputs_cannot_mask_failed_inference_or_expose_unwired_backends() {
+    let rule = Model::rule("m0 = m0 + 1; 1/x0, m0", 1, 2)
+        .unwrap()
+        .with_retained_inputs(&[0])
+        .unwrap();
+    assert!(rule.rule_text().is_none());
+    let mut vm = rule.prepare().unwrap();
+    let mut out = [0.; 2];
+    vm.infer(&[2.], &mut out).unwrap();
+    assert_eq!(out, [2., 1.]);
+    assert!(vm.infer(&[0.], &mut out).is_err());
+    assert_eq!(out, [2., 1.]);
+    assert_eq!(vm.state(), &[1.]);
+    let dense = Model::dense(vec![1, 1], vec![vec![2.]], vec![vec![0.]])
+        .unwrap()
+        .with_retained_inputs(&[0])
+        .unwrap();
+    assert!(dense.dense_parts().is_none());
+    assert!(
+        dense
+            .prepare()
+            .unwrap()
+            .infer(&[f64::MAX], &mut out[..1])
+            .is_err()
+    );
+    assert_eq!(out, [2., 1.]);
+}
+
+#[test]
+fn retained_inputs_on_a_chain_use_the_projected_encoder_row() {
+    let projection = Model::rule("x2, x0", 3, 2).unwrap();
+    let step = Model::rule("x0 + 1, x1 + 1", 2, 2).unwrap();
+    let encoder = Model::chain(vec![step.clone(), step])
+        .unwrap()
+        .with_retained_inputs(&[0])
+        .unwrap();
+    let projected = Model::prepend_projection(projection, encoder).unwrap();
+    assert_eq!(evaluate(&projected, &[3., 5., 7.]), [7., 5.]);
+}
+
+#[test]
 fn dense_layout_and_finiteness_are_checked_before_execution() {
     let dense = Model::dense(
         vec![2, 2, 1],

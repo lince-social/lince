@@ -47,6 +47,10 @@ pub(super) fn children<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Model>, D:
     list(d, MAX_COMPONENTS)
 }
 
+pub(super) fn indices<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<usize>, D::Error> {
+    list(d, MAX_WIDTH)
+}
+
 pub(super) fn onnx<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<u8>, D::Error> {
     list(d, super::onnx::MAX_ONNX)
 }

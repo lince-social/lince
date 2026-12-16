@@ -44,6 +44,13 @@ pub struct Example {
 pub struct Model {
     version: u16,
     body: Body,
+    /// Sparse output wiring. Omission preserves the bytes of existing packages.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "bounded::indices"
+    )]
+    retained_inputs: Vec<usize>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,7 +92,7 @@ struct Envelope<T> {
 /// Aggregate bounds count both arms of a selection and repeated uses of the
 /// same weights. Work counts scalar kernels, with a multiply-accumulate
 /// counted as one step. Scheduling still needs a measured deadline.
-#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Requirements {
     pub components: usize,
@@ -133,9 +140,18 @@ pub(super) type DenseParts<'a> = (&'a [usize], &'a [Vec<f64>], &'a [Vec<f64>]);
 
 impl Model {
     fn new(body: Body) -> Result<Self, String> {
-        let model = Self { version: 1, body };
+        let model = Self {
+            version: 1,
+            body,
+            retained_inputs: Vec::new(),
+        };
         model.shape()?;
         Ok(model)
+    }
+
+    /// Zero-based output coordinates wired to the corresponding current input.
+    pub fn retained_inputs(&self) -> &[usize] {
+        &self.retained_inputs
     }
 
     pub fn runtime_family(&self) -> &'static str {
@@ -191,7 +207,7 @@ impl Model {
 
     pub fn rule_text(&self) -> Option<&str> {
         match &self.body {
-            Body::Rule { text, .. } => Some(text),
+            Body::Rule { text, .. } if self.retained_inputs.is_empty() => Some(text),
             _ => None,
         }
     }
@@ -211,6 +227,9 @@ impl Model {
     }
 
     pub(super) fn dense_parts(&self) -> Option<DenseParts<'_>> {
+        if !self.retained_inputs.is_empty() {
+            return None;
+        }
         match &self.body {
             Body::Dense(n) if (2..=17).contains(&n.widths.len()) => {
                 Some((&n.widths, &n.weights, &n.biases))
@@ -252,6 +271,7 @@ impl Model {
         )?;
         Ok(Self {
             version: 1,
+            retained_inputs: Vec::new(),
             body: Body::Onnx {
                 inputs,
                 outputs,
@@ -319,7 +339,11 @@ impl Model {
 
     pub(super) fn prepend_projection(projection: Self, encoder: Self) -> Result<Self, String> {
         encoder.check_version()?;
-        if let Body::Chain(mut layers) = encoder.body {
+        // A retained channel belongs to the encoder's input coordinates.
+        // Flattening would replace them with the projection's inputs.
+        if encoder.retained_inputs.is_empty()
+            && let Body::Chain(mut layers) = encoder.body
+        {
             layers.insert(0, projection);
             Self::chain(layers)
         } else {
@@ -349,7 +373,9 @@ impl Model {
     }
 
     pub fn shape(&self) -> Result<(usize, usize), String> {
-        if let Body::Dense(n) = &self.body {
+        if self.retained_inputs.is_empty()
+            && let Body::Dense(n) = &self.body
+        {
             self.check_version()?;
             return n.validate(&mut Requirements::default());
         }
@@ -359,7 +385,11 @@ impl Model {
     pub fn period_ns(&self) -> Result<Option<u64>, String> {
         self.check_version()?;
         match &self.body {
-            Body::Rule { .. } | Body::Dense(_) | Body::Onnx { .. } => Ok(None),
+            Body::Rule { .. } | Body::Dense(_) | Body::Onnx { .. }
+                if self.retained_inputs.is_empty() =>
+            {
+                Ok(None)
+            }
             _ => Ok(self.prepare()?.requirements().period_ns),
         }
     }
@@ -401,6 +431,19 @@ impl Model {
             return Err("unsupported policy version".into());
         }
         Ok(())
+    }
+
+    /// Copy fixed coordinates from this step's input without growing the
+    /// executable graph or concatenating an extra row on every decision.
+    pub(super) fn with_retained_inputs(mut self, columns: &[usize]) -> Result<Self, String> {
+        if columns.len() > MAX_WIDTH
+            || (!self.retained_inputs.is_empty() && self.retained_inputs != columns)
+        {
+            return Err("incompatible retained policy inputs".into());
+        }
+        self.retained_inputs = columns.to_vec();
+        self.shape()?;
+        Ok(self)
     }
 
     pub fn prepare(&self) -> Result<Prepared, String> {
@@ -511,9 +554,17 @@ impl Model {
             }
         };
         budget.reserve(0, outputs, outputs * size_of::<f64>())?;
+        let retained = &self.retained_inputs;
+        if retained.windows(2).any(|pair| pair[0] >= pair[1])
+            || retained.last().is_some_and(|&i| i >= inputs.min(outputs))
+        {
+            return Err("invalid retained input columns".into());
+        }
+        budget.reserve(0, retained.len(), retained.len() * size_of::<usize>())?;
         Ok(Plan {
             inputs,
             output: vec![0.; outputs],
+            retained_inputs: retained.clone().into_boxed_slice(),
             engine,
         })
     }
@@ -537,6 +588,7 @@ enum Engine {
 struct Plan {
     inputs: usize,
     output: Vec<f64>,
+    retained_inputs: Box<[usize]>,
     engine: Engine,
 }
 
@@ -575,6 +627,9 @@ impl Plan {
         }
         if output.iter().any(|v| !v.is_finite()) {
             return Err("non-finite policy output".into());
+        }
+        for &i in &self.retained_inputs {
+            output[i] = input[i];
         }
         Ok(())
     }

@@ -122,19 +122,10 @@ impl Dataset {
         if self.invariant_inputs.is_empty() {
             return Ok(model);
         }
-        let n = self.schema.inputs.len();
-        let fixed = self.invariant_inputs.len();
-        let read = self.invariant_inputs.iter()
-            .map(|i| format!("x{i}")).collect::<Vec<_>>().join(",");
-        let merge = (0..n).map(|i| {
-            let source = self.invariant_inputs.iter().position(|&p| p == i).map_or(i, |j| n + j);
-            format!("x{source}")
-        }).collect::<Vec<_>>().join(",");
-        let carry = Model::rule(&read, self.width(), fixed)?;
-        Model::chain(vec![
-            Model::parallel(vec![model, carry])?,
-            Model::rule(&merge, n + fixed, n)?,
-        ])
+        if model.shape()? != (self.width(), self.schema.inputs.len()) {
+            return Err("Transition shape changed".into());
+        }
+        model.with_retained_inputs(&self.invariant_inputs)
     }
 
     pub fn interface(&self) -> Result<Interface,String> {

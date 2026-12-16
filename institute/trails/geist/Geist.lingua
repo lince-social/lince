@@ -166,7 +166,6 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 | 08 | Extend | **Use any suitable reading in a Condition. Map typed arguments to every delegable operation in a Consequence.** Invoke a binding from a Rule or Program, read a Signal, start bounded work on Cell startup and retain offline rules. See `engine/src/karma_geist.rs`, `cell/src/geist/activation.rs`, `learning/karma/` and migration `0053_karma_events_and_geist.sql`. |
 | 09 | Extend | **Use the same typed inputs, outputs and conversions with a Command, service or prepared model.** Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
 | 10 | Integrate | Learn from settled transitions and compare cached and independent forecasts against the simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
-| 11 | Integrate | Page through scoped world observations and dependencies, revalidate grants and invalidate changed evidence. See `journal/src/model/query/`, `journal/src/model/context/` and `interface/src/scene_doc/fiote_context.rs`. |
 | 15 | Extend | **Make one chair follow a triangle, jump on activation and respond to speech through reusable controls.** Run assisted and unassisted policies, including a bridge, chair and waiting policy, and compare on another scene. See `scenarios/`, `site/project/scenario.rs` and `matrix.rs`. |
 | 16 | Extend | **Check access and effects across callers, migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
 
@@ -195,7 +194,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 
 ### A whole place as the subject
 
-- [11 A whole world within reach](11-context.lingua) develops focused access to large scenes through bounded queries, dependencies and local decisions.
 - [15 Other ways a world can act](15-scenarios.lingua) explores stones building a bridge, a chair resisting a push and further experiments.
 - [16 Integration and evidence](16-verification.lingua) describes how to verify individual capabilities and the complete experience.
 

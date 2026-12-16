@@ -37,7 +37,8 @@ fn operations() -> &'static Keys {
         for family in ["engine","protein","selection","desktop-reads","workspace",
             "presentation","document","component","controls","bench","media",
             "shortcuts","services","design","laboratory-members","organ","castle",
-            "placement","mesh","transfer-simulation","imported","desk",
+            "placement","mesh","transfer-simulation","imported","desk","files","display",
+            "studio","controller","controller-file","controller-service",
             "simulation","simulation-edits","simulation-reads"]
         {
             let owner = client(family).expect("Known source family");
@@ -49,6 +50,11 @@ fn operations() -> &'static Keys {
                     "Resolve ambiguous owner address in {family}");
             }
         }
+        // Other reply variants share the events cursor. A read of events
+        // cannot attest to any one of those frame types, but notifications
+        // has a separate operator-only read.
+        let key = route::key("services","replies","notifications").expect("Operator notifications key");
+        assert!(keys.entry("services".into()).or_default().insert("notifications".into(),key).is_none());
         keys
     })
 }

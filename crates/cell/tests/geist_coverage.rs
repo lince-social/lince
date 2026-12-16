@@ -32,6 +32,8 @@ mod management;
 mod media;
 #[path = "geist_coverage/records.rs"]
 mod records;
+#[path = "geist_coverage/edits.rs"]
+mod edits;
 #[path = "geist_coverage/transfers.rs"]
 mod transfers;
 #[path = "geist_coverage/projections.rs"]
@@ -150,6 +152,10 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
         }};
     }
     group!(records,out,out.extend(Box::pin(records::exercise()).await));
+    group!(scalar_edits,out,Box::pin(edits::scalar(&mut out)).await);
+    group!(record_text,out,Box::pin(edits::text(&mut out)).await);
+    group!(work_edits,out,Box::pin(edits::work(&mut out)).await);
+    group!(assertion_edits,out,Box::pin(edits::assertions(&mut out)).await);
     #[cfg(target_os="linux")]
     group!(train_request,out,Box::pin(management::laboratory_request(&mut out,"train")).await);
     #[cfg(target_os="linux")]

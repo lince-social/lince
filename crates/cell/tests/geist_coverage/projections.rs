@@ -99,7 +99,7 @@ pub(super) async fn calendar(out:&mut Receipts) {
     let uid=record(&engine,"manual").await;
     let now=nucleus::execution::now();
     let due=now.format("%Y-%m-%d").to_string();
-    engine.act(Action::ChangeRecord{request:Edit{id:nucleus::new_uid("change"),record_uid:uid.clone(),
+    engine.act(Action::ChangeRecord{request:Edit{id:nucleus::new_uid("op"),record_uid:uid.clone(),
         mutation:Mutation::Work{field:WorkField::Due,value:json!(due)}}},None).await.unwrap();
     let rolling=nucleus::projection::RollingWindow{past_days:1,future_days:2,timezone:"UTC".into()};
     let fixed=rolling.resolve(now.timestamp_millis()).unwrap();

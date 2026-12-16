@@ -457,13 +457,26 @@ async fn maps(dir: &Path, host: &mut Private, cases: &mut Cases) {
     for key in [0xff0d, 0xff53, 0xff54, 0xff0d] {
         d.press(key);
     }
+    // Panning itself refreshes the visible map. Inspect those requests
+    // before arming the download so the empty-outbox assertion below
+    // checks the review alone. Neither refresh may write or use location.
+    for event in d.w().store.out.drain(..) {
+        if let Bus::Run { spec, .. } = event
+            && let Some(input) = spec.strip_prefix(castle::VIEW)
+        {
+            assert!(matches!(
+                serde_json::from_str::<Task>(input).unwrap(),
+                Task::Paint { .. } | Task::Feed(_)
+            ));
+        }
+    }
     d.click(Role::Button, button).unwrap();
     d.click(Role::Button, "Save selected area offline").unwrap();
     let (id, spec) = check(&mut d, cases, "space-view/Download", Value::Null);
     let task: Task = serde_json::from_str(spec.strip_prefix(castle::VIEW).unwrap()).unwrap();
     assert!(matches!(task,Task::Download{area,camera} if area.valid() && camera.valid()));
     // Exercise cancellation without starting tile transfers.
-    d.w().stop(id);
+    d.click(Role::Button, "Cancel download").unwrap();
     assert!(
         d.w()
             .store

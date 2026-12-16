@@ -6,6 +6,9 @@ use lince_content::{rows::Role, vocab::{Lod, Mods}};
 use lince_journal::model::ModelStore;
 use lince_scene::{doc::relation, ids::RecordId};
 
+#[cfg(unix)]
+mod carriage;
+
 struct Bench {
     engine: Arc<engine::Engine>,
     stage: StageDouble,
@@ -215,11 +218,7 @@ async fn carriage(b: &mut Bench, cases: &mut Cases) {
 
     let args = json!({"selection":"Carriage","axis":0,"position_m":0.8,"duration_ns":2000000000});
     assert!(b.send(Intent::Check(b.call("bench/target", args.clone()))).await.is_err());
-    b.stage.click(Role::TextInput, "Scene selection").unwrap();
-    b.stage.press_key('a' as u32, Mods(Mods::CTRL));
-    b.stage.text("Carriage");
-    b.stage.click(Role::Button, "Attach rail drive").unwrap();
-    b.stage.pump();
+    attach_drive(b);
     let rail = b.position().await;
     assert_eq!(rail["drive"]["member"], "bench/target");
     let simulation = b.publish("bench/target", args).await;
@@ -234,10 +233,17 @@ async fn carriage(b: &mut Bench, cases: &mut Cases) {
     cases.save("motions", "target", receipt);
 }
 
-pub(super) async fn exercise(cases: &mut Cases) {
-    let root = tempfile::tempdir().unwrap();
-    let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
-    cell::geist::install(&engine, "private".into(), root.path().to_owned()).unwrap();
+fn attach_drive(b: &mut Bench) {
+    b.stage.click(Role::TextInput, "Scene selection").unwrap();
+    b.stage.press_key('a' as u32, Mods(Mods::CTRL));
+    b.stage.text("Carriage");
+    b.stage.click(Role::Button, "Attach rail drive").unwrap();
+    b.stage.pump();
+}
+
+async fn mount(
+    root: &std::path::Path, engine: Arc<engine::Engine>,
+) -> (Bench, Lease, String, String) {
     let uid = engine.act(engine::actions::Action::CreateRecord {
         slug: None, kind: nucleus::RecordKind::Plain, head: "Base".into(),
         body: String::new(), quantity: 1.,
@@ -246,19 +252,26 @@ pub(super) async fn exercise(cases: &mut Cases) {
     let (mut doc, ids) = relation::arm_mechanism();
     let record = RecordId(uid.strip_prefix("r_").and_then(Pid::from_ulid).unwrap());
     doc.placements.get_mut(&ids.base).unwrap().record = Some(record);
-    let path = root.path().join("workspace-joint").join(pid.to_string());
+    let path = root.join("workspace-joint").join(pid.to_string());
     drop(ModelStore::create_dir(&path, doc).unwrap());
 
     let (content, block) = headless_content(lince_stage::text::font::ui_font_db().unwrap()).unwrap();
     let mut stage = StageDouble::new(content, block, [1720.,8192.]);
-    let _lease = attach(&engine, stage.w().poster(), true).unwrap();
-    bench_castle::install(stage.w(), root.path());
+    let lease = attach(&engine, stage.w().poster(), true).unwrap();
+    bench_castle::install(stage.w(), root);
     crate::areas::placed(stage.w(), 1, pid);
     assert!(joint::declare(stage.w(), 1, joint::KIND, joint::TITLE, &[], pid, 0));
     stage.place(1, [0.,0.], [1600.,7900.], Lod::Live);
     stage.attach();
-    let mut b = Bench {engine, stage, subject:pid.ulid()};
-    Box::pin(groups(&mut b, &uid, &ids.base.pid().ulid(), cases)).await;
+    (Bench {engine, stage, subject:pid.ulid()}, lease, uid, ids.base.pid().ulid())
+}
+
+pub(super) async fn exercise(cases: &mut Cases) {
+    let root = tempfile::tempdir().unwrap();
+    let engine = Arc::new(engine::Engine::open_memory().await.unwrap());
+    cell::geist::install(&engine, "private".into(), root.path().to_owned()).unwrap();
+    let (mut b, _lease, uid, base) = mount(root.path(), engine).await;
+    Box::pin(groups(&mut b, &uid, &base, cases)).await;
     Box::pin(move_object(&mut b, cases)).await;
     Box::pin(carriage(&mut b, cases)).await;
 }

@@ -842,3 +842,6 @@ impl Transfer {
         Ok(dst)
     }
 }
+
+#[cfg(test)]
+mod tests;

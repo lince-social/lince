@@ -43,6 +43,59 @@ fn analytic_pendulum_extremes_direction_and_work() {
 }
 
 #[test]
+fn finite_bob_reports_anchor_closure_separately_from_angular_integration() {
+    use lince_dynamics::jointed::{Mass, Rig, hinged_arms};
+    // One kilogram cube with a massless 1 m support. The centre impulse
+    // creates angular velocity only once the solver enforces the offset pin.
+    let bob = Mass::solid_box([0.2; 3], 125., "Uniform test cube".into());
+    let inertia = 1. + (0.2_f64.powi(2) + 0.2_f64.powi(2)) / 12.;
+    let speed = 0.2 / inertia;
+    let energy = 0.5 * inertia * speed * speed;
+    let expected_peak = (1. - energy / 9.81).acos();
+    for dt in [MS, MS / 2] {
+        let mut fixture = hinged_arms(1, &bob, None, [1, 2]);
+        fixture.step = dt as f64 / SECOND as f64;
+        fixture.gravity = [0., -9.81, 0.];
+        fixture.bodies[1].at = [0., -1., 0.];
+        fixture.bodies[1].half = [0.1; 3];
+        fixture.hinges[0].anchors[1] = [0., 1., 0.];
+        let mut rig = Rig::new(fixture).unwrap();
+        let linear = rig.hinge_impulse(0, 2, [0., -1., 0.], 0.2, 0.2).unwrap();
+        assert_eq!(linear, [0.2, 0., 0.]);
+        let (mut old_angle, mut old_speed) = (0., speed);
+        let (mut closure_m, mut drift_j) = (0_f64, 0_f64);
+        let mut peak = None;
+        for tick in 0..SECOND / dt {
+            rig.step();
+            let state = rig.state(1).unwrap();
+            let angle = rig.turn(1).unwrap();
+            let rate = state.spin[2];
+            assert!(angle.is_finite() && rate.is_finite());
+            if tick == 0 {
+                assert!((rate - speed).abs() < 5e-4, "resolved speed {rate} rad/s");
+            }
+            let [x, y, z] = state.at;
+            let error = (x - angle.sin()).hypot(y + angle.cos()).hypot(z);
+            assert!(error.is_finite());
+            closure_m = closure_m.max(error);
+            // Project onto the ideal circular path so a drifting pin cannot
+            // be counted again as a change in gravitational potential.
+            let angular_energy = 0.5 * inertia * rate * rate + 9.81 * (1. - angle.cos());
+            drift_j = drift_j.max((angular_energy - energy).abs());
+            if rate <= 0. {
+                peak = Some(old_angle + (angle - old_angle) * old_speed / (old_speed - rate));
+                break;
+            }
+            (old_angle, old_speed) = (angle, rate);
+        }
+        let peak_error = (peak.expect("first reversal") - expected_peak).to_degrees().abs();
+        assert!(closure_m < 1e-4, "step {dt} ns, anchor closure {closure_m} m");
+        assert!(drift_j < 5e-4, "step {dt} ns, angular energy drift {drift_j} J");
+        assert!(peak_error < 0.01, "step {dt} ns, turning angle error {peak_error} degrees");
+    }
+}
+
+#[test]
 fn hovering_and_cancelling_weight_have_different_effects() {
     let mut board = Board {
         mass_kg: 0.20,
@@ -65,10 +118,10 @@ fn visit_edges_are_independent_of_display_pause_and_reopen() {
     let whole = visit().unwrap();
     let rises = [0, 1000, 2000, 2700, 2900, 3100, 3300, 4000].map(|t| t * MS);
     assert_eq!(whole.driver_rises_ns, rises);
-    assert_eq!(
-        whole.override_edges.as_slice(),
-        greeting(2700 * MS).unwrap().0.as_slice()
-    );
+    let edges = [2700, 2800, 2900, 3000, 3100, 3200, 3300, 3400]
+        .map(|t| (t * MS, t % 200 == 100));
+    assert_eq!(greeting(2700 * MS), Some((edges, 3500 * MS)));
+    assert_eq!(whole.override_edges, edges);
     assert_eq!(whole.impulses, 1);
     assert!((whole.energy_j - 0.020).abs() < 1e-12);
     assert_eq!(whole.evaluations, 2);
@@ -93,6 +146,7 @@ fn visit_edges_are_independent_of_display_pause_and_reopen() {
         fork.advance_to(3150 * MS).unwrap();
         assert_eq!(paused, fork.save().unwrap());
         let mut restored = VisitTrial::reopen(&paused).unwrap();
+        assert_eq!(restored.trace().override_edges, edges[..5]);
         assert_eq!(restored.trace().override_edges.len(), 5);
         restored.advance_to(3500 * MS).unwrap();
         assert_eq!(restored.trace().override_edges.len(), 8);

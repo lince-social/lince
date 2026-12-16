@@ -690,6 +690,58 @@ mod tests {
     }
 
     #[test]
+    fn replaced_and_blocked_rail_never_falls_back_to_a_placement_edit() {
+        use lince_journal::model::{Edit, ModelStore};
+        use lince_laboratory::geist::control::scene::motion::{Drive, Settings};
+        use lince_scene::doc::{Pose, relation};
+        let temp = tempfile::tempdir().unwrap();
+        let dir = temp.path().join("joint").join("placement");
+        std::fs::create_dir_all(&dir).unwrap();
+        let (doc, ids) = relation::arm_mechanism();
+        drop(ModelStore::create_dir(&dir, doc.clone()).unwrap());
+        let mut session = Session {
+            owner: Joint::open(&dir).unwrap(),
+            controller: control::Host::default(),
+        };
+        let target = json!({"selection":"Carriage","axis":0,"position_m":0.8,"duration_ns":2_000_000_000u64});
+        let check = request("bench/target", target.clone(), Operation::Check);
+        let read = request("bench/position", json!({"selection":"Carriage","axis":0}), Operation::Read);
+        let mut settings = Settings::default();
+        settings.program.stops_m.insert(0,[0.,0.2]);
+        Motor::attach::<Joint>(&mut session.controller, session.owner.model().unwrap(), "Carriage", 0,
+            settings, Drive { axis:0, stiffness:100., damping:20., max_effort:10. }, 20_000_000).unwrap();
+        let approved = perform(&mut session, &dir, &check, &|| false).unwrap();
+        let apply = request("bench/target", target, approve(approved["guard"].clone()));
+        let blocked = perform(&mut session, &dir, &apply, &|| false).unwrap();
+        let report = &blocked["outcome"]["tracking"];
+        assert_eq!(report["requested_m"],0.8);
+        assert_eq!(report["position_m"],0.2);
+        assert_eq!(report["applied_effort_n"],10.);
+        assert!(report["bounded_steps"].as_u64().unwrap() > 0);
+        assert_eq!(session.owner.model().unwrap().document(), &doc);
+        session.controller.reset();
+
+        // Replace the old distance, key and concentric mates with a single
+        // prismatic joint. The occurrence and its current position are the same.
+        let mut replacement = relation::relation("Travel", ids.arm, relation::Motion::Prismatic,
+            Pose::IDENTITY, relation::rail_frame());
+        replacement.value = 0.2;
+        replacement.limits = Some(relation::Limits { lower: 0., upper: 1. });
+        let ops = relation::edit(&doc, ids.carriage, vec![replacement], None).unwrap();
+        let store = session.owner.model().unwrap();
+        store.accept(&Edit { request:"Replace rail".into(), actor:None, ops }).unwrap();
+        let replaced = store.document().clone();
+        let now = perform(&mut session, &dir, &read, &|| false).unwrap();
+        assert_eq!(now["rail"]["relation"],"Travel");
+        assert_eq!(now["position_m"],0.2);
+        assert!(now["drive"].is_null());
+        assert!(perform(&mut session, &dir, &apply, &|| false).is_err());
+        assert!(perform(&mut session, &dir, &check, &|| false).is_err());
+        assert_eq!(session.owner.model().unwrap().document(), &replaced);
+        assert!(session.controller.proposal.is_none());
+    }
+
+    #[test]
     fn desktop_shares_the_native_candidate_and_rechecks_generation_and_release() {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().join("joint").join("placement");

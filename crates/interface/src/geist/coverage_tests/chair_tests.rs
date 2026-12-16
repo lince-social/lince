@@ -15,7 +15,7 @@ use lince_scene::{
 mod clock;
 mod voice;
 
-mod identity {
+pub(super) mod identity {
     include!(concat!(env!("CARGO_MANIFEST_DIR"), "/../engine/tests/support/karma.rs"));
 }
 
@@ -138,7 +138,7 @@ struct Fixture {
     _root: tempfile::TempDir,
 }
 
-async fn pump<T>(stage: &mut StageDouble, future: impl Future<Output = T>) -> T {
+pub(super) async fn pump<T>(stage: &mut StageDouble, future: impl Future<Output = T>) -> T {
     tokio::pin!(future);
     tokio::time::timeout(Duration::from_secs(35), async {
         loop {

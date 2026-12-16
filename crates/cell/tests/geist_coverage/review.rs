@@ -92,7 +92,6 @@ impl Principal {
             },
             "trust-analysis"=>args["person"]=json!(self.person),
             "workspace"=>args["request"]["client"]=json!(engine::workspace_sync::Client::default()),
-            "preview-karma-reading"=>args["source"]=json!("@receipt-sample + 1"),
             "preview-karma-habit"=>args["input"]=json!(engine::karma_habits::Input::default()),
             "preview-karma-schedule-dates"=>{
                 args["timezone"]=json!("UTC");
@@ -217,6 +216,12 @@ pub(super) async fn run_action(engine:&Engine,name:&str,action:Action,args:Value
 pub(super) async fn read(engine:&Engine, action:Action, call:Value) -> Result<Value,String> {
     let native = engine.act(action,None).await.map_err(|e|format!("Read fixture: {e}"))?;
     let reference = json!(native.data);
+    if call["member"]=="preview-karma-reading" {
+        assert_eq!(reference["source"],"@inventory + 1");
+        assert_eq!(reference["value"],"1");
+        assert_eq!(reference["at"],nucleus::execution::now().to_rfc3339());
+        assert!(native.facts.is_empty());
+    }
     if reference.is_null() || native.created.is_some() {
         return Err("Missing native read reference".into());
     }

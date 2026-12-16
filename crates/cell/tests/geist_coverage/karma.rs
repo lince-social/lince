@@ -238,6 +238,15 @@ pub(super) async fn quantity_preview(out:&mut Receipts) {
     let (engine,_dir)=signed().await;
     let target=record(&engine,"inventory").await;
     record(&engine,"destination").await;
+    // PreviewKarmaReading contains the evaluation instant. Compare both
+    // complete payloads against the same clock and unchanged zero balance.
+    let clock=nucleus::execution::Execution::new([19;32],
+        nucleus::execution::now().timestamp_millis()).unwrap();
+    let source="@inventory + 1";
+    let sample=clock.scope(review::run_action(&engine,"preview-karma-reading",
+        Action::PreviewKarmaReading{source:source.into()},json!({"source":source}))).await.unwrap();
+    assert_eq!(store::records::quantity(&engine.store.pool,&target).await.unwrap().unwrap(),store::exact::zero());
+    out.insert("engine/preview-karma-reading".into(),sample);
     let fields=["@inventory + 1","always","@destination"]
         .map(|s|RuleFieldInput::Text{source:s.into()});
     let mut request=Preview{

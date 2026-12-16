@@ -14,11 +14,20 @@ fn defining<'a>(schema: &'a Value, mut shape: &'a Value) -> Option<&'a Value> {
 
 // Build *this* nested variant under the declared parent. Checking a
 // parent's first possible sample cannot attest to any of its siblings.
-fn nested(schema: &Value, args: &mut Value, path: &str, tag: &str, member: &str) -> Option<()> {
+fn nested(schema:&Value, args:&mut Value, path:&str, selectors:&Value, tag:&str, member:&str) -> Option<()> {
     let mut shape = &schema["schema"];
     let mut slot = args;
+    let mut cursor=String::new();
     for field in path.strip_prefix('/')?.split('/') {
         shape = defining(schema, shape)?;
+        if let Some((key,select))=selectors.as_object().and_then(|map|map.iter().find(|(key,_)|
+            key.rsplit_once('/').is_some_and(|(prefix,_)|prefix==cursor))) {
+            let (_,discriminator)=key.rsplit_once('/')?;
+            shape=shape.get("oneOf").or_else(||shape.get("anyOf"))?.as_array()?.iter()
+                .find(|v|v["properties"][discriminator]["const"]==*select
+                    || v["properties"][discriminator]["enum"][0]==*select)?;
+            *slot=cases::example(schema,shape,0,&mut 2048)?;
+        }
         if field == "*" {
             shape = shape.get("items")?;
             *slot = json!([null]);
@@ -27,6 +36,8 @@ fn nested(schema: &Value, args: &mut Value, path: &str, tag: &str, member: &str)
             shape = shape.get("properties")?.get(field)?;
             slot = slot.as_object_mut()?.entry(field).or_insert(Value::Null);
         }
+        cursor.push('/');
+        cursor.push_str(field);
     }
     let body = defining(schema, shape)?;
     let variant = body.get("oneOf").or_else(||body.get("anyOf"))?.as_array()?.iter()
@@ -123,7 +134,7 @@ pub(super) async fn exercise(
     let mut args = cases::example(&schema,&schema["schema"],0,&mut 2048)
         .ok_or("No bounded sample for the enclosing Action")?;
     if let Some(path) = parent["path"].as_str() {
-        nested(&schema,&mut args,path,tag.ok_or("Missing nested tag")?,member)
+        nested(&schema,&mut args,path,&parent["selectors"],tag.ok_or("Missing nested tag")?,member)
             .ok_or("No bounded sample for the nested variant")?;
     }
     seed(&mut args,uid);
@@ -132,6 +143,11 @@ pub(super) async fn exercise(
         .map_err(|e|format!("Typed Action needs a specific fixture: {e}"))?;
     let wire = serde_json::to_value(&action).map_err(|e|e.to_string())?;
     if let Some(path) = parent["path"].as_str() {
+        for (pointer,expected) in parent["selectors"].as_object().into_iter().flatten() {
+            if wire.pointer(pointer)!=Some(expected) {
+                return Err(format!("Wrong enclosing command at {pointer}"));
+            }
+        }
         let selected = path.replace("/*","/0");
         if wire.pointer(&selected).and_then(|v| v.get(tag?)).and_then(Value::as_str) != Some(member) {
             return Err("Selected subcommand did not round trip".into());

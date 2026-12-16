@@ -524,6 +524,20 @@ fn main() {
             "content":attribute(&item.attrs,"content"),"fields":entries,"metadata":metadata});
         if let Some((operation, path)) = nested.get(family) {
             row["parent"] = json!({"family":"engine","member":operation,"path":path});
+            // A pointer alone is ambiguous for nested tagged commands.
+            // Record the concrete discriminators at every enclosing level.
+            let selectors=match family {
+                "engine.trust-claims" => json!({"/request/kind":"claims"}),
+                "engine.trust-recipes" => json!({"/request/kind":"claims","/request/request/kind":"recipes"}),
+                "engine.trust-remote" => json!({"/request/kind":"remote"}),
+                "engine.trust-serving" => json!({"/request/kind":"serving"}),
+                "engine.trust-custody" => json!({"/request/kind":"custody"}),
+                "engine.receipt-delivery" => json!({"/request/kind":"delivery"}),
+                "engine.workspace-record-edit" => json!({"/request/command/operation":"preview",
+                    "/request/command/change/operation":"edit_record"}),
+                _ => Value::Null,
+            };
+            if !selectors.is_null() { row["parent"]["selectors"]=selectors; }
         }
         if family=="services.command" {
             row["parent"] = json!({"family":"services","member":"command","path":"/request"});
@@ -927,6 +941,16 @@ fn handlers(sources: &mut Sources) -> Value {
         ("services", "transport/src/protocol/arguments.rs", "frame_arguments"),
         ("services", "transport/src/terminal/commands.rs", "request handle start active"),
         ("engine", "engine/src/commands.rs", "save_command command_definition"),
+        ("engine", "engine/src/workspace_sync.rs", "workspace_request workspace_preview_on"),
+        ("engine", "engine/src/workspace_sync/edit.rs", "validate stage_workspace_edits"),
+        ("engine", "engine/src/trust_analysis/commands.rs", "trust_analysis_command"),
+        ("engine", "engine/src/trust_analysis/claims.rs", "profile_claim_command"),
+        ("engine", "engine/src/trust_analysis/summaries.rs", "claim_recipe_command"),
+        ("engine", "engine/src/trust_analysis/custody.rs", "evidence_custody_command"),
+        ("engine", "engine/src/trust_analysis/serving.rs", "evidence_serving_command"),
+        ("engine", "engine/src/trust_analysis/remote/commands.rs", "remote_trust_command"),
+        ("engine", "engine/src/transfer_receipts/commands.rs", "transfer_receipt_command"),
+        ("engine", "engine/src/transfer_receipts/delivery.rs", "receipt_delivery_command"),
         ("geist", "cell/src/geist/composition.rs", "read check apply"),
         (
             "services",

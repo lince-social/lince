@@ -66,6 +66,611 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "outbox.Assert.assertion": {
+      "cases": {
+        "positive": "889b6e78ba85dc288dcfe3b8f928d8af28e2e8b0960700ef1b65c1b14fda132a/positive",
+        "refusal": "889b6e78ba85dc288dcfe3b8f928d8af28e2e8b0960700ef1b65c1b14fda132a/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "assertion",
+      "operation": "889b6e78ba85dc288dcfe3b8f928d8af28e2e8b0960700ef1b65c1b14fda132a",
+      "reason": "Append a typed assertion with the selected subject and predicate through the edit journal.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action"
+      ]
+    },
+    "outbox.Retract.retract_assertion": {
+      "cases": {
+        "positive": "f2cc0222830f077aede1a1bc958de5735abedd1854054b2de65f3524a5dd8012/positive",
+        "refusal": "f2cc0222830f077aede1a1bc958de5735abedd1854054b2de65f3524a5dd8012/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "retract_assertion",
+      "operation": "f2cc0222830f077aede1a1bc958de5735abedd1854054b2de65f3524a5dd8012",
+      "reason": "Retract the selected assertion after resolving its identity.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_uid"
+      ]
+    },
+    "outbox.Number.number_assertion": {
+      "cases": {
+        "positive": "313e251532c275dc41965e8e39098b52a85d51b70cd177ec590dc97039ebad93/positive",
+        "refusal": "313e251532c275dc41965e8e39098b52a85d51b70cd177ec590dc97039ebad93/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "number_assertion",
+      "operation": "313e251532c275dc41965e8e39098b52a85d51b70cd177ec590dc97039ebad93",
+      "reason": "Order an assertion through the same subject's mutation journal.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action"
+      ]
+    },
+    "outbox.CreateThread.create-thread": {
+      "cases": {
+        "positive": "f85509e6caf0cf8dc5c1ad6d239f701dd062014aab906580b1a6641903727b29/positive",
+        "refusal": "f85509e6caf0cf8dc5c1ad6d239f701dd062014aab906580b1a6641903727b29/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create-thread",
+      "operation": "f85509e6caf0cf8dc5c1ad6d239f701dd062014aab906580b1a6641903727b29",
+      "reason": "Resolve the target and add a thread with the chosen title.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.CreateMessage.create-message": {
+      "cases": {
+        "positive": "e5652be217baba80616dc1d214e93ed875efedeb0598a1304de651210f487137/positive",
+        "refusal": "e5652be217baba80616dc1d214e93ed875efedeb0598a1304de651210f487137/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create-message",
+      "operation": "e5652be217baba80616dc1d214e93ed875efedeb0598a1304de651210f487137",
+      "reason": "Create a finished message without attachments in the selected thread.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.PostMessage.create-message": {
+      "cases": {
+        "positive": "e5652be217baba80616dc1d214e93ed875efedeb0598a1304de651210f487137/positive",
+        "refusal": "e5652be217baba80616dc1d214e93ed875efedeb0598a1304de651210f487137/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create-message",
+      "operation": "e5652be217baba80616dc1d214e93ed875efedeb0598a1304de651210f487137",
+      "reason": "The composed note resolves mentions and structured parts before creating the finished message.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards/threads.rs::post_body",
+        "interface/src/adapter/boards/threads.rs::message_parts"
+      ]
+    },
+    "outbox.Stop.fiote": {
+      "cases": {
+        "positive": "a8862a6a1a676e05b4888c0ec06a657b6c59cfb557f754dee78a914baa9cebc2/positive",
+        "refusal": "a8862a6a1a676e05b4888c0ec06a657b6c59cfb557f754dee78a914baa9cebc2/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "services",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "fiote",
+      "operation": "a8862a6a1a676e05b4888c0ec06a657b6c59cfb557f754dee78a914baa9cebc2",
+      "reason": "A stop targets the current assistant thread through the Fiote service.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action"
+      ]
+    },
+    "outbox.CreateLingua.create_vocabulary": {
+      "cases": {
+        "positive": "916c29c34c15115c76b1f885252357d6d2114d91aa0dc2cd3814dc6b1e58b514/positive",
+        "refusal": "916c29c34c15115c76b1f885252357d6d2114d91aa0dc2cd3814dc6b1e58b514/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create_vocabulary",
+      "operation": "916c29c34c15115c76b1f885252357d6d2114d91aa0dc2cd3814dc6b1e58b514",
+      "reason": "Create the named vocabulary on the resolved Organ.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.CreateConcept.create-concept": {
+      "cases": {
+        "positive": "cf27217aaf93db2a14144f356154d01401111738d7ccf3abdf9700ceba5e2dbc/positive",
+        "refusal": "cf27217aaf93db2a14144f356154d01401111738d7ccf3abdf9700ceba5e2dbc/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create-concept",
+      "operation": "cf27217aaf93db2a14144f356154d01401111738d7ccf3abdf9700ceba5e2dbc",
+      "reason": "Add the named concept to the identified vocabulary.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.SetIdentity.set-identity": {
+      "cases": {
+        "positive": "09fdf0051dabd6c15f63e1f91de0e05a85e6fd119106cb5f5e256bd10aa6b0af/positive",
+        "refusal": "09fdf0051dabd6c15f63e1f91de0e05a85e6fd119106cb5f5e256bd10aa6b0af/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "set-identity",
+      "operation": "09fdf0051dabd6c15f63e1f91de0e05a85e6fd119106cb5f5e256bd10aa6b0af",
+      "reason": "Associate the selected Record with the resolved concept.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.AddTerm.add_term": {
+      "cases": {
+        "positive": "6b10a72fea9d6b009ea24aed5fd369074375cc84e21151dcdcb2e44ba02a9a18/positive",
+        "refusal": "6b10a72fea9d6b009ea24aed5fd369074375cc84e21151dcdcb2e44ba02a9a18/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "add_term",
+      "operation": "6b10a72fea9d6b009ea24aed5fd369074375cc84e21151dcdcb2e44ba02a9a18",
+      "reason": "Submit the term and language under the resolved concept.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.ReviseDefinition.revise_definition": {
+      "cases": {
+        "positive": "1a71434a00985c0ffba35a60eef026b2e67d8949ead18371d2797c315a2faef9/positive",
+        "refusal": "1a71434a00985c0ffba35a60eef026b2e67d8949ead18371d2797c315a2faef9/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "revise_definition",
+      "operation": "1a71434a00985c0ffba35a60eef026b2e67d8949ead18371d2797c315a2faef9",
+      "reason": "Load the existing vocabulary revision and submit the replacement definition against that revision.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Publish.publish": {
+      "cases": {
+        "positive": "67bcb34873ad8c765f356f42d12896315ebc7d5f3d08404fda37423e29c125bd/positive",
+        "refusal": "67bcb34873ad8c765f356f42d12896315ebc7d5f3d08404fda37423e29c125bd/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "publish",
+      "operation": "67bcb34873ad8c765f356f42d12896315ebc7d5f3d08404fda37423e29c125bd",
+      "reason": "Publication targets the selected vocabulary.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.Withdraw.withdraw": {
+      "cases": {
+        "positive": "f0528e68434ddd80b205798dc97bb8ac79427407ad5ada41b71db13c068c5df5/positive",
+        "refusal": "f0528e68434ddd80b205798dc97bb8ac79427407ad5ada41b71db13c068c5df5/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "withdraw",
+      "operation": "f0528e68434ddd80b205798dc97bb8ac79427407ad5ada41b71db13c068c5df5",
+      "reason": "Withdraw the specified vocabulary publication.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.Adopt.adopt": {
+      "cases": {
+        "positive": "31abf28ea31cc9e81e7aefa87b62cd27126e3c05ca1e5a886d6e2555d376ea73/positive",
+        "refusal": "31abf28ea31cc9e81e7aefa87b62cd27126e3c05ca1e5a886d6e2555d376ea73/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "adopt",
+      "operation": "31abf28ea31cc9e81e7aefa87b62cd27126e3c05ca1e5a886d6e2555d376ea73",
+      "reason": "Adoption uses the resolved Organ and selected published revision.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.AdoptPackage.adopt_package": {
+      "cases": {
+        "positive": "ef8f15e90afef3952d680d7b731c1830a02a2d072d0c877152d7bc5b568e5ceb/positive",
+        "refusal": "ef8f15e90afef3952d680d7b731c1830a02a2d072d0c877152d7bc5b568e5ceb/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "adopt_package",
+      "operation": "ef8f15e90afef3952d680d7b731c1830a02a2d072d0c877152d7bc5b568e5ceb",
+      "reason": "Adopt the supplied package under the selected Organ.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.ImportTranslations.import_translations": {
+      "cases": {
+        "positive": "9af9f84cf885f761dd98a5d379a6a343062df05cfa099a10a36f9fa886b17ddb/positive",
+        "refusal": "9af9f84cf885f761dd98a5d379a6a343062df05cfa099a10a36f9fa886b17ddb/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "import_translations",
+      "operation": "9af9f84cf885f761dd98a5d379a6a343062df05cfa099a10a36f9fa886b17ddb",
+      "reason": "Apply the chosen translation package through the vocabulary owner.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.SetLanguage.set_language": {
+      "cases": {
+        "positive": "6aaed3744d9334a4aa38b25252b3efc37a37941576468926953eefa0ab50c149/positive",
+        "refusal": "6aaed3744d9334a4aa38b25252b3efc37a37941576468926953eefa0ab50c149/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "set_language",
+      "operation": "6aaed3744d9334a4aa38b25252b3efc37a37941576468926953eefa0ab50c149",
+      "reason": "The language selector forwards its language code.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.SetContext.set_terminology_context": {
+      "cases": {
+        "positive": "c88a63f2eb9734a8996dd7a3cd1eab88ed6eb46d5b31f837ecaf08110eeff0e1/positive",
+        "refusal": "c88a63f2eb9734a8996dd7a3cd1eab88ed6eb46d5b31f837ecaf08110eeff0e1/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "set_terminology_context",
+      "operation": "c88a63f2eb9734a8996dd7a3cd1eab88ed6eb46d5b31f837ecaf08110eeff0e1",
+      "reason": "The selector forwards its chosen terminology context.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.PreferTerm.prefer_term": {
+      "cases": {
+        "positive": "8286507e9bdb73ac2b970e0bb789def612832470d0051fd2950ec28eb99bb14f/positive",
+        "refusal": "8286507e9bdb73ac2b970e0bb789def612832470d0051fd2950ec28eb99bb14f/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "prefer_term",
+      "operation": "8286507e9bdb73ac2b970e0bb789def612832470d0051fd2950ec28eb99bb14f",
+      "reason": "Resolve the term and concept before recording the preference.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.UseWording.use_wording": {
+      "cases": {
+        "positive": "c8bca7b899b698102aeb603c8c9c3a5992c6345e23ffe4973db3ae4910d07841/positive",
+        "refusal": "c8bca7b899b698102aeb603c8c9c3a5992c6345e23ffe4973db3ae4910d07841/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "use_wording",
+      "operation": "c8bca7b899b698102aeb603c8c9c3a5992c6345e23ffe4973db3ae4910d07841",
+      "reason": "Store the reviewed wording for this concept.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.HideTerm.hide_term": {
+      "cases": {
+        "positive": "06da03eb879d88dc770a16ccbcb8e3314d763d1791eb8e98d1274ba76ccddb0d/positive",
+        "refusal": "06da03eb879d88dc770a16ccbcb8e3314d763d1791eb8e98d1274ba76ccddb0d/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "hide_term",
+      "operation": "06da03eb879d88dc770a16ccbcb8e3314d763d1791eb8e98d1274ba76ccddb0d",
+      "reason": "The selected term and visibility state travel together.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.RestoreOriginal.restore_original": {
+      "cases": {
+        "positive": "8adead64e3085710165a90d73fb1c80fb2526ddd140f927ded573375cbf1835f/positive",
+        "refusal": "8adead64e3085710165a90d73fb1c80fb2526ddd140f927ded573375cbf1835f/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "restore_original",
+      "operation": "8adead64e3085710165a90d73fb1c80fb2526ddd140f927ded573375cbf1835f",
+      "reason": "Restore original terminology on the selected concept.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.ResetWording.reset_terminology": {
+      "cases": {
+        "positive": "102ea3c63e5b3703e08cea5d4e70e58129a70b67f84c077d8e05918a1e9b26ba/positive",
+        "refusal": "102ea3c63e5b3703e08cea5d4e70e58129a70b67f84c077d8e05918a1e9b26ba/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "reset_terminology",
+      "operation": "102ea3c63e5b3703e08cea5d4e70e58129a70b67f84c077d8e05918a1e9b26ba",
+      "reason": "Clear the local terminology choice for this concept.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.BindFeature.bind_feature": {
+      "cases": {
+        "positive": "5e359ef2adebbfd41957286ee8f19be5bae83263107036c4b5642f31d959a7e9/positive",
+        "refusal": "5e359ef2adebbfd41957286ee8f19be5bae83263107036c4b5642f31d959a7e9/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "bind_feature",
+      "operation": "5e359ef2adebbfd41957286ee8f19be5bae83263107036c4b5642f31d959a7e9",
+      "reason": "The board uses the vocabulary owner's feature binding.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.CreateMeaning.create_concept": {
+      "cases": {
+        "positive": "34e7205668bbb0afacfc28c80695e5d4a2421e9a69507498c51091eb46405068/positive",
+        "refusal": "34e7205668bbb0afacfc28c80695e5d4a2421e9a69507498c51091eb46405068/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.vocabulary",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create_concept",
+      "operation": "34e7205668bbb0afacfc28c80695e5d4a2421e9a69507498c51091eb46405068",
+      "reason": "Submit a new concept using the reviewed definition and terminology.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act",
+        "interface/src/adapter/boards.rs::vocabulary"
+      ]
+    },
+    "outbox.KeepReference.reference": {
+      "cases": {
+        "positive": "5722ab6f47dd74d0962c2f50d88cec3a1391d427bd38883bb61a45a254e77488/positive",
+        "refusal": "5722ab6f47dd74d0962c2f50d88cec3a1391d427bd38883bb61a45a254e77488/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "reference",
+      "operation": "5722ab6f47dd74d0962c2f50d88cec3a1391d427bd38883bb61a45a254e77488",
+      "reason": "Preserve the selected source and item as a reference in the resolved Organ.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.install_archive": {
+      "cases": {
+        "positive": "5187cac7fbca988ecbe200d1e0b4b676847c7011b6bda0cca71bb2089f43a180/positive",
+        "refusal": "5187cac7fbca988ecbe200d1e0b4b676847c7011b6bda0cca71bb2089f43a180/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "install_archive",
+      "operation": "5187cac7fbca988ecbe200d1e0b4b676847c7011b6bda0cca71bb2089f43a180",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.replace_archive": {
+      "cases": {
+        "positive": "6e2c381cde0037a3be6f9e07548863b1eb9b9ebc98ecb14a790161fa7b6c4a84/positive",
+        "refusal": "6e2c381cde0037a3be6f9e07548863b1eb9b9ebc98ecb14a790161fa7b6c4a84/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "replace_archive",
+      "operation": "6e2c381cde0037a3be6f9e07548863b1eb9b9ebc98ecb14a790161fa7b6c4a84",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.remove_source": {
+      "cases": {
+        "positive": "aa784bf5e5976f91379a6e92c9cadd4d77de926e2a70e7363179e96d882a9cb3/positive",
+        "refusal": "aa784bf5e5976f91379a6e92c9cadd4d77de926e2a70e7363179e96d882a9cb3/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "remove_source",
+      "operation": "aa784bf5e5976f91379a6e92c9cadd4d77de926e2a70e7363179e96d882a9cb3",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.import_dump": {
+      "cases": {
+        "positive": "c65423f5cfc189f0a3eb96bceb92517592fc2ea13e0ae79bb9fba23b7d1f14dd/positive",
+        "refusal": "c65423f5cfc189f0a3eb96bceb92517592fc2ea13e0ae79bb9fba23b7d1f14dd/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "import_dump",
+      "operation": "c65423f5cfc189f0a3eb96bceb92517592fc2ea13e0ae79bb9fba23b7d1f14dd",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.import": {
+      "cases": {
+        "positive": "08d7fd285fa412629254952e9a2fd805029ac2bac81a30637f5a98b1237e0ce0/positive",
+        "refusal": "08d7fd285fa412629254952e9a2fd805029ac2bac81a30637f5a98b1237e0ce0/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "import",
+      "operation": "08d7fd285fa412629254952e9a2fd805029ac2bac81a30637f5a98b1237e0ce0",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.map_meaning": {
+      "cases": {
+        "positive": "6d99f6df3853eec196484432be1775ffa4dd543245d03442160a30266825a58f/positive",
+        "refusal": "6d99f6df3853eec196484432be1775ffa4dd543245d03442160a30266825a58f/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "map_meaning",
+      "operation": "6d99f6df3853eec196484432be1775ffa4dd543245d03442160a30266825a58f",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.clear_cache": {
+      "cases": {
+        "positive": "7174844c1ec41e5b17ce27c5f34d5f6a76929a09492ea15b01b82e2379e615c7/positive",
+        "refusal": "7174844c1ec41e5b17ce27c5f34d5f6a76929a09492ea15b01b82e2379e615c7/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "clear_cache",
+      "operation": "7174844c1ec41e5b17ce27c5f34d5f6a76929a09492ea15b01b82e2379e615c7",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.save": {
+      "cases": {
+        "positive": "16b685420b5b684638c3fc955ea00447868ad1ce2cc3de3d45b4f51458f1564e/positive",
+        "refusal": "16b685420b5b684638c3fc955ea00447868ad1ce2cc3de3d45b4f51458f1564e/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save",
+      "operation": "16b685420b5b684638c3fc955ea00447868ad1ce2cc3de3d45b4f51458f1564e",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.Knowledge.apply_update": {
+      "cases": {
+        "positive": "930f12a60799911d0b720dfa616584ff88086fef66628132111378ea282914a2/positive",
+        "refusal": "930f12a60799911d0b720dfa616584ff88086fef66628132111378ea282914a2/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.knowledge",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "apply_update",
+      "operation": "930f12a60799911d0b720dfa616584ff88086fef66628132111378ea282914a2",
+      "reason": "The selected change resolves to exactly one archive, import, mapping, cache or saved knowledge operation. Each native operation needs its own evidence.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
+    },
+    "outbox.InviteGroup.propose-group": {
+      "cases": {
+        "positive": "b67009d3d5702673dfdeaa134bc236381af32cc4cf639b3b523c9eb02c901f64/positive",
+        "refusal": "b67009d3d5702673dfdeaa134bc236381af32cc4cf639b3b523c9eb02c901f64/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "propose-group",
+      "operation": "b67009d3d5702673dfdeaa134bc236381af32cc4cf639b3b523c9eb02c901f64",
+      "reason": "The selected invitation enters review as a group proposal.",
+      "via": [
+        "interface/src/adapter/boards.rs::boards_action",
+        "interface/src/adapter/boards.rs::board_act"
+      ]
     }
   },
   "sources": [
@@ -154,6 +759,7 @@
     {"source":"39679b59f0e85502c84e5b8b317bc466ed14dfa335f5783d8ac602fe6f9e288e","at":"boards/src/threads/tools.rs::attached#9","targets":{"kit::button":"kit.button"}},
     {"source":"c583b89aef1f1328a45d2ed77c74293c125b00110364c92777673816b034d696","at":"boards/src/threads/tools.rs::attached#10","targets":{"kit::button":"kit.button"}},
     {"source":"0831d21e5e89549f5a99b06048c7e0f07d2d7c57ead9c7687c0c637c37ecaa2d","at":"boards/src/threads/tools.rs::command_list#11","targets":{"kit::button":"kit.button"}},
-    {"source":"8339469baedadac7fe8273bf91f0b14a3469eb947210bccd29b39f58c96158a7","at":"boards/src/threads/tools.rs::command_list#12","targets":{"kit::button":"kit.button"}}
+    {"source":"8339469baedadac7fe8273bf91f0b14a3469eb947210bccd29b39f58c96158a7","at":"boards/src/threads/tools.rs::command_list#12","targets":{"kit::button":"kit.button"}},
+    {"source":"1420c39d86e861f609c67f73f4f9780fecf5a913eae19c8cbceb4c3d8a5b07f1","at":"boards/src/outbox.rs::Action","targets":{"Assert":"outbox.Assert.assertion","Retract":"outbox.Retract.retract_assertion","Number":"outbox.Number.number_assertion","CreateThread":"outbox.CreateThread.create-thread","CreateMessage":"outbox.CreateMessage.create-message","Stop":"outbox.Stop.fiote","CreateLingua":"outbox.CreateLingua.create_vocabulary","CreateConcept":"outbox.CreateConcept.create-concept","SetIdentity":"outbox.SetIdentity.set-identity","AddTerm":"outbox.AddTerm.add_term","ReviseDefinition":"outbox.ReviseDefinition.revise_definition","PostMessage":"outbox.PostMessage.create-message","Publish":"outbox.Publish.publish","Withdraw":"outbox.Withdraw.withdraw","Adopt":"outbox.Adopt.adopt","AdoptPackage":"outbox.AdoptPackage.adopt_package","ImportTranslations":"outbox.ImportTranslations.import_translations","SetLanguage":"outbox.SetLanguage.set_language","SetContext":"outbox.SetContext.set_terminology_context","PreferTerm":"outbox.PreferTerm.prefer_term","UseWording":"outbox.UseWording.use_wording","HideTerm":"outbox.HideTerm.hide_term","RestoreOriginal":"outbox.RestoreOriginal.restore_original","ResetWording":"outbox.ResetWording.reset_terminology","BindFeature":"outbox.BindFeature.bind_feature","CreateMeaning":"outbox.CreateMeaning.create_concept","KeepReference":"outbox.KeepReference.reference","Knowledge":["outbox.Knowledge.install_archive","outbox.Knowledge.replace_archive","outbox.Knowledge.remove_source","outbox.Knowledge.import_dump","outbox.Knowledge.import","outbox.Knowledge.map_meaning","outbox.Knowledge.clear_cache","outbox.Knowledge.save","outbox.Knowledge.apply_update"],"InviteGroup":"outbox.InviteGroup.propose-group"}}
   ]
 }

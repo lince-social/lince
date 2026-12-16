@@ -148,6 +148,10 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "date-comparisons" => "Protein query where[].work_date.op",
         "services.command" => "services command args.request.operation, with matching Command and run identifiers",
         "engine.command-configuration" => "engine save-karma-command args.configuration.kind",
+        "engine.workspace-record-edit" => "workspace preview change.edit_record edits[].operation. The host rechecks before any separate proposal.",
+        "engine.trust-claims" | "engine.trust-recipes" | "engine.trust-custody" |
+        "engine.trust-serving" | "engine.trust-remote" | "engine.receipt-delivery" =>
+            "engine action args. Apply the parent selectors, then set kind at the selected request path.",
         "replies" => "events or direct operator notifications read",
         _ => family,
     };
@@ -215,6 +219,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "replies" if member=="notifications" => ("output", "value", "local operator, empty subject and part", "pending notifications"),
         "replies" => ("output", "event", "private service session", "service events"),
         "services.command" => ("input", "event", "local operator, session and review", "Command terminal"),
+        "engine.workspace-record-edit" => ("input", "value", "workspace preview authority and Record grants", "isolated host preview"),
         "services" => ("input", "event", "service session and review", "service message"),
         "karma" => ("transform", "occurrence", "approved Program and typed inputs", "frozen evaluator"),
         "inputs" => ("input", "value", "declared Program read and current grant", "frozen Program input"),

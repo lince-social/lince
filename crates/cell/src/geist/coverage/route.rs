@@ -266,6 +266,24 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         add("configuration","engine/src/commands.rs::save_command")?;
         add("readback","engine/src/commands.rs::command_definition")?;
     }
+    if let Some(handler)=match family {
+        "engine.trust-analysis"=>Some("engine/src/trust_analysis/commands.rs::trust_analysis_command"),
+        "engine.trust-claims"=>Some("engine/src/trust_analysis/claims.rs::profile_claim_command"),
+        "engine.trust-recipes"=>Some("engine/src/trust_analysis/summaries.rs::claim_recipe_command"),
+        "engine.trust-remote"=>Some("engine/src/trust_analysis/remote/commands.rs::remote_trust_command"),
+        "engine.trust-serving"=>Some("engine/src/trust_analysis/serving.rs::evidence_serving_command"),
+        "engine.trust-custody"=>Some("engine/src/trust_analysis/custody.rs::evidence_custody_command"),
+        "engine.transfer-receipt"=>Some("engine/src/transfer_receipts/commands.rs::transfer_receipt_command"),
+        "engine.receipt-delivery"=>Some("engine/src/transfer_receipts/delivery.rs::receipt_delivery_command"),
+        _=>None,
+    } {
+        add("subcommand",handler)?;
+    }
+    if family=="engine.workspace-record-edit" {
+        add("preview","engine/src/workspace_sync.rs::workspace_preview_on")?;
+        add("validate","engine/src/workspace_sync/edit.rs::validate")?;
+        add("stage edits","engine/src/workspace_sync/edit.rs::stage_workspace_edits")?;
+    }
     if matches!(family,"media-request"|"speech"|"video"|"call"|"call-start") {
         add("mounted owner","media-components/src/mounted.rs::route")?;
         if family=="call-start" { add("explicit inputs","media-components/src/calls.rs::reviewed")?; }

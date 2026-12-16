@@ -218,6 +218,7 @@ JOINS = {
            "independent_hillside_users_keep_identical_products_through_fiote_and_both_editors",
            "occupied_review_has_a_separate_authorized_visit",
            "post_install_control_replays_timed_steps_through_a_new_headless_owner",
+           "post_install_control_has_the_same_native_effect_as_headless_rule",
            "native_query_to_exact_change_is_reviewable_replayable_and_idempotent",
            "registered_scenario_worker_seals_the_offer_and_its_replay",
            "shared_owner_reports_passive_checked_and_prepared_traces_without_wall_claims",
@@ -315,6 +316,11 @@ def collect_tests(status, output, report, selected):
                   if line.startswith("GEIST_FIXTURE ")]
         require(len(traces) == 1 and traces[0]["id"] == "installed-lift", "Missing live owner trace")
         trace = traces[0]
+        mounted = [json.loads(line.split(" ", 1)[1]) for line in content.splitlines()
+                   if line.startswith("GEIST_MOUNTED ")]
+        require(mounted == [{"trace":trace["trace"], "measured":trace["measured"]}],
+                "Post-install control and headless owner outcomes differ")
+        trace["mounted"] = mounted[0]
         require(trace["trace"] == [["1", "10000000", 0.25], ["5", "70000000", 0.125]]
                 and math.isclose(trace["measured"], 0.375, rel_tol=1e-12, abs_tol=1e-12),
                 "Unexpected post-install motion")

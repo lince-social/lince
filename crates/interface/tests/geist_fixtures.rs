@@ -4,6 +4,8 @@ use engine::{Engine, geist::{Intent, Owner}};
 use nucleus::geist::{graph::{self, Snapshot}, stream::{Format, Reference, boundary}};
 use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::{Arc,Mutex}};
+#[path = "geist_fixtures/mounted.rs"]
+mod mounted;
 
 macro_rules! fixture {
     ($p:literal) => { include_bytes!(concat!("../../laboratory/tests/fixtures/geist/", $p)) };
@@ -83,8 +85,9 @@ impl Owner for Hoist {
     async fn handle(&self, actor:Option<&str>, intent:Intent) -> Result<Value,String> {
         assert!(actor.is_none());
         match intent {
-            Intent::Describe(_) => Ok(json!({"version":1,"members":["raise"]})),
+            Intent::Describe(_) => Ok(json!({"version":1,"members":["raise"],"reads":["event"]})),
             Intent::Discover(_) => Ok(json!({"subjects":["private-a"]})),
+            Intent::Read(call) if call==mounted::source() => Ok(mounted::guard()),
             Intent::Check(call) if call.subject=="private-a" && call.member=="raise"
                 && call.version==1 => Ok(json!({"guard":1,"review":false})),
             Intent::Apply {call,guard,..} if call.subject=="private-a" && guard==1

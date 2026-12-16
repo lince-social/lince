@@ -54,6 +54,11 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "files/<op> within the current writable grant",
             "reviewed change with owner receipt and recovery ticket for trash",
         ),
+        "desktop" if matches!(family, "studio" | "controller" | "controller-file" | "controller-service") => (
+            "mounted Laboratory placement, live Geist studio and focused controller",
+            "desktop <family>/<op> on the placement UID with empty part",
+            "owner edit, reviewed file transfer or service invocation",
+        ),
         "desktop" => (
             "attached window, placement, component or control",
             "placement UID, part and semantic control key or live incarnation",
@@ -89,6 +94,8 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
         "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" | "display" =>
             "desktop <family>/<op> with the approved native address",
+        "studio" | "controller" | "controller-file" | "controller-service" =>
+            "desktop <family>/<op> with Laboratory placement UID and empty part",
         "imported" => "design imported/<op> on a private document branch, with a copy UID and optional element path",
         "desk" => "design desk/<op> on the live desk grant UID and an offered local target",
         "motions" => "bench/motion args.settings.program.cues[].operation",
@@ -155,6 +162,9 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "media" => ("input", "event", "local Square and source grant", "media controls"),
         "organ" | "castle" => ("input", "event", "local library and selection", "native library"),
         "files" => ("input", "event", "local operator and writable grant", "file manager"),
+        "studio" | "controller" => ("input", "event", "current local studio, focus and review", "Geist editor"),
+        "controller-file" => ("input", "event", "reviewed file and mounted controller", "controller files"),
+        "controller-service" => ("input", "event", "reviewed provider and mounted controller", "controller service"),
         "display" if member=="identify" => ("input", "event", "attached desktop", "monitor labels"),
         "display" if member=="preview" => ("input", "event", "reviewed Park trial", "temporary arrangement"),
         "display" if member=="keep" => ("input", "event", "reviewed Park confirmation before deadline", "current trial"),

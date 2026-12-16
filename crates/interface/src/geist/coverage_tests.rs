@@ -10,6 +10,7 @@ use std::{collections::BTreeMap, sync::Mutex};
 mod controls_tests;
 mod component_tests;
 mod bench_tests;
+mod studio_tests;
 mod chair_tests;
 mod transfer_tests;
 mod placement_tests;
@@ -383,6 +384,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(placement,out,Box::pin(placement_tests::exercise(&mut out)).await);
     group!(transfer,out,transfer_tests::exercise(&mut out));
     group!(bench,out,Box::pin(bench_tests::exercise(&mut out)).await);
+    group!(studio,out,studio_tests::exercise(&mut out));
     group!(component,out,Box::pin(component_tests::exercise(&mut out)).await);
     group!(square,out,media_tests::mounted(&mut out));
     group!(media,out,media_tests::pipeline(&mut out));

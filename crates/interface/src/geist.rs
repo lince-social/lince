@@ -196,6 +196,9 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
     if call.member.starts_with("organ/") || call.member.starts_with("castle/")
         || call.member.starts_with("transfer-simulation/") {
         features::invoke(w, &call, apply)
+    } else if crate::driver::geist::owner::handles(&call.member) {
+        let placement = item(w, &call.subject)?;
+        crate::driver::geist::owner::invoke(w, placement, &call, apply)
     } else if call.member.starts_with("presentation/") {
         presentation::invoke(w, &call, apply)
     } else if call.member.starts_with("media/") {

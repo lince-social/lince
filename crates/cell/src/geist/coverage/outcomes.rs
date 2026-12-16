@@ -147,6 +147,11 @@ fn layout(owner: &str, family: &str, member: &str) -> &'static [Output] {
         (_, "organ" | "castle" | "transfer-simulation" | "selection",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
         ],
+        (_, "studio" | "controller" | "controller-file" | "controller-service",_) => &[
+            ("/outcome/queued","flag",None,"delivered"),
+            ("/outcome/generation","count",None,"accepted"),
+            ("/outcome/member","reference",None,"accepted"),
+        ],
         (_, "desktop-reads", "display") => &[
             ("/heads","connected displays",None,"produced"),
             ("/preview","nullable reference",None,"produced"),

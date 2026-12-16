@@ -128,6 +128,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         "presentation" | "document" | "workspace" | "settings" | "controls" | "component" | "files" | "display"
         | "properties" | "shortcuts" | "items" | "builders" | "bench" | "media" | "desktop-reads" | "desktop-events" | "motions" | "group-selectors" => "desktop",
         "organ" | "castle" | "placement" | "transfer-simulation" | "mesh" => "desktop",
+        "studio" | "controller" | "controller-file" | "controller-service" => "desktop",
         "design" | "desk" | "imported" | "simulation" | "simulation-edits" | "simulation-reads" => "design",
         "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" => "laboratory",
         "protein" | "orders" | "predicates" => "protein",
@@ -165,6 +166,7 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         "area-events" => return Some(json!({"enum":owner["area_events"]})),
         "media-adapters" | "media-instructions" | "media-patches" => &owner["media"][name],
         "desktop-reads" => return Some(json!({"enum":owner["reads"]})),
+        "controller-file" | "controller-service" => return Some(json!({"enum":owner[name]})),
         "selection" => return Some(json!({"enum":owner["selection"]})),
         "desktop-events" => return Some(json!({"enum":owner["events"]})),
         "group-selectors" => return Some(json!({"enum":owner["bench"]["group"]["selectors"]})),

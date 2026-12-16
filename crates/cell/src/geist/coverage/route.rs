@@ -36,6 +36,8 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
         ("desktop", "files") => "interface/src/geist/files.rs::invoke",
         ("desktop", "display") => "interface/src/geist/display.rs::invoke",
+        ("desktop", "studio" | "controller" | "controller-file" | "controller-service") =>
+            "interface/src/driver/geist/owner.rs::invoke",
         ("desktop", "organ" | "castle" | "transfer-simulation") => "interface/src/geist/features.rs::invoke",
         ("desktop", "placement" | "mesh") => "interface/src/canvas_host/topology/behavior.rs::perform",
         ("desktop", "controls") => "interface/src/geist/control.rs::invoke",
@@ -93,6 +95,7 @@ fn subject(family: &str) -> &str {
         "organ" => "local component library",
         "files" => "mounted File Explorer and writable grant",
         "display" => "current arrangement of connected displays",
+        "studio" | "controller" | "controller-file" | "controller-service" => "mounted Laboratory placement with Geist studio open",
         "castle" => "saved selection",
         "transfer-simulation" => "transfer preview",
         "imported" => "private scene branch and copy path",
@@ -122,6 +125,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
     match family {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
         | "files" | "display"
+        | "studio" | "controller" | "controller-file" | "controller-service"
         | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
         "simulation-edits" => Some(format!("simulation/edit/{member}")),
         "simulation-reads" => Some(member.into()),

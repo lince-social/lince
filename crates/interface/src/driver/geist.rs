@@ -2,6 +2,7 @@
 //! Content. Only bounded text and explicit commands cross this view's channel.
 mod control;
 mod inventory;
+pub(crate) mod owner;
 mod preferences;
 mod studio;
 use lince_laboratory::geist::{
@@ -169,93 +170,17 @@ pub(super) fn show(
     }
     let tools = w.signal(false);
     let cancel_local = control.clone();
+    let mounted = owner::Panel {
+        control, tx, tools, status, busy, generation, interruptible,
+    }.mount(w, page);
     let button =
         move |w: &mut World, parent, label: &str, request: Box<dyn Fn(&World) -> Action>| {
-            let tx = tx.clone();
-            let control = control.clone();
+            let mounted = mounted.clone();
             look::button(w, parent, label, move |w| {
                 let action = request(w);
-                let replacing = w.peek(busy) == Some(true);
-                if replacing
-                    && (w.peek(interruptible) != Some(true)
-                        || !matches!(
-                            &action,
-                            Action::Select(_)
-                                | Action::Restrict
-                                | Action::All
-                                | Action::Observe
-                                | Action::Source(_)
-                                | Action::Patch(_)
-                                | Action::Edit(_)
-                                | Action::Ramp { .. }
-                                | Action::Discard
-                                | Action::Release
-                                | Action::Pause
-                                | Action::MissingTree
-                                | Action::TuneRule { .. }
-                                | Action::SetLimits { .. }
-                        ))
-                {
-                    return;
+                if let Err(reason) = mounted.enqueue(w, action) {
+                    w.set(status, Arc::from(reason));
                 }
-                let can_cancel = matches!(
-                    &action,
-                    Action::Run
-                        | Action::Epoch
-                        | Action::Replay
-                        | Action::Fiote { .. }
-                        | Action::Control(_)
-                );
-                let Some(ticket) = w.peek(generation).and_then(|i| i.checked_add(1)) else {
-                    return;
-                };
-                let wait_for_worker = replacing && matches!(&action, Action::Pause);
-                let stop = if wait_for_worker {
-                    let Some(active) = control.0.borrow().clone() else {
-                        return;
-                    };
-                    // A provider has no trial state to preserve. A numerical worker
-                    // keeps its own cancellation handle until the boundary is reached.
-                    active.provider.send_replace(true);
-                    active
-                } else {
-                    let Ok(cancel) = Cancel::new() else {
-                        w.set(status, Arc::from("No cancellation channel available."));
-                        return;
-                    };
-                    let (provider, _) = watch::channel(false);
-                    let updates = w.poster();
-                    Stop {
-                        progress: Some(Arc::new(move |message| {
-                            updates.post(move |w| {
-                                if w.peek(generation) == Some(ticket) && w.peek(busy) == Some(true)
-                                {
-                                    w.set(status, Arc::from(message));
-                                }
-                            });
-                        })),
-                        cancel: Arc::new(cancel),
-                        provider,
-                    }
-                };
-                let open = matches!(&action, Action::Control(_));
-                if tx.try_send((action, stop.clone(), ticket)).is_err() {
-                    w.set(
-                        status,
-                        Arc::from("Coordinator busy. Try again after the current operation."),
-                    );
-                    return;
-                }
-                if !wait_for_worker && let Some(previous) = control.0.replace(Some(stop)) {
-                    previous.stop();
-                }
-                w.set(tools, open);
-                w.set(generation, ticket);
-                w.set(interruptible, can_cancel || wait_for_worker);
-                w.set(busy, true);
-                w.set(status, Arc::from(if wait_for_worker {
-                "Pausing at the end of this trial or epoch. Cancel Geist stops it immediately."
-            } else { "Geist · working…" }));
             });
         };
     let row = look::wrap_row(w, controls);

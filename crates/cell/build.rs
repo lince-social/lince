@@ -424,6 +424,10 @@ fn main() {
         ("controls", "interface/src/geist/control.rs", "Operation"),
         ("files", "files/src/runs.rs", "FileOp"),
         ("display", "desktop-settings/src/model.rs", "DisplayAction"),
+        ("studio", "interface/src/driver/geist/studio.rs", "Action"),
+        ("controller", "interface/src/driver/geist/control.rs", "Edit"),
+        ("controller-file", "interface/src/driver/geist/control.rs", "FileAction"),
+        ("controller-service", "interface/src/driver/geist/control/remote.rs", "Operation"),
         ("jobs", "laboratory/src/geist/control/jobs.rs", "Operation"),
         (
             "methods",
@@ -983,6 +987,7 @@ fn handlers(sources: &mut Sources) -> Value {
         ),
         ("desktop", "interface/src/geist/document.rs", "read invoke"),
         ("desktop", "interface/src/geist/files.rs", "describe discover operation invoke receipt run"),
+        ("desktop", "interface/src/driver/geist/owner.rs", "invoke"),
         ("desktop", "interface/src/geist/display.rs", "describe handles invoke dispatch snapshot requested heads"),
         ("desktop", "interface/src/desktop_settings/arrangement.rs", "carry_out perform publish"),
         ("desktop", "stage/src/stage/displays.rs", "test_arrangement try_arrangement keep_arrangement revert_arrangement confirmable_arrangement"),

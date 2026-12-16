@@ -49,6 +49,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
             "parts":{"schema":"controls","resolved_by":"discover","subject":"placement UID"}}))
         .collect();
     let mut offer = features::describe();
+    offer.as_object_mut().expect("feature schemas").extend(
+        crate::driver::geist::owner::describe().as_object().expect("studio schemas").clone()
+    );
     let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
         "controls":control::verbs(),"presentation":presentation::describe(),"reads":["display","workspace","item","control","event","area-event","media","bench","bench/position","bench/group","component","document","window","organ","castle","placement"],
         "media":media::describe(),

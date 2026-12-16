@@ -9,10 +9,12 @@ use lince_content::{
 use lince_controls::{DropdownDef, dropdown, look};
 use lince_workspace::accordion::accordion;
 use nucleus::geist::{Catalogue, Request};
+use serde::Deserialize;
 mod connections;
 mod design;
 mod engineering;
 mod experiments;
+mod replies;
 mod learning;
 mod site;
 
@@ -109,13 +111,7 @@ impl Editor {
         if prepare.is_some() {
             w.set(self.project, None);
         }
-        let inspect = matches!(&req, Request::Inspect { .. } | Request::ImportBinding { .. } | Request::Retarget { .. }
-            | Request::OutputSignal { .. } | Request::Migrate { .. });
-        let previous = (inspect || matches!(&req, Request::Rehearse {..} | Request::Plan {..}))
-            .then(||look::field_text(w,self.draft));
-        let job_result = matches!(&req, Request::Train{operation,..}
-            if operation != "DescribeProvider" && operation.get("Prepare").is_none());
-        let coverage = matches!(&req, Request::Coverage);
+        let target = replies::Target::capture(w, self, &req, prepare);
         let browse = Catalogue::tracks(&req).then(|| req.clone());
         let list = matches!(&req, Request::List | Request::Find { .. } | Request::History { .. })
             || matches!(&req, Request::Train{operation, ..} if operation == "List");
@@ -141,42 +137,7 @@ impl Editor {
                 match result {
                     Err(e) => self.say(w, e),
                     Ok(((value, text), catalogue)) => {
-                        w.set_always(self.catalogue, catalogue);
-                        if let Some(inputs) = prepare {
-                            w.set(self.project, Some((inputs, value.clone())));
-                        }
-                        let unchanged=previous.as_ref().is_none_or(|s|*s==look::field_text(w,self.draft));
-                        if unchanged && inspect && value["draft"].is_object() {
-                            put(w, self.draft, &value["draft"]);
-                            w.set(self.view,Arc::new(value["draft"].clone()));
-                        } else if previous.is_some() && let Ok(current)=parse(w,self.draft) {
-                            w.set(self.view,Arc::new(current));
-                        }
-                        if value["binding"]["uid"].is_string() {
-                            put(w, self.binding, &value["binding"]);
-                        }
-                        if let Some(ticket) = value["ticket"]
-                            .as_str()
-                            .or_else(|| value["pending"].as_str())
-                        {
-                            w.set_field_text(self.ticket, ticket);
-                        }
-                        if let Some(artifact) = value["artifact"].as_str() {
-                            w.set_field_text(self.model, artifact);
-                        }
-                        if job_result && let Some(id) = value["id"].as_str() {
-                            w.set_field_text(self.job, id);
-                        }
-                        self.say(
-                            w,
-                            if !unchanged { "The response is for an earlier draft. Your edits have been kept." }
-                            else { value[if coverage { "summary" } else { "status" }]
-                                .as_str()
-                                .unwrap_or("Ready. Inspect the response below.") },
-                        );
-                        w.set(self.page, 0);
-                        w.set(self.formatted, text);
-                        w.set(self.reply, value);
+                        target.apply(w, self, value, text, catalogue);
                     }
                 }
             });
@@ -200,9 +161,9 @@ impl Editor {
 
     fn update(self, w: &mut World, f: impl FnOnce(&World, &mut Value) -> Result<(), String>) {
         let result = parse(w, self.draft).and_then(|mut d| {
-            if !d.is_object() {
-                return Err("Start with a behavior draft".into());
-            }
+            // Validate the editable JSON before any helper indexes through it.
+            // Bad nested maps and slots must leave the original text intact.
+            nucleus::geist::Draft::deserialize(&d).map_err(|e| e.to_string())?;
             f(w, &mut d)?;
             serde_json::from_value::<nucleus::geist::Draft>(d.clone())
                 .map_err(|e| e.to_string())?;

@@ -90,6 +90,7 @@ JOINS = {
            "extraction_reports_both_reference_match_and_disagreement",
            "fastener_maps_a_numeric_face_through_the_tagged_request"),
     "06": ("budget_identity_and_cycle_fail_before_collection",
+           "editing_the_draft_or_any_target_keeps_late_receipts_read_only",
            "independently_fitted_onnx_matches_workers_decoding_masks_and_offline_reload",
            "sealed_experiment_rejects_wrong_digest_duplicate_fields_and_stale_authority",
            "authored_pair_survives_codec_and_exports_the_exact_controller",

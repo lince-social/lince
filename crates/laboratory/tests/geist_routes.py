@@ -218,7 +218,7 @@ SUPPORT = ("protein", "headless", "provider", "worker", "scheduler", "upgrade",
            "test-cell-geist_coverage", "test-interface-geist_fixtures", "test-interface-lince_interface",
            "test-engine-command_queries")
 ARTIFACTS = ("engineering.json", "private-experiment.json", "membership.json",
-             "fixture-trace.json", "correction.json", "job.json", "record.json", "matrix.json",
+             "fixture-trace.json", "correction.json", "job.json", "record.json", "external-deployment.json", "matrix.json",
              "study-restarts.json", "protein.json", "geist.json", "interface.json",
              "occupied-journey.json", "coverage-cases.jsonl", "coverage-cases.contracts.json",
              "coverage-cases.failures.json", "desktop-cases.json")

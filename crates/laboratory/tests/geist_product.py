@@ -37,7 +37,14 @@ STAGES = [f"{n:02}" for n in range(1, 17)]
 # Require real owner and integration cases independently of the extracted
 # reference examples. Each name must resolve to one retained Rust verdict.
 JOINS = {
-    "01": ("native_space_methods_require_their_live_mount_and_exact_review",
+    "01": ("manual_and_welcome_reuse_one_selected_joint_without_resetting_its_cooldown",
+           "selected_joint_reads_actions_keep_and_release_are_distinct",
+           "the_same_move_has_the_same_effect_native_or_delegated",
+           "revoked_superseded_cancelled_and_absent_change_nothing_and_native_editing_continues",
+           "a_delayed_answer_lands_only_when_what_it_read_is_unchanged",
+           "deleting_a_delegated_occurrence_retires_its_delayed_move_without_spending_an_edit",
+           "an_old_sender_cannot_cancel_a_fresh_hinge_role",
+           "native_space_methods_require_their_live_mount_and_exact_review",
            "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls",
            "all_nine_voice_actions_need_a_separate_local_choice_and_review",
            "mounted_simulation_commands_and_operations_reach_the_private_adapter",
@@ -184,7 +191,9 @@ JOINS = {
            "review_rechecks_record_permission_after_the_writer_loses_access",
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
-    "10": ("a_passive_or_actuated_simulation_feeds_the_same_prediction_project",
+    "10": ("mounted_placement_survives_refinement_simulation_and_private_adoption",
+           "tied_bell_plans_keep_the_canonical_winner_and_infeasible_search_abstains",
+           "a_passive_or_actuated_simulation_feeds_the_same_prediction_project",
            "predictor_uses_applied_values_and_refuses_stale_or_missing_event_inputs",
            "independent_owner_survives_predictor_replacement_and_rejects_changed_generation",
            "measured_inputs_use_applied_levels_and_observation_identity",
@@ -225,7 +234,11 @@ JOINS = {
            "hauling_a_log_requires_a_clear_loading_cell_after_felling",
            "moved_retained_tree_invalidates_access_but_not_the_timber_batch",
            "a_bed_or_pile_cannot_close_the_only_outlet_of_a_neighbouring_cell"),
-    "15": ("chair_policy_moves_to_a_different_owner_only_after_review_and_releases_it",
+    "15": ("a_fast_cart_must_touch_the_deck_between_integration_ticks",
+           "a_kept_local_bridge_reopens_and_survives_only_the_supported_changes",
+           "saved_chair_repeats_the_floor_exam_without_any_controller",
+           "the_nine_scale_drawings_face_the_declared_perturbations",
+           "chair_policy_moves_to_a_different_owner_only_after_review_and_releases_it",
            "editable_drawings_are_independent_of_owner_names",
            "generated_audio_drives_reusable_motion_with_clearance_and_history",
            "same_occurrence_moves_from_square_frequency_and_authorized_audio",
@@ -507,7 +520,48 @@ def scratch(directory):
     return env
 
 
-def control_record(send, artifact):
+def external_connection(send, job, schema):
+    """Reopen the candidate after the independent trainer has exited."""
+    artifact = job["artifact"]
+    portable = send("model", task={"export": artifact})
+    imported = send("model", task={"Import": {"Portable": json.dumps(portable, allow_nan=False)}})
+    require(imported["artifact"] == artifact, "Reimport changed the trained model identity")
+
+    def policy(feature, period=1000000, connect=False):
+        library = send("model", task={"library": dict(artifact=artifact, schema=feature,
+                                                       period_ns=period, connect=connect)})
+        require(all(p.get("provider") != "teacher" for p in library["providers"]),
+                "The private trainer should already be disconnected")
+        return next(r for r in library["policies"] if r["job"] == job["id"])
+
+    changed = dict(schema, inputs=[dict(schema["inputs"][0], unit="m")])
+    wrong = policy(changed)
+    require(wrong["compatibility"] == "incompatible" and wrong["differences"], wrong)
+    require(policy(schema, period=2000000)["compatibility"] == "incompatible",
+            "A new decision interval needs an explicit mapping")
+    card = policy(schema, connect=True)
+    require(card["present"] and card["compatibility"] == "same-interface", card)
+    link = card["connection"]
+    require(link["inert"] and link["period_ns"] == 1000000 and not link["prediction"], link)
+    kernel = link["draft"]["runtime"]["graph"]["nodes"][link["node"]]["processor"]
+    require(kernel["artifact"] == artifact and kernel["kind"] == "model", kernel)
+    # Exercise the same prepared kernel as the connected graph. These
+    # cache assertions make no latency claim about the test machine.
+    runtime = {"model":dict(artifact=artifact, inputs=[], outputs=kernel["outputs"])}
+    task = dict(infer_artifact=runtime, budget_ms=60000)
+    send("model", task=dict(task, retire=True))
+    first = send("model", task=dict(task, prepare_only=True))
+    second = send("model", task=dict(task, prepare_only=True))
+    require(first["ready"] and first["shape"] == [1, 1] and not first["cache_hit"]
+            and second["cache_hit"] and first["bytes"] == second["bytes"] > 0, [first, second])
+    output, _ = send("model", task=dict(task, input=[0.25], state=[]))
+    require(len(output) == 1 and math.isfinite(output[0]), output)
+    return dict(connection=link, score=output[0], card=card["card"], job=job["id"],
+                artifact=artifact, cache_hits=[first["cache_hit"], second["cache_hit"]],
+                mismatch=wrong["differences"])
+
+
+def control_record(send, artifact, *, external=None):
     """Reuse a newly trained policy against a native Record created in this run."""
     def enable(draft):
         ref = send("install", draft=draft)["binding"]
@@ -533,7 +587,8 @@ def control_record(send, artifact):
     require(float(before) == 0.25, before)
     actual = {"read": "/reads/current/0/quantity"}
     model = dict(artifact=artifact, inputs=[{"to-real": actual}], outputs=["choice"])
-    score = {"read": "/model/choice"}
+    projection = external["connection"]["projections"]["answer"] if external else "choice"
+    score = {"read": f"/model/{projection}"}
     # The model selects a correction. Exact arithmetic stays in the Rule.
     difference = {"if": [{"less": [score, {"literal": 0}]},
                          {"literal": "0.125"}, {"literal": "0.375"}]}
@@ -544,19 +599,79 @@ def control_record(send, artifact):
     action = dict(call=write, review=True, slots={"/amount":dict(domain=limits, value=value)})
     draft = dict(name="New link", budget_ms=60000, reads={"current":observation},
                  runtime=dict(model=model), actions=[action], result=score)
-    ref = enable(draft)
+    event = None
+    if external:
+        # The original Rule restores this synthetic Record only. Changing
+        # the binding and approving its proposed edit are separate grants.
+        restore = dict(name="Restore original quantity", runtime="rule", budget_ms=60000,
+                       reads={"current":observation},
+                       actions=[dict(call=dict(write, args=dict(amount=before)), review=True)])
+        current = enable(restore)
+        link = external["connection"]
+        draft = dict(link["draft"], name="Independent policy", budget_ms=60000,
+                     reads={"current":observation}, actions=[action], result=score)
+        draft["runtime"]["graph"]["retain"] = True  # Synthetic evidence for offline replay.
+        event = {"observations":{"signal":float(before)}}
+        preview = send("preview", draft=draft, event=event)
+        require(math.isclose(preview["decision"]["result"], external["score"], abs_tol=1e-6)
+                and readback(observation) == before, preview)
+        plan = send("revision-plan", binding=current, draft=draft)
+        require(plan["changed"]["runtime"] and not plan["starts_enabled"], plan)
+        send("switch", binding=current, draft=draft, approval="0" * 64, refuse="Approval expired")
+        installed = send("switch", binding=current, draft=draft, approval=plan["approval"])
+        ref = installed["binding"]
+        require(installed["status"] == "inert" and ref["uid"] == current["uid"]
+                and ref["revision"] == current["revision"] + 1, installed)
+        send("invoke", binding=ref, event=event, ticket="inert", refuse="Binding inactive")
+        send("change", binding=ref, change="enable")
+        declined = dict(binding=ref, ticket="declined")
+        require(send("invoke", event=event, **declined)["status"] == "proposed", declined)
+        require(send("review", accept=False, **declined)["status"] == "declined", declined)
+        send("review", accept=True, **declined, refuse="already decided")
+        require(readback(observation) == before, "Declining a proposal changed the owner")
+    else:
+        ref = enable(draft)
     ticket = dict(binding=ref, ticket="correct")
-    pending = send("invoke", **ticket)
+    pending = send("invoke", event=event, **ticket)
     require(pending["status"] == "proposed" and readback(observation) == before, pending)
     expected = "0.375" if pending["decision"]["result"] < 0 else "0.625"
     accepted = send("review", accept=True, **ticket)
     require(accepted["status"] == "committed" and readback(observation) == expected, accepted)
-    require(send("invoke", **ticket) == accepted, "Retry changed the accepted action")
-    send("change", binding=ref, change="release")
+    require(send("invoke", event=event, **ticket) == accepted, "Retry changed the accepted action")
+    if external:
+        require(math.isclose(accepted["decision"]["result"], external["score"], abs_tol=1e-6),
+                "Applied a different policy from the preview")
+        send("review", accept=True, **ticket, refuse="already decided")
+        late = dict(binding=ref, ticket="withdrawn")
+        require(send("invoke", event=event, **late)["status"] == "proposed", late)
+    released = send("change", binding=ref, change="release")
+    if external:
+        require(released["status"] == "released" and released["pending"] is None, released)
+        send("review", accept=True, **late, refuse="Proposal withdrawn")
+        send("invoke", binding=ref, event=event, ticket="after-release", refuse="Binding inactive")
     offline = send("replay", **ticket)
     require(offline["matches"] and not offline["external_calls"], offline)
     require(readback(observation) == expected, "Release or replay changed the native owner")
-    return dict(before=before, after=expected, receipt=accepted)
+    evidence = dict(before=before, after=expected, receipt=accepted)
+    if external:
+        plan = send("revision-plan", binding=ref, draft=restore)
+        original = send("switch", binding=ref, draft=restore, approval=plan["approval"])
+        restored = original["binding"]
+        require(original["status"] == "inert" and restored["uid"] == ref["uid"]
+                and restored["revision"] == ref["revision"] + 1, original)
+        send("change", binding=restored, change="enable")
+        undo = dict(binding=restored, ticket="restore")
+        require(send("invoke", **undo)["status"] == "proposed"
+                and readback(observation) == expected, "Rollback ran without operator review")
+        rolled_back = send("review", accept=True, **undo)
+        require(rolled_back["status"] == "committed" and readback(observation) == before,
+                "The replacement Rule did not restore the original amount")
+        require(send("invoke", **undo) == rolled_back, "Rollback retried an owner effect")
+        send("change", binding=restored, change="release")
+        evidence.update({k:v for k,v in external.items() if k != "connection"})
+        evidence.update(replay=ticket, restored=before, rollback=rolled_back, released=released,
+                        declined=declined["ticket"], withdrawn=late["ticket"])
+    return evidence
 
 
 def engineering(send, lab, output):
@@ -719,7 +834,7 @@ def journey(lince, env, directory, output):
     with (output / "headless.log").open("w") as log:
         with subprocess.Popen(argv + ["--stream"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               stderr=log, text=True, env=env) as process:
-            def send(verb, **kwargs):
+            def send(verb, *, refuse=None, **kwargs):
                 before = time.monotonic_ns()
                 process.stdin.write(json.dumps({"do": verb, **kwargs}) + "\n")
                 process.stdin.flush()
@@ -727,6 +842,10 @@ def journey(lince, env, directory, output):
                 require(response, "Cell closed. See headless.log")
                 data = json.loads(response)
                 elapsed.append((verb, time.monotonic_ns() - before))
+                if refuse is not None:
+                    require(isinstance(data, dict) and refuse in data.get("error", ""),
+                            f"Expected {verb} to refuse with {refuse!r}, got {data!r}")
+                    return data["error"]
                 require(not isinstance(data, dict) or "error" not in data, data)
                 return data
 
@@ -764,6 +883,7 @@ def journey(lince, env, directory, output):
                 require(started["epoch"] == 1, started)
                 end = train({"Wait": task})
                 require(end["status"] == "Completed", end)
+                external_job = {}
                 def external(path):
                     send("provider", name="teacher", socket=str(path))
                     providers = send("model", task={"library": {}})["providers"]
@@ -776,7 +896,9 @@ def journey(lince, env, directory, output):
                     send("train", provider="teacher", operation={"Start": job_id})
                     trained = train({"Wait": job_id})
                     require(trained["status"] == "Completed", trained)
-                    require(send("model", task={"job": job["id"]})["artifact"], "No external artifact")
+                    external_artifact = send("model", task={"job": job["id"]})["artifact"]
+                    require(len(external_artifact) == 64, "No external artifact")
+                    external_job.update(id=job["id"], artifact=external_artifact)
                     candidate = dict(name="live provider", reads={}, budget_ms=5000,
                                      runtime={"service": dict(provider="teacher",
                                               inputs=[{"read":"/event/x"}], outputs=["y"])},
@@ -821,6 +943,8 @@ def journey(lince, env, directory, output):
                                                            "ticket":result,"timings_ns":elapsed}))
                 correction = control_record(send, artifact)
                 (output / "record.json").write_text(json.dumps(correction, indent=2))
+                candidate = external_connection(send, external_job, snap["schema"])
+                deployment = control_record(send, candidate["artifact"], external=candidate)
             finally:
                 process.stdin.close()
                 process.wait(timeout=60)
@@ -830,6 +954,14 @@ def journey(lince, env, directory, output):
             stdout=subprocess.PIPE, stderr=log, check=True, timeout=60)
         answer = json.loads(replay.stdout)
         require(answer["matches"] and answer["external_calls"] == 0, answer)
+        reopened = subprocess.run(argv, env=env, text=True, input=json.dumps(
+            {"do":"replay", **deployment["replay"]}), stdout=subprocess.PIPE, stderr=log,
+            check=True, timeout=60)
+        answer = json.loads(reopened.stdout)
+        require(answer["matches"] and answer["external_calls"] == 0
+                and answer["trace"] == deployment["receipt"], "Retired policy replay changed after restart")
+        deployment.update(offline_replay=True, external_calls=answer["external_calls"])
+        (output / "external-deployment.json").write_text(json.dumps(deployment, indent=2))
 
 
 def main():
@@ -1023,6 +1155,10 @@ def main():
             flags += filters.get(package, ["geist"])
         if args.full and name.startswith(("test-laboratory-", "test-interface-")):
             flags += ["--include-ignored", "--show-output"]
+        if args.full and name == "test-interface-lince_interface":
+            # The same authoring route runs above as a correctness case. Its
+            # wall-clock trial needs the reference machine to itself.
+            flags += ["--skip", "isolated_placement_milestones"]
         if args.full and name == "test-transport-transport":
             flags.append("--include-ignored")
         stage(name, [bundle / name, *flags])

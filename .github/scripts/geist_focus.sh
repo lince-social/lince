@@ -48,6 +48,23 @@ case "$LANE" in
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"
     exercise -p lince-cell --test geist_coverage -- --test-threads=1
     ;;
+  headless)
+    cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
+    cargo build --locked -p lince --no-default-features --bin lince
+    python3 -IB - <<'PY'
+from pathlib import Path
+import runpy
+import tempfile
+
+runner = runpy.run_path("crates/laboratory/tests/geist_product.py")
+with tempfile.TemporaryDirectory(prefix="geist-") as temporary:
+    root = Path(temporary)
+    env = runner["scratch"](root)
+    env["LINCE_GEIST_TEST_WORKER"] = str(Path("target/debug/lince-laboratory-worker").resolve())
+    runner["journey"](Path("target/debug/lince").resolve(), env, root,
+                      Path("target/geist-focus").resolve())
+PY
+    ;;
   laboratory)
     exercise -p geist --lib -- --test-threads=1
     python3 -IB .github/scripts/geist_examples.py
@@ -91,7 +108,7 @@ case "$LANE" in
     export LINCE_GEIST_DESKTOP_CASES="$PWD/target/geist-focus/desktop-cases.json"
     exercise -p lince-stage --lib -- closing_the_focus --test-threads=1
     exercise -p lince-interface --lib -- geist 'commands::tests' 'automation::tests' 'canvas_host::topology::behavior' 'driver::bench_castle' 'driver::observed_layer' --test-threads=1
-    exercise -p lince-interface --lib -- independent_hillside_users_keep_identical_products_through_fiote_and_both_editors native_studio_ occupied_review_has_a_separate_authorized_visit furnishings_have_one_delivery_and_keep_household_selection --ignored --show-output --test-threads=1
+    exercise -p lince-interface --lib -- independent_hillside_users_keep_identical_products_through_fiote_and_both_editors native_studio_ mounted_placement_survives occupied_review_has_a_separate_authorized_visit furnishings_have_one_delivery_and_keep_household_selection --ignored --show-output --test-threads=1
     ;;
   *) echo "Unknown Geist test group" >&2; exit 2 ;;
 esac

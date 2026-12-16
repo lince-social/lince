@@ -10,7 +10,7 @@ const STEP_S: f64 = 0.020;
 const SIGNAL_S: f64 = 0.100;
 const LANES: [f64; 3] = [-0.4, 0., 0.4];
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stone {
     pub id: u64,
     /// Metres. The long axis is initially parallel to the bank.
@@ -34,7 +34,7 @@ impl Stone {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Stream {
     pub stones: Vec<Stone>,
     pub width_m: f64,
@@ -50,6 +50,14 @@ pub struct Stream {
 
 impl Default for Stream {
     fn default() -> Self {
+        Self::reference_v1()
+    }
+}
+
+impl Stream {
+    // Original named study. Earlier archives included only the outcomes.
+    // Preserve this definition if the editable defaults change.
+    fn reference_v1() -> Self {
         let stones = (1..=30)
             .map(|id| {
                 let (size, initial) = if id <= 3 {
@@ -287,7 +295,12 @@ pub fn plan(stream: &Stream, policy: Policy) -> Result<Arrangement, String> {
         Policy::Neighbours {
             delay_ticks,
             drop_sender,
-        } => local(stream, delay_ticks, drop_sender),
+        } => {
+            if drop_sender.is_some_and(|id| !stream.stones.iter().any(|s| s.id == id)) {
+                return Err("Unknown signal sender".into());
+            }
+            local(stream, delay_ticks, drop_sender)
+        }
     };
     claims.sort_by_key(|&(id, lane)| (lane, id));
     let mut locations = BTreeMap::new();
@@ -679,6 +692,10 @@ pub struct Trial {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Comparison {
+    /// A missing source identifies an older capture. Keep its original bytes
+    /// intact so reopening can check every product against the pinned branch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stream: Option<Stream>,
     pub summary: String,
     pub feasible: bool,
     pub simulated_steps: u64,
@@ -689,8 +706,19 @@ pub struct Comparison {
     pub assumptions: Vec<String>,
 }
 
+impl Comparison {
+    /// Old captures can display the explicitly labeled reference geometry.
+    /// The caller must never present that reconstruction as measured data.
+    pub fn inspection_stream(&self) -> std::borrow::Cow<'_, Stream> {
+        match &self.stream {
+            Some(stream) => std::borrow::Cow::Borrowed(stream),
+            None => std::borrow::Cow::Owned(Stream::reference_v1()),
+        }
+    }
+}
+
 pub fn compare() -> Result<Comparison, String> {
-    let stream = Stream::default();
+    let stream = Stream::reference_v1();
     let mut trials = Vec::new();
     let mut simulated_steps = 0;
     for policy in [
@@ -749,6 +777,7 @@ pub fn compare() -> Result<Comparison, String> {
         && assisted.outcome == Outcome::Assisted
         && withdrawn.outcome == Outcome::Incomplete;
     Ok(Comparison {
+        stream: Some(stream),
         summary:format!("Bridge · {passive} passive traversals · {:.3} m³/s · {} wheel drops after removal",
             trials[0].released.discharge_m3_s,missing.wheel_drops),
         feasible,simulated_steps,trials,missing,assisted,withdrawn,
@@ -835,16 +864,23 @@ pub fn inspect_crossing(
         return Err("Supply either a planner or explicit placements and one to eight traversals".into());
     }
     stream.validate()?;
-    let mut seen = BTreeSet::new();
-    if removed.iter().any(|id| !seen.insert(*id) || !stream.stones.iter().any(|s| s.id == *id)) {
-        return Err("Missing or duplicate removed stone".into());
-    }
     let arrangement = policy.map(|p| plan(stream, p)).transpose()?;
     let mut selected = match &arrangement {
         Some(a) => a.placements.clone(),
         None => placements.ok_or("Missing placements")?,
     };
-    selected.retain(|p| !seen.contains(&p.stone));
+    if !removed.is_empty() {
+        // A disturbance must start from a valid arrangement. Removing a
+        // malformed, duplicate or overlapping placement cannot repair it.
+        let original = spans(stream, &selected, false)?;
+        let mut seen = BTreeSet::new();
+        for &id in removed {
+            if !seen.insert(id) || !original.iter().any(|s| s.stone.id == id) {
+                return Err("Missing or duplicate removed placement".into());
+            }
+        }
+        selected.retain(|p| !seen.contains(&p.stone));
+    }
     let mut evidence = Vec::with_capacity(offsets_m.len());
     for &offset in offsets_m {
         evidence.push([

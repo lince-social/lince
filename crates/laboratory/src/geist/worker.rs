@@ -876,12 +876,21 @@ pub struct Capture {
 impl Capture {
     /// The deterministic part excludes wall time and host-specific worker measurements.
     pub fn replay(&self) -> Result<bool, String> {
-        let replayed = run_from(
+        let mut replayed = run_from(
             &self.input,
             || false,
             self.checkpoint(),
             self.input.draft.budget.material_g,
         )?;
+        // Legacy named bridges omitted the stream. Require the original
+        // fixture and compare the full report in its original wire format.
+        if let (Evidence::Bridge(saved), Evidence::Bridge(fresh)) =
+            (&self.report.evidence, &mut replayed.evidence)
+            && saved.stream.is_none()
+            && fresh.stream.as_ref() == Some(saved.inspection_stream().as_ref())
+        {
+            fresh.stream = None;
+        }
         Ok(encode(&replayed)? == encode(&self.report)?)
     }
 

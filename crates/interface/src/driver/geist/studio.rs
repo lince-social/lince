@@ -726,23 +726,30 @@ impl Studio {
                 })
                 .collect::<Vec<_>>()
                 .join("\n"),
-            Evidence::Bridge(b) => b
-                .trials
-                .iter()
-                .enumerate()
-                .map(|(i, t)| {
-                    format!(
-                        "{} {:?} · {:?} · released {:?} · {:.2} m³/s · {} messages",
+            Evidence::Bridge(b) => {
+                let stream = b.inspection_stream();
+                let source = if b.stream.is_some() {
+                    "Saved fixture"
+                } else {
+                    "Reconstructed reference for an older trial"
+                };
+                let mut detail = format!(
+                    "{source} · {} stones · {} m channel · {} m water depth · {} kg cart at {} m/s",
+                    stream.stones.len(), stream.width_m, stream.water_depth_m,
+                    stream.cart_kg, stream.speed_m_s
+                );
+                for (i, t) in b.trials.iter().enumerate() {
+                    let a = &t.arrangement;
+                    detail.push_str(&format!(
+                        "\n{} {:?} · centered {:?} · offset {:?} · released {:?} · {:.2} m³/s\n  {:.2} s planning · {:.1} J · {} messages · {} lost · {} collisions · {} unresolved",
                         if i == self.index { "→" } else { " " },
-                        t.arrangement.policy,
-                        t.centered.outcome,
-                        t.released.outcome,
-                        t.centered.discharge_m3_s,
-                        t.arrangement.messages
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n"),
+                        a.policy, t.centered.outcome, t.offset.outcome, t.released.outcome,
+                        t.centered.discharge_m3_s, a.planning_s, a.work_j, a.messages,
+                        a.lost, a.collisions, a.unresolved
+                    ));
+                }
+                detail
+            }
             Evidence::Tank(t) => t
                 .iter()
                 .map(|r| {

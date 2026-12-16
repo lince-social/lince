@@ -115,22 +115,49 @@ fn a_kept_local_bridge_reopens_and_survives_only_the_supported_changes() {
         String::from_utf8_lossy(&child.stderr)
     );
 
-    // Internally consistent blob hashes cannot certify an invented result.
-    let bad = tempfile::tempdir().unwrap();
-    let mut corrupt = proposal;
-    let mut forged = capture;
-    let Evidence::Bridge(report) = &mut forged.report.evidence else {
+    // Simulate a previous writer on independent, sealed branches. Old
+    // evidence must still agree byte for byte with every recorded outcome.
+    let mut copy = proposal;
+    let mut restore = |saved: &worker::Capture| {
+        let root = tempfile::tempdir().unwrap();
+        let mut branch = Branch::open(root.path()).unwrap();
+        copy.transaction = archive::transaction(actor, None, saved, 1).unwrap();
+        copy.products
+            .insert(Product::Evidence, serde_json::to_vec(saved).unwrap());
+        let head = branch
+            .publish(&copy, |m| archive::revalidate(m, &live))
+            .unwrap();
+        archive::reopen(&branch, head)
+    };
+    let mut legacy = capture.clone();
+    let Evidence::Bridge(report) = &mut legacy.report.evidence else {
         panic!()
     };
-    report.trials[1].released.wheel_drops = 4;
-    corrupt
-        .products
-        .insert(Product::Evidence, serde_json::to_vec(&forged).unwrap());
-    let mut branch = Branch::open(bad.path()).unwrap();
-    let invalid = branch
-        .publish(&corrupt, |m| archive::revalidate(m, &live))
-        .unwrap();
-    assert!(archive::reopen(&branch, invalid).is_err());
+    let original = report.stream.take().unwrap();
+    assert!(json!(&*report).get("stream").is_none());
+    let restored = restore(&legacy).unwrap();
+    assert!(restored.replay().unwrap());
+    let Evidence::Bridge(older) = &restored.report.evidence else {
+        panic!()
+    };
+    assert!(older.stream.is_none());
+    assert_eq!(older.inspection_stream().as_ref(), &original);
+
+    // Internally consistent hashes cannot certify a forged outcome in
+    // either format, or a changed density even on a stone left on shore.
+    for mut forged in [legacy, capture.clone()] {
+        let Evidence::Bridge(report) = &mut forged.report.evidence else {
+            panic!()
+        };
+        report.trials[1].released.wheel_drops = 4;
+        assert!(restore(&forged).is_err());
+    }
+    let mut changed = capture;
+    let Evidence::Bridge(report) = &mut changed.report.evidence else {
+        panic!()
+    };
+    report.stream.as_mut().unwrap().stones[29].density_kg_m3 += 1.;
+    assert!(restore(&changed).is_err());
 }
 
 fn reopen_bridge(path: &Path) {
@@ -162,7 +189,26 @@ fn reopen_bridge(path: &Path) {
         assert_eq!(lot.mass().unwrap(), 399_360);
         assert!(!pose.held && pose.quarter_turn);
     }
-    let mut stream = Stream::default();
+    assert!(report.stream.is_some());
+    let mut stream = report.inspection_stream().into_owned();
+    assert_eq!(stream.stones.len(), 30);
+    assert_eq!(stream.width_m, 2.);
+    assert_eq!(stream.bank_height_m, 0.8);
+    assert_eq!(stream.water_depth_m, 0.5);
+    assert_eq!(stream.track_m, 0.6);
+    assert_eq!(stream.speed_m_s, 0.25);
+    for (i, stone) in stream.stones.iter().enumerate() {
+        assert_eq!(
+            stone.size,
+            if i < 3 {
+                [2.4, 0.4, 0.16]
+            } else {
+                [0.5, 0.3, 0.2]
+            }
+        );
+        assert_eq!(stone.density_kg_m3, 2600.);
+        assert_eq!(stone.friction, 0.6);
+    }
     stream.stones.reverse();
     let placed = |poses: &[Placement], removed: &[u64]| {
         evaluate(json!({"crossing":{
@@ -200,6 +246,17 @@ fn reopen_bridge(path: &Path) {
     let mut duplicate = placements.clone();
     duplicate.push(placements[2]);
     assert!(placed(&duplicate, &[placements[2].stone]).is_err());
+    let mut invalid = placements.clone();
+    invalid[2].bottom_m = -1.;
+    assert!(placed(&invalid, &[invalid[2].stone]).is_err());
+    invalid[2] = Placement {
+        centre: placements[1].centre,
+        ..placements[2]
+    };
+    assert!(placed(&invalid, &[invalid[2].stone]).is_err());
+    assert!(placed(&placements, &[placements[2].stone; 2]).is_err());
+    assert!(placed(&placements, &[30]).is_err());
+    assert!(placed(&placements, &[1234]).is_err());
     let local = |delay_ticks: u8, drop_sender: Option<u64>| {
         evaluate(json!({"crossing":{
             "stream":stream,"policy":{"Neighbours":{"delay_ticks":delay_ticks,"drop_sender":drop_sender}},

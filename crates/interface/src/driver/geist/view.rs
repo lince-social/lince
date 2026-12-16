@@ -146,7 +146,7 @@ pub(super) fn prepare(capture: &Capture, index: usize) -> Option<Arc<Timeline>> 
         (_, Evidence::Engineering(e)) => circuitry(&e.board)?,
         (_, Evidence::Wind(w)) => wind_trial(w, index)?,
         (_, Evidence::Chair(c)) => seat(c.branches.get(index)?)?,
-        (_, Evidence::Bridge(b)) => crossing(b.trials.get(index)?),
+        (_, Evidence::Bridge(b)) => crossing(b, b.trials.get(index)?),
         (_, Evidence::Tank(t)) => water(t)?,
         _ => return None,
     };
@@ -1093,8 +1093,11 @@ fn bridge_frame(
                         .iter()
                         .find(|s| s.id == p.stone)
                         .is_some_and(|s| {
-                            (x - p.centre[0]).abs() <= s.size[0] * 0.5
-                                && (y - p.centre[1]).abs() <= s.size[1] * 0.5
+                            let [l, w, h] = s.size;
+                            let (length, width) = if p.quarter_turn { (l, w) } else { (w, l) };
+                            (x - p.centre[0]).abs() <= length * 0.5
+                                && (y - p.centre[1]).abs() <= width * 0.5
+                                && (p.bottom_m + h - floor).abs() <= 0.01
                         })
                 });
             scene.add(
@@ -1108,8 +1111,8 @@ fn bridge_frame(
     scene.view(SIZE, [3.06, -4.80, 3.65], [0., 0., 0.73], 0.68)
 }
 
-fn crossing(t: &bridge::Trial) -> Timeline {
-    let stream = bridge::Stream::default();
+fn crossing(b: &bridge::Comparison, t: &bridge::Trial) -> Timeline {
+    let stream = b.inspection_stream();
     let mut frames = Vec::new();
     let last = t.centered.steps.saturating_sub(1).min(100_000) as usize;
     for i in indices(last + 1) {
@@ -1120,8 +1123,8 @@ fn crossing(t: &bridge::Trial) -> Timeline {
             main: bridge_frame(&stream, &t.arrangement, front, t.centered.offset_m),
             alternate: bridge_frame(&stream, &t.arrangement, front, t.offset.offset_m),
             caption: format!(
-                "{time:.2} s · centered {:?} · offset {:?} · {:.3} m³/s",
-                t.centered.outcome, t.offset.outcome, t.centered.discharge_m3_s
+                "{time:.2} s · {} kg · centered {:?} · offset {:?} · {:.3} m³/s",
+                stream.cart_kg, t.centered.outcome, t.offset.outcome, t.centered.discharge_m3_s
             )
             .into(),
         });
@@ -1131,7 +1134,11 @@ fn crossing(t: &bridge::Trial) -> Timeline {
         frames,
         main: "Centered crossing",
         alternate: "Offset crossing",
-        legend: "The 240 kg cart follows its prescribed path. Gold marks stone 3. Red wheels have no support. The water layer shows modeled depth.",
+        legend: if b.stream.is_some() {
+            "The cart follows its prescribed path. Gold marks stone 3. Red wheels have no support. The water layer shows modeled depth."
+        } else {
+            "This older trial omitted the channel and stones. The preview reconstructs the original reference fixture."
+        },
     }
 }
 
@@ -1292,6 +1299,20 @@ fn household(study: &site::Study, h: &scenarios::Household) -> Option<Timeline> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bridge_preview_uses_captured_water_depth_and_marks_reconstructed_scenes() {
+        let mut result = bridge::compare().unwrap();
+        let preview = |result: &bridge::Comparison| crossing(result, &result.trials[0]);
+        let original = preview(&result);
+        result.stream.as_mut().unwrap().water_depth_m *= 0.5;
+        let changed = preview(&result);
+        assert_ne!(changed.frames[0].main, original.frames[0].main);
+        result.stream = None;
+        let older = preview(&result);
+        assert!(older.legend.contains("reconstructs"));
+        assert_eq!(older.frames[0].main, original.frames[0].main);
+    }
 
     #[test]
     fn snapshots_share_meshes_and_can_cross_the_coordinator_boundary() {

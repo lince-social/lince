@@ -245,10 +245,65 @@ fn store_cases(w:&mut World, cases:&mut Cases, names:&Value) {
         }
     }
     for (slot,family) in store::COMPONENTS.iter().enumerate() {
-        if !exercised.contains(&slot) {
-            cases.gap("builders",&name("builders",slot),family.seeded);
+        if exercised.contains(&slot) { continue; }
+        let member = name("builders", slot);
+        if let Some(proof) = restored_builder(w, slot, family) {
+            cases.save("builders", &member, proof);
+        } else {
+            cases.gap("builders", &member, family.seeded);
         }
     }
+}
+
+// Three components are not offered as standalone gallery items. A call
+// panel is seeded on a workspace. An effect editor needs a Record and a
+// source view is created for a reference. Restore their actual placements.
+fn restored_builder(w: &mut World, slot: usize, family: &store::ComponentKinds) -> Option<Value> {
+    use crate::{adding::{NewItem, new_placement}, boards, effect_editor, insight};
+    use lince_scene::{Content, SceneOp, Text, Value as SettingValue};
+    let native = |kind: &str, label: &str, key: &str, text: &str| NewItem {
+        placement: new_placement(Content::Native { kind: Text::from(kind) },
+            [0.,0.], [700., 500.], label),
+        area: None,
+        settings: vec![(Text::from(key), SettingValue::Text(Text::from(text)))],
+    };
+    let (kind, draft) = match family.seeded {
+        boards::CALL_SEEDED => {
+            let seed = (family.seed_ops)(Pid::generate(), None);
+            let call = seed.into_iter().find_map(|op| match op {
+                SceneOp::AddPlacement(np) if matches!(&np.placement.content,
+                    Content::Native { kind } if &**kind == boards::CALL) => Some(NewItem {
+                        placement: np.placement, area: np.area, settings: np.settings,
+                    }),
+                _ => None,
+            }).expect("the call seed creates its own placement");
+            (boards::CALL, call)
+        }
+        effect_editor::SEEDED => (effect_editor::KIND, native(effect_editor::KIND,
+            "Private effect", "effect.record", &Pid::generate().ulid())),
+        insight::SEEDED => (insight::SOURCE, native(insight::SOURCE,
+            "Private source", "source.address", "https://source.invalid/probe")),
+        _ => return None,
+    };
+    assert!((family.is_kind)(kind));
+    let pid = draft.placement.pid;
+    let first = 10 + (store::KINDS.len() + slot) as u32 * 2;
+    let uid = pid.ulid();
+    assert!(!w.items.contains_key(&first));
+    assert!(!(family.declare)(w, first, "retired-builder", "", &[], pid, 0));
+    assert!(!w.items.contains_key(&first));
+    for id in [first, first + 1] {
+        assert!(!w.items.contains_key(&id));
+        store::declare_in(w, id, &draft, Some(0));
+        assert_eq!(item(w, &uid).unwrap(), id);
+        assert_eq!(subject(w, id).as_deref(), Some(uid.as_str()));
+        store::forget(w, &[id]);
+        w.remove_item(id);
+        assert!(item(w, &uid).is_err());
+    }
+    Some(json!({"kind":"native placement declared, forgotten and restored",
+        "registration":family.seeded, "item_kind":kind, "occurrences":2,
+        "refusal":"unregistered kind rejected and retired placement unavailable"}))
 }
 
 #[tokio::test]

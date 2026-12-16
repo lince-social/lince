@@ -816,6 +816,74 @@ fn check(doc: &Document, capabilities: &Capabilities, request: &Request<'_>) -> 
     Ok(())
 }
 
+/// Lay out a supplied recipe in a private projection. The projection owns the
+/// coordinates and the asset permit. This produces estimated geometry only,
+/// never a document candidate, a publication grant or a provider request.
+pub fn layout_recipe(
+    recipe: &str,
+    room: &Room,
+    assets: &[(RevisionId, Text)],
+    landmarks: &[(Text, [f64; 3], [f64; 3])],
+) -> Result<Vec<Generated>, Vec<Problem>> {
+    if !room.valid()
+        || assets.is_empty()
+        || assets.len() > super::delegation::room::MAX_ASSETS
+        || assets.iter().any(|(id, _)| !room.assets.contains(id))
+        || landmarks.len() > MAX_LANDMARKS
+        || landmarks.iter().any(|(_, at, size)| {
+            !at.iter().all(|x| x.is_finite())
+                || !size.iter().all(|x| x.is_finite() && *x > 0.)
+        })
+    {
+        return Err(vec![Problem {
+            line: 0,
+            why: "invalid placement region, asset permit or landmarks".into(),
+        }]);
+    }
+    let fixed: Vec<_> = landmarks.iter()
+        .map(|(name, at, size)| (name.clone(), Footprint::around(at[0], at[2], *size)))
+        .collect();
+    let capabilities = Capabilities {
+        model: Text::from("supplied placement recipe"),
+        ..Capabilities::scripted()
+    };
+    arrange(recipe, &capabilities, room, assets, &fixed).map(|(objects, _)| objects)
+}
+
+fn arrange(
+    recipe: &str,
+    capabilities: &Capabilities,
+    room: &Room,
+    assets: &[(RevisionId, Text)],
+    fixed: &[(Text, Footprint)],
+) -> Result<(Vec<Generated>, Settled), Vec<Problem>> {
+    let names: Vec<_> = fixed.iter().map(|(name, _)| name.clone()).collect();
+    let steps = parse(recipe, capabilities, assets, &names, room.size())?;
+    let (laid, settled) = solve(&steps, room, fixed)?;
+    let method_name = format!("{} {}", capabilities.model, capabilities.version);
+    let objects = steps
+        .iter()
+        .zip(&laid)
+        .map(|(s, l)| {
+            let (x, z) = l.footprint.middle();
+            Generated {
+                key: s.key.clone(),
+                asset: s.asset,
+                name: s.name.clone(),
+                at: [mm(x), mm(l.base), mm(z)],
+                size: s.size,
+                on: l.on.clone(),
+                provenance: Provenance {
+                    method: Text::from(method_name.as_str()),
+                    step: s.line,
+                    estimated: true,
+                },
+            }
+        })
+        .collect();
+    Ok((objects, settled))
+}
+
 /// Asks `worker` for a scene filling `request.room`, keeping its landmarks, and makes the
 /// candidate: validated, laid out, settled and checked against the landmarks. A refused recipe
 /// is asked again with its problems, at most [`MAX_REPAIRS`] times.
@@ -845,10 +913,8 @@ pub fn generate<S: Storage, C: Chunks>(
             size: landmark.size,
         });
     }
-    let landmark_names: Vec<Text> = names.iter().map(|(n, _)| n.clone()).collect();
     let mut failures: Vec<Text> = Vec::new();
     let attempts = MAX_REPAIRS.saturating_add(1);
-    let method_name = format!("{} {}", capabilities.model, capabilities.version);
     for attempt in 1..=attempts {
         let job = Job {
             prompt: Text::from(request.prompt),
@@ -861,15 +927,7 @@ pub fn generate<S: Storage, C: Chunks>(
             failures: failures.clone(),
         };
         let recipe = worker.generate(&job).map_err(Failed::Worker)?;
-        let laid = parse(
-            &recipe,
-            &capabilities,
-            &assets,
-            &landmark_names,
-            room.size(),
-        )
-        .and_then(|steps| solve(&steps, room, &fixed).map(|laid| (steps, laid)));
-        let (steps, (laid, settled)) = match laid {
+        let (objects, settled) = match arrange(&recipe, &capabilities, room, &assets, &fixed) {
             Ok(done) => done,
             Err(problems) => {
                 failures.extend(
@@ -880,26 +938,6 @@ pub fn generate<S: Storage, C: Chunks>(
                 continue;
             }
         };
-        let objects = steps
-            .iter()
-            .zip(&laid)
-            .map(|(s, l)| {
-                let (x, z) = l.footprint.middle();
-                Generated {
-                    key: s.key.clone(),
-                    asset: s.asset,
-                    name: s.name.clone(),
-                    at: [mm(x), mm(l.base), mm(z)],
-                    size: s.size,
-                    on: l.on.clone(),
-                    provenance: Provenance {
-                        method: Text::from(method_name.as_str()),
-                        step: s.line,
-                        estimated: true,
-                    },
-                }
-            })
-            .collect();
         return Ok(Candidate {
             method: Method {
                 worker: Text::from("Fiote scene worker"),

@@ -5,7 +5,7 @@ use crate::geist::site::{
 };
 use lince_journal::{
     Storage,
-    model::{Chunks, ModelStore, generation::Candidate, query::Server},
+    model::{Chunks, ModelStore, generation::{Candidate, Generated}, query::Server},
 };
 use lince_scene::doc::Occurrence;
 use serde::{Deserialize, Serialize};
@@ -214,15 +214,25 @@ impl Geometry {
     /// promoting its guessed dimensions into measured inventory.
     pub fn generated(candidate: &Candidate, origin_m: [f64; 3]) -> Result<Self, String> {
         let recipe = candidate.recipe_revision.0;
+        Self::generated_parts(&candidate.objects, recipe, recipe, |at| to_site(at, origin_m))
+    }
+
+    /// A project may keep the same placement keys across recipe revisions.
+    pub(super) fn generated_parts(
+        objects: &[Generated],
+        scope: Digest,
+        recipe: Digest,
+        coordinates: impl Fn([f64; 3]) -> [f64; 3],
+    ) -> Result<Self, String> {
         let mut keys = BTreeMap::new();
         let mut edit = Self::default();
-        for object in &candidate.objects {
+        for object in objects {
             let key = object.key.to_string();
-            let id = identity(&("generated", recipe, &key))?;
+            let id = identity(&("generated", scope, &key))?;
             if keys.insert(key, id).is_some() {
                 return Err("duplicate generated key".into());
             }
-            let mut at = to_site(object.at.map(|c| c.metres), origin_m);
+            let mut at = coordinates(object.at.map(|c| c.metres));
             let [x, y, z] = object.size;
             at[2] += y * 0.5;
             let mut part = Part::proxy(id, object.name.to_string(), at, [x, z, y]);

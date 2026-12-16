@@ -186,7 +186,19 @@ async fn edits(engine: &Engine, out: &mut Receipts) {
         "unavailable grant",
     )
     .await;
-    assert_eq!(region["rows"], page["rows"]);
+    // A region grant has its own principal. Its aliases must be stable on
+    // replay but unlinkable to the owner's page, even for the very same part.
+    let actor = nucleus::json::sha256(&("private", None::<String>, branch)).unwrap();
+    let principal = nucleus::json::sha256(&(actor, key.as_str().unwrap())).unwrap();
+    let owner_alias = digest(&("region/v1", actor, 1u64)).unwrap();
+    let grant_alias = digest(&("region/v1", principal, 1u64)).unwrap();
+    assert_ne!(grant_alias, owner_alias);
+    let rows = |alias: Digest| json!([{"Region":{"alias":alias,
+        "centre_m":[3.0,2.0,1.8],"extent_m":[4.0,2.0,0.2]}}]);
+    assert_eq!(page["rows"], rows(owner_alias));
+    assert_eq!(region["rows"], rows(grant_alias));
+    assert_eq!(region["grant"], *key);
+    assert_eq!(command(engine, branch, &read).await.unwrap()["rows"], region["rows"]);
     assert!(region.get("head").is_none() && region.get("revision").is_none());
     let revoked = exercise(
         engine,
@@ -293,6 +305,40 @@ async fn one(
         reason,
     )
     .await
+}
+
+async fn generation(engine: &Engine, out: &mut Receipts) {
+    let mut world = World::empty("terrace", "garden", 4);
+    world.parts.insert(7, Part::proxy(7, "Tree", [24., 16., 4.], [1., 1., 2.]));
+    let op = |input| Operation::Generate { request: Box::new(input) };
+    let mut input = Generation {
+        prompt: "A bench for the garden".into(),
+        seed: 23,
+        bounds_m: [[22., 10., 3.], [34., 18., 7.]],
+        assets: BTreeSet::from(["bench".into()]),
+        previous_recipe: None,
+        recipe: None,
+        guard: None,
+    };
+    let initial = Request::new(world.clone(), vec![op(input.clone())]);
+    let offered = trial(engine, &initial).await.unwrap();
+    let Outcome::Generated(offer) = &offered.receipts[0].outcome else { panic!() };
+    assert!(offer.recipe.is_none());
+    assert_eq!(offered.world.revision, world.revision);
+    assert_eq!(offer.landmarks_m["landmark-1"], [[2., 1., 6.], [1., 2., 1.]]);
+    input.guard = Some(offer.guard);
+    input.recipe = Some("place bench as seat size 1.8 0.5 0.6 near landmark-1".into());
+    let mut changed = input.clone();
+    changed.bounds_m[1][0] += 2.;
+    let reply = one(engine, out, &world, op(input), op(changed), "changed placement bounds").await;
+    let Outcome::Generated(applied) = &reply.receipts[0].outcome else { panic!() };
+    assert!(applied.recipe.is_some());
+    let seat = &reply.world.parts[&applied.handles["seat"]];
+    assert_eq!(seat.centre_m, [25.9, 16., 3.25]);
+    assert_eq!(seat.extent_m, [1.8, 0.6, 0.5]);
+    assert_eq!(seat.stock, None);
+    assert_eq!(reply.world.parts[&7].centre_m, world.parts[&7].centre_m);
+    assert_eq!(reply.world.revision, world.revision + 1);
 }
 
 async fn capture(engine: &Engine, out: &mut Receipts) {
@@ -958,6 +1004,7 @@ pub(super) async fn exercise(out: &mut Receipts) {
         }};
     }
     group!(edits);
+    group!(generation);
     group!(capture);
     group!(stock);
     group!(land);

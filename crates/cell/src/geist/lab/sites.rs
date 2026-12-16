@@ -80,6 +80,16 @@ pub(super) fn commands() -> Value {
     json!({"operations":project::operations(),"commands":["example","inspect","export","draft","page","grant","region","revoke","preview","continue","keep","undo"],
         "arguments":arguments::describe(),
         "input":project::Request::example(),"region":grants::describe(),
+        "generation":{
+            "offer":{"Generate":{"request":{"prompt":"Place a bench near the garden path",
+                "seed":23,"bounds_m":[[22,10,3],[34,18,7]],"assets":["bench"]}}},
+            "apply":"Preview the offer first. In the same unchanged world, repeat it with request.guard from Generated and request.recipe from cache, an author or a provider. Keep only after reviewing the private estimate.",
+            "recipe":"place bench as seat size 1.8 0.5 0.6 at 5 3",
+            "units":"The box uses east, north, elevation in metres. Sizes and local landmarks use east, up, north from its southwest floor corner. Each landmark supplies centre then size.",
+            "relations":["at <x> <z>","against north|south|east|west","near <key or landmark>","on <key>"],
+            "refine":"Request another offer with previous_recipe and the original prompt, box, assets and seed. Reuse its placement keys. Conflicting manual edits require review.",
+            "limits":{"assets":32,"landmarks":8,"objects":32,"recipe_bytes":8192,"prompt_bytes":1024}
+        },
         "projections":["Parts","Nearby","Watershed","Balances","Family","Installation","Observations","Stock","Terrain","Construction","Region"]})
 }
 pub(super) fn is_read(operation: &Value) -> bool {

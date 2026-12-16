@@ -8,6 +8,7 @@ mod corrections;
 mod evidence;
 mod estimator;
 mod exchange;
+mod generation;
 mod geometry;
 mod ground;
 mod homestead;
@@ -27,6 +28,7 @@ pub use corrections::*;
 pub use evidence::*;
 pub use estimator::*;
 pub use exchange::*;
+pub use generation::*;
 pub use geometry::*;
 pub use ground::*;
 pub use homestead::*;
@@ -54,6 +56,7 @@ pub fn operation_arguments() -> serde_json::Value {
         "InspectPart" => InspectPart {part:u64},
         "InspectLot" => InspectLot {lot:u64},
         "Revert" => Revert {camera:String,subject:u64},
+        "Generate" => Generate {request:Box<Generation>},
         "Reserve" => Reserve {expected:u64,at_s:u64,change:Change},
         "Release" => Release {transaction:u64,holder:u64},
         "Expire" => Expire {at_s:u64},
@@ -442,6 +445,9 @@ pub enum Operation {
         subject: u64,
     },
     Edit(Geometry),
+    Generate {
+        request: Box<Generation>,
+    },
     Reserve {
         expected: u64,
         at_s: u64,
@@ -506,6 +512,7 @@ pub fn operations() -> &'static [&'static str] {
         "InspectLot",
         "Revert",
         "Edit",
+        "Generate",
         "Reserve",
         "Release",
         "Expire",
@@ -634,6 +641,7 @@ impl Request {
 #[serde(deny_unknown_fields)]
 pub enum Outcome {
     Identified(Digest),
+    Generated(GenerationPreview),
     Observed(Review),
     Inspected(Inspection),
     Traced(LotHistory),
@@ -729,6 +737,7 @@ pub fn execute(request: Request, stop: impl Fn() -> bool) -> Result<Reply, Strin
             | Outcome::Offered(_)
             | Outcome::Drawings(_) => false,
             Outcome::Driven(t) => !t.changed.is_empty(),
+            Outcome::Generated(g) => g.recipe.is_some(),
             Outcome::Corrected { posted, .. } => *posted,
             Outcome::ComparedSite(t) => !t.changed.is_empty(),
             Outcome::Plan(p) => p.installed.is_some(),
@@ -811,6 +820,9 @@ impl World {
                 return self
                     .edit(edit, None)
                     .map(|parts| Outcome::Geometry { parts });
+            }
+            Operation::Generate { request } => {
+                return self.generate(*request, stop).map(Outcome::Generated);
             }
             Operation::Reserve {
                 expected,

@@ -1,0 +1,39 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "2ac0261f005d1e093973c1414f34fabba5e906c0b5bb2c5519a3a11fd127eb0d",
+      "at": "simulation/src/scenario.rs::Event",
+      "role": "payload",
+      "members": [
+        "GeistReply",
+        "CommandResponse",
+        "AssumeLoan",
+        "Action",
+        "Pair",
+        "Enrol",
+        "Discover",
+        "PersonKey",
+        "AcceptInvitation",
+        "RejectInvitation",
+        "RefreshTransfer",
+        "TransferCommand",
+        "SettleReviewed",
+        "ApplyReceivedTransfer",
+        "AssumeTransfer",
+        "TransferDelivery",
+        "Sync",
+        "Link",
+        "Restart",
+        "Online",
+        "Clock"
+      ],
+      "via": [
+        "simulation/src/world.rs::run_task"
+      ],
+      "reason": "A scenario schedules a simulated response, peer action or clock or lifecycle change for a private world task. The live Simulation owner has a separate restricted Request API.",
+      "parents": []
+    }
+  ]
+}

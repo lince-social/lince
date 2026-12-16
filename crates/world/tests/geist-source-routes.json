@@ -1,0 +1,21 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "d8c34dfe9c169b2ffc7a1b463b406acd89be549d607809443eb95a05aa352a5e",
+      "at": "world/src/field/log.rs::Op",
+      "role": "payload",
+      "members": [
+        "Add",
+        "Subtract",
+        "Protect"
+      ],
+      "via": [
+        "world/src/field.rs::edit_samples"
+      ],
+      "reason": "The edit log stores how a shape combines with the distance field. Stroke tools and support layers replay additions, cuts and protected clearances into the sampled bricks.",
+      "parents": []
+    }
+  ]
+}

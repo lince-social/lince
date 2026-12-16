@@ -1,0 +1,87 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "681292206bc1bc917cfd777df307cbc366e042a9830aedd4bd50311bee0bf098",
+      "at": "scene/src/doc.rs::DocOp",
+      "role": "internal protocol",
+      "members": [
+        "Define",
+        "Undefine",
+        "Place",
+        "Remove",
+        "Move",
+        "Reparent",
+        "Override",
+        "Select",
+        "Hide",
+        "Bind",
+        "Link",
+        "Mount",
+        "Declare",
+        "Calibrate",
+        "Support",
+        "Relate",
+        "Shape",
+        "Wall"
+      ],
+      "via": [
+        "scene/src/doc.rs::apply_all"
+      ],
+      "reason": "A document transaction stores guarded model deltas and their inverses. Document, design and site owners derive these from the reviewed edits.",
+      "parents": []
+    },
+    {
+      "source": "b7ade77b343fe58235bf6c366fe4f797715e3ede5bb8f4498138757e0885025e",
+      "at": "scene/src/doc/support.rs::SourceEdit",
+      "role": "parameter",
+      "members": [
+        "Reorder",
+        "Split"
+      ],
+      "via": [
+        "interface/src/scene_doc/named_selection.rs::act"
+      ],
+      "reason": "Reorder and Split use the selected panel or resolved face to create a replayable mesh revision through journal selections.",
+      "parents": [
+        [
+          "document",
+          "named-selection"
+        ]
+      ]
+    },
+    {
+      "source": "0d86a6a8e89e9a50c31db1b507d9a76515715d10635666329befb0f68ebc2cb1",
+      "at": "scene/src/op.rs::SceneOp",
+      "role": "internal protocol",
+      "members": [
+        "AddWorkspace",
+        "RemoveWorkspace",
+        "SetWorkspace",
+        "AddPlacement",
+        "RemovePlacement",
+        "SetPlacement",
+        "Stack",
+        "SetArea",
+        "AddGroup",
+        "RemoveGroup",
+        "SetGroup",
+        "AddRoom",
+        "RemoveRoom",
+        "SetRoom",
+        "SetOutput",
+        "Setting",
+        "SetMaterial",
+        "RemoveMaterial",
+        "SetSpatial",
+        "SetLighting"
+      ],
+      "via": [
+        "scene/src/op.rs::apply"
+      ],
+      "reason": "Workspace, placement and scene owners generate persisted deltas. Applying each to the saved scene returns guarded inverse operations for undo.",
+      "parents": []
+    }
+  ]
+}

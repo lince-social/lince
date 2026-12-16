@@ -3,6 +3,20 @@
   "sources": [],
   "supporting_types": [
     {
+      "source": "2821d23aab5be807e07380e4b8bced7a2cc4f2bcdd621b9abeb5135bd29b5cdf",
+      "at": "network-instruments/src/capture.rs::Trigger",
+      "role": "payload",
+      "members": [
+        "Edge",
+        "Level"
+      ],
+      "via": [
+        "network-instruments/src/capture.rs::arm"
+      ],
+      "reason": "An instrument setup carries a voltage trigger criterion. Scope and spectrum construct edge and level criteria internally before arming capture.",
+      "parents": []
+    },
+    {
       "source": "3f9cf9844b0e8652d3bb67c311110fa4a69b0e16a273a0d96177dc489b1ba1fd",
       "at": "network-instruments/src/watch.rs::Reading",
       "role": "outcome",

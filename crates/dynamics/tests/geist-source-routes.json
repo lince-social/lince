@@ -56,6 +56,27 @@
       "parents": []
     },
     {
+      "source": "2e036b1c4bcd9b5eeed31753dcfabf98e6a4629bea38b9818b8c88f6ebb39c81",
+      "at": "dynamics/src/material_transition.rs::Policy",
+      "role": "parameter",
+      "members": [
+        "PreserveMomentum",
+        "Restart",
+        "Defer",
+        "Pin"
+      ],
+      "via": [
+        "interface/src/driver/panel/material_run.rs::action"
+      ],
+      "reason": "The selected control passes its momentum, restart, defer or pin policy with the specific pending material revision.",
+      "parents": [
+        [
+          "controls",
+          "activate"
+        ]
+      ]
+    },
+    {
       "source": "c8367c2814aa800b7fee86c43b6dbcca95f52835e68bb4206ea8072e61b27dc8",
       "at": "dynamics/src/triggers.rs::Decision",
       "role": "outcome",

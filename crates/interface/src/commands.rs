@@ -1251,6 +1251,8 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
             id,
             "view.zoom-in"
                 | "view.zoom-out"
+                | "workspace.move-earlier"
+                | "workspace.move-later"
                 | "view.spatial"
                 | "view.flat"
                 | "edit.toggle"

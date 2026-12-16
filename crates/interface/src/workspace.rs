@@ -64,6 +64,8 @@ mod key {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Saved {
     pub pid: Pid,
+    /// Where this row is displayed. Its slot in the feed remains its ID.
+    order: i32,
     pub name: Arc<str>,
     /// When it went to the trash (Unix ms).
     pub trashed: Option<i64>,
@@ -100,6 +102,7 @@ impl Saved {
         let toolbar = pid_of(lince_workspace::Kind::Toolbar);
         Saved {
             pid: ws.pid,
+            order: ws.order,
             name: Arc::from(&*ws.name),
             trashed: match scene.settings.get(&(ws.pid, Text::from(TRASHED))) {
                 Some(Value::Int(t)) => Some(*t),
@@ -174,7 +177,7 @@ pub struct Feed {
     /// (not in a measured run, whose workloads name their workspace).
     pub outputs: Vec<OutputRec>,
     pub save_outputs: bool,
-    /// Every saved workspace in order, trashed ones included: a row's id is its position here.
+    /// Every saved workspace, trashed ones included. A row's stable id is its position here.
     pub workspaces: Vec<Saved>,
     /// The workspace the window shows.
     pub active: Pid,
@@ -363,26 +366,66 @@ impl Feed {
         Some(old)
     }
 
+    // Match Scene::workspaces_in_order even with sparse or tied imported
+    // numbers. A queued operation always addresses its original slot.
+    fn ordered(&self) -> Vec<(usize, &Saved)> {
+        let mut rows: Vec<_> = self.workspaces.iter().enumerate().collect();
+        rows.sort_unstable_by_key(|(_, row)| (row.order, row.pid));
+        rows
+    }
+
     /// The saved workspaces not in the trash, in order: the user's order for the Stage.
     pub fn order(&self) -> Vec<Pid> {
-        self.workspaces
-            .iter()
-            .filter(|w| w.trashed.is_none())
-            .map(|w| w.pid)
+        self.ordered()
+            .into_iter()
+            .filter(|(_, w)| w.trashed.is_none())
+            .map(|(_, w)| w.pid)
             .collect()
     }
 
     /// The workspace shown in place of row `id` when it goes: the next one not in the trash, else
     /// the one before it.
     pub fn neighbour(&self, id: u32) -> Option<Pid> {
-        let i = id as usize;
-        let live = |w: &&Saved| w.trashed.is_none();
-        self.workspaces
+        let rows = self.ordered();
+        let at = rows.iter().position(|(i, _)| *i == id as usize)?;
+        rows[at + 1..]
             .iter()
-            .skip(i + 1)
-            .find(live)
-            .or_else(|| self.workspaces.iter().take(i).rev().find(live))
-            .map(|w| w.pid)
+            .chain(rows[..at].iter().rev())
+            .find(|(_, w)| w.trashed.is_none())
+            .map(|(_, w)| w.pid)
+    }
+
+    /// Swap two live neighbours in one journal batch. Trashed workspaces
+    /// keep their slots. Only publish the new order once the sink accepts it.
+    fn move_active(
+        &mut self,
+        earlier: bool,
+        save: impl FnOnce(Vec<SceneOp>) -> bool,
+    ) -> Result<(), &'static str> {
+        let mut rows = self.ordered();
+        let at = rows.iter().position(|(_, w)| w.pid == self.active && w.trashed.is_none())
+            .ok_or("Choose a live workspace first.")?;
+        let next = if earlier {
+            (0..at).rev().find(|&i| rows[i].1.trashed.is_none())
+        } else {
+            (at + 1..rows.len()).find(|&i| rows[i].1.trashed.is_none())
+        }.ok_or("There is no workspace in that direction.")?;
+        rows.swap(at, next);
+        let changes: Vec<_> = rows.into_iter().enumerate()
+            .filter_map(|(rank, (slot, w))| {
+                let order = rank as i32;
+                (order != w.order).then_some((slot, w.pid, order))
+            }).collect();
+        let ops = changes.iter().map(|&(_, pid, order)| SceneOp::SetWorkspace {
+            pid, value: WorkspaceValue::Order(order),
+        }).collect();
+        if !save(ops) {
+            return Err("The new workspace order could not be saved.");
+        }
+        for (slot, _, order) in changes {
+            self.workspaces[slot].order = order;
+        }
+        Ok(())
     }
 
     /// What the Stage places for a workspace created by `ops` (`Op::CreateWorkspace`'s).
@@ -400,9 +443,8 @@ impl Feed {
     /// The panel's list: the workspaces not in the trash, numbered in order from 1.
     pub fn rows(&self) -> Vec<WorkspaceRow> {
         let mut n = 0;
-        self.workspaces
-            .iter()
-            .enumerate()
+        self.ordered()
+            .into_iter()
             .filter(|(_, w)| w.trashed.is_none())
             .map(|(i, w)| {
                 n += 1;
@@ -884,6 +926,7 @@ pub(crate) fn canvas_changed(
                 .find(|entry| entry.pid == update.pid)
             {
                 current.name = update.name;
+                current.order = update.order;
                 current.trashed = update.trashed;
             } else {
                 feed.workspaces.push(update);
@@ -1019,14 +1062,9 @@ pub fn before(w: &mut World, ws: u8) -> Option<(u8, Arc<str>)> {
     let rows = sh.components.model().workspaces;
     w.with(rows, |_| ());
     let f = sh.feed.try_borrow().ok()?;
-    let at = f
-        .workspaces
-        .iter()
-        .position(|x| x.stage == Some(ws) && x.trashed.is_none())?;
-    let below = f.workspaces[..at]
-        .iter()
-        .rev()
-        .find(|x| x.trashed.is_none())?;
+    let rows = f.ordered();
+    let at = rows.iter().position(|(_, x)| x.stage == Some(ws) && x.trashed.is_none())?;
+    let (_, below) = rows[..at].iter().rev().find(|(_, x)| x.trashed.is_none())?;
     Some((below.stage?, below.name.clone()))
 }
 
@@ -1037,10 +1075,10 @@ pub fn named(w: &World) -> Vec<(Pid, Arc<str>)> {
         .map(|sh| {
             sh.feed
                 .borrow()
-                .workspaces
-                .iter()
-                .filter(|x| x.trashed.is_none())
-                .map(|x| (x.pid, x.name.clone()))
+                .ordered()
+                .into_iter()
+                .filter(|(_, x)| x.trashed.is_none())
+                .map(|(_, x)| (x.pid, x.name.clone()))
                 .collect()
         })
         .unwrap_or_default()
@@ -1384,6 +1422,18 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
     }
     let step = lince_workspace::toolbar::ZOOM_STEP;
     match id {
+        "workspace.move-earlier" | "workspace.move-later" => {
+            let Some(sh) = w.ext::<Shared>() else { return };
+            let result = sh.feed.borrow_mut().move_active(
+                id == "workspace.move-earlier", |ops| sh.adder.save(ops),
+            );
+            if let Err(why) = result {
+                w.notices.push(Arc::from(why));
+                return;
+            }
+            sh.adder.order(sh.feed.borrow().order());
+            set_workspaces(w, &sh);
+        }
         "view.zoom-in" | "view.zoom-out" => {
             if let Some(item) = items.corner.or(items.toolbar) {
                 w.camera(

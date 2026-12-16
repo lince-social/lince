@@ -22,6 +22,7 @@ mod design_tests;
 mod scene_tests;
 mod document_tests;
 mod presentation_tests;
+mod saved_tests;
 
 #[derive(Default)]
 struct Cases {
@@ -316,7 +317,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(files,out,files_tests::exercise(stage.w(),&mut out));
     group!(display,out,display_tests::exercise(stage.w(),&mut out));
     group!(events,out,Box::pin(events_tests::exercise(&mut out)).await);
-    group!(shortcuts,out,shortcuts(stage.w(),&mut out));
+    group!(shortcuts,out,saved_tests::exercise(&mut out));
     group!(workspace,out,workspace_commands(stage.w(),&mut out));
     group!(presentation,out,presentation_tests::exercise(&mut stage,&mut out));
     group!(library,out,library_tests::exercise(stage.w(),&mut out));

@@ -183,13 +183,24 @@ fn resolve(w: &World, call: &Call) -> Result<Op, String> {
     let mut args = call.args.clone();
     let id = || workspace(w, &call.subject);
     match member {
-        "switch-workspace" | "trash-workspace" | "restore-workspace" => args = json!(id()?),
-        "rename-workspace" => args = json!({"id":id()?,"name":args["name"]}),
+        "switch-workspace" | "trash-workspace" | "restore-workspace" => {
+            if !args.is_null() {
+                return Err("Use the workspace UID as subject without arguments".into());
+            }
+            args = json!(id()?);
+        }
+        "rename-workspace" => {
+            let name = args["name"].as_str().ok_or("Choose a workspace name")?;
+            if name.trim().is_empty() || name.chars().count() > 80 {
+                return Err("Choose a workspace name of 1 to 80 characters".into());
+            }
+            args = json!({"id":id()?,"name":name.trim()});
+        }
         "open-workspace" => {
             let selected = args
                 .get("item")
-                .and_then(Value::as_str)
-                .map(|s| item(w, s))
+                .filter(|value| !value.is_null())
+                .map(|s| item(w, s.as_str().ok_or("Invalid item UID")?))
                 .transpose()?;
             args = json!({"workspace":id()?,"item":selected});
         }
@@ -266,7 +277,37 @@ pub(super) fn invoke(
             }
             json!(s.current(&m.settings_now(w)))
         }
-        Op::RunCommand(_) => selection(w),
+        Op::RunCommand(path) => {
+            let id = commands::id_of(path).ok_or("Choose a registered command")?;
+            if id.starts_with("workspace.") || id.starts_with("item.workspace-")
+                || id.starts_with("item.move-to-workspace-")
+            {
+                // A positional destination must not follow a changed desktop
+                // between review and apply, even if the selection is unchanged.
+                let order: Vec<_> = crate::workspace::named(w)
+                    .into_iter().map(|(uid, _)| uid.ulid()).collect();
+                if matches!(id, "workspace.move-earlier" | "workspace.move-later") {
+                    let at = order.iter().position(|pid| Some(pid) == active.as_ref())
+                        .ok_or("Choose a live workspace first")?;
+                    if (id == "workspace.move-earlier" && at == 0)
+                        || (id == "workspace.move-later" && at + 1 == order.len())
+                    {
+                        return Err("There is no workspace in that direction".into());
+                    }
+                }
+                if let Some(number) = id.strip_prefix("workspace.select-")
+                    .or_else(|| id.strip_prefix("item.workspace-"))
+                    .or_else(|| id.strip_prefix("item.move-to-workspace-"))
+                    .and_then(|n| n.parse::<usize>().ok())
+                    && number > order.len()
+                {
+                    return Err("Choose an available workspace position".into());
+                }
+                json!([selection(w), order])
+            } else {
+                selection(w)
+            }
+        }
         Op::SaveBindings(_) => json!(w.peek(m.bindings)),
         Op::EditText(id) | Op::EditComponent(id) | Op::SurfaceEffect(id) | Op::RemoveItem(id) => {
             json!(incarnation(id))
@@ -279,10 +320,11 @@ pub(super) fn invoke(
         | Op::TrashWorkspace(id)
         | Op::SwitchWorkspace(id)
         | Op::OpenWorkspace { workspace: id, .. } => {
-            let row = w
-                .peek(m.workspaces)
-                .unwrap_or_default()
-                .into_iter()
+            let rows = w.peek(m.workspaces).unwrap_or_default();
+            if matches!(op, Op::TrashWorkspace(_)) && rows.len() <= 1 {
+                return Err("Keep at least one live workspace".into());
+            }
+            let row = rows.into_iter()
                 .find(|row| row.id == *id)
                 .ok_or("Choose an available workspace")?;
             json!([row.name, row.active])

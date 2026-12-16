@@ -178,6 +178,8 @@ JOINS = {
            "capture_review_binds_a_promoted_tree_through_construction_and_offline_export",
            "captured_occurrence_moves_in_native_coordinates_and_undo_preserves_the_slot",
            "split_merge_and_reconnect_keep_the_selected_override",
+           "later_depth_resolves_a_repeated_camera_without_inventing_parallax",
+           "a_depth_tie_does_not_allocate_either_copy_as_stock",
            "desktop_shares_the_native_candidate_and_rechecks_generation_and_release"),
     "13": ("corrections_preserve_prior_receipts_and_never_consume_a_hold_twice",
            "recovery_has_one_visible_decision",

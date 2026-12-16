@@ -469,21 +469,36 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
     let mut review = Vec::new();
     let mut used = BTreeSet::new();
     let mut visits = 0usize;
-    for (i, a) in views.iter().enumerate() {
-        for (j, d) in a.detections.iter().enumerate() {
-            if used.contains(&(i, j)) || !d.visible {
+    // Process measured range before triangulation, even if its packet
+    // arrived last. An unmeasured ray can then join that observation
+    // without a false "no baseline" finding. Keep the input fingerprint
+    // in capture order and the derived association in camera order.
+    let mut views=views.iter().collect::<Vec<_>>();
+    views.sort_by_key(|v|v.id);
+    let mut candidates=Vec::new();
+    for (i,view) in views.iter().enumerate() {
+        for (j,d) in view.detections.iter().enumerate() {
+            if d.visible {
+                candidates.push((i,j));
+            }
+        }
+    }
+    for measured in [true,false] {
+        for &(i,j) in &candidates {
+            let a=views[i];
+            let d=&a.detections[j];
+            if d.depth.is_some()!=measured || used.contains(&(i,j)) {
                 continue;
             }
             let mut seeds = Vec::new();
             if let Some(z) = d.depth {
                 seeds.push((0., Point::from(a.centre) + a.ray(d) * z));
             } else {
-                for b in &views[i + 1..] {
-                    for e in b
-                        .detections
-                        .iter()
-                        .filter(|e| e.class == d.class && e.visible)
-                    {
+                for (k,b) in views.iter().enumerate().skip(i+1) {
+                    for (m,e) in b.detections.iter().enumerate() {
+                        if e.class!=d.class || !e.visible || used.contains(&(k,m)) {
+                            continue;
+                        }
                         visits += 1;
                         if let Some(p) = triangulate(a, d, b, e)
                             && let (Some(x), Some(y)) = (a.error(d, p), b.error(e, p))
@@ -518,6 +533,9 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
                 let mut scores = Vec::new();
                 for (m, e) in v.detections.iter().enumerate() {
                     visits += 1;
+                    if visits>4_194_304 {
+                        return Err("multiview association budget exhausted".into());
+                    }
                     if e.class == d.class
                         && let Some(score) = v.error(e, local)
                     {
@@ -568,7 +586,6 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
                     crown_estimates.push(h);
                 }
             }
-            used.extend(links);
             if !depth {
                 // Triangulated range uncertainty grows at shallow parallax.
                 let mut separation = 0.0_f64;
@@ -587,6 +604,7 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
                 }
                 sigma *= 2f64.sqrt() / separation;
             }
+            used.extend(links);
             if let Some(low) = crown_estimates.iter().copied().reduce(f64::min) {
                 if crown_estimates.iter().any(|h| h - low > 3. * sigma) {
                     review.push(format!(
@@ -624,8 +642,12 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
             });
         }
     }
+    // Recover a stable initial numbering from source primitives. Subsequent
+    // captures use the prior tracks, never this ordinal for reassociation.
+    subjects.sort_by_key(|s|s.primitives.first().copied());
     let mut claimed = BTreeSet::new();
-    for subject in &subjects {
+    for (index,subject) in subjects.iter_mut().enumerate() {
+        subject.id=index as u64+1;
         if subject
             .primitives
             .iter()
@@ -642,6 +664,45 @@ pub fn reconstruct(registration: &Registration, views: &[View]) -> Result<Recons
         subjects,
         review,
     })
+}
+
+#[cfg(test)]
+mod association_tests {
+    use super::*;
+    use crate::geist::site::{Study, synthetic_views};
+
+    #[test]
+    fn later_depth_resolves_a_repeated_camera_without_inventing_parallax() {
+        let registration=Study::default().registration;
+        let mut lens=synthetic_views().remove(0);
+        let mut depth=lens.clone();
+        depth.id=2;
+        for d in &mut lens.detections {
+            d.depth=None;
+        }
+        let unsupported=reconstruct(&registration,&[lens.clone()]).unwrap();
+        assert!(unsupported.subjects.is_empty() && !unsupported.review.is_empty());
+        let matched=reconstruct(&registration,&[lens.clone(),depth.clone()]).unwrap();
+        assert!(matched.review.is_empty());
+        assert_eq!(matched.subjects.len(),12);
+        assert!(matched.subjects.iter().all(|s|s.views==[1,2]));
+        depth.detections.reverse();
+        let reordered=reconstruct(&registration,&[depth,lens]).unwrap();
+        assert_eq!(serde_json::to_value(matched).unwrap(),serde_json::to_value(reordered).unwrap());
+    }
+
+    #[test]
+    fn a_depth_tie_does_not_allocate_either_copy_as_stock() {
+        let registration=Study::default().registration;
+        let mut view=synthetic_views().remove(0);
+        view.detections.truncate(1);
+        let mut second=view.detections[0].clone();
+        second.primitives=vec![501];
+        view.detections.push(second);
+        let result=reconstruct(&registration,&[view]).unwrap();
+        assert!(!result.review.is_empty());
+        assert!(result.subjects.is_empty());
+    }
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

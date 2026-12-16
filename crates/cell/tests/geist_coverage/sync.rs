@@ -53,6 +53,107 @@ impl Fixture<'_> {
     }
 }
 
+// Preview stages actual Record mutations inside the workspace transaction
+// and rolls them back. Distinguish the observed before and after values
+// from the still-unchanged data read from storage afterwards.
+pub(super) async fn record_previews(out:&mut Receipts) {
+    use engine::record_change::{Mutation, Request as Edit};
+    use engine::workspace_sync::RecordEdit;
+    let (engine,_home)=host().await;
+    let pool=&engine.store.pool;
+    let organ=store::organs::ensure_local(pool,"http://private.test").await.unwrap();
+    engine.set_signer(engine::trust::Signer::generate(&organ.uid,"key")).await.unwrap();
+    let record=transfers::fixture::plain(&engine,"shared",0.).await;
+    let target=transfers::fixture::plain(&engine,"target",0.).await;
+    let unit=store::concepts::ensure(pool,"private-unit").await.unwrap();
+    let predicate=store::concepts::ensure(pool,"private-link").await.unwrap();
+    let identity=store::concepts::ensure(pool,"private-identity").await.unwrap();
+    let extra=store::concepts::ensure(pool,"private-extra").await.unwrap();
+    let assertion=engine.act(Action::ChangeRecord{request:Edit{id:nucleus::new_uid("op"),
+        record_uid:record.clone(),mutation:Mutation::Assertion{predicate:predicate.clone(),
+            object:None,quantity:None,unit:None}}},None).await.unwrap().created.unwrap();
+    let rules=json!([
+        {"predicate_uid":predicate,"target":"unary","role":"ordinary","properties":["quantity","unit"]},
+        {"predicate_uid":predicate,"target":{"record":target},"role":"ordinary","properties":[]},
+        {"predicate_uid":extra,"target":"unary","role":"ordinary","properties":[]},
+        {"predicate_uid":identity,"target":"unary","role":"identity","properties":[]}
+    ]);
+    let policy=json!({"required_capabilities":[],"ceiling":{"read":{"all":[]},"grants":[{
+        "operation":"update","selector":{"kind_eq":"plain"},
+        "properties":["head","body","slug","unit",{"extension":{"namespace":"audit","field":"color"}}],
+        "assertions_add":rules,"assertions_remove":rules
+    }]}});
+    let element=Element{id:nucleus::new_uid("placement"),
+        component:Component::Builtin{state:ComponentState::Record{
+            record:record.clone(),mode:Default::default(),start_call:None}},
+        geometry:Geometry{position:[0.,0.],size:[100.,100.]}};
+    let publish=Command::Publish{name:"Private shared editor".into(),policy,
+        layout:json!({"elements":[element],"areas":{}})};
+    let workspace=engine.act(Action::Workspace{request:SyncRequest{
+        client:Client::default(),command:publish}},None).await.unwrap().created.unwrap();
+    let preview=|edit:&RecordEdit| json!({"do":"read","call":{
+        "owner":"engine","member":"workspace","version":1,"args":{"request":SyncRequest{
+            client:Client::default(),command:Command::Preview{workspace:workspace.clone(),
+                change:Change::EditRecord{record:record.clone(),edits:vec![edit.clone()]}}}}
+    }});
+    let prior=store::records::get(pool,&record).await.unwrap().unwrap();
+    for edit in [
+        RecordEdit::Text{head:Some("Private draft".into()),body:None},
+        RecordEdit::Slug{slug:Some("revised".into())},
+        RecordEdit::Unit{unit:Some(unit.clone())},
+        RecordEdit::Extension{namespace:"audit".into(),value:json!({"color":"green"})},
+        RecordEdit::Assert{predicate:extra.clone(),object:None,quantity:None,unit:None},
+        RecordEdit::Retract{assertion:assertion.clone()},
+        RecordEdit::AssertionValue{assertion:assertion.clone(),quantity:Some("7".into()),unit:None},
+        RecordEdit::Refine{predicate:predicate.clone(),object:target.clone()},
+        RecordEdit::Identity{predicate:Some(identity.clone())},
+    ] {
+        let call=preview(&edit);
+        let wire=json!(edit);
+        let member=wire["operation"].as_str().unwrap();
+        let mut old=call.clone();
+        old["call"]["args"]["request"]["client"]["protocol"]=json!(0);
+        assert!(send(&engine,old).await.is_err());
+        let mut unauthorized=call.clone();
+        unauthorized["call"]["args"]["request"]["command"]["change"]["edits"]
+            .as_array_mut().unwrap().push(json!({"operation":"extension","namespace":"lince.owner","value":{}}));
+        assert!(send(&engine,unauthorized).await.is_err());
+        let result=send(&engine,call).await.unwrap_or_else(|e|panic!("Workspace preview {member}: {e}"));
+        assert!(result["created"].is_null());
+        let effect=result["data"]["consequences"].as_array().unwrap().iter()
+            .find(|v|v["record"]==record).unwrap_or_else(||panic!("No preview for {member}"));
+        let actual=&effect["after"];
+        let rows=effect["assertion_details_after"].as_array().unwrap();
+        match edit {
+            RecordEdit::Text{..}=>assert_eq!(actual["head"],"Private draft"),
+            RecordEdit::Slug{..}=>assert_eq!(actual["slug"],"revised"),
+            RecordEdit::Unit{..}=>assert_eq!(actual["unit"],unit),
+            RecordEdit::Extension{..}=>assert!(actual["extensions"].as_array().unwrap().iter()
+                .any(|v|v["namespace"]=="audit" && v["field"]=="color" && v["value"]=="green")),
+            RecordEdit::Assert{..}=>assert!(rows.iter().any(|v|v["predicate"]==extra)),
+            RecordEdit::Retract{..}=>assert!(!rows.iter().any(|v|v["uid"]==assertion)),
+            RecordEdit::AssertionValue{..}=>assert!(rows.iter().any(|v|v["uid"]==assertion
+                && v["quantity"]==json!(nucleus::DecimalValue::from_integer(7)))),
+            RecordEdit::Refine{..}=>assert!(rows.iter().any(|v|v["predicate"]==predicate && v["object"]==target)),
+            RecordEdit::Identity{..}=>assert!(rows.iter().any(|v|v["predicate"]==identity && v["role"]=="identity")),
+        }
+        let after=store::records::get(pool,&record).await.unwrap().unwrap();
+        assert_eq!(after.head,prior.head);
+        assert_eq!(after.slug,prior.slug);
+        assert_eq!(after.unit_uid,prior.unit_uid);
+        assert!(store::records::get_extension(pool,&record,"audit").await.unwrap().is_none());
+        let saved=store::assertions::for_subjects(pool,std::slice::from_ref(&record)).await.unwrap();
+        assert_eq!(saved.len(),1);
+        assert_eq!(saved[0].uid,assertion);
+        assert!(saved[0].quantity.is_none());
+        assert!(out.insert(format!("engine.workspace-record-edit/{member}"),json!({
+            "kind":"transactional workspace Record preview","applied":false,
+            "digest":nucleus::json::sha256_hex(&(&wire,effect)).unwrap(),
+            "refusal":"incompatible protocol and reserved extension refused without staged effects",
+        })).is_none());
+    }
+}
+
 pub(super) async fn exercise(out: &mut Receipts) {
     let (engine,_home) = host().await;
     let organ = store::organs::ensure_local(&engine.store.pool,"http://private.test").await.unwrap().uid;

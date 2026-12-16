@@ -172,6 +172,7 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(calendar,out,Box::pin(projections::calendar(&mut out)).await);
     group!(ledger,out,Box::pin(projections::ledger(&mut out)).await);
     group!(sync,out,Box::pin(sync::exercise(&mut out)).await);
+    group!(sync_record_previews,out,Box::pin(sync::record_previews(&mut out)).await);
     group!(vocabulary,out,Box::pin(catalogue::vocabulary(&mut out)).await);
     group!(publication,out,Box::pin(catalogue::publication(&mut out)).await);
     group!(sand,out,Box::pin(catalogue::sand(&mut out)).await);

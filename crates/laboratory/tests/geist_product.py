@@ -161,6 +161,7 @@ JOINS = {
            "indexed_recording_preserves_terminal_observations_and_effective_changes",
            "prefix_sharing_restores_recurrent_state_and_breaks_ties_by_index",
            "particle_forecast_matches_the_full_reference",
+           "the_editor_can_reuse_clamped_or_refused_particle_journals_without_relabeling",
            "bell_predictions_never_replace_owner_contact_measurements"),
     "11": ("authorized_projection_is_bounded_and_continuations_are_bound_to_the_read",
            "sealed_regions_bind_the_query_head_principal_expiry_and_revocation",

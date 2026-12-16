@@ -1,6 +1,9 @@
 //! Action-aligned trajectories and shadow prediction. Latent vectors never
 //! carry authority. The bell owner independently checks every chosen action.
 use super::{Report, swing::Episode};
+use crate::geist::control::{
+    Channel,Schema,forecast::{Source,journal::{Boundary,Interval,Journal,Segment,Stamp}},
+};
 use crate::geist::runtime::{
     Access, Command, Decision, Effect, Host, LimitPolicy, Limits, Reason, Receipt, Rights, Window,
 };
@@ -275,16 +278,82 @@ fn mse<const N: usize>(a: [f32; N], b: [f32; N]) -> f64 {
         / N as f64
 }
 
-fn capture(ids: std::ops::Range<u16>, stop: &impl Fn() -> bool) -> Result<Vec<Row>, String> {
-    let mut rows = Vec::with_capacity(ids.len() * 16);
+/// Capture the same replayable transition journal used by the model editor.
+/// Every decision keeps its proposal and owner receipt reference. The model
+/// only sees the effective action, never a rejected proposal or a future label.
+pub fn particle_journal(
+    ids:std::ops::Range<u16>, limit:f64, excessive:LimitPolicy, stop:&impl Fn()->bool,
+) -> Result<Journal,String> {
+    use crate::geist::control::forecast::journal::Episode as Recording;
+    if ids.is_empty() || ids.len()>256 {
+        return Err("Capture between one and 256 particle trajectories".into());
+    }
+    let schema=Schema {
+        identity:format!("Scaled particle · 0.1 step · {excessive:?} above {limit}"),revision:1,
+        inputs:vec![Channel::real("position","1",-100.,100.),Channel::real("velocity","1",-100.,100.)],
+        outputs:vec![Channel::real("applied force","1",-0.5,0.5)],
+    };
+    let generation=schema.digest()?;
+    let mut journal=Journal {
+        schema,event_channels:vec![],impulse_channels:vec![],ordinary:vec![0.],
+        period_ns:Some(PERIOD_NS),max_segments:1,episodes:Vec::with_capacity(ids.len()),
+    };
     for id in ids {
         if stop() {
             return Err("forecast cancelled".into());
         }
-        let (captured, _) = particle(id, 0.5, LimitPolicy::Refuse)?;
-        rows.extend(transitions(&captured, PERIOD_NS)?);
+        let (captured,receipts)=particle(id,limit,excessive)?;
+        let first=captured.first().ok_or("Missing initial state")?;
+        let ticket=receipts.first().ok_or("Missing particle receipt")?.ticket;
+        let boundary=|ns:u64,state:[f32;2]|->Result<Boundary,String>{
+            let at=Stamp{ns,microstep:0};
+            let key=(generation,id,ticket.branch,ticket.reset,at,state);
+            Ok(Boundary{id:crate::geist::fingerprint(&key,1024)?.0,at,
+                values:state.map(f64::from).to_vec(),uncertainty_ns:0})
+        };
+        let mut episode=Recording {
+            id:u64::from(id),branch:ticket.branch,reset:ticket.reset,generation,
+            boundaries:vec![boundary(first.at_ns,first.before)?],intervals:Vec::with_capacity(captured.len()),
+        };
+        if captured.len()!=receipts.len() {
+            return Err("Missing particle owner receipt".into());
+        }
+        for (row,receipt) in captured.iter().zip(receipts) {
+            let Decision::Apply(Command::Lift{newtons,..})=receipt.decision else {
+                return Err("Particle decision requires a force".into());
+            };
+            if row.revision!=first.revision || row.causes!=[receipt.ticket.sequence]
+                || receipt.ticket.trial!=u128::from(id)+1
+                || receipt.ticket.branch!=ticket.branch || receipt.ticket.reset!=ticket.reset
+                || row.at_ns!=receipt.at_ns || row.duration_ns!=PERIOD_NS
+                || row.actual!=receipt.effective.unwrap_or(0.) as f32
+            {
+                return Err("Particle source or applied action changed".into());
+            }
+            let a=boundary(row.at_ns,row.before)?;
+            let b=boundary(row.at_ns.checked_add(PERIOD_NS).ok_or("Particle time overflow")?,row.after)?;
+            let segment=Segment {
+                start:a.at,effective:vec![f64::from(row.actual)],impulses:vec![],
+                source:if receipt.accepted {Source::Applied} else {Source::Refused},
+                receipts:vec![crate::geist::fingerprint(&receipt,8192)?.0],
+                proposed:Some(vec![newtons]),legal:Some(vec![receipt.accepted]),
+                annotation:format!("{:?}",receipt.reason),
+            };
+            episode.append(Interval{before:a.id,after:b.id,segments:vec![segment],events:vec![]},b)?;
+        }
+        journal.episodes.push(episode);
     }
-    Ok(rows)
+    Ok(journal)
+}
+
+fn capture(ids:std::ops::Range<u16>,stop:&impl Fn()->bool)->Result<(Journal,Vec<Row>),String> {
+    let journal=particle_journal(ids,0.5,LimitPolicy::Refuse,stop)?;
+    let rows=journal.compile()?.rows.into_iter().map(|r| Row {
+        observation:[r.before[0] as f32,r.before[1] as f32],
+        action:[r.applied[0] as f32],
+        next_observation:[r.after[0] as f32,r.after[1] as f32],
+    }).collect();
+    Ok((journal,rows))
 }
 
 const CANDIDATES: [&str; 3] = ["persistence", "linear", "latent"];
@@ -378,7 +447,7 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
     if !(1..=2000).contains(&updates) {
         return Err("forecast requires 1 to 2000 updates".into());
     }
-    let train = capture(0..16, stop)?;
+    let (training,train) = capture(0..16, stop)?;
     let err = |e: ::geist::Error| e.to_string();
     let mut model = Model::new(Config::default(), MODEL_SEED).map_err(err)?;
     for _ in 0..updates {
@@ -395,14 +464,14 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
     )?;
     // Select a single model over the whole rollout before capturing the
     // reference exam. Break equal scores in favour of the simpler model.
-    let validation = capture(24..32, stop)?;
+    let (calibration,validation) = capture(24..32, stop)?;
     let selection = curves(&validation, &model, &readout, &autoregressive, None, stop)?;
     let averages = selection.errors().map(|curve| curve.iter().sum::<f64>() / 8.);
     let chosen = (0..CANDIDATES.len())
         .min_by(|&i, &j| averages[i].total_cmp(&averages[j]))
         .ok_or("no particle predictors")?;
     let bounds = &selection.max_absolute[chosen];
-    let held = capture(16..24, stop)?;
+    let (exam,held) = capture(16..24, stop)?;
     let metrics = model.evaluate(&held).map_err(err)?;
     let scores = curves(
         &held,
@@ -462,6 +531,7 @@ pub(super) fn forecast(updates: u16, stop: &impl Fn() -> bool) -> Result<Report,
             "lowest_state_error":best, "authority":"owner simulator",
             "owner_mse":scores.simulation.map(average), "example_probe":probe, "held_probe":held_probe,
             "held_start":held[0].observation, "actions":held[..8].iter().map(|t|t.action).collect::<Vec<_>>(),
+            "recordings":{"training":training,"validation":calibration,"held":exam},
         }),
         artifact: None,
         checkpoint: None,

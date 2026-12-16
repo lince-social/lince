@@ -376,6 +376,45 @@ fn particle_sequences_use_the_actual_input_and_check_revision_boundaries() {
     let report = run(Study::Forecast { updates: 2 }, || false).unwrap();
     assert_eq!(report.evidence["held_probe"].as_array().unwrap().len(), 8);
     assert_eq!(report.evidence["owner_mse"][7], 0.0);
+    use crate::geist::control::forecast::journal::Journal;
+    for (split,range) in [("training",0..16),("validation",24..32),("held",16..24)] {
+        let log:Journal=serde_json::from_value(report.evidence["recordings"][split].clone()).unwrap();
+        assert_eq!(log.episodes.iter().map(|e|e.id).collect::<Vec<_>>(),range.collect::<Vec<u64>>());
+        assert!(log.episodes.iter().all(|e|e.boundaries.len()==17 && e.intervals.len()==16));
+        let rows=log.compile().unwrap().rows;
+        assert_eq!(rows.len(),16*log.episodes.len());
+        if split=="held" {
+            for (row,reported) in rows.iter().take(8).zip(report.evidence["actions"].as_array().unwrap()) {
+                assert_eq!(row.applied[0] as f32,reported[0].as_f64().unwrap() as f32);
+            }
+        }
+    }
+}
+
+#[test]
+fn the_editor_can_reuse_clamped_or_refused_particle_journals_without_relabeling() {
+    use crate::geist::control::forecast::Source;
+    for (mode,source,reason) in [
+        (LimitPolicy::Saturate,Source::Applied,"Saturated"),
+        (LimitPolicy::Refuse,Source::Refused,"Range"),
+    ] {
+        let mut journal=predict::particle_journal(1..2,0.01,mode,&||false).unwrap();
+        let (captured,_)=predict::particle(1,0.01,mode).unwrap();
+        let data=journal.compile().unwrap();
+        assert_eq!(journal.episodes[0].branch,1);
+        assert_eq!(journal.episodes[0].reset,1);
+        assert_eq!(journal.episodes[0].intervals[0].segments[0].annotation,reason);
+        assert_eq!(data.rows[0].source,source);
+        assert!(data.rows[0].proposed.as_ref().unwrap()[0]>0.01);
+        for (row,measured) in data.rows.iter().zip(captured) {
+            assert_eq!(row.applied,[f64::from(measured.actual)]);
+            assert_eq!(row.before,measured.before.map(f64::from));
+            assert_eq!(row.after,measured.after.map(f64::from));
+            assert_eq!(row.receipts.len(),1);
+        }
+        journal.episodes[0].boundaries[3].at.ns+=1;
+        assert!(journal.compile().is_err());
+    }
 }
 
 #[test]

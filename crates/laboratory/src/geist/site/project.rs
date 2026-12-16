@@ -50,9 +50,9 @@ use crate::geist::{control::store::Snapshot, fingerprint, scenarios::portable};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Named arguments of the Site operations, checked against their native variants.
+/// Named and positional arguments checked against their native variants.
 pub fn operation_arguments() -> serde_json::Value {
-    crate::geist_owner_arguments!(Operation {
+    let named = crate::geist_owner_arguments!(Operation {
         "InspectPart" => InspectPart {part:u64},
         "InspectLot" => InspectLot {lot:u64},
         "Revert" => Revert {camera:String,subject:u64},
@@ -64,7 +64,29 @@ pub fn operation_arguments() -> serde_json::Value {
         "Upstream" => Upstream {outlet:usize,slices:u16},
         "Build" => Build {study:Box<super::Study>,select:Option<Digest>},
         "Replan" => Replan {prior:Box<super::Study>,study:Box<super::Study>,select:Option<Digest>},
-    })
+    });
+    crate::geist_owner_arguments!(tuple Operation {
+        "IdentifySource" => IdentifySource(source:Box<Source>),
+        "Observe" => Observe(input:Box<Observation>),
+        "ReconcileCapture" => ReconcileCapture(input:Box<Reconciliation>),
+        "Promote" => Promote(promotion:Promotion),
+        "SurveyInventory" => SurveyInventory(input:Box<Inventory>),
+        "Reweigh" => Reweigh(item:Box<MeasuredItem>),
+        "CorrectStock" => CorrectStock(correction:Box<Correction>),
+        "StockModel" => StockModel(input:Box<ModelInventory>),
+        "Edit" => Edit(geometry:Geometry),
+        "SurveyTerrain" => SurveyTerrain(input:Box<SiteSurvey>),
+        "Terrain" => Terrain(grade:Box<Grade>),
+        "Plan" => Plan(brief:Box<Brief>),
+        "PlanFromParts" => PlanFromParts(brief:Box<PartBrief>),
+        "FromSurvey" => FromSurvey(study:Box<super::Study>),
+        "Rank" => Rank(rank:Box<Rank>),
+        "Offer" => Offer(fields:Vec<Field>),
+        "Drive" => Drive(input:Box<Drive>),
+        "Simulate" => Simulate(input:Box<portable::Drawing>),
+        "Compare" => Compare(input:Box<portable::Experiment>),
+        "CompareSite" => CompareSite(input:Box<SiteExperiment>),
+    } in named)
 }
 
 const INPUT_LIMIT: u64 = 16 << 20;

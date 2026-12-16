@@ -116,6 +116,32 @@ pub enum Task {
     Preferences(Box<crate::geist::learning::feedback::Study>),
 }
 
+impl Task {
+    /// Source types of the positional arguments accepted by this worker.
+    pub fn owner_arguments(named: serde_json::Value) -> serde_json::Value {
+        crate::geist_owner_arguments!(tuple Task {
+            "Campaign" => Campaign(request:Box<campaign::Request>),
+            "AdmitCampaign" => AdmitCampaign(request:Box<campaign::Request>),
+            "Import" => Import(data:Import),
+            "Transfer" => Transfer(request:Box<super::project::transfer::Request>),
+            "OfflineRule" => OfflineRule(request:Box<crate::geist::learning::karma::offline::Request>),
+            "Verify" => Verify(model:Model),
+            "Profile" => Profile(deployment:Box<Deployment>,snapshot:Snapshot),
+            "Compare" => Compare(problem:Problem,model:Model),
+            "ComparePair" => ComparePair(pair:Box<Pair>),
+            "Measure" => Measure(capture:Box<super::forecast::Capture>),
+            "Fit" => Fit(data:Box<Fit>),
+            "Ppo" => Ppo(request:Box<train::ppo::Request>),
+            "Settling" => Settling(request:Box<train::settle::Request>),
+            "EvaluateSettling" => EvaluateSettling(evaluation:Box<train::settle::Evaluation>),
+            "Latent" => Latent(request:Box<train::latent::Request>),
+            "Forecast" => Forecast(request:Box<super::forecast::Request>),
+            "VerifyPlan" => VerifyPlan(reference:Box<super::forecast::Reference>),
+            "Preferences" => Preferences(study:Box<crate::geist::learning::feedback::Study>),
+        } in named)
+    }
+}
+
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ResultData {

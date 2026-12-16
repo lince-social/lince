@@ -16,7 +16,7 @@ const MAX_EVENTS:u32=1_024;
 const HORIZON:u64=3_600_000_000_000;
 
 pub fn describe() -> Value {
-    use lince_kernel::{PortId,Time,form::{NodeIx,TimerIx}};
+    use lince_kernel::{PortId,Time,form::{NodeIx,StateIx,TimerIx},ports::Conversion};
     let program = crate::geist_owner_arguments!(struct Program {
         name:String,ports:Vec<PortSpec>,state:Vec<State>,timers:u16,nodes:Vec<Node>,
         reactions:Vec<Reaction>,samples:Vec<Arrival>,until_ns:u64,
@@ -29,6 +29,39 @@ pub fn describe() -> Value {
         "arm" => Arm {timer:TimerIx,after:NodeIx},
         "emit" => Emit {port:PortId,value:NodeIx,delay:Time},
     });
+    let effects = crate::geist_owner_arguments!(tuple Effect {
+        "set" => Set(slot:StateIx,node:NodeIx),
+        "cancel" => Cancel(timer:TimerIx),
+    } in effects);
+    let triggers = crate::geist_owner_arguments!(tuple Trigger {
+        "input" => Input(port:PortId),
+        "timer" => Timer(timer:TimerIx),
+    } in json!({}));
+    let conversions = crate::geist_owner_arguments!(tuple Conversion {
+        "scale" => Scale(factor:f64),
+    } in json!({}));
+    let operations = {
+        use lince_wire::stepping::Value;
+        crate::geist_owner_arguments!(tuple Op {
+            "const" => Const(value:Value,ty:Ty),
+            "input" => Input(port:PortId),
+            "state" => State(slot:StateIx),
+            "add" => Add(left:NodeIx,right:NodeIx),
+            "sub" => Sub(left:NodeIx,right:NodeIx),
+            "mul" => Mul(left:NodeIx,right:NodeIx),
+            "div" => Div(left:NodeIx,right:NodeIx),
+            "neg" => Neg(node:NodeIx),
+            "lt" => Lt(left:NodeIx,right:NodeIx),
+            "le" => Le(left:NodeIx,right:NodeIx),
+            "eq" => Eq(left:NodeIx,right:NodeIx),
+            "ne" => Ne(left:NodeIx,right:NodeIx),
+            "and" => And(left:NodeIx,right:NodeIx),
+            "or" => Or(left:NodeIx,right:NodeIx),
+            "not" => Not(node:NodeIx),
+            "select" => Select(condition:NodeIx,yes:NodeIx,no:NodeIx),
+            "real" => Real(node:NodeIx),
+        } in json!({}))
+    };
     let form=json!({"name":"Timed carriage position",
         "ports":[
             {"name":"position","causality":"input","ty":{"real":{"unit":"mm"}}},
@@ -44,7 +77,8 @@ pub fn describe() -> Value {
     let ports=json!({"from":{"name":"distance","ty":{"real":{"unit":"m"}}},
         "to":{"name":"target","ty":{"real":{"unit":"mm"}}},"allow_scale":true,"sample":0.2});
     json!({"version":1,"mode":"observation","required_permission":"record:read",
-        "arguments":{"members":{"form":program,"ports":link},"form-effects":effects},
+        "arguments":{"members":{"form":program,"ports":link},"form-effects":effects,
+            "form-ops":operations,"form-triggers":triggers,"port-conversions":conversions},
         "subject":"empty","part":[],"recovery":"Fresh isolated run for each observation",
         "form-ops":["const","input","state","add","sub","mul","div","neg","lt","le","eq","ne",
             "and","or","not","select","real"],

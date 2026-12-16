@@ -8,6 +8,20 @@ use std::io::{self, Write};
 #[doc(hidden)]
 #[macro_export]
 macro_rules! geist_owner_arguments {
+    (tuple $owner:ident { $($key:literal => $variant:ident($($field:ident:$ty:ty),+ $(,)?)),+ $(,)? } in $named:expr) => {{
+        let mut signatures = $named;
+        $(
+            const _: fn($owner) = |request| {
+                if let $owner::$variant($($field),+) = request {
+                    $(let _: $ty = $field;)+
+                }
+            };
+            let fields = [$(stringify!($ty)),+];
+            signatures[$key] = serde_json::Value::Object(fields.into_iter().enumerate()
+                .map(|(index, ty)| (index.to_string(), serde_json::Value::from(ty))).collect());
+        )+
+        signatures
+    }};
     ($owner:ident { $($key:literal => $variant:ident { $($field:ident:$ty:ty),+ $(,)? }),+ $(,)? }) => {{
         let mut signatures=serde_json::json!({});
         $(

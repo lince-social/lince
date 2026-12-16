@@ -60,5 +60,5 @@ pub(super) fn describe()->Value {
         Evaluate{model:Model,rows:Vec<Example>,config:Config},
         Label{teacher:Model,rows:Vec<Example>,config:Config},
     });
-    json!({"jobs":jobs,"methods":methods,"model":model})
+    json!({"jobs":jobs,"methods":Method::owner_arguments(methods),"model":Task::owner_arguments(model)})
 }

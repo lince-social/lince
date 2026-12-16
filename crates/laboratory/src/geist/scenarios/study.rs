@@ -6,14 +6,21 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 pub(crate) fn arguments() -> Value {
-    crate::geist_owner_arguments!(Study {
+    let named = crate::geist_owner_arguments!(Study {
         "trace" => Trace {experiment:portable::Experiment,frames:Vec<portable::Frame>},
         "signals" => Signals {plan:VisitPlan,wills:Vec<Will>},
         "crossing" => Crossing {stream:bridge::Stream,policy:Option<bridge::Policy>,
             placements:Option<Vec<bridge::Placement>>,offsets_m:Vec<f64>,removed:Vec<u64>},
         "contact" => Contact {design:chair::Design,response:chair::Response,pushes:Vec<chair::Push>},
         "contact_trace" => ContactTrace {samples:Vec<chair::Point>,step_ns:u64},
-    })
+    });
+    crate::geist_owner_arguments!(tuple Study {
+        "drawing" => Drawing(input:portable::Drawing),
+        "area" => Area(input:crate::geist::runtime::AreaStudy),
+        "experiment" => Experiment(input:portable::Experiment),
+        "transfer" => Transfer(input:Box<portable::Transfer>),
+        "repair" => Repair(input:chair::Spares),
+    } in named)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

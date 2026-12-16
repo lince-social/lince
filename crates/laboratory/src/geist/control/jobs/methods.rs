@@ -37,6 +37,14 @@ pub enum Method {
 }
 
 impl Method {
+    /// Positional parameters in addition to the Cell's named training fields.
+    pub fn owner_arguments(named: Value) -> Value {
+        crate::geist_owner_arguments!(tuple Method {
+            "Ppo" => Ppo(config:ppo::Settings),
+            "Provider" => Provider(provider:Provider),
+        } in named)
+    }
+
     pub(super) fn name(&self) -> &'static str {
         match self {
             Self::Demonstrations => "Demonstrations",

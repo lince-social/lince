@@ -1,0 +1,53 @@
+"""Negative source review fixtures for the isolated Actions checkout."""
+import copy
+import runpy
+import unittest
+from pathlib import Path
+
+API = runpy.run_path(str(Path(__file__).with_name("geist_inventory.py")))
+CHECK = API["classify_supporting_type"]
+
+
+class Inventory(unittest.TestCase):
+    def setUp(self):
+        self.entry = dict(source_id="a" * 64, file="native/src/feature.rs", kind="family",
+                          symbol="Position", mapped=[], members=[dict(symbol="X"), dict(symbol="Y")])
+        self.via = ["native/src/feature.rs::place"]
+        self.review = dict(source=self.entry["source_id"], at="native/src/feature.rs::Position",
+                           reason="The position parameter belongs to the Place operation.",
+                           via=list(self.via), role="parameter", members=["X", "Y"],
+                           parents=[["placement", "place"]])
+        self.native = {("placement", "place"): [dict(key="b" * 64, source_linked=True)]}
+
+    def check(self):
+        return CHECK(self.entry, {"supporting": self.review}, self.via, self.native)
+
+    def test_nested_input_keeps_its_parent_and_all_arms(self):
+        self.assertEqual(self.check()["parent_keys"], ["b" * 64])
+        self.assertNotIn("direct_positive_and_negative", self.check())
+        self.assertEqual(self.check()["members"], ["X", "Y"])
+
+    def test_changed_source_control_new_arm_and_mapped_command_cannot_hide(self):
+        for change in [dict(kind="control"), dict(mapped=["placement"]),
+                       dict(members=[*self.entry["members"], dict(symbol="Z")]),
+                       dict(source_id="c" * 64), dict(file="elsewhere.rs")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                CHECK(dict(self.entry, **change), {"supporting": self.review}, self.via, self.native)
+
+    def test_evidence_cannot_fall_back_to_another_route_or_stale_consumer(self):
+        for change in [dict(via=[]), dict(via=["another::place"]), dict(parents=[]),
+                       dict(parents=[["placement", "some"]]), dict(role="action"),
+                       dict(reason=""), dict(members=["X"]), dict(operation="untested")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                CHECK(self.entry, {"supporting": dict(self.review, **change)}, self.via, self.native)
+        missing = copy.deepcopy(self.native)
+        missing["placement", "place"][0]["source_linked"] = False
+        with self.assertRaises(ValueError):
+            CHECK(self.entry, {"supporting": self.review}, self.via, missing)
+        self.native["placement", "place"] *= 2
+        with self.assertRaises(ValueError):
+            self.check()
+
+
+if __name__ == "__main__":
+    unittest.main()

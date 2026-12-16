@@ -99,5 +99,261 @@
   },
   "sources": [
     {"source":"994344c8bcbe5f108a291fe998c95c651bfc45d0bee167d8549447cc4d67caba","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "8c5d15ee22f58c025d7c75d2e97c57b99d48b8ac58c0f0af54a311f3b8c86db9",
+      "at": "wire/src/drag.rs::DropAction",
+      "role": "payload",
+      "members": [
+        "Copy",
+        "Move"
+      ],
+      "via": [
+        "stage/src/stage/input.rs::canvas_drag_target",
+        "interface/src/programs.rs::drop_action"
+      ],
+      "reason": "A negotiated cross-program drop records whether source data is retained.",
+      "parents": []
+    },
+    {
+      "source": "4a3ab1fb60b15801b04737fd5935d1ce0750ea3824c8b9092dff33a226ae0886",
+      "at": "wire/src/dynamics.rs::DynContentEvent",
+      "role": "outcome",
+      "members": [
+        "Write",
+        "PlanarWrite",
+        "Suspended",
+        "Paused",
+        "Influence",
+        "BatchPlaced",
+        "BatchCancelled"
+      ],
+      "via": [
+        "content/src/content.rs::dynamics"
+      ],
+      "reason": "Dynamics publishes observed writes, suspension, influence and batch results to the Content replica.",
+      "parents": []
+    },
+    {
+      "source": "32de0db664dd02804a929b42cba3d2d82914b462534942ad78d03ae58a1bec67",
+      "at": "wire/src/dynamics.rs::DynEvent",
+      "role": "outcome",
+      "members": [
+        "Awake",
+        "Settled",
+        "Area",
+        "Membership",
+        "Scale",
+        "Placed",
+        "Removed"
+      ],
+      "via": [
+        "stage/src/stage/mod.rs::on_mail"
+      ],
+      "reason": "Dynamics publishes state, membership changes and completed placements to Stage through its mailbox.",
+      "parents": []
+    },
+    {
+      "source": "68744b5e5365b04e62ef853909a9a8212018c8aa301f097ad73c0ef92137cd4d",
+      "at": "wire/src/event.rs::AccessAction",
+      "role": "device input",
+      "members": [
+        "Click",
+        "Focus",
+        "Blur",
+        "SetValue",
+        "ScrollIntoView"
+      ],
+      "via": [
+        "content/src/content.rs::access_request_at",
+        "content/src/content.rs::access_action"
+      ],
+      "reason": "Accessibility requests address current toolkit nodes and are resolved by the same focus and activation handlers. An accessibility packet cannot substitute for a control grant.",
+      "parents": []
+    },
+    {
+      "source": "b918374dc4e3d3c11ca55caf622eeb62979aff4eea12deb48f94a113ce738759",
+      "at": "wire/src/event.rs::ImeEvent",
+      "role": "device input",
+      "members": [
+        "Preedit",
+        "Commit",
+        "DeleteSurrounding"
+      ],
+      "via": [
+        "content/src/text/field.rs::ime",
+        "content/src/text/whole.rs::ime"
+      ],
+      "reason": "Composition is delivered to the field owning the current edit session by the input method.",
+      "parents": []
+    },
+    {
+      "source": "88c302c3c640f9785ded72ee04fdc4a2c8951c0cff3c93f9c587d90133f80bca",
+      "at": "wire/src/event.rs::SwitcherEvent",
+      "role": "outcome",
+      "members": [
+        "Opened",
+        "Moved",
+        "Closed"
+      ],
+      "via": [
+        "stage/src/shell/switcher.rs::switcher_told",
+        "stage/src/shell/switcher.rs::switcher_step",
+        "stage/src/shell/switcher.rs::switcher_end"
+      ],
+      "reason": "The shell reports the lifecycle of its existing application switcher, including highlights as selection moves.",
+      "parents": []
+    },
+    {
+      "source": "088b6d47d1b87bf94c9d26899611997b6f51f12f3afa43a3a01364bf5cf21055",
+      "at": "wire/src/event.rs::UiEvent",
+      "role": "internal protocol",
+      "members": [
+        "MountedWindow",
+        "Key",
+        "Ime",
+        "Pointer",
+        "PenSamples",
+        "Focus",
+        "FocusEnter",
+        "KeyboardHeld",
+        "Command",
+        "Area",
+        "AreaMembership",
+        "Demand",
+        "Configure",
+        "Scroll",
+        "SelectionRequest",
+        "Paste",
+        "Access",
+        "Block",
+        "Spawned",
+        "ImageFailed",
+        "TextureFailed",
+        "AreaOf",
+        "CardPlaneGone",
+        "Mode",
+        "PopupDismissed",
+        "Tooltip",
+        "Hover",
+        "DeleteRequest",
+        "Selection",
+        "CommandRefused",
+        "Value",
+        "ItemBlock",
+        "CanvasZoom",
+        "WorkspaceShown",
+        "Frame",
+        "Stop",
+        "FileGranted",
+        "FileRefused",
+        "DragOutEnded",
+        "DragOutFinished",
+        "PreviewDrag",
+        "PreviewDragEnded",
+        "EffectChecked",
+        "TileGroup",
+        "Switcher",
+        "Scratch",
+        "Subject"
+      ],
+      "via": [
+        "content/src/content.rs::handle_event"
+      ],
+      "reason": "Stage reports delivery, native input, focus and owner operation results to a mounted client. The client resolves the actual control, subject, current mode and permissions.",
+      "parents": []
+    },
+    {
+      "source": "bde2d495350c5a8d6cf9eb11f243cdc778bafe527f1a5a1d2a2c191e6651a6ca",
+      "at": "wire/src/txn.rs::FocusRequest",
+      "role": "payload",
+      "members": [
+        "Item",
+        "Window",
+        "Previous",
+        "None"
+      ],
+      "via": [
+        "stage/src/stage/input.rs::apply_txn_input"
+      ],
+      "reason": "Focus routing is a field of the content transaction and depends on the submitting client and mounted surface.",
+      "parents": []
+    },
+    {
+      "source": "1466249c3517b58ef601d8d44e2708cef973861fd66b9550549fcee9149d0549",
+      "at": "wire/src/txn.rs::ShellRequest",
+      "role": "internal protocol",
+      "members": [
+        "SetEdges",
+        "SetOverlay",
+        "NeedBlock",
+        "Image",
+        "DropImage",
+        "ScaleView",
+        "Stream",
+        "EffectPreview",
+        "StartDrag",
+        "SetSelection",
+        "SelectionData",
+        "Paste",
+        "Spawn",
+        "Despawn",
+        "Reorder",
+        "Arrange",
+        "SetSummary",
+        "Areas",
+        "KanbanArea",
+        "Cover",
+        "Visible",
+        "Reveal",
+        "Popup",
+        "ClosePopup",
+        "SetEditMode",
+        "Dismiss",
+        "Modal",
+        "CaptureKeys",
+        "Declare",
+        "DeclareBeside",
+        "Pin",
+        "Fill",
+        "Layer",
+        "Camera",
+        "Explain",
+        "Tooltip",
+        "FrameRequest",
+        "Remove",
+        "Command",
+        "Highlight",
+        "HideTooltip",
+        "FilePicker",
+        "FilePicked",
+        "FilePickerClosed",
+        "DragOut",
+        "TrialHud",
+        "MountWindow",
+        "CloseWindows",
+        "Gate",
+        "PinToWindow",
+        "Preview",
+        "PreviewPart",
+        "Hole",
+        "PreviewDrag",
+        "TabStrip",
+        "JoinTile",
+        "Activate",
+        "SetPrimary",
+        "PastePrimary",
+        "CardAnchors",
+        "ItemRecord",
+        "Select",
+        "Subject"
+      ],
+      "via": [
+        "stage/src/stage/mod.rs::apply_txn"
+      ],
+      "reason": "These are effects of a content transaction, including texture and surface lifetime, key routing and modal state. Clients request features through their actual owners. A transaction packet is not a capability.",
+      "parents": []
+    }
   ]
 }

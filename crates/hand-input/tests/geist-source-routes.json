@@ -1,0 +1,24 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "b9ed5e8db7b9c9d249e4ff23d84cda842333ba3a33b8931bdda9cd4519420422",
+      "at": "hand-input/src/lib.rs::PointerGesture",
+      "role": "device input",
+      "members": [
+        "Hover",
+        "Begin",
+        "Update",
+        "End",
+        "Cancel"
+      ],
+      "via": [
+        "hand-input/src/lib.rs::update",
+        "hand-input/src/lib.rs::cancel"
+      ],
+      "reason": "The tracker emits a pointer phase only after observing and tracking a hand. The phase is not a request to synthesize input.",
+      "parents": []
+    }
+  ]
+}

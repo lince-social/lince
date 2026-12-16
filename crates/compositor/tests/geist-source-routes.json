@@ -40,5 +40,171 @@
     {"source":"e4d5f5aa72db196a956c70aae7287ba30d917293c8c5c6c002ec2c88a663b851","at":"compositor/src/seat.rs::pointer_button#1","targets":{"button":"compositor/src/seat.rs::pointer_button"}},
     {"source":"234e386a8737853ccfc876f648a233bd618c59a94fab98738faf71704ebce813","at":"compositor/src/seat.rs::pointer_taken#2","targets":{"button":"compositor/src/seat.rs::pointer_taken"}},
     {"source":"1941e51b758479458aea3b0ca2d7d166fdc3622f247e4a6def3840e5d07a0b3c","at":"compositor/src/tablet.rs::tablet_tool_button#0","targets":{"button":"compositor/src/tablet.rs::tablet_tool_button"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "1932a7a6d1db7556e8c7c6ce629271c2e799621060ed28881b557eef8d6d5db7",
+      "at": "compositor/src/event.rs::Event",
+      "role": "internal protocol",
+      "members": [
+        "ClientConnected",
+        "ClientDisconnected",
+        "SurfaceCreated",
+        "SurfaceDestroyed",
+        "Commit",
+        "TreeChanged",
+        "WindowTreeChanged",
+        "BufferDestroyed",
+        "ToplevelCreated",
+        "ToplevelNeedsConfigure",
+        "Mapped",
+        "Unmapped",
+        "ToplevelDestroyed",
+        "TitleChanged",
+        "AppIdChanged",
+        "ParentChanged",
+        "MoveRequested",
+        "ResizeRequested",
+        "MaximizeRequested",
+        "FullscreenRequested",
+        "MinimizeRequested",
+        "WindowMenuRequested",
+        "DecorationChanged",
+        "PopupCreated",
+        "PopupRepositioned",
+        "PopupGrabbed",
+        "PopupDismissed",
+        "PopupDestroyed",
+        "LayerCreated",
+        "LayerPlaced",
+        "LayerDestroyed",
+        "UsableAreaChanged",
+        "TabletToolCursorChanged",
+        "ClientUnresponsive",
+        "ClientResponsive",
+        "WindowUnresponsive",
+        "WindowResponsive",
+        "XwaylandReady",
+        "XwaylandExited",
+        "CaptureSessionStarted",
+        "CaptureSessionEnded",
+        "CaptureRefused",
+        "CaptureFrame",
+        "CaptureFrameCancelled",
+        "AutomationSnapshot",
+        "AutomationInvoke",
+        "AutomationStatusChanged",
+        "LockRequested",
+        "LockSurfaceCreated",
+        "Unlocked",
+        "CursorChanged",
+        "PointerConstraintChanged",
+        "PointerConstraintRemoved",
+        "ActivationRequested",
+        "IdleInhibitChanged",
+        "ShortcutsInhibitChanged",
+        "InputMethodPopupCreated",
+        "NativeIme",
+        "NativeImeKey",
+        "TextInputCaret",
+        "InputMethodPopupDestroyed",
+        "SelectionChanged",
+        "SelectionRequested",
+        "DragStarted",
+        "DragEnded",
+        "CanvasDrop",
+        "CanvasDragTarget",
+        "CanvasDragSend",
+        "CanvasDragFinished"
+      ],
+      "via": [
+        "compositor/src/state.rs::emit",
+        "compositor/src/control.rs::request",
+        "compositor/src/shell.rs::new_toplevel"
+      ],
+      "reason": "The compositor reports protocol lifecycle, surface negotiation and client requests. Requests carry session and client identity and are checked at their respective owners. An invented Wayland event grants no authority.",
+      "parents": []
+    },
+    {
+      "source": "bec01c8e5ac014e9342cf5acd629a26773e697dc381fad14d075e37a7a57f834",
+      "at": "compositor/src/types.rs::DecorationPolicy",
+      "role": "payload",
+      "members": [
+        "ClientSide",
+        "ServerSide",
+        "FollowClient"
+      ],
+      "via": [
+        "compositor/src/shell.rs::resolve_decoration"
+      ],
+      "reason": "The server resolves the decoration mode during client negotiation using this compositor preference.",
+      "parents": []
+    },
+    {
+      "source": "dba2ab93b4f1ec29da7397f36fb94fa2cbcad9b3c3cda37d515d8bddece63dbe",
+      "at": "compositor/src/types.rs::DropAction",
+      "role": "payload",
+      "members": [
+        "Copy",
+        "Move",
+        "Ask"
+      ],
+      "via": [
+        "compositor/src/xdnd.rs::action_of",
+        "compositor/src/xdnd.rs::xdnd_in_finish"
+      ],
+      "reason": "Copy, move and ask describe negotiated drag and drop semantics carried between clients.",
+      "parents": []
+    },
+    {
+      "source": "a19174c4cc0a5bcf2b27788fc9e988a56e58c158fd46e3453338ab6f1535aec6",
+      "at": "compositor/src/types.rs::Gesture",
+      "role": "device input",
+      "members": [
+        "SwipeBegin",
+        "SwipeUpdate",
+        "SwipeEnd",
+        "PinchBegin",
+        "PinchUpdate",
+        "PinchEnd",
+        "HoldBegin",
+        "HoldEnd"
+      ],
+      "via": [
+        "compositor/src/seat.rs::pointer_gesture"
+      ],
+      "reason": "Wire phases of seated pointer gestures give native clients the device sequence.",
+      "parents": []
+    },
+    {
+      "source": "c53ed5d1c9ae3b9494c7f7a758735f6314ca9687c85dd3df03ecd6978bed27f5",
+      "at": "compositor/src/types.rs::InputSource",
+      "role": "device input",
+      "members": [
+        "Pointer",
+        "Touch",
+        "Keyboard"
+      ],
+      "via": [
+        "compositor/src/shell.rs::input_source_for"
+      ],
+      "reason": "The initiating device of a client move or resize is derived from a validated serial.",
+      "parents": []
+    },
+    {
+      "source": "8b12650148739ee7e447d28bb0613ca38e2ae37deb4e04f6700c993bf82adc8a",
+      "at": "compositor/src/types.rs::RegionOp",
+      "role": "payload",
+      "members": [
+        "Add",
+        "Subtract"
+      ],
+      "via": [
+        "compositor/src/types.rs::rects",
+        "compositor/src/surface.rs::region_from"
+      ],
+      "reason": "These are ordered components of the client surface region, reduced to rectangles before hit testing.",
+      "parents": []
+    }
   ]
 }

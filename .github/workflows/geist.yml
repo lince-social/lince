@@ -73,6 +73,7 @@ jobs:
             if [[ "$1" == test ]]; then progress=--no-fail-fast; fi
             cargo "$@" --locked "$progress" --message-format=json-render-diagnostics | tee -a target/messages.jsonl | jq --unbuffered -r 'select(.reason=="compiler-artifact" and .fresh == false) | .target.name'
           }
+          python3 -IB .github/scripts/geist_inventory_cases.py
           python3 -IB .github/scripts/geist_inventory.py plan
           python3 -I -B .github/scripts/geist_examples.py
           packages=(-p lince --features lince/facade,lince/park

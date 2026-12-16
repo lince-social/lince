@@ -56,6 +56,45 @@ def source_routes(review):
         yield dict(record, targets={symbol: aliases[name] for symbol, name in targets.items()})
     if used != set(aliases):
         raise ValueError("Unused source links in " + str(sorted(set(aliases) - used)))
+    # The syntax scan deliberately includes enums such as timer outcomes,
+    # display protocol packets and settings of a command. Preserve their
+    # pinned declaration and consumer without inventing a new invocation.
+    for item in review.get("supporting_types", []):
+        yield {"source": item["source"], "at": item["at"], "supporting": item}
+
+
+def classify_supporting_type(source, record, functions, operations):
+    """Reconcile one explicitly reviewed type. Never supplies an action receipt."""
+    if source["kind"] != "family" or source["mapped"]:
+        raise ValueError("Only an unmapped enum may describe a supporting type")
+    item = record["supporting"]
+    fields = {"source", "at", "role", "members", "via", "reason", "parents"}
+    if (set(item) != fields or item["source"] != source["source_id"]
+            or item["at"] != source["file"] + "::" + source["symbol"]):
+        raise ValueError("Supporting type is not bound to its syntax and file")
+    members = [m["symbol"] for m in source["members"]]
+    if not members or item["members"] != members or len(members) != len(set(members)):
+        raise ValueError("Missing, duplicate or changed enum arm")
+    if item["role"] not in {"payload", "parameter", "outcome", "internal protocol", "device input"}:
+        raise ValueError("Unknown supporting role")
+    via = item["via"]
+    if (not isinstance(via, list) or not via or not set(via).issubset(functions)
+            or not isinstance(item["reason"], str) or not item["reason"].strip()):
+        raise ValueError("Missing producer, consumer or rationale")
+    parents = item["parents"]
+    if not isinstance(parents, list) or (item["role"] == "parameter" and not parents):
+        raise ValueError("An editable parameter needs its controlling operation")
+    resolved = []
+    for parent in parents:
+        if not isinstance(parent, list) or len(parent) != 2:
+            raise ValueError("Expected a family and declaration for each parent")
+        matches = operations.get(tuple(parent), [])
+        if len(matches) != 1 or not matches[0]["source_linked"]:
+            raise ValueError(f"Missing or ambiguous parent {parent}")
+        resolved.append(matches[0]["key"])
+    if len(set(resolved)) != len(resolved):
+        raise ValueError("Repeated parent operation")
+    return dict(item, parent_keys=resolved)
 
 
 def device_transport(source, mapping):
@@ -312,10 +351,31 @@ def report():
     # above, and supplies targets for every source member or the single
     # control site. No wildcard, implied sibling or family-wide fallback.
     reviewed = {}
+    supporting = {}
+    parents = defaultdict(list)
+    for native in identities.values():
+        parents[native["family"], native["declaration"]].append(native)
     non_controls = []
     missing_proof = {}
     for source, record in linked_candidates:
         source_id = source["source_id"]
+        if "supporting" in record:
+            try:
+                detail = classify_supporting_type(source, record, functions, parents)
+            except (KeyError, TypeError, ValueError) as exc:
+                reasons.append(f"invalid supporting type {record['at']}: {exc}")
+                continue
+            # Independent invocations retain the unmodified positive/negative
+            # tests below. Private outcomes never count towards that numerator.
+            missing = [key for key in detail["parent_keys"]
+                       if actual.get(key, {}).get("direct_positive_and_negative") is not True]
+            if missing:
+                for key in missing:
+                    missing_proof.setdefault(key, []).append(dict(source=source_id,
+                                                                  member=source["symbol"]))
+            else:
+                supporting[source_id] = detail
+            continue
         expected_members = {m["symbol"] for m in source.get("members", [source])}
         targets = record.get("targets", {})
         if targets.keys()!=expected_members or not expected_members:
@@ -357,9 +417,9 @@ def report():
                     valid = False
         if valid:
             reviewed[source_id] = record
-    save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed,
+    save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed, supporting_types=supporting,
                                               raw_device_calls=non_controls, awaiting_owner_pair=missing_proof))
-    unknown = [s for s in unknown if s["source"] not in reviewed]
+    unknown = [s for s in unknown if s["source"] not in reviewed and s["source"] not in supporting]
     control_sites = [s for s in control_sites if s["source"] not in reviewed]
     # A successful call may return a queued operation or a private proposal.
     # These counts prove only that the named boundary was reached. Never
@@ -424,6 +484,7 @@ def report():
     status = dict(revision=head, source=inventory, working_changes=perimeter.get("changes"),
                   packages=perimeter.get("packages"), source_candidates="source-candidates.jsonl",
                   reviewed_sources="reviewed-sources.json", attached_owners=matched_clients,
+                  supporting_type_counts=dict(Counter(v["role"] for v in supporting.values())),
                   source_routes="native-operations.jsonl", instances=coverage.get("extensions"),
                   owner_boundaries="owner-boundaries.json",
                   clients=inventory.get("by_deployment"), by_stage=paths, cases=links.get("case_sources"),

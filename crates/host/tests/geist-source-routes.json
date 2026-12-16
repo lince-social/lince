@@ -241,5 +241,24 @@
   },
   "sources": [
     {"source":"7983677c556573a499159e78eaeb7a0c6b4cd794c0b0b53b13944ead75d18f9f","at":"host/src/external.rs::Action","targets":{"BrightnessDown":"Action.BrightnessDown","BrightnessUp":"Action.BrightnessUp","VolumeDown":"Action.VolumeDown","VolumeUp":"Action.VolumeUp","VolumeMute":"Action.VolumeMute","MicrophoneMute":"Action.MicrophoneMute","MediaPlayPause":"Action.MediaPlayPause","MediaNext":"Action.MediaNext","MediaPrevious":"Action.MediaPrevious","ScreenshotScreen":"Action.ScreenshotScreen","ScreenshotRegion":"Action.ScreenshotRegion","Editor":"Action.Editor","DisplayOff":"Action.DisplayOff","DisplayOn":"Action.DisplayOn"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "ca4b8a3e3037f912c62591b5a19020fa99b09cb023ae9d8f53da4107be9b3433",
+      "at": "host/src/testing/mod.rs::Event",
+      "role": "internal protocol",
+      "members": [
+        "Snapshot",
+        "Dispatch",
+        "Condition",
+        "Pump",
+        "Finished"
+      ],
+      "via": [
+        "host/src/testing/runner.rs::execute"
+      ],
+      "reason": "The test runner records progress through a case. These diagnostics are outside product dispatch.",
+      "parents": []
+    }
   ]
 }

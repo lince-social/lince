@@ -1,0 +1,22 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "1230d34cef09af00163edaee8631eff40159390f3f0c4606f377281381f45191",
+      "at": "instrumentation/src/lib.rs::Reading",
+      "role": "outcome",
+      "members": [
+        "Elapsed",
+        "Count",
+        "Mark"
+      ],
+      "via": [
+        "instrumentation/src/lib.rs::add",
+        "instrumentation/src/lib.rs::mark"
+      ],
+      "reason": "Elapsed time, counters and marks are emitted to an observer by installed instrumentation.",
+      "parents": []
+    }
+  ]
+}

@@ -37,6 +37,7 @@ case "$LANE" in
     else
       failed=1
     fi
+    python3 -IB .github/scripts/geist_inventory_cases.py
     python3 -IB .github/scripts/geist_inventory.py plan
     cargo build --locked -p lince-laboratory --bin lince-laboratory-worker
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-laboratory-worker"

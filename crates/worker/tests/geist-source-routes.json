@@ -1,0 +1,23 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "5314d90b02bd24e9bcde0782d0df03f87d5b04ab3d0d58549f5817e6beec3f27",
+      "at": "worker/src/launcher.rs::CancelEvent",
+      "role": "outcome",
+      "members": [
+        "Acknowledged",
+        "DispatchStopped",
+        "WorkerEnded",
+        "LeaseReleased"
+      ],
+      "via": [
+        "worker/src/launcher.rs::events",
+        "worker/src/launcher.rs::word"
+      ],
+      "reason": "The worker launcher reports each step of cancellation and release after a job cancellation is requested.",
+      "parents": []
+    }
+  ]
+}

@@ -1,0 +1,442 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "47aa88012025e710bb5229116c2fdb8c434573d86bc87667d43e596addd0efe4",
+      "at": "laboratory/src/bracket/kernels.rs::Operation",
+      "role": "internal protocol",
+      "members": [
+        "Sketch",
+        "Overconstraint",
+        "Extrusion",
+        "BoreBoolean",
+        "Fillet",
+        "Shell",
+        "Loft",
+        "HealStep",
+        "Section",
+        "HiddenLines",
+        "NearTolerance",
+        "Resize",
+        "SplitTop",
+        "Cancellation",
+        "CrashRecovery"
+      ],
+      "via": [
+        "laboratory/src/bracket/kernels.rs::fixed_trial",
+        "laboratory/src/bracket/kernels.rs::dispatch",
+        "laboratory/src/bracket/kernels.rs::compare_approved"
+      ],
+      "reason": "The kernel comparison fixes the trial sequence before either backend runs. Rows identify comparison steps and cannot address a user drawing.",
+      "parents": []
+    },
+    {
+      "source": "a669675ce4b9590bca07addee4b3b00d7a9af9b02b7bb18803cdcd9ff33cdb51",
+      "at": "laboratory/src/firmware_mcu/board.rs::Action",
+      "role": "parameter",
+      "members": [
+        "PowerCycle",
+        "Reset",
+        "Resume"
+      ],
+      "via": [
+        "laboratory/src/firmware_mcu/board.rs::board",
+        "laboratory/src/firmware_mcu/board.rs::execute",
+        "laboratory/src/firmware_mcu/board.rs::restore"
+      ],
+      "reason": "Each simulated board slice chooses one reset mode. The board study restores or clears the retained device image under its normal worker limits.",
+      "parents": [
+        [
+          "studies",
+          "firmware_mcu::BOARD"
+        ]
+      ]
+    },
+    {
+      "source": "b1f86743c590b60a5fa075cc06a0cf8f274934f859270e2da13ec012e5c97786",
+      "at": "laboratory/src/geist/control/binding.rs::Decision",
+      "role": "outcome",
+      "members": [
+        "Applied",
+        "Proposed",
+        "Pass",
+        "Waiting",
+        "Expired"
+      ],
+      "via": [
+        "laboratory/src/geist/control/binding.rs::begin_with_receipt",
+        "laboratory/src/geist/control/binding.rs::finish",
+        "laboratory/src/geist/control/binding.rs::reply"
+      ],
+      "reason": "A controller reports proposal, disposition or expiry after the binding checks the feature. Replaying this enum is never an actuation request.",
+      "parents": [
+        [
+          "laboratory-members",
+          "model"
+        ]
+      ]
+    },
+    {
+      "source": "da5d435dedbbbf69cf33263a85096693eec308f62f925ae57098c2e0c6fe321c",
+      "at": "laboratory/src/geist/control/model/legacy.rs::Policy",
+      "role": "internal protocol",
+      "members": [
+        "Wind",
+        "Swing"
+      ],
+      "via": [
+        "laboratory/src/geist/control/model/legacy.rs::prepare",
+        "laboratory/src/geist/control/model/legacy.rs::run"
+      ],
+      "reason": "The legacy artifact reader resolves one of two fixed numeric encoders. Loading and inference remain authorized on the artifact.",
+      "parents": [
+        [
+          "model",
+          "Import"
+        ],
+        [
+          "model",
+          "Infer"
+        ]
+      ]
+    },
+    {
+      "source": "89c1c94ab86b3b719c051bb89d8ff79bb7264b448182492409ce0e8c7dfd37dd",
+      "at": "laboratory/src/geist/control/model/onnx/ops.rs::Op",
+      "role": "internal protocol",
+      "members": [
+        "Copy",
+        "Unary",
+        "Leaky",
+        "Elu",
+        "Binary",
+        "Gemm",
+        "Softmax",
+        "Concat",
+        "Transpose",
+        "Spatial"
+      ],
+      "via": [
+        "laboratory/src/geist/control/model/onnx/ops.rs::lower",
+        "laboratory/src/geist/control/model/onnx/ops.rs::run"
+      ],
+      "reason": "The ONNX validator lowers the imported graph into private execution nodes. Node dispatch is reachable only through a verified model.",
+      "parents": [
+        [
+          "model",
+          "Import"
+        ],
+        [
+          "model",
+          "Infer"
+        ]
+      ]
+    },
+    {
+      "source": "b0ef8d60abbfe099005071a24489f5f2ac0569af75e11fccd3571b81c35ecdf2",
+      "at": "laboratory/src/geist/control/policy.rs::Policy",
+      "role": "internal protocol",
+      "members": [
+        "Local",
+        "Service"
+      ],
+      "via": [
+        "laboratory/src/geist/control/policy.rs::installed",
+        "laboratory/src/geist/control/policy.rs::controller",
+        "laboratory/src/geist/control/policy.rs::tick"
+      ],
+      "reason": "This is the installed execution strategy. Runtime selection is made through the binding and provider contract.",
+      "parents": [
+        [
+          "laboratory-members",
+          "model"
+        ]
+      ]
+    },
+    {
+      "source": "95872f9700766dbe1f0fc4f2d12474bd8ee1702abbd2fc5aaabe81533d93bfce",
+      "at": "laboratory/src/geist/control/project.rs::Method",
+      "role": "parameter",
+      "members": [
+        "Demonstrations",
+        "Reward"
+      ],
+      "via": [
+        "laboratory/src/geist/control/project.rs::fit",
+        "laboratory/src/geist/control/project.rs::accept"
+      ],
+      "reason": "These are the two local project fit modes. Dataset identity and the estimator remain with the typed training job.",
+      "parents": [
+        [
+          "methods",
+          "Demonstrations"
+        ],
+        [
+          "methods",
+          "Reward"
+        ]
+      ]
+    },
+    {
+      "source": "4a71ac74cdb4aff7c96a58a1a2dda1ec6180d956dd4e7539459e7bece5f5bb89",
+      "at": "laboratory/src/geist/control/scene/motion/action.rs::Effect",
+      "role": "outcome",
+      "members": [
+        "Mechanical",
+        "CentreImpulse",
+        "Path",
+        "Feedback"
+      ],
+      "via": [
+        "laboratory/src/geist/control/scene/motion/action.rs::start",
+        "laboratory/src/geist/control/scene/motion/action.rs::step"
+      ],
+      "reason": "A solver step emits a mechanical effect after accepting a bounded motion cue. Callers submit the cue and read its resulting motion report.",
+      "parents": [
+        [
+          "bench",
+          "bench/motion"
+        ]
+      ]
+    },
+    {
+      "source": "fe994ae25e38319a6340e306eb7293e6f40bc88405a0c6c88f0bbe86c3aa37b6",
+      "at": "laboratory/src/geist/control/worker/campaign.rs::Method",
+      "role": "parameter",
+      "members": [
+        "Policy",
+        "Rule",
+        "Switch",
+        "Parallel",
+        "Chain",
+        "Demonstrate",
+        "Optimize",
+        "BestOf"
+      ],
+      "via": [
+        "laboratory/src/geist/control/worker/campaign.rs::reserve",
+        "laboratory/src/geist/control/worker/campaign.rs::run"
+      ],
+      "reason": "Each campaign candidate describes a strategy. A single reservation covers the candidates and their declared dependencies.",
+      "parents": [
+        [
+          "model",
+          "AdmitCampaign"
+        ],
+        [
+          "model",
+          "Campaign"
+        ]
+      ]
+    },
+    {
+      "source": "dc7d3a09a63f47f4e257a47c225f09fc2ae64f7d1a767a609c564f64c8b84e22",
+      "at": "laboratory/src/geist/goals.rs::Edit",
+      "role": "parameter",
+      "members": [
+        "Goal",
+        "Targets",
+        "Restrict",
+        "SearchWith",
+        "Deliver",
+        "Limit",
+        "Seed"
+      ],
+      "via": [
+        "laboratory/src/geist/goals.rs::edit",
+        "laboratory/src/geist/goals.rs::resolve"
+      ],
+      "reason": "The editor applies a typed change to the draft. Only the resolved task submitted to the study owner can consume a trial or affect a proposal.",
+      "parents": [
+        [
+          "model",
+          "study"
+        ]
+      ]
+    },
+    {
+      "source": "19f9ebbcde7e920b77fa95e974f74f2b738b5b8529f37f717ecb3af6d30929a5",
+      "at": "laboratory/src/geist/learning/karma/offline.rs::Request",
+      "role": "parameter",
+      "members": [
+        "Hinge",
+        "Chair"
+      ],
+      "via": [
+        "laboratory/src/geist/learning/karma/offline.rs::run"
+      ],
+      "reason": "Hinge and chair carry different offline rule inputs for the same verified evaluation.",
+      "parents": [
+        [
+          "model",
+          "OfflineRule"
+        ]
+      ]
+    },
+    {
+      "source": "1b9e801f794e28486a4679beaad8087a278188bb2e689d6f51cdc0d76a67a6ad",
+      "at": "laboratory/src/geist/runtime.rs::Decision",
+      "role": "outcome",
+      "members": [
+        "Pass",
+        "Apply",
+        "Release"
+      ],
+      "via": [
+        "laboratory/src/geist/runtime.rs::decide",
+        "laboratory/src/geist/runtime.rs::decode",
+        "laboratory/src/geist/runtime/authority.rs::answer"
+      ],
+      "reason": "A decision is returned to the authority that issued the pending request. Only a matching reply can consume the reservation.",
+      "parents": [
+        [
+          "experiments",
+          "signals"
+        ]
+      ]
+    },
+    {
+      "source": "e58abe696287cea95f031a37e463a8769af6371db72c8bf9515ba882e0bb7f05",
+      "at": "laboratory/src/geist/runtime/authority.rs::Command",
+      "role": "payload",
+      "members": [
+        "Impulse",
+        "Torque",
+        "Greet",
+        "Lift",
+        "Glow"
+      ],
+      "via": [
+        "laboratory/src/geist/runtime/authority.rs::reply",
+        "laboratory/src/geist/runtime/authority.rs::bound",
+        "laboratory/src/geist/runtime/authority.rs::answer"
+      ],
+      "reason": "Part of a pending reply, with no independent destination. Each typed effect requires a matching ticket, role and current bounds before the host may admit it.",
+      "parents": [
+        [
+          "experiments",
+          "signals"
+        ]
+      ]
+    },
+    {
+      "source": "79b6348e02122b3e19a7e37eb4f685fd50a8a74eddb7a54bb565c9aaafcd7ac4",
+      "at": "laboratory/src/geist/runtime/authority.rs::LimitPolicy",
+      "role": "parameter",
+      "members": [
+        "Refuse",
+        "Saturate"
+      ],
+      "via": [
+        "laboratory/src/geist/runtime/authority.rs::bound",
+        "laboratory/src/geist/runtime/authority.rs::answer"
+      ],
+      "reason": "The trial chooses how an excessive proposal is treated. The driver records the permitted command separately from the proposed one.",
+      "parents": [
+        [
+          "experiments",
+          "signals"
+        ]
+      ]
+    },
+    {
+      "source": "59afc07ab3b5ecc74b3cf27bbb0dbb245dec3551bc0f72768ec9278bcd5f635f",
+      "at": "laboratory/src/geist/runtime/room.rs::Event",
+      "role": "parameter",
+      "members": [
+        "Enter",
+        "Exit",
+        "RightImpulse",
+        "Power",
+        "LensGlow",
+        "FirmwarePeriod",
+        "ManualDriver",
+        "Quiet",
+        "Release"
+      ],
+      "via": [
+        "laboratory/src/geist/runtime/room.rs::validate",
+        "laboratory/src/geist/runtime/room.rs::point",
+        "laboratory/src/geist/runtime/room.rs::schedule_release"
+      ],
+      "reason": "Occupancy, manual changes and scheduled releases are timed inputs of the selected visit. The same solver handles them independently of presentation.",
+      "parents": [
+        [
+          "experiments",
+          "signals"
+        ]
+      ]
+    },
+    {
+      "source": "ea5028e981be42bd142b6ea678cad67bd6a65ef7a123a9ba158d29d96ff5d2d5",
+      "at": "laboratory/src/geist/scenarios.rs::WaterPolicy",
+      "role": "internal protocol",
+      "members": [
+        "Wait",
+        "PumpNow",
+        "Reconsider"
+      ],
+      "via": [
+        "laboratory/src/geist/scenarios.rs::waiting",
+        "laboratory/src/geist/scenarios.rs::tank"
+      ],
+      "reason": "The waiting comparison runs the three built-in intervention schedules against the same weather trajectory and reservoir.",
+      "parents": [
+        [
+          "model",
+          "study"
+        ]
+      ]
+    },
+    {
+      "source": "f95fccbca2cc0f48a6f614912e4fe2f240439e709b7d02ddf839eb40ea03924d",
+      "at": "laboratory/src/geist/scenarios/bridge.rs::Policy",
+      "role": "parameter",
+      "members": [
+        "Central",
+        "Neighbours"
+      ],
+      "via": [
+        "laboratory/src/geist/scenarios/bridge.rs::plan",
+        "laboratory/src/geist/scenarios/bridge.rs::compare"
+      ],
+      "reason": "Selects local or centralized decisions for one crossing task under the same placement and load checks.",
+      "parents": [
+        [
+          "experiments",
+          "crossing"
+        ]
+      ]
+    },
+    {
+      "source": "9d4497cdc47d9bc1ad7f88357164b7974224f1b141a9efd685c83920c1d3a8d4",
+      "at": "laboratory/src/geist/site/project/publication/author.rs::DesignCommand",
+      "role": "parameter",
+      "members": [
+        "Constrain",
+        "Unconstrain",
+        "Pose",
+        "Joint",
+        "Mount",
+        "Shape"
+      ],
+      "via": [
+        "laboratory/src/geist/site/project/publication/author.rs::revise",
+        "laboratory/src/geist/site/project/publication/author.rs::author",
+        "laboratory/src/geist/site/project/publication/author.rs::command"
+      ],
+      "reason": "The native proposal carries a list of typed design edits. Preview evaluates their constraints and Keep checks the same selection and proposal before publication.",
+      "parents": [
+        [
+          "design",
+          "preview"
+        ],
+        [
+          "design",
+          "keep"
+        ]
+      ]
+    }
+  ]
+}

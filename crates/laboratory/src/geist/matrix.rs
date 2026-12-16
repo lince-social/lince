@@ -2260,6 +2260,11 @@ impl Matrix {
 }
 
 #[cfg(test)]
+fn row<'a>(rows: &'a Rows, label: &str) -> &'a Measurement {
+    rows.0.iter().find(|r| r.reference == label).unwrap()
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -2396,10 +2401,6 @@ mod learning_rows {
         // Matrix::record adds budget checks in addition to the fixture checks.
         assert!(rows.0.len() + 3 <= CHECKS);
         rows
-    }
-
-    fn row<'a>(rows: &'a Rows, label: &str) -> &'a Measurement {
-        rows.0.iter().find(|r| r.reference == label).unwrap()
     }
 
     fn report(evidence: Value) -> Report {

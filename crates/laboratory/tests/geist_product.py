@@ -98,6 +98,7 @@ JOINS = {
     "06": ("budget_identity_and_cycle_fail_before_collection",
            "editing_the_draft_or_any_target_keeps_late_receipts_read_only",
            "behavior_editor_follows_the_selected_occurrence_and_refuses_an_empty_selection",
+           "a_practice_step_accepts_only_its_own_confirmation",
            "selection_pages_use_owner_and_occurrence_and_release_only_the_chosen_revision",
            "proposal_obeys_the_live_revision_cancellation_and_operator_grant",
            "observing_the_same_room_keeps_targets_and_charges_prior_work",
@@ -200,6 +201,10 @@ JOINS = {
            "final_utterance_score_requires_identity_grant_and_deadline",
            "operator_grant_binds_private_photo_to_fixed_settings",
            "an_attached_camera_allows_only_one_silent_view",
+           "revoking_access_before_inference_is_refused_and_releases_the_frame",
+           "a_1080p_feed_is_decoded_into_one_shared_surface_and_never_through_a_pipe",
+           "pixels_reach_fiote_only_when_granted_and_metadata_access_gets_no_reference",
+           "fiote_and_the_native_control_see_the_input_change_as_the_fixture_says",
            "private_applications_roundtrip_without_a_provider",
            "visit_from_a_real_child_is_repeatable_after_reopen_and_relaunch",
            "continuous_evidence_and_withdrawal",
@@ -936,7 +941,9 @@ def main():
             flags.append("g" + args.plan_stage + "::")
         if meta["kind"] != "test":
             filters = {
-                "geist": [], "plan": [], "dynamics": ["areas", "articulation", "jointed"],
+                # AV owns camera grants and frame leases, in modules named by
+                # the device or feed. None of the cases are called "geist".
+                "av": [], "geist": [], "plan": [], "dynamics": ["areas", "articulation", "jointed"],
                 "journal": ["delegation", "query", "context"], "kernel": ["master", "activity"],
                 "store": ["karma"], "nucleus": ["geist", "karma::rule_field"],
                 "workspace": ["scene", "behavior", "areas", "model::"],

@@ -352,8 +352,12 @@ class Controls(unittest.TestCase):
                        host_presentations=600,staged_bytes=8_294_400*600,uploads_without_presentation=0,
                        presented_within_50_ms=600,p95_capture_to_host_presentation_ns=20_000_000,
                        p95_completion_to_host_presentation_ns=19_000_000,stage_drops=0,wait_for_upload_ns=0)
+        deliveries = [dict(index=index, after_capture_ns=1_300_000, execution_ns=12_000_000,
+                           sequence=i, committed=True, status="committed", effects=1)
+                      for i, index in enumerate((30,150,270,390,510),1)]
+        audit = dict(receipts=5, pulses="5", hits="5", deliveries=deliveries)
         end = dict(session=session,probe=probe,released=1,idle="idle",workers=0,
-                   karma=dict(deliveries=5,applied=5,exact=True))
+                   karma=dict(deliveries=5,applied=5,exact=True),pulse_audit=audit)
         device = dict(texture_payload_bytes=8_294_400,row_bytes=7680,peak_upload_bytes=24_883_200,
                       peak_queued=1,upload_bytes_after_release=0)
         summary = dict(measured=True,misses=[])
@@ -373,6 +377,10 @@ class Controls(unittest.TestCase):
         for obj,key,value in ((device,"upload_bytes_after_release",8_294_400),(probe,"pulse_edges",4),
                               (probe,"shared_auxiliary",599),(probe["pool"],"peak_slots",[1,4,1,1]),
                               (session,"pulses",5),(session,"gaps",1),(session,"staged_bytes",0),
+                              (audit,"pulses","4"),(audit,"receipts",4),(audit,"hits","4"),
+                              (deliveries[2],"index",150),(deliveries[3],"sequence",5),
+                              (deliveries[4],"status","expired"),(deliveries[0],"effects",2),
+                              (deliveries[1],"committed",False),(deliveries[2],"after_capture_ns",500_000_000),
                               (end["karma"],"applied",4),(rows[13],verify.SHOWN,0)):
             previous,obj[key] = obj[key],value
             with self.assertRaises(ValueError):

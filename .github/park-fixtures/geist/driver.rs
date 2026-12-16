@@ -13,6 +13,51 @@ pub(crate) static WAKES: OnceLock<(Arc<Wake>, Arc<Wake>)> = OnceLock::new();
 pub(crate) static ADOPTION: AtomicU64 = AtomicU64::new(0);
 static ROUTE: OnceLock<Route> = OnceLock::new();
 
+// Count only the generated Square's event deliveries. Never attach a
+// payload, actor, ticket or free-form refusal to the display evidence.
+static PULSES: std::sync::Mutex<Vec<(Value,Option<String>)>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn pulse_before(event:&engine::geist::NativeEvent) -> Option<(u64,u64,u64)> {
+    if ROUTE.get().is_none() || event.name!="pulse" { return None; }
+    let end = event.payload["end_ns"].as_str()?.parse::<u64>().ok()?;
+    Some((event.payload["index"].as_u64()?,end,now_ns()))
+}
+
+pub(crate) fn pulse_after(before:Option<(u64,u64,u64)>, value:&Value) {
+    let Some((index,end,start))=before else {return};
+    let finish=now_ns();
+    let row=&value[0];
+    let reason = row.get("refused").or_else(||value.get("refused")).and_then(Value::as_str);
+    let status = match reason {
+        Some("Decision expired" | "Native event expired while queued") => "expired",
+        Some(_) => "refused",
+        None if row["status"]=="committed" => "committed",
+        None if value.as_array().is_some_and(Vec::is_empty) => "unsubscribed",
+        None => "incomplete",
+    };
+    let mut pulses=PULSES.lock().unwrap();
+    if pulses.len()<6 {
+        pulses.push((json!({"index":index,"after_capture_ns":start.saturating_sub(end),
+            "execution_ns":finish.saturating_sub(start),"status":status,
+            "effects":row["effects"]}),row["ticket"].as_str().map(str::to_owned)));
+    }
+}
+
+fn pulse_audit(history: &Value, counts:&[DecimalValue]) -> Value {
+    let mut received = vec![];
+    let entries=history.as_array().expect("Geist binding history");
+    for (entry,ticket) in PULSES.lock().unwrap().drain(..) {
+        let mut receipt = entry;
+        if let Some(ticket)=ticket && let Some(trace)=entries.iter().find(|v|v["ticket"]==ticket) {
+            receipt["sequence"]=trace["sequence"].clone();
+            receipt["committed"]=json!(trace["status"]=="committed" && trace["effects"]==1);
+        }
+        received.push(receipt);
+    }
+    json!({"pulses":counts[0].to_string(),"hits":counts[1].to_string(),
+        "receipts":entries.len(),"deliveries":received})
+}
+
 struct Route {
     pulses: String,
     hits: String,
@@ -68,19 +113,22 @@ impl Route {
         Ok(Self { pulses, hits, rule, binding })
     }
 
-    async fn release(&self, engine: &Engine) -> Result<Value, String> {
+    async fn release(&self, engine: &Engine) -> Result<(Value,Value), String> {
+        let traces = request(engine, json!({"do":"history","binding":self.binding,"after":0})).await?;
         request(engine, json!({"do":"change","binding":self.binding,"change":"release"})).await?;
-        let mut exact = true;
+        let mut counts = vec![];
         for id in [&self.pulses,&self.hits] {
             let n = store::facts::level(&engine.store.pool, id).await.map_err(|e|e.to_string())?;
-            exact &= n == DecimalValue::from_integer(5);
+            counts.push(n);
         }
         let history = engine.act(Action::InspectKarmaRuleHistory {
             rule:self.rule.clone(), limit:10,
         }, None).await.map_err(|e|e.to_string())?.data.ok_or("Missing Rule history")?;
         let entries = history["applications"].as_array().ok_or("Missing applications")?;
-        Ok(json!({"exact":exact,"deliveries":entries.len(),
-            "applied":entries.iter().filter(|e|e["status"]=="applied").count()}))
+        let exact=counts.iter().all(|n|*n==DecimalValue::from_integer(5));
+        Ok((json!({"exact":exact,"deliveries":entries.len(),
+            "applied":entries.iter().filter(|e|e["status"]=="applied").count()}),
+            pulse_audit(&traces,&counts)))
     }
 }
 
@@ -141,7 +189,9 @@ impl Run<'_> {
                 let mut output = find::ask(self.poster()?, square::finish)??;
                 let (runtime, engine) = find::ask(self.poster()?, setup)?.ok_or("Cell offline")?;
                 let route = ROUTE.get().ok_or("No generated source")?;
-                output["karma"] = runtime.block_on(route.release(&engine))?;
+                let (karma,audit) = runtime.block_on(route.release(&engine))?;
+                output["karma"] = karma;
+                output["pulse_audit"] = audit;
                 output
             }
             "display/adoption" => {

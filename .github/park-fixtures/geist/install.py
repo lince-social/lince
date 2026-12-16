@@ -38,6 +38,12 @@ def instrument(module, *files):
 instrument(driver / "run", "driver.rs", "workflow.rs")
 instrument(view, "timeline.rs")
 instrument(media, "media.rs")
+replace(ui / "geist/events.rs", "                        let value = emitter.deliver(&engine,event).await", """
+                        let pulse = crate::driver::run::display::pulse_before(&event);
+                        let value = emitter.deliver(&engine,event).await""")
+replace(ui / "geist/events.rs", "                        if !value.as_array().is_some_and(Vec::is_empty) {", """
+                        crate::driver::run::display::pulse_after(pulse,&value);
+                        if !value.as_array().is_some_and(Vec::is_empty) {""")
 append(driver / "geist.rs", "pub(crate) use view::display;")
 (view / "display").mkdir()
 for part in ("live", "playback"):

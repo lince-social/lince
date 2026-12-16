@@ -100,8 +100,18 @@ def media(plan, start, end, rows, device, summary):
     require(probe["mode"]==mode and probe["slots_after_revoke"]==[0]*4,"Revoked slot survived")
     require(int(s["passes"])==600 and all(int(s[k])==0 for k in ("gaps","expired_events","refused","max_skew_ns")),
             "Lost input, skew, expired event or duplicate processing")
-    require(probe["pulse_edges"]==5 and end["karma"]=={"deliveries":5,"applied":5,"exact":True},
-            "Five pulse edges must cause five committed Rule effects")
+    audit = end["pulse_audit"]
+    pulses = audit["deliveries"]
+    summary["pulse_audit"] = audit
+    require(probe["pulse_edges"] == audit["receipts"] == 5
+            and end["karma"] == {"deliveries":5,"applied":5,"exact":True}
+            and audit["pulses"] == audit["hits"] == "5"
+            and [p["index"] for p in pulses] == [30, 150, 270, 390, 510]
+            and [p.get("sequence") for p in pulses] == list(range(1, 6))
+            and all(p.get("committed") is True and p["status"] == "committed" and p["effects"] == 1
+                    and 0 <= p["after_capture_ns"] < s["settings"]["max_age_ms"] * 1_000_000
+                    and p["execution_ns"] > 0 for p in pulses),
+            f"Each pulse needs one ordered, committed Rule effect. Counters and receipts {audit}")
     require(all(s[k] is None for k in ("score","score_until_ns","pulses")),
             "Expired score projection remained readable")
     require(probe["extra_queue_refused"]==(mode=="multiple"),"Unexpected preview admission")

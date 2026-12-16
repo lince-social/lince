@@ -146,7 +146,7 @@ pub(super) fn prepare(capture: &Capture, index: usize) -> Option<Arc<Timeline>> 
         (_, Evidence::Engineering(e)) => circuitry(&e.board)?,
         (_, Evidence::Wind(w)) => wind_trial(w, index)?,
         (_, Evidence::Chair(c)) => seat(c.branches.get(index)?)?,
-        (_, Evidence::Bridge(b)) => crossing(b, b.trials.get(index)?),
+        (_, Evidence::Bridge(b)) => crossing(b, b.trials.get(index)?)?,
         (_, Evidence::Tank(t)) => water(t)?,
         _ => return None,
     };
@@ -1041,6 +1041,7 @@ fn bridge_frame(
     arrangement: &bridge::Arrangement,
     front: f64,
     offset: f64,
+    road_width: f32,
 ) -> Arc<ScaleView> {
     let mut scene = Scene::default();
     let half = stream.width_m * 0.5;
@@ -1052,7 +1053,12 @@ fn bridge_frame(
             [2.6, 5., bank as f32],
             0xff839d78,
         );
-        scene.add(cube(), [x, 0., bank + 0.08], [2.18, 1.2, 0.16], 0xff8f989b);
+        scene.add(
+            cube(),
+            [x, 0., bank + stream.approach_m * 0.5],
+            [2.18, road_width, stream.approach_m as f32],
+            0xff8f989b,
+        );
     }
     scene.add(
         cube(),
@@ -1073,7 +1079,7 @@ fn bridge_frame(
             if p.stone == 3 { AMBER } else { 0xffafa69d },
         );
     }
-    let floor = bank + 0.16;
+    let floor = bank + stream.approach_m;
     scene.add(
         cube(),
         [front - stream.wheelbase_m * 0.5, offset, floor + 0.30],
@@ -1111,17 +1117,49 @@ fn bridge_frame(
     scene.view(SIZE, [3.06, -4.80, 3.65], [0., 0., 0.73], 0.68)
 }
 
-fn crossing(b: &bridge::Comparison, t: &bridge::Trial) -> Timeline {
+fn crossing(b: &bridge::Comparison, t: &bridge::Trial) -> Option<Timeline> {
     let stream = b.inspection_stream();
+    let placements = &t.arrangement.placements;
+    // Narrow support intervals can add substeps. Use the recorded fixture's
+    // sampling grid so the last frame and the cart agree with the crossing.
+    let times = stream.traversal_times(placements).ok()?;
+    if times.len() as u64 != t.centered.steps || t.offset.steps != t.centered.steps {
+        return None;
+    }
+    // Both views use the same approach. Cover the wheel paths and the full
+    // width of the selected slabs even when a slab has been turned.
+    let edge = t.centered.offset_m.abs().max(t.offset.offset_m.abs()) + stream.track_m * 0.5 + 0.05;
+    let mut half_width = edge;
+    for p in placements {
+        let stone = stream.stones.iter().find(|s| s.id == p.stone)?;
+        let width = if p.quarter_turn {
+            stone.size[1]
+        } else {
+            stone.size[0]
+        };
+        half_width = half_width.max(p.centre[1].abs() + width * 0.5);
+    }
+    let road_width = (2. * half_width) as f32;
     let mut frames = Vec::new();
-    let last = t.centered.steps.saturating_sub(1).min(100_000) as usize;
-    for i in indices(last + 1) {
-        let time = i as f64 * 0.02;
+    for i in indices(times.len()) {
+        let time = times[i];
         let front = (time * stream.speed_m_s).min(stream.width_m + stream.wheelbase_m)
             - stream.width_m * 0.5;
         frames.push(Frame {
-            main: bridge_frame(&stream, &t.arrangement, front, t.centered.offset_m),
-            alternate: bridge_frame(&stream, &t.arrangement, front, t.offset.offset_m),
+            main: bridge_frame(
+                &stream,
+                &t.arrangement,
+                front,
+                t.centered.offset_m,
+                road_width,
+            ),
+            alternate: bridge_frame(
+                &stream,
+                &t.arrangement,
+                front,
+                t.offset.offset_m,
+                road_width,
+            ),
             caption: format!(
                 "{time:.2} s · {} kg · centered {:?} · offset {:?} · {:.3} m³/s",
                 stream.cart_kg, t.centered.outcome, t.offset.outcome, t.centered.discharge_m3_s
@@ -1129,7 +1167,7 @@ fn crossing(b: &bridge::Comparison, t: &bridge::Trial) -> Timeline {
             .into(),
         });
     }
-    Timeline {
+    Some(Timeline {
         start: frames.len() / 2,
         frames,
         main: "Centered crossing",
@@ -1139,7 +1177,7 @@ fn crossing(b: &bridge::Comparison, t: &bridge::Trial) -> Timeline {
         } else {
             "This older trial omitted the channel and stones. The preview reconstructs the original reference fixture."
         },
-    }
+    })
 }
 
 fn tanks(run: &[scenarios::Tank], phase: usize) -> Option<Arc<ScaleView>> {
@@ -1303,7 +1341,7 @@ mod tests {
     #[test]
     fn bridge_preview_uses_captured_water_depth_and_marks_reconstructed_scenes() {
         let mut result = bridge::compare().unwrap();
-        let preview = |result: &bridge::Comparison| crossing(result, &result.trials[0]);
+        let preview = |result: &bridge::Comparison| crossing(result, &result.trials[0]).unwrap();
         let original = preview(&result);
         result.stream.as_mut().unwrap().water_depth_m *= 0.5;
         let changed = preview(&result);
@@ -1312,6 +1350,45 @@ mod tests {
         let older = preview(&result);
         assert!(older.legend.contains("reconstructs"));
         assert_eq!(older.frames[0].main, original.frames[0].main);
+    }
+
+    #[test]
+    fn crossing_replay_uses_the_captured_approach_and_actual_last_sample() {
+        let mut result = bridge::compare().unwrap();
+        let stream = result.stream.as_mut().unwrap();
+        stream.approach_m = 0.24;
+        stream.speed_m_s = 0.37;
+        stream.track_m = 1.4;
+        let trial = &mut result.trials[0];
+        let pieces = &trial.arrangement.placements;
+        trial.centered = bridge::cross(stream, pieces, 0., false).unwrap();
+        trial.offset = bridge::cross(stream, pieces, 0.15, false).unwrap();
+        let duration = (stream.width_m + stream.wheelbase_m) / stream.speed_m_s;
+        let view = crossing(&result, &result.trials[0]).unwrap();
+        let approach = view.frames[0]
+            .main
+            .instances
+            .iter()
+            .find(|p| p.tint == 0xff8f989b)
+            .unwrap();
+        assert_eq!(approach.model[10], 0.24);
+        assert!(approach.model[5] >= 1.8);
+        assert!(
+            view.frames[view.start]
+                .main
+                .instances
+                .iter()
+                .any(|p| p.tint == 0xff4747e7)
+        );
+        assert!(
+            view.frames
+                .last()
+                .unwrap()
+                .caption
+                .starts_with(&format!("{duration:.2} s"))
+        );
+        result.trials[0].centered.steps -= 1;
+        assert!(crossing(&result, &result.trials[0]).is_none());
     }
 
     #[test]

@@ -203,6 +203,8 @@ jemalloc = ["dep:tikv-jemallocator", "dep:tikv-jemalloc-sys"]
 
 [dev-dependencies]
 fiote.workspace = true
+# Generate private recordings for the native file-source tests.
+image = { workspace = true, features = ["gif"] }
 lince-wire = { path = "../wire", features = ["test-clock"] }
 tempfile = "=3.27.0"
 

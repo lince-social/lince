@@ -508,6 +508,9 @@ pub(crate) fn controls(w:&mut World,p:NodeIdx,subject:String,
     });
 }
 
+#[cfg(all(test, target_os = "linux"))]
+mod source_memory;
+
 #[cfg(test)]
 #[tokio::test]
 async fn operator_grant_binds_private_photo_to_fixed_settings() {

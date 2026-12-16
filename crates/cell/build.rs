@@ -905,6 +905,7 @@ fn handlers(sources: &mut Sources) -> Value {
         ("protein", "cell/src/geist/owners.rs", "query read"),
         ("services", "engine/src/component_presentation.rs", "with_component_receipt present_component"),
         ("services", "engine/src/lib.rs", "notifications"),
+        ("services", "transport/src/protocol/arguments.rs", "frame_arguments"),
         ("geist", "cell/src/geist/composition.rs", "read check apply"),
         (
             "services",

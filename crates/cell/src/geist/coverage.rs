@@ -209,7 +209,10 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
                 json!({"enum":owner["bench"]["actions"].as_object()?.keys().collect::<Vec<_>>()}),
             );
         }
-        "services" | "replies" => return Some(json!({"enum":owner[name]})),
+        "services" | "replies" => {
+            let arguments=if name=="services" {"parameters"} else {"reply_parameters"};
+            return Some(json!({"enum":owner[name],"owner_arguments":owner[arguments]}));
+        }
         _ => &owner[name],
     };
     (!v.is_null()).then(|| v.clone())

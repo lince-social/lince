@@ -105,6 +105,11 @@ fn message(call: &Call) -> Result<Message, String> {
     if args.contains_key("type") {
         return Err("Choose the message in member".into());
     }
+    let declared = transport::protocol::frame_arguments()["services"].get(&call.member)
+        .and_then(Value::as_object).ok_or("Unknown client request")?;
+    if args.keys().any(|key| !declared.contains_key(key)) {
+        return Err("Undeclared service argument".into());
+    }
     args.insert("type".into(), json!(call.member));
     let m = serde_json::from_value(fields).map_err(error)?;
     match m {
@@ -133,10 +138,10 @@ impl Services {
 }
 
 fn describe(member: Option<String>) -> Result<Value, String> {
-    let source = coverage::inventory();
-    let operations = &source["services"]["fields"];
+    let source = transport::protocol::frame_arguments();
+    let operations = &source["services"];
     let names = |key: &str| {
-        source[key]["fields"]
+        source[key]
             .as_object()
             .map(|o| o.keys().cloned().collect::<Vec<_>>())
             .unwrap_or_default()
@@ -149,7 +154,8 @@ fn describe(member: Option<String>) -> Result<Value, String> {
     };
     Ok(
         json!({"version":1,"owner":"services","members":names("services"),"services":names("services"),
-        "replies":names("replies"),"parameters":schema,"reads":["events","notifications"],"review":"Required for service effects",
+        "replies":names("replies"),"parameters":schema,"reply_parameters":source["replies"],
+        "reads":["events","notifications"],"review":"Required for service effects",
         "notifications":"Local operator only, empty subject and part, null args",
         "subject":"Private stream name. Use a distinct name for each behavior.",
         "interactive":["session_authenticate","signed_act","live_login"]}),
@@ -189,6 +195,10 @@ impl Owner for Services {
                 }
                 if call.owner != "services" || call.member != "events" || call.version != 1 || !call.part.is_empty() {
                     return Err("Read the events stream".into());
+                }
+                if !call.args.is_null() && !call.args.as_object()
+                    .is_some_and(|args| args.keys().all(|k| k == "after")) {
+                    return Err("Use only the after cursor when reading events".into());
                 }
                 let after = match call.args.get("after") {
                     Some(cursor) => cursor.as_u64().ok_or("Provide an unsigned event cursor")?,

@@ -252,6 +252,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn service_frame_arguments_match_the_independent_catalogue() {
+        let source = transport::protocol::frame_arguments();
+        for family in ["services","replies"] {
+            let row=&inventory()[family];
+            let expected=row["fields"].as_object().unwrap();
+            let fields=source[family].as_object().unwrap();
+            let names=fields.keys().collect::<BTreeSet<_>>();
+            assert_eq!(names,expected.keys().collect::<BTreeSet<_>>());
+            let mut schema=json!({"enum":names,"owner_arguments":fields});
+            let check=review(row,&schema);
+            assert!(check.incompatible.is_empty(),"{family} {:?}",check.incompatible);
+            assert_eq!(check.unresolved_fields,0);
+            assert_eq!(check.native_signatures, expected.values().map(|v|
+                v.as_object().unwrap().len()).sum::<usize>());
+            let member=if family=="services" {"act"} else {"action_ok"};
+            schema["owner_arguments"][member]["id"]=json!("u64");
+            let wrong=review(row,&schema);
+            assert!(wrong.incompatible.contains_key(member));
+        }
+    }
+
+    #[test]
     fn positional_variants_keep_newtype_shape_order_and_arity() {
         let row=json!({"tag":"op","content":"args",
             "metadata":{"point":{"form":"tuple"},"pair":{"form":"tuple"},"samples":{"form":"tuple"}},

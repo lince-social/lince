@@ -243,6 +243,9 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         _ => path(owner, family),
     };
     add("owner", entry)?;
+    if owner=="services" {
+        add("transport signature","transport/src/protocol/arguments.rs::frame_arguments")?;
+    }
     if (family, member) == ("replies","present_component") {
         add("receipt","engine/src/component_presentation.rs::with_component_receipt")?;
     }

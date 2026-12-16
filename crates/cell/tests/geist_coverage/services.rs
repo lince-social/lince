@@ -45,6 +45,9 @@ async fn request(owner:&dyn Owner,out:&mut Receipts,stream:&str,member:&str,args
     let mut invalid=call.clone();
     invalid.args["type"]=json!("act");
     assert!(owner.handle(None,Intent::Check(invalid)).await.is_err());
+    let mut extra=call.clone();
+    extra.args["undeclared_argument"]=json!(true);
+    assert!(owner.handle(None,Intent::Check(extra)).await.is_err());
     assert!(owner.handle(None,apply(&call,json!("retired"))).await.is_err());
     let result=owner.handle(None,apply(&call,checked["guard"].clone())).await
         .unwrap_or_else(|reason|panic!("Service {member}: {reason}"));
@@ -155,6 +158,12 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     let engine=cell.engine();
     let service=engine.behaviors.owner("services").unwrap();
     let owner=service.as_ref();
+    let description=owner.handle(None,Intent::Describe(None)).await.unwrap();
+    assert_eq!(description["parameters"]["act"]["action"],"Action");
+    assert_eq!(description["reply_parameters"]["action_ok"]["facts"],"usize");
+    for invalid in [json!({"after":-1}),json!({"cursor":0}),json!(0)] {
+        assert!(owner.handle(None,Intent::Read(call("feed","events",invalid))).await.is_err());
+    }
     let history=json!({"id":"check","request":{"operation":"history","command":nucleus::new_uid("r")}});
     let local=call("private","command",history.clone());
     let checked=owner.handle(None,Intent::Check(local.clone())).await.unwrap();

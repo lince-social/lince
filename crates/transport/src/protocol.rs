@@ -19,6 +19,8 @@ use serde_json::Value;
 use crate::{command, speech};
 
 pub use engine::presence::Cursor as CollabCursor;
+mod arguments;
+pub use arguments::frame_arguments;
 
 impl ClientMessage {
     /// Checks whether the request names a Karma preview for scheduling purposes.

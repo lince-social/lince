@@ -159,6 +159,12 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
     let it = w.items.get(&id).ok_or("Item unavailable")?;
     let uid = subject(w, id);
     let bench = uid.as_deref().is_some_and(|uid| crate::driver::bench_castle::owner::available(w, uid));
+    let simulation = simulation::discover(w, id).map(|mut state| {
+        // The live placement supplies its address, never its private draft.
+        static OPERATIONS: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
+        state["operations"] = OPERATIONS.get_or_init(|| simulation::describe()["simulation-native"].take()).clone();
+        state
+    });
     let kind = w.ext::<Placing>().and_then(|p| {
         p.sands
             .borrow()
@@ -170,7 +176,7 @@ pub(super) fn inspect(w: &World, id: ItemId) -> Result<Value, String> {
         json!({"uid":uid,"kind":kind,"title":it.title,"size":it.size,"mounted":it.is_live(),
         "file_roots":files::discover(w,id)?,
         "media":media::available(w,id),"bench":bench,"area":area::available(w,id),
-        "simulation":simulation::discover(w,id),
+        "simulation":simulation,
         "focused":w.focus.is_some_and(|(i,_)|i==id),"controls":control::list(w,id)?}),
     )
 }
@@ -477,4 +483,39 @@ pub(super) fn invoke(
         m.push(op);
     }
     Ok(json!({"review":review,"queued":apply,"readback":"workspace","guard":guard}))
+}
+
+#[cfg(test)]
+#[test]
+fn desktop_catalogue_uses_live_owner_descriptors() {
+    use nucleus::geist::{Catalogue, Request};
+    let declared = describe(None, false).unwrap();
+    let menu = Catalogue::from_reply(&Request::Describe {
+        owner: Some("desktop".into()), member: None,
+    }, &declared);
+    let choice = |member: &str| {
+        let mut rows = menu.choices.iter().filter(|(_, row)| row["member"] == member);
+        let first = rows.next().unwrap_or_else(|| panic!("Missing {member}"));
+        assert!(rows.next().is_none(), "Duplicate {member}");
+        serde_json::from_value::<Call>(first.1.clone()).unwrap()
+    };
+    for member in ["command/edit.undo", "command/edit.redo", "topology/undo"] {
+        assert_eq!(choice(member).subject, canvas::HISTORY);
+    }
+    assert_eq!(choice("command/view.overview").subject, "");
+    for family in ["simulation-native", "simulation-command", "fiote-voice", "space-navigation",
+        "sync-directory", "controller-service"] {
+        for member in declared[family].as_array().unwrap() {
+            let call = choice(&format!("{family}/{}", member.as_str().unwrap()));
+            assert!(call.subject.is_empty() && call.part.is_empty());
+        }
+    }
+    assert_eq!(choice("video/Pause").args, json!({"Pause":null}));
+    assert_eq!(choice("call-start/Join").args["inputs"], json!({}));
+    assert_eq!(choice("fiote-voice/Listen").args, Value::Null);
+    assert_eq!(choice("sync-request/Access").args, Value::Null);
+    assert_eq!(choice("space-navigation/Load").args, json!({}));
+    assert_eq!(choice("space-navigation/Region").args, Value::Null);
+    assert_eq!(choice("space-navigation/Search").args, json!({"query":null}));
+    assert!(choice("desktop-preferences/focus").args.get("click").is_some());
 }

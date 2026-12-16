@@ -4,6 +4,9 @@ use super::*;
 
 pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
     match (owner, family) {
+        ("desktop", "media-request") if member != "Library" => &[("desktop","park")],
+        ("desktop", "speech") if member != "Inspect" => &[("desktop","park")],
+        ("desktop", "call" | "call-start") => &[("desktop","park")],
         ("engine", _) if mounted_scene(family,member) =>
             &[("desktop", "nested"), ("desktop", "park"), ("desktop", "null")],
         ("desktop", "display") if member != "identify" => &[("desktop", "park")],
@@ -38,6 +41,8 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "display") => "interface/src/geist/display.rs::invoke",
         ("desktop", "studio" | "controller" | "controller-file" | "controller-service") =>
             "interface/src/driver/geist/owner.rs::invoke",
+        ("desktop", "media-request" | "speech" | "video" | "call" | "call-start") =>
+            "interface/src/geist/media_controls.rs::invoke",
         ("desktop", "organ" | "castle" | "transfer-simulation") => "interface/src/geist/features.rs::invoke",
         ("desktop", "placement" | "mesh") => "interface/src/canvas_host/topology/behavior.rs::perform",
         ("desktop", "controls") => "interface/src/geist/control.rs::invoke",
@@ -96,6 +101,10 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "files" => "mounted File Explorer and writable grant",
         "display" => "current arrangement of connected displays",
         "studio" | "controller" | "controller-file" | "controller-service" => "mounted Laboratory placement with Geist studio open",
+        "media-request" | "speech" => "mounted media panel and current device session",
+        "video" => "mounted Video Castle",
+        "call" => "active conversation controls",
+        "call-start" => "conversation placement, selected thread and Person",
         "castle" => "saved selection",
         "transfer-simulation" => "transfer preview",
         "imported" => "private scene branch and copy path",
@@ -127,6 +136,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
         | "files" | "display"
         | "studio" | "controller" | "controller-file" | "controller-service"
+        | "media-request" | "speech" | "video" | "call" | "call-start"
         | "placement" | "mesh" | "imported" | "desk" | "simulation" => Some(format!("{family}/{member}")),
         "simulation-edits" => Some(format!("simulation/edit/{member}")),
         "simulation-reads" => Some(member.into()),
@@ -245,6 +255,15 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     add("owner", entry)?;
     if owner=="services" {
         add("transport signature","transport/src/protocol/arguments.rs::frame_arguments")?;
+    }
+    if matches!(family,"media-request"|"speech"|"video"|"call"|"call-start") {
+        add("mounted owner","media-components/src/mounted.rs::route")?;
+        if family=="call-start" { add("explicit inputs","media-components/src/calls.rs::reviewed")?; }
+        if !matches!((family,member),("video",_)|("speech","Inspect")|("media-request","Library")) {
+            add("operator grant","interface/src/geist/media_controls.rs::permit")?;
+            add("ticket validation","interface/src/geist/media_controls.rs::consume")?;
+            add("withdraw","interface/src/geist/media_controls.rs::revoke")?;
+        }
     }
     if (family, member) == ("replies","present_component") {
         add("receipt","engine/src/component_presentation.rs::with_component_receipt")?;

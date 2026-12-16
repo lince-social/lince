@@ -9,6 +9,7 @@ lince-content = { path = "../content" }
 lince-controls = { path = "../controls" }
 lince-wire = { path = "../wire" }
 lince-component-hosts = { path = "../component-hosts" }
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

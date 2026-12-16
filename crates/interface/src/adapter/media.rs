@@ -96,9 +96,9 @@ impl Service {
                 url,
             } => return signal::configure(&engine, source, kind, url, physical).await,
             Request::Library => (None, "Recordings refreshed".to_owned()),
-            Request::Record { name } => {
+            Request::Record { name, microphone } => {
                 let path = library::recording_path(&name);
-                let clip = recording::record(physical, &ctx).await?;
+                let clip = recording::record(physical, microphone, &ctx).await?;
                 let target = path.clone();
                 self.library(move |lib| lib.save_recording(&target, &clip))
                     .await?;
@@ -216,7 +216,7 @@ impl Adapter {
                         "Live calls and hardware devices are unavailable in practice".into(),
                     );
                 }
-                if body.len() > 256 {
+                if body.len() > 4096 {
                     return Err("Call request is too large".into());
                 }
                 let start: Option<lince_media_components::calls::Start> =
@@ -227,7 +227,8 @@ impl Adapter {
                         let row = ids.uid(s.person).ok_or("Choose a Person")?;
                         let (_, person) = super::boards::calls::person_of(row)
                             .ok_or("Choose a Person from this call")?;
-                        Ok((thread.to_string(), person.to_owned(), s.intent))
+                        let inputs = s.inputs.as_ref().map(|_| s.reviewed()).transpose()?;
+                        Ok((thread.to_string(), person.to_owned(), s.intent, inputs))
                     })
                     .transpose()
             })();

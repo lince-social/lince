@@ -428,6 +428,11 @@ fn main() {
         ("controller", "interface/src/driver/geist/control.rs", "Edit"),
         ("controller-file", "interface/src/driver/geist/control.rs", "FileAction"),
         ("controller-service", "interface/src/driver/geist/control/remote.rs", "Operation"),
+        ("media-request", "media-components/src/lib.rs", "Request"),
+        ("speech", "media-components/src/speech.rs", "Operation"),
+        ("video", "media-components/src/video.rs", "Action"),
+        ("call", "media-components/src/calls.rs", "Command"),
+        ("call-start", "media-components/src/calls.rs", "Intent"),
         ("jobs", "laboratory/src/geist/control/jobs.rs", "Operation"),
         (
             "methods",
@@ -675,14 +680,21 @@ fn main() {
     result.insert("selection".into(), guards(&mut sources, &[("interface/src/geist/workspace.rs", "invoke")]));
     // These call sites use named structures instead of enum variant fields.
     // Read those definitions as well as the outer member guard.
-    for (family, key, file, symbol) in [
+    let starts=result["call-start"]["fields"].as_object().expect("Call intent names")
+        .keys().cloned().collect::<Vec<_>>();
+    let mut payloads=vec![
         ("media","media/start","interface/src/geist/media/pipeline.rs","Spec"),
         ("media-events","pulse","interface/src/geist/media/acquisition.rs","Pulse"),
         ("bench","bench/target","interface/src/driver/bench_castle/owner/rail.rs","Target"),
         ("desktop-reads","bench/position","interface/src/driver/bench_castle/owner/rail.rs","Position"),
         ("laboratory-members","form","laboratory/src/geist/logic.rs","Program"),
         ("laboratory-members","ports","laboratory/src/geist/logic.rs","Link"),
-    ] {
+    ];
+    // Each native intent travels in a Start. Its thread, peer and chosen
+    // inputs are typed arguments rather than properties of the placement.
+    payloads.extend(starts.iter().map(|name|
+        ("call-start",name.as_str(),"media-components/src/calls.rs","Start")));
+    for (family,key,file,symbol) in payloads {
         let item = sources.get(file).iter().find_map(|i| match i {
             Item::Struct(s) if s.ident==symbol => Some(s),
             _=>None,
@@ -690,18 +702,21 @@ fn main() {
         assert!(result[family]["fields"][key].is_object(), "Unlinked payload {family} {key}");
         // This guard has a concrete payload. The source position is
         // retained in metadata, never presented as an argument named "native".
-        result[family]["fields"][key].as_object_mut().unwrap().remove("native");
+        let origin=std::mem::replace(&mut result[family]["fields"][key],json!({}));
         result[family]["metadata"][key] = json!({"symbol":symbol,"form":"named",
-            "declaration":format!("{file}::{symbol}"),"fields":{}});
+            "declaration":format!("{file}::{symbol}"),"registration":origin,"fields":{}});
         for field in &item.fields {
             let id = attribute(&field.attrs,"rename")
                 .unwrap_or_else(||field.ident.as_ref().expect("Named field").to_string());
             let ty=field.ty.to_token_stream().to_string();
-            let optional = symbol=="Spec" || ty.starts_with("Option <")
+            let accepts_default = symbol=="Spec" || ty.starts_with("Option <")
                 || field.attrs.iter().any(|a|a.path().is_ident("serde") && a.to_token_stream().to_string().contains("default"));
+            // The manual button is allowed to use defaults. A reviewed
+            // Start must explicitly choose inputs, including an empty Join.
+            let optional=accepts_default && !(family=="call-start" && id=="inputs");
             result[family]["fields"][key][&id] = json!(ty);
             result[family]["metadata"][key]["fields"][&id] = json!({
-                "codec":attribute(&field.attrs,"with"),"optional":optional});
+                "codec":attribute(&field.attrs,"with"),"optional":optional,"native_default":accepts_default});
         }
     }
     let port = sources.get("wire/src/stepping.rs").iter().find_map(|i|match i {
@@ -991,6 +1006,9 @@ fn handlers(sources: &mut Sources) -> Value {
         ("desktop", "interface/src/geist/document.rs", "read invoke"),
         ("desktop", "interface/src/geist/files.rs", "describe discover operation invoke receipt run"),
         ("desktop", "interface/src/driver/geist/owner.rs", "invoke"),
+        ("desktop", "interface/src/geist/media_controls.rs", "describe invoke permit consume revoke"),
+        ("desktop", "media-components/src/mounted.rs", "route"),
+        ("desktop", "media-components/src/calls.rs", "reviewed"),
         ("desktop", "interface/src/geist/display.rs", "describe handles invoke dispatch snapshot requested heads"),
         ("desktop", "interface/src/desktop_settings/arrangement.rs", "carry_out perform publish"),
         ("desktop", "stage/src/stage/displays.rs", "test_arrangement try_arrangement keep_arrangement revert_arrangement confirmable_arrangement"),

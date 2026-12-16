@@ -8,7 +8,7 @@ use std::{
 };
 use tokio::sync::Notify;
 
-pub(super) async fn record(physical: bool, ctx: &RunCtx) -> Result<Clip, Arc<str>> {
+pub(super) async fn record(physical: bool, microphone: Option<String>, ctx: &RunCtx) -> Result<Clip, Arc<str>> {
     let finish = Arc::new(Notify::new());
     let button = finish.clone();
     let control = Reply::new(Finish(Arc::new(move || button.notify_one())));
@@ -55,7 +55,7 @@ pub(super) async fn record(physical: bool, ctx: &RunCtx) -> Result<Clip, Arc<str
     let _lease = devices::claim_microphone("Recorder Castle")?;
     let (events, mut receiver) = tokio::sync::mpsc::unbounded_channel();
     let mut take = Some(devices::audio()?.record(
-        None,
+        microphone,
         MAX_TAKE_SECONDS,
         Box::new(move |evt| {
             let _ = events.send(evt);

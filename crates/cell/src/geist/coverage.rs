@@ -129,6 +129,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         | "properties" | "shortcuts" | "items" | "builders" | "bench" | "media" | "desktop-reads" | "desktop-events" | "motions" | "group-selectors" => "desktop",
         "organ" | "castle" | "placement" | "transfer-simulation" | "mesh" => "desktop",
         "studio" | "controller" | "controller-file" | "controller-service" => "desktop",
+        "media-request" | "speech" | "video" | "call" | "call-start" => "desktop",
         "design" | "desk" | "imported" | "simulation" | "simulation-edits" | "simulation-reads" => "design",
         "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" => "laboratory",
         "protein" | "orders" | "predicates" => "protein",
@@ -147,6 +148,14 @@ fn client(name: &str) -> Result<&'static str, String> {
 
 fn exposed(name: &str, owner: &Value) -> Option<Value> {
     let v = match name {
+        "call-start" => {
+            let names=owner[name]["enum"].as_array()?;
+            let mut schemas=json!({});
+            for intent in names {
+                schemas[intent.as_str()?]=owner["media_controls_address"]["start"].clone();
+            }
+            return Some(json!({"enum":names,"owner_schemas":schemas}));
+        }
         "shortcuts" => {
             return Some(
                 json!({"enum":owner["commands"].as_array()?.iter().filter_map(|c|c["member"].as_str()?.strip_prefix("command/")).collect::<Vec<_>>()}),
@@ -161,16 +170,22 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
             let key=if name=="site" {"operations"} else {"commands"};
             return Some(json!({"enum":owner["site"][key],"owner_arguments":owner["site"]["arguments"][key]}));
         }
-        "media" => return Some(json!({"enum":owner["media"]["actions"]})),
-        "media-events" => return Some(json!({"enum":owner["media"]["events"]})),
+        "media" => return Some(json!({"enum":owner["media"]["actions"],
+            "owner_schemas":{"media/start":owner["media"]["start"]}})),
+        "media-events" => return Some(json!({"enum":owner["media"]["events"],
+            "owner_schemas":{"pulse":owner["media"]["event"]["schema"]}})),
         "area-events" => return Some(json!({"enum":owner["area_events"]})),
         "media-adapters" | "media-instructions" | "media-patches" => &owner["media"][name],
-        "desktop-reads" => return Some(json!({"enum":owner["reads"]})),
+        "desktop-reads" => return Some(json!({"enum":owner["reads"],
+            "owner_schemas":{"bench/position":owner["bench"]["position_arguments"]}})),
         "controller-file" | "controller-service" => return Some(json!({"enum":owner[name]})),
         "selection" => return Some(json!({"enum":owner["selection"]})),
-        "desktop-events" => return Some(json!({"enum":owner["events"]})),
-        "group-selectors" => return Some(json!({"enum":owner["bench"]["group"]["selectors"]})),
-        "motions" => return Some(json!({"enum":owner["bench"]["motion"]["operations"]})),
+        "desktop-events" => return Some(json!({"enum":owner["events"],
+            "owner_arguments":owner["event_arguments"]})),
+        "group-selectors" => return Some(json!({"enum":owner["bench"]["group"]["selectors"],
+            "owner_variants":owner["bench"]["group"]["selector_schema"]})),
+        "motions" => return Some(json!({"enum":owner["bench"]["motion"]["operations"],
+            "owner_variants":owner["bench"]["motion"]["operation_schema"]})),
         "laboratory-members" => return Some(json!({"enum":owner["members"],
             "owner_arguments":owner["logic"]["arguments"]["members"]})),
         "form-ops" | "form-triggers" | "form-effects" | "port-conversions" | "port-causality" =>
@@ -206,7 +221,8 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         "design" => return Some(json!({"enum":owner["members"]})),
         "bench" => {
             return Some(
-                json!({"enum":owner["bench"]["actions"].as_object()?.keys().collect::<Vec<_>>()}),
+                json!({"enum":owner["bench"]["actions"].as_object()?.keys().collect::<Vec<_>>(),
+                    "owner_schemas":{"bench/target":owner["bench"]["target_arguments"]}}),
             );
         }
         "services" | "replies" => {

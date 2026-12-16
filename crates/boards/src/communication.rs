@@ -74,6 +74,7 @@ pub struct CallDef;
 /// The call window's view state, outside every item.
 pub trait Media {
     fn active(&self, w: &World) -> bool;
+    fn mount(&self, w: &mut World, item: ItemId, window: Rc<CallState>);
     fn start(
         &self,
         w: &mut World,
@@ -114,6 +115,11 @@ impl CallState {
     /// The thread the window is open for, if it is.
     pub fn thread(&self, w: &World) -> Option<RecordId> {
         w.peek(self.thread).flatten()
+    }
+
+    pub fn selection(&self, w: &World, item: ItemId) -> Option<(RecordId,RecordId)> {
+        if self.owner.get() != item || self.intent.get().is_some() { return None; }
+        Some((self.thread(w)?,w.peek(self.person).flatten()?))
     }
 }
 
@@ -196,9 +202,10 @@ pub fn call_bar(w: &mut World, parent: NodeIdx, thread: RecordId) {
         ("Join call", Intent::Join),
         ("Group…", Intent::Group),
     ] {
-        button(w, row, label, move |w| {
+        let button = button(w, row, label, move |w| {
             w.emit(scope, name, Rc::new(CallRequest { thread, intent }))
         });
+        if intent != Intent::Group { w.part_key(button, "geist-authority"); }
     }
     kit::status(w, col, move |w| {
         let mut live: Vec<String> = Vec::new();
@@ -266,6 +273,9 @@ pub fn call_window(
     outbox: Rc<Outbox>,
 ) {
     st.owner.set(item);
+    if let Some(media) = w.ext::<MediaHost>() {
+        media.0.mount(w,item,st.clone());
+    }
     let membership = w.own_sub();
     w.on_cleanup(move |w| crate::threads::unsubscribe(w, membership));
     let name = w.rt.event_name(OPEN_CALL);
@@ -420,6 +430,7 @@ fn controls(
     outbox: &Rc<Outbox>,
 ) {
     let persons = panel_row(w, body);
+    w.part_key(persons, "geist-authority");
     w.semantics(
         persons,
         Semantics {
@@ -472,6 +483,7 @@ fn controls(
         }
     });
     let calls = panel_row(w, body);
+    w.part_key(calls, "geist-authority");
     for (label, intent) in [
         ("Audio call", Intent::Audio),
         ("Video call", Intent::Video),

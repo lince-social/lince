@@ -15,6 +15,7 @@ mod chair_tests;
 mod transfer_tests;
 mod placement_tests;
 mod media_tests;
+mod media_controls_tests;
 mod files_tests;
 mod display_tests;
 mod events_tests;
@@ -357,6 +358,16 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     }
     let mut cases=Cases::default();
     let mut failures=Vec::<String>::new();
+    for family in [
+        "media", "media-events", "desktop-reads", "desktop-events", "bench", "motions",
+        "group-selectors", "media-request", "speech", "video", "call", "call-start",
+    ] {
+        let owner=&report["families"][family];
+        if owner["status"] != "described" || owner["field_comparison"]["unresolved"] != 0 {
+            failures.push(format!("{family} status {} fields {} mismatches {}",
+                owner["status"],owner["field_comparison"],owner["invalid"]));
+        }
+    }
     // A broken fixture must fail the test. Keep its partial answers out
     // of the report and still exercise every other attached owner.
     macro_rules! group {
@@ -389,6 +400,7 @@ async fn attached_desktop_reports_only_observed_native_receipts() {
     group!(component,out,Box::pin(component_tests::exercise(&mut out)).await);
     group!(square,out,media_tests::mounted(&mut out));
     group!(media,out,media_tests::pipeline(&mut out));
+    group!(media_controls,out,media_controls_tests::exercise(&mut out));
     group!(instructions,out,media_tests::instructions(&mut out));
     group!(files,out,files_tests::exercise(stage.w(),&mut out));
     group!(display,out,display_tests::exercise(stage.w(),&mut out));

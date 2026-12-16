@@ -8,14 +8,14 @@ use lince_laboratory::geist::control::scene::{
 };
 use serde::Deserialize;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Position {
+pub(super) struct Position {
     selection: String,
     axis: usize,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Target {
     pub selection: String,

@@ -19,9 +19,9 @@ enum Mode { #[default] Live, Snapshot }
 #[serde(rename_all = "snake_case")]
 enum Key { #[default] Occurrence, Record }
 
-#[derive(Clone, Default, Deserialize, Serialize)]
+#[derive(Clone, Default, Deserialize, Serialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
-enum Selector {
+pub(super) enum Selector {
     #[default]
     All,
     None,

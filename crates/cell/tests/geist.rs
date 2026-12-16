@@ -274,7 +274,10 @@ async fn source_inventory_is_stable_when_a_client_is_missing() {
         assert_eq!(fields["unresolved"],0,"{family} {fields}");
     }
     assert!(result["handlers"]["shared"]["cell/src/geist/decisions.rs"].is_array());
-    for family in ["bench", "design", "studio", "controller", "controller-file", "controller-service"] {
+    for family in [
+        "bench", "design", "studio", "controller", "controller-file", "controller-service",
+        "media-request", "speech", "video", "call", "call-start",
+    ] {
         assert_eq!(result["families"][family]["status"], "unavailable");
         assert!(
             !result["families"][family]["declared"]

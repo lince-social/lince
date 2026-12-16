@@ -333,7 +333,7 @@ fn capture(cmd: Command) -> Result<Capture, &'static str> {
 
 pub(super) async fn run(
     engine: Arc<engine::Engine>,
-    who: Option<(String, String, Intent)>,
+    who: Option<(String, String, Intent, Option<Vec<Command>>)>,
     ctx: RunCtx,
 ) -> Outcome {
     let mut participants = Snapshot::default();
@@ -344,7 +344,7 @@ pub(super) async fn run(
     let mut sharing: Option<Sharing> = None;
     let mut share_tried: Option<Instant> = None;
     let mut initial = Vec::new();
-    if let Some((thread, person, intent)) = who {
+    if let Some((thread, person, intent, inputs)) = who {
         ctx.progress(Progress {
             note: Some("Requesting admission…".into()),
             ..Default::default()
@@ -379,12 +379,12 @@ pub(super) async fn run(
         let media = Session::spawn(peer::Network::from_environment().map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
         admitted(&media, &member.me, &participants)?;
-        initial = match intent {
+        initial = inputs.unwrap_or_else(|| match intent {
             Intent::Audio => vec![Command::Mic(None)],
             Intent::Video => vec![Command::Mic(None), Command::Camera("0".into())],
             Intent::Screen => vec![Command::Screen(None)],
             Intent::Join => vec![],
-        };
+        });
         joined = Some(member);
         session = Some(media);
         in_call = Some(InCall);
@@ -694,6 +694,11 @@ pub(super) async fn run(
         }
         tiles.paint();
         let screens = tiles.list();
+        let me = joined.as_ref().and_then(|j| own(&participants,&j.me)).map(|p| key(&p.identity));
+        let operable = participants.participants.iter().filter(|p|
+            p.tracks.window.as_ref().is_some_and(|share|
+                me.as_ref().is_some_and(|id| share.controllers.contains(id))))
+            .map(|p| format!("{}/screen",key(&p.identity))).collect::<Vec<_>>();
         let members = participants
             .participants
             .iter()
@@ -739,6 +744,7 @@ pub(super) async fn run(
             message.clone(),
             choices.clone(),
             members.clone(),
+            operable.clone(),
             screens.iter().map(|t| t.serial).collect::<Vec<_>>(),
         );
         if last.as_ref() != Some(&signature) {
@@ -749,6 +755,7 @@ pub(super) async fn run(
                     send: emitter.clone(),
                     devices: choices,
                     participants: members,
+                    operable,
                     tiles: screens,
                 })),
                 ..Default::default()

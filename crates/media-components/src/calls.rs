@@ -19,21 +19,50 @@ const CHOICES_HEIGHT: f32 = 170.;
 const PREVIEW_SHARE: f32 = 0.47;
 const BACKDROP: u32 = 0xff000000;
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Intent {
     Audio,
     Video,
     Screen,
     Join,
 }
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Start {
     pub thread: u64,
     pub person: u64,
     pub intent: Intent,
+    #[serde(default, skip_serializing_if="Option::is_none")]
+    pub inputs: Option<Inputs>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Inputs {
+    pub microphone: Option<String>,
+    pub camera: Option<String>,
+    pub screen: Option<u64>,
+}
+
+impl Start {
+    /// Only native button presses can use the traditional default-device path.
+    pub fn reviewed(&self) -> Result<Vec<Command>,String> {
+        let inputs = self.inputs.as_ref().ok_or("Choose explicit call inputs")?;
+        let named = |value: &str| !value.trim().is_empty() && value.len() <= 256;
+        match (self.intent,&inputs.microphone,&inputs.camera,inputs.screen) {
+            (Intent::Audio, Some(mic), None, None) if named(mic) =>
+                Ok(vec![Command::Mic(Some(mic.clone()))]),
+            (Intent::Video, Some(mic), Some(camera), None) if named(mic) && named(camera) =>
+                Ok(vec![Command::Mic(Some(mic.clone())), Command::Camera(camera.clone())]),
+            (Intent::Screen, None, None, Some(id)) => Ok(vec![Command::Screen(Some(id))]),
+            (Intent::Join, None, None, None) => Ok(vec![]),
+            _ => Err("Choose exactly the devices the call will use".into()),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub enum Command {
     Devices,
     Mic(Option<String>),
@@ -60,7 +89,8 @@ pub enum Command {
 
 /// A guest's input on a shared window's tile. Points are in ten-thousandths of the picture,
 /// across and down; keys are keysyms with Shift (1), Ctrl (2), Alt (4) and logo (8).
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub enum RemoteInput {
     Click { at: [u16; 2] },
     Wheel { at: [u16; 2], steps: [i8; 2] },
@@ -178,6 +208,19 @@ pub struct Controls {
     pub devices: Vec<(String, Command)>,
     pub tiles: Vec<Tile>,
     pub participants: Vec<String>,
+    pub operable: Vec<String>,
+}
+
+type Selection = Rc<dyn Fn(&World) -> Option<(u64,u64)>>;
+
+fn valid_input(input: &RemoteInput) -> bool {
+    let inside = |at:&[u16;2]| at.iter().all(|&n| n <= 10000);
+    match input {
+        RemoteInput::Click {at} => inside(at),
+        RemoteInput::Wheel {at,steps} => inside(at) && *steps != [0,0] &&
+            steps.iter().all(|n| (-10..=10).contains(n)),
+        RemoteInput::Key {keysym,mods} => *keysym != 0 && !kept_by_interface(*keysym) && *mods <= 15,
+    }
 }
 pub struct Panel {
     pub run: Signal<Option<MutationId>>,
@@ -185,6 +228,45 @@ pub struct Panel {
     waiting: std::cell::RefCell<Vec<Command>>,
 }
 impl Panel {
+    pub fn register(self: &Rc<Self>, w: &mut World, item: ItemId, selection: Option<Selection>) {
+        if let Some(selected) = selection.clone() {
+            let panel = self.clone();
+            crate::mounted::register(w,item,"call-start",move |w, start:&Start, apply| {
+                if selected(w) != Some((start.thread,start.person)) || w.peek(panel.run) != Some(None) {
+                    return Err("Choose the current thread and Person outside an active call".into());
+                }
+                start.reviewed()?;
+                if apply { panel.start(w,item,Some(start.clone())); }
+                Ok(serde_json::json!([start.thread,start.person]))
+            });
+        }
+        let panel = self.clone();
+        crate::mounted::register(w,item,"call",move |w, command:&Command, apply| {
+            let active = w.peek(panel.run).flatten().ok_or("Open the call or preview first")?;
+            let destination = selection.as_ref().map(|selected| selected(w)
+                .ok_or("Call selection is unavailable")).transpose()?;
+            let api = panel.controls(w).ok_or("Wait for media controls")?;
+            let allowed = match command {
+                Command::Mic(None) | Command::Speaker(None) | Command::Screen(None) => false,
+                Command::Mic(Some(_)) | Command::Speaker(Some(_)) | Command::Screen(Some(_)) |
+                Command::Application(_) | Command::Camera(_) =>
+                    api.devices.iter().any(|(_,op)| op == command),
+                Command::Volume(level) => *level <= 100,
+                Command::End | Command::Leave => destination.is_some(),
+                Command::Remote {tile,input} => destination.is_some() && valid_input(input) &&
+                    api.operable.contains(tile) && api.tiles.iter().any(|t| t.name == *tile),
+                Command::Pattern | Command::Devices | Command::StopMic | Command::StopCamera |
+                Command::StopScreen | Command::StopAudio | Command::System => true,
+            };
+            if !allowed { return Err("This input, device or shared window is unavailable".into()); }
+            if apply && !(api.send)(command.clone()) { return Err("Call control queue is full".into()); }
+            let tile = match command {
+                Command::Remote {tile,..} => api.tiles.iter().find(|t| t.name == *tile).map(|t| t.serial),
+                _ => None,
+            };
+            Ok(serde_json::json!([active,destination,tile,api.devices]))
+        });
+    }
     pub fn new(w: &mut World) -> Rc<Self> {
         Rc::new(Self {
             run: w.signal(None),
@@ -352,7 +434,7 @@ impl Panel {
             w.forget_run(id);
         });
     }
-    fn controls(&self, w: &mut World) -> Option<Controls> {
+    pub fn controls(&self, w: &mut World) -> Option<Controls> {
         let id = w.get(self.run)?;
         let state = w.run_state(id)?;
         state

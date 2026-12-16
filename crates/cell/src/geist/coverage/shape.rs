@@ -131,14 +131,34 @@ fn free_json(ty: &str, shape: &Value) -> bool {
             matches!(k.as_str(), "title" | "description" | "default" | "examples" | "deprecated"))))
 }
 
-pub(super) fn review(row:&Value, schema:&Value) -> Review {
+pub(super) fn review(row:&Value, descriptor:&Value) -> Review {
     let tag = row["tag"].as_str().unwrap_or_default();
-    let mut result = Review { names: variants(schema,tag), ..Review::default() };
+    let mut result = Review { names: variants(descriptor,tag), ..Review::default() };
+    let declarations = descriptor.get("owner_variants").unwrap_or(descriptor);
+    if descriptor.get("owner_variants").is_some() {
+        // A handwritten list cannot stand in for a missing wire variant.
+        let schema_names=variants(declarations,tag);
+        for id in result.names.iter().chain(&schema_names) {
+            if schema_names.iter().filter(|v|*v==id).count()!=1
+                || result.names.iter().filter(|v|*v==id).count()!=1 {
+                result.incompatible.entry(id.clone()).or_insert_with(||
+                    vec!["The advertised member and payload schema disagree".into()]);
+            }
+        }
+    }
     for (id, fields) in row["fields"].as_object().into_iter().flatten() {
         let info = &row["metadata"][id];
         let positional = info["form"] == "tuple";
         if !positional && info["form"] != "named" { continue; }
-        let mut payload=member(schema,tag,id);
+        // Some owners route several standalone struct schemas. Resolve
+        // their local references in the selected schema, never a sibling.
+        let standalone=descriptor["owner_schemas"].get(id);
+        let schema=standalone.unwrap_or(declarations);
+        let mut payload=standalone.or_else(||member(schema,tag,id));
+        if standalone.is_some() && !schema.is_object() {
+            result.incompatible.entry(id.clone()).or_default()
+                .push("Missing operation schema".into());
+        }
         if let Some(content) = row["content"].as_str() {
             payload=payload.and_then(|v|resolve(schema,v)).and_then(|v|v["properties"].get(content));
         }
@@ -196,7 +216,8 @@ pub(super) fn review(row:&Value, schema:&Value) -> Review {
                 result.json_values += 1;
                 continue;
             }
-            if data["codec"] == "super::graph::counter" && ty == "u64" {
+            if matches!(data["codec"].as_str(), Some("super::graph::counter" | "nucleus::geist::graph::counter"))
+                && ty == "u64" {
                 if actual == Some("string") {
                     result.codec_signatures += 1;
                 } else {

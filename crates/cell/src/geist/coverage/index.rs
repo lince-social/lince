@@ -54,6 +54,11 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "files/<op> within the current writable grant",
             "reviewed change with owner receipt and recovery ticket for trash",
         ),
+        "desktop" if matches!(family, "media-request" | "speech" | "video" | "call" | "call-start") => (
+            "mounted media placement, its current session and native settings",
+            "desktop <family>/<op> on the placement UID with empty part",
+            "reviewed request queued by the owner. Physical effects require separate evidence",
+        ),
         "desktop" if matches!(family, "studio" | "controller" | "controller-file" | "controller-service") => (
             "mounted Laboratory placement, live Geist studio and focused controller",
             "desktop <family>/<op> on the placement UID with empty part",
@@ -94,6 +99,10 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
         "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" | "display" =>
             "desktop <family>/<op> with the approved native address",
+        "media-request" | "speech" | "video" | "call" =>
+            "desktop <family>/<op> with the matching externally tagged operation in args",
+        "call-start" =>
+            "desktop call-start/<op> with selected thread, Person, matching intent and explicit inputs",
         "studio" | "controller" | "controller-file" | "controller-service" =>
             "desktop <family>/<op> with Laboratory placement UID and empty part",
         "imported" => "design imported/<op> on a private document branch, with a copy UID and optional element path",
@@ -162,6 +171,11 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "media" => ("input", "event", "local Square and source grant", "media controls"),
         "organ" | "castle" => ("input", "event", "local library and selection", "native library"),
         "files" => ("input", "event", "local operator and writable grant", "file manager"),
+        "video" => ("input", "event", "local review and active video", "playback"),
+        "speech" if member=="Inspect" => ("input", "event", "local review and mounted speech panel", "speech inspection"),
+        "media-request" if member=="Library" => ("input", "event", "local review and mounted library", "library"),
+        "media-request" | "speech" | "call" | "call-start" =>
+            ("input", "event", "Park, local review and one-use permission for the exact ticket", "media session"),
         "studio" | "controller" => ("input", "event", "current local studio, focus and review", "Geist editor"),
         "controller-file" => ("input", "event", "reviewed file and mounted controller", "controller files"),
         "controller-service" => ("input", "event", "reviewed provider and mounted controller", "controller service"),
@@ -216,6 +230,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
             }
             let unit = match name.as_str() {
                 "at" | "to" if family=="desk" => Some("m"),
+                "0" if family=="video" && member=="Seek" => Some("ms"),
                 "0" if family=="mesh" && member=="uniform-scale-permille" => Some("permille"),
                 "0" if family=="mesh" && member=="colour" => Some("RGB"),
                 "0" if family=="placement" && matches!(member,"depth"|"depth-step"|"move") => Some("scene units"),
@@ -238,6 +253,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
             };
             let annotations = &inventory()[family]["metadata"][member]["fields"][name];
             let bounds = match (family, name.as_str()) {
+                ("video","0") if member=="Seek" => json!({"min":0,"max":i64::MAX as u64 / 1_000_000}),
                 ("media","max_age_ms") => json!({"min":1,"max":500}),
                 ("media","frames") => json!({"min":1,"max":36000}),
                 ("media","size") => json!({"min":[8,8],"max":[1920,1080]}),
@@ -289,6 +305,9 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         ("motions", "add_momentum") => "One world or parent impulse about the declared centre offset.",
         ("conversions", "crossing") => "Rising threshold with explicit rearm and pinned state.",
         ("media", _) => "Presentation release cancels this activation. Source and disclosure stay separate.",
+        ("call-start", "Join") => "Join with empty inputs. Never start a camera or microphone implicitly.",
+        ("media-request" | "speech" | "video" | "call" | "call-start", _) =>
+            "A queue receipt proves admission only. Recheck the mounted session and review before delivery.",
         ("desk", _) => "Use only the operations currently returned by the live desk grant. Check selection, room and edit allowance again on commit. Replays preserve the authorized receipt.",
         ("imported", _) => "Edits affect the selected copy on the reviewed branch. The immutable source is pinned by digest and the branch supports undo.",
         ("form-ops" | "form-effects" | "form-triggers" | "port-conversions" | "port-causality", _)

@@ -10,6 +10,12 @@ type Key = [u8;32];
 type Payload = (NativeEvent, OwnedSemaphorePermit, Arc<()>);
 type Slot = (mpsc::OwnedPermit<Payload>, OwnedSemaphorePermit, Arc<()>);
 
+pub(super) fn arguments() -> Value {
+    lince_laboratory::geist_owner_arguments!(tuple Gesture {
+        "value" => Value(point:[f32;2],phase:lince_wire::ValuePhase),
+    } in json!({}))
+}
+
 /// Keep a source ordered across its entire decision, including async approval.
 /// Reuse its mailbox until idle. Aggregate admission covers queued, active and
 /// reserved edges even if the control tree changes faster than events drain.

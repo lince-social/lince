@@ -147,6 +147,19 @@ fn layout(owner: &str, family: &str, member: &str) -> &'static [Output] {
         (_, "organ" | "castle" | "transfer-simulation" | "selection",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
         ],
+        (_, "media-request" | "speech" | "call" | "call-start",_) => &[
+            ("/outcome/queued","flag",None,"delivered"),
+            ("/outcome/revision","count",None,"accepted"),
+            ("/outcome/member","reference",None,"accepted"),
+        ],
+        (_, "video",_) => &[
+            ("/outcome/queued","flag",None,"delivered"),
+            ("/outcome/revision","count",None,"accepted"),
+            ("/outcome/member","reference",None,"accepted"),
+            ("/outcome/position_ms","integer",Some("ms"),"owner settings"),
+            ("/outcome/paused","flag",None,"owner settings"),
+            ("/outcome/muted","flag",None,"owner settings"),
+        ],
         (_, "studio" | "controller" | "controller-file" | "controller-service",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
             ("/outcome/generation","count",None,"accepted"),

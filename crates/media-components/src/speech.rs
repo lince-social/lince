@@ -13,7 +13,8 @@ use lince_controls::look;
 use serde::{Deserialize, Serialize};
 use std::{cell::Cell, rc::Rc, sync::Arc};
 
-#[derive(Clone, PartialEq, Default, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Default, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub struct Endpoint {
     pub url: String,
     pub model: String,
@@ -21,7 +22,8 @@ pub struct Endpoint {
     pub requires_key: bool,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub enum Operation {
     Inspect,
     Inputs,
@@ -114,6 +116,7 @@ impl Form {
 
 pub fn controls(w: &mut World, item: ItemId, parent: NodeIdx, insert: InsertTranscript) {
     let root = look::column(w, parent, 4.);
+    w.part_key(root, "geist-authority");
     let row = look::row(w, root, 4.);
     let expanded = w.signal(false);
     let settings = look::column(w, root, 4.);
@@ -155,6 +158,21 @@ pub fn controls(w: &mut World, item: ItemId, parent: NodeIdx, insert: InsertTran
         url,
         model,
         key,
+    });
+    let f = form.clone();
+    crate::mounted::register(w, item, "speech", move |w, op:&Request, apply| {
+        let Request::Speech(operation) = op else { return Err("Choose a speech operation".into()) };
+        if w.peek(f.run) != Some(None) { return Err("Finish the current speech operation".into()); }
+        let mode = w.peek(f.mode).ok_or("Speech form closed")?;
+        let mic = w.peek(f.mic).flatten();
+        if let Operation::Dictate {microphone, endpoint} = operation {
+            if microphone.is_none() || microphone != &mic || endpoint != &mode.then(|| f.fields(w))
+                || !w.peek(f.mics).is_some_and(|m| mic.as_ref().is_some_and(|n| m.contains(n))) {
+                return Err("Choose a listed microphone and inspect the exact endpoint first".into());
+            }
+        }
+        if apply { f.send(w,operation.clone()); }
+        Ok(serde_json::json!([mode, mic]))
     });
     let f = form.clone();
     look::button(w, row, "Dictate", move |w| {

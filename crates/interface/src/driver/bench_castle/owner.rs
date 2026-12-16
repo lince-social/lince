@@ -31,11 +31,14 @@ type Reply = tokio::sync::oneshot::Sender<Result<Value, String>>;
 pub(crate) fn describe() -> Value {
     json!({
         "read":"bench",
+        "position_arguments":schemars::schema_for!(rail::Position),
+        "target_arguments":schemars::schema_for!(rail::Target),
         "group":{"member":"bench/group","args":{"selection":"*",
             "group":{"id":"room","mode":"live","by":"occurrence","capacity":128,
                 "listed":"all","excluded":"none","remember_ms":0,"definitions":{}},
             "settings":{"area":{"scope":"Inside","centre_m":[0,0,1],"half_m":[1,1,1]}}},
             "selectors":["all","none","named","occurrence","record","query","group","any","every","except"],
+            "selector_schema":schemars::schema_for!(group::Selector),
             "conditions":["all","none","query",{"named":"Chair"},{"occurrence":"UID"},
                 {"record":"r_UID"},{"group":"name"},{"any":["all","none"]},
                 {"every":["all","none"]},{"except":["all","none"]}],
@@ -70,6 +73,7 @@ pub(crate) fn describe() -> Value {
         ],
         "motion":{
             "operations":["move_object","add_momentum","target"],
+            "operation_schema":schemars::schema_for!(lince_laboratory::geist::control::scene::motion::Operation),
             "selection":"Zero-based occurrence index in the selected list",
             "time":"Simulation nanoseconds. Increasing event ids per target. Release at rest or carry final velocity.",
             "settings":{"program":{"cues":[

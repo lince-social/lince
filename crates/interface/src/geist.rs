@@ -9,6 +9,7 @@ mod features;
 mod files;
 pub(crate) mod events;
 pub mod media;
+mod media_controls;
 mod motion;
 mod presentation;
 mod workspace;
@@ -175,8 +176,12 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
             if nucleus::execution::now().timestamp_millis() >= expires_at_ms {
                 return Err("Stale control".into());
             }
-            if route(w, call.clone(), session, None)?["guard"] != guard {
+            let checked = route(w, call.clone(), session, None)?;
+            if checked["guard"] != guard {
                 return Err("The live target changed".into());
+            }
+            if media_controls::handles(&call.member) {
+                media_controls::consume(w,&checked,&binding,&ticket)?;
             }
             let outcome = route(w, call, session, Some(binding))?;
             Ok(json!({"ticket":ticket,"owner":"desktop","outcome":outcome}))
@@ -203,6 +208,8 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
         presentation::invoke(w, &call, apply)
     } else if call.member.starts_with("media/") {
         media::invoke(w, &call, binding)
+    } else if media_controls::handles(&call.member) {
+        media_controls::invoke(w,&call,session,apply)
     } else if call.member.starts_with("document/") {
         document::invoke(w, &call, apply)
     } else if call.member.starts_with("workspace/")

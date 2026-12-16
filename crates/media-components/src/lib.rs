@@ -3,6 +3,7 @@ pub mod area;
 pub mod calls;
 pub mod credits;
 pub mod dsp;
+pub mod mounted;
 pub mod practice;
 pub mod recorder;
 pub mod speech;
@@ -14,7 +15,8 @@ use std::sync::Arc;
 
 pub const PREFIX: &str = "media.run ";
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(deny_unknown_fields)]
 pub enum Request {
     Cameras,
     Camera(u32),
@@ -32,6 +34,8 @@ pub enum Request {
     Library,
     Record {
         name: String,
+        #[serde(default, skip_serializing_if="Option::is_none")]
+        microphone: Option<String>,
     },
     Preview {
         path: String,

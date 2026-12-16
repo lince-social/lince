@@ -39,6 +39,7 @@ fn operations() -> &'static Keys {
             "shortcuts","services","design","laboratory-members","organ","castle",
             "placement","mesh","transfer-simulation","imported","desk","files","display",
             "studio","controller","controller-file","controller-service",
+            "media-request","speech","video","call","call-start",
             "simulation","simulation-edits","simulation-reads"]
         {
             let owner = client(family).expect("Known source family");

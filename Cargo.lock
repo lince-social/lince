@@ -7723,6 +7723,7 @@ dependencies = [
  "lince-content",
  "lince-controls",
  "lince-wire",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
 ]

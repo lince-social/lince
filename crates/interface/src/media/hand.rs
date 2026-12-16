@@ -341,6 +341,20 @@ pub fn declare(w: &mut World, item: ItemId, title: &str) {
         let p=Rc::new(Panel{item,adder,devices:w.signal(vec![]),outputs:w.signal(vec![]),status:w.signal("Off".into()),picture:w.signal(None),source:Default::default(),state:Default::default(),generation:Cell::new(0),mode:Cell::new(0),output:Cell::new(0)});
         look::paragraph(w,root,look::BODY,look::INK,"Pan: hold an open palm above, below or beside your head. Pointer: aim with your index finger, pinch to select and move, and open your hand to release. Press Escape to cancel.");
         let camera:Signal<u32>=w.signal(0);let display:Signal<Option<usize>>=w.signal(None);let chosen:Signal<u8>=w.signal(1);let analysis=Rc::new(Cell::new(false));
+        w.part_key(root, "geist-authority");
+        let panel = p.clone();
+        lince_media_components::mounted::register(w,item,"camera",move |w, op:&Request, apply| {
+            let devices = w.peek(panel.devices).ok_or("Hand Camera closed")?;
+            let current = w.peek(camera).ok_or("Camera selection closed")?;
+            let generation = panel.generation.get();
+            match op {
+                Request::Cameras => if apply { panel.scan(w); },
+                Request::Camera(index) if *index == current && devices.iter().any(|(id,_)| id == index)
+                    && panel.mode.get() == 0 => if apply { panel.start(w,*index); },
+                _ => return Err("Select a listed camera with hand control disabled".into()),
+            }
+            Ok(serde_json::json!([current,devices,generation]))
+        });
         let apply=Rc::new({let p=p.clone();let analysis=analysis.clone();move |w:&mut World|{
             let mode=if analysis.get(){w.peek(chosen).unwrap_or(1)}else{0};
             p.motion(HandMotion::Cancel);p.mode.set(mode);if let Some(s)=p.state.borrow().as_ref(){s.mode.store(mode,Ordering::Release);}

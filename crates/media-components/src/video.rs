@@ -14,7 +14,7 @@ use lince_controls::look;
 use serde::{Deserialize, Serialize};
 use std::{rc::Rc, sync::Arc};
 
-#[derive(Default, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Default, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(default)]
 pub struct Settings {
     pub source: String,
@@ -50,6 +50,7 @@ pub fn sand_frame(w: &mut World, root: NodeIdx, title: &str) -> NodeIdx {
     )
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
 pub enum Action {
     Pause(bool),
     Mute(bool),
@@ -152,6 +153,59 @@ impl Panel {
                 w.set(run, None);
             }
             w.forget_run(id);
+        });
+    }
+
+    fn configure(&self, w: &mut World, op: Request) {
+        self.stop(w);
+        let id = request(w, self.item, op);
+        let status = self.status;
+        w.on_run_end(id, move |w, end| {
+            w.set(status, match end {
+                RunState::Failed(e) => e.clone(),
+                _ => "Signal configuration saved".into(),
+            });
+            w.forget_run(id);
+        });
+    }
+
+    fn register(self: &Rc<Self>, w: &mut World, source: NodeIdx) {
+        let panel = self.clone();
+        crate::mounted::register(w,self.item,"video",move |w, op:&Request, apply| {
+            let saved = w.peek(panel.settings).ok_or("Video Castle closed")?;
+            let id = w.peek(panel.run).flatten();
+            let selected = w.field_text(source).ok_or("Source field closed")?;
+            match op {
+                Request::Video(next) if next.source == selected && (!next.file ||
+                    saved.file && next.source == saved.source) => {
+                    if apply {
+                        w.set(panel.settings,next.clone());
+                        panel.play(w);
+                    }
+                }
+                Request::Configure {signal, ..} if signal == selected => {
+                    if apply { panel.configure(w,op.clone()); }
+                }
+                _ => return Err("Choose the exact Signal or previously opened file".into()),
+            }
+            Ok(serde_json::json!([id,saved]))
+        });
+        let panel = self.clone();
+        crate::mounted::register(w,self.item,"playback",move |w, action:&Action, apply| {
+            let mut saved = w.peek(panel.settings).ok_or("Video Castle closed")?;
+            let run = w.peek(panel.run).flatten().ok_or("Start playback first")?;
+            let player = control(w,Some(run)).ok_or("Player is unavailable")?;
+            if apply {
+                let at = (player.command)(*action);
+                match action {
+                    Action::Pause(paused) => saved.paused = *paused,
+                    Action::Mute(muted) => saved.muted = *muted,
+                    Action::Seek(_) | Action::Position => {}
+                }
+                saved.position_ms = at;
+                w.set(panel.settings,saved.clone());
+            }
+            Ok(serde_json::json!({"run":run, "settings":saved}))
         });
     }
 
@@ -287,9 +341,11 @@ impl Panel {
         let panel = self.clone();
         Rc::new(move |w, _, root| {
             let body = sand_frame(w, root, "Video Castle");
+            w.part_key(body, "geist-authority");
             look::block_input(w, body);
             let saved = w.get(panel.settings);
             let source = look::field(w, body, "Signal slug or video file", &saved.source, 4096);
+            panel.register(w,source);
             let row = look::wrap_row(w, body);
             let p = panel.clone();
             look::button(w, row, "Open Signal", move |w| {
@@ -352,26 +408,10 @@ impl Panel {
                 look::button(w, row, label, move |w| {
                     let signal = look::field_text(w, source);
                     let upstream = look::field_text(w, url);
-                    p.stop(w);
-                    let id = request(
-                        w,
-                        p.item,
-                        Request::Configure {
-                            signal,
-                            kind: kind.map(str::to_owned),
-                            url: (!upstream.trim().is_empty()).then(|| upstream.trim().to_owned()),
-                        },
-                    );
-                    let status = p.status;
-                    w.on_run_end(id, move |w, end| {
-                        w.set(
-                            status,
-                            match end {
-                                RunState::Failed(e) => e.clone(),
-                                _ => "Signal configuration saved".into(),
-                            },
-                        );
-                        w.forget_run(id);
+                    p.configure(w, Request::Configure {
+                        signal,
+                        kind: kind.map(str::to_owned),
+                        url: (!upstream.trim().is_empty()).then(|| upstream.trim().to_owned()),
                     });
                 });
             }

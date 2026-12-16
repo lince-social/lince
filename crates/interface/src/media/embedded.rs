@@ -234,10 +234,20 @@ pub fn show(w: &mut World, parent: NodeIdx, json: &str) {
             });
         })
     };
+    let inspect = request_preview.clone();
+    let resource = json.to_owned();
+    lince_media_components::mounted::register(w, item, "resource", move |w, op:&Request, apply| {
+        let Request::Resource {json,download} = op else { return Err("Choose a resource request".into()) };
+        if *json != resource { return Err("Resource selection changed".into()); }
+        let current = w.peek(run).ok_or("Resource viewer closed")?;
+        if apply { inspect(w,*download); }
+        Ok(serde_json::json!(current))
+    });
     request_preview(w, false);
-    look::button(w, root, "Download and open resource", move |w| {
+    let download = look::button(w, root, "Download and open resource", move |w| {
         request_preview(w, true)
     });
+    w.part_key(download, "geist-authority");
     look::status(w, root, "Resource status", move |w| w.get(status));
     let host = look::column(w, root, 0.);
     look::keyed(

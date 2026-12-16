@@ -190,6 +190,23 @@ impl Panel {
             look::castle_visual(),
         );
         look::block_input(w, parent);
+        w.part_key(parent, "geist-authority");
+        let panel = self.clone();
+        crate::mounted::register(w, self.item, "recorder", move |w, op:&Request, apply| {
+            let saved = w.peek(panel.settings).ok_or("Recorder closed")?;
+            let recording = w.peek(panel.recording).flatten();
+            let playing = w.peek(panel.playing).flatten();
+            match op {
+                Request::Library => {}
+                Request::Record { .. } if recording.is_none() => {}
+                Request::Preview { path, .. } | Request::Apply { path, .. }
+                    if *path == saved.selected && w.peek(panel.paths).is_some_and(|p| p.contains(path))
+                        && (!matches!(op, Request::Preview { .. }) || w.operation_allowed(practice::PLAY)) => {}
+                _ => return Err("Choose an available take or finish the current recording".into()),
+            }
+            if apply { panel.send(w,op.clone()); }
+            Ok(serde_json::json!([recording, playing, saved.selected]))
+        });
         look::label(w, parent, 24., look::INK, "Recorder Castle");
         look::label(
             w,
@@ -255,7 +272,7 @@ impl Panel {
                     }
                 } else {
                     let name = w.get(panel.settings).name;
-                    panel.send(w, Request::Record { name });
+                    panel.send(w, Request::Record { name, microphone: None });
                 }
             },
         );

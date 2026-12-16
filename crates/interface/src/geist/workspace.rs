@@ -50,6 +50,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     offer.as_object_mut().expect("feature schemas").extend(
+        media_controls::describe().as_object().expect("media schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
         crate::driver::geist::owner::describe().as_object().expect("studio schemas").clone()
     );
     let desktop = json!({"version":1,"native":native,"items":kinds,"builders":builders,"commands":commands,"workspace":schemars::schema_for!(Op),
@@ -61,6 +64,7 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         "file_address":"Select an Explorer placement and a folder from its file_roots. Use its part and relative paths. A move can include a second root part. Every change needs review.",
         "selection":["select"],
         "events":["activated","pressed","released","cancelled","value"],
+        "event_arguments":events::arguments(),
         "area_events":area::EVENTS,
         "area_source":{"member":"area-event","subject":"Area placement UID","part":["Member placement UID"],
             "args":null,"fields":area::fields(),"when":"Committed crossings only. A held drag and initial membership do not fire."},

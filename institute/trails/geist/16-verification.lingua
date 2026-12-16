@@ -226,6 +226,8 @@ These milestones organize demonstrations by subject. Follow the A–F integratio
 
 ## Performance is part of each integration
 
+**Park measurements are deferred.** Close the current run in Niri. Retain the Park budgets below for a future physical display run, with those cells labelled deferred and no inferred verdict. The [measurement list](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements) separates them from checks that run now. Keep measuring controller deadlines, allocation, model dispatch, durable adoption, idle roles, context and private placement. Run UI correctness and rendering rehearsals independently.
+
 Use the [Workspace budgets](../../../crates/cell/GEIST-ACCEPTANCE.md#workspace-reference) on Linux, i7-1165G7, 16 GiB, SSD and Iris Xe at 1920 × 1080 and 60 Hz. Keep headless, nested and physical evidence separate. The Workspace limits apply to a showcase with Geist enabled. The narrower targets below are proposed first test budgets for the specified fixtures. Record misses and measured capacity before changing a target. These targets cover new Geist runs. The accepted Workspace exceptions remain closed.
 
 | Workload | Test and target | What prevents excess work |

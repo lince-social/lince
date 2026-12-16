@@ -18,10 +18,11 @@ The reference files keep the original acceptance conditions and executable examp
 
 ## Verification in progress
 
-The work below uses Actions binaries. Each row records the scope of a single run. A later commit has to repeat its own integrated comparisons and measurements.
+Each row records the revision and scope of one run. Local correctness checks use private profiles. Hardware results use verified Actions binaries. Repeat the integrated comparisons and measurements on the final code revision.
 
 | Run | What ran | What it established |
 | --- | --- | --- |
+| [49696024157](https://github.com/lince-social/lince/actions/runs/49696024157) · `edbf2eb99` | Two isolated reference SSD trials after introducing the checksummed private decision slot. Archive SHA-256 `f2dc2bff0051c36c55b96c60066da7ff9f7ab1d86be464fd357476b0e753136b`. | At 1 / 10 / 100 pages, p95 acknowledgement was 5.551 / 4.573 / 4.001 ms on the first run and 3.810 / 4.535 / 4.302 ms on repeat. The first single-page sample set missed the 5 ms target. The repeat met all three. The worst warm sync took 7.352 ms against 50 ms. All 606 decisions reopened and deduplicated on retry. Both one-minute idle checks passed. |
 | [49688146079](https://github.com/lince-social/lince/actions/runs/49688146079) · `c5395e888` | Two isolated runs on the reference SSD. Verified archive SHA-256 `bf9fdd58c982fe38616d25ee878e4890c4ba45bac34f25172c4572004383193b` | For 1 / 10 / 100 pages, p95 acknowledgement was 4.772 / 5.673 / 4.637 ms and 5.228 / 4.936 / 5.068 ms. Durability stayed within 6.206 ms. Both one-minute idle checks with 1,000 roles passed. The 5 ms acknowledgement goal remains open. |
 | [49681031184](https://github.com/lince-social/lince/actions/runs/49681031184) · `2ae329ec0` | Synthetic Welcome and Hillside tasks in an isolated offline session with Qwen3-0.6B. The evidence ZIP has SHA-256 `8fb8189326b4221d0cccda5eb5c23eb293851534b4bcba950ec5fbde36033759`. | Two direct tasks and three Fiote trials admitted five worker requests and released all five. The owner refused a different conversation, a stale revision and a disabled binding. External provider cost was $0. This covers the sampled local model and tasks only. |
 | [49669362131](https://github.com/lince-social/lince/actions/runs/49669362131) · `98c009a1f` | Release host profiles on the i7-1165G7, Iris Xe, 16 GiB, btrfs SSD. Private directories, isolated headless processes. | 1,000 sleeping roles had zero evaluations or kernel wakes in 60.00022 s. The 100 warm first-page requests at each of 10,000 / 100,000 / 1,000,000 placements took 0.091071 / 0.092066 / 0.094201 ms p95 against 50 ms. Each inspected 64 candidates with 100 cache hits and no omissions. The request including its envelope used 10,517 / 10,522 / 10,515 bytes and the same count of fixture byte tokens. One visible edit required 386 bytes. The smallest axis gap was 0.5 m. Visible proxy timing remains separate. |
@@ -46,6 +47,18 @@ The first host run used release tar SHA-256 `7f680bbe784453e34897a01c53019d49e73
 | Desktop, server and worker | `a27d8c2b7` | [Integration and software rendering](https://github.com/lince-social/lince/actions/runs/49112863754) | All 34 regular checks passed, including 545 Rust tests. Local rendering passed 7 interface cases, 5 Geist cases and 46 additional cases covering save and restart for all 23 study choices. The server completed 3 epochs across a restart and replayed both scheduled events. |
 | Prediction and learning | `a27d8c2b7` | Optimized integration, learning and seed programs from the same run | All 27 tests passed. Of 1,100 measurements, 1,034 passed, 62 missed their targets and four lacked a measurement. Supervised policies reached 37, 48 and 48 of 48 starts for seeds 7, 17 and 27. PPO reached zero for each seed. The energy controller reached all 48. |
 | Profile comparison | `a27d8c2b7` | Local matrices and mixed worker replay | Each build separately replayed all 32 pairs. All 1,100 measurements agreed across builds. The 38 unequal trace digests included reordered nested JSON keys and differently rounded deflections. Pairing the optimized harness with the desktop worker exposed mismatches in assembly and occupied site replay. |
+
+## Deferred Park measurements
+
+The owner chose to finish Geist in Niri. The physical Park run at 1920 × 1080 and 60 Hz has no pass or failure verdict for this revision. Its absence is accepted for this pass. A future run can use the [display procedure](../../.github/park-fixtures/geist/README.md) and a matching instrumented build in a private profile.
+
+| Deferred until a Park session | What the run would establish |
+| --- | --- |
+| Paired motion, live controls and showcase workflows | Frame cadence, total and additional Stage CPU and press-to-presentation latency on the real output |
+| Generated media, preview and adoption | Source-to-display and input-to-visible time with the actual presentation clock |
+| Open and close cycles, idle desktop | Resident and GPU memory at peak and plateau, compositor wakes with and without the scene |
+
+Software rendering, UI actions and headless timing have separate evidence. The controller, allocator, dispatch, SSD, context and worker tests remain in scope. The prior Workspace exceptions and the completed Workspace 110 measurements remain unchanged.
 
 ## Workspace reference
 

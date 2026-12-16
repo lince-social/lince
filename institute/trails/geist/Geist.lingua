@@ -153,6 +153,8 @@ For a first conversation about the experience, read 06, 14 and 15. For backend a
 
 ## Implementation register
 
+**Deferred by the owner.** Finish this pass in Niri. Physical display measurements that require a Park session are deferred. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md#deferred-park-measurements) keeps their workloads and limits for a future session. They do not block completion. Keep functional desktop checks, rendering rehearsals and isolated measurements that can run in Niri in scope.
+
 The register lists open work. Keep the original numbers in the integration tables and tests so a regression can be traced to its specification. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) links completed checks to their revisions and results. The integrated checks keep running all numbered examples. Completed specifications move to `institute/trails/geist-reference/`. Specifications linked from Ailuros retain their original paths as verified references.
 
 Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.

@@ -34,6 +34,96 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "runs.Preview.preview": {
+      "cases": {
+        "positive": "3879d0afc890c82c8be6b467366ea61add4a13645a5fb25078af9c5146bfd025/positive",
+        "refusal": "3879d0afc890c82c8be6b467366ea61add4a13645a5fb25078af9c5146bfd025/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.sources",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "preview",
+      "operation": "3879d0afc890c82c8be6b467366ea61add4a13645a5fb25078af9c5146bfd025",
+      "reason": "A submitted preview resolves the source and the intended import options.",
+      "via": [
+        "interface/src/adapter/insight.rs::start"
+      ]
+    },
+    "runs.Import.import": {
+      "cases": {
+        "positive": "4a956fef594410f16504553e376b546666de55eddf466ec9830b9241adea7953/positive",
+        "refusal": "4a956fef594410f16504553e376b546666de55eddf466ec9830b9241adea7953/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.sources",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "import",
+      "operation": "4a956fef594410f16504553e376b546666de55eddf466ec9830b9241adea7953",
+      "reason": "The confirmed import uses the source owner's import command.",
+      "via": [
+        "interface/src/adapter/insight.rs::start"
+      ]
+    },
+    "runs.Export.export": {
+      "cases": {
+        "positive": "8340c765fe0d77cdecbdf6d3d07a4fd6b75b003407a23aab549d4ca948e1d72c/positive",
+        "refusal": "8340c765fe0d77cdecbdf6d3d07a4fd6b75b003407a23aab549d4ca948e1d72c/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.sources",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "export",
+      "operation": "8340c765fe0d77cdecbdf6d3d07a4fd6b75b003407a23aab549d4ca948e1d72c",
+      "reason": "Export uses the chosen source and destination.",
+      "via": [
+        "interface/src/adapter/insight.rs::start"
+      ]
+    },
+    "runs.Audit.audit": {
+      "cases": {
+        "positive": "2bf0abaa58e5c4c211b5481a1fc5a021ce189d264ce5efc5716bab6f77c24f89/positive",
+        "refusal": "2bf0abaa58e5c4c211b5481a1fc5a021ce189d264ce5efc5716bab6f77c24f89/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.sources",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "audit",
+      "operation": "2bf0abaa58e5c4c211b5481a1fc5a021ce189d264ce5efc5716bab6f77c24f89",
+      "reason": "The adapter passes the selected URI to the source audit.",
+      "via": [
+        "interface/src/adapter/insight.rs::start"
+      ]
+    },
+    "runs.Extract.extract": {
+      "cases": {
+        "positive": "a8a2a465b565de83a142198b5ca383dd293e9f27bf95af3ffc72b20a4e051b51/positive",
+        "refusal": "a8a2a465b565de83a142198b5ca383dd293e9f27bf95af3ffc72b20a4e051b51/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.sources",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "extract",
+      "operation": "a8a2a465b565de83a142198b5ca383dd293e9f27bf95af3ffc72b20a4e051b51",
+      "reason": "The requested archive and destination go through the native extraction command.",
+      "via": [
+        "interface/src/adapter/insight.rs::start"
+      ]
+    },
+    "runs.Activate.activate": {
+      "cases": {
+        "positive": "8b9236ecad2b5ba2f4bacc37395da38c1ed43a60a3d656d8c9f8b9dd5df31913/positive",
+        "refusal": "8b9236ecad2b5ba2f4bacc37395da38c1ed43a60a3d656d8c9f8b9dd5df31913/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.sources",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "activate",
+      "operation": "8b9236ecad2b5ba2f4bacc37395da38c1ed43a60a3d656d8c9f8b9dd5df31913",
+      "reason": "The installed resource is activated by its saved Record identity.",
+      "via": [
+        "interface/src/adapter/insight.rs::start"
+      ]
     }
   },
   "sources": [
@@ -77,6 +167,7 @@
     {"source":"6fe4cc0d0c39ca46fd142e716ea53a633e0d7ec9ab742182709239734b8b5ab5","at":"insight/src/sources.rs::section#13","targets":{"look::button":"look.button"}},
     {"source":"243a0b7f196ce823194c644d3efe3261d79df9eecfe482c12c17d1cd2d005bd2","at":"insight/src/sources.rs::section#14","targets":{"look::button":"look.button"}},
     {"source":"5bc804d37c0e08b93384c01e53c334ea59efc50f93b9cf2b3325c15e6971cf6c","at":"insight/src/sources.rs::section#15","targets":{"look::button":"look.button"}},
-    {"source":"64e6f945ad34d2de955e402bd4de7e88fa64c137d261a1e493c00b1d5346dbf6","at":"insight/src/sources.rs::section#16","targets":{"look::button":"look.button"}}
+    {"source":"64e6f945ad34d2de955e402bd4de7e88fa64c137d261a1e493c00b1d5346dbf6","at":"insight/src/sources.rs::section#16","targets":{"look::button":"look.button"}},
+    {"source":"591c3787ef0f403e872c6e16bb4dd0adaed5e685e11047d891d5124c2f4902b4","at":"insight/src/runs.rs::SourceCommand","targets":{"Preview":"runs.Preview.preview","Import":"runs.Import.import","Export":"runs.Export.export","Audit":"runs.Audit.audit","Extract":"runs.Extract.extract","Activate":"runs.Activate.activate"}}
   ]
 }

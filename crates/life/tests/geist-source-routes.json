@@ -87,6 +87,249 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "actions.Timer.timer": {
+      "cases": {
+        "positive": "d53bf6aa9895fefeaff0677aa5a008c51d2739b1e22c8f77406805d4046c211a/positive",
+        "refusal": "d53bf6aa9895fefeaff0677aa5a008c51d2739b1e22c8f77406805d4046c211a/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "timer",
+      "operation": "d53bf6aa9895fefeaff0677aa5a008c51d2739b1e22c8f77406805d4046c211a",
+      "reason": "A timer gesture sets the running flag on the selected Record through the approved edit journal.",
+      "via": [
+        "interface/src/adapter/life.rs::mutation"
+      ]
+    },
+    "actions.WorkLog.work_log": {
+      "cases": {
+        "positive": "88ffbfc17ddaf44ac31c0bcbfeacdba852794e2a488faa7dcbac276068a700ba/positive",
+        "refusal": "88ffbfc17ddaf44ac31c0bcbfeacdba852794e2a488faa7dcbac276068a700ba/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "work_log",
+      "operation": "88ffbfc17ddaf44ac31c0bcbfeacdba852794e2a488faa7dcbac276068a700ba",
+      "reason": "A submitted interval sets the journal value for this log identity.",
+      "via": [
+        "interface/src/adapter/life.rs::mutation"
+      ]
+    },
+    "actions.DeleteWorkLog.work_log": {
+      "cases": {
+        "positive": "88ffbfc17ddaf44ac31c0bcbfeacdba852794e2a488faa7dcbac276068a700ba/positive",
+        "refusal": "88ffbfc17ddaf44ac31c0bcbfeacdba852794e2a488faa7dcbac276068a700ba/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "work_log",
+      "operation": "88ffbfc17ddaf44ac31c0bcbfeacdba852794e2a488faa7dcbac276068a700ba",
+      "reason": "Removing an interval sets the same journal value to absent.",
+      "via": [
+        "interface/src/adapter/life.rs::mutation"
+      ]
+    },
+    "actions.SaveRule.save-karma-rule": {
+      "cases": {
+        "positive": "8ac6e318d86744f79ce8bfe1ea6c8d1ed654fb236d6b2afc8e7b0305955142cb/positive",
+        "refusal": "8ac6e318d86744f79ce8bfe1ea6c8d1ed654fb236d6b2afc8e7b0305955142cb/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save-karma-rule",
+      "operation": "8ac6e318d86744f79ce8bfe1ea6c8d1ed654fb236d6b2afc8e7b0305955142cb",
+      "reason": "The form preserves the expected revision and the distinction between linked and literal rule fields.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action"
+      ]
+    },
+    "actions.PauseRule.set-recurrence-paused": {
+      "cases": {
+        "positive": "2472fa4ef32ad9bd9c37e0a2ac5ec2e8fca2c49f4aeddcce2c5b2d29757a5311/positive",
+        "refusal": "2472fa4ef32ad9bd9c37e0a2ac5ec2e8fca2c49f4aeddcce2c5b2d29757a5311/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "set-recurrence-paused",
+      "operation": "2472fa4ef32ad9bd9c37e0a2ac5ec2e8fca2c49f4aeddcce2c5b2d29757a5311",
+      "reason": "The pause value is applied to the selected recurrence and revision.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action"
+      ]
+    },
+    "actions.DeleteRule.delete-recurrence": {
+      "cases": {
+        "positive": "b3bc6d23979463aec228f1d038b4b89b24eb77dbfd4a586b8a1607734aa3760a/positive",
+        "refusal": "b3bc6d23979463aec228f1d038b4b89b24eb77dbfd4a586b8a1607734aa3760a/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "delete-recurrence",
+      "operation": "b3bc6d23979463aec228f1d038b4b89b24eb77dbfd4a586b8a1607734aa3760a",
+      "reason": "The adapter requires the selected recurrence identity before preparing a deletion.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action"
+      ]
+    },
+    "actions.Do.save-karma-schedule": {
+      "cases": {
+        "positive": "eb4e4fe7e331db1666a685ba4a67755bbd03fcad0f4c77461f4f51486fd42595/positive",
+        "refusal": "eb4e4fe7e331db1666a685ba4a67755bbd03fcad0f4c77461f4f51486fd42595/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save-karma-schedule",
+      "operation": "eb4e4fe7e331db1666a685ba4a67755bbd03fcad0f4c77461f4f51486fd42595",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.cancel-karma-schedule": {
+      "cases": {
+        "positive": "dea49bb5a427759c9972339d9f5f3a70d81b5a5e39ee4259b7eaf5fe82f99f39/positive",
+        "refusal": "dea49bb5a427759c9972339d9f5f3a70d81b5a5e39ee4259b7eaf5fe82f99f39/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "cancel-karma-schedule",
+      "operation": "dea49bb5a427759c9972339d9f5f3a70d81b5a5e39ee4259b7eaf5fe82f99f39",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.retry-karma-schedule": {
+      "cases": {
+        "positive": "67402b8f3d0e3a7ec234413b131dba07d52453213a08fea7aeb43de6467efe30/positive",
+        "refusal": "67402b8f3d0e3a7ec234413b131dba07d52453213a08fea7aeb43de6467efe30/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "retry-karma-schedule",
+      "operation": "67402b8f3d0e3a7ec234413b131dba07d52453213a08fea7aeb43de6467efe30",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.save-karma-command": {
+      "cases": {
+        "positive": "a3f875deb26e63bce307c39b1156ecf8dd65312149684cbe248d8665d768e98d/positive",
+        "refusal": "a3f875deb26e63bce307c39b1156ecf8dd65312149684cbe248d8665d768e98d/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save-karma-command",
+      "operation": "a3f875deb26e63bce307c39b1156ecf8dd65312149684cbe248d8665d768e98d",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.run-karma-command": {
+      "cases": {
+        "positive": "4024d0e6bb54b51754d42b9cff4b987f83b47715afacea6b9f1e83b179c949db/positive",
+        "refusal": "4024d0e6bb54b51754d42b9cff4b987f83b47715afacea6b9f1e83b179c949db/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "run-karma-command",
+      "operation": "4024d0e6bb54b51754d42b9cff4b987f83b47715afacea6b9f1e83b179c949db",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.save": {
+      "cases": {
+        "positive": "419a030db83e53dcc929ee408c4012be8d30044f7eab1c670abe2bba7aa9acf2/positive",
+        "refusal": "419a030db83e53dcc929ee408c4012be8d30044f7eab1c670abe2bba7aa9acf2/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.signal-endpoints",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save",
+      "operation": "419a030db83e53dcc929ee408c4012be8d30044f7eab1c670abe2bba7aa9acf2",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.set-enabled": {
+      "cases": {
+        "positive": "bcae19cbf3667d92e38374a0b6d9d419d056dab131d9e553360cff6394dec438/positive",
+        "refusal": "bcae19cbf3667d92e38374a0b6d9d419d056dab131d9e553360cff6394dec438/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.signal-endpoints",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "set-enabled",
+      "operation": "bcae19cbf3667d92e38374a0b6d9d419d056dab131d9e553360cff6394dec438",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.save-karma-frequency": {
+      "cases": {
+        "positive": "20492d0daf9e75bb293382cc4ca11df6a0296bd197f2507377e33883608ad96f/positive",
+        "refusal": "20492d0daf9e75bb293382cc4ca11df6a0296bd197f2507377e33883608ad96f/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save-karma-frequency",
+      "operation": "20492d0daf9e75bb293382cc4ca11df6a0296bd197f2507377e33883608ad96f",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
+    },
+    "actions.Do.delete-frequency": {
+      "cases": {
+        "positive": "ed56bf636fb352ee2f5bdd85f1161f02c4e18051849890f596075225f8d27d8f/positive",
+        "refusal": "ed56bf636fb352ee2f5bdd85f1161f02c4e18051849890f596075225f8d27d8f/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "delete-frequency",
+      "operation": "ed56bf636fb352ee2f5bdd85f1161f02c4e18051849890f596075225f8d27d8f",
+      "reason": "The tagged form selects one of the schedule, signal, saved command or Frequency requests. Each requires its own positive and refused result.",
+      "via": [
+        "interface/src/adapter/life.rs::engine_action",
+        "interface/src/adapter/life/karma.rs::change",
+        "interface/src/adapter/life/frequency.rs::change"
+      ]
     }
   },
   "sources": [
@@ -155,6 +398,7 @@
     {"source":"da2d7167c352dccf479403fe880c1682491392e09501a08878d881cf3488bd22","at":"life/src/karma/sim.rs::button#0","targets":{"super::button":"super::button"}},
     {"source":"c46661cbb6bf955643b07ab297ad9a6cb353e00f650bfebb74353811fcf76a04","at":"life/src/karma/sim.rs::panel#1","targets":{"look::button":"look.button"}},
     {"source":"4e8a03ad37f0a34b2cacbdf92d7ebcfa91114117dc9ca1b4a91b114f566bf4a4","at":"life/src/karma/sim.rs::panel#2","targets":{"look::button":"look.button"}},
-    {"source":"e9f0fca04d273f3296685927ab25dbcec68a6c8dbbf35e30b56c39611b9f67c3","at":"life/src/karma/suggest.rs::open_list#0","targets":{"look::make_button":"look.make_button"}}
+    {"source":"e9f0fca04d273f3296685927ab25dbcec68a6c8dbbf35e30b56c39611b9f67c3","at":"life/src/karma/suggest.rs::open_list#0","targets":{"look::make_button":"look.make_button"}},
+    {"source":"2276a94b589d2bedd67151ac7472cb3c6e060a5d8d3f9fad95eae0fd00282d85","at":"life/src/actions.rs::LifeAction","targets":{"Timer":"actions.Timer.timer","WorkLog":"actions.WorkLog.work_log","DeleteWorkLog":"actions.DeleteWorkLog.work_log","SaveRule":"actions.SaveRule.save-karma-rule","PauseRule":"actions.PauseRule.set-recurrence-paused","DeleteRule":"actions.DeleteRule.delete-recurrence","Do":["actions.Do.save-karma-schedule","actions.Do.cancel-karma-schedule","actions.Do.retry-karma-schedule","actions.Do.save-karma-command","actions.Do.run-karma-command","actions.Do.save","actions.Do.set-enabled","actions.Do.save-karma-frequency","actions.Do.delete-frequency"]}}
   ]
 }

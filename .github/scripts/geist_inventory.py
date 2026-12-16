@@ -51,9 +51,24 @@ def source_routes(review):
     aliases = review["links"]
     used = set()
     for record in review["sources"]:
-        targets = record["targets"]
-        used.update(targets.values())
-        yield dict(record, targets={symbol: aliases[name] for symbol, name in targets.items()})
+        resolved = {}
+        for symbol, names in record["targets"].items():
+            if isinstance(names, str):
+                used.add(names)
+                resolved[symbol] = aliases[names]
+                continue
+            # Some native gestures dispatch different operations depending on
+            # the validated form (e.g. add or retract an assignment). Require
+            # evidence for every concrete route in the reviewed list.
+            if (not isinstance(names, list) or len(names) < 2
+                    or not all(isinstance(n, str) and n in aliases for n in names)):
+                raise ValueError(f"Invalid route list for {record['at']} {symbol}")
+            routes = [aliases[n] for n in names]
+            if len({m.get("operation") for m in routes if m.get("operation")}) != len(routes):
+                raise ValueError(f"Missing or repeated operation for {record['at']} {symbol}")
+            used.update(names)
+            resolved[symbol] = routes
+        yield dict(record, targets=resolved)
     if used != set(aliases):
         raise ValueError("Unused source links in " + str(sorted(set(aliases) - used)))
     # The syntax scan deliberately includes enums such as timer outcomes,
@@ -61,6 +76,12 @@ def source_routes(review):
     # pinned declaration and consumer without inventing a new invocation.
     for item in review.get("supporting_types", []):
         yield {"source": item["source"], "at": item["at"], "supporting": item}
+
+
+def target_routes(targets):
+    for member, choices in targets.items():
+        for mapping in choices if isinstance(choices, list) else (choices,):
+            yield member, mapping
 
 
 def classify_supporting_type(source, record, functions, operations):
@@ -218,7 +239,7 @@ def changes():
             at, digest = record["at"], record["source"]
             if digest not in signatures.get(at, []) or pending.pop(digest, None) is None:
                 stale.append({"at": at, "old": digest, "candidates": signatures.get(at, [])})
-            targets = list(record.get("targets", {}).values())
+            targets = [r for _, r in target_routes(record.get("targets", {}))]
             if "supporting" in record:
                 targets.append(record["supporting"])
             for target in targets:
@@ -437,9 +458,10 @@ def report():
             continue
         # Multiple arms of one source type may share a transport envelope.
         # Each such arm needs its own observed dispatch and refusal.
-        multiplex = Counter(mapping.get("operation") for mapping in targets.values())
+        routes = list(target_routes(targets))
+        multiplex = Counter(mapping.get("operation") for _, mapping in routes)
         valid = True
-        for member, mapping in targets.items():
+        for member, mapping in routes:
             via = mapping.get("via")
             if (not isinstance(via, list) or not via or not set(via).issubset(functions)
                     or not mapping.get("reason")):

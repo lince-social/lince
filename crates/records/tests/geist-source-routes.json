@@ -68,6 +68,117 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "actions.Assign.assertion": {
+      "cases": {
+        "positive": "889b6e78ba85dc288dcfe3b8f928d8af28e2e8b0960700ef1b65c1b14fda132a/positive",
+        "refusal": "889b6e78ba85dc288dcfe3b8f928d8af28e2e8b0960700ef1b65c1b14fda132a/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "assertion",
+      "operation": "889b6e78ba85dc288dcfe3b8f928d8af28e2e8b0960700ef1b65c1b14fda132a",
+      "reason": "Assignment adds or retracts the assertion identifying this person on the selected Record.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action",
+        "interface/src/adapter/records.rs::assignment"
+      ]
+    },
+    "actions.Assign.retract_assertion": {
+      "cases": {
+        "positive": "f2cc0222830f077aede1a1bc958de5735abedd1854054b2de65f3524a5dd8012/positive",
+        "refusal": "f2cc0222830f077aede1a1bc958de5735abedd1854054b2de65f3524a5dd8012/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-change",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "retract_assertion",
+      "operation": "f2cc0222830f077aede1a1bc958de5735abedd1854054b2de65f3524a5dd8012",
+      "reason": "Assignment adds or retracts the assertion identifying this person on the selected Record.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action",
+        "interface/src/adapter/records.rs::assignment"
+      ]
+    },
+    "actions.Create.create-record-draft": {
+      "cases": {
+        "positive": "39545e01fb66a26faf33a411f764987bdaaa37d13c403667f0d70bc5972e5536/positive",
+        "refusal": "39545e01fb66a26faf33a411f764987bdaaa37d13c403667f0d70bc5972e5536/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create-record-draft",
+      "operation": "39545e01fb66a26faf33a411f764987bdaaa37d13c403667f0d70bc5972e5536",
+      "reason": "The form resolves references and sends a single Record creation draft including its origin.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action",
+        "interface/src/adapter/records.rs::draft"
+      ]
+    },
+    "actions.CreateCommand.create-record": {
+      "cases": {
+        "positive": "85b5a5de9599e93ed3732bfa88527f63b6498b79eafcc4af178453ab4adfad2c/positive",
+        "refusal": "85b5a5de9599e93ed3732bfa88527f63b6498b79eafcc4af178453ab4adfad2c/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create-record",
+      "operation": "85b5a5de9599e93ed3732bfa88527f63b6498b79eafcc4af178453ab4adfad2c",
+      "reason": "A command is created as a Record with Command kind and the submitted source. Creation never executes the command.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action"
+      ]
+    },
+    "actions.SaveSchema.create": {
+      "cases": {
+        "positive": "5ec91c96d28e8b89826bd40a2b8cc444b8c7f7bca38e9d5c90a0c75c0b9d6e9e/positive",
+        "refusal": "5ec91c96d28e8b89826bd40a2b8cc444b8c7f7bca38e9d5c90a0c75c0b9d6e9e/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-extensions",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "create",
+      "operation": "5ec91c96d28e8b89826bd40a2b8cc444b8c7f7bca38e9d5c90a0c75c0b9d6e9e",
+      "reason": "A schema without an existing target uses Create. An existing target supplies its expected revision to Save.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action",
+        "interface/src/adapter/records.rs::schema_request"
+      ]
+    },
+    "actions.SaveSchema.save": {
+      "cases": {
+        "positive": "216463ed36d56c81e91d7f77b6a501e5dc2dac42defc7a36a3a2935dfce0da7c/positive",
+        "refusal": "216463ed36d56c81e91d7f77b6a501e5dc2dac42defc7a36a3a2935dfce0da7c/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine.record-extensions",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save",
+      "operation": "216463ed36d56c81e91d7f77b6a501e5dc2dac42defc7a36a3a2935dfce0da7c",
+      "reason": "A schema without an existing target uses Create. An existing target supplies its expected revision to Save.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action",
+        "interface/src/adapter/records.rs::schema_request"
+      ]
+    },
+    "actions.SaveProtein.save-protein": {
+      "cases": {
+        "positive": "647a55952bc003e9cbfa39bde1aaaad40b45e350f8e67807ce15f79c9a58bae8/positive",
+        "refusal": "647a55952bc003e9cbfa39bde1aaaad40b45e350f8e67807ce15f79c9a58bae8/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "engine",
+      "handler": "engine/src/actions/dispatch.rs::dispatch_action",
+      "member": "save-protein",
+      "operation": "647a55952bc003e9cbfa39bde1aaaad40b45e350f8e67807ce15f79c9a58bae8",
+      "reason": "The editor forwards the named query and slug to the Protein owner and consumes its receipt.",
+      "via": [
+        "interface/src/adapter/records.rs::records_action",
+        "interface/src/adapter/records.rs::protein_save"
+      ]
     }
   },
   "sources": [
@@ -107,6 +218,7 @@
     {"source":"ea1d8baa6d39331a46bdd4a7d0195dc3e5d2ecb797916d6ce3be8422b310b09c","at":"records/src/schema.rs::choice_part#6","targets":{"kit::button":"kit.button"}},
     {"source":"bcd7eb25229dc4a2b3794795127b47d4a0b9f4331b49ceaf25230c60b14c05bb","at":"records/src/schema.rs::preset_rows#7","targets":{"pick::button":"pick.button"}},
     {"source":"73930245c5f7d3a6702cc5e7b52a2bfe604bb11dbd365cf065b62840d87858b6","at":"records/src/schema.rs::preset_rows#8","targets":{"kit::button":"kit.button"}},
-    {"source":"4ca623ae416c69b384204171ee13af2135aa50a3d5eb567a04e69905a2fa3664","at":"records/src/window.rs::waiting#0","targets":{"kit::button":"kit.button"}}
+    {"source":"4ca623ae416c69b384204171ee13af2135aa50a3d5eb567a04e69905a2fa3664","at":"records/src/window.rs::waiting#0","targets":{"kit::button":"kit.button"}},
+    {"source":"567d54e3bfd1fc6ea7602ae5f62bbd22157375aca77e2eb49b8dcc89328e2d41","at":"records/src/actions.rs::RecordAction","targets":{"Assign":["actions.Assign.assertion","actions.Assign.retract_assertion"],"Create":"actions.Create.create-record-draft","CreateCommand":"actions.CreateCommand.create-record","SaveSchema":["actions.SaveSchema.create","actions.SaveSchema.save"],"SaveProtein":"actions.SaveProtein.save-protein"}}
   ]
 }

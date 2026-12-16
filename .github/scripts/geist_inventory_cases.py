@@ -8,6 +8,28 @@ API = runpy.run_path(str(Path(__file__).with_name("geist_inventory.py")))
 CHECK = API["classify_supporting_type"]
 
 
+class MultiTarget(unittest.TestCase):
+    def setUp(self):
+        self.review = dict(links={"add": {"operation": "a"}, "remove": {"operation": "b"}},
+                           sources=[{"at": "file::Gesture", "targets": {"Assign": ["add", "remove"]}}])
+
+    def test_both_witnesses_remain_required(self):
+        record, = API["source_routes"](self.review)
+        self.assertEqual([(k, v["operation"]) for k, v in API["target_routes"](record["targets"])],
+                         [("Assign", "a"), ("Assign", "b")])
+
+    def test_missing_duplicate_and_unresolved_targets(self):
+        for names in ([], ["add"], ["add", "add"], ["add", "unknown"]):
+            self.review["sources"][0]["targets"]["Assign"] = names
+            with self.assertRaises(ValueError):
+                list(API["source_routes"](self.review))
+
+    def test_different_names_cannot_reuse_one_operation(self):
+        self.review["links"]["remove"]["operation"] = "a"
+        with self.assertRaises(ValueError):
+            list(API["source_routes"](self.review))
+
+
 class Modules(unittest.TestCase):
     def test_nested_fixture_uses_the_same_boundary_as_its_parent(self):
         for file in ("geist/coverage_tests.rs", "geist/coverage_tests/chair_tests/voice.rs",

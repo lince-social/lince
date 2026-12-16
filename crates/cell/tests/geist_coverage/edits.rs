@@ -107,7 +107,17 @@ pub(super) async fn work(out:&mut Receipts) {
     assert!(history["logs"].as_array().unwrap().contains(&entry));
     let removed=execute(&engine,log(None)).await;
     assert_eq!(work().await.unwrap().unwrap()["logs"],stopped["logs"]);
-    save(out,"engine.record-change/work_log",&json!([appended,removed]),&history);
+    let key = "engine.record-change/work_log";
+    save(out,key,&json!([appended,removed]),&history);
+    for (member, effect, observed) in [
+        ("WorkLog", &appended, &history),
+        ("DeleteWorkLog", &removed, &stopped),
+    ] {
+        out.get_mut(key).unwrap()["operations"][member] = json!({
+            "digest":nucleus::json::sha256_hex(&json!([member,effect,observed["logs"]])).unwrap(),
+            "refusal":"unknown journal field and second approval refused"
+        });
+    }
 }
 
 pub(super) async fn assertions(out:&mut Receipts) {

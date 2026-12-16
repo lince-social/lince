@@ -38,31 +38,8 @@ fn target(w:&World, field:NodeIdx) -> Result<String,String> {
         .ok_or("Choose a target under Discovered features".into())
 }
 
-fn motion(kind:usize, selection:String, dest:[f64;3], angle:f64, seconds:f64, upward:f64)->Value {
-    let mut cues = vec![];
-    let mut settings = json!({});
-    let (period_ns,periods) = if kind == 1 {
-        cues.push(json!({"id":1,"selection":0,"at_ns":0,
-            "operation":{"add_momentum":{"space":"world","offset_m":[0,0,0],"impulse_ns":[0,0,upward]}}}));
-        settings = json!({"max_impulse_ns":12,"body":{"mass_kg":12},"gravity_m_s2":[0,0,-9.81],
-            "program":{"floor_z_m":0}});
-        (1_000_000u64,300u64)
-    } else {
-        let (points,angle,span) = if kind==2 {
-            (vec![[2.,0.,1.],[0.,2.,1.],[0.,0.,1.]],std::f64::consts::TAU/3.,4_000_000_000u64)
-        } else { (vec![dest], angle.to_radians(),(seconds * 1e9).round() as u64) };
-        for (i,point) in points.iter().enumerate() {
-            cues.push(json!({"id":i+1,"selection":0,"at_ns":span*i as u64,
-                "operation":{"move_object":{"coordinates_m":point,"axis":[0,0,1],"angle_rad":angle,
-                    "duration_ns":span,"space":"world","relative":false,"release":"rest","interpolation":"linear"}}}));
-        }
-        (20_000_000u64,(span*points.len() as u64).div_ceil(20_000_000))
-    };
-    settings["program"]["cues"] = Value::Array(cues);
-    json!({"selection":selection,"settings":settings,"simulate":true,"period_ns":period_ns,"periods":periods})
-}
-
 fn motion_controls(w:&mut World,p:NodeIdx,e:Editor,call:NodeIdx) {
+    use crate::geist::motion::{Field, program};
     let op = choose(w,p,"Action",&["Move object","Add momentum","Triangle with one full turn"]);
     let selection = input(w,p,"Occurrence on the bench","chair");
     accordion(w,p,"geist-carriage","Position along rail and drive target",move|w,p|{
@@ -87,8 +64,8 @@ fn motion_controls(w:&mut World,p:NodeIdx,e:Editor,call:NodeIdx) {
     });
     let position = ["X in metres","Y in metres","Z in metres"].map(|name|
         input(w,p,name,if name.starts_with('Z') {"1"} else {"0"}));
-    let turn = input(w,p,"Rotation about up in degrees","120");
-    let duration = input(w,p,"Duration in seconds","4");
+    let turn = input(w,p,"Rotation about up in degrees, maximum ±360","120");
+    let duration = input(w,p,"Duration in seconds, maximum 60","4");
     let impulse = input(w,p,"Upward impulse in N·s, maximum 12","12");
     look::paragraph(w,p,look::SMALL,look::MUTED,
         "Choose a bench under Discovered features. Movement runs in a private trial. The jump assumes a 12 kg body at rest on a floor. Start the triangle at (0, 0, 1) m. Each leg takes four seconds.");
@@ -97,9 +74,12 @@ fn motion_controls(w:&mut World,p:NodeIdx,e:Editor,call:NodeIdx) {
             let name = target(w,call)?;
             let role = look::field_text(w,selection);
             let kind = w.peek(op).unwrap_or_default();
-            let [x,y,z] = position.map(|n| positive(w,n,-1e5,1e5));
-            let args = motion(kind,role,[x?,y?,z?],positive(w,turn,-3600.,3600.)?,
-                positive(w,duration,0.001,180.)?,positive(w,impulse,0.,12.)?);
+            let args = program(kind,role,|field| look::field_text(w,match field {
+                Field::Position(axis) => position[axis],
+                Field::Turn => turn,
+                Field::Duration => duration,
+                Field::Impulse => impulse,
+            }))?;
             let action = json!({"call":{"owner":"desktop","member":"bench/motion",
                 "version":1,"subject":name,"args":args}});
             d["actions"].as_array_mut().ok_or("Use ordered actions")?.push(action);

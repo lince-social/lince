@@ -465,7 +465,11 @@ pub(super) async fn report(engine: &Engine, actor: Option<&str>) -> Result<Value
         let mut family = json!({"owner":owner,"source":row["declaration"],"version":1,
             "index":{"do":"discover","owner":"native","query":{"family":name}},
             "field_comparison":{"checked":review.checked_fields,"unresolved":review.unresolved_fields,
-                "checked_native_signatures":review.native_signatures, "pending":review.pending,
+                "checked_native_signatures":review.native_signatures,
+                "checked_named_references":review.named_references,
+                "checked_json_values":review.json_values,
+                "checked_codec_signatures":review.codec_signatures,
+                "pending":review.pending,
                 "wrongly_typed":review.incompatible},
             "declared":required,"unmatched":missing,"status":status,"additional":additional,
             "duplicate":duplicate,"native_duplicate":native_duplicate,"invalid":invalid});

@@ -8,6 +8,9 @@ pub(super) struct Review {
     pub names: Vec<String>,
     pub checked_fields: usize,
     pub native_signatures: usize,
+    pub named_references: usize,
+    pub json_values: usize,
+    pub codec_signatures: usize,
     pub pending: Fields<Vec<String>>,
     pub unresolved_fields: usize,
     pub incompatible: Fields<Vec<String>>,
@@ -17,12 +20,17 @@ fn canonical(ty:&str)->String {
     ty.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
-fn primitive(ty:&str) -> Option<&'static str> {
+fn underlying(ty: &str) -> &str {
     let mut v = ty;
     while let Some(inner) = ["Option<","Box<","Arc<","Rc<"].into_iter()
         .find_map(|prefix|v.strip_prefix(prefix)?.strip_suffix('>')) {
         v = inner;
     }
+    v
+}
+
+fn primitive(ty:&str) -> Option<&'static str> {
+    let v = underlying(ty);
     Some(match v {
         "u8" | "u16" | "u32" | "u64" | "usize" | "i8" | "i16" | "i32" | "i64" | "isize" => "integer",
         "String" | "str" | "char" => "string",
@@ -72,6 +80,57 @@ fn explicit_type(schema:&Value) -> Option<&str> {
     })
 }
 
+// Compare the name of a local definition as well as its existence. A
+// matching title alone is insufficient and a name comparison does not
+// claim that every field inside another owner has the correct codec.
+fn reference(root: &Value, spec: &Value, ty: &str) -> bool {
+    let mut name = underlying(ty);
+    let mut field = spec;
+    for _ in 0..16 {
+        if let Some(path) = field.get("$ref").and_then(Value::as_str) {
+            if name == "Self" {
+                return path == "#" && root.is_object();
+            }
+            let Some(key) = path.strip_prefix("#/$defs/").or_else(|| path.strip_prefix("#/definitions/")) else {
+                return false;
+            };
+            if key.contains('/') || name.rsplit("::").next() != Some(key) {
+                return false;
+            }
+            // Follow aliases only to check that their final definition
+            // exists. Cyclic alias chains are unresolved, not positive.
+            return resolve(root, field).is_some_and(|v| v.as_object().is_some_and(|map| !map.is_empty()));
+        }
+        if let Some(arms) = ["anyOf", "oneOf", "allOf"].into_iter()
+            .find_map(|k| field.get(k).and_then(Value::as_array))
+        {
+            let mut non_null = arms.iter().filter(|v| v["type"] != "null");
+            let Some(only) = non_null.next() else { return false };
+            if non_null.next().is_some() { return false; }
+            field = only;
+            continue;
+        }
+        if let Some(value) = name.strip_prefix("Fields<").and_then(|s| s.strip_suffix('>'))
+            && explicit_type(field) == Some("object")
+            && let Some(shape) = field.get("additionalProperties")
+        {
+            name = underlying(value);
+            field = shape;
+            continue;
+        }
+        break;
+    }
+    false
+}
+
+// Only the unconstrained JSON value schema (possibly annotated) matches
+// serde_json::Value. A missing declaration or a typed object does not.
+fn free_json(ty: &str, shape: &Value) -> bool {
+    matches!(underlying(ty), "Value" | "serde_json::Value")
+        && (shape.as_bool() == Some(true) || shape.as_object().is_some_and(|o| o.keys().all(|k|
+            matches!(k.as_str(), "title" | "description" | "default" | "examples" | "deprecated"))))
+}
+
 pub(super) fn review(row:&Value, schema:&Value) -> Review {
     let tag = row["tag"].as_str().unwrap_or_default();
     let mut result = Review { names: variants(schema,tag), ..Review::default() };
@@ -106,7 +165,25 @@ pub(super) fn review(row:&Value, schema:&Value) -> Review {
             let codec=!data["codec"].is_null() || data["custom_schema"]==true;
             let expected=primitive(&ty).filter(|_|!codec);
             let spec=wire.and_then(|v|v["properties"].get(name));
-            let actual=spec.and_then(|v|resolve(schema,v)).and_then(explicit_type);
+            let resolved=spec.and_then(|v|resolve(schema,v));
+            let actual=resolved.and_then(explicit_type);
+            if !codec && expected.is_none() && spec.is_some_and(|v| reference(schema, v, &ty)) {
+                result.named_references += 1;
+                continue;
+            }
+            if !codec && resolved.is_some_and(|shape| free_json(&ty, shape)) {
+                result.json_values += 1;
+                continue;
+            }
+            if data["codec"] == "super::graph::counter" && ty == "u64" {
+                if actual == Some("string") {
+                    result.codec_signatures += 1;
+                } else {
+                    result.incompatible.entry(id.clone()).or_default()
+                        .push(format!("Field {name} requires a string for the canonical counter"));
+                }
+                continue;
+            }
             match (expected,actual) {
                 (Some(a),Some(b)) => {
                     result.checked_fields+=1;
@@ -147,4 +224,46 @@ pub(super) fn fixed(name:&str) -> Result<Option<Review>,String> {
         Ok(map)
     }).as_ref().map_err(Clone::clone)?;
     Ok(entries.get(name).cloned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn references_resolve_the_declared_name_and_refuse_ambiguity() {
+        let root = json!({"$defs":{
+            "Point":{"type":"object","properties":{"x":{"type":"number"}}},
+            "Other":{"type":"object"},
+            "Alias":{"$ref":"#/$defs/Alias"}
+        }});
+        let point = json!({"$ref":"#/$defs/Point"});
+        assert!(reference(&root, &point, "Box<crate::Point>"));
+        assert!(reference(&root, &json!({"anyOf":[point,{"type":"null"}]}), "Option<Point>"));
+        assert!(reference(&root, &json!({"type":"object","additionalProperties":point}), "Fields<Point>"));
+        assert!(!reference(&root, &point, "Other"));
+        assert!(!reference(&root, &json!({"$ref":"#/$defs/Lost"}), "Lost"));
+        assert!(!reference(&root, &json!({"$ref":"#/$defs/Alias"}), "Alias"));
+        assert!(!reference(&root, &json!({"anyOf":[point,{"type":"string"}]}), "Point"));
+        assert!(!reference(&root, &json!({"title":"Point"}), "Point"));
+        assert!(!reference(&root, &json!({"$ref":"some-file.json#/$defs/Point"}), "Point"));
+        assert!(free_json("serde_json::Value", &json!(true)));
+        assert!(free_json("Option<Value>", &json!({"default":null})));
+        assert!(!free_json("Value", &json!({"type":"object"})));
+        assert!(!free_json("Point", &json!({})));
+    }
+
+    #[test]
+    fn clip_duration_schema_and_codec_are_both_canonical_decimal_strings() {
+        use nucleus::geist::stream::Format;
+        let comparison = fixed("media-formats").unwrap().unwrap();
+        assert_eq!(comparison.codec_signatures, 1);
+        let mut clip = json!({"kind":"clip","codec":"test","bytes":4,"duration_ns":u64::MAX.to_string()});
+        let parsed: Format = serde_json::from_value(clip.clone()).unwrap();
+        assert_eq!(json!(parsed), clip);
+        for invalid in [json!(1), json!("01"), json!("+1"), json!("18446744073709551616")] {
+            clip["duration_ns"] = invalid;
+            assert!(serde_json::from_value::<Format>(clip.clone()).is_err());
+        }
+    }
 }

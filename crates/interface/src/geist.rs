@@ -9,6 +9,7 @@ mod features;
 mod files;
 pub(crate) mod events;
 pub mod media;
+mod motion;
 mod presentation;
 mod workspace;
 #[cfg(test)]

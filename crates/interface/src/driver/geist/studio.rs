@@ -234,6 +234,9 @@ pub(super) struct Studio {
     backend: Option<Backend>,
     subject: Subject,
     draft: Draft,
+    // A returned draft must belong to this edit, even after restoring the
+    // same experiment digest or selecting the same study a second time.
+    edit_revision: u64,
     session: Option<Session>,
     result: Option<Capture>,
     parent: Option<Digest>,
@@ -256,6 +259,7 @@ impl Studio {
             controls_visible: false,
             backend,
             draft: subject.draft(),
+            edit_revision: 0,
             subject,
             session: None,
             result: None,
@@ -366,6 +370,7 @@ impl Studio {
         continuation: bool,
     ) -> Result<String, String> {
         let next = subject.resolve(draft.clone())?;
+        let revision = self.edit_revision.checked_add(1).ok_or("Draft revision exhausted")?;
         if let Some(session) = &mut self.session {
             if continuation {
                 session.continue_with(next)?;
@@ -380,6 +385,7 @@ impl Studio {
         }
         self.subject = subject;
         self.draft = draft;
+        self.edit_revision = revision;
         self.result = None;
         self.review_pairs = None;
         self.evidence = None;
@@ -434,6 +440,37 @@ impl Studio {
                 } => reply,
             }
         })
+    }
+
+    /// The live provider and scripted offline replies share the same grant
+    /// and cancellation checks. Parsing cannot grant new operations.
+    fn receive_suggestion(&mut self, revision:u64, text:&str, stop:&Stop) -> Result<String,String> {
+        let withdrawn = || stop.cancel.is_cancelled() || *stop.provider.borrow();
+        if revision != self.edit_revision || withdrawn() {
+            return Err("Draft withdrawn or superseded".into());
+        }
+        if text.len()>8192 {
+            return Err("Draft too large.".into());
+        }
+        if serde_json::from_str::<serde_json::Value>(text)
+            .is_ok_and(|v| v["ambiguous"] == true)
+        {
+            return Err("Choose Working clock for timekeeping or Wind to steady the bob.".into());
+        }
+        let (subject,mut draft) = patch(text)?;
+        draft.budget = draft.budget.intersection(self.draft.budget);
+        if let Freedom::Only(original) = &self.draft.freedom {
+            let next = subject.offer()?;
+            let selected = match &draft.freedom {
+                Freedom::AllOffered => &next.actions,
+                Freedom::Only(list) => list,
+            };
+            draft.freedom = Freedom::Only(original.intersection(selected).cloned().collect());
+        }
+        if withdrawn() {
+            return Err("Draft withdrawn".into());
+        }
+        self.replace(subject,draft)
     }
 
     fn result(&self) -> Result<&Capture, String> {
@@ -1017,31 +1054,9 @@ impl Studio {
                 thread,
                 brief,
             } => {
+                let revision = self.edit_revision;
                 let text = self.suggest(&person, &thread, &brief, stop)?;
-                if stop.cancel.is_cancelled() {
-                    return Err("Draft withdrawn".into());
-                }
-                if serde_json::from_str::<serde_json::Value>(&text)
-                    .is_ok_and(|v| v["ambiguous"] == true)
-                {
-                    return Err(
-                        "Choose Working clock for timekeeping or Wind to steady the bob.".into(),
-                    );
-                }
-                let (subject, mut draft) = patch(&text)?;
-                // An external draft may narrow an operator's envelope. Expanding
-                // it needs an explicit editor change, even for the same preset.
-                draft.budget = draft.budget.intersection(self.draft.budget);
-                if let Freedom::Only(original) = &self.draft.freedom {
-                    let next = subject.offer()?;
-                    let selected = match &draft.freedom {
-                        Freedom::AllOffered => &next.actions,
-                        Freedom::Only(list) => list,
-                    };
-                    draft.freedom =
-                        Freedom::Only(original.intersection(selected).cloned().collect());
-                }
-                self.replace(subject, draft)
+                self.receive_suggestion(revision,&text,stop)
             }
             Action::Restrict | Action::All => {
                 let mut draft = self.draft.clone();
@@ -1056,10 +1071,15 @@ impl Studio {
                 let Subject::Room { plan, .. } = &self.subject else {
                     return Err("Choose a room first".into());
                 };
-                self.select(Subject::Room {
+                let observation=Subject::Room {
                     plan: plan.clone(),
                     will: Will::Ordinary,
-                })
+                };
+                let mut draft=observation.draft();
+                draft.targets=self.draft.targets.clone();
+                draft.budget=self.draft.budget;
+                draft.freedom=Freedom::Only(Default::default());
+                self.set_draft(observation,draft,true)
             }
             Action::MissingTree => {
                 let Subject::Site(mut study) = self.subject.clone() else {
@@ -1161,6 +1181,7 @@ impl Studio {
                 self.preview()
             }
             Action::Discard => {
+                self.edit_revision=self.edit_revision.checked_add(1).ok_or("Draft revision exhausted")?;
                 if let Some(s) = &mut self.session {
                     s.cancel();
                 }
@@ -1410,6 +1431,63 @@ mod tests {
         ] {
             assert!(patch(invalid).is_err(), "{invalid}");
         }
+    }
+
+    #[test]
+    fn proposal_obeys_the_live_revision_cancellation_and_operator_grant() {
+        let dir=tempfile::tempdir().unwrap();
+        let mut studio=Studio::new(dir.path().join("branch"),None);
+        let request=stop();
+        studio.act(Action::Select(Choice::Wind),&request).unwrap();
+        let first=studio.edit_revision;
+        let original=studio.preview().unwrap();
+        let absent=studio.act(Action::Fiote{
+            person:"fixture".into(),thread:"fixture".into(),brief:"Adjust the swing".into(),
+        },&request).unwrap_err();
+        assert!(absent.contains("No Fiote connection"));
+        let reply=r#"{"study":"wind","edits":[{"deliver":["design"]}]}"#;
+        let cancelled=stop();
+        cancelled.stop();
+        assert!(studio.receive_suggestion(first,reply,&cancelled).is_err());
+        let paused=stop();
+        paused.provider.send_replace(true);
+        assert!(studio.receive_suggestion(first,reply,&paused).is_err());
+        assert_eq!(studio.preview().unwrap(),original);
+        studio.act(Action::Restrict,&request).unwrap();
+        let restricted=studio.preview().unwrap();
+        assert!(studio.receive_suggestion(first,reply,&request).is_err());
+        assert!(studio.receive_suggestion(studio.edit_revision,reply,&request).is_err());
+        assert_eq!(studio.preview().unwrap(),restricted);
+        studio.act(Action::All,&request).unwrap();
+        assert_eq!(studio.preview().unwrap(),original);
+        assert!(studio.receive_suggestion(first,reply,&request).is_err());
+        studio.receive_suggestion(studio.edit_revision,
+            r#"{"study":"wind","torque_only":true}"#,&request).unwrap();
+        assert_eq!(studio.preview().unwrap(),restricted);
+        assert!(!studio.dir.exists());
+    }
+
+    #[test]
+    fn observing_the_same_room_keeps_targets_and_charges_prior_work() {
+        let dir=tempfile::tempdir().unwrap();
+        let mut studio=Studio::new(dir.path().join("branch"),None);
+        let request=stop();
+        studio.act(Action::Ramp{start:"0".into(),end:"5".into(),tolerance:"1".into()},&request).unwrap();
+        studio.act(Action::SetLimits{
+            trials:"3".into(),steps:"200000".into(),wall:"30000".into()
+        },&request).unwrap();
+        let targets=serde_json::to_value(&studio.draft.targets).unwrap();
+        let session=studio.session.as_mut().unwrap();
+        let cost=goals::Cost{steps:7,..Default::default()};
+        let ticket=session.reserve(goals::Method::Direct,goals::Product::Binding,cost).unwrap();
+        session.settle(ticket,Some(cost)).unwrap();
+        let remaining=session.remaining();
+        studio.act(Action::Observe,&request).unwrap();
+        assert_eq!(remaining,studio.session.as_ref().unwrap().remaining());
+        assert_eq!(remaining.trials,2);
+        assert_eq!(serde_json::to_value(&studio.draft.targets).unwrap(),targets);
+        assert!(matches!(&studio.draft.freedom,Freedom::Only(actions) if actions.is_empty()));
+        assert!(studio.subject.offer().unwrap().actions.is_empty());
     }
 
     #[test]

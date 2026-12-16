@@ -182,13 +182,20 @@ def memory(plan,samples,summary):
     warm = plan["warm_opens"]
     require(warm==4 and len(plan["studies"])==10 and len(samples)==21,
             "Expected one baseline and ten complete open/close pairs")
-    require(samples[0]["host"]["pressure"]["admissions"]==0 and samples[0]["views"]==0,
+    require(samples[0]["host"]["pressure"]["admissions"]==0 and samples[0]["views"]==0
+            and samples[0]["scale"]==[0]*4,
             "Memory trial began with prior worker activity or a mounted view")
+    # The Laboratory shelf mounts behavior_detail's lamp camera alongside the
+    # Geist timeline. LayerMemory counts RGBA, depth, and a half-size overlay.
+    cameras = [(480,240),(720,384)]
+    target_bytes = sum(8*w*h+4*((w+1)//2)*((h+1)//2) for w,h in cameras)
     opened,closed = samples[1::2],samples[2::2]
     for i,(a,b) in enumerate(zip(opened,closed),1):
-        require(a["views"]==a["scale"][2]==1 and a["scale"][3]>0
-                and b["views"]==b["scale"][2]==b["scale"][3]==0,
-                f"Missing view or retained scale target in pair {i}")
+        worlds,world_bytes,slots,targets = a["scale"]
+        require(a["views"]==1 and worlds==1 and world_bytes>0 and slots==len(cameras)
+                and targets==target_bytes, f"Wrong mounted scene in pair {i}: {a['scale']}")
+        require(b["views"]==0 and b["scale"]==[0]*4,
+                f"Retained scene after closing pair {i}: {b['scale']}")
         for sample in (a,b):
             host = sample["host"]
             p = host["pressure"]

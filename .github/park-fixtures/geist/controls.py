@@ -89,7 +89,7 @@ class Controls(unittest.TestCase):
                      peak_reserved_bytes=1024**3,peak_worker_bytes=None,active=0,late_releases=0,
                      refused=0,cancellations=0)
             return dict(host=dict(pressure=p,child_peak_kib=400,gpu_active_bytes=64),
-                        scale=[1,512,views,views*1024],views=views,gpu_committed_bytes=1024,
+                        scale=[1,512,2,3525120] if views else [0]*4,views=views,gpu_committed_bytes=1024,
                         sample=dict(rss_kib=1000,content=dict(row_nodes=4,items=views),
                                     heap_in_use_kib=120,gpu_resident_kib=256),children_running=False,fds=20)
         samples = [sample(i) for i in range(21)]
@@ -102,7 +102,10 @@ class Controls(unittest.TestCase):
         self.assertTrue(check())
         samples[20]["sample"]["rss_kib"]=1250
         self.assertEqual(check(),[])
-        for owner,key,value in ((samples[10],"views",1),(samples[15]["host"],"child_peak_kib",0),
+        for owner,key,value in ((samples[0]["scale"],1,512),(samples[1]["scale"],2,1),
+                (samples[3]["scale"],3,3525121),(samples[5]["scale"],0,2),
+                (samples[10],"views",1),(samples[12]["scale"],3,4),
+                (samples[14]["scale"],1,512),(samples[15]["host"],"child_peak_kib",0),
                 (samples[19]["host"]["pressure"],"reserved_bytes",1),
                 (samples[20]["host"]["pressure"],"admissions",9)):
             previous,owner[key] = owner[key],value

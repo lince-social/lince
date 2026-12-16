@@ -14,6 +14,7 @@ exercise() {
 case "$LANE" in
   compile)
     python3 -IB .github/scripts/geist_examples.py
+    python3 -IB .github/scripts/geist_acceptance_cases.py
     export LINCE_GEIST_SOURCE_AUDIT="$GITHUB_SHA"
     python3 -IB .github/scripts/geist_inventory_cases.py
     python3 -IB .github/scripts/geist_inventory.py plan
@@ -25,7 +26,7 @@ case "$LANE" in
     exercise -p nucleus --test geist_graph -- --test-threads=1
     exercise -p nucleus --lib -- trust_analysis::remote::tests --test-threads=1
     exercise -p engine --test command_queries --test karma_geist -- --test-threads=1
-    exercise -p lince-karma --test karma_occurrence -- --test-threads=1
+    exercise -p lince-karma --test karma_occurrence --test karma_calendar -- --test-threads=1
     exercise -p lince-simulation --test karma_preview -- --test-threads=1
     python3 -IB crates/store/tests/geist_upgrade.py || failed=1
     ;;

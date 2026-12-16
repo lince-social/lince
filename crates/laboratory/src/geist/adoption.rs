@@ -106,6 +106,8 @@ pub enum Phase {
     BeforeJournal,
     #[cfg(test)]
     AfterJournal,
+    #[cfg(test)]
+    Renamed,
     Head,
     Published,
     Acknowledged,
@@ -115,6 +117,9 @@ pub struct Branch<'a> {
     dir: &'a Path,
     // Drop releases all volatile reservations even when preparation unwinds.
     _lock: File,
+    // An error after rename can leave a visible but unconfirmed decision.
+    // Require recovery under a fresh lease before serving even a retry.
+    awaiting_sync: bool,
     #[cfg(test)]
     interrupt: Option<Phase>,
 }
@@ -180,6 +185,7 @@ impl<'a> Branch<'a> {
         let branch = Self {
             dir,
             _lock: lock,
+            awaiting_sync: false,
             #[cfg(test)]
             interrupt: None,
         };
@@ -225,7 +231,15 @@ impl<'a> Branch<'a> {
             for h in manifest.products.values() {
                 branch.blob(*h, LIMIT)?;
             }
-            branch.acknowledge(hash, manifest.transaction)?;
+            let receipt = branch.receipt(manifest.transaction)?;
+            if receipt.is_none() {
+                // Either the index alone was lost, or a writer stopped after
+                // rename but before its directory barrier. Confirm HEAD first.
+                branch.sync()?;
+                branch.acknowledge(hash, manifest.transaction)?;
+            } else if receipt != Some(hash) {
+                return Err("conflicting receipt".into());
+            }
         }
         branch.cleanup()?;
         Ok(branch)
@@ -234,7 +248,7 @@ impl<'a> Branch<'a> {
     // HEAD is itself the durable receipt for the latest decision. The
     // transaction index is derived only after that decision. A crash before
     // the next preparation can lose the index entry but cannot lose HEAD.
-    // Reopen repairs the entry before admitting a writer. The durable intent
+    // Reopen repairs the entry before admitting a writer. The preparation
     // barrier syncs this entry before a successor can ever replace HEAD.
     fn receipt(&self, transaction: Digest) -> Result<Option<Digest>, String> {
         let name = format!("receipt-{}", blake3::Hash::from_bytes(transaction));
@@ -335,6 +349,9 @@ impl<'a> Branch<'a> {
     }
 
     pub fn head(&self) -> Result<Option<Digest>, String> {
+        if self.awaiting_sync {
+            return Err("reopen to confirm the pending branch decision".into());
+        }
         if self
             .dir
             .join("awaiting-scene")
@@ -504,13 +521,16 @@ impl<'a> Branch<'a> {
         if head != change.parent {
             return Err("the branch has advanced".into());
         }
-        self.write("intent", &bytes)?;
+        // The content-addressed manifest is also the preparation record.
+        // All reservations here are volatile until the prepared-head barrier.
+        // No reader can publish an object by guessing its digest. Avoid writing
+        // a second copy and flushing an extra directory entry per decision.
+        let root = self.put(&bytes)?;
         at(Phase::Intent)?;
         for (kind, data) in &change.products {
             self.put(data)?;
             at(Phase::Stored(*kind))?;
         }
-        let root = self.put(&bytes)?;
         // This private pointer is not a decision. Prepare and sync it with
         // the objects before the final authority check. Journal recovery
         // never consults it and still requires the native receipt.
@@ -521,12 +541,14 @@ impl<'a> Branch<'a> {
             return Err(e);
         }
         fs::rename(self.dir.join("prepared-head"), self.dir.join("HEAD")).map_err(io_error)?;
-        let cleanup = self.cleanup();
-        // One directory sync makes the already-synced pointer authoritative.
-        // Always attempt it even if retiring the prepare record failed.
+        self.awaiting_sync = true;
+        #[cfg(test)]
+        at(Phase::Renamed)?;
+        // The rename consumes the prepared pointer. There is no second
+        // intent to unlink or sync on the publication path.
         self.sync()?;
+        self.awaiting_sync = false;
         at(Phase::Head)?;
-        cleanup?;
         self.acknowledge(root, manifest.transaction)?;
         at(Phase::Published)?;
         at(Phase::Acknowledged)?;
@@ -791,6 +813,7 @@ mod tests {
             Phase::Stored(Product::Ledger),
             Phase::Stored(Product::Evidence),
             Phase::Prepared,
+            Phase::Renamed,
             Phase::Head,
             Phase::Published,
             Phase::Acknowledged,
@@ -828,10 +851,14 @@ mod tests {
                 )
                 .is_err()
             );
+            if phase == Phase::Renamed {
+                assert!(b.head().is_err());
+                assert!(b.publish(&p, |_| panic!("uncertain decision revalidated")).is_err());
+            }
             drop(b);
             let mut b = Branch::open(dir.path()).unwrap();
             let current = b.head().unwrap().unwrap();
-            let committed = matches!(phase, Phase::Head | Phase::Published | Phase::Acknowledged);
+            let committed = matches!(phase, Phase::Renamed | Phase::Head | Phase::Published | Phase::Acknowledged);
             assert_eq!(
                 b.product(current, Product::Ledger).unwrap(),
                 [if committed { 9 } else { 5 }]

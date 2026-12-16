@@ -109,6 +109,24 @@ A client using a separate Linux worker needs bridge version 2 on both ends and a
 
 The worker returns hashes, resource usage and enforcement. Inline JSON is limited to 256 KiB. Page larger native results through `output`. The board solver reports two-layer checks and trace and via forms. Die extraction compares a DC sheet model with a supplied reference. Neither qualifies a manufacturing process.
 
+## Move one object from a button, a Rule or a model
+
+Start with a chair on a bench. In **Behavior connections → Object motion**, choose the bench from **Discovered features** and fill in **Occurrence on the bench**. This identifies the particular chair in that assembly. The motion runs as a private trial.
+
+| Action | What to enter | What to expect |
+| --- | --- | --- |
+| **Move object** | World coordinates in metres, rotation about up in degrees and a duration in seconds | A straight move to the chosen point, ending at rest. |
+| **Triangle with one full turn** | Start at `(0, 0, 1)` m | The chair visits `(2, 0, 1)`, `(0, 2, 1)` and the start. Each leg takes four seconds and turns 120°. |
+| **Add momentum** | Upward impulse from 0 to 12 N·s and **Floor Z in the bench world frame (m)** | A 12 kg body starts at rest under gravity. If its origin is 1 m above the bench world origin when resting, enter 1 for the floor. |
+
+Choose **Add motion to this behavior**. Then select what should trigger it.
+
+- For a Square, choose **Activated** and **Use this Square**. For a button, choose the mounted control, **Pressed** and **Use chosen control**. To vary a jump, select a mounted slider and use **Use the selected slider for impulse** after adding the jump.
+- For a Rule, pin the saved revision in [Karma activation](#make-the-binding-respond-to-a-backend-event). A repeating trigger can run the same fixed motion with no provider. A Condition can use an authorized numeric observation, including a score derived from audio. Use **Offer an operand to Karma** for the selected reading. Missing, stale or malformed data cannot supply a number.
+- For a model, choose its artifact or provider. Use **From, convert and send** to map a named response field to the last action’s argument. Keep the permitted units and range. A score or transcript alone grants no authority to move the chair.
+
+Use **Inspect connections**, **Validate** and **Preview** before saving and enabling. To drive a constrained carriage, attach its motor first. In **Position along rail and drive target**, choose the local axis and **Read position and travel limits**. The example arms below 0.30 m and triggers at or above 0.80 m. The request goes to the drive. A blocked or replaced rail cannot turn that request into a placement edit.
+
 ## Change a moving scene or an entire site
 
 In Bench, supply **Motion settings JSON** for the current selection. This example targets role zero. The program provides a field gain and authorizes the timed change through its Boolean channel.
@@ -123,13 +141,13 @@ Under **Design alternatives**, start a private branch from a selected scene or s
 
 ## Verification
 
-After the owner resumes verification, dispatch **Geist integration** from `main`. Record the run ID and commit. The workflow publishes revision-specific executables and libraries. Keep builds and hardware-independent checks in Actions. For a full pass in the Actions checkout after assembly, use a fresh evidence directory.
+Dispatch **Geist integration** from `main`. Record the run ID and commit. The workflow publishes revision-specific executables, libraries and test logs. Local builds can reproduce failures. Use one revision for the final integration pass. In the Actions checkout after assembly, use a fresh evidence directory.
 
 ```sh
 python3 -I -B crates/laboratory/tests/geist_product.py target/geist-suite \
   --revision "$GITHUB_SHA" --full --output target/geist-evidence
 ```
 
-For reference hardware, choose **measurement** and follow the [download and timing instructions](../../institute/trails/geist/16-verification.lingua). Check the revision and hashes before use. Reserve the PC for one performance measurement at a time.
+For reference hardware, use the optimized bundle from the **acceptance** run. Follow the [download and timing instructions](GEIST-ACCEPTANCE.md#repeat-the-checks) and verify the revision and hashes before use. Reserve the PC for one performance measurement at a time. Physical Park measurements are deferred. The private preview and the offscreen GPU checks work in Niri.
 
 Each stage receives its own temporary HOME and XDG directories. Inspect the per-stage logs and report. Use `--plan-stage 02` in place of `--full` to exercise just stage 02's reference examples. The inventory distinguishes a matching declaration, a missing route and a disconnected deployment. Registry counts describe registrations only. They cannot certify successful execution, physical fidelity or target hardware timings. See the [verification record](GEIST-ACCEPTANCE.md) for completed points.

@@ -54,6 +54,7 @@ case "$LANE" in
     cargo build --locked -p lince --no-default-features --bin lince
     python3 -IB - <<'PY'
 from pathlib import Path
+import json
 import runpy
 import tempfile
 
@@ -62,8 +63,11 @@ with tempfile.TemporaryDirectory(prefix="geist-") as temporary:
     root = Path(temporary)
     env = runner["scratch"](root)
     env["LINCE_GEIST_TEST_WORKER"] = str(Path("target/debug/lince-laboratory-worker").resolve())
-    runner["journey"](Path("target/debug/lince").resolve(), env, root,
-                      Path("target/geist-focus").resolve())
+    output = Path("target/geist-focus").resolve()
+    runner["journey"](Path("target/debug/lince").resolve(), env, root, output)
+    verified = runpy.run_path("crates/laboratory/tests/geist_routes.py")["external_deployment"]
+    runner["require"](verified(json.loads((output / "external-deployment.json").read_text())),
+                      "External deployment lacks a verified approval, effect or rollback")
 PY
     ;;
   laboratory)

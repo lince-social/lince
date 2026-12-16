@@ -5,6 +5,7 @@ the suite is never a substitute for a missing route. Fixture evidence is
 separate from live hardware, comparison across builds and user-sized scenes.
 """
 from collections import defaultdict
+from decimal import Decimal, InvalidOperation
 import json
 
 
@@ -264,14 +265,16 @@ def external_deployment(row):
                 and row["cache_hits"] == [False, True]
                 and row["mismatch"]["unit"] and row["mismatch"]["period"]
                 and all(reason in row["refusals"][key] for key, reason in denials.items())
-                and row["before"] == row["restored"] != row["after"]
+                and all(isinstance(row[k], str) and Decimal(row[k]).is_finite()
+                        for k in ("before", "restored", "after"))
+                and Decimal(row["before"]) == Decimal(row["restored"]) != Decimal(row["after"])
                 and write(applied, row["before"], row["after"])
-                and write(restored, row["after"], row["restored"])
+                and write(restored, row["after"], row["before"])
                 and row["released"]["binding"] == binding and row["released"]["status"] == "released"
                 and restored["binding"] == dict(binding, revision=binding["revision"] + 1)
                 and row["replay"] == {"binding":binding, "ticket":applied["ticket"]}
                 and row["offline_replay"] is True and row["external_calls"] == 0)
-    except (KeyError, IndexError, TypeError, AttributeError):
+    except (KeyError, IndexError, TypeError, AttributeError, InvalidOperation):
         return False
 
 

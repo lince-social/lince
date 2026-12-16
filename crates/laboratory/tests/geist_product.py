@@ -5,6 +5,7 @@ dynamic linker. Use --full for withheld studies and the entire interface suite.
 All effects and histories stay in a disposable Cell.
 """
 import argparse
+from decimal import Decimal
 import hashlib
 import json
 import math
@@ -603,7 +604,7 @@ def control_record(send, artifact, *, external=None):
     observation = dict(owner="protein", member="record", version=1, subject=uid,
                        args={"fields": ["uid", "quantity"]})
     before = readback(observation)
-    require(float(before) == 0.25, before)
+    require(isinstance(before, str) and Decimal(before) == Decimal("0.25"), before)
     actual = {"read": "/reads/current/0/quantity"}
     model = dict(artifact=artifact, inputs=[{"to-real": actual}], outputs=["choice"])
     projection = external["connection"]["projections"]["answer"] if external else "choice"
@@ -693,12 +694,17 @@ def control_record(send, artifact, *, external=None):
         require(send("invoke", **undo)["status"] == "proposed"
                 and readback(observation) == expected, "Rollback ran without operator review")
         rolled_back = send("review", accept=True, **undo)
-        require(rolled_back["status"] == "committed" and readback(observation) == before,
-                "The replacement Rule did not restore the original amount")
+        restored_value = readback(observation)
+        # The native owner can retain the scale of the intermediate quantity.
+        # Keep both spellings and compare the exact decimal value.
+        require(rolled_back["status"] == "committed" and isinstance(restored_value, str)
+                and Decimal(restored_value) == Decimal(before),
+                dict(message="The replacement Rule did not restore the original amount",
+                     before=before, observed=restored_value, rollback=rolled_back))
         require(send("invoke", **undo) == rolled_back, "Rollback retried an owner effect")
         send("change", binding=restored, change="release")
         evidence.update({k:v for k,v in external.items() if k != "connection"})
-        evidence.update(replay=ticket, restored=before, rollback=rolled_back, released=released,
+        evidence.update(replay=ticket, restored=restored_value, rollback=rolled_back, released=released,
                         declined=declined["ticket"], withdrawn=late["ticket"])
     return evidence
 

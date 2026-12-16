@@ -17,7 +17,7 @@ pub mod workspace;
 
 use lince_content::{
     bus::MutationId,
-    reactive::{RtExt, Signal},
+    reactive::{RtExt, ScopeId, Signal},
     rows::{NodeIdx, NodeKind, Role, Semantics},
     runs::RunState,
     style::{LayoutStyle, Sizing, Visual},
@@ -58,6 +58,19 @@ pub enum Request {
 }
 pub struct Uid(pub Rc<dyn Fn() -> String>);
 pub struct Host(pub Rc<dyn Fn(&mut World, ItemId, Request) -> Result<MutationId, String>>);
+/// A one-use handoff keeps the native arguments and completion callback
+/// inside the originating panel. Credentials never enter the behavior draft.
+pub struct Delivery {
+    pub request: Request,
+    pub scope: ScopeId,
+    pub stream: bool,
+    pub complete: Rc<dyn Fn(&mut World,&Value)>,
+}
+
+pub struct Behaviors {
+    pub mount: Rc<dyn Fn(&mut World,&Rc<Panel>,NodeIdx,bool)>,
+    pub capture: Rc<dyn Fn(&mut World,&Rc<Panel>,Delivery)->Option<Delivery>>,
+}
 pub struct Data(pub Arc<Value>);
 pub struct ResultData {
     pub value: Value,
@@ -94,21 +107,33 @@ impl Panel {
         })
     }
     pub fn call(self: &Rc<Self>, w: &mut W, req: Request, end: impl Fn(&mut W, &Value) + 'static) {
-        if self.pending.get().is_some() {
-            w.set(self.status, "Wait for the current request".into());
-            return;
+        self.submit(w, req, false, Rc::new(end));
+    }
+    fn submit(self: &Rc<Self>, w: &mut W, request: Request, stream:bool, complete:Rc<dyn Fn(&mut W,&Value)>) {
+        let delivery = Delivery {request, scope:w.current_scope(), stream, complete};
+        let pending = match w.ext::<Behaviors>() {
+            Some(bridge) => (bridge.capture)(w,self,delivery),
+            None => Some(delivery),
+        };
+        if let Some(delivery) = pending && let Err(reason) = self.dispatch(w,delivery) {
+            w.set(self.status,reason.into());
         }
-        let Some(host) = w.ext::<Host>() else {
-            w.set(self.status, "Cell unavailable".into());
-            return;
-        };
-        let id = match (host.0)(w, self.item, req) {
-            Ok(id) => id,
-            Err(e) => {
-                w.set(self.status, e.into());
-                return;
-            }
-        };
+    }
+    pub fn dispatch(self:&Rc<Self>,w:&mut W,delivery:Delivery) -> Result<MutationId,String> {
+        if !delivery.stream && self.pending.get().is_some() {
+            return Err("Wait for the current request".into());
+        }
+        if !w.rt.scope_alive(delivery.scope) { return Err("The sharing control closed".into()); }
+        let host = w.ext::<Host>().ok_or("Cell unavailable")?;
+        let id = (host.0)(w,self.item,delivery.request)?;
+        if delivery.stream {
+            self.observe(w,id,delivery.complete);
+        } else {
+            self.finish(w,id,delivery.complete);
+        }
+        Ok(id)
+    }
+    fn finish(self:&Rc<Self>,w:&mut W,id:MutationId,end:Rc<dyn Fn(&mut W,&Value)>) {
         let alive = w.signal(());
         self.pending.set(Some(id));
         w.set(self.status, "Working…".into());
@@ -152,16 +177,9 @@ impl Panel {
         req: Request,
         update: impl Fn(&mut W, &Value) + 'static,
     ) {
-        let Some(host) = w.ext::<Host>() else {
-            return;
-        };
-        let id = match (host.0)(w, self.item, req) {
-            Ok(id) => id,
-            Err(e) => {
-                w.set(self.status, e.into());
-                return;
-            }
-        };
+        self.submit(w,req,true,Rc::new(update));
+    }
+    fn observe(&self,w:&mut W,id:MutationId,update:Rc<dyn Fn(&mut W,&Value)>) {
         w.on_cleanup(move |w| w.forget_run(id));
         let status = self.status;
         w.effect(move |w| {
@@ -245,6 +263,9 @@ impl Panel {
         })
     }
     pub fn mount(self: &Rc<Self>, w: &mut W, body: Node, full_sync: bool) {
+        if let Some(bridge) = w.ext::<Behaviors>() {
+            (bridge.mount)(w,self,body,full_sync);
+        }
         if full_sync {
             look::label(w, body, 22., look::INK, "Sync");
             for page in [

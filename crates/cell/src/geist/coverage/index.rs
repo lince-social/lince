@@ -54,6 +54,11 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
             "files/<op> within the current writable grant",
             "reviewed change with owner receipt and recovery ticket for trash",
         ),
+        "desktop" if sync_panel::families().contains(&family) => (
+            "mounted Sync placement, current panel and Cell",
+            "desktop <family>/<Command> on the placement UID with empty part",
+            "reviewed queue admission. Release terminates the matching subscription",
+        ),
         "desktop" if matches!(family, "media-request" | "speech" | "video" | "call" | "call-start") => (
             "mounted media placement, its current session and native settings",
             "desktop <family>/<op> on the placement UID with empty part",
@@ -99,6 +104,8 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "simulation-edits" => "design simulation/edit/<op> on a staged proposal",
         "organ" | "castle" | "placement" | "mesh" | "transfer-simulation" | "files" | "display" =>
             "desktop <family>/<op> with the approved native address",
+        id if sync_panel::families().contains(&id) =>
+            "Sync panel args for a public command, null after private preparation on that panel",
         "media-request" | "speech" | "video" | "call" =>
             "desktop <family>/<op> with the matching externally tagged operation in args",
         "call-start" =>
@@ -177,6 +184,8 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "media" => ("input", "event", "local Square and source grant", "media controls"),
         "organ" | "castle" => ("input", "event", "local library and selection", "native library"),
         "files" => ("input", "event", "local operator and writable grant", "file manager"),
+        id if sync_panel::families().contains(&id) =>
+            ("input", "event", "matching Sync panel, source and local review", "Sync request"),
         "video" => ("input", "event", "local review and active video", "playback"),
         "speech" if member=="Inspect" => ("input", "event", "local review and mounted speech panel", "speech inspection"),
         "media-request" if member=="Library" => ("input", "event", "local review and mounted library", "library"),
@@ -231,6 +240,11 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         _ => ("input", "value", "concrete owner offer", "native operation"),
     };
     let mut fields = Fields::new();
+    let public;
+    let args=if sync_panel::families().contains(&family) {
+        public=sync_panel::arguments(family,member,args);
+        &public
+    } else { args };
     if let Some(map) = args.as_object() {
         for (name, ty) in map {
             if matches!(name.as_str(), "native" | "slot" | "resolved") && map.contains_key("native") {
@@ -308,6 +322,10 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         }
     }
     let semantics = match (family, member) {
+        (id, _) if sync_panel::families().contains(&id) && sync_panel::private(id,member) =>
+            "Prepare the exact private operation on this panel and review within 60 seconds. Pass null only.",
+        (id, _) if sync_panel::families().contains(&id) =>
+            "Only public fields cross the binding. A stream replaces its previous subscription. Queue admission does not assert a remote effect.",
         ("bench", "bench/target") => "Attached SI drive only. Returns separate requested, applied and measured data.",
         ("desktop-reads", "bench/position") => "Committed metres along a named rail at a pinned document revision. Null on unavailability.",
         ("bench" | "desktop-reads", "bench/group") => "Complete authorized membership. Re-resolve every current grant before one atomic private action.",

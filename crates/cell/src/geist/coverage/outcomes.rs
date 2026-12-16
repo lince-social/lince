@@ -147,6 +147,12 @@ fn layout(owner: &str, family: &str, member: &str) -> &'static [Output] {
         (_, "organ" | "castle" | "transfer-simulation" | "selection",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
         ],
+        (_, name, _) if sync_panel::families().contains(&name) => &[
+            ("/outcome/queued","flag",None,"delivered"),
+            ("/outcome/revision","count",None,"accepted"),
+            ("/outcome/member","reference",None,"accepted"),
+            ("/outcome/stream","flag",None,"accepted"),
+        ],
         (_, "media-request" | "speech" | "call" | "call-start",_) => &[
             ("/outcome/queued","flag",None,"delivered"),
             ("/outcome/revision","count",None,"accepted"),

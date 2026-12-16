@@ -12,6 +12,7 @@ mod report;
 mod outcomes;
 mod route;
 mod shape;
+mod sync_panel;
 #[cfg(all(geist_owner_audit, debug_assertions))]
 pub(super) mod evidence;
 
@@ -122,6 +123,7 @@ fn direct(name: &str) -> Result<Option<Value>, String> {
 }
 
 fn client(name: &str) -> Result<&'static str, String> {
+    if sync_panel::families().contains(&name) { return Ok("desktop"); }
     if inventory()[name]["parent"]["family"] == "engine" { return Ok("engine"); }
     Ok(match name {
         "media-adapters" | "media-instructions" | "media-patches" | "media-events" | "area-events" | "selection" => "desktop",
@@ -148,6 +150,8 @@ fn client(name: &str) -> Result<&'static str, String> {
 
 fn exposed(name: &str, owner: &Value) -> Option<Value> {
     let v = match name {
+        id if sync_panel::families().contains(&id) => return Some(json!({
+            "enum":owner[name],"owner_arguments":owner["sync_arguments"][name]})),
         "call-start" => {
             let names=owner[name]["enum"].as_array()?;
             let mut schemas=json!({});

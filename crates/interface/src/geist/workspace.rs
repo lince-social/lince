@@ -50,6 +50,9 @@ pub(super) fn describe(member: Option<&str>, session: bool) -> Result<Value, Str
         .collect();
     let mut offer = features::describe();
     offer.as_object_mut().expect("feature schemas").extend(
+        sync::describe().as_object().expect("Sync schemas").clone()
+    );
+    offer.as_object_mut().expect("feature schemas").extend(
         media_controls::describe().as_object().expect("media schemas").clone()
     );
     offer.as_object_mut().expect("feature schemas").extend(

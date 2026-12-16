@@ -40,7 +40,8 @@ fn operations() -> &'static Keys {
             "placement","mesh","transfer-simulation","imported","desk","files","display",
             "studio","controller","controller-file","controller-service",
             "media-request","speech","video","call","call-start",
-            "simulation","simulation-edits","simulation-reads"]
+            "simulation","simulation-edits","simulation-reads"].into_iter()
+            .chain(sync_panel::families().iter().copied())
         {
             let owner = client(family).expect("Known source family");
             for member in inventory()[family]["fields"].as_object().expect("Source operations").keys() {

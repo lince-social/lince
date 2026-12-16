@@ -12,6 +12,7 @@ pub mod media;
 mod media_controls;
 mod motion;
 mod presentation;
+mod sync;
 mod workspace;
 #[cfg(test)]
 mod coverage_tests;
@@ -55,6 +56,7 @@ pub(crate) fn attach(
 
 pub(crate) fn install(w: &mut World) {
     media::install(w);
+    sync::install(w);
     w.set_ext(Rc::new(presentation::Windows::default()));
     w.set_ext(Rc::new(control::Names::default()));
     w.set_ext(Rc::new(lince_content::NativeEvents(events::gesture)));
@@ -103,6 +105,7 @@ impl Owner for Desktop {
                 // its own cancellation and completes the shared reply.
                 if let Intent::Release(binding) = &intent {
                     media::release(w, binding);
+                    sync::release(w, binding);
                 }
                 crate::driver::bench_castle::owner::dispatch(w, intent, sender,press.as_deref());
             } else {
@@ -186,7 +189,8 @@ fn handle(w: &mut World, intent: Intent, session: bool) -> Result<Value, String>
             let outcome = route(w, call, session, Some(binding))?;
             Ok(json!({"ticket":ticket,"owner":"desktop","outcome":outcome}))
         }
-        Intent::Release(binding) => Ok(json!({"holds":0,"released_media":media::release(w, &binding)})),
+        Intent::Release(binding) => Ok(json!({"holds":0,"released_media":media::release(w, &binding),
+            "released_sync":sync::release(w,&binding)})),
     }
 }
 
@@ -210,6 +214,8 @@ fn route(w: &mut World, call: Call, session: bool, binding: Option<nucleus::geis
         media::invoke(w, &call, binding)
     } else if media_controls::handles(&call.member) {
         media_controls::invoke(w,&call,session,apply)
+    } else if call.member.starts_with("sync-") {
+        sync::invoke(w,&call,session,binding)
     } else if call.member.starts_with("document/") {
         document::invoke(w, &call, apply)
     } else if call.member.starts_with("workspace/")

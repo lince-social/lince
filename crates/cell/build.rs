@@ -430,6 +430,15 @@ fn main() {
         ("controller-file", "interface/src/driver/geist/control.rs", "FileAction"),
         ("controller-service", "interface/src/driver/geist/control/remote.rs", "Operation"),
         ("media-request", "media-components/src/lib.rs", "Request"),
+        ("sync-request", "sync/src/lib.rs", "Request"),
+        ("sync-directory", "sync/src/directory.rs", "Command"),
+        ("sync-blob", "sync/src/blobs.rs", "Command"),
+        ("sync-offer", "sync/src/offers.rs", "Command"),
+        ("sync-plugin", "sync/src/plugins.rs", "Command"),
+        ("sync-transfer", "sync/src/transfer.rs", "Command"),
+        ("sync-location", "sync/src/location.rs", "Command"),
+        ("sync-organ", "sync/src/organ.rs", "Command"),
+        ("sync-workspace", "sync/src/workspace.rs", "Command"),
         ("speech", "media-components/src/speech.rs", "Operation"),
         ("video", "media-components/src/video.rs", "Action"),
         ("call", "media-components/src/calls.rs", "Command"),
@@ -595,8 +604,13 @@ fn main() {
     }
     for row in result.values().filter(|v| v["parent"].is_object()) {
         let member = row["parent"]["member"].as_str().expect("Nested operation");
-        assert!(result["engine"]["fields"][member]["request"].is_string(),
-            "Nested action {member} lost its enclosing request");
+        let parent = row["parent"]["family"].as_str().expect("Nested owner");
+        let argument = row["parent"]["path"].as_str()
+            .and_then(|path| path.strip_prefix('/'))
+            .and_then(|path| path.split('/').next())
+            .filter(|field| !field.is_empty()).expect("Nested argument pointer");
+        assert!(result[parent]["fields"][member][argument].is_string(),
+            "Nested action {parent}/{member} lost its enclosing {argument} argument");
     }
     let mut dispatch = Dispatch::default();
     for item in sources.get("engine/src/actions/dispatch.rs") {
@@ -1037,6 +1051,10 @@ fn handlers(sources: &mut Sources) -> Value {
         ("desktop", "interface/src/geist/files.rs", "describe discover operation invoke receipt run"),
         ("desktop", "interface/src/driver/geist/owner.rs", "invoke"),
         ("desktop", "interface/src/geist/media_controls.rs", "describe invoke permit consume revoke"),
+        ("desktop", "interface/src/geist/sync.rs", "describe invoke prepare release"),
+        ("desktop", "interface/src/geist/sync/typed.rs", "parse"),
+        ("desktop", "sync/src/lib.rs", "dispatch"),
+        ("desktop", "interface/src/sync.rs", "take"),
         ("desktop", "media-components/src/mounted.rs", "route"),
         ("desktop", "media-components/src/calls.rs", "reviewed"),
         ("desktop", "interface/src/geist/display.rs", "describe handles invoke dispatch snapshot requested heads"),

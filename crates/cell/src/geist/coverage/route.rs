@@ -4,6 +4,8 @@ use super::*;
 
 pub(super) fn deployments(owner: &str, family: &str, member:&str) -> &'static [(&'static str, &'static str)] {
     match (owner, family) {
+        ("desktop","sync-organ") if matches!(member,"Cameras"|"ScanCamera") =>
+            &[("desktop","park")],
         ("desktop", "media-request") if member != "Library" => &[("desktop","park")],
         ("desktop", "speech") if member != "Inspect" => &[("desktop","park")],
         ("desktop", "call" | "call-start") => &[("desktop","park")],
@@ -39,6 +41,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
         ("desktop", "presentation") => "interface/src/geist/presentation.rs::invoke",
         ("desktop", "files") => "interface/src/geist/files.rs::invoke",
         ("desktop", "display") => "interface/src/geist/display.rs::invoke",
+        ("desktop", name) if sync_panel::families().contains(&name) => "interface/src/geist/sync.rs::invoke",
         ("desktop", "studio" | "controller" | "controller-file" | "controller-service") =>
             "interface/src/driver/geist/owner.rs::invoke",
         ("desktop", "media-request" | "speech" | "video" | "call" | "call-start") =>
@@ -100,6 +103,7 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "organ" => "local component library",
         "files" => "mounted File Explorer and writable grant",
         "display" => "current arrangement of connected displays",
+        name if sync_panel::families().contains(&name) => "mounted Sync placement and matching panel page",
         "studio" | "controller" | "controller-file" | "controller-service" => "mounted Laboratory placement with Geist studio open",
         "media-request" | "speech" => "mounted media panel and current device session",
         "video" => "mounted Video Castle",
@@ -133,6 +137,7 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
 /// Only an operation with a real stand-alone Call gets a callable member.
 /// The other rows retain the required parameter path to the containing request.
 pub(super) fn address(family: &str, member: &str) -> Option<String> {
+    if sync_panel::families().contains(&family) { return Some(format!("{family}/{member}")); }
     match family {
         "workspace" | "component" | "document" | "presentation" | "organ" | "castle" | "transfer-simulation"
         | "files" | "display"
@@ -166,6 +171,9 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
 }
 
 pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
+    if sync_panel::families().contains(&family) && sync_panel::private(family,member) {
+        return Some("Requires direct one-use preparation on the panel. Only null args cross the binding.");
+    }
     match (family, member) {
         ("replies", "notifications") => Some("Local operator only, unavailable to assistant turns"),
         ("services", "session_authenticate" | "signed_act" | "live_login") =>
@@ -283,6 +291,13 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         add("preview","engine/src/workspace_sync.rs::workspace_preview_on")?;
         add("validate","engine/src/workspace_sync/edit.rs::validate")?;
         add("stage edits","engine/src/workspace_sync/edit.rs::stage_workspace_edits")?;
+    }
+    if sync_panel::families().contains(&family) {
+        add("public request","interface/src/geist/sync/typed.rs::parse")?;
+        add("private preparation","interface/src/geist/sync.rs::prepare")?;
+        add("release","interface/src/geist/sync.rs::release")?;
+        add("dispatch","sync/src/lib.rs::dispatch")?;
+        add("delivery","interface/src/sync.rs::take")?;
     }
     if matches!(family,"media-request"|"speech"|"video"|"call"|"call-start") {
         add("mounted owner","media-components/src/mounted.rs::route")?;

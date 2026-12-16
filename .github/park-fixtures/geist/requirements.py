@@ -1,11 +1,11 @@
-"""Run the native requirements first. Retain glyph crops only in the CI renderer."""
+"""Run the native requirements first. Retain glyph crops only on private headless renderers."""
 import hashlib
 import json
 from pathlib import Path
 import re
 import subprocess
 
-from verify import require
+from verify import HEADLESS, require
 
 FOLDER = Path(__file__).resolve().parents[3]/"crates/interface/cases"
 SOURCES = ("protein-filter", "edit-panel", "edit-panel-narrow")
@@ -16,7 +16,7 @@ GEOMETRY = ("edit_panel_usable_bounds", "edit_panel_usable_bounds_narrow")
 
 def native(binary,home,env,out):
     # Exercise the bundled scripts at their original device sizes and scales.
-    require(env["GEIST_HOST"]=="software" and "WAYLAND_DISPLAY" not in env
+    require(env["GEIST_HOST"] in HEADLESS and "WAYLAND_DISPLAY" not in env and "DISPLAY" not in env
             and "LINCE_WS110_PARK" not in env, "Native headless run must be isolated")
     report = out/"suite.json"
     with (out/"suite.log").open("wb") as log:
@@ -112,7 +112,7 @@ def readback(plan,result,root,out):
     expected = [s for s in case(plan).splitlines() if s.endswith(" painted")]
     checks = [s for s in result["steps"] if s["step"].endswith(" painted")]
     require(expected and expected==[s["step"] for s in checks],"Missing UI glyph steps")
-    if plan["host"]!="software":
+    if plan["host"] not in HEADLESS:
         require(all(set(s["detail"])=={"skipped"}
                     and s["detail"]["skipped"].startswith("this host gives no picture") for s in checks),
                 "Unexpected readback from a nested compositor")

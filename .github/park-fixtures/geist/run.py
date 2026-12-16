@@ -14,6 +14,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import requirements
@@ -88,7 +89,7 @@ def case(plan):
     lines = ["case ws110_geist_" + plan["name"].replace("-", "_"),
              'data "shared-scene"', "output 1920x1080 scale 1",
              "timeout 90", "patience 0", "settle 10", "resources"]
-    software = plan["host"] == "software"
+    headless = plan["host"] in verify.HEADLESS
     if mode=="memory":
         lines.append('place "display/memory"')
         for name in plan["studies"]:
@@ -106,7 +107,7 @@ def case(plan):
     elif mode in MEDIA:
         lines += ['place "Square"', 'wait for group "Square"', "settle 10",
                   'place "display/start"', "sleep 3"]
-        if software and mode == "single":
+        if headless and mode == "single":
             lines.append('snapshot "generated"')
         lines += ["sleep 8", 'place "display/end"']
     elif mode == "idle":
@@ -131,11 +132,11 @@ def case(plan):
             lines += ['click button "Run experiment"', f'wait for label "Geist scene view" value "{label}"',
                       f'hover button "{target}" in "Laboratory"', "settle 10", 'place "display/scale"']
             board = mode=="workflow" and plan["study"]=="board"
-            pixels = software and (board or mode=="proxy" or mode=="live" and plan["side"]=="enabled")
+            pixels = headless and (board or mode=="proxy" or mode=="live" and plan["side"]=="enabled")
             if pixels:
                 lines.append('snapshot "before"')
             lines += [f'place "display/{mode}"', "sleep 0.25"]
-            if board and software:
+            if board and headless:
                 lines += ['click button "Original board" in "Laboratory"',
                           'wait for label "Geist scene view" value "Original board"',
                           'hover button "Rerouted board" in "Laboratory"', 'settle 5']
@@ -182,12 +183,18 @@ def verify_bundle(bundle, revision):
 
 
 def parent_socket(args):
+    if args.host in verify.HEADLESS and args.socket is not None:
+        raise SystemExit("A headless renderer cannot use a compositor socket")
     if args.host == "software":
         if os.environ.get("GITHUB_ACTIONS") != "true" or not args.short:
             raise SystemExit("Software rehearsal is restricted to Actions")
         return None
     if not args.isolated:
-        raise SystemExit("Reserve the whole machine and pass --isolated before measuring")
+        raise SystemExit("Reserve the whole machine and pass --isolated before starting")
+    if args.host=="intel":
+        if not args.short:
+            raise SystemExit("Headless Intel verification requires --short and cannot measure a display")
+        return None
     endpoint = args.socket or os.environ.get("WAYLAND_DISPLAY")
     if not endpoint:
         raise SystemExit("Missing Wayland socket")
@@ -265,6 +272,18 @@ def system_environment(build):
                 FONTCONFIG_PATH=str(fonts.parent),XDG_DATA_DIRS=f"{system}/share:{mesa}/share")
 
 
+def renderer_environment(host,build):
+    if host=="software":
+        return dict(VK_DRIVER_FILES=str(next(Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json"))))
+    env=system_environment(build)
+    if host=="intel":
+        icd=Path(env.get("VK_DRIVER_FILES","/usr/share/vulkan/icd.d/intel_icd.x86_64.json"))
+        if icd.name!="intel_icd.x86_64.json" or not icd.is_file():
+            raise SystemExit("Missing system Intel Vulkan driver")
+        env["VK_DRIVER_FILES"]=str(icd)
+    return env
+
+
 def throttle():
     values = {}
     for file in Path("/sys/devices/system/cpu").glob("cpu*/thermal_throttle/*throttle_count"):
@@ -296,16 +315,18 @@ def execute(args, plan, display, runtime, out):
             where = home/key.lower()
             where.mkdir(mode=0o700)
             env["XDG_"+key] = str(where)
+        env.update(runtime)
         if display:
             (home/"allow-test-window").touch(mode=0o600)
-            env.update(runtime)
             env.update(LINCE_WS110_PARK="private-1080",WAYLAND_DISPLAY=str(display))
         else:
-            env["VK_DRIVER_FILES"] = str(next(Path("/usr/share/vulkan/icd.d").glob("lvp_icd*.json")))
+            verify.require(plan["host"] in verify.HEADLESS and plan["short"] and
+                           not env.keys() & {"WAYLAND_DISPLAY","DISPLAY","LINCE_WS110_PARK"},
+                           "Expected isolated headless rehearsal")
             if plan["mode"]=="requirements":
                 if plan["fixture"]=="protein-filter":
                     requirements.native(args.bundle/"lince",home,env,out)
-                env["GEIST_PRIVATE_CROPS"]="ci-synthetic"
+                env["GEIST_PRIVATE_CROPS"]="headless-synthetic"
         if plan["short"]:
             env["GEIST_SHORT"] = "1"
         limit = 480 if plan["mode"] in ("adoption","memory") else 240
@@ -360,7 +381,7 @@ def execute(args, plan, display, runtime, out):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--host",choices=["software","niri","park"],required=True)
+    parser.add_argument("--host",choices=[*verify.HEADLESS,"niri","park"],required=True)
     parser.add_argument("--socket",help="Wayland socket if not inherited")
     parser.add_argument("--isolated",action="store_true")
     parser.add_argument("--suite",choices=["all","requirements","memory","workflow","motion","live","studies","media","proxy","adoption","idle"],required=True)
@@ -401,30 +422,44 @@ def main():
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
         display = parent_socket(args)
         build = (args.bundle/"build").read_text()
-        runtime = system_environment(build) if display else {}
+        runtime = renderer_environment(args.host,build)
+        if args.host in verify.HEADLESS:
+            try:
+                from PIL import Image, ImageChops
+            except ImportError as error:
+                raise SystemExit("Run with Python 3.11+ and Pillow for headless pixel checks") from error
         cpu = next((line.split(":",1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
                     if line.startswith("model name")),"unknown")
         memory = int(Path("/proc/meminfo").read_text().splitlines()[0].split()[1])
         write(args.out/"machine.json",dict(cpu=cpu,total_kib=memory,kernel=platform.release(),host=args.host,
-              revision=args.revision,short=args.short,build=build,runtime=runtime,
+              revision=args.revision,short=args.short,headless=display is None,build=build,runtime=runtime,
               digests=(args.bundle/"SHA256SUMS").read_text()))
         results, failures = [], []
-        for p in trials:
+        suite_start=time.monotonic_ns()
+        for index,p in enumerate(trials,1):
             p.update(host=args.host,short=args.short,revision=args.revision,cpu=cpu,total_kib=memory)
+            started=time.monotonic_ns()
             try:
-                print("Starting",p["name"],flush=True)
+                print(f"Starting {index}/{len(trials)}",p["name"],flush=True)
                 result = execute(args,p,display,runtime,args.out/p["name"])
+                result["elapsed_ns"]=time.monotonic_ns()-started
                 results.append(result)
-                print(json.dumps(result),flush=True)
-            except (ValueError,OSError,KeyError,TypeError,StopIteration) as e:
+                print(json.dumps({k:v for k,v in result.items() if k!="scene_flips"}),flush=True)
+            except (ValueError,OSError,KeyError,TypeError,IndexError,StopIteration,KeyboardInterrupt) as e:
+                if isinstance(e,KeyboardInterrupt):
+                    failures.append(dict(case=p["name"],error="Interrupted"))
+                    break
                 failures.append(dict(case=p["name"],error=str(e)))
                 print(f"{p['name']} failed: {e}",file=sys.stderr,flush=True)
                 if display:
                     break
         summary = verify.aggregate(results)
         summary["failures"] = failures
+        attempted={x["case"] for x in results+failures}
+        summary.update(elapsed_ns=time.monotonic_ns()-suite_start,planned=len(trials),
+                       unattempted=[p["name"] for p in trials if p["name"] not in attempted])
         write(args.out/"summary.json",summary)
-        if failures or not results or summary["misses"]:
+        if failures or not results or summary["misses"] or summary["unattempted"]:
             raise SystemExit(1)
 
 

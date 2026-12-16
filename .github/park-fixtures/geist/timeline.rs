@@ -104,6 +104,8 @@ struct Controls {
     changed: Cell<u64>,
     live: Signal<Option<Arc<Picture>>>,
     clicks: Cell<u64>,
+    // Native button time, requested sample, drawn sample, Content turn, draw time.
+    activations: std::cell::RefCell<Vec<[u64;5]>>,
     final_samples: Cell<u64>,
 }
 
@@ -116,12 +118,18 @@ pub(super) fn attach(w: &mut World, layer: NodeIdx, position: Signal<f64>, alter
     }
     let live = w.signal(None::<Arc<Picture>>);
     w.set_ext(Rc::new(Controls { timeline, layer, position, alternate, changed: Cell::new(0),
-        live, clicks: Cell::new(0), final_samples:Cell::new(0) }));
+        live, clicks: Cell::new(0), final_samples:Cell::new(0),
+        activations:std::cell::RefCell::new(Vec::with_capacity(120)) }));
 }
 
 pub(super) fn picture(w:&mut World,fallback:Arc<ScaleView>)->Arc<ScaleView> {
     let Some(c) = w.ext::<Controls>() else { return fallback; };
     c.changed.set(lince_content::DISPLAY_TURN.load(Ordering::Relaxed));
+    if let Some(a)=c.activations.borrow_mut().last_mut() && a[4]==0 {
+        a[2]=w.peek(c.position).unwrap_or_default() as u64;
+        a[3]=c.changed.get();
+        a[4]=lince_wire::now_ns();
+    }
     if let Some(p) = w.get(c.live) { return p.image.clone(); }
     if w.peek(c.position).unwrap_or_default() as usize + 1 == c.timeline.frames.len() {
         c.final_samples.set(c.final_samples.get()+1);
@@ -148,6 +156,8 @@ pub(super) fn pressed(w: &World, delta: f64) {
     if delta == 1. && let Some(c) = w.ext::<Controls>()
         && w.peek(c.position).unwrap_or_default() < (c.timeline.frames.len()-1) as f64 {
         c.clicks.set(c.clicks.get() + 1);
+        let next=w.peek(c.position).unwrap_or_default() as u64 + 1;
+        c.activations.borrow_mut().push([lince_wire::now_ns(),next,0,0,0]);
     }
 }
 
@@ -165,6 +175,7 @@ pub(crate) fn info(w: &mut World) -> Result<serde_json::Value, String> {
         "peak_per_copy":admission.peak, "limit":DISPLAY_LIMIT,
         "rejected_instances":DISPLAY_REJECTED.load(Ordering::Acquire),
         "samples":counts.len(), "presses":c.clicks.get(), "main":t.main, "alternate":t.alternate,
+        "activations":c.activations.borrow().as_slice(),
         "final_samples":c.final_samples.get(),
         "triangles_min":counts.iter().map(|r|r.1).min(),
         "triangles_max":counts.iter().map(|r|r.1).max(),

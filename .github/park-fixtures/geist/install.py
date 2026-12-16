@@ -64,8 +64,8 @@ replace(driver / "run.rs", "        if standing_out >= needed {", """
         if standing_out >= needed {
             if display::ENABLED.load(Ordering::Acquire)
                 && self.r.picture
-                && std::env::var("GEIST_PRIVATE_CROPS").as_deref()==Ok("ci-synthetic")
-                && std::env::var("GEIST_HOST").as_deref()==Ok("software")
+                && std::env::var("GEIST_PRIVATE_CROPS").as_deref()==Ok("headless-synthetic")
+                && matches!(std::env::var("GEIST_HOST").as_deref(), Ok("software" | "intel"))
                 && std::env::var("LINCE_GEIST_DISPLAY").as_deref()==Ok("requirements")
                 && std::env::var_os("LINCE_WS110_PARK").is_none()
                 && std::env::var_os("WAYLAND_DISPLAY").is_none()
@@ -174,9 +174,9 @@ replace(ui / "window/measure/press.rs", "f.covers_input,f.t_gpu_done]", """f.cov
                     .load(std::sync::atomic::Ordering::Relaxed)]""")
 append(Path("crates/content/src/lib.rs"), """
 pub static DISPLAY_TURN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);""")
-replace(Path("crates/content/src/content.rs"), "        self.w.jobs_landed();", """
-        crate::DISPLAY_TURN.store(self.turn,std::sync::atomic::Ordering::Relaxed);
-        self.w.jobs_landed();""")
+replace(Path("crates/content/src/content.rs"), "        self.turn += 1;", """
+        self.turn += 1;
+        crate::DISPLAY_TURN.store(self.turn,std::sync::atomic::Ordering::Relaxed);""")
 replace(driver / "geist.rs", "                        w.set(header, Arc::from(headline));", """
                         if headline.starts_with("Kept ") && !headline.contains("unchanged") {
                             crate::driver::run::display::ADOPTION.store(

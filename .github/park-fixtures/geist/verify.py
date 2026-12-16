@@ -1,6 +1,8 @@
 """Verify real Stage submissions, presentation receipts and owner effects."""
 import sys
 
+HEADLESS = ("software", "intel")
+
 (SERIAL, TARGET, LATCH, SUBMIT, FLIP, SHOWN, CPU, LATE, CONTINUOUS, PASSES,
  COVERED, GPU_DONE, TURN, GPU, LIMITED, SCENE, INSTANCES) = range(17)
 
@@ -26,12 +28,37 @@ def deadlines(rows, expected):
                 on_time_ratio=len(met)/due,scene_draws=sum(int(r[SCENE]) for r in rows))
 
 
+def active_presses(clicks, movement, rows):
+    # The first acknowledgement can be an overlay. Require a new actual
+    # laboratory submission containing this button's changed sample as well.
+    before,after = movement["before"],movement["after"]
+    require(not before["activations"] and len(after["activations"])==len(clicks),
+            "Missing or repeated native activation")
+    samples = []
+    previous = prior_turn = 0
+    for i,(press,activation) in enumerate(zip(clicks,after["activations"])):
+        fired,requested,drawn,turn,paint = activation
+        begin = press["stage_ns"]
+        stop = clicks[i+1]["stage_ns"] if i+1<len(clicks) else movement["end_ns"]
+        require(press["output"]==0 and begin<=fired<=paint<stop and turn>prior_turn
+                and 0<requested==drawn<after["samples"],
+                "Missing or wrong owner sample after Next step")
+        frame = next((r for r in rows if r[SERIAL]>previous and r[SCENE]
+                      and r[PASSES] and r[COVERED]>=press["seq"] and r[TURN]>=turn
+                      and max(paint,press["answered_ns"])<=r[SUBMIT]<stop
+                      and r[SUBMIT]<=r[FLIP]<=r[SHOWN]),None)
+        require(frame,"No presented controller scene for this press")
+        previous,prior_turn=frame[SERIAL],turn
+        samples.append([press["seq"],turn,previous,frame[FLIP]-begin,frame[SHOWN]-begin])
+    return samples
+
+
 def screen(path):
-    # Independent software readback. Each mirrored horizontal interval loses
+    # Independent headless readback. Each mirrored horizontal interval loses
     # red, each downwards interval gains green and its blue frame index stays fixed.
     from PIL import Image
     with Image.open(path) as raw:
-        require(raw.size == (1920,1080),"Wrong software output size")
+        require(raw.size == (1920,1080),"Wrong headless output size")
         pic = raw.convert("RGB")
     matches = []
     for y in range(140,880,38):
@@ -42,7 +69,7 @@ def screen(path):
                     and abs(right[1]-g) <= 2 and abs(down[0]-r) <= 2
                     and abs(right[2]-b) <= 2 and abs(down[2]-b) <= 2):
                 matches.append(b)
-    require(len(matches) > 200, "No large mirrored generated frame on the software output")
+    require(len(matches) > 200, "No large mirrored generated frame on the headless output")
     require(max(matches.count(b) for b in set(matches)) > len(matches)*0.9,"Mixed picture indices")
     return dict(mirrored_regions=len(matches),single_frame=True)
 
@@ -134,6 +161,14 @@ def media(plan, start, end, rows, device, summary):
         require(percentile(times)==int(s["p95_capture_to_host_presentation_ns"])
                 and percentile(delays)==int(s["p95_completion_to_host_presentation_ns"]),
                 "Inconsistent media percentiles")
+        # Include every attempt within the active stream. A dropped picture
+        # still consumed Stage time even when it earned no presentation credit.
+        first,last=displayed[0][2],displayed[-1][2]
+        cpu = [r[CPU] for r in rows if first<=r[SERIAL]<=last]
+        require(cpu and all(t>0 for t in cpu),"Missing Stage CPU during media presentation")
+        summary.update(cpu_p50_ns=percentile(cpu,50),cpu_frames=len(cpu))
+        if summary["measured"] and summary["cpu_p50_ns"]>1_000_000:
+            summary["misses"].append("media median Stage CPU over 1 ms")
     if mode=="hidden":
         require(not displayed and int(s["staged_bytes"])==0,"A hidden Square uploaded a picture")
     elif mode=="stalled":
@@ -309,8 +344,11 @@ def measure(plan, result, usage):
     mode = plan["mode"]
     require(result["case"]=="ws110_geist_"+plan["name"].replace("-","_") and result["passed"]
             and result["steps_run"]==result["steps_total"], "Native case did not complete")
-    require(result["ws110_host"]==("headless" if plan["host"]=="software" else "nested"), "Wrong host")
-    measured = plan["host"]!="software" and not plan["short"]
+    headless = plan["host"] in HEADLESS
+    require(plan["host"] in (*HEADLESS,"niri","park") and
+            result["ws110_host"]==("headless" if headless else "nested"), "Wrong host")
+    require(not headless or plan["short"], "Headless output is for functional rehearsals only")
+    measured = not headless and not plan["short"]
     gpu = result["host"]["display_device"]
     require(gpu and gpu["name"] and gpu["device_type"]!="none","No Vulkan device")
     allocations = result["host"]["display_allocations"]
@@ -320,8 +358,11 @@ def measure(plan, result, usage):
             "Incomplete GPU owner totals")
     if plan["host"]=="software":
         require("llvmpipe" in gpu["name"].lower(),"Software rehearsal did not use Lavapipe")
-    elif measured:
-        require(gpu["vendor_id"]==0x8086 and "1165G7" in plan["cpu"]
+    elif measured or plan["host"]=="intel":
+        # Check the actual Stage device. Selecting an ICD alone cannot prove
+        # that the integrated Tiger Lake GPU rendered the captured image.
+        require(gpu.get("vendor_id")==0x8086 and gpu.get("device_id")==0x9a49
+                and gpu["device_type"]=="INTEGRATED_GPU" and "1165G7" in plan["cpu"]
                 and 14*1024**2<=plan["total_kib"]<=17*1024**2,"Not the reference laptop")
     summary = dict(case=plan["name"],host=plan["host"],mode=mode,measured=measured,
                    reference=measured and plan["host"]=="park",peak_kib=usage["peak_kib"],misses=[])
@@ -341,6 +382,7 @@ def measure(plan, result, usage):
         if usage["peak_kib"]>8192*1024:
             summary["misses"].append("peak process memory over 8192 MiB")
     summary.update(period_ns=period,gpu=gpu["name"],driver=gpu["driver_version"],
+                   vendor_id=gpu.get("vendor_id"),device_id=gpu.get("device_id"),device_type=gpu["device_type"],
                    allocation_counts={a["owner"]:a["allocations"] for a in allocations},
                    owner_peaks={a["owner"]:a["peak_bytes"] for a in allocations},
                    gpu_throttled_frames=sum(int(r[LIMITED]) for r in rows),
@@ -412,6 +454,9 @@ def measure(plan, result, usage):
             require(all(p["flip_ns"] and p["presented_ns"] for p in clicks),"Missing input-to-frame evidence")
         latencies = [p["flip_ns"]-p["stage_ns"] for p in clicks if p["flip_ns"]]
         require(latencies and min(latencies)>=0,"Invalid press latency")
+        scenes = active_presses(clicks,m,rows)
+        summary.update(scene_flips=scenes,scene_flip_p95_ns=percentile(s[3] for s in scenes),
+                       scene_visible_p95_ns=percentile(s[4] for s in scenes))
         views = [v for v in matches("scale")[-1]["views"] if v["size"]==[720,384]]
         require(len(views)==1 and views[0]["frames"]>1 and views[0]["triangles"]>0,"No submitted moving view")
         cpu = [r[CPU] for r in rows if start<=r[LATCH]<end and r[CPU]]
@@ -421,7 +466,8 @@ def measure(plan, result, usage):
         require(metrics["scene_draws"]>0,"No measured scene draws")
         require(all(info["instances_min"]<=r[INSTANCES]<=info["instances_max"]
                     and r[INSTANCES]%admitted==0 for r in interval if r[SCENE]),"Wrong rendered scale")
-        summary.update(**metrics,presses=len(clicks),matched=len(latencies),p95_ns=percentile(latencies),
+        summary.update(**metrics,planned_frames=m["expected_frames"],
+                       presses=len(clicks),matched=len(latencies),p95_ns=percentile(latencies),
                        requested=requested,admitted=admitted,limit=limit,rejected_instances=info["rejected_instances"],
                        study=plan["study"],views=[info["main"],info["alternate"]],
                        cpu_p50_ns=percentile(cpu,50),skipped_requests=m["skipped"],
@@ -434,6 +480,8 @@ def measure(plan, result, usage):
                 summary["misses"].append("median Stage CPU over 1 ms")
             if summary["p95_ns"]>33_000_000:
                 summary["misses"].append("press to flip over 33 ms")
+            if summary["scene_flip_p95_ns"]>33_000_000:
+                summary["misses"].append("press to changed scene flip over 33 ms")
     elif mode=="proxy":
         p = one("proxy")
         require(p["hits"]==len(p["requests"])-1==(2 if plan["short"] else 100),"Missing cache hits")
@@ -500,18 +548,28 @@ def measure(plan, result, usage):
 def aggregate(results):
     cases = {r["case"]:r for r in results}
     misses = [f"{r['case']}: {m}" for r in results for m in r["misses"]]
+    if len(cases)!=len(results):
+        misses.append("Repeated trial name")
     added = []
     for r in results:
+        if r.get("side")=="passive" and r["case"].removesuffix("passive")+"enabled" not in cases:
+            misses.append(r["case"]+": missing matched enabled scene")
         if r.get("side")=="enabled":
             passive = cases.get(r["case"].removesuffix("enabled")+"passive")
-            require(passive,"Missing matched passive scene")
-            require(passive["admitted"]==r["admitted"],"Different comparison populations")
+            if not passive or passive.get("side")!="passive":
+                misses.append(r["case"]+": missing matched passive scene")
+                continue
+            if any(passive[k]!=r[k] for k in ("mode","host","study","admitted","requested","presses","planned_frames","measured")):
+                misses.append(r["case"]+": unequal comparison fixtures")
+                continue
             extra = r["cpu_p50_ns"]-passive["cpu_p50_ns"]
             added.append(extra)
             if r["measured"] and extra>1_000_000:
                 misses.append(r["case"]+": extra Stage CPU over 1 ms")
     return dict(cases=results,misses=misses,worst_added_cpu_ns=max(added,default=None),
                 lowest_on_time_ratio=min((r["on_time_ratio"] for r in results if "side" in r),default=None),
+                worst_cpu_p50_ns=max((r["cpu_p50_ns"] for r in results if "cpu_p50_ns" in r),default=None),
+                worst_scene_flip_p95_ns=max((r["scene_flip_p95_ns"] for r in results if "side" in r),default=None),
                 worst_press_p95_ns=max((r["p95_ns"] for r in results if "side" in r),default=None))
 
 

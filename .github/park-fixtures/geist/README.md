@@ -2,7 +2,7 @@
 
 Run the **Geist native display** workflow at the revision under review. It builds the instrumented release in an Actions checkout, then runs independent Mesa rehearsals on the downloaded executable. The setup refuses a local checkout. Its hooks observe the ordinary Laboratory, Square, Cell, Stage and Wayland paths. The resulting executable is a private test driver. Never install it as the desktop.
 
-The CI rehearsals use the Debian image pinned by `.github/test-desktop.sh` and require Mesa 26.3 or newer for Lavapipe fence support. Each rehearsal runs without a network and receives only the verified bundle, fixture scripts, native case sources, suite name, revision and a fresh writable reports directory.
+Actions rehearses the ten suites in parallel after the binary build. Each worker uses the Debian image pinned by `.github/test-desktop.sh` and requires Mesa 26.3 or newer for Lavapipe fence support. Each rehearsal runs without a network and receives only the verified bundle, fixture scripts, native case sources, suite name, revision and a fresh writable reports directory. These jobs establish functional results on a software Vulkan device.
 
 ## Prepare the artifact
 
@@ -14,13 +14,30 @@ python3 -IB .github/scripts/geist_download.py "$run" display "$revision" --archi
 
 Set `bundle` to `payload/isolated` inside the new `target/geist-audit/$run/display-…` directory printed by the downloader. Preserve `verified.json` with the results.
 
-## Reserve the reference laptop
+## Check the Iris Xe while remaining in Niri
 
-Stop unrelated activity and downloads. Only one measurement runs at a time. Use the 1920 × 1080, 60 Hz display at scale 1. The runner checks the Wayland socket owner and compositor, runs each generated case in its own scratch HOME and XDG directories, and allows only one matching fullscreen window. The private window ignores external input. All presses travel through Stage’s scripted pointer route. The audio and video source is synthetic, with no playback device. No camera, microphone or live provider is used.
+Stop unrelated activity and downloads. Only one local trial runs at a time. Every case gets its own temporary HOME, XDG directories and empty runtime directory. The audio and video source is synthetic, with no playback device. No camera, microphone or live provider is used. All presses travel through Stage’s scripted pointer route. Keep every output directory under `target/` and use a fresh one for each invocation.
+
+Use Python 3.11 or newer with Pillow. This command runs the complete short suite without opening a window or connecting to Wayland or X11. It works in the existing Niri session with either monitor configuration.
+
+```bash
+driver=.github/park-fixtures/geist/run.py
+python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
+  --host intel --isolated --short --suite all \
+  --out "target/geist-audit/$run/intel-all"
+```
+
+The 64 cases start with Protein, then cover the edit panel, mounted inspectors, open and close behavior, generated media, sleeping rules, proxies, adoption, view changes and moving scenes. For a smaller first pass, select `--suite requirements` and use a separate output directory. The motion and media schedules alone take at least 144 seconds for the full short suite. Allow additional time for process startup, experiments, interactions and pixel checks.
+
+The Intel path requires Stage to report the integrated GPU with PCI ID `8086:9a49` on the reference i7-1165G7. A CPU fallback fails. The driver permits only a headless rehearsal and rejects a socket or a request for full timing. Its virtual 1920 × 1080 framebuffer supports direct pixel checks of the generated scene, including private glyph crops. Every result must have `measured=false` and `reference=false`. The 50 ms media freshness rule still applies. Time spent in this offscreen path cannot establish physical refresh deadlines or visible latency.
 
 On NixOS, the runner queries the active generation once before timing. It finds the release's required 64-bit libraries and keyboard data there, uses the system Intel Vulkan driver and font configuration and passes the system loader paths through to the bounded Laboratory process. `machine.json` records these system paths. No login environment or profile is forwarded.
 
-The private case places a 1920 × 1080 Square or a 744 × 1000 Laboratory. The latter leaves room for the 720 × 384 camera and its controls. The reader checks the camera against its scroll ancestors and the output before and after motion. Software runs additionally compare the live and proxy camera pixels with the starting scene. Only region sizes and change counts survive.
+The private case places a 1920 × 1080 Square or a 744 × 1000 Laboratory. The latter leaves room for the 720 × 384 camera and its controls. The reader checks the camera against its scroll ancestors and the output before and after motion. Both headless renderers compare live, board and proxy camera pixels with the starting scene. Only region sizes and change counts survive those comparisons.
+
+## Optional nested window
+
+Use this path only to investigate actual parent compositor behavior. It opens a temporary fullscreen window and requires exactly one matching 1920 × 1080 output at 60 Hz and scale 1. The runner checks the Wayland socket owner and compositor. The private window ignores external input. Nested runs skip all pixel capture.
 
 For a short Niri rehearsal use the following command. The output directory must be new. An explicit `--socket` accepts a Wayland socket if the parent process did not inherit the session environment.
 
@@ -31,7 +48,9 @@ python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
   --out "target/niri-$run"
 ```
 
-Use `--host park` in Park. For example, this runs a complete passive and active pair at 10 roles for the first swing repetition.
+## Deferred Park timing
+
+Wait until the reference machine is running Park and available for an uninterrupted session. To check setup, run a complete passive and active pair at 10 roles for the first swing repetition.
 
 ```bash
 python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
@@ -41,11 +60,21 @@ python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
 
 Omit both selectors to cover 1, 10 and 100 roles with five pairs at each scale. A pair takes 140 seconds plus setup and teardown. Each trial has a 10 second warm-up and 60 measured seconds. Keep all repetitions, including failures. Record worst runs. A short trial and a Niri result remain separate from Park evidence. The Stage receipt to flip interval excludes physical switch and device latency. The host presentation callback marks the parent compositor’s report of display. These are nested measurements.
 
+For complete coverage, run the following command. The full matrix contains 375 cases. Its 165 moving pairs require 6 hours 25 minutes alone. Reserve about 7–9 hours including the other suites, interactions and launches.
+
+```bash
+python3 -IB "$driver" --bundle "$bundle" --revision "$revision" \
+  --host park --isolated --suite all \
+  --out "target/geist-audit/$run/park-all"
+```
+
+## Suites and evidence
+
 | Suite | What is measured |
 | --- | --- |
-| `requirements` | Protein Area filter and keyboard interaction first, then edit geometry, Laboratory and the selected Square’s Record properties. In CI the exact native edit suite runs first at its original sizes. The 1080p variants exercise the 420 and 360 logical pixel widths, 40 px top inset and 8 px gap, including with the behavior editor expanded. |
+| `requirements` | Protein Area filter and keyboard interaction first, then edit geometry, Laboratory and the selected Square’s Record properties. Both headless renderers start with the exact native edit suite at its original sizes. The 1080p variants exercise the 420 and 360 logical pixel widths, 40 px top inset and 8 px gap, including with the behavior editor expanded. |
 | `memory` | Ten fresh Laboratory views in one process, alternating Welcome and Train swing. Each view runs a bounded experiment, submits its 3D preview and closes through Remove. Check worker, viewport, descriptor, Content and memory counters on every open and close. |
-| `workflow` | Switch the same study between its two native views. Record a cold round trip, then 100 presses warm and 100 mixed at each scale. Includes the single-frame board comparison. CI verifies the actual Rerouted board and Original board pixels. |
+| `workflow` | Switch the same study between its two native views. Record a cold round trip, then 100 presses warm and 100 mixed at each scale. Includes the single-frame board comparison. Both headless renderers verify the actual Rerouted board and Original board pixels. |
 | `live` | The Synchronize room and trained swing move while independent owners advance at 50 Hz. The controller and passive solver share input schedules. The production swing binding reads the artifact from the Laboratory result. The worker publishes completed pose pairs. The native driver interpolates them at 60 Hz and submits immutable images. |
 | `motion` | Prepared playback with the ordinary Laboratory timeline and Next step control. Defaults to room. `--study` selects room, clock, wind, swing, chair, bridge, rain, hill or home. Each pair compares that study’s alternate and main view at the same camera. Some alternate views are cutaways, offsets or different time samples. Only the live pair isolates activation cost. |
 | `studies` | All prepared timelines except room, each with its native name recorded. Copies share geometry. A single viewport’s capacity is determined using the largest frame in both variants. Above that cap the owner receives a real oversized request and the trial reports both the rejected count and the largest admitted whole-copy population. |
@@ -55,7 +84,7 @@ Omit both selectors to cover 1, 10 and 100 roles with five pairs at each scale. 
 | `idle` | Matched untouched and armed intervals on a mounted frontend. The kernel holds 1,000 greetings for a minute. After sampling frontend wakes, advance the clock to the boundary, check all 1,000 activations, cancel and check release. |
 | `all` | All suites in series. The full matrix takes several hours. |
 
-Review `geist-rehearsal-requirements/ui-protein-filter/suite.json` and each `glyphs/manifest.json` with its numbered PNGs. The CI renderer reads only the generated desktop. Each retained image is a successful native paint check’s crop, including both choices, the closed and selected condition, typed value, result title and the binding inspector’s Protein controls. Inspect the glyphs directly as well as their contrast counts. The nested run never captures pixels. Its evidence covers native presses, focus, selections, layout and host presentations.
+Review `ui-protein-filter/suite.json` and each `glyphs/manifest.json` with its numbered PNGs inside the `geist-rehearsal-requirements` artifact or the local Intel results. The headless renderer reads only the generated desktop. Each retained image is a successful native paint check’s crop, including both choices, the closed and selected condition, typed value, result title and the binding inspector’s Protein controls. Inspect the glyphs directly as well as their contrast counts. The nested run never captures pixels. Its evidence covers native presses, focus, selections, layout and host presentations.
 
 Use `--suite memory` for the full mixed session. The first four opens warm both studies twice. The following six must stay within 1.25 times the corresponding warm high water marks for resident process memory, active GPU allocations and sampled committed GPU bytes. Compare opened and closed states separately. Closed views must release every camera target and worker lease. Record any growth past the warm maxima for live content rows, declared items and file descriptors. The same ten trials run in CI. These studies are generated in memory and have no decoded file payload.
 
@@ -66,6 +95,8 @@ Use `--suite workflow --study board --scale 10` to repeat one comparison. Warm a
 The comparison holds 100,000 generated placements and a single grant from before Cold. During Warm the query thread blocks. In Mixed it requests fresh authorized pages of the same 64 placements every 50 ms. Every request carries a new task identity. The evidence includes request deadlines, start and completion times, traversal counts, page sizes, skips and cache hits. Reject any overlap with Warm and require a real completed traversal inside Mixed. The shorter CI path checks four presses per measured phase without applying hardware targets.
 
 Read `summary.json` together with each trial’s `plan.json`, `usage.json`, `metrics.json` and raw `result.json`. The runner returns a failure for missing evidence, a wrong owner outcome or a budget miss. A discarded frame and a second attempt at the same target cannot erase a skipped target. `machine.json` identifies the build, host and CPU. Process RSS is the measured process peak. Viewport allocation data covers Stage’s scale geometry and targets. Neither figure establishes a total device memory peak. The driver stores no media samples in JSON.
+
+Check the planned case count and elapsed time in the summary. Review `failures`, `misses` and `unattempted` before treating a run as complete. An interrupted pair stays in the evidence. For each Next step press, `scene_flips` records its input sequence, Content turn, Stage serial, nanoseconds to the changed scene’s flip and nanoseconds to the host’s presentation. A button acknowledgement alone earns no credit. Measured runs apply the 33 ms p95 limit to both the initial flip and the changed scene. The 1 ms median Stage CPU limit also covers attempts between the first and last visible media submissions, including dropped pictures.
 
 The `memory` result gives application baseline, peak, final and growth in KiB. The kernel measures the application and the largest reaped child separately. Laboratory also reports its reservation and any cgroup high water mark available from the host. These counters overlap. GPU active bytes are concurrent live Stage ledger allocations, excluding free portions of shared blocks. Samples of committed bytes include shared-block slack. DRM residency covers driver allocations when the kernel exposes those counters. No device-wide peak is inferred by summing owner peaks.
 

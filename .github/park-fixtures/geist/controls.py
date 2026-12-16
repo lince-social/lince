@@ -21,7 +21,8 @@ def frame(n):
 def trace(mode):
     plan = dict(name=mode,mode=mode,host="software",study="room",side="enabled",copies=10,short=True)
     rows = [frame(i) for i in range(120)]
-    presses = [dict(seq=i,stage_ns=rows[i][verify.SUBMIT],flip_ns=rows[i][verify.FLIP],
+    presses = [dict(seq=i,output=0,stage_ns=rows[i][verify.LATCH],answered_ns=rows[i][verify.SUBMIT],
+                    flip_ns=rows[i][verify.FLIP],
                     presented_ns=rows[i][verify.SHOWN]) for i in (15,45,75,105)]
     data = dict(case=f"ws110_geist_{mode}",passed=True,steps_run=3,steps_total=3,ws110_host="headless",
                 host=dict(display_device=dict(name="llvmpipe",device_type="CPU",driver_version=1),
@@ -33,7 +34,9 @@ def trace(mode):
                  instances_min=5*10,instances_max=5*10,triangles_min=240,triangles_max=240,
                  main="With behavior",alternate="Ordinary room",presses=4,final_samples=1)
     live = dict(roles=10,enabled=True,warm_batches=25,batches=100,events=1000,peak_angle_rad=0.02)
-    movement = dict(before=dict(presses=0,final_samples=0),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
+    after.update(samples=120,activations=[[p["stage_ns"]+1,i,i,i+1,p["stage_ns"]+2]
+                                         for p in presses for i in [p["seq"]]])
+    movement = dict(before=dict(presses=0,final_samples=0,activations=[]),after=after,start_ns=900_000_000,end_ns=3_100_000_000,
                     issued=4,expected_frames=120,skipped=0,owner=live if mode=="live" else None)
     scale = dict(memory=[1,1000,1,1024],camera=[100,100,720,384],visible=[100,100,720,384],
                  views=[dict(size=[720,384],frames=120,triangles=240)])
@@ -50,6 +53,39 @@ def trace(mode):
 
 
 class Controls(unittest.TestCase):
+    def test_intel_is_headless_only_and_uses_private_pixel_scripts(self):
+        settings=dict(host="intel",short=True,isolated=True,socket=None)
+        self.assertIsNone(run.parent_socket(SimpleNamespace(**settings)))
+        for option in (dict(socket="wayland-0"),dict(short=False),dict(isolated=False)):
+            with self.assertRaises(SystemExit):
+                run.parent_socket(SimpleNamespace(**(settings|option)))
+        args=SimpleNamespace(suite="all",study=None,scale=None,repetition=None,short=True)
+        for trial in run.plans(args):
+            def script(host):
+                return run.case(dict(trial,host=host,short=True))
+            self.assertEqual(script("intel"),script("software"))
+            self.assertNotIn('snapshot "',script("niri"))
+            self.assertNotIn('snapshot "',script("park"))
+            if trial["mode"] in ("proxy","single") or trial.get("study")=="board":
+                self.assertIn('snapshot "',script("intel"))
+
+    def test_intel_checks_actual_device_and_refuses_timing(self):
+        plan,data,usage=trace("live")
+        plan.update(host="intel",cpu="i7-1165G7",total_kib=16*1024**2)
+        with self.assertRaises(ValueError):
+            verify.measure(plan,data,usage)  # Lavapipe fallback
+        gpu=data["host"]["display_device"]
+        gpu.update(name="Intel Iris Xe",device_type="INTEGRATED_GPU",vendor_id=0x8086,device_id=0x9a49)
+        evidence=verify.measure(plan,data,usage)
+        self.assertFalse(evidence["reference"] or evidence["measured"])
+        self.assertEqual((evidence["vendor_id"],evidence["device_id"]),(0x8086,0x9a49))
+        for obj,key,value in ((gpu,"device_type","CPU"),(gpu,"vendor_id",0),(gpu,"device_id",1),
+                              (plan,"short",False),(plan,"cpu","unrelated"),(data,"ws110_host","nested")):
+            old,obj[key]=obj[key],value
+            with self.assertRaises(ValueError):
+                verify.measure(plan,data,usage)
+            obj[key]=old
+
     def test_warm_mixed_before_after(self):
         rows = [frame(i*6) for i in range(10)]
         presses = [dict(seq=r[verify.COVERED],stage_ns=r[verify.SUBMIT]) for r in rows]
@@ -199,6 +235,7 @@ class Controls(unittest.TestCase):
             self.assertTrue(all(a[k]==b[k] for k in ("mode","study","copies","rep")))
         args.suite = "all"
         cases = list(run.plans(args))
+        self.assertEqual(len(cases),375)
         self.assertEqual(len(cases),len(set(c["name"] for c in cases)))
         self.assertTrue(all('data "shared-scene"' in run.case(dict(c,host="park",short=False)) for c in cases))
 
@@ -212,6 +249,37 @@ class Controls(unittest.TestCase):
                 presses.append(presses[0])
             with self.assertRaises(ValueError):
                 verify.measure(*args)
+
+    def test_press_waits_for_actual_owner_and_camera(self):
+        args=trace("motion")
+        movement=args[1]["steps"][0]["detail"]
+        rows=args[1]["scripted_press"]["outputs"][0]["data"]
+        first=verify.measure(*args)
+        self.assertEqual(first["scene_flips"][0][2],rows[15][verify.SERIAL])
+        rows[15][verify.SCENE]=False
+        delayed=verify.measure(*args)
+        self.assertEqual(delayed["scene_flips"][0][2],rows[16][verify.SERIAL])
+        self.assertGreater(delayed["scene_flip_p95_ns"],first["scene_flip_p95_ns"])
+        activation=movement["after"]["activations"][0]
+        for key,value in ((2,0),(3,0),(4,0)):
+            prior,activation[key]=activation[key],value
+            with self.assertRaises(ValueError):
+                verify.measure(*args)
+            activation[key]=prior
+        for row in rows[16:45]:
+            row[verify.SCENE]=False
+        with self.assertRaises(ValueError):
+            verify.measure(*args)
+
+    def test_partial_series_retains_failure_evidence(self):
+        row=verify.measure(*trace("live"))
+        enabled=dict(row,case="live-enabled")
+        passive=dict(row,case="live-passive",side="passive")
+        self.assertEqual(verify.aggregate([passive,enabled])["misses"],[])
+        for partial in ([enabled],[passive],[passive,dict(enabled,admitted=2)]):
+            evidence=verify.aggregate(partial)
+            self.assertEqual(evidence["cases"],partial)
+            self.assertTrue(evidence["misses"])
 
     def test_wrong_clock_or_scene(self):
         args = trace("live")
@@ -273,7 +341,16 @@ class Controls(unittest.TestCase):
         args = plan,start,end,rows,device,summary
         verify.media(*args)
         self.assertEqual(summary["on_time"],600)
+        self.assertEqual(summary["cpu_frames"],600)
+        self.assertEqual(summary["cpu_p50_ns"],250000)
         self.assertEqual(summary["misses"],[])
+        for row in rows[:301]:
+            row[verify.CPU]=1_000_001
+        with_slow_frames=dict(measured=True,misses=[])
+        verify.media(*args[:-1],with_slow_frames)
+        self.assertIn("media median Stage CPU over 1 ms",with_slow_frames["misses"])
+        for row in rows[:301]:
+            row[verify.CPU]=250000
         for obj,key,value in ((device,"upload_bytes_after_release",8_294_400),(probe,"pulse_edges",4),
                               (probe,"shared_auxiliary",599),(probe["pool"],"peak_slots",[1,4,1,1]),
                               (session,"pulses",5),(session,"gaps",1),(session,"staged_bytes",0),

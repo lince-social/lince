@@ -78,6 +78,36 @@ class MeasurementIsolation(unittest.TestCase):
                 with self.subTest(only=only, marker=marker), self.assertRaises(AssertionError):
                     select(only, marker)
 
+    def test_host_relocation_checks_the_whole_unmodified_bundle(self):
+        product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"
+        suite = runpy.run_path(str(product))
+        host, other = suite["HOST"], suite["DISPATCH"]
+        with tempfile.TemporaryDirectory() as tmp, patch("subprocess.run") as invoke:
+            bundle = Path(tmp).resolve()
+            loader = bundle / "lib/ld-linux-x86-64.so.2"
+            loader.parent.mkdir()
+            files = (host, other, "patchelf", str(loader.relative_to(bundle)))
+            for name in files:
+                (bundle / name).write_text(name)
+            build = dict(programs={host: {}, other: {}},
+                         sha256={name: suite["digest"](bundle / name) for name in files})
+            prepare = suite["prepare"]
+            (bundle / other).write_text("corrupt")
+            with self.assertRaisesRegex(AssertionError, "Binary hash mismatch"):
+                prepare(build, bundle, True, host_only=True)
+            (bundle / other).write_text(other)
+            self.assertEqual(prepare(build, bundle, False), ())
+            invoke.assert_not_called()
+            self.assertEqual(prepare(build, bundle, True, host_only=True), (host,))
+            invoke.assert_called_once()
+            command = invoke.call_args.args[0]
+            self.assertEqual(command[0], str(loader))
+            self.assertEqual(command[-1], str(bundle / host))
+            invoke.reset_mock()
+            self.assertEqual(prepare(build, bundle, True), (host, other))
+            self.assertEqual([call.args[0][-1] for call in invoke.call_args_list],
+                             [str(bundle / host), str(bundle / other)])
+
 
 class PlacementEvidence(unittest.TestCase):
     def setUp(self):

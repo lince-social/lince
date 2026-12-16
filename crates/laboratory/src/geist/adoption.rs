@@ -2,6 +2,10 @@
 //! A private change is decided by a checksummed, durable root. For a
 //! joined scene change the model journal's receipt decides. Both paths
 //! repair HEAD before the scenario may be read or written again.
+mod preparation;
+#[cfg(test)]
+mod preparation_tests;
+
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -175,7 +179,7 @@ impl<'a> Branch<'a> {
         dir: &'a Path,
         resolve: impl FnOnce(&Pending) -> Result<bool, String>,
     ) -> Result<Self, String> {
-        fs::create_dir_all(dir).map_err(io_error)?;
+        preparation::provision(dir).map_err(io_error)?;
         let lock = File::options()
             .create(true)
             .truncate(false)
@@ -363,7 +367,7 @@ impl<'a> Branch<'a> {
     }
 
     fn cleanup(&self) -> Result<(), String> {
-        for name in ["writing", "intent", "prepared-head"] {
+        for name in preparation::SCRATCH.into_iter().chain(["intent", "prepared-head"]) {
             match fs::remove_file(self.dir.join(name)) {
                 Ok(()) => (),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => (),
@@ -403,6 +407,7 @@ impl<'a> Branch<'a> {
         Ok(bytes)
     }
 
+    #[cfg(test)]
     fn put(&self, bytes: &[u8]) -> Result<Digest, String> {
         let hash = digest(bytes);
         let name = blake3::Hash::from_bytes(hash).to_string();
@@ -591,12 +596,7 @@ impl<'a> Branch<'a> {
         // All reservations here are volatile until the prepared-head barrier.
         // No reader can publish an object by guessing its digest. Avoid writing
         // a second copy and flushing an extra directory entry per decision.
-        let root = self.put(&bytes)?;
-        at(Phase::Intent)?;
-        for (kind, data) in &change.products {
-            self.put(data)?;
-            at(Phase::Stored(*kind))?;
-        }
+        let root = digest(&bytes);
         // This private pointer is not a decision. Prepare and sync it with
         // the objects before the final authority check. Journal recovery
         // never consults it and still requires the native receipt.
@@ -608,8 +608,7 @@ impl<'a> Branch<'a> {
         } else {
             Some(self.decision_slot()?)
         };
-        self.write("prepared-head", &root)?;
-        at(Phase::Prepared)?;
+        self.prepare_files(root, &bytes, &manifest, change, &mut at)?;
         if let Err(e) = decide(self, &manifest, root) {
             self.cleanup()?;
             return Err(e);
@@ -773,6 +772,10 @@ mod tests {
     #[ignore = "100 cold and warm filesystem commits per workload in a scratch directory"]
     fn measure_durable_publication() {
         use std::time::Instant;
+        // Keep each independent branch until every scale finishes. Removing
+        // hundreds of files between scales can queue unrelated filesystem
+        // work on the same device as the next adoption.
+        let mut branches = Vec::with_capacity(3);
         for count in [1usize, 10, 100] {
             let dir = tempfile::tempdir().unwrap();
             let mut samples = Vec::with_capacity(101);
@@ -842,6 +845,7 @@ mod tests {
                 "samples":samples,"writer":"exclusive","queue_ns":0,"conflicts":0,
                 "validations":101,"recovered_receipts":101,"duplicate_retries":101
             }));
+            branches.push(dir);
         }
     }
 

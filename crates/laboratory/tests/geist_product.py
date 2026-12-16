@@ -74,6 +74,7 @@ JOINS = {
            "attached_desktop_reports_only_observed_native_receipts",
            "physical_credentials_capture_and_external_requests_stay_with_the_operator",
            "private_native_pulses_recover_dispatch_without_repeating_the_effect",
+           "a_delegated_bracket_design_matches_the_native_move_and_replays_once",
            "closing_the_focus_proposes_only_one_program_window",
            "mounted_file_change_waits_for_review_and_commits_once_through_the_cell",
            "dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity",
@@ -294,7 +295,9 @@ JOINS = {
            "contact_reversal_measures_the_hidden_maximum_and_opposing_work",
            "experiment_uses_site_material_and_only_keeps_authorized_commands",
            "breakaway_and_coasting_match_the_closed_form_sliding_block"),
-    "16": ("recorded_media_checks_distinct_frames_patch_and_pcm",
+    "16": ("grouped_products_stay_private_until_validation_and_recover_one_decision",
+           "failed_group_staging_never_validates_and_reopening_reclaims_every_temporary",
+           "recorded_media_checks_distinct_frames_patch_and_pcm",
            "recorded_media_peak_preserves_open_samples_and_transient_high_water",
            "only_the_same_durable_private_candidate_is_reused",
            "unsafe_candidate_paths_invalidate_prior_success",
@@ -616,20 +619,23 @@ def host_counters():
             "gpu": "unused in the headless decision loop", "clock": "monotonic"}
 
 
-def prepare(programs, bundle, relocate):
+def prepare(programs, bundle, relocate, *, host_only=False):
     for relative, expected in programs["sha256"].items():
         path = bundle / relative
         require(path.resolve().is_relative_to(bundle), relative)
         require(digest(path) == expected, f"Binary hash mismatch for {relative}")
-    if relocate:
-        libraries = bundle / "lib"
-        loader = libraries / "ld-linux-x86-64.so.2"
-        require(loader.is_file(), "Missing test loader")
-        for name in programs["programs"]:
-            subprocess.run([str(loader), "--library-path", str(libraries),
-                            str(bundle / "patchelf"), "--set-interpreter", str(loader),
-                            "--force-rpath", "--set-rpath", str(libraries),
-                            str(bundle / name)], check=True)
+    if not relocate:
+        return ()
+    libraries = bundle / "lib"
+    loader = libraries / "ld-linux-x86-64.so.2"
+    require(loader.is_file(), "Missing test loader")
+    targets = (HOST,) if host_only else tuple(programs["programs"])
+    for name in targets:
+        subprocess.run([str(loader), "--library-path", str(libraries),
+                        str(bundle / "patchelf"), "--set-interpreter", str(loader),
+                        "--force-rpath", "--set-rpath", str(libraries),
+                        str(bundle / name)], check=True)
+    return targets
 
 
 def scratch(directory):
@@ -1194,18 +1200,25 @@ def run_suite(handoff):
             require(not profile["debug_assertions"] and profile["opt_level"] == "3",
                     f"Expected an optimized release meter for {name}")
     require(not args.revision or args.revision == build["revision"], "Wrong suite revision")
-    prepare(build, bundle, args.relocate)
-    if meters and args.relocate:
+    # The isolated host executable runs all three probes in-process. Verify
+    # the entire original bundle but avoid rewriting unrelated binaries just
+    # before measuring the disk that holds the private branch.
+    host_only = args.relocate and not args.full and meters == {HOST}
+    relocated = prepare(build, bundle, args.relocate, host_only=host_only)
+    if meters:
         # Relocation can dirty over a gigabyte just before the first press.
         # Finish writes to these private executables before starting the meter.
-        for name in build["programs"]:
+        for name in relocated:
             with (bundle / name).open("rb") as executable:
                 os.fsync(executable.fileno())
     worker = args.worker.resolve() if args.worker else bundle / worker_name
     report = {"revision":build["revision"], "machine":platform.platform(),
               "hardware_budgets":"unmeasured", "full":args.full, "only":args.only, "runs":[],
               "suite_sha256":digest(bundle / "suite.json")}
-    if DISPATCH in meters:
+    if host_only:
+        report["host_program"] = HOST
+        report["host_sha256"] = digest(bundle / HOST)
+    elif DISPATCH in meters:
         # Cell uses Launcher::this_program for its numerical worker. Hash
         # the actual executable after relocation. The dispatch measurement
         # separately identifies the Python source used by the command paths.
@@ -1258,7 +1271,8 @@ def run_suite(handoff):
                 # Only the desktop owns the world importer. Keep standalone
                 # Laboratory comparisons on the chosen worker.
                 mounted = name == "test-interface-lince_interface" and not args.worker
-                env["LINCE_GEIST_TEST_WORKER"] = str(bundle / "lince" if mounted else worker)
+                if not host_only:
+                    env["LINCE_GEIST_TEST_WORKER"] = str(bundle / "lince" if mounted else worker)
                 if "lince" in build["programs"]:
                     env["LINCE_MCP_TEST_BIN"] = str(bundle / "lince")
                 if argv:

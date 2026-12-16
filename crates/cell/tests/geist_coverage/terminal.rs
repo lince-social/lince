@@ -13,13 +13,15 @@ pub(crate) async fn exercise(out: &mut Receipts) {
         .env("HOME", home.path()).env("XDG_CONFIG_HOME", home.path().join("config"))
         .env("XDG_DATA_HOME", home.path().join("data")).env("XDG_STATE_HOME", home.path().join("state"))
         .env("XDG_CACHE_HOME", home.path().join("cache")).env("XDG_RUNTIME_DIR", home.path())
-        .env("SHELL", "/bin/sh").env("PATH", "/usr/bin:/bin").env("LANG", "C")
-        .current_dir(home.path()).stderr(std::process::Stdio::inherit());
+        // Include the system stty on NixOS without inheriting user tools.
+        .env("SHELL", "/bin/sh").env("PATH", "/run/current-system/sw/bin:/usr/bin:/bin")
+        .env("LANG", "C").current_dir(home.path());
     if let Some(path) = std::env::var_os("LD_LIBRARY_PATH") {
         process.env("LD_LIBRARY_PATH", path);
     }
     let child = process.output().await.unwrap();
-    assert!(child.status.success(), "private terminal fixture: {}", child.status);
+    assert!(child.status.success(), "private terminal fixture: {}\n{}", child.status,
+        String::from_utf8_lossy(&child.stderr));
     let replies: Receipts = serde_json::from_slice(&child.stdout).unwrap();
     for member in ["services/terminal_open", "services/terminal_input",
         "services/terminal_resize", "services/terminal_close",

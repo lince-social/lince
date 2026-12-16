@@ -93,9 +93,15 @@ pub(super) async fn assistant(
         assert_eq!(rows[0]["type"], member);
         let status = &rows[0]["status"];
         if member == "fiote" {
-            assert_eq!(status["record"], agent);
-            assert_eq!(status["running"], json!([]));
-            assert_eq!(status["has_key"], false);
+            // Directory selects the first intake, which may be the agent
+            // from the private login fixture. Inspect our new record by ID.
+            assert!(status["fiotes"].as_array().unwrap().iter()
+                .any(|item| item["record"] == agent && item["title"] == "Private assistant"));
+            let inspect = json!({"id":"chosen","request":{"Inspect":{"record":agent}}});
+            let chosen = request(owner.as_ref(), out, "local", member, inspect).await;
+            assert_eq!(chosen[0]["status"]["record"], agent);
+            assert_eq!(chosen[0]["status"]["running"], json!([]));
+            assert_eq!(chosen[0]["status"]["has_key"], false);
         } else {
             assert!(status["mode"].is_string());
             assert!(status["job"].is_null());

@@ -152,9 +152,11 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
         }};
     }
     group!(records,out,out.extend(Box::pin(records::exercise()).await));
+    group!(command_definitions,out,Box::pin(edits::commands(&mut out)).await);
     group!(scalar_edits,out,Box::pin(edits::scalar(&mut out)).await);
     group!(record_text,out,Box::pin(edits::text(&mut out)).await);
     group!(work_edits,out,Box::pin(edits::work(&mut out)).await);
+    group!(board_edits,out,Box::pin(edits::messages(&mut out)).await);
     group!(assertion_edits,out,Box::pin(edits::assertions(&mut out)).await);
     group!(draft_edits,out,Box::pin(edits::draft(&mut out)).await);
     group!(custom_component,out,Box::pin(edits::component(&mut out)).await);

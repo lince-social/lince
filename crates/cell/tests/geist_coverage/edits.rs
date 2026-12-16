@@ -120,6 +120,49 @@ pub(super) async fn work(out:&mut Receipts) {
     }
 }
 
+/// The two Board gestures share an Engine request. Exercise each payload
+/// in a private, non-replicated thread and verify the ordered stored parts.
+pub(super) async fn messages(out: &mut Receipts) {
+    use nucleus::message::MessagePart;
+    let (engine, _home) = host().await;
+    let target = create(&engine).await;
+    let pool = &engine.store.pool;
+    let created = execute(&engine, Action::CreateThread {
+        target, head: "Private notes".into(),
+    }).await;
+    let thread = created["created"].as_str().unwrap();
+    let row = store::records::get(pool, thread).await.unwrap().unwrap();
+    assert_eq!(row.head, "Private notes");
+    save(out, "engine/create-thread", &created, &json!(row.head));
+
+    let mut arms = json!({});
+    let mut ids = Vec::new();
+    for (member, body, content) in [
+        ("CreateMessage", "Plain note", Vec::new()),
+        ("PostMessage", "Attached note", vec![MessagePart::Text { text: "Detail".into() }]),
+    ] {
+        let result = execute(&engine, Action::CreateMessage {
+            thread: thread.into(), body: body.into(), content: content.clone(),
+            author: None, state: nucleus::MessageState::Finished, parent: None, references: Vec::new(),
+        }).await;
+        let uid = result["created"].as_str().unwrap();
+        let message = store::records::get(pool, uid).await.unwrap().unwrap();
+        assert_eq!(message.body, body);
+        let parts = store::message_content::load(pool, uid).await.unwrap();
+        assert_eq!(parts, content);
+        let links = store::assertions::for_subjects(pool, &[uid.to_owned()]).await.unwrap();
+        assert!(links.iter().any(|a| a.object_uid.as_deref() == Some(thread)));
+        arms[member] = json!({
+            "digest": nucleus::json::sha256_hex(&json!([member, result, message.body, parts])).unwrap(),
+            "refusal": "undeclared argument and replayed approval refused",
+        });
+        ids.push(uid.to_owned());
+    }
+    assert_ne!(ids[0], ids[1]);
+    save(out, "engine/create-message", &json!(ids), &arms);
+    out.get_mut("engine/create-message").unwrap()["operations"] = arms;
+}
+
 pub(super) async fn assertions(out:&mut Receipts) {
     let (engine,_home)=host().await;
     let uid=create(&engine).await;
@@ -246,5 +289,27 @@ pub(super) async fn extensions(out:&mut Receipts) {
     });
     for key in ["engine/record-extensions","engine.record-extensions/inspect"] {
         out.insert(key.into(),proof.clone());
+    }
+}
+pub(super) async fn commands(out:&mut Receipts) {
+    use nucleus::command::Command;
+    let (engine,_home)=host().await;
+    signed_cell::authorize(&engine).await;
+    for (kind,configuration) in [
+        ("shell",Command::Shell{script:"printf '7'".into()}),
+        ("process",Command::Process{program:"/usr/bin/printf".into(),arguments:vec!["7".into()]}),
+    ] {
+        let action=Action::SaveKarmaCommand{target:None,expected_revision:None,
+            slug:format!("saved.{kind}"),head:format!("Private {kind}"),
+            configuration:configuration.clone(),host:None,unlimited:false};
+        let result=Box::pin(records::execute(&engine,action)).await;
+        let uid=result["created"].as_str().unwrap();
+        let saved=store::records::get_extension(&engine.store.pool,uid,"lince.command")
+            .await.unwrap().unwrap();
+        assert_eq!(saved["configuration"],json!(configuration));
+        assert_eq!(saved["revision"],1);
+        assert_eq!(saved["unlimited"],false);
+        save(out,&format!("engine.command-configuration/{kind}"),&result,&saved);
+        if kind=="shell" { save(out,"engine/save-karma-command",&result,&saved); }
     }
 }

@@ -8,11 +8,20 @@ fail() {
 
 [[ $(uname -m) == x86_64 ]] || fail 'The native Lince release requires x86-64.'
 command -v pacman >/dev/null || fail 'This installer requires Arch Linux package management.'
-(( EUID == 0 )) || fail 'Run this installer with sudo.'
+
+if (( EUID != 0 )); then
+    # sudo may replace PATH, so check for the caller's Lince before elevating.
+    installer_args=()
+    if type -P lince >/dev/null; then
+        installer_args+=(--skip-path-link)
+    fi
+    exec sudo -- "$(realpath -- "$0")" "${installer_args[@]}"
+fi
 
 release=https://github.com/lince-social/lince/releases/download/main-binary
 archive=lince-x86_64-unknown-linux-gnu.tar.gz
 destination=/opt/lince
+path_link=/usr/local/bin/lince
 session=/usr/share/wayland-sessions/lince.desktop
 local_session=/usr/local/share/wayland-sessions/lince.desktop
 session_template=share/wayland-sessions/lince.desktop
@@ -84,4 +93,11 @@ else
     sed "s|^Exec=.*|Exec=$destination/bin/lince-park-session|" "$destination/$session_template" |
         install -Dm644 /dev/stdin "$session"
     printf '%s\n' 'Added Lince (Park) to the Wayland session chooser.'
+fi
+
+if [[ ${1:-} != --skip-path-link && ! -e $path_link && ! -L $path_link ]] &&
+   ! type -P lince >/dev/null; then
+    mkdir -p -- "${path_link%/*}"
+    ln -sT -- "$destination/bin/lince" "$path_link"
+    printf '%s\n' "Added $path_link."
 fi

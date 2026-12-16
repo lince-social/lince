@@ -12,5 +12,6 @@ pub mod driver;
 pub mod models;
 pub mod native;
 pub mod provider;
+pub mod requests;
 pub mod retry;
 pub mod speech;

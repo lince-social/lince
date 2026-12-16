@@ -122,6 +122,14 @@ def revision():
     return expected
 
 
+def test_module(relative):
+    # Apply the same convention to a test module and its child modules.
+    # Fake fixture.button lookups below coverage_tests.rs have no UI owner.
+    parts = (*relative.parts[:-1], relative.stem)
+    return any(part in {"tests", "test", "benches"} or part.endswith("_tests")
+               for part in parts)
+
+
 def plan():
     root = tomllib.loads(Path("Cargo.toml").read_text())["workspace"]
     packages = {}
@@ -154,9 +162,7 @@ def plan():
             # bodies out of both the source and registration denominators.
             for source in sorted((path / "src").rglob("*.rs")):
                 relative = source.relative_to(path / "src")
-                if any(s in {"tests","test","benches"} for s in relative.parts):
-                    continue
-                if source.stem in {"tests","test"} or source.stem.endswith("_tests"):
+                if test_module(relative):
                     continue
                 if source.is_symlink() or source.resolve() != source.absolute():
                     raise ValueError(f"Unreviewed source redirect {source}")

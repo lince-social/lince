@@ -8,6 +8,16 @@ API = runpy.run_path(str(Path(__file__).with_name("geist_inventory.py")))
 CHECK = API["classify_supporting_type"]
 
 
+class Modules(unittest.TestCase):
+    def test_nested_fixture_uses_the_same_boundary_as_its_parent(self):
+        for file in ("geist/coverage_tests.rs", "geist/coverage_tests/chair_tests/voice.rs",
+                     "owner/tests/positive.rs", "examples/test.rs"):
+            self.assertTrue(API["test_module"](Path(file)))
+        for file in ("geist/coverage.rs", "geist/media/voice.rs", "tests_panel/handles.rs",
+                     "testbench/owner.rs", "owner/preview.rs"):
+            self.assertFalse(API["test_module"](Path(file)))
+
+
 class Inventory(unittest.TestCase):
     def setUp(self):
         self.entry = dict(source_id="a" * 64, file="native/src/feature.rs", kind="family",

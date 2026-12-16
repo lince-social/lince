@@ -6,10 +6,12 @@ use lince_laboratory::geist::site::project;
 use std::collections::BTreeSet;
 mod review;
 mod forms;
+mod generation;
 
 #[derive(PartialEq)]
 struct Sent {
     generation: u64,
+    started: std::time::Instant,
     branch: String,
     input: Option<Value>,
 }
@@ -18,6 +20,7 @@ struct Sent {
 struct Review {
     sent: Arc<Sent>,
     reply: Arc<Value>,
+    ready: std::time::Duration,
 }
 
 impl Review {
@@ -176,6 +179,7 @@ impl Site {
 
     fn submit(self, w: &mut World, request: Value, input: Option<Value>) -> Result<(), String> {
         let branch = filled(w, self.branch)?;
+        let started = std::time::Instant::now();
         w.set(self.e.reply, Arc::new(Value::Null));
         self.e.send(w, request)?;
         let generation = w.peek(self.e.generation).ok_or("Editor closed")?;
@@ -183,6 +187,7 @@ impl Site {
             self.sent,
             Some(Arc::new(Sent {
                 generation,
+                started,
                 branch,
                 input,
             })),
@@ -290,7 +295,8 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         if w.get(e.generation) == sent.generation && reply.is_object() {
             w.set(s.offset, 0);
             w.set(s.progress, usize::MAX);
-            w.set(s.reviewed, Some(Arc::new(Review { sent, reply })));
+            let ready = sent.started.elapsed();
+            w.set(s.reviewed, Some(Arc::new(Review { sent, reply, ready })));
         }
     });
     s.button(w, start, "Open branch", move |w| {
@@ -333,6 +339,13 @@ pub(super) fn site(w: &mut World, p: NodeIdx, e: Editor) {
         "geist-site-shape",
         "Parts and placement",
         move |w, p| parts(w, p, s),
+    );
+    accordion(
+        w,
+        p,
+        "geist-site-generation",
+        "Preview a placement recipe",
+        move |w, p| generation::form(w, p, s),
     );
     accordion(
         w,
@@ -516,6 +529,9 @@ fn summary(w: &mut World, p: NodeIdx, s: Site, r: &Review) {
     }
     let Some(receipt) = r.receipt() else { return };
     let outcome = &receipt["outcome"];
+    if let Some(proposal) = outcome.get("Generated") {
+        generation::summary(w, p, s, r, proposal);
+    }
     review::summary(w, p, s, r, outcome);
     if let Some(part) = outcome.get("Inspected") {
         note(

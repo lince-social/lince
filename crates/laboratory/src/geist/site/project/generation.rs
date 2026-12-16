@@ -27,6 +27,8 @@ pub struct GenerationPreview {
     pub guard: Digest,
     pub frame: String,
     pub seed: u64,
+    /// Southwest floor corner in the site frame, retained for reopening.
+    pub lower_m: [f64; 3],
     /// Recipe coordinates use east, up, north. Only region-local aliases and
     /// footprints are needed to suggest relations to existing objects.
     pub size_m: [f64; 3],
@@ -88,7 +90,7 @@ impl World {
             landmarks_m.insert(name, [centre, size]);
         }
         let mut preview = GenerationPreview {
-            guard, frame: self.frame.clone(), seed: input.seed, size_m, landmarks_m,
+            guard, frame: self.frame.clone(), seed: input.seed, lower_m: lo, size_m, landmarks_m,
             recipe: None, handles: BTreeMap::new(), preserved: BTreeSet::new(),
         };
         let Some(text) = input.recipe.as_deref() else { return Ok(preview) };

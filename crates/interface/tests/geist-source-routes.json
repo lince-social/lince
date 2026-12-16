@@ -858,9 +858,6 @@
     {"source":"d357f2a85a2bcaab4d2db65e33722d70d179a768123cec81a36a2e6146ef8584","at":"interface/src/geist/panel/design/simulation.rs::controls#4","targets":{"look::button":"look.button"}},
     {"source":"09fb290cbb584a1db6a32e5ddf7252c4bf550399b2fd1c1b49d69e8774b5f977","at":"interface/src/geist/panel/design/simulation.rs::controls#5","targets":{"look::button":"look.button"}},
     {"source":"8b9a0f5699edf969edda69d30402975df4805ff01d668f7ea48f8bf0241a0ba9","at":"interface/src/geist/panel/design/simulation.rs::controls#6","targets":{"look::button":"look.button"}},
-    {"source":"c74918862b285cf1d7a6cd68a0ac30fede3d3c583575b629aa46172051e8f94f","at":"interface/src/geist/panel/engineering.rs::controls#0","targets":{"look::button":"look.button"}},
-    {"source":"ed01c1ffee9a2e4fab0a0d84a65978be65e262a58c81a5333ec4f03b1efbf367","at":"interface/src/geist/panel/engineering.rs::controls#1","targets":{"look::button":"look.button"}},
-    {"source":"85f885db58441cea529c8e904a54f0e2ff82cbcefa86b22508482364db61026a","at":"interface/src/geist/panel/engineering.rs::controls#2","targets":{"look::button":"look.button"}},
     {"source":"7c1a4f3079dc0f11a4da1d58bcc3b83c94b96c84c2305b8f60bf8591c189a769","at":"interface/src/geist/panel/experiments.rs::controls#0","targets":{"look::button":"look.button"}},
     {"source":"a6c4af6b94ee90eff4be3c1ec69a42501edea8937399c42b5935206398938342","at":"interface/src/geist/panel/experiments.rs::controls#1","targets":{"look::button":"look.button"}},
     {"source":"59936ec7e6a55944e5c6ac92b284c3e64c75390f58ca8f2e612095484b120be0","at":"interface/src/geist/panel/experiments.rs::controls#2","targets":{"look::button":"look.button"}},
@@ -1085,6 +1082,9 @@
     {"at":"interface/src/geist/panel/connections.rs::automation#17","source":"2978985e86bbe4122dc0a9d01b36798ce21364d15a3bfb26cb9470a624159485","targets":{"look::button":"look.button"}},
     {"at":"interface/src/geist/panel/connections.rs::karma#18","source":"e34bbfeaf7eba99d2b7edfc64593608da572a7866ad8ff80dc2515335891dc2e","targets":{"look::button":"look.button"}},
     {"at":"interface/src/geist/panel/connections.rs::karma#19","source":"4775beb325e2ac17e6cdfe5150b3b6d5dd2f36355021e5ab5df7f9cb067cd1a6","targets":{"look::button":"look.button"}},
-    {"at":"interface/src/geist/panel/connections.rs::karma#20","source":"4c518555c79f03de81854ab9f1fc55f28f275ac3705ffa66f284b34b6c4acc43","targets":{"look::button":"look.button"}}
+    {"at":"interface/src/geist/panel/connections.rs::karma#20","source":"4c518555c79f03de81854ab9f1fc55f28f275ac3705ffa66f284b34b6c4acc43","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/geist/panel/engineering.rs::controls#0","source":"518b7cc3421b864bd37ba266d76db91f1450416f3d69955a84aaeb2e38fd575a","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/geist/panel/engineering.rs::controls#1","source":"6f1435e2b994ef20bdefb1337d7871b5435baaf951208bd15691aa071f25c693","targets":{"look::button":"look.button"}},
+    {"at":"interface/src/geist/panel/engineering.rs::controls#2","source":"6b09049f5311d9ec07ffc5bfafd2f6e6b2fe36e98363c2dde60c15aa9e30f56f","targets":{"look::button":"look.button"}}
   ]
 }

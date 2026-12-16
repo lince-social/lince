@@ -410,6 +410,10 @@ fn main() {
         ),
         ("services", "transport/src/protocol.rs", "ClientMessage"),
         ("services.command", "transport/src/command.rs", "Request"),
+        ("services.fiote", "fiote/src/config.rs", "Request"),
+        ("services.connections", "fiote/src/communication/connection.rs", "Request"),
+        ("services.speech", "fiote/src/communication/speech.rs", "Request"),
+        ("services.voice", "fiote/src/communication/speech/voice.rs", "Request"),
         ("replies", "transport/src/protocol.rs", "ServerMessage"),
         ("geist", "nucleus/src/geist.rs", "Request"),
         ("document", "workspace/src/scene.rs", "Command"),
@@ -548,8 +552,15 @@ fn main() {
             };
             if !selectors.is_null() { row["parent"]["selectors"]=selectors; }
         }
-        if family=="services.command" {
-            row["parent"] = json!({"family":"services","member":"command","path":"/request"});
+        if let Some((member,path)) = match family {
+            "services.command" => Some(("command","/request")),
+            "services.fiote" => Some(("fiote","/request")),
+            "services.connections" => Some(("fiote","/request/Connections/request")),
+            "services.speech" => Some(("speech","/request")),
+            "services.voice" => Some(("speech","/request/Voice/request")),
+            _ => None,
+        } {
+            row["parent"] = json!({"family":"services","member":member,"path":path});
         }
         assert!(
             result.insert(family.into(), row).is_none(),
@@ -953,6 +964,8 @@ fn handlers(sources: &mut Sources) -> Value {
         ("services", "engine/src/component_presentation.rs", "with_component_receipt present_component"),
         ("services", "engine/src/lib.rs", "notifications"),
         ("services", "transport/src/protocol/arguments.rs", "frame_arguments"),
+        ("services", "fiote/src/communication/requests.rs", "arguments"),
+        ("services", "transport/src/session.rs", "handle_protocol"),
         ("services", "transport/src/terminal/commands.rs", "request handle start active"),
         ("engine", "engine/src/commands.rs", "save_command command_definition"),
         ("engine", "engine/src/workspace_sync.rs", "workspace_request workspace_preview_on"),

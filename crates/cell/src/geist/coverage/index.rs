@@ -154,6 +154,9 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "date-fields" => "Protein query where[].work_date.field",
         "date-comparisons" => "Protein query where[].work_date.op",
         "services.command" => "services command args.request.operation, with matching Command and run identifiers",
+        "services.fiote" | "services.speech" | "services.voice" =>
+            "Set the external variant at the parent request path. Unit variants are strings. Use the direct session for secrets, recorded audio or operator answers.",
+        "services.connections" => "services fiote args.request.Connections.request.operation, using record on Connections. Never supply an API key through a binding.",
         "engine.command-configuration" => "engine save-karma-command args.configuration.kind",
         "engine.workspace-record-edit" => "workspace preview change.edit_record edits[].operation. The host rechecks before any separate proposal.",
         "engine.trust-claims" | "engine.trust-recipes" | "engine.trust-custody" |
@@ -228,6 +231,8 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "replies" if member=="notifications" => ("output", "value", "local operator, empty subject and part", "pending notifications"),
         "replies" => ("output", "event", "private service session", "service events"),
         "services.command" => ("input", "event", "local operator, session and review", "Command terminal"),
+        "services.fiote" | "services.connections" | "services.speech" | "services.voice" =>
+            ("input", "event", "local operator, session and review", "local assistant or speech service"),
         "engine.workspace-record-edit" => ("input", "value", "workspace preview authority and Record grants", "isolated host preview"),
         "services" => ("input", "event", "service session and review", "service message"),
         "karma" => ("transform", "occurrence", "approved Program and typed inputs", "frozen evaluator"),

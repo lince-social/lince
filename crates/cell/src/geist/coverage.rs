@@ -125,6 +125,7 @@ fn direct(name: &str) -> Result<Option<Value>, String> {
 fn client(name: &str) -> Result<&'static str, String> {
     if sync_panel::families().contains(&name) { return Ok("desktop"); }
     if inventory()[name]["parent"]["family"] == "engine" { return Ok("engine"); }
+    if inventory()[name]["parent"]["family"] == "services" { return Ok("services"); }
     Ok(match name {
         "media-adapters" | "media-instructions" | "media-patches" | "media-events" | "area-events" | "selection" => "desktop",
         "presentation" | "document" | "workspace" | "settings" | "controls" | "component" | "files" | "display"
@@ -141,7 +142,7 @@ fn client(name: &str) -> Result<&'static str, String> {
         "jobs" | "methods" | "model" | "site" | "site-edits" | "studies" | "engineering"
         | "engineering-edits" | "ecad-prototype" | "ecad-fork" | "experiments" | "laboratory-members" => "laboratory",
         "aggregates" | "grouping" | "link-endpoints" | "link-directions" | "date-fields" | "date-comparisons" => "protein",
-        "services" | "services.command" | "replies" => "services",
+        "services" | "replies" => "services",
         "engine" | "canvas" | "mutation" | "scene" | "canvas-settings" | "canvas-components"
         | "scene-operations" | "karma" | "triggers" | "inputs" | "karma-inputs" | "karma-actions" => "engine",
         _ => return Err(format!("Unclassified native family {name}")),
@@ -231,6 +232,11 @@ fn exposed(name: &str, owner: &Value) -> Option<Value> {
         }
         "services.command" => return Some(json!({"enum":owner["commands"],
             "owner_arguments":owner["command_parameters"]})),
+        family if family.starts_with("services.") => {
+            let forms = &owner["requests"][family.strip_prefix("services.")?];
+            return Some(json!({"enum":forms.as_object()?.keys().collect::<Vec<_>>(),
+                "owner_arguments":forms}));
+        }
         "services" | "replies" => {
             let arguments=if name=="services" {"parameters"} else {"reply_parameters"};
             return Some(json!({"enum":owner[name],"owner_arguments":owner[arguments]}));

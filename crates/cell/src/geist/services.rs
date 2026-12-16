@@ -16,14 +16,29 @@ type Sessions = Mutex<BTreeMap<Key, Stream>>;
 struct Services {
     runtime: CellRuntime,
     streams: Sessions,
+    fiote: Option<Arc<dyn transport::fiote::Service>>,
+    speech: Option<Arc<dyn transport::speech::Service>>,
 }
 
 impl CellRuntime {
     /// Provide the same scoped transport boundary to a hosted Cell and to
     /// an isolated runtime whose local hosts have been explicitly supplied.
     pub fn geist_service_owner(&self) -> Arc<dyn Owner> {
+        self.geist_service_owner_with(None, None)
+    }
+
+    /// Use the platform's local assistants for operator sessions. The
+    /// service objects come from the embedding application. Remote callers
+    /// never acquire them, even by presenting another session's guard.
+    pub fn geist_service_owner_with(
+        &self,
+        fiote: Option<Arc<dyn transport::fiote::Service>>,
+        speech: Option<Arc<dyn transport::speech::Service>>,
+    ) -> Arc<dyn Owner> {
         Arc::new(Services {
             runtime: self.clone(),
+            fiote,
+            speech,
             streams: Default::default(),
         })
     }
@@ -94,6 +109,60 @@ struct Stream {
     generation: String,
 }
 
+// Serde's defaults allow omitted fields. Do not let an unrecognized
+// field silently disappear when a proposed request is decoded. Compare
+// names recursively, including each item in a nested list of inputs.
+fn declared_shape(input: &Value, decoded: &Value) -> bool {
+    match (input,decoded) {
+        (Value::Object(fields), Value::Object(form)) => fields.iter().all(|(name,value)|
+            form.get(name).is_some_and(|expected| declared_shape(value,expected))),
+        (Value::Array(items), Value::Array(values)) => items.len()==values.len()
+            && items.iter().zip(values).all(|(a,b)| declared_shape(a,b)),
+        _ => input==decoded,
+    }
+}
+
+fn assistant_arguments(input: &Value, message: &Message) -> Result<(), String> {
+    use ::fiote::{config::Request as Fiote, connection::Request as Connection, speech::Request as Speech};
+
+    let decoded = match message {
+        Message::Fiote { request, .. } => {
+            match request {
+                Fiote::AgentPermission { .. } | Fiote::AgentQuestionAnswer { .. } =>
+                    return Err("Answer the outstanding question or permission request directly in the owner session".into()),
+                Fiote::Configure { api_key: Some(_), .. }
+                | Fiote::Connections { request: Connection::Select { api_key: Some(_), .. }, .. } =>
+                    return Err("Store credentials directly with the local provider".into()),
+                Fiote::Connections { request: Connection::Save { profile: ::fiote::connection::Profile {
+                    connection: ::fiote::connection::Connection::Harness { config }, ..
+                } }, .. }
+                | Fiote::AgentConfigure { config, .. } | Fiote::AgentDiscover { config, .. }
+                | Fiote::AgentOptions { config, .. } | Fiote::AgentCheck { config, .. }
+                    if !config.environment.is_empty() =>
+                    return Err("Set the agent environment directly in the owner session".into()),
+                _ => {}
+            }
+            serde_json::to_value(request)
+        }
+        Message::Speech { request, .. } => {
+            match request {
+                Speech::ConfigureEndpoint { credential: Some(_), .. } =>
+                    return Err("Store credentials directly with the local speech service".into()),
+                Speech::WokenSegment { .. } | Speech::ListeningSegment { .. }
+                | Speech::StartLocal { .. } | Speech::StartEndpoint { .. } =>
+                    return Err("Pass private recordings directly to the local speech service".into()),
+                _ => {}
+            }
+            serde_json::to_value(request)
+        }
+        _ => return Ok(()),
+    }.map_err(|_| "Cannot encode local service request")?;
+    if !declared_shape(input, &decoded) {
+        return Err("Undeclared or noncanonical local service argument".into());
+    }
+    Ok(())
+}
+
 fn message(call: &Call) -> Result<Message, String> {
     if call.owner != "services" || call.version != 1 || !call.part.is_empty() {
         return Err("Unsupported service address".into());
@@ -120,7 +189,14 @@ fn message(call: &Call) -> Result<Message, String> {
         }
     }
     args.insert("type".into(), json!(call.member));
-    let m = serde_json::from_value(fields).map_err(error)?;
+    let m = if matches!(call.member.as_str(), "fiote" | "speech") {
+        // A serde error can embed the offending credential or audio.
+        let message = serde_json::from_value(fields).map_err(|_| "Invalid local service request")?;
+        assistant_arguments(&call.args["request"], &message)?;
+        message
+    } else {
+        serde_json::from_value(fields).map_err(error)?
+    };
     match m {
         Message::LiveLogin{..}|Message::SessionAuthenticate{..}|Message::SignedAct{..}=>Err("Complete identity proof in the authenticated owner session. Use an authorized action for subsequent work".into()),
         _=>Ok(m)
@@ -165,6 +241,7 @@ fn describe(member: Option<String>) -> Result<Value, String> {
         json!({"version":1,"owner":"services","members":names("services"),"services":names("services"),
         "replies":names("replies"),"parameters":schema,"reply_parameters":source["replies"],
         "commands":names("commands"),"command_parameters":source["commands"],
+        "requests": ::fiote::communication::requests::arguments(),
         "reads":["events","notifications"],"review":"Required for service effects",
         "notifications":"Local operator only, empty subject and part, null args",
         "subject":"Private stream name. Use a distinct name for each behavior.",
@@ -300,7 +377,10 @@ impl Services {
         let log = events.clone();
         let generation = nucleus::new_uid("connection");
         let session = if actor.is_none() {
-            self.runtime.local_session()
+            let mut local = self.runtime.local_session();
+            if let Some(host) = &self.fiote { local = local.with_fiote(host.clone()); }
+            if let Some(host) = &self.speech { local = local.with_speech(host.clone()); }
+            local
         } else {
             Session::new(
                 self.runtime.engine.clone(),

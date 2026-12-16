@@ -128,7 +128,7 @@ fn subject<'a>(family: &'a str, member: &str) -> &'a str {
         "jobs" | "methods" => "training job",
         "replies" if member=="notifications" => "local operator, empty subject",
         "services.command" => "local Command Record and its private run journal",
-        "services" | "replies" => "service stream",
+        "services" | "replies" | "services.fiote" | "services.connections" | "services.speech" | "services.voice" => "service stream",
         "engine" => "native Action subject",
         _ => family,
     }
@@ -176,6 +176,10 @@ pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
     }
     match (family, member) {
         ("replies", "notifications") => Some("Local operator only, unavailable to assistant turns"),
+        ("services.fiote", "AgentPermission" | "AgentQuestionAnswer") =>
+            Some("Only the operator can answer a pending question or grant permission in the direct session"),
+        ("services.speech", "ListeningSegment" | "WokenSegment" | "StartLocal" | "StartEndpoint") =>
+            Some("Raw recordings belong to the local speech session and cannot be placed in a binding"),
         ("services", "session_authenticate" | "signed_act" | "live_login") =>
             Some("Identity proof belongs to the authenticated service session"),
         ("geist", "register-owner" | "withdraw-owner") =>
@@ -264,6 +268,10 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
     add("owner", entry)?;
     if owner=="services" {
         add("transport signature","transport/src/protocol/arguments.rs::frame_arguments")?;
+    }
+    if matches!(family, "services.fiote" | "services.connections" | "services.speech" | "services.voice") {
+        add("request signature","fiote/src/communication/requests.rs::arguments")?;
+        add("local session","transport/src/session.rs::handle_protocol")?;
     }
     if family=="services.command" {
         add("check command","transport/src/terminal/commands.rs::request")?;

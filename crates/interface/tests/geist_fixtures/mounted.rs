@@ -69,7 +69,9 @@ async fn post_install_control_has_the_same_native_effect_as_headless_rule() {
     for e in story["events"].as_array().unwrap() {
         let decision = e["decision"].as_str().unwrap();
         if matches!(decision, "retired" | "budget") { continue; }
-        stage.w().enter_field(input, &e["mm"].to_string(), true).unwrap();
+        let text = e["mm"].to_string();
+        stage.w().enter_field(input, &text, true).unwrap();
+        assert_eq!(stage.w().field_text(input),Some(text.as_str()));
         stage.pump();
         stage.click(Role::Button, "Raise").unwrap();
         let mut event = queue.try_recv().unwrap();

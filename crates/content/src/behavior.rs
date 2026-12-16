@@ -105,6 +105,11 @@ impl World {
         if text.len() > 1 << 20 || text.chars().count() > fs.field.max_chars {
             return Err("Input exceeds the field limit".into());
         }
+        // A repeated replacement is already committed. Preserve the current
+        // caret and avoid creating a selection-only edit or another undo step.
+        if replace && fs.field.text() == text {
+            return Ok(());
+        }
         if replace {
             fs.field.area_mut().select_all();
         }

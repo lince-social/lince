@@ -64,6 +64,8 @@ fn engineering_choices_create_editable_reviewed_actions_and_reject_a_stale_board
             "Fastener" => {
                 assert_eq!(result["fit"]["face"], 8);
                 assert_eq!(result["fit"]["folding_clearance_mm"], 1.);
+                assert_eq!(result["assembly"]["stock"]["remaining_mm"], 8.);
+                assert_eq!(result["assembly"]["products"][1]["bolt"]["face"], 6);
             }
             "Board" => {
                 assert_eq!(result["electrical_pass"], true);

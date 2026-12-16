@@ -5,6 +5,7 @@ pub mod examples;
 pub mod insertion;
 pub mod joint;
 pub mod layout;
+pub mod mounts;
 pub mod process;
 use lince_ecad::{self as ecad, routing, rules};
 use lince_scene::doc::{self, Coordinate, Pose, relation};
@@ -294,7 +295,7 @@ impl TwoLink {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Bolt {
     pub occurrence: u64,
     pub face: Face,
@@ -538,6 +539,8 @@ pub struct Inspection {
     pub board: BoardChange,
     pub bolts: [Bolt; 2],
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mounts: Option<Box<mounts::Rebuild>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fit: Option<Box<joint::Fit>>,
     pub grain_deflection_m: [f64; 2],
     pub shoulder_load: [Reach; 2],
@@ -747,13 +750,16 @@ pub(super) fn inspect_trial(
         density_kg_m3: 7850.,
     };
     let map = BTreeMap::from([(2, BTreeSet::from([3, 4]))]);
-    let sibling = Bolt {
-        occurrence: 2,
-        ..bolt.clone()
-    };
     let (repaired, bolt_kg) = bolt.rebuild(&[map], Some(3), request.bolt_mm, 42., 48.)?;
-    let fit = request.joint.as_ref()
-        .map(|joint|joint.check(&repaired,42.,48.).map(Box::new)).transpose()?;
+    let assembly = mounts::Mounts::pair(&bolt, 39., 48.);
+    let mounts = request.joint.as_ref()
+        .map(|joint| assembly.replace(&bolt, &repaired, 42., 48., joint).map(Box::new))
+        .transpose()?;
+    let fit = mounts.as_ref().map(|m| Box::new(m.products[0].fit.clone()));
+    let sibling = mounts.as_ref().map_or_else(
+        || Bolt { occurrence: 2, ..bolt.clone() },
+        |m| m.products[1].bolt.clone(),
+    );
     let grain_deflection_m = [
         cantilever_deflection(0., 10., 1., 0.04, 0.06)?,
         cantilever_deflection(std::f64::consts::FRAC_PI_2, 10., 1., 0.04, 0.06)?,
@@ -780,6 +786,7 @@ pub(super) fn inspect_trial(
         copper_delta_ohm: b.after_ohm - b.before_ohm,
         board: b,
         bolts: [repaired, sibling],
+        mounts,
         fit,
         grain_deflection_m,
         shoulder_load,
@@ -879,6 +886,45 @@ mod tests {
         assert!((mass - 7850. * std::f64::consts::PI * 0.003_f64.powi(2) * 0.045).abs() < 1e-12);
         let bend = |a| cantilever_deflection(a, 10., 1., 0.04, 0.06).unwrap();
         assert!(bend(0.) < bend(std::f64::consts::FRAC_PI_2));
+    }
+
+    #[test]
+    fn recolouring_a_wall_leaves_all_physical_channels_and_the_surface_unchanged() {
+        use crate::geist::control::{Command, Feature, scene::{Scene, Selection}};
+        use lince_journal::model::ModelStore;
+        let (doc, ids) = doc::wall::room_wall();
+        let dir = tempfile::tempdir().unwrap();
+        let store = ModelStore::create_dir(dir.path(), doc.clone()).unwrap();
+        let selection = Selection::control(doc::Occurrence::top(ids.wall));
+        let mut scene = Scene::new(&store, &[selection]).unwrap();
+        let red = scene.channels().outputs.iter().position(|p| p.name.ends_with(".red")).unwrap();
+        let mut expected = scene.targets().to_vec();
+        expected[red] = (expected[red] + 1.) % 256.;
+        scene.apply(&[Command { port: red, value: expected[red] }]).unwrap();
+        assert_eq!(scene.targets(), expected.as_slice());
+        let before = doc.placements[&ids.wall].wall.as_ref().unwrap();
+        let after = scene.preview().placements[&ids.wall].wall.as_ref().unwrap();
+        assert_ne!(before.appearance.colour[0], after.appearance.colour[0]);
+        assert_eq!(after.surface(1).unwrap(), before.surface(1).unwrap());
+        assert_eq!(scene.preview().frame(ids.wall).unwrap(), doc.frame(ids.wall).unwrap());
+        assert_eq!(store.document(), &doc);
+    }
+
+    #[test]
+    fn a_second_child_cannot_close_a_loop_on_the_tree_only_path() {
+        let (mut doc, ids) = relation::arm_mechanism();
+        assert_eq!(relation::joints(&doc).len(), 1);
+        assert_eq!(relation::freedom(&doc, ids.arm), 0);
+        let other = lince_scene::ids::SlotId::generate();
+        let mut sibling = doc::Placement::new(doc.placements[&ids.arm].definition, Pose::IDENTITY);
+        sibling.parent = Some(ids.base);
+        doc.placements.insert(other, sibling);
+        let tie = relation::relation(
+            "Sibling", other, relation::Motion::Coincident, Pose::IDENTITY, Pose::IDENTITY,
+        );
+        let refused = relation::add(&doc, ids.arm, tie).unwrap_err();
+        assert!(matches!(refused, relation::Diagnostic::Loop { part, path, .. }
+            if part == ids.arm && path == [ids.arm, ids.base, other]));
     }
 
     #[test]

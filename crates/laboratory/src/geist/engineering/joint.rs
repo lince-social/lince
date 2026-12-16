@@ -6,7 +6,7 @@ use super::Bolt;
 use serde::{Deserialize, Serialize};
 use std::f64::consts::{PI, TAU};
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Washer {
     pub inner_radius_mm: f64,
@@ -15,7 +15,7 @@ pub struct Washer {
     pub density_kg_m3: f64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Fold {
     pub pivot_mm: [f64; 2],
@@ -59,7 +59,7 @@ impl Fold {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Joint {
     pub parts: [u64; 2],
@@ -78,7 +78,7 @@ pub struct Joint {
     pub shear_load_n: f64,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Fit {
     pub joint: Joint,
     pub occurrence: u64,

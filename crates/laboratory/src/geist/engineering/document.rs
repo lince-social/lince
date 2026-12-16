@@ -1,7 +1,7 @@
 //! Engineering work on operator-supplied native documents. Each request
 //! evaluates a private candidate. Receiving the result never commits a board,
 //! exports fabrication files, changes the source, or waives a finding.
-use super::{Body, Bolt, cantilever_deflection, joint::Joint, layout::Layout, reach};
+use super::{Body, Bolt, cantilever_deflection, joint::Joint, layout::Layout, mounts::Mounts, reach};
 use lince_ecad::{self as ecad, Design, Document, Id, Pin, Point, routing, rules};
 use ecad::{Role, catalogue::LocalEdit, prototype::{Command, Jumper, Seat, Tip}};
 use super::process::{Circuit, Process};
@@ -30,7 +30,7 @@ pub fn describe() -> Value {
             reference_ohm:Option<f64>,tolerance_ohm:Option<f64>},
         "experiment" => Experiment {study:crate::geist::scenarios::study::Study},
         "bolt" => Bolt {occurrence:Bolt,history:Vec<BTreeMap<u64,BTreeSet<u64>>>,chosen:Option<u64>,
-            length_mm:f64,grip_mm:f64,pocket_mm:f64,joint:Option<Box<Joint>>},
+            length_mm:f64,grip_mm:f64,pocket_mm:f64,joint:Option<Box<Joint>>,assembly:Option<Box<Mounts>>},
         "replace-body" => ReplaceBody {body:Body,mass_kg:f64,inertia:[f64;3],center_m:[f64;3]},
         "beam" => Beam {grain_rad:f64,load_n:f64,length_m:f64,width_m:f64,depth_m:f64},
         "reach" => Reach {radius_m:f64,payload_kg:f64,acceleration_rad_s2:f64,limit_nm:f64},
@@ -157,6 +157,7 @@ enum Request {
         grip_mm: f64,
         pocket_mm: f64,
         joint: Option<Box<Joint>>,
+        assembly: Option<Box<Mounts>>,
     },
     ReplaceBody {
         body: Body,
@@ -420,12 +421,26 @@ fn evaluate(input: &[u8], params: &[u8]) -> Result<Vec<u8>, String> {
             grip_mm,
             pocket_mm,
             joint,
+            assembly,
         } => {
             let (updated, mass) =
                 occurrence.rebuild(&history, chosen, length_mm, grip_mm, pocket_mm)?;
-            let fit = joint.map(|j|j.check(&updated,grip_mm,pocket_mm)).transpose()?;
-            json!({"previous":occurrence,"occurrence":updated,"mass_kg":mass,"fit":fit,
-                "fidelity":"Shank mass only. Optional seating, planar swept clearance and static friction under assumed preload."})
+            let (fit, rebuild) = if let Some(source) = assembly {
+                let joint = joint.as_deref().ok_or("Supply the selected mounting joint")?;
+                let result = source.replace(&occurrence, &updated, grip_mm, pocket_mm, joint)?;
+                let fit = result.products.iter().find(|p| p.bolt == updated)
+                    .ok_or("The selected fastener no longer matches its mounting face")?.fit.clone();
+                (Some(fit), Some(result))
+            } else {
+                (joint.map(|j|j.check(&updated,grip_mm,pocket_mm)).transpose()?, None)
+            };
+            let mut receipt = json!({"previous":occurrence,"occurrence":updated,"mass_kg":mass,"fit":fit,
+                "fidelity":"Shank mass only. Optional seating, planar swept clearance and static friction under assumed preload."});
+            if let Some(result) = rebuild {
+                receipt["assembly"] = json!(result);
+                receipt["fidelity"] = json!("Shank stock without kerf. Washer mass separate. Linear timber bending under end load and fastener weight. Planar sweep and static slip under assumed preload.");
+            }
+            receipt
         }
         Request::ReplaceBody {
             body,

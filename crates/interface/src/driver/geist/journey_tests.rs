@@ -328,6 +328,14 @@ fn saved_study(label: &str) {
                 assert_ne!(design.board.before_ohm, design.board.after_ohm);
                 assert_eq!(design.bolts[0].length_mm, 45.);
                 assert_eq!(design.bolts[1].length_mm, 40.);
+                let mounts = design.mounts.as_ref().unwrap();
+                assert_eq!(mounts.invalidated, ["cut", "joint", "load"]);
+                assert_eq!(mounts.document.length_mm, 40.);
+                assert_eq!(mounts.products[0].bolt, design.bolts[0]);
+                assert_eq!(mounts.products[1].bolt, design.bolts[1]);
+                assert_eq!(mounts.stock.remaining_mm, 11.);
+                assert!((mounts.stock.supplied_kg - mounts.stock.shanks_kg
+                    - mounts.stock.remaining_kg).abs() < 1e-12);
                 assert!(design.fit.as_ref().unwrap().holds_under_assumptions);
                 assert_eq!(product(Artifact::Scene), design.board.bytes);
                 assert_eq!(product(Artifact::Layout), serde_json::to_vec(&design.layout).unwrap());

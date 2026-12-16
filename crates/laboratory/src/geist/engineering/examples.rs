@@ -84,10 +84,13 @@ pub fn die() -> Value {
 }
 
 pub fn fastener() -> Value {
+    let bolt = super::Bolt {
+        occurrence: 1, face: 6, length_mm: 10., radius_mm: 3., density_kg_m3: 7800.,
+    };
     json!({
         "operation":"bolt",
-        "occurrence":{"occurrence":1,"face":6,"length_mm":10.0,
-            "radius_mm":3.0,"density_kg_m3":7800.0},
+        "occurrence":bolt,
+        "assembly":super::mounts::Mounts::pair(&bolt,9.,15.),
         "history":[{"6":[7,8]}],"chosen":8,"joint":Joint::default(),
         "length_mm":12.0,"grip_mm":9.0,"pocket_mm":15.0
     })

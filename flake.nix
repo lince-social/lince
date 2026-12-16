@@ -1000,6 +1000,9 @@
             export PATH
             export LINCE_BUILD_ENVIRONMENT=1
             export RUSTUP_TOOLCHAIN="${rustChannel}"
+            # Match the lifetime solver used by the packaged build and CI.
+            # Engine futures need it in the development shells as well.
+            export RUSTC_WORKSPACE_WRAPPER="''${RUSTC_WORKSPACE_WRAPPER-${rustcWorkspaceWrapper pkgs}}"
             export RUSTC_WRAPPER="''${RUSTC_WRAPPER-${pkgs.sccache}/bin/sccache}"
             export SCCACHE_CACHE_SIZE="''${SCCACHE_CACHE_SIZE:-100G}"
             export SCCACHE_IDLE_TIMEOUT="''${SCCACHE_IDLE_TIMEOUT:-0}"

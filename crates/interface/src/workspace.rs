@@ -1457,6 +1457,11 @@ fn run_command(w: &mut World, components: &Workspace, items: Items, path: &str) 
                 let _ = logout.send(());
             }
         }
+        "item.behavior" => {
+            if let Err(reason) = lince_workspace::item::controls::open_behavior(w) {
+                w.notices.push(reason.into());
+            }
+        }
         "window.properties" => {
             if !crate::records::window_properties(w) {
                 let m = components.model();

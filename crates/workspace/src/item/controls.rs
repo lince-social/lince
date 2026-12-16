@@ -5,11 +5,12 @@
 //! is hidden, not removed, when nothing is selected, so its place, its page and whether it is
 //! minimised stay until Lince closes (EM86).
 //!
-//! Two pages: **Controls** — the old Item controls' rows first (follow slope, the W × H × D
+//! The pages offer **Controls** — the old Item controls' rows first (follow slope, the W × H × D
 //! readout, depth, the size, depth, move and turn steps, material and attached light:
 //! [`super::spatial`]), then the subject's name, pinning and stacking,
 //! the compact group, scratch items, and a Sand's own settings when the Program installed them
-//! (`lince_component_hosts::SandSettings`) — and **Record properties** ([`super::properties`]). What
+//! (`lince_component_hosts::SandSettings`), **Record properties** ([`super::properties`])
+//! and **Behavior** when the shared editor is installed. What
 //! a button asks is a Stage command on the selection; the Stage answers a refusal with its
 //! reason, which the panel shows for the group commands and the notice for the others.
 
@@ -69,15 +70,17 @@ pub fn member_line(i: usize, n: usize) -> String {
 pub enum Page {
     Controls,
     Record,
+    Behavior,
 }
 
 impl Page {
-    pub const ALL: [Page; 2] = [Page::Controls, Page::Record];
+    pub const ALL: [Page; 3] = [Page::Controls, Page::Record, Page::Behavior];
 
     pub fn name(self) -> &'static str {
         match self {
             Page::Controls => "Controls",
             Page::Record => "Record properties",
+            Page::Behavior => "Behavior",
         }
     }
 }
@@ -185,6 +188,21 @@ pub fn open_page(w: &mut World, t: &Rc<ItemControls>, page: Page) {
     w.set(st.page, page);
     w.set(st.minimized, false);
     show(w, t, t.subject(w).is_some());
+}
+
+/// Keyboard, command search and Record properties resolve the same live
+/// subject as the edit panel. Opening it grants no authority to a model.
+pub fn open_behavior(w: &mut World) -> Result<(), &'static str> {
+    let unavailable = "Choose an item or a program window in Edit mode.";
+    let t = w.ext::<ItemControls>().ok_or(unavailable)?;
+    if w.ext::<properties::Behaviors>().is_none() {
+        return Err("The behavior editor is unavailable in this view.");
+    }
+    if !w.peek(t.model.edit).unwrap_or(false) || t.subject(w).is_none() {
+        return Err(unavailable);
+    }
+    open_page(w, &t, Page::Behavior);
+    Ok(())
 }
 
 /// A text button of the panel that runs a Stage command on the selection.
@@ -296,7 +314,7 @@ fn builder(t: Rc<ItemControls>) -> Builder {
 
 fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, page: Page) {
     let st = &t.controls;
-    let tabs = look::row(w, holder, 8.0);
+    let tabs = look::wrap_row(w, holder);
     w.semantics(
         tabs,
         Semantics {
@@ -306,6 +324,9 @@ fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, pa
         },
     );
     for p in Page::ALL {
+        if p == Page::Behavior && w.ext::<properties::Behaviors>().is_none() {
+            continue;
+        }
         let signal = st.page;
         let b = w.label(
             tabs,
@@ -345,6 +366,16 @@ fn body(w: &mut World, holder: NodeIdx, t: &Rc<ItemControls>, target: Placed, pa
     match page {
         Page::Controls => controls(w, content, t, target),
         Page::Record => properties::page(w, content, t, target),
+        Page::Behavior => {
+            if let Some(editor) = w.ext::<properties::Behaviors>() {
+                let model = t.model.clone();
+                look::value_label(
+                    w, content, LayoutStyle::default().w(Sizing::Fill(1.0)),
+                    BODY, INK, "Behavior subject", move |w| model.placed_name(w, target),
+                );
+                (editor.0)(w, content, target);
+            }
+        }
     }
 }
 

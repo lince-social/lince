@@ -19,7 +19,8 @@ mod learning;
 mod site;
 
 pub(super) fn selection(w: &mut World, page: NodeIdx, target: Placed) {
-    composer(w, page, Some(target));
+    w.part_key(page, "geist-authority");
+    build(w, page, Some(target));
 }
 
 pub(crate) fn composer(w: &mut World, page: NodeIdx, target: Option<Placed>) {

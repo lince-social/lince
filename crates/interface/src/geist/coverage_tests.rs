@@ -20,6 +20,7 @@ mod library_tests;
 mod simulation_tests;
 mod design_tests;
 mod scene_tests;
+mod selection_tests;
 mod document_tests;
 mod presentation_tests;
 mod saved_tests;

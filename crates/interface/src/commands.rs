@@ -16,7 +16,7 @@ use lince_workspace::palette::CommandRow;
 
 /// (id, label, scope, default chord or "" for none, takes a mouse button), in the product's
 /// order (the editor lists them so).
-const TABLE: [(&str, &str, Scope, &str, bool); 154] = [
+const TABLE: [(&str, &str, Scope, &str, bool); 155] = [
     (
         "view.overview",
         "Overview",
@@ -1044,6 +1044,14 @@ const TABLE: [(&str, &str, Scope, &str, bool); 154] = [
         "",
         false,
     ),
+    // Append new commands to preserve the wire id of every existing entry.
+    (
+        "item.behavior",
+        "Behavior for the selection",
+        Scope::Interface,
+        "",
+        false,
+    ),
 ];
 
 /// Every command that can be bound, in the editor's order.
@@ -1258,6 +1266,7 @@ pub fn unavailable(id: &str, scope: Scope, session: bool) -> Option<&'static str
                 | "edit.toggle"
                 | "edit.toggle-native"
                 | "effect.edit"
+                | "item.behavior"
         )
     {
         return None;
@@ -1638,9 +1647,9 @@ mod tests {
     #[test]
     fn the_table_is_the_products() {
         let t = table();
-        assert_eq!(t.len(), 154);
+        assert_eq!(t.len(), 155);
         let ids: std::collections::BTreeSet<&str> = t.iter().map(|c| &*c.id).collect();
-        assert_eq!(ids.len(), 154, "unique ids");
+        assert_eq!(ids.len(), 155, "unique ids");
         let count = |s: Scope| t.iter().filter(|c| c.scope == s).count();
         assert_eq!(
             [
@@ -1649,7 +1658,7 @@ mod tests {
                 count(Scope::Desktop),
                 count(Scope::Park)
             ],
-            [9, 10, 96, 39]
+            [10, 10, 96, 39]
         );
         assert!(
             unavailable("effect.edit", Scope::Interface, false).is_none(),

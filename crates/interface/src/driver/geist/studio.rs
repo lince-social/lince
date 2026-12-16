@@ -16,7 +16,7 @@ use lince_worker::Launcher;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Choice {
     Welcome,
@@ -111,7 +111,8 @@ impl Choice {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(tag = "op", content = "args", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Action {
     Control(super::control::Edit),
     Select(Choice),

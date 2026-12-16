@@ -8,7 +8,8 @@ use lince_laboratory::geist::control::{
 };
 use std::time::{Duration, Instant};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub(in crate::driver::geist) enum Operation {
     Decide,
     Demonstrate,

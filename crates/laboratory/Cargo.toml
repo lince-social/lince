@@ -46,6 +46,7 @@ lince-specimen = { path = "../specimen" }
 lince-worker = { path = "../worker" }
 # The source's identity and the retained answer's hash.
 blake3 = "=1.8.7"
+schemars.workspace = true
 serde.workspace = true
 # The standalone worker must encode nested evidence maps in the same order
 # as the desktop and server, even when built without their other dependencies.

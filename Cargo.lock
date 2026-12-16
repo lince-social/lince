@@ -7625,6 +7625,7 @@ dependencies = [
  "lince-world",
  "prost 0.14.4",
  "rustix 1.1.6",
+ "schemars 1.2.3",
  "serde",
  "serde_json",
  "sha2 0.11.1",

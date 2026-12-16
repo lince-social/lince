@@ -16,7 +16,7 @@ pub struct Candidate {
     pub score: Score,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq, schemars::JsonSchema)]
 pub enum Preference {
     Left,
     Right,

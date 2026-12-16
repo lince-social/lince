@@ -2,7 +2,7 @@
 //! plain edits. A model never receives a World, file handle, or document.
 mod files;
 mod panel;
-mod remote;
+pub(super) mod remote;
 use super::{Stop, view};
 use crate::scene_doc::network::Backend;
 use lince_laboratory::geist::{
@@ -23,7 +23,8 @@ use lince_worker::Launcher;
 pub(super) use panel::build;
 use std::{path::Path, sync::Arc};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "kebab-case")]
 pub(super) enum FileAction {
     ReadPolicy,
     ReadPackage,
@@ -46,7 +47,8 @@ pub(super) enum FileAction {
     Switch,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize, schemars::JsonSchema)]
+#[serde(tag = "op", content = "args", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Edit {
     Overview,
     Selection,

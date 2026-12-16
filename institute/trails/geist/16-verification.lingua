@@ -103,7 +103,7 @@ Paths below are relative to `crates/`. Reconcile existing implementations before
 
 The [integration workflow](../../../.github/workflows/geist.yml) builds the desktop and headless executables, worker and tests. The [example collector](../../../.github/scripts/geist_examples.py) extracts each numbered Record's Rust blocks in document order. It creates one module per stage in the disposable Actions checkout. Cargo compiles the joined test with Laboratory's own versions of Geist, Journal, Scene, Kernel and Karma. Keep the compiler's warnings enabled. The runner rejects a missing module, a stage without an executed case, a different revision or a changed binary.
 
-The current workflow runs the ordinary suite and software desktop checks. Its `measurement` input adds three optimized programs to the regular bundle. Its `separate_measurements` job builds the independent optimized harness and worker. Neither switch invokes `--full`. As part of stage 16 wire the following acceptance runs into Actions, upload their separate reports even on failure and verify each program manifest against the same revision.
+The default **acceptance** run builds the ordinary suite and a separate optimized bundle concurrently. It runs the regular suite with `--full`, rehearses the desktop in software, tests the training seeds and compares both workers against the same trial matrix. The workflow uploads the separate evidence and checks the revision, manifests and program coverage. A failed inventory check leaves a valid trial matrix available for comparison and still fails acceptance.
 
 1. Run the complete regular suite with no case filter. Keep the software-rendered desktop checks. In parallel assemble the independent optimized bundle and run the seed comparison there.
 2. After the regular matrix is available, run the optimized harness with `--full --only test-laboratory-geist --compare-matrix` followed by the regular matrix path. Repeat with `--worker` pointing at the regular desktop program. Use fresh output directories. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) gives the command. Inspect the earlier 38 unequal digests, 62 missed targets, four absent measurements and failed swing seeds separately. Never loosen a comparison to absorb a mismatch.
@@ -118,28 +118,26 @@ python3 -IB crates/laboratory/tests/geist_product.py target/geist-suite \
 
 For an independent reference run replace `--full` with `--plan-stage 02` for stage 02 or the corresponding two-digit number. Stage 16 links all examples. The full run also checks Lingua syntax and formatting, runs the particle example and the retained trials, and invokes the native suites. It preserves the individual verdicts and log hashes in `report.json` and the trial observations in `matrix.json`. Review the gaps and failed measurements separately from the test binary's exit status. A reference example cannot establish whole-scene behavior or GPU timing.
 
-For a later reference measurement select **measurement** on the manual run. Use its exact ID as `run` and check out its revision on the laptop. Download before the exclusive timing slot. When wiring the acceptance runs, publish the SHA-256 of the tarball in the job summary before upload. Set `archive_sha256` from that summary. Verify the revision and tarball before extraction. The outer artifact and the enclosed tarball have separate digests. The product runner verifies the program hashes in a fresh extraction under `target/` before relocation. Use Bash, Python 3.11 or newer and the GitHub CLI. Omit `--relocate` on a matching distribution.
+For a reference measurement use the optimized release from that integration run. Set `run` to its Actions run ID. Use a clean copy of the same revision's sources. Download before reserving the reference machine. The [downloader](../../../.github/scripts/geist_download.py) checks the workflow, revision, outer artifact, tarball, manifest and individual files. It prints the directory which contains `verified.json`. Set `verified` to that directory.
+
+```bash
+revision=$(git rev-parse HEAD)
+python3 -IB .github/scripts/geist_download.py "$run" release "$revision"
+```
+
+For each measurement choose one of `test-laboratory-geist_timing`, `test-laboratory-geist_allocations`, `test-laboratory-geist_host` or `test-cell-geist_dispatch` as `program`. Give it the whole machine from setup through cooldown. Copy the verified files first because relocation changes the executables. Keep the original archive for the other profiles.
 
 ```bash
 set -eu
-revision=$(git rev-parse HEAD)
-test "$(gh run view "$run" --json headSha --jq .headSha)" = "$revision"
-mkdir -p target
-out=$(mktemp -d "$PWD/target/geist-XXXXXXXX")
-gh run download "$run" -n "geist-suite-$revision" -D "$out"
-printf '%s  %s\n' "${archive_sha256:?Use the archive checksum from this run}" "$out/geist-suite.tar.gz" | sha256sum --check -
-tar -xzf "$out/geist-suite.tar.gz" -C "$out"
+out=$(mktemp -d "$PWD/target/geist-reference-XXXXXXXX")
+cp -a --reflink=auto "$verified/payload/programs/geist-suite" "$out/suite"
+LINCE_GEIST_EXCLUSIVE=1 python3 -IB crates/laboratory/tests/geist_product.py "$out/suite" \
+  --revision "$revision" --output "$out/evidence" --relocate --performance --only "$program"
 ```
 
-When the PC is idle, run only the optimized timing and allocation programs in isolation.
+Use the optimized desktop bundle from the focused `placement` job for the two additional isolated runs, `--placement` and `--media-memory`. Follow the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) for the exact procedure. Both work headlessly in Niri. Park presentation measurements remain deferred.
 
-```bash
-python3 -IB crates/laboratory/tests/geist_product.py "$out/geist-suite" \
-  --revision "$revision" --output "$out/evidence" --relocate --performance \
-  --only test-laboratory-geist_timing --only test-laboratory-geist_allocations
-```
-
-The bundle must contain all three release test executables. Run the seed comparison in CI with `--performance --only test-laboratory-geist_seeds`. The timing program runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The allocation program counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. The seed program compares the supervised and reinforcement runs on seeds 7, 17 and 27. Preserve losses against the reference controller. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
+Run the seed comparison in CI with `--performance --only test-laboratory-geist_seeds`. The timing program runs the alternating passive and active 50 Hz schedule on a frozen policy, records the two work rates and samples Stop during training. The allocation program counts decision-thread allocations with the same weights, without sleeping. Keep its counts separate from reference latency. The seed program compares the supervised and reinforcement runs on seeds 7, 17 and 27. Preserve losses against the reference controller. A missing executable, missing output or failed budget is an explicit failure. The runner preserves the raw files and their hashes even when a measured budget fails. Native frame and graphics performance still require the specified hardware and separate measurements.
 
 The [product runner](../../../crates/laboratory/tests/geist_product.py) records the programs, cases and checksums in `report.json`. A full run requires a unique passing verdict for every entry in `JOINS`. The retained `stage_cases` and `unconfirmed_cases` distinguish missing cases from failed cases and skipped cases. `coverage.json` counts declarations by owner, including disconnected deployments. `native-operations.jsonl` and `native-routes.json` retain the exact paged inventory and its handler links. A missing family, duplicate identity, switched inventory or inconsistent count interrupts the journey. A successful comparison of those files establishes the declared scope only. Inspect actual effects and the remaining gaps in `matrix.json` before closing acceptance.
 

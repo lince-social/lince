@@ -109,7 +109,7 @@ Use the [integration workflow](../../.github/workflows/geist.yml) and the [downl
 
 The regular bundle includes the desktop executable with Facade, a separate server executable built without interface features, the bounded worker, native tests and reference programs. The full run exercises the desktop and server independently. The `worker` case submits a training block over a private socket, restarts the server, then verifies retry, isolation and completion. The `scheduler` case enables a finite schedule from a command, checks both ticks under `--serve`, reopens the Cell and replays both tickets. The software-rendered desktop run in Actions checks the pixels skipped by the null host.
 
-For a separate optimized build, select `separate_measurements` when dispatching the integration workflow from `main`. Extract the matching `geist-release-REVISION` artifact in its own directory. Use the same runner with `--performance --only test-laboratory-geist_seeds` in CI. Save the reference PC for isolated `--performance --only test-laboratory-geist_allocations --only test-laboratory-geist_timing` runs. The manual workflow's measurement option also supports one combined bundle. Compare elapsed times only with the host, build profile, sample counts, deadlines and scheduler conditions recorded.
+The default `acceptance` run builds the optimized worker and meters alongside the regular suite. To build that bundle separately without repeating both comparisons, use `separate_measurements`. Extract the matching `geist-release-REVISION` artifact in its own directory. Use the same runner with `--performance --only test-laboratory-geist_seeds` in CI. Run the controller, allocator, host and dispatch separately with `LINCE_GEIST_EXCLUSIVE=1`, `--performance` and one `--only` selection per process. The manual workflow's measurement option also supports one combined bundle. Compare elapsed times only with the host, build profile, sample counts, deadlines and scheduler conditions recorded.
 
 ### Compare the actual executables
 
@@ -142,6 +142,17 @@ LINCE_GEIST_EXCLUSIVE=1 python3 -IB crates/laboratory/tests/geist_product.py "$p
 ```
 
 Read `test-interface-lince_interface.json` together with the test log. The clock covers submission through the private mounted preview, editable geometry, the dynamics check and adoption. It excludes physical scanout. A separate functional check exercises the same authoring path during ordinary CI.
+
+### Private file playback and memory
+
+Use a fresh copy of the same optimized `focus-placement` suite, under a scratch profile. Run by itself in a new output directory.
+
+```sh
+LINCE_GEIST_EXCLUSIVE=1 python3 -IB crates/laboratory/tests/geist_product.py "$placement_bundle" \
+  --media-memory --revision "$revision" --output target/geist-media-source --relocate
+```
+
+A fresh child reads four distinct 1080p GIF frames, a 1,024 by 1,024 PNG and 19,200 stereo PCM16 frames. Decoding those inputs once requires 37,448,704 bytes. The 24 delivery windows and ten reopens all use that same denominator. Peak resident growth from just before opening through release must stay within 149,794,816 bytes. For open and closed states independently, the maximum of the final six readings may exceed the first four's maximum by at most 25%. The report retains the source hashes, output frames, PCM and pulse counts, reservations, peak and individual readings. This path has no renderer or remote processor.
 
 ### Isolated host profiles
 

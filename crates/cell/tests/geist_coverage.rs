@@ -109,6 +109,21 @@ async fn isolate<T>(
     None
 }
 
+// Keep the private service path runnable without the larger physics,
+// collaboration and knowledge fixtures, particularly after a host change.
+async fn reviewed_service_forms_reach_local_hosts_only() {
+    let root = tempfile::tempdir().unwrap();
+    let mut receipts = management::Receipts::new();
+    let mut failures = Vec::new();
+    Box::pin(services::exercise(&mut receipts,root.path().join("services"),&mut failures)).await;
+    assert!(failures.is_empty(),"{failures:?}");
+    for key in ["services.fiote/AgentPermission","services.fiote/AssistantSend",
+        "services.connections/select","services.speech/ListeningSegment",
+        "services.voice/Speak","services.command/history"] {
+        assert!(receipts.contains_key(key),"Missing delivery {key}");
+    }
+}
+
 async fn drives_independent_native_contracts_and_records_exact_owner_receipts() {
     let (engine, home) = host().await;
     let path = std::env::var_os("LINCE_GEIST_COVERAGE_CASES")
@@ -180,6 +195,10 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(recovery,out,Box::pin(recovery::exercise(&mut out)).await);
     group!(permissions,out,Box::pin(access::permissions(&mut out)).await);
     group!(identity,out,Box::pin(identity::exercise(&mut out)).await);
+    group!(trust_claims,out,Box::pin(identity::nested::claims(&mut out)).await);
+    group!(trust_recipes,out,Box::pin(identity::nested::recipes(&mut out)).await);
+    group!(trust_custody,out,Box::pin(identity::nested::custody(&mut out)).await);
+    group!(trust_serving,out,Box::pin(identity::nested::serving(&mut out)).await);
     group!(people,out,Box::pin(access::people(&mut out)).await);
     group!(visibility,out,Box::pin(access::visibility(&mut out)).await);
     group!(predicates,out,Box::pin(transfers::predicates(&mut out)).await);
@@ -499,6 +518,7 @@ fn main() -> std::process::ExitCode {
             }
         }};
     }
+    exercise!(reviewed_service_forms_reach_local_hosts_only);
     exercise!(drives_independent_native_contracts_and_records_exact_owner_receipts);
     exercise!(dynamic_owner_must_match_its_declaration_and_withdraw_under_live_identity);
     let verdict = if failed == 0 { "ok" } else { "FAILED" };

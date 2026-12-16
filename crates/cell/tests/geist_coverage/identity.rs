@@ -12,6 +12,8 @@ use nucleus::{
     },
 };
 use transfers::fixture::{self, Person};
+#[path = "trust.rs"]
+pub(super) mod nested;
 
 fn trust(person:&Person, request:Trust)->Action {
     Action::TrustAnalysis {person:Some(person.uid.clone()),request_id:nucleus::new_uid("r"),request}

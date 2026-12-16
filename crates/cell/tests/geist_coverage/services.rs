@@ -4,6 +4,8 @@
 use super::*;
 use management::Receipts;
 use nucleus::geist::{Call,Revision};
+#[path = "assistants.rs"]
+mod assistants;
 #[path = "calls.rs"]
 mod calls;
 #[path = "documents.rs"]
@@ -72,8 +74,8 @@ async fn request(owner:&dyn Owner,out:&mut Receipts,stream:&str,member:&str,args
             "run"=>"started","history"=>"history","read"=>"output",
             "input"|"resize"|"stop"=>"ok",_=>panic!("Unexpected command request"),
         };
-        assert_eq!(result["id"],call.args["id"]);
-        assert_eq!(result["result"]["result"],expected);
+        assert_eq!(rows["id"],call.args["id"]);
+        assert_eq!(rows["result"]["result"],expected);
         out.entry(format!("services.command/{operation}")).or_insert_with(||json!({
             "kind":"private Command service",
             "digest":nucleus::json::sha256_hex(&(&call.args,&result)).unwrap(),
@@ -183,6 +185,16 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     let description=owner.handle(None,Intent::Describe(None)).await.unwrap();
     assert_eq!(description["parameters"]["act"]["action"],"Action");
     assert_eq!(description["reply_parameters"]["action_ok"]["facts"],"usize");
+    // The standalone Engine has no transport. Compare the declared fields
+    // only here, with the real service registry attached to the private Cell.
+    let report=engine.geist(None,Request::Coverage).await.unwrap();
+    for family in ["services","services.command","services.fiote","services.connections",
+        "services.speech","services.voice","replies"] {
+        let entry=&report["families"][family];
+        let fields=&entry["field_comparison"];
+        assert_eq!(entry["status"],"described","{family}: {fields}");
+        assert_eq!(fields["unresolved"],0,"{family}: {fields}");
+    }
     for invalid in [json!({"after":-1}),json!({"cursor":0}),json!(0)] {
         assert!(owner.handle(None,Intent::Read(call("feed","events",invalid))).await.is_err());
     }
@@ -231,6 +243,7 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     run!(presentation,proofs,hosts::presentation(engine,owner,&mut proofs,uid));
     run!(notifications,proofs,hosts::notifications(engine,owner,&mut proofs,uid));
     run!(assistant,proofs,hosts::assistant(cell.runtime(),&directory,&mut proofs));
+    run!(assistant_forms,proofs,assistants::exercise(cell.runtime(),&directory,&mut proofs));
     #[cfg(target_os = "linux")]
     run!(login,proofs,login::exercise(cell.runtime(),&directory,&mut proofs));
     run!(lanes,proofs,lanes(owner,&mut proofs));

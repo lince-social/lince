@@ -558,12 +558,14 @@ pub(super) async fn describe(
     }
     if name == "native" {
         return match member {
+            Some(query) if query == "mixed" => Ok(coverage::mixed::describe()),
             Some(family) => coverage::inventory()
                 .get(&family)
                 .cloned()
                 .ok_or("Unknown native family".into()),
             None => Ok(
-                json!({"families":coverage::inventory().as_object().map(|v|v.keys().collect::<Vec<_>>())}),
+                json!({"families":coverage::inventory().as_object().map(|v|v.keys().collect::<Vec<_>>()),
+                    "mixed":coverage::mixed::describe()}),
             ),
         };
     }

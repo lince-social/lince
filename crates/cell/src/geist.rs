@@ -50,12 +50,28 @@ pub(crate) struct Host {
     root: PathBuf,
     cell: String,
     resources: lab::Resources,
+    discovery: coverage::mixed::Cursors,
+    #[cfg(all(debug_assertions, target_os = "linux"))]
+    site_test_worker: std::sync::OnceLock<PathBuf>,
     graphs: graph::Cache,
     events: events::Index,
 }
 
 pub fn install(engine: &Arc<Engine>, cell_uid: String, root: PathBuf) -> Result<(), String> {
     prepare(engine, cell_uid, root).map(drop)
+}
+
+/// Mounted Interface tests use a Rust test harness with no worker entry point.
+/// Install a fresh private Cell and select its Site worker exactly once.
+#[cfg(all(debug_assertions, target_os = "linux"))]
+#[doc(hidden)]
+pub fn install_for_site_test(
+    engine: &Arc<Engine>, cell_uid: String, root: PathBuf, worker: PathBuf,
+) -> Result<(), String> {
+    let worker = worker.canonicalize().map_err(error)?;
+    if !worker.is_file() { return Err("Choose a prebuilt Site worker".into()); }
+    prepare(engine, cell_uid, root)?.site_test_worker.set(worker)
+        .map_err(|_| "A test worker was already installed".into())
 }
 
 pub(crate) fn prepare(
@@ -67,6 +83,9 @@ pub(crate) fn prepare(
         root,
         cell: cell_uid,
         resources: lab::Resources::new(engine),
+        discovery: Default::default(),
+        #[cfg(all(debug_assertions, target_os = "linux"))]
+        site_test_worker: Default::default(),
         graphs: Default::default(),
         events: Default::default(),
         changed: Default::default(),
@@ -437,6 +456,8 @@ impl engine::geist::Host for Host {
                     .await
             }
             Describe { owner, member } => owners::describe(engine, actor, owner, member).await,
+            Discover { owner, query } if owner == "native" && query.get("mixed").is_some() =>
+                coverage::mixed::page(&ctx, query).await,
             Discover { owner, query } => owners::discover(engine, actor, owner, query).await,
             Coverage => coverage::report(engine, actor).await,
             RegisterOwner { attachment, declaration } => {

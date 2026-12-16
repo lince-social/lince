@@ -164,6 +164,10 @@ pub(super) fn summary(w: &mut World, p: NodeIdx, s: Site, r: &Review, proposal: 
 }
 
 #[cfg(test)]
+#[cfg(all(debug_assertions, target_os = "linux"))]
+mod journey;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

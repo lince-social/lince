@@ -4,6 +4,7 @@ use super::*;
 use engine::geist::Intent;
 use std::{collections::BTreeSet, sync::OnceLock};
 mod index;
+pub(super) mod mixed;
 pub(super) use index::page;
 mod dynamic;
 pub(super) use dynamic::{dynamic, idle, operator};

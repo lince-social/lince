@@ -58,6 +58,8 @@ pub(super) fn distribution(values: &mut [u64]) -> Distribution {
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Batch {
+    #[serde(default)]
+    pub repetition: u8,
     pub enabled: bool,
     pub instances: usize,
     pub samples: u32,
@@ -213,6 +215,7 @@ pub(super) fn nanos(d: Duration) -> u64 {
 fn measure(
     model: &Prepared,
     instances: usize,
+    repetition: u8,
     enabled: bool,
     schedule: Schedule,
     allocations: &impl Fn() -> Option<u64>,
@@ -271,6 +274,7 @@ fn measure(
         totals.push(elapsed_ns);
     }
     Ok(Batch {
+        repetition,
         enabled,
         instances,
         samples: schedule.samples,
@@ -307,6 +311,7 @@ pub fn batches(
                 results.push(measure(
                     model,
                     instances,
+                    run,
                     enabled,
                     schedule,
                     &allocations,

@@ -1,5 +1,7 @@
 //! The allocator belongs only to this instrumented test executable.
 mod measurement;
+#[path = "measurement/schedule.rs"]
+mod schedule;
 use lince_laboratory::geist::learning::performance;
 use serde::Serialize;
 use serde_json::json;
@@ -105,69 +107,6 @@ fn cycle(bytes: &[u8], roles: usize, repetition: u8) -> Cycle {
     }
 }
 
-fn complete(
-    baseline: &[performance::Batch],
-    owners: &[performance::OwnerBatch],
-    schedule: performance::Schedule,
-) -> bool {
-    use performance::Path;
-    let repetitions = usize::from(schedule.repetitions);
-    if baseline.len() != 6 * repetitions || owners.len() != 12 * repetitions {
-        return false;
-    }
-    for roles in [1, 10, 100] {
-        for enabled in [false, true] {
-            let n = baseline
-                .iter()
-                .filter(|r| {
-                    r.instances == roles
-                        && r.enabled == enabled
-                        && r.samples == schedule.samples
-                        && !r.wall_paced
-                        && r.refusals == 0
-                })
-                .count();
-            if n != repetitions {
-                return false;
-            }
-        }
-        let mut expected = None;
-        for repetition in 0..schedule.repetitions {
-            for route in [
-                Path::Passive,
-                Path::Reference,
-                Path::Prepared,
-                Path::Checked,
-            ] {
-                let Some(row) = owners
-                    .iter()
-                    .find(|r| r.roles == roles && r.repetition == repetition && r.route == route)
-                else {
-                    return false;
-                };
-                if row.samples != schedule.samples
-                    || row.wall_paced
-                    || row.skipped != 0
-                    || row.duplicate != 0
-                    || row.refusals != 0
-                    || row.hot_model_loads != 0
-                {
-                    return false;
-                }
-                if route != Path::Passive
-                    && (row.model_loads == 0
-                        || row.shared_instances != roles
-                        || row.owner_calls == 0
-                        || expected.replace(row.trace).is_some_and(|d| d != row.trace))
-                {
-                    return false;
-                }
-            }
-        }
-    }
-    true
-}
-
 #[test]
 #[ignore = "requires the release measurement suite"]
 fn decision_thread_uses_reserved_storage() {
@@ -183,7 +122,7 @@ fn decision_thread_uses_reserved_storage() {
     let batches = performance::batches(&policy, schedule, meter::read, || false).unwrap();
     let bytes = measurement::frozen();
     let shared = performance::owner_batches(&bytes, schedule, meter::read, || false).unwrap();
-    let coverage = complete(&batches, &shared, schedule);
+    let coverage = schedule::complete(&batches, &shared, schedule, false);
     let mut cycles = Vec::with_capacity(3 * usize::from(schedule.repetitions));
     for roles in [1, 10, 100] {
         for repetition in 0..schedule.repetitions {

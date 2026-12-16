@@ -128,7 +128,7 @@ impl Active {
                 let decision=controller.tick(&mut *owner,now)?;
                 row.node=Some(ns(start));
                 row.total=ns(begin);
-                assert_eq!(decision,Decision::Applied);
+                if decision!=Decision::Applied { return Err("Scheduled axis decision was not applied".into()); }
             }
         }
         Ok(row)
@@ -148,11 +148,14 @@ impl Active {
     }
 }
 
-fn assert_observed(b:&Bench<'_>,count:u64,x:f64,k:f64,bias:f64){
+fn observed(b:&Bench<'_>,count:u64,x:f64,k:f64,bias:f64)->bool {
     let axis=b.axis.0.lock().unwrap();
-    assert_eq!(axis.applications,count,"missing or repeated command");
-    let value=axis.level.unwrap();
-    assert!((value-(x*k+bias)).abs()<=TOLERANCE && value.abs()<=0.5);
+    axis.applications==count && axis.level.is_some_and(|value|
+        (value-(x*k+bias)).abs()<=TOLERANCE && value.abs()<=0.5)
+}
+
+fn assert_observed(b:&Bench<'_>,count:u64,x:f64,k:f64,bias:f64){
+    assert!(observed(b,count,x,k,bias),"Missing, repeated or incorrect command {count}");
 }
 
 // Reconcile the actual wire counts at both ends. A forwarded command uses
@@ -268,11 +271,21 @@ async fn measure(b:&Bench<'_>,route:Route,k:f64,bias:f64,rep:usize)->Value {
     for i in 0..CALLS {
         let scheduled=start+Duration::from_nanos(i*PERIOD);
         std::thread::sleep(scheduled.saturating_duration_since(Instant::now()));
-        let late=ns(scheduled);
         let x=FIXTURE[i as usize % FIXTURE.len()];
-        let call=active.invoke(b,1+SINGLE+WARMUP+i,x).await.unwrap();
+        let call=match active.invoke(b,1+SINGLE+WARMUP+i,x).await {
+            Ok(call)=>call,
+            Err(_) if route==Route::Prepared=>break,
+            Err(e)=>panic!("Dispatch failed at {i}: {e}"),
+        };
+        // Account for the entire interval from absolute due time to
+        // completion, including any interruption before invoke started.
+        let late=ns(scheduled).saturating_sub(call.total);
+        if !observed(b,2+SINGLE+WARMUP+i,x,k,bias) {
+            // Retain the incomplete series for the post-write verdict.
+            if route==Route::Prepared { break; }
+            panic!("Missing, repeated or incorrect command at {i}");
+        }
         rows.push(call,late);
-        assert_observed(b,2+SINGLE+WARMUP+i,x,k,bias);
         if route.command(){ add(&mut provider,load(&stats_file)); }
     }
     let elapsed=ns(start);
@@ -280,7 +293,7 @@ async fn measure(b:&Bench<'_>,route:Route,k:f64,bias:f64,rep:usize)->Value {
     let owner=b.axis.0.lock().unwrap().counters();
     let owner_delta:Stats=delta(serde_json::from_value(owner).unwrap(),
         serde_json::from_value(owner_initial).unwrap());
-    assert_eq!(owner_delta["owner_applications"],CALLS);
+    if route!=Route::Prepared { assert_eq!(owner_delta["owner_applications"],CALLS); }
     if route.command() {
         assert_eq!(provider["process_launches"],CALLS);
         assert_eq!(provider["model_loads"],if route==Route::Command && bias!=0. {CALLS}else{0});
@@ -371,17 +384,7 @@ async fn workload(linear:bool,performance:bool,ticks:u64)->Value {
                 reports.push(record);
             }
         }
-        for path in paths {
-            let profile=format!("{path:?}");
-            let samples=reports.iter().filter(|v|v["path"]==profile).collect::<Vec<_>>();
-            assert_eq!(samples.len(),REPETITIONS);
-            let worst=|pointer:&str|samples.iter().map(|r|r.pointer(pointer).unwrap().as_u64().unwrap()).max().unwrap();
-            let p99=worst("/sustained/end_to_end_ns/p99");
-            let missed=worst("/sustained/missed_20ms");
-            summary.push(json!({"path":profile,"worst_sustained_p99_ns":p99,
-                "worst_single_p99_ns":worst("/single/end_to_end_ns/p99"),
-                "worst_misses":missed,"meets_controller_budget":p99<=1_000_000 && missed==0}));
-        }
+        summary.extend(paths.map(|path|metrics::summarize(&reports,path)));
     }
     let observed=bench.service.stats();
     assert_eq!(observed["model_loads"],initial["model_loads"]);
@@ -393,6 +396,7 @@ async fn workload(linear:bool,performance:bool,ticks:u64)->Value {
 }
 
 pub(super) async fn equal_dispatch_outputs_and_release(performance:bool) {
+    if !performance { metrics::check_summary(); }
     let ticks=if performance {
         let output=std::process::Command::new("getconf").arg("CLK_TCK").output().unwrap();
         assert!(output.status.success());
@@ -402,15 +406,17 @@ pub(super) async fn equal_dispatch_outputs_and_release(performance:bool) {
     let affine=workload(true,performance,ticks).await;
     if performance {
         let out=std::env::var_os("LINCE_GEIST_MEASUREMENT").unwrap();
+        let within=metrics::prepared_budget_met(&echo,&affine);
         let report=json!({
             "version":2,"period_ns":PERIOD,"clock_ticks_per_second":ticks,"repetitions":REPETITIONS,
             "input_cycle":FIXTURE,"tolerance":TOLERANCE,"output_limit":0.5,
             "platform":std::env::consts::ARCH,
             "worker_sha256":nucleus::fact::sha256_hex(WORKER),
-            "echo":echo,"affine":affine,
+            "echo":echo,"affine":affine,"prepared_budget_met":within,
             "accounting":[
                 "Each fixture has one persistent server. Command Client and Service use that same server.",
                 "Single calls have no scheduled backlog. Each sustained block has its own absolute start and no overlapping work.",
+                "Only sustained Prepared repetitions determine the controller verdict. Single-call costs and the other paths are comparisons.",
                 "A cold call starts a new activation. Content-addressed host caches and the shared calculator can already be warm.",
                 "A failed 50 Hz target describes that path on this fixture. It does not change a saved route or attribute time to the shell.",
                 "Python stats writes are included. Counter reads between decisions contribute to subsequent lateness.",
@@ -426,5 +432,6 @@ pub(super) async fn equal_dispatch_outputs_and_release(performance:bool) {
             ]
         });
         serde_json::to_writer_pretty(fs::File::create_new(out).unwrap(),&report).unwrap();
+        assert!(within,"Incomplete Prepared dispatch or sustained controller budget miss. See both workloads in the report.");
     }
 }

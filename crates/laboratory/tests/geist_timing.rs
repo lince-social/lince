@@ -1,5 +1,7 @@
 //! Run only on the reference host with prebuilt release binaries.
 mod measurement;
+#[path = "measurement/schedule.rs"]
+mod schedule;
 #[path = "measurement/stops.rs"]
 mod stops;
 use lince_laboratory::geist::learning::performance;
@@ -34,9 +36,11 @@ fn sustained_decisions_and_work_rates() {
         && rates[0].physics_steps == 38_000
         && planning.snapshots == 100
         && planning.exhaustive.over_20_ms == 0;
-    let within = batches
-        .iter()
-        .all(|b| b.decisions.p99_ns <= 1_000_000 && b.deadline_misses == 0 && b.refusals == 0)
+    let coverage = schedule::complete(&batches, &shared, schedule, true);
+    let within = coverage
+        && batches
+            .iter()
+            .all(|b| b.decisions.p99_ns <= 1_000_000 && b.deadline_misses == 0 && b.refusals == 0)
         && shared
             .iter()
             .filter(|b| b.route == performance::Path::Prepared)
@@ -50,7 +54,7 @@ fn sustained_decisions_and_work_rates() {
             "elapsed":swing_time,"trials":swings,"real_time_met":real_time},
         "stop_samples":stops.cooperative,"stop":stops,"stop_budget_met":stop_met,
         "bell_budget_met":bell_met,"decision_budget_met":within,
-        "timing_budget_met":within && stop_met && real_time && bell_met}),
+        "schedule_and_traces_verified":coverage,"timing_budget_met":within && stop_met && real_time && bell_met}),
     );
     assert_eq!(planning.snapshots, 100);
     assert!(planning.owner_steps > planning.verification_steps);

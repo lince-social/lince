@@ -584,6 +584,46 @@ fn local_and_delegated_greetings_match_and_parent_cancellation_wins() {
 }
 
 #[test]
+fn saturated_skill_queue_retires_the_whole_chain_without_refunding_its_budget() {
+    let offer = skills::Offer {
+        target: 5,
+        rights: Rights::READ.with(Rights::PUSH).with(Rights::TORQUE).with(Rights::LIFT),
+        revision: 1,
+        until_ns: 100,
+    };
+    // Four nested requests, sixty independent requests, then exactly four
+    // more admissions. Refused requests must not spend the shared budget.
+    let mut queue = skills::Calls::new(68);
+    let welcome = br#"{"skill":"welcome","target":5,"version":1}"#;
+    let follow = br#"{"skill":"follow","target":5,"version":1}"#;
+    let brace = br#"{"skill":"brace","target":5,"version":1}"#;
+    let hover = br#"{"skill":"hover","target":5,"version":1,"height_m":1}"#;
+    let wait = br#"{"skill":"wait","target":5,"version":1}"#;
+    let parent = queue.invoke(None, offer, welcome, 0).unwrap();
+    let child = queue.invoke(Some(parent.id), offer, follow, 1).unwrap();
+    let third = queue.invoke(Some(child.id), offer, brace, 2).unwrap();
+    let fourth = queue.invoke(Some(third.id), offer, hover, 3).unwrap();
+    // A fifth distinct skill has enough rights and time, but exceeds depth.
+    assert!(queue.invoke(Some(fourth.id), offer, wait, 4).is_err());
+    let other = queue.invoke(None, offer, wait, 5).unwrap();
+    for _ in 1..60 {
+        queue.invoke(None, offer, wait, 5).unwrap();
+    }
+    assert!(queue.invoke(None, offer, wait, 6).is_err());
+    queue.cancel(parent.id);
+    for old in [parent, child, third, fourth] {
+        assert!(queue.complete(old.id, offer, 7).is_err());
+    }
+    for _ in 0..4 {
+        queue.invoke(None, offer, wait, 8).unwrap();
+    }
+    let unrelated = queue.complete(other.id, offer, 9).unwrap();
+    assert_eq!(unrelated.receipt().id, other.id);
+    // One slot is now free. Cancellation freed space, never spent work.
+    assert!(queue.invoke(None, offer, wait, 10).is_err());
+}
+
+#[test]
 fn performance_harness_exercises_all_scales_without_timing_assertions() {
     use performance::{Schedule, batches, stop_latency};
     let model = Network::new(Schema::AngleRateTarget, 7);
@@ -592,13 +632,14 @@ fn performance_harness_exercises_all_scales_without_timing_assertions() {
     let schedule = Schedule {
         samples: 2,
         warmup: 1,
-        repetitions: 1,
+        repetitions: 2,
         wall_paced: false,
     };
     let reports = batches(&prepared, schedule, || None, || false).unwrap();
-    assert_eq!(reports.len(), 6);
-    for (pair, instances) in reports.chunks_exact(2).zip([1, 10, 100]) {
-        assert_eq!(pair[0].instances, instances);
+    assert_eq!(reports.len(), 12);
+    for (index, pair) in reports.chunks_exact(2).enumerate() {
+        let instances = [1, 10, 100][index / 2];
+        assert!(pair.iter().all(|r| r.instances == instances && r.repetition as usize == index % 2));
         assert_ne!(pair[0].enabled, pair[1].enabled);
         assert_eq!(pair[1].refusals, 0);
         assert_eq!(pair[1].allocation_count, None);

@@ -1,5 +1,7 @@
 use super::*;
 
+const P99_LIMIT_NS: u64 = 1_000_000;
+
 pub(super) fn ns(start:Instant)->u64 {
     u64::try_from(start.elapsed().as_nanos()).unwrap()
 }
@@ -44,7 +46,7 @@ impl Series {
         self.queue.push(queue_ns);
         self.total.push(row.total);
         self.bytes+=row.bytes;
-        self.over_one_ms+=usize::from(row.total>1_000_000);
+        self.over_one_ms+=usize::from(row.total>P99_LIMIT_NS);
         let elapsed=queue_ns+row.total;
         self.misses+=usize::from(elapsed>PERIOD);
         self.max_late_ns=self.max_late_ns.max(elapsed.saturating_sub(PERIOD));
@@ -54,13 +56,81 @@ impl Series {
         let n=self.total.len();
         let elapsed=distribution(self.total);
         json!({"calls":n,"end_to_end_ns":elapsed,
-            "meets_1ms_p99":elapsed["p99"].as_u64().unwrap()<=1_000_000,
+            "meets_1ms_p99":elapsed["p99"].as_u64().is_some_and(|n|n<=P99_LIMIT_NS),
             "calls_over_1ms":self.over_one_ms,
             "wake_and_backlog_ns":distribution(self.queue),
             "input_envelope_ns":distribution(self.conversion),
             "cell_processor_ns":distribution(self.node),"graph_payload_bytes":self.bytes,
             "missed_20ms":self.misses,"worst_lateness_ns":self.max_late_ns})
     }
+}
+
+// Compare each repetition separately. A fast call cannot compensate for a
+// missed scheduled boundary, or for a call that never reached the owner.
+pub(super) fn summarize(reports:&[Value],route:Route)->Value {
+    let path=format!("{route:?}");
+    let rows=reports.iter().filter(|r|r["path"]==path).collect::<Vec<_>>();
+    let worst=|pointer:&str|rows.iter()
+        .filter_map(|r|r.pointer(pointer)?.as_u64()).max();
+    let complete=rows.len()==REPETITIONS && (1..=REPETITIONS).all(|rep|
+        rows.iter().any(|r|r["repetition"]==rep as u64));
+    let sustained=complete && rows.iter().all(|r| {
+        let s=&r["sustained"];
+        r["warmup_calls"]==WARMUP && s["calls"]==CALLS && r["owner"]["owner_applications"]==CALLS
+            && s["end_to_end_ns"]["p99"].as_u64().is_some_and(|n|n<=P99_LIMIT_NS)
+            && s["missed_20ms"]==0 && s["worst_lateness_ns"]==0
+    });
+    let single=complete && rows.iter().all(|r|r["single"]["calls"]==SINGLE
+        && r["single"]["end_to_end_ns"]["p99"].as_u64().is_some_and(|n|n<=P99_LIMIT_NS));
+    json!({"path":path,"worst_sustained_p99_ns":worst("/sustained/end_to_end_ns/p99"),
+        "worst_single_p99_ns":worst("/single/end_to_end_ns/p99"),
+        "meets_single_p99":single,"worst_misses":worst("/sustained/missed_20ms"),
+        "meets_controller_budget":sustained})
+}
+
+pub(super) fn prepared_budget_met(echo:&Value,affine:&Value)->bool {
+    [echo,affine].iter().all(|task|task["worst_runs"].as_array().is_some_and(|rows| {
+        let mut prepared=rows.iter().filter(|r|r["path"]=="Prepared");
+        prepared.next().is_some_and(|r|r["meets_controller_budget"]==true)
+            && prepared.next().is_none()
+    }))
+}
+
+// The dispatch executable uses its own harness. Exercise the report gate
+// during ordinary equivalence checks without sleeping or measuring a host.
+pub(super) fn check_summary() {
+    let mut rows=(1..=REPETITIONS).map(|rep|json!({
+        "path":"Prepared", "repetition":rep, "warmup_calls":WARMUP,
+        "owner":{"owner_applications":CALLS},
+        "single":{"calls":SINGLE,"end_to_end_ns":{"p99":P99_LIMIT_NS+1}},
+        "sustained":{"calls":CALLS,"end_to_end_ns":{"p99":P99_LIMIT_NS},
+            "missed_20ms":0,"worst_lateness_ns":0}
+    })).collect::<Vec<_>>();
+    let check=|rows:&[Value]|summarize(rows,Route::Prepared);
+    assert_eq!(check(&rows)["meets_controller_budget"],true);
+    assert_eq!(check(&rows)["meets_single_p99"],false);
+    assert_eq!(check(&rows[1..])["meets_controller_budget"],false);
+    let pass=json!({"worst_runs":[check(&rows),summarize(&rows,Route::Command)]});
+    let fail=json!({"worst_runs":[check(&rows[1..])]});
+    assert!(prepared_budget_met(&pass,&pass));
+    assert!(!prepared_budget_met(&pass,&fail));
+    assert!(!prepared_budget_met(&fail,&pass));
+    for (key,bad) in [
+        ("/repetition",1),("/owner/owner_applications",CALLS-1),
+        ("/sustained/calls",CALLS-1),("/sustained/end_to_end_ns/p99",P99_LIMIT_NS+1),
+        ("/sustained/missed_20ms",1),("/sustained/worst_lateness_ns",1),
+    ] {
+        let old=rows[2].pointer_mut(key).unwrap().take();
+        assert_eq!(check(&rows)["meets_controller_budget"],false,"missing {key}");
+        *rows[2].pointer_mut(key).unwrap()=json!(bad);
+        assert_eq!(check(&rows)["meets_controller_budget"],false,"invalid {key}");
+        *rows[2].pointer_mut(key).unwrap()=old;
+    }
+    let mut series=Series::with_capacity(1);
+    series.push(Call{total:1,..Call::default()},PERIOD);
+    let late=series.into_json();
+    assert_eq!(late["meets_1ms_p99"],true);
+    assert_eq!(late["missed_20ms"],1);
 }
 
 #[derive(Clone, Copy)]

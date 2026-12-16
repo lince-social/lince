@@ -122,6 +122,14 @@ mod privacy;
 async fn isolated_provider_sessions() {
     use tokio::io::{AsyncReadExt,AsyncWriteExt};
     use tokio::net::{UnixListener,UnixStream};
+    use tokio::time::{Duration,timeout};
+    #[derive(Clone,Copy,Debug)]
+    enum Reply { Healthy, Stale, WrongRevision, Repeat, WrongSession, Mixed, TooMany, Disconnected }
+    use Reply::*;
+    // Each row requires a fresh negotiation. Only complete valid results
+    // permit a second request on the same connection.
+    let rounds = [(Healthy,2), (Stale,2), (WrongRevision,1), (Repeat,1), (WrongSession,1),
+        (Mixed,1), (TooMany,1), (Disconnected,1), (Healthy,2)];
     async fn receive(stream:&mut UnixStream)->Value {
         let n=stream.read_u32().await.unwrap();
         assert!(n<65536);
@@ -144,19 +152,62 @@ async fn isolated_provider_sessions() {
     ctx.provider(None,"demo".into(),Some(socket.display().to_string())).await.unwrap();
     let server=tokio::spawn(async move {
         let mut previous=Value::Null;
-        for round in 0..2 {
+        for (last,count) in rounds {
             let (mut stream,_)=listener.accept().await.unwrap();
-            let hello=receive(&mut stream).await;
+            let mut hello=receive(&mut stream).await;
             assert_ne!(hello["session"],previous);
             previous=hello["session"].clone();
+            assert_eq!(hello["requests"],1);
+            assert_eq!(hello["cancel"],"disconnect");
+            if matches!(last,WrongRevision) { hello["revision"]=json!("old"); }
             send(&mut stream,hello).await;
-            for n in 0..2 {
+            for n in 0..count {
+                if matches!(last,WrongRevision) { break; }
                 let mut req=receive(&mut stream).await;
                 assert_eq!(req["session"],previous);
+                let progress=|ppm:u32| json!({"version":2,"session":req["session"],
+                    "ticket":req["ticket"],"schema":req["schema"],"revision":req["revision"],
+                    "progress_ppm":ppm});
+                if n+1==count {
+                    match last {
+                        Repeat => {
+                            send(&mut stream,progress(10)).await;
+                            send(&mut stream,progress(10)).await;
+                            break;
+                        }
+                        WrongSession => {
+                            let mut stale=progress(100);
+                            stale["session"]=json!("old");
+                            send(&mut stream,stale).await;
+                            break;
+                        }
+                        Mixed => {
+                            let mut mixed=progress(1_000_000);
+                            mixed["outputs"]=json!({"ready":true});
+                            send(&mut stream,mixed).await;
+                            break;
+                        }
+                        Disconnected => {
+                            send(&mut stream,progress(1_000_000)).await;
+                            stream.shutdown().await.unwrap();
+                            break;
+                        }
+                        TooMany => {
+                            for i in 1..=65 { send(&mut stream,progress(i)).await; }
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+                // The full progress allowance still permits a final result.
+                for i in 1..=64 { send(&mut stream,progress(i * 15_625)).await; }
                 req["outputs"]=json!({"ready":true});
-                if round==1 && n==1 { req["ticket"]=json!("another"); }
+                if n+1==count && matches!(last,Stale) { req["ticket"]=json!("another"); }
                 send(&mut stream,req).await;
             }
+            let mut byte=[0u8];
+            assert_eq!(timeout(Duration::from_secs(10),stream.read(&mut byte))
+                .await.unwrap().unwrap(),0,"Session not retired after {last:?}");
         }
     });
     let mut graph=json!(Graph::direct());
@@ -164,19 +215,38 @@ async fn isolated_provider_sessions() {
         "name":"demo","persistent":true,"read_only":true});
     let id=enable(&ctx,json!({"name":"Session","budget_ms":5000,"runtime":{"graph":graph},
         "reads":{},"result":{"read":"/model/ready"}})).await;
-    for n in 0..4 {
-        if n==2 {
+    for (round,(last,count)) in rounds.into_iter().enumerate() {
+        for n in 0..count {
+            let ticket=format!("test-{round}-{n}");
+            let result=ctx.invoke(id.clone(),ticket.clone(),Value::Null,false,None).await;
+            if n+1!=count || matches!(last,Healthy) {
+                let t=result.unwrap();
+                assert_eq!(t.decision.result,true);
+                assert_eq!(t.usage.unwrap().calls,1);
+                continue;
+            }
+            let reason=result.unwrap_err();
+            let expected=match last {
+                WrongRevision => reason.contains("did not negotiate"),
+                Stale | WrongSession => reason.contains("Stale or incompatible"),
+                Repeat | Mixed => reason.contains("Unexpected progress"),
+                TooMany => reason.contains("progress message limit"),
+                Disconnected => reason.to_lowercase().contains("eof") || reason.contains("end of file"),
+                Healthy => unreachable!(),
+            };
+            assert!(expected,"{last:?}: {reason}");
+            assert!(ctx.store.get(&id).unwrap().pending.is_none());
+            // Repeating the failed ticket does not spend the returned credit.
+            assert_eq!(ctx.invoke(id.clone(),ticket,Value::Null,false,None).await.unwrap_err(),
+                "Private decision");
+        }
+        if round==0 {
             ctx.change(id.clone(),Change::Pause).await.unwrap();
             ctx.change(id.clone(),Change::Resume).await.unwrap();
         }
-        let result=ctx.invoke(id.clone(),format!("test-{n}"),Value::Null,false,None).await;
-        if n==3 { assert!(result.is_err()); } else {
-            let t=result.unwrap();
-            assert_eq!(t.decision.result,true);
-            assert_eq!(t.usage.unwrap().calls,1);
-        }
     }
-    server.await.unwrap();
+    ctx.change(id,Change::Release).await.unwrap();
+    timeout(Duration::from_secs(10),server).await.unwrap().unwrap();
 }
 
 

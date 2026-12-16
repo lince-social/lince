@@ -7,6 +7,28 @@ use lince_laboratory::geist::control::{
     scene::motion::Utterance,
 };
 
+async fn generated_event(f: &mut Fixture, start: &Call) -> Value {
+    let before = events::latest(f.stage.w());
+    let guard = f.owner(Intent::Check(start.clone())).await.unwrap();
+    f.owner(apply(start,guard["guard"].clone())).await.unwrap();
+    let receipt = tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            f.stage.pump();
+            let observed = events::latest(f.stage.w());
+            if observed != before { break observed; }
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    }).await.expect("No live generated audio decision");
+    assert_eq!(receipt[0]["status"],"committed","{receipt}");
+    assert_eq!(receipt.as_array().unwrap().len(),1);
+    receipt[0].clone()
+}
+
+async fn stop_source(f: &mut Fixture, stop: &Call) {
+    let guard = f.owner(Intent::Check(stop.clone())).await.unwrap();
+    f.owner(apply(stop,guard["guard"].clone())).await.unwrap();
+}
+
 pub(super) async fn audio(f: &mut Fixture, impulse: &Call, reference: &str) {
     let speaker = f.button(3).subject;
     let sound = Call {subject:speaker.clone(),part:vec!["media".into()],..desktop("event",Value::Null)};
@@ -44,20 +66,9 @@ pub(super) async fn audio(f: &mut Fixture, impulse: &Call, reference: &str) {
         }]})).await;
     let spec = Spec {size:[32,16],frames:100,hidden:true,max_age_ms:500,..Spec::default()};
     let start = Call {subject:speaker.clone(),..desktop("media/start", json!(spec))};
-    let before = events::latest(f.stage.w());
-    let guard = f.owner(Intent::Check(start.clone())).await.unwrap();
-    f.owner(apply(&start, guard["guard"].clone())).await.unwrap();
-    let latest = tokio::time::timeout(Duration::from_secs(10),async {
-        loop {
-            f.stage.pump();
-            let result = events::latest(f.stage.w());
-            if result != before { break result; }
-            tokio::time::sleep(Duration::from_millis(1)).await;
-        }
-    }).await.expect("No live generated audio decision");
-    assert_eq!(latest[0]["status"],"committed","{latest}");
-    assert_eq!(latest[0]["binding"],binding);
-    let trace = f.ok(json!({"do":"replay","binding":binding,"ticket":latest[0]["ticket"]})).await;
+    let latest = generated_event(f, &start).await;
+    assert_eq!(latest["binding"],binding);
+    let trace = f.ok(json!({"do":"replay","binding":binding,"ticket":latest["ticket"]})).await;
     assert_eq!(trace["matches"],true);
     assert_eq!(trace["external_calls"],0);
     let event = &trace["trace"]["event"];
@@ -71,15 +82,47 @@ pub(super) async fn audio(f: &mut Fixture, impulse: &Call, reference: &str) {
     let generated = f.consequence(&listener,impulse).await;
     assert_eq!(jump(&generated),reference);
     f.discard(&generated).await;
-    let retired = f.lease.emitter().capture(sound, event["source"].clone(), "pulse",
+    let retired = f.lease.emitter().capture(sound.clone(), event["source"].clone(), "pulse",
         event["payload"].clone()).unwrap();
     let stop = Call {subject:speaker,..desktop("media/stop", Value::Null)};
-    let guard = f.owner(Intent::Check(stop.clone())).await.unwrap();
-    f.owner(apply(&stop, guard["guard"].clone())).await.unwrap();
+    stop_source(f, &stop).await;
     assert!(f.deliver(retired).await[0]["refused"].is_string());
     assert!(f.engine.run_due_effects().await.unwrap().is_empty());
     let history = f.ok(json!({"do":"history","binding":listener})).await;
     assert_eq!(history.as_array().unwrap().len(),2);
+    f.ok(json!({"do":"change","change":"release","binding":binding})).await;
+
+    // An event condition has an identity even when the scalar did not
+    // change. Two independent recordings restart their sequence at zero.
+    // Each should produce one distinct, replayable effect on the same part.
+    let direct = f.enable(json!({"name":"Respond once per final utterance","reads":{"audio":sound},
+        "runtime":{"graph":graph},"actions":[{"call":impulse,"when":{"all":[
+            {"read":"/event/payload/final"},
+            {"not":{"less":[{"read":"/event/payload/score"},{"literal":0.90}]}}
+        ]}}]})).await;
+    let mut generations = std::collections::BTreeSet::new();
+    let mut tickets = std::collections::BTreeSet::new();
+    for _ in 0..2 {
+        let next = generated_event(f,&start).await;
+        assert_eq!(next["binding"],direct);
+        let ticket = next["ticket"].as_str().unwrap();
+        assert!(tickets.insert(ticket.to_owned()));
+        let trace = f.replay(&direct,ticket,impulse).await;
+        let observed = &trace["event"];
+        assert!(generations.insert(observed["source"]["generation"].as_str().unwrap().to_owned()));
+        assert_eq!(observed["payload"]["sequence"],event["payload"]["sequence"]);
+        assert_eq!(observed["payload"]["score"],event["payload"]["score"]);
+        assert_eq!(jump(&trace),reference);
+        f.discard(&trace).await;
+        stop_source(f,&stop).await;
+        // Replaying the retained decision after source revocation must
+        // reproduce the same receipt without reactivating the owner.
+        assert_eq!(f.replay(&direct,ticket,impulse).await,trace);
+        assert!(f.owner(Intent::Check(impulse.clone())).await.is_ok());
+    }
+    let history = f.ok(json!({"do":"history","binding":direct})).await;
+    assert_eq!(history.as_array().unwrap().len(),2);
+    f.ok(json!({"do":"change","change":"release","binding":direct})).await;
     #[cfg(unix)]
     Box::pin(personalities(f,score)).await;
 }

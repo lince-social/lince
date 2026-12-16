@@ -677,6 +677,54 @@ fn wind_and_controller_share_one_runge_kutta_quadrature() {
 }
 
 #[test]
+fn manual_and_welcome_reuse_one_selected_joint_without_resetting_its_cooldown() {
+    let (doc, ids) = arm_mechanism();
+    let original = doc.clone();
+    let mut hinge = Hinge::bind(
+        &doc,
+        &Occurrence::top(ids.arm),
+        "Shoulder",
+        Pendulum::default(),
+        Freedom::Both,
+        1,
+    )
+    .unwrap();
+    let manual = hinge.access();
+    let first = hinge
+        .act(&doc, 1, Decision::Apply(Command::Impulse(0.1)))
+        .unwrap();
+    assert!(first.accepted);
+    assert_eq!(first.measured, Some(0.1));
+    hinge.advance(49 * MS).unwrap();
+    let before = hinge.preview();
+
+    hinge.switch(&doc, 2, Freedom::Impulse).unwrap();
+    let rule = hinge.access();
+    assert_ne!(manual.actor, rule.actor);
+    assert_eq!(manual.reads, rule.reads);
+    assert_eq!(manual.membership, rule.membership);
+    assert_eq!(hinge.preview().motion, before.motion);
+    assert_eq!(hinge.preview().last_push_ns, Some(0));
+    assert_eq!(hinge.welcome(&doc, 2, true).unwrap().reason, Reason::Passed);
+    assert_eq!(hinge.preview().motion, before.motion);
+    hinge.advance(5 * SECOND - before.at_ns).unwrap();
+    let rate = hinge.preview().motion.rate;
+    let welcomed = hinge.welcome(&doc, 2, true).unwrap();
+    assert!(welcomed.accepted);
+    assert!((hinge.preview().motion.rate - rate - 0.2).abs() < 1e-12);
+
+    let motion = hinge.preview().motion;
+    hinge.switch(&doc, 3, Freedom::Both).unwrap();
+    let again = hinge
+        .act(&doc, 3, Decision::Apply(Command::Impulse(0.1)))
+        .unwrap();
+    assert_eq!(again.reason, Reason::Cooldown);
+    assert_eq!(hinge.preview().motion, motion);
+    assert_eq!(hinge.preview().last_push_ns, Some(5 * SECOND));
+    assert_eq!(doc, original);
+}
+
+#[test]
 fn an_old_sender_cannot_cancel_a_fresh_hinge_role() {
     let (doc, ids) = arm_mechanism();
     let mut h = Hinge::bind(

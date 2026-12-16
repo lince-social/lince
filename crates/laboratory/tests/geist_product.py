@@ -181,6 +181,9 @@ JOINS = {
            "geist_preview_requires_a_recorded_reply_and_never_changes_live_state",
            "karma_is_a_self_contained_wind_product_after_reopening"),
     "09": ("clockwise_angles_wrap_at_the_half_open_boundary",
+           "saturated_skill_queue_retires_the_whole_chain_without_refunding_its_budget",
+           "reserve_both_numerical_lanes_before_preparing_and_never_evict_a_lease",
+           "numerical_admission_requires_consistent_worker_costs_and_unwinds_on_cancellation",
            "import_refuses_unsupported_operations_and_bad_shapes_before_runtime",
            "internal_export_is_independent_of_training_state",
            "independently_fitted_onnx_matches_workers_decoding_masks_and_offline_reload",
@@ -207,6 +210,10 @@ JOINS = {
            "a_lost_worker_ack_is_inspected_before_the_next_distinct_block",
            "a_private_worker_pins_one_principal_and_cannot_act_as_its_cell"),
     "10": ("trained_multistep_forecast_carries_fixed_inputs_through_owner_and_export",
+           "retained_inputs_fit_four_levels_and_charge_the_shared_work_budget",
+           "retained_inputs_are_canonical_and_bounded_on_both_sides_of_the_wire",
+           "retained_inputs_cannot_mask_failed_inference_or_expose_unwired_backends",
+           "retained_inputs_on_a_chain_use_the_projected_encoder_row",
            "only_proven_owner_inputs_can_be_fixed_across_a_forecast",
            "measured_forecast_reopens_with_the_same_fixed_inputs_in_candidate_world_and_export",
            "rankings_require_consistent_scores_winner_and_trajectory_before_preview",
@@ -1088,6 +1095,15 @@ def main():
         run_suite(handoff)
 
 
+def performance_program(only, exclusive):
+    """Keep the Actions seed comparison independent of reference-host samples."""
+    require(len(only) == 1 and only[0] in MEASURE | {HOST, DISPATCH},
+            "Choose one performance program using --only")
+    if only[0] != "test-laboratory-geist_seeds":
+        require(exclusive == "1", "Isolate the reference host and set LINCE_GEIST_EXCLUSIVE=1")
+    return only[0]
+
+
 def run_suite(handoff):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", type=Path)
@@ -1126,22 +1142,17 @@ def run_suite(handoff):
     output.mkdir(mode=0o700, parents=True, exist_ok=True)
     require(not any(output.iterdir()), "Use a fresh evidence directory for each run")
     build = json.loads((bundle / "suite.json").read_text())
-    meters = {INTERFACE} if desktop_meter else MEASURE
-    if HOST in args.only:
-        require(args.performance and args.only == [HOST]
-                and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
-                "Run the host profiles separately with --performance and LINCE_GEIST_EXCLUSIVE=1")
-        meters = {HOST}
-    if args.performance and DISPATCH in args.only:
-        require(args.only == [DISPATCH] and os.environ.get("LINCE_GEIST_EXCLUSIVE") == "1",
-                "Run dispatch timing alone with LINCE_GEIST_EXCLUSIVE=1")
-        meters = {DISPATCH}
+    meters = {INTERFACE} if desktop_meter else set()
+    if args.performance:
+        meters = {performance_program(args.only, os.environ.get("LINCE_GEIST_EXCLUSIVE"))}
+    else:
+        require(HOST not in args.only, "Use --performance for the host profiles")
     worker_name = "lince-laboratory-worker"
     if args.performance and worker_name + "-release" in build["programs"]:
         worker_name += "-release"
     if args.performance or desktop_meter:
         expected_programs = meters | ({"lince"} if desktop_meter else set())
-        if args.performance and (not args.only or "test-laboratory-geist_timing" in args.only):
+        if meters & {"test-laboratory-geist_timing", DISPATCH}:
             require(args.worker is None, "Controller timing requires the bundled release worker")
             expected_programs.add(worker_name)
         require(expected_programs.issubset(build["programs"]), "Request the measurement programs when assembling the suite")

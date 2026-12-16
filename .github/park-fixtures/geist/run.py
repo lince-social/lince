@@ -435,6 +435,9 @@ def main():
               revision=args.revision,short=args.short,headless=display is None,build=build,runtime=runtime,
               digests=(args.bundle/"SHA256SUMS").read_text()))
         results, failures = [], []
+        # Use monotonic time for costs. The UTC interval only identifies
+        # overlap with the separately launched controller and host programs.
+        started_ns=time.time_ns()
         suite_start=time.monotonic_ns()
         for index,p in enumerate(trials,1):
             p.update(host=args.host,short=args.short,revision=args.revision,cpu=cpu,total_kib=memory)
@@ -457,6 +460,7 @@ def main():
         summary["failures"] = failures
         attempted={x["case"] for x in results+failures}
         summary.update(elapsed_ns=time.monotonic_ns()-suite_start,planned=len(trials),
+                       started_ns=started_ns,finished_ns=time.time_ns(),
                        unattempted=[p["name"] for p in trials if p["name"] not in attempted])
         write(args.out/"summary.json",summary)
         if failures or not results or summary["misses"] or summary["unattempted"]:

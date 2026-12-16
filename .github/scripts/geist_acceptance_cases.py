@@ -64,6 +64,21 @@ class SwingEvidence(unittest.TestCase):
         self.reject()
 
 
+class MeasurementIsolation(unittest.TestCase):
+    def test_run_one_reference_meter_at_a_time_and_keep_seed_comparison_in_actions(self):
+        product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"
+        suite = runpy.run_path(str(product))
+        select = suite["performance_program"]
+        seed = "test-laboratory-geist_seeds"
+        self.assertEqual(select([seed], None), seed)
+        for program in suite["METERS"] | {suite["HOST"], suite["DISPATCH"]}:
+            self.assertEqual(select([program], "1"), program)
+            for only, marker in (([program], None), ([program], "0"), ([program, seed], "1"),
+                                 ([program, program], "1"), ([], "1"), (["unknown"], "1")):
+                with self.subTest(only=only, marker=marker), self.assertRaises(AssertionError):
+                    select(only, marker)
+
+
 class MediaEvidence(unittest.TestCase):
     def setUp(self):
         product = Path(__file__).resolve().parents[2] / "crates/laboratory/tests/geist_product.py"

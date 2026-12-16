@@ -162,7 +162,6 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 | Stage | Next work | Point and implementation |
 | --- | --- | --- |
 | 09 | Extend | **Use the same typed inputs, outputs and conversions with a Command, service or prepared model.** Map channels, verify a package, select a provider or worker, restore control and withdraw authority. See `control/model/`, `learning/package/` and the Cell's `providers.rs`, `lab/library.rs` and `portable.rs`. |
-| 10 | Integrate | Learn from settled transitions and compare cached and independent forecasts against the simulator. See `control/forecast/`, `control/project/prediction.rs` and `learning/predict/`. |
 | 16 | Extend | **Check access and effects across callers, migration, media delivery and motion. Compare equivalent execution costs.** Reconcile native declarations and registered routes, retain the joined journeys and separate release timing from allocation counting. See `cell/build.rs`, `cell/src/geist/coverage.rs`, `laboratory/tests/geist_product.py` and the integration workflow. |
 
 ### Scope of this pass
@@ -178,7 +177,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 ### How a solution is found and used
 
 - [09 Using existing models and skills](09-deployment.lingua) connects external and specialized models, validates their meanings and separates training from deployment.
-- [10 Predicting and choosing futures](10-prediction.lingua) connects the existing action-conditioned Geist predictor to experiments and planning.
 
 ### A whole place as the subject
 

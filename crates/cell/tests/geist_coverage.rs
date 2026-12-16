@@ -199,6 +199,9 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
     group!(trust_recipes,out,Box::pin(identity::nested::recipes(&mut out)).await);
     group!(trust_custody,out,Box::pin(identity::nested::custody(&mut out)).await);
     group!(trust_serving,out,Box::pin(identity::nested::serving(&mut out)).await);
+    group!(trust_remote,out,Box::pin(identity::nested::peers::inspect(&mut out)).await);
+    group!(trust_original,out,Box::pin(identity::nested::peers::custody_original(&mut out)).await);
+    group!(receipt_delivery,out,Box::pin(identity::nested::delivery(&mut out)).await);
     group!(people,out,Box::pin(access::people(&mut out)).await);
     group!(visibility,out,Box::pin(access::visibility(&mut out)).await);
     group!(predicates,out,Box::pin(transfers::predicates(&mut out)).await);

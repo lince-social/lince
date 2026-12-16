@@ -41,6 +41,24 @@ async fn command(owner:&dyn Owner, out:&mut Receipts, payload:Value) -> Value {
     request(owner,out,"journal","command",args).await["result"].clone()
 }
 
+// Command journals end a page at the first output chunk. The PTY can echo
+// input and split program output across distinct chunks.
+async fn read_page(owner:&dyn Owner, out:&mut Receipts, request:&mut Value) -> Value {
+    let page=command(owner,out,request.clone()).await;
+    let offset=request["offset"].as_u64().unwrap();
+    let next=page["next_offset"].as_u64().unwrap();
+    if page["events"].as_array().unwrap().is_empty() {
+        assert_eq!(next,offset);
+        if page["complete"]!=true {
+            tokio::time::sleep(Duration::from_millis(15)).await;
+        }
+    } else {
+        assert!(next>offset);
+    }
+    request["offset"]=json!(next);
+    page
+}
+
 // Unlike a saved Karma command definition, a terminal run belongs to a
 // Command Record. Exercise each operation on that same isolated journal.
 async fn journal(engine:&Engine,owner:&dyn Owner,out:&mut Receipts) {
@@ -58,33 +76,40 @@ IFS= read -r rest"#;
         "cols":113,"rows":43})).await;
     command(owner,out,json!({"operation":"input","command":uid,"run":run,
         "data_base64":STANDARD.encode(b"verified\r")})).await;
-    let read=json!({"operation":"read","command":uid,"run":run,"offset":0});
+    let mut read=json!({"operation":"read","command":uid,"run":run,"offset":0});
     tokio::time::timeout(Duration::from_secs(10),async {
+        let mut bytes=Vec::new();
+        let mut resized=false;
         loop {
-            let page=command(owner,out,read.clone()).await;
+            let first=read["offset"]==0;
+            let page=read_page(owner,out,&mut read).await;
+            assert_eq!(page["complete"],false,"Command ended before cancellation");
             let events=page["events"].as_array().unwrap();
-            assert_eq!(events[0]["event"],"started");
-            assert!(events.iter().any(|e|e["event"]=="resize" && e["cols"]==113 && e["rows"]==43));
-            let mut bytes=Vec::new();
+            if first {
+                assert_eq!(events[0]["event"],"started");
+                assert_eq!(events[0]["run"]["id"],run);
+            }
+            resized|=events.iter().any(|e|e["event"]=="resize" && e["cols"]==113 && e["rows"]==43);
             for row in events.iter().filter(|e|e["event"]=="output") {
                 bytes.extend(STANDARD.decode(row["data_base64"].as_str().unwrap()).unwrap());
             }
-            if String::from_utf8_lossy(&bytes).contains("journal-verified") { break; }
-            tokio::time::sleep(Duration::from_millis(15)).await;
+            if resized && String::from_utf8_lossy(&bytes).contains("journal-verified") { break; }
         }
     }).await.expect("Command journal did not record the script's output");
     let stop=json!({"operation":"stop","command":uid,"run":run});
     command(owner,out,stop.clone()).await;
     tokio::time::timeout(Duration::from_secs(10),async {
+        let mut last=Value::Null;
         loop {
-            let page=command(owner,out,read.clone()).await;
+            let page=read_page(owner,out,&mut read).await;
+            if let Some(event)=page["events"].as_array().unwrap().last() {
+                last=event.clone();
+            }
             if page["complete"]==true {
-                let last=page["events"].as_array().unwrap().last().unwrap();
                 assert_eq!(last["event"],"finished");
                 assert_eq!(last["error"],"Stopped by user");
                 break;
             }
-            tokio::time::sleep(Duration::from_millis(15)).await;
         }
     }).await.expect("Command cancellation did not close its journal");
     let history=command(owner,out,json!({"operation":"history","command":uid})).await;

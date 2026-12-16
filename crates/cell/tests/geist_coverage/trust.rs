@@ -5,6 +5,47 @@ use base64::{Engine as _,engine::general_purpose::STANDARD};
 use nucleus::trust_analysis::claims::{
     commands::Command as Claim, recipes::{self,commands::Command as Recipe},
 };
+#[path="remote.rs"]
+pub(crate) mod peers;
+
+pub(crate) async fn delivery(out:&mut Receipts) {
+    use nucleus::transfer::receipt_delivery::{Source,Request,Command};
+    let (engine,_dir,person)=local().await;
+    let recipient=fixture::person(&engine,"private.recipient").await;
+    let record=fixture::plain(&engine,"private.source",1.).await;
+    let thread=engine.act(Action::CreateThread{
+        target:recipient.uid.clone(),head:"Private receipt".into()},None).await.unwrap().created.unwrap();
+    let source=Source::Document{record,expected_version:1};
+    let request=Request{source:source.clone(),thread,recipients:vec![recipient.uid],
+        expires_at:nucleus::execution::now().timestamp()+3600};
+    let projection=nucleus::karma::canonical_hash("lince.coverage.proposed-delivery.v1",&request).unwrap();
+    let message=nucleus::new_uid("r");
+    // All TransferReceipt calls require review at the Engine owner,
+    // including these nested commands. Do not deliver to any recipient.
+    for command in [
+        Command::Inbox{before:None},
+        Command::Options{source},
+        Command::Preview{request:request.clone()},
+        Command::Send{request,reviewed_at:nucleus::execution::now().timestamp(),
+            expected_projection:projection.clone()},
+        Command::Inspect{message:message.clone()},
+        Command::Import{message:message.clone(),expected_projection:projection},
+        Command::Cancel{message:message.clone()},
+        Command::Retry{message},
+    ] {
+        let action=Action::TransferReceipt{
+            person:Some(person.uid.clone()),request_id:nucleus::new_uid("r"),
+            request:Receipt::Delivery{request:command},
+        };
+        let (name,parent,args)=fields(&action);
+        assert_eq!(parent,"delivery");
+        let member=args["request"]["request"]["kind"].as_str().unwrap().to_owned();
+        let proof=Box::pin(review::run_action(&engine,&name,action,args)).await.unwrap();
+        assert_eq!(proof["applied"],false);
+        assert_eq!(proof["decision"],"declined");
+        assert!(out.insert(format!("engine.receipt-delivery/{member}"),proof).is_none());
+    }
+}
 
 async fn local() -> (Arc<Engine>,tempfile::TempDir,Person) {
     let (engine,dir)=host().await;

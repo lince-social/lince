@@ -248,6 +248,13 @@ impl Run<'_> {
             return Err("Expected a moving study".into());
         }
         let mut clock = timeline::playback::Schedule::new(samples,short());
+        if short() && !controlled && before["main"]=="Site and visit"
+            && std::env::var("GEIST_HOST").as_deref()==Ok("software")
+        {
+            // The visit starts indoors. Compile both scene pipelines before
+            // the first timed Next step on the software renderer.
+            clock.warm_scene_cycle();
+        }
         let (warm,frames) = (clock.warm,clock.frames);
         let pending = Arc::new(AtomicBool::new(false));
         let (mut skipped,mut clicks) = (0usize,0usize);

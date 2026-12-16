@@ -4,6 +4,8 @@ Run the **Geist native display** workflow at the revision under review. It build
 
 Actions rehearses the ten suites in parallel after the binary build. Each worker uses the Debian image pinned by `.github/test-desktop.sh` and requires Mesa 26.3 or newer for Lavapipe fence support. Each rehearsal runs without a network and receives only the verified bundle, fixture scripts, native case sources, suite name, revision and a fresh writable reports directory. These jobs establish functional results on a software Vulkan device.
 
+For the short software rehearsal of **Furnished hillside**, first play one whole cycle without button input. This lets the software renderer draw both the room and the hillside before the clocked interval. The following 120 frames keep their original sample order and presses at offsets 15, 45, 75 and 105. The Intel and physical schedules are unchanged.
+
 ## Prepare the artifact
 
 After the workflow succeeds, use its run number, the full commit hash under review and the display archive SHA256 from the producing job summary. The same downloader runs on the rehearsal machines and the laptop. It checks the workflow, revision, outer artifact digest, inner archive and release manifest. The runner verifies its own source and reader against the hashes baked into the release.

@@ -17,6 +17,12 @@ impl Schedule {
         Self { warm, frames, samples, phase }
     }
 
+    /// One complete pass returns to the exact starting sample. Preserve the
+    /// original phase, frame count and every measured input offset.
+    pub fn warm_scene_cycle(&mut self) {
+        self.warm += self.samples;
+    }
+
     pub fn slot(&mut self, index: usize) -> (bool, usize) {
         let press = |i: usize| i >= self.warm && (i - self.warm) % 30 == 15;
         // Leave a real next sample for the button, including at wraparound.
@@ -138,6 +144,30 @@ mod tests {
         assert_eq!(playback.update(1, &presses, 26, true), Update::Advance);
         presses[0][2] = 8;
         assert_eq!(playback.update(1, &presses, 27, true), Update::Hold);
+    }
+
+    #[test]
+    fn software_visit_warms_both_scenes_without_changing_the_test() {
+        let mut original = Schedule::new(270, true);
+        let mut warm = Schedule::new(270, true);
+        warm.warm_scene_cycle();
+        assert_eq!((warm.warm, warm.frames), (300, 120));
+        let mut seen = [false; 270];
+        for i in 0..270 {
+            let (press, sample) = warm.slot(i);
+            assert!(!press);
+            seen[sample] = true;
+        }
+        assert!(seen.into_iter().all(|s| s));
+        let mut clicks = Vec::new();
+        for i in 0..original.warm + original.frames {
+            let pair = warm.slot(i + 270);
+            assert_eq!(pair, original.slot(i));
+            if pair.0 {
+                clicks.push(i + 270 - warm.warm);
+            }
+        }
+        assert_eq!(clicks, [15, 45, 75, 105]);
     }
 
     #[test]

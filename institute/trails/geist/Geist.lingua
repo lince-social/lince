@@ -85,7 +85,7 @@ The [binding in 01](01-controls.lingua) is the shared definition. Resolve roles,
 | A button activates or a Rule admits an occurrence | The interface owns input. [Karma](08-karma.lingua) owns durable evaluation and recovery. | A typed request with an occurrence key. Repeated delivery returns its prior disposition. |
 | A solver reaches a decision boundary | The [simulation](02-time.lingua) runs prepared local computations and resolves [competing claims](03-areas.lingua) once. | Bounded proposals in, observations and selected events out. One effective write per receiver and microstep. |
 | An image, audio block or model answer arrives | The [media service and workers](09-deployment.lingua) align samples and run compatible processors. | Immutable data or expiring leases. A slow result may supply a new target if it is still valid. |
-| A trial changes a design or inventory | The [experiment](06-goals.lingua) prepares an alternative. The [owner](04-redesign.lingua) decides publication. | A validated candidate, expected reads and a durable receipt when kept. |
+| A trial changes a design or inventory | The [experiment](06-goals.lingua) prepares an alternative. The [owner](../geist-reference/04-redesign.lingua) decides publication. | A validated candidate, expected reads and a durable receipt when kept. |
 
 For the pendulum, Karma starts one activation. A 10 s trial contains 500 decisions and 10,000 physics steps. The controller reads prepared arrays and submits torque in memory. A display can consume a plot and a Rule can receive one settling event. The trial needs no per-step Command, service request, JSON message or Fact. The [verification plan](16-verification.lingua) measures this complete path separately from model inference.
 
@@ -153,7 +153,7 @@ For a first conversation about the experience, read 06, 14 and 15. For backend a
 
 ## Implementation register
 
-**All 16 stages still need integrated verification.** The register describes the work from the baseline at `e29466e33` through the initial shared binding at `aea0e1fdb`. Eight stages extend the shared controls, multimodal behavior and Karma integration directly. The other eight integrate those changes with existing owners and need fixes wherever behavior or performance falls short. These are work assignments. Check the source and evidence before counting any stage complete. Keep every original acceptance condition. Add observations to the [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) with revision, fixture, case and result. A passing example closes only that example.
+The register lists open work. Keep the original numbers in the integration tables and tests so a regression can be traced to its specification. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) links completed checks to their revisions and results. Their numbered examples remain under `institute/trails/geist-reference/` and run with every integrated check.
 
 Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/src/geist/`. The [operator guide](../../../crates/cell/GEIST.md) covers the controls, API and lifecycle. The running Cell's coverage report supplies the inventory and per-owner counts. Leave counts unknown until that report has run on the revision in question.
 
@@ -162,7 +162,6 @@ Paths begin in `crates/`. Laboratory paths in this table begin in `laboratory/sr
 | 01 | Extend | **Generate the model offer, Karma choices and interface Behaviors from the same readings, events and operations.** Resolve a typed observation or action on a current subject, across owners. See `nucleus/src/geist/`, `engine/src/geist.rs`, `cell/src/geist/owners.rs` and the desktop Geist modules. |
 | 02 | Extend | **Separate placement, timed motion, targets and impulses on user assemblies.** Drive and release at a communication boundary, attribute measured work and repeat from a checkpoint. See `runtime/`, `control/ports.rs`, `wind/` and `kernel/src/master.rs`. |
 | 03 | Integrate | Resolve shared writers and retire only the affected memberships. Keep gains, generations and forces inspectable. See `dynamics/src/areas.rs` and `control/scene/motion/solver/layers.rs`. |
-| 04 | Integrate | Prepare a timed change, transfer state, measure exchange and recover the authoritative Keep decision. See `control/scene/motion/redesign.rs`, `engineering/insertion.rs` and `interface/src/geist/design/`. |
 | 05 | Integrate | Drive part and joint coordinates, inspect loaded reach, rebuild a fastener and edit board and die candidates. See `engineering/`, `ecad/src/`, `study.rs` and `interface/src/geist/panel/engineering.rs`. |
 | 06 | Extend | **Bind interface events directly to actions. Edit connections from a selection, Square, Rule or saved Command.** Compose a goal through the editor, Fiote or the host API, reserve work and retain or discard outcomes. See `goals.rs`, `worker/`, `interface/src/geist/panel/` and `cell/src/geist/decisions.rs`. |
 | 07 | Extend | **Train and evaluate a torque-only return to rest through the deployed mapping.** Prepare recorded and corrected examples, select a local or external trainer, pause, resume, compare and export. See `control/project.rs`, `control/train/`, `control/jobs/` and `cell/src/geist/lab/training.rs`. |
@@ -191,7 +190,6 @@ Timed coupled changes retain joint frames and topology. They admit one prepared 
 - [01 Existing controls and delegated decisions](01-controls.lingua) covers existing handles, offers, typed decisions, permissions and receipts.
 - [02 Motion and signal timing](02-time.lingua) works through the pendulum, four flashes, floating circuit board, clock and replay.
 - [03 Group behavior and spatial fields](03-areas.lingua) defines group memory, spatial membership, water, overlapping influences and editable Areas.
-- [04 Design changes during a simulation](04-redesign.lingua) compares torque with changing the design and handles material and topology changes during motion.
 - [05 Detailed control of engineered things](05-engineering.lingua) descends to individual degrees of freedom, CAD features, fasteners, electronics and silicon layout.
 
 ### How a solution is found and used

@@ -79,7 +79,7 @@ At `e29466e33`, `crates/nucleus/src/geist.rs` has named reads, expressions, runt
 
 ## Binding format and validation
 
-The following schema defines the proposed second binding format. Generate its decoder, validation errors, editor fields and protocol examples from the Nucleus definitions. Keep one representation of each fact. An experiment in [06](06-goals.lingua) pins a binding and fills its roles. A Rule in [08](08-karma.lingua) references an installed revision. A simple inline action can generate this reference automatically. Keep one immutable graph for that revision.
+The following schema defines the proposed second binding format. Generate its decoder, validation errors, editor fields and protocol examples from the Nucleus definitions. Keep one representation of each fact. An experiment in [06](../geist-reference/06-goals.lingua) pins a binding and fills its roles. A Rule in [08](08-karma.lingua) references an installed revision. A simple inline action can generate this reference automatically. Keep one immutable graph for that revision.
 
 | Saved value | Required fields and references |
 | --- | --- |

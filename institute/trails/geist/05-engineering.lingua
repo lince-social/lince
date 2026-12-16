@@ -1,4 +1,6 @@
 Geist 05 Detailed control of engineered things (@geist-05: 0) {
+**Verified reference.** Kept here for direct links from Ailuros. The [verification record](../../../crates/cell/GEIST-ACCEPTANCE.md) contains the tested outcomes.
+
 Make every editable scale reachable through its native operations. A request to change a machine can descend through the assembly, a bearing, an individual bolt, a mating face and a dimension of a sketch. Each level has a useful observation, operation and way to verify the result.
 
 ## Build and test independently

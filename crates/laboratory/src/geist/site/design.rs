@@ -727,6 +727,64 @@ pub struct Impact {
 }
 
 impl Plan {
+    /// A standing tree also participates in shade, site clearance and the
+    /// one-metre haul routes. A changed crown needs another final inspection,
+    /// without invalidating independent stock transformations.
+    pub(super) fn revised_impact(
+        &self,
+        tree: u64,
+        prior: &Study,
+        revised: &Study,
+    ) -> Option<Impact> {
+        let crown = |s: &Study| {
+            s.trees.iter().find(|t| t.id == tree && t.present)
+                .map(|t| (t.at(), t.base_m, t.length_mm))
+        };
+        let old = crown(prior);
+        let new = crown(revised);
+        if !self.reservations.contains_key(&tree) && old == new {
+            return None;
+        }
+        let mut impact = self.impact(tree);
+        if old == new {
+            return Some(impact);
+        }
+        let invalid = BTreeSet::from_iter(impact.invalid_steps.drain(..));
+        let mut transactions = BTreeSet::new();
+        let mut blocked_places = BTreeSet::new();
+        if let Some((cell, _, _)) = new {
+            if rectangle(self.layout.site, self.layout.pad()).any(|at| at == cell) {
+                blocked_places.extend([HOUSE, BANK]);
+            }
+            if rectangle(self.layout.garden(), [2, 3]).any(|at| at == cell) {
+                blocked_places.insert(GARDEN);
+            }
+            if cell == prior.yard {
+                blocked_places.insert(YARD);
+            }
+            if cell == prior.pile {
+                blocked_places.insert(PILE);
+            }
+            for receipt in self.ledger.postings() {
+                if receipt.change.outputs.iter().any(|p| blocked_places.contains(&p.lot.at)) {
+                    transactions.insert(receipt.change.transaction);
+                }
+            }
+        }
+        impact.independent_steps.clear();
+        for step in &self.steps {
+            if invalid.contains(&step.id)
+                || step.transaction.is_none_or(|id| transactions.contains(&id))
+                || new.is_some_and(|(cell, _, _)| step.route.contains(&cell))
+            {
+                impact.invalid_steps.push(step.id);
+            } else {
+                impact.independent_steps.push(step.id);
+            }
+        }
+        Some(impact)
+    }
+
     pub fn impact(&self, tree: u64) -> Impact {
         let mut impact = Impact::default();
         if !self.reservations.contains_key(&tree) {
@@ -1123,8 +1181,18 @@ fn assign(
     if present.saturating_sub(needs.len()) < study.brief.retained_trees {
         return Err("retained canopy below minimum".into());
     }
+    // A cart needs a clear one-metre loading cell immediately after felling.
+    // Removing one stem cannot also remove another stem in the same cell,
+    // even when both were reserved for later cuts.
+    let mut standing = BTreeMap::<Cell, Vec<u64>>::new();
+    if study.mode == Mode::Sequential {
+        for t in study.trees.iter().filter(|t| t.present) {
+            standing.entry(t.at()).or_default().push(t.id);
+        }
+    }
     let mut choices = Vec::new();
     for need in needs {
+        let mut obstruction = None;
         let mut candidates: Vec<_> = study
             .trees
             .iter()
@@ -1133,6 +1201,12 @@ fn assign(
             .filter(|(_, t)| {
                 study.mode != Mode::Sequential
                     || stem(t).is_ok_and(|dry| dry + dry / 4 <= study.brief.carry_g)
+            })
+            .filter(|(_, t)| {
+                let Some(others) = standing.get(&t.at()) else { return true };
+                let Some(&other) = others.iter().find(|&&id| id != t.id) else { return true };
+                obstruction.get_or_insert((t.id, other, t.at()));
+                false
             })
             .map(|(i, _)| i)
             .collect();
@@ -1147,8 +1221,14 @@ fn assign(
             )
         });
         if candidates.is_empty() {
+            if let Some((tree, other, cell)) = obstruction {
+                return Err(format!(
+                    "{} has no clear loading cell. T{tree:02} shares {cell:?} with T{other:02}",
+                    need.name
+                ));
+            }
             return Err(format!(
-                "{} requires one continuous {} mm billet with trim and kerf",
+                "{} requires one continuous {} mm billet with trim and kerf. Revise the span or supply a separately checked splice design.",
                 need.name, need.len
             ));
         }
@@ -1583,6 +1663,42 @@ struct Grade {
     garden_hours: f64,
 }
 
+/// Check changed drainage across the entire survey. A raised bed or
+/// stockpile can dam an outlet outside the edited cells.
+fn drainage_changes(
+    study: &Study,
+    before: &Water,
+    after: &Water,
+    phase: &str,
+) -> Result<Vec<usize>, String> {
+    let mut changed = Vec::new();
+    for (i, &depth) in after.fill_depth_m.iter().enumerate() {
+        if depth > study.brief.max_ponding_m && depth > before.fill_depth_m[i] {
+            let cell = [i % study.size[0], i / study.size[0]];
+            return Err(format!(
+                "drainage ponding at {cell:?} exceeds the limit after {phase}"
+            ));
+        }
+        if before.downstream[i] != after.downstream[i]
+            || before.accumulation[i] != after.accumulation[i]
+            || before.fill_depth_m[i] != depth
+        {
+            changed.push(i);
+        }
+    }
+    for &c in &study.drainage {
+        let i = study.index(c);
+        if after.accumulation[i].saturating_sub(before.accumulation[i])
+            > study.brief.max_extra_drain_cells
+        {
+            return Err(format!(
+                "drainage corridor at {c:?} gains too much catchment after {phase}"
+            ));
+        }
+    }
+    Ok(changed)
+}
+
 fn grade(
     s: &Study,
     layout: Layout,
@@ -1591,6 +1707,17 @@ fn grade(
     before: &Water,
 ) -> Result<Grade, String> {
     let mut terrain = s.elevations_m.clone();
+    if s.topsoil_mm > 0 {
+        // The first material transfer spreads 12 m² of topsoil over 6 m².
+        // It precedes grading in the schedule, so a later change to the
+        // mineral surface cannot excuse flooding during this operation.
+        let raised = 2. * s.topsoil_mm as f64 / 1000.;
+        for cell in rectangle(layout.garden(), [2, 3]) {
+            terrain[s.index(cell)] += raised;
+        }
+        let interim = HeightGrid::new(s.size[0], s.size[1], 1., terrain.clone())?;
+        drainage_changes(s, before, &Water::derive(&interim), "topsoil delivery")?;
+    }
     let mut volumes = Volumes::default();
     let [x, y] = layout.site;
     for c in rectangle(layout.site, layout.pad()) {
@@ -1622,31 +1749,10 @@ fn grade(
             )
         })
         .transpose()?;
-    let raised = 2. * s.topsoil_mm as f64 / 1000.;
-    for cell in rectangle(layout.garden(), [2, 3]) {
-        terrain[s.index(cell)] += raised;
-    }
     terrain[s.index(s.pile)] += earth.pile_m3;
     let grid = Arc::new(HeightGrid::new(s.size[0], s.size[1], 1., terrain.clone())?);
     let water = Water::derive(&grid);
-    let mut changed = Vec::new();
-    for i in 0..terrain.len() {
-        if before.downstream[i] != water.downstream[i]
-            || before.accumulation[i] != water.accumulation[i]
-        {
-            changed.push(i);
-        }
-    }
-    for &c in &s.drainage {
-        let i = s.index(c);
-        if water.accumulation[i].saturating_sub(before.accumulation[i])
-            > s.brief.max_extra_drain_cells
-        {
-            return Err(format!(
-                "drainage corridor at {c:?} gains too much catchment"
-            ));
-        }
-    }
+    let changed = drainage_changes(s, before, &water, "grading and stockpiling")?;
     for c in rectangle(layout.site, layout.pad()).chain(rectangle(layout.garden(), [2, 3])) {
         if water.fill_depth_m[s.index(c)] > s.brief.max_ponding_m {
             return Err(format!("drainage ponding at {c:?} exceeds the limit"));
@@ -1694,6 +1800,28 @@ fn grade(
         changed,
         garden_hours,
     })
+}
+
+#[test]
+fn a_bed_or_pile_cannot_close_the_only_outlet_of_a_neighbouring_cell() {
+    for ([x, y], phase) in [([9, 4], "topsoil delivery"), ([10, 8], "grading and stockpiling")] {
+        let mut study = Study::default();
+        study.brief.max_ponding_m = 0.1;
+        study.brief.max_extra_drain_cells = 10_000;
+        let layout = Layout { site: study.sites[0], rotated: false, stepped: false };
+        // The basin initially drains west through the future bed or pile.
+        for cell in rectangle([x - 1, y - 1], [3, 3]) {
+            if cell != [x, y] && cell != [x - 1, y] {
+                let i = study.index(cell);
+                study.elevations_m[i] = 11.;
+            }
+        }
+        let grid = HeightGrid::new(study.size[0], study.size[1], 1., study.elevations_m.clone()).unwrap();
+        let before = Water::derive(&grid);
+        assert_eq!(before.fill_depth_m[study.index([x, y])], 0.);
+        let err = grade(&study, layout, 10., &BTreeMap::new(), &before).err().unwrap();
+        assert!(err.contains(phase) && err.contains(&format!("[{x}, {y}]")), "{err}");
+    }
 }
 
 fn support(b: &Brief, members: &[Member], ledger: &Ledger) -> Result<Support, String> {
@@ -2004,6 +2132,22 @@ fn realize(
 
 pub fn homestead(study: &Study) -> Result<Report, String> {
     run(study, || false)
+}
+
+#[test]
+fn hauling_a_log_requires_a_clear_loading_cell_after_felling() {
+    let mut study = Study { mode: Mode::Sequential, ..Study::default() };
+    let ridge = study.trees.iter().find(|t| t.id == 4).unwrap().base_m;
+    let retained = study.trees.iter_mut().find(|t| t.id == 1).unwrap();
+    assert!(retained.protected);
+    retained.base_m = ridge;
+    let result = homestead(&study).unwrap();
+    assert!(result.alternatives.is_empty());
+    assert!(result.rejected.iter().any(|r| {
+        r.reason.contains("loading cell") && r.reason.contains("T04") && r.reason.contains("T01")
+    }));
+    study.trees.iter_mut().find(|t| t.id == 1).unwrap().present = false;
+    assert!(!homestead(&study).unwrap().alternatives.is_empty());
 }
 
 pub fn run(study: &Study, stop: impl Fn() -> bool) -> Result<Report, String> {

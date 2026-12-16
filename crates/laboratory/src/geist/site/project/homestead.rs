@@ -155,9 +155,9 @@ impl World {
             for plan in &previous.alternatives {
                 let choice = digest(&(previous.source, plan))?;
                 for &tree in &changed_trees {
-                    if plan.reservations.contains_key(&tree) {
+                    if let Some(dependency) = plan.revised_impact(tree, old, study) {
                         effects.push(Effect {
-                            prior_choice: choice, tree, dependency: plan.impact(tree),
+                            prior_choice: choice, tree, dependency,
                         });
                     }
                 }
@@ -165,7 +165,10 @@ impl World {
             Some(Revision {
                 prior: previous.source, reuse: Default::default(), changed_trees, effects,
                 changed_ground: old.size != study.size || old.elevations_m != study.elevations_m
-                    || old.drainage != study.drainage || old.obstacles != study.obstacles,
+                    || old.drainage != study.drainage || old.obstacles != study.obstacles
+                    || old.pile != study.pile || old.topsoil_mm != study.topsoil_mm
+                    || digest(&(old.density, old.soil_errors))?
+                        != digest(&(study.density, study.soil_errors))?,
             })
         } else { None };
         let r = planner.run(study, stop)?;
@@ -276,4 +279,33 @@ impl World {
         self.validate()?;
         Ok(result)
     }
+}
+
+#[test]
+fn moved_retained_tree_invalidates_access_but_not_the_timber_batch() {
+    let prior = Study::default();
+    let first = site::homestead(&prior).unwrap();
+    let plan = &first.alternatives[0];
+    let choice = digest(&(first.source, plan)).unwrap();
+    let delivery = plan.steps.iter().find(|s| s.route.len() > 1).unwrap();
+    let [x, y] = delivery.route[1];
+    let mut revised = prior.clone();
+    let retained = revised.trees.iter_mut().find(|t| t.id == 1).unwrap();
+    assert!(retained.protected && !plan.reservations.contains_key(&retained.id));
+    retained.base_m[0] = x as f64 + 0.5;
+    retained.base_m[1] = y as f64 + 0.5;
+    retained.revision += 1;
+    let mut world = World::surveyed("plot", &revised).unwrap();
+    let replanned = world.build(Some(&prior), &revised, None, &|| false).unwrap();
+    let revision = replanned.revision.unwrap();
+    assert_eq!(revision.changed_trees, [1]);
+    let impact = &revision.effects.iter().find(|e| e.prior_choice == choice).unwrap().dependency;
+    assert!(impact.invalid_steps.contains(&delivery.id));
+    assert!(impact.invalid_steps.contains(&plan.steps.last().unwrap().id));
+    assert!(impact.independent_steps.contains(&plan.steps[0].id));
+    assert!(impact.derived_lots.is_empty());
+    revised.topsoil_mm += 1;
+    let mut world = World::surveyed("plot", &revised).unwrap();
+    let replanned = world.build(Some(&prior), &revised, None, &|| false).unwrap();
+    assert!(replanned.revision.unwrap().changed_ground);
 }

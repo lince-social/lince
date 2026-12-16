@@ -3,7 +3,7 @@
 use super::experiment::{Offer, read};
 use fiote::{
     communication::decision::{Engine, Input, qwen},
-    provider::{Message, Provider, Reply, ToolCall, ToolDefinition},
+    provider::{Message, Provider, Reply, TextOutput, ToolCall, ToolDefinition},
     tools::Registry,
 };
 use serde_json::{Value, json};
@@ -15,7 +15,25 @@ struct Router<'a> {
     generation: u64,
     ticket: &'a str,
     choice: Mutex<Option<Value>>,
+}
+
+// The model sees Fiote's bounded preview. The receipt observer gets the
+// original native result, including the first cursor for a large trace.
+struct Observer<'a> {
+    ticket: &'a str,
     result: Mutex<Option<Value>>,
+}
+
+#[async_trait::async_trait]
+impl TextOutput for Observer<'_> {
+    async fn update(&self, _: &str) -> Result<(), String> {
+        Ok(())
+    }
+
+    async fn tool_finished(&self, id: &str, result: &Value, _: Option<&str>) {
+        assert_eq!(id, self.ticket);
+        assert!(self.result.lock().unwrap().replace(result.clone()).is_none());
+    }
 }
 
 #[async_trait::async_trait]
@@ -72,7 +90,9 @@ impl Provider for Router<'_> {
             Some(Message::Tool {id, name, result})
                 if id == self.ticket && name == "lince_geist" => {
                 assert!(self.choice.lock().unwrap().is_some());
-                assert!(self.result.lock().unwrap().replace(result.clone()).is_none());
+                if result["context_truncated"] == true {
+                    assert!(result["receipt_id"].is_string());
+                }
                 if result["ok"] != true {
                     return Err(format!("Native tool failed: {}",result["error"]));
                 }
@@ -99,13 +119,13 @@ pub async fn run(
         generation,
         ticket,
         choice: Default::default(),
-        result: Default::default(),
     };
+    let observer = Observer {ticket, result:Default::default()};
     let (_cancel, stop) = tokio::sync::watch::channel(false);
-    let reply = fiote::runtime::run(&router, "Choose one offered skill.",
-        vec![Message::User(text.into())], tools, stop).await?;
+    let reply = fiote::runtime::run_streamed(&router, "Choose one offered skill.",
+        vec![Message::User(text.into())], tools, stop, &observer).await?;
     assert_eq!(reply, "Experiment received.");
-    let result = router.result.into_inner().unwrap().ok_or("Missing Fiote receipt")?;
+    let result = observer.result.into_inner().unwrap().ok_or("Missing Fiote receipt")?;
     let choice = router.choice.into_inner().unwrap().ok_or("Missing model decision")?;
     Ok((read(tools, result).await, choice))
 }

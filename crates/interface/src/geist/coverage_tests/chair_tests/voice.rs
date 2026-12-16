@@ -80,41 +80,116 @@ pub(super) async fn audio(f: &mut Fixture, impulse: &Call, reference: &str) {
     assert!(f.engine.run_due_effects().await.unwrap().is_empty());
     let history = f.ok(json!({"do":"history","binding":listener})).await;
     assert_eq!(history.as_array().unwrap().len(),2);
+    #[cfg(unix)]
     Box::pin(personalities(f,score)).await;
 }
 
+#[cfg(unix)]
 async fn personalities(f: &mut Fixture, score: f64) {
-    // The same two utterances and overhead clearances enter both policies.
-    // Each instance owns its own history. A retained sample is a scalar.
-    for (first,later) in [(12.,9.), (6.,3.)] {
-        let policy = Model::rule(&format!(
-            "m0=m0+1; if(x0>=0.9, min(if(m0==1,{first},{later}),12*sqrt(2*9.81*max(0,x1-0.003))),0)"
-        ),2,1).unwrap();
-        let mut model = policy.prepare().unwrap();
-        for (request, clearance) in [0.12,0.12,0.015,0.002].into_iter().enumerate() {
-            let mut output = [0.];
-            model.infer(&[score,clearance],&mut output).unwrap();
-            let impulse = output[0];
-            if request==3 {
-                assert_eq!(impulse,0.);
-                continue;
-            }
-            let expected: f64 = if request==0 { first } else { later };
-            assert!((impulse-expected.min(12.*(2.*9.81*(clearance-0.003)).sqrt())).abs()<1e-6);
-            let mut call = f.motion(&f.chair,Some(impulse));
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let read = Call { subject:f.bench.clone(),
+        ..desktop("bench",json!({"selection":f.chair})) };
+    let live = f.owner(Intent::Read(read.clone())).await.unwrap();
+    let vertical = &live["selection"][0]["axes"][2];
+    assert_eq!(vertical["free_body"],true);
+    let channel = |name: &str| {
+        let slot = vertical[name].as_u64().unwrap();
+        json!({"read":format!("/reads/chair/physical/values/{slot}")})
+    };
+    let domain = json!({"number":{"unit":"N·s","min":0,"max":12}});
+    let pointer = "/settings/program/cues/0/operation/add_momentum/impulse_ns/2";
+    for (name,first,later) in [("playful",12.,9.),("cautious",6.,3.)] {
+        let socket = f._root.path().join(name);
+        let server = tokio::net::UnixListener::bind(&socket).unwrap();
+        f.ok(json!({"do":"provider","name":name,"socket":socket})).await;
+        let mut model = Model::rule(&format!(
+            "m0=m0+1; if(x0>=0.9 && abs(x1-1)<0.0001 && abs(x2)<0.0001, \
+             min(if(m0==1,{first},{later}),12*sqrt(2*9.81*max(0,x3-0.003))),0)"
+        ),4,1).unwrap().prepare().unwrap();
+        let mut authored = None;
+        let mut prior = None;
+        for (request,clearance) in [0.12f64,0.12,0.015,0.002,0.12].into_iter().enumerate() {
+            // The first two utterances use one installation. Only changing
+            // the obstacle requires another reviewed motion prescription.
+            let mut call = f.motion(&f.chair,Some(0.1));
             call.args["settings"]["program"]["obstacles"] = json!([
                 {"min_m":[-1,-1,1.+clearance],"max_m":[1,1,1.1+clearance]}
             ]);
-            let saved = f.enable(json!({"name":"Limited response","reads":{},
-                "runtime":"rule","actions":[{"call":call}]})).await;
-            f.ok(json!({"do":"invoke","binding":saved,"ticket":"authorized"})).await;
-            let trace = f.replay(&saved,"authorized",&call).await;
+            if prior != Some(clearance) {
+                prior = Some(clearance);
+                let draft = json!({
+                    "name":name,"reads":{"chair":read},
+                    "runtime":{"structured":{"provider":name,"inputs":{
+                        "score":{"read":"/event/score"},"height":channel("position"),
+                        "speed":channel("rate"),"ceiling":{"literal":1.+clearance}
+                    },"outputs":{"impulse":domain}}},
+                    "actions":[{"call":call,"when":{"less":[{"literal":0},{"read":"/model/impulse"}]},
+                        "slots":{(pointer):{"domain":domain,"value":{"read":"/model/impulse"}}}}]
+                });
+                authored = Some(f.enable(draft).await);
+            }
+            let binding = authored.as_ref().unwrap();
+            let ticket = format!("{name}-request-{request}");
+            let event = json!({"score":score,"utterance":ticket,"private":"omit"});
+            let invoke = json!({"do":"invoke","binding":binding,"ticket":ticket,"event":event});
+            let response = async {
+                let (mut stream,_) = server.accept().await.unwrap();
+                let count = stream.read_u32().await.unwrap() as usize;
+                assert!(count<4096);
+                let mut bytes = vec![0;count];
+                stream.read_exact(&mut bytes).await.unwrap();
+                let packet: Value = serde_json::from_slice(&bytes).unwrap();
+                let input = &packet["inputs"];
+                assert_eq!(*input,json!({"score":score,"height":1.0,"speed":0.0,"ceiling":1.+clearance}));
+                assert!(!packet.to_string().contains("omit"));
+                let height = input["height"].as_f64().unwrap();
+                let room = input["ceiling"].as_f64().unwrap() - height;
+                let mut y = [0.];
+                model.infer(&[input["score"].as_f64().unwrap(),height,
+                    input["speed"].as_f64().unwrap(),room],&mut y).unwrap();
+                let expected: f64 = if request==0 { first } else { later };
+                assert!((y[0]-expected.min(12.*(2.*9.81*(clearance-0.003).max(0.)).sqrt())).abs()<1e-6);
+                // A malformed peer must never bypass the action grant.
+                if request==4 { y[0]=12.1; }
+                let bytes = serde_json::to_vec(&json!({"version":1,"nonce":packet["nonce"],
+                    "outputs":{"impulse":y[0]}})).unwrap();
+                stream.write_u32(bytes.len() as u32).await.unwrap();
+                stream.write_all(&bytes).await.unwrap();
+                y[0]
+            };
+            let (result,impulse) = tokio::join!(f.request(invoke.clone()),
+                tokio::time::timeout(Duration::from_secs(20), response));
+            if request==4 {
+                assert_eq!(impulse.unwrap(),12.1);
+                assert!(result.unwrap_err().contains("invalid values"));
+                break;
+            }
+            let receipt = result.unwrap();
+            let impulse = impulse.unwrap();
+            if request==3 {
+                assert_eq!(receipt["status"],"passed");
+                assert_eq!(impulse,0.);
+                assert_eq!(receipt["effects"],json!([]));
+                continue;
+            }
+            assert_eq!(receipt["status"],"committed");
+            *call.args.pointer_mut(pointer).unwrap() = json!(impulse);
+            let trace = f.replay(binding,&ticket,&call).await;
             let report = &trace["effects"][0]["outcome"]["comparison"]["motion"]["motions"][0];
             assert_eq!(report["accepted"],1);
             assert_eq!(report["impulse_ns"][2],impulse);
             let apex = report["peak_z_m"].as_f64().unwrap();
             assert!(apex>1. && apex<1.+clearance);
+            if request==0 {
+                let retry = f.ok(invoke).await;
+                assert_eq!(retry["ticket"],trace["ticket"]);
+                assert_eq!(retry["effects"],trace["effects"]);
+            }
             f.discard(&trace).await;
         }
+        f.ok(json!({"do":"provider","name":name,"socket":null})).await;
+        let stale = f.request(json!({"do":"invoke","binding":authored,"ticket":"revoked",
+            "event":{"score":score}})).await;
+        assert!(stale.is_err());
     }
 }

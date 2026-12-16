@@ -150,6 +150,12 @@ async fn drives_independent_native_contracts_and_records_exact_owner_receipts() 
         }};
     }
     group!(records,out,out.extend(Box::pin(records::exercise()).await));
+    #[cfg(target_os="linux")]
+    group!(train_request,out,Box::pin(management::laboratory_request(&mut out,"train")).await);
+    #[cfg(target_os="linux")]
+    group!(model_request,out,Box::pin(management::laboratory_request(&mut out,"model")).await);
+    #[cfg(target_os="linux")]
+    group!(site_request,out,Box::pin(management::laboratory_request(&mut out,"site")).await);
     group!(terms,out,Box::pin(transfers::terms(&mut out)).await);
     group!(places,out,Box::pin(projections::places(&mut out)).await);
     group!(calendar,out,Box::pin(projections::calendar(&mut out)).await);
@@ -419,6 +425,11 @@ async fn extension_receipts() -> management::Receipts {
 // Enter the child protocol before creating a runtime, just as Lince does.
 fn main() -> std::process::ExitCode {
     use std::process::ExitCode;
+    #[cfg(target_os="linux")]
+    if std::env::args().nth(1).as_deref() == Some(services::login::CHILD) {
+        services::login::child();
+        return ExitCode::SUCCESS;
+    }
     #[cfg(target_os="linux")]
     if std::env::args().nth(1).as_deref() == Some(lince_worker::CHILD_COMMAND) {
         return lince_worker::child::main_with(lince_laboratory::METHODS);

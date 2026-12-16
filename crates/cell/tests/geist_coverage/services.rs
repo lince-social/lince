@@ -13,6 +13,9 @@ mod hosts;
 #[path = "session.rs"]
 mod live;
 #[cfg(target_os = "linux")]
+#[path = "login.rs"]
+pub(super) mod login;
+#[cfg(target_os = "linux")]
 #[path = "terminal.rs"]
 pub(super) mod pty;
 
@@ -197,6 +200,8 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     run!(presentation,proofs,hosts::presentation(engine,owner,&mut proofs,uid));
     run!(notifications,proofs,hosts::notifications(engine,owner,&mut proofs,uid));
     run!(assistant,proofs,hosts::assistant(cell.runtime(),&directory,&mut proofs));
+    #[cfg(target_os = "linux")]
+    run!(login,proofs,login::exercise(cell.runtime(),&directory,&mut proofs));
     run!(lanes,proofs,lanes(owner,&mut proofs));
     run!(assets,proofs,documents::attachments(owner,&mut proofs,uid));
     run!(documents,proofs,documents::exercise(engine,owner,&mut proofs,uid));

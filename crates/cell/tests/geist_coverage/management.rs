@@ -38,6 +38,44 @@ async fn pair(
     value
 }
 
+// The management requests and their nested operations are distinct
+// entry points. Check the envelope against a fresh private Cell so no
+// job, model or site created by another test can satisfy the assertion.
+#[cfg(target_os = "linux")]
+pub(super) async fn laboratory_request(out: &mut Receipts, member: &str) {
+    let (engine, _storage) = host().await;
+    let mut receipt = Receipts::new();
+    match member {
+        "train" => {
+            pair(&mut receipt, &engine,
+                json!({"do":"train","operation":"List"}),
+                json!({"do":"train","operation":"List","provider":"unattached"}),
+                "unattached training provider", |r| r == &json!([])).await;
+        }
+        "model" => {
+            let rule = |text:&str| json!({"do":"model","task":{"rule":text,"inputs":1,"outputs":1}});
+            let policy = pair(&mut receipt, &engine, rule("0.5*x0"), rule("x1"),
+                "input outside the declared model width",
+                |r| r["artifact"].as_str().is_some_and(|id| id.len() == 64)).await;
+            let exported = send(&engine, json!({"do":"model","task":{"export":policy["artifact"]}}))
+                .await.unwrap();
+            assert_eq!(exported["model"]["body"]["rule"]["text"], "0.5*x0");
+        }
+        "site" => {
+            let example = pair(&mut receipt, &engine,
+                json!({"do":"site","branch":"owner site","operation":{"do":"example"}}),
+                json!({"do":"site","branch":"owner site","operation":{"do":"unknown"}}),
+                "unknown site operation", |v| v["version"] == 1 && v["world"].is_object()).await;
+            let preview = send(&engine, json!({"do":"site","branch":"owner site",
+                "operation":{"do":"preview","input":example}})).await.unwrap();
+            assert!(preview["parent"].is_null());
+            assert_eq!(preview["candidate"].as_str().unwrap().len(),64);
+        }
+        _ => unreachable!(),
+    }
+    out.insert(format!("geist/{member}"), receipt.remove(member).unwrap());
+}
+
 pub(super) async fn exercise() -> Receipts {
     let (engine, _storage) = host().await;
     let mut receipts = Receipts::new();

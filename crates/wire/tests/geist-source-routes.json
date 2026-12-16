@@ -98,7 +98,7 @@
     }
   },
   "sources": [
-    {"source":"994344c8bcbe5f108a291fe998c95c651bfc45d0bee167d8549447cc4d67caba","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
+    {"source":"b79e279d8dedd99a627a9a7bd1bb40ed0c69f15d56323f0e2d5d6addc363d500","at":"wire/src/screen.rs::CameraOp","targets":{"Recenter":"CameraOp.Recenter","Zoom":"CameraOp.Zoom","ZoomTo":"CameraOp.ZoomTo","ResetZoom":"CameraOp.ResetZoom","BringHere":"CameraOp.BringHere","Frame":"CameraOp.Frame"}}
   ],
   "supporting_types": [
     {

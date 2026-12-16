@@ -155,7 +155,7 @@
       ]
     },
     {
-      "source": "95872f9700766dbe1f0fc4f2d12474bd8ee1702abbd2fc5aaabe81533d93bfce",
+      "source": "24d974332d8f1a698eab21491f133e956af2a4f71c49a541787bc7abd1519433",
       "at": "laboratory/src/geist/control/project.rs::Method",
       "role": "parameter",
       "members": [
@@ -231,7 +231,7 @@
       ]
     },
     {
-      "source": "dc7d3a09a63f47f4e257a47c225f09fc2ae64f7d1a767a609c564f64c8b84e22",
+      "source": "6a3526b7d5d925d5c2688b7fb8b1e5a02e58abd3ca4b0a944cada860e87506be",
       "at": "laboratory/src/geist/goals.rs::Edit",
       "role": "parameter",
       "members": [

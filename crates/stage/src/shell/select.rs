@@ -31,6 +31,21 @@ use lince_wire::screen::command;
 use lince_wire::{GroupId, ItemId, Keysym, Mods, UiEvent, WindowId, button};
 use std::collections::HashMap;
 
+/// Ask via the same confirmation path as closing a selected program. A
+/// persisted scene item has no equivalent to a program's close request.
+fn focused_close(target: Target) -> UiEvent {
+    match target {
+        Target::Program(window) => UiEvent::DeleteRequest {
+            items: Vec::new(),
+            windows: vec![window],
+        },
+        Target::Native(_) | Target::None => UiEvent::CommandRefused {
+            command: command::CLOSE_FOCUSED_WINDOW,
+            reason: "Focus a program window to close it.".into(),
+        },
+    }
+}
+
 /// Device px a press may travel and still be a click (`02e` §10.2).
 pub const CLICK_PX: f64 = 4.0;
 
@@ -389,6 +404,7 @@ impl<H: Host> Stage<H> {
     pub(crate) fn run_command(&mut self, cmd: u32) -> bool {
         match cmd {
             command::DELETE_SELECTION => self.delete_selection(),
+            command::CLOSE_FOCUSED_WINDOW => self.send_ui(focused_close(self.seat.router.focus())),
             command::GROUP => self.group_selection(),
             command::UNGROUP => self.ungroup_selection(),
             command::DETACH => self.detach_selected(),
@@ -711,6 +727,20 @@ impl<H: Host> Stage<H> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_the_focus_proposes_only_one_program_window() {
+        assert!(matches!(
+            focused_close(Target::Program(7)),
+            UiEvent::DeleteRequest { items, windows } if items.is_empty() && windows == [7]
+        ));
+        for target in [Target::None, Target::Native(7)] {
+            assert!(matches!(
+                focused_close(target),
+                UiEvent::CommandRefused { command: command::CLOSE_FOCUSED_WINDOW, .. }
+            ));
+        }
+    }
 
     #[test]
     fn a_selection_keeps_its_order_and_answers_membership_in_constant_time() {

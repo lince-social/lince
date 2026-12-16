@@ -615,6 +615,7 @@ fn offered(scope: Scope) -> bool {
 fn numbered_workspace(id: &str) -> Option<usize> {
     id.strip_prefix("workspace.select-")
         .or_else(|| id.strip_prefix("item.move-to-workspace-"))
+        .or_else(|| id.strip_prefix("item.workspace-"))
         .and_then(|n| n.parse::<usize>().ok())
         .filter(|n| (1..=9).contains(n))
 }
@@ -1073,6 +1074,8 @@ mod tests {
             assert!(authority(Automation::DESKTOP_CONTROL, id).is_ok(), "{id}");
         }
         assert!(denied(without(Automation::WINDOW_CONTROL), "item.close"));
+        assert!(denied(without(Automation::WINDOW_CONTROL), "item.workspace-2"));
+        assert_eq!(numbered_workspace("item.workspace-2"), Some(2));
         assert!(denied(
             without(Automation::WINDOW_CONTROL),
             "item.move-to-workspace-2"

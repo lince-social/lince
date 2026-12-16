@@ -560,7 +560,7 @@ const TABLE: [(&str, &str, Scope, &str, bool); 154] = [
     ),
     (
         "item.close",
-        "Close the focused item",
+        "Close the focused program window",
         Scope::Desktop,
         "Mod+Q",
         false,
@@ -726,67 +726,70 @@ const TABLE: [(&str, &str, Scope, &str, bool); 154] = [
         "Mod+Shift+9",
         false,
     ),
+    // Older desktop IDs still work in saved bindings and the palette. The
+    // default chords belong to item.move-to-workspace-* above, so removing
+    // one of those bindings must not silently re-enable it via this alias.
     (
         "item.workspace-1",
         "Move item to workspace 1",
         Scope::Desktop,
-        "Mod+Shift+1",
+        "",
         false,
     ),
     (
         "item.workspace-2",
         "Move item to workspace 2",
         Scope::Desktop,
-        "Mod+Shift+2",
+        "",
         false,
     ),
     (
         "item.workspace-3",
         "Move item to workspace 3",
         Scope::Desktop,
-        "Mod+Shift+3",
+        "",
         false,
     ),
     (
         "item.workspace-4",
         "Move item to workspace 4",
         Scope::Desktop,
-        "Mod+Shift+4",
+        "",
         false,
     ),
     (
         "item.workspace-5",
         "Move item to workspace 5",
         Scope::Desktop,
-        "Mod+Shift+5",
+        "",
         false,
     ),
     (
         "item.workspace-6",
         "Move item to workspace 6",
         Scope::Desktop,
-        "Mod+Shift+6",
+        "",
         false,
     ),
     (
         "item.workspace-7",
         "Move item to workspace 7",
         Scope::Desktop,
-        "Mod+Shift+7",
+        "",
         false,
     ),
     (
         "item.workspace-8",
         "Move item to workspace 8",
         Scope::Desktop,
-        "Mod+Shift+8",
+        "",
         false,
     ),
     (
         "item.workspace-9",
         "Move item to workspace 9",
         Scope::Desktop,
-        "Mod+Shift+9",
+        "",
         false,
     ),
     (
@@ -1064,7 +1067,8 @@ pub fn stage_command(id: &str) -> Option<u32> {
     match id {
         "view.overview" => Some(command::OPEN_OVERVIEW),
         "selection.delete" => Some(command::DELETE_SELECTION),
-        "operation.open-native" => Some(command::OPEN_OPERATION),
+        "operation.open-native" | "operation.open" => Some(command::OPEN_OPERATION),
+        "item.close" => Some(command::CLOSE_FOCUSED_WINDOW),
         "edit.undo" => Some(command::UNDO),
         "edit.redo" => Some(command::REDO),
         "item.pin-toggle" => Some(command::PIN_TOGGLE),
@@ -1152,6 +1156,7 @@ pub fn stage_command(id: &str) -> Option<u32> {
             .map(|n| command::select_workspace(n - 1))
             .or_else(|| {
                 id.strip_prefix("item.move-to-workspace-")
+                    .or_else(|| id.strip_prefix("item.workspace-"))
                     .and_then(|n| n.parse::<u8>().ok())
                     .filter(|n| (1..=9).contains(n))
                     .map(|n| command::move_to_workspace(n - 1))
@@ -1695,6 +1700,19 @@ mod tests {
             Some(lince_wire::screen::command::move_to_workspace(8))
         );
         assert_eq!(stage_command("item.move-to-workspace-10"), None);
+        assert_eq!(stage_command("operation.open"), Some(command::OPEN_OPERATION));
+        assert_eq!(stage_command("item.close"), Some(command::CLOSE_FOCUSED_WINDOW));
+        for n in 1..=9 {
+            let legacy = format!("item.workspace-{n}");
+            let current = format!("item.move-to-workspace-{n}");
+            let wire = command::move_to_workspace(n - 1);
+            assert_eq!(stage_command(&legacy), Some(wire));
+            let mut off = Bindings::default();
+            off.set.insert(current.into(), None);
+            assert!(!stage_bindings(&t, &off, false).iter().any(|r| r.2 == wire));
+        }
+        assert_eq!(stage_command("item.workspace-0"), None);
+        assert_eq!(stage_command("item.workspace-10"), None);
         assert_eq!(
             stage_command("view.tiled"),
             Some(lince_wire::screen::command::TILED_VIEW)

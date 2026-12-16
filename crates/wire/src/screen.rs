@@ -178,6 +178,9 @@ pub mod command {
     /// Redo the newest undone change (`Ctrl+Shift+Z` and `Ctrl+Y` by default); any new change
     /// clears what can be redone.
     pub const REDO: u32 = 0x0001_000E;
+    /// Ask to close only the program window with the keyboard. This never
+    /// removes a native item or applies to the current selection.
+    pub const CLOSE_FOCUSED_WINDOW: u32 = 0x0001_000F;
     /// The arrangement of the workspace the output with the pointer shows (`01` "Layouts", `05m`
     /// §3; stage DS-85): Free (authored positions: turning tiling off puts every element back
     /// where and as large as it was, with the camera it had), scrolling columns, one row, one

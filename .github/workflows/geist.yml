@@ -80,7 +80,7 @@ jobs:
                     -p lince-interface -p lince-facade -p transport -p geist -p lince-dynamics
                     -p lince-kernel -p lince-journal -p lince-workspace -p lince-content
                     -p lince-karma -p store -p lince-simulation -p lince-ecad
-                    -p lince-controls -p lince-worker -p lince-wire -p lince-av)
+                    -p lince-controls -p lince-worker -p lince-wire -p lince-av -p lince-stage)
           python3 -IB .github/scripts/geist_acceptance.py targets "${packages[@]}" > target/geist-targets
           mapfile -t targets < target/geist-targets
           targets=(--lib "${targets[@]}")

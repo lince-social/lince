@@ -69,6 +69,55 @@
         "content/src/world.rs::on_click",
         "content/src/behavior.rs::perform_action"
       ]
+    },
+    "assistant.Directory.AssistantDirectory": {
+      "cases": {
+        "positive": "b546aa3da8008645b87e27dfcd62dc5c3c33aef773993d5432e9111abee3a85a/positive",
+        "refusal": "b546aa3da8008645b87e27dfcd62dc5c3c33aef773993d5432e9111abee3a85a/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "services.fiote",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "AssistantDirectory",
+      "operation": "b546aa3da8008645b87e27dfcd62dc5c3c33aef773993d5432e9111abee3a85a",
+      "reason": "The native picker pages the same assistant directory as the Fiote service. The adapter supplies the view and offset and limits the list to thirty entries.",
+      "via": [
+        "interface/src/adapter/fiote/entry.rs::run",
+        "cell/src/fiote.rs::discover",
+        "cell/src/fiote.rs::handle"
+      ]
+    },
+    "assistant.Inspect.AssistantInspect": {
+      "cases": {
+        "positive": "bd910b8485bfe2a7c14173224da2c8fc6ff8107e87bd96c5caba360a064dddd4/positive",
+        "refusal": "bd910b8485bfe2a7c14173224da2c8fc6ff8107e87bd96c5caba360a064dddd4/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "services.fiote",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "AssistantInspect",
+      "operation": "bd910b8485bfe2a7c14173224da2c8fc6ff8107e87bd96c5caba360a064dddd4",
+      "reason": "Resolve the view's saved request identity before looking up its private assistant receipt.",
+      "via": [
+        "interface/src/adapter/fiote/entry.rs::run",
+        "cell/src/fiote.rs::handle"
+      ]
+    },
+    "assistant.Send.AssistantSend": {
+      "cases": {
+        "positive": "afe2e989bd8e005f50cd833319cdd6fa55d7f9c8f8d8168840afc9aba8909a04/positive",
+        "refusal": "afe2e989bd8e005f50cd833319cdd6fa55d7f9c8f8d8168840afc9aba8909a04/refusal",
+        "driver": "cell/tests/geist_coverage.rs::drives_independent_native_contracts_and_records_exact_owner_receipts"
+      },
+      "family": "services.fiote",
+      "handler": "cell/src/geist/services.rs::dispatch",
+      "member": "AssistantSend",
+      "operation": "afe2e989bd8e005f50cd833319cdd6fa55d7f9c8f8d8168840afc9aba8909a04",
+      "reason": "Resolve the recipient, text, authorized file bytes and optional reference into a typed request. The entry gate correlates later inspections with that request.",
+      "via": [
+        "interface/src/adapter/fiote/entry.rs::run",
+        "cell/src/fiote.rs::handle"
+      ]
     }
   },
   "sources": [
@@ -147,6 +196,7 @@
     {"source":"ad578e301db7f7a9b66588445084cc1904c24c5ed97ba71836a2b2e102256eaf","at":"fiote-castle/src/session/voice.rs::show#16","targets":{"button":"fiote.button"}},
     {"source":"031650f7dda5d3339c9f735866b30508a69e725db6540e8b9d87c607ca5d543c","at":"fiote-castle/src/session/voice.rs::show#17","targets":{"button":"fiote.button"}},
     {"source":"1186d5a533d3e54549670b3d0047d12b6f43e3c8e5c0095240002aa633732eb4","at":"fiote-castle/src/session/voice.rs::show#18","targets":{"button":"fiote.button"}},
-    {"source":"d98402d64f89456bee7db2b69e43ea28cc2873a2ba7d504d0acfe9328b485841","at":"fiote-castle/src/session/voice.rs::show#19","targets":{"button":"fiote.button"}}
+    {"source":"d98402d64f89456bee7db2b69e43ea28cc2873a2ba7d504d0acfe9328b485841","at":"fiote-castle/src/session/voice.rs::show#19","targets":{"button":"fiote.button"}},
+    {"source":"2e14304be7da537007d898db4cb14f0c0dcf4caac5670d64a91b1102c94172db","at":"fiote-castle/src/session/assistant.rs::Command","targets":{"Directory":"assistant.Directory.AssistantDirectory","Inspect":"assistant.Inspect.AssistantInspect","Send":"assistant.Send.AssistantSend"}}
   ]
 }

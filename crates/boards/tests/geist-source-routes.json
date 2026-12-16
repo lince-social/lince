@@ -671,6 +671,87 @@
         "interface/src/adapter/boards.rs::boards_action",
         "interface/src/adapter/boards.rs::board_act"
       ]
+    },
+    "communication.Audio.Audio": {
+      "cases": {
+        "positive": "77e0add7d818662e81747c05943fec7f530d602454910ad3fa72f3da0cc03081/positive",
+        "refusal": "77e0add7d818662e81747c05943fec7f530d602454910ad3fa72f3da0cc03081/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "call-start",
+      "handler": "interface/src/geist/media_controls.rs::invoke",
+      "member": "Audio",
+      "operation": "77e0add7d818662e81747c05943fec7f530d602454910ad3fa72f3da0cc03081",
+      "reason": "An audio start needs the chosen conversation and local capture grant. It uses the call panel's Audio intent.",
+      "via": [
+        "boards/src/communication.rs::call_bar",
+        "interface/src/media/calls.rs::start"
+      ]
+    },
+    "communication.Video.Video": {
+      "cases": {
+        "positive": "6ec01a477811b44ecb6daec30d9ab6e0f0573504d0161b257d45d4010d6ec496/positive",
+        "refusal": "6ec01a477811b44ecb6daec30d9ab6e0f0573504d0161b257d45d4010d6ec496/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "call-start",
+      "handler": "interface/src/geist/media_controls.rs::invoke",
+      "member": "Video",
+      "operation": "6ec01a477811b44ecb6daec30d9ab6e0f0573504d0161b257d45d4010d6ec496",
+      "reason": "A video start resolves the selected thread and person and prepares the camera before passing Video to the call panel.",
+      "via": [
+        "boards/src/communication.rs::call_bar",
+        "interface/src/media/calls.rs::start"
+      ]
+    },
+    "communication.Screen.Screen": {
+      "cases": {
+        "positive": "9d358f67385bbb1141b8156e39eb01102b8cf235324dcc228d95b785d13d2367/positive",
+        "refusal": "9d358f67385bbb1141b8156e39eb01102b8cf235324dcc228d95b785d13d2367/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "call-start",
+      "handler": "interface/src/geist/media_controls.rs::invoke",
+      "member": "Screen",
+      "operation": "9d358f67385bbb1141b8156e39eb01102b8cf235324dcc228d95b785d13d2367",
+      "reason": "Screen sharing requires an approved display source for this session. It cannot inherit a camera grant.",
+      "via": [
+        "boards/src/communication.rs::call_bar",
+        "interface/src/media/calls.rs::start"
+      ]
+    },
+    "communication.Join.Join": {
+      "cases": {
+        "positive": "708d0d885d007e420777009addd4d82eb0fe5635aac1b27f70451206970f24c3/positive",
+        "refusal": "708d0d885d007e420777009addd4d82eb0fe5635aac1b27f70451206970f24c3/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "call-start",
+      "handler": "interface/src/geist/media_controls.rs::invoke",
+      "member": "Join",
+      "operation": "708d0d885d007e420777009addd4d82eb0fe5635aac1b27f70451206970f24c3",
+      "reason": "The panel receives Join for the selected live conversation. Starting a new call would be a different operation.",
+      "via": [
+        "boards/src/communication.rs::call_bar",
+        "interface/src/media/calls.rs::start"
+      ]
+    },
+    "communication.Group.activate": {
+      "cases": {
+        "positive": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/positive",
+        "refusal": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd/refusal",
+        "driver": "interface/src/geist/coverage_tests.rs::attached_desktop_reports_only_observed_native_receipts"
+      },
+      "family": "controls",
+      "handler": "interface/src/geist/control.rs::invoke",
+      "member": "activate",
+      "operation": "07c568eb741a69f327b1ca6696331edaf37cd1a1525259f48ca60b48b7e5b0cd",
+      "reason": "This button opens the thread's group chooser. It never starts media and does not request a device.",
+      "via": [
+        "boards/src/communication.rs::call_bar",
+        "boards/src/communication.rs::button",
+        "boards/src/communication.rs::call_window"
+      ]
     }
   },
   "sources": [
@@ -760,6 +841,7 @@
     {"source":"c583b89aef1f1328a45d2ed77c74293c125b00110364c92777673816b034d696","at":"boards/src/threads/tools.rs::attached#10","targets":{"kit::button":"kit.button"}},
     {"source":"0831d21e5e89549f5a99b06048c7e0f07d2d7c57ead9c7687c0c637c37ecaa2d","at":"boards/src/threads/tools.rs::command_list#11","targets":{"kit::button":"kit.button"}},
     {"source":"8339469baedadac7fe8273bf91f0b14a3469eb947210bccd29b39f58c96158a7","at":"boards/src/threads/tools.rs::command_list#12","targets":{"kit::button":"kit.button"}},
-    {"source":"1420c39d86e861f609c67f73f4f9780fecf5a913eae19c8cbceb4c3d8a5b07f1","at":"boards/src/outbox.rs::Action","targets":{"Assert":"outbox.Assert.assertion","Retract":"outbox.Retract.retract_assertion","Number":"outbox.Number.number_assertion","CreateThread":"outbox.CreateThread.create-thread","CreateMessage":"outbox.CreateMessage.create-message","Stop":"outbox.Stop.fiote","CreateLingua":"outbox.CreateLingua.create_vocabulary","CreateConcept":"outbox.CreateConcept.create-concept","SetIdentity":"outbox.SetIdentity.set-identity","AddTerm":"outbox.AddTerm.add_term","ReviseDefinition":"outbox.ReviseDefinition.revise_definition","PostMessage":"outbox.PostMessage.create-message","Publish":"outbox.Publish.publish","Withdraw":"outbox.Withdraw.withdraw","Adopt":"outbox.Adopt.adopt","AdoptPackage":"outbox.AdoptPackage.adopt_package","ImportTranslations":"outbox.ImportTranslations.import_translations","SetLanguage":"outbox.SetLanguage.set_language","SetContext":"outbox.SetContext.set_terminology_context","PreferTerm":"outbox.PreferTerm.prefer_term","UseWording":"outbox.UseWording.use_wording","HideTerm":"outbox.HideTerm.hide_term","RestoreOriginal":"outbox.RestoreOriginal.restore_original","ResetWording":"outbox.ResetWording.reset_terminology","BindFeature":"outbox.BindFeature.bind_feature","CreateMeaning":"outbox.CreateMeaning.create_concept","KeepReference":"outbox.KeepReference.reference","Knowledge":["outbox.Knowledge.install_archive","outbox.Knowledge.replace_archive","outbox.Knowledge.remove_source","outbox.Knowledge.import_dump","outbox.Knowledge.import","outbox.Knowledge.map_meaning","outbox.Knowledge.clear_cache","outbox.Knowledge.save","outbox.Knowledge.apply_update"],"InviteGroup":"outbox.InviteGroup.propose-group"}}
+    {"source":"1420c39d86e861f609c67f73f4f9780fecf5a913eae19c8cbceb4c3d8a5b07f1","at":"boards/src/outbox.rs::Action","targets":{"Assert":"outbox.Assert.assertion","Retract":"outbox.Retract.retract_assertion","Number":"outbox.Number.number_assertion","CreateThread":"outbox.CreateThread.create-thread","CreateMessage":"outbox.CreateMessage.create-message","Stop":"outbox.Stop.fiote","CreateLingua":"outbox.CreateLingua.create_vocabulary","CreateConcept":"outbox.CreateConcept.create-concept","SetIdentity":"outbox.SetIdentity.set-identity","AddTerm":"outbox.AddTerm.add_term","ReviseDefinition":"outbox.ReviseDefinition.revise_definition","PostMessage":"outbox.PostMessage.create-message","Publish":"outbox.Publish.publish","Withdraw":"outbox.Withdraw.withdraw","Adopt":"outbox.Adopt.adopt","AdoptPackage":"outbox.AdoptPackage.adopt_package","ImportTranslations":"outbox.ImportTranslations.import_translations","SetLanguage":"outbox.SetLanguage.set_language","SetContext":"outbox.SetContext.set_terminology_context","PreferTerm":"outbox.PreferTerm.prefer_term","UseWording":"outbox.UseWording.use_wording","HideTerm":"outbox.HideTerm.hide_term","RestoreOriginal":"outbox.RestoreOriginal.restore_original","ResetWording":"outbox.ResetWording.reset_terminology","BindFeature":"outbox.BindFeature.bind_feature","CreateMeaning":"outbox.CreateMeaning.create_concept","KeepReference":"outbox.KeepReference.reference","Knowledge":["outbox.Knowledge.install_archive","outbox.Knowledge.replace_archive","outbox.Knowledge.remove_source","outbox.Knowledge.import_dump","outbox.Knowledge.import","outbox.Knowledge.map_meaning","outbox.Knowledge.clear_cache","outbox.Knowledge.save","outbox.Knowledge.apply_update"],"InviteGroup":"outbox.InviteGroup.propose-group"}},
+    {"source":"477234c45fb84e9b16bf41b41bed598a98ee01a26a9fc938188cbd8942ef116f","at":"boards/src/communication.rs::Intent","targets":{"Audio":"communication.Audio.Audio","Video":"communication.Video.Video","Screen":"communication.Screen.Screen","Join":"communication.Join.Join","Group":"communication.Group.activate"}}
   ]
 }

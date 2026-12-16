@@ -57,5 +57,22 @@
     {"source":"1d280e515adf808ccabd43394eb3a4dcb1e9d30c018a96619fb8fe5755960add","at":"ide/src/view.rs::bars#9","targets":{"look::button":"look.button"}},
     {"source":"12ac5d8fc39a4624e5ade613105f73ed8060721d7197183f0e7fc43ec3c035e8","at":"ide/src/view.rs::bars#10","targets":{"look::button":"look.button"}},
     {"source":"403ae63c18fc136a595745372c3969bb5768502692f3f5d7f2ebbec22eafebb0","at":"ide/src/view.rs::tab#11","targets":{"lince_content::rows::Action::Fn":"node.click"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "9ce412e69f5600dc2144f4f369903aac63fcdabc2b92e958a620f4dc65266309",
+      "at": "ide/src/runs.rs::ServerEvent",
+      "role": "outcome",
+      "members": [
+        "Ready",
+        "Diagnostics"
+      ],
+      "via": [
+        "ide/src/lang.rs::on_event",
+        "interface/src/adapter/ide.rs::connect"
+      ],
+      "reason": "The connected IDE delivers ready and diagnostic notifications to the language state for an existing server.",
+      "parents": []
+    }
   ]
 }

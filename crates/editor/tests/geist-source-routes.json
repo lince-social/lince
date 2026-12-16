@@ -1,0 +1,43 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "0c914b815d5ffd54cd4e259d1b0cccd8d42d9567d894dda6112ea945a1940d2f",
+      "at": "editor/src/lsp.rs::Command",
+      "role": "internal protocol",
+      "members": [
+        "Sync",
+        "Close",
+        "Saved",
+        "Complete",
+        "Format"
+      ],
+      "via": [
+        "editor/src/lsp.rs::send",
+        "editor/src/lsp/session.rs::serve"
+      ],
+      "reason": "The editor synchronizes the versioned document with its language server and requests formatting or completions for that document. Server jobs follow that session and document revision.",
+      "parents": []
+    },
+    {
+      "source": "874c55322c5a932b5178bbe63e4b9ceba4ae507bb2b8b5c736d0f4d218b08399",
+      "at": "editor/src/lsp.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Ready",
+        "Diagnostics",
+        "Completions",
+        "Formatted",
+        "RequestError",
+        "Failed"
+      ],
+      "via": [
+        "editor/src/lsp.rs::drain",
+        "editor/src/lsp/session.rs::serve"
+      ],
+      "reason": "A language server reports readiness, diagnostics, completions, edits or failure to the client that owns the versioned document.",
+      "parents": []
+    }
+  ]
+}

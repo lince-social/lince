@@ -139,5 +139,239 @@
   },
   "sources": [
     {"source":"b5f445ee183b2919eb271af1b764ec37d07d9c2ce299251f2a3d8a7d661b4782","at":"engine/src/calls.rs::Operation","targets":{"Inspect":"Operation.Inspect","Start":"Operation.Start","Join":"Operation.Join","Poll":"Operation.Poll","Tracks":"Operation.Tracks","Signal":"Operation.Signal","Leave":"Operation.Leave","End":"Operation.End"}}
+  ],
+  "supporting_types": [
+    {
+      "source": "b7b0f5dbfce43c3f03b62bd9c0f3feee983cc7760c3031d9bb968569d0c9fc74",
+      "at": "engine/src/area_transition.rs::QuantityOperation",
+      "role": "parameter",
+      "members": [
+        "Set",
+        "Add",
+        "Subtract",
+        "Multiply",
+        "Divide"
+      ],
+      "via": [
+        "engine/src/area_transition.rs::parse",
+        "engine/src/area_transition.rs::evaluate",
+        "engine/src/area_transition.rs::preview_area_transition",
+        "engine/src/area_transition.rs::apply_area_transition"
+      ],
+      "reason": "The change expression encodes an operator and an exact decimal operand. Both paths parse it against the target's current quantity.",
+      "parents": [
+        [
+          "engine",
+          "preview-area-transition"
+        ],
+        [
+          "engine",
+          "apply-area-transition"
+        ]
+      ]
+    },
+    {
+      "source": "c0176e62880db15ff143a067035e4ad8fcd191029b24e254cd7df60fcd6592e2",
+      "at": "engine/src/blob_sync/network.rs::Request",
+      "role": "internal protocol",
+      "members": [
+        "Offer",
+        "Accept",
+        "Status",
+        "Completed",
+        "Stop"
+      ],
+      "via": [
+        "engine/src/blob_sync/network.rs::handle_blob_request",
+        "engine/src/blob_sync/network.rs::serve_blob_connection"
+      ],
+      "reason": "Authenticated blob peers negotiate a transfer on their own connection. The offer, acceptance and completion packets are scoped to that peer exchange.",
+      "parents": []
+    },
+    {
+      "source": "e7e0f220ccafeb336d9485cfc96f462bb0c3970623e5ac04d05fcddac2ba867a",
+      "at": "engine/src/calls.rs::InputEvent",
+      "role": "device input",
+      "members": [
+        "Motion",
+        "Button",
+        "Wheel",
+        "Key"
+      ],
+      "via": [
+        "engine/src/calls.rs::valid",
+        "interface/src/adapter/media/calls.rs::remote_events"
+      ],
+      "reason": "These normalized pointer and key samples are valid only inside an existing call and its granted shared window. Neither the desktop nor the service accepts them as global input.",
+      "parents": [
+        [
+          "services",
+          "call"
+        ]
+      ]
+    },
+    {
+      "source": "cb8aaf0c44e39ba8bdd9cb4026580c35223e1d8d85cfa50894a78f7310d41939",
+      "at": "engine/src/geist.rs::Intent",
+      "role": "internal protocol",
+      "members": [
+        "Describe",
+        "Discover",
+        "Read",
+        "Check",
+        "Apply",
+        "Release"
+      ],
+      "via": [
+        "engine/src/geist.rs::owner",
+        "cell/src/geist/services.rs::handle"
+      ],
+      "reason": "An attached owner receives discovery, read, preflight, guarded delivery and release on its private interface. A caller cannot choose an Apply intent or present a grant by serializing this type.",
+      "parents": []
+    },
+    {
+      "source": "cd8e63e4c7c0530afee16b57c82e08b62d36edfcdf785f37129b7c61203989c3",
+      "at": "engine/src/private_admin_catalog.rs::AdminOperation",
+      "role": "internal protocol",
+      "members": [
+        "CreatePerson",
+        "SetPersonStanding",
+        "CreateCredential",
+        "ReplaceCredential",
+        "RemoveCredential",
+        "SetPersonRole",
+        "SetPersonReadFilter",
+        "RevokeDevice",
+        "UnrevokeDevice",
+        "CreateRole",
+        "ReplaceRolePolicy",
+        "ClearRolePolicy",
+        "ReplaceRolePermissions",
+        "CreateContact",
+        "GrantOrganLogin",
+        "ReplaceOrganLogin",
+        "RevokeOrganLogin",
+        "ReadPeople",
+        "ReadRoleDetails",
+        "ReadConfiguration",
+        "ReplaceConfiguration",
+        "PreviewPersonAccess"
+      ],
+      "via": [
+        "engine/src/private_admin_catalog.rs::specification",
+        "engine/src/private_admin_catalog.rs::permissions"
+      ],
+      "reason": "Selects the exact permissions, expected state and evidence for an authenticated administration request. A catalogue key cannot execute the named mutation or query.",
+      "parents": []
+    },
+    {
+      "source": "645fb86c659af7b86de640a91e04ff918eb052a88eafba9115c3c2b96d0ccad0",
+      "at": "engine/src/private_admin_catalog.rs::ControlEffect",
+      "role": "outcome",
+      "members": [
+        "Credential",
+        "PersonRole",
+        "PersonReadFilter",
+        "DeviceRevocation",
+        "RoleIdentity",
+        "RolePolicy",
+        "RolePermissions",
+        "ContactBinding",
+        "OrganLogin"
+      ],
+      "via": [
+        "engine/src/private_admin_catalog.rs::specification"
+      ],
+      "reason": "The authority audit derives the affected control from the administrative operation and expected state.",
+      "parents": []
+    },
+    {
+      "source": "17bc887d7e3ddb253514c0ae55a204afabbc5a6dde485a9aa8c2318498b822c3",
+      "at": "engine/src/private_admin_catalog.rs::RecordEffect",
+      "role": "outcome",
+      "members": [
+        "None",
+        "CompleteProposedCreation",
+        "ExactProperty",
+        "ActualPrivateConfigurationProperties"
+      ],
+      "via": [
+        "engine/src/private_admin_catalog.rs::specification"
+      ],
+      "reason": "The catalogue describes which Record properties an administration receipt must prove. The effect follows the authorized operation.",
+      "parents": []
+    },
+    {
+      "source": "4c521b300813c95b44d8d8850218887f11c3e34e6bbb9030fa3e792cd0e2d16c",
+      "at": "engine/src/private_requests.rs::Command",
+      "role": "payload",
+      "members": [
+        "CreateRecord",
+        "UpdateRecord",
+        "DeleteRecord",
+        "RestoreRecord",
+        "InsertAssertion",
+        "RetractAssertion",
+        "SetAssertionQuantity",
+        "PromoteIdentity"
+      ],
+      "via": [
+        "engine/src/private_requests.rs::decode",
+        "engine/src/private_requests.rs::validate",
+        "engine/src/private_requests.rs::require_scope"
+      ],
+      "reason": "Commands make up one private request carrying an Organ, person, operation identity, revision set and assertion preconditions. Scope, digest and subject intent apply to the complete request.",
+      "parents": []
+    },
+    {
+      "source": "95d55cbeb90258151407066766ba8881f97c3afcb0794da4b97049142446aefa",
+      "at": "engine/src/wire/protocol.rs::WireRequest",
+      "role": "internal protocol",
+      "members": [
+        "Location",
+        "SandPackages",
+        "Presence",
+        "MoveOffer",
+        "MoveBundle",
+        "MoveCancel",
+        "Introduction",
+        "OrganAccessStatus",
+        "Introduce",
+        "PushOps",
+        "MailboxDeposit",
+        "MailboxWaiting",
+        "MailboxCollect",
+        "MailboxCollected",
+        "MailboxAskToCarry",
+        "MailboxRedeemInvite",
+        "PublishSealingKey",
+        "MailboxExpiries",
+        "MailboxExpiriesHeard",
+        "FetchOpsSince",
+        "FetchReference",
+        "OfferGrant",
+        "GroupOffer",
+        "GroupAccept",
+        "Call",
+        "AcceptGrant",
+        "DeclineGrant",
+        "PushGrantOps",
+        "FetchGrantOpsSince",
+        "FetchRoster",
+        "TransferPost",
+        "FetchSuccessions",
+        "FetchRevocations",
+        "Enrol",
+        "FetchVector",
+        "FetchDoorRequests",
+        "ReleaseDoorRequests"
+      ],
+      "via": [
+        "engine/src/wire/inbound.rs::serve_connection",
+        "engine/src/wire/dispatch.rs::handle"
+      ],
+      "reason": "Wire peers exchange authenticated frames with connection identity and exchange state. Individual mailbox, grant, transfer, call and replication packets do not grant local authority.",
+      "parents": []
+    }
   ]
 }

@@ -1,0 +1,51 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "969e99477af6adbffa410f59b91e2a2241542f0ad26d91608b86f30a9fecaa5e",
+      "at": "fiote/src/communication/provider.rs::Message",
+      "role": "payload",
+      "members": [
+        "Summary",
+        "Replay",
+        "User",
+        "RichUser",
+        "RichAssistant",
+        "Assistant",
+        "Tool"
+      ],
+      "via": [
+        "fiote/src/communication/provider.rs::validate_content",
+        "cell/src/fiote/history.rs::restore_frames",
+        "cell/src/fiote/agents.rs::start_agent_turn"
+      ],
+      "reason": "A provider turn assembles authorized user, assistant, replay and tool frames with validated content. Only the owning conversation supplies prior turns and tool results.",
+      "parents": [
+        [
+          "services.fiote",
+          "AssistantSend"
+        ],
+        [
+          "services.fiote",
+          "AssistantContinue"
+        ]
+      ]
+    },
+    {
+      "source": "8fcc15579ff7611acfd5572fed7ca777c44a4861e9b90f938ec1dd43fdfeb0aa",
+      "at": "fiote/src/communication/speech/segment.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Utterance",
+        "Rejected"
+      ],
+      "via": [
+        "fiote/src/communication/speech/segment.rs::frame",
+        "fiote/src/communication/speech/segment.rs::push"
+      ],
+      "reason": "The local segmenter reports a completed utterance or a rejection after accepting audio frames. A caller cannot assert either recognition result.",
+      "parents": []
+    }
+  ]
+}

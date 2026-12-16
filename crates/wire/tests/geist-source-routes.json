@@ -155,6 +155,33 @@
       "parents": []
     },
     {
+      "source": "6d32a899132376e852bbb70d455a4f2f83806241c12b04909120acfdf9ddca31",
+      "at": "wire/src/dynamics.rs::QuantityOp",
+      "role": "parameter",
+      "members": [
+        "Set",
+        "Add",
+        "Sub",
+        "Mul",
+        "Div"
+      ],
+      "via": [
+        "interface/src/adapter/areas.rs::planar_quantity",
+        "interface/src/adapter/areas.rs::transition"
+      ],
+      "reason": "The planar event carries a quantity operator. The Area adapter converts it to the change expression for the same preview and commit.",
+      "parents": [
+        [
+          "engine",
+          "preview-area-transition"
+        ],
+        [
+          "engine",
+          "apply-area-transition"
+        ]
+      ]
+    },
+    {
       "source": "68744b5e5365b04e62ef853909a9a8212018c8aa301f097ad73c0ef92137cd4d",
       "at": "wire/src/event.rs::AccessAction",
       "role": "device input",

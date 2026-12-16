@@ -1,0 +1,47 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "51d745246ce29f91607d46ba7d49fc4209b45096132feb53ff6f60875489f708",
+      "at": "transport/src/command.rs::Event",
+      "role": "outcome",
+      "members": [
+        "Started",
+        "Output",
+        "Resize",
+        "Finished"
+      ],
+      "via": [
+        "transport/src/terminal/commands.rs::handle",
+        "transport/src/terminal/commands.rs::start"
+      ],
+      "reason": "The private Command journal records start, output, resize and exit. The read operation pages those events at an authenticated run offset.",
+      "parents": [
+        [
+          "services.command",
+          "read"
+        ]
+      ]
+    },
+    {
+      "source": "78403907f99d6da2e7f2e7fd5ce93d11e7da6eb1900fb14c104a6609e5d65a8f",
+      "at": "transport/src/sync_events.rs::SyncEvent",
+      "role": "internal protocol",
+      "members": [
+        "Fact",
+        "Facts",
+        "Refresh",
+        "Projection",
+        "Ephemeral",
+        "Presence"
+      ],
+      "via": [
+        "transport/src/sync_events.rs::next",
+        "transport/src/session.rs::sync_event_inner"
+      ],
+      "reason": "Commits, projection invalidations and presence changes wake existing subscriptions. An internal refresh signal never authorizes a caller to publish new facts.",
+      "parents": []
+    }
+  ]
+}

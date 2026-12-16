@@ -40,6 +40,126 @@
   ],
   "supporting_types": [
     {
+      "source": "dfdf5c5697372452e81ca7dd0a55bbe29104a9f3d39aa11010724e97ce9a9037",
+      "at": "nucleus/src/canvas/scene/operation.rs::Effect",
+      "role": "outcome",
+      "members": [
+        "Created",
+        "Moved",
+        "Removed"
+      ],
+      "via": [
+        "nucleus/src/canvas/scene/operation.rs::inverse"
+      ],
+      "reason": "Only a committed scene operation supplies the object identity and before and after data from which the inverse is derived.",
+      "parents": [
+        [
+          "scene",
+          "submit"
+        ],
+        [
+          "scene",
+          "receipt"
+        ]
+      ]
+    },
+    {
+      "source": "2aba6be18fd1f3911aa81f17143d0747f3a2856ff984aae12351ca2f50f2f8fd",
+      "at": "nucleus/src/expr.rs::BinOp",
+      "role": "parameter",
+      "members": [
+        "Add",
+        "Sub",
+        "Mul",
+        "Div",
+        "Rem",
+        "Lt",
+        "Le",
+        "Gt",
+        "Ge",
+        "Eq",
+        "Ne",
+        "And",
+        "Or"
+      ],
+      "via": [
+        "nucleus/src/expr/parser.rs::from_lingua",
+        "nucleus/src/expr.rs::eval_value"
+      ],
+      "reason": "The expression tree supplies both operands to the arithmetic, comparison or boolean evaluator. The node alone cannot mutate a quantity.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-rule"
+        ]
+      ]
+    },
+    {
+      "source": "920022a7a8216ef8542ff1042008409f918942b59160f32f1ace2e364613496a",
+      "at": "nucleus/src/expr.rs::UnOp",
+      "role": "parameter",
+      "members": [
+        "Neg",
+        "Not"
+      ],
+      "via": [
+        "nucleus/src/expr/parser.rs::from_lingua",
+        "nucleus/src/karma/condition.rs::evaluate"
+      ],
+      "reason": "Negation and logical complement belong to the parsed condition expression. The evaluator checks the input type when resolving that rule.",
+      "parents": [
+        [
+          "engine",
+          "save-karma-rule"
+        ]
+      ]
+    },
+    {
+      "source": "7082299538d985b3131f8640a860ce292e86ef43ec9b64e04ca38ec977877b7b",
+      "at": "nucleus/src/location.rs::PeerRequest",
+      "role": "internal protocol",
+      "members": [
+        "Visibility",
+        "Read",
+        "ReadPerson",
+        "Control",
+        "RequestSource",
+        "ApproveSource",
+        "SourceLease",
+        "StopSource",
+        "Publish",
+        "Unavailable"
+      ],
+      "via": [
+        "engine/src/location.rs::location_peer_inner",
+        "engine/src/location.rs::location_request"
+      ],
+      "reason": "Serves a peer's authorized exchange of location visibility, lease and publication state. Lease proofs and remote presence belong to the peer session.",
+      "parents": []
+    },
+    {
+      "source": "7f001c2469c0f90e143ebb1fdc8442b818ce000b5455530152ba29dc53dc78b1",
+      "at": "nucleus/src/physical_workspace/replay.rs::Event",
+      "role": "payload",
+      "members": [
+        "Connect",
+        "Disconnect",
+        "Capture",
+        "Observe",
+        "Interact",
+        "Enqueue",
+        "Dispatch",
+        "Cancel",
+        "Finish",
+        "Blank"
+      ],
+      "via": [
+        "nucleus/src/physical_workspace/replay.rs::run"
+      ],
+      "reason": "A recorded physical workspace trace has ordered connection and observation events consumed by the replay runtime. Replaying a trace cannot inject input into a live workspace.",
+      "parents": []
+    },
+    {
       "source": "81832d7aacfb33f6f52409cf96cae08e7c0390ced0163444b8caf633ffcd6313",
       "at": "nucleus/src/rows.rs::ListOp",
       "role": "payload",
@@ -58,6 +178,144 @@
         [
           "replies",
           "row_delta"
+        ]
+      ]
+    },
+    {
+      "source": "5b1b62f0ee60cfff461ccdefd6d684e57ebcb2030ad20d0b2ca503b7531e9589",
+      "at": "nucleus/src/simulation.rs::Predicate",
+      "role": "payload",
+      "members": [
+        "NoRuleCycles",
+        "Quantity",
+        "QuantityEquals",
+        "QuantitiesEqual",
+        "Nonnegative",
+        "OncePerOccurrence",
+        "NoUnexpectedRefusals",
+        "FactChain",
+        "Converged",
+        "ExpectedRefusal",
+        "ExpectedMessageRefusal"
+      ],
+      "via": [
+        "simulation/src/checks.rs::new",
+        "simulation/src/checks.rs::observe",
+        "simulation/src/checks.rs::finish"
+      ],
+      "reason": "A scenario's check definition controls observations, windows and expected refusals. These assertions inspect the simulated world without taking any of the actions they test.",
+      "parents": []
+    },
+    {
+      "source": "1139a0742a8b59a3a96f14ee2393d21c0c9c52edacbbd5e8e9d9949e9d59c843",
+      "at": "nucleus/src/social.rs::PublicRequest",
+      "role": "internal protocol",
+      "members": [
+        "CustodyBegin",
+        "CustodyChunk",
+        "CustodyFinish",
+        "CustodyCancel",
+        "DiscoverEvidence",
+        "FetchEvidence",
+        "DescribeService",
+        "SubmitReport",
+        "GossipOffer",
+        "GossipDeliver",
+        "AskContacts",
+        "UpdateReplyAuthority",
+        "LookupReplyRoutes",
+        "InspectPrivate",
+        "RegisterReplyRoute",
+        "EndReplyPost",
+        "AdmitPrivateSender",
+        "DeliverPrivate",
+        "CollectPrivate",
+        "AcknowledgePrivate",
+        "DiscardPrivate",
+        "PublishAuthority",
+        "PublishPostingAuthority",
+        "PublishProfileImage",
+        "FetchProfileImage",
+        "PublishSnippet",
+        "PublishProfile",
+        "Search",
+        "FetchProfile"
+      ],
+      "via": [
+        "engine/src/social/service.rs::social_public_frame",
+        "engine/src/social/mailbox.rs::social_private_service"
+      ],
+      "reason": "A social service receives signed federation and delivery frames. Custody chunks, route replies and mailbox acknowledgements have no effect outside their session.",
+      "parents": []
+    },
+    {
+      "source": "bf2e2a6f7d4704a41a99f7294fc08bd1f981cd4a4e8c0e845452195d384f4189",
+      "at": "nucleus/src/social.rs::RequestDecision",
+      "role": "parameter",
+      "members": [
+        "Accept",
+        "Decline",
+        "Block",
+        "Close"
+      ],
+      "via": [
+        "engine/src/social/delivery.rs::social_decide_request"
+      ],
+      "reason": "The decision is a value on one identified social request. The same authorized operation resolves it, updates that request and records the disposition.",
+      "parents": [
+        [
+          "engine.social",
+          "decide-request"
+        ]
+      ]
+    },
+    {
+      "source": "fee8c64cf0b193bd835d9583c246eab370a9260d8973357ae8779625e67660c9",
+      "at": "nucleus/src/transfer/revision.rs::OpenPromiseReusePolicy",
+      "role": "parameter",
+      "members": [
+        "Duplicate",
+        "Consume"
+      ],
+      "via": [
+        "engine/src/actions.rs::resolve_whole_transfer_draft"
+      ],
+      "reason": "Each open promise in the terms supplies a reuse policy. Resolution ties that policy to the complete draft and the revision under review.",
+      "parents": [
+        [
+          "engine",
+          "create-transfer-draft"
+        ],
+        [
+          "engine",
+          "revise-transfer-promise"
+        ],
+        [
+          "engine",
+          "revise-transfer-draft"
+        ],
+        [
+          "engine",
+          "adopt-transfer-draft"
+        ]
+      ]
+    },
+    {
+      "source": "00a5991a4b52f96b58d5a11ff77a9f8a2f00d956ec615b4b121c9c7e2f03d371",
+      "at": "nucleus/src/transfer/settlement.rs::TransferRemainderPolicy",
+      "role": "parameter",
+      "members": [
+        "Visible",
+        "LocalDraft"
+      ],
+      "via": [
+        "engine/src/actions/dispatch/transfers/correction_drafts.rs::dispatch_transfers_correction_drafts"
+      ],
+      "reason": "The settlement request pins the expected treatment of the remainder. A subsequent correction draft checks that treatment before using the remaining quantity.",
+      "parents": [
+        [
+          "engine",
+          "settle-transfer-occurrence"
         ]
       ]
     }

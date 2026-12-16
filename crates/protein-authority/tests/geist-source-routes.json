@@ -1,0 +1,43 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "4c40b9dce471a5cc663d0e30296fa99d347aa95f3d6646602154a64b964d0eab",
+      "at": "protein-authority/src/authority/selector.rs::Selector",
+      "role": "internal protocol",
+      "members": [
+        "All",
+        "Any",
+        "Not",
+        "Members",
+        "Uid",
+        "Kind",
+        "Content",
+        "TextContains"
+      ],
+      "via": [
+        "protein-authority/src/authority/selector.rs::compile",
+        "protein-authority/src/authority/selector.rs::matches"
+      ],
+      "reason": "The authority checker compiles the allowed Record filter, including nested alternatives and membership. Its private matching tree is derived from the scoped policy.",
+      "parents": []
+    },
+    {
+      "source": "5276b6530ae12e7b20acfec768b837d44293ef5d4b718253bbb54a6a0ae42883",
+      "at": "protein-authority/src/authority/types.rs::Operation",
+      "role": "outcome",
+      "members": [
+        "Create",
+        "Update",
+        "Delete",
+        "Restore"
+      ],
+      "via": [
+        "protein-authority/src/authority/mutation/record.rs::authorize_prepared_record_change"
+      ],
+      "reason": "The checker infers creation, update, deletion or restoration from before and after state. Letting a caller choose the category would bypass the policy check.",
+      "parents": []
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "links": {},
+  "sources": [],
+  "supporting_types": [
+    {
+      "source": "b21bfb758f0f7836c722121c28cbfc31e7decb8f6f3671b48adbbcd5cfadba5d",
+      "at": "presentation-models/src/settings.rs::Control",
+      "role": "parameter",
+      "members": [
+        "Toggle",
+        "Number",
+        "Choice"
+      ],
+      "via": [
+        "presentation-models/src/settings.rs::accepts"
+      ],
+      "reason": "A setting definition specifies a toggle, bounded number or finite choice. The definition checks the supplied value for the selected setting.",
+      "parents": [
+        [
+          "workspace",
+          "set"
+        ]
+      ]
+    }
+  ]
+}

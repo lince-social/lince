@@ -78,6 +78,10 @@ route("provider", "processors", "provider", CELL + "graph.rs", "graph exchange_n
       "structured_peer_gets_only_selected_channels_and_replay_is_offline "
       "cancellation_and_interruption_retire_provider_tickets_without_resending "
       "cancelling_a_fiote_turn_withdraws_the_pending_provider_and_ignores_its_late_action")
+# The ordinary activation fixture is a positive case for Content only.
+# Separately require the mounted private panel to refuse delegation.
+route("fiote-authority", "controls", "activate", "interface/src/geist/control.rs",
+      "catalog resolve invoke", "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls")
 route("karma", "karma-actions", "decide start stop", "engine/src/geist.rs",
       "behavior_permission requires_behavior_review",
       "saved_rule_carries_exact_input_into_signal_and_second_rule_once "
@@ -199,7 +203,7 @@ route("release", "lifetimes", "sequence", GRAPH + "installation.rs", "validate_o
 # Map each step of the combined run separately so a replay cannot close a
 # missing planning step. Repeated steps depend on the same case identities.
 JOURNEYS = {
-    "A": ("identity extension commands provider karma record group area crossing occupant events media "
+    "A": ("identity extension commands provider fiote-authority karma record group area crossing occupant events media "
           "read-rail drive mapped units visit kernel form-ops form-triggers form-effects port-conversions "
           "port-causality organ castle transfer-simulation placement mesh"),
     "B": "context redesign engineering wind simulation simulation-edits simulation-reads",
@@ -229,6 +233,46 @@ LIFECYCLE = {
     CELL+"archive.rs": "save history reserve record",
     CELL+"activation.rs": "arm supervise run_schedule",
 }
+
+
+def external_deployment(row):
+    """Join the external job, imported policy and two reviewed writes to one native Record."""
+    try:
+        job, trainer = row["training"], row["trainer"]
+        applied, restored = row["receipt"], row["rollback"]
+        binding = applied["binding"]
+        subject = applied["reads"]["current"][0]["uid"]
+
+        def write(trace, before, after):
+            call, reviewed = trace["decision"]["actions"][0]
+            return (trace["status"] == "committed" and reviewed is True
+                    and len(trace["effects"]) == len(trace["decision"]["actions"]) == 1
+                    and trace["reads"]["current"][0]["quantity"] == before
+                    and call["owner"] == "engine" and call["member"] == "set-quantity-exact"
+                    and call["subject"] == subject and call["args"]["amount"] == after)
+
+        denials = {"missing":"Missing input x0", "shape":"Invalid input x0",
+                   "approval":"Approval expired", "inert":"Binding inactive",
+                   "declined":"already decided", "duplicate":"already decided",
+                   "withdrawn":"Proposal withdrawn", "released":"Binding inactive"}
+        return (job["id"] == row["job"] and job["method"] == "Provider"
+                and job["status"] == "Completed" and 0 < job["epoch"] <= job["epochs"]
+                and trainer["id"] == "geist.example.python" and trainer["revision"]
+                and row["imported"] == row["artifact"] and len(row["artifact"]) == 64
+                and row["card"].startswith(row["artifact"] + "/")
+                and row["compatibility"] == "same-interface" and row["period_ns"] == 1_000_000
+                and row["cache_hits"] == [False, True]
+                and row["mismatch"]["unit"] and row["mismatch"]["period"]
+                and all(reason in row["refusals"][key] for key, reason in denials.items())
+                and row["before"] == row["restored"] != row["after"]
+                and write(applied, row["before"], row["after"])
+                and write(restored, row["after"], row["restored"])
+                and row["released"]["binding"] == binding and row["released"]["status"] == "released"
+                and restored["binding"] == dict(binding, revision=binding["revision"] + 1)
+                and row["replay"] == {"binding":binding, "ticket":applied["ticket"]}
+                and row["offline_replay"] is True and row["external_calls"] == 0)
+    except (KeyError, IndexError, TypeError, AttributeError):
+        return False
 
 
 def reconcile(output, report, evidence):
@@ -264,6 +308,8 @@ def reconcile(output, report, evidence):
         path = output / filename
         if not path.is_file() or not path.stat().st_size:
             missing.append("artifact/" + filename)
+    if not external_deployment(load("external-deployment.json")):
+        missing.append("deployment/external-training-and-rollback")
     for name, expected in LIFECYCLE.items():
         if not contains(lifecycle, name, expected.split()):
             missing.append("lifecycle/" + name)
@@ -318,8 +364,14 @@ def reconcile(output, report, evidence):
                             target = tail.split("/", 1)[0].removesuffix(".rs")
                             if crate == "laboratory" and tail == "learning/externally_fitted.rs":
                                 target = "geist_learning"
-                            if crate == "cell" and tail == "geist/declarations.rs":
+                            if crate == "cell" and tail in {
+                                    "geist/declarations.rs", "geist/fiote_turn.rs",
+                                    "geist/room.rs", "geist/transfer.rs"}:
                                 target = "geist_karma"
+                                module = tail.split("/")[-1].removesuffix(".rs")
+                                if (attempts[0]["program"] != "test-cell-geist_karma"
+                                        or attempts[0]["case"] != module + "::" + case):
+                                    gaps.append("mismatched-harness/" + case)
                             required = f"crates/{crate}/tests/{target}.rs"
                         if not source.startswith(required):
                             gaps.append("mismatched-source/" + case)
@@ -422,7 +474,8 @@ def reconcile(output, report, evidence):
                     else:
                         proof = {"gap": "Missing attached desktop case"}
                 receipt = proof.get("owner", {}).get("evidence")
-                direct = (exact and proof.get("gap") is None and bool(receipt)
+                direct = (exact and proof.get("gap") is None and isinstance(receipt, dict)
+                          and isinstance(receipt.get("refusal"), str) and bool(receipt["refusal"].strip())
                           and all(proof["owner"].get(k) is True for k in ("positive", "refusal")))
                 if not exact:
                     missing.append("coverage/" + entry["key"])

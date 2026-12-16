@@ -332,11 +332,11 @@ fn restored_builder(w: &mut World, slot: usize, family: &store::ComponentKinds) 
 
 async fn run_group(name: &str, work: impl std::future::Future<Output = Cases>) -> Result<Cases, String> {
     use futures::FutureExt;
-    use std::{io::Write, time::{Duration, Instant}};
-    // Write directly so successful groups are visible while libtest
-    // continues capturing the desktop owner's remaining diagnostics.
+    use std::time::{Duration, Instant};
+    // Keep group diagnostics in libtest's capture. Writing directly to
+    // stderr splits the named verdict in the merged integration log.
     let started = Instant::now();
-    let _ = writeln!(std::io::stderr(), "Attached owner group {name} started");
+    eprintln!("Attached owner group {name} started");
     let task = std::panic::AssertUnwindSafe(Box::pin(work)).catch_unwind();
     let outcome = match tokio::time::timeout(Duration::from_secs(600), task).await {
         Ok(Ok(result)) => Ok(result),
@@ -346,7 +346,7 @@ async fn run_group(name: &str, work: impl std::future::Future<Output = Cases>) -
         Err(_) => Err("owner operation exceeded 10 minutes".to_owned()),
     };
     let status = if outcome.is_ok() { "passed" } else { "failed" };
-    let _ = writeln!(std::io::stderr(), "Attached owner group {name} {status} in {:.2?}", started.elapsed());
+    eprintln!("Attached owner group {name} {status} in {:.2?}", started.elapsed());
     outcome
 }
 

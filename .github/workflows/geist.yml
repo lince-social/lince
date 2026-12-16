@@ -61,7 +61,8 @@ jobs:
           LINCE_GEIST_SOURCE_AUDIT: ${{ github.sha }}
         run: |
           set -eo pipefail
-          bash .github/actions/linux-build/ubuntu.sh patchelf
+          bash .github/actions/linux-build/ubuntu.sh patchelf ffmpeg
+          command -v ffmpeg ffprobe
           mkdir -p target
           # The public debug archive contains only a digest. A fresh,
           # off-artifact capability enables this run's native owner counters.

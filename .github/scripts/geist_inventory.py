@@ -136,6 +136,33 @@ def device_transport(source, mapping):
             and not {"operation", "cases", "handler"}.intersection(mapping))
 
 
+def bind_fiote_authority(reviewed, routes, links, suite):
+    """A working ordinary button must not certify access to a private one."""
+    panel = "fiote-castle/src/session.rs"
+    aliases = [item for item in reviewed.values() if item["at"] == panel + "::operator_button#1"]
+    if len(aliases) != 1:
+        raise ValueError("Missing the reviewed Fiote operator button")
+    mapping = aliases[0]["targets"].get("look::button")
+    handlers = routes.get("controls", {}).get("handlers", {})
+    if (not isinstance(mapping, dict) or mapping.get("family") != "controls"
+            or mapping.get("member") != "activate"
+            or "operator_button" not in handlers.get(panel, [])
+            or "interface/src/geist/control.rs::catalog" not in mapping.get("via", [])):
+        raise ValueError("The Fiote operator button must retain its private catalogue guard")
+    name = "private_fiote_tokens_decisions_and_confirmations_deny_even_stale_controls"
+    file = "interface/src/geist/coverage_tests/voice_tests.rs"
+    case = "geist::coverage_tests::voice_tests::" + name
+    program = "test-interface-lince_interface"
+    runs = [run for run in suite.get("runs", []) if run["case"] == program]
+    if (name not in links.get("case_sources", {}).get(file, [])
+            or len(runs) != 1 or runs[0].get("outcome") != "pass"
+            or runs[0].get("cases", {}).get(case) != "ok"
+            or not re.fullmatch("[0-9a-f]{64}", runs[0].get("log_sha256", ""))):
+        raise ValueError("Missing the mounted Fiote operator-only refusal case")
+    aliases[0]["authority"] = dict(delegable=False, guard="geist-authority",
+        case=case, program=program, source=file, log_sha256=runs[0]["log_sha256"])
+
+
 def revision():
     expected = os.environ["GITHUB_SHA"]
     if not re.fullmatch("[a-f0-9]{40}", expected) or git("rev-parse", "HEAD").decode().strip() != expected:
@@ -507,6 +534,10 @@ def report():
                     valid = False
         if valid:
             reviewed[source_id] = record
+    try:
+        bind_fiote_authority(reviewed, routes, links, suite)
+    except ValueError as exc:
+        reasons.append(str(exc))
     save(OUT / "reviewed-sources.json", dict(revision=head, sources=reviewed, supporting_types=supporting,
                                               raw_device_calls=non_controls, awaiting_owner_pair=missing_proof))
     unknown = [s for s in unknown if s["source"] not in reviewed and s["source"] not in supporting]

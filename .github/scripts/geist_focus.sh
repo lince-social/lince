@@ -115,6 +115,9 @@ PY
     exercise -p lince-cell --lib --test geist --test geist_karma --test geist_dispatch -- --test-threads=1
     ;;
   interface)
+    bash .github/actions/linux-build/ubuntu.sh ffmpeg
+    command -v ffmpeg ffprobe
+    exercise -p lince-av --lib -- --test-threads=1
     cargo build --locked -p lince-interface --bin lince-interface
     export LINCE_GEIST_TEST_WORKER="$PWD/target/debug/lince-interface"
     exercise -p lince-interface --test geist_fixtures --test geist_media -- --test-threads=1

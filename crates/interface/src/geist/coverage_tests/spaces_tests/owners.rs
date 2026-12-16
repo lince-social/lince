@@ -93,6 +93,17 @@ impl Private {
                 while let Ok(row) = self.rx.pop() {
                     match row.body {
                         Body::Receipt(Receipt::Done { id: n, result }) if n == id => return result,
+                        // Parsing can reject a request before a Run exists.
+                        // This refusal uses the ordinary mutation receipt.
+                        Body::Receipt(Receipt::Mutation {
+                            id: n,
+                            result: Err(reason),
+                        }) if n == id => {
+                            return Err(reason);
+                        }
+                        Body::Receipt(Receipt::Stopped { id: n, .. }) if n == id => {
+                            return Err("Private Space request stopped".into());
+                        }
                         Body::Progress { id: n, progress } if stream && n == id => {
                             if let Some(data) = progress.partial {
                                 self.link.requests.send(Bus::Stop { id }).unwrap();
@@ -106,7 +117,7 @@ impl Private {
             }
         })
         .await
-        .expect("Private Space request timed out")
+        .unwrap_or_else(|_| panic!("Private Space request {id} timed out"))
     }
 
     pub async fn complete(&mut self, w: &mut World, id: u64, spec: Arc<str>) -> Reply {
@@ -130,14 +141,29 @@ impl Private {
             )
         };
         let picture = drawing::Drawing {
-            width: 40,
-            height: 20,
+            width: 80,
+            height: 64,
             strokes: vec![drawing::Stroke {
                 width: 1.,
                 points: vec![[1., 1.], [20., 10.]],
                 color: [180, 20, 40, 255],
             }],
         };
+        let too_short = drawing::Drawing {
+            height: 63,
+            ..picture.clone()
+        };
+        let error = too_short.validate().unwrap_err();
+        let refused = spec(drawing::Command::Put {
+            record: self.drawing,
+            format: drawing::Format::Drawing,
+            drawing: too_short,
+        });
+        assert_eq!(
+            self.send(900, refused.into(), false).await.err().as_deref(),
+            Some(error.as_str())
+        );
+        picture.validate().unwrap();
         let put = spec(drawing::Command::Put {
             record: self.drawing,
             format: drawing::Format::Drawing,

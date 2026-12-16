@@ -368,16 +368,22 @@ fn a_delayed_answer_lands_only_when_what_it_read_is_unchanged() {
     f.desk
         .native(&mut f.store, &apart)
         .expect("an edit that does not touch it");
+    let unrelated = f.store.document().placements[&f.ids.second].clone();
     let op = moving(&f.store, f.ids.first, 100);
     let done = f
         .desk
         .answer(&mut f.store, &ask.request, &op)
         .expect("lands");
+    assert_eq!(f.store.document().placements[&f.ids.second], unrelated);
+    let accepted = f.store.document().clone();
+    let revision = f.store.revision();
     let again = f
         .desk
         .answer(&mut f.store, &ask.request, &op)
         .expect("a retry returns the receipt");
     assert_eq!(again.receipt, done.receipt);
+    assert_eq!(f.store.revision(), revision);
+    assert_eq!(f.store.document(), &accepted);
     assert!(matches!(
         f.desk.ask(&f.store, &f.delegation),
         Err(Refused::Spent)

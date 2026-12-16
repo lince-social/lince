@@ -2,6 +2,52 @@
 //! microphone, starts a scheduler or binds an external peer socket.
 use super::*;
 
+pub(super) async fn presentation(engine: &Engine, owner: &dyn Owner, out: &mut Receipts, uid: &str) {
+    let component = nucleus::component::ComponentState::Text { text: "Private receipt".into() };
+    let args = json!({"id":"present","action":Action::PresentComponent {
+        target:uid.into(), component:component.clone(),
+    }});
+    let present = call("present", "act", args.clone());
+    let checked = owner.handle(None, Intent::Check(present.clone())).await.unwrap();
+    let error = owner.handle(None, apply(&present, checked["guard"].clone())).await.unwrap_err();
+    assert!(error.contains("No native interface"), "{error}");
+    let events = call("present", "events", json!({"after":0}));
+    assert_eq!(owner.handle(None, Intent::Read(events.clone())).await.unwrap()["rows"],json!([]));
+    let mut receiver = engine.subscribe_components();
+    let rows = request(owner, out, "present", "act", args).await;
+    assert_eq!(rows[0]["type"], "action_ok");
+    let delivered = receiver.try_recv().unwrap();
+    assert_eq!(delivered.slot, format!("{uid}:{}", component.kind()));
+    assert_eq!(delivered.component, component);
+    assert!(receiver.try_recv().is_err());
+    let frame = documents::event(owner, out, "present", "present_component", None).await;
+    assert_eq!(frame["presentation"], json!(delivered));
+    owner.handle(None, Intent::Release(binding("present"))).await.unwrap();
+    assert_eq!(owner.handle(None, Intent::Read(events)).await.unwrap()["rows"],json!([]));
+}
+
+pub(super) async fn notifications(engine: &Engine, owner: &dyn Owner, out: &mut Receipts, uid: &str) {
+    let pool = &engine.store.pool;
+    let organ = store::organs::local(pool).await.unwrap().unwrap().uid;
+    let invite = store::invites::put(pool, &organ, uid, "Private conversation").await.unwrap().unwrap();
+    let read = call("", "notifications", Value::Null);
+    assert!(owner.handle(Some("foreign-reader"), Intent::Read(read.clone())).await.is_err());
+    assert!(engine::operation_origin::fiote("agent", "thread",
+        owner.handle(None, Intent::Read(read.clone()))).await.is_err());
+    assert!(owner.handle(None, Intent::Read(call("space","notifications",Value::Null))).await.is_err());
+    let frame = owner.handle(None, Intent::Read(read)).await.unwrap();
+    assert_eq!(frame["type"], "notifications");
+    let item = frame["items"].as_array().unwrap().iter().find(|v| v["id"] == invite.record_uid).unwrap();
+    assert_eq!(item["kind"], "thread_invite");
+    assert_eq!(item["recordId"], uid);
+    assert_eq!(item["organId"], organ);
+    out.insert("replies/notifications".into(), json!({
+        "kind":"native operator notifications",
+        "digest":nucleus::json::sha256_hex(&frame).unwrap(),
+        "refusal":"delegated principals, Fiote origins and named streams refused",
+    }));
+}
+
 pub(super) async fn workspace(engine: &Engine, owner: &dyn Owner, out: &mut Receipts) {
     use engine::workspace_sync::{Client, Command, Request};
     let created = engine.act(Action::Workspace { request: Request {

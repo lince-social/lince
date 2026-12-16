@@ -143,12 +143,14 @@ fn describe(member: Option<String>) -> Result<Value, String> {
     };
     let schema = match &member {
         Some(s) if s == "events" => json!({"after":"u64"}),
+        Some(s) if s == "notifications" => json!({"type":"null"}),
         Some(s) => operations.get(s).cloned().ok_or("Unknown client request")?,
         None => operations.clone(),
     };
     Ok(
         json!({"version":1,"owner":"services","members":names("services"),"services":names("services"),
-        "replies":names("replies"),"parameters":schema,"reads":["events"],"review":"Required for service effects",
+        "replies":names("replies"),"parameters":schema,"reads":["events","notifications"],"review":"Required for service effects",
+        "notifications":"Local operator only, empty subject and part, null args",
         "subject":"Private stream name. Use a distinct name for each behavior.",
         "interactive":["session_authenticate","signed_act","live_login"]}),
     )
@@ -174,6 +176,17 @@ impl Owner for Services {
                 Ok(json!({"released":binding}))
             }
             Intent::Read(call) => {
+                if call.member == "notifications" {
+                    if actor.is_some() || engine::operation_origin::is_fiote() {
+                        return Err("Notifications require the local operator".into());
+                    }
+                    if call.owner != "services" || call.version != 1 || !call.subject.is_empty()
+                        || !call.part.is_empty() || !call.args.is_null() {
+                        return Err("Read notifications with no stream, part or arguments".into());
+                    }
+                    let items = self.runtime.engine.notifications().await.map_err(error)?;
+                    return serde_json::to_value(ServerMessage::Notifications { items }).map_err(error);
+                }
                 if call.owner != "services" || call.member != "events" || call.version != 1 || !call.part.is_empty() {
                     return Err("Read the events stream".into());
                 }
@@ -403,7 +416,25 @@ impl Client {
             }
             Message::TerminalClose { id } => self.pty.close(&id).await?,
             other => {
-                let replies = self.session.handle(other).await;
+                let replies = if matches!(&other, Message::Act {
+                    action:engine::actions::Action::PresentComponent { .. }, ..
+                }) && self.session.geist_subject().is_none() {
+                    // Mirror only the resolved presentation delivered for
+                    // this action. The immediate ActionOk is unchanged.
+                    let (replies, delivered) = engine::component_presentation::with_component_receipt(
+                        self.session.handle(other)
+                    ).await;
+                    if let Some(presentation) = delivered
+                        && matches!(replies.as_slice(), [ServerMessage::ActionOk { .. }]) {
+                        let frame = serde_json::to_value(ServerMessage::PresentComponent {
+                            presentation,
+                        }).map_err(error)?;
+                        self.events.lock().unwrap_or_else(|e| e.into_inner()).push(frame);
+                    }
+                    replies
+                } else {
+                    self.session.handle(other).await
+                };
                 self.rooms.retain(|room, task| {
                     if self.session.joined_rooms().contains(room) {
                         true

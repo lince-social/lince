@@ -194,6 +194,8 @@ pub(super) async fn exercise(out:&mut Receipts,directory:PathBuf,failures:&mut V
     run!(session,proofs,live::exercise(engine,owner,&mut proofs));
     run!(subscriptions,proofs,subscriptions(owner,&mut proofs,uid));
     run!(workspace,proofs,hosts::workspace(engine,owner,&mut proofs));
+    run!(presentation,proofs,hosts::presentation(engine,owner,&mut proofs,uid));
+    run!(notifications,proofs,hosts::notifications(engine,owner,&mut proofs,uid));
     run!(assistant,proofs,hosts::assistant(cell.runtime(),&directory,&mut proofs));
     run!(lanes,proofs,lanes(owner,&mut proofs));
     run!(assets,proofs,documents::attachments(owner,&mut proofs,uid));

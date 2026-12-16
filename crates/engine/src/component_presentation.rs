@@ -6,6 +6,19 @@ use tokio::sync::broadcast;
 
 use crate::{Engine, EngineError, actions::ActionOutcome};
 
+tokio::task_local! {
+    static COMPONENT_RECEIPT: std::cell::RefCell<Option<Presentation>>;
+}
+
+/// Return the presentation delivered by this caller's action. Observing a
+/// receipt cannot create a receiver or see broadcasts from other tasks.
+pub async fn with_component_receipt<F: std::future::Future>(work: F) -> (F::Output, Option<Presentation>) {
+    COMPONENT_RECEIPT.scope(std::cell::RefCell::new(None), async move {
+        let result = work.await;
+        (result, COMPONENT_RECEIPT.with(|slot| slot.take()))
+    }).await
+}
+
 impl Engine {
     pub fn subscribe_components(&self) -> broadcast::Receiver<Presentation> {
         self.component_presentations.subscribe()
@@ -210,12 +223,16 @@ impl Engine {
         }
         component.validate().map_err(EngineError::Consequence)?;
         let presentation = Presentation { slot, component };
+        let receipt = COMPONENT_RECEIPT.try_with(|_| presentation.clone()).ok();
         let receivers = self
             .component_presentations
             .send(presentation)
             .map_err(|_| {
                 EngineError::Consequence("No native interface is receiving components".into())
             })?;
+        if let Some(delivered) = receipt {
+            COMPONENT_RECEIPT.with(|slot| *slot.borrow_mut() = Some(delivered));
+        }
         Ok(ActionOutcome {
             data: Some(serde_json::json!({"receivers": receivers})),
             ..Default::default()

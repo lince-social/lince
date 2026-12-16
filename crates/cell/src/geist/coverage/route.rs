@@ -84,7 +84,7 @@ pub(super) fn path(owner: &str, family: &str) -> &'static str {
     }
 }
 
-fn subject(family: &str) -> &str {
+fn subject<'a>(family: &'a str, member: &str) -> &'a str {
     match family {
         "desktop-events" | "controls" => "control",
         "area-events" => "area and member placement",
@@ -113,6 +113,7 @@ fn subject(family: &str) -> &str {
         "karma" | "inputs" | "triggers" | "karma-actions" | "karma-inputs" => "Rule",
         "site" | "site-edits" => "private site branch",
         "jobs" | "methods" => "training job",
+        "replies" if member=="notifications" => "local operator, empty subject",
         "services" | "replies" => "service stream",
         "engine" => "native Action subject",
         _ => family,
@@ -134,6 +135,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
         "shortcuts" => Some(format!("command/{member}")),
         "desktop-reads" | "laboratory-members" | "selection" | "bench" | "media" | "engine"
             | "protein" | "services" | "design" | "controls" => Some(member.into()),
+        "replies" if member=="notifications" => Some("notifications".into()),
         "replies" => Some("events".into()),
         "media-events" | "desktop-events" => Some("event".into()),
         "area-events" => Some("area-event".into()),
@@ -154,6 +156,7 @@ pub(super) fn address(family: &str, member: &str) -> Option<String> {
 
 pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
     match (family, member) {
+        ("replies", "notifications") => Some("Local operator only, unavailable to assistant turns"),
         ("services", "session_authenticate" | "signed_act" | "live_login") =>
             Some("Identity proof belongs to the authenticated service session"),
         ("geist", "register-owner" | "withdraw-owner") =>
@@ -168,6 +171,8 @@ pub(super) fn restriction(family: &str, member: &str) -> Option<&'static str> {
 
 fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
     match (family, member) {
+        ("replies","notifications") => Some("engine/src/lib.rs::notifications"),
+        ("replies","present_component") => Some("engine/src/component_presentation.rs::present_component"),
         ("desktop-reads", "bench" | "bench/position" | "bench/group") =>
             Some("interface/src/driver/bench_castle/owner.rs::perform"),
         ("desktop-reads", "media") => Some("interface/src/geist/media.rs::read"),
@@ -206,14 +211,14 @@ fn scoped_handler(family: &str, member: &str) -> Option<&'static str> {
 }
 
 pub(super) fn key(owner: &str, family: &str, member: &str) -> Result<String,String> {
-    digest(&(owner, subject(family), family, member, 1u32))
+    digest(&(owner, subject(family, member), family, member, 1u32))
 }
 
 pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -> Result<(), String> {
     let declaration = &inventory()[family];
     let native = &declaration["metadata"][member];
     let key = key(owner, family, member)?;
-    let scope = subject(family);
+    let scope = subject(family, member);
     let address = address(family, member);
     let mut scopes = Vec::new();
     for (client, backend) in deployments(owner, family, member) {
@@ -232,11 +237,15 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         Ok(())
     };
     let entry = match (family, member) {
+        ("replies","notifications") => "cell/src/geist/services.rs::handle",
         ("design", "desk") => "interface/src/geist/design/edits.rs::invoke",
         ("desktop-reads", "display") => "interface/src/geist/display.rs::invoke",
         _ => path(owner, family),
     };
     add("owner", entry)?;
+    if (family, member) == ("replies","present_component") {
+        add("receipt","engine/src/component_presentation.rs::with_component_receipt")?;
+    }
     if let Some(handler) = scoped_handler(family, member) { add("dispatch", handler)?; }
     if family=="karma-actions" {
         add("grant","engine/src/karma_geist.rs::revalidate_karma_geist")?;
@@ -356,6 +365,7 @@ pub(super) fn enrich(row: &mut Value, owner: &str, family: &str, member: &str) -
         (_, "simulation", "status"|"quantity") | (_, "simulation-reads",_) => "read",
         (_, "design","keep"|"undo"|"writeback") => "action",
         (_, "design",_) => "read",
+        (_, "replies","notifications") => "read",
         (_, "area-events"|"media-events"|"desktop-events"|"replies",_) => "event",
         (_, "geist",_) => "management",
         (_, "engine"|"laboratory-members",_) => "owner resolves read or action",

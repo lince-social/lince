@@ -66,7 +66,7 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         ),
         "services" => (
             "principal and service stream",
-            "transport message or events cursor",
+            "transport message, events cursor or operator notifications read",
             "service receipt and stream release",
         ),
         "laboratory" => (
@@ -137,7 +137,7 @@ fn route(family: &str, owner: &str) -> Result<Value, String> {
         "link-directions" => "Protein query where[].relation.direction",
         "date-fields" => "Protein query where[].work_date.field",
         "date-comparisons" => "Protein query where[].work_date.op",
-        "replies" => "events",
+        "replies" => "events or direct operator notifications read",
         _ => family,
     };
     let parent = &inventory()[family]["parent"];
@@ -196,6 +196,7 @@ fn contract(family: &str, member: &str, args: &Value) -> Value {
         "protein" | "orders" | "predicates" | "aggregates" | "grouping" | "link-endpoints"
         | "link-directions" | "date-fields" | "date-comparisons" =>
             ("input", "value", "permitted projection", "native read"),
+        "replies" if member=="notifications" => ("output", "value", "local operator, empty subject and part", "pending notifications"),
         "replies" => ("output", "event", "private service session", "service events"),
         "services" => ("input", "event", "service session and review", "service message"),
         "karma" => ("transform", "occurrence", "approved Program and typed inputs", "frozen evaluator"),
